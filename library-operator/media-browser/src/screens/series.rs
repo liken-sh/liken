@@ -23,11 +23,12 @@ mod seasons;
 
 use super::franchise::strips::{Place, Strips};
 use super::movie::{marked_duration, row, watch};
+use super::recommend::Told;
 use super::{InFranchise, Step, facts, foot, stripes};
 use crate::catalog::draw::Date;
 use std::collections::HashSet;
 
-use crate::catalog::{Progress, SeriesDetails, Source, Work};
+use crate::catalog::{Progress, Room, SeriesDetails, Source, Work};
 use crate::clock::{self, Time};
 use crate::focus::Run;
 use crate::motion::{Glide, Rows};
@@ -40,7 +41,8 @@ pub const COLUMNS: usize = crate::views::wall::STILLS.columns;
 /// Where focus is on the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
-    /// One button of the row.
+    /// One button of the row, or the mark that recommends the series, which
+    /// stands after the buttons.
     Buttons(usize),
     /// One still of the episode wall.
     Still(usize),
@@ -235,6 +237,9 @@ pub struct Series {
     // The episode a search found by a line, by its id, and the second of the
     // line, which that episode's row has a button for.
     line: Option<(String, i64)>,
+    /// Who recommended the series to the people at the screen, and whom they
+    /// recommended it to.
+    pub told: Told,
     /// Where focus is.
     pub focus: Focus,
     // How far the wall has scrolled down, as it eases to the place that
@@ -323,6 +328,7 @@ impl Series {
             arrived: false,
             via: None,
             line: None,
+            told: Told::default(),
             focus: Focus::Still(0),
             scroll: Glide::still(0.0),
             lift: Glide::still(0.0),
@@ -354,6 +360,7 @@ impl Series {
         fresh.entered = self.entered.min(fresh.stills.len().saturating_sub(1));
         fresh.via = self.via.clone();
         fresh.line = self.line.clone();
+        fresh.told = std::mem::take(&mut self.told);
         fresh.scroll = self.scroll;
         fresh.lift = self.lift;
         fresh.rows = std::mem::take(&mut self.rows);
@@ -366,8 +373,10 @@ impl Series {
     // wall or the stripe it was on grew shorter.
     fn hold(&self, focus: Focus) -> Focus {
         match focus {
-            Focus::Buttons(..) if !self.trailer => Focus::Still(0),
-            Focus::Buttons(..) => Focus::Buttons(0),
+            Focus::Buttons(index) => match self.stops() {
+                0 => Focus::Still(0),
+                stops => Focus::Buttons(index.min(stops - 1)),
+            },
             Focus::Still(index) => Focus::Still(index.min(self.stills.len().saturating_sub(1))),
             // The row changes with the episode's progress, so a re-read
             // keeps the episode and clamps the button.
@@ -436,6 +445,33 @@ impl Series {
         }
     }
 
+    // How many places focus can stand at on the series' own row: its buttons,
+    // and the mark that recommends it, which stands after them.
+    fn stops(&self) -> usize {
+        usize::from(self.trailer) + usize::from(self.told.offered)
+    }
+
+    /// Where the mark that recommends the series stands on its own row, or
+    /// nothing where nobody is there to recommend it to. An episode's row
+    /// takes the place of the series' row while it is open, and has no such
+    /// mark, because a person recommends the series.
+    pub(crate) fn telling(&self) -> Option<usize> {
+        (self.told.offered && self.opened().is_none()).then_some(usize::from(self.trailer))
+    }
+
+    /// Read who recommended the series to the people at the screen, and whom
+    /// they recommended it to.
+    pub fn read_recommendations(&mut self, source: &mut dyn Source, room: &Room) {
+        self.told = Told::read(source, &self.library, &self.id, room);
+        self.focus = self.hold(self.focus);
+    }
+
+    /// The height of the page's header, which has a line more on a series
+    /// that somebody recommended.
+    pub(crate) fn head(&self) -> f32 {
+        layout::head(!self.told.by.is_empty())
+    }
+
     /// The episode whose own row is open, with its status line under it,
     /// or nothing while the series' row or the wall holds focus.
     pub fn opened(&self) -> Option<&Still> {
@@ -452,6 +488,14 @@ impl Series {
             Some(still) => watch::marks(still.progress.as_ref()),
             None => Vec::new(),
         }
+    }
+
+    // The same marks as the status line draws them.
+    pub(crate) fn drawn_marks(&self) -> Vec<crate::views::watch::Mark<'_>> {
+        self.marks()
+            .into_iter()
+            .map(|mark| mark.drawn(&self.told))
+            .collect()
     }
 
     /// Open the row of the episode the way into the page named, with focus

@@ -5,6 +5,7 @@ mod adopt;
 mod arrivals;
 mod credits;
 mod doubles;
+mod recommend;
 mod series;
 mod store;
 mod touched;

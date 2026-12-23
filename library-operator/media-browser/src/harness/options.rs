@@ -33,6 +33,11 @@ pub const AUDIENCE_TOPIC: &str = "LIBRARY_AUDIENCE_TOPIC";
 /// operator's progress role records it there.
 pub const PLAYS_TOPIC: &str = "LIBRARY_PLAYS_TOPIC";
 
+/// The branch of the topic tree the namespace's recommendations are under.
+/// The browser publishes each one a person sends under it, and the progress
+/// role records it there.
+pub const RECOMMENDATIONS_TOPIC: &str = "LIBRARY_RECOMMENDATIONS_TOPIC";
+
 /// The address the Prometheus listener binds, from milestone 65's
 /// contract. An unset, empty, or unparseable value serves no metrics,
 /// which is what a run outside a pod gets and what a pod gets until the
@@ -152,6 +157,9 @@ pub struct Options {
     /// The plays branch, from [`PLAYS_TOPIC`]. A run that misses it
     /// publishes no mark.
     pub plays_topic: String,
+    /// The recommendations branch, from [`RECOMMENDATIONS_TOPIC`]. A run that
+    /// misses it recommends nothing.
+    pub recommendations_topic: String,
     /// The metrics listener's address, from [`METRICS_ADDRESS`]. `None`
     /// serves no metrics.
     pub metrics_address: Option<SocketAddr>,
@@ -191,6 +199,7 @@ impl Default for Options {
             play_topic: String::new(),
             audience_topic: String::new(),
             plays_topic: String::new(),
+            recommendations_topic: String::new(),
             metrics_address: None,
             preferences: Preferences::default(),
             seasons: Vec::new(),
@@ -300,7 +309,7 @@ impl Options {
 
 impl Options {
     /// Read what the container was told. A pod cannot discover the
-    /// grace the operator set, the three topics this operator names, or the
+    /// grace the operator set, the four topics this operator names, or the
     /// `Player`'s resolved preferences, or the seasons of the namespace's
     /// `Catalog`, so all of them arrive in the
     /// environment and none is a flag. The bus
@@ -318,6 +327,7 @@ impl Options {
         self.play_topic = value(PLAY_TOPIC).unwrap_or_default();
         self.audience_topic = value(AUDIENCE_TOPIC).unwrap_or_default();
         self.plays_topic = value(PLAYS_TOPIC).unwrap_or_default();
+        self.recommendations_topic = value(RECOMMENDATIONS_TOPIC).unwrap_or_default();
         self.metrics_address = metrics_address(&value(METRICS_ADDRESS).unwrap_or_default());
         self.preferences =
             Preferences::parse(&value(tracks::preferences::VARIABLE).unwrap_or_default());

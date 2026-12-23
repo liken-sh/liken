@@ -819,11 +819,12 @@ func TestScreenPodBrowserTakesTheBusThePlayerPublishes(t *testing.T) {
 			"liken/media/remotes/house/armchair/events",
 		mediaRemoteFocusTopicsVariable: "liken/media/remotes/house/sofa/focus\n" +
 			"liken/media/remotes/house/armchair/focus",
-		idleFadeAfterSecondsVariable: "600",
-		idleOffAfterSecondsVariable:  "1800",
-		libraryPlayTopicVariable:     "liken/library/players/house/den/play",
-		libraryAudienceTopicVariable: "liken/library/players/house/den/audience",
-		libraryPlaysTopicVariable:    "liken/library/plays/house",
+		idleFadeAfterSecondsVariable:        "600",
+		idleOffAfterSecondsVariable:         "1800",
+		libraryPlayTopicVariable:            "liken/library/players/house/den/play",
+		libraryAudienceTopicVariable:        "liken/library/players/house/den/audience",
+		libraryPlaysTopicVariable:           "liken/library/plays/house",
+		libraryRecommendationsTopicVariable: "liken/library/recommendations/house",
 	}
 	for name, value := range want {
 		if environment[name] != value {

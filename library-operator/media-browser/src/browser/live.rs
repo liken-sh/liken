@@ -52,7 +52,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         if touched.iter().any(|play| play.reaches(&people)) {
             self.row_stale = true;
         }
-        let Some(top) = self.stack.last_mut() else {
+        let Some(top) = self.stack.last() else {
             return false;
         };
         let drawn: Vec<Work> = touched
@@ -71,8 +71,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             self.reader.ask_plays(at, people, drawn);
             return false;
         }
-        let viewers = self.audience.viewers(self.clock);
-        top.read_progress(&mut self.source, &people, &viewers);
+        self.read_people();
         true
     }
 
@@ -96,7 +95,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         let Some(copy) = plays.copy else {
             return;
         };
-        let Some(top) = self.stack.last_mut() else {
+        let Some(top) = self.stack.last() else {
             return;
         };
         if !plays
@@ -112,8 +111,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             }
             return;
         }
-        let viewers = self.audience.viewers(self.clock);
-        top.read_progress(&mut self.source, &people, &viewers);
+        self.read_people();
     }
 
     // Read every progress the screen on top draws, for a change no play
@@ -121,29 +119,36 @@ impl<S: Source, A: Art> Browser<S, A> {
     // was hidden. The continue-watching row is marked behind with it.
     pub(super) fn progress_again(&mut self) -> bool {
         self.row_stale = true;
-        let people = self.audience.current(self.clock).to_vec();
-        let viewers = self.audience.viewers(self.clock);
-        let Some(top) = self.stack.last_mut() else {
-            return false;
-        };
-        top.read_progress(&mut self.source, &people, &viewers);
-        true
+        self.settle_recommendations();
+        self.read_people();
+        !self.stack.is_empty()
     }
 
-    // Ask the reader for the continue-watching row alone, where it is behind
-    // and the home page is on top. A page over the home page leaves the row
-    // behind, and back reads it, so a play upstairs costs a screen that
-    // shows a page nothing.
+    // Read what the screen on top draws about the people at the screen: how
+    // far they got, and who recommended what to whom.
+    pub(super) fn read_people(&mut self) {
+        let room = self.audience.room(self.clock);
+        let viewers = self.audience.viewers(self.clock);
+        if let Some(top) = self.stack.last_mut() {
+            top.read_progress(&mut self.source, &room.here, &viewers);
+            top.read_recommendations(&mut self.source, &room);
+        }
+    }
+
+    // Ask the reader for the rows about the people at the screen alone, where
+    // they are behind and the home page is on top. A page over the home page
+    // leaves them behind, and back reads them, so a play upstairs costs a
+    // screen that shows a page nothing.
     //
-    // The answer is whether the row landed, which is a frame to draw.
+    // The answer is whether the rows landed, which is a frame to draw.
     pub(super) fn refresh_row(&mut self) -> bool {
         if !self.row_stale || !self.stack.is_empty() {
             return false;
         }
         self.row_stale = false;
-        let people = self.audience.current(self.clock).to_vec();
+        let room = self.audience.room(self.clock);
         let viewers = self.audience.viewers(self.clock);
-        self.reader.ask_row(&mut self.source, people, viewers);
+        self.reader.ask_rows(&mut self.source, room, viewers);
         self.landed_home()
     }
 }

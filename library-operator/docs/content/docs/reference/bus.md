@@ -158,6 +158,7 @@ answer is meant to outlive the process that wrote it.
 | `plays/{namespace}/{name}/outside` | the jellyfin role | the progress role | no | [an outside play](#an-outside-play) |
 | `plays/{namespace}/{name}/mark` | the media browser | the progress role, the jellyfin role | yes | [a mark](#a-mark) |
 | `plays/{namespace}/{name}/sent` | the jellyfin role | the jellyfin role | yes | [a sent mark](#a-sent-mark) |
+| `recommendations/{namespace}/{recommendation}` | the media browser | the progress role | yes | [a recommendation](#a-recommendation) |
 | `people/{person}/forget` | the operator | every namespace's progress role | yes | [the forget request](#the-forget-request) |
 | `people/{person}/forgotten/{namespace}` | the progress role | the operator | yes | [the forgotten answer](#the-forgotten-answer) |
 | `progress/{namespace}/availability` | the progress role | the jellyfin role | yes | `online` or `offline` |
@@ -181,7 +182,10 @@ own audience topic when the answer on it lapses. The progress role
 clears each mark once it has recorded it and the retention has run.
 It keeps the mark while its Corrosion agent has no peer alive, and
 tries again each minute, because until a peer receives the row the
-retained message is the mark's only other copy. The jellyfin role clears its record of a sent mark with the mark.
+retained message is the mark's only other copy. It clears a
+recommendation as soon as it has recorded it, and keeps one by the same
+rule while no peer is alive. The jellyfin role clears its record of a
+sent mark with the mark.
 
 A broker that runs with persistence off and restarts holds no retained
 message, and a publish that a client makes while it is disconnected is
@@ -770,10 +774,9 @@ both back, so it does not send the mark again over a toggle a person
 made in Jellyfin since. Jellyfin clears an item's last played date on an
 unplayed toggle, so the date cannot stop a second send alone. The role
 publishes each record it holds again after every connect to the broker,
-because a broker that restarts with persistence off holds no record,
-and the media browser publishes its marks again when its own session
-starts. A record that the role's client drops on a full write queue goes
-out again on the role's next ten-second pass.
+because a broker that restarts with persistence off holds no record. A
+record that the role's client drops on a full write queue goes out again
+on the role's next ten-second pass.
 
 The role clears the record when the progress role clears the mark. A
 record it reads more than 24 hours after `at`, it clears at once,
@@ -785,12 +788,71 @@ because the mark's clear may have arrived while the role was down.
 
     {"at": 1759140000}
 
+## A recommendation
+
+`recommendations/{namespace}/{recommendation}`
+
+One press on the Recommend mark of a title at the media browser. The
+people at the screen recommend the title to people who are not there, or
+take a recommendation back. The progress role writes it to the progress
+store, where every media browser of the namespace reads it.
+
+The message is retained, so a progress role that is down when the person
+presses reads it when it subscribes again. The role clears the topic once
+it has recorded the press. A payload that names nothing to record, it
+clears at once.
+
+Each press has its own topic. The browser names it
+`recommend-{player}-{positionVersion}` or
+`withdraw-{player}-{positionVersion}`. It takes the branch of the tree
+from `LIBRARY_RECOMMENDATIONS_TOPIC`, `{base}/recommendations/{namespace}`,
+which the operator sets on the browser container.
+
+The browser keeps a press until it reads the rows in its own copy of the
+store, and publishes it again when a new session with the broker starts.
+A press can therefore arrive twice, and a withdraw can arrive before the
+press it takes back. Both orders end in the same rows.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `act` | string | `recommend` or `withdraw`. |
+| `player` | string | The `Player` whose screen the person pressed on. |
+| `at` | integer | The Unix time of the press in seconds. |
+| `kind` | string | `movie` or `series`, on a `recommend`. |
+| `from` | list of strings | The people at the screen, as `Person` names, on a `recommend`. |
+| `to` | list of strings | The people they recommend the title to, as `Person` names, on a `recommend`. |
+| `aliases` | map of strings | The work's ids by provider, on a `recommend`. |
+| `rows` | list of objects | The recommendations to take back, on a `withdraw`. Each entry has the name of the press that made it in `recommendation`, and the two `Person` names in `recommender` and `recipient`. |
+
+The role records one row for each person in `from` with each person in
+`to`, and none for a person with themselves.
+
+    {
+      "act": "recommend",
+      "kind": "movie",
+      "player": "living-room",
+      "from": ["ada"],
+      "to": ["bo"],
+      "aliases": {"tmdb": "1000001"},
+      "at": 1766500000
+    }
+
+    {
+      "act": "withdraw",
+      "player": "living-room",
+      "rows": [
+        {"recommendation": "recommend-living-room-1766500000", "recommender": "ada", "recipient": "bo"}
+      ],
+      "at": 1766500100
+    }
+
 ## The forget request
 
 `people/{person}/forget`
 
 The operator's request that one person's rows go, to every namespace's
-progress role at once. A `Person` is cluster-scoped, so the topic has
+progress role at once. Those are the rows that put the person on a play,
+and every recommendation they made or were given. A `Person` is cluster-scoped, so the topic has
 no namespace. The operator holds a finalizer on every `Person`, and
 when the `Person` is deleted it publishes this request retained with
 the time it asked, so a store that starts later reads an ask it has

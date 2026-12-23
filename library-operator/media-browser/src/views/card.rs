@@ -10,7 +10,8 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::Rectangle;
 
-use super::{Card, area, text};
+use super::{Card, area, byline, text};
+use crate::audience::faces::Faces;
 use crate::look;
 
 /// How many lines a card draws under its art.
@@ -60,13 +61,21 @@ pub fn under_width(line: &str) -> f32 {
 
 /// Draw one card's two lines: the first in the band it is given, and the
 /// second in the band under it. Both are drawn as they stand, because the
-/// read cut them to this band already.
-pub fn draw<T: Card>(frame: &mut canvas::Frame<Renderer>, card: &T, band: Rectangle) {
+/// read cut them to this band already. The first line of a title that was
+/// recommended is the faces of the people who did, where the screen has any
+/// faces to draw.
+pub fn draw<T: Card>(
+    frame: &mut canvas::Frame<Renderer>,
+    card: &T,
+    band: Rectangle,
+    faces: Option<&Faces>,
+) {
     // A tagline is the film's own words and draws in the italic face,
     // bright at the caption size; a title draws in the roman one. The cut
     // measures in the roman face either way, the wider of the two.
-    match card.leads_with_tagline() {
-        true => text::faced(
+    match (faces, card.leads_with_tagline()) {
+        (Some(faces), _) if !card.by().is_empty() => byline::carded(frame, card.by(), band, faces),
+        (_, true) => text::faced(
             frame,
             card.fitted(),
             band,
@@ -74,7 +83,7 @@ pub fn draw<T: Card>(frame: &mut canvas::Frame<Renderer>, card: &T, band: Rectan
             look::text(),
             look::ITALIC,
         ),
-        false => text::shown(frame, card.fitted(), band, look::CAPTION, look::text()),
+        (_, false) => text::shown(frame, card.fitted(), band, look::CAPTION, look::text()),
     }
     text::faced(
         frame,

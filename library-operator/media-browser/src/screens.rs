@@ -17,6 +17,7 @@ pub mod loading;
 pub mod movie;
 pub mod person;
 pub mod reached;
+pub mod recommend;
 pub mod series;
 pub mod slots;
 pub mod stripes;
@@ -39,7 +40,7 @@ pub use crate::bus::mark::TitleMark;
 use crate::catalog::anniversary;
 use crate::catalog::dialogue::{Moment, Said};
 use crate::catalog::draw::Date;
-use crate::catalog::{InSeries, Played, Query, Score, Selection, Slot, Source, progress};
+use crate::catalog::{InSeries, Played, Query, Room, Score, Selection, Slot, Source, progress};
 use crate::views::curtain::Curtain;
 use crate::views::field::TextField;
 use crate::views::{
@@ -102,6 +103,9 @@ pub enum Step {
         /// they had.
         recorded: bool,
     },
+    /// Ask who would like this title: raise the picker that recommends it.
+    /// Only the browser holds the audience and the bus.
+    Recommend(recommend::Subject),
     /// Mark what the person chose watched, or clear its progress, for
     /// everyone at the screen. Only the browser holds the audience and the
     /// bus, so the page names the work and the browser publishes the mark.
@@ -307,6 +311,38 @@ impl Screen {
         }
     }
 
+    /// Read what this screen says about recommendations, for these people at
+    /// the screen. The browser calls it wherever it reads the progress. A
+    /// title's page has a line and a mark, and the wall of everything that was
+    /// recommended is another list for another room, and a shorter one once
+    /// somebody finishes a title. The home page reads its strip through the
+    /// reader thread, and no other screen says anything.
+    pub fn read_recommendations(&mut self, source: &mut dyn Source, room: &Room) {
+        match self {
+            Self::Movie(screen) => screen.read_recommendations(source, room),
+            Self::Series(screen) => screen.read_recommendations(source, room),
+            Self::Wall(screen) => {
+                if let Query::Recommended { room: held } = &mut screen.slots.query {
+                    *held = room.clone();
+                    screen.reread(source);
+                }
+            }
+            Self::Home(_) | Self::Person(_) | Self::Franchise(_) => {}
+        }
+    }
+
+    /// Whether this screen says something about the recommendations of this
+    /// work: the page of the title, and the wall of everything that was
+    /// recommended, which any of them can change.
+    pub fn draws_recommendations_of(&self, library: &str, item: &str) -> bool {
+        match self {
+            Self::Movie(screen) => screen.library == library && screen.id == item,
+            Self::Series(screen) => screen.library == library && screen.id == item,
+            Self::Wall(screen) => matches!(screen.slots.query, Query::Recommended { .. }),
+            Self::Home(_) | Self::Person(_) | Self::Franchise(_) => false,
+        }
+    }
+
     /// Ask for the files this screen draws that live on a library
     /// volume and not in the catalog. Only a person's page holds one, and
     /// every other screen asks for nothing.
@@ -481,6 +517,10 @@ pub struct Item {
     /// Whether a search met only an episode's title or a plot, and not a
     /// name of the work.
     pub aside: bool,
+    /// The people who recommended the title to somebody at the screen, by
+    /// their `Person` names, the newest first. The card draws them in place
+    /// of the words it leads with.
+    pub by: Vec<String>,
     /// The line of dialogue a search found the work by. The card is then
     /// the frame of that moment with the line under it, and a press opens
     /// the page at the line.
@@ -690,6 +730,7 @@ impl Item {
             reached: Default::default(),
             franchise: None,
             aside: slot.aside,
+            by: slot.recommenders,
             said: slot.said,
         }
     }
@@ -715,9 +756,24 @@ impl Item {
                 let room = band - card::under_width(&time);
                 format!("{}{time}", card::under_cut(title, room))
             }
+            // The strip of what somebody recommended is there for the faces, so
+            // under them a fact that does not fit goes whole.
+            _ if !self.by.is_empty() => card::under_cut(whole_facts(&self.under, band), band),
             _ => card::under_cut(&self.under, band),
         };
     }
+}
+
+// The run of whole facts that fits this band, with the facts that do not fit
+// dropped from the end. The first fact always stays.
+fn whole_facts(facts: &str, band: f32) -> &str {
+    let mut kept = facts;
+    while card::under_width(kept) > band
+        && let Some((shorter, _)) = kept.rsplit_once(facts::BETWEEN)
+    {
+        kept = shorter;
+    }
+    kept
 }
 
 /// Every card of a strip, cut at the read to the band its own ratio
@@ -843,6 +899,10 @@ impl Card for Item {
         self.line.fitting(chars)
     }
 
+    fn by(&self) -> &[String] {
+        &self.by
+    }
+
     fn leads_with_tagline(&self) -> bool {
         self.tagline
     }
@@ -907,6 +967,7 @@ mod tests {
             scores: None,
             aside: false,
             said: None,
+            recommenders: Vec::new(),
         }
     }
 
@@ -1232,6 +1293,25 @@ mod tests {
         }
         .words();
         assert_eq!(card::under_cut(&words, strip::caption_width(POSTER)), words);
+    }
+
+    // The strip of what somebody recommended draws whole facts under the
+    // faces, so a series loses its rating and not a part of it.
+    #[test]
+    fn a_recommended_series_drops_the_fact_that_does_not_fit() {
+        let query = Query::Recommended {
+            room: Room::default(),
+        };
+        let mut item = Item::of(
+            &query,
+            Slot {
+                recommenders: vec!["bo".into()],
+                ..serial()
+            },
+        );
+        item.fit(strip::caption_width(POSTER));
+        assert_eq!(item.under_fitted(), "2004 · 5 seasons");
+        assert_eq!(item.by(), ["bo".to_string()]);
     }
 
     // One serial as a slot of the strip that read it: five seasons, and

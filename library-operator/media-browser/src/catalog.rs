@@ -105,6 +105,10 @@ pub mod studio;
 // The rating a wall in a rating order sorts by and shows.
 pub mod score;
 
+// The recommend module: what people recommended to each other, and the
+// presses that the store does not have yet.
+pub mod recommend;
+
 pub use alike::Alike;
 pub use audio::Audio;
 pub use franchise::{Calendar, Entry, Era, Franchise, Held, Membership};
@@ -114,6 +118,7 @@ pub use progress::{
     Place, Played, Progress, Reach, Resume, Seen, SeriesReach, SeriesReaches, Touched, Work,
 };
 pub use query::{Answer, Counts, Fold, GenreSort, InSeries, Order, Query, SeasonSort, Slot, Sort};
+pub use recommend::{Given, Got, Pair, Recommendations, Room};
 pub use score::Score;
 pub use studio::Studio;
 pub use subtitle::{Subtitle, SubtitleImage, Track};
@@ -761,6 +766,49 @@ pub trait Source {
         _people: &[String],
     ) -> Vec<Progress> {
         Vec::new()
+    }
+
+    /// The strip of what was recommended to these people, the newest
+    /// recommendation first, each slot with the people who recommended it.
+    /// One person has what was recommended to them, and a room has only what was recommended to
+    /// everyone in it. A title leaves when it is over for everyone at the
+    /// screen, so a play changes this strip too. A source with no progress
+    /// store answers nothing, and an empty room has nothing.
+    fn recommended(&mut self, _room: &Room) -> Vec<Slot> {
+        Vec::new()
+    }
+
+    /// Who recommended one title to the people at the screen, and whom they
+    /// recommended it to, with the presses of [`Source::hold`] in the answer.
+    fn recommendations(&mut self, _library: &str, _id: &str, _room: &Room) -> Recommendations {
+        Recommendations::default()
+    }
+
+    /// How far each of these people got in one title, one answer for each
+    /// person in the order given. The picker asks it for the people who are
+    /// away from the screen, so a source reads their plays of this one title
+    /// and keeps the plays of the room that it has.
+    fn got(&mut self, _library: &str, _id: &str, people: &[String]) -> Vec<(String, Got)> {
+        people
+            .iter()
+            .map(|person| (person.clone(), Got::Nothing))
+            .collect()
+    }
+
+    /// Every recommendation the progress store changed since the last call,
+    /// resolved to the works and to the people on either side of it. A
+    /// source with no progress stream answers nothing.
+    fn recommendations_touched(&mut self) -> Vec<Touched> {
+        Vec::new()
+    }
+
+    /// Take the presses that the store does not have yet, in place of the
+    /// ones before them. `bus::recommend::Presses` calls it.
+    fn hold(&mut self, _presses: &[recommend::Press]) {}
+
+    /// Whether the store has the rows of this press.
+    fn recorded(&mut self, _press: &recommend::Press) -> bool {
+        false
     }
 
     /// How large this source's search index is, or nothing where the

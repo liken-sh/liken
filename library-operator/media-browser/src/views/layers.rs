@@ -221,6 +221,11 @@ impl canvas::Program<Infallible, Theme, Renderer> for Lights {
     }
 }
 
+/// How far across these bounds the scrim draws. Past it, the art is bare.
+pub fn scrimmed(bounds: Rectangle) -> f32 {
+    bounds.width * CLEARS_AT
+}
+
 /// One panel of shade over these bounds, dark at the left and clear
 /// toward the right. One function draws every scrim, because a page and
 /// the home page's banner shade their art the same way. The shade is a

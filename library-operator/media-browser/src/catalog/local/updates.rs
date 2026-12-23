@@ -1,8 +1,8 @@
 // One stream per item table follows `/v1/updates/<table>`. A catalog
 // table's events fold into one changed flag. A progress table's events
-// each name a play by the first column of the row's primary key, and the
-// stream keeps the play, so the browser reads the progress of that play's
-// works and nothing else. The stream sends nothing while the store is
+// each name a play, or the press of a recommendation, by the first column
+// of the row's primary key, and the stream keeps the name, so the browser
+// reads again what that play or that press changed and nothing else. The stream sends nothing while the store is
 // quiet, not even a heartbeat, so a read timeout means idleness, and only
 // EOF or a real error means the stream dropped.
 
@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use super::clock::Clock;
 use crate::catalog::Change;
+use crate::catalog::recommend::Press;
 use crate::harness::Waker;
 
 // The connect timeout bounds one connection attempt. The read timeout
@@ -43,6 +44,12 @@ pub(super) struct Shared {
     // The plays the progress streams named since the browser last asked,
     // each with the people a delete on `play_people` took off it.
     pub touched: Mutex<BTreeMap<String, BTreeSet<String>>>,
+    // The presses the recommendation streams named since the browser last
+    // asked, each with the people of the rows that changed.
+    pub recommended: Mutex<BTreeMap<String, BTreeSet<String>>>,
+    // The presses the browser sent that its copy of the store does not have
+    // yet. The reader thread's source reads a page with them too.
+    pub presses: Mutex<Vec<Press>>,
     pub wake: Mutex<Option<Waker>>,
     pub stop: AtomicBool,
     pub revision: Mutex<u64>,
@@ -56,6 +63,8 @@ impl Default for Shared {
             progressed: AtomicBool::new(false),
             observed: Mutex::default(),
             touched: Mutex::new(BTreeMap::new()),
+            recommended: Mutex::default(),
+            presses: Mutex::default(),
             wake: Mutex::new(None),
             stop: AtomicBool::new(false),
             revision: Mutex::new(0),
@@ -121,15 +130,31 @@ impl Shared {
 
 impl Shared {
     // Keep one play a progress stream named, and the person a delete took
-    // off it, then wake the loop. The play is kept before the waker fires,
-    // so a woken loop always finds it.
+    // off it, then wake the loop.
     pub(super) fn touch(&self, play: String, removed: Option<String>) {
-        self.touched
+        self.keep(&self.touched, play, removed);
+    }
+
+    // Keep one press a recommendation stream named, and the people of the
+    // row that changed, then wake the loop.
+    pub(super) fn touch_press(&self, press: String, people: Vec<String>) {
+        self.keep(&self.recommended, press, people);
+    }
+
+    // The name is kept before the waker fires, so a woken loop always finds
+    // it.
+    fn keep(
+        &self,
+        names: &Mutex<BTreeMap<String, BTreeSet<String>>>,
+        name: String,
+        people: impl IntoIterator<Item = String>,
+    ) {
+        names
             .lock()
             .unwrap_or_else(|held| held.into_inner())
-            .entry(play)
+            .entry(name)
             .or_default()
-            .extend(removed);
+            .extend(people);
         let wake = self.wake.lock().unwrap().clone();
         if let Some(wake) = wake {
             wake();
@@ -140,22 +165,58 @@ impl Shared {
     pub(super) fn take_touched(&self) -> BTreeMap<String, BTreeSet<String>> {
         std::mem::take(&mut *self.touched.lock().unwrap_or_else(|held| held.into_inner()))
     }
+
+    // Take every press kept since the last call.
+    pub(super) fn take_recommended(&self) -> BTreeMap<String, BTreeSet<String>> {
+        std::mem::take(
+            &mut *self
+                .recommended
+                .lock()
+                .unwrap_or_else(|held| held.into_inner()),
+        )
+    }
 }
 
-// The play one event of a progress table names, and the person a delete
-// on `play_people` took off it. Every progress table leads its primary key
-// with the play. An event that names no play is nothing.
-fn named(table: &str, line: &str) -> Option<(String, Option<String>)> {
+// What one event of a progress table names.
+#[derive(Debug, PartialEq, Eq)]
+enum Row {
+    // A play, and the person a delete on `play_people` took off it.
+    Play {
+        play: String,
+        removed: Option<String>,
+    },
+    // The press of a recommendation, and the two people of the row of
+    // `recommendation_people` that changed. The key has both, so a row that
+    // is deleted still says whose screens it changes.
+    Press {
+        press: String,
+        people: Vec<String>,
+    },
+}
+
+// The row one event names. Every progress table leads its primary key with
+// the play or the press. An event that names neither is nothing.
+fn named(table: &str, line: &str) -> Option<Row> {
     let event: serde_json::Value = serde_json::from_str(line).ok()?;
     let notify = event.get("notify")?.as_array()?;
     let kind = notify.first()?.as_str()?;
     let key = notify.get(1)?.as_array()?;
-    let play = key.first()?.as_str()?.to_string();
+    let name = key.first()?.as_str()?.to_string();
+    if table.starts_with("recommendation") {
+        let people = key.iter().skip(1).filter_map(|person| person.as_str());
+        return Some(Row::Press {
+            press: name,
+            people: people.map(str::to_string).collect(),
+        });
+    }
     let removed = match (table, kind) {
         ("play_people", "delete") => key.get(1).and_then(|person| person.as_str()),
         _ => None,
     };
-    Some((play, removed.map(str::to_string)))
+    Some(Row::Play {
+        play: name,
+        removed: removed.map(str::to_string),
+    })
 }
 
 // The thread runs for the life of the source. The backoff resets once
@@ -248,8 +309,8 @@ fn idle(error: &std::io::Error) -> bool {
 }
 
 // Fold one event in. A catalog event marks the catalog changed. A
-// progress event keeps the play it names, and one that names no play
-// marks the progress store changed, so the browser reads everything
+// progress event keeps the play or the press it names, and one that names
+// neither marks the progress store changed, so the browser reads everything
 // rather than lose the change.
 fn fold(shared: &Shared, table: &str, change: Change, event: &str) {
     if !change.progress() {
@@ -257,7 +318,8 @@ fn fold(shared: &Shared, table: &str, change: Change, event: &str) {
         return;
     }
     match named(table, event) {
-        Some((play, removed)) => shared.touch(play, removed),
+        Some(Row::Play { play, removed }) => shared.touch(play, removed),
+        Some(Row::Press { press, people }) => shared.touch_press(press, people),
         None => shared.mark(change),
     }
 }

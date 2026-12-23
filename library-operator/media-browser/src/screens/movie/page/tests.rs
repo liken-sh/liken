@@ -96,6 +96,7 @@ pub(super) fn crowded(focus: Focus) -> Movie {
         group: None,
         finish: None,
         people: Vec::new(),
+        told: Default::default(),
         via: None,
         line: None,
         set: Some(Set {
@@ -123,6 +124,7 @@ pub(super) fn crowded(focus: Focus) -> Movie {
                 reached: Default::default(),
                 franchise: None,
                 aside: false,
+                by: Vec::new(),
                 said: None,
             }],
             current: 0,

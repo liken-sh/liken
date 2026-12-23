@@ -38,11 +38,15 @@ use crate::art::Art;
 use crate::audience::Viewer;
 use crate::catalog::draw::Date;
 use crate::catalog::progress::{self, Finish, Reach, thread};
-use crate::catalog::{MovieDetails, MovieSet, Progress, Query, Selection, Slot, Source, Work};
+use crate::catalog::recommend::Kind;
+use crate::catalog::{
+    MovieDetails, MovieSet, Progress, Query, Room, Selection, Slot, Source, Work,
+};
 use crate::clock::{self, Time};
 use crate::focus;
 use crate::motion::{Glide, Rows};
 use crate::screens::reached;
+use crate::screens::recommend::{Subject, Told};
 use crate::views::curtain::{Curtain, Head, Layer};
 use crate::views::{layers, ratings};
 
@@ -196,6 +200,9 @@ pub struct Movie {
     /// the status line draws after the audience's status, and none while
     /// one person or nobody watches.
     pub people: Vec<(Viewer, String)>,
+    /// Who recommended the film to the people at the screen, and whom they
+    /// recommended it to.
+    pub told: Told,
     /// Where focus is.
     pub focus: Focus,
     // How far the page has scrolled down, as it eases to the place that
@@ -251,6 +258,7 @@ impl Movie {
             group: None,
             finish: None,
             people: Vec::new(),
+            told: Told::default(),
             focus: Focus::Buttons(0),
             scroll: Glide::still(0.0),
             rows: Rows::default(),
@@ -269,6 +277,7 @@ impl Movie {
         fresh.group = self.group.clone();
         fresh.finish = self.finish;
         fresh.people = std::mem::take(&mut self.people);
+        fresh.told = std::mem::take(&mut self.told);
         fresh.via = self.via.clone();
         fresh.line = self.line;
         fresh.scroll = self.scroll;
@@ -300,6 +309,7 @@ impl Movie {
         viewers: &[Viewer],
     ) {
         let on_line = self.on_line();
+        let marked = self.marked_with();
         let reach = reached::Reaches::read(source, people);
         if let Some(set) = self.set.as_mut() {
             reached::fill(&mut set.members, &reach, people, viewers);
@@ -341,7 +351,53 @@ impl Movie {
             false => self.progress.clone(),
         };
         self.focus = self.hold(self.focus);
+        self.hold_mark(marked);
         self.hold_line(on_line);
+    }
+
+    /// Read who recommended the film to the people at the screen, and whom
+    /// they recommended it to. A press the store does not have yet is in the
+    /// answer, so the page shows it at once.
+    pub fn read_recommendations(&mut self, source: &mut dyn Source, room: &Room) {
+        let marked = self.marked_with();
+        self.told = Told::read(source, &self.library, &self.id, room);
+        self.focus = self.hold(self.focus);
+        self.hold_mark(marked);
+    }
+
+    // The mark that has focus, or nothing while focus is elsewhere.
+    fn marked_with(&self) -> Option<watch::Mark> {
+        match self.focus {
+            Focus::Marks(index) => self.marks().get(index).copied(),
+            _ => None,
+        }
+    }
+
+    // Keep focus on the mark it was on, because a read can add or remove the
+    // marks before it. A mark that went leaves focus at its place.
+    fn hold_mark(&mut self, held: Option<watch::Mark>) {
+        let place = held.and_then(|held| self.marks().iter().position(|mark| *mark == held));
+        if let Some(index) = place {
+            self.focus = Focus::Marks(index);
+        }
+    }
+
+    /// Put focus on the mark that recommends the film, once the film ended and
+    /// the people at the screen finished it. Focus that a person moved off the
+    /// playback row stays. The answer is whether focus moved.
+    pub fn finished(&mut self) -> bool {
+        let done = self.group.as_ref().is_some_and(|play| play.finished);
+        let mark = self
+            .marks()
+            .iter()
+            .position(|mark| *mark == watch::Mark::Recommend);
+        match (done, self.focus, mark) {
+            (true, Focus::Buttons(_), Some(index)) => {
+                self.focus = Focus::Marks(index);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The buttons this page draws. Play is always there, or Resume and
@@ -354,7 +410,29 @@ impl Movie {
 
     /// The marks the status line offers under the playback row.
     pub fn marks(&self) -> Vec<watch::Mark> {
-        watch::marks(self.group.as_ref())
+        let mut marks = watch::marks(self.group.as_ref());
+        if self.told.offered {
+            marks.push(watch::Mark::Recommend);
+        }
+        marks
+    }
+
+    // The marks as the status line draws them.
+    fn drawn_marks(&self) -> Vec<crate::views::watch::Mark<'_>> {
+        self.marks()
+            .into_iter()
+            .map(|mark| mark.drawn(&self.told))
+            .collect()
+    }
+
+    // The film as the picker of who would like it names it.
+    fn subject(&self) -> Subject {
+        Subject {
+            library: self.library.clone(),
+            id: self.id.clone(),
+            kind: Kind::Movie,
+            title: self.title.clone(),
+        }
     }
 
     /// When a press on the playback row's first button would end, read at
@@ -487,13 +565,14 @@ impl Movie {
     fn on_mark(&mut self, index: usize, key: &str) -> Step {
         let marks = self.marks();
         match key {
-            "enter" => match marks.get(index) {
-                Some(mark) => self.mark(
+            "enter" => match marks.get(index).map(|mark| mark.title()) {
+                Some(Some(mark)) => self.mark(
                     Selection::Movie {
                         id: self.id.clone(),
                     },
-                    mark.title(),
+                    mark,
                 ),
+                Some(None) => Step::Recommend(self.subject()),
                 None => Step::Stay,
             },
             "up" => {

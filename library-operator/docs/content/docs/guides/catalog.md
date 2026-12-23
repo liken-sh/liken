@@ -210,8 +210,9 @@ Each change of the `Ready` condition posts an
 `ClassNotPerNode`, and `PodFailed` are `Warning`s.
 
 The `Catalog` also creates a separate Corrosion cluster for playback
-progress. `spec.progress.replicas` controls its replica count. Progress
-has separate storage because a catalog rescan cannot recover it.
+progress and for what people recommend to each other.
+`spec.progress.replicas` controls its replica count. It has separate
+storage because a catalog rescan cannot recover either one.
 
 The agent's API binds to loopback, so nothing on the pod network can
 reach it. The pod's probes run `SELECT 1` through the agent's own
@@ -387,6 +388,17 @@ Older sessions only have the order in which their reports arrived.
 Keep the added columns on rollback. An older recorder can change the
 position while leaving its previous version in place, so use a recorder
 that writes both fields together.
+
+### Upgrading to recommendations
+
+The release that adds recommendations between people adds three tables to
+the progress store: `recommendations`, `recommendation_aliases`, and
+`recommendation_people`. Each agent adds them when it starts on the new
+release, and nothing needs to be done by hand.
+
+Until a copy or a screen has restarted, its agent refuses the rows of these
+tables. It accepts every play, and it fetches the rows it refused after its
+restart. A browser that finds no such tables draws no recommendation.
 
 ### Upgrading to the day a death was found
 

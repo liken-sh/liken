@@ -180,6 +180,9 @@ A person's Jellyfin user name must be their `Person` name. A Jellyfin
 user with no `Person` of that name still records a row, and no screen
 shows it, because no `Person` claims it.
 
+What people recommend to each other at the media browser stays in the
+progress store. Jellyfin has no such record, so the role sends it nothing.
+
 ### A file of several episodes
 
 Jellyfin holds a file such as `Show - S01E01-E02.mkv` as one item, with

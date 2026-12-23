@@ -212,3 +212,18 @@ fn a_new_picture_or_a_new_scale_decodes_again() {
     assert_ne!(repainted, before);
     assert_ne!(faces.get("first", SMALL).cloned(), repainted);
 }
+
+#[test]
+fn a_person_goes_by_their_display_name_and_a_stranger_by_their_own() {
+    let mut faces = Faces::default();
+    let ada = Person {
+        display_name: "Ada".into(),
+        ..person("first", None)
+    };
+    faces.refresh(&[ada], &[SMALL], 1.0);
+
+    for (name, called, letter) in [("first", "Ada", "A"), ("other", "other", "o")] {
+        assert_eq!(faces.called(name), called);
+        assert_eq!(faces.viewer(name).letter, letter);
+    }
+}

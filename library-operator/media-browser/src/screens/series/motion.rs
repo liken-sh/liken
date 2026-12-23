@@ -12,8 +12,10 @@
 
 use iced_winit::core::Rectangle;
 
-use super::page::{Placed, RAIL, placed, row_at, rows, status_line, stills, studio_box, under};
-use super::{Focus, Series, row, watch};
+use super::page::{
+    Placed, RAIL, placed, row_at, rows, status_line, stills, studio_box, telling_at, under,
+};
+use super::{Focus, Series, row};
 use crate::look;
 use crate::views::across::Across;
 use crate::views::clock::backing;
@@ -52,8 +54,12 @@ impl Series {
     }
 
     // The box of one button of the header's row: the series' own, or an
-    // open episode's.
+    // open episode's. The mark that recommends the series stands after its
+    // buttons.
     fn button_box(&self, bounds: Rectangle, index: usize) -> Option<Rectangle> {
+        if self.telling() == Some(index) {
+            return telling_at(self, bounds);
+        }
         let words = row::Button::drawn(&self.buttons());
         let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
         (index < names.len()).then(|| buttons::button(&names, index, row_at(self, bounds)))
@@ -63,8 +69,9 @@ impl Series {
     fn mark_box(&self, bounds: Rectangle, index: usize) -> Option<Rectangle> {
         let still = self.opened()?;
         let status = still.status();
-        let marks = watch::Mark::drawn(&self.marks());
-        let line = status_line(still, &status, &marks, Some(index));
+        let marks = self.drawn_marks();
+        // The width is the bar's alone, and no mark stands on it.
+        let line = status_line(still, &status, &marks, Some(index), 0.0);
         line::focused(&line, under(row_at(self, bounds)))
     }
 

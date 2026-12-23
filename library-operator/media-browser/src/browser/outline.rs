@@ -63,8 +63,8 @@ impl<S: Source, A: Art> Browser<S, A> {
         views::area(0.0, 0.0, self.page.0 as f32, self.page.1 as f32)
     }
 
-    // Where focus is now, at rest: the focused tile or link of the picker
-    // while it is up, the strip's target while the strip holds focus, and
+    // Where focus is now, at rest: the focused tile or link of a picker
+    // while one is up, the strip's target while the strip holds focus, and
     // the screen's own answer otherwise. Nothing under the shade, and
     // nothing while the loading curtain covers the page, because the
     // outline draws over the page's layer and the curtain draws inside it.
@@ -73,8 +73,13 @@ impl<S: Source, A: Art> Browser<S, A> {
             return None;
         }
         let bounds = self.bounds();
-        let (around, layer) = match self.picker_layer() {
-            Some(picker) => (Some(picker.focused(bounds)), Layer::Picker),
+        let asking = match (self.picker_layer(), self.recommend_layer()) {
+            (Some(picker), _) => Some(picker.focused(bounds)),
+            (None, Some(picker)) => Some(picker.focused(bounds)),
+            (None, None) => None,
+        };
+        let (around, layer) = match asking {
+            Some(around) => (Some(around), Layer::Picker),
             None if self.on_strip => (
                 self.strip().and_then(|strip| strip.focused(bounds.width)),
                 Layer::Strip,

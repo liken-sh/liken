@@ -279,7 +279,7 @@ pub fn draw<T: Card, A: Art>(
                 let (content, color) = captioned(item, focused, chars);
                 written(frame, band, content, color);
             }
-            _ => card::draw(frame, item, band),
+            _ => card::draw(frame, item, band, grid.faces),
         }
     }
 }

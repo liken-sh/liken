@@ -68,7 +68,10 @@ fn on_the_serial(browser: &mut Browser<Fake, NoArt>) {
 fn words(browser: &Browser<Fake, NoArt>) -> Vec<std::borrow::Cow<'static, str>> {
     let page = showing_page(browser);
     let buttons = page.buttons().into_iter().map(|button| button.word());
-    let marks = page.marks().into_iter().map(|mark| mark.word().into());
+    let marks = page
+        .marks()
+        .into_iter()
+        .map(|mark| mark.drawn(&page.told).words.into());
     buttons.chain(marks).collect()
 }
 

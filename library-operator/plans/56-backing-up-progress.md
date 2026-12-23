@@ -51,8 +51,9 @@ cluster, and the CRDT merge would accept that state as new.
 - **Restore.** Whether the operator offers a restore at all, and the
   order of its steps: stop every agent, replace the progress pod's file,
   and delete the screens' copies so they sync from the restored one.
-- **What a backup contains.** The three progress tables and the clock
-  rows they need. It contains nothing from the catalog, because a rescan
+- **What a backup contains.** Every table of the progress store, the
+  plays and the recommendations, and the clock rows they need. It
+  contains nothing from the catalog, because a rescan
   rebuilds the catalog.
 
 Until this plan is built, each durable copy is on a progress pod's

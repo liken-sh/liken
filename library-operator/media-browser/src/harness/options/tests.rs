@@ -212,14 +212,16 @@ fn an_empty_environment_names_no_topic() {
     assert_eq!(options.play_topic, "");
     assert_eq!(options.audience_topic, "");
     assert_eq!(options.plays_topic, "");
+    assert_eq!(options.recommendations_topic, "");
 }
 
 #[test]
-fn this_operator_names_all_three_of_its_topics() {
+fn this_operator_names_all_four_of_its_topics() {
     let options = environment(&[
         (PLAY_TOPIC, "liken/library/players/house/den/play"),
         (AUDIENCE_TOPIC, "liken/library/players/house/den/audience"),
         (PLAYS_TOPIC, "liken/library/plays/house"),
+        (RECOMMENDATIONS_TOPIC, "liken/library/recommendations/house"),
     ]);
 
     assert_eq!(options.play_topic, "liken/library/players/house/den/play");
@@ -228,6 +230,10 @@ fn this_operator_names_all_three_of_its_topics() {
         "liken/library/players/house/den/audience"
     );
     assert_eq!(options.plays_topic, "liken/library/plays/house");
+    assert_eq!(
+        options.recommendations_topic,
+        "liken/library/recommendations/house"
+    );
 }
 
 #[test]

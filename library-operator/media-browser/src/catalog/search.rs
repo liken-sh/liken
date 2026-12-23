@@ -366,6 +366,7 @@ impl Index {
             scores: None,
             aside: false,
             said: None,
+            recommenders: Vec::new(),
         }
     }
 

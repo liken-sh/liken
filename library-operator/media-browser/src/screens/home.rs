@@ -28,15 +28,15 @@ use iced_winit::core::{Element, Length, Rectangle, Theme};
 use self::banner::Banner;
 use self::layers::{Ground, Program};
 use self::layout::Layout;
-pub use self::page::{Page, RowRead, read, read_row};
+pub use self::page::{Page, RowRead, read, read_rows};
 use self::rows::{GENRE, LIBRARY, rows};
 pub use self::rows::{Last, Row, Strip};
 use super::{Screen, Step, slots};
 use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
-use crate::catalog::Source;
 use crate::catalog::draw::Date;
+use crate::catalog::{Room, Source};
 use crate::motion::Glide;
 use crate::views::{area, band};
 
@@ -93,9 +93,9 @@ pub struct Home {
     pub heading: String,
     pub blocks: Vec<Block>,
     pub focus: usize,
-    /// The people the page was last read for, so a re-read of the page asks
-    /// the progress store for the same audience.
-    pub people: Vec<String>,
+    /// The room the page was last read for, so a re-read of the page asks the
+    /// progress store for the same people.
+    pub room: Room,
     // Those people as the continue-watching row's heading draws them.
     pub viewers: Vec<Viewer>,
     // How far the page has scrolled down, as it eases to the place that
@@ -110,19 +110,19 @@ pub struct Home {
 
 impl Home {
     /// Read every row, with focus on the first row that holds anything.
-    /// Read the home page. `people` is the audience the continue-watching
-    /// row is read for.
-    pub fn open(source: &mut dyn Source, people: &[String], viewers: &[Viewer]) -> Self {
+    /// Read the home page. `known` is everyone the browser knows, and
+    /// `viewers` the people at the screen.
+    pub fn open(source: &mut dyn Source, known: &[String], viewers: &[Viewer]) -> Self {
         let mut home = Self {
             heading: HEADING.to_string(),
             blocks: Vec::new(),
             focus: 0,
-            people: Vec::new(),
+            room: Room::default(),
             viewers: Vec::new(),
             scroll: Glide::still(0.0),
             slide: (0, Glide::still(0.0)),
         };
-        home.apply(read(source, Date::today(), people, viewers));
+        home.apply(read(source, Date::today(), known, viewers));
         home
     }
 
@@ -132,9 +132,9 @@ impl Home {
     /// keeps its focus. Focus follows the row it was on where that row
     /// stays.
     pub fn reread(&mut self, source: &mut dyn Source) {
-        let people = std::mem::take(&mut self.people);
+        let room = std::mem::take(&mut self.room);
         let viewers = std::mem::take(&mut self.viewers);
-        self.apply(read(source, Date::today(), &people, &viewers));
+        self.apply(read(source, Date::today(), &room.known, &viewers));
     }
 
     /// Take a page the reader answered. A row the page holds and the
@@ -143,15 +143,19 @@ impl Home {
     /// longer draws goes. Focus on a strip that went lands on the nearest one
     /// that stayed.
     ///
-    /// A continue-watching row that comes in while focus is still at the
-    /// top of the page takes focus. The row comes in above the first strip
-    /// when a person is chosen, and focus that stayed on the strip under it
-    /// would scroll the new row up out of view.
+    /// A row about the people at the screen that comes in at the top while
+    /// focus is still there takes focus: the continue-watching row, or the
+    /// strip of what somebody recommended where they are in the middle of
+    /// nothing. The row comes in above the first strip when a person is
+    /// chosen, and focus that stayed on the strip under it would scroll the
+    /// new row up out of view. The strip takes no focus from the banner,
+    /// because both are in view together.
     pub fn apply(&mut self, page: Page) {
         let rows: Vec<Row> = self.blocks.iter().map(Block::row).collect();
         let at_top = (1..self.focus).all(|index| !self.holds(index));
-        let continued = self.continues().is_some();
-        self.people = page.people;
+        let on_banner = self.focus == 0;
+        let led = self.leads().map(|index| self.blocks[index].row());
+        self.room = page.room;
         self.viewers = page.viewers;
         let mut banner: Option<Banner> = None;
         let mut kept: Vec<Strip> = Vec::new();
@@ -183,40 +187,50 @@ impl Home {
             self.focus = index;
         }
         if at_top
-            && !continued
-            && let Some(index) = self.continues()
+            && let Some(index) = self.leads()
+            && !led.is_some_and(|row| row.same(&self.blocks[index].row()))
+            && !(on_banner && self.blocks[index].row() != Row::Continue)
         {
             self.focus = index;
         }
         self.settle();
     }
 
-    // The index of the continue-watching row where it holds anything.
-    fn continues(&self) -> Option<usize> {
+    // The index of the first row about the people at the screen that holds
+    // anything.
+    fn leads(&self) -> Option<usize> {
         self.blocks
             .iter()
-            .position(|block| block.row() == Row::Continue && !block.is_empty())
+            .position(|block| block.row().personal() && !block.is_empty())
     }
 
-    /// Take a continue-watching row the reader answered alone. The row
-    /// replaces the one the page holds and keeps its focus on the title it
-    /// was on, and every other row stays. A page read for an empty audience
-    /// holds no row, and a row read for it is dropped: the page is read whole
-    /// when the audience changes.
-    pub fn apply_row(&mut self, read: RowRead) {
-        page::reach_rows(&mut self.blocks, &read.reach, &self.people, &self.viewers);
-        let mut fresh = read.row;
-        let Some((index, Block::Strip(held))) = self
-            .blocks
-            .iter_mut()
-            .enumerate()
-            .find(|(_, block)| block.row() == Row::Continue)
-        else {
-            return;
-        };
-        fresh.refocus(held, index == self.focus);
-        fresh.rung = held.rung;
-        *held = fresh;
+    /// Take the rows about the people at the screen, which the reader
+    /// answered alone. Each replaces the one the page holds and keeps its
+    /// focus on the title it was on, and every other row stays. A page read
+    /// for an empty audience holds no row, and a row read for it is dropped:
+    /// the page is read whole when the audience changes.
+    pub fn apply_rows(&mut self, read: RowRead) {
+        page::reach_rows(
+            &mut self.blocks,
+            &read.reach,
+            &self.room.here,
+            &self.viewers,
+        );
+        for mut fresh in read.rows {
+            let held = self
+                .blocks
+                .iter_mut()
+                .enumerate()
+                .find_map(|(index, block)| match block {
+                    Block::Strip(held) if held.row.same(&fresh.row) => Some((index, held)),
+                    _ => None,
+                });
+            if let Some((index, held)) = held {
+                fresh.refocus(held, index == self.focus);
+                fresh.rung = held.rung;
+                *held = fresh;
+            }
+        }
         self.settle();
     }
 
@@ -431,6 +445,33 @@ mod tests {
         home.reread(&mut Catalog);
         assert_eq!(home.focus, focus);
         assert_eq!(home.blocks.len(), rows);
+    }
+
+    // The page of one person who is in the middle of nothing, with a strip of
+    // what somebody recommended to them.
+    fn recommended() -> Page {
+        let people = ["ada", "bo"].map(String::from);
+        let ada = Viewer {
+            name: "ada".into(),
+            letter: "A".into(),
+        };
+        let mut page = read(&mut Catalog, Date::today(), &people, &[ada]);
+        page.blocks.retain(|block| block.row() != Row::Continue);
+        page
+    }
+
+    // The banner and the strip under it are in view together. A strip that
+    // comes in over the first row would push that row down with the focus on
+    // it, and stay out of view.
+    #[test]
+    fn a_strip_of_recommendations_takes_focus_from_the_row_under_it_and_not_from_the_banner() {
+        for (focus, lands) in [(0, 0), (1, 1)] {
+            let mut home = Home::open(&mut Catalog, &[], &[]);
+            home.focus = focus;
+            home.apply(recommended());
+            assert_eq!(home.focus, lands);
+            assert!(home.blocks[1].row().personal());
+        }
     }
 
     #[test]

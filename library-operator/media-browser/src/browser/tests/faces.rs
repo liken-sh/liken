@@ -6,8 +6,8 @@ use super::*;
 use crate::audience::Person;
 use crate::audience::faces::{Face, side};
 use crate::audience::thumbnail::solid;
-use crate::screens::audience::FACE;
 use crate::views::clock::strip::CIRCLE;
+use crate::views::tiles::FACE;
 
 // A person with this name, their name in capitals as the display name,
 // and this picture or none.

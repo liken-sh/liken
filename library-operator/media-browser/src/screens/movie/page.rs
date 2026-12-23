@@ -30,7 +30,8 @@ use crate::views::across::Across;
 use crate::views::ink;
 use crate::views::stack::{self, Stack};
 use crate::views::{
-    area, band, buttons, card, curtain, header, people, ratings, screen, strip, text, watch as line,
+    area, band, buttons, byline, card, curtain, header, layers, people, ratings, screen, strip,
+    text, watch as line,
 };
 
 // The share of the width the column of text takes. The column ends inside
@@ -106,13 +107,15 @@ pub(super) fn under(at: Point) -> Point {
 
 /// The status line under the playback row, with the bar the width of
 /// the text column, so the bar ends where the plot's lines end on every
-/// row and the status never runs past the scrim's full shade. `focus` is
-/// the mark that holds focus.
+/// row and the status never runs past the scrim's full shade. The marks may
+/// run on to where the scrim gives the art back. `focus` is the mark that
+/// holds focus.
 pub(super) fn status_line<'a>(
     movie: &'a Movie,
     status: &'a watch::Status,
-    marks: &'a [(crate::views::icon::Icon, &'static str)],
+    marks: &'a [line::Mark<'a>],
     focus: Option<usize>,
+    bounds: Rectangle,
 ) -> line::Line<'a> {
     line::Line {
         share: watch::share(movie.group.as_ref()),
@@ -122,6 +125,8 @@ pub(super) fn status_line<'a>(
         marks,
         focus,
         halo: false,
+        width: column(bounds),
+        reach: layers::scrimmed(bounds) - (screen::region(bounds).x - bounds.x),
     }
 }
 
@@ -359,6 +364,13 @@ impl<A: Art> Page<'_, A> {
         }
 
         ratings::draw(frame, &movie.ratings, blocks.ratings.at(offset));
+        byline::paged(
+            frame,
+            &movie.told.by,
+            blocks.by.at(offset),
+            column,
+            self.faces,
+        );
 
         text::block(
             frame,
@@ -388,16 +400,15 @@ impl<A: Art> Page<'_, A> {
             false,
         );
         let status = movie.status();
-        let marks = watch::Mark::drawn(&movie.marks());
+        let marks = movie.drawn_marks();
         let marked = match focus {
             Some(Focus::Marks(index)) => Some(index),
             _ => None,
         };
         line::draw(
             frame,
-            &status_line(movie, &status, &marks, marked),
+            &status_line(movie, &status, &marks, marked, bounds),
             under(at),
-            column,
             self.faces,
         );
 
@@ -454,6 +465,7 @@ pub(super) struct Blocks {
     title: Block,
     facts: Block,
     ratings: Block,
+    by: Block,
     tagline: Block,
     plot: Block,
     pub(super) buttons: Block,
@@ -498,9 +510,19 @@ impl Blocks {
                 false => ratings::HEIGHT,
             },
         );
+        let by = place(
+            0.0,
+            match movie.told.by.is_empty() {
+                true => 0.0,
+                false => byline::height(),
+            },
+        );
         let tagline = place(0.0, lines(&movie.tagline, look::TAGLINE, column, 0));
         let plot = place(0.0, lines(&movie.plot, look::PLOT, column, PLOT_LINES));
-        let buttons = place(0.0, buttons::HEIGHT + line::height());
+        let status = movie.status();
+        let marks = movie.drawn_marks();
+        let line = status_line(movie, &status, &marks, None, bounds);
+        let buttons = place(0.0, buttons::HEIGHT + line.height());
         let strip = movie
             .set
             .as_ref()
@@ -550,6 +572,7 @@ impl Blocks {
             title,
             facts,
             ratings,
+            by,
             tagline,
             plot,
             buttons,

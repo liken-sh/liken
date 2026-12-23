@@ -40,7 +40,7 @@ fn asking(people: Vec<Person>) -> Browser<Fake, NoArt> {
 // The `Person` names the picker's tiles draw, in order.
 fn tiles(browser: &Browser<Fake, NoArt>) -> Vec<String> {
     let layer = browser.picker_layer().expect("the picker is up");
-    (0..layer.picker.tiles())
+    (0..layer.picker.tiles().count)
         .map(|index| layer.people[index].name.clone())
         .collect()
 }
@@ -49,7 +49,7 @@ fn tiles(browser: &Browser<Fake, NoArt>) -> Vec<String> {
 fn chosen(browser: &Browser<Fake, NoArt>) -> Vec<String> {
     let picker = browser.picker.as_ref().expect("the picker is up");
     let known = browser.audience().known();
-    (0..picker.tiles())
+    (0..picker.tiles().count)
         .filter(|index| picker.holds(*index))
         .map(|index| known[index].name.clone())
         .collect()

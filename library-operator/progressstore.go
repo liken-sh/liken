@@ -260,10 +260,13 @@ func startPlay(play string, at time.Time) statement {
 // forgetPerson takes one person out of every Play in this namespace's
 // store. The Plays stay, because a Play with no people left is still a
 // Player's row, and the people who remain in a shared Play stay with
-// it.
+// it. Every recommendation the person made or was given goes too. The row
+// of each press stays, and it is why a press that the bus delivers again
+// writes nobody back.
 func (s *progressStore) forgetPerson(ctx context.Context, person string) error {
 	return s.apply(ctx, []statement{
 		{sql: `DELETE FROM play_people WHERE person = ?`, params: []any{person}},
+		{sql: `DELETE FROM recommendation_people WHERE recommender = ? OR recipient = ?`, params: []any{person, person}},
 	})
 }
 

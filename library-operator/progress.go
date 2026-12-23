@@ -54,10 +54,10 @@ type progress struct {
 	// without waiting for one.
 	copies int
 
-	// heldMarks names each mark the role keeps while no peer is alive, so
-	// it logs each one once.
-	heldMutex sync.Mutex
-	heldMarks map[string]bool
+	// heldMessages names each mark and each recommendation the role keeps
+	// while no peer is alive, so it logs each one once.
+	heldMutex    sync.Mutex
+	heldMessages map[string]bool
 }
 
 // progressCopiesVariable names how many durable copies the progress store
@@ -116,7 +116,7 @@ func newProgressOn(namespace, base, mediaBase string, store *progressStore, log 
 		availabilityTopic: progressAvailabilityTopic(base, namespace),
 		store:             store,
 		log:               log,
-		heldMarks:         map[string]bool{},
+		heldMessages:      map[string]bool{},
 	}
 }
 
@@ -133,6 +133,9 @@ func (p *progress) subscribe() {
 	p.bus.Subscribe(playOutsideFilter(p.topicBase, p.namespace))
 	// The marks are the media browser's, on the same tree.
 	p.bus.Subscribe(playMarkFilter(p.topicBase, p.namespace))
+	// The recommendations are the media browser's too, on a tree of their
+	// own, because one names no Play.
+	p.bus.Subscribe(recommendationFilter(p.topicBase, p.namespace))
 	// A Person is cluster-scoped, so every namespace's role answers
 	// every forget request.
 	p.bus.Subscribe(personForgetFilter(p.topicBase))
@@ -194,6 +197,10 @@ func (p *progress) onMessage(topic string, payload []byte) {
 		case playFinalKind:
 			p.recordFinal(ctx, play, payload)
 		}
+		return
+	}
+	if namespace, name, ok := parseRecommendationTopic(p.topicBase, topic); ok && namespace == p.namespace {
+		p.recordRecommendation(ctx, name, payload)
 		return
 	}
 	if person, kind, _, ok := parsePersonTopic(p.topicBase, topic); ok && kind == personForgetKind {

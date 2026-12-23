@@ -14,9 +14,8 @@ use super::super::{Focus, Series, Still, row, watch};
 use super::{COLUMN, Page};
 use crate::art::Art;
 use crate::look;
-use crate::views::icon::Icon;
 use crate::views::stack::Stack;
-use crate::views::{area, buttons, curtain, header, ratings, text, watch as line};
+use crate::views::{area, buttons, byline, curtain, header, ratings, text, watch as line};
 
 // The left edge of the button row: one gap past the right edge of the
 // header's text column, in the room beside the column.
@@ -30,7 +29,7 @@ pub(crate) fn buttons_left(region: Rectangle, column: f32) -> f32 {
 /// open episode's row draws higher, level with the ratings line, so the
 /// row and its status line fit inside the header.
 pub(crate) fn row_at(series: &Series, bounds: Rectangle) -> Point {
-    let region = layout::header(bounds);
+    let region = layout::header(bounds, series.head());
     let column = bounds.width * COLUMN;
     let left = buttons_left(region, column);
     match series.opened() {
@@ -39,9 +38,33 @@ pub(crate) fn row_at(series: &Series, bounds: Rectangle) -> Point {
     }
 }
 
-// Where the plot starts: under the logo, the facts line, the ratings, and
-// the two lines of the focused episode, each a gap apart. A block that
-// draws nothing takes no gap, the way the header's stack draws them.
+/// The box of the mark that recommends the series: after the last button of
+/// the series' own row, on the row's middle line, or where the row starts on a
+/// series with no trailer.
+pub(crate) fn telling_at(series: &Series, bounds: Rectangle) -> Option<Rectangle> {
+    let after = series.telling()?;
+    let row = row_at(series, bounds);
+    let words = row::Button::drawn(&series.buttons());
+    let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
+    let left = match after.checked_sub(1) {
+        Some(last) => {
+            let last = buttons::button(&names, last, row);
+            last.x + last.width + buttons::GAP
+        }
+        None => row.x,
+    };
+    Some(area(
+        left,
+        row.y + (buttons::HEIGHT - line::MARK_HEIGHT) / 2.0,
+        series.told.mark().width(),
+        line::MARK_HEIGHT,
+    ))
+}
+
+// Where the plot starts: under the logo, the facts line, the ratings, the
+// line that says who recommended the series, and the two lines of the focused
+// episode, each a gap apart. A block that draws nothing takes no gap, the way
+// the header's stack draws them.
 fn plot_at(series: &Series, region: Rectangle, column: f32) -> Point {
     let mut stack = Stack::new(Point::new(region.x, region.y + layout::TOP), layout::GAP);
     stack.add(layout::LOGO_HEIGHT);
@@ -52,18 +75,23 @@ fn plot_at(series: &Series, region: Rectangle, column: f32) -> Point {
         true => 0.0,
         false => ratings::HEIGHT,
     });
+    stack.add(match series.told.by.is_empty() {
+        true => 0.0,
+        false => byline::height(),
+    });
     stack.add(text::height(1, look::FACTS));
     stack.add(text::height(1, look::FACTS));
     stack.at()
 }
 
-/// The status line under an open episode's row, with `focus` on the mark
-/// that holds focus.
+/// The status line under an open episode's row, with a bar this wide, and
+/// `focus` on the mark that holds focus.
 pub(crate) fn status_line<'a>(
     still: &Still,
     status: &'a watch::Status,
-    marks: &'a [(Icon, &'static str)],
+    marks: &'a [line::Mark<'a>],
     focus: Option<usize>,
+    width: f32,
 ) -> line::Line<'a> {
     line::Line {
         share: watch::share(still.progress.as_ref()),
@@ -73,6 +101,10 @@ pub(crate) fn status_line<'a>(
         marks,
         focus,
         halo: true,
+        width,
+        // The header has the room for one line and no more, and the widest
+        // status and its two marks fit it.
+        reach: f32::INFINITY,
     }
 }
 
@@ -100,7 +132,7 @@ impl<A: Art> Page<'_, A> {
         focus: Option<Focus>,
     ) {
         let series = self.series;
-        let region = layout::header(bounds);
+        let region = layout::header(bounds, series.head());
         // The column is a share of the whole frame's width, and not of the
         // content region's, so it ends inside the scrim's full shade.
         let column = bounds.width * COLUMN;
@@ -143,6 +175,8 @@ impl<A: Art> Page<'_, A> {
         stack.add(taken);
 
         let taken = ratings::draw(frame, &series.ratings, stack.at());
+        stack.add(taken);
+        let taken = byline::paged(frame, &series.told.by, stack.at(), column, self.faces);
         stack.add(taken);
 
         let (line, aired, plot) = match series.focused() {
@@ -191,6 +225,11 @@ impl<A: Art> Page<'_, A> {
         let beside = row_at(series, bounds);
         let words = row::Button::drawn(&series.buttons());
         buttons::draw(frame, &words, beside);
+        if let Some(at) = telling_at(series, bounds) {
+            let focused =
+                matches!(focus, Some(Focus::Buttons(index)) if Some(index) == series.telling());
+            line::one_mark(frame, &series.told.mark(), at, focused, self.faces);
+        }
         let Some(still) = series.opened() else {
             return;
         };
@@ -209,16 +248,16 @@ impl<A: Art> Page<'_, A> {
         // shade, so its status draws over a halo. The bar is as wide as the
         // text column where the header has the room.
         let status = still.status();
-        let marks = watch::Mark::drawn(&series.marks());
+        let marks = series.drawn_marks();
         let marked = match focus {
             Some(Focus::EpisodeMark(_, index)) => Some(index),
             _ => None,
         };
+        let width = column.min(region.x + region.width - beside.x);
         line::draw(
             frame,
-            &status_line(still, &status, &marks, marked),
+            &status_line(still, &status, &marks, marked, width),
             under(beside),
-            column.min(region.x + region.width - beside.x),
             self.faces,
         );
     }

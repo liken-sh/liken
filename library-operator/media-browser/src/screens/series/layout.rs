@@ -9,8 +9,8 @@
 use super::{COLUMNS, Focus, Season};
 use crate::look;
 use crate::views::{
-    REACH, area, band, card, clip_marked, divider, people, ratings, screen, scroll, stack, strip,
-    text, wall,
+    REACH, area, band, byline, card, clip_marked, divider, people, ratings, screen, scroll, stack,
+    strip, text, wall,
 };
 use iced_winit::core::Rectangle;
 
@@ -57,27 +57,23 @@ pub fn strip_height() -> f32 {
 // a share of a row, so a person sees that there is more below.
 const TRAIL: f32 = 0.25;
 
-/// The part of the frame the header draws in: the height its blocks take,
-/// whatever this series carries, so the wall under it starts at the same
-/// place on every series. The header draws on the screen's content
-/// region, which `views::screen` states.
-pub fn header(bounds: Rectangle) -> Rectangle {
+/// The part of the frame the header draws in, at this height, which
+/// [`head`] answers. The wall under it starts at the same place on every
+/// series that nobody recommended, whatever else the series carries. The
+/// header draws on the screen's content region, which `views::screen`
+/// states.
+pub fn header(bounds: Rectangle, head: f32) -> Rectangle {
     let content = screen::region(bounds);
-    area(
-        content.x,
-        bounds.y,
-        content.width,
-        head().min(bounds.height),
-    )
+    area(content.x, bounds.y, content.width, head.min(bounds.height))
 }
 
 // The region the rail's bars are counted against at the read. The bars
-// are built at the read, before any frame exists, and the header is one
-// height on every series, so this is the region drawn on
-// `screen::FRAME`. A shorter window draws the same bars in a shorter
-// rail.
+// are built at the read, before any frame exists and before the page knows
+// who recommended the series, so this is the region drawn on
+// `screen::FRAME` under a header without that line. A shorter window, or a
+// header with the line, draws the same bars in a shorter rail.
 pub fn rail_region() -> Rectangle {
-    region(screen::FRAME)
+    region(screen::FRAME, head(false))
 }
 
 // The part of the frame the rail draws in. The mark on a focused bar
@@ -90,8 +86,8 @@ pub fn rail_clip(region: Rectangle) -> Rectangle {
 /// The part of the frame the wall scrolls in, under the header. The grid
 /// is the screen's content region widened by the cell gutter, so the
 /// first and the last column's stills land on the region's own edges.
-pub fn region(bounds: Rectangle) -> Rectangle {
-    let header = header(bounds);
+pub fn region(bounds: Rectangle, head: f32) -> Rectangle {
+    let header = header(bounds, head);
     let grid = wall::columned(screen::region(bounds), COLUMNS);
     area(
         grid.x,
@@ -117,9 +113,9 @@ pub fn lifted(region: Rectangle, lift: f32) -> Rectangle {
 /// the line the page shows its blocks under, which falls from the top of
 /// the frame to `VIEWPORT_TOP` as the header rises, down to the foot of
 /// the header. A header lifted wholly past that line draws nothing.
-pub fn head_shown(bounds: Rectangle, lift: f32) -> Rectangle {
+pub fn head_shown(bounds: Rectangle, lift: f32, head: f32) -> Rectangle {
     let top = lift.clamp(0.0, VIEWPORT_TOP);
-    let foot = head() - lift;
+    let foot = head - lift;
     area(
         bounds.x,
         bounds.y + top,
@@ -130,9 +126,16 @@ pub fn head_shown(bounds: Rectangle, lift: f32) -> Rectangle {
 
 /// The height the header's blocks take with every one of them present.
 /// Each block is cut to its own lines, so this is the height of any
-/// series' header and not of one series'.
-pub fn head() -> f32 {
-    TOP + LOGO_HEIGHT
+/// series' header and not of one series'. The one block that changes it is
+/// the line that says who recommended the series, because most series have
+/// none, and the room it needs would push a row of stills off the frame.
+pub fn head(recommended: bool) -> f32 {
+    let line = match recommended {
+        true => byline::height() + GAP,
+        false => 0.0,
+    };
+    line + TOP
+        + LOGO_HEIGHT
         + GAP
         + text::height(1, look::FACTS)
         + GAP
@@ -331,19 +334,20 @@ impl Layout {
     /// region under it. While focus is on a row under the seasons, the
     /// page scrolls as one stack, the way a movie's page does: the header
     /// leaves the top of the frame first, and the wall scrolls once the
-    /// foot of the header has reached `VIEWPORT_TOP`.
-    pub fn rest(&self, focus: Focus, seasons: &[Season], height: f32) -> Rest {
+    /// foot of the header has reached `VIEWPORT_TOP`. `head` is the height of
+    /// the header.
+    pub fn rest(&self, focus: Focus, seasons: &[Season], height: f32, head: f32) -> Rest {
         let Some((block, tail)) = self.block(focus, seasons) else {
             return Rest::default();
         };
         if !under_the_seasons(focus) {
-            let offset = stack::offset(block, tail, self.content, height - head());
+            let offset = stack::offset(block, tail, self.content, height - head);
             return Rest { lift: 0.0, offset };
         }
         // The page's own space starts at the top of the header, and the
         // part of the frame it scrolls in starts at the strip's line, so
         // a block never rests above that line.
-        let over = head() - VIEWPORT_TOP;
+        let over = head - VIEWPORT_TOP;
         let page = stack::offset(
             area(0.0, over + block.y, 0.0, block.height),
             tail,

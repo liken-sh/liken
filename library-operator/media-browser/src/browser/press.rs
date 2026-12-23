@@ -20,6 +20,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         // A handler that ran outside a press, such as the up-next ask,
         // may have left a description, and this press did not do that.
         self.did = None;
+        self.moved_on();
         let typed = self.typed();
         // Whatever moved without a press lands first, so the motion this
         // press starts runs from what the glass shows.
@@ -66,6 +67,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         // stays for the return path to end.
         if name == "home" && (self.loading.is_some() || self.activity != Activity::Idle) {
             self.picker = None;
+            self.recommending.picker = None;
             self.home();
             return true;
         }
@@ -96,6 +98,15 @@ impl<S: Source, A: Art> Browser<S, A> {
         if self.picker.is_some() {
             self.on_picker(name);
             return true;
+        }
+        if self.recommending.picker.is_some() {
+            // Home and the people key do what they do on any page, and leave
+            // the picker without a change, as back does.
+            if name != "home" && name != "people" {
+                self.on_recommend(name);
+                return true;
+            }
+            self.recommending.picker = None;
         }
         let mut changed = true;
         match name {
@@ -226,7 +237,7 @@ impl<S: Source, A: Art> Browser<S, A> {
 
 // The people a picker holds chosen, by their index in the known list.
 fn picked(picker: &crate::screens::audience::Picker) -> Vec<usize> {
-    (0..picker.tiles())
+    (0..picker.tiles().count)
         .filter(|index| picker.holds(*index))
         .collect()
 }

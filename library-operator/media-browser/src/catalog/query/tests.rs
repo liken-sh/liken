@@ -474,3 +474,17 @@ fn a_subgenre_opens_its_own_wall_and_cycles_the_library_orders() {
         "Heists · 18 movies"
     );
 }
+
+// The page draws the strip under its name and the wall under the name and the
+// count, and a room's list has no order of its own to cycle through.
+#[test]
+fn the_recommendations_are_headed_by_their_name() {
+    let query = Query::Recommended {
+        room: Room::default(),
+    };
+    assert_eq!(query.name("ignored"), "Recommended to you");
+    assert_eq!(query.heading("", counts(2, 1, 1)), "Recommended to you · 2");
+    assert_eq!(query.sort_word(), None);
+    assert_eq!(query.all_titles(), query);
+    assert_eq!(crate::catalog::pool::Kind::of(&query), None);
+}

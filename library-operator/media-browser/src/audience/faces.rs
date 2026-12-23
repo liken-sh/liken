@@ -74,6 +74,10 @@ pub fn disc(side: u32, color: iced_winit::core::Color) -> RgbaImage {
 /// size each screen draws them at.
 #[derive(Debug, Clone)]
 pub struct Faces {
+    // Every known person by their two names. A page that draws somebody who
+    // is not at the screen has their `Person` name alone, and finds what to
+    // call them here.
+    people: Vec<(String, String)>,
     faces: Vec<Cut>,
     // One plain disc at each side the faces were cut at, which a letter
     // draws on where a face draws over art. A filled path would not do
@@ -88,6 +92,7 @@ pub struct Faces {
 impl Default for Faces {
     fn default() -> Self {
         Self {
+            people: Vec::new(),
             faces: Vec::new(),
             discs: Vec::new(),
             scale: 1.0,
@@ -124,6 +129,10 @@ impl Faces {
     /// decoded. A person with no picture gets no face.
     pub fn refresh(&mut self, people: &[Person], sizes: &[f32], scale: f32) {
         let held = std::mem::take(&mut self.faces);
+        self.people = people
+            .iter()
+            .map(|person| (person.name.clone(), person.display_name.clone()))
+            .collect();
         self.scale = scale;
         self.discs = sizes
             .iter()
@@ -170,6 +179,23 @@ impl Faces {
             .find(|face| face.name == name && face.side == side)?
             .image
             .as_ref()
+    }
+
+    /// What to call the person with this `Person` name: their display name,
+    /// or the name itself where the list does not have them.
+    pub fn called<'a>(&'a self, name: &'a str) -> &'a str {
+        self.people
+            .iter()
+            .find(|(known, _)| known == name)
+            .map_or(name, |(_, called)| called.as_str())
+    }
+
+    /// The person with this `Person` name, as a circle draws them.
+    pub fn viewer(&self, name: &str) -> Viewer {
+        Viewer {
+            name: name.to_string(),
+            letter: super::first_letter(self.called(name)),
+        }
     }
 
     /// The plain disc a letter draws on at this logical size, or nothing

@@ -12,8 +12,8 @@ use crate::catalog::memoriam;
 use crate::catalog::pool::Kind;
 use crate::catalog::recency::{FLOOR, SHOWN};
 use crate::catalog::{
-    Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Slot, Sort,
-    Source, library_name,
+    Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Room, Slot,
+    Sort, Source, library_name,
 };
 use crate::focus;
 use crate::screens;
@@ -53,6 +53,9 @@ impl Row {
     /// on is still that row after midnight.
     pub(super) fn same(&self, other: &Self) -> bool {
         match (self, other) {
+            (Self::Query(Query::Recommended { .. }), Self::Query(Query::Recommended { .. })) => {
+                true
+            }
             (Self::Query(one), Self::Query(other)) => one.undated() == other.undated(),
             _ => self == other,
         }
@@ -76,14 +79,29 @@ impl Row {
         )
     }
 
-    // Whether the row shows fewer slots than a drawn strip needs.
+    /// Whether the row is about the people at the screen, and not about the
+    /// catalog: what they are in the middle of, and what somebody recommended
+    /// to them. A room of nobody has neither.
+    pub(super) fn personal(&self) -> bool {
+        matches!(
+            self,
+            Self::Continue | Self::Query(Query::Recommended { .. })
+        )
+    }
+
+    // Whether the row shows fewer slots than a drawn strip needs. One title
+    // that somebody recommended is a whole strip.
     fn unfloored(&self) -> bool {
-        self.recency() || matches!(self, Self::Query(Query::InMemoriam { .. }))
+        self.recency()
+            || matches!(
+                self,
+                Self::Query(Query::InMemoriam { .. } | Query::Recommended { .. })
+            )
     }
 }
 
 // The rows of the page, top to bottom: the banner, what the audience is in
-// the middle of, the strips for the people who died lately, the strips of the
+// the middle of, what somebody recommended to them, the strips for the people who died lately, the strips of the
 // season the day falls in, the two recency strips under the `Shows` fold on
 // `today` in seconds, so a show takes one slot however many episodes it
 // holds, the strips the day chose, the libraries, the genres, and the
@@ -94,12 +112,13 @@ impl Row {
 // catalog gained.
 pub(super) fn rows(
     today: i64,
+    room: &Room,
     remembered: Vec<Query>,
     season: Vec<Query>,
     chosen: Vec<Query>,
 ) -> Vec<Row> {
     let fold = Fold::Shows { today };
-    let mut rows = vec![Row::Banner, Row::Continue];
+    let mut rows = vec![Row::Banner, Row::Continue, recommended(room)];
     rows.extend(remembered.into_iter().map(Row::Query));
     rows.extend(season.into_iter().map(Row::Query));
     rows.push(Row::Query(Query::Released { fold }));
@@ -109,6 +128,11 @@ pub(super) fn rows(
     rows.push(Row::Genres);
     rows.push(Row::Franchises);
     rows
+}
+
+// The row of what somebody recommended to this room.
+pub(super) fn recommended(room: &Room) -> Row {
+    Row::Query(Query::Recommended { room: room.clone() })
 }
 
 /// The slot that ends a strip: its words, and the art it draws as with
@@ -420,6 +444,7 @@ fn library_item(entry: LibraryEntry) -> Item {
         reached: Default::default(),
         franchise: None,
         aside: false,
+        by: Vec::new(),
         said: None,
     }
 }
@@ -451,6 +476,7 @@ fn genre_item(entry: GenreEntry) -> Item {
         reached: Default::default(),
         franchise: None,
         aside: false,
+        by: Vec::new(),
         said: None,
     }
 }
@@ -486,6 +512,7 @@ fn franchise_item(entry: FranchiseEntry) -> Item {
         reached: Default::default(),
         franchise: None,
         aside: false,
+        by: Vec::new(),
         said: None,
     }
 }
@@ -784,7 +811,7 @@ mod tests {
     }
 
     #[test]
-    fn the_page_reads_the_banner_the_resumes_the_recency_rows_the_draw_the_libraries_the_genres_then_the_franchises()
+    fn the_page_reads_the_banner_the_resumes_the_recommended_the_recency_rows_the_draw_the_libraries_the_genres_then_the_franchises()
      {
         let western = Query::Genre {
             name: "Western".into(),
@@ -793,10 +820,17 @@ mod tests {
         };
         let fold = Fold::Shows { today: 0 };
         assert_eq!(
-            rows(0, Vec::new(), Vec::new(), vec![western.clone()]),
+            rows(
+                0,
+                &Room::default(),
+                Vec::new(),
+                Vec::new(),
+                vec![western.clone()]
+            ),
             [
                 Row::Banner,
                 Row::Continue,
+                recommended(&Room::default()),
                 Row::Query(Query::Released { fold }),
                 Row::Query(Query::Added { fold }),
                 Row::Query(western),
@@ -805,7 +839,10 @@ mod tests {
                 Row::Franchises,
             ]
         );
-        assert_eq!(rows(0, Vec::new(), Vec::new(), Vec::new()).len(), 7);
+        assert_eq!(
+            rows(0, &Room::default(), Vec::new(), Vec::new(), Vec::new()).len(),
+            8
+        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ use super::memoriam::Life;
 use super::progress::Played;
 use super::reception::{Scores, Side};
 use super::theme::Theme;
-use super::{Score, Title, library_name};
+use super::{Room, Score, Title, library_name};
 
 /// How a recency query treats episodes. An episode is the only new
 /// thing about a series, and without a fold a season drop is ten slots
@@ -208,6 +208,8 @@ impl SeasonSort {
 /// `InMemoriam` is a few titles of each person who died lately, on the day it
 /// holds, less the people with a strip of their own. `Remembered` is what one
 /// of those people directed or led, across the libraries.
+/// `Recommended` is what was recommended to the people at the screen, the
+/// newest recommendation first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Query {
     Library {
@@ -269,6 +271,9 @@ pub enum Query {
         library: String,
         path: String,
     },
+    Recommended {
+        room: Room,
+    },
 }
 
 impl Query {
@@ -306,6 +311,7 @@ impl Query {
             Self::Subgenre { theme, .. } | Self::Season { theme, .. } => theme.name.to_string(),
             Self::SeasonEpisodes { theme, .. } => format!("{} episodes", theme.name),
             Self::InMemoriam { .. } => "In memoriam".to_string(),
+            Self::Recommended { .. } => "Recommended to you".to_string(),
         }
     }
 
@@ -402,8 +408,8 @@ impl Query {
 
     /// The word the sort button shows, or nothing on a wall that draws no
     /// button: the recency walls, a person, a set, a franchise, a search,
-    /// the lists of the day, the episodes of a season, and the people who
-    /// died lately.
+    /// the lists of the day, the episodes of a season, the people who died
+    /// lately, and the recommendations.
     pub fn sort_word(&self) -> Option<&'static str> {
         match self {
             Self::Library { sort, .. }
@@ -548,6 +554,10 @@ pub struct Slot {
     /// The line of dialogue a search found the work by, and nothing on
     /// every other slot.
     pub said: Option<Box<Said>>,
+    /// The people who recommended the title to somebody at the screen, the
+    /// newest first, on the slots of the strip of recommendations. Empty on
+    /// every other slot.
+    pub recommenders: Vec<String>,
 }
 
 impl Slot {
@@ -575,6 +585,7 @@ impl Slot {
             scores: None,
             aside: false,
             said: None,
+            recommenders: Vec::new(),
         }
     }
 

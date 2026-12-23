@@ -11,16 +11,17 @@ use crate::catalog::pool::Kind;
 /// nothing draws nothing, so it separates no two others.
 ///
 /// The first strip for the people who died lately is under the
-/// continue-watching row, and each further one is behind the next strip that a
-/// person sees: the season's, which stay together, then the released one, then
-/// the added one. Those that are left over join the strips the day chose,
-/// which are in the order [`spread`] finds.
+/// continue-watching row and the strip of what somebody recommended, and each
+/// further one is behind the next strip that a person sees: the season's,
+/// which stay together, then the released one, then the added one. Those that
+/// are left over join the strips the day chose, which are in the order
+/// [`spread`] finds.
 pub(super) fn arrange(blocks: Vec<Block>) -> Vec<Block> {
     let (mut page, mut remembered, mut chosen, mut below) = (vec![], vec![], vec![], vec![]);
     let (mut season, mut released, mut added) = (vec![], vec![], vec![]);
     for block in blocks {
         let group = match block.row() {
-            Row::Banner | Row::Continue => &mut page,
+            Row::Banner | Row::Continue | Row::Query(Query::Recommended { .. }) => &mut page,
             Row::Query(Query::InMemoriam { .. } | Query::Remembered { .. }) => &mut remembered,
             Row::Query(Query::Season { .. } | Query::SeasonEpisodes { .. }) => &mut season,
             Row::Query(Query::Released { .. }) => &mut released,

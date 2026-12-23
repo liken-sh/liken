@@ -45,6 +45,8 @@ mod outline;
 // One press and the line it prints.
 mod press;
 mod reader;
+// The recommendations a person sends, and the picker that sends them.
+mod recommend;
 // The progress store's changes, read for the works a screen draws.
 mod live;
 // The refresh policy: the one place that decides when the browser reads
@@ -56,6 +58,7 @@ mod stack;
 
 use keys::key_of;
 use marks::Marks;
+use recommend::Recommending;
 use refresh::Refresh;
 
 /// The browsing screen, generic over where its rows and its art
@@ -103,6 +106,8 @@ pub struct Browser<S: Source, A: Art> {
     // One clock orders Play requests and marks from this screen.
     position_clock: position::Clock,
     marks: Marks,
+    // The recommendations this screen sends, and the picker that sends them.
+    recommending: Recommending,
     // The wall clock, in whole seconds since the Unix epoch. It is a
     // field so a test states the second every stamp carries. The run
     // clock cannot carry the stamp: it starts at zero on every run, and
@@ -233,6 +238,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             play_topic: String::new(),
             audience_topic: String::new(),
             marks: Marks::default(),
+            recommending: Recommending::default(),
             position_clock: position::Clock::default(),
             now: clock::seconds,
             audience: Audience::default(),
@@ -302,6 +308,14 @@ impl<S: Source, A: Art> Browser<S, A> {
         self
     }
 
+    /// The browser that publishes each recommendation a person sends under this
+    /// branch of the tree, as the press of this `Player`'s screen. A run with
+    /// no branch publishes none.
+    pub fn with_recommendations(mut self, branch: String, player: String) -> Self {
+        self.recommending = Recommending::new(branch, player);
+        self
+    }
+
     /// The browser over this `Person` list, with the audience the run named
     /// already answered. An empty list is a cluster with no `Person`, and
     /// the browser then asks nobody and records nobody.
@@ -344,6 +358,9 @@ impl<S: Source, A: Art> Browser<S, A> {
     // starts with nobody.
     fn raise_picker(&mut self) {
         let chosen = self.audience.chosen(self.clock);
+        // The other picker asked on behalf of the room that this one asks
+        // about, so it goes.
+        self.recommending.picker = None;
         self.picker = Some(screens::audience::Picker::open(
             self.audience.known().len(),
             &chosen,
@@ -414,11 +431,7 @@ impl<S: Source, A: Art> Browser<S, A> {
     // here, because both were read for whoever was watching before.
     fn read_again(&mut self) {
         self.home_stale = true;
-        let people = self.audience.current(self.clock).to_vec();
-        let viewers = self.audience.viewers(self.clock);
-        if let Some(top) = self.stack.last_mut() {
-            top.read_progress(&mut self.source, &people, &viewers);
-        }
+        self.read_people();
     }
 
     // Put the answer on the bus, retained, under this wall second. The
@@ -619,6 +632,9 @@ impl<S: Source, A: Art> Browser<S, A> {
                 }
                 if self.activity != Activity::Idle && status.activity == Activity::Idle {
                     self.returning = true;
+                    if self.activity == Activity::Playing {
+                        self.film_ended();
+                    }
                     self.lifted();
                 }
                 if self.activity == Activity::Idle && status.activity != Activity::Idle {
@@ -660,7 +676,10 @@ impl<S: Source, A: Art> Browser<S, A> {
                     self.restore(&payload);
                 }
             }
-            Moment::Connected => self.republish_audience(),
+            Moment::Connected => {
+                self.republish_audience();
+                self.republish_recommendations();
+            }
         }
     }
 
@@ -715,15 +734,15 @@ impl<S: Source, A: Art> Browser<S, A> {
         if !self.home_stale && self.home_date == today {
             return false;
         }
-        let people = self.audience.current(self.clock).to_vec();
+        let room = self.audience.room(self.clock);
         let viewers = self.audience.viewers(self.clock);
-        self.reader.ask(&mut self.source, today, people, viewers);
+        self.reader.ask(&mut self.source, today, room, viewers);
         self.landed_home()
     }
 
-    // Take what the reader answered, where anything landed: a whole page,
-    // or the continue-watching row alone. The answer is whether the home
-    // page changed, which is a frame to draw.
+    // Take what the reader answered, where anything landed: a whole page, or
+    // the rows about the people at the screen alone. The answer is whether
+    // the home page changed, which is a frame to draw.
     fn landed_home(&mut self) -> bool {
         let landed = self.reader.take();
         let changed = !landed.is_empty();
@@ -744,7 +763,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                     self.home_stale = false;
                     home.apply(page);
                 }
-                reader::Landed::Row(row) => home.apply_row(row),
+                reader::Landed::Rows(rows) => home.apply_rows(rows),
                 reader::Landed::Plays(_) => {}
             }
         }
@@ -1045,6 +1064,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let change = self.source.changed();
         self.refresh.changed(change);
         let touched = self.source.touched();
+        let retold = self.source.recommendations_touched();
         let due = self.refresh.due();
         if due.catalog() {
             // A change marks the home page behind whether or not a page
@@ -1055,7 +1075,8 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             return true;
         }
         let caught_up = due.progress() && self.progress_again();
-        let live = self.touch(&touched);
+        let live = self.touch(&touched) | self.retold(&retold);
+        let offered = self.offer_after_the_film();
         // A home page behind the audience it was read for is asked for
         // here, so a run that names an audience and takes no press still
         // draws the continue-watching row. A read already in flight is left
@@ -1074,6 +1095,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             || heard
             || caught_up
             || live
+            || offered
             || refreshed
             || row
             || asked
@@ -1224,6 +1246,14 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         );
         layers.extend(outlined(outline::Layer::Strip));
         if let Some(picker) = self.picker_layer() {
+            layers.push(
+                canvas(picker)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into(),
+            );
+        }
+        if let Some(picker) = self.recommend_layer() {
             layers.push(
                 canvas(picker)
                     .width(Length::Fill)

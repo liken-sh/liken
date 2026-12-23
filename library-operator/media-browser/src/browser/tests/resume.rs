@@ -484,7 +484,7 @@ fn enter_on_the_circles_raises_the_picker_with_the_room_chosen() {
     assert!(browser.key("enter"));
 
     let picker = browser.picker.as_ref().expect("the picker stands");
-    assert_eq!(picker.tiles(), 1);
+    assert_eq!(picker.tiles().count, 1);
     assert!(picker.holds(0));
 }
 

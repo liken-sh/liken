@@ -8,7 +8,7 @@
 use iced_winit::core::Rectangle;
 
 use super::page::{Blocks, placed, rows, status_line, studio, under};
-use super::{Focus, Movie, row, watch};
+use super::{Focus, Movie, row};
 use crate::look;
 use crate::views::across::Across;
 use crate::views::clock::backing;
@@ -28,7 +28,7 @@ impl Movie {
     pub fn marked(&self, bounds: Rectangle) -> Option<Rectangle> {
         let (blocks, offset) = placed(self, bounds);
         let around = self
-            .playback(&blocks, offset)
+            .playback(&blocks, bounds, offset)
             .or_else(|| studio(self, &blocks, bounds, offset))
             .or_else(|| {
                 rows(self, &blocks, bounds, offset, Some(self.focus))
@@ -41,7 +41,7 @@ impl Movie {
     // The box of the focused button of the playback row or the focused
     // mark on the status line under it, at this scroll down, or nothing
     // while focus is on a row under them.
-    fn playback(&self, blocks: &Blocks, offset: f32) -> Option<Rectangle> {
+    fn playback(&self, blocks: &Blocks, bounds: Rectangle, offset: f32) -> Option<Rectangle> {
         let at = blocks.buttons.at(offset);
         match self.focus {
             Focus::Buttons(index) => {
@@ -51,8 +51,9 @@ impl Movie {
             }
             Focus::Marks(index) => {
                 let status = self.status();
-                let marks = watch::Mark::drawn(&self.marks());
-                line::focused(&status_line(self, &status, &marks, Some(index)), under(at))
+                let marks = self.drawn_marks();
+                let line = status_line(self, &status, &marks, Some(index), bounds);
+                line::focused(&line, under(at))
             }
             Focus::Strip(_)
             | Focus::Franchise(..)

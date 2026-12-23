@@ -9,7 +9,10 @@ use super::{Films, page};
 
 // The words of the marks the page offers.
 fn marks(page: &Movie) -> Vec<&'static str> {
-    page.marks().iter().map(|mark| mark.word()).collect()
+    page.marks()
+        .iter()
+        .map(|mark| mark.drawn(&page.told).words)
+        .collect()
 }
 
 // Press these keys in order, and answer where focus stands after the last.

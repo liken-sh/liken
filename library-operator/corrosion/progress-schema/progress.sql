@@ -7,7 +7,8 @@
 -- a default on every non-null column, no unique index beyond the
 -- primary key, and a primary key on every table.
 --
--- The store records what each Play reached, and it holds no catalog id.
+-- The store records what each Play reached and what people recommended to
+-- each other, and it holds no catalog id.
 -- A work is named by its aliases and a person by their Person name, so
 -- a reader joins progress to the catalog at read time, alias to alias,
 -- and the store never reads the catalog.
@@ -77,3 +78,44 @@ CREATE INDEX plays_watch ON plays (watch);
 -- One Player's Plays in the order they were recorded, which is a
 -- screen's history page read backward.
 CREATE INDEX plays_player_recorded ON plays (player, recorded);
+
+-- One row per press on the Recommend mark. The name is the one the media
+-- browser gives the press, so a press that the bus delivers twice is one
+-- row. The progress role writes this row last, so it also says that the
+-- press was recorded, and it stays when every person it names is forgotten.
+--
+-- kind is movie or series, because a provider can number the two apart. at
+-- is the Unix second of the press. No row says that a recommendation is
+-- over: a reader joins the plays, so a play that is cleared brings it back.
+CREATE TABLE recommendations (
+    recommendation TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT '',
+    player TEXT NOT NULL DEFAULT '',
+    at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (recommendation)
+);
+
+-- One row per provider id of the work a press recommends.
+CREATE TABLE recommendation_aliases (
+    recommendation TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    id TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (recommendation, provider)
+);
+
+-- One row per recommender and recipient of a press. withdrawn is 0 while
+-- the recommendation stands, and the Unix second at which somebody took it
+-- back. It never goes back to 0, so the order of the messages does not
+-- matter. To recommend the title again is a new press.
+CREATE TABLE recommendation_people (
+    recommendation TEXT NOT NULL DEFAULT '',
+    recommender TEXT NOT NULL DEFAULT '',
+    recipient TEXT NOT NULL DEFAULT '',
+    withdrawn INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (recommendation, recommender, recipient)
+);
+
+-- A screen reads what was recommended to the people at it, and whom they
+-- recommended a title to.
+CREATE INDEX recommendation_people_recipient ON recommendation_people (recipient);
+CREATE INDEX recommendation_people_recommender ON recommendation_people (recommender);

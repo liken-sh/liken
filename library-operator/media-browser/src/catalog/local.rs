@@ -19,14 +19,16 @@ use crate::catalog::pool::Candidate;
 use crate::catalog::progress::seen::HeldEpisodes;
 use crate::catalog::recency::DRAWN;
 use crate::catalog::reception::Scored;
+use crate::catalog::recommend::{Press, over, series_over};
 use crate::catalog::season::Season;
 use crate::catalog::stream::Tracks;
 use crate::catalog::theme::{self, Held, Member, Theme};
 use crate::catalog::{
-    Alike, Answer, Change, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry,
+    Alike, Answer, Change, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry, Got,
     Identity, LibraryEntry, Membership, MovieDetails, MovieSet, Order, Person, Place, PlayItem,
-    Progress, Query, Reach, Resume, SeasonSort, Seen, Selection, SeriesDetails, SeriesReaches,
-    Slot, Sort, Source, Studio, TILES, Touched, Work, library_name, recency,
+    Progress, Query, Reach, Recommendations, Resume, Room, SeasonSort, Seen, Selection,
+    SeriesDetails, SeriesReaches, Slot, Sort, Source, Studio, TILES, Touched, Work, library_name,
+    recency,
 };
 use crate::harness::Waker;
 use crate::tracks::Preferences;
@@ -51,6 +53,7 @@ mod play;
 mod pool;
 mod progress;
 mod recent;
+mod recommend;
 mod search;
 mod seen;
 mod series;
@@ -179,15 +182,23 @@ impl LocalCatalog {
 
     /// The same source with the progress store beside the catalog.
     /// `updates` is the progress agent's own HTTP API base. A change to any
-    /// of its three tables names the play the row belongs to, and
-    /// [`Source::touched`] answers the works and the people of each play. A
-    /// file that is not there yet leaves the progress reads empty.
+    /// of the plays' tables names the play the row belongs to, and
+    /// [`Source::touched`] answers the works and the people of each play.
+    /// [`Source::recommendations_touched`] does the same for each press on
+    /// the Recommend mark. A file that is not there yet leaves the progress
+    /// reads empty.
     pub fn with_progress(mut self, path: PathBuf, updates: &str) -> Self {
         if !path.exists() {
             eprintln!("media-browser: no progress store at {}", path.display());
             return self;
         }
-        for table in ["plays", "play_people", "play_aliases"] {
+        for table in [
+            "plays",
+            "play_people",
+            "play_aliases",
+            "recommendations",
+            "recommendation_people",
+        ] {
             updates::follow(
                 self.shared.clone(),
                 updates.to_string(),
@@ -695,6 +706,10 @@ impl Source for LocalCatalog {
                 slots: self.remembered(*today).shared.clone(),
             },
             Query::Remembered { library, path } => self.led(library, path),
+            Query::Recommended { room } => Answer {
+                name: String::new(),
+                slots: self.recommended(room),
+            },
         }
     }
 
@@ -906,6 +921,98 @@ impl Source for LocalCatalog {
             kept.series.push((people.to_vec(), answer.clone()));
         }
         answer
+    }
+
+    fn recommended(&mut self, room: &Room) -> Vec<Slot> {
+        if self.store.is_none() {
+            return Vec::new();
+        }
+        let offered = self.read(|connection| recommend::offered(connection, room));
+        if offered.is_empty() {
+            return Vec::new();
+        }
+        let films = self.film_reach(&room.here);
+        let series = self.series_reach(&room.here);
+        let seen = |offer: &recommend::Offered, person: &String| match offer.table {
+            "series" => series_over(series.get(&offer.work), person),
+            _ => films
+                .get(&offer.work)
+                .is_some_and(|reach| reach.finish(person).is_some()),
+        };
+        let standing: Vec<recommend::Offered> = offered
+            .into_iter()
+            .filter(|offer| !room.here.iter().all(|person| seen(offer, person)))
+            .collect();
+        self.read(|connection| recommend::slots(connection, &standing))
+    }
+
+    fn recommendations(&mut self, library: &str, id: &str, room: &Room) -> Recommendations {
+        if self.store.is_none() {
+            return Recommendations::default();
+        }
+        let stored = self
+            .read_result(|connection| recommend::page(connection, library, id, room))
+            .unwrap_or_default();
+        let held = self.shared.presses.lock().unwrap();
+        over(stored, &held, library, id, room)
+    }
+
+    // The plays of the room stay in the kept copy, because this read is of
+    // other people and of one title.
+    fn got(&mut self, library: &str, id: &str, people: &[String]) -> Vec<(String, Got)> {
+        let mut plays = Vec::new();
+        if self.store.is_some() && !people.is_empty() {
+            plays = self.read(|connection| progress::seen_of(connection, people, library, id));
+        }
+        let work: Work = (library.to_string(), id.to_string());
+        let named = crate::catalog::progress::seen::named(&plays);
+        let held = match named.contains(&work) {
+            true => self
+                .read_result(|connection| held::held(connection, &[work.clone()].into()))
+                .unwrap_or_default(),
+            false => HeldEpisodes::default(),
+        };
+        let films = crate::catalog::progress::seen::films(&plays, people);
+        let series = crate::catalog::progress::seen::series(&plays, &held, people);
+        people
+            .iter()
+            .map(|person| {
+                let got = match series.get(&work) {
+                    Some(reach) => Got::series(Some(reach), person),
+                    None => Got::film(films.get(&work), person),
+                };
+                (person.clone(), got)
+            })
+            .collect()
+    }
+
+    // Resolved on the browser's own connection, as `touched` is.
+    fn recommendations_touched(&mut self) -> Vec<Touched> {
+        if !self.streams || self.store.is_none() {
+            return Vec::new();
+        }
+        let presses = self.shared.take_recommended();
+        if presses.is_empty() {
+            return Vec::new();
+        }
+        match self.read_result(|connection| recommend::resolve(connection, &presses)) {
+            Ok(touched) => touched,
+            Err(_) => {
+                self.shared.progressed.store(true, Ordering::Release);
+                Vec::new()
+            }
+        }
+    }
+
+    fn hold(&mut self, presses: &[Press]) {
+        *self.shared.presses.lock().unwrap() = presses.to_vec();
+    }
+
+    fn recorded(&mut self, press: &Press) -> bool {
+        self.store.is_some()
+            && self
+                .read_result(|connection| recommend::recorded(connection, press))
+                .unwrap_or(false)
     }
 
     fn versions(&mut self) -> Option<Versions> {

@@ -7,7 +7,7 @@
 
 use super::{Browser, lines};
 use crate::art::Art;
-use crate::catalog::Source;
+use crate::catalog::{Selection, Source};
 use crate::screens::{self, Step, loading};
 
 impl<S: Source, A: Art> Browser<S, A> {
@@ -18,14 +18,15 @@ impl<S: Source, A: Art> Browser<S, A> {
     // Read the screen on top again. The home page goes through the
     // reader, so the read that uncovers it never holds the frame thread.
     pub(super) fn reread_top(&mut self) {
-        let people = self.audience.current(self.clock).to_vec();
-        let viewers = self.audience.viewers(self.clock);
         let Some(top) = self.stack.last_mut() else {
             self.refresh_home();
             return;
         };
         top.reread(&mut self.source);
-        top.read_progress(&mut self.source, &people, &viewers);
+        self.read_people();
+        let Some(top) = self.stack.last_mut() else {
+            return;
+        };
         top.volume(&*self.store.borrow(), &mut self.biographies);
     }
 
@@ -80,6 +81,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         match step {
             Step::Stay | Step::Still => {}
             Step::Ask => self.raise_picker(),
+            Step::Recommend(subject) => self.raise_recommend(subject),
             Step::Open(screen) => self.opened(screen),
             Step::Replace(screen) => {
                 self.stack.pop();
@@ -107,6 +109,10 @@ impl<S: Source, A: Art> Browser<S, A> {
                 // that state and keeps its clock, because a state entered
                 // again would run the page's departure a second time while
                 // the film fades into it.
+                self.asked_for(match &selection {
+                    Selection::Movie { id } if recorded => Some((library.clone(), id.clone())),
+                    _ => None,
+                });
                 if self.request_play(&library, &selection, start, next.as_deref(), recorded) {
                     let page = self.stack.last().unwrap_or(&self.home);
                     let line = loading::line(page, &mut self.source, &library, &selection);
@@ -145,9 +151,10 @@ impl<S: Source, A: Art> Browser<S, A> {
     // for itself: only the browser holds the audience and the store that
     // resolves a library's root.
     pub(super) fn opened(&mut self, mut screen: screens::Screen) {
-        let people = self.audience.current(self.clock).to_vec();
+        let room = self.audience.room(self.clock);
         let viewers = self.audience.viewers(self.clock);
-        screen.read_progress(&mut self.source, &people, &viewers);
+        screen.read_progress(&mut self.source, &room.here, &viewers);
+        screen.read_recommendations(&mut self.source, &room);
         screen.volume(&*self.store.borrow(), &mut self.biographies);
         self.stack.push(screen);
         self.on_strip = false;

@@ -44,7 +44,10 @@ fn words(page: &Series) -> Vec<std::borrow::Cow<'static, str>> {
 }
 
 fn marks(page: &Series) -> Vec<&'static str> {
-    page.marks().iter().map(|mark| mark.word()).collect()
+    page.marks()
+        .iter()
+        .map(|mark| mark.drawn(&page.told).words)
+        .collect()
 }
 
 #[test]

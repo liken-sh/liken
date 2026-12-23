@@ -4,10 +4,12 @@
 // studios under it. `episode.rs` holds the moves inside an episode's row.
 
 use super::{COLUMNS, Focus, Series, seasons};
+use crate::catalog::recommend::Kind;
 use crate::catalog::{Query, Selection, Source};
 use crate::focus::{self, Run};
 use crate::screens::franchise::strips::{self, Move};
 use crate::screens::movie::{franchise_press, row};
+use crate::screens::recommend::Subject;
 use crate::screens::wall::Wall;
 use crate::screens::{Screen, Step, person, stripes};
 
@@ -19,6 +21,12 @@ impl Series {
     // wall where the series has no episodes.
     pub(super) fn on_button(&mut self, index: usize, key: &str, source: &mut dyn Source) -> Step {
         match key {
+            "enter" if self.telling() == Some(index) => Step::Recommend(Subject {
+                library: self.library.clone(),
+                id: self.id.clone(),
+                kind: Kind::Series,
+                title: self.title.clone(),
+            }),
             "enter" => match self.buttons().get(index) {
                 // A trailer is in no order, so it offers nothing after it.
                 Some(row::Button::Trailer) => Step::Play {
@@ -42,7 +50,7 @@ impl Series {
                 Step::Stay
             }
             _ => {
-                self.focus = Focus::Buttons(focus::row(index, self.buttons().len(), key));
+                self.focus = Focus::Buttons(focus::row(index, self.stops(), key));
                 Step::Stay
             }
         }
@@ -82,12 +90,13 @@ impl Series {
         }
     }
 
-    // The rung over the first row of stills: the button row where the
-    // series holds a trailer, and the still itself where it holds none.
+    // The rung over the first row of stills: the first place of the series'
+    // own row, which is the trailer or, on a series with none, the mark that
+    // recommends it. It is the still itself where the row has neither.
     fn over_wall(&self, index: usize) -> Focus {
-        match self.trailer {
-            true => Focus::Buttons(0),
-            false => Focus::Still(index),
+        match self.stops() {
+            0 => Focus::Still(index),
+            _ => Focus::Buttons(0),
         }
     }
 

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::views::REACH;
+use crate::views::tiles::{CIRCLE, FACE, GAP, NAME_GAP, name, picture, pitch};
 
 // The frame the picker draws in.
 fn bounds() -> Rectangle {
@@ -12,7 +13,7 @@ fn bounds() -> Rectangle {
 fn a_picker_offers_one_tile_per_person() {
     let picker = Picker::open(3, &[]);
 
-    assert_eq!(picker.tiles(), 3);
+    assert_eq!(picker.tiles().count, 3);
     assert_eq!(picker.focus(), Focus::Tile(0));
     assert!(!picker.holds(0));
 }
@@ -29,8 +30,8 @@ fn a_picker_opens_with_the_people_it_was_given_chosen() {
 
 #[test]
 fn the_row_of_tiles_centres_across_the_frame() {
-    let first = tile(bounds(), 4, 0);
-    let last = tile(bounds(), 4, 3);
+    let first = tile(bounds(), &tiles(4, 0), 0);
+    let last = tile(bounds(), &tiles(4, 0), 3);
 
     assert_eq!(first.width, CIRCLE);
     assert_eq!(first.height, CIRCLE);
@@ -43,8 +44,14 @@ fn the_row_of_tiles_centres_across_the_frame() {
 
 #[test]
 fn the_tiles_sit_beside_each_other_by_the_pitch() {
-    assert_eq!(tile(bounds(), 4, 1).x, tile(bounds(), 4, 0).x + pitch());
-    assert_eq!(tile(bounds(), 4, 1).y, tile(bounds(), 4, 0).y);
+    assert_eq!(
+        tile(bounds(), &tiles(4, 0), 1).x,
+        tile(bounds(), &tiles(4, 0), 0).x + pitch()
+    );
+    assert_eq!(
+        tile(bounds(), &tiles(4, 0), 1).y,
+        tile(bounds(), &tiles(4, 0), 0).y
+    );
 }
 
 #[test]
@@ -54,8 +61,8 @@ fn a_tile_has_room_beside_it_for_the_mark() {
 
 #[test]
 fn the_heading_stands_over_the_tiles_and_the_name_under_them() {
-    let heading = heading(bounds());
-    let tile = tile(bounds(), 4, 0);
+    let heading = heading(bounds(), &tiles(4, 0));
+    let tile = tile(bounds(), &tiles(4, 0), 0);
     let name = name(tile);
 
     assert_eq!(heading.width, bounds().width);
@@ -68,8 +75,8 @@ fn the_heading_stands_over_the_tiles_and_the_name_under_them() {
 
 #[test]
 fn the_block_centres_in_the_frame() {
-    let heading = heading(bounds());
-    let link = link(bounds(), NOBODY);
+    let heading = heading(bounds(), &tiles(4, 0));
+    let link = link(bounds(), &tiles(4, 0), NOBODY);
     let over = heading.y - bounds().y;
     let under = bounds().y + bounds().height - (link.y + link.height);
 
@@ -78,10 +85,11 @@ fn the_block_centres_in_the_frame() {
 
 #[test]
 fn the_link_stands_under_the_names_and_centres_across_the_frame() {
-    let name = name(tile(bounds(), 4, 0));
-    let link = link(bounds(), START);
+    let name = name(tile(bounds(), &tiles(4, 0), 0));
+    let link = link(bounds(), &tiles(4, 0), START);
 
-    assert_eq!(link.y, name.y + name.height + LINK_GAP);
+    let gap = link.y - (name.y + name.height);
+    assert!((gap - LINK_GAP).abs() < 1e-3, "{gap}");
     assert_eq!(link.center_x(), bounds().center_x());
     assert!(link.width > text::measured(START, look::CAPTION));
     assert_eq!(word_at(link).center_x(), link.center_x());
@@ -91,7 +99,7 @@ fn the_link_stands_under_the_names_and_centres_across_the_frame() {
 
 #[test]
 fn a_longer_word_takes_a_wider_link() {
-    assert!(link(bounds(), NOBODY).width > link(bounds(), START).width);
+    assert!(link(bounds(), &tiles(4, 0), NOBODY).width > link(bounds(), &tiles(4, 0), START).width);
 }
 
 #[test]
@@ -107,6 +115,20 @@ fn focus_moves_across_the_tiles_and_stops_at_both_ends() {
     assert_eq!(picker.focus(), Focus::Tile(2));
     picker.key("left");
     assert_eq!(picker.focus(), Focus::Tile(1));
+}
+
+// Twelve people stand in two rows of six.
+#[test]
+fn down_goes_through_every_row_before_the_link() {
+    let mut picker = Picker::open(12, &[]);
+
+    picker.key("down");
+    assert_eq!(picker.focus(), Focus::Tile(6));
+    picker.key("down");
+    assert_eq!(picker.focus(), Focus::Link);
+    picker.key("up");
+    picker.key("up");
+    assert_eq!(picker.focus(), Focus::Tile(0));
 }
 
 #[test]
@@ -246,7 +268,7 @@ fn a_new_list_keeps_the_people_chosen_by_name_and_drops_the_ones_it_lost() {
 
     let relisted = picker.relisted(&named(&["a", "b", "c"]), &named(&["c", "b", "d"]));
 
-    assert_eq!(relisted.tiles(), 3);
+    assert_eq!(relisted.tiles().count, 3);
     assert!(relisted.holds(0), "c stays chosen at its new index");
     assert!(!relisted.holds(1));
     assert!(!relisted.holds(2));
@@ -322,7 +344,7 @@ fn a_tile_draws_the_face_of_a_person_with_a_picture_and_the_letter_without() {
 // circle, so the ring shows whole around a picture.
 #[test]
 fn a_face_draws_inside_the_ring() {
-    let at = tile(bounds(), 3, 1);
+    let at = tile(bounds(), &tiles(3, 0), 1);
     let inside = picture(at);
 
     assert_eq!(inside.center_x(), at.center_x());

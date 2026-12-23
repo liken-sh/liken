@@ -4,6 +4,8 @@
 
 use serde_json::Value;
 
+use crate::catalog::Room;
+
 // The pictures of the people, cut to the circle every screen draws.
 pub mod faces;
 // The picture a person's entry carries.
@@ -252,6 +254,19 @@ impl Audience {
             return &[];
         }
         self.answered.as_deref().unwrap_or_default()
+    }
+
+    /// The people a read of recommendations is for: who is at the screen, and
+    /// everyone this browser knows.
+    pub fn room(&self, at: f64) -> Room {
+        Room {
+            here: self.current(at).to_vec(),
+            known: self
+                .known
+                .iter()
+                .map(|person| person.name.clone())
+                .collect(),
+        }
     }
 
     /// Each person in the current answer as a screen draws them, in the

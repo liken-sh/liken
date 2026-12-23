@@ -40,6 +40,7 @@ pub mod across;
 pub mod band;
 pub mod banner;
 pub mod buttons;
+pub mod byline;
 pub mod card;
 pub mod clip;
 pub mod clock;
@@ -62,6 +63,7 @@ pub mod scroll;
 pub mod stack;
 pub mod strip;
 pub mod text;
+pub mod tiles;
 pub mod volume;
 pub mod wall;
 pub mod watch;
@@ -128,6 +130,13 @@ pub trait Card {
     /// The second line cut to the same band, the way the caption is.
     fn under_fitted(&self) -> &str {
         self.under()
+    }
+
+    /// The people who recommended the title to somebody at the screen, by
+    /// their `Person` names. A card that has any says so on its first line,
+    /// in place of the words it leads with.
+    fn by(&self) -> &[String] {
+        &[]
     }
 
     /// Whether the words the card leads with are a film's tagline, which

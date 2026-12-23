@@ -62,6 +62,7 @@ fn walled(query: &Query) -> String {
         Query::Subgenre { .. } => "a subgenre wall".to_string(),
         Query::Season { .. } => "a season wall".to_string(),
         Query::SeasonEpisodes { .. } => "a season's episodes wall".to_string(),
+        Query::Recommended { .. } => "the wall of what was recommended".to_string(),
         Query::InMemoriam { .. } => "the in memoriam wall".to_string(),
     }
 }

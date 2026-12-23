@@ -7,6 +7,7 @@ mod episode;
 mod head;
 mod more;
 mod pickup;
+mod recommend;
 mod resume;
 mod seasons;
 mod serials;

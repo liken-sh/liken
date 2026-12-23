@@ -7,6 +7,7 @@ use std::time::Duration;
 use rustix::event::{PollFd, PollFlags, poll};
 use tempfile::TempDir;
 
+use super::Row;
 use crate::catalog::local::clock::{Manual, Monotonic};
 use crate::catalog::local::{Dialogue, LocalCatalog};
 use crate::catalog::{Change, Source};
@@ -342,16 +343,48 @@ fn a_progress_event_names_its_play_and_the_person_a_delete_took_off() {
         ("plays", r#"{"notify":["update",[]]}"#, None),
     ];
     for (table, event, expected) in cases {
-        let expected =
-            expected.map(|(play, removed)| (play.to_string(), removed.map(str::to_string)));
+        let expected = expected.map(|(play, removed)| Row::Play {
+            play: play.to_string(),
+            removed: removed.map(str::to_string),
+        });
         assert_eq!(super::named(table, event), expected, "{table} {event}");
     }
 }
 
-// A progress stream keeps the play each event names, and a stream that
-// cannot name one marks the whole store changed.
+// A row of recommendation_people names both people in its key, so a row
+// that a forget deletes still says whose screens change.
 #[test]
-fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
+fn an_event_of_a_recommendation_names_its_press_and_the_people_of_its_row() {
+    let cases: [(&str, &str, &[&str]); 3] = [
+        (
+            "recommendations",
+            r#"{"notify":["update",["recommend-den-1"]]}"#,
+            &[],
+        ),
+        (
+            "recommendation_people",
+            r#"{"notify":["update",["recommend-den-1","ada","bo"]]}"#,
+            &["ada", "bo"],
+        ),
+        (
+            "recommendation_people",
+            r#"{"notify":["delete",["recommend-den-1","ada","bo"]]}"#,
+            &["ada", "bo"],
+        ),
+    ];
+    for (table, event, people) in cases {
+        let expected = Row::Press {
+            press: "recommend-den-1".to_string(),
+            people: people.iter().map(|name| (*name).to_string()).collect(),
+        };
+        assert_eq!(super::named(table, event), Some(expected), "{event}");
+    }
+}
+
+// A progress stream keeps the play or the press each event names, and a
+// stream that cannot name one marks the whole store changed.
+#[test]
+fn a_progress_event_keeps_what_it_names_and_wakes_the_loop() {
     let agent = FakeAgent::start();
     let dir = TempDir::new().unwrap();
     let store = dir.path().join("progress.db");
@@ -361,7 +394,8 @@ fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
     source.wake_by(Arc::new(move || {
         let _ = sender.send(());
     }));
-    let mut streams = agent.subscriptions(7);
+    // Four streams of the catalog and five of the progress store.
+    let mut streams = agent.subscriptions(9);
 
     send(
         streams.get_mut("plays").unwrap(),
@@ -373,6 +407,16 @@ fn a_progress_event_keeps_its_play_and_wakes_the_loop() {
         source.shared.take_touched().into_keys().collect::<Vec<_>>(),
         ["den-1"]
     );
+    assert_eq!(source.changed(), Change::None);
+
+    send(
+        streams.get_mut("recommendation_people").unwrap(),
+        r#"{"notify":["update",["recommend-den-1","ada","bo"]]}"#,
+    );
+    receiver.recv_timeout(DEADLINE).unwrap();
+
+    let presses = source.shared.take_recommended();
+    assert_eq!(presses.into_keys().collect::<Vec<_>>(), ["recommend-den-1"]);
     assert_eq!(source.changed(), Change::None);
 
     send(

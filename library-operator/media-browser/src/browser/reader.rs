@@ -1,9 +1,9 @@
-// The home page's reader. The browser asks it for a page, for the
-// continue-watching row alone, or for the plays a touch needs read, and
-// takes what landed. A source that gives a second read of its own reads on
-// a thread and wakes the loop when the read is in hand, and a source that
-// gives none reads in place on the ask, so a test reads the same way with
-// no thread.
+// The home page's reader. The browser asks it for a page, for the rows about
+// the people at the screen alone, or for the plays a touch needs read, and
+// takes what landed. A source that gives a second read of its own reads on a
+// thread and wakes the loop when the read is in hand, and a source that gives
+// none reads in place on the ask, so a test reads the same way with no
+// thread.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -14,14 +14,14 @@ use std::time::Instant;
 use crate::audience::Viewer;
 use crate::catalog::draw::Date;
 use crate::catalog::local::{Kept, Versions};
-use crate::catalog::{Source, Work};
+use crate::catalog::{Room, Source, Work};
 use crate::harness::Waker;
 use crate::screens::home::{self, Page};
 
 /// What the browser asks for a home page. One read runs at a time, and
 /// an ask made while one runs is served by one read after it, so a burst
 /// of asks costs two reads and not one each. A page answers every row, so
-/// a row asked for while a page is due is served by the page.
+/// rows asked for while a page is due are served by the page.
 pub struct Reader {
     // The thread over the second source, or nothing where the source
     // gave none and every read runs in place.
@@ -64,19 +64,13 @@ impl Reader {
 
     /// Ask for one page of this date, for these people. A read already in
     /// flight is left to land, and one read follows it.
-    pub fn ask(
-        &mut self,
-        source: &mut dyn Source,
-        today: Date,
-        people: Vec<String>,
-        viewers: Vec<Viewer>,
-    ) {
+    pub fn ask(&mut self, source: &mut dyn Source, today: Date, room: Room, viewers: Vec<Viewer>) {
         self.send(
             source,
             Ask {
                 what: What::Page,
                 date: today,
-                people,
+                room,
                 viewers,
                 at: (0, 0),
                 works: Vec::new(),
@@ -84,14 +78,14 @@ impl Reader {
         );
     }
 
-    /// Ask for the continue-watching row alone, for these people.
-    pub fn ask_row(&mut self, source: &mut dyn Source, people: Vec<String>, viewers: Vec<Viewer>) {
+    /// Ask for the rows about the people at the screen alone.
+    pub fn ask_rows(&mut self, source: &mut dyn Source, room: Room, viewers: Vec<Viewer>) {
         self.send(
             source,
             Ask {
-                what: What::Row,
+                what: What::Rows,
                 date: Date::today(),
-                people,
+                room,
                 viewers,
                 at: (0, 0),
                 works: Vec::new(),
@@ -115,7 +109,10 @@ impl Reader {
         let ask = Ask {
             what: What::Plays,
             date: Date::today(),
-            people,
+            room: Room {
+                here: people,
+                ..Room::default()
+            },
             viewers: Vec::new(),
             at,
             works,
@@ -131,7 +128,7 @@ impl Reader {
         self.due_plays = Some(match self.due_plays.take() {
             // The later ask's versions hold every write the earlier one's
             // did, and its read lands for the works of both.
-            Some(held) if held.people == ask.people => {
+            Some(held) if held.room == ask.room => {
                 let mut works = held.works;
                 for work in ask.works {
                     if !works.contains(&work) {
@@ -151,7 +148,7 @@ impl Reader {
         };
         if self.reading {
             self.due = Some(match self.due.take() {
-                Some(held) if held.what == What::Page && ask.what == What::Row => held,
+                Some(held) if held.what == What::Page && ask.what == What::Rows => held,
                 _ => ask,
             });
             return;
@@ -193,11 +190,11 @@ impl Reader {
     }
 }
 
-/// What one read answered: a whole page, the continue-watching row, or
-/// the plays a touch asked for.
+/// What one read answered: a whole page, the rows about the people at the
+/// screen, or the plays a touch asked for.
 pub enum Landed {
     Page(Page),
-    Row(home::RowRead),
+    Rows(home::RowRead),
     Plays(Plays),
 }
 
@@ -214,16 +211,16 @@ pub struct Plays {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
     Page,
-    Row,
+    Rows,
     Plays,
 }
 
-// What one read is asked for: the page or the row, the date the day's draw
-// is seeded by, and the people the continue-watching row is read for.
+// What one read is asked for: the page or the rows, the date the day's draw
+// is seeded by, and the people the rows about them are read for.
 struct Ask {
     what: What,
     date: Date,
-    people: Vec<String>,
+    room: Room,
     // Those people as the row's heading draws them.
     viewers: Vec<Viewer>,
     // For a read of the plays, the versions to adopt the copy at and the
@@ -273,19 +270,19 @@ fn read(source: &mut dyn Source, ask: &Ask, timed: &AtomicBool) -> Landed {
     let started = Instant::now();
     let (landed, what) = match ask.what {
         What::Page => (
-            Landed::Page(home::read(source, ask.date, &ask.people, &ask.viewers)),
+            Landed::Page(home::read(source, ask.date, &ask.room.known, &ask.viewers)),
             "home page",
         ),
-        What::Row => (
-            Landed::Row(home::read_row(source, &ask.people, &ask.viewers)),
+        What::Rows => (
+            Landed::Rows(home::read_rows(source, &ask.room.known, &ask.viewers)),
             "continue-watching row",
         ),
         What::Plays => (
             Landed::Plays(Plays {
-                people: ask.people.clone(),
+                people: ask.room.here.clone(),
                 works: ask.works.clone(),
                 at: ask.at,
-                copy: source.read_plays(&ask.people),
+                copy: source.read_plays(&ask.room.here),
             }),
             "progress",
         ),

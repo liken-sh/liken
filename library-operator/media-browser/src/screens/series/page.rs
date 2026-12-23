@@ -36,7 +36,7 @@ use crate::views::{ink, layers};
 // The header: its blocks, and where its button row and status line stand.
 mod header;
 
-pub(super) use header::{row_at, status_line, under};
+pub(super) use header::{row_at, status_line, telling_at, under};
 
 // The share of the width the column of text takes. The column ends inside
 // the part of the scrim that holds its full shade, so every line reads
@@ -94,7 +94,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
         // `ink::under` holds its text there too, because a line of text
         // keeps the clip of its own band.
         let raised = area(bounds.x, bounds.y - lift, bounds.width, bounds.height);
-        let shown = layout::head_shown(bounds, lift);
+        let shown = layout::head_shown(bounds, lift, series.head());
         ink::under(shown.y, || {
             crate::views::clip::within(&mut frame, shown, |frame| {
                 self.header(frame, store, raised, shown, focus);
@@ -258,16 +258,17 @@ pub(super) fn studio_box(series: &Series, placed: &Placed, index: usize) -> Opti
     series.foot.placed(at, width).get(index).copied()
 }
 
-/// The part of the wall's region the stills draw in at these bounds: the
+/// The part of the wall's whole region the stills draw in: the
 /// rail takes the right edge of the region, and the stills keep the rest.
-pub(super) fn stills_region(bounds: Rectangle, bars: &[rail::Bar]) -> Rectangle {
-    rail::beside_at(layout::region(bounds), bars, RAIL.0)
+pub(super) fn stills_region(whole: Rectangle, bars: &[rail::Bar]) -> Rectangle {
+    rail::beside_at(whole, bars, RAIL.0)
 }
 
 /// The wall of this series at these bounds, at rest.
 pub(super) fn placed(series: &Series, bounds: Rectangle) -> Placed {
-    let whole = layout::region(bounds);
-    let region = stills_region(bounds, &series.bars);
+    let head = series.head();
+    let whole = layout::region(bounds, head);
+    let region = stills_region(whole, &series.bars);
     let cells = wall::lined(region.width, wall::STILL, COLUMNS, card::LINES);
     let inset = (cells.width - cells.poster_width) / 2.0;
     let layout = Layout::of(
@@ -278,7 +279,12 @@ pub(super) fn placed(series: &Series, bounds: Rectangle) -> Placed {
         series.more.is_some(),
         series.foot.height(region.width - 2.0 * inset),
     );
-    let rest = layout.rest(seasons::standing(series), &series.seasons, bounds.height);
+    let rest = layout.rest(
+        seasons::standing(series),
+        &series.seasons,
+        bounds.height,
+        head,
+    );
     Placed {
         whole,
         region,
@@ -414,7 +420,7 @@ pub(super) fn rows<'a>(
 /// the frame whatever the wall under it has scrolled to.
 pub fn head(bounds: Rectangle) -> Rectangle {
     area(
-        layout::header(bounds).x,
+        crate::views::screen::region(bounds).x,
         bounds.y + layout::TOP,
         layout::LOGO_WIDTH,
         layout::LOGO_HEIGHT,
@@ -450,7 +456,7 @@ impl Series {
             // backdrop.
             ground: move |bounds| {
                 let lift = self.lift.toward(placed(self, bounds).lift, at);
-                layers::Ground::Below(layout::head() - lift)
+                layers::Ground::Below(self.head() - lift)
             },
             front: Page {
                 series: self,

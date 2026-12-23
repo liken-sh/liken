@@ -394,7 +394,7 @@ fn enter_on_the_question_mark_asks_again_with_nobody_chosen() {
     assert!(browser.key("enter"));
 
     let picker = browser.picker.as_ref().expect("the picker stands");
-    assert_eq!(picker.tiles(), 1);
+    assert_eq!(picker.tiles().count, 1);
     assert!(!picker.holds(0));
 }
 
@@ -422,7 +422,7 @@ fn enter_on_the_circles_asks_again_with_the_room_chosen() {
     assert!(browser.key("enter"));
 
     let picker = browser.picker.as_ref().expect("the picker stands");
-    assert_eq!(picker.tiles(), 2);
+    assert_eq!(picker.tiles().count, 2);
     assert!(picker.holds(0));
     assert!(picker.holds(1));
 }
@@ -461,7 +461,7 @@ fn the_people_key_raises_the_picker_over_the_page() {
     assert!(browser.key("people"));
 
     let picker = browser.picker.as_ref().expect("the picker stands");
-    assert_eq!(picker.tiles(), 2);
+    assert_eq!(picker.tiles().count, 2);
     assert!(picker.holds(0));
     assert!(picker.holds(1));
     assert_eq!(browser.stack.len(), 2);

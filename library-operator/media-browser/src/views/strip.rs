@@ -338,7 +338,7 @@ pub fn draw<T: Card, A: Art>(
                     progress::faces(frame, member, slot, faces);
                 }
                 if strip.lines > 0 {
-                    card::draw(frame, member, caption_band(slot));
+                    card::draw(frame, member, caption_band(slot), strip.faces);
                 }
             }
             // The last slot draws its art with its words as the caption,

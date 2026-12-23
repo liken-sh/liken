@@ -58,9 +58,13 @@ func setPeerState(t *testing.T, db *sql.DB, state string) {
 	}
 }
 
-// The three tables the store is made of, with the columns the progress
-// role writes and reads.
-func TestTheProgressSchemaHoldsTheThreeTables(t *testing.T) {
+// progressTables is every table of the store.
+var progressTables = []string{"plays", "play_people", "play_aliases",
+	"recommendations", "recommendation_aliases", "recommendation_people"}
+
+// The tables the store is made of, with the columns the progress role
+// writes and reads.
+func TestTheProgressSchemaHoldsItsTables(t *testing.T) {
 	db := newSQLiteProgress(t)
 
 	cases := []struct {
@@ -72,6 +76,9 @@ func TestTheProgressSchemaHoldsTheThreeTables(t *testing.T) {
 			"position_version", "play_uid", "attempt", "pod_uid"}},
 		{"play_people", []string{"play", "person"}},
 		{"play_aliases", []string{"play", "provider", "id"}},
+		{"recommendations", []string{"recommendation", "kind", "player", "at"}},
+		{"recommendation_aliases", []string{"recommendation", "provider", "id"}},
+		{"recommendation_people", []string{"recommendation", "recommender", "recipient", "withdrawn"}},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.table, func(t *testing.T) {
@@ -82,13 +89,15 @@ func TestTheProgressSchemaHoldsTheThreeTables(t *testing.T) {
 	}
 }
 
-// The store's reads take two indexes: one person's plays, and one
-// Player's plays in the order they were recorded. plays_watch serves
+// The store's reads take four indexes: one person's plays, one Player's
+// plays in the order they were recorded, and one person's recommendations
+// from either side. plays_watch serves
 // no read, and it stays because the schema cannot drop an index.
 func TestTheProgressSchemaHoldsTheIndexesTheReadsTake(t *testing.T) {
 	db := newSQLiteProgress(t)
 
-	for _, name := range []string{"play_people_person", "plays_watch", "plays_player_recorded"} {
+	for _, name := range []string{"play_people_person", "plays_watch", "plays_player_recorded",
+		"recommendation_people_recipient", "recommendation_people_recommender"} {
 		if !holdsProgressIndex(t, db, name) {
 			t.Errorf("the schema holds no index %s", name)
 		}
@@ -101,7 +110,7 @@ func TestTheProgressSchemaHoldsTheIndexesTheReadsTake(t *testing.T) {
 func TestTheProgressSchemaKeepsTheCrSqliteColumnRules(t *testing.T) {
 	db := newSQLiteProgress(t)
 
-	for _, table := range []string{"plays", "play_people", "play_aliases"} {
+	for _, table := range progressTables {
 		keys := 0
 		rows, err := db.Query(`SELECT name, "notnull", dflt_value, pk FROM pragma_table_info(?)`, table)
 		if err != nil {
@@ -130,7 +139,7 @@ func TestTheProgressSchemaKeepsTheCrSqliteColumnRules(t *testing.T) {
 // only CREATE TABLE and CREATE INDEX out of a schema file.
 func TestTheProgressSchemaStatesNothingCrSqliteRefuses(t *testing.T) {
 	db := newSQLiteProgress(t)
-	for _, table := range []string{"plays", "play_people", "play_aliases"} {
+	for _, table := range progressTables {
 		rows, err := db.Query(`SELECT name, "unique", origin FROM pragma_index_list(?)`, table)
 		if err != nil {
 			t.Fatal(err)

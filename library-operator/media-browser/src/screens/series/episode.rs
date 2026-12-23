@@ -85,10 +85,13 @@ impl Series {
     // One mark on one episode, for everyone at the screen.
     fn mark(&self, index: usize, mark: watch::Mark) -> Step {
         let still = &self.stills[index];
+        let Some(mark) = mark.title() else {
+            return Step::Stay;
+        };
         Step::Mark {
             library: self.library.clone(),
             selection: self.episode(still),
-            mark: mark.title(),
+            mark,
             duration: marked_duration(still.progress.as_ref(), still.duration),
         }
     }

@@ -32,6 +32,7 @@ mod plays;
 mod prefetch;
 mod rail;
 mod reader;
+mod recommend;
 mod resume;
 mod search;
 mod starting;
@@ -54,11 +55,12 @@ use crate::catalog::dialogue::Heard;
 use crate::catalog::dialogue::ask::Ask;
 use crate::catalog::draw::Date;
 use crate::catalog::pool::Candidate;
+use crate::catalog::recommend as rows;
 use crate::catalog::{
     Answer, Change, Credit, CreditSlot, Credits, Entry, Episode, FileFacts, Fold, Franchise,
-    FranchiseEntry, GenreEntry, GenreSort, Held, Identity, InSeries, LibraryEntry, Membership,
+    FranchiseEntry, GenreEntry, GenreSort, Got, Held, Identity, InSeries, LibraryEntry, Membership,
     MovieDetails, MovieSet, Order, Person, Place, PlayItem, Presentation, Progress, Query, Reach,
-    Resume, SeriesDetails, SeriesReach, Slot, Title, Touched, Work,
+    Recommendations, Resume, Room, SeriesDetails, SeriesReach, Slot, Title, Touched, Work,
 };
 use crate::screens::home::Home;
 use crate::screens::movie::Focus;
@@ -175,6 +177,18 @@ struct Fake {
     // Where each episode of the fake serial is in its file, by its numbers.
     // An episode not named here is the whole of its file.
     places: Vec<((i64, i64), Place)>,
+    // What each title's page says about recommendations, by the title's id,
+    // the presses the browser holds over it, and the names of the ones the
+    // store has.
+    told: HashMap<String, Recommendations>,
+    held: Vec<rows::Press>,
+    stored: Vec<String>,
+    // The strip of what somebody recommended to the people at the screen, and
+    // the rows the store changed since the browser last asked.
+    recommended: Vec<Slot>,
+    retold: Vec<Touched>,
+    // How far a person who is away got in every title, by name.
+    got: HashMap<String, Got>,
     // The people the last of the three progress reads named.
     watching: Vec<String>,
 }
@@ -473,7 +487,10 @@ impl Source for Fake {
     }
 
     fn wall(&mut self, query: &Query) -> Answer {
-        self.calls.push("wall");
+        self.calls.push(match query {
+            Query::Recommended { .. } => "recommended",
+            _ => "wall",
+        });
         match query {
             Query::Library { library, .. } => {
                 let kind = match library.as_str() {
@@ -543,6 +560,10 @@ impl Source for Fake {
             | Query::SeasonEpisodes { .. }
             | Query::InMemoriam { .. }
             | Query::Remembered { .. } => Answer::default(),
+            Query::Recommended { room } => Answer {
+                name: "Recommended to you".into(),
+                slots: self.recommended(room),
+            },
             Query::Genre { name, .. } | Query::Studio { name, .. } => Answer {
                 name: name.clone(),
                 slots: (1..=self.movies)
@@ -881,6 +902,42 @@ impl Source for Fake {
 
     fn touched(&mut self) -> Vec<Touched> {
         std::mem::take(&mut self.touched)
+    }
+
+    fn recommended(&mut self, room: &Room) -> Vec<Slot> {
+        match room.here.is_empty() {
+            true => Vec::new(),
+            false => self.recommended.clone(),
+        }
+    }
+
+    fn recommendations(&mut self, library: &str, id: &str, room: &Room) -> Recommendations {
+        let stored = self.told.get(id).cloned().unwrap_or_default();
+        rows::over(stored, &self.held, library, id, room)
+    }
+
+    fn got(&mut self, _library: &str, _id: &str, people: &[String]) -> Vec<(String, Got)> {
+        people
+            .iter()
+            .map(|name| {
+                (
+                    name.clone(),
+                    self.got.get(name).copied().unwrap_or_default(),
+                )
+            })
+            .collect()
+    }
+
+    fn recommendations_touched(&mut self) -> Vec<Touched> {
+        std::mem::take(&mut self.retold)
+    }
+
+    fn hold(&mut self, presses: &[rows::Press]) {
+        self.held = presses.to_vec();
+    }
+
+    fn recorded(&mut self, press: &rows::Press) -> bool {
+        self.stored.contains(&press.name)
     }
 
     // The fake keeps no plays of its own, so the copy is empty, and the

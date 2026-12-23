@@ -25,6 +25,8 @@ pub enum Icon {
     /// A bar with a triangle that points away from it: play from here
     /// onward.
     Onward,
+    /// A speech bubble: tell somebody about the work.
+    Tell,
 }
 
 /// The side of an icon beside words of this size. An icon is a pixel
@@ -107,6 +109,20 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, glyph: Icon, at: Rectangle, ink
             path.line_to(point(21.5, 12.0));
             path.line_to(point(21.5, 20.0));
             path.line_to(point(15.0, 17.5));
+        }
+        // The bubble is one line, so its tail leaves the foot with no edge
+        // across it: from the right of the tail round the four corners, and
+        // down to the tail's point.
+        Icon::Tell => {
+            let round = 2.0 * unit;
+            path.move_to(point(12.0, 16.0));
+            path.arc_to(point(20.5, 16.0), point(20.5, 4.5), round);
+            path.arc_to(point(20.5, 4.5), point(3.5, 4.5), round);
+            path.arc_to(point(3.5, 4.5), point(3.5, 16.0), round);
+            path.arc_to(point(3.5, 16.0), point(7.0, 16.0), round);
+            path.line_to(point(7.0, 16.0));
+            path.line_to(point(7.0, 20.5));
+            path.close();
         }
     });
     frame.stroke(

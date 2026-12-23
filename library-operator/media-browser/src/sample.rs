@@ -10,8 +10,9 @@ use crate::catalog::recency::{self, Candidate};
 use crate::catalog::stream::Tracks;
 use crate::catalog::{
     Answer, Change, Credit, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry,
-    LibraryEntry, Membership, MovieDetails, MovieSet, Person, PlayItem, Presentation, Query, Score,
-    Selection, SeriesDetails, Slot, Sort, Source, TILES, Title, library_name, pool,
+    Got, LibraryEntry, Membership, MovieDetails, MovieSet, Person, PlayItem, Presentation, Query,
+    Recommendations, Room, Score, Selection, SeriesDetails, Slot, Sort, Source, TILES, Title,
+    library_name, pool,
 };
 use crate::harness::Waker;
 use crate::tracks::Preferences;
@@ -34,6 +35,9 @@ mod orders;
 
 // The invented studios, which a movie's page and a studio's wall share.
 mod studios;
+
+// The invented recommendations, between the people of the browser's list.
+mod recommend;
 
 // The search index over the invented rows, so a local run with no
 // catalog and a test search the way a run over the local catalog does.
@@ -186,6 +190,10 @@ impl Source for Catalog {
             | Query::Season { .. }
             | Query::InMemoriam { .. }
             | Query::Remembered { .. } => Answer::default(),
+            Query::Recommended { room } => Answer {
+                name: String::new(),
+                slots: recommend::strip(room),
+            },
             Query::SeasonEpisodes { .. } => Answer {
                 name: String::new(),
                 slots: self
@@ -363,6 +371,18 @@ impl Source for Catalog {
 
     fn series_reach(&mut self, people: &[String]) -> crate::catalog::SeriesReaches {
         careers::series_reach(people).into()
+    }
+
+    fn recommended(&mut self, room: &Room) -> Vec<Slot> {
+        recommend::strip(room)
+    }
+
+    fn recommendations(&mut self, _library: &str, id: &str, room: &Room) -> Recommendations {
+        recommend::page(id, room)
+    }
+
+    fn got(&mut self, _library: &str, _id: &str, people: &[String]) -> Vec<(String, Got)> {
+        recommend::got(people)
     }
 
     // The invented main file of one movie, so a select on Play enters

@@ -10,7 +10,9 @@ use crate::catalog::progress::{self, Finish};
 use crate::clock;
 use crate::screens::TitleMark;
 use crate::screens::facts;
+use crate::screens::recommend::Told;
 use crate::views::icon::Icon;
+use crate::views::watch as line;
 
 /// One mark on the status line. Each one applies to everyone at the
 /// screen, at once.
@@ -20,38 +22,37 @@ pub enum Mark {
     Watched,
     /// Clear the work's progress.
     Cleared,
+    /// Recommend the title to somebody who is not at the screen. It changes
+    /// no progress.
+    Recommend,
 }
 
 impl Mark {
-    /// The word the mark draws.
-    pub fn word(self) -> &'static str {
+    /// The mark as the status line draws it. What the title's page says about
+    /// recommendations gives the mark that recommends it its words and faces.
+    pub fn drawn(self, told: &Told) -> line::Mark<'_> {
         match self {
-            Self::Watched => "Mark watched",
-            Self::Cleared => "Clear progress",
+            Self::Watched => line::Mark {
+                icon: Icon::Check,
+                words: "Mark watched",
+                to: &[],
+            },
+            Self::Cleared => line::Mark {
+                icon: Icon::Undo,
+                words: "Clear progress",
+                to: &[],
+            },
+            Self::Recommend => told.mark(),
         }
     }
 
-    /// The glyph the mark draws before its words.
-    pub fn icon(self) -> Icon {
+    /// The mark the bus message carries, or nothing for the one that changes
+    /// no progress.
+    pub fn title(self) -> Option<TitleMark> {
         match self {
-            Self::Watched => Icon::Check,
-            Self::Cleared => Icon::Undo,
-        }
-    }
-
-    /// The marks as the status line draws them, each with its glyph.
-    pub fn drawn(marks: &[Self]) -> Vec<(Icon, &'static str)> {
-        marks
-            .iter()
-            .map(|mark| (mark.icon(), mark.word()))
-            .collect()
-    }
-
-    /// The mark the bus message carries.
-    pub fn title(self) -> TitleMark {
-        match self {
-            Self::Watched => TitleMark::Watched,
-            Self::Cleared => TitleMark::Cleared,
+            Self::Watched => Some(TitleMark::Watched),
+            Self::Cleared => Some(TitleMark::Cleared),
+            Self::Recommend => None,
         }
     }
 }
@@ -220,17 +221,33 @@ mod tests {
 
     #[test]
     fn every_mark_carries_its_own_word_glyph_and_bus_mark() {
-        assert_eq!(
-            [Mark::Watched, Mark::Cleared].map(|mark| (mark.word(), mark.icon(), mark.title())),
-            [
-                ("Mark watched", Icon::Check, TitleMark::Watched),
-                ("Clear progress", Icon::Undo, TitleMark::Cleared)
-            ]
-        );
-        assert_eq!(
-            Mark::drawn(&[Mark::Cleared]),
-            [(Icon::Undo, "Clear progress")]
-        );
+        let told = Told {
+            to: vec!["ada".to_string()],
+            ..Told::default()
+        };
+        let cases = [
+            (
+                Mark::Watched,
+                "Mark watched",
+                Icon::Check,
+                Some(TitleMark::Watched),
+            ),
+            (
+                Mark::Cleared,
+                "Clear progress",
+                Icon::Undo,
+                Some(TitleMark::Cleared),
+            ),
+            (Mark::Recommend, "Recommended to", Icon::Tell, None),
+        ];
+        for (mark, words, icon, title) in cases {
+            let drawn = mark.drawn(&told);
+            assert_eq!(
+                (drawn.words, drawn.icon, mark.title()),
+                (words, icon, title)
+            );
+        }
+        assert_eq!(Mark::Recommend.drawn(&told).to, ["ada"]);
     }
 
     #[test]

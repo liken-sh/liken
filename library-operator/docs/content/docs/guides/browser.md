@@ -1,7 +1,7 @@
 ---
 title: Put the media browser on a screen
 weight: 50
-description: "Put the media browser on a Player's screen in place of the idle screen, and learn its keys, its screens, and how it starts playback. Use when a Player should show the namespace's catalog and start a Play from a remote."
+description: "Put the media browser on a Player's screen in place of the idle screen, and learn its keys, its screens, and how it starts playback. Use when a Player should show the namespace's catalog and start a Play from a remote, or when a person wants to recommend a film or a series to somebody else in the house."
 ---
 
 # Put the media browser on a screen
@@ -189,7 +189,8 @@ Enter on the rail's sort button cycles
 ## 5. The screens
 
 The home page is the bottom of the stack. It draws a banner, a
-continue-watching row, the strips of the season, what was recently
+continue-watching row, what [somebody recommended](#recommending-a-title)
+to the people at the screen, the strips of the season, what was recently
 released and recently added, up to eight strips chosen for the day, the
 libraries row, and every genre.
 The banner shows one title at a time. Left and right change it, and the
@@ -237,8 +238,8 @@ that find ratings for the titles that lack one.
 ### The rows of the home page
 
 In December the home page has a strip of Christmas films and series
-under the continue-watching row, and a strip of Christmas episodes under
-that. The `Catalog` sets which seasons there are and the days of each,
+under the rows for the people at the screen, and a strip of Christmas
+episodes under that. The `Catalog` sets which seasons there are and the days of each,
 and the scan decides which titles belong to them
 ([seasons](/docs/guides/seasons-and-subgenres/#seasons)). A strip needs
 at least 4 titles. If two seasons include today, the shorter one has the
@@ -331,7 +332,9 @@ play.
 
 When you choose people while focus is at the top of the home page, on
 the banner or the first row, focus moves to their continue-watching
-row when it comes in. Further down the page, focus stays where it is.
+row when it comes in. If they have no such row, focus on the first row
+moves to the strip of what was recommended to them, and focus on the
+banner stays there. Further down the page, focus stays where it is.
 
 A home card that names one episode opens the series' page with that
 episode's row already open, and focus on its first button, Resume or
@@ -407,6 +410,11 @@ where they stand, and the marks of
 | Finished on a screen | A check, then `Watched · March 2026` |
 | Marked watched by hand | A check, then `Marked watched` |
 | Finished only in Jellyfin | A check, then `Watched` |
+
+On a title that a person can recommend, the
+[Recommend](#recommending-a-title) mark follows the others. With three or
+more people at the screen, the marks are on a line of their own under the
+status.
 
 The month is the month of the last play on a screen of the cluster
 that finished the film, because that play's position moved as the film
@@ -803,7 +811,8 @@ on the day it was found. After the last day the strip goes at midnight.
   opens their page. A day has at most two of these, for the most recent
   deaths, and anyone else is in the shared strip.
 
-The first of these strips is under the continue-watching row. The others are
+The first of these strips is under the continue-watching row and
+[Recommended to you](#recommending-a-title). The others are
 further down, each behind the next strip that is not about a person: the
 season's strips, which stay together, then Recently released, then Recently
 added. So two people are next to each other only where no other strip is left to
@@ -814,6 +823,75 @@ midnight. The strips need a `wikidata` provider and a `tmdb` provider in the
 `Library`'s sources, and
 [People who died lately](/docs/guides/enrichment/#people-who-died-lately)
 says how to turn that on and why someone can be missing.
+
+### Recommending a title
+
+The page of a film and the page of a series have a mark, Recommend, that
+recommends the title to other people. It works for a title that nobody
+has watched too. A film's page has it after the marks of
+[section 6](#6-marking-a-title-watched-or-clearing-it), and a series' page
+has it after Trailer. On a series, up from the first row of stills reaches
+Trailer, and right from there reaches the mark. On a series with no
+trailer, up reaches the mark itself. An episode's own row has no such
+mark, because you recommend the whole series.
+
+The page has the mark only when somebody is watching and at least one
+`Person` of the cluster isn't at the screen.
+
+Enter on the mark asks "Who would like" the title, and shows everyone who
+isn't at the screen. The line under the question says who recommends it:
+everybody at the screen. Under a name is how far that person got in the
+title, `watched` or a share such as `68%`, and nothing for a person who
+hasn't started it. You can choose somebody who has already seen it.
+
+| Key | Effect |
+|---|---|
+| left, right, up, down | move between the people. Down from the last row reaches the link at the foot |
+| enter on a person | choose them, or take them out again |
+| enter on Recommend | send it to the people with a ring around their picture. The link says `Nobody` while nobody is chosen |
+| back | leave without a change |
+
+The mark then says `Recommended to` and shows the faces of those people.
+Enter on it opens the same question with them chosen. If you take
+somebody out and press enter on the link, they lose the recommendation.
+That changes only what the people at the screen recommended, so a
+recommendation from anybody else stays.
+
+When a film ends and the people at the screen have finished it, the focus
+on its page is on the mark. When they stopped before the end, or when the
+page has no mark, the focus is on Play or Resume.
+
+**Recommended to you** is a strip on the home page, under the
+continue-watching row. The latest recommendation is first:
+
+- One person sees each title that somebody recommended to them.
+- Two or more people see only the titles that were recommended to every
+  one of them. If one of them recommended a title to the others, it
+  counts for that person too.
+- A film leaves the strip when everyone at the screen has finished it. A
+  series leaves when everyone has finished one of its episodes, because
+  the continue-watching row has it from then on. If you clear the
+  progress, the title comes back.
+
+Under each poster are the word "by" and the faces of the people who
+recommended it. Five faces fit. For more people, the card shows four and a
+count, such as `+3`. A face on the poster itself means something else, as
+on every poster: that person is at the screen and has a play of the title.
+The strip shows the latest 24 titles, and then See all opens a wall of
+every one. With nobody watching there is no strip.
+
+The page of a title says who recommended it to somebody at the screen,
+under the ratings, as in `Recommended by Ada and Bo`. The first person to
+recommend it is first. The line stays after you watch the title. If there
+are too many people for the line, it counts the rest, as in `and 4 more`.
+
+A recommendation shows on every screen of the namespace, as a mark does,
+and nobody is notified. The browser publishes it on the bus, retained, and
+the progress role writes it to the progress store. Until then this screen
+shows it from its own memory, and publishes it again when it connects to
+the bus again. [The library bus](/docs/reference/bus/#a-recommendation) has
+the message. When you delete a `Person`, every recommendation they made or
+were given goes with them.
 
 ## 6. Marking a title watched or clearing it
 

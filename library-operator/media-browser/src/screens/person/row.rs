@@ -193,7 +193,7 @@ pub fn draw<A: Art>(
         }
         let band = wall::caption(&cells, slot);
         if band.x >= region.x - EDGE && band.x + band.width <= right + EDGE {
-            card::draw(frame, item, band);
+            card::draw(frame, item, band, None);
         }
     }
 }

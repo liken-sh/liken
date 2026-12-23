@@ -26,7 +26,7 @@ fn a_row_cut_at_the_top_of_the_region_draws_no_text() {
 #[test]
 fn an_episodes_widest_row_fits_beside_the_text_column() {
     let bounds = area(0.0, 0.0, 1920.0, 1080.0);
-    let region = layout::header(bounds);
+    let region = layout::header(bounds, layout::head(false));
     let room = region.x + region.width;
     for last in [Button::Trailer, Button::PickUp, Button::From(7_037)] {
         let words = [Button::Resume, Button::StartOver, last].map(Button::word);

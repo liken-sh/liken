@@ -17,14 +17,14 @@ use super::{Browser, lines};
 use crate::art::Art;
 use crate::audience::Person;
 use crate::catalog::Source;
-use crate::{screens, views};
+use crate::views;
 
 // Every logical size a screen draws a face at: the face inside a
 // picker's tile, the circle of the room that the strip, the
 // continue-watching row's heading, and a franchise page draw, and the
 // faces along the foot of a film's poster.
 const SIZES: [f32; 3] = [
-    screens::audience::FACE,
+    views::tiles::FACE,
     views::clock::strip::CIRCLE,
     views::progress::FACE,
 ];
@@ -62,11 +62,18 @@ impl<S: Source, A: Art> Browser<S, A> {
             lines::count(count, "name")
         ));
         self.repick(&before);
+        self.reoffer();
         self.recut();
         // The pages hold the viewers they were read with, so a new display
         // name reads the progress of the screen on top again and marks
         // the continue-watching row behind.
-        if self.audience.viewers(self.clock) != viewers {
+        // A person who came or went changes who a title can be recommended
+        // to, and whose recommendations count.
+        let named = |people: &[Person]| -> Vec<String> {
+            people.iter().map(|person| person.name.clone()).collect()
+        };
+        let changed = named(&before) != named(self.audience.known());
+        if changed || self.audience.viewers(self.clock) != viewers {
             self.progress_again();
         }
         // The message on the bus carries each display name, so a renamed

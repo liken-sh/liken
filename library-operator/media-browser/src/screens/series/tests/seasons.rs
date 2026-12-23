@@ -334,7 +334,7 @@ fn the_wall_stands_at_the_still_the_focused_bar_lands_on() {
 #[test]
 fn the_labels_of_a_long_rail_fit_a_window_shorter_than_the_screen() {
     let bars = seasons::bars(&many(18), region());
-    let shorter = layout::region(area(0.0, 0.0, 1920.0, 1000.0));
+    let shorter = layout::region(area(0.0, 0.0, 1920.0, 1000.0), layout::head(false));
     let boxes = rail::fitted(shorter, &bars, rail::Side::Right);
     assert!(
         bars.iter()

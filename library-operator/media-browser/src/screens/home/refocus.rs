@@ -63,7 +63,7 @@ pub(super) fn landing(rows: &[Row], from: usize, blocks: &[Block]) -> Option<usi
 mod tests {
     use super::super::*;
     use crate::catalog::theme::Theme as Topic;
-    use crate::catalog::{Fold, GenreSort, InSeries, Order, Query, SeasonSort, Slot};
+    use crate::catalog::{Fold, GenreSort, InSeries, Order, Query, Room, SeasonSort, Slot};
     use crate::screens::Item;
 
     const TODAY: Date = Date {
@@ -166,7 +166,7 @@ mod tests {
     fn page(blocks: Vec<Block>) -> Page {
         Page {
             date: TODAY,
-            people: Vec::new(),
+            room: Room::default(),
             viewers: Vec::new(),
             blocks,
         }

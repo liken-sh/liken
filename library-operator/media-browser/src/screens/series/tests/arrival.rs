@@ -87,7 +87,7 @@ fn deep() -> Serials {
 // page computes it when it draws.
 fn scrolled(page: &Series) -> f32 {
     let bounds = crate::views::area(0.0, 0.0, 1920.0, 1080.0);
-    let region = layout::region(bounds);
+    let region = layout::region(bounds, page.head());
     let cells = wall::lined(
         region.width,
         wall::STILL,
@@ -95,7 +95,12 @@ fn scrolled(page: &Series) -> f32 {
         crate::views::card::LINES,
     );
     Layout::of(&page.seasons, cells, 0, 0, false, 0.0)
-        .rest(seasons::standing(page), &page.seasons, bounds.height)
+        .rest(
+            seasons::standing(page),
+            &page.seasons,
+            bounds.height,
+            page.head(),
+        )
         .offset
 }
 

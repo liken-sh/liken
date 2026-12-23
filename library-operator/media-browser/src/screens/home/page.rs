@@ -3,11 +3,12 @@
 // page it answers is applied to the screen on a later frame.
 
 use super::banner::{Banner, Title};
+use super::rows::recommended;
 use super::{Block, Row, Strip, rows, spread};
 use crate::audience::Viewer;
 use crate::catalog::draw::{self, Date};
 use crate::catalog::pool::Kind;
-use crate::catalog::{Query, Source, rotation, season};
+use crate::catalog::{Query, Room, Source, rotation, season};
 use crate::screens::{Item, reached};
 
 /// Every row of the home page as one read answered them, with the date
@@ -16,9 +17,9 @@ use crate::screens::{Item, reached};
 pub struct Page {
     /// The date the day's draw was seeded by.
     pub date: Date,
-    /// The people the continue-watching row was read for. The screen keeps
-    /// them so a re-read of its own asks for the same audience.
-    pub people: Vec<String>,
+    /// The room the page was read for. The screen keeps it so a re-read of its
+    /// own asks for the same people.
+    pub room: Room,
     // Those people as the row's heading draws them, one per person in the
     // same order.
     pub viewers: Vec<Viewer>,
@@ -51,12 +52,15 @@ impl Drop for PageRead<'_> {
 /// strips. It touches no screen, so it runs wherever the caller puts
 /// it.
 ///
-/// Read every row of the page. `people` is the audience the
-/// continue-watching row is read for.
-// `viewers` are those people as the row's heading draws them. An empty audience
-// takes no continue-watching row at all, neither a heading nor cards, and
-// the row is back with the next answer.
-pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[Viewer]) -> Page {
+/// Read every row of the page. `known` is everyone the browser knows, whose
+/// recommendations count.
+// `viewers` are the people at the screen, whom the continue-watching row and
+// the strip of what somebody recommended are read for. An empty audience
+// takes neither of those rows, neither a heading nor cards, and they are back
+// with the next answer.
+pub fn read(source: &mut dyn Source, today: Date, known: &[String], viewers: &[Viewer]) -> Page {
+    let room = room_of(known, viewers);
+    let people = &room.here;
     let scope = PageRead::begin(source);
     let source = &mut *scope.source;
     let seconds = today.seconds();
@@ -67,9 +71,9 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
     let drawn = draw::draw(today, &pool);
     let mut chosen = rotation::strips(&source.themes(), today);
     chosen.extend(drawn.into_iter().map(|candidate| candidate.query));
-    let mut blocks: Vec<Block> = rows(seconds, remembered.strips(today), season, chosen)
+    let mut blocks: Vec<Block> = rows(seconds, &room, remembered.strips(today), season, chosen)
         .into_iter()
-        .filter(|row| !(people.is_empty() && *row == Row::Continue))
+        .filter(|row| !(people.is_empty() && row.personal()))
         .map(Block::new)
         .collect();
     // The released strip's items are in hand while the added strip reads,
@@ -93,33 +97,57 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
     }
     Page {
         date: today,
-        people: people.to_vec(),
+        room,
         viewers: viewers.to_vec(),
         blocks,
     }
 }
 
-/// The continue-watching row, read alone, and how far the audience got in
-/// every film and series, which the other rows' posters draw.
+// The room of a read: the people at the screen are the viewers, by name.
+fn room_of(known: &[String], viewers: &[Viewer]) -> Room {
+    Room {
+        here: viewers.iter().map(|viewer| viewer.name.clone()).collect(),
+        known: known.to_vec(),
+    }
+}
+
+/// The rows that are about the people at the screen, read alone, and how far
+/// those people got in every film and series, which the other rows' posters
+/// draw.
 #[derive(Debug)]
 pub struct RowRead {
-    pub row: Strip,
+    pub rows: Vec<Strip>,
     // Boxed, because the two maps would make every message the reader
     // thread sends as large as this one.
     pub reach: Box<reached::Reaches>,
 }
 
-/// Read the continue-watching row alone, and the reach the other rows
-/// draw, for a change the progress store made. A change can add, move, or
-/// remove a card of the row, and move the bar or the faces of a film or a
-/// series on any row. No progress change moves a card of any other row.
-pub fn read_row(source: &mut dyn Source, people: &[String], viewers: &[Viewer]) -> RowRead {
-    let mut row = Strip::new(Row::Continue);
-    row.reread(source, 0, &[], people, viewers);
-    RowRead {
-        row,
-        reach: Box::new(reached::Reaches::read(source, people)),
-    }
+/// Read the continue-watching row and the strip of what somebody recommended,
+/// and the reach the other rows draw, for a change the progress store made. A
+/// play can add, move, or remove a card of the first, and take a finished
+/// title out of the second. It can move the bar or the faces of a film or a
+/// series on any row, and it moves a card of no other row.
+pub fn read_rows(source: &mut dyn Source, known: &[String], viewers: &[Viewer]) -> RowRead {
+    let room = room_of(known, viewers);
+    let people = &room.here;
+    let reach = Box::new(reached::Reaches::read(source, people));
+    let mut blocks: Vec<Block> = [Row::Continue, recommended(&room)]
+        .into_iter()
+        .map(|row| {
+            let mut strip = Strip::new(row);
+            strip.reread(source, 0, &[], people, viewers);
+            Block::Strip(strip)
+        })
+        .collect();
+    reach_rows(&mut blocks, &reach, people, viewers);
+    let rows = blocks
+        .into_iter()
+        .filter_map(|block| match block {
+            Block::Strip(strip) => Some(strip),
+            Block::Banner(_) => None,
+        })
+        .collect();
+    RowRead { rows, reach }
 }
 
 /// Hang how far the audience got on the films and series of every row but
@@ -153,12 +181,13 @@ fn released(blocks: &[Block]) -> Vec<Item> {
 // the two recency strips, then the subgenres. The banner is read after the
 // strips because it holds one title from each of them. It has fewer places
 // than the page has strips, so the subgenres come last and take the ones that
-// are left.
-// The continue-watching row feeds the banner nothing, because a work the
-// audience already started is not one to introduce. The episodes of a season
-// feed it nothing either, because the banner shows an episode as its series,
-// and nothing there would say what the series has to do with the season. The
-// strips for the people who died lately feed it nothing for the same reason.
+// are left. The continue-watching row feeds the banner nothing, because a
+// work the audience already started is not one to introduce. The strip of
+// what somebody recommended feeds it nothing, because nothing there would say
+// who did. The episodes of a season feed it nothing either, because the
+// banner shows an episode as its series, and nothing there would say what the
+// series has to do with the season. The strips for the people who died lately
+// feed it nothing for the same reason.
 fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
     let strips: Vec<&Strip> = blocks.iter().filter_map(Block::strip).collect();
     let (recency, drawn): (Vec<&Strip>, Vec<&Strip>) = strips
@@ -172,6 +201,7 @@ fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
                     | Row::Franchises
                     | Row::Query(
                         Query::SeasonEpisodes { .. }
+                            | Query::Recommended { .. }
                             | Query::InMemoriam { .. }
                             | Query::Remembered { .. }
                     )
@@ -215,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn the_strips_for_the_people_who_died_feed_the_banner_nothing() {
+    fn the_strips_that_need_their_heading_feed_the_banner_nothing() {
         let today = Date {
             year: 2026,
             month: 12,
@@ -240,6 +270,12 @@ mod tests {
         assert_eq!(fed(another), 1);
         assert_eq!(fed(Query::InMemoriam { today }), 0);
         assert_eq!(fed(theirs), 0);
+        assert_eq!(
+            fed(Query::Recommended {
+                room: Room::default()
+            }),
+            0
+        );
     }
 
     // The banner has fewer places than the page has strips, and the newest

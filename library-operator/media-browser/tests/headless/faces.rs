@@ -64,8 +64,9 @@ fn the_picker_draws_the_picture_of_a_person_who_has_one() {
         .unwrap_or_else(|error| panic!("{}: {error}\n{}", path.display(), run.log))
         .to_rgb8();
     let frame = Rectangle::new(Point::ORIGIN, Size::new(1920.0, 1080.0));
-    let face = media_browser::screens::audience::tile(frame, 2, 0);
-    let letter = media_browser::screens::audience::tile(frame, 2, 1);
+    let tiles = media_browser::screens::audience::tiles(2, 0);
+    let face = media_browser::screens::audience::tile(frame, &tiles, 0);
+    let letter = media_browser::screens::audience::tile(frame, &tiles, 1);
     let [r, g, b] = pixels
         .get_pixel(face.center_x() as u32, face.center_y() as u32)
         .0;

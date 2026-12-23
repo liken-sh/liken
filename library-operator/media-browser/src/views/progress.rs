@@ -99,8 +99,8 @@ pub fn people(
     }
 }
 
-// One face over art: the person's picture, or their letter on a plain disc.
-fn face(frame: &mut canvas::Frame<Renderer>, at: Rectangle, viewer: &Viewer, faces: &Faces) {
+/// One face of this size: the person's picture, or their letter on a plain disc.
+pub fn face(frame: &mut canvas::Frame<Renderer>, at: Rectangle, viewer: &Viewer, faces: &Faces) {
     let letter = match faces.face(viewer, FACE) {
         Face::Picture(image) => {
             for (band, handle) in image.bands(at) {

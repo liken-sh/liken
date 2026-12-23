@@ -19,8 +19,9 @@ use crate::look;
 /// The height of a button.
 pub const HEIGHT: f32 = 68.0;
 
-// The gap between two buttons.
-const GAP: f32 = 20.0;
+/// The gap between two buttons, and between the last one and a mark after
+/// it.
+pub const GAP: f32 = 20.0;
 
 // The padding at both ends of a button's glyph and word.
 const PAD: f32 = 34.0;

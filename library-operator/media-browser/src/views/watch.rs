@@ -69,6 +69,41 @@ fn icon_gap() -> f32 {
 // The width of a resting mark's outline.
 const EDGE: f32 = 2.0;
 
+// The space between a mark's words and the faces after them, which are as
+// far apart as the circles of the room in the browser's strip.
+const TO_GAP: f32 = 10.0;
+
+// The most people whose words share a line with the marks. A larger room
+// gives the marks a line of their own, so the marks keep their place when
+// somebody's words change length.
+const BESIDE: usize = 2;
+
+// The distance from one line of people to the next, and the space between
+// the last of them and a line of marks under it.
+const PEOPLE_PITCH: f32 = 38.0;
+const MARKS_LEAD: f32 = 4.0;
+
+/// One mark as the line draws it: a glyph, words, and the people the words
+/// end on, by their `Person` names, on the mark that says who a title was
+/// recommended to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mark<'a> {
+    pub icon: Icon,
+    pub words: &'static str,
+    pub to: &'a [String],
+}
+
+impl Mark<'_> {
+    /// The width the mark takes around what it says.
+    pub fn width(&self) -> f32 {
+        let faces = match self.to.is_empty() {
+            true => 0.0,
+            false => TO_GAP + clock::strip::circles_width(self.to.len()),
+        };
+        2.0 * PAD + icon_side() + icon_gap() + text::measured(self.words, SIZE) + faces
+    }
+}
+
 /// Everything the line draws.
 pub struct Line<'a> {
     /// The share of the work the bar fills, from 0 to 1.
@@ -82,17 +117,32 @@ pub struct Line<'a> {
     /// drawn after the status, and none while one person or nobody
     /// watches, because then the status says it all.
     pub people: &'a [(Viewer, String)],
-    /// The marks, in order, each with its glyph and its words.
-    pub marks: &'a [(Icon, &'static str)],
+    /// The marks, in order.
+    pub marks: &'a [Mark<'a>],
     /// The mark that holds focus, or nothing while focus is elsewhere.
     pub focus: Option<usize>,
     /// Whether the status stands over art, which draws it over a halo of
     /// dark copies. A line inside a scrim's full shade needs none.
     pub halo: bool,
+    /// The width of the bar, which the people stay inside too, because their
+    /// words have no plate and need the shade under the text column.
+    pub width: f32,
+    /// How far the marks may run. They are plates of their own, so they may
+    /// pass the end of the bar.
+    pub reach: f32,
 }
 
-/// The height the line adds under a playback row: the lead, the bar, the
-/// lead under the bar, and the marks.
+impl Line<'_> {
+    /// The height the block adds under a playback row: the lead, the bar,
+    /// the lead under the bar, and every line of people and of marks.
+    pub fn height(&self) -> f32 {
+        let band = band(Point::ORIGIN);
+        band.y + placed(self, band).height
+    }
+}
+
+/// The height the block adds under a playback row where everything is on one
+/// line: the lead, the bar, the lead under the bar, and the marks.
 pub fn height() -> f32 {
     BAR_LEAD + progress::HEIGHT + LINE_LEAD + MARK_HEIGHT
 }
@@ -117,11 +167,6 @@ pub fn band(at: Point) -> Rectangle {
     )
 }
 
-/// The width a mark takes around these words.
-pub fn mark_width(words: &str) -> f32 {
-    2.0 * PAD + icon_side() + icon_gap() + text::measured(words, SIZE)
-}
-
 /// The width the status takes, its check included.
 pub fn status_width(status: &str, finished: bool) -> f32 {
     let check = match finished {
@@ -131,41 +176,55 @@ pub fn status_width(status: &str, finished: bool) -> f32 {
     check + text::measured(status, SIZE)
 }
 
-/// The width the faces and the words of these people take after the
-/// status, the gap before each face included.
-pub fn people_width(people: &[(Viewer, String)]) -> f32 {
-    people
-        .iter()
-        .map(|(_, words)| PERSON_GAP + FACE + FACE_GAP + text::measured(words, SIZE))
-        .sum()
+// Where everything after the status draws: the box of each person's face,
+// the box of each mark, and the height of all the lines.
+struct Placed {
+    people: Vec<Rectangle>,
+    marks: Vec<Rectangle>,
+    height: f32,
 }
 
-// The box of each person's face in a band that starts at `band`, after a
-// status this wide.
-fn faces(band: Rectangle, status: f32, people: &[(Viewer, String)]) -> Vec<Rectangle> {
-    let mut left = band.x + status;
-    people
-        .iter()
-        .map(|(_, words)| {
-            let face = area(left + PERSON_GAP, band.center_y() - FACE / 2.0, FACE, FACE);
-            left = face.x + FACE + FACE_GAP + text::measured(words, SIZE);
-            face
-        })
-        .collect()
-}
+// Place the people after the status, and the marks after the people. A
+// person who would run past the bar starts the next line. The marks stay
+// together: they follow the people while there is room, and take the line
+// under them where there is none or the room is large.
+fn placed(line: &Line, band: Rectangle) -> Placed {
+    let mut top = band.y;
+    let mut left = band.x + status_width(line.status, line.finished);
+    let mut people = Vec::with_capacity(line.people.len());
+    for (_, words) in line.people {
+        let width = FACE + FACE_GAP + text::measured(words, SIZE);
+        let mut start = left + PERSON_GAP;
+        if start + width > band.x + line.width {
+            top += PEOPLE_PITCH;
+            start = band.x;
+        }
+        people.push(area(start, top + (MARK_HEIGHT - FACE) / 2.0, FACE, FACE));
+        left = start + width;
+    }
 
-/// The boxes of the marks, after a status this wide, in a band that
-/// starts at `band`. Each mark is as wide as its words.
-pub fn marks(band: Rectangle, status: f32, widths: &[f32]) -> Vec<Rectangle> {
-    let mut left = band.x + status + STATUS_GAP;
-    widths
-        .iter()
-        .map(|width| {
-            let shape = area(left, band.y, *width, MARK_HEIGHT);
-            left += width + MARK_GAP;
-            shape
-        })
-        .collect()
+    let widths: Vec<f32> = line.marks.iter().map(Mark::width).collect();
+    let taken = widths.iter().sum::<f32>() + MARK_GAP * widths.len().saturating_sub(1) as f32;
+    let right = band.x + line.reach;
+    let mut start = left + STATUS_GAP;
+    if line.people.len() > BESIDE || start + taken > right {
+        top += MARK_HEIGHT + MARKS_LEAD;
+        start = band.x;
+    }
+    let mut marks = Vec::with_capacity(widths.len());
+    for width in widths {
+        if start > band.x && start + width > right {
+            top += MARK_HEIGHT + MARK_GAP;
+            start = band.x;
+        }
+        marks.push(area(start, top, width, MARK_HEIGHT));
+        start += width + MARK_GAP;
+    }
+    Placed {
+        people,
+        marks,
+        height: top + MARK_HEIGHT - band.y,
+    }
 }
 
 /// The box of the mark that holds focus on the line under a playback row
@@ -173,31 +232,13 @@ pub fn marks(band: Rectangle, status: f32, widths: &[f32]) -> Vec<Rectangle> {
 /// while focus is elsewhere.
 pub fn focused(line: &Line, at: Point) -> Option<Rectangle> {
     let index = line.focus?;
-    shapes(line, band(at)).get(index).copied()
+    placed(line, band(at)).marks.get(index).copied()
 }
 
-// The box of every mark on the line, after its status.
-fn shapes(line: &Line, band: Rectangle) -> Vec<Rectangle> {
-    let widths: Vec<f32> = line
-        .marks
-        .iter()
-        .map(|(_, words)| mark_width(words))
-        .collect();
-    let status = status_width(line.status, line.finished) + people_width(line.people);
-    marks(band, status, &widths)
-}
-
-/// Draw the line under a playback row whose foot is at `at`, with a bar
-/// this wide.
-pub fn draw(
-    frame: &mut canvas::Frame<Renderer>,
-    line: &Line,
-    at: Point,
-    width: f32,
-    people: &Faces,
-) {
+/// Draw the line under a playback row whose foot is at `at`.
+pub fn draw(frame: &mut canvas::Frame<Renderer>, line: &Line, at: Point, people: &Faces) {
     let held = line.focus.is_some();
-    let track = bar(at, width, held);
+    let track = bar(at, line.width, held);
     frame.fill_rectangle(track.position(), extent(track), track_color(held));
     let watched = area(
         track.x,
@@ -243,14 +284,14 @@ pub fn draw(
     }
     crate::views::ink::ink(frame, status(words_at, ink));
 
-    let status = status_width(line.status, line.finished);
-    for ((viewer, words), face) in line.people.iter().zip(faces(band, status, line.people)) {
+    let placed = placed(line, band);
+    for ((viewer, words), face) in line.people.iter().zip(placed.people) {
         clock::strip::circle(frame, face, viewer, people);
         crate::views::ink::ink(
             frame,
             label(
                 words,
-                Point::new(face.x + FACE + FACE_GAP, band.center_y()),
+                Point::new(face.x + FACE + FACE_GAP, face.center_y()),
                 SIZE,
                 ink,
                 Alignment::Left,
@@ -260,9 +301,8 @@ pub fn draw(
         );
     }
 
-    for (index, ((glyph, words), shape)) in line.marks.iter().zip(shapes(line, band)).enumerate() {
-        let focused = line.focus == Some(index);
-        one_mark(frame, *glyph, words, shape, focused);
+    for (index, (mark, shape)) in line.marks.iter().zip(placed.marks).enumerate() {
+        one_mark(frame, mark, shape, line.focus == Some(index), people);
     }
 }
 
@@ -275,15 +315,16 @@ fn track_color(held: bool) -> Color {
     }
 }
 
-// One mark in its box. At rest it is a translucent plate with a thin
-// outline and muted words. Focused, it is a playback button: the button's
-// fill and full ink.
-fn one_mark(
+/// Draw one mark in its box, for a page that stands a mark beside its
+/// buttons and not on a status line. At rest it is a translucent plate with
+/// a thin outline and muted words. Focused, it is a playback button: the
+/// button's fill and full ink.
+pub fn one_mark(
     frame: &mut canvas::Frame<Renderer>,
-    glyph: Icon,
-    words: &str,
+    mark: &Mark,
     shape: Rectangle,
     focused: bool,
+    people: &Faces,
 ) {
     let slot = look::slot();
     let ink = match focused {
@@ -319,14 +360,14 @@ fn one_mark(
     let side = icon_side();
     icon::draw(
         frame,
-        glyph,
+        mark.icon,
         area(left, shape.center_y() - side / 2.0, side, side),
         ink,
     );
     crate::views::ink::ink(
         frame,
         label(
-            words,
+            mark.words,
             Point::new(left + side + icon_gap(), shape.center_y()),
             SIZE,
             ink,
@@ -335,6 +376,17 @@ fn one_mark(
             f32::INFINITY,
         ),
     );
+    let width = clock::strip::circles_width(mark.to.len());
+    let row = area(
+        shape.x + shape.width - PAD - width,
+        shape.center_y() - FACE / 2.0,
+        width,
+        FACE,
+    );
+    for (index, name) in mark.to.iter().enumerate() {
+        let at = clock::strip::circle_in(row, index);
+        clock::strip::circle(frame, at, &people.viewer(name), people);
+    }
 }
 
 #[cfg(test)]
@@ -365,83 +417,174 @@ mod tests {
         assert_eq!(height(), 84.0);
     }
 
-    #[test]
-    fn the_marks_follow_the_status_a_gap_apart() {
-        let shapes = marks(band(AT), 280.0, &[190.0, 200.0]);
-        assert_eq!(shapes[0].x, 96.0 + 280.0 + STATUS_GAP);
-        assert_eq!(shapes[1].x, shapes[0].x + 190.0 + MARK_GAP);
-        assert_eq!(shapes[1].width, 200.0);
-        assert_eq!(shapes[0].y, band(AT).y);
-        assert_eq!(shapes[0].height, MARK_HEIGHT);
-    }
+    const WATCHED: Mark = Mark {
+        icon: Icon::Check,
+        words: "Mark watched",
+        to: &[],
+    };
+    const CLEAR: Mark = Mark {
+        icon: Icon::Undo,
+        words: "Clear progress",
+        to: &[],
+    };
+    const TELL: Mark = Mark {
+        icon: Icon::Tell,
+        words: "Recommend",
+        to: &[],
+    };
 
-    #[test]
-    fn the_outline_goes_around_the_mark_that_holds_focus() {
-        let marks = [
-            (Icon::Check, "Mark watched"),
-            (Icon::Undo, "Clear progress"),
-        ];
-        let mut line = Line {
+    // The text column of a film's page and the place its scrim gives the art
+    // back, on the frame the browser draws at.
+    const WIDTH: f32 = 806.0;
+    const REACH: f32 = 1_209.0;
+
+    // The line of a film with this status, for these people, with focus on
+    // its first mark.
+    fn line<'a>(status: &'a str, people: &'a [(Viewer, String)], marks: &'a [Mark]) -> Line<'a> {
+        Line {
             share: 0.5,
-            status: "Half watched",
+            status,
             finished: false,
-            people: &[],
-            marks: &marks,
-            focus: Some(1),
+            people,
+            marks,
+            focus: Some(0),
             halo: false,
-        };
-        let widths = [mark_width("Mark watched"), mark_width("Clear progress")];
-        let shapes = super::marks(band(AT), status_width("Half watched", false), &widths);
-        assert_eq!(focused(&line, AT), Some(shapes[1]));
-
-        line.focus = None;
-        assert_eq!(focused(&line, AT), None);
+            width: WIDTH,
+            reach: REACH,
+        }
     }
 
-    fn viewer(name: &str) -> Viewer {
-        Viewer {
-            name: name.to_string(),
-            letter: name[..1].to_uppercase(),
-        }
+    // A room of this many people who all stand here in the film.
+    fn room(count: usize, words: &str) -> Vec<(Viewer, String)> {
+        (0..count)
+            .map(|index| {
+                let viewer = Viewer {
+                    name: format!("person-{index}"),
+                    letter: "P".to_string(),
+                };
+                (viewer, words.to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_marks_follow_the_status_a_gap_apart_and_the_outline_goes_around_one() {
+        let marks = [WATCHED, CLEAR];
+        let mut line = line("Half watched", &[], &marks);
+        let first = focused(&line, AT).expect("the first mark");
+        line.focus = Some(1);
+        let second = focused(&line, AT).expect("the second mark");
+        line.focus = None;
+
+        let status = status_width("Half watched", false);
+        assert_eq!(first.x, AT.x + status + STATUS_GAP);
+        assert_eq!((first.y, first.height), (band(AT).y, MARK_HEIGHT));
+        assert_eq!(second.x, first.x + first.width + MARK_GAP);
+        assert_eq!(focused(&line, AT), None);
     }
 
     #[test]
     fn each_face_follows_the_status_and_the_marks_follow_the_last_person() {
-        let people = [
-            (viewer("first"), "68%".to_string()),
-            (viewer("second"), "not started".to_string()),
-        ];
-        let marks = [(Icon::Check, "Mark watched")];
-        let line = Line {
-            share: 0.0,
-            status: "Not started together",
-            finished: false,
-            people: &people,
-            marks: &marks,
-            focus: Some(0),
-            halo: false,
-        };
-        let status = status_width(line.status, false);
+        let people = [room(1, "68%").remove(0), room(1, "not started").remove(0)];
+        let line = line("Not started together", &people, &[WATCHED]);
         let band = band(AT);
-        let boxes = faces(band, status, &people);
+        let placed = placed(&line, band);
 
-        assert_eq!(boxes[0].x, AT.x + status + PERSON_GAP);
-        assert_eq!(boxes[0].center_y(), band.center_y());
+        let faces = &placed.people;
         assert_eq!(
-            boxes[1].x,
-            boxes[0].x + FACE + FACE_GAP + text::measured("68%", SIZE) + PERSON_GAP
+            faces[0].x,
+            AT.x + status_width(line.status, false) + PERSON_GAP
         );
-        let after = boxes[1].x + FACE + FACE_GAP + text::measured("not started", SIZE);
+        assert_eq!(faces[0].center_y(), band.center_y());
         assert_eq!(
-            focused(&line, AT).map(|mark| mark.x),
-            Some(after + STATUS_GAP)
+            faces[1].x,
+            faces[0].x + FACE + FACE_GAP + text::measured("68%", SIZE) + PERSON_GAP
         );
-        assert_eq!(status + people_width(&people), after - AT.x);
+        let after = faces[1].x + FACE + FACE_GAP + text::measured("not started", SIZE);
+        assert_eq!(placed.marks[0].x, after + STATUS_GAP);
+    }
+
+    // The marks follow a small room on its line, and take the next line
+    // under a larger one. The people never pass the end of the bar, and the
+    // marks never pass the end of the shade.
+    #[test]
+    fn a_line_of_any_room_stays_over_the_shade() {
+        let told: Vec<String> = (0..6).map(|index| format!("person-{index}")).collect();
+        let sent = Mark {
+            words: "Recommended to",
+            to: &told,
+            ..TELL
+        };
+        let all = [WATCHED, CLEAR, sent];
+        let cases: [(&str, usize, &str, &[Mark], usize); 7] = [
+            ("Not started · 2h 32m", 0, "", &[WATCHED, TELL], 1),
+            ("Watched · December 2026", 0, "", &[CLEAR, sent], 1),
+            ("1:08:00 watched · 1h 24m remaining", 0, "", &all, 2),
+            (
+                "Watched together · December 2026",
+                2,
+                "watched",
+                &[CLEAR, TELL],
+                1,
+            ),
+            (
+                "Watched together · December 2026",
+                3,
+                "watched",
+                &[CLEAR, TELL],
+                2,
+            ),
+            (
+                "Not started together · 2h 32m",
+                5,
+                "not started",
+                &[WATCHED, TELL],
+                3,
+            ),
+            ("Not started together · 2h 32m", 8, "not started", &all, 3),
+        ];
+        for (status, count, words, marks, lines) in cases {
+            let people = room(count, words);
+            let line = line(status, &people, marks);
+            let placed = placed(&line, band(AT));
+            let mut tops: Vec<i32> = placed
+                .people
+                .iter()
+                .map(|face| face.y as i32 - 11)
+                .collect();
+            tops.push(band(AT).y as i32);
+            tops.extend(placed.marks.iter().map(|mark| mark.y as i32));
+            tops.sort();
+            tops.dedup();
+
+            assert_eq!(tops.len(), lines, "{count} at {status}: {tops:?}");
+            let person = FACE + FACE_GAP + text::measured(words, SIZE);
+            assert!(
+                placed
+                    .people
+                    .iter()
+                    .all(|face| face.x + person <= AT.x + WIDTH)
+            );
+            assert!(
+                placed
+                    .marks
+                    .iter()
+                    .all(|mark| mark.x + mark.width <= AT.x + REACH)
+            );
+            assert_eq!(
+                line.height() - height(),
+                placed.marks[0].y - band(AT).y,
+                "{count} at {status}"
+            );
+        }
     }
 
     #[test]
-    fn a_longer_word_takes_a_wider_mark_and_a_check_widens_the_status() {
-        assert!(mark_width("Clear progress") > mark_width("Mark watched"));
+    fn a_longer_word_or_a_face_takes_a_wider_mark_and_a_check_widens_the_status() {
+        let told = ["ada".to_string(), "bo".to_string()];
+        let sent = Mark { to: &told, ..TELL };
+        assert!(CLEAR.width() > WATCHED.width());
+        assert_eq!(sent.width(), TELL.width() + TO_GAP + 2.0 * FACE + 6.0);
         assert_eq!(
             status_width("Watched", true),
             status_width("Watched", false) + icon_side() + CHECK_GAP

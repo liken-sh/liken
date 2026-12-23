@@ -8,11 +8,12 @@ use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
-use iced_winit::core::{Point, Rectangle, Theme, mouse};
+use iced_winit::core::{Rectangle, Theme, mouse};
 
 use crate::audience::faces::{Face, Faces};
 use crate::audience::{Person, Viewer};
 use crate::look;
+use crate::views::tiles::{self, Tiles};
 use crate::views::{area, extent, text};
 
 // The unit's name and parts at the bottom left of the picker.
@@ -26,26 +27,8 @@ pub const NOBODY: &str = "Nobody";
 /// people the row holds.
 pub const START: &str = "Start";
 
-/// The side of the square one tile's circle draws in.
-pub const CIRCLE: f32 = 160.0;
-
-/// The side of the face inside one tile: the circle less the chosen ring
-/// that strokes its rim. The ring is a stroke, and the renderer draws
-/// every stroke of a canvas under every image of it, so a face as wide as
-/// the tile would cover the ring.
-pub const FACE: f32 = CIRCLE - 2.0 * look::MARK;
-
-// The space between two tiles, wider than the focus mark reaches.
-const GAP: f32 = 48.0;
-
 // The space between the heading and the row of tiles.
 const HEADING_GAP: f32 = 48.0;
-
-// The space between a circle and the name under it.
-const NAME_GAP: f32 = 16.0;
-
-// The size of the letter inside a circle.
-const LETTER: f32 = 64.0;
 
 // The space between the names under the row and the link under them.
 const LINK_GAP: f32 = 48.0;
@@ -54,69 +37,69 @@ const LINK_GAP: f32 = 48.0;
 // around.
 const LINK_PAD: f32 = 12.0;
 
-/// The distance from one tile to the next.
-pub fn pitch() -> f32 {
-    CIRCLE + GAP
-}
-
-// The height of the box the link draws in: one line of the caption face
-// and the padding around it.
-fn link_height() -> f32 {
+/// The height of the box the link draws in: one line of the caption face
+/// and the padding around it.
+pub fn link_height() -> f32 {
     text::height(1, look::CAPTION) + 2.0 * LINK_PAD
 }
 
-// The height the heading, the circles, the names, and the link take
-// together, so the block centres in the frame.
-fn height() -> f32 {
-    text::height(1, look::TITLE)
-        + HEADING_GAP
-        + CIRCLE
-        + NAME_GAP
-        + text::height(1, look::CAPTION)
-        + LINK_GAP
-        + link_height()
+/// The tiles of a picker over this many people, with focus on or last on
+/// this one.
+pub fn tiles(people: usize, focus: usize) -> Tiles {
+    Tiles {
+        count: people,
+        words: text::height(1, look::CAPTION),
+        focus,
+    }
+}
+
+// The height the heading, the tiles, and the link take together, so the
+// block centres in the frame.
+fn height(tiles: &Tiles) -> f32 {
+    text::height(1, look::TITLE) + HEADING_GAP + tiles.height() + LINK_GAP + link_height()
 }
 
 // The top of the block.
-fn top(bounds: Rectangle) -> f32 {
-    bounds.y + (bounds.height - height()) / 2.0
+fn top(bounds: Rectangle, tiles: &Tiles) -> f32 {
+    bounds.y + (bounds.height - height(tiles)) / 2.0
 }
 
 /// The band the heading draws in, across the frame.
-pub fn heading(bounds: Rectangle) -> Rectangle {
+pub fn heading(bounds: Rectangle, tiles: &Tiles) -> Rectangle {
     area(
         bounds.x,
-        top(bounds),
+        top(bounds, tiles),
         bounds.width,
         text::height(1, look::TITLE),
     )
 }
 
-// The top of the row of circles, under the heading.
-fn row_top(bounds: Rectangle) -> f32 {
-    top(bounds) + text::height(1, look::TITLE) + HEADING_GAP
+// The top of the first row of circles, under the heading.
+fn row_top(bounds: Rectangle, tiles: &Tiles) -> f32 {
+    top(bounds, tiles) + text::height(1, look::TITLE) + HEADING_GAP
 }
 
-/// The square one tile's circle draws in, in a row centered across the
-/// frame.
-pub fn tile(bounds: Rectangle, tiles: usize, index: usize) -> Rectangle {
-    let row = tiles as f32 * CIRCLE + tiles.saturating_sub(1) as f32 * GAP;
-    let left = bounds.x + (bounds.width - row) / 2.0;
-    area(
-        left + index as f32 * pitch(),
-        row_top(bounds),
-        CIRCLE,
-        CIRCLE,
-    )
+/// The square one tile's circle draws in.
+pub fn tile(bounds: Rectangle, tiles: &Tiles, index: usize) -> Rectangle {
+    tiles.tile(bounds, row_top(bounds, tiles), index)
 }
 
 /// The box the link draws in: under the names, centered across the frame,
 /// as wide as its word and the padding around it.
-pub fn link(bounds: Rectangle, word: &str) -> Rectangle {
+pub fn link(bounds: Rectangle, tiles: &Tiles, word: &str) -> Rectangle {
+    link_at(
+        bounds,
+        row_top(bounds, tiles) + tiles.height() + LINK_GAP,
+        word,
+    )
+}
+
+/// A picker's link at this height, for the pickers that ask in the same way.
+pub fn link_at(bounds: Rectangle, top: f32, word: &str) -> Rectangle {
     let width = text::measured(word, look::CAPTION) + 2.0 * LINK_PAD;
     area(
         bounds.x + (bounds.width - width) / 2.0,
-        row_top(bounds) + CIRCLE + NAME_GAP + text::height(1, look::CAPTION) + LINK_GAP,
+        top,
         width,
         link_height(),
     )
@@ -129,23 +112,6 @@ pub fn word_at(link: Rectangle) -> Rectangle {
         link.x,
         link.y + LINK_PAD,
         link.width,
-        text::height(1, look::CAPTION),
-    )
-}
-
-/// The square a face draws in: [`FACE`] across, centred in the tile.
-pub fn picture(tile: Rectangle) -> Rectangle {
-    let inset = (tile.width - FACE) / 2.0;
-    area(tile.x + inset, tile.y + inset, FACE, FACE)
-}
-
-/// The band the name under one tile draws in, as wide as the pitch, so no
-/// name runs under its neighbor's.
-pub fn name(tile: Rectangle) -> Rectangle {
-    area(
-        tile.center_x() - pitch() / 2.0,
-        tile.y + tile.height + NAME_GAP,
-        pitch(),
         text::height(1, look::CAPTION),
     )
 }
@@ -212,9 +178,9 @@ impl Picker {
         picker
     }
 
-    /// How many tiles the row holds: one per known person.
-    pub fn tiles(&self) -> usize {
-        self.chosen.len()
+    /// The tiles of the picker: one per known person.
+    pub fn tiles(&self) -> Tiles {
+        tiles(self.chosen.len(), self.tile)
     }
 
     /// What holds focus: one tile of the row, or the link.
@@ -249,22 +215,18 @@ impl Picker {
 
     /// Fold one press. The answer is the people the press chose, by their
     /// index in the known list, or nothing while the picker still stands.
-    /// Enter on a person toggles them. Down reaches the link, and up returns
-    /// to the tile focus left. Enter on the link, back, and the people key
-    /// all answer whichever people are chosen. The people key raised the
-    /// picker, so the same button closes it without a walk to the link.
+    /// Enter on a person toggles them. Down from the last row reaches the
+    /// link, and up returns to the tile focus left. Enter on the link, back,
+    /// and the people key all answer whichever people are chosen. The people
+    /// key raised the picker, so the same button closes it without a walk to
+    /// the link.
     pub fn key(&mut self, name: &str) -> Option<Vec<usize>> {
         match (name, self.on_link) {
-            ("left", false) => {
-                self.tile = self.tile.saturating_sub(1);
-                None
-            }
-            ("right", false) => {
-                self.tile = (self.tile + 1).min(self.tiles().saturating_sub(1));
-                None
-            }
-            ("down", false) => {
-                self.on_link = true;
+            ("left" | "right" | "up" | "down", false) => {
+                match tiles::moved(self.chosen.len(), self.tile, name) {
+                    Some(tile) => self.tile = tile,
+                    None => self.on_link = true,
+                }
                 None
             }
             ("up", true) => {
@@ -313,8 +275,8 @@ impl Layer<'_> {
     /// own; the browser's outline goes around this box, over the picker.
     pub fn focused(&self, bounds: Rectangle) -> Rectangle {
         match self.picker.focus() {
-            Focus::Tile(index) => tile(bounds, self.picker.tiles(), index),
-            Focus::Link => link(bounds, self.picker.word()),
+            Focus::Tile(index) => tile(bounds, &self.picker.tiles(), index),
+            Focus::Link => link(bounds, &self.picker.tiles(), self.picker.word()),
         }
     }
 
@@ -328,7 +290,7 @@ impl Layer<'_> {
     /// What the tile at this index draws inside its circle.
     pub fn face(&self, index: usize) -> Face<'_> {
         let viewer = self.people.get(index).map(Viewer::of).unwrap_or_default();
-        self.faces.face(&viewer, FACE)
+        self.faces.face(&viewer, tiles::FACE)
     }
 }
 
@@ -347,58 +309,32 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let tiles = self.picker.tiles();
         frame.fill_rectangle(bounds.position(), extent(bounds), look::picker_shade());
         identity::draw(&mut frame, self.unit, bounds);
         text::centered(
             &mut frame,
             QUESTION,
-            heading(bounds),
+            heading(bounds, &tiles),
             look::TITLE,
             look::text(),
         );
 
-        let tiles = self.picker.tiles();
-        for index in 0..tiles {
-            let at = tile(bounds, tiles, index);
-            let caption = self.caption(index);
-            let centre = Point::new(at.center_x(), at.center_y());
-            let radius = at.width / 2.0;
-            frame.fill(&canvas::Path::circle(centre, radius), look::slot());
-            if self.picker.holds(index) {
-                frame.stroke(
-                    &canvas::Path::circle(centre, radius - look::MARK / 2.0),
-                    canvas::Stroke::default()
-                        .with_color(look::mark())
-                        .with_width(look::MARK),
-                );
-            }
-            match self.face(index) {
-                Face::Picture(image) => {
-                    for (band, handle) in image.bands(picture(at)) {
-                        frame.draw_image(band, canvas::Image::new(handle));
-                    }
-                }
-                Face::Letter(letter) => text::shown(
-                    &mut frame,
-                    &letter,
-                    area(
-                        at.x,
-                        at.center_y() - text::height(1, LETTER) / 2.0,
-                        at.width,
-                        text::height(1, LETTER),
-                    ),
-                    LETTER,
-                    look::text(),
-                ),
-            }
-            text::centered(&mut frame, caption, name(at), look::CAPTION, look::text());
+        for index in tiles.shown() {
+            tiles::draw(
+                &mut frame,
+                tile(bounds, &tiles, index),
+                self.face(index),
+                self.caption(index),
+                self.picker.holds(index),
+            );
         }
 
         let word = self.picker.word();
         text::shown(
             &mut frame,
             word,
-            word_at(link(bounds, word)),
+            word_at(link(bounds, &tiles, word)),
             look::CAPTION,
             look::text(),
         );
