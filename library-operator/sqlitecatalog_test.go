@@ -451,6 +451,8 @@ func walkOfOneTitle(library, id, path, folderKey string) *walkResult {
 			{Alias: folderKey, Library: library, Item: id, Source: aliasSourceFolder},
 		},
 		genres: []genreRow{{Library: library, Item: id, Rank: 0, Genre: "Western"}},
+		themes: []themeRow{{Library: library, Item: id, Theme: "heists", Kind: "movies", Name: "Heists",
+			Score: 4, Evidence: []themePoint{{"class", 4, "heist film"}}}},
 		titles: 1,
 	}
 }
@@ -491,9 +493,10 @@ func TestPruneLibraryAgainstTheRealSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The departed title's item, its file, its link, its two aliases, and its genre.
-	if removed != 6 {
-		t.Errorf("removed = %d, want the departed title's six rows", removed)
+	// The departed title's item, its file, its link, its two aliases, its
+	// genre, and its theme.
+	if removed != 7 {
+		t.Errorf("removed = %d, want the departed title's seven rows", removed)
 	}
 	if !agent.holdsItem(t, "movies", "house/movies", "movie:tmdb:1") {
 		t.Error("the marked title was swept")
@@ -515,7 +518,7 @@ func TestPruneLibraryAgainstTheRealSchema(t *testing.T) {
 	}
 	// The prune cleans the marks behind the current epoch, so the seen
 	// table tracks the live catalog.
-	if got := agent.rowCount(t, "seen"); got != 6 {
+	if got := agent.rowCount(t, "seen"); got != 7 {
 		t.Errorf("seen = %d, want only the marks of the current epoch", got)
 	}
 	// Every prune query reads the ids of one epoch, so the seen table
@@ -563,8 +566,8 @@ func TestPruneScopeAgainstTheRealSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 6 {
-		t.Errorf("removed = %d, want the folder's six rows", removed)
+	if removed != 7 {
+		t.Errorf("removed = %d, want the folder's seven rows", removed)
 	}
 	if agent.holdsItem(t, "movies", "house/movies", "movie:tmdb:1") {
 		t.Error("the departed folder's title stands")
@@ -704,8 +707,8 @@ func TestPruneLibraryLeavesTheOtherLibrarysIdenticalRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 6 {
-		t.Errorf("removed = %d, want the departed title's six rows", removed)
+	if removed != 7 {
+		t.Errorf("removed = %d, want the departed title's seven rows", removed)
 	}
 	if !agent.holdsItem(t, "movies", "house/movies", "movie:tmdb:1") {
 		t.Error("the marked title was swept")
@@ -738,8 +741,8 @@ func TestPruneScopeLeavesTheOtherLibrarysFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 6 {
-		t.Errorf("removed = %d, want the folder's six rows", removed)
+	if removed != 7 {
+		t.Errorf("removed = %d, want the folder's seven rows", removed)
 	}
 	if agent.holdsItem(t, "movies", "house/movies", "movie:tmdb:1") {
 		t.Error("the departed folder's title stands")
@@ -765,7 +768,7 @@ func TestPruneScopeLeavesTheOtherLibrarysFolder(t *testing.T) {
 func TestPruneLibraryStopsAtTheStepItsCatalogRefuses(t *testing.T) {
 	// The sweep reads once per table plus the count of marks, and the
 	// franchise tables are the last of them.
-	for step := 1; step <= 19; step++ {
+	for step := 1; step <= 20; step++ {
 		t.Run(fmt.Sprintf("the read %d of the sweep", step), func(t *testing.T) {
 			catalog, agent := newSQLiteCatalog(t)
 			ctx := t.Context()
@@ -777,7 +780,7 @@ func TestPruneLibraryStopsAtTheStepItsCatalogRefuses(t *testing.T) {
 			if err == nil {
 				t.Fatalf("the prune removed %d rows and reported no error, want the refused read", removed)
 			}
-			if removed < 0 || removed > 6 {
+			if removed < 0 || removed > 7 {
 				t.Errorf("removed = %d, want the rows it took before the read it could not make", removed)
 			}
 		})

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 )
@@ -33,7 +34,7 @@ func editElement(document []byte, element xmlElement, replacement []byte) ([]byt
 		return splice(document, spans.start, spans.end, replacement), nil
 	}
 	if spans.rootEnd < 0 {
-		return nil, errors.New("the document has no root element to insert into")
+		return nil, errors.New("the document has no root element with an end tag to insert before")
 	}
 	return splice(document, spans.rootEnd, spans.rootEnd, spans.insertion(document, replacement)), nil
 }
@@ -118,7 +119,7 @@ type documentSpans struct {
 func elementSpans(document []byte, element xmlElement) (documentSpans, error) {
 	spans := documentSpans{start: -1, end: -1, rootEnd: -1, firstChild: -1}
 	decoder := lenientXML(document)
-	depth := 0
+	depth, rootRead := 0, false
 	for {
 		before := int(decoder.InputOffset())
 		token, err := decoder.Token()
@@ -143,14 +144,39 @@ func elementSpans(document []byte, element xmlElement) (documentSpans, error) {
 			if err := decoder.Skip(); err != nil {
 				return spans, err
 			}
+			if err := checkEndTag(document[before:decoder.InputOffset()], typed.Name.Local); err != nil {
+				return spans, err
+			}
 			spans.start, spans.end, depth = before, int(decoder.InputOffset()), depth-1
 		case xml.EndElement:
 			depth--
-			if depth == 0 && spans.rootEnd < 0 {
-				spans.rootEnd = before
+			if depth == 0 && !rootRead {
+				rootRead, spans.rootEnd = true, endTagAt(document, before)
 			}
 		}
 	}
+}
+
+// endTagAt answers the offset where an end tag stands there, and -1 where none
+// does. The parser reports the end of an element that closes itself, and of
+// one whose child has no end tag, at a place after the element. Text inserted
+// there would be outside it.
+func endTagAt(document []byte, at int) int {
+	if bytes.HasPrefix(document[at:], []byte("</")) {
+		return at
+	}
+	return -1
+}
+
+// checkEndTag refuses an element with no end tag of its own. The parser ends
+// it at the end tag of the element around it, so its span holds the rest of
+// the document, and an edit would delete that.
+func checkEndTag(element []byte, name string) error {
+	if bytes.HasSuffix(element, []byte("/>")) ||
+		bytes.Contains(element[bytes.LastIndexByte(element, '<')+1:], []byte(name)) {
+		return nil
+	}
+	return fmt.Errorf("the element <%s> has no end tag", name)
 }
 
 // An element with no attribute named matches by its name alone, which is the

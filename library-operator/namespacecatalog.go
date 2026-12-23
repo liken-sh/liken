@@ -45,6 +45,9 @@ type CatalogSpec struct {
 	Screens CatalogScreens `json:"screens,omitzero"`
 	// The Jellyfin server this namespace keeps progress with.
 	Jellyfin *CatalogJellyfin `json:"jellyfin,omitempty"`
+	// The themes of the calendar the screens offer, each between two dates. A
+	// nil list is the default, and an empty list is no season.
+	Seasons []CatalogSeason `json:"seasons,omitzero"`
 }
 
 // The Jellyfin server the namespace keeps a person's playback position the

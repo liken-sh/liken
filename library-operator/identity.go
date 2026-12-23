@@ -82,6 +82,12 @@ type walkResult struct {
 	// The genres of each movie and series, in the .nfo file's order, derived
 	// from the .nfo file the way the attempts are derived from the ledgers.
 	genres []genreRow
+	// The themes of each movie, series, and episode. The folder read scores
+	// them last, from the subjects the scan of each title left, and then drops
+	// the subjects and the keywords ledgers.
+	themes        []themeRow
+	themeSubjects []themeSubject
+	keywords      map[string][]keywordEntry
 	// The three tables one franchise directory writes. The members and
 	// the runs key on the franchise and the position, so they travel with
 	// the franchises row that names them.
@@ -155,6 +161,7 @@ func appendFolder(buffer, folder *walkResult) {
 	buffer.contributorAliases = append(buffer.contributorAliases, folder.contributorAliases...)
 	buffer.contributorMerges = append(buffer.contributorMerges, folder.contributorMerges...)
 	buffer.genres = append(buffer.genres, folder.genres...)
+	buffer.themes = append(buffer.themes, folder.themes...)
 	buffer.franchises = append(buffer.franchises, folder.franchises...)
 	buffer.franchiseMembers = append(buffer.franchiseMembers, folder.franchiseMembers...)
 	buffer.franchiseRuns = append(buffer.franchiseRuns, folder.franchiseRuns...)

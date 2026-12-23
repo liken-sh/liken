@@ -1,10 +1,11 @@
 package main
 
-// imdbcacheclaim.go is the operator's side of the cache of an imdb provider's
-// dataset files: the one claim the provider owns, and the volume the enricher
-// mounts it through. Every run reads a whole file, and several Jobs a day can
-// need the same file, so a node downloads each version of a file once and
-// every later run on that node reads it from disk.
+// imdbcacheclaim.go is the operator's side of the cache of a provider whose
+// answer serves a whole library, which is IMDb's dataset files and Wikidata's
+// classes: the one claim the provider owns, and the volume the enricher
+// mounts it through. Several Jobs a day can need the same answer, so a node
+// asks for each version of it once and every later run on that node reads it
+// from disk.
 
 import (
 	"context"
@@ -21,6 +22,10 @@ func datasetsClaimName(provider string) string {
 // second copy of it, at most 790 MB for title.principals. That is 2.5 GB at
 // most, and the rest leaves room for the files to grow.
 const datasetsClaimSize = "3Gi"
+
+// The classes of Wikidata are one file of a few hundred kilobytes, and its
+// replacement needs room for a second copy.
+const wikidataClaimSize = "16Mi"
 
 // The provider owns the claim, so a deleted provider deletes its cache with
 // it.
@@ -50,7 +55,7 @@ func buildDatasetsClaim(provider *MetadataProvider, class string) *PersistentVol
 		Spec: PersistentVolumeClaimSpec{
 			AccessModes: []string{accessModeReadWriteOnce},
 			Resources: VolumeResourceRequirements{
-				Requests: map[string]string{"storage": datasetsClaimSize},
+				Requests: map[string]string{"storage": blockOf(provider.block()).cache},
 			},
 			StorageClassName: class,
 		},
@@ -60,7 +65,7 @@ func buildDatasetsClaim(provider *MetadataProvider, class string) *PersistentVol
 // The Cached verdict, and the claim behind it. A claim on any other class is
 // ReadWriteOnce, and a Job that mounts it and its own catalog claim on
 // another node never starts. So with no per-node class the operator makes no
-// claim, and each run reads the files from IMDb directly. The claim follows
+// claim, and each run asks the provider directly. The claim follows
 // the create-once rule of every claim this operator writes.
 func (o *operator) standDatasetsCache(ctx context.Context, provider *MetadataProvider) Condition {
 	classes, err := ListStorageClasses(ctx, o.client)
@@ -72,7 +77,7 @@ func (o *operator) standDatasetsCache(ctx context.Context, provider *MetadataPro
 	if len(names) == 0 {
 		return Condition{Type: conditionCached, Status: ConditionFalse, Reason: reasonNoPerNodeClass,
 			Message: "no StorageClass has the provisioner " + perNodeProvisioner +
-				", so each run reads the files from IMDb"}
+				", so each run asks the provider again"}
 	}
 	claim := buildDatasetsClaim(provider, names[0])
 	if err := o.standClaim(ctx, claim); err != nil {
@@ -80,7 +85,7 @@ func (o *operator) standDatasetsCache(ctx context.Context, provider *MetadataPro
 			Message: fmt.Sprintf("could not create the claim %s: %v", claim.Metadata.Name, err)}
 	}
 	return Condition{Type: conditionCached, Status: ConditionTrue, Reason: reasonPerNodeClass,
-		Message: fmt.Sprintf("the claim %s on the class %s holds the files", claim.Metadata.Name, names[0])}
+		Message: fmt.Sprintf("the claim %s on the class %s keeps the provider's answers", claim.Metadata.Name, names[0])}
 }
 
 // Where the nfo container mounts the cache, and the variable that names that
@@ -90,38 +95,56 @@ const (
 	datasetsVolumeName    = "datasets"
 	datasetsMountPath     = "/var/cache/liken/datasets"
 	datasetsCacheVariable = "IMDB_CACHE"
+
+	wikidataVolumeName    = "wikidata"
+	wikidataMountPath     = "/var/cache/liken/wikidata"
+	wikidataCacheVariable = "WIKIDATA_CACHE"
 )
 
-// The mount of the nfo container. The container mounts the cache read-write
-// only when the Library's sources name a Ready imdb provider that holds a
-// claim. A container with no mount reads the files from IMDb directly.
+// The mount of each cached block in the nfo container.
+type providerCacheMount struct {
+	block, volume, path, variable string
+}
+
+var providerCacheMounts = []providerCacheMount{
+	{providerBlockIMDb, datasetsVolumeName, datasetsMountPath, datasetsCacheVariable},
+	{providerBlockWikidata, wikidataVolumeName, wikidataMountPath, wikidataCacheVariable},
+}
+
+// The mounts of the nfo container. The container mounts a cache read-write
+// only when the Library's sources name a Ready provider of its block that
+// holds a claim. A container with no mount asks the provider directly.
 //
 // The Job builder holds no report, so the mount does not depend on whether the
 // fact has gaps in this run. A run with no gaps sends no request and writes
 // nothing to the claim.
 func mountDatasetsCache(library *Library, providers providerSet, nfo *Container) {
-	if datasetsCacheProvider(library, providers) == nil {
-		return
+	for _, mount := range providerCacheMounts {
+		if cachedSource(library, providers, mount.block) == nil {
+			continue
+		}
+		nfo.VolumeMounts = append(nfo.VolumeMounts, VolumeMount{Name: mount.volume, MountPath: mount.path})
+		nfo.Env = append(nfo.Env, EnvVar{Name: mount.variable, Value: mount.path})
 	}
-	nfo.VolumeMounts = append(nfo.VolumeMounts,
-		VolumeMount{Name: datasetsVolumeName, MountPath: datasetsMountPath})
-	nfo.Env = append(nfo.Env, EnvVar{Name: datasetsCacheVariable, Value: datasetsMountPath})
 }
 
-// The pod's volume for that mount, or none.
+// The pod's volumes for those mounts, or none.
 func datasetsCacheVolumes(library *Library, providers providerSet) []Volume {
-	provider := datasetsCacheProvider(library, providers)
-	if provider == nil {
-		return nil
+	var volumes []Volume
+	for _, mount := range providerCacheMounts {
+		if provider := cachedSource(library, providers, mount.block); provider != nil {
+			volumes = append(volumes, Volume{Name: mount.volume,
+				PersistentVolumeClaim: &PersistentVolumeClaimVolumeSource{
+					ClaimName: datasetsClaimName(provider.Metadata.Name),
+				}})
+		}
 	}
-	return []Volume{{Name: datasetsVolumeName, PersistentVolumeClaim: &PersistentVolumeClaimVolumeSource{
-		ClaimName: datasetsClaimName(provider.Metadata.Name),
-	}}}
+	return volumes
 }
 
-// The first Ready imdb source of the Library whose Cached condition is True.
-func datasetsCacheProvider(library *Library, providers providerSet) *MetadataProvider {
-	provider := imdbSource(library, providers)
+// The first Ready source of one block, where its Cached condition is True.
+func cachedSource(library *Library, providers providerSet, block string) *MetadataProvider {
+	provider := readySource(library, providers, block)
 	if provider == nil || !provider.cached() {
 		return nil
 	}

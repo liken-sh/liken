@@ -54,6 +54,7 @@ type fakeCatalog struct {
 	contributorMerges map[string]fakeRow
 	credits           map[string]fakeRow
 	genres            map[string]fakeRow
+	themes            map[string]fakeRow
 	// One row per trailer a provider named for a title, keyed by the title, the
 	// provider, and that provider's own key.
 	trailers   map[string]fakeRow
@@ -102,6 +103,7 @@ func newFakeCatalog(t *testing.T) (*Catalog, *fakeCatalog) {
 		contributorMerges:  map[string]fakeRow{},
 		credits:            map[string]fakeRow{},
 		genres:             map[string]fakeRow{},
+		themes:             map[string]fakeRow{},
 		trailers:           map[string]fakeRow{},
 		aliases:            map[string]string{},
 		fileItems:          map[string]bool{},
@@ -193,6 +195,10 @@ func (f *fakeCatalog) apply(s capturedStatement) {
 		delete(f.credits, fakeKey(str(p[0]), str(p[1]), fmt.Sprint(p[2])))
 	case strings.HasPrefix(s.sql, "INSERT INTO genres"):
 		f.genres[fakeKey(str(p[0]), str(p[1]), fmt.Sprint(p[2]))] = fakeRow{library: str(p[0]), path: str(p[1])}
+	case strings.HasPrefix(s.sql, "INSERT INTO themes"):
+		f.themes[fakeKey(str(p[0]), str(p[1]), str(p[2]))] = fakeRow{library: str(p[0]), path: str(p[1])}
+	case strings.HasPrefix(s.sql, "DELETE FROM themes"):
+		delete(f.themes, fakeKey(str(p[0]), str(p[1]), str(p[2])))
 	case strings.HasPrefix(s.sql, "DELETE FROM genres"):
 		delete(f.genres, fakeKey(str(p[0]), str(p[1]), fmt.Sprint(p[2])))
 	case strings.HasPrefix(s.sql, "INSERT INTO trailers"):
@@ -288,6 +294,8 @@ func (f *fakeCatalog) evaluate(sql string, p []any) []any {
 	// holds a UNION of the item tables.
 	case strings.Contains(sql, "FROM genres"):
 		return f.unmarkedPairs(sql, p, f.genres)
+	case strings.Contains(sql, "FROM themes"):
+		return f.unmarkedPairs(sql, p, f.themes)
 	// The credit read routes here for the same reason the genre read does:
 	// its scoped form holds a UNION of the item tables.
 	case strings.Contains(sql, "FROM credits"):

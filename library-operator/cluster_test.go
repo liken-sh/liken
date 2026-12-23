@@ -1414,9 +1414,11 @@ func seedCatalog(cluster *fakeCluster, name, namespace string) *NamespaceCatalog
 }
 
 // TestNamespaceCatalog is one Catalog a reconcile reads, so a test
-// hands reconcile the choice a namespace with one Catalog resolves to.
+// hands reconcile the choice a namespace with one Catalog resolves to. It
+// turns the seasons off, so a test of a screen pod names the seasons it reads.
 func testNamespaceCatalog() *NamespaceCatalog {
-	return &NamespaceCatalog{Metadata: ObjectMeta{Name: "house", Namespace: "house", UID: "house-uid"}}
+	return &NamespaceCatalog{Metadata: ObjectMeta{Name: "house", Namespace: "house", UID: "house-uid"},
+		Spec: CatalogSpec{Seasons: []CatalogSeason{}}}
 }
 
 // WithCatalog is the catalog choice a namespace with one Catalog

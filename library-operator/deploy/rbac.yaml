@@ -174,7 +174,7 @@ rules:
   # provisioner behind it. A class the per-node driver serves is the one
   # the operator writes the volume for itself. The operator never
   # matches a class by name. The list finds the per-node class the cache
-  # of an imdb provider's dataset files needs, whatever class the
+  # of an imdb or a wikidata provider needs, whatever class the
   # libraries use.
   - apiGroups: [storage.k8s.io]
     resources: [storageclasses]

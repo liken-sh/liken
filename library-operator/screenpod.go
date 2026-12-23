@@ -394,6 +394,9 @@ func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatal
 	if preferences := screenPreferences(player, household); preferences != "" {
 		environment = append(environment, EnvVar{Name: mediaPreferencesVariable, Value: preferences})
 	}
+	if seasons := screenSeasons(catalog); seasons != "" {
+		environment = append(environment, EnvVar{Name: seasonsVariable, Value: seasons})
+	}
 	// A Player whose status names a bus gets the wiring, and its browser
 	// takes the room's remotes. A Player under an older media-operator
 	// gets none of it, and its browser opens no connection and takes the

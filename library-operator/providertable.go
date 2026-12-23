@@ -31,6 +31,9 @@ const (
 	// The imdb block is IMDb's dataset files, at one fixed address and with no
 	// account.
 	providerBlockIMDb = "imdb"
+	// The wikidata block is the public query service of Wikidata, at one fixed
+	// address and with no account.
+	providerBlockWikidata = "wikidata"
 )
 
 // What one account of a block holds, as the spec states it: the Secret that
@@ -66,6 +69,9 @@ type providerBlock struct {
 	// such a block reads the headers of each file its served facts read, and
 	// makes no call to reach.
 	datasets bool
+	// The size of the claim that keeps this provider's answers for every run on
+	// a node, or empty for a block whose answers are not kept.
+	cache string
 	// The set facts this block answers only where no source before it in the
 	// Library's order answered, because its answer is a smaller set than
 	// theirs.
@@ -80,7 +86,8 @@ type providerBlock struct {
 // The paces follow what each provider publishes. TMDb states about 40 to 50
 // requests a second; OMDb a daily count and no rate; TVmaze 20 calls every
 // 10 seconds; a PeerTube instance 50 every 10 seconds by default; TheIntroDB
-// 30 asks every 10 seconds, or 120 with a key; Fanart.tv, the Internet Archive, IntroDB, and the
+// 30 asks every 10 seconds, or 120 with a key; Wikidata 60 seconds of query time
+// a minute; Fanart.tv, the Internet Archive, IntroDB, and the
 // IMDb datasets no number for these calls. Each pace is at or under its
 // provider's number, and the 429 cooldown covers a stricter day.
 var providerBlocks = []providerBlock{
@@ -97,6 +104,7 @@ var providerBlocks = []providerBlock{
 			factLogo,
 			factSeasonPoster,
 			factEpisodeThumb,
+			factKeywords,
 			factTrailer,
 			factContributorIDs,
 			factContributorBiography,
@@ -263,8 +271,27 @@ var providerBlocks = []providerBlock{
 		pace:     time.Second,
 		base:     imdbDatasetsBase,
 		datasets: true,
+		cache:    datasetsClaimSize,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
 			if spec.IMDb == nil {
+				return nil
+			}
+			return &providerAccount{}
+		},
+	},
+	// Wikidata's public query service answers for whole classes, so one request
+	// serves a library of any size, and a copy of the answer serves a week of
+	// runs. Its limit is a minute of query time each minute for one client, and
+	// the request takes about two seconds of it.
+	{
+		name:  providerBlockWikidata,
+		facts: []string{factKeywords},
+		pace:  wikidataPace,
+		reach: providerReach{path: wikidataPath + wikidataAskQuery, authorize: authorizeWikidata},
+		base:  wikidataAPIBase,
+		cache: wikidataClaimSize,
+		account: func(spec *MetadataProviderSpec) *providerAccount {
+			if spec.Wikidata == nil {
 				return nil
 			}
 			return &providerAccount{}

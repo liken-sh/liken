@@ -50,8 +50,9 @@ type MetadataProviderSpec struct {
 	IntroDB    *ProviderIntroDB    `json:"introdb,omitempty"`
 	// IMDb's published dataset files, which the operator downloads in place of
 	// asking an API.
-	IMDb  *ProviderIMDb `json:"imdb,omitempty"`
-	Facts []string      `json:"facts,omitempty"`
+	IMDb     *ProviderIMDb     `json:"imdb,omitempty"`
+	Wikidata *ProviderWikidata `json:"wikidata,omitempty"`
+	Facts    []string          `json:"facts,omitempty"`
 }
 
 // The TMDb block names the Secret alone. The endpoint is TMDb's own, and the
@@ -100,6 +101,10 @@ type ProviderIntroDB struct{}
 // The IMDb block is empty, because IMDb publishes its datasets with no
 // account. The block alone says that the operator may download them.
 type ProviderIMDb struct{}
+
+// The Wikidata block is empty, because Wikidata's query service takes no
+// account. The block alone says that the operator may ask it.
+type ProviderWikidata struct{}
 
 // One key in one Secret of the provider's own namespace.
 type SecretKeyRef struct {

@@ -34,6 +34,7 @@ var factRuns = map[string]factRun{
 	factRatingMetacritic:     nfoFactRun(factRatingMetacritic),
 	factCredits:              nfoFactRun(factCredits),
 	factAlternateTitles:      func(ctx context.Context, e *enricher) error { return e.alternateTitlesFact(ctx) },
+	factKeywords:             func(ctx context.Context, e *enricher) error { return e.keywordsFact(ctx) },
 
 	factPoster:       artFactRun(factPoster),
 	factBackdrop:     artFactRun(factBackdrop),

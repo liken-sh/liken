@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 )
 
@@ -35,8 +36,10 @@ type groupPlaces struct {
 	parentEnd       int
 	parentFirst     int
 	parentIndentEnd int
-	rootEnd         int
-	firstChild      int
+	// The end of a parent that closes itself, such as <ratings/>.
+	parentSelfClosed int
+	rootEnd          int
+	firstChild       int
 }
 
 // One pass over the document that reads all of those, the way elementSpans
@@ -44,10 +47,10 @@ type groupPlaces struct {
 // values. The owned elements sit at one depth: the root's children, or the
 // children of the named parent.
 func groupSpans(document []byte, group elementGroup) (groupPlaces, error) {
-	places := groupPlaces{parentEnd: -1, parentFirst: -1, parentIndentEnd: -1, rootEnd: -1, firstChild: -1}
+	places := groupPlaces{parentEnd: -1, parentFirst: -1, parentIndentEnd: -1, parentSelfClosed: -1, rootEnd: -1, firstChild: -1}
 	decoder := lenientXML(document)
 	depth, target := 0, 2
-	inParent, parentRead := false, false
+	inParent, parentRead, rootRead := false, false, false
 	if group.parent != "" {
 		target = 3
 	}
@@ -81,16 +84,25 @@ func groupSpans(document []byte, group elementGroup) (groupPlaces, error) {
 			if err := decoder.Skip(); err != nil {
 				return places, err
 			}
+			if err := checkEndTag(document[before:decoder.InputOffset()], typed.Name.Local); err != nil {
+				return places, err
+			}
 			places.spans = append(places.spans, elementSpan{start: before, end: int(decoder.InputOffset())})
 			depth--
 		case xml.EndElement:
 			depth--
 			if depth == 1 && inParent {
 				inParent = false
-				places.parentEnd = before
+				places.parentEnd = endTagAt(document, before)
+				if places.parentEnd < 0 {
+					if !bytes.HasSuffix(document[:before], []byte("/>")) {
+						return places, fmt.Errorf("a child of the element <%s> has no end tag", group.parent)
+					}
+					places.parentSelfClosed = before
+				}
 			}
-			if depth == 0 && places.rootEnd < 0 {
-				places.rootEnd = before
+			if depth == 0 && !rootRead {
+				rootRead, places.rootEnd = true, endTagAt(document, before)
 			}
 		}
 	}
@@ -120,8 +132,12 @@ func editElementGroup(document []byte, group elementGroup, elements [][]byte) ([
 	if group.parent != "" && places.parentEnd >= 0 {
 		return insertUnderParent(document, places, elements), nil
 	}
+	if at := places.parentSelfClosed; at >= 0 {
+		opened := splice(document, at-len("/>"), at, []byte("></"+group.parent+">"))
+		return editElementGroup(opened, group, elements)
+	}
 	if places.rootEnd < 0 {
-		return nil, errors.New("the document has no root element to insert into")
+		return nil, errors.New("the document has no root element with an end tag to insert before")
 	}
 	block := elementBlock(elements, childIndent(document, places.firstChild))
 	if group.parent != "" {

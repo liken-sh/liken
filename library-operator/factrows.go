@@ -100,7 +100,12 @@ func (e *enricher) writeOwnedRows(ctx context.Context, fact string, result *walk
 		_, err := e.catalog.UpsertMarks(ctx, result.files, result.marks)
 		return err
 	case nfoFactSet[fact] || fact == factAlternateTitles:
-		return e.writeBodyRows(ctx, result)
+		if err := e.writeBodyRows(ctx, result); err != nil {
+			return err
+		}
+		return e.writeThemeRows(ctx, result)
+	case fact == factKeywords:
+		return e.writeThemeRows(ctx, result)
 	case art:
 		return e.writeArtRows(ctx, result)
 	case contributorFactSet[fact]:
@@ -259,6 +264,27 @@ func (e *enricher) writeTrailerRows(ctx context.Context, result *walkResult) err
 	}
 	for _, row := range result.series {
 		if _, err := e.catalog.ReplaceTrailers(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The themes of the title itself, as one set. The plot, the tagline, the
+// genres, the votes, and the keywords are all in its score, so every fact that
+// writes one of them writes the themes too.
+func (e *enricher) writeThemeRows(ctx context.Context, result *walkResult) error {
+	byItem := map[string][]themeRow{}
+	for _, row := range result.themes {
+		byItem[row.Item] = append(byItem[row.Item], row)
+	}
+	for _, row := range result.movies {
+		if _, err := e.catalog.ReplaceThemes(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
+			return err
+		}
+	}
+	for _, row := range result.series {
+		if _, err := e.catalog.ReplaceThemes(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
 			return err
 		}
 	}

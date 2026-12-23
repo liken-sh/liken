@@ -124,6 +124,7 @@ func scanMovieFolder(scan folderScan, dir string, result *walkResult) {
 		NFOFacts: meta.NFOFacts,
 	})
 	result.genres = append(result.genres, genreRows(library, id, body.Genres)...)
+	result.themeSubjects = append(result.themeSubjects, meta.themeSubject(library, id, title))
 
 	videos := map[string]bool{}
 	for i, video := range files {

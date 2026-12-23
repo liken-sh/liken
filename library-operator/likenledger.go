@@ -85,6 +85,9 @@ type likenLedger struct {
 	// The alternate-titles fact's own list: the other titles of the folder's
 	// title, which the walk puts in the title's body for search.
 	AlternateTitles []alternateTitle `yaml:"titles,omitempty"`
+	// The keywords fact's own list: the keywords of the folder's title and
+	// where each one came from. The walk reads it for the theme score.
+	Keywords []keywordEntry `yaml:"keywords,omitempty"`
 	// The arrival fact's own list, in the file that is its ledger: one entry
 	// per video file with the time it arrived. Only the arrival fact writes it,
 	// and the walk reads it for the added and arrived columns.

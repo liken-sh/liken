@@ -92,6 +92,9 @@ func (c *Catalog) librarySweepSteps(library string) []librarySweepStep {
 		{librarySweepGenreSQL(), func(ctx context.Context, keys []string) (int, error) {
 			return c.DeleteGenres(ctx, library, genreKeys(keys))
 		}},
+		{librarySweepThemeSQL(), func(ctx context.Context, keys []string) (int, error) {
+			return c.DeleteThemes(ctx, library, themeKeys(keys))
+		}},
 		{librarySweepContributorAliasSQL(), func(ctx context.Context, keys []string) (int, error) {
 			return c.DeleteContributorAliases(ctx, library, contributorAliasKeys(keys))
 		}},

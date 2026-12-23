@@ -24,6 +24,9 @@ const (
 	// no element of the .nfo file, because Kodi and Jellyfin define none for
 	// it, so its list is in its own ledger.
 	factAlternateTitles = "alternate-titles"
+	// What a movie or a series is about, as tags in the .nfo file. The theme
+	// score reads them.
+	factKeywords = "keywords"
 
 	factPoster       = "poster"
 	factBackdrop     = "backdrop"
@@ -127,6 +130,7 @@ var factVocabulary = []string{
 	factRatingMetacritic,
 	factCredits,
 	factAlternateTitles,
+	factKeywords,
 	factPoster,
 	factBackdrop,
 	factLogo,

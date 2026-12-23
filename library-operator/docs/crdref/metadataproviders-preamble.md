@@ -4,7 +4,7 @@ in the namespace of the libraries that name it, because a pod mounts
 a `Secret` only from its own namespace. A `Library` names providers by
 name in `spec.sources`, in the order they are asked, and for each
 fact the first provider in that list that serves it is the one
-asked. The `trailer` and `marks` facts take the union of their
+asked. The `trailer`, `marks`, and `keywords` facts take the union of their
 providers, so they ask every provider in the list that serves them.
 
 A `MetadataProvider` name is at most 32 characters, because `library-operator` builds the names
@@ -13,8 +13,8 @@ names to 63 characters.
 
 A `MetadataProvider` names exactly one provider block: `tmdb`,
 `omdb`, `fanart`, `tvmaze`, `peertube`, `archive`, `theintrodb`,
-`introdb`, or `imdb`. TMDb, OMDb, and Fanart.tv take a key from a
-`Secret`; TVmaze, the Internet Archive, IntroDB, and IMDb take none,
+`introdb`, `imdb`, or `wikidata`. TMDb, OMDb, and Fanart.tv take a key from a
+`Secret`; TVmaze, the Internet Archive, IntroDB, IMDb, and Wikidata take none,
 so their blocks are empty. TheIntroDB takes a key where its block names a `Secret`
 and asks with none where it names none. PeerTube takes no key either,
 but it is software that many people run, so its block names the
@@ -22,7 +22,8 @@ address of one instance. The `PROVIDER` column shows the block.
 
 The operator paces every provider: one request at a time per block,
 with a fixed gap between requests that fits each provider's stated
-limits, and a quarter second for the Internet Archive and IntroDB.
+limits, a quarter second for the Internet Archive and IntroDB, and five
+seconds for Wikidata.
 
 `spec.facts` is optional. A provider that names none serves every
 fact the operator can request, and `status.facts`, shown
@@ -138,3 +139,10 @@ claim exists. A cluster with no per-node class gets no claim, and
 `Cached` is `False` with the reason `NoPerNodeClass`. Each enricher
 run then reads the files from IMDb directly. `Cached` does not change
 `Ready` either.
+
+The `wikidata` block asks the Wikidata Query Service, which serves the
+`keywords` fact. The check sends it the smallest query it answers. The
+operator keeps the service's answer on a claim as it keeps IMDb's
+files, 16Mi, and writes the same `Cached` condition. A copy serves for
+seven days. The block has no `status.imdb` and no `Stale` condition,
+because the service gives no date for its data.

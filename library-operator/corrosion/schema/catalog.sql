@@ -651,6 +651,35 @@ CREATE TABLE genres (
 -- and every genre with its count as one grouped read.
 CREATE INDEX genres_library_genre ON genres (library, genre);
 
+-- One theme of one title, such as a film for Christmas or a heist. The walk
+-- scores every title from what the volume holds and writes a row only for a
+-- member, so a row's presence is the answer, and the score is for an order or
+-- a weight. The prune sweeps the table the way it sweeps genres.
+--
+--   theme     the theme's name in a key, christmas or neo-noir
+--   kind      the table that holds the item: movies, series, or episodes
+--   name      the heading a person reads. It is here so that a theme the
+--             operator adds needs no release of the media browser
+--   season    1 for a theme that belongs to a time of the year, which a reader
+--             shows only in its window of the Catalog's spec.seasons, and 0
+--             for a theme that suits any day
+--   score     the points of the evidence, 4 or more
+--   evidence  why, as JSON: a list of [signal, points, detail]
+CREATE TABLE themes (
+    library TEXT NOT NULL DEFAULT '',
+    item TEXT NOT NULL DEFAULT '',
+    theme TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    season INTEGER NOT NULL DEFAULT 0,
+    score INTEGER NOT NULL DEFAULT 0,
+    evidence TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (library, item, theme)
+);
+
+-- The read a strip makes: the titles of one kind in one theme, best first.
+CREATE INDEX themes_library_theme_score ON themes (library, theme, kind, score);
+
 -- The franchises item table: the item header, with the franchise's
 -- clock in the body. A franchise is one story across films and series
 -- in story order, read from a franchise.yaml in a git repository that a

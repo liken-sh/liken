@@ -111,11 +111,17 @@ func readSubtitleDialogue(name string, data []byte) (subtitleDialogue, bool) {
 	return dialogueOf(spokenCues(readSubtitleCues(name, data)))
 }
 
-// One cue whose start and end both read, and whether its text is a line
-// someone speaks.
+// One cue whose start and end both read, its words, and whether they are a
+// line someone speaks.
 type subtitleCue struct {
 	span   timeSpan
+	words  string
 	spoken bool
+}
+
+func newSubtitleCue(start, end int64, text string) subtitleCue {
+	words := stripMarkup(text)
+	return subtitleCue{span: timeSpan{Start: start, End: end}, words: words, spoken: spoken(words)}
 }
 
 // Every timed cue of one file. The extension chooses the format.
@@ -159,7 +165,7 @@ func subripCues(text string) []subtitleCue {
 			words = append(words, lines[at])
 		}
 		if startRead && endRead {
-			cues = append(cues, subtitleCue{span: timeSpan{Start: start, End: end}, spoken: spoken(strings.Join(words, " "))})
+			cues = append(cues, newSubtitleCue(start, end, strings.Join(words, " ")))
 		}
 	}
 	return cues
@@ -182,7 +188,7 @@ func substationCues(text string) []subtitleCue {
 		start, startRead := cueTime(fields[1])
 		end, endRead := cueTime(fields[2])
 		if startRead && endRead {
-			cues = append(cues, subtitleCue{span: timeSpan{Start: start, End: end}, spoken: spoken(fields[9])})
+			cues = append(cues, newSubtitleCue(start, end, fields[9]))
 		}
 	}
 	return cues
@@ -219,11 +225,10 @@ func cueTime(text string) (int64, bool) {
 	return int64(total*1000 + 0.5), true
 }
 
-// Whether a cue's text is a line someone speaks. Markup is not text, a cue
-// with no text marks nothing, and a cue that a note mark opens or closes is
-// a song or a score, which plays over the credits and the intro.
+// Whether the words of a cue are a line someone speaks. A cue with no words
+// marks nothing, and a cue that a note mark opens or closes is a song or a
+// score, which plays over the credits and the intro.
 func spoken(text string) bool {
-	text = stripMarkup(text)
 	if text == "" {
 		return false
 	}

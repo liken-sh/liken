@@ -261,8 +261,8 @@ func releaseDates(fact string) string {
 	if fact == factMarks {
 		return marksReleaseDates()
 	}
-	if fact == factIdentity || fact == factCredits || fact == factAlternateTitles || fact == factTrailer ||
-		slices.Contains(nfoFacts, fact) {
+	if fact == factIdentity || fact == factCredits || fact == factAlternateTitles || fact == factKeywords ||
+		fact == factTrailer || slices.Contains(nfoFacts, fact) {
 		return titleReleaseDates("id")
 	}
 	return ""
@@ -324,6 +324,7 @@ var gapQueries = map[string]string{
 	factRatingMetacritic:     nfoGapQuery(factRatingMetacritic),
 	factCredits:              creditsGapQuery(),
 	factAlternateTitles:      alternateTitlesGapQuery(),
+	factKeywords:             keywordsGapQuery(),
 	factPoster:               titleArtGapSQL(factPoster),
 	factBackdrop:             titleArtGapSQL(factBackdrop),
 	factLogo:                 titleArtGapSQL(factLogo),

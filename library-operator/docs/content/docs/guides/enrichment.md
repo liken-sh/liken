@@ -39,7 +39,7 @@ an API key, store the key in a `Secret` in the same namespace:
 The providers, and the facts each one serves:
 
 * `tmdb`, The Movie Database: identity, overview, certification, its
-  own rating, credits, poster, backdrop, logo, season posters, episode
+  own rating, credits, keywords, poster, backdrop, logo, season posters, episode
   stills, trailers, and the people's ids, biographies, and headshots.
   Every library starts here, because identification happens through
   TMDb.
@@ -86,6 +86,11 @@ The providers, and the facts each one serves:
   describes how the files are read and kept, and
   [Alternate titles from the datasets](#alternate-titles-from-the-datasets)
   describes the titles search matches.
+* `wikidata`, Wikidata: keywords only, such as `christmas film` and
+  `heist film`, for the movies and series whose `.nfo` file holds an
+  IMDb id. It needs no account. Declare it with an empty block,
+  `wikidata: {}`. No request names a title of your library.
+  [Keywords and themes](#keywords-and-themes) describes what it writes.
 
 The operator checks that each provider answers with one call: when it
 starts, when you edit the provider, and then once an hour. A provider
@@ -142,6 +147,10 @@ your address. These are the credits the terms ask for:
   requires the credit that
   [IMDb ratings and credits from the datasets](#imdb-ratings-and-credits-from-the-datasets)
   gives.
+* Wikidata publishes its data under
+  [CC0](https://creativecommons.org/publicdomain/zero/1.0/), so it
+  requires no credit. "Data from Wikidata (www.wikidata.org)" is a
+  courtesy.
 * IntroDB asks for the credit "Intro data provided by IntroDB
   (introdb.app)" and does not require it.
 * OMDb's terms name no credit.
@@ -163,7 +172,7 @@ order:
 
 A fact with one value, such as a plot or a certification, takes the
 first provider that answers. A fact with a set of values, such as the
-genres, takes the union of every provider that answers. The providers
+genres or the keywords, takes the union of every provider that answers. The providers
 spell some genres differently, so the enricher writes each genre in one
 spelling: `Sci-Fi` and `Science-Fiction` become `Science Fiction`,
 `Sport` becomes `Sports`, and `Talk` becomes `Talk Show`. TMDb's
@@ -1747,6 +1756,163 @@ A title that `title.akas` holds is found, even when none of its rows
 passed the rules, and the fact does not ask again on a timer. Set
 `alternate-titles` in `spec.refresh` to read the file again. A title the
 file does not hold is a miss, and the fact asks again after thirty days.
+
+### Keywords and themes
+
+The `keywords` fact writes what a movie or a series is about as `<tag>`
+elements in its `.nfo` file. Kodi and Jellyfin show tags on a title's
+page and filter by them. The fact asks every source of the `Library`
+that serves it and writes the union:
+
+* `tmdb` gives the keywords that TMDb's community wrote for the title,
+  such as `heist` or `small town`. A title has none, a few, or dozens.
+* `wikidata` gives the classes that Wikidata puts the title in, out of
+  22 that the themes below read, such as `christmas film`,
+  `heist film`, and `neo-noir`.
+
+Turning Wikidata on takes two edits: declare a `MetadataProvider` with a
+`wikidata` block, and add its name to `spec.sources` of each `Library`
+that should use it. A `Library` that doesn't name it never asks it. Your
+`tmdb` provider already serves the fact, unless its `spec.facts` leaves
+`keywords` out. Name both to get the most themes:
+
+    apiVersion: library.liken.sh/v1alpha1
+    kind: MetadataProvider
+    metadata:
+      name: wikidata
+      namespace: media
+    spec:
+      wikidata: {}
+    ---
+    apiVersion: library.liken.sh/v1alpha1
+    kind: Library
+    metadata:
+      name: movies
+      namespace: media
+    spec:
+      sources: [tmdb, imdb, wikidata]
+      # the rest as before
+
+When no source of a `Library` serves the fact, the message of its
+`Sources` condition says so, and the condition stays `True`:
+
+    kubectl -n media get library movies -o jsonpath='{.status.conditions[?(@.type=="Sources")].message}'
+
+Other programs and people write tags too, so the fact adds and removes
+single tags and leaves the rest of the file as it is. It never removes
+a tag that it did not write. `.liken/keywords.yaml` beside the title
+names the source of each tag:
+
+    keywords:
+      - name: heist
+        provider: tmdb
+      - name: christmas film
+        provider: wikidata
+      - name: favorite
+        provider: tmdb
+        existing: true
+      - name: elevator
+        provider: tmdb
+        removed: true
+      - name: small town
+        provider: tmdb
+        pending: true
+
+`existing` marks a tag that the file held before the fact ran, which
+the fact leaves alone from then on. `removed` marks a tag that a person
+took out of the file, and the fact does not write it again. `pending`
+marks a tag that the fact was about to write when its run ended, and the
+next run finishes it.
+
+A media server that saves its own metadata can write the file again and
+drop the tags. Jellyfin does so, and it can write TMDb's keywords
+itself. So the fact judges the tags of TMDb and the tags that Wikidata
+alone gave apart. When the file holds none of the tags it wrote from one
+of the two, it concludes that another program wrote the file, and it puts
+those tags back the next time it asks. So to remove the only tag that a
+source gave a title, take it out of the file and also set `removed: true`
+on its entry in the ledger.
+
+The fact asks about a title again after 30 days. A tag that no source
+gives any longer then leaves the file. Only a source that answered can
+take its tags back. The tags of a source stay when its provider is not
+Ready, when you take it out of `spec.sources`, and when the `.nfo` file
+has no id for it. If one source fails, the fact
+writes what the others gave, records the attempt as `partial`, and asks
+again after a day.
+
+The `wikidata` source sends one request to the
+[Wikidata Query Service](https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service).
+It asks for every member of the 22 classes, and the `nfo` container
+finds your titles in the answer. With a per-node `StorageClass` in the
+cluster, the operator keeps the answer on the claim
+`<provider>-datasets`, 16Mi, and a copy serves every run on its node
+for seven days. When the service is down or slow, the container uses
+the old copy, however old it is, and logs the failure. With no copy, the
+container skips the source, the `Job` still succeeds, and the titles
+stay in the gap for a later run. A class that comes back with no member
+keeps the members of the copy, and the container logs that too.
+
+The fact leaves an `.nfo` file as it is when the file is empty, or when it
+is not well-formed enough to edit, such as one with an element that has
+no end tag. It logs the reason, records the attempt as `error`, and asks
+again after a day.
+
+    kubectl -n media logs job/<job> -c nfo | grep -E 'Wikidata|keywords'
+
+#### Themes
+
+The walk scores each movie, series, and episode against a list of
+themes and writes a row to the `themes` table for each theme the title
+belongs to. The media browser can then offer Christmas films in December
+and heist films all year. Themes need no fact and no provider: the walk
+reads the `.nfo` file. It reads the classes of Wikidata from
+`.liken/keywords.yaml` and not from the tags, so a title keeps its themes
+when a class's tag leaves the `.nfo` file. The keywords make the themes better, because a
+Christmas film can have no word about Christmas in its title or its plot.
+
+A title belongs to a theme at 4 points. These are the points for a theme
+of the calendar:
+
+| Signal | Points |
+|---|---|
+| The title names the theme | 4 |
+| Wikidata puts the title in the theme's class | 4 |
+| A tag about the theme | 3 |
+| A tag about an object of the theme, such as `santa claus` | 1 |
+| The plot names it | 2 |
+| The tagline names it | 2 |
+| Released in the theme's weeks, for a title with another signal | 2 for an episode, 1 for a movie or a series |
+
+The themes of the calendar are Christmas, Halloween, Thanksgiving,
+New Year, Valentine's Day, Easter, and summer. Two of them have a rule
+of their own:
+
+* Halloween also takes every movie and series whose first or second
+  genre is `Horror`.
+* Summer is about summer blockbusters, and it takes only movies that
+  are not documentaries. A release between May 15 and August 31 gives 2
+  points. A first or second genre of `Action`, `Adventure`, or `Science
+  Fiction` gives 1, and 250,000 votes on IMDb give 1. The tagline gives
+  none.
+
+The other themes are subgenres: heists, neo-noir, cyberpunk, comedy
+horror, post-apocalyptic, dystopias, spies, vampires, zombies,
+slashers, kaiju, disasters, road movies, martial arts, space opera,
+sword and sorcery, gangsters, buddy cops, mockumentaries, and
+swashbucklers. A movie or a series belongs to one when a tag names the
+subgenre.
+
+To put a title in a theme yourself, add a tag to its `.nfo` file. One
+tag such as `heist` is enough for a subgenre. A theme of the calendar
+needs 4 points, and a tag gives 3, so a second signal must add to it.
+The `evidence` column says why a title is in a theme:
+
+    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+      "SELECT item, score, evidence FROM themes WHERE theme = 'christmas' ORDER BY score DESC"
+
+The [catalog guide](/docs/guides/catalog/#seasons) describes how to
+choose the weeks of each theme of the calendar.
 
 ### When a fact asks again
 

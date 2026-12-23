@@ -91,6 +91,46 @@ has its certificate
 ([how gossip is secured](#how-gossip-is-secured)). `status.members` lists the catalog cluster's member pods,
 and `status.screens` lists each screen with its claims, node, and phase.
 
+## Seasons
+
+`spec.seasons` names the themes of the calendar that the namespace's
+screens can offer, each with the first and the last day of its window.
+A `Catalog` that names none gets these four:
+
+    spec:
+      seasons:
+        - theme: christmas
+          from: "12-01"
+          to: "12-26"
+        - theme: valentine
+          from: "02-07"
+          to: "02-14"
+        - theme: summer
+          from: "06-15"
+          to: "08-31"
+        - theme: halloween
+          from: "10-01"
+          to: "10-31"
+
+The list you write replaces the default, so repeat the seasons you want
+to keep. The themes are `christmas`, `halloween`, `thanksgiving`,
+`newyear`, `valentine`, `easter`, and `summer`, and each one appears at
+most once. A day is a month and a day, both days are in the window, and
+the quotes keep YAML from reading it as anything but text. A `from`
+later than its `to` crosses the new year:
+
+    - theme: newyear
+      from: "12-27"
+      to: "01-06"
+
+Thanksgiving and Easter move from year to year, so give them a window
+wide enough for every year. `seasons: []` turns the seasons off.
+
+The operator passes the list to each screen's pod in the variable
+`LIBRARY_SEASONS`, so a change of the list replaces the pods of the
+screens. [Themes](https://liken.sh/library/docs/guides/enrichment/#themes) describes which
+titles belong to each theme.
+
 ## The catalog pod
 
 `spec.storage.replicas` sets the number of durable catalog replicas

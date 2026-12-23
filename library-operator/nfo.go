@@ -85,6 +85,7 @@ type movieNFO struct {
 	MPAA          string        `xml:"mpaa"`
 	Certification string        `xml:"certification"`
 	Ratings       nfoRatings    `xml:"ratings"`
+	Tags          []string      `xml:"tag"`
 	UniqueIDs     []nfoUniqueID `xml:"uniqueid"`
 	IMDBID        string        `xml:"imdbid"`
 	TMDBID        string        `xml:"tmdbid"`
@@ -109,6 +110,7 @@ type seriesNFO struct {
 	MPAA          string        `xml:"mpaa"`
 	Certification string        `xml:"certification"`
 	Ratings       nfoRatings    `xml:"ratings"`
+	Tags          []string      `xml:"tag"`
 	UniqueIDs     []nfoUniqueID `xml:"uniqueid"`
 	IMDBID        string        `xml:"imdbid"`
 	TMDBID        string        `xml:"tmdbid"`
@@ -162,6 +164,9 @@ type movieMeta struct {
 	Duration    int64
 	Stream      streamInfo
 	SetID       string
+	// The tags and the votes of the IMDb rating, which the theme score reads.
+	Tags      []string
+	IMDbVotes int
 	// The nfo facts this .nfo file already answers, in the form the nfo_facts
 	// column holds.
 	NFOFacts string
@@ -198,9 +203,11 @@ func parseMovieNFO(data []byte) (movieMeta, error) {
 			ContentRating: contentRating(raw.MPAA, raw.Certification),
 			Ratings:       bodyRatings(raw.Ratings.Ratings),
 		},
-		Duration: itemDuration(stream, raw.Runtime),
-		Stream:   stream,
-		SetID:    setID(strings.TrimSpace(raw.Set.TMDBColID), collection),
+		Duration:  itemDuration(stream, raw.Runtime),
+		Stream:    stream,
+		SetID:     setID(strings.TrimSpace(raw.Set.TMDBColID), collection),
+		Tags:      raw.Tags,
+		IMDbVotes: imdbVotes(raw.Ratings.Ratings),
 		NFOFacts: nfoFactsAnswered(raw.Plot, contentRating(raw.MPAA, raw.Certification),
 			raw.Ratings.Ratings),
 	}, nil
@@ -213,6 +220,9 @@ type seriesMeta struct {
 	Released    string
 	ProviderIDs map[string]string
 	Body        seriesBody
+	// The tags and the votes of the IMDb rating, which the theme score reads.
+	Tags      []string
+	IMDbVotes int
 	// The nfo facts this .nfo file already answers, in the form the nfo_facts
 	// column holds; a series .nfo file answers the same facts a movie one does.
 	NFOFacts string
@@ -243,6 +253,8 @@ func parseSeriesNFO(data []byte) (seriesMeta, error) {
 			ContentRating: contentRating(raw.MPAA, raw.Certification),
 			Ratings:       bodyRatings(raw.Ratings.Ratings),
 		},
+		Tags:      raw.Tags,
+		IMDbVotes: imdbVotes(raw.Ratings.Ratings),
 		NFOFacts: nfoFactsAnswered(raw.Plot, contentRating(raw.MPAA, raw.Certification),
 			raw.Ratings.Ratings),
 	}, nil

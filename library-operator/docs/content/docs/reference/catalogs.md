@@ -93,6 +93,7 @@ Where the catalog is stored and how large each agent's copy is.
 | <span id="spec--libraries"></span>`libraries` | [object](#speclibraries) | no | The claim each Library's Jobs run on, one Job at a time, named after the Library with the suffix -catalog. Each is a working copy of the whole catalog that a Job rebuilds from the catalog of record, so a namespace that keeps the catalog of record on a durable class keeps these on a node-local class such as local-path. On a per-node class the claim is ReadWriteOncePod, so Kubernetes admits one pod of it in the cluster at a time. |
 | <span id="spec--screens"></span>`screens` | [object](#specscreens) | no | The settings every screen pod in the namespace takes. |
 | <span id="spec--jellyfin"></span>`jellyfin` | [object](#specjellyfin) | no | The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, beside the progress store. The pod records what Jellyfin reports into the progress store, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair. |
+| <span id="spec--seasons"></span>`seasons` | [\[\]object](#specseasons) | no | The themes of the year that every screen in the namespace offers on its home page, each between two dates. The operator decides which titles belong to a theme when it scans a Library, and a screen shows a strip of them only between the dates. The list replaces the default, so name every season you want. An empty list, `[]`, turns the strips off. The dates are days in the household's time zone, which the media.liken.sh `MediaPreferences` sets. A change replaces the screen pods. |
 
 ### spec.storage
 
@@ -157,6 +158,16 @@ The Secret in this namespace that holds a Jellyfin API key, and the key inside i
 | --- | --- | --- | --- |
 | <span id="specjellyfinsecretref--name"></span>`name` | string | yes | The Secret's name, in this Catalog's own namespace. |
 | <span id="specjellyfinsecretref--key"></span>`key` | string | no | The key inside that Secret. When omitted, token. Default: `token`. |
+
+### spec.seasons[]
+
+The themes of the year that every screen in the namespace offers on its home page, each between two dates. The operator decides which titles belong to a theme when it scans a Library, and a screen shows a strip of them only between the dates. The list replaces the default, so name every season you want. An empty list, `[]`, turns the strips off. The dates are days in the household's time zone, which the media.liken.sh `MediaPreferences` sets. A change replaces the screen pods.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specseasons--theme"></span>`theme` | string | yes | The theme: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, or `summer`. `summer` holds the big films that came out in a summer. Thanksgiving and Easter move each year, so give them a window wide enough for every year. One of: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, `summer`. |
+| <span id="specseasons--from"></span>`from` | string | yes | The first day of the season, as MM-DD. A `from` later than the `to` makes a season that crosses the new year, such as 12-27 to 01-06. Pattern: `^(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])$`. |
+| <span id="specseasons--to"></span>`to` | string | yes | The last day of the season, as MM-DD. The day is part of the season. Pattern: `^(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])$`. |
 
 ## status
 

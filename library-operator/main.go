@@ -14,6 +14,10 @@ import (
 	"os"
 )
 
+// version is set by the Dockerfiles with -ldflags "-X main.version=...".
+// A build without the flag, such as go test, reports dev.
+var version = "dev"
+
 // The two builds of this program, as the images carry them. The full
 // build runs the operator and every role. The pod build, built with the
 // tag pod, runs every role but the operator, and every pod and Job the

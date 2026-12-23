@@ -18,10 +18,11 @@ var nfoFacts = []string{
 	factCredits,
 }
 
-// The facts the nfo container runs: the nfo facts, then the alternate titles,
-// which write no element of the .nfo file and read IMDb's datasets as the
-// rating and the credits do.
-var nfoContainerFacts = append(slices.Clone(nfoFacts), factAlternateTitles)
+// The facts the nfo container runs: the nfo facts, then two with a run of
+// their own. The alternate titles write no element of the .nfo file and read
+// IMDb's datasets as the rating and the credits do. The keywords write one
+// element at a time, where an nfo fact owns its whole group.
+var nfoContainerFacts = append(slices.Clone(nfoFacts), factAlternateTitles, factKeywords)
 
 // The container that fills the .nfo body, which is the phase a person reads
 // in kubectl get pod.

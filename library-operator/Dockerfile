@@ -45,8 +45,12 @@ COPY *.go ./
 # operator's watches and its Lease link, so the program that each
 # catalog pod and each library Job runs is much smaller than the full
 # build. operate_pod.go says why.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /library-operator . \
-    && CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /library-operator-pod .
+#
+# -ldflags sets main.version, which the program gives to a metadata
+# provider that asks its clients for their version.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /library-operator . \
+    && CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w -X main.version=${VERSION}" -o /library-operator-pod .
 # The license files of the Go standard library and of each module that
 # the two binaries link. notices/go.sh says why the image needs them.
 COPY --from=notices go.sh /

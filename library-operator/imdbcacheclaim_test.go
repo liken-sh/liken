@@ -54,3 +54,37 @@ func TestTheNFOContainerAloneMountsTheCache(t *testing.T) {
 		})
 	}
 }
+
+// Each cached provider has its own claim, its own mount, and its own variable.
+func TestTheNFOContainerMountsTheCacheOfEachProvider(t *testing.T) {
+	library := studioMovies()
+	library.Spec.Sources = []string{"imdb", "wikidata"}
+	wikidata := readyIMDbProvider(ConditionTrue)
+	wikidata.Metadata.Name = "wikidata"
+	wikidata.Spec = MetadataProviderSpec{Wikidata: &ProviderWikidata{}}
+
+	job := testEnrichJob(library, "", readyIMDbProvider(ConditionTrue), wikidata)
+
+	got := map[string]string{}
+	spec := job.Spec.Template.Spec
+	for _, container := range append(spec.InitContainers, spec.Containers...) {
+		if container.Name != nfoContainerName {
+			continue
+		}
+		for _, variable := range container.Env {
+			got[variable.Name] = variable.Value
+		}
+	}
+	if got[datasetsCacheVariable] != datasetsMountPath || got[wikidataCacheVariable] != wikidataMountPath {
+		t.Errorf("environment = %v, want the path of both caches", got)
+	}
+	var claims []string
+	for _, volume := range spec.Volumes {
+		if volume.Name == datasetsVolumeName || volume.Name == wikidataVolumeName {
+			claims = append(claims, volume.PersistentVolumeClaim.ClaimName)
+		}
+	}
+	if !slices.Equal(claims, []string{"imdb-datasets", "wikidata-datasets"}) {
+		t.Errorf("claims = %v, want one for each provider", claims)
+	}
+}

@@ -126,11 +126,10 @@ func (o *operator) headDataset(ctx context.Context, provider *MetadataProvider,
 // check's own, whatever IMDb answered.
 func deriveDatasetStatus(status *MetadataProviderStatus, provider *MetadataProvider,
 	verdict providerVerdict, now time.Time) {
-	if !blockOf(provider.block()).datasets {
-		return
+	if blockOf(provider.block()).datasets {
+		status.IMDb = provider.Status.IMDb
 	}
-	status.IMDb = provider.Status.IMDb
-	if verdict.reason == reasonReachable {
+	if blockOf(provider.block()).datasets && verdict.reason == reasonReachable {
 		status.IMDb = &IMDbStatus{Datasets: verdict.datasets, Updated: oldestDataset(verdict.datasets)}
 		status.Conditions = SetCondition(status.Conditions, staleCondition(verdict.datasets,
 			provider.Metadata.Generation, now), now)
@@ -199,12 +198,12 @@ func imdbRatingAnswerer(library *Library, providers providerSet) *MetadataProvid
 	return provider
 }
 
-// The first imdb provider the Library's Ready sources name, whichever facts
-// it answers first, or nil.
-func imdbSource(library *Library, providers providerSet) *MetadataProvider {
+// The first provider of one block that the Library's Ready sources name,
+// whichever facts it answers first, or nil.
+func readySource(library *Library, providers providerSet, block string) *MetadataProvider {
 	for _, name := range library.Spec.Sources {
 		provider, held := providers[libraryKey(library.Metadata.Namespace, name)]
-		if held && provider.ready() && provider.block() == providerBlockIMDb {
+		if held && provider.ready() && provider.block() == block {
 			return provider
 		}
 	}

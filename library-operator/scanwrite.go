@@ -46,6 +46,7 @@ func upsertWalk(ctx context.Context, catalog *Catalog, result *walkResult) error
 		func() (int, error) { return catalog.UpsertCredits(ctx, result.credits) },
 		func() (int, error) { return catalog.UpsertTrailers(ctx, result.trailers) },
 		func() (int, error) { return catalog.UpsertGenres(ctx, result.genres) },
+		func() (int, error) { return catalog.UpsertThemes(ctx, result.themes) },
 		func() (int, error) { return catalog.UpsertFranchises(ctx, result.franchises) },
 		func() (int, error) {
 			return catalog.UpsertFranchiseMembers(ctx, result.franchiseMembers)

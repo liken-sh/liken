@@ -133,7 +133,9 @@ Four conditions report why the phase is what it is:
   [Install the operator](https://liken.sh/library/docs/guides/install/#4-confirm-it-runs) says
   why.
 * `Sources` reports `spec.sources`. It is absent on a library that
-  names none.
+  names none. Its message also says when no source serves the
+  [`keywords` fact](https://liken.sh/library/docs/guides/enrichment/#keywords-and-themes),
+  and the status stays `True`, because the library works without it.
 * `Departing` reports the teardown of a deleted library, for as long
   as its finalizer keeps the object from being removed.
 

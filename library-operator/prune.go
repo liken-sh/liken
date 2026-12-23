@@ -81,6 +81,8 @@ const (
 	// A genre keys on the title and the rank joined, in a key space of its own,
 	// the way a credit does.
 	seenGenre = "genre:"
+	// A theme keys on the title and the theme joined, in a key space of its own.
+	seenTheme = "theme:"
 	// A trailer keys on the title, the provider, and that provider's own key for
 	// the video, joined, in a key space of its own.
 	seenTrailer = "trailer:"
@@ -218,6 +220,9 @@ func markKeys(result *walkResult) []string {
 	}
 	for _, row := range result.genres {
 		add(seenGenre, genreSeenKey(row))
+	}
+	for _, row := range result.themes {
+		add(seenTheme, themeSeenKey(row))
 	}
 	for _, row := range result.trailers {
 		add(seenTrailer, trailerSeenKey(row))
@@ -416,6 +421,17 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	n, err = catalog.sweep(ctx, genrePruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteGenres(ctx, library, genreKeys(keys))
+		})
+	if err != nil {
+		return removed, err
+	}
+	removed += n
+
+	// A title that no longer scores enough for a theme leaves that theme's row
+	// unmarked.
+	n, err = catalog.sweep(ctx, themePruneSQL(), themePruneParams(library, epoch),
+		func(ctx context.Context, keys []string) (int, error) {
+			return catalog.DeleteThemes(ctx, library, themeKeys(keys))
 		})
 	if err != nil {
 		return removed, err
@@ -628,6 +644,16 @@ func pruneScope(ctx context.Context, catalog *Catalog, library, folder string, e
 	n, err = catalog.sweep(ctx, scopedGenrePruneSQL(), scopedGenrePruneParams(library, folder, epoch),
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteGenres(ctx, library, genreKeys(keys))
+		})
+	if err != nil {
+		return removed, err
+	}
+	removed += n
+
+	// The themes are swept through the folder's movie, series, and episode rows.
+	n, err = catalog.sweep(ctx, scopedThemePruneSQL(), scopedThemePruneParams(library, folder, epoch),
+		func(ctx context.Context, keys []string) (int, error) {
+			return catalog.DeleteThemes(ctx, library, themeKeys(keys))
 		})
 	if err != nil {
 		return removed, err

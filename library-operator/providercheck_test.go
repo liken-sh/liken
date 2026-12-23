@@ -358,6 +358,35 @@ func TestSourcesVerdictNamesWhatIsWrong(t *testing.T) {
 	}
 }
 
+// A library works without keywords, so Sources stays True and its message says
+// what is missing and what to add.
+func TestTheSourcesMessageSaysThatNoSourceServesTheKeywords(t *testing.T) {
+	cases := []struct {
+		name  string
+		facts []string
+		want  bool
+	}{
+		{"no source serves them", []string{factIdentity}, true},
+		{"a source serves them", []string{factIdentity, factKeywords}, false},
+	}
+	for _, one := range cases {
+		t.Run(one.name, func(t *testing.T) {
+			set := providerSet{libraryKey("house", "tmdb"): checkedProvider("tmdb", one.facts, reasonReachable)}
+			library := studioMovies()
+			library.Spec.Sources = []string{"tmdb"}
+
+			verdict := checkSources(library, set)
+
+			if verdict.reason != reasonSourcesReady {
+				t.Errorf("reason = %q, want %q", verdict.reason, reasonSourcesReady)
+			}
+			if got := strings.Contains(verdict.message, "no source serves the keywords fact"); got != one.want {
+				t.Errorf("message = %q, names the keywords = %t, want %t", verdict.message, got, one.want)
+			}
+		})
+	}
+}
+
 // The Sources message names the provider that failed its own check and the
 // reason that check wrote, so a person repairs the Secret named on the
 // Library and reads no second object.

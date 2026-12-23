@@ -98,6 +98,7 @@ func (r *walkResult) settleFacts() {
 	r.dropEarlierOutputs(identities)
 	r.dropReshownOutputs()
 	outputs := r.outputsOnVolume()
+	r.scoreThemes()
 	ratingsGone := r.fillRatings()
 	earlierMarks := map[string]bool{}
 	kept := r.attempts[:0]

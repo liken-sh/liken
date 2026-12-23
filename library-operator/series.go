@@ -90,6 +90,7 @@ func scanSeriesFolder(scan folderScan, dir string, result *walkResult) {
 		NFOFacts: meta.NFOFacts,
 	})
 	result.genres = append(result.genres, genreRows(library, seriesID, body.Genres)...)
+	result.themeSubjects = append(result.themeSubjects, meta.themeSubject(library, seriesID, title))
 	result.aliases = append(result.aliases, aliasRowsForItem(library, scopeSeries, meta.ProviderIDs, key, seriesID)...)
 	// The season mappings are read before any ledger, because each ledger
 	// lifts an attempt only while its season's mapping is still the one the
@@ -406,6 +407,7 @@ func scanEpisode(root, library, seriesID string, episode episodeFile, arrival fi
 			Episode:  meta.Episode,
 			NFOFacts: meta.NFOFacts,
 		})
+		result.themeSubjects = append(result.themeSubjects, meta.themeSubject(library, episodeItemID, title))
 		result.aliases = append(result.aliases, aliasRowsForItem(library, scopeEpisode, meta.ProviderIDs, "", episodeItemID)...)
 		episodeItemIDs = append(episodeItemIDs, episodeItemID)
 		links = append(links, fileItem{Item: episodeItemID, Part: index + 1, Parts: len(metas)})

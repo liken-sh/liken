@@ -19,6 +19,7 @@ var factVocabulary = []string{
 	"rating.metacritic",
 	"credits",
 	"alternate-titles",
+	"keywords",
 	"poster",
 	"backdrop",
 	"logo",

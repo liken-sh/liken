@@ -179,7 +179,7 @@ func (s likenDir) ledgerFacts() []string {
 var likenFacts = []string{factProbe, factArrival, factTrickplay, factIdentity,
 	factOverview, factCertification,
 	factRatingTMDb, factRatingIMDb, factRatingRottenTomatoes, factRatingMetacritic,
-	factCredits, factCreditsMove, factAlternateTitles,
+	factCredits, factCreditsMove, factAlternateTitles, factKeywords,
 	factPoster, factBackdrop, factLogo, factClearart, factBanner,
 	factLandscape, factDiscart, factSeasonPoster, factSeasonBanner, factEpisodeThumb,
 	factTrailer, factTrailerFile, factMarks, factAppearances, factTitles}
@@ -231,6 +231,8 @@ type likenRows struct {
 	marks    []markRow
 	// The alternate titles the folder's ledger holds for its own title.
 	alternateTitles []alternateTitle
+	// The keywords the folder's ledger holds for its own title.
+	keywords []keywordEntry
 	// The faceless end of each video the appearances ledger answers for.
 	faceless []facelessAnswer
 	// The stale partial files the listing of the .liken directory found.
@@ -290,6 +292,8 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 			held.credits = append(held.credits, creditRows(s.library, s.item, ledger.Credits)...)
 		case factAlternateTitles:
 			held.alternateTitles = ledger.AlternateTitles
+		case factKeywords:
+			held.keywords = ledger.Keywords
 		case factTrailer:
 			held.trailers = append(held.trailers, s.trailerRows(ledger.Trailers)...)
 		case factMarks:
@@ -362,6 +366,12 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.marks = append(result.marks, held.marks...)
 	result.faceless = append(result.faceless, held.faceless...)
 	result.reshown = append(result.reshown, held.reshown...)
+	if len(held.keywords) > 0 {
+		if result.keywords == nil {
+			result.keywords = map[string][]keywordEntry{}
+		}
+		result.keywords[liken.item] = held.keywords
+	}
 	return held.alternateTitles
 }
 

@@ -312,20 +312,32 @@ func TestAGroupEditFailsOnADocumentWithNoRootElement(t *testing.T) {
 
 // A parent element with no children of its own takes the group on its own line.
 func TestAGroupLandsUnderAnEmptyParent(t *testing.T) {
-	document := []byte("<movie>\n  <title>Winter Harbour</title>\n  <ratings></ratings>\n</movie>\n")
+	for _, parent := range []string{"<ratings></ratings>", "<ratings/>", "<ratings />"} {
+		t.Run(parent, func(t *testing.T) {
+			document := []byte("<movie>\n  <title>Winter Harbour</title>\n  " + parent + "\n</movie>\n")
 
-	edited, err := editElementGroup(document, nfoGroup(factRatingTMDb),
-		nfoElements(factRatingTMDb, factAnswer{Rating: &titleRating{Value: 8.4}}))
-	if err != nil {
-		t.Fatal(err)
-	}
+			edited, err := editElementGroup(document, nfoGroup(factRatingTMDb),
+				nfoElements(factRatingTMDb, factAnswer{Rating: &titleRating{Value: 8.4}}))
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	var read movieNFO
-	if err := xml.Unmarshal(edited, &read); err != nil {
-		t.Fatalf("the edited .nfo file does not parse: %v\n%s", err, edited)
+			var read movieNFO
+			if err := xml.Unmarshal(edited, &read); err != nil {
+				t.Fatalf("the edited .nfo file does not parse: %v\n%s", err, edited)
+			}
+			if rating := ratingNamed(read.Ratings.Ratings, tmdbRatingName); rating == nil || rating.Value != "8.4" {
+				t.Errorf("read %+v, want the rating under the parent it found:\n%s", read.Ratings, edited)
+			}
+		})
 	}
-	if rating := ratingNamed(read.Ratings.Ratings, tmdbRatingName); rating == nil || rating.Value != "8.4" {
-		t.Errorf("read %+v, want the rating under the parent it found:\n%s", read.Ratings, edited)
+}
+
+func TestAGroupUnderAParentWithNoEndTagIsRefused(t *testing.T) {
+	document := []byte("<movie>\n  <ratings>\n    <note>old\n  </ratings>\n</movie>\n")
+	if got, err := editElementGroup(document, nfoGroup(factRatingTMDb),
+		nfoElements(factRatingTMDb, factAnswer{Rating: &titleRating{Value: 8.4}})); err == nil {
+		t.Errorf("the edit wrote\n%s\nwant an error", got)
 	}
 }
 

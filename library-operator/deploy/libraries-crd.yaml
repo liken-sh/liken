@@ -404,7 +404,7 @@ spec:
                     minLength: 1
                 refresh:
                   type: object
-                  maxProperties: 31
+                  maxProperties: 32
                   additionalProperties:
                     type: string
                     format: date-time
@@ -421,7 +421,8 @@ spec:
                         'identity', 'overview', 'certification',
                         'rating.tmdb', 'rating.imdb',
                         'rating.rottentomatoes', 'rating.metacritic',
-                        'credits', 'alternate-titles', 'poster', 'backdrop', 'logo',
+                        'credits', 'alternate-titles', 'keywords',
+                        'poster', 'backdrop', 'logo',
                         'clearart', 'banner', 'landscape', 'discart',
                         'season-poster', 'season-banner',
                         'episode-thumb', 'trailer', 'marks',
@@ -445,7 +446,7 @@ spec:
                     when it arrives.
                 retry:
                   type: object
-                  maxProperties: 30
+                  maxProperties: 31
                   additionalProperties:
                     type: string
                     format: date-time
@@ -461,7 +462,8 @@ spec:
                         'identity', 'overview', 'certification',
                         'rating.tmdb', 'rating.imdb',
                         'rating.rottentomatoes', 'rating.metacritic',
-                        'credits', 'alternate-titles', 'poster', 'backdrop', 'logo',
+                        'credits', 'alternate-titles', 'keywords',
+                        'poster', 'backdrop', 'logo',
                         'clearart', 'banner', 'landscape', 'discart',
                         'season-poster', 'season-banner',
                         'episode-thumb', 'trailer', 'marks',
@@ -1770,7 +1772,9 @@ spec:
                     name resolves to a MetadataProvider and one of them
                     serves each fact this library needs, and False
                     with the reason ProviderNotFound, ProviderNotReady,
-                    or FactNotServed. A library that names no source
+                    or FactNotServed. Its message also says when no
+                    source serves the keywords fact, which leaves the
+                    status True. A library that names no source
                     carries no Sources condition. GPUClaimTemplates
                     reports the ResourceClaimTemplates that
                     spec.trickplay.gpuResourceClaimTemplate and

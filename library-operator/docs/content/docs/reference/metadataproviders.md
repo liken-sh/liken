@@ -14,7 +14,7 @@ in the namespace of the libraries that name it, because a pod mounts
 a `Secret` only from its own namespace. A `Library` names providers by
 name in `spec.sources`, in the order they are asked, and for each
 fact the first provider in that list that serves it is the one
-asked. The `trailer` and `marks` facts take the union of their
+asked. The `trailer`, `marks`, and `keywords` facts take the union of their
 providers, so they ask every provider in the list that serves them.
 
 A `MetadataProvider` name is at most 32 characters, because `library-operator` builds the names
@@ -23,8 +23,8 @@ names to 63 characters.
 
 A `MetadataProvider` names exactly one provider block: `tmdb`,
 `omdb`, `fanart`, `tvmaze`, `peertube`, `archive`, `theintrodb`,
-`introdb`, or `imdb`. TMDb, OMDb, and Fanart.tv take a key from a
-`Secret`; TVmaze, the Internet Archive, IntroDB, and IMDb take none,
+`introdb`, `imdb`, or `wikidata`. TMDb, OMDb, and Fanart.tv take a key from a
+`Secret`; TVmaze, the Internet Archive, IntroDB, IMDb, and Wikidata take none,
 so their blocks are empty. TheIntroDB takes a key where its block names a `Secret`
 and asks with none where it names none. PeerTube takes no key either,
 but it is software that many people run, so its block names the
@@ -32,7 +32,8 @@ address of one instance. The `PROVIDER` column shows the block.
 
 The operator paces every provider: one request at a time per block,
 with a fixed gap between requests that fits each provider's stated
-limits, and a quarter second for the Internet Archive and IntroDB.
+limits, a quarter second for the Internet Archive and IntroDB, and five
+seconds for Wikidata.
 
 `spec.facts` is optional. A provider that names none serves every
 fact the operator can request, and `status.facts`, shown
@@ -149,6 +150,13 @@ claim exists. A cluster with no per-node class gets no claim, and
 run then reads the files from IMDb directly. `Cached` does not change
 `Ready` either.
 
+The `wikidata` block asks the Wikidata Query Service, which serves the
+`keywords` fact. The check sends it the smallest query it answers. The
+operator keeps the service's answer on a claim as it keeps IMDb's
+files, 16Mi, and writes the same `Cached` condition. A copy serves for
+seven days. The block has no `status.imdb` and no `Stale` condition,
+because the service gives no date for its data.
+
 One account with one metadata provider, named by the Libraries of its namespace in spec.sources.
 
 ## spec
@@ -166,6 +174,7 @@ The provider this account is with, and the facts it may serve. A spec that names
 | <span id="spec--theintrodb"></span>`theintrodb` | [object](#spectheintrodb) | no | The account is with TheIntroDB, a community database of the intro, recap, credits, and preview spans of movies and episodes. It provides only the marks fact. It finds an episode by its series' TheTVDB id, then its TMDb id, then its IMDb id, and a movie by its TMDb id, then its TheTVDB id, then its IMDb id. TheIntroDB reads an episode's season and episode in TheTVDB's default order when the ask names a TheTVDB id. A key is optional. Without one, TheIntroDB answers 5,000 asks a day for each address, 30 every 10 seconds, and serves accepted submissions alone. With one, it answers 100,000 asks a day for the account, 120 every 10 seconds, and adds the account's own pending submissions. It answers at most 2,000 asks a day about one title. The operator checks it at /health, which spends none of the daily allowance and cannot test the key. |
 | <span id="spec--introdb"></span>`introdb` | object | no | The account is with IntroDB, a community database of the intro, recap, credits, and post-credits spans of movies and episodes. It provides only the marks fact, finds a work by its IMDb id, and needs no account. The block is empty, and its presence says that the operator may ask IntroDB. |
 | <span id="spec--imdb"></span>`imdb` | object | no | The account is with IMDb's published datasets, which serve the rating.imdb fact for movies, series, and episodes, and the credits and alternate-titles facts for movies and series, and need no account. The credits hold about nine people for each title, so the operator uses them only where no source before this one in a Library's sources had credits. The block is empty, and its presence says that the operator may download the files. IMDb publishes the files for personal and non-commercial use, so each cluster downloads them from IMDb. An enricher reads each file once per run and keeps only the rows of the titles in its gap list. Where the cluster has a StorageClass whose provisioner is per-node.liken.sh, the operator makes the claim <provider>-datasets of 3Gi on it, and each node keeps a copy of each file there. |
+| <span id="spec--wikidata"></span>`wikidata` | object | no | The account is with Wikidata's public query service, which serves the keywords fact for movies and series and needs no account. The block is empty, and its presence says that the operator may ask the service. The operator asks for every member of a fixed list of classes, such as Christmas films and heist films, in one request, and finds a Library's titles in the answer, so no request names a title. It keeps the answer for seven days, and when the service doesn't answer, it uses the last answer it kept. The data is in the public domain under CC0. Where the cluster has a StorageClass whose provisioner is per-node.liken.sh, the operator makes the claim `<provider>-datasets` of 16Mi on it, and each node keeps the answer there. Without that class, each run that has a title to ask about sends the request again. |
 | <span id="spec--facts"></span>`facts` | []string | no | The facts this account may serve, from the fixed vocabulary. The list narrows what the operator can request from this provider. Omit it to serve all of them. A Library asks this provider only for a fact that status.facts lists. |
 
 ### spec.tmdb
@@ -254,7 +263,7 @@ What the operator's own check found, written only by the library operator.
 | <span id="status--facts"></span>`facts` | []string | no | The facts this provider serves now: what the operator can request from this provider, narrowed by spec.facts. The list is empty while the Ready condition is not True, because an unreachable provider serves nothing. |
 | <span id="status--lastrefusal"></span>`lastRefusal` | string | no | When the provider last refused the key. The time remains after the key works again, so a person can see that it once failed. |
 | <span id="status--imdb"></span>`imdb` | [object](#statusimdb) | no | What the check of an imdb block read from IMDb. A failed check leaves the entries of the last check that read the files, because the last version IMDb published is still a fact. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | Ready is True with the reason Reachable when the provider answered the operator's check, and False with the reason NoSecret, Refused, LimitReached, Unreachable, or Unavailable. LimitReached is a key the provider answered with its request limit, as OMDb does when a key has spent its calls for the day. The key is good, and the check asks again in an hour. Refused and LimitReached carry the provider's own words in the message. Unreachable is a check that got no answer at all, and its message is the error the check read. Unavailable is a check the provider answered with a status that says nothing about the account, and its message names that status code. For an imdb block, the check sends one HEAD request for each file, and Unavailable names the file. An imdb block also carries two conditions that do not change Ready. Stale is True with the reason NotReplaced when IMDb has not replaced a file for more than three days, and its message names the file and its date. Cached is True with the reason PerNodeClass when the claim <provider>-datasets holds the files, and False with the reason NoPerNodeClass when the cluster has no per-node class, so each run reads the files from IMDb. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | Ready is True with the reason Reachable when the provider answered the operator's check, and False with the reason NoSecret, Refused, LimitReached, Unreachable, or Unavailable. LimitReached is a key the provider answered with its request limit, as OMDb does when a key has spent its calls for the day. The key is good, and the check asks again in an hour. Refused and LimitReached carry the provider's own words in the message. Unreachable is a check that got no answer at all, and its message is the error the check read. Unavailable is a check the provider answered with a status that says nothing about the account, and its message names that status code. For an imdb block, the check sends one HEAD request for each file, and Unavailable names the file. An imdb block also carries two conditions that do not change Ready. Stale is True with the reason NotReplaced when IMDb has not replaced a file for more than three days, and its message names the file and its date. Cached is True with the reason PerNodeClass when the claim <provider>-datasets holds the files, and False with the reason NoPerNodeClass when the cluster has no per-node class, so each run reads the files from IMDb. A wikidata block carries Cached too, for its own claim. |
 
 ### status.imdb
 
@@ -278,7 +287,7 @@ One entry for each dataset file the served facts read, with the headers IMDb ret
 
 ### status.conditions[]
 
-Ready is True with the reason Reachable when the provider answered the operator's check, and False with the reason NoSecret, Refused, LimitReached, Unreachable, or Unavailable. LimitReached is a key the provider answered with its request limit, as OMDb does when a key has spent its calls for the day. The key is good, and the check asks again in an hour. Refused and LimitReached carry the provider's own words in the message. Unreachable is a check that got no answer at all, and its message is the error the check read. Unavailable is a check the provider answered with a status that says nothing about the account, and its message names that status code. For an imdb block, the check sends one HEAD request for each file, and Unavailable names the file. An imdb block also carries two conditions that do not change Ready. Stale is True with the reason NotReplaced when IMDb has not replaced a file for more than three days, and its message names the file and its date. Cached is True with the reason PerNodeClass when the claim <provider>-datasets holds the files, and False with the reason NoPerNodeClass when the cluster has no per-node class, so each run reads the files from IMDb.
+Ready is True with the reason Reachable when the provider answered the operator's check, and False with the reason NoSecret, Refused, LimitReached, Unreachable, or Unavailable. LimitReached is a key the provider answered with its request limit, as OMDb does when a key has spent its calls for the day. The key is good, and the check asks again in an hour. Refused and LimitReached carry the provider's own words in the message. Unreachable is a check that got no answer at all, and its message is the error the check read. Unavailable is a check the provider answered with a status that says nothing about the account, and its message names that status code. For an imdb block, the check sends one HEAD request for each file, and Unavailable names the file. An imdb block also carries two conditions that do not change Ready. Stale is True with the reason NotReplaced when IMDb has not replaced a file for more than three days, and its message names the file and its date. Cached is True with the reason PerNodeClass when the claim <provider>-datasets holds the files, and False with the reason NoPerNodeClass when the cluster has no per-node class, so each run reads the files from IMDb. A wikidata block carries Cached too, for its own claim.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

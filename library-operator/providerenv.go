@@ -20,6 +20,11 @@ import (
 // credential to read the Library itself.
 const librarySourcesVariable = "LIBRARY_SOURCES"
 
+// The variable that names the blocks that may answer the keywords fact, in
+// the same order. The nfo container serves other facts from other blocks, and
+// a provider's spec.facts can leave the keywords alone out.
+const keywordSourcesVariable = "KEYWORD_SOURCES"
+
 // The variable that carries the languages a container prefers, most preferred
 // first, separated by commas.
 const libraryLanguagesVariable = "LIBRARY_LANGUAGES"
@@ -80,6 +85,7 @@ func providerKeyEnv(library *Library, providers providerSet) []EnvVar {
 func providerEnv(library *Library, providers providerSet, languages []string) []EnvVar {
 	env := append(providerKeyEnv(library, providers),
 		EnvVar{Name: librarySourcesVariable, Value: strings.Join(sourceBlocks(library, providers), ",")},
+		EnvVar{Name: keywordSourcesVariable, Value: strings.Join(blocksServing(library, providers, factKeywords), ",")},
 		EnvVar{Name: libraryLanguagesVariable,
 			Value: strings.Join(libraryLanguages(library, languages), ",")})
 	env = append(env, providerEndpointEnv(library, providers)...)
@@ -201,6 +207,18 @@ func sourceBlocks(library *Library, providers providerSet) []string {
 		blocks = append(blocks, block)
 	}
 	return blocks
+}
+
+// The blocks of sourceBlocks that have a Ready provider that serves the fact.
+// Where a Library names two accounts of one block, the key of the first is
+// the one in the container, whichever of them serves the fact.
+func blocksServing(library *Library, providers providerSet, fact string) []string {
+	return slices.DeleteFunc(sourceBlocks(library, providers), func(block string) bool {
+		return !slices.ContainsFunc(library.Spec.Sources, func(name string) bool {
+			provider, exists := providers[libraryKey(library.Metadata.Namespace, name)]
+			return exists && provider.ready() && provider.block() == block && provider.serves(fact)
+		})
+	})
 }
 
 // A comma-separated list with every empty name dropped, so a trailing comma

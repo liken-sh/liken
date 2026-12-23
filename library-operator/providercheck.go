@@ -104,9 +104,9 @@ func (s providerSet) servingAny(namespace string, sources, facts []string) *Meta
 type providerVerdict struct {
 	reason  string
 	message string
-	// What the check of a datasets block read: the headers of each file, and
-	// the verdict on the cache of the files. Every other block leaves both
-	// empty.
+	// What the check of a datasets block read, the headers of each file, and
+	// the verdict on the cache of a block that keeps one. Every other block
+	// leaves both empty.
 	datasets []IMDbDataset
 	cached   *Condition
 }
@@ -257,6 +257,16 @@ func (o *operator) callProvider(ctx context.Context, provider *MetadataProvider,
 	if blockOf(block).datasets {
 		return o.checkDatasets(ctx, provider)
 	}
+	verdict := o.reachAnswer(ctx, provider, key)
+	if blockOf(block).cache != "" {
+		cached := o.standDatasetsCache(ctx, provider)
+		verdict.cached = &cached
+	}
+	return verdict
+}
+
+func (o *operator) reachAnswer(ctx context.Context, provider *MetadataProvider, key string) providerVerdict {
+	block := provider.block()
 	status, body, err := o.askProvider(ctx, provider, key)
 	if err != nil {
 		return providerVerdict{reason: reasonUnreachable, message: err.Error()}
@@ -419,10 +429,25 @@ func checkSources(library *Library, providers providerSet) sourcesVerdict {
 	if providers.serving(namespace, library.Spec.Sources, factIdentity) == nil {
 		return unservedVerdict(namespace, library.Spec.Sources, providers, factIdentity)
 	}
-	return sourcesVerdict{
+	verdict := sourcesVerdict{
 		reason:  reasonSourcesReady,
 		message: "the sources serve the facts this library needs",
 	}
+	// The library works without keywords, so this is not a failure.
+	if !namesFact(library, providers, factKeywords) {
+		verdict.message += "; no source serves the keywords fact, so no keywords are written and titles are " +
+			"missing from the themes: add a MetadataProvider with a tmdb or wikidata block to spec.sources"
+	}
+	return verdict
+}
+
+// Whether one of the library's sources can serve the fact, Ready or not. The
+// Ready condition of the provider reports one that is not.
+func namesFact(library *Library, providers providerSet, fact string) bool {
+	return slices.ContainsFunc(library.Spec.Sources, func(name string) bool {
+		provider, held := providers[libraryKey(library.Metadata.Namespace, name)]
+		return held && provider.serves(fact)
+	})
 }
 
 // A list that fills no gap has two reasons, because they call for two

@@ -83,6 +83,9 @@ type enricher struct {
 	// holds only an IMDb id, built with the answer line. It is nil where the
 	// Library's sources reach no TMDb account.
 	personFinder *tmdbClient
+	// The sources of the keywords fact, built once and held here, so the
+	// classes of Wikidata are read once for the whole container.
+	keywordSources []keywordAnswerer
 	// The providers the art container can ask, built once and held here, so
 	// the settings one of them states are read once for the whole container.
 	art *artLine
