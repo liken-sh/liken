@@ -106,14 +106,21 @@ only other way to read one is from end to end.
 
 The files come from anywhere, so the package checks every size and offset
 that a file states before it uses it. All the parts of one file spend one
-budget: the bytes of its index, its count of lines, and the bytes of its
+budget: the bytes of its index, its count of text tracks, its count of
+lines, and the bytes of its
 blocks as they are stored and again after they are decompressed. A limit
 for each element or each track is not enough, because a file has as many
 as it likes. A file of 5 KB, whose index named one block 3,000 times, took
 3 GB under such limits. With one budget it is a miss.
 
-A track over a limit, or with damaged tables, loses only itself, and up to
-one damaged block in 20 loses only its line.
+A track with too many lines, or with damaged tables, loses only itself, and
+up to one damaged block in 20 loses only its line. What a damaged track of
+an mp4 file has spent stays spent, because the time went into it. A file
+with more than 256 text tracks is a miss.
+
+A subtitle file beside the video has limits of its own: 8 MiB, and the
+first 200,000 cues. The reader holds one line at a time and not a list of
+them.
 
 The container's limit is 128Mi, twice the default. Its process took 18 MB
 for a film with 1,600 lines.
@@ -123,9 +130,9 @@ for a film with 1,600 lines.
 The newest arrival is first in the gap. So a file that ends the container
 would end the container of each `Job` after it too, and no other video of
 the library would get its text. The fact writes an `error` attempt to the
-ledger and to the catalog before it opens a video, and replaces it when
-the read ends. A crash then costs that one video a day. A shutdown takes
-the attempt back.
+ledger and to the catalog before it opens a video or a subtitle file beside
+it, and replaces it when the read ends. A crash then costs that one video a
+day. A shutdown takes the attempt back.
 
 The same write is the test of the folder. A folder that does not take it
 does not take the text, so its video is not read. A read-only volume ends
@@ -138,12 +145,25 @@ the rest is tried the next day with the whole five minutes, and a second
 try that is too slow is a miss, so a slow volume does not cost the same
 read each day.
 
+A subtitle file that does not open, or a language that failed, makes the
+attempt `partial`. The texts that were read stay, and the rest waits a day,
+although the ledger has no entry for the file that the walk lists.
+
+A download manager can put another file at the path during the read. The
+fact compares the path with the file it opened, before it writes a text and
+again before it writes the ledger. Where they differ, it removes the text it
+wrote and leaves the video to the next walk. The time of an answer is when
+its read began, so the walk also finds a file that landed after the last
+comparison.
+
 ### Symbolic links
 
 A library of links to videos that are elsewhere is an ordinary one, so the
 fact reads through a video that is a link, and writes the text beside the
 link. It goes through no link in `.liken/`, to write, to read, or to list,
-because a link there can lead to a file outside the library.
+because a link there can lead to a file outside the library. Where a link is
+in the place of a text, the new text takes its place, even with the same
+words, or the walk would never have a text to list.
 
 ### The ledger
 
@@ -174,7 +194,9 @@ differ:
 - A subtitle file arrived, changed, or left.
 - An extracted file is gone or changed. A changed file is read again and
   not replaced, so a correction by hand stays.
-- The cluster looks for a language that the attempt does not name.
+- The cluster looks for a language that the attempt does not name. A text of
+  a track that names no language answers for every language without one, so
+  when that text leaves, its answers leave the attempt too.
 
 The fact removes an extracted file that its ledger no longer names. The
 extracted text of a video that left goes the way its other outputs do

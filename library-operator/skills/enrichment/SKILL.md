@@ -1664,12 +1664,17 @@ the gap of each video.
 
 **A read that does not end.** The fact writes an `error` attempt with the
 reason `the last read of this video did not finish` before it opens a
-video, and replaces it with the result. If the container stops in the
+video or a subtitle file beside it, and replaces it with the result. If the container stops in the
 middle, that video waits a day and the next run goes on with the others.
 A folder that does not take that attempt has its video left unread, and on
 a read-only volume the phase ends at the first one. One video has five
 minutes. A language that is finished by then keeps its text, the rest is
 tried again the next day, and a second try that is too slow is a miss.
+
+A subtitle file that does not open makes the attempt `partial`. The other
+texts of the video stay, and the file is tried again the next day. Where
+another file takes the path of a video during its read, the fact keeps
+nothing of the read, and the next walk opens the gap for the new file.
 
 A video that is a symbolic link is read like any other, and its text goes
 in the folder of the link. The fact writes and reads no text through a

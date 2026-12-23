@@ -22,6 +22,9 @@ const (
 	// thousands.
 	maxFileCues = 150_000
 	maxCues     = 60_000
+	// The text tracks. A track is larger in memory than the few bytes that can
+	// state it, and a disc with every language has under a hundred.
+	maxTracks = 256
 	// The bytes of the blocks, as the file stores them and again as they are
 	// after the reader decompresses them. This bounds the time of a file whose
 	// cues all name one block.
@@ -54,6 +57,7 @@ func (e limitError) Unwrap() error { return ErrFormat }
 // several.
 type budget struct {
 	index   uint64
+	tracks  int
 	cues    int
 	payload atomic.Int64
 }
@@ -63,6 +67,13 @@ func (b *budget) takeIndex(bytes uint64) error {
 		return overLimit("its index has more than %d bytes", maxIndex)
 	}
 	b.index += bytes
+	return nil
+}
+
+func (b *budget) takeTrack() error {
+	if b.tracks++; b.tracks > maxTracks {
+		return overLimit("it has more than %d text tracks", maxTracks)
+	}
 	return nil
 }
 

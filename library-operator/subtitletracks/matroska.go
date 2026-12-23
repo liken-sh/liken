@@ -143,6 +143,9 @@ func openMatroska(ctx context.Context, from source) (*File, error) {
 			continue
 		}
 		if track, own, held := textTrackOf(data); held {
+			if err := from.budget.takeTrack(); err != nil {
+				return nil, err
+			}
 			track.at = len(m.tracks)
 			m.tracks = append(m.tracks, own)
 			file.Tracks = append(file.Tracks, track)
@@ -207,7 +210,12 @@ func (m *matroska) head(ctx context.Context, head []byte) (map[uint64][]byte, er
 	return parts, nil
 }
 
-// The places a SeekHead names, by the id of the element at each one.
+// The elements of the segment's head that the reader needs.
+func isHeadElement(id uint64) bool {
+	return id == elementSeekHead || id == elementInfo || id == elementTracks || id == elementCues
+}
+
+// The place that a SeekHead names for each element the reader needs, by id.
 func (m *matroska) seekPlaces(seekHead []byte, places map[uint64]int64) {
 	for id, seek := range elements(seekHead) {
 		if id != elementSeek {
@@ -222,7 +230,7 @@ func (m *matroska) seekPlaces(seekHead []byte, places map[uint64]int64) {
 				position = number(data)
 			}
 		}
-		if _, held := places[target]; !held {
+		if _, held := places[target]; !held && isHeadElement(target) {
 			places[target] = m.source.offset(m.start, position)
 		}
 	}
@@ -244,9 +252,7 @@ func (m *matroska) element(ctx context.Context, head []byte, at int64) (id uint6
 	}
 	begins := at + int64(header)
 	next = m.source.offset(begins, size)
-	switch id {
-	case elementSeekHead, elementInfo, elementTracks, elementCues:
-	default:
+	if !isHeadElement(id) {
 		return id, nil, next, nil
 	}
 	if err := m.source.budget.takeIndex(size); err != nil {

@@ -73,6 +73,12 @@ func readSubtitleRecord(absolute string) (probedFile, error) {
 // well under a megabyte, so a larger file is not a subtitle file to trust.
 const subtitleReadLimit = 8 << 20
 
+// The most cues of one file that an enricher reads, because a file under the
+// limit above can be hundreds of thousands of cues with no words, and a cue in
+// memory is larger than its line. A film has one or two thousand, and a file of
+// typeset signs has tens of thousands.
+const subtitleCueLimit = 200_000
+
 func readSubtitleFile(absolute string) ([]byte, error) {
 	file, err := os.Open(absolute)
 	if err != nil {
@@ -160,21 +166,29 @@ func spokenCues(cues []subtitleCue) []timeSpan {
 // a blank line. A WebVTT cue line can carry settings after the end time.
 func subripCues(text string) []subtitleCue {
 	var cues []subtitleCue
-	lines := strings.Split(text, "\n")
-	for at := 0; at < len(lines); at++ {
-		left, right, timed := strings.Cut(lines[at], "-->")
+	for more := true; more && len(cues) < subtitleCueLimit; {
+		var line string
+		line, text, more = strings.Cut(text, "\n")
+		left, right, timed := strings.Cut(line, "-->")
 		if !timed {
 			continue
 		}
 		start, startRead := cueTime(left)
 		end, endRead := cueTime(firstField(right))
-		var words []string
-		for at+1 < len(lines) && strings.TrimSpace(lines[at+1]) != "" {
-			at++
-			words = append(words, lines[at])
+		var words strings.Builder
+		for more {
+			line, after, another := strings.Cut(text, "\n")
+			if strings.TrimSpace(line) == "" {
+				break
+			}
+			if words.Len() > 0 {
+				words.WriteByte(' ')
+			}
+			words.WriteString(line)
+			text, more = after, another
 		}
 		if startRead && endRead {
-			cues = append(cues, newSubtitleCue(start, end, strings.Join(words, " ")))
+			cues = append(cues, newSubtitleCue(start, end, words.String()))
 		}
 	}
 	return cues
@@ -186,6 +200,9 @@ func subripCues(text string) []subtitleCue {
 func substationCues(text string) []subtitleCue {
 	var cues []subtitleCue
 	for line := range strings.SplitSeq(text, "\n") {
+		if len(cues) == subtitleCueLimit {
+			break
+		}
 		event, held := strings.CutPrefix(strings.TrimSpace(line), "Dialogue:")
 		if !held {
 			continue

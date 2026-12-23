@@ -45,11 +45,12 @@ func (e *enricher) extractTracks(ctx context.Context, video spokenVideo, missing
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	answer.opened = file
 	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
+	answer.was = info
 	// Each read is a few hundred bytes at a new place, so the kernel's read
 	// ahead would fetch a hundred times what the reader takes. A volume that
 	// refuses the advice still reads.
@@ -69,12 +70,13 @@ func (e *enricher) extractTracks(ctx context.Context, video spokenVideo, missing
 		if !held {
 			return nil
 		}
-		text, err := e.writeDialogue(ctx, tracks, track, video, tag)
+		text, err := e.writeDialogue(ctx, tracks, track, video, tag, answer)
 		if errors.Is(err, subtitletracks.ErrFormat) || errors.Is(err, errNoLines) {
 			answer.missed = err
 			return nil
 		}
 		if err == nil {
+			text.At = video.readAt()
 			answer.texts = append(answer.texts, text)
 		}
 		return err
@@ -108,9 +110,10 @@ func missingTrack(tracks []subtitletracks.Track, wanted []string) error {
 
 // Reads one track and writes it as a SubRip file named for the video and the
 // language. A film can leave the volume during the read, and a write would then
-// bring its folder back, so the check is just before the write.
+// bring its folder back, so the check is just before the write. Another film
+// can take the path, and the words are not of that one.
 func (e *enricher) writeDialogue(ctx context.Context, tracks *subtitletracks.File, track subtitletracks.Track,
-	video spokenVideo, tag string) (dialogueEntry, error) {
+	video spokenVideo, tag string, answer *dialogueAnswer) (dialogueEntry, error) {
 	cues, err := tracks.Cues(ctx, track, dialogueReadsAtOnce)
 	if err != nil {
 		return dialogueEntry{}, err
@@ -122,11 +125,12 @@ func (e *enricher) writeDialogue(ctx context.Context, tracks *subtitletracks.Fil
 	if err := refuseLinkBelow(video.folder, filepath.Dir(text)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return dialogueEntry{}, err
 	}
-	if _, err := os.Stat(filepath.Join(e.root, video.path)); err != nil {
+	if err := answer.stillAt(filepath.Join(e.root, video.path)); err != nil {
 		return dialogueEntry{}, err
 	}
 	if err := e.writer.writeInto(filepath.Join(video.folder, filepath.Dir(text)), filepath.Base(text), subtitletracks.SubRip(cues)); err != nil {
 		return dialogueEntry{}, err
 	}
+	answer.written = append(answer.written, text)
 	return readDialogueText(video.folder, text, video.entry, tag, dialogueFromTrack)
 }

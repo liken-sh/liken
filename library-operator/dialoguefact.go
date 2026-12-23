@@ -76,7 +76,7 @@ func dialogueGapSQL() string {
 }
 
 // One pass over the front of the gap. The rows are written once for each
-// folder at the end, because the rows of an episode come from a read of the
+// title at the end, because the rows of an episode come from a read of the
 // whole series.
 func (e *enricher) dialogueFact(ctx context.Context) error {
 	paths, err := e.gaps(ctx, factDialogue, time.Now().UTC())
@@ -100,7 +100,7 @@ func (e *enricher) dialogueFact(ctx context.Context) error {
 			e.noteUnwritten(ctx, paths[at:])
 			break
 		}
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errDialogueRefused) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errDialogueRefused) || errors.Is(err, errVideoReplaced) {
 			e.logf("left the dialogue of %s: %v", e.named(path), err)
 			e.noteUnwritten(ctx, []string{path})
 			continue
@@ -113,7 +113,7 @@ func (e *enricher) dialogueFact(ctx context.Context) error {
 		if result == attemptFound {
 			found++
 		}
-		if !slices.Contains(folders, folder) {
+		if folder = e.titleFolder(folder); !slices.Contains(folders, folder) {
 			folders = append(folders, folder)
 		}
 	}
@@ -130,10 +130,15 @@ func (e *enricher) dialogueFact(ctx context.Context) error {
 // not read, because the folder would not take its text either.
 var errDialogueRefused = errors.New("the folder takes no write")
 
+// errVideoReplaced is a video that left its path while the fact read it. The
+// words are of a file that is gone, and the next walk opens the gap for the one
+// that is there.
+var errVideoReplaced = errors.New("another file took the path during the read")
+
 // One video: the texts beside it and the ones already extracted, then a read
 // of the video for each language that has none, and the ledger. The error is a
-// video that is gone, a folder that takes no write, or a shutdown. Any other
-// failure is an attempt in the ledger.
+// video that is gone or replaced, a folder that takes no write, or a shutdown.
+// Any other failure is an attempt in the ledger.
 func (e *enricher) readDialogue(ctx context.Context, path string) (folder, result string, err error) {
 	video, err := e.dialogueVideoAt(path)
 	if err != nil {
@@ -141,11 +146,12 @@ func (e *enricher) readDialogue(ctx context.Context, path string) (folder, resul
 	}
 	wanted := e.wantedLanguages()
 	answer := dialogueAnswer{asked: wanted, unread: wanted}
+	defer answer.close()
+	if err := e.startDialogue(ctx, &video, wanted); err != nil {
+		return "", "", err
+	}
 	missing, err := e.heldTexts(ctx, video, &answer)
 	if err == nil && len(missing) > 0 {
-		if err := e.startDialogue(ctx, &video, missing); err != nil {
-			return "", "", err
-		}
 		bounded, cancel := context.WithTimeout(ctx, e.dialogueTime)
 		err = e.extractTracks(bounded, video, missing, &answer)
 		cancel()

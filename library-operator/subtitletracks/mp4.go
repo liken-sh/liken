@@ -53,6 +53,12 @@ func openMP4(ctx context.Context, from source) (*File, error) {
 		if !held {
 			continue
 		}
+		if err := from.budget.takeTrack(); err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, context.Cause(ctx)
+		}
 		track.at = len(m.tracks)
 		m.tracks = append(m.tracks, samples)
 		file.Tracks = append(file.Tracks, track)
@@ -261,33 +267,29 @@ func ticksToMilliseconds(ticks, scale uint64) (int64, bool) {
 
 // Every sample of a track: its time from stts, its length from stsz, and its
 // place from the chunks of stsc and stco. A sample past the end of a table is
-// not in the list, so a damaged table gives a shorter track.
+// not in the list, so a damaged table gives a shorter track. A damaged track
+// keeps its share of the budget, because the work of it is done, and a file can
+// have hundreds of them.
 func (m *mp4) samples(tables []byte, scale uint64, shift int64) ([]block, error) {
 	sizes := boxNamed(tables, "stsz")
 	if len(sizes) < 12 {
 		return nil, nil
 	}
 	var samples []block
-	listed := 0
-	dropped := func(err error) ([]block, error) {
-		m.source.budget.cues -= listed
-		return nil, err
-	}
 	when := uint64(0)
 	times := tableOf(boxNamed(tables, "stts"), 4, 8)
 	for i := range times.count {
 		more := int(times.field(i, 0))
 		if err := m.source.budget.takeCues(len(samples), more); err != nil {
-			return dropped(err)
+			return nil, err
 		}
-		listed += more
 		samples = slices.Grow(samples, more)
 		for range more {
 			length := times.field(i, 1)
 			start, timed := ticksToMilliseconds(when, scale)
 			end, lasting := ticksToMilliseconds(when+length, scale)
 			if !timed || !lasting {
-				return dropped(fmt.Errorf("%w: a sample at tick %d", ErrFormat, when))
+				return nil, fmt.Errorf("%w: a sample at tick %d", ErrFormat, when)
 			}
 			samples = append(samples, block{start: max(start+shift, 0), end: max(end+shift, 0)})
 			when += length

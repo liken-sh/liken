@@ -26,6 +26,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // The mark every temporary carries. The remove below checks for it, and the
@@ -77,9 +79,11 @@ func (w *volumeWriter) temporary(target string) string {
 // monitor reads every rename under a library as a change, and refreshes the
 // nearest item it holds, so a write that says nothing new would still start
 // a refresh. A target the read cannot open
-// takes the write, which reports the failure the read found.
+// takes the write, which reports the failure the read found. A symbolic link
+// to these bytes takes it too, because the file is outside this writer's
+// reach and a walk does not read a text through a link.
 func (w *volumeWriter) write(target string, data []byte) error {
-	if held, err := readFileState(target); err == nil && held.holds(data) {
+	if held, err := readFileState(target); err == nil && held.holds(data) && isRegularFile(target) {
 		return nil
 	}
 	temporary := w.temporary(target)
@@ -91,6 +95,11 @@ func (w *volumeWriter) write(target string, data []byte) error {
 		return err
 	}
 	return nil
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // The write that never lands on a file that exists. The link fails where the
@@ -116,9 +125,10 @@ func (w *volumeWriter) createOnce(target string, data []byte) (bool, error) {
 
 // The temporary both writes start from: opened, written, flushed, and closed,
 // so the bytes are on the disk before any name points at them. A failure
-// takes the temporary with it.
+// takes the temporary with it. The name of a temporary is one that anybody can
+// work out, so the open refuses a symbolic link that is there.
 func (w *volumeWriter) stage(temporary string, data []byte) error {
-	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, volumeFilePerm)
+	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|unix.O_NOFOLLOW, volumeFilePerm)
 	if err != nil {
 		return err
 	}

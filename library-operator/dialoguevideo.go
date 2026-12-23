@@ -69,6 +69,32 @@ type dialogueAnswer struct {
 	unread []string
 	// Why the video gave no text.
 	missed error
+	// The video as the read opened it, which stays open until the ledger has
+	// the answer, and nothing where the texts on the volume were enough. An
+	// open file keeps its inode number on a network filesystem that makes them
+	// up.
+	opened *os.File
+	was    fs.FileInfo
+	// The files this read wrote.
+	written []string
+}
+
+func (a *dialogueAnswer) close() {
+	if a.opened != nil {
+		a.opened.Close()
+	}
+}
+
+// Whether the path still has the video that the read opened.
+func (a *dialogueAnswer) stillAt(path string) error {
+	now, err := os.Stat(path)
+	if err != nil || a.opened == nil {
+		return err
+	}
+	if !os.SameFile(a.was, now) || now.Size() != a.was.Size() || !now.ModTime().Equal(a.was.ModTime()) {
+		return errVideoReplaced
+	}
+	return nil
 }
 
 func (e *enricher) dialogueVideoAt(path string) (spokenVideo, error) {
@@ -109,6 +135,16 @@ func refusedUnlessGone(err error) error {
 	return fmt.Errorf("%w: %w", errDialogueRefused, err)
 }
 
+// The time of an answer is when its read began. A file that takes the path after
+// that is a later one, so the walk drops the answer even where the file came
+// too late for the fact to see.
+func (v spokenVideo) readAt() time.Time {
+	if v.started.At.IsZero() {
+		return time.Now().UTC()
+	}
+	return v.started.At
+}
+
 // Whether the ledger has a text of a language, on the volume or not.
 func (v spokenVideo) names(tag string) bool {
 	return slices.ContainsFunc(v.held, func(held dialogueEntry) bool { return held.Language == tag })
@@ -129,6 +165,7 @@ func (e *enricher) heldTexts(ctx context.Context, video spokenVideo, answer *dia
 	if err != nil {
 		return nil, err
 	}
+	var failed error
 	for _, row := range beside {
 		text, err := readDialogueText(video.folder, relativePath(video.folder, filepath.Join(e.root, row.Text)),
 			video.entry, row.Language, dialogueFromSidecar)
@@ -137,9 +174,13 @@ func (e *enricher) heldTexts(ctx context.Context, video spokenVideo, answer *dia
 			continue
 		}
 		if err != nil {
-			return nil, err
+			failed = err
+			continue
 		}
 		answer.texts = append(answer.texts, text)
+	}
+	if failed != nil {
+		return nil, failed
 	}
 	refreshed := refreshSeconds(e.refresh.of(factDialogue).refresh, time.Now())
 	others := len(video.othersAsked(answer.asked)) > 0
@@ -186,7 +227,8 @@ func (a *dialogueAnswer) hasOwn() bool {
 }
 
 // startDialogue writes the attempt that a read of the video has begun, as an
-// error, before the read. A file that ends the container then has its error on
+// error, before the fact opens the video or a text of it. A file that ends the
+// container then has its error on
 // the volume and in the catalog, so the restarted container and the next Job
 // go on with the next video, and this one waits a day.
 //
@@ -216,6 +258,10 @@ func refusedWrite(err error) error {
 // because the video did nothing wrong and the next Job can read it at once.
 func (e *enricher) withdrawDialogue(ctx context.Context, video spokenVideo) {
 	if video.started.At.IsZero() {
+		return
+	}
+	// The write would bring back the folder of a film that left.
+	if _, err := os.Stat(filepath.Join(e.root, video.path)); errors.Is(err, fs.ErrNotExist) {
 		return
 	}
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), dialogueWithdrawTimeout)
@@ -261,10 +307,15 @@ func (e *enricher) noteUnwritten(ctx context.Context, paths []string) {
 }
 
 // finishDialogue writes the texts and the attempt to the ledger, and removes
-// each extracted file that no entry names now.
+// each extracted file that no entry names now. A video that was replaced during
+// the read gets no answer, and the texts of it go.
 func (e *enricher) finishDialogue(ctx context.Context, video spokenVideo, answer dialogueAnswer, failed error) (string, error) {
 	attempt := answer.attempt(video, failed)
-	if _, err := os.Stat(filepath.Join(e.root, video.path)); errors.Is(err, fs.ErrNotExist) {
+	if err := answer.stillAt(filepath.Join(e.root, video.path)); errors.Is(err, errVideoReplaced) {
+		e.withdrawDialogue(ctx, video)
+		e.removeTexts(video, answer.written)
+		return "", err
+	} else if errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	// A text of no named language stands for the video only while no language
@@ -283,19 +334,23 @@ func (e *enricher) finishDialogue(ctx context.Context, video spokenVideo, answer
 	}
 	e.tallies.add(tallyAttempts, 1, "fact", factDialogue, "result", attempt.Result)
 	e.forgetStarted(ctx, video)
-	for _, text := range dropped {
+	e.removeTexts(video, dropped)
+	return attempt.Result, nil
+}
+
+func (e *enricher) removeTexts(video spokenVideo, texts []string) {
+	for _, text := range texts {
 		if err := e.writer.removeDialogueText(video.folder, text); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			e.logf("could not remove an earlier text of %s: %v", e.named(video.path), err)
 		}
 	}
-	return attempt.Result, nil
 }
 
 // The attempt an answer makes. Its languages are every one that this video has
 // answered for, whichever cluster asked, so a cluster that adds a language
 // reads the video again and no cluster reads it for the other's.
 func (a dialogueAnswer) attempt(video spokenVideo, failed error) likenAttempt {
-	attempt := likenAttempt{Path: video.entry, At: time.Now().UTC(), Result: attemptNothing}
+	attempt := likenAttempt{Path: video.entry, At: video.readAt(), Result: attemptNothing}
 	if len(a.texts) > 0 {
 		attempt.Result = attemptFound
 	} else if a.missed != nil {
@@ -315,10 +370,12 @@ func (a dialogueAnswer) attempt(video spokenVideo, failed error) likenAttempt {
 		}
 	}
 	attempt.Languages = slices.DeleteFunc(slices.Clone(a.asked), func(tag string) bool { return slices.Contains(unread, tag) })
+	// A text that left takes its answer with it, so the cluster that wants it
+	// reads the video again. A text of no named language is the answer to each
+	// language that has no text.
+	unnamedLeft := video.names("") && !a.has("")
 	for _, tag := range video.othersAsked(a.asked) {
-		// A text that left takes its answer with it, so the cluster that wants
-		// it reads the video again.
-		if a.has(tag) || !video.names(tag) {
+		if a.has(tag) || !video.names(tag) && !unnamedLeft {
 			attempt.Languages = append(attempt.Languages, tag)
 		}
 	}

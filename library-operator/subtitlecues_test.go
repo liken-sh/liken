@@ -9,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -277,6 +280,60 @@ func TestTheSubtitleIntroIsTheFirstQuietStretchOfAnIntrosLength(t *testing.T) {
 			if held != test.held || got != test.want {
 				t.Errorf("introSpan = %+v, %v, want %+v, %v", got, held, test.want, test.held)
 			}
+		})
+	}
+}
+
+// A file under the read limit can be all line ends, or one cue of millions of
+// lines. Neither one takes many times its own size.
+func TestASubtitleFileTakesLittleMoreMemoryThanItsSize(t *testing.T) {
+	for name, line := range map[string]string{
+		"blank lines":       "\n",
+		"one letter a line": "a\n",
+	} {
+		for _, opening := range []string{"", "0:0-->0:1\n"} {
+			t.Run(name+" after "+strconv.Quote(opening), func(t *testing.T) {
+				data := []byte(opening + strings.Repeat(line, (subtitleReadLimit-len(opening))/len(line)))
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+
+				cues := readSubtitleCues("film.srt", data)
+
+				runtime.ReadMemStats(&after)
+				spent := (after.TotalAlloc - before.TotalAlloc) >> 20
+				t.Logf("%d cues, %d MiB", len(cues), spent)
+				if spent > 110 {
+					t.Errorf("the cues took %d MiB, want at most 110", spent)
+				}
+			})
+		}
+	}
+}
+
+// A cue in memory is larger than its line in the file, so the count of them
+// has a limit of its own.
+func TestASubtitleFileHasOnlySoManyCues(t *testing.T) {
+	for name, line := range map[string]string{
+		"film.srt": "0:0-->0:1\na\n\n",
+		"film.ass": "Dialogue:0,0:0,0:1,,,,,,,a\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := []byte(strings.Repeat(line, subtitleReadLimit/len(line)))
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+
+			cues := readSubtitleCues(name, data)
+
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			held := (int64(after.HeapAlloc) - int64(before.HeapAlloc)) >> 20
+			t.Logf("%d cues, %d MiB", len(cues), held)
+			if held > 24 {
+				t.Errorf("the cues hold %d MiB, want at most 24", held)
+			}
+			runtime.KeepAlive(cues)
+			runtime.KeepAlive(data)
 		})
 	}
 }

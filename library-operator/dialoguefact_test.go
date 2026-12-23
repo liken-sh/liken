@@ -14,6 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/liken-sh/liken/library-operator/subtitletracks/subtitletrackstest"
 )
 
@@ -645,5 +647,66 @@ func TestALedgerThatNamesAnotherFileGivesNoRow(t *testing.T) {
 				t.Error("the fact removed a file outside its directory")
 			}
 		})
+	}
+}
+
+// The rows of an episode come from a read of its whole series, so the seasons
+// of one series share one read.
+func TestTheSeasonsOfASeriesShareOneReadOfIt(t *testing.T) {
+	const series = "Gold Camp (1994)"
+	root := t.TempDir()
+	catalog, _ := newSQLiteCatalog(t)
+	work, _ := testEnricher(t, libraryKindSeries, root, catalog)
+	nfo := filepath.Join(root, series, "tvshow.nfo")
+	writeFile(t, nfo, `<tvshow><title>Gold Camp</title><uniqueid type="tvdb">5</uniqueid></tvshow>`)
+	data := string(subtitletrackstest.Matroska{Tracks: []subtitletrackstest.Track{englishTrack("Gold.")}}.Bytes())
+	for _, name := range []string{"Season 1/Gold Camp S01E01.mkv", "Season 2/Gold Camp S02E01.mkv", "Season 3/Gold Camp S03E01.mkv"} {
+		video := filepath.Join(root, series, name)
+		writeFile(t, video, data)
+		writeFactLedger(t, filepath.Dir(video), factProbe, likenLedger{Probes: []probedFile{{
+			Path: filepath.Base(video), At: ledgerTime, Modified: modifiedOf(t, video), Size: int64(len(data)), Counted: true,
+			ActiveAreaMeasurement: activeAreaMeasurement,
+			Streams:               []probedStream{{Kind: fileTypeVideo, Codec: "h264"}, {Kind: fileTypeSubtitle, Codec: "subrip"}}}}})
+	}
+	if _, _, _, err := rescanFolder(t.Context(), catalog, work.folderScan(), filepath.Join(root, series)); err != nil {
+		t.Fatal(err)
+	}
+	opens := opensOf(t, nfo)
+	readFolder(work.folderScan(), filepath.Join(root, series))
+	one := opens()
+
+	if err := work.dialogueFact(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := opens(); one == 0 || got != one {
+		t.Errorf("the fact opened the file of the series %d times, want the %d of one read", got, one)
+	}
+	rows, err := catalog.queryStrings(t.Context(), `SELECT path FROM dialogue WHERE library = ?`, []any{work.library})
+	if err != nil || len(rows) != 3 {
+		t.Errorf("rows = %v, %v, want one for each season", rows, err)
+	}
+}
+
+// opensOf counts the opens of a file from now on.
+func opensOf(t *testing.T, path string) func() int {
+	t.Helper()
+	watch, err := unix.InotifyInit1(unix.IN_NONBLOCK | unix.IN_CLOEXEC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Close(watch) })
+	// Two equal events in a row are one in the queue, and an open and its
+	// close are not equal.
+	if _, err := unix.InotifyAddWatch(watch, path, unix.IN_OPEN|unix.IN_CLOSE_NOWRITE); err != nil {
+		t.Fatal(err)
+	}
+	return func() int {
+		events := make([]byte, 64<<10)
+		read, err := unix.Read(watch, events)
+		if err != nil {
+			return 0
+		}
+		return read / unix.SizeofInotifyEvent / 2
 	}
 }

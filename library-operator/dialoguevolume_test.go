@@ -504,3 +504,61 @@ func TestAKilledContainerLeavesTheVideoForADay(t *testing.T) {
 		t.Errorf("gap a day later = %v, %v, want the video again", tomorrow, err)
 	}
 }
+
+// The text is a link to a file with the same words. The write takes the place
+// of the link, so the next walk has a text to list and no read to ask for.
+func TestALinkToTheSameTextIsReplacedOnce(t *testing.T) {
+	film := newDialogueFilm(t, englishTrack("The tide is out."))
+	film.run(t)
+	film.rest(t)
+	text, outside := filepath.Join(film.root, dialogueText), filepath.Join(t.TempDir(), "moved.srt")
+	if err := os.Rename(text, outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, text); err != nil {
+		t.Fatal(err)
+	}
+	film.walk(t, dialogueTitle)
+
+	film.run(t)
+
+	if got := film.gap(t); got != nil {
+		t.Errorf("gap = %v, want none after the read", got)
+	}
+	if info, err := os.Lstat(text); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("the text is %v, %v, want a regular file", info.Mode(), err)
+	}
+}
+
+// The text of a track that names no language stands for the language that the
+// first cluster looks for. The second cluster is the one that finds it gone.
+func TestATextOfNoNamedLanguageComesBack(t *testing.T) {
+	unnamed := englishTrack("The tide is out.")
+	unnamed.Language = "und"
+	first := newDialogueFilm(t, unnamed, spanishTrack("La marea esta baja."))
+	first.work.dialogueLanguages = []string{"en"}
+	second := first.anotherCluster(t, "es")
+	first.run(t)
+	second.walk(t, dialogueTitle)
+	second.run(t)
+	first.rest(t)
+	if err := os.Remove(filepath.Join(first.root, textIn(undeterminedLanguage))); err != nil {
+		t.Fatal(err)
+	}
+	second.walk(t, dialogueTitle)
+	second.run(t)
+
+	first.walk(t, dialogueTitle)
+	first.run(t)
+
+	want := []string{" track " + textIn(undeterminedLanguage), "es track " + textIn("es")}
+	if got := first.texts(t); !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+	for _, cluster := range []dialogueFilm{first, second} {
+		cluster.rest(t)
+		if got := cluster.gap(t); got != nil {
+			t.Errorf("gap = %v, want none for %v", got, cluster.work.dialogueLanguages)
+		}
+	}
+}

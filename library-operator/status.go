@@ -145,7 +145,6 @@ func deriveLibraryStatus(library *Library, seen libraryObservation, now time.Tim
 		// The gap counts and the two identity counts are the reporter's own,
 		// carried through as it published them, so the number the operator
 		// schedules on is the number a person reads.
-		status.Gaps = latest.Gaps
 		// The color and the dialogue have a switch each, so that a cluster can
 		// read a volume that another one writes to. Their counts there are work
 		// for no Job.

@@ -127,8 +127,10 @@ func (r *walkResult) settleFacts() {
 			continue
 		}
 		// A subtitle file that arrived is an answer to a miss as well. An error
-		// stands for its own window here too.
-		if attempt.Fact == factDialogue && attempt.Result != attemptError && changedTexts[attempt.Item] {
+		// and a partial answer stand for their own window here too, because a
+		// subtitle file that will not open is one the ledger has no text of.
+		if attempt.Fact == factDialogue && attempt.Result != attemptError && attempt.Result != attemptPartial &&
+			changedTexts[attempt.Item] {
 			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}

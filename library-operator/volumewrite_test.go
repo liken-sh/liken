@@ -535,3 +535,21 @@ func TestTheMergeDoorsRefuseEveryOtherPath(t *testing.T) {
 		t.Errorf("the remove refused the record: %v", err)
 	}
 }
+
+func TestAWriteDoesNotFollowALinkAtItsTemporary(t *testing.T) {
+	writer, target := newVolumeWriter("movies-walk"), filepath.Join(t.TempDir(), "dialogue.yaml")
+	theirs := filepath.Join(t.TempDir(), "theirs")
+	writeFile(t, theirs, "a person's own file")
+	if err := os.Symlink(theirs, writer.temporary(target)); err != nil {
+		t.Fatal(err)
+	}
+
+	err := writer.write(target, []byte("ours"))
+
+	if err == nil {
+		t.Error("the write through the link gave no error")
+	}
+	if got := readFileString(t, theirs); got != "a person's own file" {
+		t.Errorf("the file outside is now %q", got)
+	}
+}

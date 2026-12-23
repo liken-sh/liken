@@ -11,9 +11,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/library-operator/subtitletracks/subtitletrackstest"
 )
@@ -253,5 +256,190 @@ func TestANarrowJobReadsOnlyItsFolders(t *testing.T) {
 
 	if got := film.ledger(t).Attempts; len(got) != 0 {
 		t.Errorf("attempts = %+v, want none outside the folders of the Job", got)
+	}
+}
+
+// One subtitle file reads and the next one does not. The unreadable one waits
+// a day like any other error, and the readable one is a text.
+func TestAnUnreadableSubtitleFileWaitsADay(t *testing.T) {
+	for _, language := range []string{"da", "fr"} {
+		t.Run(language, func(t *testing.T) {
+			film := newDialogueFilm(t, englishTrack("The tide is out."))
+			writeFile(t, filepath.Join(film.root, dialogueSidecar), oneLineOfText)
+			unreadable := filepath.Join(film.root, dialogueTitle, dialogueTitle+"."+language+".srt")
+			writeFile(t, unreadable, oneLineOfText)
+			if err := os.Chmod(unreadable, 0); err != nil {
+				t.Fatal(err)
+			}
+			film.walk(t, dialogueTitle)
+
+			film.run(t)
+
+			if got := film.gap(t); got != nil {
+				t.Errorf("gap = %v, want none for a day", got)
+			}
+			film.walk(t, dialogueTitle)
+			if got := film.gap(t); got != nil {
+				t.Errorf("gap = %v after a walk, want none for a day", got)
+			}
+			ledger := film.ledger(t)
+			if len(ledger.Attempts) != 1 || ledger.Attempts[0].Result != attemptPartial || len(ledger.Dialogue) != 1 || ledger.Dialogue[0].Language != "en" {
+				t.Errorf("ledger = %+v, want the readable file and a partial attempt", ledger)
+			}
+		})
+	}
+}
+
+// A subtitle file can end the container as a video can, so the attempt is on
+// the volume before the file is read. The pipe holds the read open.
+func TestTheAttemptIsWrittenBeforeASubtitleFileIsRead(t *testing.T) {
+	film := newDialogueFilm(t, englishTrack("The tide is out."))
+	beside := filepath.Join(film.root, dialogueSidecar)
+	writeFile(t, beside, oneLineOfText)
+	film.walk(t, dialogueTitle)
+	if err := os.Remove(beside); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mkfifo(beside, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- film.work.dialogueFact(t.Context()) }()
+	pipe, err := os.OpenFile(beside, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	during := film.ledger(t).Attempts
+
+	if _, err := pipe.WriteString(oneLineOfText); err != nil {
+		t.Fatal(err)
+	}
+	pipe.Close()
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	if len(during) != 1 || during[0].Result != attemptError || during[0].Reason != dialogueUnfinished {
+		t.Errorf("attempts during the read = %+v, want the started one", during)
+	}
+	if got := film.ledger(t).Attempts; len(got) != 1 || got[0].Result != attemptFound {
+		t.Errorf("attempts after it = %+v, want a found one", got)
+	}
+}
+
+// Another film takes the path while the fact reads the first one, before or
+// after the text is written. The words of the first are not the second's.
+func TestAVideoReplacedDuringItsReadGivesNoText(t *testing.T) {
+	for name, afterTheText := range map[string]bool{"before the text": false, "after the text": true} {
+		t.Run(name, func(t *testing.T) {
+			film := newDialogueFilm(t, englishTrack("The tide is out."))
+			path := filepath.Join(film.root, dialogueVideo)
+			next := path + ".next"
+			writeFile(t, next, string(subtitletrackstest.Matroska{Tracks: []subtitletrackstest.Track{englishTrack("The tide is in!!")}}.Bytes()))
+			if err := os.Chtimes(next, time.Now(), time.Unix(modifiedOf(t, path), 0)); err != nil {
+				t.Fatal(err)
+			}
+			replaced := context.Context(t.Context())
+			if afterTheText {
+				replaced = &swapsAt{Context: t.Context(), file: filepath.Join(film.root, dialogueText), swap: func() { _ = os.Rename(next, path) }}
+			} else {
+				replaced = &swapsAt{Context: t.Context(), file: filepath.Join(film.root, dialogueTitle, likenDirectory, factDialogue+".yaml"),
+					opened: path, swap: func() { _ = os.Rename(next, path) }}
+			}
+
+			if err := film.work.dialogueFact(replaced); err != nil {
+				t.Fatal(err)
+			}
+
+			if ledger := film.ledger(t); len(ledger.Attempts) != 0 || len(ledger.Dialogue) != 0 {
+				t.Errorf("ledger = %+v, want no answer about the video that left", ledger)
+			}
+			if exists(filepath.Join(film.root, dialogueText)) {
+				t.Error("the text of the video that left is on the volume")
+			}
+			if got := film.gap(t); got != nil {
+				t.Errorf("gap = %v, want none until the next walk", got)
+			}
+			film.walk(t, dialogueTitle)
+			film.run(t)
+			if got := readFileString(t, filepath.Join(film.root, dialogueText)); !strings.Contains(got, "The tide is in!!") {
+				t.Errorf("text = %q, want the words of the video that is there", got)
+			}
+		})
+	}
+}
+
+// The new video lands between the fact's last look at the path and its ledger.
+// The answer has the time its read began, so the next walk finds it stale.
+func TestAnAnswerIsAsOldAsItsRead(t *testing.T) {
+	film := newDialogueFilm(t, englishTrack("The tide is out."))
+	video, err := film.work.dialogueVideoAt(dialogueVideo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := film.work.startDialogue(t.Context(), &video, []string{"en"}); err != nil {
+		t.Fatal(err)
+	}
+	video.started.At = video.started.At.Add(-time.Minute)
+	answer := dialogueAnswer{asked: []string{"en"}}
+	defer answer.close()
+	if err := film.work.extractTracks(t.Context(), video, answer.asked, &answer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := film.work.finishDialogue(t.Context(), video, answer, nil); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(film.root, dialogueVideo), string(subtitletrackstest.Matroska{
+		Tracks: []subtitletrackstest.Track{englishTrack("Another cut of the film.")}}.Bytes()))
+
+	film.walk(t, dialogueTitle)
+
+	if got := film.gap(t); !slices.Equal(got, []string{dialogueVideo}) {
+		t.Errorf("gap = %v, want the video that is there", got)
+	}
+}
+
+// swapsAt is a context that changes the volume once: when a file is on it, and
+// where opened names a path, once this process has that open as well.
+type swapsAt struct {
+	context.Context
+	file   string
+	opened string
+	swap   func()
+	once   sync.Once
+}
+
+func (s *swapsAt) Err() error {
+	if exists(s.file) && (s.opened == "" || isOpenHere(s.opened)) {
+		s.once.Do(s.swap)
+	}
+	return s.Context.Err()
+}
+
+func isOpenHere(path string) bool {
+	entries, _ := os.ReadDir("/proc/self/fd")
+	return slices.ContainsFunc(entries, func(entry os.DirEntry) bool {
+		target, _ := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
+		return target == path
+	})
+}
+
+func TestAShutdownDoesNotBringBackAFilmThatLeft(t *testing.T) {
+	film := newDialogueFilm(t, englishTrack("The tide is out."))
+	video, err := film.work.dialogueVideoAt(dialogueVideo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := film.work.startDialogue(t.Context(), &video, []string{"en"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(film.root, dialogueTitle)); err != nil {
+		t.Fatal(err)
+	}
+
+	film.work.withdrawDialogue(t.Context(), video)
+
+	if exists(filepath.Join(film.root, dialogueTitle)) {
+		t.Error("the folder of the film is back")
 	}
 }

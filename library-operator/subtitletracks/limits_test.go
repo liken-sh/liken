@@ -7,6 +7,7 @@ package subtitletracks_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"runtime"
@@ -240,8 +241,9 @@ func TestATrackPastItsLimitLeavesTheOthers(t *testing.T) {
 	}
 }
 
-// The tracks of a file share one budget, and a track that is refused gives
-// its share back.
+// The tracks of a file share one budget. A track that is refused before the
+// reader lists its samples takes nothing from it, and one that is refused after
+// that has done its work.
 func TestTheTracksOfAFileShareTheirLines(t *testing.T) {
 	const each = 59_000
 	// A track that is refused after the first of its two entries.
@@ -253,7 +255,7 @@ func TestTheTracksOfAFileShareTheirLines(t *testing.T) {
 		got = append(got, track.Cues)
 	}
 
-	if want := []int{each, 0, each, 0, 0, each / 2}; !slices.Equal(got, want) {
+	if want := []int{each, 0, 0, 0, 0, each / 2}; !slices.Equal(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}
 }
@@ -315,4 +317,81 @@ func TestADamagedCueLosesOnlyItsLine(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A track costs its own memory, whatever it holds, so the count of them is
+// part of the budget. Neither file is a video that a person has.
+func TestAFileOfMillionsOfTracksIsAMiss(t *testing.T) {
+	tiny := build.Element(0xAE, build.Element(0x83, []byte{0x11}), build.Element(0x86, []byte("S_ASS")))
+	for name, data := range map[string][]byte{
+		"Matroska tracks": build.Segment(build.Element(0x1654AE6B, bytes.Repeat(tiny, 15*mebibyte/len(tiny))), build.Element(0x1F43B675)),
+		"mp4 tracks":      mp4Of(bytes.Repeat(manySamples(0, 0), 60_000)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			spent := costOf(t, data, int64(len(data)))
+
+			t.Logf("a file of %d KiB: held %d KiB, %v", len(data)>>10, spent.held>>10, spent.err)
+			if spent.held > mebibyte || !errors.Is(spent.err, subtitletracks.ErrFormat) {
+				t.Errorf("held %d KiB and %v, want a miss", spent.held>>10, spent.err)
+			}
+		})
+	}
+}
+
+// The list of places in the head can name a place for any number of elements,
+// and the reader goes to four.
+func TestALongListOfPlacesTakesLittleMemory(t *testing.T) {
+	var places []byte
+	for at := range 480_000 {
+		id := []byte{byte(at>>16) | 0x10, byte(at >> 8), byte(at)}
+		places = append(places, build.Element(0x4DBB, build.Element(0x53AB, id), build.Element(0x53AC, []byte{1}))...)
+	}
+	data := build.Segment(build.Element(0x114D9B74, places), build.Element(0x1654AE6B), build.Element(0x1F43B675))
+
+	spent := costOf(t, data, int64(len(data)))
+
+	t.Logf("a list of %d MiB took %d MiB, %v", len(places)>>20, spent.allocated>>20, spent.err)
+	if spent.allocated > 20*mebibyte {
+		t.Errorf("a list of %d MiB took %d MiB", len(places)>>20, spent.allocated>>20)
+	}
+}
+
+// Each track states the most lines that one can have, and then a time that no
+// video has. The work of the ones before it counts against the file.
+func TestDamagedTracksSpendTheBudgetOfTheFile(t *testing.T) {
+	damaged := timedSamples(59_001, 0, build.Words(0, 2, 59_000, 0, 1, 1<<32-1))
+	data := mp4Of(bytes.Repeat(damaged, 200))
+
+	spent := costOf(t, data, int64(len(data)))
+
+	if spent.allocated > 20*mebibyte {
+		t.Errorf("the open allocated %d MiB, want the lines of one file", spent.allocated>>20)
+	}
+}
+
+func TestTheOpenOfAnMP4FileEndsWithItsContext(t *testing.T) {
+	reason := errors.New("the time is over")
+	data := mp4Of(manySamples(1, 0))
+	ctx, cancel := context.WithCancelCause(t.Context())
+
+	_, err := subtitletracks.Open(ctx, endsAfter{ReaderAt: bytes.NewReader(data), offset: 12, end: func() { cancel(reason) }}, int64(len(data)))
+
+	if !errors.Is(err, reason) {
+		t.Errorf("err = %v, want %v", err, reason)
+	}
+}
+
+// endsAfter calls end once a read past an offset has its bytes.
+type endsAfter struct {
+	io.ReaderAt
+	offset int64
+	end    func()
+}
+
+func (e endsAfter) ReadAt(into []byte, offset int64) (int, error) {
+	read, err := e.ReaderAt.ReadAt(into, offset)
+	if offset > e.offset {
+		e.end()
+	}
+	return read, err
 }
