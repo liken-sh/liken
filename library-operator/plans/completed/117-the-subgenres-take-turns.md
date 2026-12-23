@@ -62,6 +62,29 @@ with as few touching pairs as possible. Where two of a kind must touch, they do
 so at the end. It runs after the strips are read, so a strip that turns out to
 be empty, and draws nothing, separates nothing.
 
+The strips for the people who died lately ([plan 116](116-in-memoriam.md)) are
+strips of people too, and they are higher on the page. The first is under
+Continue watching. Each further one is behind the next strip of another kind:
+the season's strips as one group, then Recently released, then Recently added.
+With a season, a page with three of them starts like this:
+
+1. In memoriam, which people share
+2. Christmas, and Christmas episodes
+3. the first person with a strip of their own
+4. Recently released
+5. the second person with a strip of their own
+6. Recently added
+7. the strips of the day
+
+Where one of the strips between them is empty, the next one separates them. Any
+that are left over go into the group that the function orders. The function
+gets the kind of the strip above the group, so the day's own person is not
+directly under one of them while another strip can go between.
+
+Focus follows its strip to a new place when the page is read again. When the
+strip has gone, or holds nothing now, focus goes to the nearest strip that is
+still there, by the order the page had.
+
 The banner still has at most seven titles. The season, the four drawn strips,
 and the two strips of new titles come first, and the subgenres take the places
 that are left.
@@ -85,4 +108,5 @@ The tests cover 0 to 35 subgenres over 400 days: each subgenre once in a
 cycle, the days of a cycle, none twice in a day or on two days in a row, and
 the same strips on every call. They compare a subgenre's wall with the wall of
 a genre that has the same titles, in every order. The order of the page is
-compared with every possible order of up to five strips.
+compared with every possible order of up to five strips. A table covers the
+strips for the people who died, with and without each strip between them.

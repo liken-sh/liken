@@ -41,19 +41,22 @@ impl Strip {
 }
 
 /// The block that takes focus from the one at `from` in the rows the page
-/// had: the same row where it is still there, and the nearest row that is
-/// still there and holds anything where it is not, the one below before the
-/// one above. Nothing where no row stayed.
+/// had: the same row where it is still there and holds anything, and the
+/// nearest row that is and does where it is not, the one below before the one
+/// above. Nothing where no such row stayed.
 pub(super) fn landing(rows: &[Row], from: usize, blocks: &[Block]) -> Option<usize> {
-    let stands = |row: &Row| blocks.iter().position(|block| block.row().same(row));
+    let stands = |row: &Row| {
+        blocks
+            .iter()
+            .position(|block| !block.is_empty() && block.row().same(row))
+    };
     if let Some(index) = rows.get(from).and_then(stands) {
         return Some(index);
     }
     (1..rows.len())
         .flat_map(|away| [from.checked_add(away), from.checked_sub(away)])
         .flatten()
-        .filter_map(|index| rows.get(index).and_then(stands))
-        .find(|index| !blocks[*index].is_empty())
+        .find_map(|index| rows.get(index).and_then(stands))
 }
 
 #[cfg(test)]
@@ -342,6 +345,52 @@ mod tests {
         let mut home = home(day(Some(films(genre("Western"), &["w"]))), (1, 0));
         home.apply(page(day(None)));
         assert_eq!(at(&home), (1, "m"));
+    }
+
+    // Somebody has died, so the page has one more strip for a person, and the
+    // one that has focus moves behind the arrivals.
+    #[test]
+    fn focus_follows_a_strip_to_another_place_on_the_page() {
+        let own = |name: &str| Query::Remembered {
+            library: "screening/features".into(),
+            path: format!(".contributors/{name}"),
+        };
+        let before = vec![
+            films(own("Ada Example"), &["a", "b", "c", "d"]),
+            films(released(TODAY), &["r"]),
+            films(added(TODAY), &["n"]),
+        ];
+        let after = vec![
+            films(own("Bo Sample"), &["e", "f", "g", "h"]),
+            films(released(TODAY), &["r"]),
+            films(own("Ada Example"), &["a", "b", "c", "d"]),
+            films(added(TODAY), &["n"]),
+        ];
+        let mut home = home(before, (0, 2));
+        home.apply(page(after));
+        assert_eq!(at(&home), (2, "c"));
+    }
+
+    // A strip that holds nothing goes behind the others of the day, and focus
+    // does not go down there with it.
+    #[test]
+    fn focus_leaves_a_strip_that_emptied_for_the_nearest_one() {
+        let mut home = home(
+            vec![
+                films(genre("Western"), &["w"]),
+                films(genre("Drama"), &["m"]),
+                films(anniversaries(TODAY), &["y"]),
+                films(genre("Silent"), &["l"]),
+            ],
+            (1, 0),
+        );
+        home.apply(page(vec![
+            films(genre("Western"), &["w"]),
+            films(anniversaries(TODAY), &["y"]),
+            films(genre("Silent"), &["l"]),
+            films(genre("Drama"), &[]),
+        ]));
+        assert_eq!(at(&home), (1, "y"));
     }
 
     // A strip that stays and holds nothing is no place for focus either.

@@ -25,12 +25,16 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of a query, or nothing where the day chooses no such strip.
+    /// The kind of a query, or nothing where its strip may stand beside any
+    /// other. The strips for the people who died lately are strips of people,
+    /// and they are never in the pool.
     pub fn of(query: &Query) -> Option<Self> {
         match query {
             Query::Genre { .. } => Some(Self::Genre),
             Query::Subgenre { .. } => Some(Self::Subgenre),
-            Query::Person { .. } => Some(Self::Person),
+            Query::Person { .. } | Query::InMemoriam { .. } | Query::Remembered { .. } => {
+                Some(Self::Person)
+            }
             Query::Set { .. } => Some(Self::Set),
             Query::Anniversaries { .. } | Query::Disputed { .. } => Some(Self::List),
             _ => None,

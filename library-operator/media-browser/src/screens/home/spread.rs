@@ -1,6 +1,5 @@
-// The order of the strips that the day chose, down the page. No two of one
-// kind are one above the other while a strip of another kind is left to go
-// between them.
+// The order of the strips down the page. No two of one kind are one above the
+// other while a strip of another kind is left to go between them.
 
 use std::cmp::Reverse;
 
@@ -8,35 +7,56 @@ use super::{Block, Row};
 use crate::catalog::Query;
 use crate::catalog::pool::Kind;
 
-/// The strips the day chose, which stand between the recently added strip and
-/// the libraries, in the order [`spread`] finds for the ones a person sees. A
-/// strip that holds nothing draws nothing, so it goes behind them.
-pub(super) fn arrange(mut blocks: Vec<Block>) -> Vec<Block> {
-    let place = |found: fn(&Row) -> bool| blocks.iter().position(|block| found(&block.row()));
-    let added = place(|row| matches!(row, Row::Query(Query::Added { .. })));
-    let libraries = place(|row| *row == Row::Libraries);
-    let (Some(added), Some(libraries)) = (added, libraries) else {
-        return blocks;
-    };
-    let below = blocks.split_off(libraries);
-    let chosen = blocks.split_off(added + 1);
+/// The strips in the order of the page, once they are read. A strip that holds
+/// nothing draws nothing, so it separates no two others.
+///
+/// The first strip for the people who died lately is under the
+/// continue-watching row, and each further one is behind the next strip that a
+/// person sees: the season's, which stay together, then the released one, then
+/// the added one. Those that are left over join the strips the day chose,
+/// which are in the order [`spread`] finds.
+pub(super) fn arrange(blocks: Vec<Block>) -> Vec<Block> {
+    let (mut page, mut remembered, mut chosen, mut below) = (vec![], vec![], vec![], vec![]);
+    let (mut season, mut released, mut added) = (vec![], vec![], vec![]);
+    for block in blocks {
+        let group = match block.row() {
+            Row::Banner | Row::Continue => &mut page,
+            Row::Query(Query::InMemoriam { .. } | Query::Remembered { .. }) => &mut remembered,
+            Row::Query(Query::Season { .. } | Query::SeasonEpisodes { .. }) => &mut season,
+            Row::Query(Query::Released { .. }) => &mut released,
+            Row::Query(Query::Added { .. }) => &mut added,
+            Row::Query(_) => &mut chosen,
+            Row::Libraries | Row::Genres | Row::Franchises => &mut below,
+        };
+        group.push(block);
+    }
 
-    let seen = |block: &&Block| !block.is_empty();
-    let kind = |block: &Block| block.row().kind();
-    let kinds: Vec<Option<Kind>> = chosen.iter().filter(seen).map(kind).collect();
-    let order = spread(
-        blocks.iter().rev().find(seen).and_then(kind),
-        &kinds,
-        below.iter().find(seen).and_then(kind),
-    );
+    let seen = |block: &Block| !block.is_empty();
+    let (remembered, mut empty): (Vec<Block>, Vec<Block>) = remembered.into_iter().partition(seen);
+    let mut remembered = remembered.into_iter();
+    page.extend(remembered.next());
+    for group in [season, released, added] {
+        let parts = group.iter().any(seen);
+        page.extend(group);
+        if parts {
+            page.extend(remembered.next());
+        }
+    }
 
-    let (shown, empty): (Vec<Block>, Vec<Block>) =
-        chosen.into_iter().partition(|block| !block.is_empty());
+    let (shown, unseen): (Vec<Block>, Vec<Block>) = remembered.chain(chosen).partition(seen);
+    empty.extend(unseen);
+    let kinds: Vec<Option<Kind>> = shown.iter().map(|block| block.row().kind()).collect();
+    let order = spread(nearest(page.iter().rev()), &kinds, nearest(below.iter()));
     let mut shown: Vec<Option<Block>> = shown.into_iter().map(Some).collect();
-    blocks.extend(order.into_iter().filter_map(|index| shown[index].take()));
-    blocks.extend(empty);
-    blocks.extend(below);
-    blocks
+    page.extend(order.into_iter().filter_map(|index| shown[index].take()));
+    page.extend(empty);
+    page.extend(below);
+    page
+}
+
+// The kind of the first of these that a person sees.
+fn nearest<'a>(mut blocks: impl Iterator<Item = &'a Block>) -> Option<Kind> {
+    blocks.find(|block| !block.is_empty())?.row().kind()
 }
 
 /// The order that puts as few strips as possible next to one of their own

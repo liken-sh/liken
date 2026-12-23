@@ -2,7 +2,7 @@ use super::*;
 use crate::catalog::draw::Date;
 use crate::catalog::reception::Side;
 use crate::catalog::theme::Theme;
-use crate::catalog::{Fold, Slot, Sort};
+use crate::catalog::{Fold, SeasonSort, Slot, Sort};
 use crate::screens::Item;
 use crate::screens::home::Strip;
 
@@ -187,4 +187,160 @@ fn a_strip_that_holds_nothing_parts_no_two_others() {
             Row::Libraries,
         ]
     );
+}
+
+// The strips of a page as one word each. The season, the released strip, and
+// the added strip separate the strips for the people who died.
+fn named(name: &str) -> Row {
+    let fold = Fold::Shows { today: 0 };
+    let theme = Theme {
+        slug: "christmas".into(),
+        name: "Christmas".into(),
+    };
+    let entry = |name: &str| {
+        (
+            "screening/features".to_string(),
+            format!(".contributors/{name}"),
+        )
+    };
+    let query = match name {
+        "banner" => return Row::Banner,
+        "continue" => return Row::Continue,
+        "libraries" => return Row::Libraries,
+        "shared" => Query::InMemoriam { today: TODAY },
+        "season" => Query::Season {
+            theme,
+            sort: SeasonSort::Picked(TODAY),
+        },
+        "episodes" => Query::SeasonEpisodes {
+            theme,
+            picked: Some(TODAY),
+        },
+        "released" => Query::Released { fold },
+        "added" => Query::Added { fold },
+        "person" => {
+            let (library, path) = entry(name);
+            Query::Person { library, path }
+        }
+        "list" => Query::Anniversaries { today: TODAY },
+        own if own.starts_with("own") => {
+            let (library, path) = entry(own);
+            Query::Remembered { library, path }
+        }
+        other => subgenre(other),
+    };
+    Row::Query(query)
+}
+
+// The names of the strips a person sees, in the order the page has them. The
+// names are of the strips in the order `rows` gives them, and one in brackets
+// holds nothing.
+fn arranged(names: &str) -> String {
+    let blocks: Vec<Block> = names
+        .split(' ')
+        .map(|name| match name.strip_prefix('(') {
+            Some(empty) => block(named(empty.trim_end_matches(')')), 0),
+            None => block(named(name), 4),
+        })
+        .collect();
+    let names: Vec<&str> = names
+        .split(' ')
+        .map(|name| name.trim_matches(['(', ')']))
+        .collect();
+    arrange(blocks)
+        .iter()
+        .filter(|block| !block.is_empty())
+        .filter_map(|block| names.iter().find(|name| named(name) == block.row()))
+        .copied()
+        .collect::<Vec<&str>>()
+        .join(" ")
+}
+
+#[test]
+fn the_strips_for_the_people_who_died_stand_apart() {
+    let cases = [
+        (
+            "a season, and three of them",
+            "continue shared own1 own2 season episodes released added heists libraries",
+            "continue shared season episodes own1 released own2 added heists libraries",
+        ),
+        (
+            "no season",
+            "continue shared own1 own2 released added heists libraries",
+            "continue shared released own1 added own2 heists libraries",
+        ),
+        (
+            "two of them",
+            "continue shared own1 season episodes released added heists libraries",
+            "continue shared season episodes own1 released added heists libraries",
+        ),
+        (
+            "one of them",
+            "continue shared season released added heists libraries",
+            "continue shared season released added heists libraries",
+        ),
+        (
+            "nobody in the shared strip",
+            "continue own1 own2 season released added heists libraries",
+            "continue own1 season own2 released added heists libraries",
+        ),
+        (
+            "a shared strip that holds nothing",
+            "continue (shared) own1 own2 season released added heists libraries",
+            "continue own1 season own2 released added heists libraries",
+        ),
+        (
+            "none of them",
+            "continue season episodes released added heists libraries",
+            "continue season episodes released added heists libraries",
+        ),
+        (
+            "nobody at the screen",
+            "shared own1 released added heists libraries",
+            "shared released own1 added heists libraries",
+        ),
+        (
+            "a season with episodes alone",
+            "continue shared own1 (season) episodes released added heists libraries",
+            "continue shared episodes own1 released added heists libraries",
+        ),
+        (
+            "a season that holds nothing",
+            "continue shared own1 own2 (season) (episodes) released added heists libraries",
+            "continue shared released own1 added own2 heists libraries",
+        ),
+        (
+            "nothing released",
+            "continue shared own1 own2 (released) added heists spies list libraries",
+            "continue shared added own1 heists own2 spies list libraries",
+        ),
+        (
+            "nothing added",
+            "continue shared own1 own2 released (added) heists spies list libraries",
+            "continue shared released own1 heists own2 spies list libraries",
+        ),
+        (
+            "nothing released or added",
+            "continue shared own1 own2 (released) (added) heists spies list libraries",
+            "continue shared heists own1 spies own2 list libraries",
+        ),
+        (
+            "the day's person under the last of them",
+            "continue shared own1 own2 released added person list libraries",
+            "continue shared released own1 added own2 list person libraries",
+        ),
+        (
+            "the day's person beside one that is left over",
+            "continue shared own1 own2 released (added) heists spies person list libraries",
+            "continue shared released own1 heists own2 spies person list libraries",
+        ),
+        (
+            "nothing to part them",
+            "continue shared own1 own2 (released) (added) libraries",
+            "continue shared own1 own2 libraries",
+        ),
+    ];
+    for (name, given, want) in cases {
+        assert_eq!(arranged(given), want, "{name}");
+    }
 }

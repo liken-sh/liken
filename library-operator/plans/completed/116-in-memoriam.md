@@ -158,8 +158,14 @@ is not a whole day shows nobody.
 - **A title that two people share** is one card, for the more recent death.
   The other person's next title takes its place. If they have no other, the
   title is there twice, because nobody is left out.
-- **The place** is under Continue watching and above the season's strips,
-  the shared strip first. The day's draw leaves out a person who has a strip
+- **The place** of the first one is under Continue watching. The shared strip
+  is first where there is one. Each further strip is behind the next strip of
+  another kind: the season's strips, which stay together, then Recently
+  released, then Recently added. A strip that is empty separates nothing, and
+  the ones left over go among the strips of the day, by the rule of
+  [plan 117](117-the-subgenres-take-turns.md). The first build had them all in
+  one block, which put two people one above the other.
+- **The rest of the page.** The day's draw leaves out a person who has a strip
   of their own. None of these strips gives a title to the banner, which
   can't say why the title is there.
 

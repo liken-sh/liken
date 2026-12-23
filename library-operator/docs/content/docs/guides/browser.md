@@ -247,8 +247,8 @@ for either strip. The banner shows a title from the season first. It has
 at most seven titles, and the subgenres of the day give it one each only
 while it has room.
 
-In the week after an actor or a director dies, strips of their work are above
-the season's, as
+In the week after an actor or a director dies, a strip of their work is
+between the continue-watching row and the season's strips, as
 [People who died lately](#people-who-died-lately) describes.
 
 The order of a season's strip changes every day. The titles that belong
@@ -283,7 +283,8 @@ wall in the same order.
 The strips of the day alternate: a subgenre, one of the others, a
 subgenre, and so on. Two strips of one kind, such as two subgenres, are
 next to each other only where no strip of another kind is left to go
-between them.
+between them. The strips for
+[people who died lately](#people-who-died-lately) count as strips of a person.
 
 | Strip | The films in it | The line under each |
 |---|---|---|
@@ -790,9 +791,8 @@ is empty or the text matches nothing, focus stays on the field.
 ### People who died lately
 
 For 7 days after an actor or a director dies, the home page shows their work
-under the continue-watching row. If the death was found late, but within 30
-days, the 7 days start on the day it was found. After the last day the strip
-goes at midnight.
+near the top. If the death was found late, but within 30 days, the 7 days start
+on the day it was found. After the last day the strip goes at midnight.
 
 - **In memoriam** has up to 3 titles of each person, the most recent death
   first. The name and the years are under each poster, as in `Ada Example`
@@ -802,6 +802,12 @@ goes at midnight.
   such as `Ada Example · in memoriam · 1930–2026`. It ends in the slot that
   opens their page. A day has at most two of these, for the most recent
   deaths, and anyone else is in the shared strip.
+
+The first of these strips is under the continue-watching row. The others are
+further down, each behind the next strip that is not about a person: the
+season's strips, which stay together, then Recently released, then Recently
+added. So two people are next to each other only where no other strip is left to
+go between them.
 
 A new death appears at the next change to a title in the catalog, or at
 midnight. The strips need a `wikidata` provider and a `tmdb` provider in the

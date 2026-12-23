@@ -47,7 +47,7 @@ impl Drop for PageRead<'_> {
 
 /// Read every row of the home page on this date: the strips the day
 /// chooses, which are its subgenres and its draw, then each strip, then the
-/// order of the chosen ones that hold anything, then the banner off the
+/// order of the ones that hold anything, then the banner off the
 /// strips. It touches no screen, so it runs wherever the caller puts
 /// it.
 ///

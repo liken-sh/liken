@@ -4,7 +4,7 @@
 use super::*;
 use crate::catalog::draw::Date;
 use crate::catalog::pool::Candidate;
-use crate::screens::home::{self, Row, Strip};
+use crate::screens::home::{self, Strip};
 
 const FILMS: &str = "default/films";
 const OTHER: &str = "default/other";
@@ -197,7 +197,7 @@ fn the_parts_a_person_had_choose_their_films() {
 }
 
 #[test]
-fn the_shared_strip_and_then_their_own_stand_above_the_recent_ones() {
+fn the_shared_strip_is_first_and_a_strip_of_their_own_is_behind_the_next_one() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     let four = led(&["1968", "1970", "1972", "1974"]);
@@ -210,7 +210,8 @@ fn the_shared_strip_and_then_their_own_stand_above_the_recent_ones() {
         &led(&["1980"]),
     );
 
-    let strips = page(&path, "2026-12-10");
+    let mut strips = page(&path, "2026-12-10");
+    strips.retain(|strip| !strip.items.is_empty());
 
     assert_eq!(strips[0].heading, "In memoriam");
     assert_eq!(strips[0].items.len(), 1);
@@ -218,19 +219,19 @@ fn the_shared_strip_and_then_their_own_stand_above_the_recent_ones() {
     assert_eq!(card.caption, "Bo Sample");
     assert_eq!(card.under, "1930\u{2013}2026");
     assert!(strips[0].last.is_none());
+    assert_eq!(strips[1].heading, "Recently added");
     assert_eq!(
-        strips[1].heading,
+        strips[2].heading,
         "Ada Example · in memoriam · 1930\u{2013}2026"
     );
-    let ids: Vec<&str> = strips[1]
+    let ids: Vec<&str> = strips[2]
         .items
         .iter()
         .map(|item| item.id.as_str())
         .collect();
     assert_eq!(ids, ["1974", "1972", "1970", "1968"]);
-    let about = strips[1].last.as_ref().expect("the slot about them");
+    let about = strips[2].last.as_ref().expect("the slot about them");
     assert_eq!(about.words, "About Ada Example");
-    assert!(matches!(strips[2].row, Row::Query(Query::Released { .. })));
 }
 
 #[test]

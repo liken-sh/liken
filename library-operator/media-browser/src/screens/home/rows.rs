@@ -58,7 +58,7 @@ impl Row {
         }
     }
 
-    // The kind of the row, where it is a strip that a day chooses.
+    // The kind of the row, or nothing where it may stand beside any other.
     pub(super) fn kind(&self) -> Option<Kind> {
         match self {
             Self::Query(query) => Kind::of(query),
@@ -87,8 +87,8 @@ impl Row {
 // season the day falls in, the two recency strips under the `Shows` fold on
 // `today` in seconds, so a show takes one slot however many episodes it
 // holds, the strips the day chose, the libraries, the genres, and the
-// franchises to close the page. The strips the day chose take their places
-// once they are read, in `spread.rs`.
+// franchises to close the page. The strips for the people who died and the
+// strips the day chose take their places once they are read, in `spread.rs`.
 // The continue-watching row is the first of the strips, because a person
 // who left a film part way through wants it back before anything the
 // catalog gained.
