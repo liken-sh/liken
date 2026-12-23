@@ -288,6 +288,25 @@ func (w *volumeWriter) updateLikenLedger(folder, fact string, change func(*liken
 	return err
 }
 
+// checkLikenLedger answers whether a folder takes a fact's ledger, for a fact
+// whose work costs more than a small write. It reads the ledger that is there
+// and stages an empty temporary beside it, which are the two steps of an
+// update that a folder can refuse.
+func (w *volumeWriter) checkLikenLedger(folder, fact string) error {
+	if _, err := readLikenLedger(folder, fact); err != nil {
+		return err
+	}
+	directory := filepath.Join(folder, likenDirectory)
+	if err := w.makeDirectory(directory); err != nil {
+		return err
+	}
+	temporary := w.temporary(filepath.Join(directory, likenLedgerName(fact)))
+	if err := w.stage(temporary, nil); err != nil {
+		return err
+	}
+	return w.removeTemporary(temporary)
+}
+
 // The names in a folder, for a fact whose ledger names media files, and nil
 // for every other fact. A folder that cannot be listed reads as nil too, so
 // a listing that fails drops nothing.

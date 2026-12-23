@@ -230,6 +230,10 @@ type LibrarySpec struct {
 	// each video, which decodes those minutes of every video once.
 	Titles LibraryTitles `json:"titles,omitzero"`
 
+	// Whether this library measures from the tiles of its films which of them
+	// are in black and white.
+	Color LibraryColor `json:"color,omitzero"`
+
 	// The addresses a walk Job posts to after it adds or replaces a video,
 	// with every title it changed (webhookpost.go).
 	Webhooks []LibraryWebhook `json:"webhooks,omitempty"`

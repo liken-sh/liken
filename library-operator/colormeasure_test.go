@@ -10,6 +10,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -247,10 +248,6 @@ func TestTilesThatCannotBeMeasuredAreAnError(t *testing.T) {
 			writeFile(t, filepath.Join(folder, "a.txt"), "")
 			writeSheet(t, filepath.Join(folder, "0.jpg"), image.NewGray(image.Rect(0, 0, 960, 540)))
 		}},
-		{"a sheet that states a size no tiler writes", func(t *testing.T, directory string) {
-			folder := filepath.Join(directory, "96 - 10x10")
-			writeFile(t, filepath.Join(folder, "0.jpg"), string(hugeJPEGHeader))
-		}},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -264,12 +261,42 @@ func TestTilesThatCannotBeMeasuredAreAnError(t *testing.T) {
 	}
 }
 
-// The first bytes of a JPEG of 65,500 by 65,500 pixels, which would take 6 GB
-// to decode.
-var hugeJPEGHeader = []byte{
-	0xff, 0xd8,
-	0xff, 0xc0, 0x00, 0x11, 0x08, 0xff, 0xdc, 0xff, 0xdc, 0x03,
-	0x01, 0x22, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+// The first bytes of a JPEG in color, up to the end of its frame header.
+func jpegHeader(frame byte, width, height int, components byte) []byte {
+	return []byte{
+		0xff, 0xd8,
+		0xff, frame, 0x00, 0x11, 0x08, byte(height >> 8), byte(height), byte(width >> 8), byte(width), components,
+		0x01, 0x22, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+	}
+}
+
+// A sheet that would not fit in the memory of the container ends the container
+// with no attempt, so the next Job would meet it again. The header here is the
+// whole file, so an error of any other kind says that the decoder ran.
+func TestASheetThatWouldNotFitIsRefusedBeforeItIsDecoded(t *testing.T) {
+	cases := []struct {
+		name          string
+		frame         byte
+		width, height int
+		components    byte
+		want          error
+	}{
+		{"one of 6 GB", baselineFrame, 65500, 65500, 3, errLargeSheet},
+		{"one just over the limit", baselineFrame, 3200, 3201, 3, errLargeSheet},
+		{"a small progressive one", progressiveFrame, 960, 540, 3, errCostlySheet},
+		{"a small one in four inks", baselineFrame, 960, 540, 4, errCostlySheet},
+		{"one at the limit, which goes to the decoder", baselineFrame, 3200, 3200, 3, io.ErrUnexpectedEOF},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			directory := filepath.Join(t.TempDir(), "film.trickplay")
+			writeFile(t, filepath.Join(directory, "96 - 10x10", "0.jpg"), string(jpegHeader(test.frame, test.width, test.height, test.components)))
+
+			if _, err := measureColors(t.Context(), directory); !errors.Is(err, test.want) {
+				t.Errorf("err = %v, want %v", err, test.want)
+			}
+		})
+	}
 }
 
 func TestAStoppedRunMeasuresNothing(t *testing.T) {

@@ -358,6 +358,15 @@ spec:
                       type: integer
                       minimum: 1
                       description: "The most features one appearances worker Job takes, one index each. A worker takes the newest features that still need this fact, and a worker that a later library Job starts takes the rest. A smaller cap lets each worker end before the worker Job's 24-hour deadline, and a feature imported during a long backlog waits for one short worker and not for the whole backlog. A change reaches the next worker the operator starts, and a worker that runs keeps the features it has. status.gaps still counts every feature that needs this fact. Unset, one worker takes every feature that needs this fact. One worker takes at most 10,000 features either way."
+                color:
+                  type: object
+                  default: {}
+                  description: "Which films are in black and white, measured from the trickplay tiles beside each film. The fact asks no provider and opens no video."
+                  properties:
+                    enabled:
+                      type: boolean
+                      default: true
+                      description: "On by default. The Job of a library of movies reads the narrowest tiles of each film, about 4 MB for each film, once, and writes what it measured to .liken/color.yaml in the folder of the film. Turned off, the fact reads no tiles and writes no record, status.gaps does not count it, and the catalog still uses the records that another cluster wrote to the volume. Turn it off where two clusters read one volume and only one of them writes to it."
                 titles:
                   type: object
                   default: {}

@@ -28,7 +28,11 @@ draws any other. No reader opens a tile to choose a film.
 
 `color` is a fact of the library `Job`, in a small container of its own.
 It reads the sheets of a film's tiles, and it uses only arithmetic: no
-model, no GPU, no provider, and nothing to turn on. It measures movies
+model, no GPU, and no provider. It is on unless `spec.color.enabled` is
+false, because it costs about a second and 4 MB for a film. The switch is
+for a cluster that reads a volume which another one writes to: it then
+reads no tiles and writes no ledger, and its walk still scores the ledger
+that the other cluster wrote. It measures movies
 alone, because an episode in black and white says nothing of its series.
 
 One picture has no color when its color follows from its lightness alone.
@@ -66,6 +70,21 @@ and the version of the measurement. The walk opens the gap of a film again
 when the tiles are newer or the version is older. Tiles that are made
 again, for an HDR film whose earlier ones were washed out, are therefore
 measured again.
+
+An operator keeps the answer of a later version of the measurement. Two
+clusters with different releases would otherwise measure every film again
+in turn.
+
+The fact asks whether the folder takes the ledger before it opens a sheet.
+A volume that refuses writes keeps no attempt, so each walk opens its films
+again, and only the check runs.
+
+The container has 128Mi, so a sheet over 3200 by 3200 pixels is refused by
+its header, and so is a progressive JPEG or one in four inks, which take
+several times the memory of the picture. A refusal is an error attempt. The
+largest sheet that is left takes 63 MB. Tiles of 10 by 10 pictures fit up
+to 320 pixels wide, and a wider layout is measured only where no narrower
+one is beside it.
 
 A walk scores what the ledger holds, so a change to the four fifths costs
 a walk. A change to the measurement of one picture raises its version and

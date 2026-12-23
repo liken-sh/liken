@@ -18,9 +18,11 @@ ledger format that the production release does not read. Both clusters
 also spend the same provider allowances.
 
 A `Library` can drop most writers today: `sources: []` stops every fact
-that asks a provider, and `trickplay`, `appearances`, `trailers`, and
-`titles` are off by default. These writers remain, and the spec cannot turn them
-off:
+that asks a provider, `trickplay`, `appearances`, `trailers`, and
+`titles` are off by default, and `spec.color.enabled: false` stops the color
+fact, which is on by default
+([plan 112](112-what-the-pictures-show.md)). These writers remain, and the
+spec cannot turn them off:
 
 * The probe phase writes `.liken/probe.yaml` for files that lack a
   current probe record (`probe.go`).

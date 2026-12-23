@@ -8,11 +8,14 @@ package main
 // was drained until little is left.
 
 import (
+	"bufio"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -44,13 +47,29 @@ const (
 
 	// The most pixels one sheet may have. A sheet comes from any program that
 	// can write to the volume, and its size is known before it is decoded. This
-	// takes a ten by ten sheet of 640 pixel thumbnails.
-	mostSheetPixels = 6400 * 4800
+	// takes a ten by ten sheet of thumbnails 320 pixels wide in any shape up to
+	// a square.
+	mostSheetPixels     = 3200 * 3200
+	mostSheetComponents = 3
+
+	// The second byte of the marker that starts the frame header of a JPEG,
+	// for the first and the last of the three kinds that image/jpeg decodes.
+	baselineFrame    = 0xc0
+	progressiveFrame = 0xc2
 )
 
 // The error of a tile directory with no folder that a program wrote sheets
 // into.
 var errNoSheets = errors.New("the tile directory has no sheets")
+
+// The error of a JPEG that takes far more memory to decode than its size
+// says, and that no program that makes tiles writes. The decoder holds every
+// coefficient of a progressive one at once, and it makes a second copy of one
+// in the four inks of a printer.
+var errCostlySheet = errors.New("the sheet is a progressive JPEG or one in four inks")
+
+// The error of a sheet over mostSheetPixels.
+var errLargeSheet = errors.New("the sheet is larger than any tile layout")
 
 // The grid of a layout folder, whose name is <width> - <columns>x<rows>.
 type sheetLayout struct {
@@ -147,17 +166,64 @@ func decodeSheet(path string) (image.Image, error) {
 		return nil, err
 	}
 	defer file.Close()
-	stated, err := jpeg.DecodeConfig(file)
+	frame, err := readFrameHeader(bufio.NewReader(file))
 	if err != nil {
 		return nil, err
 	}
-	if stated.Width > mostSheetPixels/max(stated.Height, 1) {
-		return nil, fmt.Errorf("a sheet of %dx%d pixels is larger than any tile layout", stated.Width, stated.Height)
+	if frame.progressive || frame.components > mostSheetComponents {
+		return nil, errCostlySheet
 	}
-	if _, err := file.Seek(0, 0); err != nil {
+	if frame.width > mostSheetPixels/max(frame.height, 1) {
+		return nil, fmt.Errorf("%w: %dx%d pixels", errLargeSheet, frame.width, frame.height)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
 	return jpeg.Decode(file)
+}
+
+// What the frame header of a JPEG states.
+type frameHeader struct {
+	progressive   bool
+	width, height int
+	// One for gray, three for color, and four for the inks of a printer.
+	components int
+}
+
+// readFrameHeader reads the markers of a JPEG up to its frame header. The
+// DecodeConfig of image/jpeg gives the size and not the kind of the frame.
+// Each segment before the header states its own length.
+func readFrameHeader(sheet *bufio.Reader) (frameHeader, error) {
+	if _, err := sheet.Discard(2); err != nil {
+		return frameHeader{}, err
+	}
+	for {
+		if _, err := sheet.ReadBytes(0xff); err != nil {
+			return frameHeader{}, err
+		}
+		marker, err := sheet.ReadByte()
+		for err == nil && marker == 0xff {
+			marker, err = sheet.ReadByte()
+		}
+		if err != nil {
+			return frameHeader{}, err
+		}
+		var length [2]byte
+		if _, err := io.ReadFull(sheet, length[:]); err != nil {
+			return frameHeader{}, err
+		}
+		if marker >= baselineFrame && marker <= progressiveFrame {
+			// One byte of precision, the height, the width, and the components.
+			var stated [6]byte
+			_, err := io.ReadFull(sheet, stated[:])
+			return frameHeader{progressive: marker == progressiveFrame,
+				height: int(binary.BigEndian.Uint16(stated[1:])), width: int(binary.BigEndian.Uint16(stated[3:])),
+				components: int(stated[5])}, err
+		}
+		if _, err := sheet.Discard(max(int(binary.BigEndian.Uint16(length[:]))-2, 0)); err != nil {
+			return frameHeader{}, err
+		}
+	}
 }
 
 // One cell of a picture in the Lab color space.
@@ -213,8 +279,8 @@ func cellMean(sheet image.Image, at image.Rectangle) (r, g, b float64) {
 			}
 		}
 	default:
-		// The other kinds of JPEG are a gray one and one in the inks of a
-		// printer. No tiling program writes either, and both read slowly here.
+		// The other kind of JPEG here is a gray one, which reads slowly. No
+		// tiling program writes it.
 		for py := at.Min.Y; py < at.Max.Y; py++ {
 			for px := at.Min.X; px < at.Max.X; px++ {
 				red, green, blue, _ := sheet.At(px, py).RGBA()

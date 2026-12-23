@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -145,6 +146,12 @@ func deriveLibraryStatus(library *Library, seen libraryObservation, now time.Tim
 		// carried through as it published them, so the number the operator
 		// schedules on is the number a person reads.
 		status.Gaps = latest.Gaps
+		// The color has a switch so that a cluster can read a volume that
+		// another one writes to. Its count there is work for no Job.
+		if !library.Spec.Color.runs() {
+			status.Gaps = maps.Clone(latest.Gaps)
+			delete(status.Gaps, factColor)
+		}
 		status.Waiting = latest.Waiting
 		status.Unresolved = latest.Unresolved
 		status.Fights = latest.Fights

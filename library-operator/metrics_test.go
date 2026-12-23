@@ -150,6 +150,13 @@ func libraryWithFacts(trickplay, trailers bool) *Library {
 	return library
 }
 
+func libraryWithColorOff() *Library {
+	off := false
+	library := libraryNamed("movies")
+	library.Spec.Color.Enabled = &off
+	return library
+}
+
 // The gap of a fact whose Job the Library has turned off is in no scrape.
 func TestTheGapOfAFactWithNoJobIsNotPublished(t *testing.T) {
 	cases := []struct {
@@ -166,6 +173,10 @@ func TestTheGapOfAFactWithNoJobIsNotPublished(t *testing.T) {
 			fact: factTrailerFile, published: true},
 		{name: "trailer files off", library: libraryWithFacts(false, false),
 			fact: factTrailerFile, published: false},
+		{name: "the color of a library that states nothing", library: libraryWithFacts(false, false),
+			fact: factColor, published: true},
+		{name: "the color off", library: libraryWithColorOff(),
+			fact: factColor, published: false},
 		{name: "a fact every library runs", library: libraryWithFacts(false, false),
 			fact: factProbe, published: true},
 	}

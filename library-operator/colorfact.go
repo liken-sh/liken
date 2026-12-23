@@ -37,6 +37,14 @@ type colorEntry struct {
 	At          time.Time `yaml:"at"`
 }
 
+// The color block of the spec, on unless the owner turns it off, because the
+// fact asks no provider and reads a few megabytes of each film once.
+type LibraryColor struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+func (c LibraryColor) runs() bool { return c.Enabled == nil || *c.Enabled }
+
 // The gap: a film with tiles beside one of its main videos that the fact has
 // not answered for, the newest arrival first. Where the walk finds other tiles
 // than the ones the ledger names, it takes the attempt out of the rows
@@ -116,6 +124,11 @@ func (e *enricher) measureFilm(ctx context.Context, item identityItem) error {
 	}
 	folder := filepath.Join(e.root, item.path)
 	attempt := likenAttempt{Path: likenSelfPath, At: time.Now().UTC(), Result: attemptFound}
+	// A volume that refuses the ledger keeps no attempt, so each walk opens the
+	// film's gap again. The check costs one small file, and the sheets cost 4 MB.
+	if err := e.writer.checkLikenLedger(folder, factColor); err != nil {
+		return e.noteUnwrittenColor(ctx, item, attempt.At, err)
+	}
 	var entries []colorEntry
 	for _, video := range videos {
 		entry, err := e.measureVideo(ctx, folder, video)
@@ -134,8 +147,7 @@ func (e *enricher) measureFilm(ctx context.Context, item identityItem) error {
 		ledger.Colors = entries
 		ledger.noteAttempt(attempt)
 	}); err != nil {
-		e.logf("could not write the %s ledger of %s: %v", factColor, e.named(item.path), err)
-		return e.noteUnwrittenColor(ctx, item.id, attempt.At)
+		return e.noteUnwrittenColor(ctx, item, attempt.At, err)
 	}
 	e.writeRows(factColor, folder, true)
 	return nil
@@ -163,8 +175,9 @@ func (e *enricher) measureVideo(ctx context.Context, folder string, video tiledV
 // The attempt of a film whose folder refuses the ledger, straight into the
 // catalog, so the film leaves the front of the gap for a day. The next walk
 // takes the row out, because the volume holds no such attempt.
-func (e *enricher) noteUnwrittenColor(ctx context.Context, id string, at time.Time) error {
-	_, err := e.catalog.UpsertAttempts(ctx, []attemptRow{{Library: e.library, Item: id,
+func (e *enricher) noteUnwrittenColor(ctx context.Context, item identityItem, at time.Time, refused error) error {
+	e.logf("could not write the %s ledger of %s: %v", factColor, e.named(item.path), refused)
+	_, err := e.catalog.UpsertAttempts(ctx, []attemptRow{{Library: e.library, Item: item.id,
 		Fact: factColor, At: at.Unix(), Result: attemptError}})
 	return err
 }
@@ -204,7 +217,7 @@ func (r *walkResult) fillColors() (unmeasured map[string]bool) {
 			continue
 		}
 		entry, held := noted[video.Path]
-		current := held && entry.Measurement == colorMeasurement && entry.Tiles == made[video.Trickplay]
+		current := held && entry.Measurement >= colorMeasurement && entry.Tiles == made[video.Trickplay]
 		for _, link := range video.Items {
 			if !current {
 				unmeasured[link.Item] = true

@@ -79,6 +79,11 @@ you are likely to set:
   on. The
   [enrichment guide](/docs/guides/enrichment/#appearances) describes
   the fact.
+* `spec.color.enabled` measures from the trickplay tiles which movies are
+  in black and white. It is on by default. Turn it off where two
+  clusters read one volume and only one of them writes to it. The
+  [enrichment guide](/docs/guides/enrichment/#in-black-and-white)
+  describes the fact.
 * `spec.refresh` reopens one fact at a time, so it asks its provider
   again and rewrites its own files in place.
 

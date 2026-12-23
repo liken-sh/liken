@@ -1910,9 +1910,20 @@ One theme, In Black and White, comes from the pictures of the film.
 #### In Black and White
 
 The `color` fact measures the [trickplay](#trickplay) tiles of each movie,
-whether the operator or Jellyfin made them. It opens no video, it needs no
-GPU, and there is nothing to turn on. A movie with no tiles is not in the
-theme. It is measured in the first `Job` after its tiles arrive.
+whether the operator or Jellyfin made them. It opens no video and it needs
+no GPU. A movie with no tiles is not in the theme. It is measured in the
+first `Job` after its tiles arrive.
+
+The fact is on by default. Turn it off where two clusters read one volume
+and only one of them writes to it:
+
+    spec:
+      color:
+        enabled: false
+
+The `Library` then reads no tiles and writes no record, and `status.gaps`
+does not count the fact. The walk still reads the records that the other
+cluster wrote, so the theme shows on both.
 
 One picture has no color when its color follows from its lightness alone, so
 a sepia print or a silent film with a blue tint for the night counts as black
@@ -1935,7 +1946,11 @@ The result is in `.liken/color.yaml` beside the movie:
 
 `tiles` is when the tiles were made. The walk opens the gap again when a
 video has newer tiles. A sheet that does not open is an `error` attempt with
-its reason, and the fact tries again after a day.
+its reason, and the fact tries again after a day. So is a sheet of more than
+3200 by 3200 pixels, or a progressive JPEG, because the container's memory
+limit does not hold one. Jellyfin and the operator write 10 by 10 pictures to
+a sheet, so tiles up to 320 pixels wide fit. A folder that refuses the ledger
+has none of its tiles read.
 
 A movie takes one to three seconds and a read of about 4 MB. The phase
 starts no new movie 15 minutes into a run, and the next `Job` goes on with

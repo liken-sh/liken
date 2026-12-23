@@ -5,6 +5,7 @@ package main
 // when the tiles changed since.
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -149,6 +150,14 @@ func TestAWalkOpensTheColorGapWhenTheTilesChanged(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, 1},
+		// Another cluster can run a newer operator over the same volume.
+		{"a later version measured them", func(t *testing.T, world colorWorld, _ string) {
+			err := world.work.writer.updateLikenLedger(filepath.Join(world.root, colorFilm), factColor,
+				func(ledger *likenLedger) { ledger.Colors[0].Measurement = colorMeasurement + 1 })
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, 0},
 		{"another video got tiles", func(t *testing.T, world colorWorld, _ string) {
 			writeFile(t, filepath.Join(world.root, colorFilm, colorFilm+" - Restored.mkv"), "video")
 			world.tiles(t, colorFilm+" - Restored", grayScene)
@@ -221,31 +230,115 @@ func TestTheColorFactStaysInItsScope(t *testing.T) {
 }
 
 // A folder that refuses the ledger would leave the film at the front of the
-// gap on every pass.
-func TestAFilmWhoseLedgerIsRefusedLeavesTheColorGap(t *testing.T) {
-	world := newColorWorld(t)
-	world.tiles(t, colorFilm, grayScene)
-	world.walk(t)
-	writeFile(t, filepath.Join(world.root, colorFilm, likenDirectory), "a file where the directory goes")
+// gap on every pass. The refusal is found before any sheet is read, because
+// the volume holds no attempt and each walk opens the gap again. The sheet
+// here is broken, so a run that read it would log it.
+func TestAFilmWhoseLedgerIsRefusedIsNotMeasured(t *testing.T) {
+	cases := map[string]func(t *testing.T, folder string){
+		"the directory cannot be made": func(t *testing.T, folder string) {
+			writeFile(t, filepath.Join(folder, likenDirectory), "a file where the directory goes")
+		},
+		"the directory takes no file": func(t *testing.T, folder string) {
+			liken := filepath.Join(folder, likenDirectory)
+			if err := os.Mkdir(liken, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(liken, 0o755) })
+		},
+		"the ledger is not one": func(t *testing.T, folder string) {
+			writeFile(t, filepath.Join(folder, likenDirectory, likenLedgerName(factColor)), "colors: [")
+		},
+	}
+	for name, refuse := range cases {
+		t.Run(name, func(t *testing.T) {
+			world := newColorWorld(t)
+			tiles := world.tiles(t, colorFilm, grayScene)
+			writeFile(t, filepath.Join(tiles, drawnLayout, "0.jpg"), "not a picture")
+			world.walk(t)
+			refuse(t, filepath.Join(world.root, colorFilm))
 
-	world.run(t)
+			world.run(t)
 
-	if got := world.gap(t); len(got) != 0 {
-		t.Errorf("the gap = %v, want none until the error window has passed", got)
+			if got := world.gap(t); len(got) != 0 {
+				t.Errorf("the gap = %v, want none until the error window has passed", got)
+			}
+			if log := world.log(); strings.Contains(log, "could not measure") || !strings.Contains(log, "could not write the color ledger") {
+				t.Errorf("log = %q, want the refusal and no sheet read", log)
+			}
+		})
 	}
 }
 
-// Only a library of movies runs the phase.
-func TestTheColorPhaseRunsForMoviesAlone(t *testing.T) {
-	cases := map[string]bool{libraryKindMovies: true, libraryKindSeries: false}
-	for kind, want := range cases {
-		t.Run(kind, func(t *testing.T) {
-			library := &Library{Spec: LibrarySpec{Kind: kind}}
-			got := slices.ContainsFunc(servedPhases(library, providerSet{}),
-				func(phase servedPhase) bool { return phase.name == colorContainerName })
-			if got != want {
-				t.Errorf("the phase runs = %v, want %v", got, want)
+// A library of movies runs the phase unless its owner turns it off.
+func TestTheColorPhaseRunsForMoviesThatDoNotTurnItOff(t *testing.T) {
+	off, on := false, true
+	cases := []struct {
+		name  string
+		kind  string
+		color LibraryColor
+		want  bool
+	}{
+		{"a library of movies that states nothing", libraryKindMovies, LibraryColor{}, true},
+		{"a library of movies that turns it on", libraryKindMovies, LibraryColor{Enabled: &on}, true},
+		{"a library of movies that turns it off", libraryKindMovies, LibraryColor{Enabled: &off}, false},
+		{"a library of series", libraryKindSeries, LibraryColor{}, false},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			library := &Library{Spec: LibrarySpec{Kind: test.kind, Color: test.color}}
+			plan := libraryJob{mode: jobModeWalk, phases: servedPhases(library, providerSet{})}
+
+			job := buildLibraryJob(library, providerSet{}, nil, plan, testJobImages, testJobBus, testNow)
+
+			if got := jobContainer(job, colorContainerName) != nil; got != test.want {
+				t.Errorf("the Job has the container = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+func TestTheStatusCountsTheColorOnlyWhereItRuns(t *testing.T) {
+	off := false
+	cases := []struct {
+		name  string
+		color LibraryColor
+		want  map[string]int
+	}{
+		{"a library that states nothing", LibraryColor{}, map[string]int{factColor: 7, factProbe: 2}},
+		{"a library that turns it off", LibraryColor{Enabled: &off}, map[string]int{factProbe: 2}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			library := studioMovies()
+			library.Spec.Color = test.color
+			seen := scanning()
+			seen.report = &libraryReport{Gaps: map[string]int{factColor: 7, factProbe: 2}}
+
+			if got := deriveLibraryStatus(library, seen, testNow).Gaps; !maps.Equal(got, test.want) {
+				t.Errorf("status.gaps = %v, want %v", got, test.want)
+			}
+			if len(seen.report.Gaps) != 2 {
+				t.Error("the status changed the report that the schedule reads")
+			}
+		})
+	}
+}
+
+// A cluster that turns the fact off runs the walk and no color container, and
+// the ledger on the volume is another cluster's.
+func TestAWalkReadsTheColorThatAnotherClusterMeasured(t *testing.T) {
+	writer := newColorWorld(t)
+	writer.tiles(t, colorFilm, grayScene)
+	writer.walk(t)
+	writer.run(t)
+
+	catalog, _ := newSQLiteCatalog(t)
+	reading, _ := testEnricher(t, libraryKindMovies, writer.root, catalog)
+	reader := colorWorld{catalog: catalog, work: reading, root: writer.root}
+	reader.walk(t)
+
+	themes, err := catalog.queryStrings(t.Context(), `SELECT theme FROM themes`, nil)
+	if want := []string{blackAndWhiteTheme.theme}; err != nil || !slices.Equal(themes, want) {
+		t.Errorf("themes = %v, %v, want %v", themes, err, want)
 	}
 }
