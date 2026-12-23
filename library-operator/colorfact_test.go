@@ -269,6 +269,31 @@ func TestAFilmWhoseLedgerIsRefusedIsNotMeasured(t *testing.T) {
 	}
 }
 
+// The fact runs beside the walk of its Job. The walk's sweep keeps the refused
+// attempt, so the next pass of the same Job doesn't try the film again.
+func TestARefusedColorAttemptOutlivesTheSweepBesideIt(t *testing.T) {
+	world := newColorWorld(t)
+	world.tiles(t, colorFilm, grayScene)
+	epoch, err := world.catalog.beginMarks(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(world.root, colorFilm)
+	if err := flushWalk(t.Context(), world.catalog, readFolder(world.work.folderScan(), folder), epoch); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(folder, likenDirectory), "a file where the directory goes")
+	world.run(t)
+
+	if _, err := pruneLibrary(t.Context(), world.catalog, world.work.library, epoch); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := world.gap(t); len(got) != 0 {
+		t.Errorf("the gap = %v, want none until the error window has passed", got)
+	}
+}
+
 // A library of movies runs the phase unless its owner turns it off.
 func TestTheColorPhaseRunsForMoviesThatDoNotTurnItOff(t *testing.T) {
 	off, on := false, true

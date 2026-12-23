@@ -177,9 +177,8 @@ func (e *enricher) measureVideo(ctx context.Context, folder string, video tiledV
 // takes the row out, because the volume holds no such attempt.
 func (e *enricher) noteUnwrittenColor(ctx context.Context, item identityItem, at time.Time, refused error) error {
 	e.logf("could not write the %s ledger of %s: %v", factColor, e.named(item.path), refused)
-	_, err := e.catalog.UpsertAttempts(ctx, []attemptRow{{Library: e.library, Item: item.id,
+	return e.writeAttemptRows(ctx, []attemptRow{{Library: e.library, Item: item.id,
 		Fact: factColor, At: at.Unix(), Result: attemptError}})
-	return err
 }
 
 // One entry of the ledger as the walk found it, with the video's path relative
