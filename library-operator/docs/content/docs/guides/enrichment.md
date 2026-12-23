@@ -1222,6 +1222,10 @@ IMDb id, it asks TMDb for the TMDb id first. `contributor.biography`
 and `contributor.headshot` write `biography.txt` and `headshot.jpg`
 beside the entry where no file of that name exists.
 
+TMDb deletes a person who was entered twice. It then answers `404` for the
+id that an entry holds. Each of the three facts records that as a miss and
+asks again after thirty days. The entry stays as it is.
+
 Two entries can hold one id, for example when two providers spell one
 name two ways. After it writes the ids, `contributor.ids` merges each
 group of entries that share an id into one entry:
@@ -1287,8 +1291,8 @@ one. If TMDb has none yet, it asks again each day until the death is more than
 
 TMDb is also asked each day about everyone whose known death is in the last 30
 days. If it answers that such a person has no death date, a date that has a
-`diedFound` is removed. An error, or an answer that can't be read, removes
-nothing.
+`diedFound` is removed. An error, an answer that can't be read, or a `404`
+for the person removes nothing.
 
 `.contributors/.liken/contributor.deaths.yaml` has the time of the last ask,
 its result, and the people that TMDb is asked about each day, with the date

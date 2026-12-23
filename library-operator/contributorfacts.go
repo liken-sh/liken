@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,8 +50,8 @@ func (e *enricher) contributorFact(ctx context.Context, fact string) error {
 }
 
 // A catalog read that fails ends the container, because the gap list is the
-// work. One person the provider refuses records an error attempt, and the run
-// carries on to the next.
+// work. One person the provider refuses records an error attempt, or a miss
+// where it no longer holds the person, and the run carries on to the next.
 func (e *enricher) contributorGap(ctx context.Context, fact string, client *tmdbClient) error {
 	gaps, err := e.catalog.contributorGaps(ctx, e.library, fact, time.Now().UTC(), e.refresh.of(fact))
 	if err != nil {
@@ -150,14 +151,12 @@ func (e *enricher) fillContributorIDs(ctx context.Context, client *tmdbClient,
 	}
 	person, err := client.person(ctx, gap.tmdb)
 	if err != nil {
-		e.logf("could not read the person of %s: %v", entryNamed(gap.path), err)
-		e.recordContributor(folder, factContributorIDs, "", attemptError, "")
+		e.recordUnansweredPerson(folder, factContributorIDs, "person", gap, err)
 		return false
 	}
 	ids, err := client.personIDs(ctx, gap.tmdb)
 	if err != nil {
-		e.logf("could not read the ids of %s: %v", entryNamed(gap.path), err)
-		e.recordContributor(folder, factContributorIDs, "", attemptError, "")
+		e.recordUnansweredPerson(folder, factContributorIDs, "ids", gap, err)
 		return false
 	}
 	return e.writeContributorIDs(folder, gap, held, person, ids)
@@ -277,8 +276,7 @@ func (e *enricher) fillContributorBiography(ctx context.Context, client *tmdbCli
 	}
 	person, err := client.person(ctx, gap.tmdb)
 	if err != nil {
-		e.logf("could not read the person of %s: %v", entryNamed(gap.path), err)
-		e.recordContributor(folder, factContributorBiography, "", attemptError, "")
+		e.recordUnansweredPerson(folder, factContributorBiography, "person", gap, err)
 		return false
 	}
 	text := strings.TrimSpace(person.Biography)
@@ -300,8 +298,7 @@ func (e *enricher) fillContributorHeadshot(ctx context.Context, client *tmdbClie
 	}
 	person, err := client.person(ctx, gap.tmdb)
 	if err != nil {
-		e.logf("could not read the person of %s: %v", entryNamed(gap.path), err)
-		e.recordContributor(folder, factContributorHeadshot, "", attemptError, "")
+		e.recordUnansweredPerson(folder, factContributorHeadshot, "person", gap, err)
 		return false
 	}
 	address := tmdbImageURL(tmdbHeadshotSize, person.ProfilePath)
@@ -317,6 +314,20 @@ func (e *enricher) fillContributorHeadshot(ctx context.Context, client *tmdbClie
 		return false
 	}
 	return e.createContributorFile(folder, contributorHeadshotName, factContributorHeadshot, gap, data)
+}
+
+// A call about a person that gave no person. TMDb deletes a person who was
+// entered twice and answers 404 for the id from then on. That 404 is an
+// answer, so it is a miss and stands for the longer window. Every other
+// failure says nothing about the person, so it is an error.
+func (e *enricher) recordUnansweredPerson(folder, fact, asked string, gap contributorGap, err error) {
+	if answeredWith(err, http.StatusNotFound) {
+		e.logf("the provider holds no person under the TMDb id of %s", entryNamed(gap.path))
+		e.recordContributor(folder, fact, "", attemptNothing, "")
+		return
+	}
+	e.logf("could not read the %s of %s: %v", asked, entryNamed(gap.path), err)
+	e.recordContributor(folder, fact, "", attemptError, "")
 }
 
 // The volume is read before the provider is asked, because a file that landed

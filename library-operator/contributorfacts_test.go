@@ -457,6 +457,58 @@ func TestWhatAContributorFactRecordsWhenItWritesNothing(t *testing.T) {
 	}
 }
 
+// TMDb deletes a person who was entered twice, and answers 404 for the id from
+// then on. That is an answer, so the fact asks again after the longer window
+// and not every day.
+func TestAPersonTheProviderDeletedIsAMiss(t *testing.T) {
+	person := tmdbKey("/3/person/9031", "", "")
+	ids := tmdbKey("/3/person/9031/external_ids", "", "")
+	cases := []struct {
+		name string
+		fact string
+		gone string
+	}{
+		{name: "the ids fact asks for the person", fact: factContributorIDs, gone: person},
+		{name: "the ids fact asks for the ids", fact: factContributorIDs, gone: ids},
+		{name: "the biography fact", fact: factContributorBiography, gone: person},
+		{name: "the headshot fact", fact: factContributorHeadshot, gone: person},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				root := t.TempDir()
+				catalog, _ := newSQLiteCatalog(t)
+				work, _ := testEnricher(t, libraryKindMovies, root, catalog)
+				path := contributorDirectory("person-9031")
+				entry := "name: Oren Tally\nids: {tmdb: 9031}\n"
+				folder := seedEntry(t, root, "person-9031", entry)
+				seedContributors(t, catalog, contributorRow{Library: work.library, Path: path, Name: "Oren Tally"})
+				client, fake := newPersonTMDb(t, map[string]string{
+					person: personAnswer("1961-03-14", "", "An actor.", "/tally.jpg"), ids: `{}`,
+				})
+				fake.statuses[test.gone] = http.StatusNotFound
+
+				for range 29 {
+					if err := work.contributorGap(t.Context(), test.fact, client); err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(25 * time.Hour)
+				}
+				if asked := fake.served[test.gone]; asked != 1 {
+					t.Errorf("the provider was asked %d times in 29 days, want once", asked)
+				}
+				ledger := artLedger(t, folder, test.fact)
+				if len(ledger.Attempts) != 1 || ledger.Attempts[0].Result != attemptNothing {
+					t.Errorf("ledger attempts = %+v, want the miss", ledger.Attempts)
+				}
+				if held := readFileString(t, filepath.Join(folder, contributorFileName)); held != entry {
+					t.Errorf("contributor.yaml = %q, want it unchanged", held)
+				}
+			})
+		})
+	}
+}
+
 // An entry the provider's answer does not change is left as it is, and the
 // ledger still records the provider that answered.
 func TestAnUnchangedEntryIsNotWrittenAgain(t *testing.T) {

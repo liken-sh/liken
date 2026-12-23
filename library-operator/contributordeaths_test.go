@@ -247,6 +247,8 @@ func TestADateIsRemovedOnlyWhenTMDbTakesItBack(t *testing.T) {
 		{name: "an error", dates: found, statuses: map[string]int{person: http.StatusBadGateway}, want: found},
 		{name: "an error of the second call", dates: found, answer: adaAnswer("null"),
 			statuses: map[string]int{ids: http.StatusBadGateway}, want: found},
+		{name: "a 404 of the second call", dates: found, answer: adaAnswer("null"),
+			statuses: map[string]int{ids: http.StatusNotFound}, want: found},
 		{name: "a body that is no JSON", dates: found, answer: "<html>", want: found},
 		{name: "a body cut short", dates: found, answer: `{"id":9001,"name":"Ada`, want: found},
 		{name: "a body with no person", dates: found, answer: `{}`, want: found},
