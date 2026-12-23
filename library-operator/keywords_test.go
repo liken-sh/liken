@@ -76,6 +76,7 @@ func TestTheKeywordsAreTheUnionOfTheSources(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		work, catalog, nfoPath := keywordEnricher(t,
 			tmdbGives("Neo-Noir", "favorite", "harbor"), wikidataGives("christmas film", "neo-noir"))
+		work.subgenres.list = []CatalogSubgenre{{Theme: "neo-noir", Name: "Neo-noir", Keywords: []string{"neo-noir"}}}
 
 		runKeywords(t, work)
 

@@ -195,7 +195,7 @@ func TestARetryOfAFactIsTheCauseOfItsJob(t *testing.T) {
 		OldestMisses: map[string]time.Time{factIdentity: testNow.Add(-24 * time.Hour)}}
 	operator, logged := loggingOperator(t, cluster)
 
-	if err := operator.runLibrary(t.Context(), library, report, nil, providers, testNow); err != nil {
+	if err := operator.runLibrary(t.Context(), library, nil, report, nil, providers, testNow); err != nil {
 		t.Fatal(err)
 	}
 

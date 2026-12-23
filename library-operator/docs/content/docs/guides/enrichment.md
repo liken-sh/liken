@@ -1925,8 +1925,10 @@ that serves it and writes the union:
 * `tmdb` gives the keywords that TMDb's community wrote for the title,
   such as `heist` or `small town`. A title has none, a few, or dozens.
 * `wikidata` gives the classes that Wikidata puts the title in, out of
-  22 that the themes below read, such as `christmas film`,
+  22 that the operator asks for, such as `christmas film`,
   `heist film`, and `neo-noir`.
+  [Where the tags come from](/docs/guides/seasons-and-subgenres/#where-the-tags-come-from)
+  lists them.
 
 Turning Wikidata on takes two edits: declare a `MetadataProvider` with a
 `wikidata` block, and add its name to `spec.sources` of each `Library`
@@ -2021,50 +2023,25 @@ the file can take a tag.
 
 #### Themes
 
-The walk scores each movie, series, and episode against a list of
-themes and writes a row to the `themes` table for each theme the title
-belongs to. The media browser can then offer Christmas films in December
-and heist films all year. Most themes need no fact and no provider:
-the walk reads the `.nfo` file. It reads the classes of Wikidata from
+The walk scores each movie, series, and episode, and writes a row to the
+`themes` table for each season and each subgenre that the title belongs
+to. The media browser makes its strips from these rows, such as Christmas
+in December and Heists on any day. Most of the signs of a season need no
+fact and no provider. A subgenre needs the tags, and the keywords make the
+seasons better, because a Christmas film can have no word about Christmas
+in its title or its plot. The walk reads the classes of Wikidata from
 `.liken/keywords.yaml` and not from the tags, so a title keeps its themes
-when a class's tag leaves the `.nfo` file. The keywords make the themes better, because a
-Christmas film can have no word about Christmas in its title or its plot.
+when a class's tag leaves the `.nfo` file.
 
-A title belongs to a theme at 4 points. These are the points for a theme
-of the calendar:
-
-| Signal | Points |
-|---|---|
-| The title names the theme | 4 |
-| Wikidata puts the title in the theme's class | 4 |
-| A tag about the theme | 3 |
-| A tag about an object of the theme, such as `santa claus` | 1 |
-| The plot names it | 2 |
-| The tagline names it | 2 |
-| Released in the theme's weeks, for a title with another signal | 2 for an episode, 1 for a movie or a series |
-
-The themes of the calendar are Christmas, Halloween, Thanksgiving,
-New Year, Valentine's Day, Easter, and summer. Two of them have a rule
-of their own:
-
-* Halloween also takes every movie and series whose first or second
-  genre is `Horror`.
-* Summer is about summer blockbusters, and it takes only movies that
-  are not documentaries. A release between May 15 and August 31 gives 2
-  points. A first or second genre of `Action`, `Adventure`, or `Science
-  Fiction` gives 1, and 250,000 votes on IMDb give 1. The tagline gives
-  none.
-
-The other themes are subgenres: heists, neo-noir, cyberpunk, comedy
-horror, post-apocalyptic, dystopias, spies, vampires, zombies,
-slashers, kaiju, disasters, road movies, martial arts, space opera,
-sword and sorcery, gangsters, buddy cops, mockumentaries, and
-swashbucklers. A movie or a series belongs to one when a tag names the
-subgenre.
-
-One theme, In Black and White, comes from the pictures of the film.
+[Seasons and subgenres](/docs/guides/seasons-and-subgenres/) describes
+the lists in the `Catalog`, which titles belong to each theme, and how to
+put one title in a theme or keep it out.
 
 #### In Black and White
+
+A subgenre with `picture: BlackAndWhite` takes the movies whose pictures
+have no color. The `Catalog` must list it: the
+[example](/examples/subgenres.yaml) names it In Black and White.
 
 The `color` fact measures the [trickplay](#trickplay) tiles of each movie,
 whether the operator or Jellyfin made them. It opens no video and it needs
@@ -2112,17 +2089,6 @@ has none of its tiles read.
 A movie takes one to three seconds and a read of about 4 MB. The phase
 starts no new movie 15 minutes into a run, and the next `Job` goes on with
 the rest, so the first pass over a large library takes a few `Job`s.
-
-To put a title in a theme yourself, add a tag to its `.nfo` file. One
-tag such as `heist` is enough for a subgenre. A theme of the calendar
-needs 4 points, and a tag gives 3, so a second signal must add to it.
-The `evidence` column says why a title is in a theme:
-
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
-      "SELECT item, score, evidence FROM themes WHERE theme = 'christmas' ORDER BY score DESC"
-
-The [catalog guide](/docs/guides/catalog/#seasons) describes how to
-choose the weeks of each theme of the calendar.
 
 ### When a fact asks again
 

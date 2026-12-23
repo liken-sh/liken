@@ -192,6 +192,8 @@ type scanner struct {
 	verdictAgent agentReader
 	// The languages the dialogue fact of this Job looks for.
 	dialogueLanguages []string
+	// The household's subgenres, which every title is scored against.
+	subgenres givenSubgenres
 	// Whether the scan noted the videos before the walk, and whether the walk
 	// read the whole root, so the scan notes the scope the body names.
 	noted       bool
@@ -224,10 +226,16 @@ func runScan() {
 // volume runs the walk alone and exits with its outcome.
 func (s *scanner) runPhase(ctx context.Context) error {
 	if s.board == nil {
+		if s.subgenres.unread != nil {
+			return s.subgenres.unread
+		}
 		return s.runJob(ctx)
 	}
 	if err := s.board.start(scanPhase); err != nil {
 		return err
+	}
+	if s.subgenres.unread != nil {
+		return s.board.finish(scanPhase, s.subgenres.unread)
 	}
 	// A walk of a copy that lacks rows does harm, so a copy that does not
 	// catch up fails the container and Kubernetes retries the Job. The scan
@@ -298,6 +306,7 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 		verdictAgent:   jobAgentReader(catalog),
 
 		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
+		subgenres:         readSubgenres(os.LookupEnv(subgenresVariable)),
 	}
 }
 
@@ -407,7 +416,7 @@ func (s *scanner) walkFolders(ctx context.Context) iter.Seq[*walkResult] {
 // rescan share. Nothing here writes the volume.
 func (s *scanner) folderScan() folderScan {
 	return folderScan{root: s.root, library: s.library, kind: s.kind, ignore: s.ignore,
-		dialogueLanguages: s.dialogueLanguages}
+		dialogueLanguages: s.dialogueLanguages, subgenres: s.subgenres.list}
 }
 
 // The read of the full walk, which also sweeps each title where a Job has a
@@ -768,6 +777,9 @@ type folderScan struct {
 	sweep bool
 	// The languages the dialogue fact looks for in this Job.
 	dialogueLanguages []string
+	// The household's subgenres. Every read of a folder scores its titles, and
+	// a read without the list would take the rows of each strip away.
+	subgenres []CatalogSubgenre
 }
 
 // Reads one title or series folder into rows, upserts them, and prunes the
@@ -857,7 +869,7 @@ func readFolder(scan folderScan, folder string) *walkResult {
 	default:
 		return nil
 	}
-	result.settleFacts()
+	result.settleFacts(scan.subgenres)
 	return result
 }
 

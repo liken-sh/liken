@@ -1,6 +1,6 @@
 # The Go images copy go.mod, go.sum, the Go sources in this directory and in
 # subtitletracks/ and cli/, and nothing else. Everything below is documentation, plans,
-# manifests, test data, smoke scripts, generated skills, a workstation's
+# manifests, examples, test data, smoke scripts, generated skills, a workstation's
 # build output, or the source of an image with its own context (the
 # media browser's Rust tree, `appearances`, `titles`, and Corrosion). Sending any
 # of it to the daemon costs the build time and no Go build reads it. A
@@ -9,6 +9,7 @@
 # large one, gigabytes on a workstation.
 deploy
 docs
+examples
 plans
 testdata
 local

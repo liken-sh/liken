@@ -19,8 +19,8 @@ type themeRow struct {
 	Theme   string
 	// The table that holds the item: movies, series, or episodes.
 	Kind string
-	// The heading a person reads. It is in the row so that a theme this
-	// operator adds needs no release of the media browser.
+	// The heading a person reads. It is in the row so that a subgenre
+	// a household adds to its Catalog needs no release of the media browser.
 	Name string
 	// Whether the theme belongs to a time of the year. The browser draws such a
 	// theme only inside its window of the Catalog's spec.seasons.

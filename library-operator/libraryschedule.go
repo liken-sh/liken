@@ -109,7 +109,7 @@ func jobCreated(job *Job) time.Time {
 }
 
 // The library step of one Library's pass. It creates at most one Job.
-func (o *operator) runLibrary(ctx context.Context, library *Library, report *libraryReport,
+func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres []CatalogSubgenre, report *libraryReport,
 	jobs []Job, providers providerSet, now time.Time) error {
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
 	if libraryJobUnfinished(jobs, namespace, name) || !o.mayFollow(jobs, reportRuns(report), namespace, name, now) {
@@ -125,6 +125,7 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, report *lib
 	}
 	plan.sync.caughtUp = o.copiesCaughtUpIn(ctx, namespace)
 	plan.subtitleLanguages = o.subtitleLanguages
+	plan.subgenres = subgenres
 	providers = o.confirmProviderKeys(ctx, library, providers, now)
 	job := buildLibraryJob(library, providers, o.languages, plan, o.jobImages(), o.jobBus(), now)
 	_, err := o.createJob(ctx, job)

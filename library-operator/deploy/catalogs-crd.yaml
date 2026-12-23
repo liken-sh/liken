@@ -238,6 +238,55 @@ spec:
                               '09-31', '11-31'])
                             message: must be a day of the year, written MM-DD, or a holiday that moves, such as thanksgiving+1
                         description: "The last day of the season, in the same forms as `from`. The day is part of the season. In a year when a holiday puts the last day before the first, the season has no days."
+                subgenres:
+                  type: array
+                  # The operator hands the list to the containers of a scan in
+                  # one environment variable, and the kernel starts no program
+                  # with a variable over 128 KiB. These limits and the maxLength
+                  # of each string keep the longest list at 121 KB, where every
+                  # character takes four bytes. subgenresize_test.go has the sum.
+                  maxItems: 64
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [theme]
+                  description: "The subgenres that the home page can have a strip of, such as Heists or Time travel. There is no default: a `Catalog` that names no subgenre has no strip of one. Start from the list in https://liken.sh/library/examples/subgenres.yaml, and read https://liken.sh/library/docs/guides/seasons-and-subgenres/ to choose and change the entries. A film or a series is in a subgenre when it has one of the `keywords`, or when its pictures fit `picture`. The next scan of each `Library` applies a change, and it opens no video and asks no provider. A strip needs at least 4 films or series, and the home page shows only a few strips each day."
+                  items:
+                    type: object
+                    required: [theme, name]
+                    x-kubernetes-validations:
+                      - rule: (has(self.keywords) && size(self.keywords) > 0) || has(self.picture)
+                        message: "a subgenre needs a rule: list at least one tag in keywords, or set picture to BlackAndWhite"
+                    properties:
+                      theme:
+                        type: string
+                        maxLength: 40
+                        x-kubernetes-validations:
+                          - rule: self.matches('^[a-z0-9]+(-[a-z0-9]+)*$')
+                            message: must be lowercase letters and digits, with single hyphens between words, such as time-travel
+                          - rule: "!(self in ['christmas', 'halloween', 'thanksgiving', 'newyear', 'valentine', 'easter', 'summer'])"
+                            message: is the theme of a season, so list it in spec.seasons, or choose another theme for the subgenre
+                        description: "The key of the subgenre, such as `time-travel`: lowercase letters, digits, and hyphens. Each title of the strip is stored under it, so keep it when you change the `name`. The themes of `seasons` are not allowed here."
+                      name:
+                        type: string
+                        maxLength: 40
+                        x-kubernetes-validations:
+                          - rule: self.matches(r'^[^\p{Cc}\p{Zl}\p{Zp}]*[^\p{Cc}\p{Z}][^\p{Cc}\p{Zl}\p{Zp}]*$')
+                            message: must be a heading on one line, such as Time travel
+                        description: "The heading of the strip, as a person reads it, such as `Time travel`. A change shows after the next scan."
+                      keywords:
+                        type: array
+                        maxItems: 8
+                        x-kubernetes-list-type: atomic
+                        description: "The tags that put a film or a series in the subgenre. One of them is enough. Each is compared with a whole tag, without regard to case: `spy` matches the tag `Spy`, and not `spy film`. A tag is a keyword of TMDb's, a class of Wikidata's such as `heist film`, or a tag that a person wrote in the `.nfo` file."
+                        items:
+                          type: string
+                          maxLength: 50
+                          x-kubernetes-validations:
+                            - rule: self.matches(r'^[^\p{Cc}\p{Zl}\p{Zp}]*[^\p{Cc}\p{Z}][^\p{Cc}\p{Zl}\p{Zp}]*$')
+                              message: must be a tag on one line, such as time travel
+                      picture:
+                        type: string
+                        enum: [BlackAndWhite]
+                        description: "What the pictures of a film must show. `BlackAndWhite` takes the films whose pictures have no color, as the `color` fact measured them from the trickplay images. A documentary and a film shorter than an hour are never in it. An entry with `keywords` as well takes a title that fits either one."
             status:
               type: object
               description: >-

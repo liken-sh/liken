@@ -92,8 +92,9 @@ type replacedFile struct {
 
 // settleFacts runs once the folder's rows and ledgers are read. The outputs
 // of an earlier file leave the rows first, so the found attempts that named
-// them then read as attempts with no output.
-func (r *walkResult) settleFacts() {
+// them then read as attempts with no output. The subgenres are the household's,
+// which the themes of the folder's titles are scored against.
+func (r *walkResult) settleFacts(subgenres []CatalogSubgenre) {
 	identities := r.identities
 	r.identities = nil
 	unread := r.fillFaceless()
@@ -103,7 +104,7 @@ func (r *walkResult) settleFacts() {
 	r.dropReshownOutputs()
 	unmeasured := r.fillColors()
 	outputs := r.outputsOnVolume()
-	r.scoreThemes()
+	r.scoreThemes(subgenres)
 	ratingsGone := r.fillRatings()
 	earlierMarks := map[string]bool{}
 	kept := r.attempts[:0]

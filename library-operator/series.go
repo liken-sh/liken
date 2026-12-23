@@ -41,7 +41,8 @@ func seriesFolderRule(scan folderScan) folderRule {
 		scan: func(dir string, result *walkResult) {
 			scanSeriesFolder(scan, dir, result)
 		},
-		ignore: scan.ignore,
+		ignore:    scan.ignore,
+		subgenres: scan.subgenres,
 	}
 }
 

@@ -48,6 +48,9 @@ type CatalogSpec struct {
 	// The themes of the calendar the screens offer, each between two dates. A
 	// nil list is the default, and an empty list is no season.
 	Seasons []CatalogSeason `json:"seasons,omitzero"`
+	// The subgenres the home page can have a strip of. There is no default, so
+	// a Catalog that names none has none.
+	Subgenres []CatalogSubgenre `json:"subgenres,omitempty"`
 }
 
 // The Jellyfin server the namespace keeps a person's playback position the

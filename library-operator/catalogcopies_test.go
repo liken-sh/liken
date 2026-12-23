@@ -256,7 +256,7 @@ func TestAJobIsToldWhetherTheCopiesHadCaughtUp(t *testing.T) {
 				Type: catalogConditionCopiesCaughtUp, Status: c.status, Reason: catalogReasonCaughtUp,
 			}}
 
-			if err := testOperator(t, cluster).runLibrary(t.Context(), library, nil, nil, providerSet{}, testNow); err != nil {
+			if err := testOperator(t, cluster).runLibrary(t.Context(), library, nil, nil, nil, providerSet{}, testNow); err != nil {
 				t.Fatal(err)
 			}
 

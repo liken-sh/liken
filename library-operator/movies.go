@@ -43,8 +43,9 @@ func movieFolderRule(scan folderScan) folderRule {
 		scan: func(dir string, result *walkResult) {
 			scanMovieFolder(scan, dir, result)
 		},
-		ignore:   scan.ignore,
-		maxDepth: movieGroupingDepth,
+		ignore:    scan.ignore,
+		maxDepth:  movieGroupingDepth,
+		subgenres: scan.subgenres,
 	}
 }
 

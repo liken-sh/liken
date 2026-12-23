@@ -58,7 +58,7 @@ func TestAJobNamesNoSecretThatIsGone(t *testing.T) {
 			operator := testOperator(t, cluster)
 			providers := providerSet{libraryKey("house", "tmdb"): provider}
 
-			if err := operator.runLibrary(t.Context(), library, nil, nil, providers, testNow); err != nil {
+			if err := operator.runLibrary(t.Context(), library, nil, nil, nil, providers, testNow); err != nil {
 				t.Fatal(err)
 			}
 

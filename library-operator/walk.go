@@ -50,6 +50,8 @@ type folderRule struct {
 	scan     func(dir string, result *walkResult)
 	ignore   ignoreSet
 	maxDepth int
+	// The household's subgenres, which each title is scored against.
+	subgenres []CatalogSubgenre
 }
 
 // read classifies one directory. A title folder is scanned into its rows. A
@@ -68,7 +70,7 @@ func (r folderRule) read(dir walkDirectory) (*walkResult, []walkDirectory) {
 	if dir.depth > 0 && r.isTitle(dir.path) {
 		folder := &walkResult{}
 		r.scan(dir.path, folder)
-		folder.settleFacts()
+		folder.settleFacts(r.subgenres)
 		return folder, nil
 	}
 	if dir.depth > r.maxDepth {

@@ -15,13 +15,15 @@ The guides follow the order in which you set things up:
 4. Put the [media browser](/docs/guides/browser/) on a screen.
 5. Add titles, plots, and art from metadata providers with
    [enrichment](/docs/guides/enrichment/).
-6. Connect Radarr, Sonarr, and Jellyfin
+6. Choose the [seasons and subgenres](/docs/guides/seasons-and-subgenres/)
+   that the home page has strips of.
+7. Connect Radarr, Sonarr, and Jellyfin
    [webhooks](/docs/guides/webhooks/), so an import rescans its
    folder at once.
-7. Declare [franchises](/docs/guides/franchises/), a library of
+8. Declare [franchises](/docs/guides/franchises/), a library of
    films and series in story order.
-8. [Keep progress the same in Jellyfin](/docs/guides/jellyfin/).
-9. Check what to expect on a
+9. [Keep progress the same in Jellyfin](/docs/guides/jellyfin/).
+10. Check what to expect on a
    [small machine](/docs/guides/small-machines/).
 
 When something goes wrong with the gossip between the agents,

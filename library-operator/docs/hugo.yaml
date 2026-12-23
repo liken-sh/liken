@@ -79,3 +79,7 @@ module:
       target: static
     - source: ../deploy
       target: static/deploy
+    # The example lists of seasons and subgenres, which the guide links
+    # to and a person copies from.
+    - source: ../examples
+      target: static/examples

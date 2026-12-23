@@ -167,7 +167,7 @@ func TestThePassStartsTheJobThatIsDue(t *testing.T) {
 				operator.paths.hold("house", "movies", path)
 			}
 
-			if err := operator.runLibrary(t.Context(), library, one.report, one.jobs, providerSet{}, testNow); err != nil {
+			if err := operator.runLibrary(t.Context(), library, nil, one.report, one.jobs, providerSet{}, testNow); err != nil {
 				t.Fatal(err)
 			}
 
@@ -201,7 +201,7 @@ func TestFoldersNamedWhileAJobRunsWaitForTheNextJob(t *testing.T) {
 	running := []Job{walkJob(JobStatus{Active: 1})}
 	for _, path := range []string{"/a", "/b", "/c"} {
 		operator.paths.hold("house", "movies", path)
-		if err := operator.runLibrary(t.Context(), library, report, running, providerSet{}, testNow); err != nil {
+		if err := operator.runLibrary(t.Context(), library, nil, report, running, providerSet{}, testNow); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -209,7 +209,7 @@ func TestFoldersNamedWhileAJobRunsWaitForTheNextJob(t *testing.T) {
 		t.Fatal("a Job started beside the one that runs")
 	}
 
-	if err := operator.runLibrary(t.Context(), library, report, nil, providerSet{}, testNow); err != nil {
+	if err := operator.runLibrary(t.Context(), library, nil, report, nil, providerSet{}, testNow); err != nil {
 		t.Fatal(err)
 	}
 
@@ -337,7 +337,7 @@ func TestTheJobCreateAcceptsAConflict(t *testing.T) {
 	operator := testOperator(t, cluster)
 	operator.paths.hold("house", "movies", "/a")
 
-	if err := operator.runLibrary(t.Context(), library, nil, nil, providerSet{}, testNow); err != nil {
+	if err := operator.runLibrary(t.Context(), library, nil, nil, nil, providerSet{}, testNow); err != nil {
 		t.Fatalf("err = %v, want a conflict to read as success", err)
 	}
 	if len(operator.paths.held("house", "movies")) != 0 {
@@ -354,7 +354,7 @@ func TestTheJobCarriesTheSyncTargetOfTheReport(t *testing.T) {
 		Started: testNow.Add(-2 * time.Hour), Finished: testNow.Add(-2 * time.Hour),
 		Actor: sqliteAgentActor, Version: 77}}}
 
-	if err := testOperator(t, cluster).runLibrary(t.Context(), library, report, nil, providerSet{}, testNow); err != nil {
+	if err := testOperator(t, cluster).runLibrary(t.Context(), library, nil, report, nil, providerSet{}, testNow); err != nil {
 		t.Fatal(err)
 	}
 

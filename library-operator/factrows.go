@@ -23,7 +23,7 @@ import (
 // the walk does, so the added column it writes back is the ledger's.
 func (e *enricher) folderScan() folderScan {
 	return folderScan{root: e.root, library: e.library, kind: e.kind, ignore: e.ignore,
-		dialogueLanguages: e.dialogueLanguages}
+		dialogueLanguages: e.dialogueLanguages, subgenres: e.subgenres.list}
 }
 
 // The rows of one folder, through the reader the walk uses. A contributor

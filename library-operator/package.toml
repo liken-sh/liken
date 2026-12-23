@@ -74,6 +74,9 @@ skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser"]
 
 [outputs]
 deploy = "deploy"
+# The manual serves the example Catalogs, and no image or manifest holds
+# them.
+exclude = ["examples/"]
 
 # Every image that builds from this module's go.mod takes the shared
 # kubernetes module and mqtt-operator as build contexts, because go.mod

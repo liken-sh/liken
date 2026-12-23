@@ -47,7 +47,11 @@ The operator defines these resources:
   creates catalog pods that store the durable copy and replicate it to
   every screen and `Job`. In the `Catalog`, you set the size of each
   claim that stores a copy. You can also name a Jellyfin server to sync
-  viewing progress in both directions.
+  viewing progress in both directions, and choose the strips of the home
+  page: the seasons, such as Christmas, and the subgenres, such as Heists.
+  There is no strip of a subgenre until you list some. Start from
+  [`examples/subgenres.yaml`](examples/subgenres.yaml) and
+  [`examples/seasons.yaml`](examples/seasons.yaml).
 - A `MetadataProvider` tells the operator which metadata service to use,
   such as TMDb, and names the `Secret` with the account key.
 

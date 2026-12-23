@@ -39,7 +39,7 @@ func TestACreatedJobLeavesOneLineWithItsCause(t *testing.T) {
 				operator.paths.hold("house", "movies", path)
 			}
 
-			if err := operator.runLibrary(t.Context(), library, one.report, nil, providerSet{}, testNow); err != nil {
+			if err := operator.runLibrary(t.Context(), library, nil, one.report, nil, providerSet{}, testNow); err != nil {
 				t.Fatal(err)
 			}
 
@@ -68,7 +68,7 @@ func TestARefreshOfAFactIsTheCauseOfItsJob(t *testing.T) {
 		OldestAttempts: map[string]time.Time{factIdentity: testNow.Add(-24 * time.Hour)}}
 	operator, logged := loggingOperator(t, cluster)
 
-	if err := operator.runLibrary(t.Context(), library, report, nil, providers, testNow); err != nil {
+	if err := operator.runLibrary(t.Context(), library, nil, report, nil, providers, testNow); err != nil {
 		t.Fatal(err)
 	}
 
@@ -82,7 +82,7 @@ func TestAPassThatCreatesNoJobAddsNoLine(t *testing.T) {
 	operator, logged := loggingOperator(t, cluster)
 	running := []Job{walkJob(JobStatus{Active: 1})}
 
-	if err := operator.runLibrary(t.Context(), library, nil, running, providerSet{}, testNow); err != nil {
+	if err := operator.runLibrary(t.Context(), library, nil, nil, running, providerSet{}, testNow); err != nil {
 		t.Fatal(err)
 	}
 

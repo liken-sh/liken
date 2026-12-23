@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // The points a title needs to be a member of a theme.
@@ -48,9 +47,10 @@ type themeTag struct {
 	class bool
 }
 
-// scoreThemes answers the themes the title is a member of, the calendar's
-// first, in the vocabulary's order.
-func scoreThemes(subject themeSubject) []themeRow {
+// scoreThemes answers the themes the title is a member of: the calendar's, in
+// the vocabulary's order, and then the household's subgenres, in the order of
+// its list.
+func scoreThemes(subject themeSubject, subgenres []CatalogSubgenre) []themeRow {
 	var rows []themeRow
 	for _, season := range seasonThemes {
 		points := season.points(subject)
@@ -59,15 +59,11 @@ func scoreThemes(subject themeSubject) []themeRow {
 				Theme: season.theme, Name: season.name, Season: true, Score: score, Evidence: points})
 		}
 	}
-	for _, subgenre := range subgenreThemes {
+	for _, subgenre := range subgenres {
 		if point, member := subgenre.point(subject); member {
 			rows = append(rows, themeRow{Library: subject.library, Item: subject.item, Kind: subject.kind,
-				Theme: subgenre.theme, Name: subgenre.name, Score: point.Points, Evidence: []themePoint{point}})
+				Theme: subgenre.Theme, Name: subgenre.Name, Score: point.Points, Evidence: []themePoint{point}})
 		}
-	}
-	if point, member := blackAndWhite(subject); member {
-		rows = append(rows, themeRow{Library: subject.library, Item: subject.item, Kind: subject.kind,
-			Theme: blackAndWhiteTheme.theme, Name: blackAndWhiteTheme.name, Score: point.Points, Evidence: []themePoint{point}})
 	}
 	return rows
 }
@@ -186,22 +182,4 @@ func (s seasonTheme) releasedInSeason(released string) bool {
 		return s.from <= day && day <= s.to
 	}
 	return day >= s.from || day <= s.to
-}
-
-// A subgenre is a statement about the whole title, so its one signal is a tag
-// that names the genre itself.
-func (s subgenreTheme) point(subject themeSubject) (themePoint, bool) {
-	point, member := themePoint{}, false
-	for _, tag := range subject.tags {
-		if !slices.Contains(s.tags, strings.ToLower(tag.name)) {
-			continue
-		}
-		if tag.class {
-			return themePoint{"class", themeThreshold, tag.name}, true
-		}
-		if !member {
-			point, member = themePoint{"keyword", themeThreshold, tag.name}, true
-		}
-	}
-	return point, member
 }

@@ -51,6 +51,9 @@ type libraryJob struct {
 	// The household's subtitle languages, which the close container's mark
 	// estimates read.
 	subtitleLanguages []string
+	// The subgenres of the namespace's Catalog, which every container that
+	// reads a title's folder scores the title against.
+	subgenres []CatalogSubgenre
 	// Why the pass starts the Job, in the words of the log line.
 	cause string
 }
@@ -180,8 +183,9 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 		Volumes:                       libraryJobVolumes(library, providers, included),
 	}
 	return PodTemplateSpec{
-		Metadata: ObjectMeta{Labels: withMemberLabel(workerLabels(library.Metadata.Name, plan.mode))},
-		Spec:     spec,
+		Metadata: ObjectMeta{Labels: withMemberLabel(workerLabels(library.Metadata.Name, plan.mode)),
+			Annotations: subgenresAnnotations(plan.subgenres)},
+		Spec: spec,
 	}
 }
 
@@ -258,6 +262,7 @@ func walkContainer(library *Library, plan libraryJob, languages []string, image 
 		EnvVar{Name: syncTimeoutVariable, Value: defaultSyncTimeout.String()},
 	)
 	scan.Env = append(scan.Env, dialogueLanguagesEnv(library, plan, languages)...)
+	scan.Env = append(scan.Env, subgenresEnv(plan.subgenres)...)
 	scan.VolumeMounts = append(scan.VolumeMounts, VolumeMount{Name: phasesVolumeName, MountPath: phasesMountPath})
 	return scan
 }
@@ -280,6 +285,7 @@ func phaseContainer(library *Library, providers providerSet, languages []string,
 	// spec.sources names them and ranks by one list.
 	container.Env = append(container.Env, providerEnv(library, providers, languages)...)
 	container.Env = append(container.Env, dialogueLanguagesEnv(library, plan, languages)...)
+	container.Env = append(container.Env, subgenresEnv(plan.subgenres)...)
 	container.Env = append(container.Env, EnvVar{Name: libraryPhaseNeedsVariable, Value: strings.Join(needs, ",")})
 	withPhaseEnv(&container, plan, nil)
 	return container

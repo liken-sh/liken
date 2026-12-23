@@ -1,0 +1,156 @@
+# The subgenres that the home page can have a strip of, such as Heists
+# or Time travel. The operator has no subgenres of its own, so this file
+# is a list to start from. Delete an entry, and its strip goes at the
+# next scan. Add one, and its strip comes at the next scan.
+#
+# Copy spec.subgenres into the Catalog that your namespace has, and leave
+# the other fields of that Catalog as they are. Apply this file as it is
+# only in a namespace that has no Catalog, with your own name and
+# namespace in it. Over a Catalog that you applied before, it removes each
+# setting that the file doesn't have, such as the storage, Jellyfin, and
+# the other list of strips. A second Catalog in one namespace stops every
+# Library there.
+#
+#   https://liken.sh/library/docs/guides/seasons-and-subgenres/
+#
+# Each entry has these fields:
+#
+#   theme     the key of the strip, in lowercase letters, digits, and
+#             hyphens. Keep it when you change the name, because the
+#             rows of the catalog are stored under it.
+#   name      the heading that the screen shows.
+#   keywords  the tags that put a film or a series in the strip. One of
+#             them is enough. Each is compared with a whole tag, and case
+#             doesn't matter: `spy` matches the tag `Spy`, and doesn't
+#             match `spy film`. The tags are the keywords of TMDb, the
+#             classes of Wikidata, and the tags that you write in an .nfo
+#             file.
+#   picture   BlackAndWhite, for the films whose pictures have no color.
+#
+# A strip needs at least 4 films or series. An entry that your library
+# can't fill does no harm, and it has no strip until there are 4.
+apiVersion: library.liken.sh/v1alpha1
+kind: Catalog
+metadata:
+  name: media
+  namespace: media
+spec:
+  storage: {}
+  subgenres:
+    # Crime. The keyword that ends in "film" is the name of a class on
+    # Wikidata, and the short one is a keyword of TMDb's.
+    - theme: heists
+      name: Heists
+      keywords: [heist film, heist]
+    - theme: gangsters
+      name: Gangsters
+      keywords: [gangster film, gangster]
+    - theme: buddy-cops
+      name: Buddy cops
+      keywords: [buddy cop film, buddy cop]
+    - theme: neo-noir
+      name: Neo-noir
+      keywords: [neo-noir]
+    - theme: serial-killers
+      name: Serial killers
+      keywords: [serial killer]
+    - theme: psychological-thrillers
+      name: Psychological thrillers
+      keywords: [psychological thriller]
+    - theme: spies
+      name: Spies
+      keywords: [spy film, spy]
+
+    # Horror and monsters.
+    - theme: slashers
+      name: Slashers
+      keywords: [slasher film, slasher]
+    - theme: vampires
+      name: Vampires
+      keywords: [vampire film, vampire]
+    - theme: zombies
+      name: Zombies
+      keywords: [zombie film, zombie]
+    - theme: witches
+      name: Witches
+      keywords: [witch, witchcraft]
+    - theme: kaiju
+      name: Kaiju
+      keywords: [kaiju]
+    - theme: comedy-horror
+      name: Comedy horror
+      keywords: [comedy horror, horror comedy]
+    - theme: survival-horror
+      name: Survival horror
+      keywords: [survival horror]
+    - theme: body-horror
+      name: Body horror
+      keywords: [body horror]
+    - theme: found-footage
+      name: Found footage
+      keywords: [found footage]
+
+    # Science fiction and what comes after.
+    - theme: cyberpunk
+      name: Cyberpunk
+      keywords: [cyberpunk]
+    - theme: dystopias
+      name: Dystopias
+      keywords: [dystopian film, dystopia, dystopian]
+    - theme: post-apocalyptic
+      name: Post-apocalyptic
+      keywords: [post-apocalyptic film, post-apocalyptic, post-apocalyptic future]
+    - theme: space-opera
+      name: Space opera
+      keywords: [space opera]
+    - theme: aliens
+      name: Aliens
+      keywords: [alien, alien invasion, extraterrestrial, aliens]
+    - theme: time-travel
+      name: Time travel
+      keywords: [time travel, time machine, time loop]
+    # TMDb writes the first keyword with the periods and the parentheses,
+    # and a keyword must match the whole tag. Put quotes around a tag that
+    # has punctuation in it, so that YAML reads all of it as text.
+    - theme: robots-and-ai
+      name: Robots and AI
+      keywords: ["artificial intelligence (a.i.)", artificial intelligence, android, robot]
+
+    # Action and adventure.
+    - theme: superheroes
+      name: Superheroes
+      keywords: [superhero, superhero team]
+    - theme: martial-arts
+      name: Martial arts
+      keywords: [martial arts film, martial arts]
+    - theme: sword-and-sorcery
+      name: Sword and sorcery
+      keywords: [sword and sorcery film, sword and sorcery]
+    - theme: swashbucklers
+      name: Swashbucklers
+      keywords: [swashbuckler film, swashbuckler]
+    - theme: disasters
+      name: Disasters
+      keywords: [disaster film, disaster movie]
+
+    # The rest.
+    - theme: road-movies
+      name: Road movies
+      keywords: [road movie]
+    - theme: coming-of-age
+      name: Coming of age
+      keywords: [coming of age]
+    # The words are TMDb's own: "true story", with no "a" before it.
+    - theme: based-on-a-true-story
+      name: Based on a true story
+      keywords: [based on true story]
+    - theme: mockumentaries
+      name: Mockumentaries
+      keywords: [mockumentary]
+
+    # This one reads no tag. The operator measures the pictures of each
+    # film from its trickplay images, the thumbnails of the seek bar, so
+    # a film with no trickplay images is not in the strip.
+    - theme: black-and-white
+      name: In Black and White
+      picture: BlackAndWhite

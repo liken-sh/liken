@@ -1,9 +1,10 @@
 package main
 
-// themevocabulary.go is the list of themes and the words that point at each
-// one. A theme of the calendar has words for titles, plots, taglines, and
+// themevocabulary.go is the list of the themes of the calendar and the words
+// that point at each one. A theme has words for titles, plots, taglines, and
 // dialogue, and a second list for keywords, because a keyword names a subject
-// and a plot mentions one. A subgenre has only the names of its genre.
+// and a plot mentions one. The other themes are the household's subgenres,
+// which come from its Catalog (subgenres.go).
 
 import (
 	"regexp"
@@ -88,41 +89,6 @@ var seasonThemes = []seasonTheme{
 			`setting|town|vacation|volleyball|wedding)|surfing|vacation|spring break|(?:fourth|4th) of july|independence day`),
 	},
 }
-
-// One subgenre, and the names of the genre as its class on Wikidata and as
-// TMDb's keyword spell them. A name is the whole tag, never a part of one.
-type subgenreTheme struct {
-	theme string
-	name  string
-	tags  []string
-}
-
-var subgenreThemes = []subgenreTheme{
-	{"heists", "Heists", []string{"heist film", "heist"}},
-	{"neo-noir", "Neo-noir", []string{"neo-noir"}},
-	{"cyberpunk", "Cyberpunk", []string{"cyberpunk"}},
-	{"comedy-horror", "Comedy horror", []string{"comedy horror", "horror comedy"}},
-	{"post-apocalyptic", "Post-apocalyptic", []string{"post-apocalyptic film", "post-apocalyptic", "post-apocalyptic future"}},
-	{"dystopias", "Dystopias", []string{"dystopian film", "dystopia", "dystopian"}},
-	{"spies", "Spies", []string{"spy film", "spy"}},
-	{"vampires", "Vampires", []string{"vampire film", "vampire"}},
-	{"zombies", "Zombies", []string{"zombie film", "zombie"}},
-	{"slashers", "Slashers", []string{"slasher film", "slasher"}},
-	{"kaiju", "Kaiju", []string{"kaiju"}},
-	{"disasters", "Disasters", []string{"disaster film", "disaster movie"}},
-	{"road-movies", "Road movies", []string{"road movie"}},
-	{"martial-arts", "Martial arts", []string{"martial arts film", "martial arts"}},
-	{"space-opera", "Space opera", []string{"space opera"}},
-	{"sword-and-sorcery", "Sword and sorcery", []string{"sword and sorcery film", "sword and sorcery"}},
-	{"gangsters", "Gangsters", []string{"gangster film", "gangster"}},
-	{"buddy-cops", "Buddy cops", []string{"buddy cop film", "buddy cop"}},
-	{"mockumentaries", "Mockumentaries", []string{"mockumentary"}},
-	{"swashbucklers", "Swashbucklers", []string{"swashbuckler film", "swashbuckler"}},
-}
-
-// The theme whose evidence is the picture (themepicture.go). It has no tags,
-// because TMDb's keyword for it is missing from many of its films.
-var blackAndWhiteTheme = subgenreTheme{theme: "black-and-white", name: "In Black and White"}
 
 // wholeWords matches a keyword from its first letter to its last.
 func wholeWords(pattern string) *regexp.Regexp {

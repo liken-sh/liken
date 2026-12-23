@@ -211,7 +211,7 @@ func TestThePassPostsTheJobItCreates(t *testing.T) {
 		library := boundHouse(cluster)
 		operator := testOperator(t, cluster)
 
-		if err := operator.runLibrary(t.Context(), library, nil, nil, providerSet{}, testNow); err != nil {
+		if err := operator.runLibrary(t.Context(), library, nil, nil, nil, providerSet{}, testNow); err != nil {
 			t.Fatal(err)
 		}
 

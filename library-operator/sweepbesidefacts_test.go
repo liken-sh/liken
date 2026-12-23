@@ -73,6 +73,7 @@ func posterBeside(t *testing.T, work *enricher) {
 
 func keywordsBeside(t *testing.T, work *enricher) {
 	work.keywordSources = []keywordAnswerer{tmdbGives("heist")}
+	work.subgenres.list = []CatalogSubgenre{{Theme: "heists", Name: "Heists", Keywords: []string{"heist"}}}
 	runKeywords(t, work)
 }
 

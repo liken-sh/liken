@@ -5,6 +5,7 @@
 # repeats one of .dockerignore, which says why each one stays out.
 deploy
 docs
+examples
 plans
 testdata
 local

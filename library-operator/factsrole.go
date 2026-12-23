@@ -128,6 +128,9 @@ func (e *enricher) runFacts(ctx context.Context, facts []string) error {
 // The wait for the synced copy, and then the work.
 func (e *enricher) runSynced(ctx context.Context, facts []string,
 	work func(context.Context, []string) error) error {
+	if e.subgenres.unread != nil {
+		return e.subgenres.unread
+	}
 	// The wait is silent otherwise, and it can run for minutes on a fresh
 	// claim, so its two ends are logged.
 	e.logf("waiting for the catalog to sync onto this claim")

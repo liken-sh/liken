@@ -52,7 +52,7 @@ func imdbVotes(ratings []nfoRating) int {
 // dialogue fact made those counts and its ledger holds them, because a library
 // has thousands of subtitle files and the walk would read all of them over the
 // network.
-func (r *walkResult) scoreThemes() {
+func (r *walkResult) scoreThemes(subgenres []CatalogSubgenre) {
 	for _, kept := range r.keptRatings {
 		if kept.fact != factRatingIMDb || kept.entry.Rating == nil {
 			continue
@@ -66,7 +66,7 @@ func (r *walkResult) scoreThemes() {
 	for _, subject := range r.themeSubjects {
 		subject.tags = withLedgerTags(subject.tags, r.keywords[subject.item])
 		subject.pictures = r.pictures[subject.item]
-		r.themes = append(r.themes, scoreThemes(subject)...)
+		r.themes = append(r.themes, scoreThemes(subject, subgenres)...)
 	}
 	r.themeSubjects, r.keywords, r.pictures = nil, nil, nil
 }

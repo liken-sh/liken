@@ -67,6 +67,9 @@ type enricher struct {
 	// answer in.
 	dialogueLanguages []string
 	languages         []string
+	// The household's subgenres, which every read of a title's folder scores
+	// the title against.
+	subgenres givenSubgenres
 	// How long the dialogue fact gives one video.
 	dialogueTime time.Duration
 	// The transport every provider client of this container sends through,
@@ -148,6 +151,7 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		worker:            worker,
 		ratingScope:       ratingScopeFromEnvironment(time.Now().UTC()),
 		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
+		subgenres:         readSubgenres(os.LookupEnv(subgenresVariable)),
 		dialogueTime:      dialogueVideoTimeout,
 		languages:         commaNames(os.Getenv(libraryLanguagesVariable)),
 		providerTransport: http.DefaultTransport,

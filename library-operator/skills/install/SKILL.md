@@ -311,6 +311,14 @@ An empty `storage` provisions a `4Gi` claim on the default class.
 [The catalog](https://liken.sh/library/docs/guides/catalog/) describes what the pod it creates
 does.
 
+The home page of this `Catalog` has strips for four seasons and none for
+subgenres, such as Heists or Time travel, until `spec.subgenres` lists
+some. Copy `spec.subgenres` from
+[`subgenres.yaml`](https://liken.sh/library/examples/subgenres.yaml) into this `Catalog` to start,
+now or later.
+[Seasons and subgenres](https://liken.sh/library/docs/guides/seasons-and-subgenres/) describes how
+to choose them.
+
 ## 4. Confirm it runs
 
     kubectl -n liken-system get pods

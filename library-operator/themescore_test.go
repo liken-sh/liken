@@ -12,7 +12,7 @@ import (
 // The themes of one title, by slug, with their scores.
 func scoresOf(subject themeSubject) map[string]int {
 	scores := map[string]int{}
-	for _, row := range scoreThemes(subject) {
+	for _, row := range scoreThemes(subject, nil) {
 		scores[row.Theme] = row.Score
 	}
 	return scores
@@ -78,31 +78,7 @@ func TestATitleIsAMemberOfASeasonWhenItsSignalsAgree(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			if got := scoresOf(test.subject)[test.theme]; got != test.score {
-				t.Errorf("score = %d, want %d, from %+v", got, test.score, scoreThemes(test.subject))
-			}
-		})
-	}
-}
-
-func TestATagThatNamesASubgenreMakesAMember(t *testing.T) {
-	cases := []struct {
-		name string
-		tags []themeTag
-		want []string
-	}{
-		{"a class", []themeTag{{"heist film", true}}, []string{"heists"}},
-		{"a keyword, whatever its case", []themeTag{{"Neo-Noir", false}}, []string{"neo-noir"}},
-		{"two genres", []themeTag{{"cyberpunk", true}, {"spy", false}}, []string{"cyberpunk", "spies"}},
-		{"a keyword that holds the word", []themeTag{{"failed heist", false}}, nil},
-	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			var got []string
-			for _, row := range scoreThemes(themeSubject{kind: "movies", title: "The Vault", tags: test.tags}) {
-				got = append(got, row.Theme)
-			}
-			if !slices.Equal(got, test.want) {
-				t.Errorf("themes = %v, want %v", got, test.want)
+				t.Errorf("score = %d, want %d, from %+v", got, test.score, scoreThemes(test.subject, nil))
 			}
 		})
 	}
@@ -112,7 +88,7 @@ func TestATagThatNamesASubgenreMakesAMember(t *testing.T) {
 func TestAThemeKeepsTheReasonForItsScore(t *testing.T) {
 	rows := scoreThemes(themeSubject{library: "house/movies", item: "movie:tmdb:1001", kind: "movies",
 		title: "Tower Nine", released: "1988-12-16", tags: []themeTag{{"christmas film", true}},
-		dialogue: append(spokenOf(themeChristmas, 9, 5), spokenOf(themeChristmas, 21, 9)...)})
+		dialogue: append(spokenOf(themeChristmas, 9, 5), spokenOf(themeChristmas, 21, 9)...)}, nil)
 
 	want := []themePoint{{"class", 4, "christmas film"}, {"dialogue", 4, "21 lines in 9 tenths"},
 		{"released", 1, "1988-12-16"}}

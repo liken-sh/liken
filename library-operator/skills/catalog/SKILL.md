@@ -109,64 +109,13 @@ and `status.screens` lists each screen with its claims, node, and phase.
 
 ## Seasons
 
-`spec.seasons` names the themes of the calendar that the namespace's
-screens can offer, each with the first and the last day of its window.
-A `Catalog` that names none gets these four:
-
-    spec:
-      seasons:
-        - theme: christmas
-          from: "12-01"
-          to: "12-26"
-        - theme: valentine
-          from: "02-07"
-          to: "02-14"
-        - theme: summer
-          from: "06-15"
-          to: "08-31"
-        - theme: halloween
-          from: "10-01"
-          to: "10-31"
-
-The list you write replaces the default, so repeat the seasons you want
-to keep. The themes are `christmas`, `halloween`, `thanksgiving`,
-`newyear`, `valentine`, `easter`, and `summer`, and each one appears at
-most once. Both days are in the window. A `from` later than its `to`
-crosses the new year, and the quotes keep YAML from reading a date as
-anything but text:
-
-    - theme: newyear
-      from: "12-27"
-      to: "01-06"
-
-Thanksgiving and Easter move from year to year, so a day can also count
-from one of them:
-
-    - theme: thanksgiving
-      from: thanksgiving-7
-      to: thanksgiving
-    - theme: christmas
-      from: thanksgiving+1
-      to: "12-26"
-
-| Day | Meaning |
-|---|---|
-| `"12-26"` | December 26 of every year |
-| `thanksgiving` | the fourth Thursday of November, as in the United States |
-| `easter` | Easter Sunday of the Western churches |
-| `thanksgiving+1`, `easter-46` | that many days after the holiday, or before it: up to 30 for `thanksgiving` and up to 60 for `easter` |
-
-A household that keeps another date for either holiday, such as Canada's
-Thanksgiving in October, writes a window of dates that is wide enough for
-every year. In a year when a holiday puts the last day of a season before
-its first, the season has no days.
-
-`seasons: []` turns the seasons off.
-
-The operator passes the list to each screen's pod in the variable
-`LIBRARY_SEASONS`, so a change of the list replaces the pods of the
-screens. [Themes](https://liken.sh/library/docs/guides/enrichment/#themes) describes which
-titles belong to each theme.
+Two lists in the `Catalog` choose strips of the home page. `spec.seasons`
+has the seasons, such as Christmas, and the days of each.
+`spec.subgenres` has the subgenres, such as Heists, and the tags that put
+a title in each. A new `Catalog` has four seasons and no subgenre, so the
+home page has no strip of a subgenre until you list some.
+[Seasons and subgenres](https://liken.sh/library/docs/guides/seasons-and-subgenres/) describes
+both, and has a file of examples for each.
 
 ## The catalog pod
 

@@ -13,7 +13,7 @@ import (
 
 // exceptions are the absolute links no content file answers for.
 // Each one is served by the site anyway: the deploy manifests
-// publish through a module mount in hugo.yaml.
+// and the examples publish through module mounts in hugo.yaml.
 var exceptions = []string{
 	"/deploy/kustomization.yaml",
 	"/deploy/libraries-crd.yaml",
@@ -21,6 +21,8 @@ var exceptions = []string{
 	"/deploy/metadataproviders-crd.yaml",
 	"/deploy/rbac.yaml",
 	"/deploy/operator.yaml",
+	"/examples/seasons.yaml",
+	"/examples/subgenres.yaml",
 }
 
 func TestManualInternalLinks(t *testing.T) {

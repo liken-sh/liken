@@ -120,7 +120,7 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		} else {
 			created := o.jobsCreated
 			var err error
-			if jobs, err = o.runCatalogJobs(ctx, library, report, jobs, providers, now); err != nil {
+			if jobs, err = o.runCatalogJobs(ctx, library, choice.catalog, report, jobs, providers, now); err != nil {
 				return err
 			}
 			if behind && o.jobsCreated > created {
@@ -275,7 +275,7 @@ func libraryVolume(volume *PersistentVolume) *LibraryVolume {
 // runCatalogJobs starts the Jobs of a Library that read the catalog: the
 // placing of the end titles and the library Job. It returns the Jobs with
 // any placing it created.
-func (o *operator) runCatalogJobs(ctx context.Context, library *Library, report *libraryReport,
+func (o *operator) runCatalogJobs(ctx context.Context, library *Library, catalog *NamespaceCatalog, report *libraryReport,
 	jobs []Job, providers providerSet, now time.Time) ([]Job, error) {
 	// The placing of the end titles runs an agent on the catalog claim, as
 	// a library Job does, so the Job it creates joins the list the library
@@ -292,7 +292,7 @@ func (o *operator) runCatalogJobs(ctx context.Context, library *Library, report 
 	// a partial source list, and a phase would close a refresh entry
 	// with that list.
 	if providers.everySourceChecked(library.Metadata.Namespace, library.Spec.Sources) {
-		if err := o.runLibrary(ctx, library, report, jobs, providers, now); err != nil {
+		if err := o.runLibrary(ctx, library, catalog.Spec.Subgenres, report, jobs, providers, now); err != nil {
 			return jobs, err
 		}
 	}

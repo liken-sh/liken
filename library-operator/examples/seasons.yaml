@@ -1,0 +1,108 @@
+# The seasons of the home page: which times of the year have a strip, and
+# the days that each one lasts. This file is a year for a household in the
+# United States, followed by lines for households elsewhere.
+#
+# Copy spec.seasons into the Catalog that your namespace has, and leave
+# the other fields of that Catalog as they are. Apply this file as it is
+# only in a namespace that has no Catalog, with your own name and
+# namespace in it. Over a Catalog that you applied before, it removes each
+# setting that the file doesn't have, such as the storage, Jellyfin, and
+# the other list of strips. A second Catalog in one namespace stops every
+# Library there.
+#
+#   https://liken.sh/library/docs/guides/seasons-and-subgenres/
+#
+# Your list replaces the default list, so write every season that you
+# want. The themes are christmas, halloween, thanksgiving, newyear,
+# valentine, easter, and summer, and each can appear once. The operator
+# decides which titles belong to each one.
+#
+# from and to are the first and the last day, and both are part of the
+# season. A day has one of these forms:
+#
+#   "12-26"         a date, as MM-DD, in quotes
+#   thanksgiving    the fourth Thursday of November
+#   easter          Easter Sunday of the Western churches
+#   easter-7        7 days before the holiday
+#   thanksgiving+1  the day after the holiday
+#
+# When two seasons hold the same day, the shorter season has the strips.
+apiVersion: library.liken.sh/v1alpha1
+kind: Catalog
+metadata:
+  name: media
+  namespace: media
+spec:
+  storage: {}
+  seasons:
+    - theme: valentine
+      from: "02-07"
+      to: "02-14"
+
+    # Easter moves between March 22 and April 25, and the week before it
+    # moves with it.
+    - theme: easter
+      from: easter-7
+      to: easter
+
+    # Summer is for summer blockbusters. The operator picks films that
+    # came out between May 15 and August 31, whatever days you write here.
+    - theme: summer
+      from: "06-15"
+      to: "08-31"
+
+    - theme: halloween
+      from: "10-01"
+      to: "10-31"
+
+    - theme: thanksgiving
+      from: thanksgiving-7
+      to: thanksgiving
+
+    # Christmas starts the day after Thanksgiving.
+    - theme: christmas
+      from: thanksgiving+1
+      to: "12-26"
+
+    # A season whose first day is later in the year than its last day
+    # crosses the new year.
+    - theme: newyear
+      from: "12-27"
+      to: "01-06"
+
+    # Other ways to write a season. Each one takes the place of the entry
+    # above that has the same theme.
+    #
+    # Thanksgiving in Canada is the second Monday of October, which is
+    # between October 8 and October 14. These days hold it every year.
+    # Halloween has the same days, and Thanksgiving is shorter, so
+    # Thanksgiving has the strips.
+    #
+    # - theme: thanksgiving
+    #   from: "10-05"
+    #   to: "10-14"
+    #
+    # Summer in the southern hemisphere. Christmas, the new year, and
+    # Valentine's Day are shorter, so each has the strips on its own days.
+    #
+    # - theme: summer
+    #   from: "12-01"
+    #   to: "02-28"
+    #
+    # Orthodox Easter is on the same Sunday as Western Easter, or up to
+    # five weeks later. These days hold both.
+    #
+    # - theme: easter
+    #   from: easter-7
+    #   to: easter+35
+    #
+    # Christmas until Epiphany. Take newyear out of the list, or leave it
+    # in to give those days to the shorter season.
+    #
+    # - theme: christmas
+    #   from: "12-01"
+    #   to: "01-06"
+    #
+    # No seasons at all. This line replaces the whole list.
+    #
+    # seasons: []

@@ -238,13 +238,12 @@ that find ratings for the titles that lack one.
 
 In December the home page has a strip of Christmas films and series
 under the continue-watching row, and a strip of Christmas episodes under
-that. The `Catalog` sets which seasons there are and the days of each
-([seasons](/docs/guides/catalog/#seasons)), and the scan decides which
-titles belong to them
-([themes](/docs/guides/enrichment/#themes)). A strip needs at least 4
-titles. If two seasons include today, the shorter one has the strips, and
-if it has too few titles for a strip, the other one does. The banner
-shows a title from the season first.
+that. The `Catalog` sets which seasons there are and the days of each,
+and the scan decides which titles belong to them
+([seasons](/docs/guides/seasons-and-subgenres/#seasons)). A strip needs
+at least 4 titles. If two seasons include today, the shorter one has the
+strips. The other one has them only if the shorter one has too few titles
+for either strip. The banner shows a title from the season first.
 
 The order of a season's strip changes every day. The titles that belong
 to the season most are the most likely to be near the front. "See all"
@@ -264,9 +263,14 @@ the browser chooses again, even on a page that is open. The focus stays
 on the title it was on. If that title's strip has gone, the focus moves
 to the nearest strip that is still there. The browser picks up to four
 strips: a genre or a subgenre, a person, a set, and one of the lists of
-films in the table below. About half of the days have a subgenre, such as
-Heists or Neo-noir, in place of a genre. A genre, a subgenre, or a set
-needs at least 4 titles to be chosen.
+films in the table below. A genre, a subgenre, or a set needs at least 4
+titles to be chosen.
+
+The subgenres, such as Heists or Neo-noir, are a list in the `Catalog`. A
+`Catalog` that names none has no strip of one, and
+[Seasons and subgenres](/docs/guides/seasons-and-subgenres/#subgenres)
+has a list to start from. With some, about half of the days have a
+subgenre in place of a genre.
 
 | Strip | The films in it | The line under each |
 |---|---|---|

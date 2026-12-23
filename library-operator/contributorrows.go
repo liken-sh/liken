@@ -155,7 +155,8 @@ func readContributorFolder(root, library, dir string, result *walkResult) {
 	readLikenDir(likenDir{
 		root: root, dir: dir, library: library, item: path, facts: contributorLedgerFacts,
 	}, result)
-	result.settleFacts()
+	// A person's folder holds no title, so there is nothing to score.
+	result.settleFacts(nil)
 }
 
 // The credits of one title, lifted out of the ledger the credits fact wrote.

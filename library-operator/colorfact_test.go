@@ -30,11 +30,15 @@ type colorWorld struct {
 	log     func() string
 }
 
+// The one subgenre that reads the pictures.
+var blackAndWhites = []CatalogSubgenre{{Theme: "black-and-white", Name: "In Black and White", Picture: pictureBlackAndWhite}}
+
 func newColorWorld(t *testing.T) colorWorld {
 	t.Helper()
 	catalog, _ := newSQLiteCatalog(t)
 	root := t.TempDir()
 	work, log := testEnricher(t, libraryKindMovies, root, catalog)
+	work.subgenres.list = blackAndWhites
 	writeFile(t, filepath.Join(root, colorFilm, colorFilm+".mkv"), "video")
 	writeFile(t, filepath.Join(root, colorFilm, movieNFOName),
 		`<movie><title>Quiet Harbor</title><year>1931</year><uniqueid type="tmdb">1931</uniqueid>`+
@@ -380,11 +384,12 @@ func TestAWalkReadsTheColorThatAnotherClusterMeasured(t *testing.T) {
 
 	catalog, _ := newSQLiteCatalog(t)
 	reading, _ := testEnricher(t, libraryKindMovies, writer.root, catalog)
+	reading.subgenres.list = blackAndWhites
 	reader := colorWorld{catalog: catalog, work: reading, root: writer.root}
 	reader.walk(t)
 
 	themes, err := catalog.queryStrings(t.Context(), `SELECT theme FROM themes`, nil)
-	if want := []string{blackAndWhiteTheme.theme}; err != nil || !slices.Equal(themes, want) {
+	if want := []string{blackAndWhites[0].Theme}; err != nil || !slices.Equal(themes, want) {
 		t.Errorf("themes = %v, %v, want %v", themes, err, want)
 	}
 }

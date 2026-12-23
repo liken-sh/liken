@@ -33,7 +33,7 @@ func TestAFilmInBlackAndWhite(t *testing.T) {
 			subject := themeSubject{library: "house/movies", item: "movie:tmdb:1931", kind: "movies",
 				seconds: cmp.Or(test.seconds, featureSeconds), genres: test.genres, pictures: test.videos}
 
-			rows := scoreThemes(subject)
+			rows := scoreThemes(subject, blackAndWhites)
 
 			var got string
 			if len(rows) == 1 && rows[0].Theme == "black-and-white" && !rows[0].Season {
