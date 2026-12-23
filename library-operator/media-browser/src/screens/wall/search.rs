@@ -210,7 +210,11 @@ mod tests {
         assert_eq!(at.x + keyboard::width(), WIDTH - at.x);
         assert!(at.y > band::HEIGHT);
 
-        let under = region(area(0.0, 0.0, WIDTH, HEIGHT), grid_height(true));
+        let under = region(
+            area(0.0, 0.0, WIDTH, HEIGHT),
+            grid_height(true),
+            crate::views::wall::POSTERS,
+        );
         assert!(under.y >= at.y + keyboard::height(), "{under:?}");
         assert!(under.height > 0.0, "{under:?}");
         assert_eq!(under.y + under.height, HEIGHT);

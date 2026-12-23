@@ -100,6 +100,11 @@ impl Slots {
         self.stand(self.focus);
     }
 
+    /// The shape of these slots, which every wall lays them out by.
+    pub fn shape(&self) -> wall::Shape {
+        shape(&self.query)
+    }
+
     /// Cut the cards to a band of this width from now on. The cards
     /// already cut to another width are cut again, starting with the
     /// page around the focus.
@@ -126,7 +131,7 @@ impl Slots {
     // Cut the cards of the page around one slot to the band one cell
     // holds, and leave the cards already cut as they are.
     fn fitted(&mut self, index: usize) {
-        let page = page(index, self.items.len());
+        let page = page(index, self.items.len(), self.shape().columns);
         let cut = self.cut.clone();
         for index in page.clone().filter(|index| !cut.contains(index)) {
             self.items[index].fit(self.band);
@@ -148,7 +153,7 @@ impl Slots {
     /// the page for the focused slot's kind.
     pub fn key(&mut self, key: &str, source: &mut dyn Source) -> Step {
         if key != "enter" {
-            self.focus = focus::wall(self.focus, self.items.len(), wall::COLUMNS, key);
+            self.focus = focus::wall(self.focus, self.items.len(), self.shape().columns, key);
             self.fitted(self.focus);
             return Step::Stay;
         }
@@ -165,27 +170,22 @@ impl Slots {
         backdrop(self.items.get(self.focus)?, source)
     }
 
-    /// The grid of these slots in the region, scrolled to rest with the
-    /// focused row in view, with `lines` caption lines under each slot.
-    /// The grid draws no focus mark: the browser's outline goes around the
-    /// box `wall::focused` answers for it.
-    pub fn grid(&self, region: Rectangle, lines: usize) -> wall::Grid<'_, Item> {
-        let cells = wall::lined(region.width, wall::POSTER, wall::COLUMNS, lines);
+    /// The grid of these slots in the region, scrolled to rest with the row
+    /// of the slot the wall is `standing` at in view, with `lines` caption
+    /// lines under each slot. The grid draws no focus mark: the browser's
+    /// outline goes around the box `wall::focused` answers for it.
+    pub fn grid(&self, region: Rectangle, standing: usize, lines: usize) -> wall::Grid<'_, Item> {
+        let wall::Shape { ratio, columns } = self.shape();
+        let cells = wall::lined(region.width, ratio, columns, lines);
         wall::Grid {
             faces: None,
             items: &self.items,
-            focus: Some(self.focus),
+            focus: Some(standing),
             library: "",
-            ratio: wall::POSTER,
-            columns: wall::COLUMNS,
+            ratio,
+            columns,
             lines,
-            offset: wall::scrolled(
-                self.focus,
-                self.items.len(),
-                wall::COLUMNS,
-                &cells,
-                region.height,
-            ),
+            offset: wall::scrolled(standing, self.items.len(), columns, &cells, region.height),
             region,
         }
     }
@@ -198,10 +198,19 @@ const PAGE: usize = 12;
 
 // The run of items one focus asks the shaper for: the rows around the
 // focused one, clamped to the wall.
-fn page(focus: usize, count: usize) -> Range<usize> {
-    let row = focus / wall::COLUMNS;
-    let first = row.saturating_sub(PAGE) * wall::COLUMNS;
-    first..((row + PAGE + 1) * wall::COLUMNS).min(count)
+fn page(focus: usize, count: usize, columns: usize) -> Range<usize> {
+    let row = focus / columns;
+    let first = row.saturating_sub(PAGE) * columns;
+    first..((row + PAGE + 1) * columns).min(count)
+}
+
+/// The shape of the slots one query answers. An episode's own art is a
+/// still, and the episodes of one long series would all draw one poster.
+pub fn shape(query: &Query) -> wall::Shape {
+    match query {
+        Query::SeasonEpisodes { .. } => wall::STILLS,
+        _ => wall::POSTERS,
+    }
 }
 
 /// The screen a "see all" on this query opens. A person opens their own
@@ -309,12 +318,12 @@ mod tests {
 
     #[test]
     fn the_shaper_cuts_the_rows_around_the_focus_and_no_more() {
-        assert_eq!(page(0, 5_000), 0..(PAGE + 1) * wall::COLUMNS);
-        assert_eq!(page(0, 12), 0..12);
-        let far = page(100 * wall::COLUMNS, 5_000);
+        assert_eq!(page(0, 5_000, wall::COLUMNS), 0..(PAGE + 1) * wall::COLUMNS);
+        assert_eq!(page(0, 12, wall::COLUMNS), 0..12);
+        let far = page(100 * wall::COLUMNS, 5_000, wall::COLUMNS);
         assert_eq!(far.start, (100 - PAGE) * wall::COLUMNS);
         assert_eq!(far.end, (100 + PAGE + 1) * wall::COLUMNS);
-        assert_eq!(page(0, 0), 0..0);
+        assert_eq!(page(0, 0, wall::COLUMNS), 0..0);
     }
 
     #[test]
@@ -324,9 +333,12 @@ mod tests {
             sort: Sort::default(),
         };
         let mut slots = Slots::open(query, BAND, &mut Catalog);
-        assert_eq!(slots.cut, page(0, slots.items.len()));
+        assert_eq!(slots.cut, page(0, slots.items.len(), wall::COLUMNS));
         slots.key("down", &mut Catalog);
-        assert_eq!(slots.cut, 0..page(slots.focus, slots.items.len()).end);
+        assert_eq!(
+            slots.cut,
+            0..page(slots.focus, slots.items.len(), wall::COLUMNS).end
+        );
         assert_eq!(slots.cut.end, (PAGE + 2) * wall::COLUMNS);
     }
 

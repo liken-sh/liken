@@ -357,12 +357,12 @@ impl LocalCatalog {
         self.read(|connection| themes::titles(connection, &theme.slug, &kinds))
     }
 
-    // The episodes of one theme, as `themes::episodes` reads them.
-    fn themed_episodes(&mut self, theme: &Theme, stills: bool) -> Vec<Member> {
+    // The episodes of one theme.
+    fn themed_episodes(&mut self, theme: &Theme) -> Vec<Member> {
         let Some(kinds) = self.library_kinds() else {
             return Vec::new();
         };
-        self.read(|connection| themes::episodes(connection, &theme.slug, stills, &kinds))
+        self.read(|connection| themes::episodes(connection, &theme.slug, &kinds))
     }
 }
 
@@ -638,7 +638,7 @@ impl Source for LocalCatalog {
                 slots: theme::ordered(self.themed(theme), theme, *sort),
             },
             Query::SeasonEpisodes { theme, picked } => {
-                let episodes = self.themed_episodes(theme, picked.is_some());
+                let episodes = self.themed_episodes(theme);
                 let sort = picked.map_or(SeasonSort::Strongest, SeasonSort::Picked);
                 Answer {
                     name: String::new(),

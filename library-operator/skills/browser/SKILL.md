@@ -249,9 +249,11 @@ shows a title from the season first.
 
 The order of a season's strip changes every day. The titles that belong
 to the season most are the most likely to be near the front. "See all"
-at the end of the strip opens every title of the season. The wall of a
-season's episodes shows each episode under the poster of its series, and
-Enter on one opens the series at that episode.
+at the end of the strip opens every title of the season, the ones that
+belong to it most first. The wall of a season's episodes shows the still
+of each episode, four in a row, and it has no rail and no sort button.
+Enter on an episode opens its series at that episode, and going back
+returns to the episode's place on the wall.
 
 The day starts at midnight in the `spec.timeZone` of the default
 `MediaPreferences`. Without one the browser uses UTC, so a season can

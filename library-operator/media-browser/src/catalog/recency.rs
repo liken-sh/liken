@@ -76,9 +76,8 @@ pub enum Candidate {
 }
 
 impl Candidate {
-    /// The candidate as a slot of its own, with no fold. An episode draws
-    /// its still, or the poster of its series where `stills` is off.
-    pub fn alone(self, stills: bool) -> Slot {
+    /// The candidate as a slot of its own, with no fold.
+    pub fn alone(self) -> Slot {
         match self {
             Self::Movie { slot } => slot,
             Self::Episode {
@@ -88,13 +87,7 @@ impl Candidate {
                 number,
                 series,
                 ..
-            } => {
-                let mut slot = episode_slot(&library, episode, season, number, &series);
-                if !stills {
-                    slot.art = series.art;
-                }
-                slot
-            }
+            } => episode_slot(&library, episode, season, number, &series),
         }
     }
 }

@@ -180,10 +180,20 @@ impl Source for Catalog {
                 name: String::new(),
                 slots: draw::disputed(*side),
             },
-            // The sample invents no theme.
-            Query::Subgenre { .. } | Query::Season { .. } | Query::SeasonEpisodes { .. } => {
-                Answer::default()
-            }
+            // The sample invents no theme, and a wall of a season's episodes
+            // holds every episode it invents.
+            Query::Subgenre { .. } | Query::Season { .. } => Answer::default(),
+            Query::SeasonEpisodes { .. } => Answer {
+                name: String::new(),
+                slots: self
+                    .wall(&Query::Released {
+                        fold: crate::catalog::Fold::Episodes,
+                    })
+                    .slots
+                    .into_iter()
+                    .filter(Slot::still)
+                    .collect(),
+            },
         }
     }
 

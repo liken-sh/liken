@@ -78,13 +78,10 @@ fn titles_sql(table: &str) -> String {
     )
 }
 
-/// The episodes of one theme across every library, in no order. `stills` is
-/// whether each carries its own still, for a strip, or the poster of its
-/// series, for a wall, where every slot is a poster.
+/// The episodes of one theme across every library, in no order.
 pub fn episodes(
     connection: &Connection,
     theme: &str,
-    stills: bool,
     kinds: &HashMap<String, String>,
 ) -> rusqlite::Result<Vec<Member>> {
     let mut found = Vec::new();
@@ -99,7 +96,7 @@ pub fn episodes(
                     points: row.get(recent::WIDTH)?,
                     key: row.get(recent::WIDTH + 1)?,
                     rating: None,
-                    slot: candidate.alone(stills),
+                    slot: candidate.alone(),
                 })
             },
         )?);

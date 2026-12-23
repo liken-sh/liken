@@ -36,7 +36,9 @@ pub fn shows(rows: usize) -> bool {
     rows > SCREENS * ROWS
 }
 
-/// How many rows this many items fill.
+/// How many rows this many items fill. Every wall with a rail is of
+/// posters: the one wall of stills, a season's episodes, reads strongest
+/// first, and no card shows how strong, so it has nothing to jump between.
 pub fn rows(items: usize) -> usize {
     items.div_ceil(wall::COLUMNS)
 }
@@ -46,7 +48,7 @@ pub fn rows(items: usize) -> usize {
 /// read, before any frame exists, and a shorter window draws the same
 /// bars in a shorter rail.
 pub fn region() -> Rectangle {
-    super::region(screen::FRAME, 0.0)
+    super::region(screen::FRAME, 0.0, wall::POSTERS)
 }
 
 /// How many cells the rail's focus walks: one for each bar, and

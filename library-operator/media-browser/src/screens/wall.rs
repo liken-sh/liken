@@ -13,7 +13,7 @@ use iced_widget::canvas;
 use iced_winit::core::{Element, Length, Rectangle, Theme, mouse};
 
 use super::Step;
-use super::slots::Slots;
+use super::slots::{Slots, shape};
 use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
@@ -75,8 +75,9 @@ pub struct Wall {
 impl Wall {
     /// Read the query's slots, with focus on the first of them.
     pub fn open(query: Query, source: &mut dyn Source) -> Self {
+        let band = read_band(&[], shape(&query));
         let mut wall = Self {
-            slots: Slots::open(query, read_band(&[]), source),
+            slots: Slots::open(query, band, source),
             heading: String::new(),
             search: None,
             bars: Vec::new(),
@@ -121,7 +122,7 @@ impl Wall {
     // was on.
     fn railed(&mut self) {
         self.bars = rail::bars(&self.slots.items, &self.slots.query, rail::region());
-        self.slots.reband(read_band(&self.bars));
+        self.slots.reband(read_band(&self.bars, self.slots.shape()));
         if let Focus::Rail(cell) = self.focus {
             let cells = rail::cells(&self.bars, &self.slots.query);
             self.focus = match self.bars.is_empty() {
@@ -164,7 +165,7 @@ impl Wall {
             self.focus = Focus::Rail(cell);
             return Step::Stay;
         }
-        if key == "up" && self.slots.focus < wall::COLUMNS {
+        if key == "up" && self.slots.focus < self.slots.shape().columns {
             return Step::Still;
         }
         self.slots.key(key, source)
@@ -176,10 +177,11 @@ impl Wall {
     fn onto(&self) -> Option<usize> {
         let last = self.slots.items.len().checked_sub(1)?;
         let index = self.slots.focus;
-        if index % wall::COLUMNS != wall::COLUMNS - 1 && index != last {
+        let columns = self.slots.shape().columns;
+        if index % columns != columns - 1 && index != last {
             return None;
         }
-        let bar = rail::covering(&self.bars, index / wall::COLUMNS)?;
+        let bar = rail::covering(&self.bars, index / columns)?;
         Some(bar + rail::first(&self.slots.query))
     }
 
@@ -290,7 +292,7 @@ impl Wall {
         grid_height(self.grid().is_some())
     }
 
-    /// The view: the wall of posters, and the band as a layer over them.
+    /// The view: the wall of art, and the band as a layer over them.
     /// A search wall showing its grid draws a third layer over the band,
     /// because a layer draws every fill before every text and the band
     /// paints its own ground.
@@ -357,7 +359,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Program<'_, A> {
         // The rail takes its lane off the right of the region, and the
         // slots keep the rest. Neither draws the focus mark: the browser's
         // outline goes around the box `Wall::marked` answers.
-        let whole = region(bounds, shown.under_band());
+        let whole = region(bounds, shown.under_band(), shown.slots.shape());
         let (grid, settled) = shown.slotted(bounds);
         wall::draw(
             &mut frame,
@@ -387,14 +389,20 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Program<'_, A> {
 // grid the draw lays out beside these bars on `screen::FRAME`. The
 // rail's lanes narrow every cell, so a wall with a rail cuts its cards
 // narrower than a wall with none.
-fn read_band(bars: &[rail::Jump]) -> f32 {
-    wall::band(slots_region(screen::FRAME, 0.0, bars), wall::COLUMNS)
+fn read_band(bars: &[rail::Jump], shape: wall::Shape) -> f32 {
+    let region = slots_region(screen::FRAME, 0.0, bars, shape);
+    wall::band(region, shape.columns)
 }
 
 // The part of the region the slots draw in: the region less the lanes
 // the rail takes off its right edge.
-fn slots_region(bounds: Rectangle, under: f32, bars: &[rail::Jump]) -> Rectangle {
-    rail::beside(region(bounds, under), bars)
+fn slots_region(
+    bounds: Rectangle,
+    under: f32,
+    bars: &[rail::Jump],
+    shape: wall::Shape,
+) -> Rectangle {
+    rail::beside(region(bounds, under, shape), bars)
 }
 
 // The part of the frame the grid scrolls in: under the band, and under
@@ -403,11 +411,11 @@ fn slots_region(bounds: Rectangle, under: f32, bars: &[rail::Jump]) -> Rectangle
 // `under` is the height a layer of the wall's own takes under the band,
 // the keyboard grid's, so the slots start under that layer
 // and never behind it.
-fn region(bounds: Rectangle, under: f32) -> Rectangle {
+fn region(bounds: Rectangle, under: f32, shape: wall::Shape) -> Rectangle {
     let top = band::HEIGHT + under;
     // The grid is the screen's content region widened by the cell gutter,
     // so the columns of art land on the region's edges.
-    let grid = wall::columned(screen::region(bounds), wall::COLUMNS);
+    let grid = wall::columned(screen::region(bounds), shape.columns);
     area(
         grid.x,
         top + wall::HEAD,
@@ -430,18 +438,18 @@ mod tests {
 
     #[test]
     fn every_wall_starts_its_grid_under_the_band() {
-        let bare = region(frame(), 0.0);
+        let bare = region(frame(), 0.0, wall::POSTERS);
         assert_eq!(bare.y, band::HEIGHT + wall::HEAD);
         assert_eq!(bare.y + bare.height, HEIGHT);
 
-        let under = region(frame(), 200.0);
+        let under = region(frame(), 200.0, wall::POSTERS);
         assert!(under.y > bare.y, "{under:?}");
         assert_eq!(under.y + under.height, HEIGHT);
     }
 
     #[test]
     fn the_grid_s_columns_stand_on_the_screen_s_side_margin() {
-        let region = region(frame(), 0.0);
+        let region = region(frame(), 0.0, wall::POSTERS);
         let cells = wall::lined(region.width, wall::POSTER, wall::COLUMNS, 1);
         let first = wall::slot(&cells, 0, 0.0, wall::COLUMNS);
         let last = wall::slot(&cells, wall::COLUMNS - 1, 0.0, wall::COLUMNS);
@@ -457,15 +465,15 @@ mod tests {
     #[test]
     fn a_row_of_posters_fits_under_the_band() {
         let cells = wall::lined(WIDTH, wall::POSTER, wall::COLUMNS, 1);
-        assert!(cells.height <= region(frame(), 0.0).height);
+        assert!(cells.height <= region(frame(), 0.0, wall::POSTERS).height);
     }
 
     // The width of the band the wall draws its first slot's caption in
     // at these bounds.
     fn drawn_band(wall: &Wall, bounds: Rectangle) -> f32 {
         let (grid, _) = wall.slotted(bounds);
-        let cells = wall::lined(grid.region.width, wall::POSTER, wall::COLUMNS, 2);
-        wall::caption(&cells, wall::slot(&cells, 0, 0.0, wall::COLUMNS)).width
+        let cells = wall::lined(grid.region.width, grid.ratio, grid.columns, 2);
+        wall::caption(&cells, wall::slot(&cells, 0, 0.0, grid.columns)).width
     }
 
     #[test]
@@ -503,5 +511,66 @@ mod tests {
         wall.show_grid();
         assert!(!wall.prefetches());
         assert_eq!(wall.resting(&mut Catalog), None);
+    }
+
+    // The wall of a season's episodes, as the sample invents them.
+    fn episodes() -> Wall {
+        let query = Query::SeasonEpisodes {
+            theme: crate::catalog::theme::Theme::default(),
+            picked: None,
+        };
+        Wall::open(query, &mut Catalog)
+    }
+
+    #[test]
+    fn a_wall_of_episodes_draws_stills_four_across_on_the_screen_s_margins() {
+        let wall = episodes();
+        assert!(wall.bars.is_empty(), "the wall draws no rail");
+        let (grid, _) = wall.slotted(frame());
+        let cells = wall::lined(grid.region.width, grid.ratio, grid.columns, 2);
+        let last = wall::slot(&cells, 3, 0.0, grid.columns);
+        let content = screen::region(frame());
+
+        assert_eq!((grid.ratio, grid.columns), (wall::STILL, 4));
+        assert!(
+            (grid.region.x + last.x + last.width - (content.x + content.width)).abs() < 0.01,
+            "{last:?}"
+        );
+        assert_eq!(wall.slots.band(), drawn_band(&wall, frame()));
+    }
+
+    // Four presses right cross one row, and one press down crosses it too.
+    #[test]
+    fn the_arrows_cross_a_wall_of_episodes_by_its_own_rows() {
+        let mut wall = episodes();
+        assert!(matches!(wall.key("up", &mut Catalog), Step::Still));
+        wall.key("down", &mut Catalog);
+        assert_eq!(wall.slots.focus, 4);
+        wall.key("up", &mut Catalog);
+        for _ in 0..4 {
+            wall.key("right", &mut Catalog);
+        }
+        assert_eq!(wall.slots.focus, 4);
+        assert_eq!(wall.focus, Focus::Slots);
+        assert!(!matches!(wall.key("up", &mut Catalog), Step::Still));
+        assert_eq!(wall.slots.focus, 0);
+    }
+
+    #[test]
+    fn a_select_on_an_episode_opens_its_series_at_that_episode() {
+        let mut wall = episodes();
+        wall.key("down", &mut Catalog);
+        let place = wall.slots.items[4].episode.clone().unwrap();
+
+        let Step::Open(crate::screens::Screen::Series(page)) = wall.key("enter", &mut Catalog)
+        else {
+            panic!("the select opens a series page");
+        };
+
+        let crate::screens::series::Focus::Still(index) = page.focus else {
+            panic!("focus is on an episode: {:?}", page.focus);
+        };
+        assert_eq!(page.stills[index].episode, place.episode);
+        assert_eq!(wall.slots.focus, 4);
     }
 }

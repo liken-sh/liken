@@ -200,9 +200,8 @@ impl SeasonSort {
 /// that suits any day, such as heists, in its `Sort`.
 /// `Season` is every movie and series across every library of one theme that
 /// belongs to a time of the year, in its `SeasonSort`, and `SeasonEpisodes`
-/// is the episodes of that theme: in the day's pick as stills where it holds
-/// the day, and strongest first under the posters of their series where it
-/// holds none.
+/// is the episodes of that theme: in the day's pick where it holds the day,
+/// and strongest first where it holds none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Query {
     Library {
@@ -362,9 +361,9 @@ impl Query {
 
     /// The query a "see all" slot opens. A recency query opens itself with
     /// every episode folded to its series, so the wall stays all posters at
-    /// one ratio and no wall ever holds a still. A season's strips are a pick
-    /// of the day, and their walls are the whole of the season, strongest
-    /// first. Every other query opens itself.
+    /// one ratio. A season's strips are a pick of the day, and their walls
+    /// are the whole of the season, strongest first. Every other query opens
+    /// itself.
     pub fn all_titles(&self) -> Self {
         match self.clone() {
             Self::Released { .. } => Self::Released { fold: Fold::Titles },

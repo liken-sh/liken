@@ -17,27 +17,9 @@ impl Wall {
     /// The grid of slots at these bounds with its scroll at rest, and that
     /// scroll. The grid draws no mark of its own.
     pub(super) fn slotted(&self, bounds: Rectangle) -> (wall::Grid<'_, Item>, f32) {
-        let region = super::slots_region(bounds, self.under_band(), &self.bars);
-        let cells = wall::lined(region.width, wall::POSTER, wall::COLUMNS, card::LINES);
-        let standing = self.standing();
-        let offset = wall::scrolled(
-            standing,
-            self.slots.items.len(),
-            wall::COLUMNS,
-            &cells,
-            region.height,
-        );
-        let grid = wall::Grid {
-            faces: None,
-            items: &self.slots.items,
-            focus: Some(standing),
-            library: "",
-            ratio: wall::POSTER,
-            columns: wall::COLUMNS,
-            lines: card::LINES,
-            region,
-            offset,
-        };
+        let region = super::slots_region(bounds, self.under_band(), &self.bars, self.slots.shape());
+        let grid = self.slots.grid(region, self.standing(), card::LINES);
+        let offset = grid.offset;
         (grid, offset)
     }
 
@@ -50,7 +32,7 @@ impl Wall {
             (Some(keys), _) => Some(keys.focused(grid_at(bounds.width))),
             (None, Focus::Slots) => wall::focused(&self.slotted(bounds).0),
             (None, Focus::Rail(cell)) => rail::focused(
-                region(bounds, self.under_band()),
+                region(bounds, self.under_band(), self.slots.shape()),
                 &self.bars,
                 &self.slots.query,
                 cell,

@@ -149,3 +149,28 @@ fn a_search_that_finds_only_series_carries_their_bars() {
 
     assert_eq!(barred(&browser), [SERIAL]);
 }
+
+// The wall under a series' page holds its place, so a person who opened one
+// episode comes back to it and not to the top.
+#[test]
+fn back_from_an_episode_returns_to_its_place_on_the_wall_of_episodes() {
+    let mut browser = Browser::new(crate::sample::Catalog, crate::sample::NoArt);
+    let query = Query::SeasonEpisodes {
+        theme: crate::catalog::theme::Theme::default(),
+        picked: None,
+    };
+    let wall = screens::wall::Wall::open(query, &mut browser.source);
+    browser.stack.push(screens::Screen::Wall(Box::new(wall)));
+    for key in ["down", "down", "right"] {
+        browser.key(key);
+    }
+    browser.key("enter");
+    assert!(matches!(browser.top(), screens::Screen::Series(_)));
+
+    browser.key("escape");
+
+    let screens::Screen::Wall(wall) = browser.top() else {
+        panic!("back from the page shows the wall");
+    };
+    assert_eq!(wall.slots.focus, 9);
+}

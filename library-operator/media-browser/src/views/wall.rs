@@ -21,7 +21,7 @@ use crate::art::Art;
 use crate::audience::faces::Faces;
 use crate::look;
 
-/// The wall's column count, fixed so focus movement is a function of
+/// The column count of a wall of posters, fixed so focus movement is a function of
 /// the index alone and never of the window size.
 pub const COLUMNS: usize = 6;
 
@@ -32,6 +32,27 @@ pub const POSTER: f32 = 1.5;
 /// The height of a still slot as a share of its width: the 16:9 that an
 /// episode's own art is.
 pub const STILL: f32 = 9.0 / 16.0;
+
+/// The shape of a wall's slots: the height of one as a share of its width,
+/// and how many stand across. They go together, because a still at the
+/// width of a poster is too small to read from a sofa.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    pub ratio: f32,
+    pub columns: usize,
+}
+
+/// The shape of a wall of posters.
+pub const POSTERS: Shape = Shape {
+    ratio: POSTER,
+    columns: COLUMNS,
+};
+
+/// The shape of a wall of episode stills, which a series' page draws too.
+pub const STILLS: Shape = Shape {
+    ratio: STILL,
+    columns: 4,
+};
 
 /// The poster's share of its cell; the rest is the gutter, which holds the
 /// mark of a focused slot.

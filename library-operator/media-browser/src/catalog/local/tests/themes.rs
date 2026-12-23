@@ -174,28 +174,30 @@ fn the_wall_of_a_season_reads_strongest_first_with_its_counts() {
     assert_eq!(source(&path).wall(&picked).slots.len(), 6);
 }
 
-// A strip draws an episode's still, and a wall draws posters alone, so there
-// the episode stands under the poster of its series.
 #[test]
-fn an_episode_of_a_season_names_its_series_on_the_strip_and_on_the_wall() {
+fn an_episode_of_a_season_has_its_series_and_its_still_on_the_strip_and_on_the_wall() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     a_december(&path);
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE episodes SET art = '' WHERE id = 'episode-3'", ())
+        .unwrap();
     let strip = Query::SeasonEpisodes {
         theme: christmas(),
         picked: Some(TODAY),
     };
 
     let mut source = source(&path);
-    let stills = source.wall(&strip);
-    let posters = source.wall(&strip.all_titles());
+    let mut picked = source.wall(&strip);
+    let wall = source.wall(&strip.all_titles());
 
     assert_eq!(
-        ids(&posters),
+        ids(&wall),
         ["episode-4", "episode-3", "episode-2", "episode-1"]
     );
     let series = source.series(SHOWS, "serial").unwrap();
-    for slot in stills.slots.iter().chain(&posters.slots) {
+    for slot in &wall.slots {
         let place = slot.episode.as_ref().expect("an episode names its series");
         assert_eq!(
             (place.series.as_str(), &place.name),
@@ -203,11 +205,19 @@ fn an_episode_of_a_season_names_its_series_on_the_strip_and_on_the_wall() {
         );
         assert_eq!(place.season, 1);
     }
-    let art = |answer: &Answer| -> Vec<String> {
-        answer.slots.iter().map(|slot| slot.art.clone()).collect()
-    };
-    assert_ne!(art(&stills), art(&posters));
-    assert_eq!(posters.slots[0].art, posters.slots[3].art);
+    // The episode with no still of its own has the art of its series.
+    let art: Vec<&str> = wall.slots.iter().map(|slot| slot.art.as_str()).collect();
+    assert_eq!(
+        art,
+        [
+            "episode-4.jpg",
+            "serial.jpg",
+            "episode-2.jpg",
+            "episode-1.jpg"
+        ]
+    );
+    picked.slots.sort_by(|one, other| other.id.cmp(&one.id));
+    assert_eq!(picked.slots, wall.slots);
 }
 
 #[test]

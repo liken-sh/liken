@@ -35,7 +35,7 @@ use crate::views::{Card, rail, ratings};
 
 /// How many stills a row of the episode wall holds. A still is wider
 /// than a poster, so the wall holds fewer across.
-pub const COLUMNS: usize = 4;
+pub const COLUMNS: usize = crate::views::wall::STILLS.columns;
 
 /// Where focus is on the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
