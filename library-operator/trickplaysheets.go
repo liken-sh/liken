@@ -56,15 +56,13 @@ func trickplayTilesFolder() string {
 // The one call that opens a video. One decode pass writes every sheet to its
 // own file, so the frames of a whole title are never held in memory, and the
 // container runs one of these at a time. node is the render node to decode
-// on, and an empty node decodes in software.
-func ffmpegSheets(ctx context.Context, input, directory, node string) error {
+// on, and an empty node decodes in software. tones holds the filters of
+// an HDR video (trickplaytones.go), and is empty for any other.
+func ffmpegSheets(ctx context.Context, input, directory, node, tones string) error {
 	timed, cancel := context.WithTimeout(ctx, ffmpegTimeout)
 	defer cancel()
 
-	// The height follows the source's own aspect, rounded to an even number,
-	// which is what the JPEG encoder takes.
-	filter := fmt.Sprintf("fps=1/%d,scale=%d:-2,tile=%dx%d",
-		int(trickplayInterval.Seconds()), trickplayWidth, trickplayColumns, trickplayRows)
+	filter := tileFilters(tones)
 	arguments := []string{"-nostdin", "-loglevel", "error"}
 	// Plain -hwaccel vaapi decodes on the node and downloads the frames, so the
 	// filter chain and the JPEG encode stay in software. ffmpeg does not fall

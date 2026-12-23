@@ -42,6 +42,8 @@ type fileIdentity struct {
 	// predates the current measurement of the active area. So the probe's
 	// found attempt at it no longer closes the probe gap.
 	incomplete bool
+	// The tiles of the file need the tone mapping (trickplaytones.go).
+	hdr bool
 }
 
 // The identity of one file against its record. changed reads the file's
@@ -52,7 +54,8 @@ type fileIdentity struct {
 // A record of size zero holds no size to compare, so it opens nothing. The
 // probe never writes one for a file with bytes in it.
 func identityOf(record probedFile, size, modified int64, changed func() int64) fileIdentity {
-	identity := fileIdentity{recorded: record.Size, found: size, incomplete: record.uncounted() || record.unmeasured() || record.lacksActiveArea()}
+	identity := fileIdentity{recorded: record.Size, found: size, incomplete: record.uncounted() || record.unmeasured() || record.lacksActiveArea(),
+		hdr: record.tones() != ""}
 	if !record.Replaced.IsZero() {
 		identity.earlier = record.Replaced.Unix()
 	}

@@ -50,6 +50,12 @@ var trickplayWorker = factWorker{
 // column from the directory it finds, so the tiles this fact writes close the
 // gap on the next walk.
 //
+// An HDR video with tiles and no found attempt is a gap as well. The walk
+// drops the found attempt of tiles made without the current tone mapping
+// (settlefacts.go), and the video keeps its tiles in the catalog until the
+// worker has better ones. An HDR video that has only another tool's tiles is
+// in the gap once, and the worker's visit records that they stay.
+//
 // A video whose role is not the feature is no gap, because a player reads a
 // thumbnail track while a person scrubs a title, and a trailer, an extra, a
 // sample, or a theme is not a title.
@@ -61,7 +67,9 @@ func trickplayGapSQL() string {
 		`WHERE library = ?1 AND type = '` + fileTypeVideo + `' AND present = 1 ` +
 		`AND role = '` + fileRolePrimary + `' ` +
 		`AND duration_ms > 0 AND video_codec != '' ` +
-		`AND ` + gapClause(factTrickplay, "path", `trickplay = ''`)
+		`AND ` + gapClause(factTrickplay, "path", `trickplay = '' `+
+		`OR (path IN (`+hdrVideosSQL+`) AND path NOT IN (SELECT item FROM attempts WHERE library = ?1 `+
+		`AND `+attemptFactColumn+` = '`+factTrickplay+`' AND result = '`+attemptFound+`'))`)
 }
 
 // One file. The volume is read before ffmpeg runs, because a directory that
@@ -75,6 +83,10 @@ func trickplayGapSQL() string {
 // directory made before it was made from the earlier file, and its thumbnails
 // sit at that encode's times, so the worker decodes this file and replaces the
 // whole directory.
+//
+// The tiles of an HDR video that this worker made without the current tone
+// mapping are the other exception (trickplaytones.go). The worker replaces
+// them only if the directory did not change during the decode.
 func (w *factWorkerRun) trickplayOne(ctx context.Context, gap workItem) bool {
 	absolute := filepath.Join(w.root, gap.Path)
 	folder, entry := likenFolderFor(w.kind, absolute)
@@ -85,8 +97,14 @@ func (w *factWorkerRun) trickplayOne(ctx context.Context, gap workItem) bool {
 		w.record(folder, entry, "", attemptError)
 		return false
 	}
+	tones, made, err := w.tonesOf(folder, entry, target)
+	if err != nil {
+		w.logf("could not read the ledgers of %s: %v", w.named(absolute), err)
+		w.record(folder, entry, "", attemptError)
+		return false
+	}
 	replacing := madeBefore(target, earlier)
-	if dirExists(target) && !replacing {
+	if dirExists(target) && !replacing && made == 0 {
 		if w.dropTrickplayMap(filepath.Join(target, trickplayTilesFolder())) {
 			w.logf("removed the trickplay map beside the sheets of %s", w.named(absolute))
 		}
@@ -95,14 +113,45 @@ func (w *factWorkerRun) trickplayOne(ctx context.Context, gap workItem) bool {
 	}
 	if replacing {
 		w.logf("replacing the trickplay of %s, which was made from the file its path held before", w.named(absolute))
+	} else if made > 0 {
+		w.logf("replacing the trickplay of %s, an HDR video, which was made without the current tone mapping",
+			w.named(absolute))
+		earlier = made + 1
 	}
 	// The line goes out before the decode, because a decode of a feature
 	// runs for minutes with nothing else to say, and it names the decoder,
 	// because nothing else in the log says whether the GPU took the work.
 	w.logf("tiling %s, %s long, %s", w.named(absolute), gap.duration().Round(time.Second), decoderName())
-	result := w.buildTrickplay(ctx, absolute, target, earlier)
+	result := w.buildTrickplay(ctx, absolute, target, tones, earlier)
 	w.record(folder, entry, "", result)
 	return result == attemptFound
+}
+
+// The tone filters of one video, and the second its tiles were made where
+// they need the current tone mapping. That second is zero for a video with no
+// tiles, an SDR video, tiles of the current version, and another tool's
+// tiles.
+func (w *factWorkerRun) tonesOf(folder, entry, target string) (string, int64, error) {
+	record, err := probeRecordOf(folder, entry)
+	if err != nil {
+		return "", 0, err
+	}
+	tones := record.tones()
+	if tones == "" || !tiledByFFmpeg(target) {
+		return tones, 0, nil
+	}
+	ledger, err := readLikenLedger(folder, factTrickplay)
+	if err != nil {
+		return "", 0, err
+	}
+	if ledger.toneMappingAt(entry) >= toneMapping {
+		return tones, 0, nil
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return "", 0, err
+	}
+	return tones, info.ModTime().Unix(), nil
 }
 
 // The decode and the write. ffmpeg writes its sheets under a staging name that
@@ -110,9 +159,10 @@ func (w *factWorkerRun) trickplayOne(ctx context.Context, gap workItem) bool {
 // directory a player reads holds every sheet of the title or does not exist. A
 // run that ends before the rename leaves the staging alone on the volume, and
 // the run that follows it clears that staging first. The landing takes the
-// place of a directory older than earlier, the tiles of the file the path
-// held before, and keeps any other.
-func (w *factWorkerRun) buildTrickplay(ctx context.Context, input, target string, earlier int64) string {
+// place of a directory older than earlier and keeps any other. That is a
+// directory made from the file the path held before, or one made without the
+// current tone mapping.
+func (w *factWorkerRun) buildTrickplay(ctx context.Context, input, target, tones string, earlier int64) string {
 	staging, err := w.writer.stageTree(target)
 	if err != nil {
 		w.logf("could not stage the trickplay of %s: %v", w.named(input), err)
@@ -124,7 +174,7 @@ func (w *factWorkerRun) buildTrickplay(ctx context.Context, input, target string
 		}
 	}()
 
-	sheets, result := w.stageTrickplay(ctx, input, staging)
+	sheets, result := w.stageTrickplay(ctx, input, staging, tones)
 	if result != attemptFound {
 		return result
 	}
@@ -143,7 +193,7 @@ func (w *factWorkerRun) buildTrickplay(ctx context.Context, input, target string
 // its sheets straight into the folder that states the width and the grid, so
 // no sheet is ever read back to be written again, and nothing else goes in
 // the folder: a player reads the geometry off the folder's name.
-func (w *factWorkerRun) stageTrickplay(ctx context.Context, input, staging string) (int, string) {
+func (w *factWorkerRun) stageTrickplay(ctx context.Context, input, staging, tones string) (int, string) {
 	tiles := filepath.Join(staging, trickplayTilesFolder())
 	if err := os.MkdirAll(tiles, volumeDirectoryPerm); err != nil {
 		w.logf("could not stage the trickplay of %s: %v", w.named(input), err)
@@ -153,7 +203,7 @@ func (w *factWorkerRun) stageTrickplay(ctx context.Context, input, staging strin
 	// not a fault of the run, so it is a miss with a date and the long window
 	// applies: a file that will not decode today will not decode tomorrow. A
 	// run a signal ended is an error, and the error window applies.
-	if err := w.decodeSheets(ctx, input, staging, tiles); err != nil {
+	if err := w.decodeSheets(ctx, input, staging, tiles, tones); err != nil {
 		w.logf("could not tile %s: %v", w.named(input), err)
 		if ffmpegRefused(err) {
 			return 0, attemptNothing
@@ -180,9 +230,9 @@ func (w *factWorkerRun) stageTrickplay(ctx context.Context, input, staging strin
 // decode wrote cover only the start of the file, so the staging tree is
 // cleared through the writer and staged again before the software decode
 // writes its own. A run that was stopped does not decode again.
-func (w *factWorkerRun) decodeSheets(ctx context.Context, input, staging, tiles string) error {
+func (w *factWorkerRun) decodeSheets(ctx context.Context, input, staging, tiles, tones string) error {
 	node := renderNode()
-	err := ffmpegSheets(ctx, input, tiles, node)
+	err := ffmpegSheets(ctx, input, tiles, node, tones)
 	if err == nil || node == "" || ctx.Err() != nil {
 		return err
 	}
@@ -194,7 +244,7 @@ func (w *factWorkerRun) decodeSheets(ctx context.Context, input, staging, tiles 
 	if err := os.MkdirAll(tiles, volumeDirectoryPerm); err != nil {
 		return err
 	}
-	return ffmpegSheets(ctx, input, tiles, "")
+	return ffmpegSheets(ctx, input, tiles, "", tones)
 }
 
 // The map of one layout folder, removed where it exists. A removal the volume

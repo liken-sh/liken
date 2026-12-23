@@ -272,6 +272,10 @@ directory beside a video whose `trickplay` attempt found one, or no
 thumbnail beside an episode, poster, season art, trailer file, headshot,
 biography, or extracted dialogue that its fact recorded, that fact's gap opens. So a person
 who deletes an output gets it back on the next walk or webhook rescan.
+The walk also counts as missing the tiles of an HDR video that an
+earlier release made without
+[tone mapping](https://liken.sh/library/docs/guides/enrichment/#tiles-of-an-hdr-video). The
+video keeps those tiles until the trickplay worker replaces them.
 
 The same is true of a title's `.nfo` file when it is gone, or when it
 holds nothing the `.nfo` facts write: no overview, certification,

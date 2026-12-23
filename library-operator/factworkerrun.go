@@ -296,7 +296,11 @@ func (w *factWorkerRun) record(folder, entry, provider, result string) {
 			}
 			ledger.noteItem(item)
 		}
-		ledger.noteAttempt(likenAttempt{Path: entry, At: now, Result: result})
+		attempt := likenAttempt{Path: entry, At: now, Result: result}
+		if w.worker.fact == factTrickplay && result == attemptFound {
+			attempt.ToneMapping = toneMapping
+		}
+		ledger.noteAttempt(attempt)
 	})
 	if err != nil {
 		w.logf("could not record the %s attempt at %s: %v", w.worker.fact,

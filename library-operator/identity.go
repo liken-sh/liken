@@ -80,7 +80,11 @@ type walkResult struct {
 	// settle makes the rows from and then drops.
 	dialogue      []dialogueRow
 	dialogueTexts []notedText
-	contributors  []contributorRow
+	// The videos whose found trickplay attempt predates the current tone
+	// mapping, off the trickplay ledgers, which the folder read matches
+	// against the probe's records and then drops.
+	earlierTones []string
+	contributors []contributorRow
 	// The ids of the people. Each row becomes one row of contributor_aliases
 	// and one row of contributor_ids.
 	contributorAliases []contributorAliasRow

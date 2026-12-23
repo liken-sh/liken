@@ -358,6 +358,41 @@ tiles. The same happens when the driver cannot open the GPU at all.
 Only a file that the software decode also refuses records a miss.
 With no template, the worker decodes in software.
 
+#### Tiles of an HDR video
+
+An HDR video stores a wider range of brightness and color than a
+thumbnail can hold. So the worker tone maps the frames of an HDR10,
+HDR10+, HLG, or Dolby Vision video to SDR, and its thumbnails look
+close to the picture that a player shows on an SDR screen. The tone
+mapping runs on the CPU, also when a GPU decodes, and it works on
+frames that are already the size of a thumbnail. The decode takes
+almost all of the time of either kind of video.
+
+The color tags in the video's `.liken/probe.yaml` record decide:
+
+- A stream with the `smpte2084` or `arib-std-b67` transfer function is
+  tone mapped. This includes a Dolby Vision video with an HDR10 or HLG
+  base layer, which is most of them. The worker reads that base layer
+  and ignores the Dolby Vision metadata.
+- Dolby Vision profile 5 has no such base layer. Its colors need
+  metadata that changes with each scene, and no filter that runs on
+  the CPU reads it. The worker applies one fixed conversion instead. The
+  scene is easy to recognize and its brightness is close, but a
+  thumbnail can have a slight tint.
+- A video with no transfer function in its tags is treated as SDR. If
+  such a video is HDR, its thumbnails look gray. Correct the tags in
+  the file, and delete its `.trickplay` directory after the next probe.
+
+Earlier releases did not tone map, so the thumbnails of an HDR video
+look gray and have little color. The walk finds those videos and opens
+their trickplay gap again, and the worker makes their tiles once more.
+It does this for HDR videos only. A video keeps its gray thumbnails
+until the new ones replace them. After an upgrade, `status.gaps` can
+therefore show a trickplay gap as large as the number of HDR videos in
+the library, and each one costs a full decode of the video. The worker
+writes `toneMapping: 1` in the attempt in `.liken/trickplay.yaml` for
+each video it has answered. Tiles that Jellyfin made stay as they are.
+
 #### A worker on a GPU
 
 The operator does not build the GPU claim of a worker. A claim can
@@ -548,7 +583,9 @@ accepts a directory Jellyfin made first and leaves it alone. The one
 exception is a directory older than the file beside it: when a new
 file replaced the video at the same path, tiles made before it arrived
 place each thumbnail at the earlier file's times. The worker decodes
-the new file and replaces the whole directory. The
+the new file and replaces the whole directory. The worker also replaces
+its own tiles of an [HDR video](#tiles-of-an-hdr-video) that an earlier
+release made. The
 [scanning guide](https://liken.sh/library/docs/guides/scanning/#a-file-replaced-at-the-same-path)
 says how the walk finds a replaced file. To make the tiles of any
 title again, delete its `.trickplay` directory, and the next walk opens

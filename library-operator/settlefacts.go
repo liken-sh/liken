@@ -8,12 +8,14 @@ package main
 // its row, and the fact's gap opens. The walk still writes nothing to the
 // volume, and every ledger keeps its one writer.
 //
-// Two cases open a gap here. A file replaced at its path takes every fact
+// Three cases open a gap here. A file replaced at its path takes every fact
 // of the earlier file with it, and fileidentity.go says how the walk tells the
 // two files apart. And a found attempt says its output is on the volume, so
-// an output that is gone opens the fact that wrote it.
+// an output that is gone opens the fact that wrote it. The tiles of an HDR
+// video that were made without the current tone mapping open the trickplay
+// fact as well.
 //
-// A third case opens no gap. A media file that left its folder, deleted or
+// Another case opens no gap. A media file that left its folder, deleted or
 // replaced by a release with another name, leaves its entries in the folder's
 // ledgers. The read finds no file at the path, so it lifts none of those
 // attempts, and the sweep removes their rows. Without this, each walk would
@@ -96,6 +98,7 @@ func (r *walkResult) settleFacts() {
 	r.identities = nil
 	unread := r.fillFaceless()
 	changedTexts := r.fillDialogue(identities)
+	untoned := r.untonedTiles(identities)
 	r.dropEarlierOutputs(identities)
 	r.dropReshownOutputs()
 	unmeasured := r.fillColors()
@@ -116,7 +119,8 @@ func (r *walkResult) settleFacts() {
 			continue
 		}
 		if attempt.Result == attemptFound && (!outputs.hold(attempt) || incompleteProbe(attempt, identities) ||
-			(attempt.Fact == factAppearances && unread[attempt.Item])) {
+			(attempt.Fact == factAppearances && unread[attempt.Item]) ||
+			(attempt.Fact == factTrickplay && untoned[attempt.Item])) {
 			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}
@@ -161,6 +165,19 @@ func (r *walkResult) settleFacts() {
 // that will not open is not read on every run.
 func incompleteProbe(attempt attemptRow, identities fileIdentities) bool {
 	return attempt.Fact == factProbe && identities[attempt.Item].incomplete
+}
+
+// The HDR videos whose tiles were made without the current tone mapping. The
+// found attempt of such a video reads as one whose output is missing, but the
+// row keeps the tiles, because gray thumbnails are of more use to a person
+// than none.
+func (r *walkResult) untonedTiles(identities fileIdentities) map[string]bool {
+	untoned := map[string]bool{}
+	for _, path := range r.earlierTones {
+		untoned[path] = identities[path].hdr
+	}
+	r.earlierTones = nil
+	return untoned
 }
 
 func sortedPaths(identities fileIdentities) []string {

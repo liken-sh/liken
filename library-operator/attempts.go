@@ -228,6 +228,9 @@ type likenRows struct {
 	colors []notedColor
 	// The texts the dialogue ledger names.
 	dialogue []notedText
+	// The videos whose found trickplay attempt predates the current tone
+	// mapping.
+	earlierTones []string
 	// The stale partial files the listing of the .liken directory found.
 	stale []string
 	// The art files a fact wrote under a season mapping that is no longer the
@@ -294,6 +297,8 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 				func(mark markEntry) bool { return reshown[mark.Path] }))...)
 		case factDialogue:
 			held.dialogue = append(held.dialogue, s.notedTexts(ledger.Dialogue)...)
+		case factTrickplay:
+			held.earlierTones = append(held.earlierTones, s.earlierTones(ledger)...)
 		case factAppearances:
 			held.faceless = append(held.faceless, s.facelessAnswers(ledger.Appearances)...)
 		case factColor:
@@ -368,6 +373,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.faceless = append(result.faceless, held.faceless...)
 	result.notedColors = append(result.notedColors, held.colors...)
 	result.dialogueTexts = append(result.dialogueTexts, held.dialogue...)
+	result.earlierTones = append(result.earlierTones, held.earlierTones...)
 	result.reshown = append(result.reshown, held.reshown...)
 	if len(held.keywords) > 0 {
 		if result.keywords == nil {

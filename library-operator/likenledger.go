@@ -222,6 +222,11 @@ type likenAttempt struct {
 	// The languages that the attempt has an answer for, found or not, for the
 	// dialogue fact. A walk that wants another one opens the gap again.
 	Languages []string `yaml:"languages,omitempty"`
+	// The version of the tone mapping when a trickplay attempt found its
+	// tiles, toneMapping in trickplaytones.go. It is absent on an attempt from
+	// before the tone mapping, and on every other fact. The walk opens the gap
+	// again for a found attempt of an earlier version on an HDR video.
+	ToneMapping int `yaml:"toneMapping,omitempty"`
 }
 
 // A fact's file is named for the fact itself, so the one-file-per-
