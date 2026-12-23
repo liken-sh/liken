@@ -172,6 +172,24 @@ fn a_season_that_the_holiday_ends_before_it_starts_has_no_day_that_year() {
 }
 
 #[test]
+fn a_long_season_from_or_to_a_holiday_keeps_all_its_days() {
+    let warm = season("summer", "easter+1", "10-31");
+    let cold = season("summer", "10-01", "easter");
+    let cases = [
+        (&warm, on(2027, 3, 28), false),
+        (&warm, on(2027, 3, 29), true),
+        (&warm, on(2027, 10, 31), true),
+        (&cold, on(2027, 3, 28), true),
+        (&cold, on(2027, 3, 29), false),
+        (&cold, on(2027, 10, 1), true),
+        (&cold, on(2027, 12, 31), true),
+    ];
+    for (season, today, holds) in cases {
+        assert_eq!(season.holds(today), holds, "{season:?} {today:?}");
+    }
+}
+
+#[test]
 fn each_strip_shows_only_where_enough_titles_fill_it() {
     let seasons = [season("thanksgiving", "11-15", "11-30")];
     let cases = [

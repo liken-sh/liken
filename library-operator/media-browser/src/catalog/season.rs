@@ -164,8 +164,10 @@ impl Season {
 // The most days that a season with a moving end lasts. A holiday can move past
 // the other end, as Thanksgiving does in a season from November 25 to
 // Thanksgiving. The two ends then read as a season across the new year that
-// lasts almost all of it, where the season has no day at all.
-const LONGEST_MOVING: i64 = 183;
+// lasts almost all of it, where the season has no day at all. Easter moves by
+// at most 34 days and Thanksgiving by 6, so ends that crossed this way are
+// more than 330 days apart.
+const LONGEST_MOVING: i64 = 320;
 
 const DAY: i64 = 86_400;
 
