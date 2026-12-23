@@ -5,7 +5,7 @@
 
 use super::life::{Life, day};
 use crate::catalog::{Query, Slot, Source};
-use crate::screens::Item;
+use crate::screens::{Item, credits};
 
 // The kind word a series' slot carries.
 const SERIES: &str = "series";
@@ -126,10 +126,9 @@ fn running(
 /// the character in place of an `as <character>` run. A person who acted
 /// and directed reads "Director, Sarah".
 pub fn part(parts: &str) -> String {
-    parts
-        .split(", ")
-        .filter(|part| !part.is_empty())
-        .map(|part| part.strip_prefix("as ").unwrap_or(part))
+    credits::runs(parts)
+        .into_iter()
+        .map(|part| part.strip_prefix(credits::AS).unwrap_or(part))
         .collect::<Vec<&str>>()
         .join(", ")
 }

@@ -17,7 +17,7 @@ pub fn roles(slots: &[Slot]) -> String {
     let mut counted: Vec<(String, usize)> = Vec::new();
     for slot in slots {
         let mut seen: Vec<String> = Vec::new();
-        for part in slot.parts.split(", ").filter(|part| !part.is_empty()) {
+        for part in runs(&slot.parts) {
             let role = match part.starts_with(AS) {
                 true => "actor".to_string(),
                 false => part.to_lowercase(),
@@ -72,14 +72,36 @@ fn one_role(roles: &str) -> bool {
     roles.split(", ").filter(|role| !role.is_empty()).count() == 1
 }
 
-// The run that names a character in a parts line, and never a role word.
-const AS: &str = "as ";
+/// What starts the run that names a character in a parts line, and never a
+/// role word.
+pub const AS: &str = "as ";
+
+/// The runs of a parts line. The name of a character can have a comma in it,
+/// as "Arlo Vance, Jr." does, so a run ends only where the next one starts: at
+/// another character, or at one of the words that the works read writes for a
+/// role.
+pub fn runs(parts: &str) -> Vec<&str> {
+    let mut runs = Vec::new();
+    let mut start = 0;
+    for (comma, _) in parts.match_indices(", ") {
+        let next = &parts[comma + 2..];
+        let word = next.split(", ").next().unwrap_or(next);
+        if next.starts_with(AS) || ["Director", "Writer", "Actor"].contains(&word) {
+            runs.push(&parts[start..comma]);
+            start = comma + 2;
+        }
+    }
+    if start < parts.len() {
+        runs.push(&parts[start..]);
+    }
+    runs
+}
 
 // The "as <character>" runs of a parts line, without the role words the
 // heading over the strip names. The character is per work, so it stays.
 fn characters(parts: &str) -> String {
-    parts
-        .split(", ")
+    runs(parts)
+        .into_iter()
         .filter(|part| part.starts_with(AS))
         .collect::<Vec<&str>>()
         .join(", ")
@@ -135,6 +157,18 @@ mod tests {
             work("Writer"),
         ];
         assert_eq!(roles(&works), "writer, actor, director");
+    }
+
+    #[test]
+    fn a_character_with_a_comma_in_the_name_is_one_part() {
+        let mut works = [work("as Arlo Vance, Jr., as The Clerk"), work("as Mara")];
+        assert_eq!(credit(&person(), &mut works), "actor");
+        assert_eq!(works[0].parts, "as Arlo Vance, Jr., as The Clerk");
+        assert_eq!(
+            runs("Director, Writer, as Arlo Vance, Jr., as The Clerk"),
+            ["Director", "Writer", "as Arlo Vance, Jr.", "as The Clerk"]
+        );
+        assert_eq!(runs(""), Vec::<&str>::new());
     }
 
     #[test]

@@ -775,20 +775,17 @@ fn tagged(slot: &Slot) -> bool {
 // tagline.
 const MOVIES: &str = "movies";
 
-// The run that names a character in a parts line, and never a role word.
-const AS: &str = "as ";
-
 // The characters of a parts line without the `as `, joined the way the
 // parts were, and nothing where a part is not an `as` run, because then
 // the parts line still says which role was which.
 fn played(parts: &str) -> Option<String> {
-    let runs: Vec<&str> = parts.split(", ").filter(|part| !part.is_empty()).collect();
-    if runs.is_empty() || !runs.iter().all(|run| run.starts_with(AS)) {
+    let runs = credits::runs(parts);
+    if runs.is_empty() || !runs.iter().all(|run| run.starts_with(credits::AS)) {
         return None;
     }
     Some(
         runs.iter()
-            .map(|run| &run[AS.len()..])
+            .map(|run| &run[credits::AS.len()..])
             .collect::<Vec<&str>>()
             .join(", "),
     )
@@ -1302,6 +1299,19 @@ mod tests {
             },
         );
         assert_eq!(item.caption(), "One, Two");
+        assert_eq!(item.under(), "Specimen 0001 · 1987");
+    }
+
+    #[test]
+    fn a_card_leads_with_the_whole_name_of_a_character_with_a_comma_in_it() {
+        let item = Item::of(
+            &person(),
+            Slot {
+                parts: "as Arlo Vance, Jr.".into(),
+                ..specimen()
+            },
+        );
+        assert_eq!(item.caption(), "Arlo Vance, Jr.");
         assert_eq!(item.under(), "Specimen 0001 · 1987");
     }
 
