@@ -28,8 +28,9 @@ pub struct Words {
 const ENOUGH: usize = 3;
 const LETTERS: usize = 4;
 
-// A phrase this long that this few videos say can also be the wrong words
-// of a better known line, so the wider reads run beside it.
+// A phrase this long that this few videos say can also be the words of a
+// better known line in another order, so the read of the same words close
+// together runs beside it.
 const LONG: usize = 5;
 const RARE: usize = 12;
 
@@ -72,9 +73,11 @@ impl Words {
         format!("\"{}\"{}", self.words.join(" "), prefix(self.open))
     }
 
-    /// Whether the wider reads run, for a phrase this many videos hold.
+    /// Whether a wider read runs, for a phrase this many videos hold. Beside
+    /// a phrase that some video says, a wider read has to hold every word, so
+    /// it does not run while the last one has only begun.
     pub fn wider(&self, found: usize) -> bool {
-        found == 0 || (self.words.len() >= LONG && found <= RARE)
+        found == 0 || (self.words.len() >= LONG && found <= RARE && !self.starting())
     }
 
     /// The same words in any order, close together.
@@ -194,6 +197,8 @@ mod tests {
             ("bring the lantern", 3, false),
             ("bring the lantern down here", 3, true),
             ("bring the lantern down here", 13, false),
+            ("bring the lantern down he", 3, false),
+            ("bring the lantern down he", 0, true),
         ];
         for (text, found, wider) in cases {
             assert_eq!(words(text).wider(found), wider, "{text} {found}");

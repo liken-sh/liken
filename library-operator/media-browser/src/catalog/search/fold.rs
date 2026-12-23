@@ -45,6 +45,29 @@ pub fn joined(text: &str, found: &mut Vec<String>) {
     each(text, |word, _| found.push(word));
 }
 
+/// The words of a text with their apostrophes on, each one the word of
+/// [`asked`] in the same place. They tell "marvels" from "marvel's", which
+/// every other fold makes one word.
+pub fn spelled(text: &str) -> Vec<String> {
+    let plain: String = text
+        .nfd()
+        .filter(|letter| !is_combining_mark(*letter))
+        .map(|letter| if apostrophe(letter) { '\'' } else { letter })
+        .flat_map(char::to_lowercase)
+        .collect();
+    plain
+        .split(|letter: char| !letter.is_alphanumeric() && letter != '\'')
+        .map(|word| word.trim_matches('\''))
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether the text holds an apostrophe.
+pub fn marked(text: &str) -> bool {
+    text.contains(apostrophe)
+}
+
 // The longest ending an apostrophe takes that is no word of its own, as
 // in "they're" and "they'll".
 const ENDING: usize = 2;
@@ -126,6 +149,18 @@ mod tests {
     fn what_a_person_typed_and_running_text_hold_each_word_once() {
         assert_eq!(asked("maeve o'hara"), ["maeve", "ohara"]);
         assert_eq!(asked("herons flight"), ["herons", "flight"]);
+    }
+
+    #[test]
+    fn a_spelled_word_keeps_its_apostrophe_and_its_place() {
+        let text = "The Boatmen' Heron\u{2019}s \u{2018}Rest\u{2019} ' O'Hára";
+        assert_eq!(
+            spelled(text),
+            ["the", "boatmen", "heron's", "rest", "o'hara"]
+        );
+        assert_eq!(spelled(text).len(), asked(text).len());
+        assert!(marked(text));
+        assert!(!marked("The Herons"));
     }
 
     #[test]

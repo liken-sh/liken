@@ -366,6 +366,24 @@ fn a_misremembered_line_is_found_loosely_with_the_closest_first() {
     assert_eq!(ids(&heard)[0], "movie:2");
 }
 
+// The third film is one word off, which is a hit only where nothing better
+// is.
+#[test]
+fn a_near_miss_is_no_hit_beside_a_line_that_holds_every_word() {
+    let screen = Screen::new();
+    screen.film(1, 5.0, "You can't carry the lantern.");
+    screen.film(2, 6.0, "The lantern. You can't carry it.");
+    screen.film(3, 9.0, "You can't even carry the ladder.");
+    passed(&screen);
+    let heard = screen.answer("you cant carry the lantern", &[]);
+    assert_eq!(heard.how, How::Exact);
+    assert_eq!(ids(&heard), ["movie:1", "movie:2"]);
+
+    let heard = screen.answer("you cant carry the kettle", &[]);
+    assert_eq!(heard.how, How::Loose);
+    assert_eq!(heard.lines.len(), 3);
+}
+
 #[test]
 fn a_line_that_many_videos_say_is_common_and_fills_one_wall() {
     let screen = Screen::new();

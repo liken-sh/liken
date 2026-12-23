@@ -126,6 +126,12 @@ pub fn found(stored: u8, relation: Relation) -> u8 {
     (stored >> 3) << 2 | how
 }
 
+/// Whether a rank a read compares came off the title a card shows, or off a
+/// person's name.
+pub fn on_own_name(found: u8) -> bool {
+    [Where::Title.rung(), Where::Person.rung()].contains(&(found >> 2))
+}
+
 /// Whether a rank a read compares came off an alternate title.
 pub fn on_alternate(found: u8) -> bool {
     found >> 2 == Where::Alternate.rung()

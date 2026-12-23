@@ -651,8 +651,14 @@ type the name of a show and then a word of the episode. When an episode
 is the reason a series is there, the second line of its card names the
 episode, such as `S02 · E04 · The Harvest`.
 
+The title you typed comes first, then the titles that start with it, and
+then the rest. A leading `the`, `a`, or `an` makes no difference, so
+`lantern road` puts "The Lantern Road" ahead of "The Lantern Road Part
+II".
+
 A film is also found under a title typed without its apostrophes, so
-`charlottes web` finds "Charlotte's Web".
+`charlottes web` finds "Charlotte's Web". Between two titles that match
+as well, the one spelled the way you typed it comes first.
 
 ### Searching for a line
 
@@ -671,9 +677,11 @@ You don't need the exact words:
 - Capitals, punctuation, and apostrophes make no difference, and `gonna`
   is the same as `going to`.
 - When no video says the words as you typed them, the search looks for
-  the same words close together, and then for lines with one word wrong.
-  From six words on, two wrong words that stand together are forgiven
-  too. Two wrong words in different places are not.
+  the same words close together. For five words or more that few videos
+  say, the wall shows both.
+- When no video says all of the words, the search looks for lines with
+  one word wrong. From six words on, two wrong words that stand together
+  are forgiven too. Two wrong words in different places are not.
 - The last word can be unfinished.
 
 A search of one or two words finds titles alone, unless no title holds

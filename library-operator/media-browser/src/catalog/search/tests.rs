@@ -88,8 +88,8 @@ fn a_word_ranks_a_title_over_an_alias_over_a_plot() {
         titles(&hits),
         [
             "Gullwing",
-            "Gullwing Rising",
             "The Gullwing",
+            "Gullwing Rising",
             "The Grey Coast",
             "Nightly",
         ]
@@ -145,6 +145,86 @@ fn a_title_is_found_with_its_apostrophe_or_without_it() {
     assert_eq!(found("don\u{2019}t"), both);
     assert_eq!(found("dont wake the harbour"), both);
     assert_eq!(found("don't wake the harbour"), both);
+}
+
+// The films of one name, newest first in the row a tie puts them in: the
+// name itself, then what starts with it, and then what holds it.
+#[test]
+fn the_title_a_person_typed_comes_first_and_then_the_ones_that_start_with_it() {
+    let mut builder = Builder::new();
+    let films = [
+        ("The Lantern Road", "1950"),
+        ("The Lantern Road Part II", "1954"),
+        ("The Lantern Road Part III", "1957"),
+        ("Beyond the Lantern Road", "1990"),
+        ("Lanterns on the Road", "1995"),
+    ];
+    for (title, released) in films {
+        movie(&mut builder, title, title, released, &[]);
+    }
+    let index = builder.finish();
+    let ranked = [
+        "The Lantern Road",
+        "The Lantern Road Part III",
+        "The Lantern Road Part II",
+        "Lanterns on the Road",
+        "Beyond the Lantern Road",
+    ];
+    for text in ["the lantern road", "The Lantern  Road!"] {
+        assert_eq!(titles(&index.find(text)), ranked, "{text}");
+    }
+    assert_eq!(titles(&index.find("lantern road"))[..3], ranked[..3]);
+    assert_eq!(titles(&index.find("a lantern road"))[..1], ranked[..1]);
+}
+
+// "the" is a word of the film's plot and not of its title, and the film is
+// still the one the person named.
+#[test]
+fn a_title_typed_with_an_article_it_does_not_have_is_a_match_on_its_name() {
+    let mut builder = Builder::new();
+    let place = movie(&mut builder, "movie:1", "Undertow", "1950", &[]);
+    builder.fold(place, Where::Plot, "A diver returns to the harbour.");
+    let hits = builder.finish().find("the undertow");
+    assert_eq!(titles(&hits), ["Undertow"]);
+    assert!(!hits[0].aside);
+}
+
+#[test]
+fn a_title_spelled_as_typed_comes_before_one_that_only_folds_to_it() {
+    let mut builder = Builder::new();
+    let films = [
+        ("Heron's Rest", "1999"),
+        ("Herons Rest", "1950"),
+        ("The Night of the Heron's Call", "1998"),
+        ("The Night of the Herons", "1951"),
+    ];
+    for (title, released) in films {
+        movie(&mut builder, title, title, released, &[]);
+    }
+    let index = builder.finish();
+    let cases = [
+        (
+            "herons",
+            [
+                "Herons Rest",
+                "Heron's Rest",
+                "The Night of the Herons",
+                "The Night of the Heron's Call",
+            ],
+        ),
+        (
+            "heron\u{2019}s",
+            [
+                "Heron's Rest",
+                "Herons Rest",
+                "The Night of the Heron's Call",
+                "The Night of the Herons",
+            ],
+        ),
+    ];
+    for (text, ranked) in cases {
+        assert_eq!(titles(&index.find(text)), ranked, "{text}");
+    }
 }
 
 #[test]

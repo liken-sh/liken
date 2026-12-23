@@ -22,9 +22,14 @@ mod build;
 // before they are compared.
 pub(super) mod fold;
 
+// The names: how a whole title meets the whole text.
+mod named;
+
 // The rank: where a match landed and how it matched, as the byte a read
 // orders hits by.
 mod rank;
+
+use named::{Asked, Named};
 
 pub use build::{Builder, Item, Person, Place};
 pub use rank::{Kind, Where};
@@ -143,13 +148,20 @@ impl Index {
             found.close(&self.texts);
         }
         found.settle(&self.texts);
-        let mut hits: Vec<usize> = (0..self.count())
+        let typed = Asked::new(text);
+        let mut hits: Vec<Hit> = (0..self.count())
             .filter(|item| found.best[*item] != NOWHERE)
+            .map(|item| self.hit(&typed, &found, item))
             .collect();
-        hits.sort_by(|one, other| self.order(&found, *one, *other));
+        hits.sort_by(|one, other| self.order(&found, one, other));
         hits.into_iter()
-            .map(|item| {
+            .map(|Hit { item, named, .. }| {
                 let mut slot = self.slot(item);
+                // A title the text names is a match on the name, though an
+                // article of the text is in the plot alone.
+                if named != Named::Part {
+                    return slot;
+                }
                 let rank = found.rank(item);
                 slot.aside = rank::aside(rank);
                 if rank::on_alternate(rank) {
@@ -239,12 +251,34 @@ impl Index {
         }
     }
 
-    // The order two hits stand in: the rank, then the kind, then the
-    // newest release, then the sort key.
-    fn order(&self, found: &Found, one: usize, other: usize) -> std::cmp::Ordering {
-        found
-            .rank(one)
-            .cmp(&found.rank(other))
+    // How the name of one item meets the whole text. A person's name is
+    // ranked by its words alone, because a person has no sequels.
+    fn hit(&self, typed: &Asked, found: &Found, item: usize) -> Hit {
+        let (named, name) = match self.items.get(item) {
+            Some(held) => {
+                let title = self.slice(held.title);
+                (typed.names(title), title)
+            }
+            None => (
+                Named::Part,
+                self.slice(self.people[item - self.items.len()].name),
+            ),
+        };
+        Hit {
+            item,
+            named,
+            folds: rank::on_own_name(found.rank(item)) && typed.folds(name),
+        }
+    }
+
+    // The order two hits stand in: how much of the title the text is, then
+    // the rank, then a name spelled as typed over one that only folds to
+    // it, then the kind, then the newest release, then the sort key.
+    fn order(&self, found: &Found, one: &Hit, other: &Hit) -> std::cmp::Ordering {
+        let names = |hit: &Hit| (hit.named, found.rank(hit.item), hit.folds);
+        let by_name = names(one).cmp(&names(other));
+        let (one, other) = (one.item, other.item);
+        by_name
             .then_with(|| self.ties(found, one).cmp(&self.ties(found, other)))
             .then_with(|| self.released(other).cmp(self.released(one)))
             .then_with(|| self.sort_key(one).cmp(self.sort_key(other)))
@@ -333,6 +367,13 @@ impl Index {
             ..Slot::default()
         }
     }
+}
+
+// One item that a text found, with how its name meets that text.
+struct Hit {
+    item: usize,
+    named: Named,
+    folds: bool,
 }
 
 // The tally one read builds over every text. A text's rank is the weakest

@@ -163,9 +163,9 @@ fn none(ask: &Ask) -> Heard {
     }
 }
 
-// Read one ask: the words as they were typed first, and then the wider
-// reads where those answered nothing or could be the wrong words of a
-// better known line.
+// Read one ask: the words as they were typed first, then the same words
+// close together, and then the reads that forgive a wrong word, which run
+// only where the first two found nothing.
 fn answer(
     files: &Files,
     asks: &Asks,
@@ -208,19 +208,15 @@ fn answer(
         return Ok(());
     }
 
-    let mut loose = match exact.is_empty() {
-        true => reader.matching(&words.near(), READ)?,
-        false => Vec::new(),
-    };
-    for expression in words.forgiving() {
-        if !loose.is_empty() {
-            break;
-        }
-        loose = reader.matching(&expression, READ)?;
-        loose.retain(|id| !exact.contains(id));
-        // A phrase some video does say was not misremembered twice over.
-        if !exact.is_empty() {
-            break;
+    let mut loose = reader.matching(&words.near(), READ)?;
+    loose.retain(|id| !exact.contains(id));
+    // A line with a word wrong is a hit only where no video says them all.
+    if exact.is_empty() {
+        for expression in words.forgiving() {
+            if !loose.is_empty() {
+                break;
+            }
+            loose = reader.matching(&expression, READ)?;
         }
     }
     asks.publish(
