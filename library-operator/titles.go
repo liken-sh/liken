@@ -108,9 +108,7 @@ func (w *factWorkerRun) titlesOne(ctx context.Context, item workItem) {
 		w.logf("could not read the end of %s: %v", w.named(absolute), err)
 		attempt.Result, attempt.Reason = attemptError, titlesReason(err)
 	}
-	if err := w.writer.updateLikenLedger(folder, factTitles, func(ledger *likenLedger) {
+	_ = w.updateLedger(folder, entry, func(ledger *likenLedger) {
 		ledger.noteAttempt(attempt)
-	}); err != nil {
-		w.logf("could not record the titles attempt at %s: %v", w.named(filepath.Join(folder, entry)), err)
-	}
+	})
 }

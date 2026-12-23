@@ -79,6 +79,9 @@ type factWorkerRun struct {
 	// Whether this pod is the last the Job runs for its index, because every
 	// retry the index allows has failed.
 	lastTry bool
+	// Whether the volume refused an attempt of this pod, as one that is mounted
+	// read-only does.
+	refused bool
 }
 
 // The role's whole program. A failure is a non-zero exit, so the Job retries
@@ -159,6 +162,10 @@ func newFactWorkerRun(log io.Writer) (*factWorkerRun, error) {
 // of only such videos does not leave the backlog waiting for the scheduled
 // walk. A rescan of a folder removes the rows of a file that left it, so the
 // next list does not hold the video again.
+//
+// A video whose attempt the volume refused gets no rescan. The rescan would
+// find the same gap, and its Job's list would start the next worker, without an
+// end. The video waits for the scheduled walk.
 func (w *factWorkerRun) work(ctx context.Context) error {
 	item, found, err := w.readItem(ctx)
 	if err != nil {
@@ -180,7 +187,7 @@ func (w *factWorkerRun) work(ctx context.Context) error {
 		w.holdOnLastTry(ctx, item, folder)
 	}
 	w.worker.work(ctx, w, item)
-	w.rescan(ctx, folder)
+	w.rescanRecorded(ctx, folder)
 	return nil
 }
 
@@ -197,6 +204,14 @@ func (w *factWorkerRun) holdOnLastTry(ctx context.Context, item workItem, folder
 	w.logf("the earlier pods of index %d ended with no answer for %s, so an error stands until this one answers",
 		w.index, w.named(item.Path))
 	w.record(ledgerFolder, entry, "", attemptError)
+	w.rescanRecorded(ctx, folder)
+}
+
+func (w *factWorkerRun) rescanRecorded(ctx context.Context, folder string) {
+	if w.refused {
+		w.logf("asked for no rescan of %s, because its attempt is not on the volume", w.named(folder))
+		return
+	}
 	w.rescan(ctx, folder)
 }
 
@@ -294,7 +309,7 @@ func (w *factWorkerRun) record(folder, entry, provider, result string) error {
 // The same write with the reason of a miss or an error.
 func (w *factWorkerRun) recordReason(folder, entry, provider, result, reason string) error {
 	now := time.Now().UTC()
-	err := w.writer.updateLikenLedger(folder, w.worker.fact, func(ledger *likenLedger) {
+	return w.updateLedger(folder, entry, func(ledger *likenLedger) {
 		if provider != "" {
 			item := likenItem{Path: entry, Provider: providerNames{provider}}
 			if provider != artProviderExisting {
@@ -308,6 +323,12 @@ func (w *factWorkerRun) recordReason(folder, entry, provider, result, reason str
 		}
 		ledger.noteAttempt(attempt)
 	})
+}
+
+// Every write of a worker's own ledger, which holds the attempt.
+func (w *factWorkerRun) updateLedger(folder, entry string, change func(*likenLedger)) error {
+	err := w.writer.updateLikenLedger(folder, w.worker.fact, change)
+	w.refused = err != nil
 	if err != nil {
 		w.logf("could not record the %s attempt at %s: %v", w.worker.fact,
 			w.named(filepath.Join(folder, entry)), err)

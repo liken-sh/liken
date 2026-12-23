@@ -171,9 +171,12 @@ func deriveLibraryStatus(library *Library, seen libraryObservation, now time.Tim
 	conditions = SetCondition(conditions, boundCondition(seen.bound, generation), now)
 	conditions = SetCondition(conditions, ready, now)
 	// A Library that names no source carries no Sources condition at all,
-	// because there is nothing to report about a list it does not have.
+	// because there is nothing to report about a list it does not have. One it
+	// carried before is removed.
 	if seen.sources.reason != "" {
 		conditions = SetCondition(conditions, sourcesCondition(seen.sources, generation), now)
+	} else {
+		conditions = slices.DeleteFunc(conditions, func(c Condition) bool { return c.Type == conditionSources })
 	}
 	// A Library whose enabled workers name no template carries no
 	// GPUClaimTemplates condition, and one it carried before is removed.

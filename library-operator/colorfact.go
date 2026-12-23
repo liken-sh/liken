@@ -103,10 +103,13 @@ func (e *enricher) colorFact(ctx context.Context) error {
 		if !held || !e.inScope(item.path) {
 			continue
 		}
-		if err := e.measureFilm(ctx, item); err != nil {
+		written, err := e.measureFilm(ctx, item)
+		if err != nil {
 			return err
 		}
-		measured++
+		if written {
+			measured++
+		}
 	}
 	if measured > 0 {
 		e.logf("measured the color of %d films", measured)
@@ -115,25 +118,26 @@ func (e *enricher) colorFact(ctx context.Context) error {
 }
 
 // One film: a measurement of each of its videos, and one write of the ledger.
+// The answer is whether the volume took the write.
 // The error is a catalog that didn't answer or a shutdown, and neither records
 // an attempt.
-func (e *enricher) measureFilm(ctx context.Context, item identityItem) error {
+func (e *enricher) measureFilm(ctx context.Context, item identityItem) (bool, error) {
 	videos, err := e.catalog.tiledVideosOf(ctx, e.library, item.id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	folder := filepath.Join(e.root, item.path)
 	attempt := likenAttempt{Path: likenSelfPath, At: time.Now().UTC(), Result: attemptFound}
 	// A volume that refuses the ledger keeps no attempt, so each walk opens the
 	// film's gap again. The check costs one small file, and the sheets cost 4 MB.
 	if err := e.writer.checkLikenLedger(folder, factColor); err != nil {
-		return e.noteUnwrittenColor(ctx, item, attempt.At, err)
+		return false, e.noteUnwrittenColor(ctx, item, attempt.At, err)
 	}
 	var entries []colorEntry
 	for _, video := range videos {
 		entry, err := e.measureVideo(ctx, folder, video)
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return false, ctx.Err()
 		}
 		if err != nil {
 			e.logf("could not measure the color of %s: %v", e.named(video.path), err)
@@ -147,10 +151,10 @@ func (e *enricher) measureFilm(ctx context.Context, item identityItem) error {
 		ledger.Colors = entries
 		ledger.noteAttempt(attempt)
 	}); err != nil {
-		return e.noteUnwrittenColor(ctx, item, attempt.At, err)
+		return false, e.noteUnwrittenColor(ctx, item, attempt.At, err)
 	}
 	e.writeRows(factColor, folder, true)
-	return nil
+	return true, nil
 }
 
 // The time of the tiles is read before the sheets, so tiles that are replaced

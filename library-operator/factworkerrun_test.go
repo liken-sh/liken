@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -253,6 +254,35 @@ func TestAWorkerAsksForTheRescanOfAVideoItPassedOver(t *testing.T) {
 				t.Errorf("worked on %v and rescans named %v, want no work and the title folder", worked, got)
 			}
 		})
+	}
+}
+
+// A rescan of a video with no new attempt finds the same gap, and the list of
+// that Job starts the next worker at once, without an end. The scheduled walk
+// still tries the video again.
+func TestAWorkerThatCouldNotRecordItsAttemptAsksForNoRescan(t *testing.T) {
+	workers := map[string]factWorker{
+		factTrickplay: trickplayWorker, factAppearances: appearancesWorker, factTitles: titlesWorker}
+	for fact, worker := range workers {
+		for _, lastTry := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, last try %t", fact, lastTry), func(t *testing.T) {
+				t.Setenv("PATH", t.TempDir())
+				root := t.TempDir()
+				items := []workItem{listedVideo(t, root, filepath.Join(trickplayFolder, trickplayFile), "video", time.Time{})}
+				seal(t, filepath.Join(root, trickplayFolder))
+				work, log := listWorker(t, worker, libraryKindMovies, root, items, 0)
+				work.lastTry = lastTry
+				webhooks := recordWebhooks(t, work, http.StatusNoContent)
+
+				if err := work.work(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+
+				if got := webhooks.named(); len(got) != 0 || !strings.Contains(log.String(), "could not record") {
+					t.Errorf("rescans named %v with log %q, want none and the refused write", got, log)
+				}
+			})
+		}
 	}
 }
 

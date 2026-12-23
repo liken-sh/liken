@@ -574,6 +574,10 @@ the rescans that the worker's pods ask for publish lists, and so does
 the scheduled walk. Choose a number that one worker finishes well
 within 24 hours at its `parallelism`.
 
+A pod asks for no rescan when the volume refuses the write of its
+attempt, as a read-only volume does. The next worker then starts after
+the scheduled walk.
+
 `status.gaps` still counts the whole gap, and the published count on
 the bus is the length of the list. A change of `videosPerJob` reaches
 the list of the next `Job`, and a worker that runs keeps its list.

@@ -583,6 +583,18 @@ func TestWriteLibraryStatusWritesOnlyASourceThatChanged(t *testing.T) {
 	}
 }
 
+// A Library that named a source once and names none now has no list to report.
+func TestALibraryThatLostItsSourcesLosesTheCondition(t *testing.T) {
+	library := studioMovies()
+	library.Status.Conditions = []Condition{{Type: conditionSources, Status: "False", Reason: "FactNotServed"}}
+
+	status := deriveLibraryStatus(library, scanning(), testNow)
+
+	if slices.ContainsFunc(status.Conditions, func(c Condition) bool { return c.Type == conditionSources }) {
+		t.Errorf("conditions = %+v, want no Sources condition", status.Conditions)
+	}
+}
+
 // The status reports the request of the pod of the newest Job, so a person
 // who changes spec.containers reads the number the scheduler will place the
 // next pod by.

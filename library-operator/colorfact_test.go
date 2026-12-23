@@ -262,8 +262,8 @@ func TestAFilmWhoseLedgerIsRefusedIsNotMeasured(t *testing.T) {
 			if got := world.gap(t); len(got) != 0 {
 				t.Errorf("the gap = %v, want none until the error window has passed", got)
 			}
-			if log := world.log(); strings.Contains(log, "could not measure") || !strings.Contains(log, "could not write the color ledger") {
-				t.Errorf("log = %q, want the refusal and no sheet read", log)
+			if log := world.log(); strings.Contains(log, "measure") || !strings.Contains(log, "could not write the color ledger") {
+				t.Errorf("log = %q, want the refusal, no sheet read, and no count", log)
 			}
 		})
 	}

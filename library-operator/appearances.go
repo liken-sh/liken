@@ -218,13 +218,10 @@ func (w *factWorkerRun) recordAppearances(folder, entry string, answer *appearan
 	if failure != nil {
 		attempt.Result, attempt.Reason = attemptError, appearancesReason(failure)
 	}
-	err := w.writer.updateLikenLedger(folder, factAppearances, func(ledger *likenLedger) {
+	_ = w.updateLedger(folder, entry, func(ledger *likenLedger) {
 		if answer != nil {
 			ledger.noteAppearances(*answer)
 		}
 		ledger.noteAttempt(attempt)
 	})
-	if err != nil {
-		w.logf("could not record the appearances attempt at %s: %v", w.named(filepath.Join(folder, entry)), err)
-	}
 }
