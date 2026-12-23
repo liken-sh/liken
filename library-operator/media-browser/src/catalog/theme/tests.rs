@@ -1,5 +1,4 @@
 use super::*;
-use crate::catalog::{GenreSort, Order};
 
 const TODAY: Date = Date {
     year: 2026,
@@ -136,55 +135,4 @@ fn the_plain_orders_read_as_they_do_on_every_wall() {
                 .all(|slot| slot.score.is_some() == sort.rates())
         );
     }
-}
-
-fn held(slug: &str, seasonal: bool, titles: u64) -> Held {
-    Held {
-        theme: theme(slug),
-        seasonal,
-        titles,
-        episodes: 9,
-    }
-}
-
-fn genre(weight: u64) -> Candidate {
-    Candidate {
-        query: Query::Genre {
-            name: "Western".into(),
-            order: Order::Released,
-            sort: GenreSort::default(),
-        },
-        name: "Western".into(),
-        weight,
-    }
-}
-
-#[test]
-fn the_subgenres_that_fill_a_strip_weigh_together_what_the_genres_do() {
-    let held = [
-        held("christmas", true, 51),
-        held("heists", false, 18),
-        held("road-movies", false, 3),
-        held("spies", false, 42),
-    ];
-    let found: Vec<(String, u64, Kind)> = candidates(&held, &[genre(600)])
-        .into_iter()
-        .map(|candidate| {
-            let kind = candidate.kind();
-            (candidate.name, candidate.weight, kind)
-        })
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("HEISTS".to_string(), 180, Kind::Genre),
-            ("SPIES".to_string(), 420, Kind::Genre)
-        ]
-    );
-    let alone: Vec<u64> = candidates(&held, &[])
-        .iter()
-        .map(|candidate| candidate.weight)
-        .collect();
-    assert_eq!(alone, [18, 42]);
-    assert!(candidates(&[], &[genre(600)]).is_empty());
 }

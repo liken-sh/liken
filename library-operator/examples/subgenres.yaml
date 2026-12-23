@@ -1,7 +1,8 @@
 # The subgenres that the home page can have a strip of, such as Heists
 # or Time travel. The operator has no subgenres of its own, so this file
 # is a list to start from. Delete an entry, and its strip goes at the
-# next scan. Add one, and its strip comes at the next scan.
+# next scan. Add one, and it takes its turn after the next scan: the home
+# page shows four subgenres each day.
 #
 # Copy spec.subgenres into the Catalog that your namespace has, and leave
 # the other fields of that Catalog as they are. Apply this file as it is

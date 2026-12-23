@@ -7,8 +7,9 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use super::{collect, item, item_table, recent};
+use super::{collect, item, item_table, order, recent};
 use crate::catalog::theme::{Held, Member, Theme};
+use crate::catalog::{Slot, Sort};
 
 /// How much of each theme the catalog holds, in the order of the keys. It
 /// counts the titles and not the rows, because a theme's rows can come in
@@ -67,15 +68,39 @@ pub fn titles(
                     points: row.get(item::WIDTH + 1)?,
                     key: row.get(item::WIDTH + 2)?,
                     rating: item::score(row, item::WIDTH + 3)?,
-                    slot: crate::catalog::Slot {
+                    slot: Slot {
                         seasons: row.get(item::WIDTH)?,
-                        ..crate::catalog::Slot::of(library, kind, item::title(row)?)
+                        ..Slot::of(library, kind, item::title(row)?)
                     },
                 })
             },
         )?);
     }
     Ok(found)
+}
+
+/// The slots of a subgenre in one of the plain orders, with the ties broken
+/// as a genre's are, because the two stand side by side on the home page.
+pub fn sorted(members: Vec<Member>, sort: Sort) -> Vec<Slot> {
+    let mut found: Vec<(String, Slot)> = members
+        .into_iter()
+        .map(|member| {
+            let score = member.rating.filter(|_| sort.rates());
+            (
+                member.key,
+                Slot {
+                    score,
+                    ..member.slot
+                },
+            )
+        })
+        .collect();
+    found.sort_by(|(key, slot), (other_key, other)| {
+        order::compared(sort, (key, slot), (other_key, other))
+            .then_with(|| slot.library.cmp(&other.library))
+            .then_with(|| slot.id.cmp(&other.id))
+    });
+    found.into_iter().map(|(_, slot)| slot).collect()
 }
 
 fn titles_sql(table: &str, rating: &str) -> String {

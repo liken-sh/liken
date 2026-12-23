@@ -676,7 +676,7 @@ impl Source for LocalCatalog {
             }
             Query::Subgenre { theme, sort } => Answer {
                 name: String::new(),
-                slots: theme::sorted(self.themed(theme), *sort),
+                slots: themes::sorted(self.themed(theme), *sort),
             },
             Query::Season { theme, sort } => Answer {
                 name: String::new(),
@@ -704,7 +704,6 @@ impl Source for LocalCatalog {
 
     fn pool(&mut self, today: Date) -> Vec<Candidate> {
         let mut pool = self.read(|connection| pool::candidates(connection, today));
-        pool.extend(theme::candidates(&self.themes(), &pool));
         pool.extend(crate::catalog::pool::listed(self, today));
         pool
     }
@@ -733,7 +732,7 @@ impl Source for LocalCatalog {
         remembered
     }
 
-    // A page asks twice, for its season and for the pool.
+    // A page asks twice, for its season and for its subgenres.
     fn themes(&mut self) -> Arc<Vec<Held>> {
         if let Some(themes) = self
             .page_reads

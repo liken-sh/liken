@@ -1,13 +1,10 @@
 // A theme is what a title is about in one word: Christmas, or heists. The
 // catalog holds a row for each title of each theme, with how strongly the
-// title belongs to it. This module holds the orders those rows are read in,
-// and the subgenres' place in the day's draw.
+// title belongs to it. This module holds the orders those rows are read in.
 
 use super::Slot;
 use super::draw::{Date, Turn};
-use super::pool::{Candidate, Kind};
-use super::query::{Query, SeasonSort, Sort};
-use super::recency::FLOOR;
+use super::query::{SeasonSort, Sort};
 use crate::catalog::Score;
 
 /// One theme: the key its rows carry, and the name a heading draws. Every
@@ -50,10 +47,10 @@ pub fn ordered(members: Vec<Member>, theme: &Theme, sort: SeasonSort) -> Vec<Slo
     members.into_iter().map(|member| member.slot).collect()
 }
 
-/// The slots of a theme in one of the plain orders. A title that ties with
+/// The slots of a season in one of the plain orders. A title that ties with
 /// another keeps its place from [`strongest`], and a rating order's slots
 /// carry the rating their cards show.
-pub fn sorted(members: Vec<Member>, sort: Sort) -> Vec<Slot> {
+fn sorted(members: Vec<Member>, sort: Sort) -> Vec<Slot> {
     let mut members = strongest(members);
     members.sort_by(|one, other| match sort {
         Sort::Newest => other.slot.released.cmp(&one.slot.released),
@@ -112,36 +109,6 @@ pub fn picked(members: Vec<Member>, theme: &Theme, today: Date) -> Vec<Member> {
 // that are about Halloween, and those are rare in a strip.
 fn chance(member: &Member) -> u64 {
     member.points.clamp(1, 1_000).unsigned_abs().pow(3)
-}
-
-/// The subgenres the day may draw. They are of the genres' kind, so a day
-/// has a genre or a subgenre and the page is no longer. They weigh together
-/// what the genres do, so each has about half of the days: by their counts
-/// alone, the few hundred titles of the subgenres would lose nearly every
-/// day to the thousands of the genres. A season is never drawn, because it
-/// has its own days.
-pub fn candidates(held: &[Held], pool: &[Candidate]) -> Vec<Candidate> {
-    let subgenres: Vec<&Held> = held
-        .iter()
-        .filter(|held| !held.seasonal && held.titles >= FLOOR as u64)
-        .collect();
-    let genres: u64 = pool
-        .iter()
-        .filter(|candidate| candidate.kind() == Kind::Genre)
-        .map(|candidate| candidate.weight)
-        .sum();
-    let titles: u64 = subgenres.iter().map(|held| held.titles).sum();
-    subgenres
-        .into_iter()
-        .map(|held| Candidate {
-            query: Query::Subgenre {
-                theme: held.theme.clone(),
-                sort: Sort::Highest,
-            },
-            name: held.theme.name.to_string(),
-            weight: (held.titles * genres.max(titles) / titles).max(1),
-        })
-        .collect()
 }
 
 #[cfg(test)]

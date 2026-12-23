@@ -190,7 +190,7 @@ Enter on the rail's sort button cycles
 
 The home page is the bottom of the stack. It draws a banner, a
 continue-watching row, the strips of the season, what was recently
-released and recently added, a few strips chosen for the day, the
+released and recently added, up to eight strips chosen for the day, the
 libraries row, and every genre.
 The banner shows one title at a time. Left and right change it, and the
 banner loops: right on the last title shows the first, and left on the
@@ -215,8 +215,8 @@ Enter on it takes the next one:
 | `Title` | by title, without a leading "The", "A", or "An" | letters |
 
 After `Title`, the button starts again from the top. A library's wall
-opens in `Title`, a genre's in `Genre`, a subgenre's in `Highest`, a
-season's in `Season`, and a studio's in `Newest`.
+opens in `Title`, a genre's in `Genre`, a season's in `Season`,
+and a subgenre's and a studio's in `Newest`.
 
 The rating is the IMDb rating. A title that IMDb has not rated uses its
 TMDb rating, which is also out of 10. A title with neither comes last in
@@ -243,7 +243,9 @@ and the scan decides which titles belong to them
 ([seasons](/docs/guides/seasons-and-subgenres/#seasons)). A strip needs
 at least 4 titles. If two seasons include today, the shorter one has the
 strips. The other one has them only if the shorter one has too few titles
-for either strip. The banner shows a title from the season first.
+for either strip. The banner shows a title from the season first. It has
+at most seven titles, and the subgenres of the day give it one each only
+while it has room.
 
 In the week after an actor or a director dies, strips of their work are above
 the season's, as
@@ -266,15 +268,22 @@ all day, and a new film in the library rarely changes them. At midnight
 the browser chooses again, even on a page that is open. The focus stays
 on the title it was on. If that title's strip has gone, the focus moves
 to the nearest strip that is still there. The browser picks up to four
-strips: a genre or a subgenre, a person, a set, and one of the lists of
-films in the table below. A genre, a subgenre, or a set needs at least 4
-titles to be chosen.
+subgenres and up to four other strips: a genre, a person, a set, and one
+of the lists of films in the table below. A genre, a subgenre, or a set
+needs at least 4 titles to be chosen.
 
 The subgenres, such as Heists or Neo-noir, are a list in the `Catalog`. A
 `Catalog` that names none has no strip of one, and
 [Seasons and subgenres](/docs/guides/seasons-and-subgenres/#subgenres)
-has a list to start from. With some, about half of the days have a
-subgenre in place of a genre.
+has a list to start from. The subgenres take turns, four each day, and
+[each has its turn before one comes back](/docs/guides/seasons-and-subgenres/#when-a-subgenre-has-its-turn).
+A subgenre's strip lists its titles newest first, and "See all" opens the
+wall in the same order.
+
+The strips of the day alternate: a subgenre, one of the others, a
+subgenre, and so on. Two strips of one kind, such as two subgenres, are
+next to each other only where no strip of another kind is left to go
+between them.
 
 | Strip | The films in it | The line under each |
 |---|---|---|

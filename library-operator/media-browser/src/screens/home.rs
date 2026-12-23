@@ -16,6 +16,7 @@ mod recent;
 mod refocus;
 pub(crate) mod resume;
 mod rows;
+mod spread;
 
 use std::cell::RefCell;
 use std::convert::Infallible;

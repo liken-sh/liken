@@ -194,6 +194,17 @@ fn insert_file(path: &Path, library: &str, file: &str, item: &str, kind: &str, r
         .unwrap();
 }
 
+// One genre row of one title at its rank.
+fn insert_genre(path: &Path, library: &str, item: &str, rank: i64, genre: &str) {
+    let connection = Connection::open(path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO genres (library, item, rank, genre) VALUES (?, ?, ?, ?)",
+            (library, item, rank, genre),
+        )
+        .unwrap();
+}
+
 // The one file a play reaches: the primary video of a title.
 fn insert_main_file(path: &Path, library: &str, file: &str, item: &str) {
     insert_file(path, library, file, item, "video", "primary");

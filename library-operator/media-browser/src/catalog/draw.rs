@@ -93,18 +93,23 @@ impl Turn {
     /// part of the hash, so a film near the front of one strip is not near
     /// the front of every strip.
     pub(super) fn of(date: Date, list: &str, name: &str, weight: u64) -> Self {
-        let hash = list
-            .bytes()
-            .chain([0])
-            .chain(name.bytes())
-            .fold(date.seed(), |hash, byte| mixed(hash ^ u64::from(byte)));
+        let hash = hashed(date.seed(), list, name);
         Self((u128::from(halvings(hash)) << 64) / u128::from(weight.max(1)))
     }
 }
 
-// One step of splitmix64, which spreads every bit of its input over the
-// whole number.
-fn mixed(seed: u64) -> u64 {
+/// A number from the seed, the list, and a name in it. It is the same on
+/// every machine.
+pub(super) fn hashed(seed: u64, list: &str, name: &str) -> u64 {
+    list.bytes()
+        .chain([0])
+        .chain(name.bytes())
+        .fold(seed, |hash, byte| mixed(hash ^ u64::from(byte)))
+}
+
+/// One step of splitmix64, which spreads every bit of its input over the
+/// whole number.
+pub(super) fn mixed(seed: u64) -> u64 {
     let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);

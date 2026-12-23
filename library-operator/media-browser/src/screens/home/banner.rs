@@ -1,8 +1,9 @@
 // The banner reads its titles off the strips and not off the catalog.
-// It shows one title from each strip the day drew, then the newest
-// release and the newest arrival, so it is a view of the page under it
-// and never a random pick. This module holds the titles, the focus, the
-// read, the presses, and the backdrop the rest prefetches.
+// It shows one title from each strip the day drew, the newest release and
+// the newest arrival, and then one from each subgenre while it has room,
+// so it is a view of the page under it and never a random pick. This
+// module holds the titles, the focus, the read, the presses, and the
+// backdrop the rest prefetches.
 
 use super::Strip;
 use crate::catalog::Source;
@@ -11,7 +12,8 @@ use crate::screens::{Item, Step, movie, series, slots};
 use crate::views::ratings;
 
 /// The most titles the banner holds. A season's strip, four drawn strips,
-/// and two recency strips feed it, and a longer row of indicators reads as noise.
+/// and two recency strips fill it, and a longer row of indicators reads as
+/// noise. The subgenres' strips take the places that those leave.
 pub const MOST: usize = 7;
 
 /// One title of the banner: the item a select opens, and the words and

@@ -10,25 +10,40 @@ use super::recency::FLOOR;
 use super::reception::Side;
 use super::{Query, Source};
 
-/// The kinds a candidate can be, so the draw takes no two of one kind
-/// until every kind has been drawn once. A `List` is a query the catalog
-/// makes out of what it knows of its films, such as the anniversaries.
+/// The kinds a strip of the day can be. The draw takes no two of one kind
+/// until every kind has been drawn once, and the page puts no two of one kind
+/// one above the other where it can. A `List` is a query the catalog makes out
+/// of what it knows of its films, such as the anniversaries. A `Subgenre` is
+/// never in the pool, because the subgenres take turns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Genre,
+    Subgenre,
     Person,
     Set,
     List,
 }
 
 impl Kind {
+    /// The kind of a query, or nothing where the day chooses no such strip.
+    pub fn of(query: &Query) -> Option<Self> {
+        match query {
+            Query::Genre { .. } => Some(Self::Genre),
+            Query::Subgenre { .. } => Some(Self::Subgenre),
+            Query::Person { .. } => Some(Self::Person),
+            Query::Set { .. } => Some(Self::Set),
+            Query::Anniversaries { .. } | Query::Disputed { .. } => Some(Self::List),
+            _ => None,
+        }
+    }
+
     /// Whether a day may draw a second strip of this kind, once it has
     /// drawn one of each. A day draws one list at most, so the films the
     /// viewers liked more and the films the critics did never share a
     /// page.
     pub fn repeats(self) -> bool {
         match self {
-            Self::Genre | Self::Person | Self::Set => true,
+            Self::Genre | Self::Subgenre | Self::Person | Self::Set => true,
             Self::List => false,
         }
     }
@@ -72,12 +87,11 @@ pub struct Candidate {
 
 impl Candidate {
     /// What the draw knows the candidate by, the same on every day and every
-    /// screen. Two people or two sets can share a name, and a genre and a
-    /// subgenre can too, so it is the id and not the name.
+    /// screen. Two people or two sets can share a name, so it is the id and
+    /// not the name.
     pub fn key(&self) -> String {
         match &self.query {
             Query::Genre { name, .. } => format!("genre {name}"),
-            Query::Subgenre { theme, .. } => format!("subgenre {}", theme.slug),
             Query::Person { library, path } => format!("person {library} {path}"),
             Query::Set { library, id } => format!("set {library} {id}"),
             _ => format!("list {}", self.name),
@@ -87,13 +101,7 @@ impl Candidate {
     /// The candidate's kind. It comes off the query because only a few
     /// query shapes enter the pool, and the shape says which.
     pub fn kind(&self) -> Kind {
-        match self.query {
-            Query::Person { .. } => Kind::Person,
-            Query::Set { .. } => Kind::Set,
-            Query::Anniversaries { .. } | Query::Disputed { .. } => Kind::List,
-            // A subgenre stands where a genre does, so both are one kind.
-            _ => Kind::Genre,
-        }
+        Kind::of(&self.query).unwrap_or(Kind::List)
     }
 }
 

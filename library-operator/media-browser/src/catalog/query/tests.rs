@@ -465,10 +465,10 @@ fn a_subgenre_opens_its_own_wall_and_cycles_the_library_orders() {
         },
         sort,
     };
-    let strip = heists(Sort::Highest);
+    let strip = heists(Sort::Newest);
     assert_eq!(strip.all_titles(), strip);
-    assert_eq!(strip.sort_word(), Some("Highest"));
-    assert_eq!(strip.resorted(), heists(Sort::Lowest));
+    assert_eq!(strip.sort_word(), Some("Newest"));
+    assert_eq!(strip.resorted(), heists(Sort::Oldest));
     assert_eq!(
         strip.heading("ignored", counts(18, 18, 0)),
         "Heists · 18 movies"

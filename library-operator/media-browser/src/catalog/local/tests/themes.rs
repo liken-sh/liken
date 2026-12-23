@@ -1,12 +1,13 @@
 // The themes as the local catalog answers them: the strips of a season, the
-// walls behind them, the subgenres in the pool, and the catalogs that hold
+// walls behind them, the subgenres of a day, and the catalogs that hold
 // no theme.
 
 use super::*;
 use crate::catalog::draw::Date;
+use crate::catalog::pool::Kind;
 use crate::catalog::season::{self, Season};
 use crate::catalog::theme::Theme;
-use crate::catalog::{Answer, SeasonSort};
+use crate::catalog::{Answer, GenreSort, Order, SeasonSort};
 use crate::screens::home::{self, Block, Row};
 
 const FILMS: &str = "default/films";
@@ -220,57 +221,146 @@ fn an_episode_of_a_season_has_its_series_and_its_still_on_the_strip_and_on_the_w
     assert_eq!(picked.slots, wall.slots);
 }
 
+// Four films with the row of one subgenre each, and the same four with one
+// genre. The later film of each pair is the weaker member, and one film has no
+// date.
+fn a_subgenre_and_a_genre(path: &Path) {
+    let films = [
+        ("d", "1994-05-01", 9),
+        ("b", "", 20),
+        ("c", "2003-02-01", 4),
+        ("a", "1994-05-01", 4),
+    ];
+    for (id, released, score) in films {
+        insert_added_movie(path, FILMS, id, released, 0);
+        insert_genre(path, FILMS, id, 0, "Crime");
+        insert_theme(path, (FILMS, id, "movies"), ("heists", "Heists", 0), score);
+    }
+}
+
+fn heists(sort: Sort) -> Query {
+    Query::Subgenre {
+        theme: Theme {
+            slug: "heists".into(),
+            name: "Heists".into(),
+        },
+        sort,
+    }
+}
+
 #[test]
-fn the_pool_holds_a_subgenre_and_never_a_season() {
+fn the_pool_holds_the_genres_and_no_theme() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     a_december(&path);
-    for number in 0..4 {
-        let id = format!("film-{number}");
-        insert_theme(&path, (FILMS, &id, "movies"), ("heists", "Heists", 0), 4);
-    }
+    a_subgenre_and_a_genre(&path);
 
-    let mut source = source(&path);
-    let names: Vec<String> = source
+    let names: Vec<String> = source(&path)
         .pool(TODAY)
         .into_iter()
         .map(|candidate| candidate.name)
         .collect();
 
-    assert_eq!(names, ["Heists"]);
+    assert_eq!(names, ["Crime"]);
 }
 
-// The strip has the order of the wall behind it, and only the wall's cards
-// lead with the rating, because only the wall's button names the order.
 #[test]
-fn a_subgenre_reads_highest_rated_first_and_its_strip_shows_no_rating() {
+fn a_subgenre_reads_newest_first_the_way_a_genre_does() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
-    a_december(&path);
-    let connection = Connection::open(&path).unwrap();
-    for (number, rating) in [6.0, 8.0, 7.0, 9.0].into_iter().enumerate() {
-        let id = format!("film-{number}");
-        insert_theme(&path, (FILMS, &id, "movies"), ("heists", "Heists", 0), 4);
-        connection
-            .execute("UPDATE movies SET rating = ? WHERE id = ?", (rating, &id))
-            .unwrap();
-    }
-
+    a_subgenre_and_a_genre(&path);
     let mut source = source(&path);
-    let query = source.pool(TODAY).remove(0).query;
-    let wall = source.wall(&query);
+    let genre = |sort| Query::Genre {
+        name: "Crime".into(),
+        order: Order::Released,
+        sort,
+    };
+
+    let newest = source.wall(&heists(Sort::Newest));
+
+    assert_eq!(ids(&newest), ["c", "a", "d", "b"]);
+    assert_eq!(newest.slots, source.wall(&genre(GenreSort::Leads)).slots);
+    for sort in [
+        Sort::Newest,
+        Sort::Oldest,
+        Sort::Highest,
+        Sort::Lowest,
+        Sort::Title,
+    ] {
+        assert_eq!(
+            source.wall(&heists(sort)).slots,
+            source.wall(&genre(GenreSort::By(sort))).slots,
+            "{sort:?}"
+        );
+    }
+}
+
+#[test]
+fn the_strip_of_a_subgenre_and_its_wall_are_in_one_order() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_subgenre_and_a_genre(&path);
+    let mut source = source(&path);
+
     let page = home::read(&mut source, TODAY, &[], &[]);
 
-    assert_eq!(ids(&wall), ["film-3", "film-1", "film-2", "film-0"]);
-    assert!(wall.slots.iter().all(|slot| slot.score.is_some()));
     let strip = page
         .blocks
         .iter()
         .filter_map(Block::strip)
         .find(|strip| strip.heading == "Heists")
         .unwrap();
-    assert_eq!(strip.items[0].id, "film-3");
-    assert!(strip.items.iter().all(|item| item.score.is_none()));
+    let items: Vec<&str> = strip.items.iter().map(|item| item.id.as_str()).collect();
+    let Row::Query(query) = &strip.row else {
+        panic!("a strip of a subgenre reads a query");
+    };
+    assert_eq!(items, ["c", "a", "d", "b"]);
+    assert_eq!(items, ids(&source.wall(&query.all_titles())));
+    assert_eq!(query.sort_word(), Some("Newest"));
+}
+
+// The kinds of the strips a day has, down the page, with the empty ones left
+// out.
+fn kinds(source: &mut LocalCatalog, today: Date) -> Vec<Kind> {
+    strips(source, today)
+        .into_iter()
+        .filter(|(_, items)| *items > 0)
+        .filter_map(|(row, _)| match row {
+            Row::Query(query) => Kind::of(&query),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_page_puts_the_other_strips_of_the_day_between_its_four_subgenres() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_subgenre_and_a_genre(&path);
+    for id in ["a", "b", "c", "d"] {
+        for slug in ["road", "spies", "courtroom", "time-travel"] {
+            insert_theme(&path, (FILMS, id, "movies"), (slug, slug, 0), 4);
+        }
+        insert_genre(&path, FILMS, id, 1, "Drama");
+        insert_genre(&path, FILMS, id, 2, "Mystery");
+    }
+    let mut source = source(&path);
+
+    for day in 1..=28 {
+        let today = Date { day, ..TODAY };
+        assert_eq!(
+            kinds(&mut source, today),
+            [
+                Kind::Subgenre,
+                Kind::Genre,
+                Kind::Subgenre,
+                Kind::Genre,
+                Kind::Subgenre,
+                Kind::Genre,
+                Kind::Subgenre,
+            ]
+        );
+    }
 }
 
 // An agent on an older schema has no themes table. The page reads as it did

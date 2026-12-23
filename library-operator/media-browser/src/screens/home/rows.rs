@@ -9,7 +9,7 @@ use crate::audience::Viewer;
 use crate::catalog::birthday;
 use crate::catalog::draw::Date;
 use crate::catalog::memoriam;
-use crate::catalog::pool::Candidate;
+use crate::catalog::pool::Kind;
 use crate::catalog::recency::{FLOOR, SHOWN};
 use crate::catalog::{
     Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Slot, Sort,
@@ -58,6 +58,14 @@ impl Row {
         }
     }
 
+    // The kind of the row, where it is a strip that a day chooses.
+    pub(super) fn kind(&self) -> Option<Kind> {
+        match self {
+            Self::Query(query) => Kind::of(query),
+            _ => None,
+        }
+    }
+
     // Whether the row is one of the two recency strips. They are told
     // apart because they feed the banner after the drawn strips, in the
     // page's order.
@@ -78,8 +86,9 @@ impl Row {
 // the middle of, the strips for the people who died lately, the strips of the
 // season the day falls in, the two recency strips under the `Shows` fold on
 // `today` in seconds, so a show takes one slot however many episodes it
-// holds, the strips the day drew in the drawn order, the libraries, the
-// genres, and the franchises to close the page.
+// holds, the strips the day chose, the libraries, the genres, and the
+// franchises to close the page. The strips the day chose take their places
+// once they are read, in `spread.rs`.
 // The continue-watching row is the first of the strips, because a person
 // who left a film part way through wants it back before anything the
 // catalog gained.
@@ -87,7 +96,7 @@ pub(super) fn rows(
     today: i64,
     remembered: Vec<Query>,
     season: Vec<Query>,
-    drawn: Vec<Candidate>,
+    chosen: Vec<Query>,
 ) -> Vec<Row> {
     let fold = Fold::Shows { today };
     let mut rows = vec![Row::Banner, Row::Continue];
@@ -95,11 +104,7 @@ pub(super) fn rows(
     rows.extend(season.into_iter().map(Row::Query));
     rows.push(Row::Query(Query::Released { fold }));
     rows.push(Row::Query(Query::Added { fold }));
-    rows.extend(
-        drawn
-            .into_iter()
-            .map(|candidate| Row::Query(candidate.query)),
-    );
+    rows.extend(chosen.into_iter().map(Row::Query));
     rows.push(Row::Libraries);
     rows.push(Row::Genres);
     rows.push(Row::Franchises);
@@ -786,14 +791,9 @@ mod tests {
             order: crate::catalog::Order::Released,
             sort: GenreSort::default(),
         };
-        let drawn = vec![Candidate {
-            query: western.clone(),
-            name: "Western".into(),
-            weight: 7,
-        }];
         let fold = Fold::Shows { today: 0 };
         assert_eq!(
-            rows(0, Vec::new(), Vec::new(), drawn),
+            rows(0, Vec::new(), Vec::new(), vec![western.clone()]),
             [
                 Row::Banner,
                 Row::Continue,

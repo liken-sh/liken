@@ -199,7 +199,8 @@ impl SeasonSort {
 /// viewers or the critics, liked far more than the other, the widest gap
 /// first.
 /// `Subgenre` is every movie and series across every library of one theme
-/// that suits any day, such as heists, in its `Sort`.
+/// that suits any day, such as heists, in its `Sort`, which is newest first
+/// as a strip and as the wall that opens from it.
 /// `Season` is every movie and series across every library of one theme that
 /// belongs to a time of the year, in its `SeasonSort`, and `SeasonEpisodes`
 /// is the episodes of that theme: in the day's pick where it holds the day,

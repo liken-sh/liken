@@ -33,17 +33,6 @@ fn insert_show(path: &Path, id: &str, sort_key: &str, released: &str) {
         .unwrap();
 }
 
-// One genre row of one title at its rank.
-fn insert_genre(path: &Path, library: &str, item: &str, rank: i64, genre: &str) {
-    let connection = Connection::open(path).unwrap();
-    connection
-        .execute(
-            "INSERT INTO genres (library, item, rank, genre) VALUES (?, ?, ?, ?)",
-            (library, item, rank, genre),
-        )
-        .unwrap();
-}
-
 fn ids(answer: &Answer) -> Vec<String> {
     answer.slots.iter().map(|slot| slot.id.clone()).collect()
 }

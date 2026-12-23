@@ -3,10 +3,11 @@
 // page it answers is applied to the screen on a later frame.
 
 use super::banner::{Banner, Title};
-use super::{Block, Row, Strip, rows};
+use super::{Block, Row, Strip, rows, spread};
 use crate::audience::Viewer;
 use crate::catalog::draw::{self, Date};
-use crate::catalog::{Query, Source, season};
+use crate::catalog::pool::Kind;
+use crate::catalog::{Query, Source, rotation, season};
 use crate::screens::{Item, reached};
 
 /// Every row of the home page as one read answered them, with the date
@@ -44,8 +45,9 @@ impl Drop for PageRead<'_> {
     }
 }
 
-/// Read every row of the home page on this date: the pool and the day's
-/// draw, then each strip in the page's order, then the banner off the
+/// Read every row of the home page on this date: the strips the day
+/// chooses, which are its subgenres and its draw, then each strip, then the
+/// order of the chosen ones that hold anything, then the banner off the
 /// strips. It touches no screen, so it runs wherever the caller puts
 /// it.
 ///
@@ -63,7 +65,9 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
     let mut pool = source.pool(today);
     pool.retain(|candidate| remembered.leaves(candidate));
     let drawn = draw::draw(today, &pool);
-    let mut blocks: Vec<Block> = rows(seconds, remembered.strips(today), season, drawn)
+    let mut chosen = rotation::strips(&source.themes(), today);
+    chosen.extend(drawn.into_iter().map(|candidate| candidate.query));
+    let mut blocks: Vec<Block> = rows(seconds, remembered.strips(today), season, chosen)
         .into_iter()
         .filter(|row| !(people.is_empty() && *row == Row::Continue))
         .map(Block::new)
@@ -77,6 +81,7 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
             strip.reread(source, seconds, &released, people, viewers);
         }
     }
+    let mut blocks = spread::arrange(blocks);
     let reach = reached::Reaches::read(source, people);
     reach_rows(&mut blocks, &reach, people, viewers);
     let titles = titles(&blocks, source);
@@ -145,8 +150,10 @@ fn released(blocks: &[Block]) -> Vec<Item> {
 }
 
 // The banner's titles from the season's strip, then the drawn strips, then
-// the two recency strips. The banner is read after the strips because it holds one title
-// from each of them.
+// the two recency strips, then the subgenres. The banner is read after the
+// strips because it holds one title from each of them. It has fewer places
+// than the page has strips, so the subgenres come last and take the ones that
+// are left.
 // The continue-watching row feeds the banner nothing, because a work the
 // audience already started is not one to introduce. The episodes of a season
 // feed it nothing either, because the banner shows an episode as its series,
@@ -171,7 +178,10 @@ fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
             )
         })
         .partition(|strip| strip.row.recency());
-    Banner::read(drawn.into_iter().chain(recency), source)
+    let (subgenres, drawn): (Vec<&Strip>, Vec<&Strip>) = drawn
+        .into_iter()
+        .partition(|strip| strip.row.kind() == Some(Kind::Subgenre));
+    Banner::read(drawn.into_iter().chain(recency).chain(subgenres), source)
 }
 
 #[cfg(test)]
@@ -230,6 +240,38 @@ mod tests {
         assert_eq!(fed(another), 1);
         assert_eq!(fed(Query::InMemoriam { today }), 0);
         assert_eq!(fed(theirs), 0);
+    }
+
+    // The banner has fewer places than the page has strips, and the newest
+    // titles keep theirs.
+    #[test]
+    fn the_subgenres_feed_the_banner_after_every_other_strip() {
+        let holding = |query: Query, id: &str| {
+            let film = Slot {
+                kind: "movies".into(),
+                id: id.into(),
+                ..Slot::default()
+            };
+            let mut strip = Strip::new(Row::Query(query.clone()));
+            strip.items = vec![Item::of(&query, film)];
+            Block::Strip(strip)
+        };
+        let subgenre = Query::Subgenre {
+            theme: Default::default(),
+            sort: Default::default(),
+        };
+        let added = Query::Added {
+            fold: crate::catalog::Fold::Titles,
+        };
+        let blocks = [
+            holding(subgenre, "movie:sample:0001"),
+            holding(added, "movie:sample:0002"),
+        ];
+
+        let titles = titles(&blocks, &mut crate::sample::Catalog);
+
+        let ids: Vec<&str> = titles.iter().map(|title| title.item.id.as_str()).collect();
+        assert_eq!(ids, ["movie:sample:0002", "movie:sample:0001"]);
     }
 
     // Two people a quarter and halfway through the show.

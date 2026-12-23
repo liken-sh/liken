@@ -9,7 +9,7 @@ This skill is the guide at https://liken.sh/library/docs/guides/seasons-and-subg
 
 The home page has strips that depend on the day. A season's strip, such
 as Christmas, shows on the days that you choose. A subgenre's strip, such
-as Heists or Time travel, can come up on any day. Both are lists in the
+as Heists or Time travel, has its turn every few days. Both are lists in the
 namespace's `Catalog`:
 
 * `spec.seasons` says which seasons there are, and the first and last day
@@ -177,11 +177,28 @@ them, a title that fits any one is in the strip. So `maxMinutes: 40` beside
 every short movie. A list has at most 64 entries, and an entry at most 8
 keywords.
 
-The home page shows only a few strips each day. On about half of the days
-it has a subgenre in place of a genre, and a subgenre with more titles comes
-up more often. So a new strip can take weeks to appear, and you check it
-with [a query](#see-what-each-strip-holds) and not on the screen. A subgenre
-with fewer than 4 movies and series never appears.
+### When a subgenre has its turn
+
+The home page shows four subgenres each day, beside the day's genre, person,
+set, and list. They take turns. Every subgenre has a strip once before one
+comes back, whatever number of titles it has. So the example list of 34 takes
+nine days, and then the turns start again in another order. With 8 or more
+subgenres, none is on the page two days in a row, and one of 34 comes back
+after four days at the earliest. With 4 or fewer, all of them
+are there every day.
+
+The turns depend only on the date and on the subgenres that have enough
+titles, so every screen shows the same ones. When a subgenre joins or leaves,
+all the turns change. A subgenre that was on the page yesterday
+can then be there again today, and another can wait longer than usual. The
+longest wait is a little less than two rounds of turns, or 17 days with 34
+subgenres. To check a new strip sooner, use
+[a query](#see-what-each-strip-holds). A subgenre with fewer than 4 movies and
+series has no turn.
+
+A strip lists its titles by release date, newest first, as a genre's strip
+does. A title with no release date is last. The wall that "See all" opens has
+the same order, and its sort button has the others.
 
 ### How long a movie runs
 
@@ -525,7 +542,7 @@ Every few months, or after the library has grown:
 |---|---|
 | No subgenre ever appears | `spec.subgenres` of the `Catalog` is empty. The operator has no list of its own |
 | A new entry has no rows | A full scan must start after the change. Then compare the keywords with the tags of the library, letter for letter |
-| A strip has rows but isn't on the home page | It needs 4 movies and series. After that the day's choice decides, and it can take weeks |
+| A strip has rows but isn't on the home page | It needs 4 movies and series. After that it waits for [its turn](#when-a-subgenre-has-its-turn), which comes about every nine days with 34 subgenres |
 | Every strip lost its new titles | The `keywords` fact may have no provider. Read the message of the `Library`'s `Sources` condition |
 | A strip has the wrong titles | Read the evidence. Take out the keyword that is too wide, or [keep one title out](#put-one-title-in-a-strip-or-keep-it-out) |
 | In Black and White is empty | The movies have no trickplay images, or `spec.color.enabled` of the `Library` is `false` and no other cluster measures them |

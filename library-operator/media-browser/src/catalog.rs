@@ -48,6 +48,9 @@ pub mod season;
 /// their titles are read in.
 pub mod theme;
 
+/// The strips of the subgenres on a day, and the rotation they take turns in.
+pub mod rotation;
+
 // The draw module: the date seed and the weighted draw of the day's
 // strips from the pool.
 pub mod draw;
@@ -551,7 +554,7 @@ pub trait Source {
 
     /// Every candidate strip this day may draw, with its weight: every
     /// person with more than `WORKS_FLOOR` works or the ones
-    /// whose birthday it is, and every genre, subgenre, set, and list with
+    /// whose birthday it is, and every genre, set, and list with
     /// enough titles for a strip. The pool is one read because the
     /// draw is a pure function of the date and the pool, so the draw needs
     /// nothing else.
