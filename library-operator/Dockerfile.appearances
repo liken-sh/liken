@@ -30,6 +30,7 @@ COPY --from=mqtt go.mod /mqtt-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY *.go ./
+COPY subtitletracks/ ./subtitletracks/
 RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /library-operator-pod .
 # The license files of the Go standard library and of each module that
 # the binary links. notices/go.sh says why the image needs them.
