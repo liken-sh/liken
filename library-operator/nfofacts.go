@@ -13,7 +13,7 @@ import (
 // in LIBRARY_FACTS. overview runs first because it writes the elements every
 // other reader looks for.
 var nfoFacts = []string{
-	factOverview, factCertification,
+	factOverview, factTagline, factCertification,
 	factRatingTMDb, factRatingIMDb, factRatingRottenTomatoes, factRatingMetacritic,
 	factCredits,
 }
@@ -61,9 +61,10 @@ func nfoFactList(facts []string) string {
 // The credits fact is not in this map. The people are the point of the fact,
 // and an .nfo file's actors say nothing about credits.yaml or the
 // .contributors/ entries, so the credits gap reads the credits table instead.
-func nfoFactsAnswered(plot, certification string, ratings []nfoRating) string {
+func nfoFactsAnswered(plot, tagline, certification string, ratings []nfoRating) string {
 	held := map[string]bool{
 		factOverview:      strings.TrimSpace(plot) != "",
+		factTagline:       strings.TrimSpace(tagline) != "",
 		factCertification: strings.TrimSpace(certification) != "",
 	}
 	for fact, site := range ratingSites {

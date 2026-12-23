@@ -124,6 +124,11 @@ func mergeAnswers(fact string, answers []providerAnswer) (factAnswer, providerNa
 			}
 		case fact == factOverview:
 			mergeOverview(&merged, held, note)
+		case fact == factTagline:
+			if merged.Tagline == "" && held.answer.Tagline != "" {
+				merged.Tagline = held.answer.Tagline
+				note(held.block)
+			}
 		case fact == factCertification:
 			if merged.Certification == "" && held.answer.Certification != "" {
 				merged.Certification = held.answer.Certification
@@ -144,10 +149,6 @@ func mergeAnswers(fact string, answers []providerAnswer) (factAnswer, providerNa
 func mergeOverview(merged *factAnswer, held providerAnswer, note func(string)) {
 	if merged.Plot == "" && held.answer.Plot != "" {
 		merged.Plot = held.answer.Plot
-		note(held.block)
-	}
-	if merged.Tagline == "" && held.answer.Tagline != "" {
-		merged.Tagline = held.answer.Tagline
 		note(held.block)
 	}
 	if merged.Premiered == "" && held.answer.Premiered != "" {
@@ -295,9 +296,10 @@ func answersFact(fact string, answer factAnswer) bool {
 	}
 	switch fact {
 	case factOverview:
-		return answer.Plot != "" || answer.Tagline != "" || answer.Premiered != "" ||
-			answer.RuntimeMinutes > 0 || len(answer.Genres) > 0 || len(answer.Studios) > 0 ||
+		return answer.Plot != "" || answer.Premiered != "" || answer.RuntimeMinutes > 0 || len(answer.Genres) > 0 || len(answer.Studios) > 0 ||
 			len(answer.Creators) > 0
+	case factTagline:
+		return answer.Tagline != ""
 	case factCertification:
 		return answer.Certification != ""
 	case factCredits:

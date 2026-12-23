@@ -196,6 +196,11 @@ func (e *enricher) nfoGap(ctx context.Context, fact string, line *answerLine) er
 // group another writer changed stops this title and nothing else. It returns
 // the result the attempt recorded, and whether the .nfo file changed.
 func (e *enricher) fillNFOFact(ctx context.Context, fact string, line *answerLine, item identityItem) (string, bool) {
+	// The tagline fills an empty element and never takes one over, so it has a
+	// rule of its own.
+	if fact == factTagline {
+		return e.fillTagline(ctx, line, item)
+	}
 	folder := filepath.Join(e.root, item.path)
 	nfoPath, rootElement := identityNFO(e.kind, folder)
 	document, err := os.ReadFile(nfoPath)
@@ -365,10 +370,15 @@ func (e *enricher) groupHeldByAnother(folder, fact string, group elementGroup, d
 		return false, nil
 	}
 	hash, err := groupHash(document, group)
-	if err != nil {
+	if err != nil || hash == "" || hash == held.Wrote {
 		return false, err
 	}
-	return hash != "" && hash != held.Wrote, nil
+	if fact != factOverview {
+		return true, nil
+	}
+	// A version from before plan 119 wrote this group with the tagline in it.
+	hash, err = groupHash(document, overviewGroupWithTagline())
+	return hash != held.Wrote, err
 }
 
 // The item entry and the attempt are one write of one file, as the identity

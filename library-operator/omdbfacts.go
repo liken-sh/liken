@@ -167,8 +167,8 @@ func omdbCertification(rated string) string {
 	}
 }
 
-// Which fields of the one answer each fact reads. OMDb names no studio and no
-// tagline, so the overview it answers holds neither. The certification is the
+// Which fields of the one answer each fact reads. OMDb names no studio, so the
+// overview it answers holds none. The certification is the
 // Rated value, which is what Jellyfin writes into the mpaa element, per its
 // MediaBrowser.Providers/Plugins/Omdb/OmdbProvider.cs, read on 2026-09-03,
 // with its two spellings of no rating written as one.

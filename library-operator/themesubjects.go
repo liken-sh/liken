@@ -47,7 +47,8 @@ func imdbVotes(ratings []nfoRating) int {
 }
 
 // scoreThemes turns the subjects into rows and drops them. It runs before
-// fillRatings, which drops the rating ledgers that this reads, and after
+// fillRatings, which drops the rating ledgers that this reads. It runs after
+// fillTaglines, which gives a subject the tagline its .nfo file lost, and after
 // fillDialogue, which gives each subject the counts of its subtitle files. The
 // dialogue fact made those counts and its ledger holds them, because a library
 // has thousands of subtitle files and the walk would read all of them over the

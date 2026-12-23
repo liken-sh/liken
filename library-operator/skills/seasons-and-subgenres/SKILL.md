@@ -508,6 +508,8 @@ To keep a title out, read its evidence and remove what it names:
 * For `length`, write the right running time in the `movie.nfo` file, as in
   `<runtime>95</runtime>`. If the movie is as short as that, there is no
   setting that keeps it out.
+* For `tagline`, write another one in the `.nfo` file. The `tagline` fact
+  fills an element that you leave empty.
 * For `class` and `picture`, there is no setting for one title. You can take
   the name of the class out of the entry's `keywords`, or `picture` out of
   the entry, and that affects every title of the strip. The titles that also

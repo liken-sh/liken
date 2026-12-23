@@ -13,7 +13,11 @@ const (
 	factArrival   = "arrival"
 	factTrickplay = "trickplay"
 
-	factOverview             = "overview"
+	factOverview = "overview"
+	// The one line a film's card leads with, which is one element of the .nfo
+	// file. It is out of the overview, because another program's file can have
+	// a plot and no tagline (taglinefact.go).
+	factTagline              = "tagline"
 	factCertification        = "certification"
 	factRatingTMDb           = "rating.tmdb"
 	factRatingIMDb           = "rating.imdb"
@@ -137,6 +141,7 @@ var factVocabulary = []string{
 	factTrickplay,
 	factIdentity,
 	factOverview,
+	factTagline,
 	factCertification,
 	factRatingTMDb,
 	factRatingIMDb,

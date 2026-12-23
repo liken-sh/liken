@@ -166,7 +166,7 @@ func (s likenDir) ledgerFacts() []string {
 // path, because it works per file, and the identity fact keys on an item
 // id, because it works per title.
 var likenFacts = []string{factProbe, factArrival, factTrickplay, factIdentity,
-	factOverview, factCertification,
+	factOverview, factTagline, factCertification,
 	factRatingTMDb, factRatingIMDb, factRatingRottenTomatoes, factRatingMetacritic,
 	factCredits, factCreditsMove, factAlternateTitles, factKeywords,
 	factPoster, factBackdrop, factLogo, factClearart, factBanner,
@@ -241,6 +241,8 @@ type likenRows struct {
 	lost []string
 	// The rating ledgers' entries, for the rows the .nfo files lack a score in.
 	keptRatings []keptRating
+	// The tagline ledger's entry, for the title whose .nfo file has none.
+	keptTaglines []keptTagline
 }
 
 // Reads every .liken file the folder holds into attempts rows. A folder that
@@ -307,6 +309,7 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 			held.colors = append(held.colors, s.notedColors(ledger.Colors)...)
 		}
 		held.keptRatings = append(held.keptRatings, s.keptRatings(fact, ledger)...)
+		held.keptTaglines = append(held.keptTaglines, s.keptTaglines(fact, ledger)...)
 		for _, attempt := range ledger.Attempts {
 			item := s.itemOf(fact, attempt.Path)
 			if item == "" || attempt.Result == "" || reshown[attempt.Path] {
@@ -369,6 +372,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 		result.reopened.noteMissing(fact, 1)
 	}
 	result.keptRatings = append(result.keptRatings, held.keptRatings...)
+	result.keptTaglines = append(result.keptTaglines, held.keptTaglines...)
 	result.credits = append(result.credits, held.credits...)
 	result.trailers = append(result.trailers, held.trailers...)
 	result.marks = append(result.marks, held.marks...)

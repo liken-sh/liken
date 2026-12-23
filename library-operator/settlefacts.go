@@ -104,6 +104,7 @@ func (r *walkResult) settleFacts(subgenres []CatalogSubgenre) {
 	r.dropReshownOutputs()
 	unmeasured := r.fillColors()
 	outputs := r.outputsOnVolume()
+	taglinesGone := r.fillTaglines()
 	r.scoreThemes(subgenres)
 	ratingsGone := r.fillRatings()
 	earlierMarks := map[string]bool{}
@@ -139,9 +140,11 @@ func (r *walkResult) settleFacts(subgenres []CatalogSubgenre) {
 			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}
-		// A fight counts too, because no writer holds a rating that is gone.
+		// A fight counts too, because no writer holds a rating or a tagline that
+		// is gone.
 		if (attempt.Result == attemptFound || attempt.Result == attemptFight) &&
-			ratingsGone[attemptKey{Item: attempt.Item, Fact: attempt.Fact}] {
+			(ratingsGone[attemptKey{Item: attempt.Item, Fact: attempt.Fact}] ||
+				taglinesGone[attemptKey{Item: attempt.Item, Fact: attempt.Fact}]) {
 			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}

@@ -26,7 +26,7 @@ import (
 // read or parsed might hold some, so it answers false.
 //
 // It reads the groups and not the nfo_facts column, because the column goes
-// by one element of each group. A title whose overview has a tagline and no
+// by one element of each group. A title whose overview has a genre and no
 // plot answers nothing there, and it would reopen on every walk.
 func nfoHoldsNoFact(path string) bool {
 	document, err := os.ReadFile(path)

@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -334,6 +335,8 @@ func (a tmdbAnswerer) answer(ctx context.Context, fact string, title titleRef) (
 	switch fact {
 	case factOverview:
 		return a.overview(ctx, title.kind, id)
+	case factTagline:
+		return a.tagline(ctx, title.kind, id)
 	case factCertification:
 		return a.certification(ctx, title.kind, id)
 	case factRatingTMDb:
@@ -351,7 +354,6 @@ func (a tmdbAnswerer) overview(ctx context.Context, kind string, id int) (factAn
 	}
 	answer := factAnswer{
 		Plot:           strings.TrimSpace(details.Overview),
-		Tagline:        strings.TrimSpace(details.Tagline),
 		Genres:         namesOf(details.Genres),
 		Studios:        details.studios(),
 		Creators:       namesOf(details.CreatedBy),
@@ -359,6 +361,21 @@ func (a tmdbAnswerer) overview(ctx context.Context, kind string, id int) (factAn
 		RuntimeMinutes: details.runtimeMinutes(),
 	}
 	return answer, answersFact(factOverview, answer), nil
+}
+
+// TMDb deletes a title that was entered twice, and answers 404 for its id from
+// then on. That is an answer, so the title is a miss and not an error, which
+// the fact would ask about again every day.
+func (a tmdbAnswerer) tagline(ctx context.Context, kind string, id int) (factAnswer, bool, error) {
+	details, err := a.client.details(ctx, kind, id)
+	if answeredWith(err, http.StatusNotFound) {
+		return factAnswer{}, false, nil
+	}
+	if err != nil {
+		return factAnswer{}, false, err
+	}
+	answer := factAnswer{Tagline: oneLineText(details.Tagline)}
+	return answer, answersFact(factTagline, answer), nil
 }
 
 func (a tmdbAnswerer) certification(ctx context.Context, kind string, id int) (factAnswer, bool, error) {

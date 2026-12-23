@@ -277,15 +277,16 @@ earlier release made without
 video keeps those tiles until the trickplay worker replaces them.
 
 The same is true of a title's `.nfo` file when it is gone, or when it
-holds nothing the `.nfo` facts write: no overview, certification,
-rating, or cast. Radarr deletes `movie.nfo` when it upgrades a movie's
-file, for example. The gaps of the overview, the certification, and the
-ratings open again, and so does the `identity` gap if the title has no
+holds nothing the `.nfo` facts write: no overview, tagline,
+certification, rating, or cast. Radarr deletes `movie.nfo` when it upgrades a movie's
+file, for example. The gaps of the overview, the tagline, the
+certification, and the ratings open again, and so does the `identity` gap if the title has no
 provider id left. A file that lost only some of these keeps its attempts,
 because a program that drops the same element each time it saves the file
 would otherwise make the facts ask again on every walk. A lost rating
 comes from the score in its `.liken/` record, as
-[The write rule](/docs/guides/enrichment/#the-write-rule) describes.
+[The write rule](/docs/guides/enrichment/#the-write-rule) describes, and
+so does a lost [tagline](/docs/guides/enrichment/#taglines).
 
 An upgrade can also import the new file under a new name and delete the
 old one, and a person can delete a video. The folder's ledgers then

@@ -42,9 +42,11 @@ func nfoGroup(fact string) elementGroup {
 	switch fact {
 	case factOverview:
 		return elementGroup{owned: []xmlElement{
-			{name: "plot"}, {name: "tagline"}, {name: "genre"},
-			{name: "studio"}, {name: "creator"}, {name: "premiered"}, {name: "runtime"},
+			{name: "plot"}, {name: "genre"}, {name: "studio"},
+			{name: "creator"}, {name: "premiered"}, {name: "runtime"},
 		}}
+	case factTagline:
+		return elementGroup{owned: []xmlElement{{name: "tagline"}}}
 	case factCertification:
 		return elementGroup{owned: []xmlElement{{name: "mpaa"}}}
 	case factCredits:
@@ -58,6 +60,14 @@ func nfoGroup(fact string) elementGroup {
 	return elementGroup{}
 }
 
+// The overview's group before the tagline was a fact of its own (plan 119).
+// The hash in an overview ledger from then covers the tagline as well.
+func overviewGroupWithTagline() elementGroup {
+	group := nfoGroup(factOverview)
+	group.owned = append(group.owned, nfoGroup(factTagline).owned...)
+	return group
+}
+
 // The group one fact writes, in the order a reader of the file expects. An
 // empty value writes no element at all.
 func nfoElements(fact string, answer factAnswer) [][]byte {
@@ -67,6 +77,8 @@ func nfoElements(fact string, answer factAnswer) [][]byte {
 	switch fact {
 	case factOverview:
 		return overviewElements(answer)
+	case factTagline:
+		return [][]byte{textElement("tagline", answer.Tagline)}
 	case factCertification:
 		return [][]byte{textElement("mpaa", answer.Certification)}
 	case factCredits:
@@ -97,9 +109,6 @@ func overviewElements(answer factAnswer) [][]byte {
 	var elements [][]byte
 	if answer.Plot != "" {
 		elements = append(elements, textElement("plot", answer.Plot))
-	}
-	if answer.Tagline != "" {
-		elements = append(elements, textElement("tagline", answer.Tagline))
 	}
 	for _, genre := range answer.Genres {
 		elements = append(elements, textElement("genre", genre))

@@ -358,7 +358,7 @@ func mergeKeywords(held []keywordEntry, tags []string, answers []keywordAnswer) 
 func namedKeywords(held []keywordEntry, answers []keywordAnswer) []keywordEntry {
 	var entries []keywordEntry
 	give := func(name, block string) {
-		if name = keywordText(name); name == "" {
+		if name = oneLineText(name); name == "" {
 			return
 		}
 		at := slices.IndexFunc(entries, func(entry keywordEntry) bool { return strings.EqualFold(entry.Name, name) })
@@ -390,9 +390,9 @@ func namedKeywords(held []keywordEntry, answers []keywordAnswer) []keywordEntry 
 	return entries
 }
 
-// A keyword as one line of text. A control character has no form in XML 1.0,
+// A provider's text as one line. A control character has no form in XML 1.0,
 // and one of them in the .nfo file makes the whole file unreadable.
-func keywordText(name string) string {
+func oneLineText(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || r == '\uFFFE' || r == '\uFFFF' {
 			return ' '

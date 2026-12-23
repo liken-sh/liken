@@ -94,7 +94,7 @@ func episodeMetaFrom(raw episodeNFO) episodeMeta {
 			ProviderIDs: providers,
 			Ratings:     bodyRatings(raw.Ratings.Ratings),
 		},
-		NFOFacts: nfoFactsAnswered(raw.Plot, "", raw.Ratings.Ratings),
+		NFOFacts: nfoFactsAnswered(raw.Plot, "", "", raw.Ratings.Ratings),
 		Duration: itemDuration(stream, raw.Runtime),
 		Stream:   stream,
 	}

@@ -230,6 +230,16 @@ func TestAnNFOSaysWhichFactsItAnswers(t *testing.T) {
 			want: []string{factRatingIMDb, factRatingRottenTomatoes, factRatingMetacritic},
 		},
 		{
+			name: "an .nfo file Radarr wrote, with an empty tagline",
+			nfo:  `<movie><title>One</title><plot>A plot.</plot><tagline /></movie>`,
+			want: []string{factOverview},
+		},
+		{
+			name: "an .nfo file with a tagline",
+			nfo:  `<movie><title>One</title><tagline>One line.</tagline></movie>`,
+			want: []string{factTagline},
+		},
+		{
 			name: "an .nfo file with a site no fact holds",
 			nfo: `<movie><title>One</title>` +
 				`<ratings><rating name="trakt" max="10"><value>7</value></rating></ratings></movie>`,

@@ -12,6 +12,7 @@ var factVocabulary = []string{
 	"trickplay",
 	"identity",
 	"overview",
+	"tagline",
 	"certification",
 	"rating.tmdb",
 	"rating.imdb",

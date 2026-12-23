@@ -317,6 +317,7 @@ var gapQueries = map[string]string{
 	// A title missing one of the ids liken keys titles on.
 	factIdentity:             identityGapSQL(),
 	factOverview:             nfoGapQuery(factOverview),
+	factTagline:              nfoGapQuery(factTagline),
 	factCertification:        nfoGapQuery(factCertification),
 	factRatingTMDb:           nfoGapQuery(factRatingTMDb),
 	factRatingIMDb:           imdbRatingGapQuery(),

@@ -212,7 +212,7 @@ func parseMovieNFO(data []byte) (movieMeta, error) {
 		SetID:     setID(strings.TrimSpace(raw.Set.TMDBColID), collection),
 		Tags:      raw.Tags,
 		IMDbVotes: imdbVotes(raw.Ratings.Ratings),
-		NFOFacts: nfoFactsAnswered(raw.Plot, contentRating(raw.MPAA, raw.Certification),
+		NFOFacts: nfoFactsAnswered(raw.Plot, raw.Tagline, contentRating(raw.MPAA, raw.Certification),
 			raw.Ratings.Ratings),
 	}, nil
 }
@@ -259,7 +259,7 @@ func parseSeriesNFO(data []byte) (seriesMeta, error) {
 		},
 		Tags:      raw.Tags,
 		IMDbVotes: imdbVotes(raw.Ratings.Ratings),
-		NFOFacts: nfoFactsAnswered(raw.Plot, contentRating(raw.MPAA, raw.Certification),
+		NFOFacts: nfoFactsAnswered(raw.Plot, raw.Tagline, contentRating(raw.MPAA, raw.Certification),
 			raw.Ratings.Ratings),
 	}, nil
 }

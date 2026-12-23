@@ -27,6 +27,7 @@ var factRuns = map[string]factRun{
 	factIdentity: func(ctx context.Context, e *enricher) error { return e.identityFact(ctx) },
 
 	factOverview:             nfoFactRun(factOverview),
+	factTagline:              nfoFactRun(factTagline),
 	factCertification:        nfoFactRun(factCertification),
 	factRatingTMDb:           nfoFactRun(factRatingTMDb),
 	factRatingIMDb:           nfoFactRun(factRatingIMDb),

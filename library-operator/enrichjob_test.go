@@ -429,7 +429,7 @@ func TestAPhaseRunsWhereASourceServesItsFacts(t *testing.T) {
 		{name: "nfo from a provider of the overview", provider: readyProvider("tmdb", "house", factIdentity, factOverview),
 			phase: nfoContainerName, want: factOverview},
 		{name: "nfo from a provider of every fact", provider: readyProvider("tmdb", "house"),
-			phase: nfoContainerName, want: "overview,certification,rating.tmdb,credits,keywords"},
+			phase: nfoContainerName, want: "overview,tagline,certification,rating.tmdb,credits,keywords"},
 		{name: "art from a provider of one art fact", provider: readyProvider("tmdb", "house", factPoster),
 			phase: artContainerName, want: factPoster},
 		{name: "art from a provider of every fact", provider: readyProvider("tmdb", "house"),

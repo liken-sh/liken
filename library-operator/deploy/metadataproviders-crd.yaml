@@ -194,6 +194,7 @@ spec:
                       - trickplay
                       - identity
                       - overview
+                      - tagline
                       - certification
                       - rating.tmdb
                       - rating.imdb

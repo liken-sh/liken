@@ -186,6 +186,9 @@ type likenItem struct {
 	// The score a rating fact got, which stays when another program takes the
 	// rating out of the .nfo file (keptratings.go).
 	Rating *titleRating `yaml:"rating,omitempty"`
+	// The tagline the tagline fact got, which stays when another program
+	// empties the element in the .nfo file (taglinefact.go).
+	Tagline string `yaml:"tagline,omitempty"`
 }
 
 // One name reads back as the one provider that answered, so a fact that takes

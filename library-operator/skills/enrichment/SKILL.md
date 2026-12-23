@@ -39,9 +39,9 @@ an API key, store the key in a `Secret` in the same namespace:
 
 The providers, and the facts each one serves:
 
-* `tmdb`, The Movie Database: identity, overview, certification, its
-  own rating, credits, keywords, poster, backdrop, logo, season posters, episode
-  stills, trailers, and the people's ids, biographies, and headshots.
+* `tmdb`, The Movie Database: identity, overview, tagline,
+  certification, its own rating, credits, keywords, poster, backdrop,
+  logo, season posters, episode stills, trailers, and the people's ids, biographies, and headshots.
   Every library starts here, because identification happens through
   TMDb.
 * `omdb`, OMDb: overview, certification, and the IMDb, Rotten
@@ -1103,9 +1103,10 @@ a video that left its folder, whoever wrote them, and it leaves the
 kinds that other programs own.
 
 Each fact owns a fixed group of elements in the `.nfo` file and writes
-nothing outside it. The `overview` fact owns the plot, the tagline,
-the genres, the studios, a series' creators, the premiere date, and
-the runtime. Each
+nothing outside it. The `overview` fact owns the plot, the genres,
+the studios, a series' creators, the premiere date, and the runtime.
+`tagline` owns the tagline, by a rule of its own that
+[Taglines](#taglines) describes. Each
 rating owns its one element. `credits` owns the actors, directors,
 and writers. Before a fact writes again, it hashes the group as it is
 now and compares that hash with the one it recorded after its last
@@ -1115,7 +1116,7 @@ counts the fights. A group that has no element left is not a fight:
 no writer holds it, so the fact writes it again. Radarr deletes
 `movie.nfo` when it upgrades a movie's file, and this rule lets each
 fact fill the new file. The next walk opens the gaps of the overview,
-the certification, and the ratings, as
+the tagline, the certification, and the ratings, as
 [A file replaced at the same path](https://liken.sh/library/docs/guides/scanning/#a-file-replaced-at-the-same-path)
 describes. The cast on the screens stays, because it comes from
 `.liken/credits.yaml`. To write the cast into the new `.nfo` file as well,
@@ -1174,6 +1175,50 @@ changed the file in between, it applies its change to what that
 writer left, so neither change is lost. The two clusters can still do
 the same work twice. The check keeps each other's writes, and it does
 not divide the work between them.
+
+### Taglines
+
+The media browser leads a film's card with its tagline, because the
+poster beside it already has the title. A film with no tagline shows its
+title twice. The `tagline` fact fills the `<tagline>` element of the
+`.nfo` file of each movie and each series, and only `tmdb` serves it.
+
+Radarr writes an empty `<tagline />` into every `movie.nfo`, beside the plot
+and the genres. So the fact treats an empty element as a missing one. It
+puts the tagline in its place and leaves the rest of the file as it is. A
+tagline that a person or another program wrote stays, also when you
+refresh the fact. If it replaced one that the fact wrote, a refresh
+records a fight.
+
+When Radarr writes the file again, it empties the element. The fact keeps
+the tagline in `.liken/tagline.yaml`, and the walk takes it from there, so
+the screens still show it:
+
+    items:
+      - path: .
+        provider: tmdb
+        id: {tmdb: 4242}
+        written: 2026-12-23T19:02:11Z
+        tagline: The ice remembers.
+
+The fact puts the tagline back in the file once its last attempt is
+thirty days old, so it and Radarr don't keep changing the file for each
+other. Until then, Jellyfin and Kodi show none, because they read the
+`.nfo` file. To put the taglines back sooner:
+
+    kubectl liken library reenrich movies --only tagline
+
+TMDb has no tagline for some titles. The fact records a miss and asks
+again after thirty days. It asks nothing about a title whose folder it
+can't write to.
+
+After an upgrade from a version without this fact, the next full walk
+fills the taglines of the whole library. The fact sends one request for
+each title that has none. It takes about a second for each title on a
+network volume, so about half an hour for 1,600 films. To start it now,
+run `kubectl liken library rescan movies`. If your `tmdb` provider has
+`spec.facts`, add `tagline` to the list. The `overview` fact no longer
+writes a tagline.
 
 ### People
 

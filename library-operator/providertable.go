@@ -96,6 +96,7 @@ var providerBlocks = []providerBlock{
 		facts: []string{
 			factIdentity,
 			factOverview,
+			factTagline,
 			factCertification,
 			factRatingTMDb,
 			factCredits,

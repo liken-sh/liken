@@ -126,13 +126,14 @@ func TestAGroupEditWritesEachFactsOwnElements(t *testing.T) {
 		{
 			fact: factOverview,
 			want: []string{
-				"<plot>A new plot.</plot>", "<tagline>A new tagline.</tagline>",
+				"<plot>A new plot.</plot>", "<tagline>An old tagline.</tagline>",
 				"<genre>Drama</genre>", "<genre>Thriller</genre>",
 				"<studio>Harbour Pictures</studio>", "<premiered>2011-05-06</premiered>",
 				"<runtime>101</runtime>",
 			},
-			gone: []string{"An old plot.", "An old tagline."},
+			gone: []string{"An old plot."},
 		},
+		{fact: factTagline, want: []string{"<tagline>A new tagline.</tagline>"}, gone: []string{"An old tagline."}},
 		{fact: factCertification, want: []string{"<mpaa>PG-13</mpaa>"}, gone: []string{"<mpaa>PG</mpaa>"}},
 		{
 			fact: factRatingTMDb,

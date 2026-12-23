@@ -59,6 +59,9 @@ type walkResult struct {
 	// The entries of the rating ledgers, which the folder read copies into the
 	// rows they rate and then drops.
 	keptRatings []keptRating
+	// The entries of the tagline ledgers, which the folder read copies into the
+	// titles whose .nfo files have none and then drops.
+	keptTaglines []keptTagline
 	// The people, which no title folder holds. The credits of each title come off
 	// its own credits ledger, and the people themselves come off the walk of
 	// .contributors/ after the last title folder.

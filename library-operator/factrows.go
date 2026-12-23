@@ -151,7 +151,7 @@ func (e *enricher) writeOwnedRows(ctx context.Context, fact string, result *walk
 }
 
 var nfoFactSet = map[string]bool{
-	factOverview: true, factCertification: true, factRatingTMDb: true, factRatingIMDb: true,
+	factOverview: true, factTagline: true, factCertification: true, factRatingTMDb: true, factRatingIMDb: true,
 	factRatingRottenTomatoes: true, factRatingMetacritic: true,
 }
 

@@ -33,8 +33,8 @@ func TestTheTMDbAnswererReadsWhatTheProviderStates(t *testing.T) {
 		{
 			name: "a movie's overview", kind: libraryKindMovies, id: "4242", fact: factOverview,
 			check: func(t *testing.T, answer factAnswer) {
-				if answer.Plot != "A keeper watches the ice." || answer.Tagline != "The ice remembers." {
-					t.Errorf("answer = %+v, want the plot and the tagline", answer)
+				if answer.Plot != "A keeper watches the ice." {
+					t.Errorf("answer = %+v, want the plot", answer)
 				}
 				if !slices.Equal(answer.Genres, []string{"Drama", "Thriller"}) ||
 					!slices.Equal(answer.Studios, []string{"Harbour Pictures"}) {
@@ -42,6 +42,22 @@ func TestTheTMDbAnswererReadsWhatTheProviderStates(t *testing.T) {
 				}
 				if answer.Premiered != "2011-05-06" || answer.RuntimeMinutes != 101 {
 					t.Errorf("answer = %+v, want the release date and the runtime", answer)
+				}
+			},
+		},
+		{
+			name: "a movie's tagline", kind: libraryKindMovies, id: "4242", fact: factTagline,
+			check: func(t *testing.T, answer factAnswer) {
+				if answer.Tagline != "The ice remembers." {
+					t.Errorf("answer = %+v, want the tagline", answer)
+				}
+			},
+		},
+		{
+			name: "a series' tagline", kind: libraryKindSeries, id: "99", fact: factTagline,
+			check: func(t *testing.T, answer factAnswer) {
+				if answer.Tagline != "Nine ways home." {
+					t.Errorf("answer = %+v, want the tagline", answer)
 				}
 			},
 		},

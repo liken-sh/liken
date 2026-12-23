@@ -65,10 +65,11 @@ func seedNFOGap(t *testing.T, catalog *Catalog, root, folder, id string) string 
 func harbourAnswers() map[string]factAnswer {
 	return map[string]factAnswer{
 		factOverview: {
-			Plot: "A keeper watches the ice.", Tagline: "The ice remembers.",
+			Plot:   "A keeper watches the ice.",
 			Genres: []string{"Drama"}, Studios: []string{"Harbour Pictures"},
 			Premiered: "2011-05-06", RuntimeMinutes: 101,
 		},
+		factTagline:              {Tagline: "The ice remembers."},
 		factCertification:        {Certification: "PG-13"},
 		factRatingTMDb:           {Rating: &titleRating{Value: 8.4, Votes: 1234}},
 		factRatingIMDb:           {Rating: &titleRating{Value: 7.9, Votes: 5678}},
