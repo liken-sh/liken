@@ -9,7 +9,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 )
 
@@ -124,25 +123,11 @@ func themeKeys(keys []string) []themeKey {
 // The themes this library holds that the current epoch did not mark, one
 // bounded batch: the themes of a title that left the volume, and a theme that
 // a title no longer scores enough for.
-//
-// The facts run beside the walk, and one that writes a title after the walk
-// read it can give it a theme the walk did not mark. So the sweep leaves a
-// title with an attempt from after the walk's start to the next walk.
 func themePruneSQL() string {
 	return `SELECT item || char(31) || theme FROM themes` +
 		` WHERE library = ?` +
-		` AND '` + seenTheme + `' || item || char(31) || theme` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + themeUnattemptedClause +
+		` AND ` + unmarkedClause(seenTheme, `item || char(31) || theme`) +
 		` LIMIT ?`
-}
-
-// The one parameter is the walk's start.
-const themeUnattemptedClause = `NOT EXISTS (SELECT 1 FROM attempts` +
-	` WHERE attempts.library = themes.library AND attempts.item = themes.item AND attempts.at >= ?)`
-
-func themePruneParams(library string, epoch int64) []any {
-	return []any{library, epoch, walkStart(epoch), pruneBatch}
 }
 
 // A rescan reaches one folder's themes through the movie, series, and episode
@@ -153,15 +138,9 @@ func scopedThemePruneSQL() string {
 	}
 	return `SELECT item || char(31) || theme FROM themes` +
 		` WHERE library = ?` +
-		` AND '` + seenTheme + `' || item || char(31) || theme` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + themeUnattemptedClause +
+		` AND ` + unmarkedClause(seenTheme, `item || char(31) || theme`) +
 		` AND item IN (` + scope("movies") + ` UNION ` + scope("series") + ` UNION ` + scope("episodes") + `)` +
 		` LIMIT ?`
-}
-
-func scopedThemePruneParams(library, folder string, epoch int64) []any {
-	return slices.Insert(scopedAliasPruneParams(library, folder, epoch), 2, any(walkStart(epoch)))
 }
 
 // One bounded batch of one library's themes, for the whole-library sweep.

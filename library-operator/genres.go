@@ -102,9 +102,7 @@ func genreKeys(keys []string) []genreKey {
 func genrePruneSQL() string {
 	return `SELECT item || char(31) || rank FROM genres` +
 		` WHERE library = ?` +
-		` AND '` + seenGenre + `' || item || char(31) || rank` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + unattemptedSince("genres", "item") +
+		` AND ` + unmarkedClause(seenGenre, `item || char(31) || rank`) +
 		` LIMIT ?`
 }
 
@@ -116,15 +114,13 @@ func scopedGenrePruneSQL() string {
 	}
 	return `SELECT item || char(31) || rank FROM genres` +
 		` WHERE library = ?` +
-		` AND '` + seenGenre + `' || item || char(31) || rank` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + unattemptedSince("genres", "item") +
+		` AND ` + unmarkedClause(seenGenre, `item || char(31) || rank`) +
 		` AND item IN (` + scope("movies") + ` UNION ` + scope("series") + `)` +
 		` LIMIT ?`
 }
 
 func scopedGenrePruneParams(library, folder string, epoch int64) []any {
-	params := []any{library, epoch, walkStart(epoch)}
+	params := []any{library, epoch}
 	for range 2 {
 		params = append(params, library)
 		params = append(params, pathScopeParams(folder)...)

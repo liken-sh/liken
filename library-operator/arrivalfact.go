@@ -148,7 +148,7 @@ func (e *enricher) writeArrivalErrors(ctx context.Context, work arrivalWork, at 
 			Result:  attemptError,
 		})
 	}
-	if _, err := e.catalog.UpsertAttempts(ctx, rows); err != nil {
+	if err := e.writeAttemptRows(ctx, rows); err != nil {
 		e.logf("could not write the %s attempt rows of %s: %v", factArrival, e.named(work.folder), err)
 	}
 }

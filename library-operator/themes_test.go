@@ -4,7 +4,6 @@ package main
 // they leave the catalog.
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -175,45 +174,6 @@ func TestTheClassComesFromTheLedgerAlone(t *testing.T) {
 			subject := themeSubject{kind: "movies", title: "Tower Nine", tags: withLedgerTags(plainTags(test.tags), test.entries)}
 			if got := scoresOf(subject)[themeChristmas]; got != test.want {
 				t.Errorf("score = %d, want %d", got, test.want)
-			}
-		})
-	}
-}
-
-// A walk reads a title, a fact writes the title's keywords, and then the walk
-// prunes. The walk marked no theme of the title, and the row must stand.
-func TestAThemeThatAFactWroteDuringTheWalkStands(t *testing.T) {
-	prunes := map[string]func(ctx context.Context, catalog *Catalog, epoch int64) (int, error){
-		"a full walk": func(ctx context.Context, catalog *Catalog, epoch int64) (int, error) {
-			return pruneLibrary(ctx, catalog, "house/movies", epoch)
-		},
-		"a rescan of the folder": func(ctx context.Context, catalog *Catalog, epoch int64) (int, error) {
-			return pruneScope(ctx, catalog, "house/movies", "Dry Creek (1992)", epoch)
-		},
-	}
-	for name, prune := range prunes {
-		t.Run(name, func(t *testing.T) {
-			catalog := newThemeCatalog(t)
-			start := time.Now()
-			walk := walkMovies(themeVolume(t), "house/movies", nil)
-			if err := flushWalk(t.Context(), catalog, walk, start.UnixNano()); err != nil {
-				t.Fatal(err)
-			}
-			written := []themeRow{{Library: "house/movies", Item: "movie:tmdb:1003", Theme: "heists", Kind: "movies", Score: 4}}
-			if _, err := catalog.ReplaceThemes(t.Context(), "house/movies", "movie:tmdb:1003", written); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := catalog.UpsertAttempts(t.Context(), []attemptRow{{Library: "house/movies", Item: "movie:tmdb:1003",
-				Fact: factKeywords, At: start.Unix() + 1, Result: attemptFound}}); err != nil {
-				t.Fatal(err)
-			}
-
-			if _, err := prune(t.Context(), catalog, start.UnixNano()); err != nil {
-				t.Fatal(err)
-			}
-
-			if got := themeLines(t, catalog, "house/movies"); !strings.Contains(got, "movie:tmdb:1003|heists") {
-				t.Errorf("themes =\n%s\nwant the row the fact wrote among them", got)
 			}
 		})
 	}

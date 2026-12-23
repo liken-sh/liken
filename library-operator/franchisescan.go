@@ -26,10 +26,10 @@ func (s *scanner) franchiseScan(ctx context.Context) error {
 	// that failed last time is asked again here.
 	s.fetchFranchiseArt(ctx)
 
-	if err := s.catalog.ensureSeen(ctx); err != nil {
+	epoch, err := s.catalog.beginMarks(ctx)
+	if err != nil {
 		return s.walkFailed("ensure the seen table", err)
 	}
-	epoch := time.Now().UnixNano()
 	before, err := s.catalog.countItems(ctx, s.library)
 	if err != nil {
 		return s.walkFailed("count the catalog before the walk", err)

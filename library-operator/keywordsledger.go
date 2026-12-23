@@ -19,9 +19,10 @@ type keywordEntry struct {
 	// A person took the tag out of the .nfo file after the fact wrote it, so
 	// the fact does not write it again.
 	Removed bool `yaml:"removed,omitempty"`
-	// The fact is about to write the tag. An entry that keeps this mark is
-	// from a run that ended before it knew that the .nfo file was written, and
-	// the next run writes the tag where it is missing.
+	// The fact is about to write the tag, or to take it out. An entry that
+	// keeps this mark is from a run that ended before it knew that the .nfo
+	// file was written. So a missing tag is no person's doing, and the next run
+	// writes it where a source gives it.
 	Pending bool `yaml:"pending,omitempty"`
 }
 

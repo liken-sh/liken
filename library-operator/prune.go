@@ -7,6 +7,24 @@ package main
 // epoch. So a removal survives a restart, and the scanner never holds the
 // whole key set in memory.
 //
+// One rule decides what a sweep keeps: a row stays where its key has a mark
+// from the sweep's own epoch or a later one (unmarkedClause). No sweep reads a
+// time off a row, because a file, an attempt, or a whole node can have a wrong
+// clock, and because an attempt doesn't say which rows its fact wrote.
+//
+// The rule holds for the rows of other writers because each of them marks too.
+// The phases of a Job run beside the walk, through the same agent, and one can
+// write a title that the walk already read. So a fact marks the keys it read
+// from the volume before it writes their rows (enricher.mark), and a rescan of
+// one folder does the same with its own epoch (flushWalk). Both epochs are
+// later than the walk's. Two things keep the order of the marks true:
+//
+//   - A mark only moves forward. The walk can write a folder after a rescan of
+//     it, and the rescan's sweep still finds its own mark.
+//   - The first act of a walk or a rescan drops the marks from the future
+//     (beginMarks), which a node whose clock was ahead left behind. They would
+//     otherwise keep a title that left the volume.
+//
 // The seen table is local to the agent and never gossips. A mark on a
 // replicated row would gossip to every reader on every walk, and a new
 // column on a populated cr-sqlite table backfills a clock row for every
@@ -17,6 +35,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -47,11 +66,13 @@ var pruneRatioFloor = 8
 // The index on epoch is what every prune query reads, because each one
 // asks for the ids this epoch marked.
 func (c *Catalog) ensureSeen(ctx context.Context) error {
-	_, err := c.apply(ctx, []statement{
-		{sql: `CREATE TABLE IF NOT EXISTS seen (id TEXT NOT NULL PRIMARY KEY, epoch INTEGER NOT NULL DEFAULT 0)`},
-		{sql: `CREATE INDEX IF NOT EXISTS seen_epoch ON seen (epoch)`},
-	})
+	_, err := c.apply(ctx, createSeen)
 	return err
+}
+
+var createSeen = []statement{
+	{sql: `CREATE TABLE IF NOT EXISTS seen (id TEXT NOT NULL PRIMARY KEY, epoch INTEGER NOT NULL DEFAULT 0)`},
+	{sql: `CREATE INDEX IF NOT EXISTS seen_epoch ON seen (epoch)`},
 }
 
 // The key spaces of the seen table. Four kinds of key are marked, and an
@@ -94,13 +115,35 @@ const (
 // string with char(31).
 const linkKeySeparator = "\x1f"
 
-// markSeen marks every id with the current epoch. A re-mark of an id
-// already present updates its epoch in place.
+// How far ahead of now a mark may be before it counts as one from a clock that
+// was wrong. A mark that a rescan makes while beginMarks runs is a moment ahead
+// of the time beginMarks read, and it must stay.
+const markSlack = 5 * time.Minute
+
+// beginMarks readies the seen table for a walk or a rescan, and answers its
+// epoch.
+func (c *Catalog) beginMarks(ctx context.Context) (int64, error) {
+	_, err := c.apply(ctx, append(slices.Clone(createSeen), statement{
+		sql:    `DELETE FROM seen WHERE epoch > ?`,
+		params: []any{time.Now().Add(markSlack).UnixNano()},
+	}))
+	return time.Now().UnixNano(), err
+}
+
+// The condition that a row's key has no mark from the sweep's epoch or a later
+// one. key is the SQL that joins the key's columns the way the mark joined
+// them, and the one parameter is the epoch.
+func unmarkedClause(space, key string) string {
+	return `'` + space + `' || ` + key + ` NOT IN (SELECT id FROM seen WHERE epoch >= ?)`
+}
+
+// markSeen marks every id with an epoch. An id that is already marked keeps
+// the later of the two.
 func (c *Catalog) markSeen(ctx context.Context, ids []string, epoch int64) (int, error) {
 	statements := make([]statement, len(ids))
 	for i, id := range ids {
 		statements[i] = statement{
-			sql:    `INSERT INTO seen (id, epoch) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET epoch = excluded.epoch`,
+			sql:    `INSERT INTO seen (id, epoch) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET epoch = max(epoch, excluded.epoch)`,
 			params: []any{id, epoch},
 		}
 	}
@@ -153,11 +196,11 @@ func (c *Catalog) countItemsByKind(ctx context.Context, library string) (map[str
 	return counts, nil
 }
 
-// countSeen reads how many ids this epoch marked. The prune guard reads
-// it, because an epoch that marked nothing would sweep every row the
-// library holds.
+// countSeen reads how many ids this epoch or a later one marked. The prune
+// guard reads it, because a sweep with no mark to go by would take every row
+// the library holds.
 func (c *Catalog) countSeen(ctx context.Context, epoch int64) (int, error) {
-	return c.queryInt(ctx, `SELECT count(*) FROM seen WHERE epoch = ?`, []any{epoch})
+	return c.queryInt(ctx, `SELECT count(*) FROM seen WHERE epoch >= ?`, []any{epoch})
 }
 
 // countFiles reads how many file rows the catalog holds for this
@@ -337,7 +380,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 		removed += n
 	}
 
-	n, err = catalog.sweep(ctx, linkPruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, linkPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteFileItems(ctx, library, fileItemKeys(keys))
 		})
@@ -346,7 +389,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	}
 	removed += n
 
-	n, err = catalog.sweep(ctx, filePruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, filePruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return deleteFilesWithStreams(ctx, catalog, library, keys)
 		})
@@ -355,7 +398,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	}
 	removed += n
 
-	n, err = catalog.sweep(ctx, attemptPruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, attemptPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteAttempts(ctx, library, attemptKeys(keys))
 		})
@@ -367,7 +410,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	// The people, swept the way every other table is. The credits of a title that
 	// left the volume are unmarked with it, and a person whose directory left the
 	// store leaves with their ids.
-	n, err = catalog.sweep(ctx, creditPruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, creditPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteCredits(ctx, library, creditKeys(keys))
 		})
@@ -378,7 +421,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 
 	// The trailers of a title that left the volume are unmarked with it, and a
 	// provider that dropped a video leaves the row it wrote unmarked.
-	n, err = catalog.sweep(ctx, trailerPruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, trailerPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteTrailers(ctx, library, trailerKeys(keys))
 		})
@@ -387,7 +430,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	}
 	removed += n
 
-	n, err = catalog.sweep(ctx, contributorAliasPruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, contributorAliasPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteContributorAliases(ctx, library, contributorAliasKeys(keys))
 		})
@@ -396,7 +439,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	}
 	removed += n
 
-	n, err = catalog.sweep(ctx, contributorIDPruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, contributorIDPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteContributorIDs(ctx, library, contributorIDKeys(keys))
 		})
@@ -418,7 +461,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 	// The genres of a title that left the volume are unmarked with it, and an
 	// .nfo file that lists fewer genres than before leaves its higher ranks
 	// unmarked.
-	n, err = catalog.sweep(ctx, genrePruneSQL(), []any{library, epoch, walkStart(epoch), pruneBatch},
+	n, err = catalog.sweep(ctx, genrePruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteGenres(ctx, library, genreKeys(keys))
 		})
@@ -429,7 +472,7 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 
 	// A title that no longer scores enough for a theme leaves that theme's row
 	// unmarked.
-	n, err = catalog.sweep(ctx, themePruneSQL(), themePruneParams(library, epoch),
+	n, err = catalog.sweep(ctx, themePruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteThemes(ctx, library, themeKeys(keys))
 		})
@@ -530,9 +573,7 @@ func trailerKeys(keys []string) []trailerKey {
 func trailerPruneSQL() string {
 	return `SELECT item || char(31) || provider || char(31) || key FROM trailers` +
 		` WHERE library = ?` +
-		` AND '` + seenTrailer + `' || item || char(31) || provider || char(31) || key` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + unattemptedSince("trailers", "item") +
+		` AND ` + unmarkedClause(seenTrailer, `item || char(31) || provider || char(31) || key`) +
 		` LIMIT ?`
 }
 
@@ -545,15 +586,13 @@ func scopedTrailerPruneSQL() string {
 	}
 	return `SELECT item || char(31) || provider || char(31) || key FROM trailers` +
 		` WHERE library = ?` +
-		` AND '` + seenTrailer + `' || item || char(31) || provider || char(31) || key` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + unattemptedSince("trailers", "item") +
+		` AND ` + unmarkedClause(seenTrailer, `item || char(31) || provider || char(31) || key`) +
 		` AND item IN (` + scope("movies") + ` UNION ` + scope("series") + `)` +
 		` LIMIT ?`
 }
 
 func scopedTrailerPruneParams(library, folder string, epoch int64) []any {
-	params := []any{library, epoch, walkStart(epoch)}
+	params := []any{library, epoch}
 	for range 2 {
 		params = append(params, library)
 		params = append(params, pathScopeParams(folder)...)
@@ -569,9 +608,7 @@ func scopedTrailerPruneParams(library, folder string, epoch int64) []any {
 func linkPruneSQL() string {
 	return `SELECT path || char(31) || item FROM file_items` +
 		` WHERE library = ?` +
-		` AND '` + seenLink + `' || path || char(31) || item` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + linkOfOlderFileClause +
+		` AND ` + unmarkedClause(seenLink, `path || char(31) || item`) +
 		` LIMIT ?`
 }
 
@@ -581,8 +618,7 @@ func linkPruneSQL() string {
 // text carries no injection.
 func itemPruneSQL(table, key, space string) string {
 	return `SELECT ` + key + ` FROM ` + table +
-		` WHERE library = ? AND '` + space + `' || ` + key +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?) LIMIT ?`
+		` WHERE library = ? AND ` + unmarkedClause(space, key) + ` LIMIT ?`
 }
 
 // pathScopeClause matches the rows of one title folder: the item at the
@@ -651,7 +687,7 @@ func pruneScope(ctx context.Context, catalog *Catalog, library, folder string, e
 	removed += n
 
 	// The themes are swept through the folder's movie, series, and episode rows.
-	n, err = catalog.sweep(ctx, scopedThemePruneSQL(), scopedThemePruneParams(library, folder, epoch),
+	n, err = catalog.sweep(ctx, scopedThemePruneSQL(), scopedAliasPruneParams(library, folder, epoch),
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteThemes(ctx, library, themeKeys(keys))
 		})
@@ -703,7 +739,7 @@ func pruneScope(ctx context.Context, catalog *Catalog, library, folder string, e
 		removed += n
 	}
 
-	n, err = catalog.sweep(ctx, scopedLinkPruneSQL(), append(scopedItemPruneParams(library, folder, epoch)[:5], walkStart(epoch), pruneBatch),
+	n, err = catalog.sweep(ctx, scopedLinkPruneSQL(), scopedItemPruneParams(library, folder, epoch),
 		func(ctx context.Context, keys []string) (int, error) {
 			return catalog.DeleteFileItems(ctx, library, fileItemKeys(keys))
 		})
@@ -712,7 +748,7 @@ func pruneScope(ctx context.Context, catalog *Catalog, library, folder string, e
 	}
 	removed += n
 
-	n, err = catalog.sweep(ctx, scopedFilePruneSQL(), append(scopedItemPruneParams(library, folder, epoch)[:5], walkStart(epoch), pruneBatch),
+	n, err = catalog.sweep(ctx, scopedFilePruneSQL(), scopedItemPruneParams(library, folder, epoch),
 		func(ctx context.Context, keys []string) (int, error) {
 			return deleteFilesWithStreams(ctx, catalog, library, keys)
 		})
@@ -730,48 +766,25 @@ func pruneScope(ctx context.Context, catalog *Catalog, library, folder string, e
 func scopedLinkPruneSQL() string {
 	return `SELECT path || char(31) || item FROM file_items` +
 		` WHERE library = ? AND ` + pathScopeClause("path") +
-		` AND '` + seenLink + `' || path || char(31) || item` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND ` + linkOfOlderFileClause +
+		` AND ` + unmarkedClause(seenLink, `path || char(31) || item`) +
 		` LIMIT ?`
 }
 
-// A walk's epoch is its start in nanoseconds, and a row a fact writes after
-// that start carries no mark from the walk. The sweep spares a file whose
-// modified time, and an attempt whose time, is past the start, so a poster
-// written while the walk ran survives to the next walk, which marks it. The
-// link of such a file stays with it, and the rows of an item stay where the
-// item has such an attempt (unattemptedSince).
-//
-// A rescan of one folder beside the walk, as the identity fact runs one,
-// marks its rows with an epoch of its own, which is later than the walk's.
-// So every sweep keeps a row with a mark from its own epoch or a later one.
-func walkStart(epoch int64) int64 {
-	return epoch / int64(time.Second)
-}
-
-// The one parameter is the walk's start.
-const linkOfOlderFileClause = `NOT EXISTS (SELECT 1 FROM files` +
-	` WHERE files.library = file_items.library AND files.path = file_items.path AND files.modified >= ?)`
-
 func filePruneSQL() string {
 	return `SELECT path FROM files` +
-		` WHERE library = ? AND '` + seenFile + `' || path` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND modified < ? LIMIT ?`
+		` WHERE library = ? AND ` + unmarkedClause(seenFile, `path`) +
+		` LIMIT ?`
 }
 
 func scopedFilePruneSQL() string {
 	return `SELECT path FROM files` +
-		` WHERE library = ? AND ` + pathScopeClause("path") + ` AND '` + seenFile + `' || path` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND modified < ? LIMIT ?`
+		` WHERE library = ? AND ` + pathScopeClause("path") + ` AND ` + unmarkedClause(seenFile, `path`) +
+		` LIMIT ?`
 }
 
 func scopedItemPruneSQL(table, key, space string) string {
 	return `SELECT ` + key + ` FROM ` + table +
-		` WHERE library = ? AND ` + pathScopeClause("path") + ` AND '` + space + `' || ` + key +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?) LIMIT ?`
+		` WHERE library = ? AND ` + pathScopeClause("path") + ` AND ` + unmarkedClause(space, key) + ` LIMIT ?`
 }
 
 func scopedItemPruneParams(library, folder string, epoch int64) []any {
@@ -791,7 +804,7 @@ func scopedAliasPruneSQL() string {
 	}
 	return `SELECT alias FROM aliases` +
 		` WHERE library = ?` +
-		` AND '` + seenAlias + `' || alias NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unmarkedClause(seenAlias, `alias`) +
 		` AND item IN (` +
 		scope("movies") + ` UNION ` + scope("series") + ` UNION ` + scope("episodes") +
 		`) LIMIT ?`

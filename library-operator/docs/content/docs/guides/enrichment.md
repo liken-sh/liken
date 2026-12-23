@@ -1821,8 +1821,8 @@ names the source of each tag:
 `existing` marks a tag that the file held before the fact ran, which
 the fact leaves alone from then on. `removed` marks a tag that a person
 took out of the file, and the fact does not write it again. `pending`
-marks a tag that the fact was about to write when its run ended, and the
-next run finishes it.
+marks a tag that the fact was about to write or remove when its run
+ended, and the next run finishes it.
 
 A media server that saves its own metadata can write the file again and
 drop the tags. Jellyfin does so, and it can write TMDb's keywords
@@ -1855,8 +1855,9 @@ keeps the members of the copy, and the container logs that too.
 
 The fact leaves an `.nfo` file as it is when the file is empty, or when it
 is not well-formed enough to edit, such as one with an element that has
-no end tag. It logs the reason, records the attempt as `error`, and asks
-again after a day.
+no end tag. It logs the reason, records the attempt as `error`, and reads
+the file again after a day. It asks no provider about the title until
+the file can take a tag.
 
     kubectl -n media logs job/<job> -c nfo | grep -E 'Wikidata|keywords'
 

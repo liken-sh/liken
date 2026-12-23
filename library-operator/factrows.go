@@ -68,9 +68,29 @@ func (e *enricher) writeRows(fact, folder string, wrote bool) {
 			attempts = append(attempts, attempt)
 		}
 	}
-	if _, err := e.catalog.UpsertAttempts(ctx, attempts); err != nil {
+	if err := e.writeAttemptRows(ctx, attempts); err != nil {
 		e.logf("could not write the %s attempt row of %s: %v", fact, e.named(folder), err)
 	}
+}
+
+func (e *enricher) writeAttemptRows(ctx context.Context, attempts []attemptRow) error {
+	if err := e.mark(ctx, &walkResult{attempts: attempts}); err != nil {
+		return err
+	}
+	_, err := e.catalog.UpsertAttempts(ctx, attempts)
+	return err
+}
+
+// mark says that the volume holds what these rows say, so the sweep of a walk
+// that read the title before the fact wrote it keeps them (prune.go). It runs
+// before the rows are written: a sweep can come between the two, and a mark
+// with no row costs nothing.
+func (e *enricher) mark(ctx context.Context, rows *walkResult) error {
+	if err := e.catalog.ensureSeen(ctx); err != nil {
+		return err
+	}
+	_, err := e.catalog.markSeen(ctx, markKeys(rows), time.Now().UnixNano())
+	return err
 }
 
 // Which columns each fact owns, plan 34's table, as the statements that write
@@ -109,6 +129,9 @@ func (e *enricher) writeOwnedRows(ctx context.Context, fact string, result *walk
 	case art:
 		return e.writeArtRows(ctx, result)
 	case contributorFactSet[fact]:
+		if err := e.mark(ctx, &walkResult{contributorAliases: result.contributorAliases}); err != nil {
+			return err
+		}
 		if _, err := e.catalog.UpdateContributorFacts(ctx, result.contributors); err != nil {
 			return err
 		}
@@ -214,6 +237,9 @@ func (e *enricher) writeBodyRows(ctx context.Context, result *walkResult) error 
 // page's genre strips read. The two are written together, so a title is in
 // the strip of a genre as soon as its page names the genre.
 func (e *enricher) writeGenreRows(ctx context.Context, result *walkResult) error {
+	if err := e.mark(ctx, &walkResult{genres: result.genres}); err != nil {
+		return err
+	}
 	byItem := map[string][]genreRow{}
 	for _, row := range result.genres {
 		byItem[row.Item] = append(byItem[row.Item], row)
@@ -233,6 +259,9 @@ func (e *enricher) writeGenreRows(ctx context.Context, result *walkResult) error
 
 // The credits fact owns the credits rows of the title, as one set per item.
 func (e *enricher) writeCreditRows(ctx context.Context, result *walkResult) error {
+	if err := e.mark(ctx, &walkResult{credits: result.credits}); err != nil {
+		return err
+	}
 	byItem := map[string][]creditRow{}
 	for _, row := range result.credits {
 		byItem[row.Item] = append(byItem[row.Item], row)
@@ -253,6 +282,9 @@ func (e *enricher) writeCreditRows(ctx context.Context, result *walkResult) erro
 // The trailer fact owns the trailers rows of the title, as one set per item,
 // the way the credits fact owns its own.
 func (e *enricher) writeTrailerRows(ctx context.Context, result *walkResult) error {
+	if err := e.mark(ctx, &walkResult{trailers: result.trailers}); err != nil {
+		return err
+	}
 	byItem := map[string][]trailerRow{}
 	for _, row := range result.trailers {
 		byItem[row.Item] = append(byItem[row.Item], row)
@@ -274,6 +306,9 @@ func (e *enricher) writeTrailerRows(ctx context.Context, result *walkResult) err
 // genres, the votes, and the keywords are all in its score, so every fact that
 // writes one of them writes the themes too.
 func (e *enricher) writeThemeRows(ctx context.Context, result *walkResult) error {
+	if err := e.mark(ctx, &walkResult{themes: result.themes}); err != nil {
+		return err
+	}
 	byItem := map[string][]themeRow{}
 	for _, row := range result.themes {
 		byItem[row.Item] = append(byItem[row.Item], row)
@@ -296,6 +331,9 @@ func (e *enricher) writeThemeRows(ctx context.Context, result *walkResult) error
 // and a season poster or an episode thumbnail changes an episode's.
 func (e *enricher) writeArtRows(ctx context.Context, result *walkResult) error {
 	images := filesOfType(result.files, fileTypeImage)
+	if err := e.mark(ctx, &walkResult{files: images}); err != nil {
+		return err
+	}
 	if _, err := e.catalog.UpsertFiles(ctx, images); err != nil {
 		return err
 	}
@@ -330,25 +368,16 @@ func (e *enricher) writePersonRows(directory string) {
 	result := &walkResult{}
 	readContributorFolder(e.root, e.library, filepath.Join(e.root, directory), result)
 	ctx := context.Background()
+	if err := e.mark(ctx, &walkResult{contributors: result.contributors, contributorAliases: result.contributorAliases}); err != nil {
+		e.logf("could not mark the row of %s: %v", entryNamed(directory), err)
+		return
+	}
 	if _, err := e.catalog.InsertContributors(ctx, result.contributors); err != nil {
 		e.logf("could not write the row of %s: %v", entryNamed(directory), err)
 		return
 	}
 	if _, err := e.catalog.UpsertContributorIDs(ctx, result.contributorAliases); err != nil {
 		e.logf("could not write the ids of %s: %v", entryNamed(directory), err)
-	}
-	e.markPeople(ctx, directory, result)
-}
-
-// A new person and the record of a merge have no attempt, so only a mark tells
-// the sweep of a walk beside this fact that the rows are newer than the walk.
-func (e *enricher) markPeople(ctx context.Context, directory string, people *walkResult) {
-	err := e.catalog.ensureSeen(ctx)
-	if err == nil {
-		_, err = e.catalog.markSeen(ctx, markKeys(people), time.Now().UnixNano())
-	}
-	if err != nil {
-		e.logf("could not mark the rows of %s: %v", entryNamed(directory), err)
 	}
 }
 

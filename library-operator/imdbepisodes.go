@@ -168,7 +168,7 @@ func (e *enricher) writeEpisodeRatingRows(folder, file, id string, wrote bool) {
 				DatasetModified: unixOrZero(attempt.DatasetModified)})
 		}
 	}
-	if _, err := e.catalog.UpsertAttempts(ctx, rows); err != nil {
+	if err := e.writeAttemptRows(ctx, rows); err != nil {
 		e.logf("could not write the %s attempt row of %s: %v", factRatingIMDb, opaqueID(id), err)
 	}
 }

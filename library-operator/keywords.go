@@ -139,6 +139,16 @@ func (e *enricher) keywordsFact(ctx context.Context) error {
 // and the title is asked about again after the error window.
 var errNFOWithoutRoot = errors.New("the .nfo file has no root element")
 
+// takesTags tries an edit on a document. A file that takes none is no reason
+// to ask a source, whose answer would have nowhere to go.
+func takesTags(document []byte) error {
+	if !hasRootElement(document) {
+		return errNFOWithoutRoot
+	}
+	_, err := editTags(document, []string{"liken"}, nil)
+	return err
+}
+
 // One title: the .nfo file is read, every source is asked, the tags are
 // written, and the ledger says where each came from. It answers whether a
 // source gave a keyword.
@@ -146,11 +156,11 @@ func (e *enricher) keywordsOfTitle(ctx context.Context, item identityItem) bool 
 	folder := filepath.Join(e.root, item.path)
 	nfoPath, _ := identityNFO(e.kind, folder)
 	document, err := os.ReadFile(nfoPath)
-	if err == nil && !hasRootElement(document) {
-		err = errNFOWithoutRoot
+	if err == nil {
+		err = takesTags(document)
 	}
 	if err != nil {
-		e.logf("could not read the .nfo file of %s: %v", opaqueID(item.id), err)
+		e.logf("could not read or edit the .nfo file of %s: %v", opaqueID(item.id), err)
 		e.recordKeywords(folder, nil, attemptError, nil)
 		return false
 	}
@@ -217,9 +227,9 @@ func keywordsResult(answers []keywordAnswer) (string, providerNames) {
 
 // writeTags merges the answers with the ledger and the tags of the .nfo file
 // under the file's lock, and writes the file only where a tag changes. The
-// ledger names the new tags first, as pending. A run that ends between the two
+// ledger names those tags first, as pending. A run that ends between the two
 // writes would otherwise leave tags in the .nfo file that nothing says are the
-// fact's own, and it would never take them out.
+// fact's own, or blame a person for a tag that the fact took out.
 func (e *enricher) writeTags(folder, nfoPath string, answers []keywordAnswer) ([]keywordEntry, error) {
 	release, err := lockNFO(e.writer.locks, nfoPath)
 	if err != nil {
@@ -245,8 +255,8 @@ func (e *enricher) writeTags(folder, nfoPath string, answers []keywordAnswer) ([
 			return nil, nil
 		}
 		edited, err := editTags(document, merge.add, merge.drop)
-		if err != nil || len(merge.add) == 0 {
-			return edited, err
+		if err != nil {
+			return nil, err
 		}
 		return edited, e.writer.updateLikenLedger(folder, factKeywords, func(ledger *likenLedger) {
 			ledger.Keywords = merge.pending(ledger.Keywords)
@@ -279,8 +289,9 @@ type keywordMerge struct {
 	add, drop []string
 }
 
-// pending is the ledger's list from before the merge, with each tag that the
-// fact is about to write. The rest of the merge waits for the .nfo file.
+// pending is the ledger's list from before the merge, with a mark on each tag
+// that the fact is about to write or to take out. The rest of the merge waits
+// for the .nfo file.
 func (m keywordMerge) pending(held []keywordEntry) []keywordEntry {
 	held = slices.Clone(held)
 	for _, name := range m.add {
@@ -288,6 +299,11 @@ func (m keywordMerge) pending(held []keywordEntry) []keywordEntry {
 		entry.Pending = true
 		held = slices.DeleteFunc(held, func(before keywordEntry) bool { return strings.EqualFold(before.Name, name) })
 		held = append(held, entry)
+	}
+	for at := range held {
+		if slices.Contains(m.drop, held[at].Name) {
+			held[at].Pending = true
+		}
 	}
 	return held
 }

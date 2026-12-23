@@ -232,6 +232,48 @@ func TestARunThatEndedBetweenItsWritesIsFinishedByTheNext(t *testing.T) {
 	}
 }
 
+// The same holds for a tag that the fact takes out. The run ended after the
+// .nfo file lost the tag, and later the source gives the keyword again.
+func TestATagWhoseRemovalWasCutShortComesBackWithItsSource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		work, _, nfoPath := keywordEnricher(t, tmdbGives("heist", "harbor"))
+		runKeywords(t, work)
+		gone := []keywordAnswer{{block: providerBlockTMDb, names: []string{"harbor"}}}
+		if _, err := work.writeTags(filepath.Dir(nfoPath), nfoPath, gone); err != nil {
+			t.Fatal(err)
+		}
+		if got := tagsIn(t, nfoPath); slices.Contains(got, "heist") {
+			t.Fatalf("tags = %v, want no heist", got)
+		}
+		time.Sleep(keywordWindow)
+
+		runKeywords(t, work)
+
+		if got, want := tagsIn(t, nfoPath), []string{"Favorite", "harbor", "heist"}; !slices.Equal(got, want) {
+			t.Errorf("tags = %v, want %v", got, want)
+		}
+	})
+}
+
+// The sources are not asked about a title whose file can take no tag.
+func TestAFileThatTakesNoEditAsksNoSource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		asked := 0
+		work, _, nfoPath := keywordEnricher(t, editingKeywords{tmdbGives("heist"), func() { asked++ }})
+		writeFile(t, nfoPath, strings.Replace(twoIDMovie, "</title>", "", 1))
+
+		runKeywords(t, work)
+
+		if asked != 0 {
+			t.Errorf("the source was asked %d times, want none", asked)
+		}
+		attempts := attemptsBeside(t, nfoPath, factKeywords)
+		if len(attempts) != 1 || attempts[0].Result != attemptError {
+			t.Errorf("attempts = %+v, want one error", attempts)
+		}
+	})
+}
+
 func TestTheLedgerNamesATagBeforeTheNFOFileHasIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		work, _, nfoPath := keywordEnricher(t, tmdbGives("harbor"))

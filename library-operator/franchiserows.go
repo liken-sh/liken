@@ -179,17 +179,15 @@ func keyNumber(parts []string, index int) int {
 func franchiseMemberPruneSQL() string {
 	return `SELECT franchise || char(31) || position FROM franchise_members` +
 		` WHERE library = ?` +
-		` AND '` + seenFranchiseMember + `' || franchise || char(31) || position` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unmarkedClause(seenFranchiseMember, `franchise || char(31) || position`) +
 		` LIMIT ?`
 }
 
 func franchiseRunPruneSQL() string {
 	return `SELECT franchise || char(31) || position || char(31) || season || char(31) || episode` +
 		` FROM franchise_runs WHERE library = ?` +
-		` AND '` + seenFranchiseRun + `' || franchise || char(31) || position` +
-		` || char(31) || season || char(31) || episode` +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unmarkedClause(seenFranchiseRun, `franchise || char(31) || position`+
+		` || char(31) || season || char(31) || episode`) +
 		` LIMIT ?`
 }
 

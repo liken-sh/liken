@@ -1,11 +1,9 @@
 package main
 
 // What these tests read: a fact writes the rows for what it wrote, only the
-// columns it owns, the moment it writes the files, and the sweep spares what
-// a run wrote while a walk was under way.
+// columns it owns, the moment it writes the files.
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,48 +11,6 @@ import (
 	"testing/synctest"
 	"time"
 )
-
-func TestTheSweepSparesRowsARunWroteAfterTheWalkBegan(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		catalog, _ := newSQLiteCatalog(t)
-		ctx := context.Background()
-		if err := catalog.ensureSeen(ctx); err != nil {
-			t.Fatal(err)
-		}
-		epoch := time.Now().UnixNano()
-		later := walkStart(epoch) + 3600
-		seed := &walkResult{
-			files: []fileRow{
-				{Library: contributorLibrary, Path: "Old (2001)/old.mkv", Present: true, Modified: 1},
-				{Library: contributorLibrary, Path: "New (2002)/poster.jpg", Present: true, Modified: later},
-			},
-			attempts: []attemptRow{
-				{Library: contributorLibrary, Item: "movie:tmdb:1", Fact: factOverview, At: 1, Result: attemptFound},
-				{Library: contributorLibrary, Item: "movie:tmdb:2", Fact: factOverview, At: later, Result: attemptFound},
-			},
-		}
-		if err := upsertWalk(ctx, catalog, seed); err != nil {
-			t.Fatal(err)
-		}
-		// The walk marked something else, so the sweep runs, and neither row above.
-		if _, err := catalog.markSeen(ctx, []string{seenItem + "movie:tmdb:9"}, epoch); err != nil {
-			t.Fatal(err)
-		}
-
-		if _, err := pruneLibrary(ctx, catalog, contributorLibrary, epoch); err != nil {
-			t.Fatal(err)
-		}
-
-		files := catalogLines(t, catalog, `SELECT path FROM files WHERE library = ?`)
-		if strings.Join(files, ",") != "New (2002)/poster.jpg" {
-			t.Errorf("files = %v, want only the row written after the walk began", files)
-		}
-		attempts := catalogLines(t, catalog, `SELECT item FROM attempts WHERE library = ?`)
-		if strings.Join(attempts, ",") != "movie:tmdb:2" {
-			t.Errorf("attempts = %v, want only the row written after the walk began", attempts)
-		}
-	})
-}
 
 // The people the credits fact creates are in the contributor gap of the same
 // catalog at once, which is what lets a contributors phase beside the nfo

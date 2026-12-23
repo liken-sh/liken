@@ -96,11 +96,13 @@ psychological thriller, whose members on Wikidata are too mixed.
   there, and otherwise it writes the tags back. Where a source gave a title
   one tag, a person who removes it looks the same as that server, and the
   tag comes back.
-- **The sweep of a walk spares a title that a fact wrote since the walk
-  began.** The phases run beside the walk. A fact can give a title a
-  theme after the walk read its folder, and the walk holds no mark for
-  that row. The sweep reads the time of the title's attempts, as the
-  sweeps of files and attempts read their own times.
+- **A fact marks the rows it writes, so the sweep of a walk keeps them.**
+  The phases run beside the walk. A fact can give a title a theme after
+  the walk read its folder, and the sweep deletes every row with no mark
+  from the walk or later. The mark is written before the row. The first
+  design read the time of the title's attempts, and it kept stale rows:
+  an attempt can fail, or belong to a fact that writes another table, or
+  come from a clock that was wrong.
 - **A title's themes are updated in place**, and only a theme it left is
   deleted, because each row that is deleted and written again is a new
   version that every screen receives.
@@ -118,11 +120,11 @@ psychological thriller, whose members on Wikidata are too mixed.
   all say nothing about the title's keywords, so the tags of that source
   stay. The same holds for a class that comes back empty: the copy keeps
   the members it had.
-- **The ledger is written before the `.nfo` file.** It names the new tags
-  as `pending`, and the second write of the ledger takes the mark off.
-  In the other order, a run that ended between the two writes would leave
-  tags that look like another program's, and the fact would never take them
-  out.
+- **The ledger is written before the `.nfo` file.** It names the tags to
+  add and to take out as `pending`, and the second write of the ledger
+  takes the mark off. In the other order, a run that ended between the two
+  writes would leave tags that look like another program's, or a missing
+  tag that looks like one a person took out.
 - **An edit is read back before it is written.** The parser accepts files
   that are not well formed, and it can put the end of the root in the
   wrong place. A tag written there is outside the root, no reader finds it,

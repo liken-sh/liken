@@ -29,7 +29,7 @@ func TestTheScanPhaseWritesItsMarkAndLeavesTheHandOff(t *testing.T) {
 		t.Errorf("mark = %+v, want a walk that finished", end)
 	}
 	runs := runsPosted(recorder)
-	if len(runs) != 2 || runs[1].params[4] == float64(0) {
+	if len(runs) != 2 || runs[1].params[4] == int64(0) {
 		t.Errorf("the scan posted %d runs, want the start and the finish and no write for a hand-off", len(runs))
 	}
 }

@@ -15,13 +15,13 @@ var scanFlushBatch = 512
 
 // flushWalk writes a buffer of walked rows to the catalog and marks their keys
 // with the walk's epoch. Both the streaming full walk and a webhook rescan write
-// a folder through it.
+// a folder through it. The marks go first, because the sweep of a walk beside a
+// rescan can run between the two (prune.go).
 func flushWalk(ctx context.Context, catalog *Catalog, result *walkResult, epoch int64) error {
-	if err := upsertWalk(ctx, catalog, result); err != nil {
+	if _, err := catalog.markSeen(ctx, markKeys(result), epoch); err != nil {
 		return err
 	}
-	_, err := catalog.markSeen(ctx, markKeys(result), epoch)
-	return err
+	return upsertWalk(ctx, catalog, result)
 }
 
 // upsertWalk writes every row a walk produced: the items, the files and their

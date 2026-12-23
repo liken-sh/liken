@@ -408,8 +408,10 @@ it reads with that epoch. A prune pass then deletes every row of this
 library the epoch did not mark, in batches of five hundred.
 
 The phases of the `Job` run beside the walk, so a phase can write rows
-for a title that the walk already read. The prune keeps those rows, and
-the next walk marks them.
+for a title that the walk already read. A phase marks each row it writes,
+so the prune keeps those rows too. No time on a file or in a ledger
+decides what the prune keeps, so a file dated in the future leaves the
+catalog with the title.
 
 Two guards keep a bad walk from emptying a library. A walk that could
 not read every directory, or that found less than half of what the

@@ -7,9 +7,11 @@ package main
 // the whole set the reconciliation uses.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -208,7 +210,7 @@ func (f *fakeCatalog) apply(s capturedStatement) {
 	case strings.HasPrefix(s.sql, "INSERT INTO aliases"):
 		f.aliases[fakeKey(str(p[0]), str(p[1]))] = str(p[2])
 	case strings.HasPrefix(s.sql, "INSERT INTO seen"):
-		f.seen[str(p[0])] = num(p[1])
+		f.seen[str(p[0])] = max(f.seen[str(p[0])], num(p[1]))
 	case strings.HasPrefix(s.sql, "DELETE FROM movies"):
 		delete(f.movies, fakeKey(str(p[0]), str(p[1])))
 	case strings.HasPrefix(s.sql, "DELETE FROM sets"):
@@ -223,6 +225,8 @@ func (f *fakeCatalog) apply(s capturedStatement) {
 		delete(f.aliases, fakeKey(str(p[0]), str(p[1])))
 	case strings.HasPrefix(s.sql, "DELETE FROM file_items"):
 		delete(f.fileItems, fakeKey(str(p[0]), str(p[1]), str(p[2])))
+	case strings.HasPrefix(s.sql, "DELETE FROM seen WHERE epoch >"):
+		maps.DeleteFunc(f.seen, func(_ string, marked int64) bool { return marked > num(p[0]) })
 	case strings.HasPrefix(s.sql, "DELETE FROM seen"):
 		f.cleanSeen(num(p[0]))
 	}
@@ -391,7 +395,7 @@ func (f *fakeCatalog) unmarkedLinks(sql string, p []any) []any {
 		if scoped && !inScope(path, folder) {
 			continue
 		}
-		if f.seen[seenPrefix(sql)+path+linkKeySeparator+item] == epoch {
+		if f.seen[seenPrefix(sql)+path+linkKeySeparator+item] >= epoch {
 			continue
 		}
 		keys = append(keys, path+linkKeySeparator+item)
@@ -418,7 +422,7 @@ func (f *fakeCatalog) unmarkedAttempts(sql string, p []any) []any {
 			continue
 		}
 		item, fact := rest[1], rest[2]
-		if f.seen[seenPrefix(sql)+item+linkKeySeparator+fact] == epoch {
+		if f.seen[seenPrefix(sql)+item+linkKeySeparator+fact] >= epoch {
 			continue
 		}
 		if !scoped || inScope(item, folder) || scope[item] {
@@ -441,7 +445,7 @@ func (f *fakeCatalog) unmarkedPairs(sql string, p []any, table map[string]fakeRo
 			continue
 		}
 		key := parts[1] + linkKeySeparator + parts[2]
-		if f.seen[seenPrefix(sql)+key] == epoch {
+		if f.seen[seenPrefix(sql)+key] >= epoch {
 			continue
 		}
 		keys = append(keys, key)
@@ -460,7 +464,7 @@ func (f *fakeCatalog) unmarkedTrailers(sql string, p []any) []any {
 			continue
 		}
 		key := strings.Join(parts[1:], linkKeySeparator)
-		if f.seen[seenPrefix(sql)+key] == epoch {
+		if f.seen[seenPrefix(sql)+key] >= epoch {
 			continue
 		}
 		keys = append(keys, key)
@@ -492,7 +496,7 @@ func (f *fakeCatalog) setIDsUnder(p []any) []any {
 func (f *fakeCatalog) countMarks(epoch int64) int {
 	count := 0
 	for _, marked := range f.seen {
-		if marked == epoch {
+		if marked >= epoch {
 			count++
 		}
 	}
@@ -531,7 +535,7 @@ func (f *fakeCatalog) unmarkedItems(sql string, p []any) []any {
 		if scoped && !inScope(row.path, folder) {
 			continue
 		}
-		if f.seen[seenPrefix(sql)+key] == epoch {
+		if f.seen[seenPrefix(sql)+key] >= epoch {
 			continue
 		}
 		keys = append(keys, key)
@@ -557,7 +561,7 @@ func (f *fakeCatalog) unmarkedAliases(sql string, p []any) []any {
 		if rowLibrary != library {
 			continue
 		}
-		if f.seen[seenPrefix(sql)+alias] == epoch {
+		if f.seen[seenPrefix(sql)+alias] >= epoch {
 			continue
 		}
 		if !scoped || scope[item] {
@@ -677,6 +681,9 @@ func str(v any) string {
 }
 
 func num(v any) int64 {
+	if n, whole := v.(int64); whole {
+		return n
+	}
 	f, _ := v.(float64)
 	return int64(f)
 }
@@ -699,9 +706,28 @@ func parseQuery(body []byte) (string, []any) {
 	}
 	var sql string
 	_ = json.Unmarshal(pair[0], &sql)
+	return sql, parseParams(pair[1])
+}
+
+// parseParams reads a whole number as one, as the agent does. A float64 has
+// room for a time in nanoseconds only to the nearest 256.
+func parseParams(data []byte) []any {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
 	var params []any
-	_ = json.Unmarshal(pair[1], &params)
-	return sql, params
+	_ = decoder.Decode(&params)
+	for at, param := range params {
+		number, is := param.(json.Number)
+		if !is {
+			continue
+		}
+		if whole, err := number.Int64(); err == nil {
+			params[at] = whole
+		} else {
+			params[at], _ = number.Float64()
+		}
+	}
+	return params
 }
 
 // seenPrefix reads the key space a prune query concatenates onto its column,

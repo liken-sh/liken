@@ -91,9 +91,7 @@ func parseStatements(body []byte) []capturedStatement {
 		_ = json.Unmarshal(entry, &pair)
 		var sql string
 		_ = json.Unmarshal(pair[0], &sql)
-		var params []any
-		_ = json.Unmarshal(pair[1], &params)
-		out[i] = capturedStatement{sql: sql, params: params}
+		out[i] = capturedStatement{sql: sql, params: parseParams(pair[1])}
 	}
 	return out
 }
@@ -238,7 +236,7 @@ func TestUpsertEpisodesCarriesTheSeriesColumns(t *testing.T) {
 	if got.params[12] != "series:tvdb:800001" {
 		t.Errorf("params[12] = %v, want the series id", got.params[12])
 	}
-	if got.params[13].(float64) != 2 || got.params[14].(float64) != 5 {
+	if got.params[13].(int64) != 2 || got.params[14].(int64) != 5 {
 		t.Errorf("season/episode params = %v/%v, want 2/5", got.params[13], got.params[14])
 	}
 }
@@ -247,7 +245,7 @@ func TestUpsertFilesCarriesPresentAsAnInteger(t *testing.T) {
 	cases := []struct {
 		name    string
 		present bool
-		want    float64
+		want    int64
 	}{
 		{name: "present", present: true, want: 1},
 		{name: "absent", present: false, want: 0},
@@ -268,7 +266,7 @@ func TestUpsertFilesCarriesPresentAsAnInteger(t *testing.T) {
 			if len(got.params) != 24 {
 				t.Fatalf("params = %d, want 24", len(got.params))
 			}
-			if got.params[12].(float64) != testCase.want {
+			if got.params[12].(int64) != testCase.want {
 				t.Errorf("present param = %v, want %v", got.params[12], testCase.want)
 			}
 		})
@@ -302,7 +300,7 @@ func TestUpsertFilesCarriesTheClassification(t *testing.T) {
 	if got.params[13] != fileTypeSubtitle || got.params[14] != fileRoleForced || got.params[15] != "en" {
 		t.Errorf("params = %v, want the type, role, and language bound", got.params[13:16])
 	}
-	if got.params[16].(float64) != 1700000000 {
+	if got.params[16].(int64) != 1700000000 {
 		t.Errorf("modified param = %v, want the Unix seconds", got.params[16])
 	}
 }
@@ -324,7 +322,7 @@ func TestUpsertFilesCarriesTheBitrateAndTheProbeMark(t *testing.T) {
 			t.Errorf("sql = %q, want it to update %s in place", got.sql, column)
 		}
 	}
-	if got.params[9].(float64) != 64000000 || got.params[10].(float64) != 1700000000 {
+	if got.params[9].(int64) != 64000000 || got.params[10].(int64) != 1700000000 {
 		t.Errorf("params = %v, want the bit rate and the probe mark bound", got.params[9:11])
 	}
 }
@@ -350,7 +348,7 @@ func TestUpsertFileItemsExpandsEveryPair(t *testing.T) {
 		t.Errorf("sql = %q, want an insert on file_items", statements[0].sql)
 	}
 	if statements[0].params[1] != "s01e01e02.mkv" || statements[1].params[2] != "episode:tvdb:800001:s01e02" ||
-		statements[1].params[3] != float64(2) || statements[1].params[4] != float64(2) {
+		statements[1].params[3] != int64(2) || statements[1].params[4] != int64(2) {
 		t.Errorf("params = %v / %v, want the path, each item, and its part", statements[0].params, statements[1].params)
 	}
 }

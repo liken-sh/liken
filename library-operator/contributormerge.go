@@ -339,6 +339,9 @@ func (e *enricher) writeMergeRows(ctx context.Context, group []groupEntry, stays
 	}
 	result := &walkResult{}
 	readContributorFolder(e.root, e.library, stays.folder, result)
+	if err := e.mark(ctx, &walkResult{contributorMerges: records, contributorAliases: result.contributorAliases}); err != nil {
+		return err
+	}
 	steps := []func() (int, error){
 		func() (int, error) { return e.catalog.DeletePersonIDs(ctx, e.library, removed) },
 		func() (int, error) { return e.catalog.DeleteContributors(ctx, e.library, removed) },
@@ -351,7 +354,6 @@ func (e *enricher) writeMergeRows(ctx context.Context, group []groupEntry, stays
 			return err
 		}
 	}
-	e.markPeople(ctx, stays.path, &walkResult{contributorMerges: records})
 	return nil
 }
 

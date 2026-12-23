@@ -432,10 +432,10 @@ func (s *scanner) fullWalk(ctx context.Context) error {
 	started := time.Now()
 	s.logf("walking %s", s.root)
 
-	if err := s.catalog.ensureSeen(ctx); err != nil {
+	epoch, err := s.catalog.beginMarks(ctx)
+	if err != nil {
 		return s.walkFailed("ensure the seen table", err)
 	}
-	epoch := time.Now().UnixNano()
 
 	before, err := s.catalog.countItems(ctx, s.library)
 	if err != nil {
@@ -769,10 +769,10 @@ type folderScan struct {
 // id keys every other row of the title.
 func rescanFolder(ctx context.Context, catalog *Catalog, scan folderScan, folder string) (int, int, reopenedFacts, error) {
 	relative := relativePath(scan.root, folder)
-	if err := catalog.ensureSeen(ctx); err != nil {
+	epoch, err := catalog.beginMarks(ctx)
+	if err != nil {
 		return 0, 0, reopenedFacts{}, fmt.Errorf("ensure the seen table: %w", err)
 	}
-	epoch := time.Now().UnixNano()
 	result := readFolder(scan, folder)
 	if result == nil {
 		return 0, 0, reopenedFacts{}, nil
@@ -806,12 +806,6 @@ func rescanFolder(ctx context.Context, catalog *Catalog, scan folderScan, folder
 		return 0, removed, reopenedFacts{}, fmt.Errorf("prune a rescan: %w", err)
 	}
 
-	// A rescan reads one folder and not a set's other members, so each
-	// affected set derives again from the movie rows the catalog holds, after
-	// the prune has taken the rows this folder lost.
-	if err := reconcileSets(ctx, catalog, scan.library, affected); err != nil {
-		return 0, removed, reopenedFacts{}, fmt.Errorf("write the sets of a rescan: %w", err)
-	}
 	// The mark keeps a set that a walk beside this rescan knows nothing of.
 	marks := make([]string, len(affected))
 	for i, id := range affected {
@@ -819,6 +813,13 @@ func rescanFolder(ctx context.Context, catalog *Catalog, scan folderScan, folder
 	}
 	if _, err := catalog.markSeen(ctx, marks, epoch); err != nil {
 		return 0, removed, reopenedFacts{}, fmt.Errorf("mark the sets of a rescan: %w", err)
+	}
+
+	// A rescan reads one folder and not a set's other members, so each
+	// affected set derives again from the movie rows the catalog holds, after
+	// the prune has taken the rows this folder lost.
+	if err := reconcileSets(ctx, catalog, scan.library, affected); err != nil {
+		return 0, removed, reopenedFacts{}, fmt.Errorf("write the sets of a rescan: %w", err)
 	}
 	written := len(result.movies) + len(result.series) + len(result.episodes) + len(result.files)
 	return written, removed, result.reopened, nil

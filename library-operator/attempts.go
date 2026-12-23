@@ -99,20 +99,8 @@ func attemptSeenKey(row attemptRow) string {
 func attemptPruneSQL() string {
 	return `SELECT item || char(31) || ` + attemptFactColumn + ` FROM attempts` +
 		` WHERE library = ?` +
-		` AND '` + seenAttempt + `' || item || char(31) || ` + attemptFactColumn +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
-		` AND at < ?` +
+		` AND ` + unmarkedClause(seenAttempt, `item || char(31) || `+attemptFactColumn) +
 		` LIMIT ?`
-}
-
-// The condition that no fact has tried the item of a row since the walk began.
-// A fact writes its rows and then its attempt, so the sweep of a table that
-// facts write leaves the rows of an item with a newer attempt to the next
-// walk, which reads what the fact wrote. key is the column of the table that
-// holds the item, and the one parameter is the walk's start.
-func unattemptedSince(table, key string) string {
-	return `NOT EXISTS (SELECT 1 FROM attempts WHERE attempts.library = ` + table + `.library` +
-		` AND attempts.item = ` + table + `.` + key + ` AND attempts.at >= ?)`
 }
 
 // How a rescan reaches one folder's attempts: a file fact keys on a path
@@ -124,11 +112,9 @@ func scopedAttemptPruneSQL() string {
 	}
 	return `SELECT item || char(31) || ` + attemptFactColumn + ` FROM attempts` +
 		` WHERE library = ?` +
-		` AND '` + seenAttempt + `' || item || char(31) || ` + attemptFactColumn +
-		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unmarkedClause(seenAttempt, `item || char(31) || `+attemptFactColumn) +
 		` AND (` + pathScopeClause("item") +
 		` OR item IN (` + scope("movies") + ` UNION ` + scope("series") + ` UNION ` + scope("episodes") + `))` +
-		` AND at < ?` +
 		` LIMIT ?`
 }
 
@@ -139,7 +125,7 @@ func scopedAttemptPruneParams(library, folder string, epoch int64) []any {
 		params = append(params, library)
 		params = append(params, pathScopeParams(folder)...)
 	}
-	return append(params, walkStart(epoch), pruneBatch)
+	return append(params, pruneBatch)
 }
 
 // What one folder's .liken directory means to the scanner: which item the

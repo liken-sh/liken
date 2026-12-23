@@ -462,16 +462,16 @@ func TestTheScanJobWritesItsRunFirstAndLast(t *testing.T) {
 		if len(runs) != 3 {
 			t.Fatalf("the job posted %d runs, want the started one, the finished one, and the write it names", len(runs))
 		}
-		if runs[0].params[4] != float64(0) {
+		if runs[0].params[4] != int64(0) {
 			t.Errorf("the first run finished at %v, want no finish time", runs[0].params[4])
 		}
-		if runs[1].params[4] == float64(0) {
+		if runs[1].params[4] == int64(0) {
 			t.Error("the finished run carries no finish time")
 		}
 		if runs[1].params[1] != workerScan || runs[1].params[2] != "scan-1" {
 			t.Errorf("the run names %v/%v, want the scan worker and this Job", runs[1].params[1], runs[1].params[2])
 		}
-		if runs[2].params[8] != sqliteAgentActor || runs[2].params[9] == float64(0) {
+		if runs[2].params[8] != sqliteAgentActor || runs[2].params[9] == int64(0) {
 			t.Errorf("the last run names %v at version %v, want the write the finished run made",
 				runs[2].params[8], runs[2].params[9])
 		}
@@ -493,7 +493,7 @@ func TestTheFinishedRunCarriesWhatTheWalkRead(t *testing.T) {
 
 		runs := runsPosted(recorder)
 		scan.mutex.Lock()
-		unidentified := float64(scan.report.Unidentified)
+		unidentified := int64(scan.report.Unidentified)
 		scan.mutex.Unlock()
 		if runs[1].params[5] != unidentified {
 			t.Errorf("the run names %v unidentified folders, want the %v the walk read", runs[1].params[5], unidentified)
@@ -617,7 +617,7 @@ func TestAFailedWalkStillWritesItsRunAndWaits(t *testing.T) {
 		if len(runs) != 3 {
 			t.Fatalf("the job posted %d runs, want the two writes of the walk and the write it names", len(runs))
 		}
-		if runs[1].params[4] == float64(0) {
+		if runs[1].params[4] == int64(0) {
 			t.Error("the run of a failed walk carries no finish time")
 		}
 	})

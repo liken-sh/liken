@@ -71,6 +71,11 @@ func posterBeside(t *testing.T, work *enricher) {
 	}
 }
 
+func keywordsBeside(t *testing.T, work *enricher) {
+	work.keywordSources = []keywordAnswerer{tmdbGives("heist")}
+	runKeywords(t, work)
+}
+
 func trailerBeside(t *testing.T, work *enricher) {
 	work.recordTrailers(filepath.Join(work.root, besideFolder), []trailerEntry{{Provider: providerBlockTMDb, Key: "abc",
 		Site: "YouTube", Name: "Trailer", Kind: "Trailer"}},
@@ -119,12 +124,16 @@ func TestTheSweepLeavesWhatAFactWroteBesideTheWalk(t *testing.T) {
 		{name: "people of the credits", nfo: besideNFO, act: nfoFactBeside(factCredits), people: true,
 			rows: `SELECT path FROM contributors WHERE library = ? AND path != '.contributors/ir/iris-kell'`},
 		{name: "genres", nfo: besideNFO, act: nfoFactBeside(factOverview), rows: `SELECT item || genre FROM genres WHERE library = ?`},
+		{name: "themes", nfo: besideNFO, act: keywordsBeside, rows: `SELECT item || theme FROM themes WHERE library = ?`},
 		{name: "trailers", nfo: besideNFO, act: trailerBeside, rows: `SELECT item || key FROM trailers WHERE library = ?`},
 		{name: "link of a poster", nfo: besideNFO, act: posterBeside,
 			rows: `SELECT path || item FROM file_items WHERE library = ? AND path LIKE '%poster.jpg'`},
+		{name: "file of a poster", nfo: besideNFO, act: posterBeside, rows: `SELECT path FROM files WHERE library = ?`},
+		{name: "attempt", nfo: besideNFO, act: posterBeside, rows: `SELECT item FROM attempts WHERE library = ?`},
 		{name: "ids of a person", act: personIDsBeside, people: true, rows: `SELECT path || id FROM contributor_ids WHERE library = ?`},
 		{name: "aliases of a person", act: personIDsBeside, people: true, rows: `SELECT path || id FROM contributor_aliases WHERE library = ?`},
 		{name: "record of a merge", act: mergeBeside, people: true, rows: `SELECT path FROM contributor_merges WHERE library = ?`},
+		{name: "ids of a merged person", act: mergeBeside, people: true, rows: `SELECT path || scheme || id FROM contributor_ids WHERE library = ?`},
 		{name: "set of a new id", act: setBeside, rows: `SELECT id FROM sets WHERE library = ?`},
 		{name: "title of a new id", act: identityBeside, rows: `SELECT id FROM movies WHERE library = ?`},
 		{name: "aliases of a new id", act: identityBeside, rows: `SELECT alias || item FROM aliases WHERE library = ?`},
@@ -182,30 +191,6 @@ func TestAnNFOFactWritesTheGenresOfItsTitle(t *testing.T) {
 		genres := catalogLines(t, catalog, `SELECT rank || genre FROM genres WHERE library = ?`)
 		if !slices.Equal(genres, []string{"0Drama"}) {
 			t.Errorf("genres = %v, want the one of the .nfo file", genres)
-		}
-	})
-}
-
-// An attempt from before the walk protects nothing, so the credits that the
-// title lost since then still leave.
-func TestTheSweepTakesTheCreditsOfAnOlderAttempt(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		_, catalog, epoch := walkedLibrary(t, besideNFO)
-		seed := &walkResult{
-			credits: []creditRow{{Library: contributorLibrary, Item: "movie:tmdb:4242", Billing: 3, Name: "Tod Harker"}},
-			attempts: []attemptRow{{Library: contributorLibrary, Item: "movie:tmdb:4242", Fact: factCredits,
-				At: walkStart(epoch) - 1, Result: attemptFound}},
-		}
-		if err := upsertWalk(t.Context(), catalog, seed); err != nil {
-			t.Fatal(err)
-		}
-
-		if _, err := pruneLibrary(t.Context(), catalog, contributorLibrary, epoch); err != nil {
-			t.Fatal(err)
-		}
-
-		if credits := catalogLines(t, catalog, `SELECT name FROM credits WHERE library = ?`); len(credits) != 0 {
-			t.Errorf("credits = %v, want none", credits)
 		}
 	})
 }
