@@ -180,7 +180,7 @@ func franchiseMemberPruneSQL() string {
 	return `SELECT franchise || char(31) || position FROM franchise_members` +
 		` WHERE library = ?` +
 		` AND '` + seenFranchiseMember + `' || franchise || char(31) || position` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
 		` LIMIT ?`
 }
 
@@ -189,7 +189,7 @@ func franchiseRunPruneSQL() string {
 		` FROM franchise_runs WHERE library = ?` +
 		` AND '` + seenFranchiseRun + `' || franchise || char(31) || position` +
 		` || char(31) || season || char(31) || episode` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
 		` LIMIT ?`
 }
 

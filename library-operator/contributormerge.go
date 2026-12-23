@@ -351,6 +351,7 @@ func (e *enricher) writeMergeRows(ctx context.Context, group []groupEntry, stays
 			return err
 		}
 	}
+	e.markPeople(ctx, stays.path, &walkResult{contributorMerges: records})
 	return nil
 }
 

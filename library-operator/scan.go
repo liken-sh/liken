@@ -812,6 +812,14 @@ func rescanFolder(ctx context.Context, catalog *Catalog, scan folderScan, folder
 	if err := reconcileSets(ctx, catalog, scan.library, affected); err != nil {
 		return 0, removed, reopenedFacts{}, fmt.Errorf("write the sets of a rescan: %w", err)
 	}
+	// The mark keeps a set that a walk beside this rescan knows nothing of.
+	marks := make([]string, len(affected))
+	for i, id := range affected {
+		marks[i] = seenItem + id
+	}
+	if _, err := catalog.markSeen(ctx, marks, epoch); err != nil {
+		return 0, removed, reopenedFacts{}, fmt.Errorf("mark the sets of a rescan: %w", err)
+	}
 	written := len(result.movies) + len(result.series) + len(result.episodes) + len(result.files)
 	return written, removed, result.reopened, nil
 }

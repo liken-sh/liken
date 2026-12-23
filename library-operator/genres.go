@@ -36,6 +36,21 @@ func genreRows(library, item string, genres []string) []genreRow {
 // A repeat write updates the genre in place, keyed by the title and the rank,
 // so an .nfo file that reorders its genres updates the rows.
 func (c *Catalog) UpsertGenres(ctx context.Context, rows []genreRow) (int, error) {
+	return c.apply(ctx, genreUpserts(rows))
+}
+
+// ReplaceGenres writes the genres of one title as one set. The ranks count
+// from 0, so the ranks past the last genre are the ones the title lost. A
+// genre that did not change is updated in place, because a row that is deleted
+// and written again is a new version that every copy of the catalog receives.
+func (c *Catalog) ReplaceGenres(ctx context.Context, library, item string, rows []genreRow) (int, error) {
+	return c.apply(ctx, append(genreUpserts(rows), statement{
+		sql:    `DELETE FROM genres WHERE library = ? AND item = ? AND rank >= ?`,
+		params: []any{library, item, len(rows)},
+	}))
+}
+
+func genreUpserts(rows []genreRow) []statement {
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		statements[i] = statement{
@@ -44,7 +59,7 @@ func (c *Catalog) UpsertGenres(ctx context.Context, rows []genreRow) (int, error
 			params: []any{row.Library, row.Item, row.Rank, row.Genre},
 		}
 	}
-	return c.apply(ctx, statements)
+	return statements
 }
 
 // The delete names every key column, so a sweep takes the rows it read and
@@ -88,7 +103,8 @@ func genrePruneSQL() string {
 	return `SELECT item || char(31) || rank FROM genres` +
 		` WHERE library = ?` +
 		` AND '` + seenGenre + `' || item || char(31) || rank` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unattemptedSince("genres", "item") +
 		` LIMIT ?`
 }
 
@@ -101,13 +117,14 @@ func scopedGenrePruneSQL() string {
 	return `SELECT item || char(31) || rank FROM genres` +
 		` WHERE library = ?` +
 		` AND '` + seenGenre + `' || item || char(31) || rank` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unattemptedSince("genres", "item") +
 		` AND item IN (` + scope("movies") + ` UNION ` + scope("series") + `)` +
 		` LIMIT ?`
 }
 
 func scopedGenrePruneParams(library, folder string, epoch int64) []any {
-	params := []any{library, epoch}
+	params := []any{library, epoch, walkStart(epoch)}
 	for range 2 {
 		params = append(params, library)
 		params = append(params, pathScopeParams(folder)...)

@@ -88,7 +88,8 @@ func contributorIDPruneSQL() string {
 	return `SELECT path || char(31) || scheme FROM contributor_ids` +
 		` WHERE library = ?` +
 		` AND '` + seenContributorID + `' || path || char(31) || scheme` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unattemptedSince("contributor_ids", "path") +
 		` LIMIT ?`
 }
 

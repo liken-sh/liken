@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // The reader's view of this library: what the scan's per-folder readers
@@ -198,8 +199,31 @@ func (e *enricher) writeBodyRows(ctx context.Context, result *walkResult) error 
 	for _, row := range result.series {
 		rows = append(rows, titleBodyUpdate(row.Library, row.Id, row.Body, row.Body.Ratings, row.NFOFacts))
 	}
-	_, err := e.catalog.UpdateTitleBodies(ctx, itemTable(e.kind), rows)
-	return err
+	if _, err := e.catalog.UpdateTitleBodies(ctx, itemTable(e.kind), rows); err != nil {
+		return err
+	}
+	return e.writeGenreRows(ctx, result)
+}
+
+// The genres are in the title's body and in rows of their own, which the home
+// page's genre strips read. The two are written together, so a title is in
+// the strip of a genre as soon as its page names the genre.
+func (e *enricher) writeGenreRows(ctx context.Context, result *walkResult) error {
+	byItem := map[string][]genreRow{}
+	for _, row := range result.genres {
+		byItem[row.Item] = append(byItem[row.Item], row)
+	}
+	for _, row := range result.movies {
+		if _, err := e.catalog.ReplaceGenres(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
+			return err
+		}
+	}
+	for _, row := range result.series {
+		if _, err := e.catalog.ReplaceGenres(ctx, row.Library, row.Id, byItem[row.Id]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The credits fact owns the credits rows of the title, as one set per item.
@@ -286,6 +310,19 @@ func (e *enricher) writePersonRows(directory string) {
 	}
 	if _, err := e.catalog.UpsertContributorIDs(ctx, result.contributorAliases); err != nil {
 		e.logf("could not write the ids of %s: %v", entryNamed(directory), err)
+	}
+	e.markPeople(ctx, directory, result)
+}
+
+// A new person and the record of a merge have no attempt, so only a mark tells
+// the sweep of a walk beside this fact that the rows are newer than the walk.
+func (e *enricher) markPeople(ctx context.Context, directory string, people *walkResult) {
+	err := e.catalog.ensureSeen(ctx)
+	if err == nil {
+		_, err = e.catalog.markSeen(ctx, markKeys(people), time.Now().UnixNano())
+	}
+	if err != nil {
+		e.logf("could not mark the rows of %s: %v", entryNamed(directory), err)
 	}
 }
 

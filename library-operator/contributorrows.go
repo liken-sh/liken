@@ -316,7 +316,8 @@ func contributorAliasPruneSQL() string {
 	return `SELECT scheme || char(31) || id FROM contributor_aliases` +
 		` WHERE library = ?` +
 		` AND '` + seenContributorAlias + `' || scheme || char(31) || id` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unattemptedSince("contributor_aliases", "path") +
 		` LIMIT ?`
 }
 
@@ -324,7 +325,8 @@ func creditPruneSQL() string {
 	return `SELECT item || char(31) || billing FROM credits` +
 		` WHERE library = ?` +
 		` AND '` + seenCredit + `' || item || char(31) || billing` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unattemptedSince("credits", "item") +
 		` LIMIT ?`
 }
 
@@ -341,13 +343,14 @@ func scopedCreditPruneSQL() string {
 	return `SELECT item || char(31) || billing FROM credits` +
 		` WHERE library = ?` +
 		` AND '` + seenCredit + `' || item || char(31) || billing` +
-		` NOT IN (SELECT id FROM seen WHERE epoch = ?)` +
+		` NOT IN (SELECT id FROM seen WHERE epoch >= ?)` +
+		` AND ` + unattemptedSince("credits", "item") +
 		` AND item IN (` + scope("movies") + ` UNION ` + scope("series") + `)` +
 		` LIMIT ?`
 }
 
 func scopedCreditPruneParams(library, folder string, epoch int64) []any {
-	params := []any{library, epoch}
+	params := []any{library, epoch, walkStart(epoch)}
 	for range 2 {
 		params = append(params, library)
 		params = append(params, pathScopeParams(folder)...)

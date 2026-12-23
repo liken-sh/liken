@@ -407,6 +407,10 @@ Each full walk has an epoch. The walk marks every id, path, and link
 it reads with that epoch. A prune pass then deletes every row of this
 library the epoch did not mark, in batches of five hundred.
 
+The phases of the `Job` run beside the walk, so a phase can write rows
+for a title that the walk already read. The prune keeps those rows, and
+the next walk marks them.
+
 Two guards keep a bad walk from emptying a library. A walk that could
 not read every directory, or that found less than half of what the
 catalog holds, is incomplete. It writes what it read and prunes
