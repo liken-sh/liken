@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 )
 
@@ -29,9 +30,6 @@ func (c command) patch(kind string) any {
 		body["display"] = null(c.Display)
 	case "show":
 		body["display"] = c.Display
-	case "volume":
-		body["level"] = c.level
-		body["mute"] = c.mute
 	}
 	return body
 }
@@ -85,10 +83,9 @@ func (h *history) changes(r room) (fields, fields) {
 			h.done(kind)
 		case current != c.replaces || !fresh(c.At),
 			kind == "route" && c.Power == "" && !r.needsInput(),
-			kind == "show" && !r.visible().Ready,
-			kind == "volume" && !r.acceptsLevel(c.level):
+			kind == "show" && !r.visible().Ready:
 			h.done(kind)
-		case kind == "route" || kind == "volume":
+		case kind == "route":
 			putCommand(receiver, kind, c.patch(kind))
 		default:
 			putCommand(tv, kind, c.patch(kind))
@@ -101,25 +98,25 @@ func (h *history) changes(r room) (fields, fields) {
 // room, or an old press. Readiness and provider reports can trigger
 // actions too, so check ownership before publishing any of them.
 func (o *operator) current(r room) error {
-	// A held key can change the target every 100 ms. Check the room
-	// and its five references together so six round trips don't put
-	// the decision behind the next press. Finish all reads before
-	// writing or letting the next snapshot forget memo entries.
+	// Check the room and its five references together, so that six
+	// round trips don't delay a press. Finish all reads before writing
+	// or letting the next snapshot forget memo entries.
 	refs := [...]struct {
 		kind string
 		meta Metadata
 	}{
 		{"players", r.player.Metadata},
-		{"playercontrols", r.control.Metadata},
 		{"displays", r.display.Metadata},
 		{"receivers", r.receiver.Metadata},
 		{"televisions", r.tv.Metadata},
 	}
 	var reads sync.WaitGroup
-	var failures [len(refs) + 1]error
+	var failures [len(refs) + 2]error
 	var watched [len(refs)]string
 	owner := o.watches["theaters"].watchedVersion(r.key())
+	pressed := o.watches["playercontrols"].watchedVersion(r.control.key())
 	reads.Go(func() { failures[0] = o.currentOwner(r) })
+	reads.Go(func() { failures[len(refs)+1] = o.currentControl(r.control) })
 	for i, ref := range refs {
 		if ref.meta.UID == "" {
 			continue
@@ -147,10 +144,37 @@ func (o *operator) current(r room) error {
 			return apiclient.ErrConflict
 		}
 	}
+	if controls := o.watches["playercontrols"]; controls.changedSince(r.control.Metadata, pressed) {
+		latest, ok := informer.Cached[control](controls.View(), r.control.key())
+		if !ok || !agrees(*latest, r.control) {
+			return apiclient.ErrConflict
+		}
+	}
 	if o.gap.Load() || o.watches["theaters"].changedSince(r.Metadata, owner) {
 		return apiclient.ErrConflict
 	}
 	return nil
+}
+
+// currentControl allows a new volume request, which has its own path to
+// the receiver. A held key writes one every 100 ms, so a check of the
+// resourceVersion would refuse every other command until the key is up.
+func (o *operator) currentControl(c control) error {
+	if c.UID == "" {
+		return nil
+	}
+	watch := o.watches["playercontrols"]
+	latest, err := memo.ReadFresh[control](o.client, watch.versions, c.key(), watch.path(c.key()))
+	if err == nil && !agrees(*latest, c) {
+		err = apiclient.ErrConflict
+	}
+	return err
+}
+
+func agrees(a, b control) bool {
+	a.ResourceVersion, b.ResourceVersion = "", ""
+	a.Status.Player.VolumeAsk, b.Status.Player.VolumeAsk = ask{}, ask{}
+	return reflect.DeepEqual(a, b)
 }
 
 func (o *operator) currentOwner(r room) error {
@@ -169,11 +193,20 @@ func (o *operator) currentOwner(r room) error {
 	return nil
 }
 
-func (o *operator) act(r room, h *history, status *theaterStatus) error {
+func (o *operator) act(r room, h *history, volume *volumeSender, status *theaterStatus) error {
 	o.decide(r, h)
+	// A held key would write the room's status once for each repeat.
+	// Record the last command after the key comes up.
+	last, rest := volume.last()
+	if h.rest = rest; rest.IsZero() && last.ID != "" && last.ID != h.sent["volume"].ID {
+		h.sent["volume"] = last
+	}
 	receiver, tv := h.changes(r)
 	report := provider{Session: r.control.Status.Player.Session, Lease: o.lease, Volume: r.volume, ScreenAsk: h.screenAsk, InputSelected: r.receiver.Status.reachable() && r.receiver.Status.Zones.Main.Input == r.input.Name}
 	publish := !reflect.DeepEqual(&report, r.control.Status.Provider)
+	// After an error, the next pass tries again, so the volume keeps
+	// waiting. Source reports and cancellations need the pause too.
+	volume.yield(len(h.pending) > 0 || len(receiver) > 0 || len(tv) > 0)
 	if len(receiver) > 0 || len(tv) > 0 || publish {
 		if err := o.current(r); err != nil {
 			return err
@@ -192,7 +225,7 @@ func (o *operator) act(r room, h *history, status *theaterStatus) error {
 	terr := o.device("televisions", r.tv.Metadata, tv)
 	for kind, c := range h.pending {
 		failed := terr
-		if kind == "route" || kind == "volume" {
+		if kind == "route" {
 			failed = aerr
 		}
 		if failed == nil {
@@ -204,6 +237,7 @@ func (o *operator) act(r room, h *history, status *theaterStatus) error {
 	if err := errors.Join(aerr, terr); err != nil {
 		return err
 	}
+	volume.yield(len(h.pending) > 0)
 	if status.Commands == nil {
 		status.Commands = map[string]receipt{}
 	}

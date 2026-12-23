@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"strings"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/memo"
 )
 
 // Withdrawing a ready source can send CEC Inactive Source and switch
@@ -19,7 +22,10 @@ func (r room) samePicture() bool {
 	return b == r.binding() && (previous.includes(visible.Claim) || previous.includes(visible.AlternateClaim))
 }
 
-func (o *operator) release(s cluster, r room, keepSource bool) error {
+func (o *operator) release(s cluster, r room, volume *volumeSender, keepSource bool) error {
+	// A volume command may still be on its way. Wait for it, so that the
+	// read below finds it.
+	volume.settle()
 	b := r.Status.Binding
 	c := s.controls[r.Namespace+"/"+b.Control.Name]
 	tv := s.televisions[b.Television.Name]
@@ -31,8 +37,7 @@ func (o *operator) release(s cluster, r room, keepSource bool) error {
 		err = o.patch("playercontrols", c.Metadata, "/status", fields{"status": fields{}})
 	}
 	if a.UID == b.Receiver.UID {
-		status := r.cancel(a.Status.Device, "route", "volume")
-		err = errors.Join(err, o.device("receivers", a.Metadata, status))
+		err = errors.Join(err, o.cancelReceiver(r, a.Metadata))
 	}
 	if tv.UID != "" && tv.UID == b.Television.UID {
 		status := r.cancel(tv.Status.Device, "power", "show")
@@ -42,6 +47,21 @@ func (o *operator) release(s cluster, r room, keepSource bool) error {
 		err = errors.Join(err, o.device("televisions", tv.Metadata, status))
 	}
 	return err
+}
+
+// cancelReceiver reads the Receiver again, because the last volume
+// command can be newer than the pass's copy. A command left behind could
+// change the volume after someone else takes over.
+func (o *operator) cancelReceiver(r room, m Metadata) error {
+	c := o.watches["receivers"]
+	latest, err := memo.ReadFresh[receiver](o.client, c.versions, m.key(), c.path(m.key()))
+	if errors.Is(err, apiclient.ErrNotFound) || err == nil && latest.UID != m.UID {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return o.device("receivers", latest.Metadata, r.cancel(latest.Status.Device, "route", "volume"))
 }
 
 func (r room) cancel(d Device, kinds ...string) fields {

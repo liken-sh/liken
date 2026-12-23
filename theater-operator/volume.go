@@ -38,7 +38,6 @@ func (r *room) scale() check {
 	return check{}
 }
 
-func (r room) acceptsLevel(value float64) bool {
-	v := r.volume
+func (v *level) accepts(value float64) bool {
 	return v != nil && v.Reachable && value >= v.Min && value <= v.Max
 }

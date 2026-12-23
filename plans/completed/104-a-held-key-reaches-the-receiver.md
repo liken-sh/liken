@@ -1,10 +1,11 @@
 # 104, A held key reaches the receiver
 
-Proposed on 2026-12-22. The `equipment-operator` part and
-`volumeMaxFixed` were built on 2026-12-22. Theater's own path for volume
-is not built yet.
+Proposed and built on 2026-12-22. The `equipment-operator` part and
+`volumeMaxFixed` ran on a home cluster the same day, and the hardware
+check below covers them. Theater's own path for volume has run in tests
+and a simulation, and not yet on a real receiver.
 
-[Plan 100](completed/100-held-volume-through-a-provider.md) kept Media and
+[Plan 100](100-held-volume-through-a-provider.md) kept Media and
 Theater working through conflicts while a key is held. The volume on a
 Denon still froze and then jumped. On a home cluster, Theater wrote 116
 volume commands in one evening and `equipment-operator` sent 66 of them.
@@ -57,8 +58,19 @@ from the watch to the `Receiver` in one API call, without a version
 check, because a person's newest press should replace whatever volume
 command is there. Routes and TV commands will keep the version check.
 If someone releases a room during a hold, one more volume command can go
-out before the watch delivers the release. The release will then clear
-that command.
+out before the watch delivers the release. The release will wait for
+that command, read the `Receiver` again, and clear it.
+
+A volume command changes the `Receiver`, and a pass sends nothing when a
+device changed after it read it. So a held key could keep an input or
+power press waiting until that press expired. While a pass has another
+command to send, volume will wait, for at most five seconds, and then
+send the newest level. The pass will also stop treating a new volume
+request on the `PlayerControl` as a change to the room.
+
+The API server ignores a `uid` in a merge patch of status, so the patch
+can't name the `Receiver` it is for. Theater will stop sending as soon
+as the watch reports that the `Receiver` is gone.
 
 `status.zones` will gain `volumeMaxFixed`, which is true when the
 reported maximum is a limit that doesn't move with the volume, as on a
@@ -87,4 +99,19 @@ Denon whose maximum moves with its level. With no API delay, the moving
 maximum ended a hold from 57 to 23 at 39. With `equipment-operator`
 fixed and Theater still sending from its pass, a 15 ms delay gave 28
 changes for 29 presses, but a 50 ms delay still gave only three. That
-result is why Theater's path is part of this plan.
+result is why Theater's path is part of this plan. With that path, every
+press reached the fake Denon at 0, 15, 30 and 50 ms, about 100 ms apart,
+and no step was larger than 1.5 points.
+
+Another test presses an input or power key during a hold. Before volume
+waited for them, those presses landed only after the hold ended. With a
+40 or 60 ms delay on each API call, they now land in under a second.
+
+## Hardware check
+
+The [first build](https://github.com/liken-sh/liken/commit/af2c395c1644a55dceed0d222b31bf9446043c62)
+had Theater still sending from its pass. On the Denon, all 128 commands
+from Theater were sent, and holds passed 45 in both directions. The
+usual spacing was about 110 ms. The largest step was 3 points, after a
+220 ms gap. The listener heard a large improvement and still noticed a
+little skipping.

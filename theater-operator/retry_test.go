@@ -195,6 +195,40 @@ func TestSourceOnlyWriteChecksTheCurrentPlayer(t *testing.T) {
 	})
 }
 
+// The PlayerControl can change on the watch after its own read returned,
+// while the check still waits for another object.
+func TestAPlayerChangeDuringTheOwnershipCheckStopsAnInputCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		player doc
+	}{
+		{"press withdrawn", doc{"inputAsk": nil}},
+		{"screen asleep", doc{"awake": false}},
+		{"new session", doc{"session": "next"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := studio(t)
+				w.start()
+				w.slowRead, w.readDelay = displayKey, 50*time.Millisecond
+				time.AfterFunc(20*time.Millisecond, func() {
+					w.mu.Lock()
+					defer w.mu.Unlock()
+					w.store(controlKey, merge(w.data[controlKey], doc{"status": doc{"player": tc.player}}))
+				})
+				w.player(doc{"inputAsk": press(1, "ensure")})
+				time.Sleep(time.Second)
+				synctest.Wait()
+				for _, patch := range w.writes[receiverKey] {
+					if id := lookup(patch, "status.commands.route.id"); id != nil {
+						t.Errorf("sent the route command %v", id)
+					}
+				}
+			})
+		})
+	}
+}
+
 func TestProviderOnlyWriteChecksTheCurrentOwner(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := studio(t)
@@ -224,15 +258,16 @@ func TestWithdrawnRequestsStayCanceledAcrossARetry(t *testing.T) {
 	for _, tc := range []struct {
 		field   string
 		request doc
+		fail    func(*world)
 	}{
-		{"inputAsk", doc{"action": "show"}},
-		{"volumeAsk", doc{"level": 27.0}},
+		{"inputAsk", doc{"action": "show"}, func(w *world) { w.onNextRead(roomsPath, func() int { return 500 }) }},
+		{"volumeAsk", doc{"level": 27.0}, func(w *world) { w.failNext(receiverKey, 409) }},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := studio(t)
 				w.start()
-				w.onNextRead(roomsPath, func() int { return 500 })
+				tc.fail(w)
 				w.player(doc{tc.field: merge(tc.request, doc{"id": 1, "at": now()})})
 				w.player(doc{tc.field: nil})
 				time.Sleep(time.Second)

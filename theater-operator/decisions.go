@@ -18,16 +18,18 @@ type history struct {
 	reading    string
 	until      time.Time
 	off        bool
+	// rest is when to record a volume command that a held key may replace.
+	rest time.Time
 }
 
-func (h *history) deadline() time.Time { return h.until }
+func (h *history) deadline() time.Time { return earlier(h.until, h.rest) }
 
 type command struct {
 	receipt
 	replaces string
-	level    float64
-	mute     bool
 }
+
+func commandID(theater string) string { return theater + "/" + rand.Text() }
 
 func (r room) device(kind string) Device {
 	if kind == "route" || kind == "volume" {
@@ -37,14 +39,14 @@ func (r room) device(kind string) Device {
 }
 
 func (h *history) queue(r room, kind string, target receipt, request ask) {
-	target.ID = r.UID + "/" + rand.Text()
+	target.ID = commandID(r.UID)
 	// Equipment checks freshness again before touching the device. A
 	// delayed watch or power read must not give a press another five seconds.
 	target.At = request.At
 	if target.At == "" {
 		target.At = time.Now().UTC().Format(time.RFC3339Nano)
 	}
-	h.pending[kind] = command{target, r.device(kind).Commands[kind].ID, request.Level, request.Mute}
+	h.pending[kind] = command{target, r.device(kind).Commands[kind].ID}
 }
 
 func fresh(at string) bool {
@@ -97,12 +99,6 @@ func (o *operator) decide(r room, h *history) {
 		if h.pending["route"].Power == "" {
 			delete(h.pending, "route")
 		}
-	}
-	if a.VolumeAsk != before.VolumeAsk {
-		delete(h.pending, "volume")
-	}
-	if next(a.VolumeAsk, before.VolumeAsk) && r.acceptsLevel(a.VolumeAsk.Level) {
-		h.queue(r, "volume", receipt{}, a.VolumeAsk)
 	}
 	// The power edit can arrive before the screen wakes or playback
 	// stops. Retire the previous decision even if neither flag changed.

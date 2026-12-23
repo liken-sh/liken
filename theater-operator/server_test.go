@@ -75,6 +75,14 @@ type world struct {
 	onRead    func(string) int
 	readDelay time.Duration
 	slowRead  string
+	// writeDelay holds back every patch, or those to slowWrite alone.
+	writeDelay time.Duration
+	slowWrite  string
+	stored     func(string, doc)
+	// replyDelay holds back the response to each stored patch.
+	replyDelay time.Duration
+	refused    string // the collection whose watch gets an error
+	retryAfter string // the wait that a 429 asks for
 }
 
 func newWorld(t *testing.T) *world {
@@ -125,9 +133,16 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		// and keep the synctest clock from advancing.
 		time.Sleep(w.readDelay)
 	}
+	key := strings.TrimSuffix(r.URL.Path, "/status")
+	if r.Method == http.MethodPatch && (w.slowWrite == "" || w.slowWrite == key) {
+		time.Sleep(w.writeDelay)
+	}
+	if r.Method == http.MethodPatch {
+		// Runs after the unlock below, before the response is sent.
+		defer func() { time.Sleep(w.replyDelay) }()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	key := strings.TrimSuffix(r.URL.Path, "/status")
 	if r.Method == http.MethodGet && w.onRead != nil {
 		if code := w.onRead(key); code != 0 {
 			out.WriteHeader(code)
@@ -143,7 +158,7 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 					items = append(items, obj)
 				}
 			}
-			out.Write(encoded(doc{"items": items, "metadata": doc{"resourceVersion": strconv.Itoa(w.version)}}))
+			out.Write(encoded(doc{"apiVersion": "v1", "kind": "List", "items": items, "metadata": doc{"resourceVersion": strconv.Itoa(w.version)}}))
 			return
 		}
 		http.NotFound(out, r)
@@ -160,7 +175,11 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 	}
 	b, _ := io.ReadAll(r.Body)
 	patch := decode(b)
-	if lookup(patch, "metadata.resourceVersion") != lookup(old, "metadata.resourceVersion") {
+	version := lookup(patch, "metadata.resourceVersion")
+	if version == nil && lookup(patch, "status.commands.volume") == nil {
+		w.t.Errorf("patched %s without a version: %s", key, encoded(patch))
+	}
+	if version != nil && version != lookup(old, "metadata.resourceVersion") {
 		out.WriteHeader(409)
 		return
 	}
@@ -168,6 +187,9 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 	code := 0
 	if w.intercept != nil {
 		code = w.intercept(key, patch)
+		if code == 429 {
+			out.Header().Set("Retry-After", w.retryAfter)
+		}
 		if code == 409 {
 			out.WriteHeader(code)
 			return
@@ -180,6 +202,9 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		old = merge(old, doc{"status": doc{"provider": nil}})
 	}
 	w.store(key, merge(old, patch))
+	if w.stored != nil {
+		w.stored(key, patch)
+	}
 	if code != 0 {
 		out.WriteHeader(code)
 		return
@@ -191,6 +216,11 @@ func (w *world) watch(out http.ResponseWriter, r *http.Request) {
 	collection := path.Base(r.URL.Path)
 	ch := make(chan doc, 128)
 	w.mu.Lock()
+	if collection == w.refused {
+		w.mu.Unlock()
+		out.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	w.watches[collection] = ch
 	if r.URL.Query().Get("sendInitialEvents") == "true" {
 		for k, obj := range w.data {

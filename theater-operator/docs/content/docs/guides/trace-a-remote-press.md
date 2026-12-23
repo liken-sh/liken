@@ -109,10 +109,18 @@ gets a higher ID. The player ignores IDs it has already seen.
 
 Compare `status.player.volumeAsk` with the receiver's
 `status.commands.volume`. Media sends the first change immediately
-and combines repeats into one target every 100 ms. The theater
-checks the room and its devices in parallel. If a receiver update
-wins a write conflict, the theater checks again once without waiting.
-A newer target replaces the unsent one.
+and combines repeats into one target every 100 ms. While the room is
+`Ready` with reason `Controlling`, the theater sends each target to the
+receiver as it arrives, one at a time. A newer target replaces the
+unsent one. If the API server refuses a target, the theater tries the
+newest one again until it is five seconds old. After an edit to the
+`Theater`, the volume waits until the theater has checked the room
+again. Releasing the room withdraws the last volume command. An input
+or power press during a hold goes first, so the volume can pause for a
+moment.
+
+The room's own `status.commands.volume` changes about half a second
+after the last request, so read the receiver during a hold.
 
 After you release the key, compare the last target with the provider's
 reported level and mute. Check the holder of the `theater-operator`

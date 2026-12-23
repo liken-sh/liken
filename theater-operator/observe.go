@@ -26,7 +26,7 @@ func (h *history) observe(r room) comparison {
 		if r.volume == nil {
 			return comparison{"Volume", "adjust sinks"}
 		}
-		if !r.acceptsLevel(p.VolumeAsk.Level) {
+		if !r.volume.accepts(p.VolumeAsk.Level) {
 			return comparison{"Volume", "leave equipment alone"}
 		}
 		return comparison{"Volume", fmt.Sprintf("set level %g and mute %t", p.VolumeAsk.Level, p.VolumeAsk.Mute)}

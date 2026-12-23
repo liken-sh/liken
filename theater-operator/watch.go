@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ type operator struct {
 	gap     atomic.Bool
 	watches map[string]*collection
 	rooms   map[string]*history
+	volumes *volumeSenders
 	// Media remembers the last screen request across a release while
 	// this leader holds the Lease. Room history can reset sooner.
 	screenSequence int64
@@ -47,8 +49,13 @@ type collection struct {
 	versions *memo.Versions
 	prefix   string
 	resource string
-	mu       sync.Mutex
-	own      map[string]string
+
+	mu  sync.Mutex
+	own map[string]string
+	// sending is the object a patch is writing now, and arrived has the
+	// versions of it that the watch delivered in the meantime.
+	sending string
+	arrived []string
 }
 
 func (c *collection) path(key string) string {
@@ -62,22 +69,56 @@ func (c *collection) path(key string) string {
 	return c.prefix + c.resource + "/" + key
 }
 
+// echo reports whether a pass can skip a watched change. The watch can
+// deliver our patch before its response comes back, and waiting for the
+// response would hold up the volume requests behind it on the watch. So
+// a change that arrives during a patch waits for landed to decide.
 func (c *collection) echo(item *unstructured.Unstructured) bool {
-	// The watch can deliver our patch before its response comes back.
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	key := memo.Key(item)
+	if key == c.sending {
+		c.arrived = append(c.arrived, item.GetResourceVersion())
+		return true
+	}
 	rv := c.own[key]
 	delete(c.own, key)
 	return rv == item.GetResourceVersion()
 }
 
-func (c *collection) watchedVersion(key string) string {
+func (c *collection) leaving(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sending = key
+}
+
+// landed takes the version that a patch returned, which is empty after a
+// failure. It reports whether anyone else's change arrived meanwhile.
+func (c *collection) landed(key, version string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	arrived := c.arrived
+	c.sending, c.arrived = "", nil
+	delete(c.own, key)
+	if version != "" && !slices.Contains(arrived, version) {
+		c.own[key] = version
+	}
+	return slices.ContainsFunc(arrived, func(v string) bool { return v != version })
+}
+
+func (c *collection) watched(key string) *unstructured.Unstructured {
 	item, found, err := c.View().Store.GetByKey(key)
 	if err != nil || !found {
-		return ""
+		return nil
 	}
-	return item.(*unstructured.Unstructured).GetResourceVersion()
+	return item.(*unstructured.Unstructured)
+}
+
+func (c *collection) watchedVersion(key string) string {
+	if item := c.watched(key); item != nil {
+		return item.GetResourceVersion()
+	}
+	return ""
 }
 
 func (c *collection) changedSince(m Metadata, before string) bool {
@@ -96,15 +137,17 @@ var groups = map[string]string{
 
 func (o *operator) watch(ctx context.Context, client dynamic.Interface) {
 	o.watches = map[string]*collection{}
+	o.volumes = o.newVolumeSenders(ctx)
 	for name, group := range groups {
 		gvr := schema.GroupVersionResource{Group: group + ".liken.sh", Version: "v1alpha1", Resource: name}
 		c := &collection{versions: memo.New(), resource: name, prefix: "/apis/" + gvr.GroupVersion().String() + "/", own: map[string]string{}}
-		reconnect := func() { o.gap.Store(true); o.notify() }
 		c.Collection = informer.Start(ctx, client, informer.Source{Resource: gvr}, informer.Options{
-			UnreadyOnWatchError: true, Synced: o.notify, Recovered: reconnect, Reopened: reconnect, ListFailed: func(err error) { reconnect() },
+			UnreadyOnWatchError: true, Synced: o.notify, Recovered: o.lost, Reopened: o.lost, ListFailed: func(error) { o.lost() },
 			Handler: cache.ResourceEventHandlerFuncs{
-				AddFunc: func(any) { o.notify() }, DeleteFunc: func(any) { o.notify() },
+				AddFunc:    func(any) { o.notify() },
+				DeleteFunc: func(item any) { o.deleted(item); o.notify() },
 				UpdateFunc: func(_, item any) {
+					o.changed(name, item)
 					if !c.echo(item.(*unstructured.Unstructured)) {
 						o.notify()
 					}
@@ -121,6 +164,9 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 		for _, watch := range o.watches {
 			<-watch.Done()
 		}
+		// Only a watch or a pass starts a sender, and both have ended.
+		// The Lease is ours until the last command has its response.
+		o.volumes.work.Wait()
 	}()
 	o.gap.Store(true)
 	var alarm <-chan time.Time
@@ -137,10 +183,10 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 			alarm = nil
 		}
 		next, err := o.pass()
-		// A receiver report can race the next volume command. Waiting
-		// 200 ms would miss two repeats. Reconcile once from a new
-		// snapshot so a newer target or a release can cancel the retry.
-		if errors.Is(err, apiclient.ErrConflict) && o.volumePending() && ctx.Err() == nil {
+		// During a hold, the receiver's reports conflict with most passes.
+		// Try once more at once, so the level we give the player doesn't
+		// fall further behind.
+		if errors.Is(err, apiclient.ErrConflict) && o.volumes.moving() && ctx.Err() == nil {
 			next, err = o.pass()
 		}
 		if err != nil && ctx.Err() == nil {
@@ -152,15 +198,6 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 			alarm = timer.C
 		}
 	}
-}
-
-func (o *operator) volumePending() bool {
-	for _, h := range o.rooms {
-		if _, pending := h.pending["volume"]; pending {
-			return true
-		}
-	}
-	return false
 }
 
 func earlier(a, b time.Time) time.Time {
@@ -240,16 +277,16 @@ func (o *operator) patch(kind string, m Metadata, subresource string, body field
 	if err != nil {
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.versions.Send(key, func() (string, error) {
-		var out struct {
-			Metadata Metadata `json:"metadata"`
-		}
+	var out struct {
+		Metadata Metadata `json:"metadata"`
+	}
+	c.leaving(key)
+	err = c.versions.Send(key, func() (string, error) {
 		err := o.client.Request(http.MethodPatch, c.path(key)+subresource, mediaType, data, &out)
-		if err == nil {
-			c.own[key] = out.Metadata.ResourceVersion
-		}
 		return out.Metadata.ResourceVersion, err
 	})
+	if c.landed(key, out.Metadata.ResourceVersion) {
+		o.notify()
+	}
+	return err
 }

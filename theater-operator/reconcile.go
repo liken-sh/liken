@@ -18,6 +18,11 @@ func (o *operator) pass() (time.Time, error) {
 	}
 	// During recovery the reflector can resume from a snapshot older
 	// than a press. Adopt the current state before processing its backlog.
+	if o.gap.Load() {
+		// Revoke first. The senders trust their authority again as soon
+		// as the gap is clear.
+		o.volumes.each((*volumeSender).revoke)
+	}
 	fresh := o.gap.Swap(false)
 	if fresh {
 		o.rooms = map[string]*history{}
@@ -40,6 +45,7 @@ func (o *operator) pass() (time.Time, error) {
 		deadline = earlier(deadline, h.deadline())
 	}
 	o.rooms = active
+	o.volumes.keep(active)
 	return deadline, err
 }
 
@@ -48,9 +54,17 @@ func (o *operator) reconcile(s cluster, r room, h *history) error {
 	status := r.Status
 	bound := status.Binding != (binding{})
 	hasFinalizer := slices.Contains(r.Finalizers, finalizer)
-	if validated.reason == "WaitingForPlayer" && r.awaitingGeneration() {
+	waiting := validated.reason == "WaitingForPlayer" && r.awaitingGeneration()
+	volume := o.volumes.room(r.theater)
+	switch {
+	case waiting:
+		volume.pause()
+	case !r.controls() || validated.reason != "" || !hasFinalizer || status.Binding != r.binding():
+		volume.revoke()
+	}
+	h.rest = time.Time{}
+	if waiting {
 		clearPower(h)
-		delete(h.pending, "volume")
 		return o.report(r, status, validated)
 	}
 	if bound && (!r.controls() || validated.reason != "" || status.Binding != r.binding()) {
@@ -61,7 +75,7 @@ func (o *operator) reconcile(s cluster, r room, h *history) error {
 				return err
 			}
 		}
-		if err := o.release(s, r, keepSource); err != nil {
+		if err := o.release(s, r, volume, keepSource); err != nil {
 			return err
 		}
 		status.Commands = nil
@@ -103,7 +117,8 @@ func (o *operator) reconcile(s cluster, r room, h *history) error {
 		return o.advance(r, status, check{"Binding", "Recording the room's devices before publishing control"})
 	}
 	status.Commands = maps.Clone(status.Commands)
-	if err := o.act(r, h, &status); err != nil {
+	o.grantVolume(r, volume)
+	if err := o.act(r, h, volume, &status); err != nil {
 		return err
 	}
 	return o.report(r, status, check{"Controlling", "The player and equipment have acknowledged control"})
