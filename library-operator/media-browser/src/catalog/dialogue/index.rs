@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use flate2::Compression;
@@ -310,8 +311,23 @@ pub fn torn(error: &rusqlite::Error) -> bool {
     )
 }
 
-/// Remove the index and the two files SQLite keeps beside it.
+// Held while a reader opens the index and while the index is deleted. SQLite
+// opens the file, its log, and its shared memory one after another, each by
+// its path. A reader that opened the old file and then the shared memory of
+// a new one would find no lock on it, because the locks of one process never
+// stand in its own way, and would cut it short under the writer that has it
+// mapped, which ends the process. The lock is the process's own and not one
+// index's, as those locks are.
+static OPENING: Mutex<()> = Mutex::new(());
+
+fn opening() -> MutexGuard<'static, ()> {
+    OPENING.lock().unwrap_or_else(|held| held.into_inner())
+}
+
+/// Remove the index and the two files SQLite keeps beside it. A search that
+/// has it open reads on in the old file.
 pub fn remove(path: &Path) {
+    let _opening = opening();
     for tail in ["", "-wal", "-shm"] {
         let mut name = path.as_os_str().to_owned();
         name.push(tail);
@@ -328,6 +344,10 @@ impl Reader {
     /// Open the file to read. One that is not there, or that another
     /// version wrote, is an error, and the writer builds a new one.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
+        // The version is the first read, and the first read opens the log
+        // and the shared memory. All three files are of one index once this
+        // lock is gone, and nothing opens them by their paths again.
+        let _opening = opening();
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let connection = Connection::open_with_flags(path, flags)?;
         connection.busy_timeout(BUSY)?;

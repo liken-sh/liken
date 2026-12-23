@@ -143,7 +143,11 @@ impl Index {
             return Vec::new();
         }
         let mut found = Found::new(self.count(), self.texts.len());
-        for (word, spelled) in asked.iter().zip(fold::spelled(text)) {
+        // An article that starts the text finds nothing on its own, because
+        // people add one to a title that has none. The order of the hits
+        // takes it into account.
+        let article = usize::from(named::leading(&asked.join(" ")).is_some());
+        for (word, spelled) in asked.iter().zip(fold::spelled(text)).skip(article) {
             self.walk(word, &mut found);
             let whole = found.close(&self.texts);
             let parts = fold::parts(&spelled);
@@ -279,15 +283,17 @@ impl Index {
         Hit {
             item,
             named,
+            article: named != Named::Part && typed.adds_article(name),
             folds: rank::on_own_name(found.rank(item)) && typed.folds(name),
         }
     }
 
     // The order two hits stand in: how much of the title the text is, then
-    // the rank, then a name spelled as typed over one that only folds to
-    // it, then the kind, then the newest release, then the sort key.
+    // a title with the article that was typed, then the rank, then a name
+    // spelled as typed over one that only folds to it, then the kind, then
+    // the newest release, then the sort key.
     fn order(&self, found: &Found, one: &Hit, other: &Hit) -> std::cmp::Ordering {
-        let names = |hit: &Hit| (hit.named, found.rank(hit.item), hit.folds);
+        let names = |hit: &Hit| (hit.named, hit.article, found.rank(hit.item), hit.folds);
         let by_name = names(one).cmp(&names(other));
         let (one, other) = (one.item, other.item);
         by_name
@@ -385,6 +391,9 @@ impl Index {
 struct Hit {
     item: usize,
     named: Named,
+    // Whether the text names the title but starts with an article that the
+    // title does not have.
+    article: bool,
     folds: bool,
 }
 

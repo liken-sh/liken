@@ -652,9 +652,11 @@ is the reason a series is there, the second line of its card names the
 episode, such as `S02 · E04 · The Harvest`.
 
 The title you typed comes first, then the titles that start with it, and
-then the rest. A leading `the`, `a`, or `an` makes no difference, so
-`lantern road` puts "The Lantern Road" ahead of "The Lantern Road Part
-II".
+then the rest. You can leave out a leading `the`, `a`, or `an`, or type
+one that the title doesn't have: `lantern road` puts "The Lantern Road"
+ahead of "The Lantern Road Part II", and `the undertow` finds
+"Undertow". Where one title has the article you typed and another
+doesn't, the one that has it comes first.
 
 A film is also found under a title typed without its apostrophes, so
 `charlottes web` finds "Charlotte's Web". Between two titles that match
@@ -736,8 +738,9 @@ answers again.
 
 A video that leaves the catalog leaves the index, and the file gets
 smaller. When the catalog names less than half of the videos in the
-index, the browser first waits 30 minutes, because a new copy of the
-catalog starts empty and fills. A library with no subtitles has no index
+index, the browser keeps them all until the catalog names every one again,
+or for 30 minutes, because a new copy of the catalog starts empty and
+fills. A library with no subtitles has no index
 file.
 
 The index shares its volume with the catalog, and gives way to it:
@@ -748,7 +751,7 @@ The index shares its volume with the catalog, and gives way to it:
 | less than 512 MiB | It stops growing. A search still finds the videos that are in it, and videos that leave the catalog still leave it. |
 | less than 128 MiB | The browser deletes it, and a search finds titles only. |
 
-It starts to grow again when 528 MiB are free. The browser's log says
+It starts to grow again within a minute after 528 MiB are free. The browser's log says
 when one of these changes, and the metric
 [`library_browser_dialogue_volume_short`](https://liken.sh/library/docs/reference/metrics/)
 reads 1 below 512 MiB. The highest rated films are indexed first, so an

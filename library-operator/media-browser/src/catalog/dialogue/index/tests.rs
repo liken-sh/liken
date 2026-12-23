@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tempfile::TempDir;
 
 use super::*;
@@ -152,4 +154,30 @@ fn a_file_that_cannot_be_opened_is_an_error_and_not_a_rebuild() {
 #[test]
 fn lines_that_do_not_unpack_are_no_lines() {
     assert!(unpacked(b"junk").is_empty());
+}
+
+// A search that opened the old file and the new one's shared memory ended
+// the whole process, so without the lock this test fails by a crash or
+// never ends. Most runs without it do so within the rounds given here.
+#[test]
+fn an_index_is_deleted_and_built_again_beside_searches_that_open_it() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("index.db");
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let _ = Reader::open(&path);
+                }
+            });
+        }
+        for _ in 0..600 {
+            remove(&path);
+            let mut index = Index::open(&path).unwrap();
+            index.put([(video("a.mkv", 1), said("Ahoy."))]).unwrap();
+        }
+        done.store(true, Ordering::Relaxed);
+    });
+    assert_eq!(paths(&path, "\"ahoy\""), ["a.mkv"]);
 }

@@ -1,10 +1,10 @@
 // The index on a volume that it shares: when it stops, when it goes, and
 // what it gives back.
 
-use super::super::keep::{FILLING, LOOK, RETRY, idle};
+use super::super::keep::{FILLING, LOOK, idle};
 use super::super::room::Room;
 use super::*;
-use crate::catalog::local::clock::Manual;
+use crate::catalog::local::clock::{Clock, Manual};
 
 // More than the log of a few commits, as the real one is.
 const RESERVE: u64 = 8 << 20;
@@ -120,10 +120,28 @@ fn a_volume_that_fills_between_two_passes_loses_the_index_too() {
     screen.free.store(0, Ordering::Release);
 
     let mut clock = Manual::stopping_after(LOOK * 10);
-    assert_eq!(idle(&mut keeper, 0, None, &mut clock), Some(0));
-    assert_eq!(clock.elapsed(), LOOK + RETRY);
+    assert_eq!(idle(&mut keeper, 0, None, &mut clock), None);
     assert!(!screen.dialogue(0).index.exists());
     assert_eq!(keeper.look(), Room::Gone);
+}
+
+// The next retry can be an hour away.
+#[test]
+fn an_index_that_was_short_of_space_grows_as_soon_as_there_is_some() {
+    for short in [RESERVE - 1, 0] {
+        let screen = Screen::new();
+        screen.film(1, 5.0, "Bring the lantern.");
+        let mut keeper = screen.keeper(RESERVE);
+        screen.free.store(short, Ordering::Release);
+        assert_eq!(keeper.pass(Instant::now()).unwrap(), Pass::Pending);
+        screen.free.store(u64::MAX, Ordering::Release);
+
+        let hour = Duration::from_secs(60 * 60);
+        let mut clock = Manual::new();
+        let due = clock.now() + hour;
+        assert_eq!(idle(&mut keeper, 0, Some(due), &mut clock), Some(0));
+        assert_eq!(clock.elapsed(), LOOK);
+    }
 }
 
 #[test]
@@ -181,6 +199,32 @@ fn a_catalog_that_lost_most_rows_empties_the_index_only_after_a_wait() {
     screen.forget("1");
     assert_eq!(keeper.pass(start + FILLING).unwrap(), Pass::Done);
     assert!(!screen.dialogue(0).index.exists());
+}
+
+// The copy names more videos at each pass, and the index keeps the rest
+// until it names them all.
+#[test]
+fn a_catalog_that_fills_costs_the_index_no_video() {
+    let screen = Screen::new();
+    for number in 1..=10 {
+        screen.film(number, 5.0, "Bring the lantern.");
+    }
+    let mut keeper = screen.keeper(0);
+    let start = Instant::now();
+    keeper.pass(start).unwrap();
+    screen.forget("1");
+    keeper.pass(start).unwrap();
+    for number in 1..=9 {
+        screen.named(FEATURES, &format!("film-{number}"));
+        assert_eq!(keeper.pass(start).unwrap(), Pass::Pending);
+        assert_eq!(screen.indexed(), 10, "{number} are named");
+    }
+    screen.named(FEATURES, "film-10");
+    assert_eq!(keeper.pass(start).unwrap(), Pass::Done);
+    // The wait is over, so a video that leaves now leaves at once.
+    screen.forget("path = 'film-1.mkv'");
+    assert_eq!(keeper.pass(start).unwrap(), Pass::Done);
+    assert_eq!(screen.indexed(), 9);
 }
 
 #[test]

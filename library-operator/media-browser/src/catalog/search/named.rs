@@ -20,7 +20,7 @@ pub enum Named {
 
 // The words a title or a text can start with that a person adds or leaves
 // out.
-const ARTICLES: [&str; 3] = ["the ", "an ", "a "];
+const ARTICLES: [&str; 3] = ["the", "an", "a"];
 
 /// What a person typed, as the names of the hits are compared to it.
 #[derive(Debug)]
@@ -58,6 +58,13 @@ impl Asked {
         }
     }
 
+    /// Whether the text starts with an article that this title does not
+    /// start with.
+    pub fn adds_article(&self, title: &str) -> bool {
+        let article = leading(&self.folded);
+        article.is_some() && article != leading(&fold::asked(title).join(" "))
+    }
+
     /// Whether the name meets a word of the text only once the apostrophes
     /// are off both.
     pub fn folds(&self, name: &str) -> bool {
@@ -78,10 +85,16 @@ impl Asked {
 // The words without the article they start with. A title that is only an
 // article keeps it.
 fn bare(words: &str) -> &str {
-    ARTICLES
-        .iter()
-        .find_map(|article| words.strip_prefix(article))
-        .unwrap_or(words)
+    match (leading(words), words.split_once(' ')) {
+        (Some(_), Some((_, rest))) => rest,
+        _ => words,
+    }
+}
+
+/// The article these words start with, where other words follow it.
+pub fn leading(words: &str) -> Option<&str> {
+    let (first, _) = words.split_once(' ')?;
+    ARTICLES.contains(&first).then_some(first)
 }
 
 #[cfg(test)]

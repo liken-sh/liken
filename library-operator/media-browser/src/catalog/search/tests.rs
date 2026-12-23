@@ -189,6 +189,36 @@ fn a_title_typed_with_an_article_it_does_not_have_is_a_match_on_its_name() {
     assert!(!hits[0].aside);
 }
 
+// The article is in no text of the first two films. A title that has it is
+// what the person typed, so it stands before one that is as good without.
+#[test]
+fn a_leading_article_is_not_needed_where_other_words_follow() {
+    let mut builder = Builder::new();
+    for (title, released) in [
+        ("Undertow", "1999"),
+        ("Undertow Bay", "1998"),
+        ("The Undertow", "1950"),
+        ("Theory of Tides", "1951"),
+    ] {
+        movie(&mut builder, title, title, released, &[]);
+    }
+    let index = builder.finish();
+    let cases: [(&str, &[&str]); 5] = [
+        (
+            "the undertow",
+            &["The Undertow", "Undertow", "Undertow Bay"],
+        ),
+        ("an undertow", &["Undertow", "The Undertow", "Undertow Bay"]),
+        ("undertow", &["Undertow", "The Undertow", "Undertow Bay"]),
+        ("the", &["Theory of Tides", "The Undertow"]),
+        // Only the first word is left out.
+        ("undertow the", &["The Undertow"]),
+    ];
+    for (text, found) in cases {
+        assert_eq!(titles(&index.find(text)), found, "{text}");
+    }
+}
+
 #[test]
 fn a_title_spelled_as_typed_comes_before_one_that_only_folds_to_it() {
     let mut builder = Builder::new();

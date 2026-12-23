@@ -33,7 +33,7 @@ const LONGEST: Duration = Duration::from_secs(30);
 // a volume came back or that its server shows a file's new bytes, so a
 // timer is the only way to find out. Each pass that leaves something out
 // doubles the wait.
-pub(super) const RETRY: Duration = Duration::from_secs(60);
+const RETRY: Duration = Duration::from_secs(60);
 const RETRY_CEILING: Duration = Duration::from_secs(60 * 60);
 
 // How often the free space of the index's volume is read between passes.
@@ -41,9 +41,8 @@ const RETRY_CEILING: Duration = Duration::from_secs(60 * 60);
 // no new row of dialogue. The read is one system call.
 pub(super) const LOOK: Duration = Duration::from_secs(60);
 
-// How long a catalog that names less than half of what the index holds is
-// taken for a copy that is still filling. A first sync of a large catalog
-// takes minutes.
+// How long a catalog can be taken for a copy that is still filling. A first
+// sync of a large catalog takes minutes.
 pub(super) const FILLING: Duration = Duration::from_secs(30 * 60);
 
 // How many videos one commit holds, and how many bytes of their files,
@@ -66,7 +65,7 @@ pub(super) struct Keeper {
     shared: Arc<Shared>,
     volume: Volume,
     roots: Roots,
-    // When the catalog first named less than half of what the index holds.
+    // When the catalog was first taken for a copy that is still filling.
     thin: Option<Instant>,
 }
 
@@ -101,11 +100,12 @@ pub(super) fn follow(files: Arc<Files>, shared: Arc<Shared>, mut clock: impl Clo
 }
 
 // Wait for the next pass, and look at the free space on the way. An index
-// that was deleted for its space waits for the next retry.
+// that stopped or was deleted for its space gets a pass as soon as a look
+// finds room, because the next retry can be an hour away.
 pub(super) fn idle(
     keeper: &mut Keeper,
     seen: u64,
-    mut due: Option<Instant>,
+    due: Option<Instant>,
     clock: &mut impl Clock,
 ) -> Option<u64> {
     let shared = keeper.shared.clone();
@@ -115,8 +115,9 @@ pub(super) fn idle(
         if revision != seen || due.is_some_and(|due| due <= clock.now()) {
             return Some(revision);
         }
-        if keeper.look() == Room::Gone && due.is_none() {
-            due = Some(clock.now() + RETRY);
+        let before = keeper.volume.room();
+        if keeper.look() == Room::Ample && before != Room::Ample {
+            return Some(revision);
         }
     }
 }
@@ -208,15 +209,18 @@ impl Keeper {
         let files = self.files.clone();
         let mut index = Index::open(&files.dialogue.index)?;
         let held = index.held()?;
-        let filling = self.filling(rows.len(), held.len(), now);
+        let named: HashSet<Key> = rows.iter().map(Video::key).collect();
+        let gone: Vec<Key> = held
+            .keys()
+            .filter(|key| !named.contains(*key))
+            .cloned()
+            .collect();
+        let filling = !gone.is_empty() && self.filling(rows.len(), held.len(), now);
         let mut videos = held.len();
+        if gone.is_empty() {
+            self.thin = None;
+        }
         if !filling {
-            let named: HashSet<Key> = rows.iter().map(Video::key).collect();
-            let gone: Vec<Key> = held
-                .keys()
-                .filter(|key| !named.contains(*key))
-                .cloned()
-                .collect();
             videos -= gone.len();
             if videos == 0 {
                 // To delete the file needs no space, and to empty it does.
@@ -298,17 +302,21 @@ impl Keeper {
         })
     }
 
-    // Whether the catalog may be a copy that has only started to fill: it
-    // names less than half of the videos the index holds, and has not done
-    // so for long. An index that dropped the others would read every one of
-    // them again minutes later.
+    // Whether the catalog, which leaves out some videos of the index, may
+    // be a copy that is still filling. It is one from the time it names less
+    // than half of them until it names them all, or until it has had long
+    // enough. An index that dropped the others would read every one of them
+    // again minutes later.
     fn filling(&mut self, named: usize, held: usize, now: Instant) -> bool {
-        if named * 2 >= held {
-            self.thin = None;
+        if self.thin.is_none() && named * 2 >= held {
             return false;
         }
         let since = *self.thin.get_or_insert(now);
-        now.saturating_duration_since(since) < FILLING
+        let filling = now.saturating_duration_since(since) < FILLING;
+        if !filling {
+            self.thin = None;
+        }
+        filling
     }
 }
 
@@ -422,6 +430,35 @@ mod tests {
         let mut clock = Restless(Manual::stopping_after(LONGEST * 2));
         assert!(rest(&Shared::default(), 0, None, &mut clock).is_some());
         assert_eq!(clock.0.elapsed(), LONGEST + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_commit_holds_few_large_texts() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let row = |number: usize| Video {
+            library: "features".into(),
+            path: format!("{number}.mkv"),
+            language: "en".into(),
+            text: format!("{number}.srt"),
+            modified: 0,
+            episode: false,
+        };
+        let rows: Vec<Video> = (0..5).map(row).collect();
+        for video in &rows {
+            std::fs::write(dir.path().join(&video.text), vec![b'a'; BATCH_BYTES / 2]).unwrap();
+        }
+        let jobs = (0..rows.len())
+            .map(|place| Job {
+                place,
+                text: rows[place].text.clone(),
+                known: None,
+            })
+            .collect();
+        let mut roots = Roots::new(roots::PATIENCE, Arc::default());
+        let work = HashMap::from([("features".to_string(), (dir.path().to_path_buf(), jobs))]);
+        let mut reading = roots.read(work);
+        let sizes = [(); 4].map(|()| batch(&mut reading, &rows).len());
+        assert_eq!(sizes, [2, 2, 1, 0]);
     }
 
     #[test]

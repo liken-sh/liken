@@ -50,6 +50,11 @@ impl Volume {
         self.reserve.saturating_add(self.reserve / 32)
     }
 
+    /// What the free space allowed at the last look.
+    pub fn room(&self) -> Room {
+        self.room
+    }
+
     /// What this much free space allows. A change is logged, because a
     /// search that finds titles only looks the same whether nothing says
     /// the line or nothing could be indexed.
