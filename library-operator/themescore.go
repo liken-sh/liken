@@ -38,6 +38,11 @@ type themeSubject struct {
 	// The running time of a film, and what the tiles of each of its videos show.
 	seconds  int64
 	pictures []pictureEvidence
+	// The two lengths of a film in seconds, each 0 where it isn't known: the
+	// running time that the .nfo file states, and the longest of the film's
+	// videos.
+	stated   int64
+	measured int64
 }
 
 // One tag of the title. Class says that Wikidata puts the title in the class

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/yaml"
 )
 
@@ -23,8 +24,15 @@ func catalogObject(t *testing.T, subgenres any) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return decodedObject(t, encoded)
+}
+
+// An object with its numbers as the API server's validators read them: a whole
+// number is an int64, where encoding/json gives a float64.
+func decodedObject(t *testing.T, encoded []byte) map[string]any {
+	t.Helper()
 	object := map[string]any{}
-	if err := json.Unmarshal(encoded, &object); err != nil {
+	if err := utiljson.Unmarshal(encoded, &object); err != nil {
 		t.Fatal(err)
 	}
 	return object
@@ -33,14 +41,18 @@ func catalogObject(t *testing.T, subgenres any) map[string]any {
 // Each refusal says what to write, and an empty want is a list that the
 // schema takes.
 func TestTheSchemaTakesAListOfSubgenres(t *testing.T) {
-	const needsRule = "list at least one tag in keywords, or set picture to BlackAndWhite"
+	const needsRule = "list at least one tag in keywords, set picture to BlackAndWhite, or set maxMinutes"
 	cases := []struct {
 		name, subgenres, want string
 	}{
 		{"none", `[]`, ""},
 		{"keywords", `[{theme: time-travel, name: Time travel, keywords: [time travel, "a.i. (robot)"]}]`, ""},
 		{"a picture", `[{theme: black-and-white, name: In Black and White, picture: BlackAndWhite}]`, ""},
-		{"both rules", `[{theme: silents, name: Silents, keywords: [silent film], picture: BlackAndWhite}]`, ""},
+		{"a length", `[{theme: short-films, name: Short films, maxMinutes: 40}]`, ""},
+		{"the shortest length", `[{theme: short-films, name: Short films, maxMinutes: 1}]`, ""},
+		{"the longest length", `[{theme: short-films, name: Short films, maxMinutes: 240}]`, ""},
+		{"a length and keywords", `[{theme: short-films, name: Short films, keywords: [short film], maxMinutes: 40}]`, ""},
+		{"a tag and a picture", `[{theme: silents, name: Silents, keywords: [silent film], picture: BlackAndWhite}]`, ""},
 		{"a name in another script", `[{theme: "2", name: "Película 🎬 & más", keywords: ["время"]}]`, ""},
 		{"no theme", `[{name: Heists, keywords: [heist]}]`, "Required value"},
 		{"no name", `[{theme: heists, keywords: [heist]}]`, "Required value"},
@@ -53,6 +65,10 @@ func TestTheSchemaTakesAListOfSubgenres(t *testing.T) {
 		{"a hyphen at the end", `[{theme: heists-, name: Heists, keywords: [heist]}]`, "must be lowercase letters"},
 		{"a theme twice", `[{theme: a, name: A, keywords: [a]}, {theme: a, name: B, keywords: [b]}]`, "Duplicate value"},
 		{"another picture", `[{theme: silents, name: Silents, picture: Sepia}]`, "Unsupported value"},
+		{"a length of zero", `[{theme: short-films, name: Short films, maxMinutes: 0}]`, "greater than or equal to 1"},
+		{"a length below zero", `[{theme: short-films, name: Short films, maxMinutes: -40}]`, "greater than or equal to 1"},
+		{"a length over the limit", `[{theme: short-films, name: Short films, maxMinutes: 241}]`, "less than or equal to 240"},
+		{"a length in text", `[{theme: short-films, name: Short films, maxMinutes: 40m}]`, "must be of type integer"},
 		{"a field of another name", `[{theme: heists, name: Heists, keywords: [heist], enabled: false}]`, "unknown field"},
 	}
 	for _, test := range cases {
@@ -99,12 +115,7 @@ func exampleCatalog(t *testing.T, path string) *NamespaceCatalog {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The API server's validators read numbers as encoding/json does.
-	object = map[string]any{}
-	if err := json.Unmarshal(encoded, &object); err != nil {
-		t.Fatal(err)
-	}
-	if errs := objectErrors(t, catalogsCRD, object); len(errs) != 0 {
+	if errs := objectErrors(t, catalogsCRD, decodedObject(t, encoded)); len(errs) != 0 {
 		t.Errorf("the API server would refuse %s: %v", path, errs)
 	}
 	catalog := &NamespaceCatalog{}
@@ -117,12 +128,15 @@ func exampleCatalog(t *testing.T, path string) *NamespaceCatalog {
 func TestTheExampleOfSubgenresFitsTheSchema(t *testing.T) {
 	subgenres := exampleCatalog(t, "examples/subgenres.yaml").Spec.Subgenres
 
-	if len(subgenres) != 33 {
-		t.Errorf("the example has %d subgenres, want 33", len(subgenres))
+	if len(subgenres) != 34 {
+		t.Errorf("the example has %d subgenres, want 34", len(subgenres))
 	}
-	last := subgenres[len(subgenres)-1]
-	if last.Theme != "black-and-white" || last.Picture != pictureBlackAndWhite {
-		t.Errorf("the last entry = %+v, want the one that reads the pictures", last)
+	last := subgenres[len(subgenres)-2:]
+	if last[0].Theme != "black-and-white" || last[0].Picture != pictureBlackAndWhite {
+		t.Errorf("the entry before the last = %+v, want the one that reads the pictures", last[0])
+	}
+	if last[1].Theme != "short-films" || last[1].MaxMinutes != 40 {
+		t.Errorf("the last entry = %+v, want the one that reads the length", last[1])
 	}
 	// Each class that the keywords fact writes puts its titles in one strip,
 	// except the two that belong to a season.

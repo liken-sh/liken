@@ -2027,9 +2027,11 @@ The walk scores each movie, series, and episode, and writes a row to the
 `themes` table for each season and each subgenre that the title belongs
 to. The media browser makes its strips from these rows, such as Christmas
 in December and Heists on any day. Most of the signs of a season need no
-fact and no provider. A subgenre needs the tags, and the keywords make the
-seasons better, because a Christmas film can have no word about Christmas
-in its title or its plot. The walk reads the classes of Wikidata from
+fact and no provider. Most subgenres need the tags, and one with
+`maxMinutes` needs the length that the `probe` fact measures, or the running
+time in the `.nfo` file. The keywords make the seasons better, because a
+Christmas film can have no word about Christmas in its title or its plot.
+The walk reads the classes of Wikidata from
 `.liken/keywords.yaml` and not from the tags, so a title keeps its themes
 when a class's tag leaves the `.nfo` file.
 

@@ -28,7 +28,8 @@ func TestTheLongestListFitsWhatCarriesIt(t *testing.T) {
 	// Four bytes is the most that one character takes in UTF-8, and the schema
 	// refuses each character that JSON writes in more.
 	widest := "𝄞"
-	entry := CatalogSubgenre{Picture: pictureBlackAndWhite,
+	longest := field("maxMinutes")["maximum"].(int)
+	entry := CatalogSubgenre{Picture: pictureBlackAndWhite, MaxMinutes: longest,
 		Name: strings.Repeat(widest, field("name")["maxLength"].(int))}
 	for range field("keywords")["maxItems"].(int) {
 		entry.Keywords = append(entry.Keywords,

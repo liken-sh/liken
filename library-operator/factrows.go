@@ -195,8 +195,14 @@ func (e *enricher) writeProbeRows(ctx context.Context, result *walkResult) error
 	if _, err := e.catalog.UpdateItemDurations(ctx, "movies", movies); err != nil {
 		return err
 	}
-	_, err := e.catalog.UpdateItemDurations(ctx, "episodes", episodes)
-	return err
+	if _, err := e.catalog.UpdateItemDurations(ctx, "episodes", episodes); err != nil {
+		return err
+	}
+	// The length of a film is in the score of its themes. A series has none.
+	if e.kind != libraryKindMovies {
+		return nil
+	}
+	return e.writeThemeRows(ctx, result)
 }
 
 // The arrival fact owns the arrived column of every video and the added
@@ -312,8 +318,8 @@ func (e *enricher) writeTrailerRows(ctx context.Context, result *walkResult) err
 }
 
 // The themes of the title itself, as one set. The plot, the tagline, the
-// genres, the votes, and the keywords are all in its score, so every fact that
-// writes one of them writes the themes too.
+// genres, the votes, the keywords, and the length of a film are all in its
+// score, so every fact that writes one of them writes the themes too.
 func (e *enricher) writeThemeRows(ctx context.Context, result *walkResult) error {
 	if err := e.mark(ctx, &walkResult{themes: result.themes}); err != nil {
 		return err

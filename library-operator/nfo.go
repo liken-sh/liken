@@ -162,8 +162,11 @@ type movieMeta struct {
 	ProviderIDs map[string]string
 	Body        movieBody
 	Duration    int64
-	Stream      streamInfo
-	SetID       string
+	// The running time that the runtime element states, in seconds. Duration
+	// hides it where the .nfo file has the length of the file as well.
+	Stated int64
+	Stream streamInfo
+	SetID  string
 	// The tags and the votes of the IMDb rating, which the theme score reads.
 	Tags      []string
 	IMDbVotes int
@@ -204,6 +207,7 @@ func parseMovieNFO(data []byte) (movieMeta, error) {
 			Ratings:       bodyRatings(raw.Ratings.Ratings),
 		},
 		Duration:  itemDuration(stream, raw.Runtime),
+		Stated:    itemDuration(streamInfo{}, raw.Runtime),
 		Stream:    stream,
 		SetID:     setID(strings.TrimSpace(raw.Set.TMDBColID), collection),
 		Tags:      raw.Tags,

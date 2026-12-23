@@ -26,6 +26,12 @@
 #             classes of Wikidata, and the tags that you write in an .nfo
 #             file.
 #   picture   BlackAndWhite, for the films whose pictures have no color.
+#   maxMinutes
+#             the longest running time of a film in the strip, in minutes.
+#             A series is never in the strip for its length.
+#
+# An entry needs keywords, picture, or maxMinutes. With more than one of
+# them, a title that fits any one is in the strip.
 #
 # A strip needs at least 4 films or series. An entry that your library
 # can't fill does no harm, and it has no strip until there are 4.
@@ -154,3 +160,12 @@ spec:
     - theme: black-and-white
       name: In Black and White
       picture: BlackAndWhite
+
+    # This one reads no tag either. 40 minutes is the longest that a short
+    # film can be for an Academy Award. The length of a film is the longer
+    # of the running time in its .nfo file and its longest video, so a
+    # video that is cut short doesn't make a feature film a short one. A TV
+    # special that you keep in a library of movies counts as a film.
+    - theme: short-films
+      name: Short films
+      maxMinutes: 40

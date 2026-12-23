@@ -1,6 +1,6 @@
 ---
 name: seasons-and-subgenres
-description: "Choose the strips of films and series that the home page offers: the seasons, such as Christmas or Halloween, and the subgenres, such as Heists or Time travel, in spec.seasons and spec.subgenres of the Catalog. Covers the example lists, finding the tags that a library has, and maintaining the lists over time. Use when someone wants a strip, row, shelf, or collection of some kind of film, such as heist comedies or black-and-white films, when a strip should be renamed, changed, or removed, when a season should start or end on another day or follow Easter or Thanksgiving, when a strip is missing, empty, or has the wrong titles, when one title should be in or out of a strip, or when the subgenres disappeared after an upgrade."
+description: "Choose the strips of films and series that the home page offers: the seasons, such as Christmas or Halloween, and the subgenres, such as Heists or Time travel, in spec.seasons and spec.subgenres of the Catalog. Covers the example lists, finding the tags that a library has, and maintaining the lists over time. Use when someone wants a strip, row, shelf, or collection of some kind of film, such as heist comedies, black-and-white films, or short films, when a strip should be renamed, changed, or removed, when a season should start or end on another day or follow Easter or Thanksgiving, when a strip is missing, empty, or has the wrong titles, when one title should be in or out of a strip, or when the subgenres disappeared after an upgrade."
 ---
 
 This skill is the guide at https://liken.sh/library/docs/guides/seasons-and-subgenres/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -15,15 +15,15 @@ namespace's `Catalog`:
 * `spec.seasons` says which seasons there are, and the first and last day
   of each. The operator knows which titles belong to a season. A `Catalog`
   that doesn't set the field gets four seasons.
-* `spec.subgenres` says which subgenres there are, and the tags that put a
-  title in each. The operator has no subgenres of its own, so a `Catalog`
+* `spec.subgenres` says which subgenres there are, and the rule that puts
+  a title in each. The operator has no subgenres of its own, so a `Catalog`
   that names none has no strip of one.
 
 Two example files are ready to copy from:
 
 * [`seasons.yaml`](https://liken.sh/library/examples/seasons.yaml) has a year for a household in
   the United States, with lines for other countries.
-* [`subgenres.yaml`](https://liken.sh/library/examples/subgenres.yaml) has 33 subgenres.
+* [`subgenres.yaml`](https://liken.sh/library/examples/subgenres.yaml) has 34 subgenres.
 
 Copy only `spec.seasons` or `spec.subgenres` from a file into the `Catalog`
 that the namespace has. Each file is a whole `Catalog`, and you can apply it
@@ -151,6 +151,9 @@ Each entry of `spec.subgenres` is one strip:
         - theme: black-and-white
           name: In Black and White
           picture: BlackAndWhite
+        - theme: short-films
+          name: Short films
+          maxMinutes: 40
 
 * `theme` is the key of the strip, in lowercase letters, digits, and
   hyphens. Keep it when you change anything else. The theme of a season is
@@ -164,9 +167,14 @@ Each entry of `spec.subgenres` is one strip:
   [In Black and White](https://liken.sh/library/docs/guides/enrichment/#in-black-and-white)
   describes the measurement. A movie with no trickplay images hasn't been
   measured, so it isn't in the strip.
+* `maxMinutes` takes the movies that run for at most that many minutes, from
+  1 to 240. [How long a movie runs](#how-long-a-movie-runs) describes how the
+  operator decides.
 
-An entry needs `keywords` or `picture`. With both, a title that fits either
-one is in the strip. A list has at most 64 entries, and an entry at most 8
+An entry needs `keywords`, `picture`, or `maxMinutes`. With more than one of
+them, a title that fits any one is in the strip. So `maxMinutes: 40` beside
+`keywords: [heist]` is not short heist films. It is every heist title and
+every short movie. A list has at most 64 entries, and an entry at most 8
 keywords.
 
 The home page shows only a few strips each day. On about half of the days
@@ -174,6 +182,32 @@ it has a subgenre in place of a genre, and a subgenre with more titles comes
 up more often. So a new strip can take weeks to appear, and you check it
 with [a query](#see-what-each-strip-holds) and not on the screen. A subgenre
 with fewer than 4 movies and series never appears.
+
+### How long a movie runs
+
+Use `maxMinutes` for a strip of short films, or for one such as "Under 90
+minutes". TMDb has a keyword for a short film, but many short films don't
+have it, so `keywords` alone would miss them.
+
+The length of a movie is the longer of two:
+
+* The running time in its `movie.nfo` file, in minutes:
+  `<runtime>95</runtime>`.
+* The length of its longest video, as the `probe` fact measured it. Another
+  version of the movie counts, and a trailer or an extra doesn't.
+
+A video can be cut short, or a disc's bonus feature can be in the place of the
+movie. With the longer of the two, such a file doesn't make a feature film a
+short one.
+
+A movie of exactly `maxMinutes` is in the strip. The seconds of the last
+minute don't count, as on the screens, so `maxMinutes: 40` takes a movie of 40
+minutes and 59 seconds, and not one of 41 minutes. A movie with only one of
+the two lengths uses that one, and a movie with neither isn't in the strip.
+
+A series and its episodes are never in a strip for their length. A TV special
+that you keep in a library of movies is a movie here, so a short one is in the
+strip.
 
 ### Where the tags come from
 
@@ -293,8 +327,25 @@ titles of one strip, and why each one is in it:
       "SELECT COALESCE(m.title, s.title), t.score, t.evidence FROM themes t LEFT JOIN movies m ON t.kind = 'movies' AND m.library = t.library AND m.id = t.item LEFT JOIN series s ON t.kind = 'series' AND s.library = t.library AND s.id = t.item WHERE t.theme = 'heists' AND t.kind <> 'episodes' ORDER BY t.score DESC"
 
 The evidence is a list of signs, each with its points and what was found:
-`[["keyword",4,"heist"]]` is a tag, `class` is a class of Wikidata's, and
-`picture` is the measured pictures.
+`[["keyword",4,"heist"]]` is a tag, `class` is a class of Wikidata's,
+`picture` is the measured pictures, and `length` is how long the movie runs,
+as in `[["length",4,"22 min"]]`.
+
+### Read the two lengths of a movie
+
+The catalog has the length of each video, in minutes:
+
+    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+      "SELECT f.path, f.duration_ms / 60000 FROM files f JOIN file_items i ON i.library = f.library AND i.path = f.path JOIN movies m ON m.library = i.library AND m.id = i.item WHERE m.title = 'The Lamplighter' AND f.type = 'video' AND f.role = 'primary'"
+
+A length of 0 is a video that the `probe` fact hasn't read, or can't open. The
+running time is in the `movie.nfo` file. In a shell that
+[has the volume](#find-the-tags-that-a-library-has):
+
+    grep -i '<runtime>' "$dir/The Lamplighter (1923)/movie.nfo"
+
+The longer one decides. If the running time in the file is wrong, correct it,
+and the next scan reads it.
 
 ## Apply a change
 
@@ -409,8 +460,8 @@ grown.
 ### Rename, change, or remove a strip
 
 * To rename it, change `name` and keep `theme`.
-* To make it wider or narrower, change `keywords`. List the titles of the new
-  set first.
+* To make it wider or narrower, change `keywords` or `maxMinutes`. For
+  `keywords`, list the titles of the new set first.
 * To remove it, delete the entry. The scan removes its rows, and the titles
   and their tags stay as they are.
 
@@ -437,6 +488,9 @@ names Christmas.
 To keep a title out, read its evidence and remove what it names:
 
 * For `keyword`, delete the tag from the `.nfo` file.
+* For `length`, write the right running time in the `movie.nfo` file, as in
+  `<runtime>95</runtime>`. If the movie is as short as that, there is no
+  setting that keeps it out.
 * For `class` and `picture`, there is no setting for one title. You can take
   the name of the class out of the entry's `keywords`, or `picture` out of
   the entry, and that affects every title of the strip. The titles that also
@@ -475,6 +529,8 @@ Every few months, or after the library has grown:
 | Every strip lost its new titles | The `keywords` fact may have no provider. Read the message of the `Library`'s `Sources` condition |
 | A strip has the wrong titles | Read the evidence. Take out the keyword that is too wide, or [keep one title out](#put-one-title-in-a-strip-or-keep-it-out) |
 | In Black and White is empty | The movies have no trickplay images, or `spec.color.enabled` of the `Library` is `false` and no other cluster measures them |
+| A movie is missing from a strip with `maxMinutes` | [Read its two lengths](#read-the-two-lengths-of-a-movie). One of them is over the limit, or the movie has neither yet. A series is never in the strip |
+| A feature film is in a strip with `maxMinutes` | Its video is cut short, or is not the movie, and its `movie.nfo` file has no `<runtime>` or a wrong one. Write the right one, and replace the video |
 | A season isn't on the home page | Today must be in its days, in the household's time zone, and it needs 4 titles. A shorter season that includes today has the strips |
 | The strips don't follow your list, or change from one scan to the next | `spec.movies.image` or `spec.series.image` of the `Library` names a scan image of its own. One from an older version ignores the list. Take it out, or use the operator's version |
 | The scan `Job` ran and nothing changed | Read the log: `kubectl -n media logs job/<job> -c scan` |

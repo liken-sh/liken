@@ -243,18 +243,18 @@ spec:
                   # The operator hands the list to the containers of a scan in
                   # one environment variable, and the kernel starts no program
                   # with a variable over 128 KiB. These limits and the maxLength
-                  # of each string keep the longest list at 121 KB, where every
+                  # of each string keep the longest list at 122 KB, where every
                   # character takes four bytes. subgenresize_test.go has the sum.
                   maxItems: 64
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [theme]
-                  description: "The subgenres that the home page can have a strip of, such as Heists or Time travel. There is no default: a `Catalog` that names no subgenre has no strip of one. Start from the list in https://liken.sh/library/examples/subgenres.yaml, and read https://liken.sh/library/docs/guides/seasons-and-subgenres/ to choose and change the entries. A film or a series is in a subgenre when it has one of the `keywords`, or when its pictures fit `picture`. The next scan of each `Library` applies a change, and it opens no video and asks no provider. A strip needs at least 4 films or series, and the home page shows only a few strips each day."
+                  description: "The subgenres that the home page can have a strip of, such as Heists or Time travel. There is no default: a `Catalog` that names no subgenre has no strip of one. Start from the list in https://liken.sh/library/examples/subgenres.yaml, and read https://liken.sh/library/docs/guides/seasons-and-subgenres/ to choose and change the entries. A film or a series is in a subgenre when it has one of the `keywords`, when its pictures fit `picture`, or when it is a film no longer than `maxMinutes`. The next scan of each `Library` applies a change, and it opens no video and asks no provider. A strip needs at least 4 films or series, and the home page shows only a few strips each day."
                   items:
                     type: object
                     required: [theme, name]
                     x-kubernetes-validations:
-                      - rule: (has(self.keywords) && size(self.keywords) > 0) || has(self.picture)
-                        message: "a subgenre needs a rule: list at least one tag in keywords, or set picture to BlackAndWhite"
+                      - rule: (has(self.keywords) && size(self.keywords) > 0) || has(self.picture) || has(self.maxMinutes)
+                        message: "a subgenre needs a rule: list at least one tag in keywords, set picture to BlackAndWhite, or set maxMinutes"
                     properties:
                       theme:
                         type: string
@@ -286,7 +286,12 @@ spec:
                       picture:
                         type: string
                         enum: [BlackAndWhite]
-                        description: "What the pictures of a film must show. `BlackAndWhite` takes the films whose pictures have no color, as the `color` fact measured them from the trickplay images. A documentary and a film shorter than an hour are never in it. An entry with `keywords` as well takes a title that fits either one."
+                        description: "What the pictures of a film must show. `BlackAndWhite` takes the films whose pictures have no color, as the `color` fact measured them from the trickplay images. A documentary and a film shorter than an hour are never in it. An entry with `keywords` or `maxMinutes` as well takes a title that fits any one of them."
+                      maxMinutes:
+                        type: integer
+                        minimum: 1
+                        maximum: 240
+                        description: "The longest running time of a film in the subgenre, in minutes, such as `40` for a strip of short films. A film of exactly this many minutes is in it, and the seconds of the last minute don't count. The length is the longer of two: the running time in the film's `.nfo` file, and the length of its longest video. So a file that is cut short doesn't make a feature film a short one. A film with no known length is not in it, and neither is a series. An entry with `keywords` or `picture` as well takes a title that fits any one of them."
             status:
               type: object
               description: >-

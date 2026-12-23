@@ -18,7 +18,8 @@ import (
 )
 
 // One subgenre of a Catalog. A title is in it when it has one of the keywords
-// as a whole tag, or when its pictures fit.
+// as a whole tag, when its pictures fit, or when it is a film that is short
+// enough.
 type CatalogSubgenre struct {
 	// The key of the strip, which the rows of the catalog carry.
 	Theme string `json:"theme"`
@@ -28,6 +29,9 @@ type CatalogSubgenre struct {
 	// What the pictures of a film must show: pictureBlackAndWhite, or empty
 	// for a subgenre that reads no picture.
 	Picture string `json:"picture,omitempty"`
+	// The running time of the longest film in the subgenre, or 0 for a subgenre
+	// that reads no length (themelength.go).
+	MaxMinutes int `json:"maxMinutes,omitempty"`
 }
 
 // The films whose pictures have no color. TMDb's keyword for them is missing
@@ -35,9 +39,9 @@ type CatalogSubgenre struct {
 const pictureBlackAndWhite = "BlackAndWhite"
 
 // point answers whether a title is in the subgenre, and the one signal that
-// says so. A tag or a picture is a statement about the whole title, so one is
-// enough. A class of Wikidata's is a stronger statement than a keyword, so it
-// is the reason a person reads where the title has both.
+// says so. A tag, a picture, or a length is a statement about the whole title,
+// so one is enough. A class of Wikidata's is a stronger statement than a
+// keyword, so it is the reason a person reads where the title has both.
 func (s CatalogSubgenre) point(subject themeSubject) (themePoint, bool) {
 	point, member := themePoint{}, false
 	for _, tag := range subject.tags {
@@ -52,7 +56,10 @@ func (s CatalogSubgenre) point(subject themeSubject) (themePoint, bool) {
 		}
 	}
 	if !member && s.Picture == pictureBlackAndWhite {
-		return blackAndWhite(subject)
+		point, member = blackAndWhite(subject)
+	}
+	if !member && s.MaxMinutes > 0 {
+		point, member = shortEnough(subject, s.MaxMinutes)
 	}
 	return point, member
 }

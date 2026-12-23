@@ -190,6 +190,7 @@ func TestEveryContainerThatScoresHasTheList(t *testing.T) {
 	subgenres := []CatalogSubgenre{
 		{Theme: "heists", Name: `Heists & "jobs"`, Keywords: []string{"heist film", "$(LIBRARY_NAME)"}},
 		{Theme: "black-and-white", Name: "In Black and White", Picture: pictureBlackAndWhite},
+		shortFilms,
 	}
 	job := jobOfEveryPhase(studioMovies(), subgenres)
 
