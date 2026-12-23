@@ -227,6 +227,31 @@ that find ratings for the titles that lack one.
 
 ### The rows of the home page
 
+The strips chosen for the day depend on the date, so they stay the same
+all day, and the browser chooses again when the shade lifts on another
+day. It picks up to four: a genre, a person, a set, and one of these
+lists of films:
+
+| Strip | The films in it | The line under each |
+|---|---|---|
+| Anniversaries | Films whose release turns 10, 20, 25, 30, and so on within 10 days of today, the nearest day first | The years, then the release date, as in `30 years` over `December 28, 1996` |
+| Better than the critics said | Films that scored at least 65 out of 100 on IMDb and at least 25 points more there than with the critics, the widest gap first | Both scores, as in `IMDb 7.6 · Critics 30` |
+| The critics liked these more | Films that scored at least 75 out of 100 with the critics and at least 20 points more there than on IMDb, the widest gap first | Both scores |
+
+An anniversary is every tenth year, the 25th, and the 75th, and it needs
+a full release date in the `.nfo` file. The critics' score that decides
+the last two lists is the mean of Metacritic and the Tomatometer, so a
+film needs those two ratings and IMDb's in its `.nfo` file. The card
+shows Metacritic's score as the critics'. A list needs at least 4 films
+to be chosen, and a day has only one of the lists.
+
+On the birthday of someone who directed at least 8 titles in a library,
+or is among the first six actors billed in them, the person of the day
+is that person. The heading gives the age, as in `64 today`, or `born 96
+years ago today` for a person who has died. The birth date comes from
+the person's record, and a person with no full birth date has no
+birthday here.
+
 The continue-watching row belongs to the people at the screen. The
 browser asks who is watching, and every play it requests records those
 people. The row then reads the plays that named exactly them. A person
@@ -368,8 +393,10 @@ director or a lead actor with it. A shared director scores 3, each actor
 billed in the first four of both films scores 2, and the same leading
 genre adds 1, so a film never joins the strip for its genre alone. The
 films nobody at the screen has finished come first, then the higher
-score, then the higher IMDb rating. Enter on a film opens its page, and
-back returns here. A film that shares nobody with another draws no
+score, then the higher IMDb rating. The line under each poster names the
+people the two films share, directors first, and leaves out the names
+that do not fit. A film with no poster draws its title in the poster's
+place. Enter on a film opens its page, and back returns here. A film that shares nobody with another draws no
 strip.
 
 A studio that made more of the catalog draws a strip under that, such

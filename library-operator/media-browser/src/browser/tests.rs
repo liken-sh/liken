@@ -525,6 +525,7 @@ impl Source for Fake {
                 crate::catalog::franchise::answer(self.franchise(library, id))
             }
             Query::Released { fold, .. } | Query::Added { fold, .. } => self.recency(*fold),
+            Query::Anniversaries { .. } | Query::Disputed { .. } => Answer::default(),
             Query::Genre { name, .. } | Query::Studio { name, .. } => Answer {
                 name: name.clone(),
                 slots: (1..=self.movies)
@@ -555,7 +556,7 @@ impl Source for Fake {
         }
     }
 
-    fn pool(&mut self) -> Vec<Candidate> {
+    fn pool(&mut self, _today: crate::catalog::draw::Date) -> Vec<Candidate> {
         self.calls.push("pool");
         self.reads.fetch_add(1, Ordering::SeqCst);
         if !self.pool {

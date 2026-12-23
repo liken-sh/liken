@@ -8,14 +8,22 @@
 // IMDb rating breaks a tie. The strip holds at most `MOST` films: at
 // 1920 px a strip shows about eight posters, so twelve scroll by about
 // half a screen, and the films past them score lower or were seen.
+//
+// Each card leads with the people the film shares with the page's film,
+// because nothing else on the page says why the film is there. The poster
+// carries the title, and a card with no poster draws the title in its
+// place.
 
 use std::collections::HashMap;
 
 use crate::catalog::{Alike, Reach, Work};
+use crate::look;
 use crate::screens::{Item, Spelling, fitted_strip};
+use crate::views::wall::POSTER;
+use crate::views::{strip, text};
 
 /// The heading over the strip. It names no reason, because each film is
-/// in the strip for its own.
+/// in the strip for its own, which its card names.
 pub const HEADING: &str = "More like this";
 
 /// The most films the strip draws.
@@ -61,14 +69,31 @@ impl Like {
                 .then_with(|| other.rating.total_cmp(&one.rating))
                 .then_with(|| one.slot.id.cmp(&other.slot.id))
         });
-        self.members = self
-            .candidates
-            .iter()
-            .take(MOST)
-            .map(|alike| Item::spelled(alike.slot.clone(), Spelling::Facts))
-            .collect();
+        self.members = self.candidates.iter().take(MOST).map(card).collect();
         fitted_strip(&mut self.members);
     }
+}
+
+// One film as its card: the facts every card carries, under the names of
+// the people it shares.
+fn card(alike: &Alike) -> Item {
+    let mut item = Item::spelled(alike.slot.clone(), Spelling::Facts);
+    if !alike.shared.is_empty() {
+        item.caption = named(&alike.shared, strip::caption_width(POSTER));
+        item.tagline = false;
+    }
+    item
+}
+
+// As many of the names as the band holds whole, in their order. The first
+// name stands even where the band is too short for it, and the card then
+// cuts it.
+fn named(names: &[String], band: f32) -> String {
+    (1..=names.len())
+        .rev()
+        .map(|count| names[..count].join(", "))
+        .find(|line| text::measured(line, look::CAPTION) <= band)
+        .unwrap_or_else(|| names[0].clone())
 }
 
 #[cfg(test)]
@@ -89,6 +114,7 @@ mod tests {
             ),
             score,
             rating,
+            shared: vec!["A Shared Name".into()],
         }
     }
 
@@ -155,6 +181,50 @@ mod tests {
         assert_eq!(like.members.len(), MOST);
         assert_eq!(like.members[0].id, "00");
         assert_eq!(like.members[MOST - 1].id, "11");
+    }
+
+    // One card of a film with a tagline that shares these people.
+    fn sharing(names: &[&str]) -> Item {
+        let mut film = alike("one", 5, 7.0);
+        film.slot.tagline = "One of a kind.".into();
+        film.slot.released = "1987".into();
+        film.shared = names.iter().map(|name| name.to_string()).collect();
+        Like::of(vec![film])
+            .expect("one candidate")
+            .members
+            .remove(0)
+    }
+
+    #[test]
+    fn a_card_leads_with_the_people_it_shares_and_keeps_its_title_as_its_name() {
+        let item = sharing(&["Ada Lin", "Bram Oke"]);
+        assert_eq!(item.fitted, "Ada Lin, Bram Oke");
+        assert_eq!(item.under, "1987");
+        assert_eq!(item.name, "Film one");
+        assert!(!item.tagline);
+    }
+
+    #[test]
+    fn a_name_the_card_has_no_room_for_is_dropped_whole() {
+        let long = "Wilhelmina Wainwright";
+        let item = sharing(&["Ada Lin", "Bram Oke", long]);
+        assert_eq!(item.fitted, "Ada Lin, Bram Oke");
+        let item = sharing(&["Ada Lin", long]);
+        assert_eq!(item.fitted, "Ada Lin");
+    }
+
+    #[test]
+    fn a_first_name_too_long_for_the_card_is_cut_short() {
+        let item = sharing(&["Wilhelmina Wainwright-Warrington", "Ada Lin"]);
+        assert!(item.fitted.starts_with("Wilhelmina W"), "{}", item.fitted);
+        assert!(item.fitted.ends_with('\u{2026}'), "{}", item.fitted);
+    }
+
+    #[test]
+    fn a_card_that_names_nobody_keeps_the_card_of_every_strip() {
+        let item = sharing(&[]);
+        assert_eq!(item.fitted, "One of a kind.");
+        assert!(item.tagline);
     }
 
     #[test]

@@ -63,6 +63,30 @@ fn the_recency_queries_are_headed_by_their_words_and_the_count() {
 }
 
 #[test]
+fn a_list_of_the_day_is_headed_by_its_words_and_opens_itself_with_no_sort_button() {
+    let today = Date {
+        year: 2026,
+        month: 9,
+        day: 3,
+    };
+    let disputed = |side| Query::Disputed { side };
+    for (query, words) in [
+        (Query::Anniversaries { today }, "Anniversaries"),
+        (disputed(Side::Viewers), "Better than the critics said"),
+        (disputed(Side::Critics), "The critics liked these more"),
+    ] {
+        assert_eq!(query.name(""), words);
+        assert_eq!(
+            query.heading("", counts(14, 14, 0)),
+            format!("{words} · 14")
+        );
+        assert_eq!(query.all_titles(), query);
+        assert_eq!(query.resorted(), query);
+        assert_eq!(query.sort_word(), None);
+    }
+}
+
+#[test]
 fn a_genre_is_headed_by_its_name_and_the_counts_of_both_kinds() {
     let query = Query::Genre {
         name: "Science Fiction".into(),

@@ -36,6 +36,8 @@ use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 pub use crate::bus::mark::TitleMark;
+use crate::catalog::anniversary;
+use crate::catalog::draw::Date;
 use crate::catalog::{InSeries, Played, Query, Score, Selection, Slot, Source};
 use crate::views::curtain::Curtain;
 use crate::views::field::TextField;
@@ -609,6 +611,14 @@ impl Item {
                 tagged,
             ),
             (None, Spelling::Set, _) => (leads, set, tagged),
+            (None, Spelling::Anniversary(today), _) => match marked(&slot.released, today) {
+                Some(words) => (
+                    words,
+                    facts::date_worded(&slot.released, &today.iso()),
+                    false,
+                ),
+                None => (leads, facts, tagged),
+            },
             (None, Spelling::Facts, _) => (leads, facts, tagged),
         };
         // A search hit that matched only an alternate title names that
@@ -617,6 +627,12 @@ impl Item {
         let under = match slot.matched.is_empty() {
             true => under,
             false => slot.matched.clone(),
+        };
+        // A film the viewers and the critics disagreed on is in its list
+        // for its two scores, so they take the second line.
+        let under = match &slot.scores {
+            Some(scores) => scores.words(),
+            None => under,
         };
         Self {
             library: slot.library,
@@ -660,14 +676,16 @@ pub fn fitted_strip(items: &mut [Item]) {
     }
 }
 
-// Which of the three spellings a card's two lines take. A person's strip
-// credits the parts, a set's strip carries the year and the runtime, and
-// every other slot carries the facts.
+// Which of the four spellings a card's two lines take. A person's strip
+// credits the parts, a set's strip carries the year and the runtime, a
+// strip of anniversaries leads with the years since the release over its
+// date, and every other slot carries the facts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Spelling {
     Facts,
     Parts,
     Set,
+    Anniversary(Date),
 }
 
 // The spelling the slots of one query take.
@@ -675,8 +693,20 @@ fn spelling(query: &Query) -> Spelling {
     match query {
         Query::Person { .. } => Spelling::Parts,
         Query::Set { .. } => Spelling::Set,
+        Query::Anniversaries { today } => Spelling::Anniversary(*today),
         _ => Spelling::Facts,
     }
+}
+
+// The words a film's anniversary near this day leads its card with: `30
+// years`, or `30 years today`. Nothing where the film reaches none.
+fn marked(released: &str, today: Date) -> Option<String> {
+    let found = anniversary::of(released, today)?;
+    let years = facts::counted(found.years, "years");
+    Some(match found.on == today {
+        true => format!("{years} today"),
+        false => years,
+    })
 }
 
 // The words a card leads with: a film's tagline where the .nfo file held
@@ -818,6 +848,7 @@ mod tests {
             seasons: 0,
             progress: None,
             matched: String::new(),
+            scores: None,
         }
     }
 
@@ -1048,6 +1079,78 @@ mod tests {
 
         let unrated = Item::of(&query, specimen());
         assert_eq!(unrated.under(), "1987 · 1h 37m · PG-13");
+    }
+
+    // The day the anniversary cards below are read on.
+    const TODAY: Date = Date {
+        year: 2027,
+        month: 4,
+        day: 2,
+    };
+
+    fn anniversaries(released: &str) -> Item {
+        Item::of(
+            &Query::Anniversaries { today: TODAY },
+            Slot {
+                released: released.into(),
+                tagline: "One of a kind.".into(),
+                ..specimen()
+            },
+        )
+    }
+
+    #[test]
+    fn an_anniversary_card_leads_with_the_years_over_the_date_of_the_release() {
+        let cases = [
+            ("1987-04-02", "40 years today", "April 2, 1987"),
+            ("1987-04-07", "40 years", "April 7, 1987"),
+            ("2002-03-30", "25 years", "March 30, 2002"),
+        ];
+        for (released, caption, under) in cases {
+            let item = anniversaries(released);
+            assert_eq!((item.caption(), item.under()), (caption, under));
+            assert!(!item.leads_with_tagline());
+            assert_eq!(item.name(), "Specimen 0001");
+        }
+    }
+
+    #[test]
+    fn a_film_with_no_anniversary_near_the_day_keeps_the_card_of_every_strip() {
+        let item = anniversaries("1988-04-02");
+        assert_eq!(item.caption(), "One of a kind.");
+        assert_eq!(item.under(), "1988 · 1h 37m · PG-13");
+        assert!(item.leads_with_tagline());
+    }
+
+    #[test]
+    fn a_disputed_films_card_carries_both_its_scores_under_it() {
+        let item = Item::of(
+            &Query::Disputed {
+                side: crate::catalog::reception::Side::Viewers,
+            },
+            Slot {
+                scores: Some(crate::catalog::reception::Scores {
+                    imdb: 76,
+                    metacritic: 30,
+                    tomatometer: 34,
+                }),
+                ..specimen()
+            },
+        );
+        assert_eq!(item.caption(), "Specimen 0001");
+        assert_eq!(item.under(), "IMDb 7.6 · Critics 30");
+    }
+
+    // The widest line of scores a card can hold still draws whole.
+    #[test]
+    fn the_scores_of_a_disputed_film_fit_the_band_of_a_poster() {
+        let words = crate::catalog::reception::Scores {
+            imdb: 68,
+            metacritic: 100,
+            tomatometer: 100,
+        }
+        .words();
+        assert_eq!(card::under_cut(&words, strip::caption_width(POSTER)), words);
     }
 
     // One serial as a slot of the strip that read it: five seasons, and

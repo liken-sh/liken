@@ -6,10 +6,12 @@
 
 use super::resume;
 use crate::audience::Viewer;
+use crate::catalog::birthday;
+use crate::catalog::draw::Date;
 use crate::catalog::pool::Candidate;
 use crate::catalog::recency::{FLOOR, SHOWN};
 use crate::catalog::{
-    Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Query, Sort, Source,
+    Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Sort, Source,
     library_name,
 };
 use crate::focus;
@@ -105,11 +107,8 @@ impl Last {
 
     // The slot about a person: their name in the words, and their
     // headshot as the art, where a library holds one.
-    fn about(library: &str, path: &str, name: &str, source: &mut dyn Source) -> Self {
-        let (library, art) = source
-            .person(library, path)
-            .map(|entry| person::headshot(&entry))
-            .unwrap_or_default();
+    fn about(entry: Option<&Person>, name: &str) -> Self {
+        let (library, art) = entry.map(person::headshot).unwrap_or_default();
         Self {
             words: format!("About {name}"),
             library,
@@ -198,12 +197,21 @@ impl Strip {
             }
             Row::Query(query) => {
                 let mut answer = source.wall(query);
+                let entry = match query {
+                    Query::Person { library, path } => source.person(library, path),
+                    _ => None,
+                };
                 // A person's heading is two-tone: the name bright, and
-                // after the dot the person's roles across the strip's
-                // works, most frequent first.
+                // after the dot the birthday that is today and the person's
+                // roles across the strip's works, most frequent first.
                 let roles = credits::credit(query, &mut answer.slots);
                 self.heading = match query {
-                    Query::Person { .. } => facts::joined(&[&answer.name, &roles]),
+                    Query::Person { .. } => {
+                        let birthday = entry.as_ref().map(|entry| {
+                            birthday::words(&entry.born, &entry.died, Date::from_seconds(today))
+                        });
+                        facts::joined(&[&answer.name, &birthday.unwrap_or_default(), &roles])
+                    }
                     _ => query.name(&answer.name),
                 };
                 let answered = answer.slots.len();
@@ -215,9 +223,7 @@ impl Strip {
                 let floored = !self.row.recency() && slots.len() < FLOOR;
                 self.last = match (floored, query) {
                     (true, _) => None,
-                    (_, Query::Person { library, path }) => {
-                        Some(Last::about(library, path, &answer.name, source))
-                    }
+                    (_, Query::Person { .. }) => Some(Last::about(entry.as_ref(), &answer.name)),
                     _ => (slots.len() < answered).then(|| Last::words(strip::SEE_ALL.to_string())),
                 };
                 self.items = match floored {
@@ -661,6 +667,33 @@ mod tests {
         assert_eq!(strip.heading, "A Second Writer · writer");
         let (name, rest) = crate::views::strip::split(&strip.heading);
         assert_eq!((name, rest), ("A Second Writer", " · writer"));
+    }
+
+    // The heading of an invented career's strip, on one date of 2026.
+    fn headed(career: &str, month: u8, day: u8) -> String {
+        let today = Date {
+            year: 2026,
+            month,
+            day,
+        };
+        let mut strip = Strip::new(Row::Query(Query::Person {
+            library: "sample/features".into(),
+            path: format!(".contributors/{career}"),
+        }));
+        strip.reread(&mut Catalog, today.seconds(), &[], &[], &[]);
+        strip.heading
+    }
+
+    #[test]
+    fn a_persons_strip_says_the_birthday_that_is_today_before_their_roles() {
+        assert_eq!(
+            headed("A Long Career", 6, 1),
+            "A Long Career · 56 today · actor"
+        );
+        assert_eq!(headed("A Long Career", 6, 2), "A Long Career · actor");
+        assert!(
+            headed("A Short Life", 3, 2).starts_with("A Short Life · born 118 years ago today · ")
+        );
     }
 
     // The strip of one invented person, read from the sample catalog.

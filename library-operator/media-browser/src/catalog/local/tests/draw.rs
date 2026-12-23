@@ -2,12 +2,20 @@
 // and floors.
 
 use super::*;
+use crate::catalog::draw::Date;
 use crate::catalog::pool::{Candidate, Kind};
 use crate::catalog::recency::{WORKS_FLOOR, date_seconds};
 use crate::catalog::{Answer, GenreEntry, GenreSort, Order};
 
 const FILMS: &str = "default/films";
 const SHOWS: &str = "default/shows";
+
+// A day nobody in these tests was born on.
+const TODAY: Date = Date {
+    year: 2026,
+    month: 9,
+    day: 3,
+};
 
 // One genre row of one title at its rank.
 fn insert_genre(path: &Path, library: &str, item: &str, rank: i64, genre: &str) {
@@ -314,7 +322,7 @@ fn the_pool_holds_every_genre_weighed_with_its_leading_titles_twice() {
     a_pool(&path);
 
     let mut source = LocalCatalog::new(&path, NO_AGENT);
-    let pool = source.pool();
+    let pool = source.pool(TODAY);
 
     let genres: Vec<(&str, u64)> = pool
         .iter()
@@ -339,7 +347,7 @@ fn the_pool_holds_a_person_over_the_floor_and_a_set_of_two() {
     a_pool(&path);
 
     let mut source = LocalCatalog::new(&path, NO_AGENT);
-    let pool = source.pool();
+    let pool = source.pool(TODAY);
 
     let rest: Vec<&Candidate> = pool
         .iter()
@@ -374,5 +382,80 @@ fn an_empty_catalog_has_an_empty_pool() {
     let path = fixture(&dir);
 
     let mut source = LocalCatalog::new(&path, NO_AGENT);
-    assert!(source.pool().is_empty());
+    assert!(source.pool(TODAY).is_empty());
+}
+
+// A second busy person beside the pool's, born on this date and leading
+// this many films of their own, each billed fourth.
+fn born(path: &Path, who: &str, date: &str, leads: i64) {
+    let entry = format!(".contributors/{who}");
+    insert_contributor(path, FILMS, &entry, who, (0, 0));
+    Connection::open(path)
+        .unwrap()
+        .execute(
+            "UPDATE contributors SET born = ? WHERE path = ?",
+            (date, &entry),
+        )
+        .unwrap();
+    for number in 0..leads {
+        let item = format!("{who}-{number}");
+        insert_added_movie(path, FILMS, &item, "1990", 0);
+        insert_credit(path, FILMS, &item, 3, (&entry, who), ("actor", "The Part"));
+    }
+}
+
+fn people(path: &Path, today: Date) -> Vec<(String, u64)> {
+    LocalCatalog::new(path, NO_AGENT)
+        .pool(today)
+        .into_iter()
+        .filter(|candidate| candidate.kind() == Kind::Person)
+        .map(|candidate| (candidate.name, candidate.weight))
+        .collect()
+}
+
+#[test]
+fn a_birthday_takes_the_place_and_the_weight_of_every_other_person() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_pool(&path);
+    born(&path, "Ada", "1962-09-03", 8);
+
+    assert_eq!(people(&path, TODAY), [("Ada".to_string(), 8 + 4)]);
+    let tomorrow = Date { day: 4, ..TODAY };
+    assert_eq!(
+        people(&path, tomorrow),
+        [("A Busy One".to_string(), 4), ("Ada".to_string(), 8)]
+    );
+}
+
+#[test]
+fn two_birthdays_share_the_weight_by_the_works_each_leads() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    born(&path, "Ada", "1962-09-03", 8);
+    born(&path, "Bram", "1931-09-03", 16);
+
+    assert_eq!(
+        people(&path, TODAY),
+        [("Ada".to_string(), 8), ("Bram".to_string(), 16)]
+    );
+}
+
+// Seven leads is under the floor, and January 1 is the date a provider
+// gives a person whose year alone is known.
+#[test]
+fn a_birthday_with_few_leads_or_on_the_first_of_january_changes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_pool(&path);
+    born(&path, "Ada", "1962-09-03", 7);
+    born(&path, "Bram", "1931-01-01", 16);
+
+    assert_eq!(people(&path, TODAY).len(), 3);
+    let new_year = Date {
+        year: 2027,
+        month: 1,
+        day: 1,
+    };
+    assert_eq!(people(&path, new_year).len(), 3);
 }

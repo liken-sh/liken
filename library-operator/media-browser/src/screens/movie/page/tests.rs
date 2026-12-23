@@ -331,6 +331,7 @@ fn the_more_like_this_strip_follows_the_stripes_and_the_studios_follow_it() {
         },
         score: 3,
         rating: 0.0,
+        shared: Vec::new(),
     }]);
     let blocks = blocks(&movie);
     let last = blocks.stripes.last().expect("the crowded page credits");
@@ -357,6 +358,7 @@ fn like() -> Option<crate::screens::movie::alike::Like> {
         },
         score: 3,
         rating: 0.0,
+        shared: Vec::new(),
     }])
 }
 

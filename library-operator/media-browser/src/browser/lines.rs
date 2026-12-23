@@ -57,6 +57,8 @@ fn walled(query: &Query) -> String {
         Query::Genre { .. } => "a genre wall".to_string(),
         Query::Studio { .. } => "a studio wall".to_string(),
         Query::Search { .. } => "the search wall".to_string(),
+        Query::Anniversaries { .. } => "the anniversaries wall".to_string(),
+        Query::Disputed { .. } => "a disputed films wall".to_string(),
     }
 }
 

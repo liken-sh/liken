@@ -26,6 +26,16 @@ pub mod recency;
 // with its weight.
 pub mod pool;
 
+// The anniversary module: the anniversaries of a release near a day.
+pub mod anniversary;
+
+// The birthday module: the birthday of a person, and the words for it.
+pub mod birthday;
+
+// The reception module: what viewers and critics each made of a film, and
+// where they disagreed.
+pub mod reception;
+
 // The draw module: the date seed and the weighted draw of the day's
 // strips from the pool.
 pub mod draw;
@@ -524,12 +534,13 @@ pub trait Source {
     /// It is empty where the query names nothing the catalog holds.
     fn wall(&mut self, query: &Query) -> Answer;
 
-    /// Every candidate strip the day may draw, with its weight: every
-    /// genre, every person with more than `WORKS_FLOOR` works, and every set
-    /// with at least two members. The pool is one read because the draw is a
-    /// pure function of the date and the pool, so the draw needs nothing
-    /// else.
-    fn pool(&mut self) -> Vec<pool::Candidate>;
+    /// Every candidate strip this day may draw, with its weight: every
+    /// genre, every person with more than `WORKS_FLOOR` works or the ones
+    /// whose birthday it is, every set with at least two members, and every
+    /// list with enough films for a strip. The pool is one read because the
+    /// draw is a pure function of the date and the pool, so the draw needs
+    /// nothing else.
+    fn pool(&mut self, today: draw::Date) -> Vec<pool::Candidate>;
 
     /// One movie's details, or nothing where the library holds no movie
     /// under that id.

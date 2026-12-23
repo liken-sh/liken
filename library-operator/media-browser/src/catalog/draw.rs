@@ -90,8 +90,9 @@ impl Generator {
 
 /// The draw: `DRAWN` candidates, weighted, without replacement, and no
 /// two of one kind until every kind that has candidates has been drawn
-/// once, so a page shows a mix and not four genres. A candidate with no
-/// weight is never drawn.
+/// once, so a page shows a mix and not four genres. A kind that does not
+/// repeat is drawn once at most. A candidate with no weight is never
+/// drawn.
 pub fn draw(date: Date, pool: &[Candidate]) -> Vec<Candidate> {
     let mut generator = Generator(date.seed());
     let mut remaining: Vec<&Candidate> = pool.iter().filter(|c| c.weight > 0).collect();
@@ -118,6 +119,7 @@ pub fn draw(date: Date, pool: &[Candidate]) -> Vec<Candidate> {
         }
         let candidate = remaining.remove(chosen);
         kinds.insert(candidate.kind());
+        remaining.retain(|other| other.kind() != candidate.kind() || other.kind().repeats());
         drawn.push(candidate.clone());
     }
     drawn
@@ -126,6 +128,7 @@ pub fn draw(date: Date, pool: &[Candidate]) -> Vec<Candidate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::reception::Side;
     use crate::catalog::{GenreSort, Order, Query};
 
     fn genre(name: &str, weight: u64) -> Candidate {
@@ -197,6 +200,46 @@ mod tests {
             assert_eq!(drawn.len(), DRAWN);
             let first: HashSet<Kind> = kinds(&drawn[..3]).into_iter().collect();
             assert_eq!(first.len(), 3, "day {day}: {:?}", names(&drawn));
+        }
+    }
+
+    fn list(side: Side, weight: u64) -> Candidate {
+        Candidate {
+            query: Query::Disputed { side },
+            name: format!("{side:?}"),
+            weight,
+        }
+    }
+
+    #[test]
+    fn a_pool_with_lists_draws_one_of_each_of_the_four_kinds() {
+        let mut pool = mixed();
+        pool.extend([list(Side::Viewers, 1), list(Side::Critics, 1)]);
+        for day in 1..=28 {
+            let drawn = draw(date(2026, 9, day), &pool);
+            let distinct: HashSet<Kind> = kinds(&drawn).into_iter().collect();
+            assert_eq!(distinct.len(), DRAWN, "day {day}: {:?}", names(&drawn));
+        }
+    }
+
+    // A pool with no person and no set repeats a kind, and never the
+    // lists, however heavy they are.
+    #[test]
+    fn a_day_never_draws_two_lists() {
+        let pool = vec![
+            genre("Western", 1),
+            genre("Drama", 1),
+            genre("Silent", 1),
+            list(Side::Viewers, 500),
+            list(Side::Critics, 500),
+        ];
+        for day in 1..=28 {
+            let drawn = draw(date(2026, 9, day), &pool);
+            let lists = kinds(&drawn)
+                .into_iter()
+                .filter(|kind| *kind == Kind::List)
+                .count();
+            assert_eq!((drawn.len(), lists), (DRAWN, 1), "day {day}");
         }
     }
 

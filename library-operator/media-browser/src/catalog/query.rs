@@ -8,7 +8,9 @@
 
 use std::cmp::Ordering;
 
+use super::draw::Date;
 use super::progress::Played;
+use super::reception::{Scores, Side};
 use super::{Score, Title, library_name};
 
 /// How a recency query treats episodes. An episode is the only new
@@ -155,6 +157,12 @@ impl GenreSort {
 /// `Library`, `Genre`, and `Studio` carry the order their rail's button
 /// cycles.
 /// The recency queries are newest first by definition and carry none.
+/// `Anniversaries` is every movie across every library whose release
+/// reaches an anniversary near the day it holds, nearest first. It holds
+/// the day, so a wall left open past midnight reads the same list.
+/// `Disputed` is every movie across every library that one side, the
+/// viewers or the critics, liked far more than the other, the widest gap
+/// first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Query {
     Library {
@@ -191,6 +199,12 @@ pub enum Query {
     Search {
         text: String,
     },
+    Anniversaries {
+        today: Date,
+    },
+    Disputed {
+        side: Side,
+    },
 }
 
 impl Query {
@@ -216,6 +230,12 @@ impl Query {
             Self::Added { .. } => "Recently added".to_string(),
             Self::Genre { name, .. } | Self::Studio { name, .. } => name.clone(),
             Self::Search { text } => text.clone(),
+            Self::Anniversaries { .. } => "Anniversaries".to_string(),
+            Self::Disputed { side } => match side {
+                Side::Viewers => "Better than the critics said",
+                Side::Critics => "The critics liked these more",
+            }
+            .to_string(),
         }
     }
 
@@ -383,6 +403,10 @@ pub struct Slot {
     /// not match the query, which its card shows in place of the facts.
     /// Empty on every other slot.
     pub matched: String,
+    /// The scores a film the viewers and the critics disagreed on carries,
+    /// which its card shows in place of the facts. Nothing on every other
+    /// slot.
+    pub scores: Option<Scores>,
 }
 
 impl Slot {
@@ -406,6 +430,7 @@ impl Slot {
             seasons: 0,
             progress: None,
             matched: String::new(),
+            scores: None,
         }
     }
 

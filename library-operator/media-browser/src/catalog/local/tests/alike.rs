@@ -138,6 +138,29 @@ fn an_alike_film_carries_its_slot_and_its_imdb_rating() {
     assert_eq!(found[0].rating, 6.4);
 }
 
+// The names come in the order of this film's credits, the director first,
+// whatever their billing in the other film. Bram directs both films as
+// well as leading them, and is named once.
+#[test]
+fn an_alike_film_names_the_people_it_shares_directors_first_and_each_once() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    here(&path);
+    credit(&path, FILMS, "here", 10, "Bram", "director");
+    film(&path, FILMS, "other", "Comedy", 6.0);
+    credit(&path, FILMS, "other", 0, "Dov", "actor");
+    credit(&path, FILMS, "other", 1, "Cora", "actor");
+    credit(&path, FILMS, "other", 2, "Bram", "actor");
+    credit(&path, FILMS, "other", 3, "Gil", "actor");
+    credit(&path, FILMS, "other", 8, "Bram", "director");
+    credit(&path, FILMS, "other", 9, "Ada", "director");
+
+    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let found = source.alike(FILMS, "here");
+    assert_eq!(found[0].shared, ["Ada", "Bram", "Cora", "Dov"]);
+    assert_eq!(found[0].score, 12);
+}
+
 #[test]
 fn a_film_with_no_rating_reads_as_zero() {
     let dir = TempDir::new().unwrap();

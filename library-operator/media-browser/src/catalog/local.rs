@@ -10,10 +10,12 @@ use std::sync::atomic::Ordering;
 use rusqlite::{Connection, OpenFlags, Row};
 
 use self::clock::{Clock, Monotonic};
+use crate::catalog::draw::Date;
 use crate::catalog::franchise;
 use crate::catalog::pool::Candidate;
 use crate::catalog::progress::seen::HeldEpisodes;
 use crate::catalog::recency::DRAWN;
+use crate::catalog::reception::Scored;
 use crate::catalog::stream::Tracks;
 use crate::catalog::{
     Alike, Answer, Change, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry,
@@ -25,8 +27,10 @@ use crate::harness::Waker;
 use crate::tracks::Preferences;
 
 mod alike;
+mod anniversaries;
 mod clock;
 mod details;
+mod disputed;
 mod files;
 mod franchises;
 mod genres;
@@ -81,6 +85,7 @@ type PersonEntries = Arc<Vec<(String, String)>>;
 struct PageReads {
     people: HashMap<(String, String), PersonEntries>,
     kinds: Option<Arc<HashMap<String, String>>>,
+    scored: Option<Arc<Vec<Scored>>>,
 }
 
 impl LocalCatalog {
@@ -308,6 +313,23 @@ impl LocalCatalog {
             reads.kinds = Some(kinds.clone());
         }
         Some(kinds)
+    }
+
+    // Every film's scores, from the page's own copy where it has read them,
+    // because the pool weighs both sides and the drawn strip reads one.
+    fn scored(&mut self) -> Arc<Vec<Scored>> {
+        if let Some(scored) = self
+            .page_reads
+            .as_ref()
+            .and_then(|reads| reads.scored.as_ref())
+        {
+            return scored.clone();
+        }
+        let scored = Arc::new(self.read(disputed::scored));
+        if let Some(reads) = self.page_reads.as_mut() {
+            reads.scored = Some(scored.clone());
+        }
+        scored
     }
 }
 
@@ -563,6 +585,17 @@ impl Source for LocalCatalog {
                 name: String::new(),
                 slots: self.shelf.find(text),
             },
+            Query::Anniversaries { today } => Answer {
+                name: String::new(),
+                slots: self.read(|connection| anniversaries::titles(connection, *today)),
+            },
+            Query::Disputed { side } => {
+                let films = self.scored();
+                Answer {
+                    name: String::new(),
+                    slots: self.read(|connection| disputed::titles(connection, &films, *side)),
+                }
+            }
         }
     }
 
@@ -570,8 +603,10 @@ impl Source for LocalCatalog {
         Some(self.shelf.held()?.size())
     }
 
-    fn pool(&mut self) -> Vec<Candidate> {
-        self.read(pool::candidates)
+    fn pool(&mut self, today: Date) -> Vec<Candidate> {
+        let mut pool = self.read(|connection| pool::candidates(connection, today));
+        pool.extend(crate::catalog::pool::listed(self, today));
+        pool
     }
 
     fn movie(&mut self, library: &str, id: &str) -> Option<MovieDetails> {

@@ -283,6 +283,7 @@ impl Index {
             seasons: held.seasons as i64,
             progress: None,
             matched: String::new(),
+            scores: None,
         }
     }
 

@@ -287,7 +287,7 @@ impl Source for PanickingSource {
         unreachable!()
     }
 
-    fn pool(&mut self) -> Vec<crate::catalog::pool::Candidate> {
+    fn pool(&mut self, _today: crate::catalog::draw::Date) -> Vec<crate::catalog::pool::Candidate> {
         panic!("the pool read failed")
     }
 

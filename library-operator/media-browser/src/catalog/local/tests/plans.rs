@@ -1,7 +1,8 @@
 use rusqlite::Connection;
 
 use super::super::{
-    alike, details, files, held, item, library_plan, people, place, progress, series, studios,
+    alike, anniversaries, details, files, held, item, library_plan, people, place, progress,
+    series, studios,
 };
 use super::SCHEMA;
 use super::progress::PROGRESS_SCHEMA;
@@ -227,6 +228,27 @@ fn the_alike_read_requires_the_shipped_contributor_index() {
     requires_index("credits_library_contributor_item", |connection| {
         alike::films(connection, "test/films", "movie:1").map(|_| ())
     });
+}
+
+// The anniversaries read runs on every read of the home page, so each run
+// of days is a range of the release index. The one walk is of that index,
+// for the libraries it holds.
+#[test]
+fn the_anniversaries_read_searches_the_shipped_release_index() {
+    let plan = anniversaries::plan(&shipped_schema()).unwrap();
+    assert!(
+        plan.iter().any(|line| line.starts_with(
+            "SEARCH movies USING INDEX movies_library_released \
+             (library=? AND released>? AND released<?)"
+        )),
+        "{plan:#?}"
+    );
+    assert!(
+        plan.iter()
+            .filter(|line| line.starts_with("SCAN movies"))
+            .all(|line| line.contains("COVERING INDEX")),
+        "{plan:#?}"
+    );
 }
 
 // The studios read runs once on every title page that opens, and no

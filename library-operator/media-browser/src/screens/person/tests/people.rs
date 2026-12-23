@@ -251,7 +251,7 @@ impl Source for People {
         Vec::new()
     }
 
-    fn pool(&mut self) -> Vec<crate::catalog::pool::Candidate> {
+    fn pool(&mut self, _today: crate::catalog::draw::Date) -> Vec<crate::catalog::pool::Candidate> {
         Vec::new()
     }
 

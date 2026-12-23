@@ -267,7 +267,7 @@ impl Source for Orders {
         }
     }
 
-    fn pool(&mut self) -> Vec<pool::Candidate> {
+    fn pool(&mut self, _today: crate::catalog::draw::Date) -> Vec<pool::Candidate> {
         Vec::new()
     }
 

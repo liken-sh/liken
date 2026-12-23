@@ -58,7 +58,7 @@ pub fn read(source: &mut dyn Source, today: Date, people: &[String], viewers: &[
     let scope = PageRead::begin(source);
     let source = &mut *scope.source;
     let seconds = today.seconds();
-    let mut blocks: Vec<Block> = rows(seconds, draw::draw(today, &source.pool()))
+    let mut blocks: Vec<Block> = rows(seconds, draw::draw(today, &source.pool(today)))
         .into_iter()
         .filter(|row| !(people.is_empty() && *row == Row::Continue))
         .map(Block::new)

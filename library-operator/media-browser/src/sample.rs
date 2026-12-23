@@ -3,6 +3,7 @@
 // resembles a real library.
 
 use crate::art::{Art, Image};
+use crate::catalog::anniversary;
 use crate::catalog::draw::Date;
 use crate::catalog::franchise;
 use crate::catalog::recency::{self, Candidate};
@@ -171,6 +172,14 @@ impl Source for Catalog {
                 name: String::new(),
                 slots: search::index().find(text),
             },
+            Query::Anniversaries { today } => Answer {
+                name: String::new(),
+                slots: anniversary::ordered(draw::films(), *today),
+            },
+            Query::Disputed { side } => Answer {
+                name: String::new(),
+                slots: draw::disputed(*side),
+            },
         }
     }
 
@@ -178,8 +187,8 @@ impl Source for Catalog {
         Some(search::index().size())
     }
 
-    fn pool(&mut self) -> Vec<pool::Candidate> {
-        draw::pool()
+    fn pool(&mut self, today: Date) -> Vec<pool::Candidate> {
+        draw::pool(today)
     }
 
     // The invented details of one series, so a run with no catalog opens

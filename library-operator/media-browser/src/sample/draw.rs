@@ -2,10 +2,12 @@
 // a run with no catalog opens a home page with drawn strips.
 
 use super::{
-    ARRIVALS_FROM, DAY, FEATURES, IMPORT_STEP_DAYS, IN_SETS, MOVIES, PER_SET, SERIALS,
-    SERIALS_LIBRARY, movie, movie_arrival, people, rate, serial_slot, sorted,
+    ARRIVALS_FROM, Catalog, DAY, FEATURES, IMPORT_STEP_DAYS, IN_SETS, MOVIES, PER_SET, SERIALS,
+    SERIALS_LIBRARY, movie, movie_arrival, people, rate, ratings, serial_slot, sorted, trailing,
 };
-use crate::catalog::pool::Candidate;
+use crate::catalog::draw::Date;
+use crate::catalog::pool::{Candidate, listed};
+use crate::catalog::reception::{Scored, Scores, Side, liked_more};
 use crate::catalog::{GenreEntry, GenreSort, Order, Query, Slot, TILE_CANDIDATES, unrepeated};
 
 // The invented genres. Every movie carries one or two of them by its
@@ -105,9 +107,9 @@ pub fn genres() -> Vec<GenreEntry> {
 }
 
 /// The invented pool: every genre weighed as the catalog weighs it, the
-/// one invented person over the works floor, and every invented set with
-/// its members.
-pub fn pool() -> Vec<Candidate> {
+/// one invented person over the works floor, every invented set with its
+/// members, and the lists of the day.
+pub fn pool(today: Date) -> Vec<Candidate> {
     let mut pool: Vec<Candidate> = GENRES
         .iter()
         .map(|name| {
@@ -145,7 +147,53 @@ pub fn pool() -> Vec<Candidate> {
             weight: PER_SET as u64,
         });
     }
+    pool.extend(listed(&mut Catalog, today));
     pool
+}
+
+/// Every invented film in the order its number gives, which the
+/// anniversaries are read from.
+pub fn films() -> Vec<Slot> {
+    (1..=MOVIES)
+        .map(|number| Slot::of(FEATURES, "movies", movie(number)))
+        .collect()
+}
+
+/// The invented films this side liked more, by the scores each film's page
+/// draws.
+pub fn disputed(side: Side) -> Vec<Slot> {
+    let films: Vec<Scored> = (1..=MOVIES)
+        .filter_map(|number| {
+            Some(Scored {
+                library: FEATURES.into(),
+                id: movie(number).id,
+                scores: scores(number)?,
+            })
+        })
+        .collect();
+    liked_more(&films, side)
+        .into_iter()
+        .map(|film| Slot {
+            scores: Some(film.scores),
+            ..Slot::of(&film.library, "movies", movie(trailing(&film.id)))
+        })
+        .collect()
+}
+
+// One invented film's scores out of 100, or nothing where it lacks one.
+fn scores(number: i64) -> Option<Scores> {
+    let ratings = ratings(number);
+    let of = |site: &str| {
+        ratings
+            .iter()
+            .find(|(name, _)| name == site)
+            .map(|(_, score)| *score)
+    };
+    Some(Scores {
+        imdb: (of("imdb")? * 10.0).round() as i64,
+        metacritic: of("metacritic")? as i64,
+        tomatometer: of("tomatometerallcritics")? as i64,
+    })
 }
 
 // What one title adds to a genre's weight: two where it leads with the
@@ -164,7 +212,40 @@ mod tests {
     use crate::catalog::pool::Kind;
     use crate::catalog::recency::WORKS_FLOOR;
     use crate::catalog::{Sort, Source};
-    use crate::sample::Catalog;
+
+    // A day no invented person was born on.
+    const TODAY: Date = Date {
+        year: 2026,
+        month: 9,
+        day: 3,
+    };
+
+    // The invented films hold only the year of their release, so none
+    // reaches an anniversary, and their scores disagree both ways.
+    #[test]
+    fn the_pool_holds_both_disputes_and_no_anniversaries() {
+        let lists: Vec<Query> = Catalog
+            .pool(TODAY)
+            .into_iter()
+            .filter(|candidate| candidate.kind() == Kind::List)
+            .map(|candidate| candidate.query)
+            .collect();
+        assert_eq!(
+            lists,
+            [Side::Viewers, Side::Critics].map(|side| Query::Disputed { side })
+        );
+        let slots = Catalog.wall(&lists[0]).slots;
+        assert!(slots.iter().all(|slot| {
+            let scores = slot.scores.expect("a disputed film carries its scores");
+            scores.gap(Side::Viewers).is_some()
+        }));
+        assert!(
+            Catalog
+                .wall(&Query::Anniversaries { today: TODAY })
+                .slots
+                .is_empty()
+        );
+    }
 
     #[test]
     fn a_movies_genres_lead_by_its_number_and_never_repeat() {
@@ -258,7 +339,7 @@ mod tests {
 
     #[test]
     fn the_pool_holds_every_genre_the_prolific_writer_and_every_set() {
-        let pool = Catalog.pool();
+        let pool = Catalog.pool(TODAY);
         let genres: Vec<&str> = pool
             .iter()
             .filter(|candidate| candidate.kind() == Kind::Genre)
@@ -323,7 +404,7 @@ mod tests {
     #[test]
     fn a_genres_weight_counts_a_leading_title_twice() {
         let western = Catalog
-            .pool()
+            .pool(TODAY)
             .into_iter()
             .find(|candidate| candidate.name == "Western")
             .expect("the pool holds Western");

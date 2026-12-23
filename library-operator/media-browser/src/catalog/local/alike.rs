@@ -3,7 +3,9 @@
 // its score. A film scores 3 for each director the two share and 2 for
 // each actor billed in the first four of both, and 1 more where both lead
 // with the same genre. A candidate must share a person, so it scores at
-// least 2, and the genre alone never puts a film in the strip.
+// least 2, and the genre alone never puts a film in the strip. Each
+// candidate carries the names of the people it shares, in the spelling of
+// this film's credits.
 //
 // The page reads this once when it opens, so it is one statement that
 // walks indexes alone: this film's credits through the primary key, each
@@ -21,14 +23,18 @@ use crate::catalog::{Alike, Slot};
 // The statement, with the library as ?1 and the film as ?2.
 const SQL: &str = "\
 WITH seeds AS (
-  SELECT DISTINCT contributor, part
+  SELECT contributor, part, name, MIN(billing) AS billing
   FROM credits INDEXED BY sqlite_autoindex_credits_1
   WHERE library = ?1 AND item = ?2
     AND (part = 'director' OR (part = 'actor' AND billing < 4))
+  GROUP BY contributor, part
 ),
 shared AS (
-  SELECT item, SUM(points) AS points FROM (
-    SELECT DISTINCT other.item AS item, seeds.contributor, seeds.part,
+  SELECT item, SUM(points) AS points,
+         json_group_array(name ORDER BY part = 'actor', billing) AS names
+  FROM (
+    SELECT DISTINCT other.item AS item, seeds.contributor, seeds.part, seeds.name,
+           seeds.billing,
            CASE seeds.part WHEN 'director' THEN 3 ELSE 2 END AS points
     FROM seeds JOIN credits AS other INDEXED BY credits_library_contributor_item
       ON other.library = ?1 AND other.contributor = seeds.contributor
@@ -43,7 +49,8 @@ SELECT {columns},
           AND theirs.rank = 0 AND theirs.genre = mine.genre
          WHERE mine.library = ?1 AND mine.item = ?2 AND mine.rank = 0
        ),
-       IFNULL(json_extract(movies.body, '$.ratings.imdb'), 0.0)
+       IFNULL(json_extract(movies.body, '$.ratings.imdb'), 0.0),
+       shared.names
 FROM shared CROSS JOIN movies ON movies.library = ?1 AND movies.id = shared.item";
 
 fn sql() -> String {
@@ -59,8 +66,21 @@ pub fn films(connection: &Connection, library: &str, id: &str) -> rusqlite::Resu
             slot: Slot::of(library, "movies", item::title(row)?),
             score: row.get(item::WIDTH)?,
             rating: row.get(item::WIDTH + 1)?,
+            shared: once(item::strings(&row.get::<_, String>(item::WIDTH + 2)?)),
         })
     })
+}
+
+// Each name once. A person who directs and stars in both films is shared
+// twice.
+fn once(names: Vec<String>) -> Vec<String> {
+    let mut held: Vec<String> = Vec::new();
+    for name in names {
+        if !name.is_empty() && !held.contains(&name) {
+            held.push(name);
+        }
+    }
+    held
 }
 
 /// The plan SQLite takes for the read, one line per step, which the
