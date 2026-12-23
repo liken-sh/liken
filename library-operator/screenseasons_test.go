@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"testing"
 )
 
@@ -27,6 +28,8 @@ func TestTheSeasonsOfACatalogReachTheBrowser(t *testing.T) {
 			`{"theme":"halloween","name":"Halloween","from":"10-01","to":"10-31"}]`},
 		{"one across the new year", []CatalogSeason{{Theme: "newyear", From: "12-27", To: "01-06"}},
 			`[{"theme":"newyear","name":"New Year","from":"12-27","to":"01-06"}]`},
+		{"one that follows a holiday", []CatalogSeason{{Theme: "christmas", From: "thanksgiving+1", To: "12-26"}},
+			`[{"theme":"christmas","name":"Christmas","from":"thanksgiving+1","to":"12-26"}]`},
 		{"turned off", []CatalogSeason{}, ""},
 		{"a theme of a later version", []CatalogSeason{{Theme: "harvest", From: "09-01", To: "09-30"}}, ""},
 	}
@@ -95,5 +98,27 @@ func TestTheSchemaHoldsTheOperatorsSeasons(t *testing.T) {
 	}
 	if seasons["maxItems"] != len(themes) {
 		t.Errorf("maxItems = %v, want one entry for each of the %d themes", seasons["maxItems"], len(themes))
+	}
+}
+
+// The media browser leaves out a season with a day that it can't read, so the
+// schema refuses the same days that the browser's own tests refuse.
+func TestTheSchemaTakesTheDaysTheBrowserReads(t *testing.T) {
+	cases := map[string]bool{
+		"12-26": true, "02-29": true, "thanksgiving": true, "thanksgiving+1": true, "thanksgiving-30": true,
+		"easter": true, "easter-46": true, "easter+60": true,
+		"": false, "13-01": false, "12-1": false, "12-26 ": false, "advent": false, "thanksgiving1": false,
+		"thanksgiving+": false, "thanksgiving+0": false, "thanksgiving+-1": false, "thanksgiving+31": false,
+		"easter-61": false, "Easter": false,
+	}
+	for _, end := range []string{"from", "to"} {
+		field := schemaField(t, catalogSchema(t), "schema", "openAPIV3Schema", "properties", "spec",
+			"properties", "seasons", "items", "properties", end).(map[string]any)
+		pattern := regexp.MustCompile(field["pattern"].(string))
+		for day, takes := range cases {
+			if got := pattern.MatchString(day) && len(day) <= field["maxLength"].(int); got != takes {
+				t.Errorf("%s: the schema takes %q = %t, want %t", end, day, got, takes)
+			}
+		}
 	}
 }

@@ -217,27 +217,27 @@ spec:
                       theme:
                         type: string
                         enum: [christmas, halloween, thanksgiving, newyear, valentine, easter, summer]
-                        description: "The theme: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, or `summer`. `summer` holds the big films that came out in a summer. Thanksgiving and Easter move each year, so give them a window wide enough for every year."
+                        description: "The theme: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, or `summer`. `summer` holds the big films that came out in a summer."
                       from:
                         type: string
-                        maxLength: 5
-                        pattern: '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+                        maxLength: 15
+                        pattern: '^((0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])|thanksgiving([+-]([1-9]|[12][0-9]|30))?|easter([+-]([1-9]|[1-5][0-9]|60))?)$'
                         x-kubernetes-validations:
                           - rule: >-
                               !(self in ['02-30', '02-31', '04-31', '06-31',
                               '09-31', '11-31'])
-                            message: must be a day of the year, written MM-DD
-                        description: "The first day of the season, as MM-DD. A `from` later than the `to` makes a season that crosses the new year, such as 12-27 to 01-06."
+                            message: must be a day of the year, written MM-DD, or a holiday that moves, such as thanksgiving+1
+                        description: "The first day of the season: a date, as MM-DD, or a count of days from a holiday that moves each year. `thanksgiving` is the fourth Thursday of November, as in the United States, and `easter` is Easter Sunday of the Western churches. `thanksgiving+1` is the day after, and `easter-7` is a week before. The count goes up to 30 for `thanksgiving` and up to 60 for `easter`. A `from` later than the `to` makes a season that crosses the new year, such as 12-27 to 01-06."
                       to:
                         type: string
-                        maxLength: 5
-                        pattern: '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+                        maxLength: 15
+                        pattern: '^((0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])|thanksgiving([+-]([1-9]|[12][0-9]|30))?|easter([+-]([1-9]|[1-5][0-9]|60))?)$'
                         x-kubernetes-validations:
                           - rule: >-
                               !(self in ['02-30', '02-31', '04-31', '06-31',
                               '09-31', '11-31'])
-                            message: must be a day of the year, written MM-DD
-                        description: "The last day of the season, as MM-DD. The day is part of the season."
+                            message: must be a day of the year, written MM-DD, or a holiday that moves, such as thanksgiving+1
+                        description: "The last day of the season, in the same forms as `from`. The day is part of the season. In a year when a holiday puts the last day before the first, the season has no days."
             status:
               type: object
               description: >-

@@ -12,7 +12,10 @@ import "encoding/json"
 const seasonsVariable = "LIBRARY_SEASONS"
 
 // One season of a Catalog: a theme, and the first and the last day it is
-// offered, as MM-DD. A season whose from is after its to crosses the new year.
+// offered. A day is an MM-DD, or a count of days from a holiday that moves,
+// such as thanksgiving+1. The browser finds the holiday, because a screen can
+// run from one year into the next. A season whose from is after its to crosses
+// the new year.
 type CatalogSeason struct {
 	Theme string `json:"theme"`
 	From  string `json:"from"`

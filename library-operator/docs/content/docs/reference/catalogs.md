@@ -165,9 +165,9 @@ The themes of the year that every screen in the namespace offers on its home pag
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specseasons--theme"></span>`theme` | string | yes | The theme: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, or `summer`. `summer` holds the big films that came out in a summer. Thanksgiving and Easter move each year, so give them a window wide enough for every year. One of: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, `summer`. |
-| <span id="specseasons--from"></span>`from` | string | yes | The first day of the season, as MM-DD. A `from` later than the `to` makes a season that crosses the new year, such as 12-27 to 01-06. Pattern: `^(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])$`. |
-| <span id="specseasons--to"></span>`to` | string | yes | The last day of the season, as MM-DD. The day is part of the season. Pattern: `^(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])$`. |
+| <span id="specseasons--theme"></span>`theme` | string | yes | The theme: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, or `summer`. `summer` holds the big films that came out in a summer. One of: `christmas`, `halloween`, `thanksgiving`, `newyear`, `valentine`, `easter`, `summer`. |
+| <span id="specseasons--from"></span>`from` | string | yes | The first day of the season: a date, as MM-DD, or a count of days from a holiday that moves each year. `thanksgiving` is the fourth Thursday of November, as in the United States, and `easter` is Easter Sunday of the Western churches. `thanksgiving+1` is the day after, and `easter-7` is a week before. The count goes up to 30 for `thanksgiving` and up to 60 for `easter`. A `from` later than the `to` makes a season that crosses the new year, such as 12-27 to 01-06. Pattern: `^((0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])\|thanksgiving([+-]([1-9]\|[12][0-9]\|30))?\|easter([+-]([1-9]\|[1-5][0-9]\|60))?)$`. |
+| <span id="specseasons--to"></span>`to` | string | yes | The last day of the season, in the same forms as `from`. The day is part of the season. In a year when a holiday puts the last day before the first, the season has no days. Pattern: `^((0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])\|thanksgiving([+-]([1-9]\|[12][0-9]\|30))?\|easter([+-]([1-9]\|[1-5][0-9]\|60))?)$`. |
 
 ## status
 

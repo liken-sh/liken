@@ -57,7 +57,7 @@ var seasonThemes = []seasonTheme{
 	},
 	{
 		theme: themeThanksgiving, name: "Thanksgiving", from: "11-08", to: "11-30",
-		phrases:  phrasesOf(`thanksgiving`),
+		phrases:  phrasesOf(`thanksgivings?`),
 		keywords: wholeWords(`thanksgiving(?: (?:day|dinner|special))?`),
 	},
 	{

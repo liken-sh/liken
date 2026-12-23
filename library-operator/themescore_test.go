@@ -52,6 +52,8 @@ func TestATitleIsAMemberOfASeasonWhenItsSignalsAgree(t *testing.T) {
 			released: "2001-12-14"}, themeChristmas, 4},
 		{"an episode with a plot and an air date", themeSubject{kind: "episodes", title: "Snowed In",
 			plot: "The family misses Christmas.", released: "1994-12-12"}, themeChristmas, 4},
+		{"a plot about more than one", themeSubject{kind: "episodes", title: "Six Dinners",
+			plot: "The friends remember their worst Thanksgivings.", released: "1998-11-19"}, themeThanksgiving, 4},
 		{"a December release alone", themeSubject{kind: "movies", title: "The Long Road",
 			released: "2001-12-14"}, themeChristmas, 0},
 		{"a release across the new year", themeSubject{kind: "episodes", title: "Countdown",

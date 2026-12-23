@@ -67,7 +67,10 @@ psychological thriller, whose members on Wikidata are too mixed.
 - **`Catalog.spec.seasons`** is a list of `{theme, from, to}` with
   Christmas, Valentine's Day, summer, and Halloween as its default. An
   empty list turns the seasons off. A `from` later than its `to` crosses
-  the new year. The operator passes the list to each screen as JSON in
+  the new year. A day is an `MM-DD`, or a count of days from Thanksgiving
+  or Easter, such as `thanksgiving+1`, because those two move and a
+  Christmas season often starts the day after the first. The browser finds
+  the holiday from the day it draws. The operator passes the list to each screen as JSON in
   `LIBRARY_SEASONS`, as it passes the language preferences.
 
 ## Decisions

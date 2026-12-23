@@ -130,16 +130,37 @@ A `Catalog` that names none gets these four:
 The list you write replaces the default, so repeat the seasons you want
 to keep. The themes are `christmas`, `halloween`, `thanksgiving`,
 `newyear`, `valentine`, `easter`, and `summer`, and each one appears at
-most once. A day is a month and a day, both days are in the window, and
-the quotes keep YAML from reading it as anything but text. A `from`
-later than its `to` crosses the new year:
+most once. Both days are in the window. A `from` later than its `to`
+crosses the new year, and the quotes keep YAML from reading a date as
+anything but text:
 
     - theme: newyear
       from: "12-27"
       to: "01-06"
 
-Thanksgiving and Easter move from year to year, so give them a window
-wide enough for every year. `seasons: []` turns the seasons off.
+Thanksgiving and Easter move from year to year, so a day can also count
+from one of them:
+
+    - theme: thanksgiving
+      from: thanksgiving-7
+      to: thanksgiving
+    - theme: christmas
+      from: thanksgiving+1
+      to: "12-26"
+
+| Day | Meaning |
+|---|---|
+| `"12-26"` | December 26 of every year |
+| `thanksgiving` | the fourth Thursday of November, as in the United States |
+| `easter` | Easter Sunday of the Western churches |
+| `thanksgiving+1`, `easter-46` | that many days after the holiday, or before it: up to 30 for `thanksgiving` and up to 60 for `easter` |
+
+A household that keeps another date for either holiday, such as Canada's
+Thanksgiving in October, writes a window of dates that is wide enough for
+every year. In a year when a holiday puts the last day of a season before
+its first, the season has no days.
+
+`seasons: []` turns the seasons off.
 
 The operator passes the list to each screen's pod in the variable
 `LIBRARY_SEASONS`, so a change of the list replaces the pods of the
