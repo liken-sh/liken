@@ -40,9 +40,17 @@ func adoptTreeOwner(root, directory string) {
 	})
 }
 
-// Make a directory and each missing directory above it, and give every
-// directory it made the owner of the nearest one that was already there.
+// Make a directory and each missing directory above it, up to the folder that
+// holds it, and give every directory it made the owner of the nearest one that
+// was already there.
+//
+// The folder that holds it must be there. A title can leave the volume between
+// the read that found it and this write, and making its folder again would
+// leave a title with no media in the library.
 func (w *volumeWriter) makeDirectory(directory string) error {
+	if _, err := os.Lstat(holdingFolder(directory)); err != nil {
+		return err
+	}
 	var made []string
 	held := filepath.Clean(directory)
 	for {
@@ -61,4 +69,17 @@ func (w *volumeWriter) makeDirectory(directory string) error {
 		adoptOwner(path, held)
 	}
 	return nil
+}
+
+// The folder that a directory of this operator goes into: the one above the
+// first .liken or .contributors of the path, because everything below those is
+// the operator's own, and otherwise the one right above the directory.
+func holdingFolder(directory string) string {
+	holder := filepath.Dir(filepath.Clean(directory))
+	for path := holder; path != filepath.Dir(path); path = filepath.Dir(path) {
+		if name := filepath.Base(path); name == likenDirectory || name == contributorsDirectory {
+			holder = filepath.Dir(path)
+		}
+	}
+	return holder
 }

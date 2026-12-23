@@ -446,6 +446,10 @@ func TestAnAudioFileIsRecordedAndGetsNoNFO(t *testing.T) {
 func TestAFileTheProbeCannotStatIsAnError(t *testing.T) {
 	root := t.TempDir()
 	work, _ := testEnricher(t, libraryKindMovies, root, nil)
+	writeFile(t, filepath.Join(root, "The Long Survey (1982)", movieNFOName), "<movie/>")
+	if err := os.Symlink("gone.mkv", filepath.Join(root, "The Long Survey (1982)", "The Long Survey (1982).mkv")); err != nil {
+		t.Fatal(err)
+	}
 
 	work.probeOne(t.Context(), answeringProbe(ffprobeOfOneFile),
 		filepath.Join("The Long Survey (1982)", "The Long Survey (1982).mkv"))

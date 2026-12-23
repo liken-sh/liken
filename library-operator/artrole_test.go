@@ -429,6 +429,7 @@ func TestAWriteTheVolumeRefusesIsAnErrorAttempt(t *testing.T) {
 		catalog, _ := newSQLiteCatalog(t)
 		root := t.TempDir()
 		folder := filepath.Join(root, "Some Film (2014)")
+		writeFile(t, filepath.Join(folder, "Some Film (2014).mkv"), "video")
 		work, _ := testEnricher(t, libraryKindMovies, root, catalog)
 		client, _ := newArtTMDb(t, map[string]string{
 			tmdbKey("/t/p/w780/quiet.jpg", "", ""): testImage,
@@ -437,7 +438,7 @@ func TestAWriteTheVolumeRefusesIsAnErrorAttempt(t *testing.T) {
 		gap := artGap{key: "Some Film (2014)/poster.jpg", tmdb: "1001"}
 		image := artCandidate{URL: client.base + "/t/p/w780/quiet.jpg"}
 		if work.writeArt(t.Context(), newTMDbArtAnswerer(client), artTypes[factPoster],
-			gap, folder, filepath.Join(folder, "poster.jpg"), image, 0, time.Time{}) {
+			gap, folder, filepath.Join(folder, "gone", "poster.jpg"), image, 0, time.Time{}) {
 			t.Error("the fact reported a write into a folder that is not there")
 		}
 

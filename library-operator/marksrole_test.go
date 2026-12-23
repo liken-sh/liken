@@ -239,6 +239,7 @@ func TestAMarkFileNamesTheWorkItsProviderKeysOn(t *testing.T) {
 func TestAFileOfTwoEpisodesRecordsAMissWithoutAsking(t *testing.T) {
 	root := t.TempDir()
 	work, _ := testEnricher(t, libraryKindSeries, root, nil)
+	writeFile(t, filepath.Join(root, "Show", "Season 01", "Show - S01E02-E03.mkv"), "video")
 	asked := 0
 	line := markLineOf(scriptedMarks{block: providerBlockTheIntroDB, asked: &asked,
 		entries: []markEntry{answeredSpan(providerBlockTheIntroDB, markKindIntro, 0, 60000)}})

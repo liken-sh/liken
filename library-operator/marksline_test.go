@@ -142,6 +142,7 @@ func TestAnAttemptIsPartialWhereAProviderGaveNoAnswer(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
 			work, log := testEnricher(t, libraryKindMovies, root, nil)
+			writeFile(t, filepath.Join(root, "Deep Hull (1979)", "Deep Hull (1979).mkv"), "video")
 			line := markLineOf(scriptedMarks{block: providerBlockTheIntroDB, entries: []markEntry{span}}, test.introdb)
 
 			work.marksOne(t.Context(), line, "Deep Hull (1979)/Deep Hull (1979).mkv", markFile{episodes: 1})

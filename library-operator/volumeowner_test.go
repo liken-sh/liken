@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -174,5 +176,58 @@ func TestADirectoryUnderAFileIsRefused(t *testing.T) {
 
 	if err := newVolumeWriter("movies-enrich").makeDirectory(filepath.Join(file, ".liken")); err == nil {
 		t.Error("made a directory under a file")
+	}
+}
+
+// A title can leave the volume between the read that found it and the write
+// about it. A write that made its folder again would leave a title with no
+// media in the library.
+func TestAWriteNeverMakesTheFolderOfATitleThatIsGone(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		write func(writer *volumeWriter, folder string) error
+	}{
+		{"a ledger", func(writer *volumeWriter, folder string) error {
+			return writer.updateLikenLedger(folder, factColor, func(*likenLedger) {})
+		}},
+		{"the check before a ledger", func(writer *volumeWriter, folder string) error {
+			return writer.checkLikenLedger(folder, factColor)
+		}},
+		{"a text under .liken", func(writer *volumeWriter, folder string) error {
+			return writer.writeInto(filepath.Join(folder, likenDirectory, "dialogue"), "Film.en.srt", []byte("text"))
+		}},
+		{"a trailers directory", func(writer *volumeWriter, folder string) error {
+			return writer.makeDirectory(filepath.Join(folder, trailersFolderName))
+		}},
+		{"staged tiles", func(writer *volumeWriter, folder string) error {
+			_, err := writer.stageTree(filepath.Join(folder, "Film.trickplay"))
+			return err
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			folder := filepath.Join(t.TempDir(), "Quiet Harbor [1931]")
+
+			err := test.write(newVolumeWriter("movies-enrich"), folder)
+
+			if !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("err = %v, want one that says the folder is gone", err)
+			}
+			if _, err := os.Stat(folder); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the write made the folder again, or the stat failed: %v", err)
+			}
+		})
+	}
+}
+
+func TestAContributorsFirstWriteMakesTheStoreAndTheEntry(t *testing.T) {
+	root := t.TempDir()
+	entry := filepath.Join(root, contributorsDirectory, "ab", "abcd")
+
+	if err := newVolumeWriter("movies-enrich").makeDirectory(filepath.Join(entry, likenDirectory)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(entry, likenDirectory)); err != nil {
+		t.Error(err)
 	}
 }

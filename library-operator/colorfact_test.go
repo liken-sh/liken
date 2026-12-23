@@ -5,6 +5,8 @@ package main
 // when the tiles changed since.
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -107,6 +109,25 @@ func TestTheColorFactMeasuresEachVideoOfAFilm(t *testing.T) {
 	}
 	if !strings.Contains(world.log(), "measured the color of 1 films") {
 		t.Errorf("log = %q, want the count of the run", world.log())
+	}
+}
+
+// The catalog still holds a film for a while after its folder is gone.
+func TestAFilmThatLeftTheVolumeIsTriedOnceAndNotMadeAgain(t *testing.T) {
+	world := newColorWorld(t)
+	world.tiles(t, colorFilm, grayScene)
+	world.walk(t)
+	if err := os.RemoveAll(filepath.Join(world.root, colorFilm)); err != nil {
+		t.Fatal(err)
+	}
+
+	world.run(t)
+
+	if _, err := os.Stat(filepath.Join(world.root, colorFilm)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the fact made the film's folder again, or the stat failed: %v", err)
+	}
+	if gap := world.gap(t); len(gap) != 0 {
+		t.Errorf("gap = %v, want the film out of it until another day", gap)
 	}
 }
 
