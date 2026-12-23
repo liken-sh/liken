@@ -124,7 +124,7 @@ func (e *enricher) writeOwnedRows(ctx context.Context, fact string, result *walk
 			return err
 		}
 		return e.writeThemeRows(ctx, result)
-	case fact == factKeywords:
+	case fact == factKeywords || fact == factColor:
 		return e.writeThemeRows(ctx, result)
 	case art:
 		return e.writeArtRows(ctx, result)

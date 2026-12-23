@@ -67,10 +67,10 @@ func TestTheCLIFactListIsTheOperators(t *testing.T) {
 	}
 }
 
-// The trailer files, the appearances, and the end titles are facts a person
+// The trailer files, the appearances, the end titles, and the color are facts a person
 // may ask again for, in spec.refresh and in spec.retry.
 func TestTheFactsNoProviderServesAreRefreshAndRetryTargets(t *testing.T) {
-	for _, fact := range []string{factTrailerFile, factAppearances, factTitles} {
+	for _, fact := range []string{factTrailerFile, factAppearances, factTitles, factColor} {
 		t.Run(fact, func(t *testing.T) {
 			if !isContainerFact(fact) {
 				t.Errorf("%s is no container fact", fact)

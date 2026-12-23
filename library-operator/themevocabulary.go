@@ -120,6 +120,10 @@ var subgenreThemes = []subgenreTheme{
 	{"swashbucklers", "Swashbucklers", []string{"swashbuckler film", "swashbuckler"}},
 }
 
+// The theme whose evidence is the picture (themepicture.go). It has no tags,
+// because TMDb's keyword for it is missing from many of its films.
+var blackAndWhiteTheme = subgenreTheme{theme: "black-and-white", name: "In Black and White"}
+
 // wholeWords matches a keyword from its first letter to its last.
 func wholeWords(pattern string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)^(?:` + pattern + `)$`)

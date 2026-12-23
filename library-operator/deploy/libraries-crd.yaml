@@ -404,7 +404,7 @@ spec:
                     minLength: 1
                 refresh:
                   type: object
-                  maxProperties: 32
+                  maxProperties: 33
                   additionalProperties:
                     type: string
                     format: date-time
@@ -428,7 +428,7 @@ spec:
                         'episode-thumb', 'trailer', 'marks',
                         'contributor.ids', 'contributor.biography',
                         'contributor.headshot', 'trailerfile', 'appearances',
-                        'titles', 'scan'])
+                        'titles', 'color', 'scan'])
                       message: >-
                         every key of spec.refresh must name a fact the
                         operator runs, or scan for a full walk
@@ -446,7 +446,7 @@ spec:
                     when it arrives.
                 retry:
                   type: object
-                  maxProperties: 31
+                  maxProperties: 32
                   additionalProperties:
                     type: string
                     format: date-time
@@ -469,7 +469,7 @@ spec:
                         'episode-thumb', 'trailer', 'marks',
                         'contributor.ids', 'contributor.biography',
                         'contributor.headshot', 'trailerfile', 'appearances',
-                        'titles'])
+                        'titles', 'color'])
                       message: >-
                         every key of spec.retry must name a fact the operator
                         runs
@@ -939,6 +939,57 @@ spec:
                               type: string
                               minLength: 1
                               description: "The memory limit, such as 64Mi."
+                    color:
+                      type: object
+                      description: >-
+                        Measures from the trickplay tiles of each film whether it
+                        is in black and white, in a library of movies. Unset, the
+                        build asks for a CPU request of 10m, a memory request of
+                        32Mi, and a memory limit of 128Mi.
+                      x-kubernetes-validations:
+                        - rule: >-
+                            (!has(self.requests) ||
+                            ((!has(self.requests.cpu) ||
+                            isQuantity(self.requests.cpu)) &&
+                            (!has(self.requests.memory) ||
+                            isQuantity(self.requests.memory)))) &&
+                            (!has(self.limits) || !has(self.limits.memory) ||
+                            isQuantity(self.limits.memory))
+                          message: >-
+                            Each request and limit must be a Kubernetes
+                            quantity, such as 10m or 512Mi.
+                        - rule: >-
+                            !quantity(!has(self.requests) ||
+                            !has(self.requests.memory) ? '32Mi' :
+                            self.requests.memory).isGreaterThan(
+                            quantity(!has(self.limits) ||
+                            !has(self.limits.memory) ? '128Mi' :
+                            self.limits.memory))
+                          message: >-
+                            A container's memory request must not exceed its
+                            memory limit, which is 128Mi unless the container
+                            names one.
+                      properties:
+                        requests:
+                          type: object
+                          description: "What the scheduler places the pod by."
+                          properties:
+                            cpu:
+                              type: string
+                              minLength: 1
+                              description: "The CPU request, such as 10m."
+                            memory:
+                              type: string
+                              minLength: 1
+                              description: "The memory request, such as 32Mi."
+                        limits:
+                          type: object
+                          description: "The ceiling the kernel ends the container at."
+                          properties:
+                            memory:
+                              type: string
+                              minLength: 1
+                              description: "The memory limit, such as 128Mi."
                     contributors:
                       type: object
                       description: "Writes the credited people. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi."

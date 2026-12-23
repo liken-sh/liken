@@ -13,7 +13,8 @@ import (
 
 func (m movieMeta) themeSubject(library, item, title string) themeSubject {
 	return themeSubject{library: library, item: item, kind: "movies", title: title, released: m.Released,
-		plot: m.Body.Plot, tagline: m.Body.Tagline, genres: m.Body.Genres, tags: plainTags(m.Tags), imdbVotes: m.IMDbVotes}
+		plot: m.Body.Plot, tagline: m.Body.Tagline, genres: m.Body.Genres, tags: plainTags(m.Tags), imdbVotes: m.IMDbVotes,
+		seconds: m.Duration}
 }
 
 func (m seriesMeta) themeSubject(library, item, title string) themeSubject {
@@ -66,9 +67,10 @@ func (r *walkResult) scoreThemes() {
 	}
 	for _, subject := range r.themeSubjects {
 		subject.tags = withLedgerTags(subject.tags, r.keywords[subject.item])
+		subject.pictures = r.pictures[subject.item]
 		r.themes = append(r.themes, scoreThemes(subject)...)
 	}
-	r.themeSubjects, r.keywords = nil, nil
+	r.themeSubjects, r.keywords, r.pictures = nil, nil, nil
 }
 
 // withLedgerTags adds what the keywords ledger knows. The classes of Wikidata

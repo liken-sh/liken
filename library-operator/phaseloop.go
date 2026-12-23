@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-// How long the trailer files and the probe work in one run. One trailer
+// How long the trailer files, the probe, and the color phase work in one run. One trailer
 // download takes up to ten minutes, and the probe of a library whose every
 // video it reads again for a new fact takes hours, so a backlog would hold
 // the Job past its deadline, and a webhook's folders would wait behind all
@@ -35,6 +35,7 @@ var phaseTimeLimit = 15 * time.Minute
 var timeLimitedPhases = map[string]bool{
 	trailerFileContainerName: true,
 	factProbe:                true,
+	colorContainerName:       true,
 }
 
 // How long a phase waits after an event before its next pass, so a walk that

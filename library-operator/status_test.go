@@ -594,13 +594,13 @@ func TestTheStatusReportsTheNewestJobsRequests(t *testing.T) {
 	newer.Metadata.CreationTimestamp = testNow
 
 	// The walk pod of a Library with no source: the scan, the probe, the
-	// arrival, the close, and the agent beside them.
+	// arrival, the color, the close, and the agent beside them.
 	requests := podRequestsOf([]Job{*newer, *older})
 	if requests == nil {
 		t.Fatal("the status reports no request with two Jobs")
 	}
-	if requests.CPU != "50m" || requests.Memory != "192Mi" {
-		t.Errorf("the pod asks for %s and %s, want 50m and 192Mi", requests.CPU, requests.Memory)
+	if requests.CPU != "60m" || requests.Memory != "224Mi" {
+		t.Errorf("the pod asks for %s and %s, want 60m and 224Mi", requests.CPU, requests.Memory)
 	}
 	if podRequestsOf(nil) != nil {
 		t.Error("a Library with no Job reports a request")

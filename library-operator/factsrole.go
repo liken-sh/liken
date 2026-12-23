@@ -50,6 +50,7 @@ var factRuns = map[string]factRun{
 	factTrailer:     func(ctx context.Context, e *enricher) error { return e.trailerFact(ctx) },
 	factTrailerFile: func(ctx context.Context, e *enricher) error { return e.trailerFileFact(ctx) },
 	factMarks:       func(ctx context.Context, e *enricher) error { return e.marksFact(ctx) },
+	factColor:       func(ctx context.Context, e *enricher) error { return e.colorFact(ctx) },
 
 	factContributorIDs:       contributorFactRun(factContributorIDs),
 	factContributorBiography: contributorFactRun(factContributorBiography),

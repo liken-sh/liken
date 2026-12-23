@@ -79,7 +79,7 @@ func TestAWalkJobRunsEveryPhaseBesideTheWalk(t *testing.T) {
 		t.Fatalf("initContainers = %+v, want the catalog agent alone", spec.InitContainers)
 	}
 	want := []string{scannerContainer, factProbe, arrivalContainerName, factIdentity, nfoContainerName,
-		artContainerName, trailerContainerName, marksContainerName, contributorsContainerName, closeMode}
+		artContainerName, trailerContainerName, marksContainerName, colorContainerName, contributorsContainerName, closeMode}
 	if got := jobContainerNames(job); !slices.Equal(got, want) {
 		t.Errorf("containers = %v, want %v", got, want)
 	}
@@ -139,8 +139,9 @@ func TestEachContainerWaitsForThePhasesBeforeIt(t *testing.T) {
 		factIdentity:              "scan",
 		nfoContainerName:          "scan,identity",
 		marksContainerName:        "scan,probe,identity",
+		colorContainerName:        "scan",
 		contributorsContainerName: "scan,identity,nfo",
-		closeMode:                 "scan,probe,arrival,identity,nfo,art,trailer,marks,contributors",
+		closeMode:                 "scan,probe,arrival,identity,nfo,art,trailer,marks,color,contributors",
 	}
 	for name, want := range cases {
 		if got := containerEnvironment(*jobContainer(job, name))[libraryPhaseNeedsVariable]; got != want {
@@ -283,12 +284,12 @@ func TestEveryPhaseCarriesEveryProviderKey(t *testing.T) {
 	}
 }
 
-// A Library whose sources name no ready provider still runs the probe and
-// the arrival fact, the two that ask no provider.
+// A Library whose sources name no ready provider still runs the probe, the
+// arrival fact, and the color fact, the three that ask no provider.
 func TestAJobWithoutAProviderRunsTheProviderFreePhasesAlone(t *testing.T) {
 	job := testEnrichJob(studioMovies(), "")
 
-	want := []string{scannerContainer, factProbe, arrivalContainerName, closeMode}
+	want := []string{scannerContainer, factProbe, arrivalContainerName, colorContainerName, closeMode}
 	if got := jobContainerNames(job); !slices.Equal(got, want) {
 		t.Errorf("containers = %v, want %v", got, want)
 	}

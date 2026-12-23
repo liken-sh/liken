@@ -36,6 +36,9 @@ type themeSubject struct {
 	imdbVotes int
 	// The count of each subtitle file of the item. The best one is used.
 	dialogue []dialogueEvidence
+	// The running time of a film, and what the tiles of each of its videos show.
+	seconds  int64
+	pictures []pictureEvidence
 }
 
 // One tag of the title. Class says that Wikidata puts the title in the class
@@ -61,6 +64,10 @@ func scoreThemes(subject themeSubject) []themeRow {
 			rows = append(rows, themeRow{Library: subject.library, Item: subject.item, Kind: subject.kind,
 				Theme: subgenre.theme, Name: subgenre.name, Score: point.Points, Evidence: []themePoint{point}})
 		}
+	}
+	if point, member := blackAndWhite(subject); member {
+		rows = append(rows, themeRow{Library: subject.library, Item: subject.item, Kind: subject.kind,
+			Theme: blackAndWhiteTheme.theme, Name: blackAndWhiteTheme.name, Score: point.Points, Evidence: []themePoint{point}})
 	}
 	return rows
 }

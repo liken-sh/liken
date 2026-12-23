@@ -44,6 +44,7 @@ var libraryPhases = []phaseSpec{
 	{name: artContainerName, needs: []string{factIdentity}, facts: servedArtFacts},
 	{name: trailerContainerName, needs: []string{factIdentity}, facts: servedFact(factTrailer)},
 	{name: marksContainerName, needs: []string{factIdentity, factProbe}, facts: servedFact(factMarks)},
+	{name: colorContainerName, needs: []string{scanPhase}, facts: movieFact(factColor)},
 	{name: contributorsContainerName, needs: []string{nfoContainerName}, facts: servedContributorFacts},
 	{name: trailerFileContainerName, needs: []string{trailerContainerName}, facts: trailerFileFacts},
 }
@@ -51,6 +52,16 @@ var libraryPhases = []phaseSpec{
 // A phase that asks no provider, which every Library runs.
 func always(fact string) func(*Library, providerSet) []string {
 	return func(*Library, providerSet) []string { return []string{fact} }
+}
+
+// A phase that asks no provider and has work only in a library of movies.
+func movieFact(fact string) func(*Library, providerSet) []string {
+	return func(library *Library, _ providerSet) []string {
+		if library.Spec.Kind != libraryKindMovies {
+			return nil
+		}
+		return []string{fact}
+	}
 }
 
 // A phase of one fact, which runs where a Ready source of the Library serves

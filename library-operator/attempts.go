@@ -168,7 +168,7 @@ var likenFacts = []string{factProbe, factArrival, factTrickplay, factIdentity,
 	factCredits, factCreditsMove, factAlternateTitles, factKeywords,
 	factPoster, factBackdrop, factLogo, factClearart, factBanner,
 	factLandscape, factDiscart, factSeasonPoster, factSeasonBanner, factEpisodeThumb,
-	factTrailer, factTrailerFile, factMarks, factAppearances, factTitles}
+	factTrailer, factTrailerFile, factMarks, factAppearances, factTitles, factColor}
 
 // The rows one folder's trailer ledger becomes: one per trailer the providers
 // hold, keyed on the item its own entry names.
@@ -221,6 +221,8 @@ type likenRows struct {
 	keywords []keywordEntry
 	// The faceless end of each video the appearances ledger answers for.
 	faceless []facelessAnswer
+	// The measurements the color ledger holds.
+	colors []notedColor
 	// The stale partial files the listing of the .liken directory found.
 	stale []string
 	// The art files a fact wrote under a season mapping that is no longer the
@@ -287,6 +289,8 @@ func (s likenDir) read(now time.Time) (likenRows, error) {
 				func(mark markEntry) bool { return reshown[mark.Path] }))...)
 		case factAppearances:
 			held.faceless = append(held.faceless, s.facelessAnswers(ledger.Appearances)...)
+		case factColor:
+			held.colors = append(held.colors, s.notedColors(ledger.Colors)...)
 		}
 		held.keptRatings = append(held.keptRatings, s.keptRatings(fact, ledger)...)
 		for _, attempt := range ledger.Attempts {
@@ -351,6 +355,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 	result.trailers = append(result.trailers, held.trailers...)
 	result.marks = append(result.marks, held.marks...)
 	result.faceless = append(result.faceless, held.faceless...)
+	result.notedColors = append(result.notedColors, held.colors...)
 	result.reshown = append(result.reshown, held.reshown...)
 	if len(held.keywords) > 0 {
 		if result.keywords == nil {

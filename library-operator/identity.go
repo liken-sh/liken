@@ -71,7 +71,11 @@ type walkResult struct {
 	marks []markRow
 	// The faceless end of each video, off the appearances ledger, which the
 	// folder read copies into the video's file row and then drops.
-	faceless     []facelessAnswer
+	faceless []facelessAnswer
+	// The measurements in the color ledger, which the settle turns into the
+	// evidence of each film whose tiles they still describe, by its id.
+	notedColors  []notedColor
+	pictures     map[string][]pictureEvidence
 	contributors []contributorRow
 	// The ids of the people. Each row becomes one row of contributor_aliases
 	// and one row of contributor_ids.

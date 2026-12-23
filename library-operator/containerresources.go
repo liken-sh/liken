@@ -12,7 +12,7 @@ package main
 // number when the operator is bumped.
 //
 // The request is what the scheduler places the pod by, and a Job's pod
-// holds twelve containers, so the requests decide whether the pod fits a
+// holds thirteen containers, so the requests decide whether the pod fits a
 // small node at all. The limit is the ceiling the kernel kills the
 // container at. There is no CPU limit anywhere, because a limit only
 // throttles a decode that the volume already bounds.
@@ -74,6 +74,9 @@ var containerRows = map[string]containerRow{
 	marksContainerName: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Marks }},
+	colorContainerName: {
+		containerNumbers{scannerCPURequest, scannerMemoryRequest, colorMemoryLimit},
+		func(c LibraryContainers) ContainerResources { return c.Color }},
 	contributorsContainerName: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Contributors }},
@@ -130,7 +133,7 @@ type ContainerLimits struct {
 }
 
 // LibraryContainers is the containers a Library's own Jobs run, each field
-// named for the container in the pod. The twelve of the Library's Job are
+// named for the container in the pod. The thirteen of the Library's Job are
 // the containers of one pod: the walk, its phases, and the catalog agent.
 // The rest are the containers of the Jobs that run beside it.
 type LibraryContainers struct {
@@ -142,6 +145,7 @@ type LibraryContainers struct {
 	Art          ContainerResources `json:"art,omitzero"`
 	Trailer      ContainerResources `json:"trailer,omitzero"`
 	Marks        ContainerResources `json:"marks,omitzero"`
+	Color        ContainerResources `json:"color,omitzero"`
 	Contributors ContainerResources `json:"contributors,omitzero"`
 	TrailerFiles ContainerResources `json:"trailer-files,omitzero"`
 	Close        ContainerResources `json:"close,omitzero"`

@@ -115,7 +115,11 @@ type likenLedger struct {
 	// entry per video file the match answered for, keyed by the file's entry
 	// path. Only the appearances worker writes it (appearancesledger.go).
 	Appearances []appearancesEntry `yaml:"appearances,omitempty"`
-	Attempts    []likenAttempt     `yaml:"attempts,omitempty"`
+	// The color fact's own list, in the file that is its ledger: one entry per
+	// video of the film that has tiles, keyed by the file's entry path. Only
+	// the color fact writes it (colorfact.go).
+	Colors   []colorEntry   `yaml:"colors,omitempty"`
+	Attempts []likenAttempt `yaml:"attempts,omitempty"`
 }
 
 // The provider blocks that answered one fact: one name for a single value,

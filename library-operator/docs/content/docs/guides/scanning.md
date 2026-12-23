@@ -250,6 +250,8 @@ So the walk compares each video's size with the size in its
   the old ones. A tile directory or a thumbnail made after the new file
   arrived, by Jellyfin or by any other writer, is this file's, and both
   keep it.
+- A movie's color was measured from the earlier tiles, so it counts for
+  nothing until the `color` phase has measured the new ones.
 - `arrival.yaml` keeps the path's first arrival, so an upgrade does not
   put an old title back on the recently added rail.
 
@@ -321,7 +323,7 @@ wait with it. The next `Job` walks all of them.
 A walk `Job` is named `<library>-walk-<suffix>`. It runs the `scan`
 container beside every phase the `Library`'s sources serve: the probe,
 the arrival fact, identity, the `.nfo` facts, the art, the trailers,
-the marks, the people, and the trailer files. All of them start
+the marks, the color of the movies, the people, and the trailer files. All of them start
 together, and each phase works on a title as soon as the walk and the
 phases before it have written that title's rows. Trickplay, the
 appearances, and the end titles each run in a worker `Job` of their
@@ -385,8 +387,8 @@ failed. Read its pods by its worker label:
 Every `Job` of a `Library` that runs a catalog agent has a deadline of
 two hours in `activeDeadlineSeconds`, and the time its pod stays
 `Pending` counts. The longest healthy `Job` is shorter: its copy of the
-catalog catches up within 30 minutes, the trailer files start no title
-after 15 minutes, and one trailer file takes at most 20 minutes. At the deadline, Kubernetes fails the `Job` with the
+catalog catches up within 30 minutes, the probe, the color phase, and the
+trailer files start no title after 15 minutes, and one trailer file takes at most 20 minutes. At the deadline, Kubernetes fails the `Job` with the
 reason `DeadlineExceeded`, so a `Job` whose pod never starts holds back
 the next `Job` of the `Library` for at most two hours.
 

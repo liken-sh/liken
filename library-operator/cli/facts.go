@@ -46,6 +46,7 @@ var unservedFacts = []string{
 	"trailerfile",
 	"appearances",
 	"titles",
+	"color",
 }
 
 // Every fact --only may name, for reenrich and for retry, and the facts

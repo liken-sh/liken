@@ -345,6 +345,8 @@ var gapQueries = map[string]string{
 	factAppearances: appearancesGapSQL(),
 	// A main video with a length and no reading yet.
 	factTitles: titlesGapSQL(),
+	// A film with tiles beside it and no measurement of them.
+	factColor: colorGapSQL(),
 
 	factContributorIDs:       contributorIDsGapSQL(),
 	factContributorBiography: contributorFileGapSQL(factContributorBiography, "biography"),

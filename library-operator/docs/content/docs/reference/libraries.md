@@ -191,6 +191,7 @@ The CPU and memory of each container that the `Job`s of this library run, under 
 | <span id="speccontainers--art"></span>`art` | [object](#speccontainersart) | no | Holds an image while it writes it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 256Mi. |
 | <span id="speccontainers--trailer"></span>`trailer` | [object](#speccontainerstrailer) | no | Asks the providers for trailer links. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
 | <span id="speccontainers--marks"></span>`marks` | [object](#speccontainersmarks) | no | Reads the marks for where the end titles and the intro start. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
+| <span id="speccontainers--color"></span>`color` | [object](#speccontainerscolor) | no | Measures from the trickplay tiles of each film whether it is in black and white, in a library of movies. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 128Mi. |
 | <span id="speccontainers--contributors"></span>`contributors` | [object](#speccontainerscontributors) | no | Writes the credited people. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
 | <span id="speccontainers--trailer-files"></span>`trailer-files` | [object](#speccontainerstrailer-files) | no | Downloads one trailer file beside each title and holds it while it writes it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 256Mi. |
 | <span id="speccontainers--close"></span>`close` | [object](#speccontainersclose) | no | Writes the walk's webhook document one title at a time and posts it. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 64Mi. |
@@ -409,6 +410,32 @@ The ceiling the kernel ends the container at.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="speccontainersmarkslimits--memory"></span>`memory` | string | no | The memory limit, such as 64Mi. |
+
+#### spec.containers.color
+
+Measures from the trickplay tiles of each film whether it is in black and white, in a library of movies. Unset, the build asks for a CPU request of 10m, a memory request of 32Mi, and a memory limit of 128Mi.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscolor--requests"></span>`requests` | [object](#speccontainerscolorrequests) | no | What the scheduler places the pod by. |
+| <span id="speccontainerscolor--limits"></span>`limits` | [object](#speccontainerscolorlimits) | no | The ceiling the kernel ends the container at. |
+
+#### spec.containers.color.requests
+
+What the scheduler places the pod by.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscolorrequests--cpu"></span>`cpu` | string | no | The CPU request, such as 10m. |
+| <span id="speccontainerscolorrequests--memory"></span>`memory` | string | no | The memory request, such as 32Mi. |
+
+#### spec.containers.color.limits
+
+The ceiling the kernel ends the container at.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speccontainerscolorlimits--memory"></span>`memory` | string | no | The memory limit, such as 128Mi. |
 
 #### spec.containers.contributors
 

@@ -97,6 +97,7 @@ func (r *walkResult) settleFacts() {
 	unread := r.fillFaceless()
 	r.dropEarlierOutputs(identities)
 	r.dropReshownOutputs()
+	unmeasured := r.fillColors()
 	outputs := r.outputsOnVolume()
 	r.scoreThemes()
 	ratingsGone := r.fillRatings()
@@ -115,6 +116,12 @@ func (r *walkResult) settleFacts() {
 		}
 		if attempt.Result == attemptFound && (!outputs.hold(attempt) || incompleteProbe(attempt, identities) ||
 			(attempt.Fact == factAppearances && unread[attempt.Item])) {
+			r.reopened.noteMissing(attempt.Fact, 1)
+			continue
+		}
+		// An error stands for its own window, so a sheet that will not open is
+		// not read on every run.
+		if attempt.Fact == factColor && attempt.Result != attemptError && unmeasured[attempt.Item] {
 			r.reopened.noteMissing(attempt.Fact, 1)
 			continue
 		}

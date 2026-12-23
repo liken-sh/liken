@@ -118,11 +118,12 @@ limit only throttles a decode.
 | `nfo` | `32Mi` | `64Mi` | `10m` |
 | `trailer` | `32Mi` | `64Mi` | `10m` |
 | `marks` | `32Mi` | `64Mi` | `10m` |
+| `color`, for a library of movies | `32Mi` | `128Mi` | `10m` |
 | `contributors` | `32Mi` | `64Mi` | `10m` |
 | `close`, at the end of every `Job` | `32Mi` | `64Mi` | `10m` |
 
-A walk of a `Library` whose sources serve every phase runs eleven
-containers beside the agent, so the pod requests about `416Mi`. A `Job`
+A walk of a `Library` of movies whose sources serve every phase runs twelve
+containers beside the agent, so the pod requests about `448Mi`. A `Job`
 that fills gaps runs only the phases with work, and requests less.
 
 The catalog claim of a `Job` is per node, so the pod runs on the node

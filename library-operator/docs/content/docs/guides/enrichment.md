@@ -219,9 +219,10 @@ which records when a file was first seen, `identity`, which names each
 title, `nfo`, which fills the `.nfo` file, `art`, which downloads the
 images, `trailer`, which records where each title's trailers are,
 `marks`, which records where each video's intro and credits are,
+`color`, which finds the films in black and white, in a library of movies,
 `contributors`, which fills the people, and, where the `Library` turns
 it on, `trailer-files`. A phase runs only where a Ready source of the
-`Library` serves one of its facts. `probe` and `arrival` ask no
+`Library` serves one of its facts. `probe`, `arrival`, and `color` ask no
 provider, so they always run. The trickplay, appearances, and titles
 facts are no phases: each runs in a worker `Job` of its own, which the
 [trickplay](#trickplay), [appearances](#appearances), and
@@ -1866,8 +1867,8 @@ the file can take a tag.
 The walk scores each movie, series, and episode against a list of
 themes and writes a row to the `themes` table for each theme the title
 belongs to. The media browser can then offer Christmas films in December
-and heist films all year. Themes need no fact and no provider: the walk
-reads the `.nfo` file. It reads the classes of Wikidata from
+and heist films all year. Most themes need no fact and no provider:
+the walk reads the `.nfo` file. It reads the classes of Wikidata from
 `.liken/keywords.yaml` and not from the tags, so a title keeps its themes
 when a class's tag leaves the `.nfo` file. The keywords make the themes better, because a
 Christmas film can have no word about Christmas in its title or its plot.
@@ -1903,6 +1904,42 @@ slashers, kaiju, disasters, road movies, martial arts, space opera,
 sword and sorcery, gangsters, buddy cops, mockumentaries, and
 swashbucklers. A movie or a series belongs to one when a tag names the
 subgenre.
+
+One theme, In Black and White, comes from the pictures of the film.
+
+#### In Black and White
+
+The `color` fact measures the [trickplay](#trickplay) tiles of each movie,
+whether the operator or Jellyfin made them. It opens no video, it needs no
+GPU, and there is nothing to turn on. A movie with no tiles is not in the
+theme. It is measured in the first `Job` after its tiles arrive.
+
+One picture has no color when its color follows from its lightness alone, so
+a sepia print or a silent film with a blue tint for the night counts as black
+and white. A movie is in the theme when at least four fifths of its pictures
+have no color. A short part in color keeps a movie in the theme. A movie in
+color that was drained until little is left is not in it, and neither is one
+with an object in color in more than a fifth of its pictures. A movie with a
+version in black and white beside one in color is in the theme. A documentary
+and a movie shorter than an hour are not.
+
+The result is in `.liken/color.yaml` beside the movie:
+
+    colors:
+      - path: Quiet Harbor (1931).mkv
+        tiles: 1790000000
+        measurement: 1
+        pictures: 512
+        colorless: 507
+        at: 2026-12-22T21:04:00Z
+
+`tiles` is when the tiles were made. The walk opens the gap again when a
+video has newer tiles. A sheet that does not open is an `error` attempt with
+its reason, and the fact tries again after a day.
+
+A movie takes one to three seconds and a read of about 4 MB. The phase
+starts no new movie 15 minutes into a run, and the next `Job` goes on with
+the rest, so the first pass over a large library takes a few `Job`s.
 
 To put a title in a theme yourself, add a tag to its `.nfo` file. One
 tag such as `heist` is enough for a subgenre. A theme of the calendar
@@ -1941,7 +1978,8 @@ videos are in the gap the worker reads after the `Job` that fills gaps.
 The appearances worker takes them in the order of its list, newest
 arrival first. For a video whose detections record is on the volume, it runs
 only the match and skips the detect pass. The titles worker reads the
-end of each video again. The `trailerfile` key reopens only the titles that hold no
+end of each video again. The `color` key measures the tiles of every
+movie again, which is a read of all of them. The `trailerfile` key reopens only the titles that hold no
 trailer file.
 
 To ask a fact again only for the titles it missed, set its time in
@@ -1966,12 +2004,12 @@ title the fact still cannot answer waits for its window again.
 `kubectl liken library reenrich movies` writes `spec.refresh` for you and
 asks again every fact that a provider serves. Add `--only overview` to
 reopen one fact, and `-n` to select the namespace. With no `--only`,
-`reenrich` leaves out `trailerfile`, `appearances`, and `titles`,
-because a refresh of the appearances or the titles worker decodes every
-video again. Name one of them with `--only` to refresh it.
+`reenrich` leaves out `trailerfile`, `appearances`, `titles`, and
+`color`, because a refresh of the appearances or the titles worker decodes
+every video again, and a refresh of the color reads every tile again. Name one of them with `--only` to refresh it.
 `kubectl liken library retry movies --only trickplay` writes
 `spec.retry` the same way, and with no `--only` it retries every fact,
-those three too, because a retry reopens only what a fact missed or
+those four too, because a retry reopens only what a fact missed or
 failed on. Both commands read your kubeconfig, and in bash they
 complete the library names and the facts.
 
