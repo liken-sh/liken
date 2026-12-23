@@ -78,6 +78,22 @@ fn a_day_picks_one_order_whatever_order_the_read_came_in() {
     );
 }
 
+// A film that a scan adds takes its own place, and every other film keeps
+// its order. A person who comes back in the evening finds the same strip.
+#[test]
+fn a_new_member_moves_no_other() {
+    for day in 0..60 {
+        let today = Date::from_seconds(TODAY.seconds() + day * 86_400);
+        let mut more = crowd();
+        more.insert(20, member("new", 9, 7.0, "2024"));
+
+        let mut after = picked(more, &theme("christmas"), today);
+        after.retain(|member| member.slot.id != "new");
+
+        assert_eq!(after, picked(crowd(), &theme("christmas"), today));
+    }
+}
+
 // Ten titles in fifty are strong. A pick that ignored the points would put
 // two of them in the first ten.
 #[test]

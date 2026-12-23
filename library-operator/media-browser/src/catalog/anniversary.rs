@@ -136,6 +136,25 @@ mod tests {
     }
 
     #[test]
+    fn a_late_december_release_reaches_its_anniversary_in_early_january() {
+        let today = Date {
+            year: 2027,
+            month: 1,
+            day: 3,
+        };
+        let cases = [
+            ("1996-12-28", Some((30, "2026-12-28"))),
+            ("1996-12-23", None),
+            ("1997-01-05", Some((30, "2027-01-05"))),
+        ];
+        for (released, want) in cases {
+            let found = of(released, today).map(|found| (found.years, found.on.iso()));
+            let want = want.map(|(years, on)| (years, on.to_string()));
+            assert_eq!(found, want, "{released}");
+        }
+    }
+
+    #[test]
     fn a_leap_day_marks_its_anniversary_on_the_first_of_march() {
         let today = Date {
             year: 2026,

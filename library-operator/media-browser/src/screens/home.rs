@@ -13,6 +13,7 @@ mod layout;
 mod motion;
 mod page;
 mod recent;
+mod refocus;
 pub(crate) mod resume;
 mod rows;
 
@@ -136,15 +137,17 @@ impl Home {
     }
 
     /// Take a page the reader answered. A row the page holds and the
-    /// screen already has keeps its focus, focus follows the row it was on
-    /// where that row stays, and a strip the day no longer draws goes.
+    /// screen already has keeps its focus on the title it was on, focus
+    /// follows the row it was on where that row stays, and a strip the day no
+    /// longer draws goes. Focus on a strip that went lands on the nearest one
+    /// that stayed.
     ///
     /// A continue-watching row that comes in while focus is still at the
     /// top of the page takes focus. The row comes in above the first strip
     /// when a person is chosen, and focus that stayed on the strip under it
     /// would scroll the new row up out of view.
     pub fn apply(&mut self, page: Page) {
-        let focused = self.blocks.get(self.focus).map(Block::row);
+        let rows: Vec<Row> = self.blocks.iter().map(Block::row).collect();
         let at_top = (1..self.focus).all(|index| !self.holds(index));
         let continued = self.continues().is_some();
         self.people = page.people;
@@ -167,17 +170,15 @@ impl Home {
                     Block::Banner(held)
                 }
                 Block::Strip(mut fresh) => {
-                    if let Some(index) = kept.iter().position(|strip| strip.row == fresh.row) {
-                        let held = kept.remove(index);
-                        fresh.focus = held.focus.min(fresh.count().saturating_sub(1));
+                    if let Some(held) = kept.iter().find(|strip| strip.row.same(&fresh.row)) {
+                        let here = rows.get(self.focus).is_some_and(|row| row.same(&fresh.row));
+                        fresh.refocus(held, here);
                     }
                     Block::Strip(fresh)
                 }
             })
             .collect();
-        if let Some(index) =
-            focused.and_then(|row| self.blocks.iter().position(|block| block.row() == row))
-        {
+        if let Some(index) = refocus::landing(&rows, self.focus, &self.blocks) {
             self.focus = index;
         }
         if at_top
@@ -197,21 +198,22 @@ impl Home {
     }
 
     /// Take a continue-watching row the reader answered alone. The row
-    /// replaces the one the page holds and keeps its focus in range, and
-    /// every other row stays. A page read for an empty audience holds no
-    /// row, and a row read for it is dropped: the page is read whole when
-    /// the audience changes.
+    /// replaces the one the page holds and keeps its focus on the title it
+    /// was on, and every other row stays. A page read for an empty audience
+    /// holds no row, and a row read for it is dropped: the page is read whole
+    /// when the audience changes.
     pub fn apply_row(&mut self, read: RowRead) {
         page::reach_rows(&mut self.blocks, &read.reach, &self.people, &self.viewers);
         let mut fresh = read.row;
-        let Some(Block::Strip(held)) = self
+        let Some((index, Block::Strip(held))) = self
             .blocks
             .iter_mut()
-            .find(|block| block.row() == Row::Continue)
+            .enumerate()
+            .find(|(_, block)| block.row() == Row::Continue)
         else {
             return;
         };
-        fresh.focus = held.focus.min(fresh.count().saturating_sub(1));
+        fresh.refocus(held, index == self.focus);
         fresh.rung = held.rung;
         *held = fresh;
         self.settle();

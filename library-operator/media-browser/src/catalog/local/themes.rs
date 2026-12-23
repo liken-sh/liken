@@ -10,8 +10,10 @@ use rusqlite::Connection;
 use super::{collect, item, item_table, recent};
 use crate::catalog::theme::{Held, Member, Theme};
 
-/// How much of each theme the catalog holds, in the order of the keys. An
-/// agent that has not loaded the schema with the table yet holds no theme.
+/// How much of each theme the catalog holds, in the order of the keys. It
+/// counts the titles and not the rows, because a theme's rows can come in
+/// before the titles they name, and a strip draws titles. An agent that has
+/// not loaded the schema with the table yet holds no theme.
 pub fn held(connection: &Connection) -> rusqlite::Result<Vec<Held>> {
     // A statement over a table that is not there fails, and a failed read
     // closes the connection and drops the plays kept with it.
@@ -20,7 +22,16 @@ pub fn held(connection: &Connection) -> rusqlite::Result<Vec<Held>> {
         return Ok(Vec::new());
     }
     let sql = "SELECT theme, MAX(name), MAX(season), \
-                      SUM(kind IN ('movies', 'series')), SUM(kind = 'episodes') \
+                 SUM(CASE kind \
+                   WHEN 'movies' THEN EXISTS (SELECT 1 FROM movies \
+                     WHERE movies.library = themes.library AND movies.id = themes.item) \
+                   WHEN 'series' THEN EXISTS (SELECT 1 FROM series \
+                     WHERE series.library = themes.library AND series.id = themes.item) \
+                   ELSE 0 END), \
+                 SUM(kind = 'episodes' AND EXISTS (SELECT 1 FROM episodes \
+                     JOIN series ON series.library = episodes.library \
+                     AND series.id = episodes.series \
+                     WHERE episodes.library = themes.library AND episodes.id = themes.item)) \
                FROM themes GROUP BY theme ORDER BY theme";
     collect(connection, sql, &[], |row| {
         Ok(Held {
@@ -41,6 +52,7 @@ pub fn titles(
     theme: &str,
     kinds: &HashMap<String, String>,
 ) -> rusqlite::Result<Vec<Member>> {
+    let rating = item::scored(connection, true)?;
     let mut found = Vec::new();
     for (library, kind) in kinds {
         let Some(table) = item_table(kind) else {
@@ -48,7 +60,7 @@ pub fn titles(
         };
         found.extend(collect(
             connection,
-            &titles_sql(table),
+            &titles_sql(table, rating),
             &[&library, &theme, &kind],
             |row| {
                 Ok(Member {
@@ -66,7 +78,7 @@ pub fn titles(
     Ok(found)
 }
 
-fn titles_sql(table: &str) -> String {
+fn titles_sql(table: &str, rating: &str) -> String {
     format!(
         "SELECT {columns}, {seasons} AS seasons, themes.score, {table}.sort_key, {rating} \
          FROM themes JOIN {table} ON {table}.library = themes.library \
@@ -74,7 +86,6 @@ fn titles_sql(table: &str) -> String {
          WHERE themes.library = ?1 AND themes.theme = ?2 AND themes.kind = ?3",
         columns = item::COLUMNS,
         seasons = item::seasons(table),
-        rating = item::SCORE,
     )
 }
 
@@ -124,7 +135,7 @@ pub fn plans(connection: &Connection) -> rusqlite::Result<Vec<String>> {
     let explain = |sql: String| format!("EXPLAIN QUERY PLAN {sql}");
     let mut lines = collect(
         connection,
-        &explain(titles_sql("movies")),
+        &explain(titles_sql("movies", item::SCORE)),
         &[&"", &"", &"movies"],
         |row| row.get(3),
     )?;

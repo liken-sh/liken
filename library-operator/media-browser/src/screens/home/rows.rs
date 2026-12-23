@@ -47,6 +47,16 @@ pub enum Row {
 }
 
 impl Row {
+    /// Whether two rows are one row of the page, whatever day each is of. A
+    /// row that depends on the day holds it, and the row a person has focus
+    /// on is still that row after midnight.
+    pub(super) fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Query(one), Self::Query(other)) => one.undated() == other.undated(),
+            _ => self == other,
+        }
+    }
+
     // Whether the row is one of the two recency strips. They are told
     // apart because they feed the banner after the drawn strips, in the
     // page's order.

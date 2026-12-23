@@ -260,11 +260,14 @@ The day starts at midnight in the `spec.timeZone` of the default
 start and end some hours early or late.
 
 The strips chosen for the day depend on the date, so they stay the same
-all day, and the browser chooses again when the shade lifts on another
-day. It picks up to four: a genre or a subgenre, a person, a set, and one
-of the lists of films in the table below. About half of the days have a
-subgenre, such as Heists or Neo-noir, in place of a genre. A genre, a
-subgenre, or a set needs at least 4 titles to be chosen.
+all day, and a new film in the library rarely changes them. At midnight
+the browser chooses again, even on a page that is open. The focus stays
+on the title it was on. If that title's strip has gone, the focus moves
+to the nearest strip that is still there. The browser picks up to four
+strips: a genre or a subgenre, a person, a set, and one of the lists of
+films in the table below. About half of the days have a subgenre, such as
+Heists or Neo-noir, in place of a genre. A genre, a subgenre, or a set
+needs at least 4 titles to be chosen.
 
 | Strip | The films in it | The line under each |
 |---|---|---|
@@ -284,7 +287,8 @@ or is among the first six actors billed in them, the person of the day
 is that person. The heading gives the age, as in `64 today`, or `born 96
 years ago today` for a person who has died. The birth date comes from
 the person's record, and a person with no full birth date has no
-birthday here.
+birthday here. In a year with no February 29, a birthday or an
+anniversary on that day is on March 1.
 
 The continue-watching row belongs to the people at the screen. The
 browser asks who is watching, and every play it requests records those

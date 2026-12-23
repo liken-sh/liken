@@ -108,6 +108,40 @@ fn every_state(check: impl Fn(&mut LocalCatalog, &[&str])) {
     }
 }
 
+// A catalog whose agent has not loaded the schema with the rating column,
+// which is every catalog for a while during an upgrade.
+fn without_the_column(path: &Path) {
+    rated(path, |_| false);
+    Connection::open(path)
+        .unwrap()
+        .execute_batch(
+            "DROP INDEX movies_library_rating; DROP INDEX series_library_rating; \
+             ALTER TABLE movies DROP COLUMN rating; ALTER TABLE series DROP COLUMN rating;",
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_catalog_without_the_rating_column_reads_every_score_from_the_body() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    without_the_column(&path);
+    let mut source = LocalCatalog::new(&path, NO_AGENT);
+
+    let highest = ["ember 7.0", "amber 6.1", "delta 6.1", "cusp 2.9", "brine"];
+    let lowest = ["cusp 2.9", "amber 6.1", "delta 6.1", "ember 7.0", "brine"];
+    assert_eq!(read(&mut source, &library(Sort::Highest)), highest[1..]);
+    assert_eq!(
+        read(&mut source, &library(Sort::Lowest)),
+        ["cusp 2.9", "amber 6.1", "delta 6.1", "brine"]
+    );
+    for query in [genre, studio] {
+        assert_eq!(read(&mut source, &query(Sort::Highest)), highest);
+        assert_eq!(read(&mut source, &query(Sort::Lowest)), lowest);
+    }
+    assert!(source.connection.is_some());
+}
+
 #[test]
 fn a_library_wall_answers_both_rating_orders_with_the_unrated_last() {
     every_state(|source, written| {

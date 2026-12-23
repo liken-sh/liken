@@ -1,8 +1,8 @@
 // The day's draw. The local civil date is the seed, so the page is the
 // same all day and different tomorrow, and the draw is a pure function
 // of the date and the pool, so a wrong page reproduces from those two
-// alone. There is no random-number crate: splitmix64 is a few lines, and
-// the seed is the date.
+// alone. Each candidate has a turn of its own, from the date and its own
+// name, so a film that a scan adds changes hardly anything on the page.
 
 use std::collections::HashSet;
 
@@ -74,69 +74,94 @@ impl Date {
     }
 }
 
-// splitmix64, seeded once from the date. The same date walks the same
-// sequence.
-pub(super) struct Generator(u64);
+/// The place of one candidate in one day's order, the lowest first. It
+/// depends on the day, the candidate, and its weight, and on no other
+/// candidate, so one that comes or goes changes the place of no other.
+///
+/// It is `-log2(u) / weight`, where `u` is a number from 0 to 1 that the
+/// day and the name hash to. The lowest of these is each candidate as often
+/// as its weight says, the same as a draw from a bag.
+///
+/// Two screens must show the same page, so there is no float here. A
+/// machine's own library computes a float's logarithm, and two libraries
+/// can differ in the last digit. This is all integers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Turn(u128);
 
-impl Generator {
-    /// The sequence of one day for one name, so two draws of one day do not
-    /// walk together.
-    pub(super) fn of(date: Date, name: &str) -> Self {
-        Self(name.bytes().fold(date.seed(), |seed, byte| {
-            Self(seed ^ u64::from(byte)).next()
-        }))
-    }
-
-    /// The index the next number lands on, where each index is as likely as
-    /// its weight. The weights add to more than zero.
-    pub(super) fn weighted(&mut self, weights: &[u64]) -> usize {
-        let mut point = self.next() % weights.iter().sum::<u64>();
-        for (index, weight) in weights.iter().enumerate() {
-            if point < *weight {
-                return index;
-            }
-            point -= weight;
-        }
-        0
-    }
-
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+impl Turn {
+    /// The turn of `name` in the order of `list` on this day. The list is
+    /// part of the hash, so a film near the front of one strip is not near
+    /// the front of every strip.
+    pub(super) fn of(date: Date, list: &str, name: &str, weight: u64) -> Self {
+        let hash = list
+            .bytes()
+            .chain([0])
+            .chain(name.bytes())
+            .fold(date.seed(), |hash, byte| mixed(hash ^ u64::from(byte)));
+        Self((u128::from(halvings(hash)) << 64) / u128::from(weight.max(1)))
     }
 }
 
-/// The draw: `DRAWN` candidates, weighted, without replacement, and no
-/// two of one kind until every kind that has candidates has been drawn
-/// once, so a page shows a mix and not four genres. A kind that does not
-/// repeat is drawn once at most. A candidate with no weight is never
-/// drawn.
-pub fn draw(date: Date, pool: &[Candidate]) -> Vec<Candidate> {
-    let mut generator = Generator(date.seed());
-    let mut remaining: Vec<&Candidate> = pool.iter().filter(|c| c.weight > 0).collect();
-    let mut kinds: HashSet<Kind> = HashSet::new();
-    let mut drawn = Vec::new();
-    while drawn.len() < DRAWN && !remaining.is_empty() {
-        let fresh: Vec<usize> = (0..remaining.len())
-            .filter(|index| !kinds.contains(&remaining[*index].kind()))
-            .collect();
-        let eligible: Vec<usize> = match fresh.is_empty() {
-            true => (0..remaining.len()).collect(),
-            false => fresh,
-        };
-        let weights: Vec<u64> = eligible
-            .iter()
-            .map(|index| remaining[*index].weight)
-            .collect();
-        let candidate = remaining.remove(eligible[generator.weighted(&weights)]);
-        kinds.insert(candidate.kind());
-        remaining.retain(|other| other.kind() != candidate.kind() || other.kind().repeats());
-        drawn.push(candidate.clone());
+// One step of splitmix64, which spreads every bit of its input over the
+// whole number.
+fn mixed(seed: u64) -> u64 {
+    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+// The binary digits after the point that `halvings` finds.
+const DIGITS: u32 = 40;
+
+// `-log2(hash / 2^64)`, times `2^DIGITS`: how many times 1 halves on the way
+// down to the hash as a fraction. The leading zeros are the whole halvings.
+// Each square of what remains gives one more binary digit, and the digit is
+// 1 where the square reaches 2.
+fn halvings(hash: u64) -> u64 {
+    // Zero has no logarithm.
+    let hash = hash | 1;
+    let zeros = hash.leading_zeros();
+    // From 1 to 2, with 63 binary digits after the point.
+    let mut rest = hash << zeros;
+    let mut digits = 0;
+    for _ in 0..DIGITS {
+        let square = u128::from(rest) * u128::from(rest);
+        let digit = square >> 127;
+        rest = (square >> (63 + digit)) as u64;
+        digits = digits << 1 | digit as u64;
     }
-    drawn
+    (u64::from(zeros + 1) << DIGITS) - digits
+}
+
+/// The draw: `DRAWN` candidates by their turns, and no two of one kind
+/// until every kind that has candidates has been drawn once, so a page
+/// shows a mix and not four genres. A kind that does not repeat is drawn
+/// once at most. A candidate with no weight is never drawn.
+pub fn draw(date: Date, pool: &[Candidate]) -> Vec<Candidate> {
+    let mut turns: Vec<(Turn, String, &Candidate)> = pool
+        .iter()
+        .filter(|candidate| candidate.weight > 0)
+        .map(|candidate| {
+            let key = candidate.key();
+            let turn = Turn::of(date, "", &key, candidate.weight);
+            (turn, key, candidate)
+        })
+        .collect();
+    turns.sort_by(|(turn, key, _), (other_turn, other_key, _)| {
+        turn.cmp(other_turn).then_with(|| key.cmp(other_key))
+    });
+    let mut kinds: HashSet<Kind> = HashSet::new();
+    let (first, again): (Vec<&Candidate>, Vec<&Candidate>) = turns
+        .into_iter()
+        .map(|(_, _, candidate)| candidate)
+        .partition(|candidate| kinds.insert(candidate.kind()));
+    first
+        .into_iter()
+        .chain(again.into_iter().filter(|other| other.kind().repeats()))
+        .take(DRAWN)
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -268,17 +293,17 @@ mod tests {
             (
                 date(2026, 9, 4),
                 mixed(),
-                vec!["Western", "A Player", "The Sequels", "Drama"],
+                vec!["Western", "The Cycle", "A Player", "Drama"],
             ),
             (
                 date(2026, 9, 5),
                 mixed(),
-                vec!["Western", "The Cycle", "A Player", "Drama"],
+                vec!["A Director", "Western", "The Cycle", "Drama"],
             ),
             (
                 date(2026, 9, 3),
                 vec![genre("Western", 1), genre("Drama", 1)],
-                vec!["Western", "Drama"],
+                vec!["Drama", "Western"],
             ),
         ];
         for (date, pool, expected) in cases {
@@ -333,6 +358,89 @@ mod tests {
             .filter(|day| draw(date(2026, 9, *day), &pool)[0].name == "Western")
             .count();
         assert!(westerns > 20, "{westerns} of 30");
+    }
+
+    // A library's worth of candidates: genres of a few hundred titles, and
+    // people and sets of a few.
+    fn library() -> Vec<Candidate> {
+        let mut pool: Vec<Candidate> = (1..=24)
+            .map(|number| genre(&format!("Genre {number}"), 20 * number))
+            .collect();
+        pool.extend((0..200).map(|number| person(&format!("Player {number}"), 4 + number % 9)));
+        pool.extend((0..30).map(|number| set(&format!("Set {number}"), 4 + number % 3)));
+        pool
+    }
+
+    fn sixty_days() -> impl Iterator<Item = Date> {
+        let first = date(2026, 12, 22).seconds();
+        (0..60).map(move |day| Date::from_seconds(first + day * 86_400))
+    }
+
+    // One new film adds one to the weight of each of its genres and its
+    // people, and the page of that day is hardly ever another one.
+    #[test]
+    fn a_new_film_changes_few_days() {
+        let mut more = library();
+        for index in [2, 11, 23, 30, 31, 32, 33, 34, 225] {
+            more[index].weight += 1;
+        }
+        let changed = sixty_days()
+            .filter(|day| {
+                draw(*day, &library()) != {
+                    let mut drawn = draw(*day, &more);
+                    for candidate in &mut drawn {
+                        let held = library();
+                        let before = held.iter().find(|held| held.query == candidate.query);
+                        candidate.weight = before.expect("the same candidates").weight;
+                    }
+                    drawn
+                }
+            })
+            .count();
+        assert!(changed <= 3, "{changed} of 60 days");
+    }
+
+    // A candidate the pool gains takes one strip or none, and brings no
+    // other with it.
+    #[test]
+    fn a_new_candidate_brings_no_other() {
+        let mut more = library();
+        more.insert(0, genre("Newcomer", 400));
+        for day in sixty_days() {
+            let before = draw(day, &library());
+            let brought: Vec<Candidate> = draw(day, &more)
+                .into_iter()
+                .filter(|candidate| !before.contains(candidate))
+                .filter(|candidate| candidate.name != "Newcomer")
+                .collect();
+            assert_eq!(brought, [], "{}", day.iso());
+        }
+    }
+
+    // The logarithm in integers is the logarithm.
+    #[test]
+    fn the_halvings_of_a_hash_are_its_logarithm() {
+        for hash in [1, 2, 3, 1 << 20, 12_345_678_901_234, 1 << 63, u64::MAX] {
+            let want = 64.0 - ((hash | 1) as f64).log2();
+            let found = halvings(hash) as f64 / f64::from(DIGITS).exp2();
+            assert!((found - want).abs() < 1e-10, "{hash}: {found} {want}");
+        }
+        assert!(halvings(u64::MAX) > 0);
+    }
+
+    // Two numbers written down here, so a build for another machine that
+    // came to others would fail.
+    #[test]
+    fn a_turn_is_the_same_number_on_every_machine() {
+        let today = date(2026, 12, 22);
+        assert_eq!(
+            Turn::of(today, "christmas", "movie:1", 1).0,
+            45_732_598_165_682_904_398_276_604_198_912
+        );
+        assert_eq!(
+            Turn::of(today, "christmas", "movie:2", 1_728).0,
+            8_647_572_970_830_530_551_775_785_415
+        );
     }
 
     #[test]

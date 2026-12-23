@@ -23,15 +23,29 @@ pub const WIDTH: usize = 7;
 /// since the column arrived, so the read takes the number out of the body
 /// for that row alone, by the rule the scan writes the column by.
 pub const SCORE: &str = "IFNULL(rating, IFNULL(json_extract(body, '$.ratings.imdb'), \
-                         json_extract(body, '$.ratings.themoviedb')))";
+                     json_extract(body, '$.ratings.themoviedb')))";
+
+/// The same number where there is no column to read.
+pub const BODY_SCORE: &str = "IFNULL(json_extract(body, '$.ratings.imdb'), \
+                          json_extract(body, '$.ratings.themoviedb'))";
+
+/// Whether the item tables have the rating column. An agent that has not
+/// loaded the schema with the column yet has none, and a statement that
+/// names it fails, and a failed read is an empty wall.
+pub fn has_rating(connection: &Connection) -> rusqlite::Result<bool> {
+    let sql = "SELECT (SELECT COUNT(*) FROM pragma_table_info('movies') WHERE name = 'rating') \
+               + (SELECT COUNT(*) FROM pragma_table_info('series') WHERE name = 'rating')";
+    connection.query_row(sql, (), |row| Ok(row.get::<_, i64>(0)? == 2))
+}
 
 /// The column a slot read selects its score from: the rating where the
 /// read's order is by the rating, and nothing in every other order.
-pub fn scored(rates: bool) -> &'static str {
-    match rates {
-        true => SCORE,
+pub fn scored(connection: &Connection, rates: bool) -> rusqlite::Result<&'static str> {
+    Ok(match rates {
         false => "NULL",
-    }
+        true if has_rating(connection)? => SCORE,
+        true => BODY_SCORE,
+    })
 }
 
 /// One score from that column.

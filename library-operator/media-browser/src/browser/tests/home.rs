@@ -578,7 +578,8 @@ fn a_pool_that_empties_takes_its_strips_with_it() {
             "Franchises · 2"
         ]
     );
-    assert_eq!(at(&browser), (4, 0));
+    // The arrivals are the nearest strip that stayed.
+    assert_eq!(at(&browser), (2, 0));
 }
 
 #[test]
@@ -672,6 +673,21 @@ fn a_wake_on_a_new_day_reads_the_home_page_and_its_pool_again() {
 
     assert!(browser.source.calls.contains(&"pool"));
     assert!(browser.source.calls.contains(&"libraries"));
+}
+
+#[test]
+fn midnight_on_an_open_page_keeps_focus_on_the_title_it_was_on() {
+    let mut browser = on_strips(3);
+    browser.key("right");
+    let held = strips(&browser)[0].items[1].id.clone();
+    browser.source.calls.clear();
+    browser.today = tomorrow;
+
+    browser.pump(2.0);
+
+    assert!(browser.source.calls.contains(&"pool"));
+    assert_eq!(at(&browser), (1, 1));
+    assert_eq!(strips(&browser)[0].items[1].id, held);
 }
 
 #[test]

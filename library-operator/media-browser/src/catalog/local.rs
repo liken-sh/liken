@@ -393,7 +393,7 @@ fn item_table(kind: &str) -> Option<&'static str> {
 // The sort formats into the outer ORDER BY. Title reads off the
 // (library, sort_key) index, the two release orders off (library, released),
 // and the two rating orders off (library, rating), so no order scans.
-fn library_sql(sort: Sort) -> String {
+fn library_sql(sort: Sort, has_rating: bool) -> String {
     format!(
         "SELECT * FROM (\
            SELECT {columns}, {movies} AS seasons, 'movies' AS kind, sort_key, \
@@ -407,25 +407,29 @@ fn library_sql(sort: Sort) -> String {
         columns = item::COLUMNS,
         movies = item::seasons("movies"),
         series = item::seasons("series"),
-        score = match sort.rates() {
-            true => format!("{} AS score, rating", item::SCORE),
-            false => "NULL AS score".to_string(),
+        score = match (sort.rates(), has_rating) {
+            (false, _) => "NULL AS score".to_string(),
+            (true, true) => format!("{} AS score, rating", item::SCORE),
+            (true, false) => format!("{} AS score, NULL AS rating", item::BODY_SCORE),
         },
         ordering = ordering(sort),
     )
 }
 
-// The rating column is null in a row the scan has not written since the
-// column arrived, and the ORDER BY puts that row last. Its slot carries the
-// number from the body, so a rating order sorts the answer again by the
-// number each card shows. Once a full walk has filled the column, the rows
-// are already in that order, and the sort is one comparison for each row.
+// The rating is null in a row the scan has not written since the column
+// arrived, and in every row of a catalog that has no such column yet, and
+// the ORDER BY puts those rows last. Their slots carry the number from the
+// body, so a rating order sorts the answer again by the number each card
+// shows. Once a full walk has filled the column, the rows are already in
+// that order, and the sort is one comparison for each row.
 fn library_slots(
     connection: &Connection,
     library: &str,
     sort: Sort,
 ) -> rusqlite::Result<Vec<Slot>> {
-    let mut rows = collect(connection, &library_sql(sort), &[&library], |row| {
+    let has_rating = sort.rates() && item::has_rating(connection)?;
+    let sql = library_sql(sort, has_rating);
+    let mut rows = collect(connection, &sql, &[&library], |row| {
         let kind: String = row.get(item::WIDTH + 1)?;
         Ok((
             row.get::<_, String>(item::WIDTH + 2)?,
@@ -448,7 +452,7 @@ fn library_slots(
 /// step, which the plan test reads.
 #[cfg(test)]
 fn library_plan(connection: &Connection, sort: Sort) -> rusqlite::Result<Vec<String>> {
-    let sql = format!("EXPLAIN QUERY PLAN {}", library_sql(sort));
+    let sql = format!("EXPLAIN QUERY PLAN {}", library_sql(sort, true));
     collect(connection, &sql, &[&"test/films"], |row| row.get(3))
 }
 

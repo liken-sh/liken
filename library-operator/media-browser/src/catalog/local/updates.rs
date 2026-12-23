@@ -25,7 +25,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const BACKOFF_FLOOR: Duration = Duration::from_millis(250);
 const BACKOFF_CEILING: Duration = Duration::from_secs(5);
 
-// The one changed flag and the one waker that all three streams share
+// The one changed flag and the one waker that every stream shares
 // with the source, plus the revision and the signal the search index's
 // build thread waits on. The browser clears `changed` when it re-reads,
 // so the build thread cannot share that flag without one side losing a

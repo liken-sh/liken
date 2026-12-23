@@ -71,6 +71,19 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    /// What the draw knows the candidate by, the same on every day and every
+    /// screen. Two people or two sets can share a name, and a genre and a
+    /// subgenre can too, so it is the id and not the name.
+    pub fn key(&self) -> String {
+        match &self.query {
+            Query::Genre { name, .. } => format!("genre {name}"),
+            Query::Subgenre { theme, .. } => format!("subgenre {}", theme.slug),
+            Query::Person { library, path } => format!("person {library} {path}"),
+            Query::Set { library, id } => format!("set {library} {id}"),
+            _ => format!("list {}", self.name),
+        }
+    }
+
     /// The candidate's kind. It comes off the query because only a few
     /// query shapes enter the pool, and the shape says which.
     pub fn kind(&self) -> Kind {

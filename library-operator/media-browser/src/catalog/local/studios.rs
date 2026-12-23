@@ -27,6 +27,7 @@ pub fn titles(
     sort: Sort,
     kinds: &HashMap<String, String>,
 ) -> rusqlite::Result<Vec<Slot>> {
+    let score = item::scored(connection, sort.rates())?;
     let mut kinds: Vec<(&String, &String)> = kinds.iter().collect();
     kinds.sort();
     let mut found: Vec<(String, Slot)> = Vec::new();
@@ -41,7 +42,7 @@ pub fn titles(
                          WHERE studio.value = ?2)",
             columns = item::COLUMNS,
             seasons = item::seasons(table),
-            score = item::scored(sort.rates()),
+            score = score,
         );
         let rows = collect(connection, &sql, &[&library, &name], |row| {
             Ok((

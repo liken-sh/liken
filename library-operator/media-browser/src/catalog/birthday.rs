@@ -20,11 +20,17 @@ const UNSURE: i64 = 100;
 /// How many years ago today a person born on this date was born, or
 /// nothing where today is not their birthday. A birth date with no day
 /// has none. January 1 is no birthday either, because it is the day a
-/// provider writes for a person whose year alone is known.
+/// provider writes for a person whose year alone is known. A person born on
+/// February 29 has their birthday on March 1 in a year with no such day, the
+/// rule that a film's anniversary follows.
 pub fn years(born: &str, today: Date) -> Option<i64> {
     let born = Date::from_seconds(date_seconds(born)?);
     let placeholder = (born.month, born.day) == (1, 1);
-    let falls = (born.month, born.day) == (today.month, today.day);
+    let birthday = Date {
+        year: today.year,
+        ..born
+    };
+    let falls = birthday.seconds() == today.seconds();
     (falls && !placeholder && born.year < today.year).then(|| today.year - born.year)
 }
 
@@ -80,5 +86,20 @@ mod tests {
         };
         assert_eq!(years("1962-01-01", today), None);
         assert_eq!(years("1962-01-02", Date { day: 2, ..today }), Some(65));
+    }
+
+    // The same rule the anniversaries of a release follow.
+    #[test]
+    fn a_leap_day_is_a_birthday_on_the_first_of_march() {
+        let day = |year, month, day| Date { year, month, day };
+        let cases = [
+            (day(2027, 2, 28), None),
+            (day(2027, 3, 1), Some(67)),
+            (day(2028, 2, 29), Some(68)),
+            (day(2028, 3, 1), None),
+        ];
+        for (today, want) in cases {
+            assert_eq!(years("1960-02-29", today), want, "{}", today.iso());
+        }
     }
 }

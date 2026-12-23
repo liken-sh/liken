@@ -345,6 +345,38 @@ impl Query {
         }
     }
 
+    /// The same query of no day in particular, so the strips that two days
+    /// draw compare as the strips they are.
+    pub fn undated(&self) -> Self {
+        let undated = |fold: Fold| match fold {
+            Fold::Shows { .. } => Fold::Shows { today: 0 },
+            fold => fold,
+        };
+        match self.clone() {
+            Self::Released { fold } => Self::Released {
+                fold: undated(fold),
+            },
+            Self::Added { fold } => Self::Added {
+                fold: undated(fold),
+            },
+            Self::Anniversaries { .. } => Self::Anniversaries {
+                today: Date::from_seconds(0),
+            },
+            Self::Season {
+                theme,
+                sort: SeasonSort::Picked(_),
+            } => Self::Season {
+                theme,
+                sort: SeasonSort::Picked(Date::from_seconds(0)),
+            },
+            Self::SeasonEpisodes { theme, picked } => Self::SeasonEpisodes {
+                theme,
+                picked: picked.map(|_| Date::from_seconds(0)),
+            },
+            query => query,
+        }
+    }
+
     /// The word the sort button shows, or nothing on a wall that draws no
     /// button: the recency walls, a person, a set, a franchise, a search,
     /// the lists of the day, and the episodes of a season.

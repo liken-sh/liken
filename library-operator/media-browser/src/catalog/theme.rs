@@ -4,7 +4,7 @@
 // and the subgenres' place in the day's draw.
 
 use super::Slot;
-use super::draw::{Date, Generator};
+use super::draw::{Date, Turn};
 use super::pool::{Candidate, Kind};
 use super::query::{Query, SeasonSort, Sort};
 use super::recency::FLOOR;
@@ -87,19 +87,24 @@ pub fn strongest(mut members: Vec<Member>) -> Vec<Member> {
     members
 }
 
-/// The members in the order one day shows them: drawn one by one, each with
-/// a chance that grows with its points, so the strongest are likely near
-/// the front and tomorrow's order is another. The day and the members are
-/// all it depends on.
+/// The members in the order one day shows them: each with a turn of its own,
+/// and a chance of an early one that grows with its points, so the strongest
+/// are likely near the front and tomorrow's order is another. A member that
+/// comes or goes changes the order of no two others.
 pub fn picked(members: Vec<Member>, theme: &Theme, today: Date) -> Vec<Member> {
-    let mut generator = Generator::of(today, &theme.slug);
-    let mut remaining = strongest(members);
-    let mut picked = Vec::with_capacity(remaining.len());
-    while !remaining.is_empty() {
-        let weights: Vec<u64> = remaining.iter().map(chance).collect();
-        picked.push(remaining.remove(generator.weighted(&weights)));
-    }
-    picked
+    let mut turns: Vec<(Turn, Member)> = members
+        .into_iter()
+        .map(|member| {
+            let turn = Turn::of(today, &theme.slug, &member.slot.id, chance(&member));
+            (turn, member)
+        })
+        .collect();
+    turns.sort_by(|(turn, one), (other_turn, other)| {
+        turn.cmp(other_turn)
+            .then_with(|| one.slot.library.cmp(&other.slot.library))
+            .then_with(|| one.slot.id.cmp(&other.slot.id))
+    });
+    turns.into_iter().map(|(_, member)| member).collect()
 }
 
 // The chance of one member, as the cube of its points. By the points alone,
