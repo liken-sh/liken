@@ -50,6 +50,8 @@ media-browser [FLAGS]
   --people FILE            the Person list, as JSON
   --audience NAMES         who is watching, comma separated
   --library-root NAME=PATH where a library's volume is read; repeatable
+  --dialogue-index PATH    where the index of what is said in each video is
+                           kept; without it, dialogue.db beside --catalog
   --cache-dir PATH         where scaled art is cached; without it, no disk cache
   --cache-budget BYTES     the bytes the disk cache keeps; without it, 512 MiB
   --script \"0.0:p,3.0:o\"   key events at seconds from the first frame; space
@@ -113,6 +115,9 @@ pub struct Options {
     pub library_roots: Vec<(String, PathBuf)>,
     /// Where scaled art is cached. `None` leaves the disk cache off.
     pub cache_dir: Option<PathBuf>,
+    /// The file of the dialogue index, and nothing where it stands beside
+    /// the catalog's file.
+    pub dialogue_index: Option<PathBuf>,
     /// The bytes the disk cache keeps under. The operator sets it from
     /// the art claim's size, and `None` keeps the cache's own default.
     pub cache_budget: Option<usize>,
@@ -172,6 +177,7 @@ impl Default for Options {
             print_progress: false,
             library_roots: Vec::new(),
             cache_dir: None,
+            dialogue_index: None,
             cache_budget: None,
             script: Vec::new(),
             capture_dir: None,
@@ -193,6 +199,13 @@ impl Default for Options {
 }
 
 impl Options {
+    /// The file of the dialogue index: the one a flag names, or `dialogue.db`
+    /// beside the catalog. Nothing where the run has no catalog.
+    pub fn dialogue_file(&self) -> Option<PathBuf> {
+        let beside = || Some(self.catalog.as_ref()?.with_file_name("dialogue.db"));
+        self.dialogue_index.clone().or_else(beside)
+    }
+
     /// Parse the command line. The flags are few and fixed, so the parser is a
     /// loop over the arguments rather than a dependency.
     pub fn parse<I>(args: I) -> Result<Invocation, String>
@@ -220,6 +233,7 @@ impl Options {
                 "--print-progress" => options.print_progress = true,
                 "--library-root" => options.library_roots.push(parse_root(&value()?)?),
                 "--cache-dir" => options.cache_dir = Some(PathBuf::from(value()?)),
+                "--dialogue-index" => options.dialogue_index = Some(PathBuf::from(value()?)),
                 "--cache-budget" => {
                     let raw = value()?;
                     options.cache_budget = Some(

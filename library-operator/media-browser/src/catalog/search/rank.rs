@@ -84,6 +84,28 @@ pub fn stored(rung: Where, position: Position) -> u8 {
     rung.rung() << 3 | (position as u8) << 1 | u8::from(rung.episode())
 }
 
+// How many bits a stored byte takes: three for the rung, two for the
+// position, and one for the episode mark.
+const STORED_BITS: u32 = 6;
+
+/// One link as the index holds it: the number of a text over the stored
+/// byte. It leaves 26 bits for the number, which is 67 million texts.
+pub fn packed(text: u32, stored: u8) -> u32 {
+    text << STORED_BITS | u32::from(stored)
+}
+
+/// The number of a link's text and its stored byte.
+pub fn unpacked(link: u32) -> (usize, u8) {
+    let stored = link & ((1 << STORED_BITS) - 1);
+    ((link >> STORED_BITS) as usize, stored as u8)
+}
+
+/// Whether the stored match came off a name of the work, and so off neither
+/// an episode's string nor a plot.
+pub fn on_name(stored: u8) -> bool {
+    stored >> 3 <= Where::Person.rung()
+}
+
 /// Whether the stored match came off an episode's string.
 pub fn from_episode(stored: u8) -> bool {
     stored & 1 == 1
@@ -107,6 +129,12 @@ pub fn found(stored: u8, relation: Relation) -> u8 {
 /// Whether a rank a read compares came off an alternate title.
 pub fn on_alternate(found: u8) -> bool {
     found >> 2 == Where::Alternate.rung()
+}
+
+/// Whether a rank a read compares came off an episode's title or a plot,
+/// and so off no name of the work.
+pub fn aside(found: u8) -> bool {
+    found >> 2 > Where::Person.rung()
 }
 
 /// How a query word meets an indexed word, or nothing when it does not.
@@ -133,6 +161,16 @@ mod tests {
         assert_eq!(relate("gullwing", "gull"), Some(Relation::Prefix));
         assert_eq!(relate("gullwing", "ullw"), Some(Relation::Inner));
         assert_eq!(relate("gullwing", "robin"), None);
+    }
+
+    #[test]
+    fn a_link_holds_its_text_and_every_stored_byte() {
+        for rung in [Where::Title, Where::Plot, Where::EpisodePlot] {
+            for position in [Position::Alone, Position::First, Position::Later] {
+                let stored = stored(rung, position);
+                assert_eq!(unpacked(packed(66_000_000, stored)), (66_000_000, stored));
+            }
+        }
     }
 
     // The rank of one match, as a read compares it.

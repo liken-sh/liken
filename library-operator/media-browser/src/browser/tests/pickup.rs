@@ -140,6 +140,7 @@ fn the_third() -> Box<Step> {
         },
         start: None,
         next: None,
+        recorded: true,
     })
 }
 

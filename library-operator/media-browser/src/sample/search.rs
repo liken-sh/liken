@@ -32,8 +32,8 @@ fn build() -> Index {
         let id = slot.id.clone();
         let place = builder.add(found(slot, Kind::Title, PLOT));
         for episode in catalog.episodes(SERIALS_LIBRARY, &id) {
-            builder.fold(place, Where::EpisodeTitle, &episode.title);
-            builder.fold(place, Where::EpisodePlot, &episode.plot);
+            let numbers = (episode.season, episode.episode);
+            builder.episode(place, numbers, &episode.title, &episode.plot);
         }
     }
 

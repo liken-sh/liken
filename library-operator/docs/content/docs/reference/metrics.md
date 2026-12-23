@@ -37,6 +37,9 @@ browser, the catalog copies, and the progress copies.
 | library-operator | `library_gossip_ca_rotation_step{step}` | gauge | the step of a [CA rotation](/docs/guides/gossip-ca/#a-rotation): 1 for the current step of `Steady`, `Publishing`, and `Retiring`, and 0 for the others |
 | media-browser | `library_browser_frame_seconds` | histogram | the covered-spin problem as a graph |
 | media-browser | `library_browser_art_cache_bytes` | gauge | the RSS problem as a graph |
+| media-browser | `library_browser_dialogue_videos` | gauge | how many videos a search finds by what is said in them |
+| media-browser | `library_browser_dialogue_pending_videos` | gauge | text files the browser cannot read, or that are older than the catalog says |
+| media-browser | `library_browser_dialogue_volume_short` | gauge | 1 while the volume of the dialogue index is too full, so a search reads titles only |
 | catalog | upstream `corro_*` | upstream | sync and change health |
 | progress | upstream `corro_*` | upstream | sync and change health of each durable copy of the progress store |
 | catchup | `library_store_copy_state{state}` | gauge | which catch-up state a durable copy is in: 1 for its state and 0 for the others, so a copy in `GapsNoPeerHolds` or `NotQuiet`, which reads ready, can still be found |

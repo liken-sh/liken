@@ -3,7 +3,7 @@
 // tells the loop to ask again once the decode lands.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 
@@ -12,7 +12,7 @@ use super::decode::decode_art;
 use super::disk::{DiskCache, Result as DiskResult};
 use super::key::Key;
 use super::queue::RequestQueue;
-use super::{Fit, Image};
+use super::{Fit, Image, trickplay};
 use crate::harness::Waker;
 
 // The pixel buffer is shared. A hit on every frame clones a pointer,
@@ -62,6 +62,15 @@ struct Shared {
     delivered: bool,
     counts: ArtCounts,
     stop: bool,
+}
+
+/// What the store holds of one ask.
+pub enum Look {
+    Ready(Scaled),
+    /// The decode is queued, and the waker fires when it lands.
+    Waiting,
+    /// The art cannot be read, or the ask names none.
+    Failed,
 }
 
 pub struct Store {
@@ -147,8 +156,8 @@ impl Store {
         }
     }
 
-    // An item with no art, and a library the store holds no root for,
-    // can never produce art, so neither reaches the queue.
+    /// The decoded art, or nothing while it is on its way and where it will
+    /// not come.
     pub fn scaled(
         &mut self,
         library: &str,
@@ -157,13 +166,25 @@ impl Store {
         height: u32,
         fit: Fit,
     ) -> Option<Scaled> {
+        match self.look(library, art, width, height, fit) {
+            Look::Ready(scaled) => Some(scaled),
+            Look::Waiting | Look::Failed => None,
+        }
+    }
+
+    // An item with no art, and a library the store holds no root for,
+    // can never produce art, so neither reaches the queue.
+    pub fn look(&mut self, library: &str, art: &str, width: u32, height: u32, fit: Fit) -> Look {
         if art.is_empty() || width == 0 || height == 0 {
-            return None;
+            return Look::Failed;
         }
         if !self.roots.contains_key(library) {
-            return None;
+            return Look::Failed;
         }
-        let page = u64::from(width) * u64::from(height) > PAGE_PIXELS;
+        // A frame is small and the sheet it is cut from is not: a hundred
+        // frames decode to 17 MB. One at a time bounds what they hold.
+        let page =
+            matches!(fit, Fit::Frame(_)) || u64::from(width) * u64::from(height) > PAGE_PIXELS;
         let key = Key {
             library: library.to_owned(),
             art: art.to_owned(),
@@ -174,14 +195,14 @@ impl Store {
         let (lock, signal) = &*self.shared;
         let mut shared = lock.lock().expect("the store mutex is never poisoned");
         match shared.cache.get(&key) {
-            Some(Decoded::Ready(scaled)) => return Some(scaled.clone()),
-            Some(Decoded::Failed) => return None,
+            Some(Decoded::Ready(scaled)) => return Look::Ready(scaled.clone()),
+            Some(Decoded::Failed) => return Look::Failed,
             None => {}
         }
         if shared.queue.request(key, page) {
             signal.notify_one();
         }
-        None
+        Look::Waiting
     }
 
     /// Move the memory budget, evicting down to it at once where it
@@ -245,6 +266,24 @@ fn worker_count() -> usize {
         .min(4)
 }
 
+// One decode, or the disk cache's copy of it. A frame's source is the sheet
+// it is cut from, so the cache checks that file.
+fn resolve(key: &Key, path: PathBuf, disk: Option<&DiskCache>) -> DiskResult {
+    let through = |source: &Path, decode: &dyn Fn() -> Option<Scaled>| match disk {
+        Some(disk) => disk.resolve(key, source, decode),
+        None => DiskResult::Source(decode()),
+    };
+    match key.fit {
+        Fit::Frame(frame) => match trickplay::tile(&path, frame) {
+            Some(tile) => through(&tile.sheet, &|| {
+                trickplay::decode(&tile, key.width, key.height)
+            }),
+            None => DiskResult::Source(None),
+        },
+        fit => through(&path, &|| decode_art(&path, key.width, key.height, fit)),
+    }
+}
+
 // The worker's loop: sleep until a request lands, decode with the lock
 // released, insert the result, and wake the event loop.
 fn spawn_worker(
@@ -271,12 +310,7 @@ fn spawn_worker(
                 }
             };
             let path = roots[&key.library].join(&key.art);
-            let result = match &disk {
-                Some(disk) => disk.resolve(&key, &path, || {
-                    decode_art(&path, key.width, key.height, key.fit)
-                }),
-                None => DiskResult::Source(decode_art(&path, key.width, key.height, key.fit)),
-            };
+            let result = resolve(&key, path, disk.as_deref());
             let (value, from_cache) = match result {
                 DiskResult::Cache(scaled) => (Decoded::Ready(scaled), true),
                 DiskResult::Source(Some(scaled)) => (Decoded::Ready(scaled), false),

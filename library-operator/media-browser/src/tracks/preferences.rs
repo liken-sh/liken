@@ -37,6 +37,12 @@ pub struct Preferences {
 }
 
 impl Preferences {
+    /// Every language stated, the most preferred first, for a choice between
+    /// texts to read: the subtitles' own list, and then the audio's.
+    pub fn languages(&self) -> Vec<String> {
+        [&self.subtitle_languages[..], &self.audio_languages[..]].concat()
+    }
+
     /// The preferences the JSON states. A value that does not parse states
     /// none, so the page marks no subtitle track and marks the audio track
     /// that mpv takes with no language to match.

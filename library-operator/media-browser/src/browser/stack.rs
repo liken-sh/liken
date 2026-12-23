@@ -42,6 +42,37 @@ impl<S: Source, A: Art> Browser<S, A> {
         changed
     }
 
+    // Give the lines of dialogue that arrived to the search wall that asked
+    // for them. A page can cover the wall by then, and back returns to the
+    // wall, so it takes them there. The answer is whether the screen drawn
+    // now changed.
+    pub(super) fn landed_dialogue(&mut self) -> bool {
+        let Some(heard) = self.source.heard() else {
+            return false;
+        };
+        let top = self.stack.len();
+        let bare = self.top().bare_search();
+        let found =
+            self.stack
+                .iter_mut()
+                .enumerate()
+                .rev()
+                .find_map(|(place, screen)| match screen {
+                    screens::Screen::Wall(wall) if wall.search.is_some() => Some((place, wall)),
+                    _ => None,
+                });
+        let changed = match found {
+            Some((place, wall)) => wall.hear(heard) && place + 1 == top,
+            None => false,
+        };
+        // An empty wall leaves focus on the field in the strip. The first
+        // lines to land on it take the focus, as titles do on the press.
+        if bare && !self.top().bare_search() {
+            self.leave_strip();
+        }
+        changed
+    }
+
     // Do what the screen that took the press asked for. Only the browser
     // holds the stack, so a screen names the screen it opens and never
     // pushes one itself.
@@ -59,6 +90,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                 selection,
                 start,
                 next,
+                recorded,
             } => {
                 // The press enters the state in the frame it lands in.
                 // Nothing downstream is awaited: the request crosses the
@@ -75,7 +107,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                 // that state and keeps its clock, because a state entered
                 // again would run the page's departure a second time while
                 // the film fades into it.
-                if self.request_play(&library, &selection, start, next.as_deref()) {
+                if self.request_play(&library, &selection, start, next.as_deref(), recorded) {
                     let page = self.stack.last().unwrap_or(&self.home);
                     let line = loading::line(page, &mut self.source, &library, &selection);
                     match self.loading.as_mut().filter(|state| !state.leaving()) {

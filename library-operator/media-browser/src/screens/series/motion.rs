@@ -55,7 +55,7 @@ impl Series {
     // open episode's.
     fn button_box(&self, bounds: Rectangle, index: usize) -> Option<Rectangle> {
         let words = row::Button::drawn(&self.buttons());
-        let names: Vec<&str> = words.iter().map(|(_, name)| *name).collect();
+        let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
         (index < names.len()).then(|| buttons::button(&names, index, row_at(self, bounds)))
     }
 

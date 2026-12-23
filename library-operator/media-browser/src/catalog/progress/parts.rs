@@ -73,6 +73,21 @@ impl Place {
         }
     }
 
+    /// Whether this second of the file is in the episode. Every second is
+    /// in a file of one work, and a file of several with no duration to
+    /// split reads as its first episode's.
+    pub fn holds(&self, second: i64) -> bool {
+        if !self.split() {
+            return true;
+        }
+        if self.duration <= 0 {
+            return self.part == 1;
+        }
+        let starts = starts(self.part, self.parts, self.duration);
+        second >= starts
+            && (self.part == self.parts || second < ends(self.part, self.parts, self.duration))
+    }
+
     /// The seconds a play of the episode runs, from its start to the end of
     /// the file, or nothing where the file is one work or has no duration.
     /// One `Play` covers the file from the chosen episode to its end.

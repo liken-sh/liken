@@ -7,8 +7,8 @@ use std::time::Duration;
 use rustix::event::{PollFd, PollFlags, poll};
 use tempfile::TempDir;
 
-use crate::catalog::local::LocalCatalog;
 use crate::catalog::local::clock::{Manual, Monotonic};
+use crate::catalog::local::{Dialogue, LocalCatalog};
 use crate::catalog::{Change, Source};
 
 // One event as the pinned Corrosion agent sent it, captured from
@@ -139,6 +139,73 @@ fn an_event_marks_changed_and_fires_the_waker() {
     receiver.recv_timeout(DEADLINE).unwrap();
 
     assert_eq!(source.changed(), Change::Catalog);
+}
+
+// A scan can write a theme for every film of a library. Each one is on the
+// home page, and no search finds a film by it, so the title index stands.
+#[test]
+fn a_theme_marks_the_page_and_leaves_the_title_index_alone() {
+    const ROW: &str = r#"{"notify":["insert",["screening/films","movie:1","heists"]]}"#;
+    let agent = FakeAgent::start();
+    let dir = TempDir::new().unwrap();
+    let mut source = source_against(&agent, &dir);
+    let mut streams = agent.subscriptions(4);
+
+    let mut themes = streams.remove("themes").unwrap();
+    send(&mut themes, ROW);
+    // The stream reads the row, and marks its own end, before it opens again.
+    drop(themes);
+    let (table, _again) = agent.subscribe();
+    assert_eq!(table, "themes");
+
+    assert_eq!(source.changed(), Change::Catalog);
+    assert_eq!(*source.shared.revision.lock().unwrap(), 0);
+}
+
+// An operator that reads the text out of a library's videos writes a row
+// every few seconds for hours. The rows change nothing a page draws and
+// nothing the title index holds, so none of them marks the home page stale,
+// wakes the loop, or moves the revision that the title index is built at.
+#[test]
+fn a_thousand_dialogue_rows_leave_the_home_page_and_the_title_index_alone() {
+    const ROW: &str = r#"{"notify":["update",["screening/films","a film.mkv","en"]]}"#;
+    let agent = FakeAgent::start();
+    let dir = TempDir::new().unwrap();
+    let mut source = source_against(&agent, &dir).with_dialogue(
+        Dialogue {
+            index: dir.path().join("dialogue.db"),
+            roots: Vec::new(),
+            languages: Vec::new(),
+            reserve: 0,
+        },
+        &agent.base(),
+    );
+    let mut streams = agent.subscriptions(5);
+    let (sender, receiver) = mpsc::channel();
+    source.wake_by(Arc::new(move || {
+        let _ = sender.send(());
+    }));
+
+    let mut dialogue = streams.remove("dialogue").unwrap();
+    for _ in 0..1_000 {
+        send(&mut dialogue, ROW);
+    }
+    // The stream reads every row before it opens again, so once it does, all
+    // of them have been taken in.
+    drop(dialogue);
+    let (table, _again) = agent.subscribe();
+    assert_eq!(table, "dialogue");
+    assert!(source.dialogue_revision() >= 1_000);
+
+    assert_eq!(source.changed(), Change::None);
+    assert_eq!(*source.shared.revision.lock().unwrap(), 0);
+    assert!(receiver.try_recv().is_err());
+
+    // A film's own row still does all three.
+    send(streams.get_mut("movies").unwrap(), EVENT);
+    receiver.recv_timeout(DEADLINE).unwrap();
+    assert_eq!(source.changed(), Change::Catalog);
+    assert_eq!(*source.shared.revision.lock().unwrap(), 1);
 }
 
 #[test]

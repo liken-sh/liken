@@ -22,6 +22,11 @@ use crate::focus;
 use crate::motion::Glide;
 use crate::views::{area, band, clip_marked, screen, wall};
 
+// The dialogue module: the lines of dialogue a search wall draws among its
+// titles.
+mod dialogue;
+// The mixed module: a wall of posters and stills, in runs.
+mod mixed;
 // The motion module: where the focus outline goes on a wall, and how far
 // the wall has scrolled while it eases to rest.
 mod motion;
@@ -97,7 +102,14 @@ impl Wall {
     /// slot afresh, and the browser is not behind every re-read: a resort
     /// and a letter typed into the search field both land here.
     pub fn reread(&mut self, source: &mut dyn Source) {
+        let place = self.slots.focus;
         self.slots.reread(source);
+        // The read answers titles alone, so a focus on a line of dialogue
+        // goes back to its place in the order.
+        if !self.sections().is_empty() {
+            self.slots.focus = place;
+        }
+        self.weave();
         crate::screens::reached::read(&mut self.slots.items, source, &self.people, &self.viewers);
         self.headed();
         self.railed();
@@ -135,7 +147,10 @@ impl Wall {
     // The band carries every query's heading, and a genre's carries the
     // counts by kind.
     fn headed(&mut self) {
-        self.heading = self.slots.heading();
+        self.heading = match self.waiting() {
+            true => "Search".to_string(),
+            false => self.slots.heading(),
+        };
     }
 
     /// Fold one press in. The arrows move across the slots, and up from
@@ -165,10 +180,22 @@ impl Wall {
             self.focus = Focus::Rail(cell);
             return Step::Stay;
         }
-        if key == "up" && self.slots.focus < self.slots.shape().columns {
+        if key != "enter" {
+            self.moved();
+        }
+        if self.sections().is_empty() || key == "enter" {
+            if key == "up" && self.slots.focus < self.slots.shape().columns {
+                return Step::Still;
+            }
+            return self.slots.key(key, source);
+        }
+        let to = mixed::step(self.sections(), self.slots.focus, key);
+        if key == "up" && to == self.slots.focus {
             return Step::Still;
         }
-        self.slots.key(key, source)
+        self.slots.focus = to;
+        self.slots.stand(to);
+        Step::Stay
     }
 
     // The cell of the rail a right press from the focused slot moves
@@ -360,6 +387,16 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Program<'_, A> {
         // slots keep the rest. Neither draws the focus mark: the browser's
         // outline goes around the box `Wall::marked` answers.
         let whole = region(bounds, shown.under_band(), shown.slots.shape());
+        if !shown.sections().is_empty() {
+            shown.draw_mixed(
+                &mut frame,
+                &mut *self.store.borrow_mut(),
+                bounds,
+                self.faces,
+                self.at,
+            );
+            return vec![frame.into_geometry()];
+        }
         let (grid, settled) = shown.slotted(bounds);
         wall::draw(
             &mut frame,

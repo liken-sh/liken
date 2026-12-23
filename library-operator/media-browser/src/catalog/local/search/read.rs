@@ -134,7 +134,10 @@ fn episodes(
     builder: &mut Builder,
     places: &Places,
 ) -> rusqlite::Result<()> {
-    let sql = "SELECT library, series, title, json_extract(body, '$.plot') FROM episodes";
+    // The order is the one a hit names an episode by, where several match
+    // as well.
+    let sql = "SELECT library, series, title, json_extract(body, '$.plot'), season, episode \
+               FROM episodes ORDER BY library, series, season = 0, season, episode";
     let mut statement = connection.prepare(sql)?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
@@ -142,11 +145,9 @@ fn episodes(
         let Some(place) = places.get(&key) else {
             continue;
         };
-        builder.fold(*place, Where::EpisodeTitle, &row.get::<_, String>(2)?);
-        let plot = item::text(row, 3)?;
-        if !plot.is_empty() {
-            builder.fold(*place, Where::EpisodePlot, &plot);
-        }
+        let numbers = (row.get(4)?, row.get(5)?);
+        let title: String = row.get(2)?;
+        builder.episode(*place, numbers, &title, &item::text(row, 3)?);
     }
     Ok(())
 }

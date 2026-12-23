@@ -20,8 +20,12 @@ const ALIASES: u32 = 80_000;
 // How many words a plot holds, about the length of a real overview.
 const PLOT_WORDS: usize = 50;
 
-/// The ceiling plan 39 sets on the index.
-const CEILING: usize = 20 * 1024 * 1024;
+/// The ceiling on the index, a guard against a change that makes it many
+/// times larger and not a limit of any machine. Plan 39 set 20 MiB for an
+/// index that knew only the series of each word. The index now knows the
+/// episode too, so that words out of several episodes are no match, and a
+/// word takes a link for each episode that holds it.
+const CEILING: usize = 28 * 1024 * 1024;
 
 // The ceiling on one read, in milliseconds. An unoptimized build answers
 // in about 10 ms at this size. The bound is loose because the coverage
@@ -116,6 +120,7 @@ fn collection() -> Index {
     let (firsts, lasts) = names();
     let mut draw = Draw(1);
     let mut builder = Builder::new();
+    let mut films = Vec::new();
 
     for number in 1..=MOVIES {
         let name = format!(
@@ -131,7 +136,7 @@ fn collection() -> Index {
             format!("{}", 1_920 + number % 106),
         );
         item.strings.push((Where::Plot, plot(&mut draw, &words)));
-        builder.add(item);
+        films.push(builder.add(item));
     }
 
     // The one title the read test searches for.
@@ -159,13 +164,9 @@ fn collection() -> Index {
         item.strings.push((Where::Plot, plot(&mut draw, &words)));
         let place = builder.add(item);
         for episode in 1..=EPISODES {
-            builder.fold(
-                place,
-                Where::EpisodeTitle,
-                &format!("{} {episode}", words[draw.next(words.len())]),
-            );
+            let name = format!("{} {episode}", words[draw.next(words.len())]);
             let told = plot(&mut draw, &words);
-            builder.fold(place, Where::EpisodePlot, &told);
+            builder.episode(place, (1, episode as i64), &name, &told);
         }
     }
 
@@ -184,7 +185,7 @@ fn collection() -> Index {
     }
 
     for number in 0..ALIASES {
-        let place = super::super::Place(draw.next(MOVIES as usize) as u32);
+        let place = films[draw.next(films.len())];
         builder.fold(place, Where::Alias, &format!("movie:imdb:tt{number:07}"));
     }
 

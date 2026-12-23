@@ -65,10 +65,10 @@ fn on_the_serial(browser: &mut Browser<Fake, NoArt>) {
 }
 
 // The words of the film page's playback row, then of its marks.
-fn words(browser: &Browser<Fake, NoArt>) -> Vec<&'static str> {
+fn words(browser: &Browser<Fake, NoArt>) -> Vec<std::borrow::Cow<'static, str>> {
     let page = showing_page(browser);
     let buttons = page.buttons().into_iter().map(|button| button.word());
-    let marks = page.marks().into_iter().map(|mark| mark.word());
+    let marks = page.marks().into_iter().map(|mark| mark.word().into());
     buttons.chain(marks).collect()
 }
 

@@ -18,7 +18,7 @@ fn on_card(place: usize) -> Browser<Fake, NoArt> {
     browser
 }
 
-fn first_button(browser: &Browser<Fake, NoArt>) -> &'static str {
+fn first_button(browser: &Browser<Fake, NoArt>) -> std::borrow::Cow<'static, str> {
     showing_series(browser).buttons()[0].word()
 }
 

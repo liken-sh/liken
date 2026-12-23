@@ -8,6 +8,7 @@
 
 use std::cmp::Ordering;
 
+use super::dialogue::Said;
 use super::draw::Date;
 use super::progress::Played;
 use super::reception::{Scores, Side};
@@ -515,6 +516,12 @@ pub struct Slot {
     /// which its card shows in place of the facts. Nothing on every other
     /// slot.
     pub scores: Option<Scores>,
+    /// Whether a search hit met only an episode's title or a plot, and not
+    /// a name of the work. False on every other slot.
+    pub aside: bool,
+    /// The line of dialogue a search found the work by, and nothing on
+    /// every other slot.
+    pub said: Option<Box<Said>>,
 }
 
 impl Slot {
@@ -539,6 +546,8 @@ impl Slot {
             progress: None,
             matched: String::new(),
             scores: None,
+            aside: false,
+            said: None,
         }
     }
 

@@ -125,6 +125,20 @@ pub fn set_art_cache_bytes(bytes: Option<usize>) {
     }
 }
 
+/// What the dialogue index holds after a pass over the catalog's rows: the
+/// videos it can find by a line, and the ones whose text could not be read
+/// yet, which the next pass tries again.
+pub fn record_dialogue_index(videos: usize, pending: usize) {
+    metrics::gauge!("library_browser_dialogue_videos").set(videos as f64);
+    metrics::gauge!("library_browser_dialogue_pending_videos").set(pending as f64);
+}
+
+/// Whether the index's volume is below the free space the browser leaves
+/// there, so a search reads titles only.
+pub fn record_dialogue_short(short: bool) {
+    metrics::gauge!("library_browser_dialogue_volume_short").set(f64::from(u8::from(short)));
+}
+
 #[cfg(test)]
 mod tests {
     use metrics_util::CompositeKey;
@@ -178,6 +192,23 @@ mod tests {
         })
         .expect("the gauge was recorded");
         assert_eq!(recorded, DebugValue::Gauge(4_096.0.into()));
+    }
+
+    #[test]
+    fn the_dialogue_gauges_report_the_index_and_its_volume() {
+        let cases = [
+            ("library_browser_dialogue_videos", 40.0),
+            ("library_browser_dialogue_pending_videos", 2.0),
+            ("library_browser_dialogue_volume_short", 1.0),
+        ];
+        for (name, held) in cases {
+            let (_, recorded) = value(name, || {
+                record_dialogue_index(40, 2);
+                record_dialogue_short(true);
+            })
+            .expect("the gauge was recorded");
+            assert_eq!(recorded, DebugValue::Gauge(held.into()), "{name}");
+        }
     }
 
     #[test]

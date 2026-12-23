@@ -8,26 +8,31 @@ use std::collections::HashMap;
 
 use super::fold;
 use super::rank::{self, Kind, Position, Where};
-use super::{Held, Index, Someone, Span};
+use super::{Held, Index, Someone, Span, Text};
 use crate::catalog::Slot;
 
 // One link while the build runs is a `u64`: the word in the high bits,
-// the item's place under it, and the stored rank in the low byte. A
-// plain sort of these numbers groups links by word, then by item, with
-// the best rank of each pair first, which is the order `finish` needs.
-const ITEM_SHIFT: u32 = 8;
+// the number of the text it stands in under it, and the stored rank in the
+// low byte. A plain sort of these numbers groups links by word, then by
+// text, with the best rank of each pair first, which is the order `finish`
+// needs.
+const TEXT_SHIFT: u32 = 8;
 const WORD_SHIFT: u32 = 40;
 const BELOW_WORD: u64 = (1 << WORD_SHIFT) - 1;
 
 // The high bit marks a person's place while the build runs, because
 // people are numbered after the titles and the count of titles is not
-// known until the last item is added. `sorted` takes the mark off.
+// known until the last item is added. `finish` takes the mark off.
 const SOMEONE: u32 = 1 << 31;
 
 /// The place of one item in the index, as `add` answers it, so a caller
 /// can fold more strings onto that item later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Place(pub(super) u32);
+pub struct Place {
+    item: u32,
+    // The number of the item's own text, which its names and its plot are.
+    text: u32,
+}
 
 /// One person the index can answer with. A person is found by name
 /// alone, so nothing is folded onto them later and `person` answers no
@@ -59,6 +64,7 @@ pub struct Builder {
     held: HashMap<Box<str>, Span>,
     vocabulary: HashMap<Box<str>, u32>,
     links: Vec<u64>,
+    texts: Vec<Text>,
     items: Vec<Held>,
     alternates: Vec<Span>,
     people: Vec<Someone>,
@@ -76,7 +82,7 @@ impl Builder {
 
     /// Add one item and answer its place.
     pub fn add(&mut self, item: Item) -> Place {
-        let place = Place(self.items.len() as u32);
+        let place = self.own(self.items.len() as u32);
         let alternates = self.alternates.len() as u32;
         for (rung, string) in &item.strings {
             self.fold(place, *rung, string);
@@ -110,7 +116,7 @@ impl Builder {
 
     /// Add one person, found by their name alone.
     pub fn person(&mut self, person: Person) {
-        let place = Place(SOMEONE | self.people.len() as u32);
+        let place = self.own(SOMEONE | self.people.len() as u32);
         self.fold(place, Where::Person, &person.name);
         let someone = Someone {
             library: named(&mut self.libraries, &person.library),
@@ -122,9 +128,43 @@ impl Builder {
     }
 
     /// Fold one more string onto an item already added. The local catalog read
-    /// streams aliases and episodes in their own passes after the titles,
-    /// and both reach their item through the place `add` answered.
+    /// streams aliases in a pass of their own after the titles, and each
+    /// reaches its item through the place `add` answered.
     pub fn fold(&mut self, place: Place, rung: Where, text: &str) {
+        self.link(place.text, rung, text);
+    }
+
+    /// Fold one episode onto its series. Its title and its plot are one text
+    /// of the series, apart from every other episode's.
+    pub fn episode(&mut self, place: Place, numbers: (i64, i64), title: &str, plot: &str) {
+        let text = self.texts.len() as u32;
+        let title_held = self.hold(title);
+        self.texts.push(Text {
+            item: place.item,
+            season: numbers.0 as u16,
+            episode: numbers.1 as u16,
+            title: title_held,
+        });
+        self.link(text, Where::EpisodeTitle, title);
+        if !plot.is_empty() {
+            self.link(text, Where::EpisodePlot, plot);
+        }
+    }
+
+    // The place of a new item, with a text of its own.
+    fn own(&mut self, item: u32) -> Place {
+        self.texts.push(Text {
+            item,
+            ..Text::default()
+        });
+        Place {
+            item,
+            text: self.texts.len() as u32 - 1,
+        }
+    }
+
+    // Link every word of one string to the text it is part of.
+    fn link(&mut self, number: u32, rung: Where, text: &str) {
         self.folded += 1;
         let mut words = std::mem::take(&mut self.buffer);
         words.clear();
@@ -139,7 +179,7 @@ impl Builder {
             let id = self.word(word);
             let rank = rank::stored(rung, position);
             self.links
-                .push((id as u64) << WORD_SHIFT | (place.0 as u64) << ITEM_SHIFT | rank as u64);
+                .push((id as u64) << WORD_SHIFT | (number as u64) << TEXT_SHIFT | rank as u64);
         }
         self.buffer = words;
     }
@@ -148,18 +188,17 @@ impl Builder {
     pub fn finish(mut self) -> Index {
         let words = self.sorted();
         self.links.sort_unstable();
-        // One link per word and item, at the best rank. The rank is the
+        // One link per word and text, at the best rank. The rank is the
         // low byte, so the sort put the best link of each pair first and
         // dedup keeps that one.
-        self.links.dedup_by_key(|link| *link >> ITEM_SHIFT);
+        self.links.dedup_by_key(|link| *link >> TEXT_SHIFT);
 
         let mut firsts = vec![0u32; words.len() + 1];
-        let mut places = Vec::with_capacity(self.links.len());
-        let mut ranks = Vec::with_capacity(self.links.len());
+        let mut links = Vec::with_capacity(self.links.len());
         for link in &self.links {
             firsts[(link >> WORD_SHIFT) as usize + 1] += 1;
-            places.push(((link & BELOW_WORD) >> ITEM_SHIFT) as u32);
-            ranks.push((link & 0xFF) as u8);
+            let text = ((link & BELOW_WORD) >> TEXT_SHIFT) as u32;
+            links.push(rank::packed(text, (link & 0xFF) as u8));
         }
         for at in 1..firsts.len() {
             firsts[at] += firsts[at - 1];
@@ -167,6 +206,16 @@ impl Builder {
 
         let mut text = self.text;
         text.shrink_to_fit();
+        // The count of titles is final now, so a marked place becomes its
+        // number after the titles.
+        let titles = self.items.len() as u32;
+        let mut texts = self.texts;
+        for text in &mut texts {
+            if text.item & SOMEONE == SOMEONE {
+                text.item = titles + (text.item & !SOMEONE);
+            }
+        }
+        texts.shrink_to_fit();
         let mut items = self.items;
         items.shrink_to_fit();
         let mut people = self.people;
@@ -177,8 +226,8 @@ impl Builder {
             text,
             words,
             firsts,
-            places,
-            ranks,
+            texts,
+            links,
             items,
             alternates,
             people,
@@ -201,16 +250,9 @@ impl Builder {
             moved[*was as usize] = fresh as u32;
             words.push(self.append(word));
         }
-        // The count of titles is final now, so a marked place becomes
-        // its number after the titles.
-        let titles = self.items.len() as u32;
         for link in &mut self.links {
             let word = moved[(*link >> WORD_SHIFT) as usize] as u64;
-            let mut place = ((*link & BELOW_WORD) >> ITEM_SHIFT) as u32;
-            if place & SOMEONE == SOMEONE {
-                place = titles + (place & !SOMEONE);
-            }
-            *link = word << WORD_SHIFT | (place as u64) << ITEM_SHIFT | (*link & 0xFF);
+            *link = word << WORD_SHIFT | (*link & BELOW_WORD);
         }
         words
     }

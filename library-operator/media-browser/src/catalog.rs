@@ -56,6 +56,9 @@ pub mod art;
 // from, with its fold and its ranking.
 pub mod search;
 
+// The dialogue module: finding a title by a line that is said in it.
+pub mod dialogue;
+
 // The progress module: where a play reached, and what a screen draws for
 // it.
 pub mod progress;
@@ -752,6 +755,21 @@ pub trait Source {
     /// says what the index cost on the machine it ran on. A source that
     /// answers `Search` from no index of its own answers nothing.
     fn index_size(&mut self) -> Option<search::Size> {
+        None
+    }
+
+    /// Look for this text in what is said in every video, in place of the
+    /// text before it, or for nothing. The answer is whether one will
+    /// come: a source with a dialogue index reads it on a thread of its
+    /// own, wakes the loop, and gives the answer to [`Source::heard`]. A
+    /// source with none answers no.
+    fn listen(&mut self, _ask: Option<dialogue::ask::Ask>) -> bool {
+        false
+    }
+
+    /// The answer to the last [`Source::listen`], once, or nothing while
+    /// the source still reads.
+    fn heard(&mut self) -> Option<dialogue::Heard> {
         None
     }
 

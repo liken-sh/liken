@@ -1,0 +1,137 @@
+// Dialogue search over the agent's replica. The catalog's `dialogue` rows
+// say which text file each video has, the library volumes hold the files,
+// and this source keeps an index of its own over them. Two threads do the
+// work, and neither ever holds a frame: one keeps the index current, and
+// one answers what a person types.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::clock::Clock;
+use super::updates::{self, Shared};
+use crate::catalog::Change;
+use crate::catalog::dialogue::Heard;
+use crate::catalog::dialogue::ask::Ask;
+
+// The answer module: the thread that reads the index for the newest text.
+mod answer;
+// The keep module: the thread that reads the files and writes the index.
+mod keep;
+// The titles module: the film or the episode behind each video that says
+// a line.
+mod titles;
+
+/// Where the index is, and the volumes its text comes from.
+#[derive(Debug, Clone)]
+pub struct Dialogue {
+    /// The index's file, which this screen owns.
+    pub index: PathBuf,
+    /// The library roots, each under the name the catalog gives it.
+    pub roots: Vec<(String, PathBuf)>,
+    /// The languages of the screen, the most preferred first, which choose
+    /// between two texts of one video that say a line as well.
+    pub languages: Vec<String>,
+    /// The free space the index leaves on its volume, in bytes. The
+    /// catalog's agent writes to the same volume, and an agent on a full
+    /// volume cannot run.
+    pub reserve: u64,
+}
+
+/// The free space an index leaves by default: 512 MiB. The agent's log of a
+/// first sync and its own upkeep fit in it, and the default claim of 2Gi
+/// still holds a catalog of 1 GiB and the index of a large library.
+pub const RESERVE: u64 = 512 << 20;
+
+// What both threads read: the files, and whether the index may answer.
+struct Files {
+    database: PathBuf,
+    dialogue: Dialogue,
+    // Whether the volume is below the reserve, so a search reads titles
+    // only.
+    short: AtomicBool,
+    // Whether a read found the index damaged, which the thread that writes
+    // it answers by building it again.
+    torn: AtomicBool,
+}
+
+/// The two threads, as the source holds them.
+pub(super) struct Threads {
+    // The changes of the `dialogue` table. They are apart from the
+    // catalog's own, because a row that names a text file changes nothing a
+    // page draws and nothing the title index holds.
+    changes: Arc<Shared>,
+    asks: Arc<answer::Asks>,
+}
+
+impl Threads {
+    /// Start both. `window` holds the waker of the browser's loop, which an
+    /// answer wakes.
+    pub fn start(
+        database: PathBuf,
+        dialogue: Dialogue,
+        api: &str,
+        window: Arc<Shared>,
+        clock: impl Clock + Clone,
+    ) -> Self {
+        let changes = Arc::new(Shared::default());
+        updates::follow(
+            changes.clone(),
+            api.to_string(),
+            "dialogue",
+            Change::Catalog,
+            clock.clone(),
+        );
+        let files = Arc::new(Files {
+            database,
+            dialogue,
+            short: AtomicBool::new(false),
+            torn: AtomicBool::new(false),
+        });
+        let asks = Arc::new(answer::Asks::new(window));
+        keep::follow(files.clone(), changes.clone(), clock.clone());
+        answer::follow(files, asks.clone(), changes.clone(), clock);
+        Self { changes, asks }
+    }
+
+    /// Look for this text, in place of the one before it.
+    pub fn ask(&self, ask: Option<Ask>) {
+        self.asks.ask(ask);
+    }
+
+    /// The newest answer, once.
+    pub fn heard(&self) -> Option<Heard> {
+        self.asks.heard()
+    }
+}
+
+#[cfg(test)]
+impl crate::catalog::local::LocalCatalog {
+    // How many changes of the `dialogue` table this source has taken in.
+    pub(in crate::catalog::local) fn dialogue_revision(&self) -> u64 {
+        let threads = self
+            .dialogue
+            .as_ref()
+            .expect("the source searches dialogue");
+        *threads.changes.revision.lock().unwrap()
+    }
+}
+
+impl Drop for Threads {
+    fn drop(&mut self) {
+        self.changes.halt();
+        self.asks.halt();
+    }
+}
+
+impl Files {
+    // Say that a read found the index damaged, and wake the thread that
+    // builds it.
+    fn damaged(&self, changes: &Shared) {
+        self.torn.store(true, Ordering::Release);
+        changes.mark(Change::Catalog);
+    }
+}
+
+#[cfg(test)]
+mod tests;

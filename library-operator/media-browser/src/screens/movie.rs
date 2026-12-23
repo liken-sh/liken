@@ -16,6 +16,8 @@ pub mod alike;
 mod motion;
 mod page;
 pub mod row;
+// The line module: the button that plays from a line of dialogue.
+pub mod line;
 pub mod watch;
 
 use crate::audience::faces::Faces;
@@ -175,6 +177,9 @@ pub struct Movie {
     // a play from here follows. It is nothing where the page was reached
     // any other way.
     pub via: Option<InFranchise>,
+    /// The second of the line a search found the film by, which the row has
+    /// a button for. Nothing where the page was reached any other way.
+    pub line: Option<i64>,
     /// Where the audience's thread stands in the film, by the rule of the
     /// continue-watching row, or nothing where they have no thread. It
     /// decides the playback row and the second Resume starts at.
@@ -241,6 +246,7 @@ impl Movie {
             like,
             more,
             via: None,
+            line: None,
             progress: None,
             group: None,
             finish: None,
@@ -264,6 +270,7 @@ impl Movie {
         fresh.finish = self.finish;
         fresh.people = std::mem::take(&mut self.people);
         fresh.via = self.via.clone();
+        fresh.line = self.line;
         fresh.scroll = self.scroll;
         fresh.rows = std::mem::take(&mut self.rows);
         let focus = self.focus;
@@ -292,6 +299,7 @@ impl Movie {
         people: &[String],
         viewers: &[Viewer],
     ) {
+        let on_line = self.on_line();
         let reach = reached::Reaches::read(source, people);
         if let Some(set) = self.set.as_mut() {
             reached::fill(&mut set.members, &reach, people, viewers);
@@ -333,6 +341,7 @@ impl Movie {
             false => self.progress.clone(),
         };
         self.focus = self.hold(self.focus);
+        self.hold_line(on_line);
     }
 
     /// The buttons this page draws. Play is always there, or Resume and
@@ -340,7 +349,7 @@ impl Movie {
     /// film. Trailer joins them where the `files` table holds a trailer
     /// for the movie.
     pub fn buttons(&self) -> Vec<row::Button> {
-        row::of(self.progress.as_ref(), self.trailer)
+        line::joined(row::of(self.progress.as_ref(), self.trailer), self.line)
     }
 
     /// The marks the status line offers under the playback row.
@@ -349,10 +358,15 @@ impl Movie {
     }
 
     /// When a press on the playback row's first button would end, read at
-    /// `now`, for the words beside the row.
+    /// `now`, for the words beside the row. While the focus is on the button
+    /// of a line, they are about a play from there.
     pub fn ends(&self, now: Time) -> String {
         let duration = marked_duration(self.progress.as_ref(), self.duration);
-        clock::ends(now, watch::left(self.progress.as_ref(), duration))
+        let left = match self.line.filter(|_| self.on_line()) {
+            Some(at) => duration - line::start(at),
+            None => watch::left(self.progress.as_ref(), duration),
+        };
+        clock::ends(now, left)
     }
 
     /// What the status line says about where the audience stands, against
@@ -785,6 +799,7 @@ impl Movie {
                 film,
                 self.progress.as_ref().map(|progress| progress.position),
             ),
+            row::Button::From(at) => (film, Some(line::start(at))),
             // A film's row never offers Pick up here, which marks earlier
             // episodes, so the button would only play the film.
             row::Button::Play | row::Button::StartOver | row::Button::PickUp => (film, None),
@@ -805,6 +820,7 @@ impl Movie {
             selection,
             start,
             next: next.map(Box::new),
+            recorded: !matches!(button, row::Button::From(_)),
         }
     }
 

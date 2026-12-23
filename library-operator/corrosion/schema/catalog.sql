@@ -402,6 +402,31 @@ CREATE TABLE marks (
     PRIMARY KEY (library, path, ordinal)
 );
 
+-- The words spoken in a video, as text on the volume: one row per main video
+-- and language. The table holds no text. It says which text exists and which
+-- file holds it, as an item's art column does for an image, and a screen that
+-- searches the text reads the file and keeps an index of its own.
+--
+-- path is the video, as in files.path. language is the shortest code of the
+-- language, such as en, and empty where nothing names it. text is the text
+-- file, relative to the library root: a SubRip file beside the video, whose
+-- source is sidecar, or the file under .liken/dialogue/ that the dialogue fact
+-- extracted from a track of the video, whose source is track. modified is the
+-- text file's modified time in Unix seconds, so a reader reads a file again
+-- when its value changes.
+--
+-- Every read of a file's texts leads with the library and the path, which
+-- the primary key covers, so the table carries no index of its own.
+CREATE TABLE dialogue (
+    library TEXT NOT NULL DEFAULT '',
+    path TEXT NOT NULL DEFAULT '',
+    language TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    modified INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (library, path, language)
+);
+
 -- The many-to-many link between a file and the items it holds, within
 -- one library: a multi-episode file names more than one item, and an
 -- item with a second encoding holds more than one file. The library, the

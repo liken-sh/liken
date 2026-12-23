@@ -116,6 +116,15 @@ impl Slots {
         }
     }
 
+    /// Take the items of the wall in place of the ones it holds, and cut
+    /// the cards around the focus again.
+    pub fn rearrange(&mut self, items: Vec<Item>) {
+        self.items = items;
+        self.cut = 0..0;
+        self.focus = self.focus.min(self.items.len().saturating_sub(1));
+        self.stand(self.focus);
+    }
+
     /// The width every card is cut to.
     pub fn band(&self) -> f32 {
         self.band
@@ -134,7 +143,13 @@ impl Slots {
         let page = page(index, self.items.len(), self.shape().columns);
         let cut = self.cut.clone();
         for index in page.clone().filter(|index| !cut.contains(index)) {
-            self.items[index].fit(self.band);
+            // A line's card is a frame of the video, and wider than a
+            // poster by the columns its row holds fewer of.
+            let band = match self.items[index].said {
+                Some(_) => self.band * self.shape().columns as f32 / wall::STILLS.columns as f32,
+                None => self.band,
+            };
+            self.items[index].fit(band);
         }
         self.cut = match cut.is_empty() || page.start > cut.end || cut.start > page.end {
             true => page,
@@ -248,6 +263,8 @@ pub const SETS: &str = "sets";
 /// the catalog no longer holds the item.
 // A card whose first reason is a franchise opens the franchise page on
 // that member, before the kind is read.
+// A card of a line of dialogue opens its film's or its episode's page at
+// the line.
 pub fn opened(item: &Item, source: &mut dyn Source) -> Step {
     if let Some(place) = &item.franchise {
         return match franchise::Franchise::open_at(
@@ -274,6 +291,10 @@ pub fn opened(item: &Item, source: &mut dyn Source) -> Step {
             (place.season, place.episode),
             source,
         )
+        .map(|page| match &item.said {
+            Some(said) => page.at_line(said.at),
+            None => page,
+        })
         .map(|page| Screen::Series(Box::new(page))),
         ("series", _) => series::Series::open(&item.library, &item.id, source)
             .map(|page| Screen::Series(Box::new(page))),
@@ -282,6 +303,10 @@ pub fn opened(item: &Item, source: &mut dyn Source) -> Step {
         (PEOPLE, _) => person::Person::open(&item.library, &item.id, source)
             .map(|page| Screen::Person(Box::new(page))),
         _ => movie::Movie::open(&item.library, &item.id, source)
+            .map(|page| match &item.said {
+                Some(said) => page.at_line(said.at),
+                None => page,
+            })
             .map(|page| Screen::Movie(Box::new(page))),
     };
     match page {

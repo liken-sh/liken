@@ -160,7 +160,7 @@ attached to the screen's machine.
 | back | close an episode's row, or pop to the screen before this one. On a row the page opened on, pop to the screen before this one |
 | home | pop to the home page |
 | search | open the search wall with the on-screen keyboard |
-| a letter or a digit | open the search wall with that character typed |
+| a letter or a digit | open the search wall with that character typed. The search finds titles, people, and [lines of dialogue](#searching-for-a-line) |
 
 A green outline marks focus. On every screen, the strip, and the
 person picker, the outline travels to the next card, button, or mark
@@ -369,7 +369,9 @@ is where the room resumes it, so a still can differ from the poster.
 A movie's page shows its art, its facts, its people, and the set or
 franchise it is part of. Under the plot, the playback row holds Play,
 or Resume and Start over for a film the people at the screen are in the
-middle of, and Trailer where the film has a trailer file. Every button
+middle of, and Trailer where the film has a trailer file. A page opened
+from [a line of dialogue](#searching-for-a-line) has a button that plays
+from that line, in place of Trailer. Every button
 of the row starts a play. Beside the row, the page gives the time a
 play from the first button would end at the clock's reading, as in
 `ends 10:42 pm`: the end of the rest of the film for Resume, and of the
@@ -630,7 +632,8 @@ each of them with a play of an episode in that run.
 Search is a wall like any other. Every typed character rereads it.
 The heading over the wall reads the text and the count of hits, such
 as `live · 365`. It reads `Search` while the field is empty and `No
-titles match` when the text matches nothing.
+titles match` when the text matches nothing. The count includes the lines
+of [dialogue](#searching-for-a-line) on the wall.
 The index is built in memory from titles, alternate titles, folder
 names and provider ids, people's names, episode titles, and
 descriptions, in that rank. The alternate titles are the ones the
@@ -640,6 +643,85 @@ whose own title does not match the text, and that one of its alternate
 titles does, shows that alternate title as the second line of its card
 in place of its year, runtime, and rating. A search for `die hard 4`
 finds "Live Free or Die Hard" and shows `Die Hard 4.0` under it.
+
+A search of several words finds a series only where one of its texts holds
+them all: the title and the description of one episode, or the series'
+own description. The names of the series count with either, so you can
+type the name of a show and then a word of the episode. When an episode
+is the reason a series is there, the second line of its card names the
+episode, such as `S02 · E04 · The Harvest`.
+
+A film is also found under a title typed without its apostrophes, so
+`charlottes web` finds "Charlotte's Web".
+
+### Searching for a line
+
+Search also reads what is said in each video. Type a line you remember,
+and the wall shows the films and episodes that say it under the heading
+`Dialogue`. Each card is a frame of the video from that moment, with the
+line under it, and then the title and the time of the line. A video with
+no preview images shows its still or its poster in place of the frame.
+
+The text comes from the subtitles of each video, in the files that the
+catalog's `dialogue` table names. A video whose subtitles are pictures,
+or that has none, is not found by a line.
+
+You don't need the exact words:
+
+- Capitals, punctuation, and apostrophes make no difference, and `gonna`
+  is the same as `going to`.
+- When no video says the words as you typed them, the search looks for
+  the same words close together, and then for lines with one word wrong.
+  From six words on, two wrong words that stand together are forgiven
+  too. Two wrong words in different places are not.
+- The last word can be unfinished.
+
+A search of one or two words finds titles alone, unless no title holds
+them. From three words on, it reads the dialogue too. The titles land
+with each key, and the lines land after them, a moment after you stop
+typing. A line that lands late never moves the card you are on.
+
+A video with subtitles in several languages is found by a line in any of
+them, and shows once, with the line that fits your words best. When two
+of its languages fit as well, the card shows the one that comes first in
+the `Player`'s `subtitleLanguages`, then in its `audioLanguages`, and
+then the language of the video's first audio track.
+
+The wall shows at most 12 lines, and at most two from one series. Films
+come first, and the highest rated of them first. The lines stand after
+the titles whose name matches, and before the ones where only an
+episode's title or a description does. Words that many videos say, such
+as `i'll be back`, and lines found with a word wrong stand after every
+title.
+
+Enter on a line opens the page of its film, or of its series with the
+episode's row open, and puts focus on a button such as `Play from
+57:17`. That play starts five seconds before the line. It does not count
+as progress: it leaves the place you had in the film where it was, marks
+nothing watched, and adds no card to the continue-watching row. So a
+film you leave in the middle of such a play has no Resume from there. To
+watch the whole film and keep your place, press Play or Resume beside
+it. On that page the button takes the place of Trailer and of Pick up
+here. Back returns to the search.
+
+Each screen builds an index of the dialogue for itself, in the file
+`dialogue.db` beside its copy of the catalog. It takes about 21 KB for
+each subtitle file, so about 170 MB for 8,000 of them. A library that
+holds subtitles in several languages takes that much for each language.
+The browser builds the index in the background, the highest rated films
+first, and a search finds each video as soon as it is in the index. A new subtitle file is found within
+a minute of its row in the catalog. A file that the browser can't read is
+tried again, first after a minute and then less often, up to once an
+hour. You can delete the index at any time, and the browser builds it
+again when it next starts.
+
+The index leaves 512 MiB of its volume free for the catalog. On a volume
+with less free space than that, a search finds titles only, the browser's
+log says so, and the metric
+[`library_browser_dialogue_volume_short`](https://liken.sh/library/docs/reference/metrics/)
+reads 1.
+
+### The on-screen keyboard
 
 The on-screen keyboard is a grid over the wall. The arrows move across
 it and enter types the focused cell. Down off the bottom row closes

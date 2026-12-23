@@ -28,6 +28,7 @@ impl Series {
                     },
                     start: None,
                     next: None,
+                    recorded: true,
                 },
                 _ => Step::Stay,
             },

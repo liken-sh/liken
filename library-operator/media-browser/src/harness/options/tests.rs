@@ -103,6 +103,21 @@ fn the_flags_land_in_the_options() {
 }
 
 #[test]
+fn the_dialogue_index_stands_beside_the_catalog_unless_a_flag_places_it() {
+    let beside = Options::parse(args("--catalog /state/catalog.db")).unwrap();
+    let placed = Options::parse(args(
+        "--catalog /state/catalog.db --dialogue-index /index/lines.db",
+    ))
+    .unwrap();
+    for (invocation, index) in [(beside, "/state/dialogue.db"), (placed, "/index/lines.db")] {
+        let Invocation::Run(options) = invocation else {
+            panic!("a run was asked for");
+        };
+        assert_eq!(options.dialogue_file(), Some(PathBuf::from(index)));
+    }
+}
+
+#[test]
 fn the_last_cache_directory_overrides_the_first() {
     let Ok(Invocation::Run(options)) =
         Options::parse(args("--cache-dir /default --cache-dir /chosen"))

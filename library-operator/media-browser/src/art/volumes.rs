@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use iced_widget::core::Bytes;
 
-use super::store::Store;
-use super::{Art, ArtCounts, Fit, Image};
+use super::store::{Look, Store};
+use super::{Art, ArtCounts, Fit, Image, Shown, trickplay};
+use crate::catalog::dialogue::Moment;
 use crate::harness::Waker;
 use crate::views::wall;
 
@@ -83,20 +84,17 @@ impl Volumes {
     // copies none of them. A cached decode builds its handles once and
     // holds them beside its pixels, so a redraw hands the renderer the
     // ids it already uploaded and uploads nothing again.
-    fn decoded(
-        &mut self,
-        library: &str,
-        art: &str,
-        width: u32,
-        height: u32,
-        fit: Fit,
-    ) -> Option<Image> {
+    fn decoded(&mut self, library: &str, art: &str, width: u32, height: u32, fit: Fit) -> Shown {
         if !contained(art) {
-            return None;
+            return Shown::Missing;
         }
         let width = (width as f32 * self.scale).round() as u32;
         let height = (height as f32 * self.scale).round() as u32;
-        let scaled = self.store.scaled(library, art, width, height, fit)?;
+        let scaled = match self.store.look(library, art, width, height, fit) {
+            Look::Ready(scaled) => scaled,
+            Look::Waiting => return Shown::Waiting,
+            Look::Failed => return Shown::Missing,
+        };
         let built = scaled.art.get_or_init(|| {
             Image::at_scale(
                 scaled.width,
@@ -105,7 +103,16 @@ impl Volumes {
                 Bytes::from_owner(scaled.rgba.clone()),
             )
         });
-        Some(built.clone())
+        Shown::Ready(built.clone())
+    }
+}
+
+// A poster that is on its way and one that will not come draw the same
+// slot.
+fn ready(shown: Shown) -> Option<Image> {
+    match shown {
+        Shown::Ready(image) => Some(image),
+        Shown::Waiting | Shown::Missing => None,
     }
 }
 
@@ -121,11 +128,16 @@ fn contained(art: &str) -> bool {
 
 impl Art for Volumes {
     fn covered(&mut self, library: &str, art: &str, width: u32, height: u32) -> Option<Image> {
-        self.decoded(library, art, width, height, Fit::Cover)
+        ready(self.decoded(library, art, width, height, Fit::Cover))
     }
 
     fn fitted(&mut self, library: &str, art: &str, width: u32, height: u32) -> Option<Image> {
-        self.decoded(library, art, width, height, Fit::Contain)
+        ready(self.decoded(library, art, width, height, Fit::Contain))
+    }
+
+    fn moment(&mut self, library: &str, moment: &Moment, width: u32, height: u32) -> Shown {
+        let frame = Fit::Frame(trickplay::before(moment.second));
+        self.decoded(library, &moment.trickplay, width, height, frame)
     }
 
     fn scaled(&mut self, physical: (u32, u32), scale: f32) {
@@ -192,6 +204,43 @@ mod tests {
         art.save(dir.path().join("poster.jpg")).unwrap();
         let roots = HashMap::from([("local/movies".to_owned(), dir.path().to_path_buf())]);
         Volumes::new(roots, 1 << 20)
+    }
+
+    // A card draws a frame where the video has one, waits while it is on its
+    // way, and hears at once that it has none, so it can draw the poster.
+    #[test]
+    fn a_moment_is_waited_for_and_one_with_no_frames_is_missing() {
+        let dir = TempDir::new().unwrap();
+        let layout = dir.path().join("film.trickplay/16 - 2x2");
+        std::fs::create_dir_all(&layout).unwrap();
+        RgbImage::from_pixel(32, 16, Rgb([90, 90, 90]))
+            .save(layout.join("0.jpg"))
+            .unwrap();
+        let mut volumes = volume(&dir);
+        let (sender, receiver) = mpsc::channel();
+        volumes.wake_by(Arc::new(move || {
+            let _ = sender.send(());
+        }));
+        let moment = |trickplay: &str| Moment {
+            trickplay: trickplay.into(),
+            second: 12,
+        };
+        let (cut, bare) = (moment("film.trickplay"), moment("other.trickplay"));
+
+        for moment in [&cut, &bare] {
+            let first = volumes.moment("local/movies", moment, 32, 18);
+            assert!(matches!(first, Shown::Waiting));
+            receiver.recv_timeout(DEADLINE).unwrap();
+        }
+
+        match volumes.moment("local/movies", &cut, 32, 18) {
+            Shown::Ready(image) => assert_eq!(image.size(), (32, 18)),
+            _ => panic!("the frame landed"),
+        }
+        assert!(matches!(
+            volumes.moment("local/movies", &bare, 32, 18),
+            Shown::Missing
+        ));
     }
 
     #[test]

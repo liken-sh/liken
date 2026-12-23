@@ -5,7 +5,9 @@
 // page draws the same row and line for one episode, with Pick up here after
 // the row's buttons where earlier episodes are not finished.
 
-use crate::catalog::Progress;
+use std::borrow::Cow;
+
+use crate::catalog::{Progress, progress};
 use crate::views::icon::Icon;
 
 /// One button of the row. The words are the row's own, so a page draws
@@ -23,25 +25,29 @@ pub enum Button {
     /// Mark every earlier episode of a series watched, and play this
     /// episode from the beginning. Only an episode's row offers it.
     PickUp,
+    /// Play the work from a line of its dialogue, which a search found it
+    /// by. It holds the second the line is said at.
+    From(i64),
 }
 
 impl Button {
     /// The word the button draws.
-    pub fn word(self) -> &'static str {
-        match self {
+    pub fn word(self) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Play => "Play",
             Self::Resume => "Resume",
             Self::StartOver => "Start over",
             Self::Trailer => "Trailer",
             Self::PickUp => "Pick up here",
-        }
+            Self::From(at) => return format!("Play from {}", progress::position(at, 0)).into(),
+        })
     }
 
-    /// The glyph the button draws before its words. Play and Resume both
-    /// play the work on from a point, so they share the triangle.
+    /// The glyph the button draws before its words. Every button that plays
+    /// the work on from a point has the triangle.
     pub fn icon(self) -> Icon {
         match self {
-            Self::Play | Self::Resume => Icon::Play,
+            Self::Play | Self::Resume | Self::From(_) => Icon::Play,
             Self::StartOver => Icon::Start,
             Self::Trailer => Icon::Camera,
             Self::PickUp => Icon::Onward,
@@ -49,7 +55,7 @@ impl Button {
     }
 
     /// The buttons as the row draws them, each with its glyph.
-    pub fn drawn(row: &[Self]) -> Vec<(Icon, &'static str)> {
+    pub fn drawn(row: &[Self]) -> Vec<(Icon, Cow<'static, str>)> {
         row.iter()
             .map(|button| (button.icon(), button.word()))
             .collect()
@@ -145,19 +151,23 @@ mod tests {
                 Button::StartOver,
                 Button::Trailer,
                 Button::PickUp,
+                Button::From(3_437),
             ]
-            .map(|button| (button.word(), button.icon())),
+            .each_ref()
+            .map(|button| (button.word().into_owned(), button.icon())),
             [
                 ("Play", Icon::Play),
                 ("Resume", Icon::Play),
                 ("Start over", Icon::Start),
                 ("Trailer", Icon::Camera),
                 ("Pick up here", Icon::Onward),
+                ("Play from 57:17", Icon::Play),
             ]
+            .map(|(word, icon)| (word.to_string(), icon))
         );
         assert_eq!(
             Button::drawn(&[Button::StartOver]),
-            [(Icon::Start, "Start over")]
+            [(Icon::Start, "Start over".into())]
         );
     }
 }

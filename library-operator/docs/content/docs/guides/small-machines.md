@@ -44,6 +44,14 @@ the browser hold those numbers down:
 * It decodes one page-size image at a time. Four at once dirtied four
   arenas on a one-gigabyte box.
 
+The browser also keeps an index of [what is said in each
+video](/docs/guides/browser/#searching-for-a-line). On a workstation, the
+same walk through the home page, two searches, and a film's page peaked
+at 200 MiB in a browser with no such index, at 217 to 223 MiB with an
+index of 8,000 subtitle files, and at 228 MiB while the browser built
+that index. The index's file is on the screen's catalog claim, and takes
+about 170 MB there for those files.
+
 The browser keeps 96 decoded posters and three decoded backdrops in
 memory, sized from the window. Every piece of art it scales goes to a
 disk cache on the screen's art claim, sized by

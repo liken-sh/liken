@@ -4,6 +4,8 @@
 // browser's outline goes around the box `button` answers for the button
 // that holds focus.
 
+use std::borrow::Cow;
+
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
@@ -51,8 +53,12 @@ fn content(bounds: Rectangle) -> (Rectangle, Point) {
 /// word take the full ink whether or not the button holds focus, because
 /// every button of the row plays something. The answer is the row's
 /// height, so the caller stacks the next block under it.
-pub fn draw(frame: &mut canvas::Frame<Renderer>, row: &[(Icon, &str)], at: Point) -> f32 {
-    let names: Vec<&str> = row.iter().map(|(_, name)| *name).collect();
+pub fn draw(
+    frame: &mut canvas::Frame<Renderer>,
+    row: &[(Icon, Cow<'static, str>)],
+    at: Point,
+) -> f32 {
+    let names: Vec<&str> = row.iter().map(|(_, name)| name.as_ref()).collect();
     for (index, (glyph, name)) in row.iter().enumerate() {
         let bounds = button(&names, index, at);
         frame.fill_rectangle(bounds.position(), extent(bounds), look::slot());

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use crate::catalog::dialogue::Moment;
 use crate::harness::Waker;
 
 // Below the seam: a bounded cache that decodes art files into RGBA
@@ -15,6 +16,9 @@ mod image;
 mod key;
 mod queue;
 pub mod store;
+// The frames Jellyfin cuts from each video, which a card of a line of
+// dialogue draws.
+mod trickplay;
 pub mod volumes;
 
 #[cfg(test)]
@@ -32,6 +36,21 @@ pub enum Fit {
     /// Scale to fit inside the box at the art's own ratio, so the whole
     /// image survives. The answer is no larger than the box.
     Contain,
+    /// Cut one frame, by its number, out of the directory of preview images
+    /// the art path names, and scale it the way `Cover` does.
+    Frame(u32),
+}
+
+/// What a store has of a frame a view asked for. A frame falls back to the
+/// title's own art, so a view must know one that is on its way from one
+/// that will not come.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shown {
+    Ready(Image),
+    /// The decode is queued, and the store wakes the loop when it lands.
+    Waiting,
+    /// The video has no such frame, or this store reads none.
+    Missing,
 }
 
 /// The art store the views draw from.
@@ -60,6 +79,12 @@ pub trait Art {
     /// nothing.
     fn fitted(&mut self, _library: &str, _art: &str, _width: u32, _height: u32) -> Option<Image> {
         None
+    }
+
+    /// The frame of one moment of a video, scaled to cover the box. A store
+    /// that reads no preview images holds none.
+    fn moment(&mut self, _library: &str, _moment: &Moment, _width: u32, _height: u32) -> Shown {
+        Shown::Missing
     }
 
     /// True once when a decode landed since the last call, so the

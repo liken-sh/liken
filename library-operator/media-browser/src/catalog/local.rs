@@ -10,6 +10,8 @@ use std::sync::atomic::Ordering;
 use rusqlite::{Connection, OpenFlags, Row};
 
 use self::clock::{Clock, Monotonic};
+use crate::catalog::dialogue::Heard;
+use crate::catalog::dialogue::ask::Ask;
 use crate::catalog::draw::Date;
 use crate::catalog::franchise;
 use crate::catalog::pool::Candidate;
@@ -32,6 +34,7 @@ mod alike;
 mod anniversaries;
 mod clock;
 mod details;
+mod dialogue;
 mod disputed;
 mod files;
 mod franchises;
@@ -56,6 +59,7 @@ mod themes;
 mod touched;
 mod updates;
 
+pub use dialogue::{Dialogue, RESERVE};
 pub use seen::{Kept, Versions};
 
 // The file opens read-only because only scanners write, through their
@@ -70,6 +74,10 @@ pub struct LocalCatalog {
     connection: Option<Connection>,
     shared: Arc<updates::Shared>,
     shelf: Arc<search::Shelf>,
+    // The dialogue index and the thread that answers from it. Nothing on a
+    // source with no library root, and on the reader's copy, which answers
+    // no search.
+    dialogue: Option<dialogue::Threads>,
     page_reads: Option<PageReads>,
     // Whether this source owns the update streams. The source the browser
     // holds owns them and stops them when it drops. The second source over
@@ -130,6 +138,7 @@ impl LocalCatalog {
             connection: None,
             shared,
             shelf,
+            dialogue: None,
             page_reads: None,
             streams: true,
             kept: None,
@@ -148,6 +157,20 @@ impl LocalCatalog {
     /// movie's page marks the tracks of a play by.
     pub fn with_preferences(mut self, preferences: Preferences) -> Self {
         self.preferences = preferences;
+        self
+    }
+
+    /// The same source with an index of its own over what is said in each
+    /// video. `api` is the catalog agent's own HTTP API base, whose
+    /// `dialogue` stream says when a text file is new.
+    pub fn with_dialogue(mut self, dialogue: Dialogue, api: &str) -> Self {
+        self.dialogue = Some(dialogue::Threads::start(
+            self.database.clone(),
+            dialogue,
+            api,
+            self.shared.clone(),
+            Monotonic,
+        ));
         self
     }
 
@@ -880,6 +903,18 @@ impl Source for LocalCatalog {
         crate::catalog::progress::seen::episodes(&self.seen(people), library, series, people)
     }
 
+    fn listen(&mut self, ask: Option<Ask>) -> bool {
+        let Some(dialogue) = &self.dialogue else {
+            return false;
+        };
+        dialogue.ask(ask);
+        true
+    }
+
+    fn heard(&mut self) -> Option<Heard> {
+        self.dialogue.as_ref()?.heard()
+    }
+
     fn changed(&mut self) -> Change {
         if !self.streams {
             return Change::None;
@@ -928,6 +963,7 @@ impl Source for LocalCatalog {
             connection: None,
             shared: self.shared.clone(),
             shelf: self.shelf.clone(),
+            dialogue: None,
             page_reads: None,
             streams: false,
             kept: None,

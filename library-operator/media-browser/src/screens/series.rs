@@ -232,6 +232,9 @@ pub struct Series {
     // a play from here follows. It is nothing where the page was reached
     // any other way.
     pub via: Option<InFranchise>,
+    // The episode a search found by a line, by its id, and the second of the
+    // line, which that episode's row has a button for.
+    line: Option<(String, i64)>,
     /// Where focus is.
     pub focus: Focus,
     // How far the wall has scrolled down, as it eases to the place that
@@ -319,6 +322,7 @@ impl Series {
             landed: false,
             arrived: false,
             via: None,
+            line: None,
             focus: Focus::Still(0),
             scroll: Glide::still(0.0),
             lift: Glide::still(0.0),
@@ -349,6 +353,7 @@ impl Series {
         fresh.arrived = self.arrived;
         fresh.entered = self.entered.min(fresh.stills.len().saturating_sub(1));
         fresh.via = self.via.clone();
+        fresh.line = self.line.clone();
         fresh.scroll = self.scroll;
         fresh.lift = self.lift;
         fresh.rows = std::mem::take(&mut self.rows);

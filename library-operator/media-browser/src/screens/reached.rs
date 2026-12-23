@@ -154,7 +154,8 @@ pub fn draws(items: &[Item], library: &str, id: &str) -> bool {
 
 /// Whether a slot draws a reach: a poster of a film or of a whole series.
 /// A folded show carries the series' id under an episode's kind and draws
-/// its own one-play bar.
+/// its own one-play bar. The frame of a line of dialogue is a moment of the
+/// film and not the film, so it draws none.
 pub fn reaches(item: &Item) -> bool {
-    (item.kind == MOVIES || item.kind == SERIES) && item.episode.is_none()
+    (item.kind == MOVIES || item.kind == SERIES) && item.episode.is_none() && item.said.is_none()
 }

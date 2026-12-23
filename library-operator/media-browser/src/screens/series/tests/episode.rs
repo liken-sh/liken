@@ -39,7 +39,7 @@ fn stopped_at(position: Option<i64>) -> (Series, Serials) {
     (page, source)
 }
 
-fn words(page: &Series) -> Vec<&'static str> {
+fn words(page: &Series) -> Vec<std::borrow::Cow<'static, str>> {
     page.buttons().iter().map(|button| button.word()).collect()
 }
 

@@ -182,6 +182,7 @@ fn a_press_on_the_button_plays_the_series_trailer_and_offers_nothing_after_it() 
         selection,
         start,
         next,
+        ..
     } = page.key("enter", &mut source)
     else {
         panic!("a select on the button plays the trailer");

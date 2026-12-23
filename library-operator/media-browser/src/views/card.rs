@@ -41,11 +41,21 @@ pub fn cut(caption: &str, width: f32) -> String {
     text::measured_cut(caption, look::CAPTION, width)
 }
 
+/// Whether the first line fits a band of this width whole.
+pub fn fits(caption: &str, width: f32) -> bool {
+    text::measured(caption, look::CAPTION) <= width
+}
+
 /// The second line cut by the shaper to the same band at its own smaller
 /// size. The measure runs in the roman face: the italic the line draws in
 /// is a hair narrower, so a cut that fits the roman fits the italic.
 pub fn under_cut(line: &str, width: f32) -> String {
     text::measured_cut(line, look::FACE, width)
+}
+
+/// The width of a second line that is not cut.
+pub fn under_width(line: &str) -> f32 {
+    text::measured(line, look::FACE)
 }
 
 /// Draw one card's two lines: the first in the band it is given, and the

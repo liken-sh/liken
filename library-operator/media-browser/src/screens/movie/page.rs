@@ -378,7 +378,7 @@ impl<A: Art> Page<'_, A> {
         let words = row::Button::drawn(&movie.buttons());
         let at = blocks.buttons.at(offset);
         buttons::draw(frame, &words, at);
-        let names: Vec<&str> = words.iter().map(|(_, name)| *name).collect();
+        let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
         buttons::draw_aside(
             frame,
             &names,

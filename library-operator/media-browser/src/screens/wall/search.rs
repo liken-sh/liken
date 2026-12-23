@@ -9,6 +9,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Point, Rectangle, Theme, mouse};
 
+use super::dialogue::Lines;
 use super::{Focus, Step, Wall};
 use crate::catalog::{Query, Source};
 use crate::screens::Screen;
@@ -23,6 +24,9 @@ use crate::views::keyboard::{self, Keyboard};
 pub struct Search {
     pub field: TextField,
     pub keyboard: Option<Keyboard>,
+    /// The lines of dialogue that hold the text, which land after the
+    /// titles.
+    pub lines: Lines,
 }
 
 /// The search wall over this text, with the grid shown or hidden, as the
@@ -37,7 +41,9 @@ pub fn searched(text: &str, grid: bool, source: &mut dyn Source) -> Screen {
     wall.search = Some(Search {
         field: TextField::of(text),
         keyboard: grid.then(Keyboard::default),
+        lines: Lines::default(),
     });
+    wall.listen(source);
     Screen::Wall(Box::new(wall))
 }
 
@@ -116,6 +122,7 @@ impl Wall {
         }
         self.slots.focus = 0;
         self.focus = Focus::Slots;
+        self.moved();
         Step::Stay
     }
 
@@ -130,6 +137,7 @@ impl Wall {
             text: search.field.text().to_string(),
         });
         self.reread(source);
+        self.listen(source);
     }
 
     /// Show the grid. The browser drops the strip's focus with it, so

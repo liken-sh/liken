@@ -11,6 +11,7 @@ mod banner;
 mod biography;
 mod cleared;
 mod clock;
+mod dialogue;
 mod doubles;
 mod faces;
 mod home;
@@ -49,6 +50,8 @@ use media_screen::status::{Activity, Status};
 
 use super::*;
 use crate::art::{ArtCounts, Image};
+use crate::catalog::dialogue::Heard;
+use crate::catalog::dialogue::ask::Ask;
 use crate::catalog::draw::Date;
 use crate::catalog::pool::Candidate;
 use crate::catalog::{
@@ -161,6 +164,14 @@ struct Fake {
     // Whether a search finds the serials library's shows in place of the
     // films.
     finds_series: bool,
+    // The first film a search finds by its plot alone, and zero where it
+    // finds every one by its title.
+    aside_from: usize,
+    // Whether this source searches dialogue, the last text it was asked
+    // for, and the answer it has ready.
+    listens: bool,
+    asked: Option<Ask>,
+    heard: Option<Heard>,
     // Where each episode of the fake serial is in its file, by its numbers.
     // An episode not named here is the whole of its file.
     places: Vec<((i64, i64), Place)>,
@@ -555,6 +566,10 @@ impl Source for Fake {
                 slots: (1..=self.movies)
                     .map(|number| Slot::of("screening/films", "movies", self.member(number)))
                     .filter(|slot| slot.title.to_lowercase().contains(&text.to_lowercase()))
+                    .map(|slot| Slot {
+                        aside: (1..=numbered(&slot.id)).contains(&self.aside_from),
+                        ..slot
+                    })
                     .collect(),
             },
         }
@@ -844,6 +859,15 @@ impl Source for Fake {
 
     fn files(&mut self, _library: &str, _item: &str) -> Vec<FileFacts> {
         Vec::new()
+    }
+
+    fn listen(&mut self, ask: Option<Ask>) -> bool {
+        self.asked = ask;
+        self.listens
+    }
+
+    fn heard(&mut self) -> Option<Heard> {
+        self.heard.take()
     }
 
     fn changed(&mut self) -> Change {

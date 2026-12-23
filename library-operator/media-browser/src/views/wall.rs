@@ -16,7 +16,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Color, Rectangle};
 
-use super::{Card, Tone, area, artwork, asked, card, progress, scroll, text};
+use super::{Card, area, asked, card, pictured, progress, scroll, text};
 use crate::art::Art;
 use crate::audience::faces::Faces;
 use crate::look;
@@ -48,7 +48,8 @@ pub const POSTERS: Shape = Shape {
     columns: COLUMNS,
 };
 
-/// The shape of a wall of episode stills, which a series' page draws too.
+/// The shape of a wall of episode stills, which a series' page draws too,
+/// and of the frames of video on a search wall.
 pub const STILLS: Shape = Shape {
     ratio: STILL,
     columns: 4,
@@ -241,7 +242,14 @@ pub fn draw<T: Card, A: Art>(
         let item = &grid.items[index];
         if !range.contains(&index) {
             let ahead = slot(&cells, index, grid.offset, grid.columns);
-            if !item.art().is_empty() {
+            if let Some(moment) = item.moment() {
+                let _ = store.moment(
+                    library_of(item, grid.library),
+                    moment,
+                    ahead.width as u32,
+                    ahead.height as u32,
+                );
+            } else if !item.art().is_empty() {
                 let _ = store.covered(
                     library_of(item, grid.library),
                     item.art(),
@@ -252,15 +260,7 @@ pub fn draw<T: Card, A: Art>(
             continue;
         }
         let slot = placed(slot(&cells, index, grid.offset, grid.columns), grid.region);
-        artwork(
-            frame,
-            store,
-            library_of(item, grid.library),
-            item.art(),
-            slot,
-            item.name(),
-            Tone::Full,
-        );
+        pictured(frame, store, library_of(item, grid.library), item, slot);
         progress::draw(frame, item, slot);
         if let Some(faces) = grid.faces {
             progress::faces(frame, item, slot, faces);

@@ -46,7 +46,7 @@ impl Movie {
         match self.focus {
             Focus::Buttons(index) => {
                 let words = row::Button::drawn(&self.buttons());
-                let names: Vec<&str> = words.iter().map(|(_, name)| *name).collect();
+                let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
                 (index < names.len()).then(|| buttons::button(&names, index, at))
             }
             Focus::Marks(index) => {

@@ -72,10 +72,10 @@ fn gullwing() -> Index {
         &["Gullwing"],
     );
     let nightly = series(&mut builder, "series:2", "Nightly", "1996", &[]);
-    builder.fold(nightly, Where::EpisodeTitle, "The Long Fall");
-    builder.fold(
+    builder.episode(
         nightly,
-        Where::EpisodePlot,
+        (1, 3),
+        "The Long Fall",
         "A reporter follows Gullwing across the rooftops and files nothing.",
     );
     builder.finish()
@@ -120,6 +120,34 @@ fn a_diacritic_folds_away_on_both_sides() {
 }
 
 #[test]
+fn a_title_is_found_with_its_apostrophe_or_without_it() {
+    let mut builder = Builder::new();
+    movie(
+        &mut builder,
+        "movie:7",
+        "Don't Wake the Harbour",
+        "1951",
+        &[],
+    );
+    movie(
+        &mut builder,
+        "movie:8",
+        "Don\u{2019}t Wake the Harbour",
+        "1950",
+        &[],
+    );
+    movie(&mut builder, "movie:9", "Donkey Dunes", "1949", &[]);
+    let index = builder.finish();
+    let found = |query| titles(&index.find(query)).join(" | ");
+    let both = "Don't Wake the Harbour | Don\u{2019}t Wake the Harbour";
+    assert_eq!(found("dont"), both);
+    assert_eq!(found("don't"), both);
+    assert_eq!(found("don\u{2019}t"), both);
+    assert_eq!(found("dont wake the harbour"), both);
+    assert_eq!(found("don't wake the harbour"), both);
+}
+
+#[test]
 fn a_substring_inside_a_word_is_the_last_kind_of_match() {
     let mut builder = Builder::new();
     movie(&mut builder, "movie:5", "Wing of Salt", "2013", &[]);
@@ -157,11 +185,55 @@ fn a_person_answers_as_the_slot_their_page_opens_from() {
 fn an_episode_answers_as_its_series_once_however_many_of_them_match() {
     let mut builder = Builder::new();
     let place = series(&mut builder, "series:3", "The Serial", "1970", &[]);
-    builder.fold(place, Where::EpisodeTitle, "The Coppice");
-    builder.fold(place, Where::EpisodePlot, "The coppice at dusk.");
+    builder.episode(place, (1, 1), "The Coppice", "The coppice at dusk.");
     let hits = builder.finish().find("coppice");
     assert_eq!(titles(&hits), ["The Serial"]);
     assert_eq!(hits[0].id, "series:3");
+}
+
+// A series is found by the words of one text: one episode's title and plot,
+// or the series' own plot. Its names count with either, so a person can
+// name the show and then the episode.
+#[test]
+fn a_series_is_found_by_the_words_of_one_episode_and_not_of_several() {
+    let mut builder = Builder::new();
+    let place = builder.add(Item {
+        slot: Slot {
+            title: "The Ferry".into(),
+            ..Slot::default()
+        },
+        strings: vec![
+            (Where::Title, "The Ferry".into()),
+            (Where::Plot, "Two sisters run a river crossing.".into()),
+        ],
+        ..Item::default()
+    });
+    builder.episode(place, (1, 1), "High Water", "The lantern goes out.");
+    builder.episode(
+        place,
+        (2, 4),
+        "The Harvest",
+        "A lantern on the harbour wall.",
+    );
+    let index = builder.finish();
+    let cases = [
+        // The text, and the second line of the one card it finds.
+        ("lantern harbour", Some("S02 · E04 · The Harvest")),
+        ("harvest lantern", Some("S02 · E04 · The Harvest")),
+        ("lantern", Some("S01 · E01 · High Water")),
+        ("ferry harvest", Some("S02 · E04 · The Harvest")),
+        ("sisters river", Some("")),
+        ("ferry sisters", Some("")),
+        ("ferry", Some("")),
+        // One word from each of two texts.
+        ("water harbour", None),
+        ("sisters lantern", None),
+    ];
+    for (text, line) in cases {
+        let hits = index.find(text);
+        let line = line.map(str::to_string);
+        assert_eq!(hits.first().map(|hit| hit.matched.clone()), line, "{text}");
+    }
 }
 
 // One set of the fixture, with a sort key that differs from its title.

@@ -402,7 +402,7 @@ fn ordered() -> (Movie, Films) {
 
 // The words of the page's button row, which is what a person reads on
 // the buttons.
-fn words(page: &Movie) -> Vec<&'static str> {
+fn words(page: &Movie) -> Vec<std::borrow::Cow<'static, str>> {
     page.buttons().iter().map(|button| button.word()).collect()
 }
 

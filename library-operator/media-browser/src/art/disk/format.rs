@@ -241,7 +241,7 @@ fn decode(
 
 fn valid_dimensions(key: &Key, width: u32, height: u32) -> bool {
     match key.fit {
-        Fit::Cover => width == key.width && height == key.height,
+        Fit::Cover | Fit::Frame(_) => width == key.width && height == key.height,
         Fit::Contain => width > 0 && height > 0 && width <= key.width && height <= key.height,
     }
 }

@@ -8,7 +8,7 @@ use crate::catalog::franchise::SERIES;
 pub mod rating;
 
 // The separator between two facts on one line.
-const BETWEEN: &str = " · ";
+pub const BETWEEN: &str = " · ";
 
 /// The word a card reads a kind as. The catalog's series library and a
 /// franchise file's series entry carry the same kind word; everything

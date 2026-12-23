@@ -15,15 +15,20 @@ pub(super) struct Key {
 
 impl Key {
     pub(super) fn bytes(&self) -> Option<Vec<u8>> {
+        let mut fit = match self.fit {
+            Fit::Cover => vec![0],
+            Fit::Contain => vec![1],
+            Fit::Frame(_) => vec![2],
+        };
+        if let Fit::Frame(frame) = self.fit {
+            fit.extend(frame.to_be_bytes());
+        }
         let fields: [&[u8]; 5] = [
             self.library.as_bytes(),
             self.art.as_bytes(),
             &self.width.to_be_bytes(),
             &self.height.to_be_bytes(),
-            &[match self.fit {
-                Fit::Cover => 0,
-                Fit::Contain => 1,
-            }],
+            &fit,
         ];
         let capacity = fields
             .iter()
@@ -81,6 +86,10 @@ mod tests {
         assert_ne!(
             base.digest(),
             key("movies", "poster.jpg", 240, 360, Fit::Contain).digest()
+        );
+        assert_ne!(
+            key("movies", "sheets", 240, 360, Fit::Frame(1)).digest(),
+            key("movies", "sheets", 240, 360, Fit::Frame(2)).digest()
         );
     }
 

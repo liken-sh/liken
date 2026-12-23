@@ -5,7 +5,7 @@ use media_screen::{Bus, Wiring};
 
 use media_browser::art::volumes::{self, Volumes};
 use media_browser::browser::Browser;
-use media_browser::catalog::local::LocalCatalog;
+use media_browser::catalog::local::{Dialogue, LocalCatalog, RESERVE};
 use media_browser::catalog::{Source, progress};
 use media_browser::harness::options::HELP;
 use media_browser::harness::{self, Invocation, Options};
@@ -129,6 +129,20 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
             println!("{}", progress::line(&resume));
         }
         return Ok(());
+    }
+
+    // The text of the dialogue is on the library volumes, so a run with none
+    // searches titles alone.
+    if let Some(index) = options.dialogue_file()
+        && !options.library_roots.is_empty()
+    {
+        let dialogue = Dialogue {
+            index,
+            roots: options.library_roots.clone(),
+            languages: options.preferences.languages(),
+            reserve: RESERVE,
+        };
+        source = source.with_dialogue(dialogue, &updates);
     }
 
     let roots = options.library_roots.iter().cloned().collect();

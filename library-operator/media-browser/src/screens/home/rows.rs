@@ -390,6 +390,8 @@ fn library_item(entry: LibraryEntry) -> Item {
         progress: None,
         reached: Default::default(),
         franchise: None,
+        aside: false,
+        said: None,
     }
 }
 
@@ -419,6 +421,8 @@ fn genre_item(entry: GenreEntry) -> Item {
         progress: None,
         reached: Default::default(),
         franchise: None,
+        aside: false,
+        said: None,
     }
 }
 
@@ -452,6 +456,8 @@ fn franchise_item(entry: FranchiseEntry) -> Item {
         progress: None,
         reached: Default::default(),
         franchise: None,
+        aside: false,
+        said: None,
     }
 }
 

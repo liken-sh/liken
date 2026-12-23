@@ -21,7 +21,7 @@ use crate::audience::{self, Audience, Person};
 use crate::bus::{self, next, play};
 use crate::catalog::draw::Date;
 use crate::catalog::search::Size;
-use crate::catalog::{Selection, Source};
+use crate::catalog::{Identity, Selection, Source};
 use crate::clock;
 use crate::harness::{Screen, Waker};
 use crate::log::Log;
@@ -687,6 +687,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             selection: request.selection,
             start,
             next: next.map(Box::new),
+            recorded: true,
         });
     }
 
@@ -786,6 +787,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         selection: &Selection,
         start: Option<i64>,
         next: Option<&Next>,
+        recorded: bool,
     ) -> bool {
         let people = self.audience.current(self.clock).to_vec();
         self.did(format!("asked to play {}", selection.named()));
@@ -819,7 +821,13 @@ impl<S: Source, A: Art> Browser<S, A> {
         }
         // The work is read before the bus is borrowed, because the read
         // wants the source and the publish holds a borrow of the bus.
-        let identity = self.source.identity(library, selection);
+        // A play that is not to be recorded names no work, as a trailer
+        // names none, and the progress store then keeps it against the
+        // `Player` alone.
+        let identity = match recorded {
+            true => self.source.identity(library, selection),
+            false => Identity::default(),
+        };
         let next = next.map(|next| upnext::resumed(&mut self.source, next, &people));
         let files = lines::count(items.len(), "file");
         let Some(bus) = &self.bus else {
@@ -1026,6 +1034,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let delivered = self.store.get_mut().delivered();
         let landed = self.landed_home();
         let told = self.landed_biographies();
+        let heard = self.landed_dialogue();
         // The source names what changed. A catalog change, and a progress
         // change no play names, go through the policy, which reads the whole
         // screen at once on a shown screen and holds the read on a hidden
@@ -1062,6 +1071,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             || delivered
             || landed
             || told
+            || heard
             || caught_up
             || live
             || refreshed

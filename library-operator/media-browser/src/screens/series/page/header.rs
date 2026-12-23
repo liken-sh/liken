@@ -196,12 +196,12 @@ impl<A: Art> Page<'_, A> {
         };
         // The row stands over the backdrop, so the end time draws over a
         // halo, the way the status line under it does.
-        let names: Vec<&str> = words.iter().map(|(_, name)| *name).collect();
+        let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
         buttons::draw_aside(
             frame,
             &names,
             beside,
-            &still.ends(self.now),
+            &series.ends(self.now),
             region.x + region.width,
             true,
         );

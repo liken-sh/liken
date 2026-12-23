@@ -72,7 +72,8 @@ use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::{Alignment, LineHeight, Shaping};
 use iced_winit::core::{Color, Font, Pixels, Point, Rectangle, Size};
 
-use crate::art::{Art, Image};
+use crate::art::{Art, Image, Shown};
+use crate::catalog::dialogue::Moment;
 use crate::look;
 
 /// What a primitive reads off one of a screen's items. A screen
@@ -139,6 +140,12 @@ pub trait Card {
     /// facts of the row that fit in this many characters.
     fn line_fitting(&self, _chars: usize) -> &str {
         self.caption()
+    }
+
+    /// The moment of the film the card draws in place of the item's art:
+    /// the frame a quoted line is said over. Nothing on every other card.
+    fn moment(&self) -> Option<&Moment> {
+        None
     }
 
     /// How many episodes of a folded show are current, which a strip
@@ -263,6 +270,35 @@ pub(crate) fn artwork<A: Art>(
                 slot.width - 16.0,
             ),
         );
+    }
+}
+
+/// The art of one card in its slot: the frame of its moment where it has
+/// one, and its own art where it has none or the video has no such frame.
+pub(crate) fn pictured<T: Card, A: Art>(
+    frame: &mut canvas::Frame<Renderer>,
+    store: &mut A,
+    library: &str,
+    card: &T,
+    slot: Rectangle,
+) {
+    let shown = card
+        .moment()
+        .map(|moment| store.moment(library, moment, slot.width as u32, slot.height as u32));
+    match shown {
+        Some(Shown::Ready(image)) => paint(frame, &image, slot, Tone::Full),
+        // The slot keeps its ground until the frame lands, because a poster
+        // drawn for the moment before would flash.
+        Some(Shown::Waiting) => frame.fill_rectangle(slot.position(), slot.size(), look::slot()),
+        Some(Shown::Missing) | None => artwork(
+            frame,
+            store,
+            library,
+            card.art(),
+            slot,
+            card.name(),
+            Tone::Full,
+        ),
     }
 }
 

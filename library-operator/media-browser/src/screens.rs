@@ -37,8 +37,9 @@ use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 pub use crate::bus::mark::TitleMark;
 use crate::catalog::anniversary;
+use crate::catalog::dialogue::{Moment, Said};
 use crate::catalog::draw::Date;
-use crate::catalog::{InSeries, Played, Query, Score, Selection, Slot, Source};
+use crate::catalog::{InSeries, Played, Query, Score, Selection, Slot, Source, progress};
 use crate::views::curtain::Curtain;
 use crate::views::field::TextField;
 use crate::views::{
@@ -96,6 +97,10 @@ pub enum Step {
         // The work that follows this one. The page that answered the press
         // names it, and it is nothing where the container ends here.
         next: Option<Box<upnext::Next>>,
+        /// Whether the play counts as the audience's progress in the work.
+        /// A play from a line of dialogue does not, and leaves the place
+        /// they had.
+        recorded: bool,
     },
     /// Mark what the person chose watched, or clear its progress, for
     /// everyone at the screen. Only the browser holds the audience and the
@@ -473,6 +478,13 @@ pub struct Item {
     // only on a card of the continue-watching row whose first reason is a
     // franchise, and it is nothing on every other item.
     pub franchise: Option<InFranchise>,
+    /// Whether a search met only an episode's title or a plot, and not a
+    /// name of the work.
+    pub aside: bool,
+    /// The line of dialogue a search found the work by. The card is then
+    /// the frame of that moment with the line under it, and a press opens
+    /// the page at the line.
+    pub said: Option<Box<Said>>,
 }
 
 // The franchise page a card opens and the member its focus lands on, by
@@ -634,6 +646,21 @@ impl Item {
             Some(scores) => scores.words(),
             None => under,
         };
+        // A line of dialogue leads its card, in the italic face a film's own
+        // tagline takes. Under it are the title and the time of the line,
+        // because the frame shows neither.
+        let (caption, under, tagline) = match &slot.said {
+            None => (caption, under, tagline),
+            Some(said) => {
+                let time = progress::position(said.at, 0);
+                let title = match &slot.episode {
+                    Some(place) => facts::joined(&[&place.name, &numbers]),
+                    None => facts::joined(&[&slot.title, year]),
+                };
+                let under = facts::joined(&[&title, &time]);
+                (said.quote.cut(|_| true), under, true)
+            }
+        };
         Self {
             library: slot.library,
             art_library: String::new(),
@@ -655,6 +682,8 @@ impl Item {
             progress: slot.progress,
             reached: Default::default(),
             franchise: None,
+            aside: slot.aside,
+            said: slot.said,
         }
     }
 
@@ -662,8 +691,25 @@ impl Item {
     /// each at the size it draws at, so the smaller second line keeps
     /// the words the first would have lost.
     pub fn fit(&mut self, band: f32) {
-        self.fitted = card::cut(&self.caption, band);
-        self.under_fitted = card::under_cut(&self.under, band);
+        self.fitted = match &self.said {
+            // The cut keeps the words the search met, wherever in the line
+            // they are.
+            Some(said) => {
+                let quote = said.quote.cut(|text| card::fits(text, band));
+                card::cut(&quote, band)
+            }
+            None => card::cut(&self.caption, band),
+        };
+        self.under_fitted = match (&self.said, self.under.rsplit_once(facts::BETWEEN)) {
+            // The time of a line ends the second line, and a long title gives
+            // way to it.
+            (Some(_), Some((title, time))) => {
+                let time = format!("{}{time}", facts::BETWEEN);
+                let room = band - card::under_width(&time);
+                format!("{}{time}", card::under_cut(title, room))
+            }
+            _ => card::under_cut(&self.under, band),
+        };
     }
 }
 
@@ -754,7 +800,7 @@ impl Card for Item {
     }
 
     fn ratio(&self) -> f32 {
-        match self.episode.is_some() {
+        match self.episode.is_some() || self.said.is_some() {
             true => STILL,
             false => POSTER,
         }
@@ -799,6 +845,10 @@ impl Card for Item {
 
     fn tiles(&self) -> &[(String, String)] {
         &self.tiles
+    }
+
+    fn moment(&self) -> Option<&Moment> {
+        self.said.as_ref()?.frame.as_ref()
     }
 
     fn new_episodes(&self) -> usize {
@@ -849,6 +899,8 @@ mod tests {
             progress: None,
             matched: String::new(),
             scores: None,
+            aside: false,
+            said: None,
         }
     }
 

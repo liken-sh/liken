@@ -21,6 +21,8 @@ pub(crate) fn decode_art(path: &Path, width: u32, height: u32, fit: Fit) -> Opti
     let scaled = match fit {
         Fit::Cover => decoded.resize_to_fill(width, height, FilterType::Triangle),
         Fit::Contain => decoded.resize(width, height, FilterType::Triangle),
+        // A frame is one part of its file, so `trickplay` decodes it.
+        Fit::Frame(_) => return None,
     };
     Some(Scaled::new(
         scaled.width(),

@@ -20,7 +20,7 @@ mod build;
 
 // The fold: what every string and every query text is reduced to
 // before they are compared.
-mod fold;
+pub(super) mod fold;
 
 // The rank: where a match landed and how it matched, as the byte a read
 // orders hits by.
@@ -82,6 +82,17 @@ struct Someone {
     headshot: bool,
 }
 
+// One text of an item: the strings a search reads together. An item's own
+// text is its names and its plot, and each episode of a series is a text
+// more, with its numbers and its title, which name it on the card.
+#[derive(Debug, Clone, Copy, Default)]
+struct Text {
+    item: u32,
+    season: u16,
+    episode: u16,
+    title: Span,
+}
+
 /// How large the index is. `entries` counts the strings folded in,
 /// `items` the titles and people, `words` the vocabulary, and `bytes`
 /// the memory the arrays hold. The stats line reports it.
@@ -94,19 +105,18 @@ pub struct Size {
 }
 
 /// The index. Every string is a span into one text arena, and every
-/// link from a word to an item is a `u32` place and a `u8` rank in two
-/// parallel arrays. Flat arrays keep the index at a few bytes per link
+/// link from a word to a text is one `u32`, the text's number over the rank
+/// of the word in it. Flat arrays keep the index at a few bytes per link
 /// and let a read walk them with no pointer chasing.
 #[derive(Debug, Default)]
 pub struct Index {
     text: String,
     words: Vec<Span>,
-    // The offset where each word's links start in `places` and `ranks`.
-    // It has one entry more than `words`, so the links of word `n` are
+    // The offset where each word's links start in `links`. It has one entry more than `words`, so the links of word `n` are
     // always `firsts[n]..firsts[n + 1]`.
     firsts: Vec<u32>,
-    places: Vec<u32>,
-    ranks: Vec<u8>,
+    links: Vec<u32>,
+    texts: Vec<Text>,
     items: Vec<Held>,
     // Every title's alternate titles, each title's together in one run.
     alternates: Vec<Span>,
@@ -117,30 +127,35 @@ pub struct Index {
 }
 
 impl Index {
-    /// The ranked hits for this text. Every word of the text must match
-    /// the same item, so "gullwing 1989" narrows instead of widening. Text
-    /// that folds to no words answers nothing.
+    /// The ranked hits for this text. Every word of it must match the same
+    /// item, so "gullwing 1989" narrows instead of widening, and within the
+    /// item one text and the item's names: a long series says most words
+    /// somewhere, so words out of several episodes are no match. Text that
+    /// folds to no words answers nothing.
     pub fn find(&self, text: &str) -> Vec<Slot> {
-        let asked = fold::words(text);
+        let asked = fold::asked(text);
         if asked.is_empty() {
             return Vec::new();
         }
-        let mut found = Found::new(self.count());
-        for (turn, word) in asked.iter().enumerate() {
-            self.walk(word, turn as u32, &mut found);
+        let mut found = Found::new(self.count(), self.texts.len());
+        for word in &asked {
+            self.walk(word, &mut found);
+            found.close(&self.texts);
         }
+        found.settle(&self.texts);
         let mut hits: Vec<usize> = (0..self.count())
-            .filter(|item| found.hits[*item] as usize == asked.len())
+            .filter(|item| found.best[*item] != NOWHERE)
             .collect();
-        for item in &hits {
-            found.close(*item);
-        }
         hits.sort_by(|one, other| self.order(&found, *one, *other));
         hits.into_iter()
             .map(|item| {
                 let mut slot = self.slot(item);
-                if rank::on_alternate(found.best[item]) {
+                let rank = found.rank(item);
+                slot.aside = rank::aside(rank);
+                if rank::on_alternate(rank) {
                     slot.matched = self.matched(item, &asked);
+                } else if found.on_episode(item) {
+                    slot.matched = self.episode(found.text[item] as usize);
                 }
                 slot
             })
@@ -172,6 +187,17 @@ impl Index {
         self.slice(best.1).to_string()
     }
 
+    // The episode a hit matched, for the second line of its card, because
+    // the card shows the series.
+    fn episode(&self, text: usize) -> String {
+        let text = &self.texts[text];
+        let numbers = format!("S{:02} · E{:02}", text.season, text.episode);
+        match self.slice(text.title) {
+            "" => numbers,
+            title => format!("{numbers} · {title}"),
+        }
+    }
+
     /// The size of the index, counted from the arrays' capacities.
     pub fn size(&self) -> Size {
         Size {
@@ -181,8 +207,8 @@ impl Index {
             bytes: self.text.capacity()
                 + self.words.capacity() * size_of::<Span>()
                 + self.firsts.capacity() * size_of::<u32>()
-                + self.places.capacity() * size_of::<u32>()
-                + self.ranks.capacity()
+                + self.links.capacity() * size_of::<u32>()
+                + self.texts.capacity() * size_of::<Text>()
                 + self.items.capacity() * size_of::<Held>()
                 + self.alternates.capacity() * size_of::<Span>()
                 + self.people.capacity() * size_of::<Someone>()
@@ -199,16 +225,16 @@ impl Index {
     // over the whole vocabulary because the inside-a-word rung has no
     // order that groups its matches. At 80,000 words the scan takes
     // about 10 ms in a debug build.
-    fn walk(&self, asked: &str, turn: u32, found: &mut Found) {
+    fn walk(&self, asked: &str, found: &mut Found) {
         for (word, span) in self.words.iter().enumerate() {
             let Some(relation) = rank::relate(self.slice(*span), asked) else {
                 continue;
             };
             let links = self.firsts[word] as usize..self.firsts[word + 1] as usize;
             for link in links {
-                let item = self.places[link] as usize;
-                let stored = self.ranks[link];
-                found.mark(item, turn, rank::found(stored, relation), stored);
+                let (text, stored) = rank::unpacked(self.links[link]);
+                let item = self.texts[text].item as usize;
+                found.mark(item, text, rank::found(stored, relation), stored);
             }
         }
     }
@@ -216,8 +242,9 @@ impl Index {
     // The order two hits stand in: the rank, then the kind, then the
     // newest release, then the sort key.
     fn order(&self, found: &Found, one: usize, other: usize) -> std::cmp::Ordering {
-        found.best[one]
-            .cmp(&found.best[other])
+        found
+            .rank(one)
+            .cmp(&found.rank(other))
             .then_with(|| self.ties(found, one).cmp(&self.ties(found, other)))
             .then_with(|| self.released(other).cmp(self.released(one)))
             .then_with(|| self.sort_key(one).cmp(self.sort_key(other)))
@@ -228,7 +255,7 @@ impl Index {
     // came off an episode's string, the hit ties as an episode, which
     // keeps the plan's order of series before episodes.
     fn ties(&self, found: &Found, item: usize) -> Kind {
-        if found.episode[item] {
+        if found.on_episode(item) {
             return Kind::Episode;
         }
         match self.items.get(item) {
@@ -284,6 +311,8 @@ impl Index {
             progress: None,
             matched: String::new(),
             scores: None,
+            aside: false,
+            said: None,
         }
     }
 
@@ -306,60 +335,81 @@ impl Index {
     }
 }
 
-// The tally one read builds over every item. An item's rank is the
-// weakest of the ranks its query words reached. With the best instead,
-// "serial 03" would rank "Serial 12" (whose episode is titled "Segment
-// 03") level with "Serial 03", because both match "serial" on the title.
+// The tally one read builds over every text. A text's rank is the weakest
+// of the ranks its query words reached. With the best instead, "serial 03"
+// would rank "Serial 12" (whose episode is titled "Segment 03") level with
+// "Serial 03", because both match "serial" on the title.
+//
+// A rank here is the rank a read compares, over one bit for a match on an
+// episode's string. The bit ranks an equal match on an item's own string
+// first, and it decides the kind a tie breaks by.
 struct Found {
-    best: Vec<u8>,
-    episode: Vec<bool>,
-    word: Vec<u8>,
-    from: Vec<bool>,
-    turn: Vec<u32>,
-    hits: Vec<u32>,
+    // The weakest word of each text so far.
+    texts: Vec<u16>,
+    // The best match of the word in hand, for each item's names and for
+    // each text's other strings.
+    names: Vec<u16>,
+    words: Vec<u16>,
+    // The best text of each item and its rank, once every word is in.
+    best: Vec<u16>,
+    text: Vec<u32>,
 }
 
+// The rank of a word that is not there, which is weaker than every other.
+const NOWHERE: u16 = u16::MAX;
+
 impl Found {
-    fn new(items: usize) -> Self {
+    fn new(items: usize, texts: usize) -> Self {
         Self {
-            best: vec![0; items],
-            episode: vec![false; items],
-            word: vec![0; items],
-            from: vec![false; items],
-            turn: vec![u32::MAX; items],
-            hits: vec![0; items],
+            texts: vec![0; texts],
+            names: vec![NOWHERE; items],
+            words: vec![NOWHERE; texts],
+            best: vec![NOWHERE; items],
+            text: vec![0; items],
         }
     }
 
-    // One match of one query word on one item. A word counts once per
-    // item however many strings it lands in, so an item with a long
-    // plot does not out-hit an item whose title is the word.
-    fn mark(&mut self, item: usize, turn: u32, rank: u8, stored: u8) {
-        let episode = rank::from_episode(stored);
-        if self.turn[item] != turn {
-            self.close(item);
-            self.turn[item] = turn;
-            self.hits[item] += 1;
-            self.word[item] = rank;
-            self.from[item] = episode;
-            return;
+    // One match of one query word. A word counts at its best match however
+    // many strings it lands in, so an item with a long plot does not
+    // out-hit an item whose title is the word.
+    fn mark(&mut self, item: usize, text: usize, rank: u8, stored: u8) {
+        let rank = u16::from(rank) << 1 | u16::from(rank::from_episode(stored));
+        let best = match rank::on_name(stored) {
+            true => &mut self.names[item],
+            false => &mut self.words[text],
+        };
+        *best = rank.min(*best);
+    }
+
+    // Fold the word just finished into every text's rank. The names of an
+    // item count with each of its texts, so "the serial, the coppice" finds
+    // the episode. A word that is in neither leaves the text out for good.
+    fn close(&mut self, texts: &[Text]) {
+        for (at, text) in texts.iter().enumerate() {
+            let word = self.words[at].min(self.names[text.item as usize]);
+            self.texts[at] = self.texts[at].max(word);
         }
-        if rank < self.word[item] {
-            self.word[item] = rank;
-            self.from[item] = episode;
-        } else if rank == self.word[item] && !episode {
-            self.from[item] = false;
+        self.names.fill(NOWHERE);
+        self.words.fill(NOWHERE);
+    }
+
+    // Take each item's best text. The first of equals is the item's own.
+    fn settle(&mut self, texts: &[Text]) {
+        for (at, text) in texts.iter().enumerate() {
+            let item = text.item as usize;
+            if self.texts[at] < self.best[item] {
+                self.best[item] = self.texts[at];
+                self.text[item] = at as u32;
+            }
         }
     }
 
-    // Fold the word just finished into the item's rank. The word with the
-    // weakest rank decides, and whether that word landed on an episode's
-    // string decides the kind the tie breaks by.
-    fn close(&mut self, item: usize) {
-        if self.word[item] > self.best[item] {
-            self.best[item] = self.word[item];
-            self.episode[item] = self.from[item];
-        }
+    fn rank(&self, item: usize) -> u8 {
+        (self.best[item] >> 1) as u8
+    }
+
+    fn on_episode(&self, item: usize) -> bool {
+        self.best[item] & 1 == 1
     }
 }
 

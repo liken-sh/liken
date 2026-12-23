@@ -5,8 +5,9 @@
 
 use super::{Focus, Series, Still, progress};
 use crate::catalog::{Selection, Source};
+use crate::clock::{self, Time};
 use crate::focus;
-use crate::screens::movie::{marked_duration, row, watch};
+use crate::screens::movie::{line, marked_duration, row, watch};
 use crate::screens::{Step, upnext};
 
 impl Series {
@@ -109,6 +110,7 @@ impl Series {
         let selection = self.episode(still);
         let start = match button {
             row::Button::Resume => progress::start(still),
+            row::Button::From(at) => Some(line::start(at)),
             row::Button::Play
             | row::Button::StartOver
             | row::Button::Trailer
@@ -127,6 +129,7 @@ impl Series {
                 self.via.as_ref(),
             )
             .map(Box::new),
+            recorded: !matches!(button, row::Button::From(_)),
         };
         match button {
             row::Button::PickUp => Step::PickUp {
@@ -150,6 +153,44 @@ impl Series {
         if self.reach.changes(still) {
             buttons.push(row::Button::PickUp);
         }
-        buttons
+        line::joined(buttons, self.line_of(still))
+    }
+
+    /// The same page, opened by a line of one episode said at this second,
+    /// with that episode's row open and focus on the button that plays from
+    /// the line. The numbers the page was opened at name the episode.
+    pub fn at_line(mut self, at: i64) -> Self {
+        self.arrive();
+        if let Focus::Episode(index, _) = self.focus {
+            self.line = Some((self.stills[index].id.clone(), at));
+            let place = line::place(&self.episode_row(index)).unwrap_or(0);
+            self.focus = Focus::Episode(index, place);
+        }
+        self
+    }
+
+    fn line_of(&self, still: &Still) -> Option<i64> {
+        let (id, at) = self.line.as_ref()?;
+        (*id == still.id).then_some(*at)
+    }
+
+    /// When a press on the open episode's row would end, read at `now`, for
+    /// the words beside the row: a play from the line while its button has
+    /// focus, and the row's first button otherwise.
+    pub fn ends(&self, now: Time) -> String {
+        let Some(still) = self.opened() else {
+            return String::new();
+        };
+        let line = self.line_of(still).filter(|_| {
+            matches!(self.focus, Focus::Episode(index, button)
+                if line::place(&self.episode_row(index)) == Some(button))
+        });
+        match line {
+            Some(at) => {
+                let duration = marked_duration(still.progress.as_ref(), still.duration);
+                clock::ends(now, duration - line::start(at))
+            }
+            None => still.ends(now),
+        }
     }
 }

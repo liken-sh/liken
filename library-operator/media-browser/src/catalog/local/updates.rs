@@ -90,16 +90,22 @@ impl Shared {
     // The mark names its kind because the stream that carries it follows
     // one table, and the table says which of the two stores changed.
     pub(super) fn mark(&self, change: Change) {
+        self.raise(change, true);
+    }
+
+    // `indexed` is whether the title index holds anything of the table that
+    // changed. Without it the browser reads its page again and the index
+    // stands.
+    fn raise(&self, change: Change, indexed: bool) {
         if change.catalog() {
             self.changed.store(true, Ordering::Release);
         }
         if change.progress() {
             self.progressed.store(true, Ordering::Release);
         }
-        // Only a catalog change moves the revision, because the search
-        // index is built over the catalog's tables and a progress row
-        // holds nothing it indexes.
-        if change.catalog() {
+        // Only a change to a table the search index is built over moves the
+        // revision. A progress row holds nothing it indexes.
+        if change.catalog() && indexed {
             *self
                 .revision
                 .lock()
@@ -182,6 +188,12 @@ pub(super) fn follow(
     });
 }
 
+// Whether the title index holds anything of this table. A theme of a title
+// is a list on the home page, and no search reads it.
+fn indexed(table: &str) -> bool {
+    table != "themes"
+}
+
 // The events between one stream and the next are gone, and only a full
 // re-read covers them. So a stream marks changed when it connects after
 // the thread was `away`, because of a stream that ended or an attempt that
@@ -200,7 +212,7 @@ fn stream(
         return false;
     };
     if away {
-        shared.mark(change);
+        shared.raise(change, indexed(table));
     }
     let mut reader = BufReader::new(response.into_body().into_reader());
     let mut line = String::new();
@@ -221,7 +233,7 @@ fn stream(
             Err(_) => break,
         }
     }
-    shared.mark(change);
+    shared.raise(change, indexed(table));
     true
 }
 
@@ -241,7 +253,7 @@ fn idle(error: &std::io::Error) -> bool {
 // rather than lose the change.
 fn fold(shared: &Shared, table: &str, change: Change, event: &str) {
     if !change.progress() {
-        shared.mark(change);
+        shared.raise(change, indexed(table));
         return;
     }
     match named(table, event) {

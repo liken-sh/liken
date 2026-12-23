@@ -30,6 +30,7 @@ impl Wall {
     pub fn marked(&self, bounds: Rectangle) -> Option<Rectangle> {
         let around = match (self.grid(), self.focus) {
             (Some(keys), _) => Some(keys.focused(grid_at(bounds.width))),
+            (None, Focus::Slots) if !self.sections().is_empty() => self.mixed_box(bounds),
             (None, Focus::Slots) => wall::focused(&self.slotted(bounds).0),
             (None, Focus::Rail(cell)) => rail::focused(
                 region(bounds, self.under_band(), self.slots.shape()),
@@ -45,7 +46,10 @@ impl Wall {
     /// the pace of a press, or snap there where nothing pressed. The answer
     /// is the second the scroll comes to rest.
     pub fn follow(&mut self, bounds: Rectangle, at: f64, pace: Option<f64>) -> f64 {
-        let (_, settled) = self.slotted(bounds);
+        let settled = match self.sections().is_empty() {
+            true => self.slotted(bounds).1,
+            false => self.mixed_rest(bounds),
+        };
         self.scroll.follow(settled, at, pace, look::SCROLL)
     }
 }

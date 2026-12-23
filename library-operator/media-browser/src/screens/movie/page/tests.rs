@@ -97,6 +97,7 @@ pub(super) fn crowded(focus: Focus) -> Movie {
         finish: None,
         people: Vec::new(),
         via: None,
+        line: None,
         set: Some(Set {
             id: "set:films".into(),
             heading: "The Set".into(),
@@ -121,6 +122,8 @@ pub(super) fn crowded(focus: Focus) -> Movie {
                 progress: None,
                 reached: Default::default(),
                 franchise: None,
+                aside: false,
+                said: None,
             }],
             current: 0,
         }),
@@ -547,16 +550,20 @@ fn a_line_the_movie_does_not_carry_takes_no_height_and_no_gap() {
     assert_eq!(blocks.tagline.top, blocks.plot.top);
 }
 
-// A film with a start to resume and a trailer draws the widest row, and
-// it fits in the text column at 1920 by 1080.
+// A film with a start to resume, and a trailer or a line past its first
+// hour, draws the widest row, and it fits in the text column at 1920 by
+// 1080.
 #[test]
 fn the_widest_playback_row_fits_inside_the_text_column() {
     use crate::screens::movie::row::Button;
-    let words = [Button::Resume, Button::StartOver, Button::Trailer].map(Button::word);
-    let last = buttons::button(&words, 2, Point::ORIGIN);
-    assert!(
-        last.x + last.width <= column(FRAME),
-        "{last:?} past {}",
-        column(FRAME)
-    );
+    for last in [Button::Trailer, Button::From(7_037)] {
+        let words = [Button::Resume, Button::StartOver, last].map(Button::word);
+        let words = words.each_ref().map(AsRef::as_ref);
+        let last = buttons::button(&words, 2, Point::ORIGIN);
+        assert!(
+            last.x + last.width <= column(FRAME),
+            "{last:?} past {}",
+            column(FRAME)
+        );
+    }
 }
