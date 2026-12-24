@@ -85,9 +85,12 @@ func ffmpegSheets(ctx context.Context, input, directory, node string, source til
 	if source.stream != "" {
 		arguments = append(arguments, "-map", source.stream)
 	}
+	// ffmpeg reads the whole output path as a pattern, and not only the file's
+	// name, so a percent sign in a title's folder is doubled to stand for itself.
+	pattern := filepath.Join(strings.ReplaceAll(directory, "%", "%%"), "%d"+sheetExtension)
 	arguments = append(arguments,
 		"-an", "-sn", "-dn", "-vf", filter, "-qscale:v", "4",
-		"-start_number", "0", "-f", "image2", filepath.Join(directory, "%d"+sheetExtension))
+		"-start_number", "0", "-f", "image2", pattern)
 	command := exec.CommandContext(timed, "ffmpeg", arguments...)
 	output, err := command.CombinedOutput()
 	if err != nil {

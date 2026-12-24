@@ -100,6 +100,25 @@ func TestTheRenderNodeIsTheFirstOneTheMachineHolds(t *testing.T) {
 	}
 }
 
+// ffmpeg reads the whole output path as a pattern, so a percent sign in a
+// title's folder is doubled, and the sheet number is the only field in it.
+func TestAPercentSignInAFolderIsNoPartOfTheSheetPattern(t *testing.T) {
+	record := standInFFmpegRecordingArguments(t)
+	directory := filepath.Join(t.TempDir(), "The 100% Club")
+
+	if err := ffmpegSheets(t.Context(), "The 100% Club.mkv", directory, "", tileSource{}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := readFileString(t, record)
+	if want := "The 100%% Club/%d.jpg"; !strings.Contains(got, want) {
+		t.Errorf("ffmpeg ran with %q, want it to hold %q", got, want)
+	}
+	if want := "-i The 100% Club.mkv "; !strings.Contains(got, want) {
+		t.Errorf("ffmpeg ran with %q, want the input's name as it is: %q", got, want)
+	}
+}
+
 // A render node puts the VA-API decoder on the command line before the input,
 // and the frames come back to software for the filter chain.
 func TestTheDecodeAsksForTheRenderNode(t *testing.T) {
