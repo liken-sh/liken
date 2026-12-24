@@ -134,7 +134,17 @@ func (w *factWorkerRun) trickplayOne(ctx context.Context, gap workItem) bool {
 	// because nothing else in the log says whether the GPU took the work.
 	w.logf("tiling %s, %s long, %s", w.named(absolute), gap.duration().Round(time.Second), decoderName())
 	result := w.buildTrickplay(ctx, absolute, target, held.source, earlier)
-	if retoning && result == attemptError && ctx.Err() == nil {
+	stopped := result == attemptError && ctx.Err() != nil
+	if retoning && result == attemptError && !stopped {
+		return false
+	}
+	// A pod that is told to stop, as when its node drains, ends its decode, and
+	// that says nothing about the video. An error attempt would hold the video
+	// for a day and turn away the pod that takes this one's place. The attempt
+	// of a video that is made again was written before the decode, so the stop
+	// takes the place of that one.
+	if stopped && !retoning {
+		w.logf("stopped in the middle of %s, which stays for the next worker", w.named(absolute))
 		return false
 	}
 	w.record(folder, entry, "", result)

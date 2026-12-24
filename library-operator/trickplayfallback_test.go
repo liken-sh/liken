@@ -106,7 +106,8 @@ func TestAFileNeitherDecoderReadsIsAMiss(t *testing.T) {
 }
 
 // A run that was stopped while the render node decoded does not start a
-// software decode, and the stop is an error and not a fact about the file.
+// software decode. The stop says nothing about the file, so it leaves no
+// attempt, and the Job's next pod takes the video.
 func TestAStoppedDecodeOnTheRenderNodeDoesNotRunAgain(t *testing.T) {
 	root := t.TempDir()
 	item := seedTrickplayItem(t, root, 100*time.Second)
@@ -125,8 +126,8 @@ func TestAStoppedDecodeOnTheRenderNodeDoesNotRunAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ledger.Attempts) != 1 || ledger.Attempts[0].Result != attemptError {
-		t.Errorf("attempts = %+v, want the stop recorded as an error", ledger.Attempts)
+	if len(ledger.Attempts) != 0 {
+		t.Errorf("attempts = %+v, want none, because the stop is no attempt", ledger.Attempts)
 	}
 }
 
