@@ -39,11 +39,12 @@ pub(crate) fn logical(viewport: &Viewport) -> (u32, u32) {
 /// the scale that fits the whole canvas in its height, which is the scale
 /// the idle screen and the player's display draw at on every output. A
 /// window with no height yet has no such scale, and keeps the stated one.
+/// The surface of such a window is 1 pixel tall, so 1 is no height either.
 pub(crate) fn scale(asked: Option<f32>, stated: f32, height: u32) -> f32 {
     let whole = height as f32 / CANVAS_HEIGHT;
     match asked {
         Some(asked) => asked,
-        None if height == 0 => stated,
+        None if height <= 1 => stated,
         None => stated.min(whole),
     }
 }
@@ -477,7 +478,10 @@ mod tests {
 
     #[test]
     fn a_window_with_no_height_keeps_the_stated_scale() {
-        assert_eq!(scale(None, 2.0, 0), 2.0);
+        // The surface of a window with no height is 1 pixel tall.
+        for height in [0, 1] {
+            assert_eq!(scale(None, 2.0, height), 2.0, "{height}");
+        }
     }
 
     #[test]

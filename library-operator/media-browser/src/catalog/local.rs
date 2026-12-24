@@ -2,7 +2,7 @@
 // the agent's local file, and a background stream marks changes, so
 // the views re-read the file and never ask a service.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,6 +10,7 @@ use std::sync::atomic::Ordering;
 use rusqlite::{Connection, OpenFlags, Row};
 
 use self::clock::{Clock, Monotonic};
+use crate::catalog::copy::{Compared, Rows, Store};
 use crate::catalog::dialogue::Heard;
 use crate::catalog::dialogue::ask::Ask;
 use crate::catalog::draw::Date;
@@ -36,6 +37,7 @@ use crate::tracks::Preferences;
 mod alike;
 mod anniversaries;
 mod clock;
+mod count;
 mod details;
 mod dialogue;
 mod disputed;
@@ -83,6 +85,11 @@ pub struct LocalCatalog {
     // source with no library root, and on the reader's copy, which answers
     // no search.
     dialogue: Option<dialogue::Threads>,
+    // The threads that count this screen's copies, one for each store whose
+    // totals arrived. The reader's copy has none.
+    counters: BTreeMap<Store, count::Counter>,
+    // Whether a film runs, which a counter that starts later must know too.
+    playing: bool,
     page_reads: Option<PageReads>,
     // Whether this source owns the update streams. The source the browser
     // holds owns them and stops them when it drops. The second source over
@@ -145,6 +152,8 @@ impl LocalCatalog {
             shared,
             shelf,
             dialogue: None,
+            counters: BTreeMap::new(),
+            playing: false,
             page_reads: None,
             streams: true,
             kept: None,
@@ -1101,6 +1110,47 @@ impl Source for LocalCatalog {
         }
     }
 
+    // The thread of a store starts with its first totals, so a run that
+    // hears of none counts nothing.
+    fn expect(&mut self, store: Store, totals: Option<Rows>) {
+        if !self.counters.contains_key(&store) && totals.is_some() {
+            let database = match store {
+                Store::Catalog => Some(self.database.clone()),
+                Store::Progress => self.store.clone(),
+            };
+            let shared = self.shared.clone();
+            let wake: Waker = Arc::new(move || {
+                let wake = shared.wake.lock().unwrap().clone();
+                if let Some(wake) = wake {
+                    wake();
+                }
+            });
+            if let Some(counter) = database
+                .and_then(|database| count::Counter::start(store, database, count::PACE, wake))
+            {
+                counter.busy(self.playing);
+                self.counters.insert(store, counter);
+            }
+        }
+        if let Some(counter) = self.counters.get(&store) {
+            counter.expect(totals);
+        }
+    }
+
+    fn yield_to_film(&mut self, playing: bool) {
+        self.playing = playing;
+        for counter in self.counters.values() {
+            counter.busy(playing);
+        }
+    }
+
+    fn counted(&mut self) -> Vec<(Store, Compared)> {
+        self.counters
+            .iter()
+            .filter_map(|(store, counter)| Some((*store, counter.counted()?)))
+            .collect()
+    }
+
     // The second source over the same file: its own read-only connection,
     // opened on its first read, and no claim on the streams.
     // It attaches the same progress store and carries the same preferences,
@@ -1113,6 +1163,8 @@ impl Source for LocalCatalog {
             shared: self.shared.clone(),
             shelf: self.shelf.clone(),
             dialogue: None,
+            counters: BTreeMap::new(),
+            playing: false,
             page_reads: None,
             streams: false,
             kept: None,

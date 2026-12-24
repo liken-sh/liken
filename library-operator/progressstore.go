@@ -29,6 +29,10 @@ import (
 // the Play's own, from the final status the operator publishes.
 const playPhaseRunning = "Running"
 
+// progressTables is every replicated table of the store.
+var progressTables = []string{"plays", "play_people", "play_aliases",
+	"recommendations", "recommendation_aliases", "recommendation_people"}
+
 // progressStore writes to one Corrosion agent. base is the agent's API
 // address, bound to loopback in the pod.
 type progressStore struct {

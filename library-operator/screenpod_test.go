@@ -825,6 +825,8 @@ func TestScreenPodBrowserTakesTheBusThePlayerPublishes(t *testing.T) {
 		libraryAudienceTopicVariable:        "liken/library/players/house/den/audience",
 		libraryPlaysTopicVariable:           "liken/library/plays/house",
 		libraryRecommendationsTopicVariable: "liken/library/recommendations/house",
+		libraryCatalogTotalsTopicVariable:   "liken/library/catalogs/house/totals",
+		libraryProgressTotalsTopicVariable:  "liken/library/progress/house/totals",
 	}
 	for name, value := range want {
 		if environment[name] != value {

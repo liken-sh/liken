@@ -7,6 +7,10 @@ use std::collections::HashMap;
 use crate::harness::Waker;
 use crate::log::opaque;
 
+// The copy module: how much of a store this screen's copy has beside the
+// main copy.
+pub mod copy;
+
 // The local module implements this seam over plan 06's delivery: a
 // read-only open of the agent's file, and its update stream.
 pub mod local;
@@ -843,6 +847,20 @@ pub trait Source {
     /// to the works and the people it names. A source with no progress
     /// stream answers nothing.
     fn touched(&mut self) -> Vec<Touched> {
+        Vec::new()
+    }
+
+    /// Compare this screen's copy of a store with these totals from now on,
+    /// or with nothing where none are known. A source with no copy of its
+    /// own ignores them.
+    fn expect(&mut self, _store: copy::Store, _totals: Option<copy::Rows>) {}
+
+    /// Whether a film runs or is about to. A source then leaves the
+    /// machine to the player and counts its copies as seldom as it can.
+    fn yield_to_film(&mut self, _playing: bool) {}
+
+    /// Each copy that was counted since the last call.
+    fn counted(&mut self) -> Vec<(copy::Store, copy::Compared)> {
         Vec::new()
     }
 

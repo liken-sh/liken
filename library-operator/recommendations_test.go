@@ -245,10 +245,11 @@ func TestARecordedPressIsClearedOnceAPeerIsAlive(t *testing.T) {
 				deliver(role, each.name, each.payload)
 				time.Sleep(3*markPeerWait - time.Second)
 				synctest.Wait()
-				select {
-				case published := <-broker.pubs:
-					t.Fatalf("the role published %q while no peer was alive", published.topic)
-				default:
+				// The rows it recorded change the totals of the store too.
+				for len(broker.pubs) > 0 {
+					if published := <-broker.pubs; published.topic == topic {
+						t.Fatalf("the role cleared %q while no peer was alive", published.topic)
+					}
 				}
 				if held := strings.Count(logged.String(), "kept the recommendation "+each.name); held != 1 {
 					t.Errorf("log = %q, want one line that the role kept the press", logged.String())

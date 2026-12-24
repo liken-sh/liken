@@ -22,9 +22,11 @@ const (
 	catchupReadyPath = "/ready"
 )
 
-// The variable that tells the reporter of copy 0 where its own pod's
-// verdict answers, and that address. The reporter waits for the verdict
-// before its first report of each Library only when the variable is set,
+// The variable that tells the reporter and the progress role, which run in
+// copy 0 of their stores, where their own pod's verdict answers, and that
+// address. The reporter waits for the verdict before its first report of
+// each Library, and both wait for it before each publish of the totals
+// (copytotals.go). It is set only where the store has two or more copies,
 // because a store of one copy runs no catchup container.
 const (
 	catchupReadyVariable = "LIBRARY_CATCHUP_READY"

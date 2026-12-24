@@ -346,6 +346,13 @@ func progressAvailabilityTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + libraryAvailabilityKind
 }
 
+// Carries how many rows each replicated table of the progress store has
+// (copytotals.go). The progress role publishes it retained, and each screen
+// compares its own copy with it.
+func progressTotalsTopic(base, namespace string) string {
+	return base + "/progress/" + namespace + "/" + storeTotalsKind
+}
+
 // The subscription that reaches every namespace's progress role.
 func progressAvailabilityFilter(base string) string {
 	return base + "/progress/+/" + libraryAvailabilityKind

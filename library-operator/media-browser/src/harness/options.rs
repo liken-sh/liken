@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use super::fault::Fault;
 use crate::audience;
+use crate::bus::totals::Topics;
 use crate::catalog::season::{self, Season};
 use crate::tracks::{self, Preferences};
 
@@ -37,6 +38,11 @@ pub const PLAYS_TOPIC: &str = "LIBRARY_PLAYS_TOPIC";
 /// The browser publishes each one a person sends under it, and the progress
 /// role records it there.
 pub const RECOMMENDATIONS_TOPIC: &str = "LIBRARY_RECOMMENDATIONS_TOPIC";
+
+/// The topics of the totals of the two stores: how many rows each table of
+/// the main copy has. The browser compares this screen's copies with them.
+pub const CATALOG_TOTALS_TOPIC: &str = "LIBRARY_CATALOG_TOTALS_TOPIC";
+pub const PROGRESS_TOTALS_TOPIC: &str = "LIBRARY_PROGRESS_TOTALS_TOPIC";
 
 /// The address the Prometheus listener binds, from milestone 65's
 /// contract. An unset, empty, or unparseable value serves no metrics,
@@ -161,6 +167,9 @@ pub struct Options {
     /// The recommendations branch, from [`RECOMMENDATIONS_TOPIC`]. A run that
     /// misses it recommends nothing.
     pub recommendations_topic: String,
+    /// The totals topics, from [`CATALOG_TOTALS_TOPIC`] and
+    /// [`PROGRESS_TOTALS_TOPIC`]. A run that misses one compares nothing.
+    pub totals_topics: Topics,
     /// The metrics listener's address, from [`METRICS_ADDRESS`]. `None`
     /// serves no metrics.
     pub metrics_address: Option<SocketAddr>,
@@ -201,6 +210,7 @@ impl Default for Options {
             audience_topic: String::new(),
             plays_topic: String::new(),
             recommendations_topic: String::new(),
+            totals_topics: Topics::default(),
             metrics_address: None,
             preferences: Preferences::default(),
             seasons: Vec::new(),
@@ -329,6 +339,10 @@ impl Options {
         self.audience_topic = value(AUDIENCE_TOPIC).unwrap_or_default();
         self.plays_topic = value(PLAYS_TOPIC).unwrap_or_default();
         self.recommendations_topic = value(RECOMMENDATIONS_TOPIC).unwrap_or_default();
+        self.totals_topics = Topics {
+            catalog: value(CATALOG_TOTALS_TOPIC).unwrap_or_default(),
+            progress: value(PROGRESS_TOTALS_TOPIC).unwrap_or_default(),
+        };
         self.metrics_address = metrics_address(&value(METRICS_ADDRESS).unwrap_or_default());
         self.preferences =
             Preferences::parse(&value(tracks::preferences::VARIABLE).unwrap_or_default());

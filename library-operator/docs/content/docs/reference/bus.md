@@ -147,6 +147,7 @@ answer is meant to outlive the process that wrote it.
 |---|---|---|---|---|
 | `libraries/{namespace}/{name}/status` | the catalog pod's reporter | the operator | yes | [the library report](#the-library-report) |
 | `catalogs/{namespace}/availability` | the catalog pod's reporter | the operator | yes | `online` or `offline` |
+| `catalogs/{namespace}/totals` | the catalog pod's reporter | the media browser | yes | [the totals of a store](#the-totals-of-a-store) |
 | `libraries/{namespace}/{name}/refresh` | the operator | the catalog pod's reporter | yes | [the refresh times](#the-refresh-times) |
 | `libraries/{namespace}/{name}/missing/{fact}/{job}/{index}` | a library `Job`'s close container | one pod of the fact's worker `Job` | yes | [a work list](#a-work-list) |
 | `libraries/{namespace}/{name}/missing/{fact}/{job}/count` | a library `Job`'s close container | the operator | yes | [a work list](#a-work-list) |
@@ -162,6 +163,7 @@ answer is meant to outlive the process that wrote it.
 | `people/{person}/forget` | the operator | every namespace's progress role | yes | [the forget request](#the-forget-request) |
 | `people/{person}/forgotten/{namespace}` | the progress role | the operator | yes | [the forgotten answer](#the-forgotten-answer) |
 | `progress/{namespace}/availability` | the progress role | the jellyfin role | yes | `online` or `offline` |
+| `progress/{namespace}/totals` | the progress role | the media browser | yes | [the totals of a store](#the-totals-of-a-store) |
 
 The writers are the roles of this operator's pods. The reporter is
 the container beside the standing catalog agent in the namespace's
@@ -185,7 +187,9 @@ tries again each minute, because until a peer receives the row the
 retained message is the mark's only other copy. It clears a
 recommendation as soon as it has recorded it, and keeps one by the same
 rule while no peer is alive. The jellyfin role clears its record of a
-sent mark with the mark.
+sent mark with the mark. The totals of a store and the two
+`availability` topics belong to a namespace. Nothing clears them when its
+`Catalog` goes, and the next `Catalog` of the namespace replaces them.
 
 A broker that runs with persistence off and restarts holds no retained
 message, and a publish that a client makes while it is disconnected is
@@ -397,6 +401,43 @@ the catalog, and they hold until the next report replaces them.
 
 One reporter serves every `Library` of its namespace, so there is one
 availability topic per namespace and none per `Library`.
+
+## The totals of a store
+
+`catalogs/{namespace}/totals` and `progress/{namespace}/totals`
+
+How many rows each table of a store has in its first durable copy. The
+reporter publishes the totals of the catalog, and the progress role
+publishes those of the progress store. A screen's copy holds the same
+tables, so the media browser counts its own rows against these and knows
+how much of the store has arrived. The browser draws
+[a mark](/docs/guides/browser/#when-the-catalog-is-still-arriving) for the
+catalog and [metrics](/docs/reference/metrics/) for both stores.
+
+    {"tables": {"credits": 5120, "episodes": 640, "movies": 80}}
+
+`tables` has every table of the store's schema, a table with no rows
+included. The two sides can be of two releases, so a reader compares the
+tables that it has too and ignores the rest.
+
+The writer counts when a table changes, at most once in ten seconds, and
+publishes only a count that differs from the last one. It publishes the
+last count again after each connect to the broker, so a change while the
+broker is away arrives with the connect. It publishes nothing in
+these cases, and the last totals stay:
+
+- The store has two or more copies, and the first one has not
+  [caught up](/docs/guides/catalog/#when-a-copy-has-caught-up). A copy
+  that is filling itself would name too few rows. The state `NotQuiet` is
+  ready and still counts as not caught up here.
+- The reporter has not yet reported every `Library` of the namespace since
+  it started.
+- The store has one copy, and the copy has no rows. A copy that lost its
+  volume would otherwise tell every screen that nothing is missing.
+
+The operator names the two topics on the browser container as
+`LIBRARY_CATALOG_TOTALS_TOPIC` and `LIBRARY_PROGRESS_TOTALS_TOPIC`. A
+browser that has no totals draws no mark.
 
 ## The play request
 

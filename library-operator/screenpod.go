@@ -145,6 +145,14 @@ const libraryPlaysTopicVariable = "LIBRARY_PLAYS_TOPIC"
 // records it there.
 const libraryRecommendationsTopicVariable = "LIBRARY_RECOMMENDATIONS_TOPIC"
 
+// The topics of the totals of the two stores (copytotals.go). The browser
+// compares its own copies with them, draws how much of the catalog has
+// arrived, and exports both comparisons as metrics.
+const (
+	libraryCatalogTotalsTopicVariable  = "LIBRARY_CATALOG_TOTALS_TOPIC"
+	libraryProgressTotalsTopicVariable = "LIBRARY_PROGRESS_TOTALS_TOPIC"
+)
+
 // ScreenPodName is the pod one Player becomes. The name is derived
 // rather than generated, so every pass names the same pod and the operator
 // needs no record of what it created.
@@ -465,6 +473,10 @@ func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatal
 			EnvVar{Name: libraryPlaysTopicVariable, Value: playsBranch(
 				topicBase, player.Metadata.Namespace)},
 			EnvVar{Name: libraryRecommendationsTopicVariable, Value: recommendationsBranch(
+				topicBase, player.Metadata.Namespace)},
+			EnvVar{Name: libraryCatalogTotalsTopicVariable, Value: catalogTotalsTopic(
+				topicBase, player.Metadata.Namespace)},
+			EnvVar{Name: libraryProgressTotalsTopicVariable, Value: progressTotalsTopic(
 				topicBase, player.Metadata.Namespace)},
 		)
 	}

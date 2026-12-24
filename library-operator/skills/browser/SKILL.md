@@ -187,6 +187,28 @@ letter, rating, or season.
 Enter on the rail's sort button cycles
 [the wall's order](#the-order-of-a-wall).
 
+### When the catalog is still arriving
+
+A new screen, or one that was off for a long time, fills its copy of the
+catalog from the cluster, and a large catalog can take many minutes. The
+pages draw what has arrived so far, so a title can be missing from a wall,
+or have no cast yet. While that lasts, the strip shows the liken mark
+inside a ring, to the left of the people in the room. The ring fills
+clockwise from the top as the catalog arrives.
+
+The mark appears when the screen has less than 97 percent of the catalog's
+rows. It stays until the screen has 99.9 percent. Then the ring closes and
+the mark fades out. It also fades out when the screen has 97 percent or more
+and no more rows arrive for 90 seconds. Focus never lands on it, and there is
+nothing to press.
+
+A ring that stays and stops moving means that the screen's copy stopped
+filling before it had 97 percent. Look
+at the `catalog` container of the screen's pod, and compare
+`library_browser_store_rows` with `library_browser_store_expected_rows` in
+[the metrics](https://liken.sh/library/docs/reference/metrics/). A screen shows no mark until it has
+heard from the catalog's first copy over the bus.
+
 ## 5. The screens
 
 The home page is the bottom of the stack. It draws a banner, a

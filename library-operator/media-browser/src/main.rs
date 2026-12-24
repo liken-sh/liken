@@ -5,6 +5,7 @@ use media_screen::{Bus, Wiring};
 
 use media_browser::art::volumes::{self, Volumes};
 use media_browser::browser::Browser;
+use media_browser::bus::totals::Topics;
 use media_browser::catalog::local::{Dialogue, LocalCatalog, RESERVE};
 use media_browser::catalog::{Source, progress};
 use media_browser::harness::options::HELP;
@@ -97,6 +98,7 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
     let audience_topic = options.audience_topic.clone();
     let plays_topic = options.plays_topic.clone();
     let recommendations_topic = options.recommendations_topic.clone();
+    let totals_topics = options.totals_topics.clone();
     let player = wiring.player_name.clone();
 
     let Some(catalog) = options.catalog.clone() else {
@@ -106,9 +108,14 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
                 .with_timing(options.stats.is_some())
                 .with_audience(options.people.clone(), options.audience.clone())
                 .with_people_file(options.people_file.clone())
-                .with_bus(bus(wiring, &audience_topic), play_topic, audience_topic)
+                .with_bus(
+                    bus(wiring, &audience_topic, &totals_topics),
+                    play_topic,
+                    audience_topic,
+                )
                 .with_marks(plays_topic, player.clone())
-                .with_recommendations(recommendations_topic, player),
+                .with_recommendations(recommendations_topic, player)
+                .with_totals(totals_topics),
             options,
         );
     };
@@ -161,9 +168,14 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
             .with_timing(options.stats.is_some())
             .with_audience(options.people.clone(), options.audience.clone())
             .with_people_file(options.people_file.clone())
-            .with_bus(bus(wiring, &audience_topic), play_topic, audience_topic)
+            .with_bus(
+                bus(wiring, &audience_topic, &totals_topics),
+                play_topic,
+                audience_topic,
+            )
             .with_marks(plays_topic, player.clone())
-            .with_recommendations(recommendations_topic, player),
+            .with_recommendations(recommendations_topic, player)
+            .with_totals(totals_topics),
         options,
     )
 }
@@ -172,15 +184,16 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
 // or no topic to read, opens none, and the browser then takes the
 // keyboard alone, which is how it runs on a workstation.
 //
-// The audience topic is the browser's own, so the crate subscribes to it
-// on this client's behalf and hands each delivery back. A run the
-// operator named no topic for subscribes to none.
-fn bus(wiring: &Wiring, audience_topic: &str) -> Option<Box<dyn Bus>> {
+// The audience topic and the topics of the totals are not the media
+// tree's, so the crate subscribes to them on this client's behalf and hands
+// each delivery back. A topic the operator did not name is left out.
+fn bus(wiring: &Wiring, audience_topic: &str, totals: &Topics) -> Option<Box<dyn Bus>> {
     let client_id = reader::client_id(CLIENT_PREFIX, &reader::hostname());
-    let topics: Vec<String> = match audience_topic.is_empty() {
-        true => Vec::new(),
-        false => vec![audience_topic.to_string()],
-    };
+    let topics: Vec<String> = std::iter::once(audience_topic)
+        .filter(|topic| !topic.is_empty())
+        .chain(totals.named().map(|(topic, _)| topic))
+        .map(str::to_string)
+        .collect();
 
     Some(Box::new(Reader::open(wiring, &client_id, &topics)?))
 }

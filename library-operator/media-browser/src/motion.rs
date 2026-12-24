@@ -7,12 +7,14 @@
 // drawn at that second, so the motion never jumps.
 
 mod breath;
+mod filling;
 mod glide;
 mod outline;
 mod pace;
 mod rows;
 
 pub use breath::Breath;
+pub use filling::{Filling, Ring};
 pub use glide::Glide;
 pub use outline::Outline;
 pub use pace::Pace;

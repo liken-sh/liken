@@ -89,6 +89,12 @@ type reporter struct {
 	// operator last published them. A Library with no entry counts its gaps
 	// with neither.
 	refresh map[string]reopenTimes
+	// Whether this process has read which libraries its copy has. Before
+	// that, an empty waiting set says nothing.
+	surveyed bool
+	// The rows of every replicated table, which the screens compare their
+	// own copies with.
+	totals *copyTotals
 	// The mark that a Library's refresh times changed, which the bus handler
 	// raises and the republish loop answers, because the handler runs on the
 	// bus reader and must not wait on a catalog read.
@@ -172,6 +178,7 @@ func (r *reporter) serve(stopped context.Context) {
 		r.changed = make(chan struct{}, 1)
 	}
 	changed := r.changed
+	r.totals = r.newTotals()
 	r.mutex.Unlock()
 	r.bus.Subscribe(libraryRefreshFilter(r.topicBase, r.namespace))
 
@@ -194,10 +201,14 @@ func (r *reporter) serve(stopped context.Context) {
 			r.followTable(stopped, table, changed)
 		}()
 	}
-	streams.Add(1)
+	streams.Add(2)
 	go func() {
 		defer streams.Done()
 		r.republishWhileChanging(stopped, changed)
+	}()
+	go func() {
+		defer streams.Done()
+		r.totals.run(stopped)
 	}()
 
 	r.follow(stopped)
@@ -255,6 +266,7 @@ func (r *reporter) republishWhileChanging(ctx context.Context, changed <-chan st
 		case <-changed:
 		}
 
+		markChanged(r.totals.changed)
 		r.publishKnownLibraries(ctx)
 
 		select {
@@ -310,6 +322,34 @@ func (r *reporter) publishEveryLibrary(ctx context.Context) {
 	for _, library := range libraries {
 		r.publishLibrary(ctx, library)
 	}
+	r.mutex.Lock()
+	r.surveyed = true
+	r.mutex.Unlock()
+}
+
+// newTotals is the publisher of this copy's totals.
+func (r *reporter) newTotals() *copyTotals {
+	return &copyTotals{
+		topic:         catalogTotalsTopic(r.topicBase, r.namespace),
+		tables:        catalogTables,
+		agent:         r.catalog,
+		verdict:       r.verdict,
+		verdictClient: r.verdictClient,
+		whole:         r.reportedEveryLibrary,
+		publish:       r.bus.PublishWait,
+		logf:          r.logf,
+		changed:       make(chan struct{}, 1),
+	}
+}
+
+// Whether every library this copy has is reported, so the copy holds the
+// newest confirmed run that the broker knew of (copyReached). A copy with
+// no library may be the only copy of a catalog whose volume was lost,
+// unless a verdict says that it has caught up.
+func (r *reporter) reportedEveryLibrary() bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.surveyed && len(r.waiting) == 0 && (len(r.published) > 0 || r.verdict != "")
 }
 
 // publishLibrary builds one library's report from the catalog and
@@ -434,18 +474,8 @@ func (r *reporter) caughtUp(ctx context.Context) bool {
 	if r.verdict == "" {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(ctx, verdictReadTimeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, r.verdict, nil)
-	if err != nil {
-		return false
-	}
-	response, err := r.verdictClient.Do(request)
-	if err != nil {
-		return false
-	}
-	drain(response.Body)
-	return response.StatusCode == http.StatusOK
+	ready, _ := readVerdict(ctx, r.verdictClient, r.verdict)
+	return ready
 }
 
 // buildReport reads one library's counts, runs, and gaps. The scan run is
@@ -553,7 +583,11 @@ func (r *reporter) onConnect(bus *Bus) {
 	for library, report := range r.published {
 		held[library] = report
 	}
+	totals := r.totals
 	r.mutex.Unlock()
+	if totals != nil {
+		totals.republish(bus)
+	}
 	for library, report := range held {
 		namespace, name, ok := splitLibraryKey(library)
 		if !ok {

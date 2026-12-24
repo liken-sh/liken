@@ -58,10 +58,6 @@ func setPeerState(t *testing.T, db *sql.DB, state string) {
 	}
 }
 
-// progressTables is every table of the store.
-var progressTables = []string{"plays", "play_people", "play_aliases",
-	"recommendations", "recommendation_aliases", "recommendation_people"}
-
 // The tables the store is made of, with the columns the progress role
 // writes and reads.
 func TestTheProgressSchemaHoldsItsTables(t *testing.T) {

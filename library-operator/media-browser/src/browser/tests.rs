@@ -11,6 +11,7 @@ mod banner;
 mod biography;
 mod cleared;
 mod clock;
+mod copies;
 mod dialogue;
 mod doubles;
 mod faces;
@@ -51,6 +52,7 @@ use media_screen::status::{Activity, Status};
 
 use super::*;
 use crate::art::{ArtCounts, Image};
+use crate::catalog::copy::{Compared, Rows, Store};
 use crate::catalog::dialogue::Heard;
 use crate::catalog::dialogue::ask::Ask;
 use crate::catalog::draw::Date;
@@ -189,6 +191,11 @@ struct Fake {
     retold: Vec<Touched>,
     // How far a person who is away got in every title, by name.
     got: HashMap<String, Got>,
+    // The totals the browser handed over, whether it said that a film runs,
+    // and the counts this source has ready.
+    expected: Vec<(Store, Option<Rows>)>,
+    playing: bool,
+    counted: Vec<(Store, Compared)>,
     // The people the last of the three progress reads named.
     watching: Vec<String>,
 }
@@ -383,6 +390,18 @@ fn orders() -> Vec<Membership> {
 }
 
 impl Source for Fake {
+    fn expect(&mut self, store: Store, totals: Option<Rows>) {
+        self.expected.push((store, totals));
+    }
+
+    fn yield_to_film(&mut self, playing: bool) {
+        self.playing = playing;
+    }
+
+    fn counted(&mut self) -> Vec<(Store, Compared)> {
+        std::mem::take(&mut self.counted)
+    }
+
     fn observed_position(&self) -> crate::catalog::progress::Version {
         self.observed
     }

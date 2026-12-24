@@ -131,7 +131,11 @@ func progressPodContainers(catalog *NamespaceCatalog, index, copies int, operato
 	if index > 0 {
 		return nil, append([]Container{replicaAgent(agent)}, catchup...)
 	}
-	return []Container{agent}, append([]Container{progressRole(catalog, copies, operatorImage, busAddress, topicBase, mediaBase)}, catchup...)
+	recorder := progressRole(catalog, copies, operatorImage, busAddress, topicBase, mediaBase)
+	if copies > 1 {
+		recorder.Env = append(recorder.Env, EnvVar{Name: catchupReadyVariable, Value: catchupReadyURL})
+	}
+	return []Container{agent}, append([]Container{recorder}, catchup...)
 }
 
 // The Corrosion agent of the progress cluster. The image carries the

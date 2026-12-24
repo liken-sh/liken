@@ -117,9 +117,9 @@ func TestADurableProgressAgentOpensItsMetricsPort(t *testing.T) {
 	}
 }
 
-// The reporter waits for its own pod's verdict only when the pod runs
-// catchup.
-func TestTheReporterIsToldOfTheVerdictOnlyBesideCatchup(t *testing.T) {
+// The reporter and the progress role wait for their own pod's verdict only
+// when the pod runs catchup.
+func TestThePublishersAreToldOfTheVerdictOnlyBesideCatchup(t *testing.T) {
 	cases := []struct {
 		name   string
 		copies int
@@ -130,10 +130,15 @@ func TestTheReporterIsToldOfTheVerdictOnlyBesideCatchup(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			reporter := podContainer(t, catalogCopyOf(housekeepingCatalog(), 0, c.copies), reporterContainer)
+			publishers := []Container{
+				podContainer(t, catalogCopyOf(housekeepingCatalog(), 0, c.copies), reporterContainer),
+				podContainer(t, progressCopyOf(housekeepingCatalog(), 0, c.copies), recorderContainer),
+			}
 
-			if got := envOf(reporter)[catchupReadyVariable]; got != c.want {
-				t.Errorf("%s = %q, want %q", catchupReadyVariable, got, c.want)
+			for _, publisher := range publishers {
+				if got := envOf(publisher)[catchupReadyVariable]; got != c.want {
+					t.Errorf("%s: %s = %q, want %q", publisher.Name, catchupReadyVariable, got, c.want)
+				}
 			}
 		})
 	}

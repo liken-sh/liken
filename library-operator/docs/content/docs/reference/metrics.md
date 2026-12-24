@@ -41,6 +41,8 @@ browser, the catalog copies, and the progress copies.
 | media-browser | `library_browser_dialogue_pending_videos` | gauge | videos whose subtitle file is not in the index: not read yet, not readable, or older than the catalog says. A count that stands still is a file or a volume to look at |
 | media-browser | `library_browser_dialogue_volume_short` | gauge | 1 while the volume of the dialogue index has less than 512 MiB free, so the index does not grow. With `library_browser_dialogue_videos` at 0, the index is deleted |
 | media-browser | `library_browser_dialogue_library_hung{library}` | gauge | 1 while a read of a library's volume does not come back, so its new subtitle files are not indexed |
+| media-browser | `library_browser_store_rows{store, table}` | gauge | how many rows of a table this screen's copy has. `store` is `catalog` or `progress` |
+| media-browser | `library_browser_store_expected_rows{store, table}` | gauge | how many rows the store's first durable copy has in the table. A screen whose rows stay below this has a copy that stopped filling |
 | catalog | upstream `corro_*` | upstream | sync and change health |
 | progress | upstream `corro_*` | upstream | sync and change health of each durable copy of the progress store |
 | catchup | `library_store_copy_state{state}` | gauge | which catch-up state a durable copy is in: 1 for its state and 0 for the others, so a copy in `GapsNoPeerHolds` or `NotQuiet`, which reads ready, can still be found |
@@ -54,6 +56,22 @@ agent of each durable copy opens Corrosion's metrics on port 9091,
 named `progress-corro`, because its `catchup` container reads the
 agent's sync counters there, and the progress `PodMonitor` scrapes it.
 A screen pod's progress agent opens none.
+
+The media browser sets the two `library_browser_store_` metrics when it
+counts its copy: when new [totals](/docs/reference/bus/#the-totals-of-a-store)
+arrive, and after the copy changes while it lacks rows. It counts at most
+once in 2 seconds while the copy fills, once a minute when at most 0.1
+percent of the rows are missing, and once in 10 minutes while a film plays.
+A copy that stops filling is counted less and less often, down to once in
+10 minutes. A screen that has 97 percent or more and stopped filling draws
+no mark, so its missing rows show only here. Both metrics are absent until
+the browser has the totals. A browser compares only the tables that its copy
+has too. To find the screens whose catalog is not whole, compare the sums:
+
+```promql
+sum by (pod) (library_browser_store_rows{store="catalog"})
+  / sum by (pod) (library_browser_store_expected_rows{store="catalog"}) < 0.999
+```
 
 The `worker` label names the runs row a run wrote. `scan` is a full
 walk and `rescan` a walk of the folders webhooks named, each timed from

@@ -264,6 +264,13 @@ func TestAForgetMessageTakesThePersonOutOfEveryPlay(t *testing.T) {
 // retained messages it publishes travel a real MQTT session over a pipe.
 func servingProgress(t *testing.T) (*progress, *fakeBroker, *sql.DB) {
 	t.Helper()
+	return servingProgressWith(t, func(*progress) {})
+}
+
+// servingProgressWith is servingProgress with a change to the role before
+// it serves.
+func servingProgressWith(t *testing.T, change func(*progress)) (*progress, *fakeBroker, *sql.DB) {
+	t.Helper()
 	db := newSQLiteProgress(t)
 	server := apiservertest.Start(t, &sqliteAgent{db: db})
 	dial, accepted := testBroker(t)
@@ -274,6 +281,7 @@ func servingProgress(t *testing.T) (*progress, *fakeBroker, *sql.DB) {
 		&busWill{Topic: role.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		role.onConnect, role.onMessage)
 	role.bus.dial = dial
+	change(role)
 	role.subscribe()
 
 	stopped, stop := context.WithCancel(context.Background())

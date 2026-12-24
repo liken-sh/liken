@@ -270,7 +270,8 @@ fn smoothstep(from: f32, to: f32, share: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn premultiplied(color: Color) -> [f32; 4] {
+/// The color as linear light with its alpha multiplied in.
+pub(super) fn premultiplied(color: Color) -> [f32; 4] {
     let [r, g, b, a] = color.into_linear();
     [r * a, g * a, b * a, a]
 }
@@ -289,8 +290,9 @@ fn noise(x: f32, y: f32) -> f32 {
 // `DITHER` of a step, the way the gradient shader moves them. The alpha
 // takes it before it rounds. The color takes it too, so on a dark ground
 // the shade lifts the pixel by the noise the way the shader's did, and a
-// color that the noise would take below zero stays at zero.
-fn encode([r, g, b, a]: [f32; 4], noise: f32) -> [u8; 4] {
+// color that the noise would take below zero stays at zero. A noise of one
+// half moves nothing.
+pub(super) fn encode([r, g, b, a]: [f32; 4], noise: f32) -> [u8; 4] {
     let moved = DITHER / 255.0 * (2.0 * noise - 1.0);
     let alpha = ((a + moved) * 255.0).round().clamp(0.0, 255.0);
     let straight = |channel: f32| match alpha > 0.0 {

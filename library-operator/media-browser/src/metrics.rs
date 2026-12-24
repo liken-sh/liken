@@ -15,6 +15,8 @@ use std::time::Duration;
 use metrics_exporter_prometheus::{BuildError, Matcher, PrometheusBuilder};
 use metrics_process::Collector;
 
+use crate::catalog::copy::{Compared, Store};
+
 /// The name milestone 65 gives this process on `liken_build_info`. The
 /// dashboard that reads that gauge across the fleet keys on this label, so
 /// it must match no other process's name.
@@ -145,6 +147,26 @@ pub fn record_dialogue_hung(library: &str, hung: bool) {
         .set(f64::from(u8::from(hung)));
 }
 
+/// The rows of each table of this screen's copy of a store, and the rows
+/// that the main copy has. A difference that stands is a copy that stalled
+/// or that lacks rows.
+pub fn record_copy(store: Store, compared: &Compared) {
+    for (table, pair) in &compared.0 {
+        metrics::gauge!(
+            "library_browser_store_rows",
+            "store" => store.word(),
+            "table" => table.clone(),
+        )
+        .set(pair.held as f64);
+        metrics::gauge!(
+            "library_browser_store_expected_rows",
+            "store" => store.word(),
+            "table" => table.clone(),
+        )
+        .set(pair.total as f64);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use metrics_util::CompositeKey;
@@ -216,6 +238,25 @@ mod tests {
             })
             .expect("the gauge was recorded");
             assert_eq!(recorded, DebugValue::Gauge(held.into()), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_count_of_a_copy_sets_the_rows_held_and_expected_of_each_table() {
+        let compared = Compared::new(
+            &[("play_people".to_string(), 965)].into(),
+            &[("play_people".to_string(), 1_000)].into(),
+        );
+        let cases = [
+            ("library_browser_store_rows", 965.0),
+            ("library_browser_store_expected_rows", 1_000.0),
+        ];
+        for (name, rows) in cases {
+            let (key, recorded) = value(name, || record_copy(Store::Progress, &compared))
+                .expect("the gauge was recorded");
+            assert_eq!(label(&key, "store"), Some("progress"), "{name}");
+            assert_eq!(label(&key, "table"), Some("play_people"), "{name}");
+            assert_eq!(recorded, DebugValue::Gauge(rows.into()), "{name}");
         }
     }
 

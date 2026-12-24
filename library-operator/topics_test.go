@@ -40,6 +40,16 @@ func TestTopicsCarryTheLibraryLayout(t *testing.T) {
 			want: "liken/library/catalogs/house/availability",
 		},
 		{
+			name: "catalog totals",
+			got:  catalogTotalsTopic(base, "house"),
+			want: "liken/library/catalogs/house/totals",
+		},
+		{
+			name: "progress totals",
+			got:  progressTotalsTopic(base, "house"),
+			want: "liken/library/progress/house/totals",
+		},
+		{
 			name: "catalog availability filter",
 			got:  catalogAvailabilityFilter(base),
 			want: "liken/library/catalogs/+/availability",
@@ -199,6 +209,7 @@ func TestParseCatalogAvailabilityTopicNamesTheNamespace(t *testing.T) {
 		{name: "a libraries topic", topic: libraryStatusTopic(base, "house", "movies")},
 		{name: "a catalogs topic with a kind this operator does not read", topic: base + "/catalogs/house/status"},
 		{name: "a catalogs topic with a level too many", topic: base + "/catalogs/house/movies/availability"},
+		{name: "the totals of a catalog", topic: catalogTotalsTopic(base, "house")},
 		{name: "an empty namespace", topic: base + "/catalogs//availability"},
 	}
 	for _, each := range cases {

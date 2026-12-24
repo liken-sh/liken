@@ -26,12 +26,15 @@ use crate::clock;
 use crate::harness::{Screen, Waker};
 use crate::log::Log;
 use crate::look;
-use crate::motion::{Breath, Outline, Pace};
+use crate::motion::{Breath, Filling, Outline, Pace};
 use crate::screens::person::biography::Biographies;
 use crate::screens::upnext::{self, Next};
 use crate::screens::{self, Step, home, lights, loading, volume};
 use crate::views;
 
+// This screen's copies of the stores beside the main ones, and the mark of
+// a catalog that is still arriving.
+mod copies;
 mod keys;
 // The words the log lines use for screens, presses, and activities.
 mod lines;
@@ -108,6 +111,10 @@ pub struct Browser<S: Source, A: Art> {
     marks: Marks,
     // The recommendations this screen sends, and the picker that sends them.
     recommending: Recommending,
+    // Where the totals of the main copies arrive, and the mark that shows
+    // how much of the catalog this screen has.
+    totals_topics: bus::totals::Topics,
+    filling: Filling,
     // The wall clock, in whole seconds since the Unix epoch. It is a
     // field so a test states the second every stamp carries. The run
     // clock cannot carry the stamp: it starts at zero on every run, and
@@ -239,6 +246,8 @@ impl<S: Source, A: Art> Browser<S, A> {
             audience_topic: String::new(),
             marks: Marks::default(),
             recommending: Recommending::default(),
+            totals_topics: bus::totals::Topics::default(),
+            filling: Filling::default(),
             position_clock: position::Clock::default(),
             now: clock::seconds,
             audience: Audience::default(),
@@ -649,6 +658,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                     state.played();
                 }
                 self.activity = status.activity;
+                self.source.yield_to_film(status.activity != Activity::Idle);
                 self.refresh.cover(status.activity == Activity::Playing);
                 self.unit = screens::audience::identity::Unit::of(&status);
             }
@@ -675,6 +685,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                 if retained && topic == self.audience_topic {
                     self.restore(&payload);
                 }
+                self.totals_arrived(&topic, &payload);
             }
             Moment::Connected => {
                 self.republish_audience();
@@ -917,6 +928,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                 false => self.audience.viewers(self.clock),
             },
             asking: self.nobody_watching(),
+            filling: self.ring(),
             faces: &self.faces,
         })
     }
@@ -1054,6 +1066,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let landed = self.landed_home();
         let told = self.landed_biographies();
         let heard = self.landed_dialogue();
+        let counted = self.count_landed();
         // The source names what changed. A catalog change, and a progress
         // change no play names, go through the policy, which reads the whole
         // screen at once on a shown screen and holds the read on a hidden
@@ -1093,6 +1106,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             || landed
             || told
             || heard
+            || counted
             || caught_up
             || live
             || offered
@@ -1166,6 +1180,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         if self.lights.is_some_and(|state| state.done(at)) {
             self.lights = None;
         }
+        self.filling.settle(at);
         if self.rest.is_some_and(|due| at >= due) {
             self.rest = None;
             self.prefetch();
@@ -1275,18 +1290,19 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
     // source wakes the loop itself, so an idle browser schedules nothing
     // and the loop waits on events.
     //
-    // Five things schedule a frame: the end of a rest; every frame of
+    // Six things schedule a frame: the end of a rest; every frame of
     // the loading state and of the lights beside it, which answer now on
     // every ask so the mark pulses and the room dims at the loop's own
     // floor rate; the volume row, which asks for a frame through each of
     // its fades and names the second it starts to leave through the hold
     // between them; the focus outline, which asks for every frame of a
     // motion, a breath, and a breath's release, and names the second the
-    // next breath starts between them; and the clock, which asks for the
-    // second the minute turns. No read waits for a second of its own: a
-    // change wakes the loop and is read on that pass. Nothing under a film
-    // schedules a frame, because those frames would draw a black shade
-    // nobody sees.
+    // next breath starts between them; the mark of a catalog that is still
+    // arriving, which asks for a few frames a second while it shows; and
+    // the clock, which asks for the second the minute turns. No read waits
+    // for a second of its own: a change wakes the loop and is read on that
+    // pass. Nothing under a film schedules a frame, because those frames
+    // would draw a black shade nobody sees.
     fn covered(&self) -> bool {
         self.refresh.covered()
     }
@@ -1298,7 +1314,12 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let level = drawing.then(|| self.level.next_frame(at)).flatten();
         let minute = drawing.then_some(self.minute).flatten();
         let outline = self.outline_frame(at);
-        [loading, lights, level, outline, minute, self.rest]
+        let filling = self
+            .refresh
+            .shown()
+            .then(|| self.filling.next_frame(at))
+            .flatten();
+        [loading, lights, level, outline, minute, filling, self.rest]
             .into_iter()
             .flatten()
             .min_by(f64::total_cmp)

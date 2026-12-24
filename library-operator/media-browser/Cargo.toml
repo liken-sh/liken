@@ -58,8 +58,10 @@ libc = "=0.2.191"
 # client and the process metrics already build this version with the
 # `fs` feature, so naming it here adds nothing to the build. `process` is
 # the call that lowers the priority of the thread that builds the dialogue
-# index.
+# index. `event` is the wait of the thread that counts the rows of this
+# screen's copies, which one poll wakes for a new total and for a write.
 rustix = { version = "=1.1.6", default-features = false, features = [
+    "event",
     "fs",
     "process",
     "std",
@@ -108,8 +110,6 @@ metrics-exporter-prometheus = { version = "=0.18.3", default-features = false, f
 metrics-process = "=2.4.3"
 
 [dev-dependencies]
-# Bound the wait for the browser to connect to a test peer.
-rustix = { version = "=1.1.6", default-features = false, features = ["event"] }
 # tempfile holds the fixture databases and the fixture volumes the
 # tests build.
 tempfile = "=3.27.0"

@@ -42,6 +42,7 @@ const (
 	libraryRefreshKind      = "refresh"
 	libraryTitlesFitKind    = "titles-fit"
 	libraryTitlesPlaceKind  = "titles-place"
+	storeTotalsKind         = "totals"
 )
 
 // Carries one Library's report: its counts, the folders no
@@ -119,6 +120,13 @@ func libraryAvailabilityFilter(base string) string {
 // library's report.
 func catalogAvailabilityTopic(base, namespace string) string {
 	return base + "/catalogs/" + namespace + "/" + libraryAvailabilityKind
+}
+
+// Carries how many rows each replicated table of the catalog has
+// (copytotals.go). The reporter publishes it retained, and each screen
+// compares its own copy with it.
+func catalogTotalsTopic(base, namespace string) string {
+	return base + "/catalogs/" + namespace + "/" + storeTotalsKind
 }
 
 // The subscription that reaches every namespace's reporter.

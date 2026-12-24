@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -58,6 +59,10 @@ type progress struct {
 	// while no peer is alive, so it logs each one once.
 	heldMutex    sync.Mutex
 	heldMessages map[string]bool
+
+	// The rows of every table of this copy, which the screens compare their
+	// own copies with.
+	totals *copyTotals
 }
 
 // progressCopiesVariable names how many durable copies the progress store
@@ -99,6 +104,8 @@ func newProgress(log io.Writer) *progress {
 	role.copies, _ = strconv.Atoi(os.Getenv(progressCopiesVariable))
 	fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to %s\n", namespace, api)
 
+	role.totals.verdict = os.Getenv(catchupReadyVariable)
+
 	role.bus = newBus(os.Getenv(busAddressVariable), busClientID(progressMode, namespace, os.Getenv(catalogNameVariable)),
 		&busWill{Topic: role.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		role.onConnect, role.onMessage)
@@ -108,7 +115,7 @@ func newProgress(log io.Writer) *progress {
 // newProgressOn builds the role around a store a caller already has, so
 // a test drives the whole handler with no environment and no pod.
 func newProgressOn(namespace, base, mediaBase string, store *progressStore, log io.Writer) *progress {
-	return &progress{
+	role := &progress{
 		attempts: map[string]playbackAttempt{}, waiting: map[string]map[playbackAttempt]mediaPlayStatus{},
 		namespace:         namespace,
 		topicBase:         base,
@@ -118,6 +125,18 @@ func newProgressOn(namespace, base, mediaBase string, store *progressStore, log 
 		log:               log,
 		heldMessages:      map[string]bool{},
 	}
+	role.totals = &copyTotals{
+		topic:         progressTotalsTopic(base, namespace),
+		tables:        progressTables,
+		agent:         NewCatalog(store.base, store.http),
+		verdictClient: &http.Client{Timeout: verdictReadTimeout},
+		publish: func(ctx context.Context, topic string, payload []byte, retained bool) error {
+			return role.bus.PublishWait(ctx, topic, payload, retained)
+		},
+		logf:    role.logf,
+		changed: make(chan struct{}, 1),
+	}
+	return role
 }
 
 // Subscribe names every topic the role records from. The Bus remembers
@@ -151,8 +170,16 @@ func (p *progress) serve(stopped context.Context) {
 		defer close(done)
 		p.bus.Run(running)
 	}()
+	var totals sync.WaitGroup
+	for _, table := range progressTables {
+		totals.Go(func() {
+			followTableChanges(stopped, p.totals.agent, table, p.totals.changed, p.logf)
+		})
+	}
+	totals.Go(func() { p.totals.run(stopped) })
 
 	<-stopped.Done()
+	totals.Wait()
 
 	p.bus.Publish(p.availabilityTopic, []byte(availabilityOffline), true)
 	time.Sleep(progressFlushGrace)
@@ -162,11 +189,12 @@ func (p *progress) serve(stopped context.Context) {
 
 // onConnect marks the role online the moment a session connects,
 // because a broker that restarts drops its retained messages. It
-// republishes nothing else: every message the role publishes is derived
-// from a message the broker holds retained, and the resubscribe
-// delivers those back.
+// republishes the totals too, which come from the store. Every other
+// message the role publishes is derived from a message the broker holds
+// retained, and the resubscribe delivers those back.
 func (p *progress) onConnect(bus *Bus) {
 	bus.Publish(p.availabilityTopic, []byte(availabilityOnline), true)
+	p.totals.republish(bus)
 }
 
 // onMessage records one message. It runs on the bus reader's goroutine,

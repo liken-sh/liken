@@ -42,6 +42,9 @@ pub use liken_iced::screen::SMALL as SIZE;
 // the search icon, the field it expands into, and the reading.
 pub mod strip;
 
+// The mark that shows how much of the catalog this screen has.
+pub mod filling;
+
 // The shade under the strip on a page that draws art there.
 pub mod backing;
 

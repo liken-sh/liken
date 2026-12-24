@@ -747,18 +747,22 @@ func TestEachReadTheCatalogRefusesFailsTheReport(t *testing.T) {
 type fakeVerdict struct {
 	mu     sync.Mutex
 	status int
+	state  copyState
 }
 
 func (f *fakeVerdict) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w.WriteHeader(f.status)
+	fmt.Fprintf(w, "%s: 0 versions missing\n", f.state)
 }
 
-func (f *fakeVerdict) set(status int) {
+func (f *fakeVerdict) set(status int) { f.become(status, "") }
+
+func (f *fakeVerdict) become(status int, state copyState) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.status = status
+	f.status, f.state = status, state
 }
 
 // A copy can hold the write the broker's report names and lack the writes

@@ -14,11 +14,12 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Color, Point, Rectangle, Theme, mouse};
 
-use super::{SIZE, left, middle, reading};
+use super::{SIZE, filling, left, middle, reading};
 use crate::audience::Viewer;
 use crate::audience::faces::{Face, Faces};
 use crate::clock::Time;
 use crate::look;
+use crate::motion::Ring;
 use crate::views::field::{self, TextField};
 use crate::views::{area, text};
 
@@ -103,6 +104,9 @@ pub struct Strip<'a> {
     // Whether the viewers are the one "?" that stands for nobody, which
     // draws fainter than a person's circle.
     pub asking: bool,
+    /// The mark of a catalog that is still arriving, and nothing where this
+    /// screen has the whole of it.
+    pub filling: Option<Ring>,
     /// The faces of the known people, which a circle draws in place of
     /// the letter.
     pub faces: &'a Faces,
@@ -255,6 +259,10 @@ impl canvas::Program<Infallible, Theme, Renderer> for Strip<'_> {
                 );
             }
         }
+        if let Some(ring) = self.filling {
+            let at = filling::at(bounds.width, self.field.is_some(), self.viewers.len());
+            filling::draw(&mut frame, at, ring);
+        }
         reading(&mut frame, bounds, self.time);
         vec![frame.into_geometry()]
     }
@@ -278,6 +286,7 @@ mod tests {
             focus: Some(target),
             viewers: vec![Viewer::nobody(); people],
             asking: false,
+            filling: None,
             faces: &faces,
         };
         strip.focused(WIDTH)
