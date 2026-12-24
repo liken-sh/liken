@@ -22,7 +22,7 @@ use iced_winit::core::{Color, Point, Rectangle};
 
 use super::wall::{self, Heading, Row};
 use crate::look;
-use crate::views::{area, rounded, stack, text};
+use crate::views::{area, pixels, rounded, stack, text};
 
 /// The space one lane takes across the strip. It holds a dot, and the
 /// gutter beside the dot holds a name, so a name never covers the next
@@ -283,9 +283,9 @@ pub fn draw(
             middle(strip, run.first, headings, tops, down),
             middle(strip, run.last, headings, tops, down),
         );
-        frame.fill_rectangle(
-            Point::new(x - LINE / 2.0, top),
-            iced_winit::core::Size::new(LINE, bottom - top),
+        pixels::fill(
+            frame,
+            pixels::upright(area(x - LINE / 2.0, top, LINE, bottom - top)),
             Color {
                 a: RUN,
                 ..color(run.hue)

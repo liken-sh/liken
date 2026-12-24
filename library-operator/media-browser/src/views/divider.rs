@@ -8,7 +8,7 @@ use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
 use iced_winit::core::{Point, Rectangle};
 
-use super::{area, extent, label};
+use super::{area, label, pixels};
 use crate::look;
 
 /// The height a divider takes in the stack that holds it.
@@ -57,5 +57,5 @@ pub fn two(frame: &mut canvas::Frame<Renderer>, region: Rectangle, heading: &str
         region.width,
         RULE,
     );
-    frame.fill_rectangle(rule.position(), extent(rule), look::slot());
+    pixels::fill(frame, pixels::level(rule), look::slot());
 }

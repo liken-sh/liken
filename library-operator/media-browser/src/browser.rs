@@ -1112,7 +1112,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             (logical.1 as f32 * scale).round() as u32,
         );
         self.store.get_mut().scaled(physical, scale);
-        views::ramp::density(scale);
+        views::pixels::state(scale);
         self.recut();
     }
 

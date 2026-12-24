@@ -10,7 +10,7 @@ use iced_widget::canvas;
 use iced_winit::core::{Font, Point, Rectangle};
 
 use super::stack::Stack;
-use super::{Tone, area, extent, header, layers, paint, ratings, text};
+use super::{Tone, area, extent, header, layers, paint, pixels, ratings, text};
 use crate::art::Art;
 use crate::look;
 
@@ -223,7 +223,7 @@ pub fn draw<A: Art>(frame: &mut canvas::Frame<Renderer>, store: &mut A, banner: 
             true => look::text(),
             false => look::faint(),
         };
-        frame.fill_rectangle(bar.position(), extent(bar), color);
+        pixels::fill(frame, pixels::level(bar), color);
     }
 }
 

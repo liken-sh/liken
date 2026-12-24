@@ -141,6 +141,16 @@ pub fn front<'a, A: Art + 'a>(
     whole(curtain::Front(over))
 }
 
+/// The size a backdrop over the whole of this frame is decoded at: the
+/// frame in whole logical pixels, rounded the way the harness rounds the
+/// window. The prefetch asks at the window's size and the page and the
+/// loading state ask at their bounds, and a different size is a second
+/// decode. A 1366 by 768 panel is 1920.9 logical pixels wide, so a frame
+/// cut down to whole pixels would miss the prefetched backdrop.
+pub fn decode(bounds: Rectangle) -> (u32, u32) {
+    (bounds.width.round() as u32, bounds.height.round() as u32)
+}
+
 fn whole<'a, Q>(program: Q) -> Element<'a, Infallible, Theme, Renderer>
 where
     Q: canvas::Program<Infallible, Theme, Renderer> + 'a,
@@ -173,12 +183,11 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Backdrop<'_, A> {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let art = self.store.borrow_mut().covered(
-            self.library,
-            self.art,
-            bounds.width as u32,
-            bounds.height as u32,
-        );
+        let (width, height) = decode(bounds);
+        let art = self
+            .store
+            .borrow_mut()
+            .covered(self.library, self.art, width, height);
         match art {
             Some(image) => paint(&mut frame, &image, bounds, Tone::Full),
             None => frame.fill_rectangle(bounds.position(), extent(bounds), look::BACKGROUND),
@@ -292,6 +301,25 @@ mod tests {
 
     fn bounds() -> Rectangle {
         area(0.0, 0.0, 1920.0, 1080.0)
+    }
+
+    // The prefetch asks for a backdrop at the window's logical size, which
+    // the harness rounds. A page that asked at another size would decode
+    // the backdrop twice and open on black.
+    #[test]
+    fn a_page_asks_for_the_backdrop_the_prefetch_asked_for() {
+        for (size, height) in [
+            ((1366.0, 768.0), 768.0),
+            ((1280.0, 720.0), 720.0),
+            ((1360.0, 768.0), 768.0),
+            ((1920.0, 1080.0), 1080.0),
+        ] {
+            let scale = height / 1080.0;
+            let bounds = area(0.0, 0.0, size.0 / scale, size.1 / scale);
+            let (width, height) = decode(bounds);
+            assert_eq!(height, 1080, "{size:?}");
+            assert_eq!((width as f32 * scale).round(), size.0, "{size:?}");
+        }
     }
 
     #[test]

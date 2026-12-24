@@ -83,7 +83,11 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
 
         let viewport = Viewport::with_physical_size(
             Size::new(graphics.size.0, graphics.size.1),
-            scale.unwrap_or(graphics.window.scale_factor() as f32),
+            super::frame::scale(
+                scale,
+                graphics.window.scale_factor() as f32,
+                graphics.size.1,
+            ),
         );
         let stats = Stats::new(
             graphics.backend.clone(),
@@ -102,6 +106,7 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
             surface: graphics.surface,
             format: graphics.format,
             renderer: graphics.renderer,
+            painter: graphics.painter,
             viewport,
             cache: user_interface::Cache::new(),
             clipboard: Clipboard::unconnected(),

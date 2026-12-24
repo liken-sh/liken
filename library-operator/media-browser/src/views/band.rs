@@ -13,7 +13,7 @@ use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
 use iced_winit::core::{Element, Length, Point, Rectangle, Theme, mouse};
 
-use super::{area, clock, extent, label, screen, text};
+use super::{area, clock, extent, label, pixels, screen, text};
 use crate::look;
 
 /// The height the band takes off the top of the frame. A screen's rows
@@ -73,7 +73,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, heading: &str, note
     }
 
     let rule = area(0.0, HEIGHT - 2.0, width, 2.0);
-    frame.fill_rectangle(rule.position(), extent(rule), look::slot());
+    pixels::fill(frame, pixels::level(rule), look::slot());
 }
 
 /// The band as a layer over a screen: what it says.

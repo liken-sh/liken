@@ -243,14 +243,15 @@ pub struct Ready<S: Screen> {
     pub(crate) surface: wgpu::Surface<'static>,
     pub(crate) format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
+    pub(crate) painter: graphics::Painter,
     pub(crate) viewport: Viewport,
     pub(crate) cache: user_interface::Cache,
     pub(crate) clipboard: Clipboard,
     pub(crate) modifiers: ModifiersState,
     pub(crate) events: Vec<Event>,
     pub(crate) resized: bool,
-    /// The scale from --scale, in place of the window's, or nothing to lay
-    /// out at the scale the compositor states.
+    /// The scale from --scale, in place of the one the compositor's scale
+    /// and the window's height give, or nothing to take that one.
     pub(crate) scale: Option<f32>,
     /// When the process began, for the time to the first frame.
     pub(crate) launched: std::time::Instant,

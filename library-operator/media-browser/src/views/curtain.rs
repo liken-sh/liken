@@ -21,7 +21,7 @@ use iced_winit::core::{Color, Point, Rectangle, Theme, Vector, mouse};
 
 use liken_iced::mark;
 
-use super::{Tone, area, extent, label, paint, text};
+use super::{Tone, area, extent, label, layers, paint, text};
 use crate::art::{Art, Image};
 use crate::look;
 
@@ -161,15 +161,9 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Layer<'_, A> {
         // The art again, at the state's own opacity. It covers the page
         // and it clears the shade in the one move, because the shade is a
         // layer under this one.
+        let (width, height) = layers::decode(bounds);
         let backdrop = (!self.art.is_empty())
-            .then(|| {
-                store.covered(
-                    self.library,
-                    self.art,
-                    bounds.width as u32,
-                    bounds.height as u32,
-                )
-            })
+            .then(|| store.covered(self.library, self.art, width, height))
             .flatten();
         match backdrop {
             Some(image) => paint(&mut frame, &image, bounds, Tone::At(away)),

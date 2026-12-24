@@ -11,7 +11,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::Rectangle;
 
-use super::{Card, area, extent, text};
+use super::{Card, area, pixels, text};
 use crate::audience::Viewer;
 use crate::audience::faces::{Face, Faces};
 use crate::look;
@@ -47,9 +47,9 @@ pub fn draw<T: Card>(frame: &mut canvas::Frame<Renderer>, card: &T, slot: Rectan
 /// the share itself, and not a card that answers it, names the share here.
 pub fn fill(frame: &mut canvas::Frame<Renderer>, slot: Rectangle, fraction: f32) {
     let (track, watched) = bar(slot, fraction);
-    frame.fill_rectangle(track.position(), extent(track), look::faint());
+    pixels::fill(frame, pixels::level(track), look::faint());
     if watched.width > 0.0 {
-        frame.fill_rectangle(watched.position(), extent(watched), look::text());
+        pixels::fill(frame, pixels::level(watched), look::text());
     }
 }
 

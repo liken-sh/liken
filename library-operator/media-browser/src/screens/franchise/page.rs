@@ -32,7 +32,7 @@ use crate::catalog::franchise::Standing;
 use crate::look;
 use crate::views::clock::strip;
 use crate::views::{
-    REACH, Tone, area, artwork, band, divider, extent, progress, rounded, screen, text,
+    REACH, Tone, area, artwork, band, divider, extent, pixels, progress, rounded, screen, text,
     wall as still,
 };
 
@@ -448,8 +448,9 @@ fn entry<A: Art>(
 // accent for a title still to come, so a person reads at a glance what
 // is not out yet.
 fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
+    let (outline, width) = pixels::stroked(bounds, OUTLINE);
     frame.stroke(
-        &rounded(bounds, ROUND),
+        &rounded(outline, ROUND),
         canvas::Stroke {
             line_dash: canvas::LineDash {
                 segments: &DASH,
@@ -457,7 +458,7 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
             },
             ..canvas::Stroke::default()
                 .with_color(look::faint())
-                .with_width(OUTLINE)
+                .with_width(width)
         },
     );
     let title = text::cut(&cell.name, look::DETAIL, bounds.width / 2.0);

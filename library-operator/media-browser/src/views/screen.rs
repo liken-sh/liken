@@ -20,7 +20,8 @@ use super::area;
 /// show as a jump. The browser and the idle screen take the margins from
 /// `liken-iced`, and the player states the same numbers in
 /// `media-operator/display/src/theme.rs`. Their canvas is 1080 rows tall,
-/// and so is this frame at the scale the compositor states.
+/// and so is this frame on every output the compositor leaves 1080 rows
+/// or fewer (`scale` in `harness/frame.rs`).
 pub use liken_iced::screen::{MARGIN_X, MARGIN_Y};
 
 /// The frame the browser is drawn for: a 1920 by 1080 panel in logical

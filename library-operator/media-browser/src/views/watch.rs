@@ -16,7 +16,7 @@ use iced_winit::core::text::Alignment;
 use iced_winit::core::{Color, Point, Rectangle};
 
 use super::icon::{self, Icon};
-use super::{area, clock, extent, label, progress, text};
+use super::{area, clock, extent, label, pixels, progress, text};
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 use crate::look;
@@ -239,7 +239,7 @@ pub fn focused(line: &Line, at: Point) -> Option<Rectangle> {
 pub fn draw(frame: &mut canvas::Frame<Renderer>, line: &Line, at: Point, people: &Faces) {
     let held = line.focus.is_some();
     let track = bar(at, line.width, held);
-    frame.fill_rectangle(track.position(), extent(track), track_color(held));
+    pixels::fill(frame, pixels::level(track), track_color(held));
     let watched = area(
         track.x,
         track.y,
@@ -247,7 +247,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, line: &Line, at: Point, people:
         track.height,
     );
     if watched.width > 0.0 {
-        frame.fill_rectangle(watched.position(), extent(watched), look::text());
+        pixels::fill(frame, pixels::level(watched), look::text());
     }
 
     let band = band(at);
@@ -343,16 +343,11 @@ pub fn one_mark(
                 shape.width - EDGE,
                 shape.height - EDGE,
             );
-            frame.stroke_rectangle(
-                inset.position(),
-                extent(inset),
-                canvas::Stroke::default()
-                    .with_color(Color {
-                        a: 0.55,
-                        ..look::muted()
-                    })
-                    .with_width(EDGE),
-            );
+            let edge = Color {
+                a: 0.55,
+                ..look::muted()
+            };
+            pixels::outline(frame, inset, EDGE, edge);
             look::muted()
         }
     };

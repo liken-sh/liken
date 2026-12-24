@@ -13,6 +13,7 @@ use super::graphics::configure;
 use super::stats::millis;
 use super::timeline::{self, Wake};
 use super::{QUIT, Ready, Screen};
+use liken_iced::screen::CANVAS_HEIGHT;
 
 /// The least time between two frames, one sixtieth of a second. The surface
 /// presents without vsync, so this floor is the whole of the frame-rate cap:
@@ -27,12 +28,34 @@ pub(crate) fn logical(viewport: &Viewport) -> (u32, u32) {
     (size.width.round() as u32, size.height.round() as u32)
 }
 
+/// The scale a window this many pixels tall lays out at. The one --scale
+/// asks for wins, and otherwise it is the one the compositor states for
+/// the window's output.
+///
+/// Every screen is drawn for a frame at least [`CANVAS_HEIGHT`] logical
+/// pixels tall. A 768-line TV states a scale of 1, which would leave a
+/// frame of 768, where the banner loses its logo and a movie's page its
+/// rows. So where the stated scale leaves a shorter frame, the window takes
+/// the scale that fits the whole canvas in its height, which is the scale
+/// the idle screen and the player's display draw at on every output. A
+/// window with no height yet has no such scale, and keeps the stated one.
+pub(crate) fn scale(asked: Option<f32>, stated: f32, height: u32) -> f32 {
+    let whole = height as f32 / CANVAS_HEIGHT;
+    match asked {
+        Some(asked) => asked,
+        None if height == 0 => stated,
+        None => stated.min(whole),
+    }
+}
+
 impl<S: Screen> Ready<S> {
-    /// The scale the run lays out at: the one --scale stated, or the one
-    /// the compositor states for the window's output.
+    /// The scale this window lays out at now, from its current height.
     pub(crate) fn scale(&self) -> f32 {
-        self.scale
-            .unwrap_or_else(|| self.window.scale_factor() as f32)
+        scale(
+            self.scale,
+            self.window.scale_factor() as f32,
+            self.window.inner_size().height,
+        )
     }
 
     /// Hand one key to the screen. The answer is true when the key ends the
@@ -98,6 +121,9 @@ impl<S: Screen> Ready<S> {
             self.screen
                 .scaled(logical(&self.viewport), self.viewport.scale_factor());
             configure(&self.surface, &self.device, self.format, width, height);
+            if let Some(renderer) = self.painter.resized(height) {
+                self.renderer = renderer;
+            }
             self.stats.resized((width, height));
             self.resized = false;
         }
@@ -413,6 +439,45 @@ mod tests {
         for (drawn, due) in cases {
             assert_eq!(screen_due(&moving, None, false, drawn), due, "{drawn}");
         }
+    }
+
+    // An output's size in pixels and the scale the compositor states for it,
+    // with the scale and the logical size the browser lays out at.
+    type Output = ((u32, u32), f32, f32, (u32, u32));
+
+    const OUTPUTS: [Output; 10] = [
+        ((1920, 1080), 1.0, 1.0, (1920, 1080)),
+        ((3840, 2160), 2.0, 2.0, (1920, 1080)),
+        ((3840, 2160), 1.0, 1.0, (3840, 2160)),
+        ((3840, 1600), 1.0, 1.0, (3840, 1600)),
+        ((3840, 1600), 2.0, 1600.0 / 1080.0, (2592, 1080)),
+        ((2560, 1440), 1.0, 1.0, (2560, 1440)),
+        ((1366, 768), 1.0, 768.0 / 1080.0, (1921, 1080)),
+        ((1280, 720), 1.0, 720.0 / 1080.0, (1920, 1080)),
+        ((1024, 768), 1.0, 768.0 / 1080.0, (1440, 1080)),
+        ((1920, 1080), 2.0, 1.0, (1920, 1080)),
+    ];
+
+    #[test]
+    fn a_short_output_lays_out_the_whole_canvas_and_a_tall_one_keeps_its_scale() {
+        for (size, stated, expected, frame) in OUTPUTS {
+            let scale = scale(None, stated, size.1);
+            let viewport = Viewport::with_physical_size(Size::new(size.0, size.1), scale);
+            assert_eq!(scale, expected, "{size:?} at {stated}");
+            assert_eq!(logical(&viewport), frame, "{size:?} at {stated}");
+        }
+    }
+
+    #[test]
+    fn the_scale_a_run_asks_for_wins_on_every_output() {
+        for (size, stated, ..) in OUTPUTS {
+            assert_eq!(scale(Some(1.25), stated, size.1), 1.25, "{size:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_with_no_height_keeps_the_stated_scale() {
+        assert_eq!(scale(None, 2.0, 0), 2.0);
     }
 
     #[test]

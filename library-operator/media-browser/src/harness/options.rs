@@ -67,7 +67,8 @@ media-browser [FLAGS]
   --stats FILE             the JSON measurements, written at exit
   --quit-after SECONDS     when to exit
   --size WxH               the window size to ask for; the default is 1920x1080
-  --scale FACTOR           the scale to lay out at, in place of the compositor's
+  --scale FACTOR           the scale to lay out at; without it, the
+                           compositor's, or less on a window under 1080 rows
   --fault lost:SECONDS     lose the GPU device at that second, or with
                            hung:SECONDS stop the frame loop, for a test
   --print-progress         print what the audience is watching, then exit
@@ -137,8 +138,8 @@ pub struct Options {
     pub quit_after: Option<f64>,
     /// The window size to ask the compositor for.
     pub size: (u32, u32),
-    /// The scale to lay out at, in place of the one the compositor states
-    /// for the output. A pod never sets it: it is the knob a run on a
+    /// The scale to lay out at, in place of the one the browser takes from
+    /// the compositor and the window's height. A pod never sets it: it is the knob a run on a
     /// workstation turns to see a 4K panel's layout under a compositor that
     /// states 1.
     pub scale: Option<f32>,

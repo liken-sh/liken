@@ -14,7 +14,7 @@ use super::place::DOT;
 use super::{Axis, Mode, Start};
 use crate::look;
 use crate::screens::person::credit::{Credit, Seen};
-use crate::views::{area, extent, text};
+use crate::views::{area, extent, pixels, text};
 
 // The width of the ring of a credit nobody at the screen has seen. It is
 // opaque and wide enough to read from a couch three meters away.
@@ -50,11 +50,11 @@ pub fn draw(frame: &mut Frame<Renderer>, drawn: &Drawn) {
     ticked(frame, axis, line);
     for from in &axis.runs {
         let run = axis.run(line, *from);
-        frame.fill_rectangle(run.position(), extent(run), look::axis_run());
+        pixels::fill(frame, pixels::level(run), look::axis_run());
     }
     if let Some((left, right)) = drawn.window {
         let window = area(left, line.y - 1.0, right - left, super::place::WINDOW);
-        frame.fill_rectangle(window.position(), extent(window), look::axis_window());
+        pixels::fill(frame, pixels::level(window), look::axis_window());
     }
     match axis.mode {
         Mode::Dots => dotted(frame, drawn),
@@ -69,7 +69,7 @@ pub fn draw(frame: &mut Frame<Renderer>, drawn: &Drawn) {
         .and_then(|credit| axis.year_of(credit))
     {
         let mark = axis.bar_mark(line, year);
-        frame.fill_rectangle(mark.position(), extent(mark), look::accent());
+        pixels::fill(frame, pixels::level(mark), look::accent());
     }
     if let Some((words, middle)) = &drawn.label {
         let width = text::measured(words, look::CAPTION);
@@ -110,7 +110,7 @@ fn lined(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
 // One stretch of the line.
 fn rule(frame: &mut Frame<Renderer>, x: f32, width: f32, y: f32, ink: Color) {
     if width > 0.0 {
-        frame.fill_rectangle(Point::new(x, y), extent(area(x, y, width, 1.0)), ink);
+        pixels::fill(frame, pixels::level(area(x, y, width, 1.0)), ink);
     }
 }
 
@@ -121,7 +121,7 @@ fn ticked(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
     let under = Axis::tick_labels(line);
     let death = axis.death.as_ref().map(|(year, words)| {
         let tick = axis.death_tick(line, *year);
-        frame.fill_rectangle(tick.position(), extent(tick), look::death_tick());
+        pixels::fill(frame, pixels::upright(tick), look::death_tick());
         let width = text::measured(words, look::FACE);
         let band = Axis::centered(line, tick.x, under, width, look::FACE);
         italic(frame, words, band);
@@ -129,7 +129,7 @@ fn ticked(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
     });
     for year in axis.ticks() {
         let tick = axis.tick(line, year);
-        frame.fill_rectangle(tick.position(), extent(tick), look::axis_tick());
+        pixels::fill(frame, pixels::upright(tick), look::axis_tick());
         let words = year.to_string();
         let width = text::measured(&words, look::FACE);
         let band = Axis::centered(line, tick.x, under, width, look::FACE);
@@ -277,18 +277,13 @@ fn barred(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
         let [outline, everyone, some] = axis.bar(line, index);
         frame.fill_rectangle(everyone.position(), extent(everyone), look::text());
         frame.fill_rectangle(some.position(), extent(some), look::seen_by_some());
-        frame.stroke_rectangle(
-            Point::new(outline.x + FRAME / 2.0, outline.y + FRAME / 2.0),
-            extent(area(
-                0.0,
-                0.0,
-                outline.width - FRAME,
-                outline.height - FRAME,
-            )),
-            Stroke::default()
-                .with_color(look::bar_frame())
-                .with_width(FRAME),
+        let inset = area(
+            outline.x + FRAME / 2.0,
+            outline.y + FRAME / 2.0,
+            outline.width - FRAME,
+            outline.height - FRAME,
         );
+        pixels::outline(frame, inset, FRAME, look::bar_frame());
     }
 }
 

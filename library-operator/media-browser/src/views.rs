@@ -26,6 +26,10 @@
 // The text field a person types a search into, and the grid of letters
 // a remote with no keyboard picks from, are two more.
 //
+// A thin line of any primitive goes on whole pixels of the panel through
+// the `pixels` module, so it neither disappears nor changes thickness on a
+// small TV.
+//
 // The two lines under a slot are one primitive of their own, the card,
 // which the strip and the wall both draw.
 //
@@ -54,6 +58,7 @@ pub mod keyboard;
 pub mod layers;
 pub mod outline;
 pub mod people;
+pub mod pixels;
 pub mod progress;
 pub mod rail;
 pub mod ramp;
@@ -425,16 +430,10 @@ pub fn underlined(slot: Rectangle) -> Rectangle {
 // outline that glides from a box down to it lands on it without a jump.
 pub(crate) fn stroke(frame: &mut canvas::Frame<Renderer>, around: Rectangle, color: Color) {
     if let Some(bar) = flat(around) {
-        frame.fill_rectangle(bar.position(), extent(bar), color);
+        pixels::fill(frame, pixels::level(bar), color);
         return;
     }
-    frame.stroke_rectangle(
-        around.position(),
-        extent(around),
-        canvas::Stroke::default()
-            .with_color(color)
-            .with_width(look::MARK),
-    );
+    pixels::outline(frame, around, look::MARK, color);
 }
 
 // The bar the focus stroke draws for a rectangle with no height: the
@@ -455,7 +454,7 @@ fn flat(around: Rectangle) -> Option<Rectangle> {
 // color as the focus stroke, so one word of the look says "here".
 fn underline(frame: &mut canvas::Frame<Renderer>, slot: Rectangle) {
     let bar = underlined(slot);
-    frame.fill_rectangle(bar.position(), extent(bar), look::mark());
+    pixels::fill(frame, pixels::level(bar), look::mark());
 }
 
 // One canvas text with the display's font and shaping, so every line

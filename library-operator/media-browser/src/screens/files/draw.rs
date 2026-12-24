@@ -12,7 +12,7 @@ use super::{
     OVER_PICTURE, ROW, ROW_GAP, ROW_SPACE, RULE, Row, SMALL, UNDER_NAME, UNDER_PICTURE,
 };
 use crate::look;
-use crate::views::text;
+use crate::views::{area, pixels, text};
 
 // The column the dot draws in, before a row's language and a block's name.
 const DOT_COLUMN: f32 = 18.0;
@@ -160,11 +160,7 @@ fn dot(frame: &mut canvas::Frame<Renderer>, at: Point, size: f32) {
 }
 
 fn rule(frame: &mut canvas::Frame<Renderer>, x: f32, y: f32, width: f32, color: Color) {
-    frame.fill_rectangle(
-        Point::new(x, y),
-        iced_winit::core::Size::new(width, RULE),
-        color,
-    );
+    pixels::fill(frame, pixels::level(area(x, y, width, RULE)), color);
 }
 
 // One line whose right edge is at `right`, measured by the shaper, so it

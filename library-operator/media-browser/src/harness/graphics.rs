@@ -3,11 +3,12 @@
 
 use std::sync::Arc;
 
-use iced_wgpu::graphics::Shell;
+use iced_wgpu::graphics::{Antialiasing, Shell};
 use iced_wgpu::{Engine, Renderer, wgpu};
 use iced_winit::core::{Font, Pixels};
 use iced_winit::winit;
 
+use liken_iced::screen::CANVAS_HEIGHT;
 use winit::event_loop::ActiveEventLoop;
 
 /// Everything that exists only after the compositor gives the process a window.
@@ -17,11 +18,61 @@ pub struct Graphics {
     pub surface: wgpu::Surface<'static>,
     pub format: wgpu::TextureFormat,
     pub renderer: Renderer,
+    pub painter: Painter,
     pub backend: String,
     pub adapter: String,
     /// Whether wgpu draws with OpenGL.
     pub gl: bool,
     pub size: (u32, u32),
+}
+
+/// How the shapes on a window this many pixels tall are smoothed, or
+/// nothing to fill whole pixels only.
+///
+/// A window shorter than the canvas draws every shape smaller than it was
+/// designed, and a stroke under a pixel wide then covers no pixel's centre
+/// in places. The turned words of the rail and the franchise map are
+/// shapes, so they lost strokes and whole dashes there. A window as tall as
+/// the canvas or taller keeps its pixels as they are, and saves the
+/// multisampled target, which is four times the window.
+pub(crate) fn antialiasing(height: u32) -> Option<Antialiasing> {
+    ((height as f32) < CANVAS_HEIGHT).then_some(Antialiasing::MSAAx4)
+}
+
+/// What a renderer is built from, kept for the life of the window. The
+/// smoothing is fixed when a renderer is built, so a window that changes to
+/// a height with another smoothing gets another renderer.
+pub struct Painter {
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    format: wgpu::TextureFormat,
+    antialiasing: Option<Antialiasing>,
+}
+
+impl Painter {
+    fn renderer(&self) -> Renderer {
+        let engine = Engine::new(
+            &self.adapter,
+            self.device.clone(),
+            self.queue.clone(),
+            self.format,
+            self.antialiasing,
+            Shell::headless(),
+        );
+        Renderer::new(engine, Font::default(), Pixels::from(16))
+    }
+
+    /// The renderer for a window that is now this many pixels tall, or
+    /// nothing when the one it has still fits.
+    pub fn resized(&mut self, height: u32) -> Option<Renderer> {
+        let antialiasing = antialiasing(height);
+        if antialiasing == self.antialiasing {
+            return None;
+        }
+        self.antialiasing = antialiasing;
+        Some(self.renderer())
+    }
 }
 
 /// Ask the compositor for a window. The answer is `None` when it gave
@@ -120,21 +171,21 @@ pub fn open(event_loop: &ActiveEventLoop, size: (u32, u32)) -> Option<Graphics> 
         physical.height.max(1),
     );
 
-    let engine = Engine::new(
-        &adapter,
-        device.clone(),
+    let painter = Painter {
+        adapter,
+        device: device.clone(),
         queue,
         format,
-        None,
-        Shell::headless(),
-    );
+        antialiasing: antialiasing(physical.height),
+    };
 
     Some(Graphics {
         window,
         device,
         surface,
         format,
-        renderer: Renderer::new(engine, Font::default(), Pixels::from(16)),
+        renderer: painter.renderer(),
+        painter,
         backend: format!("{:?}", info.backend),
         adapter: info.name.clone(),
         gl: info.backend == wgpu::Backend::Gl,
@@ -194,6 +245,25 @@ fn block_on<F: Future>(future: F) -> F::Output {
         match future.as_mut().poll(&mut context) {
             std::task::Poll::Ready(output) => return output,
             std::task::Poll::Pending => std::thread::park(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_window_shorter_than_the_canvas_smooths_its_shapes() {
+        for (height, smooth) in [
+            (720, true),
+            (768, true),
+            (1079, true),
+            (1080, false),
+            (1600, false),
+            (2160, false),
+        ] {
+            assert_eq!(antialiasing(height).is_some(), smooth, "{height}");
         }
     }
 }

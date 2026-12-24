@@ -20,7 +20,7 @@
 // of its layer. A layer that puts a mesh over a ramp puts the ramp on a
 // layer under it.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use iced_wgpu::Renderer;
@@ -28,6 +28,8 @@ use iced_widget::canvas;
 use iced_widget::core::Bytes;
 use iced_widget::image::Handle;
 use iced_winit::core::{Color, Point, Rectangle, Size};
+
+use super::pixels;
 
 /// The axis a ramp changes along.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,19 +75,6 @@ thread_local! {
     // The tiles built so far. The frame loop draws on one thread, so
     // the cache belongs to that thread and takes no lock.
     static PICTURES: RefCell<HashMap<Key, Handle>> = RefCell::new(HashMap::new());
-    // The panel pixels one logical pixel spans. The canvas lays out in
-    // logical pixels and does not say this, so the browser states it on
-    // every rescale.
-    static DENSITY: Cell<f32> = const { Cell::new(1.0) };
-}
-
-/// State the panel pixels one logical pixel spans. The tiles are built at
-/// the panel's own pixels, so each texel covers one pixel and keeps its
-/// own noise.
-pub fn density(scale: f32) {
-    if scale.is_finite() && scale > 0.0 {
-        DENSITY.with(|density| density.set(scale));
-    }
 }
 
 // What makes two tiles the same picture: the axis, the run in panel
@@ -105,20 +94,21 @@ struct Key {
 /// for [`Axis::Across`] and the height for [`Axis::Down`], and the stops
 /// are shares of that run, in order.
 pub fn fill(frame: &mut canvas::Frame<Renderer>, bounds: Rectangle, axis: Axis, stops: &[Stop]) {
-    let density = DENSITY.with(Cell::get);
+    if stops.is_empty() {
+        return;
+    }
+    // Both edges are on whole panel pixels, so each texel covers one pixel
+    // and the filter never mixes the noise of two. A ramp and the solid it
+    // runs into share the pixel of the edge they share.
+    let density = pixels::density();
+    let (x, y) = (pixels::grid(bounds.x), pixels::grid(bounds.y));
+    let across_x = pixels::index(bounds.x + bounds.width) - pixels::index(bounds.x);
+    let down_y = pixels::index(bounds.y + bounds.height) - pixels::index(bounds.y);
     let (run, across) = match axis {
-        Axis::Across => (bounds.width, bounds.height),
-        Axis::Down => (bounds.height, bounds.width),
+        Axis::Across => (across_x as u32, down_y as u32),
+        Axis::Down => (down_y as u32, across_x as u32),
     };
-    let (run, across) = (
-        (run * density).round() as u32,
-        (across * density).round() as u32,
-    );
-    // The tiles start on a whole panel pixel, so each texel covers one
-    // pixel and the filter never mixes the noise of two.
-    let snap = |at: f32| (at * density).round() / density;
-    let (x, y) = (snap(bounds.x), snap(bounds.y));
-    if stops.is_empty() || run == 0 || across == 0 {
+    if run == 0 || across == 0 {
         return;
     }
     // A solid is one texel over the whole bounds, with no noise, the way
@@ -132,7 +122,11 @@ pub fn fill(frame: &mut canvas::Frame<Renderer>, bounds: Rectangle, axis: Axis, 
             density: 0,
             stops: bits(stops),
         };
-        frame.draw_image(bounds, canvas::Image::new(picture(key, stops)));
+        let whole = Rectangle::new(
+            Point::new(x, y),
+            Size::new(across_x / density, down_y / density),
+        );
+        frame.draw_image(whole, canvas::Image::new(picture(key, stops)));
         return;
     }
     // A run too long for a tile of `TILE` rows under the upload cap takes

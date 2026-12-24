@@ -130,15 +130,6 @@ fn the_same_tile_is_the_same_picture() {
     assert_ne!(picture(key(65), &SCRIM).id(), first.id());
 }
 
-#[test]
-fn a_density_that_is_no_scale_is_ignored() {
-    density(2.0);
-    density(0.0);
-    density(f32::NAN);
-    assert_eq!(DENSITY.with(Cell::get), 2.0);
-    density(1.0);
-}
-
 // A solid takes no noise, the way the toolkit fills a solid, so its one
 // texel is the color rounded once.
 #[test]

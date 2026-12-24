@@ -199,6 +199,17 @@ first shows the last. Every other row stops at its ends.
 Selecting a library or a genre opens a wall of posters under a heading
 with its count. A wall longer than eight rows draws the rail.
 
+### The size of the screen
+
+Every page is laid out for a picture 1080 lines tall. On a TV with fewer
+lines, such as 1366 by 768 or 1280 by 720, the browser draws the same
+page smaller, so it holds the same rows, and the margins shrink with it.
+The idle screen and the player's display do the same, so the clock stays
+in its place when a film starts or ends. A 4K TV has [an output scale of
+2](https://liken.sh/display/docs/guides/claim/), so a page looks the same
+there as on a 1080-line TV, with more detail. A screen between the two,
+such as 2560 by 1440, shows more rows of the page.
+
 ### The order of a wall
 
 The rail of a library's wall, a genre's, a subgenre's, a season's, and a
