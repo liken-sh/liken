@@ -448,7 +448,12 @@ func pruneLibrary(ctx context.Context, catalog *Catalog, library string, epoch i
 
 	n, err = catalog.sweep(ctx, contributorIDPruneSQL(), []any{library, epoch, pruneBatch},
 		func(ctx context.Context, keys []string) (int, error) {
-			return catalog.DeleteContributorIDs(ctx, library, contributorIDKeys(keys))
+			gone := contributorIDKeys(keys)
+			deleted, err := catalog.DeleteContributorIDs(ctx, library, gone)
+			if err != nil {
+				return deleted, err
+			}
+			return deleted, catalog.resolveAliases(ctx, library, gone)
 		})
 	if err != nil {
 		return removed, err

@@ -119,12 +119,14 @@ func (p *progress) saveVersioned(ctx context.Context, play string, status mediaP
 
 // A final can be the first evidence of a pod after a recorder restart.
 // Never let a retained message from an earlier attempt take its place.
+// A repeat of the attempt that the row holds changes nothing.
 func startAttempt(play string, at time.Time, uid string, attempt int64, pod string) statement {
 	return statement{
 		sql: `INSERT INTO plays (play,started,play_uid,attempt,pod_uid) VALUES (?,?,?,?,?)
  ON CONFLICT(play) DO UPDATE SET play_uid=excluded.play_uid,attempt=excluded.attempt,pod_uid=excluded.pod_uid
  WHERE (plays.play_uid='' OR plays.play_uid=excluded.play_uid)
- AND (plays.attempt<excluded.attempt OR plays.attempt=excluded.attempt AND plays.pod_uid='')`,
+ AND (plays.attempt<excluded.attempt OR plays.attempt=excluded.attempt AND plays.pod_uid=''
+ AND (plays.play_uid<>excluded.play_uid OR excluded.pod_uid<>''))`,
 		params: []any{play, at.Unix(), uid, attempt, pod},
 	}
 }

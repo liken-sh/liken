@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 )
 
 // The item table a kind's titles are in.
@@ -141,22 +142,20 @@ func artUpdate(library, id, art string, arts []string) itemUpdate {
 	return itemUpdate{Library: library, Id: id, Values: []any{art, artsParam(arts)}}
 }
 
-// The credits of one item as a set: the old rows leave and the new ones land
-// in one apply. The billing order is the key, and a person who moved in the
-// order would otherwise hold two rows.
+// ReplaceCredits writes the credits of one item as one set. The billing order
+// is the key, so it deletes the billings that the item lost and writes the
+// others in place. A person who moved in the order holds one row, and a credit
+// that did not change is no new version for the copies of the catalog.
 func (c *Catalog) ReplaceCredits(ctx context.Context, library, item string, rows []creditRow) (int, error) {
-	statements := []statement{{
-		sql:    `DELETE FROM credits WHERE library = ? AND item = ?`,
-		params: []any{library, item},
-	}}
+	params := []any{library, item}
 	for _, row := range rows {
-		statements = append(statements, statement{
-			sql: `INSERT INTO credits (library, item, billing, contributor, name, part, role) ` +
-				`VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			params: []any{row.Library, row.Item, row.Billing, row.Contributor, row.Name, row.Part, row.Role},
-		})
+		params = append(params, row.Billing)
 	}
-	return c.apply(ctx, statements)
+	kept := strings.TrimSuffix(strings.Repeat("?, ", len(rows)), ", ")
+	return c.apply(ctx, append([]statement{{
+		sql:    `DELETE FROM credits WHERE library = ? AND item = ? AND billing NOT IN (` + kept + `)`,
+		params: params,
+	}}, creditUpserts(rows)...))
 }
 
 // A person's row as the credits fact creates it, and no write where the row

@@ -6,6 +6,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,87 @@ func TestTheWalkRecordsEveryIDOfEveryEntry(t *testing.T) {
 	}
 	if got := catalogCount(t, catalog, `SELECT count(*) FROM contributor_aliases WHERE library = ? AND scheme = 'imdb'`); got != 1 {
 		t.Errorf("contributor_aliases holds %d rows of the IMDb id, want 1", got)
+	}
+}
+
+// Two entries that hold one id are both read on every walk until they merge.
+// The alias of the id must not move from one to the other each time, because
+// each move is a new version for every copy of the catalog.
+func TestTheAliasOfAnIDThatTwoEntriesHoldStays(t *testing.T) {
+	plain := contributorAliasRow{Library: contributorLibrary, Scheme: "imdb", ID: "nm9000158", Path: ".contributors/to/tod-harker"}
+	suffixed := contributorAliasRow{Library: contributorLibrary, Scheme: "imdb", ID: "nm9000158", Path: ".contributors/to/tod-harker-4031"}
+	cases := []struct {
+		name  string
+		walks [2][]contributorAliasRow
+	}{
+		{name: "the plain slug first", walks: [2][]contributorAliasRow{{plain, suffixed}, {plain, suffixed}}},
+		{name: "the plain slug last", walks: [2][]contributorAliasRow{{suffixed, plain}, {suffixed, plain}}},
+		{name: "another order on the second walk", walks: [2][]contributorAliasRow{{plain, suffixed}, {suffixed, plain}}},
+		{name: "the entry with a suffix alone, as its own fact writes it", walks: [2][]contributorAliasRow{{plain, suffixed}, {suffixed}}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			catalog, agent := newSQLiteCatalog(t)
+			if _, err := catalog.UpsertContributorIDs(t.Context(), test.walks[0]); err != nil {
+				t.Fatal(err)
+			}
+			changes := watchRows(t, agent.db, [][2]string{{"contributor_aliases", "this.id || ' to ' || this.path"}})
+
+			if _, err := catalog.UpsertContributorIDs(t.Context(), test.walks[1]); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := changes(); len(got) != 0 {
+				t.Errorf("the second walk changed %q, want no row", got)
+			}
+			if got := catalogLines(t, catalog, `SELECT path FROM contributor_aliases WHERE library = ?`); !slices.Equal(got, []string{plain.Path}) {
+				t.Errorf("the alias resolves to %v, want the entry at the plain slug", got)
+			}
+		})
+	}
+}
+
+// The alias follows the entry that holds the id now, in the same walk, also
+// where the entry that lost the id would win against it.
+func TestTheAliasLeavesAnEntryThatLostTheID(t *testing.T) {
+	before := []contributorAliasRow{
+		{Library: contributorLibrary, Scheme: "imdb", ID: "nm9000158", Path: ".contributors/to/tod-harker"},
+		{Library: contributorLibrary, Scheme: "imdb", ID: "nm9000158", Path: ".contributors/to/tod-harker-4031"},
+	}
+	cases := []struct {
+		name string
+		walk []contributorAliasRow
+	}{
+		{name: "it holds another id", walk: []contributorAliasRow{before[1],
+			{Library: contributorLibrary, Scheme: "imdb", ID: "nm9000999", Path: before[0].Path}}},
+		{name: "it left the store", walk: before[1:]},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			catalog, _ := newSQLiteCatalog(t)
+			if err := catalog.ensureSeen(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := catalog.UpsertContributorIDs(t.Context(), before); err != nil {
+				t.Fatal(err)
+			}
+
+			epoch, walk := int64(1000), &walkResult{contributorAliases: test.walk}
+			if _, err := catalog.markSeen(t.Context(), markKeys(walk), epoch); err != nil {
+				t.Fatal(err)
+			}
+			if err := upsertWalk(t.Context(), catalog, walk); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pruneLibrary(t.Context(), catalog, contributorLibrary, epoch); err != nil {
+				t.Fatal(err)
+			}
+
+			got := catalogLines(t, catalog, `SELECT path FROM contributor_aliases WHERE library = ? AND id = 'nm9000158'`)
+			if !slices.Equal(got, []string{before[1].Path}) {
+				t.Errorf("the alias resolves to %v, want the entry that holds the id", got)
+			}
+		})
 	}
 }
 

@@ -218,22 +218,36 @@ func presentValue(held bool) int {
 	return 0
 }
 
-// The write of one id, in place, into both tables that hold the ids. In
-// contributor_aliases the scheme and the id are the key beside the library,
-// so an id that moves to another person resolves to the person who holds it
-// now. In contributor_ids the entry and the scheme are the key, so two entries
-// that hold one id are two rows.
+// The write of each id, in place, into both tables that hold the ids. In
+// contributor_ids the entry and the scheme are the key, so two entries that
+// hold one id are two rows. In contributor_aliases the scheme and the id are
+// the key beside the library, so one of the two entries gets the alias: the
+// one with the shortest path, as contributorsWithID orders them. The order of
+// a walk must not choose it, because a walk reads both entries every time
+// until they merge, and an alias that moves is a new version for every copy
+// of the catalog.
+//
+// An alias also moves when the entry it names no longer holds the id. The rows
+// of contributor_ids say so, and they are written first for that reason.
 func (c *Catalog) UpsertContributorIDs(ctx context.Context, rows []contributorAliasRow) (int, error) {
 	statements := make([]statement, 0, 2*len(rows))
 	for _, row := range rows {
 		statements = append(statements, statement{
-			sql: `INSERT INTO contributor_aliases (library, scheme, id, path) VALUES (?, ?, ?, ?) ` +
-				`ON CONFLICT (library, scheme, id) DO UPDATE SET path = excluded.path`,
-			params: []any{row.Library, row.Scheme, row.ID, row.Path},
-		}, statement{
 			sql: `INSERT INTO contributor_ids (library, path, scheme, id) VALUES (?, ?, ?, ?) ` +
 				`ON CONFLICT (library, path, scheme) DO UPDATE SET id = excluded.id`,
 			params: []any{row.Library, row.Path, row.Scheme, row.ID},
+		})
+	}
+	for _, row := range rows {
+		statements = append(statements, statement{
+			sql: `INSERT INTO contributor_aliases (library, scheme, id, path) VALUES (?, ?, ?, ?) ` +
+				`ON CONFLICT (library, scheme, id) DO UPDATE SET path = excluded.path ` +
+				`WHERE contributor_aliases.path <> excluded.path AND (` +
+				`(length(excluded.path), excluded.path) < (length(contributor_aliases.path), contributor_aliases.path) ` +
+				`OR NOT EXISTS (SELECT 1 FROM contributor_ids AS held WHERE held.library = contributor_aliases.library ` +
+				`AND held.path = contributor_aliases.path AND held.scheme = contributor_aliases.scheme ` +
+				`AND held.id = contributor_aliases.id))`,
+			params: []any{row.Library, row.Scheme, row.ID, row.Path},
 		})
 	}
 	return c.apply(ctx, statements)
@@ -242,6 +256,11 @@ func (c *Catalog) UpsertContributorIDs(ctx context.Context, rows []contributorAl
 // The write of one credit, in place, keyed by the title and the billing order,
 // so a re-cast of one slot updates the row.
 func (c *Catalog) UpsertCredits(ctx context.Context, rows []creditRow) (int, error) {
+	return c.apply(ctx, creditUpserts(rows))
+}
+
+// A row that already holds these values takes no write.
+func creditUpserts(rows []creditRow) []statement {
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		statements[i] = statement{
@@ -249,12 +268,14 @@ func (c *Catalog) UpsertCredits(ctx context.Context, rows []creditRow) (int, err
 				`VALUES (?, ?, ?, ?, ?, ?, ?) ` +
 				`ON CONFLICT (library, item, billing) DO UPDATE SET ` +
 				`contributor = excluded.contributor, name = excluded.name, ` +
-				`part = excluded.part, role = excluded.role`,
+				`part = excluded.part, role = excluded.role ` +
+				`WHERE credits.contributor <> excluded.contributor OR credits.name <> excluded.name ` +
+				`OR credits.part <> excluded.part OR credits.role <> excluded.role`,
 			params: []any{row.Library, row.Item, row.Billing, row.Contributor, row.Name,
 				row.Part, row.Role},
 		}
 	}
-	return c.apply(ctx, statements)
+	return statements
 }
 
 // The removes the sweep makes, each naming every key column of its own table,

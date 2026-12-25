@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 // The transactions endpoint every write posts to.
@@ -344,6 +345,11 @@ func (c *Catalog) UpsertFileItems(ctx context.Context, rows []fileRow) (int, err
 // name the row beside the item, so a re-run updates the row and never adds a
 // second one for the same video.
 func (c *Catalog) UpsertTrailers(ctx context.Context, rows []trailerRow) (int, error) {
+	return c.apply(ctx, trailerUpserts(rows))
+}
+
+// A row that already holds these values takes no write.
+func trailerUpserts(rows []trailerRow) []statement {
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		statements[i] = statement{
@@ -355,34 +361,35 @@ func (c *Catalog) UpsertTrailers(ctx context.Context, rows []trailerRow) (int, e
 				`kind = excluded.kind, language = excluded.language, ` +
 				`official = excluded.official, published = excluded.published, ` +
 				`resolution = excluded.resolution, ` +
-				`score = excluded.score, reason = excluded.reason`,
+				`score = excluded.score, reason = excluded.reason ` +
+				`WHERE trailers.site <> excluded.site OR trailers.url <> excluded.url ` +
+				`OR trailers.name <> excluded.name OR trailers.kind <> excluded.kind ` +
+				`OR trailers.language <> excluded.language OR trailers.official <> excluded.official ` +
+				`OR trailers.published <> excluded.published OR trailers.resolution <> excluded.resolution ` +
+				`OR trailers.score <> excluded.score OR trailers.reason <> excluded.reason`,
 			params: []any{row.Library, row.Item, row.Provider, row.Key, row.Site, row.URL,
 				row.Name, row.Kind, row.Language, presentValue(row.Official), row.Published,
 				row.Resolution, row.Score, row.Reason},
 		}
 	}
-	return c.apply(ctx, statements)
+	return statements
 }
 
-// The trailers of one item as a set: the old rows leave and the new ones land
-// in one apply. A provider that dropped a video would otherwise leave its row
-// behind.
+// ReplaceTrailers writes the trailers of one item as one set. A provider that
+// dropped a video would otherwise leave its row behind. It deletes only the
+// videos that no provider names any more, so a trailer that did not change is
+// no new version for the copies of the catalog.
 func (c *Catalog) ReplaceTrailers(ctx context.Context, library, item string, rows []trailerRow) (int, error) {
-	statements := []statement{{
-		sql:    `DELETE FROM trailers WHERE library = ? AND item = ?`,
-		params: []any{library, item},
-	}}
+	params := []any{library, item}
 	for _, row := range rows {
-		statements = append(statements, statement{
-			sql: `INSERT INTO trailers (library, item, provider, key, site, url, name, kind, ` +
-				`language, official, published, resolution, score, reason) ` +
-				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			params: []any{row.Library, row.Item, row.Provider, row.Key, row.Site, row.URL,
-				row.Name, row.Kind, row.Language, presentValue(row.Official), row.Published,
-				row.Resolution, row.Score, row.Reason},
-		})
+		params = append(params, row.Provider+linkKeySeparator+row.Key)
 	}
-	return c.apply(ctx, statements)
+	kept := strings.TrimSuffix(strings.Repeat("?, ", len(rows)), ", ")
+	return c.apply(ctx, append([]statement{{
+		sql: `DELETE FROM trailers WHERE library = ? AND item = ? ` +
+			`AND provider || char(31) || key NOT IN (` + kept + `)`,
+		params: params,
+	}}, trailerUpserts(rows)...))
 }
 
 // The delete names every key column, so a sweep removes the rows it read and

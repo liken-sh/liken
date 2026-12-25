@@ -49,6 +49,26 @@ func (c *Catalog) DeleteContributorIDs(ctx context.Context, library string, keys
 	return c.apply(ctx, statements)
 }
 
+// resolveAliases gives each alias of an entry that lost its id to the entry
+// that still holds the id, where there is one. keys are the contributor_ids
+// rows that the prune deleted. The walk that found the entry gone could not
+// move the alias, because those rows were still there.
+func (c *Catalog) resolveAliases(ctx context.Context, library string, keys []contributorIDKey) error {
+	const holder = `SELECT path FROM contributor_ids AS held WHERE held.library = contributor_aliases.library ` +
+		`AND held.scheme = contributor_aliases.scheme AND held.id = contributor_aliases.id ` +
+		`ORDER BY length(path), path LIMIT 1`
+	statements := make([]statement, len(keys))
+	for i, key := range keys {
+		statements[i] = statement{
+			sql: `UPDATE contributor_aliases SET path = (` + holder + `) ` +
+				`WHERE library = ? AND path = ? AND scheme = ? AND EXISTS (` + holder + `)`,
+			params: []any{library, key.Path, key.Scheme},
+		}
+	}
+	_, err := c.apply(ctx, statements)
+	return err
+}
+
 // The remove of every id the entries a merge removed hold, from both tables.
 // An alias of a removed entry resolves to no one until the entry that stays
 // writes its own ids again.

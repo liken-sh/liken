@@ -20,6 +20,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/progressclock"
@@ -110,28 +111,54 @@ func (s *progressStore) recordAudience(ctx context.Context, play string, audienc
 		// cannot take it back. Keep the previous viewing under its UID.
 		startAttempt(play, at, audience.PlayUID, audience.Attempt, audience.Pod),
 		{
-			sql: `UPDATE plays SET player = ?, library = ?, season = ?, episode = ?` +
-				` WHERE play = ?`,
+			sql: `UPDATE plays SET player = ?1, library = ?2, season = ?3, episode = ?4` +
+				` WHERE play = ?5 AND (player <> ?1 OR library <> ?2 OR season <> ?3 OR episode <> ?4)`,
 			params: []any{audience.Player, audience.Library,
 				audience.Season, audience.Episode, play},
 		},
-		{sql: `DELETE FROM play_people WHERE play = ?`, params: []any{play}},
-		{sql: `DELETE FROM play_aliases WHERE play = ?`, params: []any{play}},
 	}
 	statements = append(archivePreviousPlay(play, audience.PlayUID), statements...)
-	for _, person := range audience.People {
+	return s.apply(ctx, append(statements, replaceAudience(play, audience.People, audience.Aliases)...))
+}
+
+// replaceAudience writes the people and the aliases of one Play as two sets.
+// It touches only the rows that differ, because the operator publishes the
+// audience on every pass, and a row that is deleted and written again is a
+// new version that every copy of the store receives.
+func replaceAudience(play string, people []string, aliases map[string]string) []statement {
+	providers := slices.Sorted(maps.Keys(aliases))
+	statements := []statement{
+		deleteOthers("play_people", "person", play, people),
+		deleteOthers("play_aliases", "provider", play, providers),
+	}
+	for _, person := range people {
 		statements = append(statements, statement{
-			sql:    `INSERT INTO play_people (play, person) VALUES (?, ?)`,
+			sql:    `INSERT INTO play_people (play, person) VALUES (?, ?) ON CONFLICT (play, person) DO NOTHING`,
 			params: []any{play, person},
 		})
 	}
-	for _, provider := range slices.Sorted(maps.Keys(audience.Aliases)) {
+	for _, provider := range providers {
 		statements = append(statements, statement{
-			sql:    `INSERT INTO play_aliases (play, provider, id) VALUES (?, ?, ?)`,
-			params: []any{play, provider, audience.Aliases[provider]},
+			sql: `INSERT INTO play_aliases (play, provider, id) VALUES (?, ?, ?)` +
+				` ON CONFLICT (play, provider) DO UPDATE SET id = excluded.id WHERE play_aliases.id <> excluded.id`,
+			params: []any{play, provider, aliases[provider]},
 		})
 	}
-	return s.apply(ctx, statements)
+	return statements
+}
+
+// deleteOthers deletes the rows of one Play whose key is not among those the
+// Play keeps. table and column are constants this file names and never input.
+func deleteOthers(table, column, play string, kept []string) statement {
+	params := []any{play}
+	for _, key := range kept {
+		params = append(params, key)
+	}
+	return statement{
+		sql: `DELETE FROM ` + table + ` WHERE play = ? AND ` + column +
+			` NOT IN (` + strings.TrimSuffix(strings.Repeat("?, ", len(kept)), ", ") + `)`,
+		params: params,
+	}
 }
 
 // recordOutside writes one row whole from one message: a play that ran
@@ -192,22 +219,8 @@ func (s *progressStore) recordOutside(ctx context.Context, play string, outside 
 			params: []any{outside.Player, "", outside.Season, outside.Episode,
 				outside.Position, outside.Duration, phase, outside.At, ended, outside.PositionVersion, play},
 		},
-		{sql: `DELETE FROM play_people WHERE play = ?`, params: []any{play}},
-		{sql: `DELETE FROM play_aliases WHERE play = ?`, params: []any{play}},
 	}
-	for _, person := range outside.People {
-		statements = append(statements, statement{
-			sql:    `INSERT INTO play_people (play, person) VALUES (?, ?)`,
-			params: []any{play, person},
-		})
-	}
-	for _, provider := range slices.Sorted(maps.Keys(outside.Aliases)) {
-		statements = append(statements, statement{
-			sql:    `INSERT INTO play_aliases (play, provider, id) VALUES (?, ?, ?)`,
-			params: []any{play, provider, outside.Aliases[provider]},
-		})
-	}
-	return s.apply(ctx, statements)
+	return s.apply(ctx, append(statements, replaceAudience(play, outside.People, outside.Aliases)...))
 }
 
 // outsideSaysMore answers whether a message at the row's own second says
