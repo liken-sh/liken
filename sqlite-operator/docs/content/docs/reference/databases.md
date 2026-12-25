@@ -60,7 +60,7 @@ Placement of keepers. By default two keepers can run on any two nodes.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specdurable--copies"></span>`copies` | integer | no | Number of durable copies on distinct nodes. Defaults to two. With one copy, a drain can take the only node that has an edit offline. Default: `2`. |
+| <span id="specdurable--copies"></span>`copies` | integer | no | Number of durable copies on distinct nodes. Defaults to two. With one copy, a drain can take the only node that has an edit offline. Have at least one more node that matches nodeSelector and can run a keeper. With exactly as many nodes as copies, no edit becomes durable while one of them is down, and SafeToEvict of a durable copy is never True. Default: `2`. |
 | <span id="specdurable--nodeselector"></span>`nodeSelector` | [object](#specdurablenodeselector) | no | Nodes whose copies are durable, and that can run keepers. An empty or omitted selector matches all nodes. Cordoned nodes still count during a drain. When a node stops matching, the operator evicts its keeper, and another node gets one. |
 | <span id="specdurable--tolerations"></span>`tolerations` | [\[\]object](#specdurabletolerations) | no | Taints that the keepers tolerate, as in `spec.tolerations` of a pod. A matching node with another taint gets no keeper and does not count, unless it has one already. The taints that Kubernetes sets itself, such as the one of a cordon, do not lower the count. Defaults to none. Every keeper stays 30 minutes on a node that is not ready or unreachable, or less with a toleration here. |
 

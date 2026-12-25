@@ -73,7 +73,10 @@ spec:
                       description: >-
                         Number of durable copies on distinct nodes. Defaults to two.
                         With one copy, a drain can take the only node that has an edit
-                        offline.
+                        offline. Have at least one more node that matches nodeSelector
+                        and can run a keeper. With exactly as many nodes as copies, no
+                        edit becomes durable while one of them is down, and SafeToEvict
+                        of a durable copy is never True.
                     nodeSelector:
                       type: object
                       description: >-

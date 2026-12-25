@@ -33,6 +33,17 @@ spec:
 agent calls it [durable](/docs/guides/safe-writes/). So it sets how many
 disks can fail at once: one less than `copies`.
 
+**Have at least one durable node more than `copies`**, and make sure that a
+keeper [can run there](#nodes-with-taints). A cluster with one node cannot do
+this. With exactly `copies` durable nodes, you cannot take one down without a
+wait:
+
+- Every durable node must have an edit before it is durable. While one of
+  them reboots, no edit becomes durable, and a program that waits for the
+  answer waits until the node is back.
+- [`SafeToEvict`](#does-the-disk-come-back) of a durable copy is never
+  `True`, because there are fewer than `copies` *other* durable nodes.
+
 - **`copies: 2` with three labeled nodes** is a good start. One disk can
   fail with no loss of a durable edit. When a node with a keeper fails,
   Kubernetes moves the keeper to the third node after 30 minutes, and
@@ -40,7 +51,8 @@ disks can fail at once: one less than `copies`.
   yours already gave the third node a copy, that copy counts too, and
   there is no pause.
 - **`copies: 2` with two labeled nodes** loses nothing when one disk
-  fails, but no write becomes durable while one of the two is down.
+  fails, but no edit becomes durable while one of the two is down, also
+  during a reboot.
 - **`copies: 3` with four or more labeled nodes** is for data that must
   survive two failed disks.
 - **`copies: 1`** is for a cluster with one node, or for data that you
@@ -179,6 +191,16 @@ The drain stops the pods, the keepers included. The agent is part of a
 agent waits up to 4 minutes for another node to confirm the last edits
 of this one. When no other node is in reach, the drain goes on after
 that time, and the edits stay on the disk of the node.
+
+A keeper that the drain stops starts again on another matching node, if there
+is one without a keeper that can run it. If that node had no copy, it gets one
+and is filled. Until you turn the drained node off, its copy still counts for a
+durable answer. So before you reboot a durable node, wait until `SafeToEvict`
+of its copies is `True`, with the command above. Enough other durable nodes are
+connected then, and edits become durable while the node is off. With exactly
+`copies` durable nodes it stays `False`, even if `EvictionSafe` was `True`
+before the drain. You can still reboot the node, but [no edit becomes
+durable](#choose-the-nodes) until it is back.
 
 A `PodDisruptionBudget` normally allows one keeper of a database to be stopped at
 a time. When you drain several durable nodes at once, a drain waits

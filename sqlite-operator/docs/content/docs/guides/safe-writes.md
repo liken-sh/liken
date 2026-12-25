@@ -41,7 +41,9 @@ them in the transaction of its edits, and gives them to the agent:
 
 The answer comes when `spec.durable.copies` durable nodes have the edits
 on their disks. The node of the program counts when it is a durable one
-itself.
+itself. When the database has only that many durable nodes, no answer comes
+while one of them is down, so
+[have at least one more](/docs/guides/place-the-copies/#choose-the-nodes).
 
 ## In Python
 

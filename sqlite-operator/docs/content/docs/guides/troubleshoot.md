@@ -356,7 +356,10 @@ A [`wait`](/docs/guides/safe-writes/) has no answer until
   operator moves its keeper, and answers come when the copy on the new
   node is filled.
 - Otherwise a durable node is down, or its copy is not filled yet. Look
-  at the `DatabaseCopy` objects.
+  at the `DatabaseCopy` objects. If answers stop at each reboot of a durable
+  node, [have one durable node more than `copies`](/docs/guides/place-the-copies/#choose-the-nodes),
+  and [wait for `SafeToEvict`](/docs/guides/place-the-copies/#drain-a-node-for-maintenance)
+  before the reboot.
 
 A `wait` of a transaction that
 [changed nothing](/docs/guides/safe-writes/#when-the-transaction-changed-nothing)
@@ -403,8 +406,10 @@ so [erase one disk at a time](/docs/guides/place-the-copies/#one-disk-at-a-time)
 
 `SafeToEvict` is `True` with the reason `HeldElsewhere`, or `False` with
 the reason `NotHeldElsewhere`, `Repairing`, or one of those for a copy that waits
-for you. They have the same causes. It is for a node
-that keeps its disk.
+for you. They have the same causes. A labeled node counts
+only when it has a copy, and it can get its first one
+[during the drain](/docs/guides/place-the-copies/#drain-a-node-for-maintenance).
+`SafeToEvict` is for a node that keeps its disk.
 [Does the disk come back?](/docs/guides/place-the-copies/#does-the-disk-come-back)
 compares the two.
 
