@@ -253,8 +253,10 @@ A lost edit has no record in these cases:
   and it replaces that edit without a record.
 - **A row that disappears together with its version.** When a disk loses both, the
   agent finds that when it next writes to that part of the table or compares it with
-  another node, and at the latest within about a day. Until then the row is missing on this node, also for a
-  program that caught up. The copy then gets a new `site`, and the row comes back
+  another node, and at the latest within about a day. Until then the row is missing on
+  this node, also for a program that caught up. A program that catches up on another
+  node can miss it too, when that node reaches this one but not a node that still has
+  the row. The damaged copy then gets a new `site`, and the row comes back
   when another node has it.
 - **A second damage to a doubtful row, in its time.** Normally the first
   doubtful version stays when a disk damages the row again. When the damage
