@@ -1,0 +1,7 @@
+[
+  {"kind":"image","node":3,"a":3190,"b":2922},
+  {"kind":"write","node":3,"a":1121,"b":1608},
+  {"kind":"deliver","node":3,"a":486,"b":2196},
+  {"kind":"unnoticed","node":3,"a":251,"b":2406},
+  {"kind":"wait","node":3,"a":3658,"b":1792}
+]

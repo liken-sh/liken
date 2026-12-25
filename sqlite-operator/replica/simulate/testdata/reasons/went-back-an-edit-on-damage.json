@@ -1,0 +1,9 @@
+[
+  {"kind":"skew","node":3,"a":5},
+  {"kind":"deliver","node":0,"a":2826,"b":2350},
+  {"kind":"wait","node":0,"a":3332,"b":1976},
+  {"kind":"deliver","node":0,"a":2059,"b":3289},
+  {"kind":"deliver","node":0,"a":803,"b":2217},
+  {"kind":"garble","node":3,"a":2045,"b":3984},
+  {"kind":"write","node":3,"a":3907,"b":1546}
+]

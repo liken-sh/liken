@@ -1,0 +1,106 @@
+# A pod must mount the whole directory of a copy. SQLite keeps its log and its
+# locks in files beside the database file. With subPath, a container gets the
+# database file alone, so it shares no log and no locks with the other programs.
+# It can lose its own commits and damage the copy.
+#
+# The kubelet binds a subPath after the plugin answered, and tells the plugin
+# nothing about it, so only the API server can refuse such a pod.
+#
+# The matchConditions limit the policy to pods with a volume of the driver. For
+# every other pod, they are all that the API server evaluates.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sqlite-volumes-without-subpath
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      # The mounts of a pod cannot change later, except in a new ephemeral
+      # container. An update of a pod that is here already must stay possible.
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [pods/ephemeralcontainers]
+  matchConditions:
+    - name: sqlite-volume
+      expression: >-
+        has(object.spec.volumes) && object.spec.volumes.exists(v,
+        has(v.csi) && v.csi.driver == 'sqlite.liken.sh')
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m,
+        !object.spec.volumes.exists(v, v.name == m.name && has(v.csi) && v.csi.driver == 'sqlite.liken.sh')
+        || (!has(m.subPath) || m.subPath == '') && (!has(m.subPathExpr) || m.subPathExpr == '')))
+      message: &message >-
+        A container mounts a volume of the driver sqlite.liken.sh with subPath or
+        subPathExpr. SQLite keeps its log and its locks beside the database file, so
+        the container needs the whole directory. Remove subPath, mount the volume at
+        a directory of its own, and open database.sqlite in it
+    - expression: >-
+        !has(object.spec.initContainers)
+        || object.spec.initContainers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m,
+        !object.spec.volumes.exists(v, v.name == m.name && has(v.csi) && v.csi.driver == 'sqlite.liken.sh')
+        || (!has(m.subPath) || m.subPath == '') && (!has(m.subPathExpr) || m.subPathExpr == '')))
+      message: *message
+    - expression: >-
+        !has(object.spec.ephemeralContainers)
+        || object.spec.ephemeralContainers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m,
+        !object.spec.volumes.exists(v, v.name == m.name && has(v.csi) && v.csi.driver == 'sqlite.liken.sh')
+        || (!has(m.subPath) || m.subPath == '') && (!has(m.subPathExpr) || m.subPathExpr == '')))
+      message: *message
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sqlite-volumes-without-subpath
+spec:
+  policyName: sqlite-volumes-without-subpath
+  validationActions: [Deny]
+---
+# An agent writes only the DatabaseCopy of its own node. RBAC cannot say that, so
+# without this policy the token of one node could report for every node, and a
+# person would then remove a disk that has the only copy of an edit.
+#
+# The API server puts the node of a pod into the token of its ServiceAccount, and
+# from there into the request. A token without a node is refused.
+#
+# The username has the namespace of the ServiceAccount, and a kustomize namespace
+# does not change a CEL expression. So the policy matches the ServiceAccount
+# sqlite-operator-node in any namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sqlite-copies-of-the-node
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [sqlite.liken.sh]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [databasecopies, databasecopies/status]
+  matchConditions:
+    - name: agent
+      expression: >-
+        request.userInfo.username.startsWith('system:serviceaccount:')
+        && request.userInfo.username.endsWith(':sqlite-operator-node')
+  validations:
+    - expression: >-
+        has(request.userInfo.extra)
+        && 'authentication.kubernetes.io/node-name' in request.userInfo.extra
+        && request.userInfo.extra['authentication.kubernetes.io/node-name'] == [object.spec.node]
+      message: An agent writes only the DatabaseCopy of its own node
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sqlite-copies-of-the-node
+spec:
+  policyName: sqlite-copies-of-the-node
+  validationActions: [Deny]

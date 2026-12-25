@@ -416,8 +416,8 @@ operator in the cluster that has no installed CLI. Look here when
 `plugins remove <domain>` deletes one installed CLI.
 
 These domains ship a CLI: `audio`, `bluetooth`, `display`, `library`,
-`media`, and `observatory`. Each operator's manual documents its
-verbs. Some examples:
+`media`, `observatory`, and `sqlite`. Each operator's manual documents
+its verbs. Some examples:
 
 * `audio capture <sink>` writes a sink's sound to standard output as
   WAV, or as FLAC or Opus with `--format flac|opus`. `--source`
@@ -437,6 +437,9 @@ verbs. Some examples:
   telescope or a device for the night, until dawn or until the time in
   `--until`. `observatory take-down <kind> <name>` withdraws the
   confirmation.
+* `sqlite query <database> <SQL>` prints rows of a replicated SQLite
+  database, and `sqlite backup <database>` writes a copy of it to
+  standard output, or to a file with `-f`.
 
 A capture command reads from its operator's streaming API with the
 credential in your kubeconfig: a client certificate that the cluster's

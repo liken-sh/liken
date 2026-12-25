@@ -1,0 +1,12 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"cut","node":2,"a":2529,"b":3407},
+  {"kind":"deliver","node":3,"a":2461,"b":2000},
+  {"kind":"deliver","node":2,"a":2419,"b":797},
+  {"kind":"deliver","node":3,"a":791,"b":3773},
+  {"kind":"cut","node":1,"a":1663,"b":2312},
+  {"kind":"deliver","node":2,"a":2718,"b":3520},
+  {"kind":"deliver","node":3,"a":606,"b":858},
+  {"kind":"turns","node":2,"a":1377,"b":269},
+  {"kind":"turns","node":3,"a":2161,"b":2455}
+]

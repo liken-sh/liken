@@ -1,0 +1,12 @@
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: sqlite.liken.sh
+spec:
+  attachRequired: false
+  podInfoOnMount: true
+  # A recursive chown would let the program unlink the write-ahead log.
+  fsGroupPolicy: None
+  volumeLifecycleModes: [Ephemeral]
+  requiresRepublish: false
+  storageCapacity: false

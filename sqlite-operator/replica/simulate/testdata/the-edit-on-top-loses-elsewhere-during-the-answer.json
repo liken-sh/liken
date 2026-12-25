@@ -1,0 +1,15 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"cut","node":1,"a":1210,"b":800},
+  {"kind":"overflow","node":1,"a":3232,"b":3683},
+  {"kind":"deliver","node":1,"a":2463,"b":3882},
+  {"kind":"power","node":2,"a":2072,"b":488},
+  {"kind":"deliver","node":1,"a":5,"b":2725},
+  {"kind":"deliver","node":0,"a":2663,"b":1941},
+  {"kind":"cut","node":2,"a":210,"b":1822},
+  {"kind":"disconnect","node":2,"a":254,"b":1872},
+  {"kind":"turns","node":0,"a":3126,"b":3581},
+  {"kind":"wait","node":0,"a":462,"b":2063},
+  {"kind":"kill","node":2,"a":1637,"b":1169},
+  {"kind":"turns","node":0,"a":656,"b":2441}
+]

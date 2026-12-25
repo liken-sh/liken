@@ -1,0 +1,80 @@
+# The Database resource, a replicated SQLite database with a full copy
+# on each node that uses it. The operator creates the pods that keep
+# the durable copies and signs the certificates of the agents. The node
+# DaemonSet runs the agent, which replicates the copies, and the CSI
+# plugin, which mounts them into pods.
+[package]
+name = "sqlite-operator"
+license = "MIT"
+
+# kubernetes is a module that go.mod replaces, notices has the scripts
+# that copy the license notices into the image, toolchains has the Go
+# image, and trust has the CA bundle of the -cli image.
+[depends]
+components = ["kubernetes", "notices", "toolchains", "trust"]
+
+[docs]
+prefix = "sqlite"
+
+# The tests, split by package across two runners. The first shard has
+# the replication logic and the store, and the second has every other
+# package. Then this job sums the profiles of the shards and checks the
+# threshold in .testcoverage.yml. The tests include a sample of the
+# histories of the simulator. `make deep` runs many more, by hand.
+#
+# The limit of 20 minutes is temporary. The AGENTS.md at the root of the
+# repository asks for fast tests, and the limit comes down when the tests
+# do. TEST_TIMEOUT in the Makefile is the limit of each package.
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test-go-gate"
+shards = 2
+shard-run = "make test-go-shard"
+timeout = 20
+coverage = ["coverage.out"]
+
+# gofmt, go vet, a tidy check of go.mod, and a check that every package
+# has a test file. It runs beside the shards.
+[[jobs]]
+name = "lint"
+toolchain = "go"
+run = "make test-go-lint"
+timeout = 6
+
+# The links, the generated reference pages and skills, and the site
+# build.
+[[jobs]]
+name = "docs"
+toolchain = "hugo"
+module = "docs"
+run = "make test-docs"
+
+# The hooks in .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The lint job already runs these three checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy"]
+
+[outputs]
+deploy = "deploy"
+# No output is built from the drills, the simulator, or the socket for the
+# tests of other programs, so a change to them releases nothing.
+exclude = ["lab/", "notify/notifytest/", "replica/simulate/"]
+
+# The Deployment, both containers of the node DaemonSet, and the keeper
+# pods run this image. go.mod replaces the kubernetes module with
+# ../kubernetes, so the build needs that directory as a build context.
+[[outputs.images]]
+name = "sqlite-operator"
+description = "sqlite-operator, which keeps a replicated SQLite database on the nodes of a cluster and mounts it into pods."
+file = "Dockerfile"
+contexts = { kubernetes = "kubernetes", notices = "notices" }
+smoke = "sqlite-operator/smoke/sqlite-operator.sh"
+
+[[outputs.images]]
+name = "sqlite-operator-cli"
+description = "kubectl-liken-sqlite, the kubectl plugin that the liken toolkit pulls from this image."
+file = "Dockerfile.cli"
+contexts = { kubernetes = "kubernetes", notices = "notices" }

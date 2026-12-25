@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: writers}
+spec:
+  selector: {matchLabels: {app: writers}}
+  template:
+    metadata: {labels: {app: writers}}
+    spec:
+      automountServiceAccountToken: false
+      tolerations: [{operator: Exists}]
+      containers:
+        - name: writer
+          image: lab.registry:19550/workload:dev
+          imagePullPolicy: Always
+          args: [write]
+          securityContext:
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - name: NODE
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - {name: ACCOUNT, value: "http://10.0.2.2:19551/RUN_ID"}
+            - {name: RATE, value: "2"}
+            - {name: CONFLICTS, value: "true"}
+            - {name: LOST_SQL, value: "SELECT row FROM liken_lost WHERE reason <> 'LostUnreadable'"}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        # SQLite needs a place for temporary files.
+        - {name: tmp, emptyDir: {}}
+        - name: data
+          csi:
+            driver: sqlite.liken.sh
+            volumeAttributes: {database: ledger}

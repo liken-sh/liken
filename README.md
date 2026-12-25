@@ -87,6 +87,8 @@ machine at a time. Each component's README links to its manual on
   volume, read-only or writeable.
 - [`per-node-csi-driver/`](per-node-csi-driver/) gives a pod a
   directory that stays on the node where the pod runs.
+- [`sqlite-operator/`](sqlite-operator/) gives pods a replicated
+  SQLite database, with a full copy on each node that uses it.
 
 ## What the components build on
 

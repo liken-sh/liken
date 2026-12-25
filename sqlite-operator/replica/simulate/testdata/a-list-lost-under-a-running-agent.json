@@ -1,0 +1,11 @@
+[
+  {"kind":"cut","node":1,"a":3244,"b":4012},
+  {"kind":"full","node":0,"a":2462,"b":3142},
+  {"kind":"early","node":2,"a":2433,"b":2024},
+  {"kind":"deliver","node":0,"a":1679,"b":4016},
+  {"kind":"deliver","node":3,"a":117,"b":300},
+  {"kind":"cut","node":2,"a":1557,"b":425},
+  {"kind":"early","node":3,"a":3276,"b":3595},
+  {"kind":"mislay","node":3,"a":3228,"b":3495},
+  {"kind":"spoil","node":3,"a":4002,"b":2063}
+]

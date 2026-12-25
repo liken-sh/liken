@@ -1,0 +1,7 @@
+[
+  {"kind":"race","node":1,"a":1359,"b":2328},
+  {"kind":"deliver","node":0,"a":502,"b":1594},
+  {"kind":"misplace","node":1,"a":1079,"b":3080},
+  {"kind":"power","node":1,"a":2358,"b":1970},
+  {"kind":"misplace","node":1,"a":561,"b":1758}
+]

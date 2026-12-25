@@ -1,0 +1,8 @@
+[
+  {"kind":"image","node":1,"a":911,"b":14},
+  {"kind":"lock","node":1,"a":1339,"b":1131},
+  {"kind":"wait","node":1,"a":588,"b":1076},
+  {"kind":"full","node":1,"a":1146,"b":1990},
+  {"kind":"unnoticed","node":1,"a":1629,"b":3070},
+  {"kind":"race","node":1,"a":1130,"b":3886}
+]

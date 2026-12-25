@@ -1,0 +1,10 @@
+apiVersion: sqlite.liken.sh/v1alpha1
+kind: Database
+metadata: {name: ledger}
+spec:
+  schema: |
+    CREATE TABLE edits (id TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
+  durable:
+    copies: 2
+    nodeSelector:
+      matchLabels: {lab.sqlite.liken.sh/durable: "true"}

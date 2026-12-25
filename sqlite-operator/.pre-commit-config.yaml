@@ -1,0 +1,44 @@
+# Fast local checks that run before every commit, through pre-commit
+# or its drop-in replacement prek. The test suites and the coverage
+# gates run in CI, through the `make` targets that package.toml names.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        # Kubernetes manifests are multi-document streams.
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict
+      - id: check-added-large-files
+  # shellcheck-py packages a prebuilt shellcheck binary, so the hook
+  # runs on a machine that has no shellcheck installed.
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        # The scripts of lab/ source the files beside them.
+        args: [-x, -P, SCRIPTDIR]
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        entry: bash -c 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
+        language: system
+        files: \.go$
+        pass_filenames: false
+      - id: go-vet
+        name: go vet
+        entry: go vet ./...
+        language: system
+        files: \.go$|^go\.(mod|sum)$
+        pass_filenames: false
+      - id: go-mod-tidy
+        name: go mod tidy
+        # -diff prints the changes and writes nothing, so a stale go.mod
+        # fails the commit and the hook edits no file.
+        entry: bash -c 'go mod tidy -diff'
+        language: system
+        files: \.go$|^go\.(mod|sum)$
+        pass_filenames: false

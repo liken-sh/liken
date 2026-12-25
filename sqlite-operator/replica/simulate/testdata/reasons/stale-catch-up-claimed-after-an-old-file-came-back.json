@@ -1,0 +1,11 @@
+[
+  {"kind":"skew","node":3,"a":5},
+  {"kind":"image","node":3,"a":1414,"b":3634},
+  {"kind":"write","node":3,"a":1026,"b":2440},
+  {"kind":"quiet","node":2,"a":3092,"b":2744},
+  {"kind":"unnoticed","node":3,"a":2620,"b":3983},
+  {"kind":"wait","node":3,"a":1571,"b":3597},
+  {"kind":"quiet","node":0,"a":121,"b":1328},
+  {"kind":"lose newest","node":0,"a":2895,"b":3179},
+  {"kind":"catchup","node":0}
+]

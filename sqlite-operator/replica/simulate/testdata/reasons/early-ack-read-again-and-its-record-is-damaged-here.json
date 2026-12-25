@@ -1,0 +1,14 @@
+[
+  {"kind":"skew","node":3,"a":5},
+  {"kind":"full","node":1,"a":3070,"b":2907},
+  {"kind":"wait","node":3,"a":2372,"b":3867},
+  {"kind":"lose newest","node":3,"a":1193,"b":2045},
+  {"kind":"cut","node":3,"a":3084,"b":481},
+  {"kind":"wait","node":0,"a":800,"b":1343},
+  {"kind":"wait","node":3,"a":137,"b":3224},
+  {"kind":"cut","node":2,"a":4053,"b":1956},
+  {"kind":"wait","node":3,"a":1171,"b":711},
+  {"kind":"early","node":2,"a":624,"b":1360},
+  {"kind":"spoil","node":3,"a":1220,"b":1177},
+  {"kind":"kill","node":3,"a":1179,"b":197}
+]

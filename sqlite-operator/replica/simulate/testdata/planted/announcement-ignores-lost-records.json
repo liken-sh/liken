@@ -1,0 +1,13 @@
+[
+  {"kind":"early","node":0,"a":1311,"b":3510},
+  {"kind":"setback","node":3,"a":3493,"b":267},
+  {"kind":"migrate","node":3,"a":250,"b":1119},
+  {"kind":"early","node":3,"a":3992,"b":220},
+  {"kind":"migrate","node":1,"a":950,"b":2184},
+  {"kind":"deliver","node":1,"a":1290,"b":2431},
+  {"kind":"deliver","node":2,"a":437,"b":1202},
+  {"kind":"deliver","node":2,"a":618,"b":187},
+  {"kind":"days","node":3,"a":1248,"b":3358},
+  {"kind":"deliver","node":3,"a":1439,"b":2009},
+  {"kind":"report","node":1,"a":136,"b":1847}
+]

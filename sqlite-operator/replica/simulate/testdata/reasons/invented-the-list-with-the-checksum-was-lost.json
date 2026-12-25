@@ -1,0 +1,10 @@
+[
+  {"kind":"spoil","node":1,"a":3132,"b":1929},
+  {"kind":"cut","node":2,"a":2465,"b":1337},
+  {"kind":"early","node":2,"a":4008,"b":3812},
+  {"kind":"full","node":0,"a":624,"b":115},
+  {"kind":"early","node":1,"a":967,"b":615},
+  {"kind":"mislay","node":1,"a":3093,"b":1107},
+  {"kind":"setback","node":1,"a":1787,"b":185},
+  {"kind":"wait","node":1,"a":1005,"b":816}
+]

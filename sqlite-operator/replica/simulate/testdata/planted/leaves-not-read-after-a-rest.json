@@ -1,0 +1,10 @@
+[
+  {"kind":"wait","node":1,"a":1732,"b":3801},
+  {"kind":"deliver","node":1,"a":3844,"b":832},
+  {"kind":"deliver","node":2,"a":2075,"b":2666},
+  {"kind":"deliver","node":0,"a":2335,"b":74},
+  {"kind":"deliver","node":2,"a":927,"b":3157},
+  {"kind":"setback","node":3,"a":583,"b":1152},
+  {"kind":"rest","node":2,"a":2085,"b":2818},
+  {"kind":"import","node":2,"a":1261,"b":1335}
+]

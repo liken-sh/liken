@@ -1,0 +1,16 @@
+[
+  {"kind":"skew","node":1,"a":4},
+  {"kind":"deliver","node":3,"a":3191,"b":3861},
+  {"kind":"race","node":1,"a":3329,"b":3908},
+  {"kind":"deliver","node":1,"a":155,"b":3034},
+  {"kind":"deliver","node":2,"a":3797,"b":3047},
+  {"kind":"deliver","node":1,"a":2357,"b":3680},
+  {"kind":"deliver","node":1,"a":1342,"b":180},
+  {"kind":"deliver","node":2,"a":4006,"b":1011},
+  {"kind":"kill","node":0,"a":3551,"b":1726},
+  {"kind":"race","node":3,"a":2321,"b":3123},
+  {"kind":"image","node":3,"a":1837,"b":2402},
+  {"kind":"deliver","node":2,"a":3758,"b":3443},
+  {"kind":"unnoticed","node":3,"a":1756,"b":1627},
+  {"kind":"write","node":3,"a":865,"b":1636}
+]

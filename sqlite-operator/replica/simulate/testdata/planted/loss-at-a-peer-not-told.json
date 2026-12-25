@@ -1,0 +1,5 @@
+[
+  {"kind":"skew","node":3,"a":4},
+  {"kind":"write","node":3,"a":1647,"b":3363},
+  {"kind":"astray","node":3,"a":2558,"b":925}
+]

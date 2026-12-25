@@ -1,0 +1,8 @@
+[
+  {"kind":"write","node":3,"a":765,"b":1586},
+  {"kind":"wait","node":2,"a":1897,"b":2234},
+  {"kind":"early","node":3,"a":398,"b":2327},
+  {"kind":"lose newest","node":1,"a":359,"b":1630},
+  {"kind":"spoil","node":1,"a":2,"b":3012},
+  {"kind":"report","node":2,"a":2164,"b":1899}
+]

@@ -1,0 +1,11 @@
+[
+  {"kind":"deliver","node":3,"a":3514,"b":1164},
+  {"kind":"write","node":0,"a":3461,"b":2160},
+  {"kind":"wake","node":0,"a":695,"b":2254},
+  {"kind":"deliver","node":1,"a":2914,"b":3511},
+  {"kind":"days","node":1,"a":3101,"b":3200},
+  {"kind":"days","node":0,"a":1441,"b":108},
+  {"kind":"deliver","node":2,"a":2046,"b":3389},
+  {"kind":"wait","node":2,"a":1210,"b":3198},
+  {"kind":"misplace","node":1,"a":780,"b":2598}
+]

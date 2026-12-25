@@ -1,0 +1,11 @@
+[
+  {"kind":"migrate","node":3,"a":179,"b":281},
+  {"kind":"wait","node":3,"a":2287,"b":2992},
+  {"kind":"time","node":3,"a":3267,"b":1266},
+  {"kind":"garble","node":3,"a":1563,"b":3338},
+  {"kind":"deliver","node":1,"a":1938,"b":2477},
+  {"kind":"deliver","node":0,"a":4069,"b":3122},
+  {"kind":"deliver","node":1,"a":1162,"b":3962},
+  {"kind":"deliver","node":3,"a":7,"b":444},
+  {"kind":"deliver","node":3,"a":2366,"b":938}
+]

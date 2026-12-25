@@ -1,0 +1,11 @@
+[
+  {"kind":"write","node":3,"a":1969,"b":132},
+  {"kind":"days","node":2,"a":1032,"b":2384},
+  {"kind":"lie","node":0,"a":2158,"b":624},
+  {"kind":"disconnect","node":0,"a":3870,"b":1011},
+  {"kind":"disconnect","node":0,"a":1765,"b":1552},
+  {"kind":"wait","node":0,"a":1337,"b":483},
+  {"kind":"wait","node":0,"a":3876,"b":1529},
+  {"kind":"deliver","node":3,"a":1890,"b":1883},
+  {"kind":"flip","node":0,"a":2601,"b":3187}
+]

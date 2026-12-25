@@ -1,0 +1,7 @@
+[
+  {"kind":"race","node":0,"a":2556,"b":3183},
+  {"kind":"deliver","node":1,"a":1147,"b":2304},
+  {"kind":"deliver","node":3,"a":150,"b":19},
+  {"kind":"garble","node":2,"a":1646,"b":650},
+  {"kind":"wait","node":2,"a":3452,"b":1137}
+]

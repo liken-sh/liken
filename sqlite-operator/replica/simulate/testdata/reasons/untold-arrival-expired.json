@@ -1,0 +1,16 @@
+[
+  {"kind":"skew","node":3,"a":4},
+  {"kind":"quiet","node":2,"a":1758,"b":3984},
+  {"kind":"write","node":3,"a":2019,"b":2702},
+  {"kind":"wake","node":3,"a":815,"b":1149},
+  {"kind":"wait","node":0,"a":3608,"b":1868},
+  {"kind":"deliver","node":2,"a":438,"b":1828},
+  {"kind":"deliver","node":3,"a":366,"b":1592},
+  {"kind":"deliver","node":1,"a":2426,"b":3407},
+  {"kind":"deliver","node":3,"a":1830,"b":1041},
+  {"kind":"days","node":2,"a":1030,"b":3345},
+  {"kind":"days","node":3,"a":2528,"b":139},
+  {"kind":"ask","node":0,"a":471,"b":3695},
+  {"kind":"days","node":0,"a":1053,"b":1905},
+  {"kind":"kill","node":0,"a":3346,"b":2820}
+]

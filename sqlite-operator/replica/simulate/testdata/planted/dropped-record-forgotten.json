@@ -1,0 +1,14 @@
+[
+  {"kind":"deliver","node":0,"a":7},
+  {"kind":"deliver","node":0,"a":7},
+  {"kind":"deliver","node":0,"a":7},
+  {"kind":"deliver","node":0,"a":7},
+  {"kind":"deliver","node":0,"a":7},
+  {"kind":"missite","node":3,"a":2700,"b":3018},
+  {"kind":"wait","node":3,"b":5},
+  {"kind":"write","node":1,"b":2},
+  {"kind":"missite","node":3,"a":2700,"b":3018},
+  {"kind":"wake","node":1},
+  {"kind":"deliver","node":0,"a":7},
+  {"kind":"spoil","node":3,"b":3}
+]

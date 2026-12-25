@@ -1,0 +1,8 @@
+[
+  {"kind":"migrate","node":0,"a":1366,"b":3474},
+  {"kind":"migrate","node":3,"a":2738,"b":3507},
+  {"kind":"write","node":3,"a":2817,"b":1719},
+  {"kind":"quiet","node":3,"a":2594,"b":471},
+  {"kind":"migrate","node":1,"a":601,"b":1072},
+  {"kind":"busy","node":0}
+]

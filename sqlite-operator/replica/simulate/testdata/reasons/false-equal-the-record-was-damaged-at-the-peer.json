@@ -1,0 +1,10 @@
+[
+  {"kind":"deliver","node":0,"a":3412,"b":624},
+  {"kind":"deliver","node":1,"a":3547,"b":298},
+  {"kind":"deliver","node":1,"a":3646,"b":4004},
+  {"kind":"deliver","node":3,"a":3955,"b":1482},
+  {"kind":"write","node":0,"a":3488,"b":3265},
+  {"kind":"write","node":2,"a":3824,"b":1905},
+  {"kind":"deliver","node":2,"a":2980,"b":3627},
+  {"kind":"spoil","node":0,"a":1812,"b":2582}
+]

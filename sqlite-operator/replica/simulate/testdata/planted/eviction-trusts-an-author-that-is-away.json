@@ -1,0 +1,13 @@
+[
+  {"kind":"deliver","node":0,"a":805,"b":1520},
+  {"kind":"drop","node":0,"a":559,"b":2927},
+  {"kind":"catchup","node":0,"a":2143,"b":865},
+  {"kind":"write","node":3,"a":1997,"b":1206},
+  {"kind":"drop","node":0,"a":559,"b":2927},
+  {"kind":"deliver","node":1,"a":4088,"b":1771},
+  {"kind":"drop","node":0,"a":559,"b":2927},
+  {"kind":"disconnect","node":0,"a":689,"b":2498},
+  {"kind":"deliver","node":2,"a":2441,"b":1889},
+  {"kind":"deliver","node":2,"a":3959,"b":3873},
+  {"kind":"report","node":0,"a":3854,"b":320}
+]

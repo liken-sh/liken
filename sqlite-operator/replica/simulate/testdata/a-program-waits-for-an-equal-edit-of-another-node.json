@@ -1,0 +1,11 @@
+[
+  {"kind":"wait","node":1,"a":1579,"b":2167},
+  {"kind":"write","node":2,"a":2668,"b":3631},
+  {"kind":"power","node":1,"a":23,"b":1028},
+  {"kind":"quiet","node":1,"a":2728,"b":815},
+  {"kind":"deliver","node":0,"a":2823,"b":2918},
+  {"kind":"write","node":3,"a":2745,"b":3492},
+  {"kind":"quiet","node":2,"a":2052,"b":756},
+  {"kind":"ask","node":1,"a":299,"b":563},
+  {"kind":"wait","node":1,"a":432,"b":3195}
+]

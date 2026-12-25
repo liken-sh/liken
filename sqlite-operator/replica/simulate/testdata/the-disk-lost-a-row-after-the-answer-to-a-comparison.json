@@ -1,0 +1,21 @@
+[
+  {"kind":"wait","node":2,"a":1631,"b":1425},
+  {"kind":"deliver","node":0,"a":1079,"b":1815},
+  {"kind":"race","node":2,"a":143,"b":1652},
+  {"kind":"disconnect","node":0,"a":1820,"b":2836},
+  {"kind":"deliver","node":1,"a":2550,"b":2173},
+  {"kind":"wait","node":0,"a":3373,"b":1712},
+  {"kind":"repeat","node":2,"a":448,"b":3970},
+  {"kind":"connect","node":0,"a":2113,"b":556},
+  {"kind":"deliver","node":0,"a":1361,"b":3537},
+  {"kind":"race","node":3,"a":2116,"b":613},
+  {"kind":"deliver","node":0,"a":3925,"b":3359},
+  {"kind":"deliver","node":2,"a":2685,"b":2097},
+  {"kind":"deliver","node":2,"a":2,"b":2706},
+  {"kind":"deliver","node":0,"a":84,"b":1129},
+  {"kind":"lose","node":0,"a":1968,"b":1754},
+  {"kind":"time","node":3,"a":515,"b":3417},
+  {"kind":"deliver","node":2,"a":3444,"b":3092},
+  {"kind":"deliver","node":0,"a":85,"b":1633},
+  {"kind":"spoil","node":0,"a":3414,"b":1947}
+]

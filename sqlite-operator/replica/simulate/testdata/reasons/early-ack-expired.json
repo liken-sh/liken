@@ -1,0 +1,8 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"skew","node":1,"a":4},
+  {"kind":"wait","node":1,"a":106,"b":2010},
+  {"kind":"turns","node":1,"a":3158,"b":100},
+  {"kind":"days","node":1,"a":115,"b":2743},
+  {"kind":"days","node":3,"a":2894,"b":959}
+]

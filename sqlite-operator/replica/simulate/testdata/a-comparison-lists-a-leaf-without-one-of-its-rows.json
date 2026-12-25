@@ -1,0 +1,14 @@
+[
+  {"kind":"overflow","node":3,"a":3790,"b":1711},
+  {"kind":"deliver","node":2,"a":518,"b":1357},
+  {"kind":"full","node":0,"a":1190,"b":2723},
+  {"kind":"deliver","node":1,"a":2894,"b":2113},
+  {"kind":"deliver","node":0,"a":1550,"b":1381},
+  {"kind":"wait","node":2,"a":2117,"b":174},
+  {"kind":"deliver","node":2,"a":3528,"b":2951},
+  {"kind":"deliver","node":2,"a":3974,"b":373},
+  {"kind":"misplace","node":2,"a":3217,"b":315},
+  {"kind":"deliver","node":0,"a":643,"b":4022},
+  {"kind":"full","node":0,"a":2867,"b":3153},
+  {"kind":"overflow","node":2,"a":3095,"b":2080}
+]

@@ -19,9 +19,10 @@ directory of the [`liken` repository](https://github.com/liken-sh/liken).
   `display-operator`, `audio-operator`, and `bluetooth-operator` let a
   pod claim one monitor, one speaker, or one game controller.
 * [Mounting storage](/docs/concepts/mounting-storage/):
-  `git-csi-driver` mounts a git repository as a volume, and
+  `git-csi-driver` mounts a git repository as a volume,
   `per-node-csi-driver` gives a pod a directory on the node it runs
-  on.
+  on, and [`sqlite-operator`](https://liken.sh/sqlite/) gives pods a
+  SQLite database with a full copy on each node that uses it.
 * [Running a home theater](/docs/concepts/running-a-home-theater/):
   `media-operator`, `library-operator`, `people-operator`,
   `equipment-operator`, and `theater-operator` turn a TV into a media

@@ -1,0 +1,16 @@
+[
+  {"kind":"skew","node":3,"a":4},
+  {"kind":"deliver","node":2,"a":3973,"b":1535},
+  {"kind":"deliver","node":3,"a":477,"b":3842},
+  {"kind":"deliver","node":3,"a":237,"b":2560},
+  {"kind":"deliver","node":2,"a":14,"b":3651},
+  {"kind":"wait","node":3,"a":3892,"b":1486},
+  {"kind":"write","node":0,"a":3938,"b":3249},
+  {"kind":"deliver","node":1,"a":3805,"b":1915},
+  {"kind":"deliver","node":0,"a":3911,"b":2257},
+  {"kind":"lose","node":0,"a":641,"b":106},
+  {"kind":"wait","node":3,"a":1383,"b":2997},
+  {"kind":"spoil","node":0,"a":3605,"b":665},
+  {"kind":"catchup","node":0,"a":2979,"b":140},
+  {"kind":"write","node":0,"a":2433,"b":3723}
+]

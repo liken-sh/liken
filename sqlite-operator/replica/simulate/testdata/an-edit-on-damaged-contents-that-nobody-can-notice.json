@@ -1,0 +1,11 @@
+[
+  {"kind":"deliver","node":0,"a":775,"b":2060},
+  {"kind":"wait","node":3,"a":471,"b":359},
+  {"kind":"write","node":3,"a":4081,"b":3676},
+  {"kind":"lie","node":3,"a":2271,"b":3109},
+  {"kind":"deliver","node":1,"a":3343,"b":2814},
+  {"kind":"full","node":3,"a":2925,"b":217},
+  {"kind":"power","node":3,"a":2326,"b":3376},
+  {"kind":"flip","node":3,"a":1554,"b":2624},
+  {"kind":"race","node":3,"a":854,"b":1751}
+]

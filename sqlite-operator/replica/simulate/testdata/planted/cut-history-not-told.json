@@ -1,0 +1,7 @@
+[
+  {"kind":"turns","node":0,"a":1172,"b":393},
+  {"kind":"days","node":3,"a":2137,"b":2893},
+  {"kind":"days","node":2,"a":774,"b":712},
+  {"kind":"write","node":0,"a":140,"b":1971},
+  {"kind":"kill","node":1,"a":2917,"b":809}
+]

@@ -1,0 +1,16 @@
+[
+  {"kind":"disconnect","node":1,"a":3337,"b":2559},
+  {"kind":"wait","node":1,"a":765,"b":490},
+  {"kind":"early","node":2,"a":3097,"b":451},
+  {"kind":"wait","node":1,"a":2260,"b":1286},
+  {"kind":"write","node":3,"a":3880,"b":2310},
+  {"kind":"overflow","node":2,"a":3128,"b":1256},
+  {"kind":"ask","node":1,"a":1343,"b":2186},
+  {"kind":"delete","node":0,"a":3181,"b":2476},
+  {"kind":"deliver","node":0,"a":2355,"b":1792},
+  {"kind":"compare","node":2,"a":3966,"b":3065},
+  {"kind":"deliver","node":2,"a":3878,"b":376},
+  {"kind":"deliver","node":2,"a":1881,"b":3288},
+  {"kind":"spoil","node":2,"a":1180,"b":3667},
+  {"kind":"ask","node":1,"a":3246,"b":1359}
+]

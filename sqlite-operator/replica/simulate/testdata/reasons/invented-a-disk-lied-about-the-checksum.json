@@ -1,0 +1,8 @@
+[
+  {"kind":"lie","node":0,"a":461,"b":3469},
+  {"kind":"write","node":0,"a":1708,"b":2695},
+  {"kind":"power","node":0,"a":2675,"b":90},
+  {"kind":"full","node":0,"a":2329,"b":295},
+  {"kind":"power","node":0,"a":1316,"b":2291},
+  {"kind":"garble","node":0,"a":413,"b":3629}
+]

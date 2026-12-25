@@ -1,0 +1,7 @@
+[
+  {"kind":"lock","node":3,"a":1083,"b":1439},
+  {"kind":"wait","node":3,"a":1153,"b":1184},
+  {"kind":"full","node":3,"a":1889,"b":1582},
+  {"kind":"missite","node":3,"a":3701,"b":1202},
+  {"kind":"garble","node":3,"a":112,"b":3324}
+]

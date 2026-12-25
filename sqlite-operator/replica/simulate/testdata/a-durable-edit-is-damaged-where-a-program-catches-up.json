@@ -1,0 +1,17 @@
+[
+  {"kind":"drop","node":2,"a":2007,"b":1722},
+  {"kind":"deliver","node":0,"a":2923,"b":2714},
+  {"kind":"deliver","node":2,"a":607,"b":3349},
+  {"kind":"deliver","node":1,"a":3042,"b":681},
+  {"kind":"race","node":0,"a":1731,"b":2399},
+  {"kind":"power","node":3,"a":363,"b":1599},
+  {"kind":"deliver","node":1,"a":76,"b":3277},
+  {"kind":"deliver","node":2,"a":3277,"b":1599},
+  {"kind":"deliver","node":0,"a":1681,"b":3137},
+  {"kind":"deliver","node":0,"a":1843,"b":3969},
+  {"kind":"deliver","node":0,"a":3974,"b":875},
+  {"kind":"deliver","node":0,"a":3142,"b":886},
+  {"kind":"garble","node":3,"a":1843,"b":1788},
+  {"kind":"scrub","node":3,"a":2388,"b":1943},
+  {"kind":"power","node":3,"a":3285,"b":375}
+]

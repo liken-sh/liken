@@ -1,0 +1,165 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sqlite-operator
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sqlite-operator-node
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sqlite-operator
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [sqlite-operator]
+    verbs: [get, update]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    resourceNames: [sqlite-operator-node]
+    verbs: [list, watch]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [sqlite-peer-ca]
+    verbs: [get, list, watch, update]
+  # Create has no resource name for RBAC to match.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sqlite-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sqlite-operator
+subjects:
+  - kind: ServiceAccount
+    name: sqlite-operator
+    namespace: liken-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sqlite-operator
+rules:
+  - apiGroups: [sqlite.liken.sh]
+    resources: [databases]
+    # A finalizer keeps a Database while a pod mounts it.
+    verbs: [get, list, watch, patch]
+  - apiGroups: [sqlite.liken.sh]
+    resources: [databases/status]
+    verbs: [update]
+  - apiGroups: [sqlite.liken.sh]
+    resources: [databasecopies]
+    verbs: [list, watch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list, watch, create, update, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [list, watch, create, update]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  # A keeper moves through the budget when its node stops matching.
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests]
+    verbs: [get, list, watch]
+  - apiGroups: [certificates.k8s.io]
+    resources: [podcertificaterequests/status]
+    verbs: [update]
+  - apiGroups: [certificates.k8s.io]
+    resources: [signers]
+    resourceNames: [sqlite.liken.sh/peer]
+    verbs: [sign, attest]
+  # The admission policy limits deletion to this signer's labelled bundles.
+  - apiGroups: [certificates.k8s.io]
+    resources: [clustertrustbundles]
+    verbs: [list, watch, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sqlite-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sqlite-operator
+subjects:
+  - kind: ServiceAccount
+    name: sqlite-operator
+    namespace: liken-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sqlite-operator-node
+rules:
+  - apiGroups: [sqlite.liken.sh]
+    resources: [databases, databasecopies]
+    verbs: [get, list, watch]
+  - apiGroups: [sqlite.liken.sh]
+    resources: [databasecopies]
+    verbs: [create]
+  - apiGroups: [sqlite.liken.sh]
+    resources: [databasecopies/status]
+    verbs: [update]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sqlite-operator-node
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sqlite-operator-node
+subjects:
+  - kind: ServiceAccount
+    name: sqlite-operator-node
+    namespace: liken-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sqlite-operator-peers
+rules:
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sqlite-operator-peers
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sqlite-operator-peers
+subjects:
+  - kind: ServiceAccount
+    name: sqlite-operator-node
+    namespace: liken-system

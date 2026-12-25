@@ -1,0 +1,22 @@
+[
+  {"kind":"deliver","node":1,"a":2920,"b":3269},
+  {"kind":"deliver","node":0,"a":2685,"b":705},
+  {"kind":"deliver","node":0,"a":862,"b":2854},
+  {"kind":"cut","node":0,"a":2659,"b":17},
+  {"kind":"deliver","node":2,"a":2646,"b":3840},
+  {"kind":"cut","node":3,"a":3450,"b":4026},
+  {"kind":"cut","node":1,"a":902,"b":1846},
+  {"kind":"wait","node":0,"a":3356,"b":3788},
+  {"kind":"deliver","node":2,"a":1793,"b":2903},
+  {"kind":"time","node":1,"a":3415,"b":3107},
+  {"kind":"full","node":0,"a":369,"b":3481},
+  {"kind":"deliver","node":1,"a":675,"b":1386},
+  {"kind":"wait","node":2,"a":3339,"b":3935},
+  {"kind":"time","node":2,"a":922,"b":3820},
+  {"kind":"full","node":0,"a":3706,"b":2979},
+  {"kind":"deliver","node":1,"a":458,"b":1065},
+  {"kind":"deliver","node":1,"a":1374,"b":3936},
+  {"kind":"deliver","node":3,"a":2747,"b":2571},
+  {"kind":"spoil","node":0,"a":3508,"b":2421},
+  {"kind":"deliver","node":0,"a":887,"b":3781}
+]

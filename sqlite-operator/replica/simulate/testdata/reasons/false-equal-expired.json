@@ -1,0 +1,12 @@
+[
+  {"kind":"write","node":0,"a":513,"b":3444},
+  {"kind":"write","node":3,"a":926,"b":1692},
+  {"kind":"deliver","node":3,"a":468,"b":2032},
+  {"kind":"deliver","node":1,"a":3820,"b":1494},
+  {"kind":"deliver","node":2,"a":2487,"b":447},
+  {"kind":"deliver","node":2,"a":3734,"b":3834},
+  {"kind":"deliver","node":3,"a":3005,"b":3608},
+  {"kind":"days","node":3,"a":3419,"b":2160},
+  {"kind":"days","node":1,"a":575,"b":1474},
+  {"kind":"power","node":3,"a":3327,"b":2449}
+]

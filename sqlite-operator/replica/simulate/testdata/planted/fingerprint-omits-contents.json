@@ -1,0 +1,6 @@
+[
+  {"kind":"write","node":1,"a":921,"b":697},
+  {"kind":"deliver","node":2,"a":329,"b":3529},
+  {"kind":"deliver","node":2,"a":580,"b":3535},
+  {"kind":"flip","node":1,"a":2937,"b":1584}
+]

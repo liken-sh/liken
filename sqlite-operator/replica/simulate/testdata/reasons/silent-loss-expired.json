@@ -1,0 +1,12 @@
+[
+  {"kind":"skew","node":0,"a":5},
+  {"kind":"write","node":2,"a":1348,"b":3509},
+  {"kind":"wait","node":0,"a":3584,"b":3315},
+  {"kind":"quiet","node":0,"a":1364,"b":3259},
+  {"kind":"days","node":1,"a":1955,"b":2495},
+  {"kind":"days","node":3,"a":257,"b":1221},
+  {"kind":"quiet","node":1,"a":2807,"b":3147},
+  {"kind":"power","node":0,"a":828,"b":1814},
+  {"kind":"power","node":2,"a":2183,"b":973},
+  {"kind":"power","node":3,"a":2795,"b":1140}
+]

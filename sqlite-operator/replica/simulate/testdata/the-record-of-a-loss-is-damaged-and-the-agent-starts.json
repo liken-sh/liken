@@ -1,0 +1,14 @@
+[
+  {"kind":"skew","node":2,"a":4},
+  {"kind":"deliver","node":2,"a":3951,"b":960},
+  {"kind":"write","node":1,"a":1473,"b":2200},
+  {"kind":"write","node":2,"a":2018,"b":514},
+  {"kind":"deliver","node":3,"a":3807,"b":2442},
+  {"kind":"deliver","node":0,"a":3668,"b":3724},
+  {"kind":"wait","node":1,"a":112,"b":2291},
+  {"kind":"deliver","node":0,"a":2832,"b":513},
+  {"kind":"deliver","node":1,"a":608,"b":271},
+  {"kind":"kill","node":1,"a":1078,"b":1613},
+  {"kind":"spoil","node":1,"a":1601,"b":420},
+  {"kind":"ask","node":1,"a":3981,"b":2950}
+]

@@ -1,0 +1,17 @@
+[
+  {"kind":"deliver","node":1,"a":2478,"b":768},
+  {"kind":"deliver","node":2,"a":1767,"b":3204},
+  {"kind":"cut","node":2,"a":3758,"b":823},
+  {"kind":"wake","node":1,"a":3980,"b":330},
+  {"kind":"deliver","node":2,"a":2044,"b":1929},
+  {"kind":"deliver","node":2,"a":1293,"b":3318},
+  {"kind":"ask","node":0,"a":543,"b":2962},
+  {"kind":"ask","node":2,"a":1821,"b":813},
+  {"kind":"deliver","node":3,"a":3776,"b":1513},
+  {"kind":"deliver","node":1,"a":1896,"b":3469},
+  {"kind":"deliver","node":2,"a":3235,"b":3604},
+  {"kind":"deliver","node":2,"a":3834,"b":940},
+  {"kind":"early","node":3,"a":3021,"b":2291},
+  {"kind":"image","node":3,"a":1953,"b":836},
+  {"kind":"restore","node":3,"a":297,"b":1030}
+]

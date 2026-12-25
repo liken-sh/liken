@@ -1,0 +1,8 @@
+[
+  {"kind":"lie","node":1,"a":4017,"b":1881},
+  {"kind":"quiet","node":2,"a":1184,"b":1625},
+  {"kind":"full","node":0,"a":843,"b":2195},
+  {"kind":"deliver","node":2,"a":1890,"b":599},
+  {"kind":"wait","node":3,"a":3316,"b":2727},
+  {"kind":"deliver","node":2,"a":2235,"b":44}
+]

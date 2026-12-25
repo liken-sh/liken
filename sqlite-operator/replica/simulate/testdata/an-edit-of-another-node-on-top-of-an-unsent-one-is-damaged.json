@@ -1,0 +1,8 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"turns","node":2,"a":2568,"b":1860},
+  {"kind":"wipe","node":2,"a":2005,"b":243},
+  {"kind":"ask","node":3,"a":959,"b":1027},
+  {"kind":"wipe","node":1,"a":3398,"b":3633},
+  {"kind":"flip","node":3,"a":3472,"b":2003}
+]

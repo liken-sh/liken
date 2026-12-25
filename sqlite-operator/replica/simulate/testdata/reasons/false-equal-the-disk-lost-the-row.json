@@ -1,0 +1,9 @@
+[
+  {"kind":"wait","node":1,"a":476,"b":1892},
+  {"kind":"astray","node":3,"a":2452,"b":3764},
+  {"kind":"write","node":3,"a":1837,"b":3167},
+  {"kind":"deliver","node":0,"a":3604,"b":1872},
+  {"kind":"lose","node":3,"a":2460,"b":1525},
+  {"kind":"astray","node":2,"a":1543,"b":1913},
+  {"kind":"spoil","node":3,"a":2256,"b":41}
+]

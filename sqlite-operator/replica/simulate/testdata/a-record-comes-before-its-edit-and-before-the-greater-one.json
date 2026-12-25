@@ -1,0 +1,11 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"turns","node":2,"a":3022,"b":3603},
+  {"kind":"wait","node":3,"a":1547,"b":4049},
+  {"kind":"cut","node":3,"a":2717,"b":1270},
+  {"kind":"disconnect","node":1,"a":2880,"b":445},
+  {"kind":"kill","node":3,"a":1315,"b":233},
+  {"kind":"turns","node":1,"a":2788,"b":2640},
+  {"kind":"turns","node":1,"a":2894,"b":421},
+  {"kind":"early","node":1,"a":1386,"b":3678}
+]

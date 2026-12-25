@@ -1,0 +1,5 @@
+[
+  {"kind":"write","node":1,"a":814,"b":1792},
+  {"kind":"deliver","node":0,"a":1489,"b":1360},
+  {"kind":"garble","node":1,"a":44,"b":2551}
+]

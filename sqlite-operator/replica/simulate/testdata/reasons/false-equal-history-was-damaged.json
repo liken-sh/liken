@@ -1,0 +1,9 @@
+[
+  {"kind":"write","node":0,"a":2191,"b":154},
+  {"kind":"deliver","node":0,"a":2087,"b":2406},
+  {"kind":"deliver","node":0,"a":217,"b":1154},
+  {"kind":"deliver","node":0,"a":3848,"b":2857},
+  {"kind":"overflow","node":1,"a":3972,"b":770},
+  {"kind":"garble","node":3,"a":2366,"b":3165},
+  {"kind":"delete","node":3,"a":3360,"b":3952}
+]

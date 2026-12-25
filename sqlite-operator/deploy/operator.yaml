@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sqlite-operator
+  labels:
+    # `liken plugins sync` finds this Deployment by the label, and installs
+    # the kubectl plugin from the -cli image with the tag of the first
+    # container's image.
+    cli.liken.sh/plugin: sqlite
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sqlite-operator
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: sqlite-operator
+    spec:
+      serviceAccountName: sqlite-operator
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: operator
+          image: ghcr.io/liken-sh/sqlite-operator:latest
+          args: [operator]
+          ports:
+            - name: metrics
+              containerPort: 9200
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: SQLITE_METRICS_ADDRESS
+              value: ":9200"
+          securityContext:
+            runAsUser: 65534
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi

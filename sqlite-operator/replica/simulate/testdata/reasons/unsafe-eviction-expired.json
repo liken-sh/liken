@@ -1,0 +1,8 @@
+[
+  {"kind":"cut","node":2,"a":2435,"b":877},
+  {"kind":"wait","node":2,"a":1558,"b":2891},
+  {"kind":"turns","node":2,"a":1456,"b":3093},
+  {"kind":"turns","node":3,"a":1903,"b":2451},
+  {"kind":"days","node":1,"a":1279,"b":2953},
+  {"kind":"days","node":0,"a":2615,"b":1888}
+]

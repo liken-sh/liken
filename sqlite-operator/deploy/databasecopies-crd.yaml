@@ -1,0 +1,184 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: databasecopies.sqlite.liken.sh
+spec:
+  group: sqlite.liken.sh
+  scope: Namespaced
+  names:
+    kind: DatabaseCopy
+    listKind: DatabaseCopyList
+    plural: databasecopies
+    singular: databasecopy
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      selectableFields:
+        - jsonPath: .spec.node
+        - jsonPath: .spec.databaseUID
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Database
+          type: string
+          jsonPath: .metadata.ownerReferences[0].name
+        - name: Node
+          type: string
+          jsonPath: .spec.node
+        - name: Ready
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="Ready")].status'
+        - name: Unsent
+          type: integer
+          jsonPath: .status.unsentEdits
+        - name: Oldest
+          type: date
+          jsonPath: .status.oldestUnsentEdit
+        - name: Lost
+          type: integer
+          jsonPath: .status.lostEdits
+        - name: Safe
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="SafeToRemove")].status'
+        - name: Damaged
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="Damaged")].status'
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            One node's report for its owning `Database`. Delete it to say that this
+            copy is gone. The agent of the node then removes the copy when no pod
+            mounts it, the node does not match `spec.durable.nodeSelector`, and enough
+            durable copies have every edit. Otherwise the agent makes the object again,
+            and an `Event` on it has the reason.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [node, databaseUID]
+              description: The copy that this object is about.
+              properties:
+                node:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: A copy belongs to one node for its lifetime
+                  description: Immutable `metadata.name` of the node that holds the copy.
+                databaseUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: A copy belongs to one Database for its lifetime
+                  description: >-
+                    Immutable `metadata.uid` of the `Database`. A `Database` that was
+                    deleted and made again has another one.
+            status:
+              type: object
+              description: The agent's last report. Absent until the agent reports a copy.
+              properties:
+                unsentEdits:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  description: Local edits that no peer has confirmed. Absent until observed.
+                oldestUnsentEdit:
+                  type: string
+                  format: date-time
+                  description: Time of the oldest unconfirmed local edit in RFC 3339. Omitted when none remain.
+                lostEdits:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  description: Lost edits still recorded on this copy. Records expire after 30 days. Absent until observed.
+                comparisons:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [peer]
+                  maxItems: 4096
+                  description: Most recent finished comparison with each peer. Omitted before any finish.
+                  items:
+                    type: object
+                    required: [peer, finishedAt, differingRows, complete]
+                    properties:
+                      peer:
+                        type: string
+                        maxLength: 253
+                        description: Name of the node holding the other copy.
+                      finishedAt:
+                        type: string
+                        format: date-time
+                        description: Time the comparison finished in RFC 3339.
+                      differingRows:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: Number of rows whose versions differed during that comparison.
+                      complete:
+                        type: boolean
+                        description: Whether no row was left out. A row is left out when it is damaged, or when one of the two copies has no schema for it.
+                conditions:
+                  description: >-
+                    `Ready` reports completion of the initial comparisons. `SafeToRemove`
+                    means enough durable peers hold all the edits and no pod mounts
+                    the copy, so its disk can go. It is false before a pod can write to the
+                    copy. Of a node that is off, each condition is as old as the
+                    last report of its agent. `SafeToEvict` means that the copy can be
+                    away while its disk stays: enough durable peers whose copy is open
+                    hold each edit, or the node that wrote it is connected and sends
+                    it. It does not count the records of lost edits that other nodes
+                    made, so a record that only this copy has is gone when the disk
+                    fails meanwhile. `SafeToRemove` counts them. Both are false while the agent repairs a damaged file. While
+                    the copy stays closed until a person acts, both have the reason
+                    `DamagedFileNotKept`, `FileDamaged`, `DiskFull`, or `DiskFailed`. `SafeToRemove` has the reason
+                    `DamagedFileNotRead` while a damaged file on the node can have
+                    edits that did not come back, and the message names the files.
+                    `Damaged` reports
+                    damage to this copy. With the reason `DamagedFileNotKept`, the
+                    copy stays closed until the disk has a place for the damaged
+                    file, or until a person deletes it. With the reason `FileDamaged`,
+                    the file was kept, and the copy stays closed until the agent
+                    can make the file again. `CaughtUp` is false while a request waits
+                    for a durable copy that does not answer, or for a schema that has
+                    the tables and columns of another node's rows. Its message names
+                    the nodes. `DiskFull` means the agent released the space that
+                    it keeps in reserve, or the disk has little room and a person has
+                    to decide about a damaged file on it. `DiskFailed` means SQLite could not read or
+                    write a file of the copy in the last 25 hours. Missing conditions are unknown.
+                  type: array
+                  maxItems: 16
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, reason, message, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 128
+                        description: Name of the condition.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: Whether the condition holds.
+                      reason:
+                        type: string
+                        maxLength: 128
+                        description: Machine-readable cause of this status.
+                      message:
+                        type: string
+                        maxLength: 8192
+                        description: Explanation of this observation and what to do next.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        description: The object's `metadata.generation` at the check, if known.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: Time the status last changed in RFC 3339.

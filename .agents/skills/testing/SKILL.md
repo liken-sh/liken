@@ -399,6 +399,8 @@ guests:
 - **A component's own `lab/`.** `git-csi-driver/lab/` and
   `per-node-csi-driver/lab/` each boot one `liken` machine in QEMU
   from the release channel, and their drills run there.
+  `sqlite-operator/lab/` boots a fleet of them, because its drills
+  cut the network and the power between nodes.
 
 Other checks:
 

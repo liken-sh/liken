@@ -1,0 +1,7 @@
+[
+  {"kind":"skew","node":2,"a":5},
+  {"kind":"write","node":1,"a":3319,"b":749},
+  {"kind":"wait","node":2,"a":593,"b":1707},
+  {"kind":"cut","node":0,"a":2311,"b":3758},
+  {"kind":"early","node":1,"a":327,"b":3586}
+]

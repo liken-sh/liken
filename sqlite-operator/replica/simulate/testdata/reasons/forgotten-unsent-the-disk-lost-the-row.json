@@ -1,0 +1,7 @@
+[
+  {"kind":"deliver","node":3,"a":1049,"b":3016},
+  {"kind":"race","node":3,"a":260,"b":80},
+  {"kind":"deliver","node":2,"a":2374,"b":2681},
+  {"kind":"lose","node":3,"a":1345,"b":655},
+  {"kind":"report","node":3,"a":2075,"b":96}
+]

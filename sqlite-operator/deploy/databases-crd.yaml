@@ -1,0 +1,224 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: databases.sqlite.liken.sh
+spec:
+  group: sqlite.liken.sh
+  scope: Namespaced
+  names:
+    kind: Database
+    listKind: DatabaseList
+    plural: databases
+    singular: database
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: SchemaAccepted
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="SchemaAccepted")].status'
+        - name: Copies
+          type: integer
+          jsonPath: .spec.durable.copies
+        - name: Keepers
+          type: integer
+          jsonPath: .status.readyKeepers
+        - name: Ready
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="Ready")].status'
+        - name: Shortage
+          type: string
+          jsonPath: '.status.conditions[?(@.type=="InsufficientNodes")].status'
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A SQLite database replicated between nodes that mount it in this namespace.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: The proposed schema and the nodes that should keep durable copies.
+              required: [schema]
+              properties:
+                schema:
+                  type: string
+                  minLength: 1
+                  maxLength: 131072
+                  x-kubernetes-validations:
+                    - rule: size(bytes(self)) <= 131072
+                      message: The UTF-8 schema must fit in 128 KiB
+                  description: >-
+                    SQLite statements that create the tables and indexes, up to 128 KiB
+                    in UTF-8. Each table needs a non-null primary key. An edit may add a
+                    table or a column with a constant default, or add or remove an index.
+                durable:
+                  type: object
+                  default: {}
+                  description: Placement of keepers. By default two keepers can run on any two nodes.
+                  properties:
+                    copies:
+                      type: integer
+                      format: int32
+                      default: 2
+                      minimum: 1
+                      description: >-
+                        Number of durable copies on distinct nodes. Defaults to two.
+                        With one copy, a drain can take the only node that has an edit
+                        offline.
+                    nodeSelector:
+                      type: object
+                      description: >-
+                        Nodes whose copies are durable, and that can run keepers. An
+                        empty or omitted selector matches all nodes. Cordoned nodes
+                        still count during a drain. When a node stops matching, the
+                        operator evicts its keeper, and another node gets one.
+                      properties:
+                        matchLabels:
+                          type: object
+                          maxProperties: 128
+                          additionalProperties:
+                            type: string
+                            maxLength: 63
+                          description: Each key must have the given value on the node. Omit for no equality tests.
+                        matchExpressions:
+                          type: array
+                          maxItems: 128
+                          description: All requirements must match in addition to `matchLabels`. Defaults to none.
+                          items:
+                            type: object
+                            required: [key, operator]
+                            x-kubernetes-validations:
+                              - rule: "(self.operator in ['In','NotIn']) == (has(self.values) && size(self.values) > 0)"
+                                message: Supply values only for In and NotIn and at least one for each
+                            properties:
+                              key:
+                                type: string
+                                minLength: 1
+                                maxLength: 317
+                                description: Node label to test, including its optional prefix.
+                              operator:
+                                type: string
+                                enum: [In, NotIn, Exists, DoesNotExist]
+                                description: Whether the label value belongs to a set or the label exists.
+                              values:
+                                type: array
+                                maxItems: 256
+                                items:
+                                  type: string
+                                  maxLength: 63
+                                description: Label values for `In` or `NotIn`. Omit for existence tests.
+                    tolerations:
+                      type: array
+                      maxItems: 64
+                      description: >-
+                        Taints that the keepers tolerate, as in `spec.tolerations` of a
+                        pod. A matching node with another taint gets no keeper and does
+                        not count, unless it has one already. The taints that Kubernetes
+                        sets itself, such as the one of a cordon, do not lower the count.
+                        Defaults to none. Every keeper stays 30 minutes on a node that
+                        is not ready or unreachable, or less with a toleration here.
+                      items:
+                        type: object
+                        x-kubernetes-validations:
+                          - rule: "has(self.key) || (has(self.operator) && self.operator == 'Exists')"
+                            message: A toleration without a key needs the operator Exists
+                          - rule: "!has(self.operator) || self.operator != 'Exists' || !has(self.value) || self.value == ''"
+                            message: Leave out the value with the operator Exists
+                          - rule: "!has(self.tolerationSeconds) || (has(self.effect) && self.effect == 'NoExecute')"
+                            message: tolerationSeconds needs the effect NoExecute
+                        properties:
+                          key:
+                            type: string
+                            minLength: 1
+                            maxLength: 317
+                            description: Key of the taint. Omit it with `Exists` to tolerate every taint.
+                          operator:
+                            type: string
+                            enum: [Exists, Equal]
+                            description: Whether the taint needs the given value. Defaults to `Equal`.
+                          value:
+                            type: string
+                            maxLength: 63
+                            description: Value of the taint for `Equal`. Defaults to the empty value.
+                          effect:
+                            type: string
+                            enum: [NoSchedule, PreferNoSchedule, NoExecute]
+                            description: Effect of the taint. Omit it to match every effect.
+                          tolerationSeconds:
+                            type: integer
+                            format: int64
+                            description: >-
+                              Seconds that a keeper stays after a `NoExecute` taint appears.
+                              Omit it to stay for good.
+            status:
+              type: object
+              description: The schema and durable copies last observed by the operator.
+              properties:
+                schema:
+                  type: string
+                  maxLength: 131072
+                  description: >-
+                    Last accepted SQL in UTF-8. Agents apply only this value. Absent
+                    until the first acceptance and unchanged after a refusal.
+                observedGeneration:
+                  type: integer
+                  format: int64
+                  description: Last `metadata.generation` checked, including refused changes. Absent before the first check.
+                readyKeepers:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                  description: >-
+                    Number of nodes that match the selector and have a ready keeper.
+                    A keeper on another node does not count, because its copy is not
+                    durable. Absent until observed.
+                conditions:
+                  description: >-
+                    `SchemaAccepted` reports the last check. `InsufficientNodes` means
+                    that keepers can run on fewer nodes than requested. `Ready` tracks
+                    keepers of the accepted schema, and names the pods that a deletion
+                    waits for. `EvictionSafe` means that a drain of one node leaves a
+                    ready keeper, or every edit on another node that is up. It is false
+                    while an agent repairs a damaged copy of this `Database`. When a
+                    copy stays closed until a person acts, it names the node of that
+                    copy, and it is false with the reason `CopyClosed` when at most
+                    one keeper is ready. Check the
+                    copy's `SafeToRemove` before erasing a disk. Omitted until observed.
+                  type: array
+                  maxItems: 16
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, reason, message, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 128
+                        description: Name of the condition.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: Whether the condition holds.
+                      reason:
+                        type: string
+                        maxLength: 128
+                        description: Machine-readable cause of this status.
+                      message:
+                        type: string
+                        maxLength: 8192
+                        description: Explanation of this observation and what to do next.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        description: The object's `metadata.generation` at the check, if known.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: Time the status last changed in RFC 3339.

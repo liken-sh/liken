@@ -1,0 +1,7 @@
+[
+  {"kind":"turns","node":3,"a":1751,"b":1166},
+  {"kind":"lie","node":1,"a":1079,"b":4018},
+  {"kind":"turns","node":0,"a":2702,"b":7},
+  {"kind":"flip","node":3,"a":77,"b":3863},
+  {"kind":"power","node":1,"a":861,"b":2029}
+]

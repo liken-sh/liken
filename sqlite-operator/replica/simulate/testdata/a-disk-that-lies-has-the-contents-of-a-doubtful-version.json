@@ -1,0 +1,11 @@
+[
+  {"kind":"lie","node":0,"a":3421,"b":2803},
+  {"kind":"wait","node":3,"a":2444,"b":1730},
+  {"kind":"deliver","node":0,"a":3414,"b":3926},
+  {"kind":"ask","node":3,"a":499,"b":3518},
+  {"kind":"full","node":1,"a":2812,"b":1014},
+  {"kind":"flip","node":3,"a":2187,"b":1713},
+  {"kind":"scrub","node":3,"a":2639,"b":3067},
+  {"kind":"quiet","node":3,"a":2449,"b":1941},
+  {"kind":"ask","node":3,"a":3953,"b":344}
+]

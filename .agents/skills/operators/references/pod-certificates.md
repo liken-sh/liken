@@ -42,8 +42,9 @@ runs the CA and its rotation, and publishes the `ClusterTrustBundle`s.
 The operator supplies only the decisions that differ between signers.
 The signers that use it are `mqtt-operator/signer.go`,
 `library-operator/gossipsigner.go`, `display-operator/apisigner.go`,
-`audio-operator/apisigner.go`, and `media-operator/apisigner.go`. Read
-the one closest to your case before you write another.
+`audio-operator/apisigner.go`, `media-operator/apisigner.go`, and
+`sqlite-operator/signer.go`. Read the one closest to your case before
+you write another.
 
 ## What the signer needs from the operator
 

@@ -1,0 +1,12 @@
+[
+  {"kind":"migrate","node":3,"a":2278,"b":850},
+  {"kind":"wait","node":3,"a":3500,"b":2328},
+  {"kind":"deliver","node":0,"a":3156,"b":14},
+  {"kind":"deliver","node":2,"a":2678,"b":700},
+  {"kind":"garble","node":3,"a":4043,"b":1861},
+  {"kind":"delete","node":3,"a":2237,"b":3030},
+  {"kind":"write","node":0,"a":1803,"b":2084},
+  {"kind":"deliver","node":1,"a":3094,"b":1705},
+  {"kind":"deliver","node":1,"a":3173,"b":3210},
+  {"kind":"deliver","node":3,"a":4086,"b":446}
+]

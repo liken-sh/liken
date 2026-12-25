@@ -1,0 +1,10 @@
+[
+  {"kind":"migrate","node":3,"a":1479,"b":3164},
+  {"kind":"wait","node":3,"a":2105,"b":3712},
+  {"kind":"deliver","node":3,"a":3983,"b":1861},
+  {"kind":"flip","node":3,"a":1179,"b":2452},
+  {"kind":"deliver","node":3,"a":1694,"b":1646},
+  {"kind":"deliver","node":2,"a":1711,"b":2082},
+  {"kind":"deliver","node":0,"a":717,"b":3816},
+  {"kind":"ask","node":3,"a":2569,"b":2525}
+]

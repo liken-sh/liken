@@ -1,0 +1,15 @@
+# Scrapes the agent of each node. The label node names its machine.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: sqlite-operator-node
+  namespace: liken-system
+spec:
+  selector:
+    matchLabels:
+      app: sqlite-operator-node
+  podMetricsEndpoints:
+    - port: metrics
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

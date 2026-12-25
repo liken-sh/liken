@@ -1,0 +1,8 @@
+# The drills find the pods of the agents by this label.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: sqlite-operator-node, namespace: liken-system}
+spec:
+  template:
+    metadata:
+      labels: {lab.sqlite.liken.sh/node: "true"}

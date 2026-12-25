@@ -1,0 +1,9 @@
+[
+  {"kind":"full","node":0,"a":1588,"b":2461},
+  {"kind":"time","node":1,"a":3542,"b":2135},
+  {"kind":"answer","node":3,"a":3689,"b":3946},
+  {"kind":"days","node":2,"a":3222,"b":1687},
+  {"kind":"write","node":3,"a":3257,"b":553},
+  {"kind":"time","node":2,"a":464,"b":3519},
+  {"kind":"time","node":3,"a":3812,"b":1699}
+]

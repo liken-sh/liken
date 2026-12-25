@@ -1,0 +1,10 @@
+[
+  {"kind":"write","node":2,"a":2292,"b":649},
+  {"kind":"deliver","node":2,"a":1630,"b":2683},
+  {"kind":"drop","node":0,"a":159,"b":2712},
+  {"kind":"deliver","node":1,"a":1143,"b":2440},
+  {"kind":"deliver","node":0,"a":3076,"b":3747},
+  {"kind":"rest","node":3,"a":1991,"b":1995},
+  {"kind":"misplace","node":3,"a":52,"b":486},
+  {"kind":"write","node":3,"a":1522,"b":1912}
+]

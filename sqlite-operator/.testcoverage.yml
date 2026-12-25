@@ -1,0 +1,28 @@
+# The coverage gate. make test-go-gate runs it, locally and in CI.
+#
+# The threshold is just under the measured coverage, so a change that
+# lowers coverage fails. When a change raises coverage, raise the
+# threshold to match.
+
+profile: coverage.out
+
+# No test runs main.go, which builds the in-cluster clients and starts
+# the subcommands. The programs of lab/workload run only in the drills.
+# The tests of replica/simulate run the search program as a process, and
+# storetest is code of the tests.
+exclude:
+  paths:
+    - ^main\.go$
+    - ^lab/workload/
+    - ^replica/simulate/search/
+    - ^store/storetest/
+
+threshold:
+  total: 91
+
+override:
+  # Most statements without a test only pass on an error of the disk or of
+  # SQLite. The others are methods that SQLite's interface asks for, and
+  # states that no test can produce.
+  - path: ^store$
+    threshold: 93

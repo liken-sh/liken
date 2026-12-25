@@ -1,0 +1,21 @@
+[
+  {"kind":"deliver","node":0,"a":1561,"b":1754},
+  {"kind":"deliver","node":2,"a":315,"b":3604},
+  {"kind":"wait","node":2,"a":2255,"b":647},
+  {"kind":"deliver","node":0,"a":1243,"b":249},
+  {"kind":"ask","node":2,"a":3508,"b":1813},
+  {"kind":"deliver","node":3,"a":2479,"b":2887},
+  {"kind":"deliver","node":1,"a":869,"b":112},
+  {"kind":"deliver","node":2,"a":637,"b":4086},
+  {"kind":"deliver","node":0,"a":1970,"b":2339},
+  {"kind":"deliver","node":0,"a":3837,"b":2010},
+  {"kind":"lose newest","node":2,"a":3500,"b":3673},
+  {"kind":"race","node":1,"a":693,"b":2306},
+  {"kind":"drop","node":2,"a":1955,"b":1213},
+  {"kind":"write","node":2,"a":1218,"b":2737},
+  {"kind":"deliver","node":2,"a":2430,"b":415},
+  {"kind":"spoil","node":2,"a":572,"b":107},
+  {"kind":"write","node":2,"a":3683,"b":116},
+  {"kind":"lose newest","node":2,"a":2295,"b":3751},
+  {"kind":"catchup","node":2,"a":2561,"b":1384}
+]

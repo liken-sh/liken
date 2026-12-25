@@ -1,0 +1,11 @@
+[
+  {"kind":"race","node":2,"a":2514,"b":4064},
+  {"kind":"deliver","node":1,"a":2340,"b":514},
+  {"kind":"flip","node":2,"a":330,"b":427},
+  {"kind":"quiet","node":0,"a":696,"b":2504},
+  {"kind":"quiet","node":3,"a":3473,"b":1242},
+  {"kind":"wipe","node":2,"a":1502,"b":1423},
+  {"kind":"deliver","node":3,"a":1566,"b":3741},
+  {"kind":"deliver","node":3,"a":324,"b":1444},
+  {"kind":"retire","node":1,"a":1790,"b":1424}
+]

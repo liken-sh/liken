@@ -1,0 +1,5 @@
+[
+  {"kind":"late","node":2},
+  {"kind":"wait","node":2,"a":1420,"b":2839},
+  {"kind":"wait","node":2,"a":2329,"b":3528}
+]

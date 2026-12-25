@@ -1,0 +1,8 @@
+[
+  {"kind":"image","node":3,"a":3065,"b":2005},
+  {"kind":"race","node":3,"a":777,"b":1948},
+  {"kind":"deliver","node":0,"a":1602,"b":3186},
+  {"kind":"write","node":3,"a":1851,"b":2443},
+  {"kind":"deliver","node":3,"a":3612,"b":3652},
+  {"kind":"unnoticed","node":3,"a":1433,"b":3624}
+]

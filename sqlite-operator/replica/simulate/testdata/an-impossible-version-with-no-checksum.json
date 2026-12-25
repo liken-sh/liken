@@ -1,0 +1,8 @@
+[
+  {"kind":"lock","node":3,"a":4076,"b":3376},
+  {"kind":"write","node":3,"a":140,"b":1523},
+  {"kind":"wake","node":3,"a":3562,"b":3553},
+  {"kind":"garble","node":3,"a":756,"b":1713},
+  {"kind":"full","node":3,"a":581,"b":1357},
+  {"kind":"mislay","node":3,"a":1167,"b":421}
+]

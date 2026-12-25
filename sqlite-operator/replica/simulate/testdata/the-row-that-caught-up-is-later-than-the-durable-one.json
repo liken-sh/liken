@@ -1,0 +1,9 @@
+[
+  {"kind":"astray","node":2,"a":517,"b":3154},
+  {"kind":"lose newest","node":1,"a":3811,"b":2690},
+  {"kind":"lose newest","node":3,"a":3846,"b":3956},
+  {"kind":"full","node":0,"a":3458,"b":1096},
+  {"kind":"wait","node":3,"a":136,"b":3031},
+  {"kind":"power","node":1,"a":2800,"b":1638},
+  {"kind":"astray","node":1,"a":3745,"b":3280}
+]

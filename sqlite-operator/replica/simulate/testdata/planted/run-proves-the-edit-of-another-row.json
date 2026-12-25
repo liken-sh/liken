@@ -1,0 +1,9 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"turns","node":0,"a":3925,"b":2496},
+  {"kind":"wait","node":2,"a":3878,"b":3959},
+  {"kind":"deliver","node":0,"a":2391,"b":4006},
+  {"kind":"deliver","node":3,"a":3186,"b":1617},
+  {"kind":"turns","node":2,"a":3659,"b":2839},
+  {"kind":"turns","node":1,"a":178,"b":926}
+]

@@ -1,0 +1,7 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"deliver","node":2,"a":3669,"b":4032},
+  {"kind":"deliver","node":2,"a":3801,"b":3288},
+  {"kind":"deliver","node":1,"a":420,"b":3919},
+  {"kind":"turns","node":0,"a":3113,"b":2177}
+]

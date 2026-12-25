@@ -1,0 +1,11 @@
+[
+  {"kind":"race","node":3,"a":2369,"b":3231},
+  {"kind":"deliver","node":2,"a":540,"b":1349},
+  {"kind":"deliver","node":3,"a":2589,"b":1877},
+  {"kind":"wait","node":2,"a":676,"b":609},
+  {"kind":"wait","node":3,"a":314,"b":3306},
+  {"kind":"lose","node":3,"a":3256,"b":559},
+  {"kind":"garble","node":0,"a":934,"b":3428},
+  {"kind":"write","node":0,"a":2803,"b":3735},
+  {"kind":"early","node":1,"a":1703,"b":3161}
+]

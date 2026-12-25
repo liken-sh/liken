@@ -1,0 +1,11 @@
+[
+  {"kind":"shape","node":0},
+  {"kind":"write","node":3,"a":1037,"b":2153},
+  {"kind":"turns","node":1,"a":1541,"b":3864},
+  {"kind":"deliver","node":0,"a":3854,"b":1881},
+  {"kind":"deliver","node":3,"a":2119,"b":1235},
+  {"kind":"setback","node":1,"a":3485,"b":1058},
+  {"kind":"deliver","node":0,"a":1065,"b":3159},
+  {"kind":"deliver","node":3,"a":3487,"b":3239},
+  {"kind":"wipe","node":1,"a":3834,"b":1509}
+]

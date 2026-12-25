@@ -1,0 +1,5 @@
+[
+  {"kind":"turns","node":2,"a":545,"b":2606},
+  {"kind":"flip","node":1,"a":2143,"b":2445},
+  {"kind":"report","node":1,"a":294,"b":2587}
+]

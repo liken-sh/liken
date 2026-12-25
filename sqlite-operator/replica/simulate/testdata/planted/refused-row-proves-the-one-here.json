@@ -1,0 +1,10 @@
+[
+  {"kind":"migrate","node":3,"a":3052,"b":32},
+  {"kind":"wait","node":1,"a":1442,"b":1959},
+  {"kind":"migrate","node":1,"a":2638,"b":678},
+  {"kind":"quiet","node":2,"a":3205,"b":2541},
+  {"kind":"wait","node":1,"a":2968,"b":2110},
+  {"kind":"large","node":0,"a":4050,"b":42},
+  {"kind":"quiet","node":2,"a":2355,"b":810},
+  {"kind":"retire","node":0,"a":1183,"b":2988}
+]

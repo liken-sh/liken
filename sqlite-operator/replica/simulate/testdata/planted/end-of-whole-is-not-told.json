@@ -1,0 +1,10 @@
+[
+  {"kind":"wait","node":2,"a":491,"b":3154},
+  {"kind":"deliver","node":0,"a":1987,"b":2329},
+  {"kind":"image","node":3,"a":573,"b":2255},
+  {"kind":"deliver","node":1,"a":3095,"b":1253},
+  {"kind":"deliver","node":1,"a":406,"b":2272},
+  {"kind":"delete","node":3,"a":2404,"b":2145},
+  {"kind":"deliver","node":3,"a":634,"b":920},
+  {"kind":"unnoticed","node":3,"a":1019,"b":3286}
+]

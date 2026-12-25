@@ -1,0 +1,6 @@
+[
+  {"kind":"wait","node":0,"a":3302,"b":642},
+  {"kind":"deliver","node":2,"a":2167,"b":1802},
+  {"kind":"power","node":1,"a":941,"b":3507},
+  {"kind":"write","node":1,"a":3018,"b":637}
+]

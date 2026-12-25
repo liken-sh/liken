@@ -1,0 +1,7 @@
+[
+  {"kind":"turns","node":1,"a":4045,"b":3439},
+  {"kind":"flip","node":2,"a":1674,"b":4055},
+  {"kind":"write","node":2,"a":3690,"b":169},
+  {"kind":"deliver","node":1,"a":1071,"b":1108},
+  {"kind":"report","node":2,"a":1353,"b":858}
+]

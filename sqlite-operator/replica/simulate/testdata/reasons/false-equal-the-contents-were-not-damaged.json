@@ -1,0 +1,5 @@
+[
+  {"kind":"quiet","node":1,"a":3503,"b":1935},
+  {"kind":"flip","node":1,"a":870,"b":1783},
+  {"kind":"retire","node":2,"a":3089,"b":323}
+]

@@ -5,10 +5,12 @@ weight: 40
 
 # Mounting storage
 
-`git-csi-driver` mounts a git repository as a volume, and
-`per-node-csi-driver` gives a pod a directory on the node it runs on.
-Kubernetes has neither kind of volume built in. Both are CSI drivers,
-so a pod mounts the volume like any other and sees a plain directory.
+`git-csi-driver` mounts a git repository as a volume,
+`per-node-csi-driver` gives a pod a directory on the node it runs on,
+and `sqlite-operator` mounts a SQLite database that the nodes
+replicate. Kubernetes has none of these volumes built in. All three
+are CSI drivers, so a pod mounts the volume like any other and sees a
+plain directory.
 
 For example, Home Assistant can keep its configuration in a git
 repository on a writeable volume. When Home Assistant edits its own
@@ -37,6 +39,16 @@ where each pod keeps a full copy and the pods synchronize with each
 other over the network. `library-operator` keeps its replicated
 catalog on this driver.
 
+[`sqlite-operator`](https://liken.sh/sqlite/) has the driver name
+`sqlite.liken.sh`. You declare a `Database` with its schema, and a pod
+names it in an inline volume.
+The volume contains an ordinary SQLite file, which the pod opens with
+any SQLite library. Each node that uses the database has a full copy,
+and the nodes send each other the rows that changed. A pod can write
+while its node is cut off from the others. When two nodes edit one row
+while they are apart, one edit wins on every node, and the other is
+recorded.
+
 ## What they depend on
 
 Each driver runs its node plugin as a privileged `DaemonSet`, and the
@@ -45,9 +57,9 @@ kubelet connects to the plugin through a socket under
 `/var/lib/liken/pod-storage`, on the partition that the `Machine`
 declares for pod storage. On a machine with no such partition, that
 directory is in the root filesystem in RAM, so the data does not
-survive a reboot.
+survive a reboot. `sqlite-operator` does not start on such a machine.
 
-Neither driver claims hardware, so neither needs one of the
+None of the drivers claims hardware, so none needs one of the
 operators that publish devices.
 
 ## Extension points

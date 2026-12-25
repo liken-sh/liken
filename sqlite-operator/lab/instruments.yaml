@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: instruments, namespace: default}
+spec:
+  selector: {matchLabels: {app: instruments}}
+  template:
+    metadata: {labels: {app: instruments}}
+    spec:
+      automountServiceAccountToken: false
+      hostPID: true
+      tolerations: [{operator: Exists}]
+      containers:
+        - name: instruments
+          image: lab.registry:19550/instruments:dev
+          imagePullPolicy: Always
+          securityContext: {privileged: true}
+          command: [/workload, idle]
+          volumeMounts:
+            - {name: disk, mountPath: /disk}
+      volumes:
+        - name: disk
+          hostPath: {path: /var/lib/liken/pod-storage, type: Directory}

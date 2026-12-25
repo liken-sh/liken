@@ -1,0 +1,8 @@
+[
+  {"kind":"migrate","node":1,"a":1325,"b":3184},
+  {"kind":"migrate","node":1,"a":2315,"b":3565},
+  {"kind":"astray","node":2,"a":2742,"b":153},
+  {"kind":"deliver","node":2,"a":21,"b":3841},
+  {"kind":"disagree","node":1,"a":1399,"b":3934},
+  {"kind":"deliver","node":3,"a":2434,"b":2526}
+]

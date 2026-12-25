@@ -1,0 +1,25 @@
+apiVersion: liken.sh/v1alpha1
+kind: Cluster
+metadata: {name: sqlite-lab}
+spec:
+  leaders: [node-1]
+  endpoint: https://10.50.0.1:6443
+  network:
+    nodeCIDR: 10.50.0.0/24
+    clusterCIDR: 10.42.0.0/16
+    serviceCIDR: 10.43.0.0/16
+    clusterDNS: 10.43.0.10
+    clusterDomain: cluster.local
+  time:
+    upstreams: [time.cloudflare.com, time.nist.gov]
+  registries:
+    mirrors:
+      "lab.registry:19550": [http://10.0.2.2:19550]
+  # Without this, the API takes a NetworkPolicy and nothing enforces it.
+  features:
+    network-policy: {}
+  runtime:
+    # At 25 % the k3s server on node-1 came to its limit under the drills, and the
+    # garbage collector of Go then took almost all of its CPU without a pause.
+    k3s: {goMemoryLimit: "40%", goGC: 50}
+  releases: {source: https://releases.liken.sh}

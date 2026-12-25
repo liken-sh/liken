@@ -1,0 +1,14 @@
+[
+  {"kind":"deliver","node":0,"a":2631,"b":3473},
+  {"kind":"deliver","node":1,"a":4064,"b":1363},
+  {"kind":"write","node":2,"a":2990,"b":21},
+  {"kind":"kill","node":2,"a":2124,"b":532},
+  {"kind":"deliver","node":0,"a":2203,"b":1653},
+  {"kind":"misplace","node":3,"a":603,"b":2766},
+  {"kind":"power","node":3,"a":1365,"b":1055},
+  {"kind":"misplace","node":3,"a":1380,"b":1247},
+  {"kind":"report","node":3,"a":2206,"b":1662},
+  {"kind":"delete","node":3,"a":680,"b":476},
+  {"kind":"deliver","node":2,"a":990,"b":412},
+  {"kind":"report","node":3,"a":3608,"b":612}
+]

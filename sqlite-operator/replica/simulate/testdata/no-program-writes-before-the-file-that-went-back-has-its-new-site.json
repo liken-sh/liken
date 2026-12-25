@@ -1,0 +1,10 @@
+[
+  {"kind":"skew","node":2,"a":4},
+  {"kind":"lie","node":1,"a":1970,"b":3330},
+  {"kind":"write","node":1,"a":3549,"b":2159},
+  {"kind":"quiet","node":3,"a":823,"b":2638},
+  {"kind":"full","node":1,"a":542,"b":1231},
+  {"kind":"write","node":2,"a":434,"b":422},
+  {"kind":"quiet","node":1,"a":1118,"b":4094},
+  {"kind":"race","node":1,"a":1820,"b":3283}
+]

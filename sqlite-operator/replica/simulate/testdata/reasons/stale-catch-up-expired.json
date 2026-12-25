@@ -1,0 +1,11 @@
+[
+  {"kind":"wait","node":1,"a":2315,"b":3111},
+  {"kind":"wait","node":3,"a":2158,"b":776},
+  {"kind":"slow","node":3,"a":2368,"b":733},
+  {"kind":"days","node":1,"a":4015,"b":3566},
+  {"kind":"days","node":0,"a":1648,"b":2086},
+  {"kind":"wait","node":1,"a":662,"b":2909},
+  {"kind":"days","node":3,"a":509,"b":2510},
+  {"kind":"early","node":3,"a":3840,"b":3408},
+  {"kind":"catchup","node":3,"a":1222,"b":512}
+]

@@ -1,0 +1,16 @@
+[
+  {"kind":"wait","node":1,"a":1724,"b":3293},
+  {"kind":"quiet","node":2,"a":3981,"b":889},
+  {"kind":"race","node":1,"a":2367,"b":1250},
+  {"kind":"deliver","node":2,"a":3006,"b":1670},
+  {"kind":"retire","node":3,"a":2564,"b":4012},
+  {"kind":"flip","node":1,"a":2033,"b":2593},
+  {"kind":"quiet","node":0,"a":3479,"b":30},
+  {"kind":"deliver","node":1,"a":1187,"b":410},
+  {"kind":"retire","node":2,"a":666,"b":2278},
+  {"kind":"overflow","node":1,"a":31,"b":4042},
+  {"kind":"quiet","node":2,"a":2565,"b":3981},
+  {"kind":"deliver","node":3,"a":1452,"b":880},
+  {"kind":"deliver","node":1,"a":3479,"b":85},
+  {"kind":"retire","node":0,"a":1279,"b":1863}
+]

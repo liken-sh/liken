@@ -1,0 +1,21 @@
+[
+  {"kind":"write","node":1,"a":1414,"b":1090},
+  {"kind":"migrate","node":1,"a":417,"b":416},
+  {"kind":"quiet","node":2,"a":3956,"b":3112},
+  {"kind":"drop","node":2,"a":1531,"b":2011},
+  {"kind":"kill","node":0,"a":2714,"b":3816},
+  {"kind":"write","node":2,"a":967,"b":179},
+  {"kind":"wipe","node":3,"a":1418,"b":3922},
+  {"kind":"deliver","node":3,"a":3716,"b":3362},
+  {"kind":"connect","node":2,"a":1455,"b":1259},
+  {"kind":"deliver","node":3,"a":2501,"b":2259},
+  {"kind":"deliver","node":1,"a":3909,"b":1485},
+  {"kind":"drop","node":1,"a":3815,"b":1499},
+  {"kind":"kill","node":3,"a":549,"b":1232},
+  {"kind":"time","node":3,"a":455,"b":312},
+  {"kind":"deliver","node":1,"a":238,"b":3231},
+  {"kind":"deliver","node":3,"a":1679,"b":2488},
+  {"kind":"connect","node":2,"a":142,"b":2960},
+  {"kind":"deliver","node":0,"a":1231,"b":3323},
+  {"kind":"report","node":3,"a":1330,"b":1649}
+]

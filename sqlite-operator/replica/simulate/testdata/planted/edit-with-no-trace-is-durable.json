@@ -1,0 +1,12 @@
+[
+  {"kind":"wait","node":2,"a":717,"b":2634},
+  {"kind":"lose newest","node":2,"a":744,"b":2728},
+  {"kind":"full","node":0,"a":3482,"b":1761},
+  {"kind":"deliver","node":2,"a":2736,"b":3426},
+  {"kind":"write","node":1,"a":2396,"b":2624},
+  {"kind":"deliver","node":2,"a":3859,"b":1091},
+  {"kind":"deliver","node":0,"a":417,"b":4059},
+  {"kind":"write","node":1,"a":942,"b":3124},
+  {"kind":"deliver","node":0,"a":119,"b":4015},
+  {"kind":"connect","node":2,"a":1063,"b":2267}
+]

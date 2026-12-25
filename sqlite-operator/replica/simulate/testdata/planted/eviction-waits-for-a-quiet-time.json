@@ -1,0 +1,5 @@
+[
+  {"kind":"migrate","node":2,"a":2022,"b":267},
+  {"kind":"migrate","node":2,"a":245,"b":1394},
+  {"kind":"steady","node":1,"a":416}
+]

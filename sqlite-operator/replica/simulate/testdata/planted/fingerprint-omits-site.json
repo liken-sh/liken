@@ -1,0 +1,10 @@
+[
+  {"kind":"deliver","node":1,"a":19,"b":2868},
+  {"kind":"wait","node":2,"a":1539,"b":3419},
+  {"kind":"wake","node":2,"a":2900,"b":3164},
+  {"kind":"write","node":3,"a":3833,"b":823},
+  {"kind":"deliver","node":0,"a":3539,"b":1004},
+  {"kind":"overflow","node":3,"a":3037,"b":3014},
+  {"kind":"garble","node":3,"a":1418,"b":3031},
+  {"kind":"wait","node":0,"a":3380,"b":1546}
+]

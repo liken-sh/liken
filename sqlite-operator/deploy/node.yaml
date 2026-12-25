@@ -1,0 +1,191 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: sqlite-operator-node
+spec:
+  selector:
+    matchLabels:
+      app: sqlite-operator-node
+  minReadySeconds: 30
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 25%
+  template:
+    metadata:
+      labels:
+        app: sqlite-operator-node
+    spec:
+      serviceAccountName: sqlite-operator-node
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: agent
+          image: ghcr.io/liken-sh/sqlite-operator:latest
+          args: [agent]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: SQLITE_METRICS_ADDRESS
+              value: ":9200"
+          ports:
+            - name: peers
+              containerPort: 8443
+            - name: metrics
+              containerPort: 9200
+            - name: agent-ready
+              containerPort: 9203
+          securityContext:
+            runAsUser: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: agent-ready
+            timeoutSeconds: 5
+            failureThreshold: 1
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/sqlite-operator
+            - name: mounts
+              mountPath: /run/sqlite-operator
+            - name: peer-tls
+              mountPath: /run/peer-tls
+              readOnly: true
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+        - name: plugin
+          image: ghcr.io/liken-sh/sqlite-operator:latest
+          args: [plugin]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          ports:
+            - name: plugin-ready
+              containerPort: 9201
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: plugin-ready
+            timeoutSeconds: 5
+          # No volume of the node mounts when the socket is gone from the disk.
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: plugin-ready
+            initialDelaySeconds: 60
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/sqlite-operator
+            - name: mounts
+              mountPath: /run/sqlite-operator
+            - name: socket
+              mountPath: /csi
+            - name: pods
+              mountPath: /var/lib/kubelet/pods
+              mountPropagation: Bidirectional
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+        - name: registrar
+          image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.1
+          args:
+            - --csi-address=/csi/csi.sock
+            - --kubelet-registration-path=/var/lib/kubelet/plugins/sqlite.liken.sh/csi.sock
+            - --http-endpoint=:9202
+          ports:
+            - name: registrar
+              containerPort: 9202
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: registrar
+            # It answers only after it found the socket of the plugin, and each
+            # probe before that posts a Warning.
+            initialDelaySeconds: 5
+            # The kubelet skips a probe before the delay, and asks again only after
+            # this time. Each node of a rollout waits for that.
+            periodSeconds: 5
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: socket
+              mountPath: /csi
+            - name: registration
+              mountPath: /registration
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+      volumes:
+        - name: state
+          # A liken machine keeps this directory on its disk. On another OS,
+          # patch the path to a directory that a reboot does not erase.
+          hostPath:
+            path: /var/lib/liken/pod-storage/sqlite
+            type: DirectoryOrCreate
+        # The counters of this boot outlive the pod and not the boot, so this
+        # path has to be in memory.
+        - name: mounts
+          hostPath:
+            path: /run/sqlite-operator
+            type: DirectoryOrCreate
+        - name: socket
+          hostPath:
+            path: /var/lib/kubelet/plugins/sqlite.liken.sh
+            type: DirectoryOrCreate
+        - name: pods
+          hostPath:
+            path: /var/lib/kubelet/pods
+            type: DirectoryOrCreate
+        - name: registration
+          hostPath:
+            path: /var/lib/kubelet/plugins_registry
+            type: DirectoryOrCreate
+        - name: peer-tls
+          projected:
+            defaultMode: 0400
+            sources:
+              - podCertificate:
+                  signerName: sqlite.liken.sh/peer
+                  keyType: ECDSAP384
+                  maxExpirationSeconds: 7776000
+                  credentialBundlePath: credentials.pem
+              - clusterTrustBundle:
+                  signerName: sqlite.liken.sh/peer
+                  labelSelector:
+                    matchLabels:
+                      sqlite.liken.sh/peer-ca: "true"
+                  path: ca.pem

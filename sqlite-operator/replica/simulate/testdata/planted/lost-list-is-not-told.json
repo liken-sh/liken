@@ -1,0 +1,8 @@
+[
+  {"kind":"turns","node":0,"a":3065,"b":253},
+  {"kind":"lock","node":1,"a":676,"b":613},
+  {"kind":"delete","node":1,"a":3697,"b":2061},
+  {"kind":"full","node":1,"a":3884,"b":1602},
+  {"kind":"turns","node":1,"a":150,"b":3029},
+  {"kind":"mislay","node":1,"a":2246,"b":2763}
+]

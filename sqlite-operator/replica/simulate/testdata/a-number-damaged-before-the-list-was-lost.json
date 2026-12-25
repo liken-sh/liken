@@ -1,0 +1,9 @@
+[
+  {"kind":"lock","node":2,"a":2579,"b":3117},
+  {"kind":"write","node":2,"a":3727,"b":337},
+  {"kind":"drop","node":1,"a":2083,"b":1198},
+  {"kind":"full","node":2,"a":3528,"b":1936},
+  {"kind":"deliver","node":1,"a":3915,"b":3203},
+  {"kind":"garble","node":2,"a":626,"b":1640},
+  {"kind":"mislay","node":2,"a":1199,"b":3965}
+]

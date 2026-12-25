@@ -1,0 +1,10 @@
+[
+  {"kind":"deliver","node":2,"a":1117,"b":3291},
+  {"kind":"deliver","node":3,"a":1808,"b":864},
+  {"kind":"deliver","node":3,"a":1011,"b":1397},
+  {"kind":"large","node":1,"a":822,"b":4031},
+  {"kind":"large","node":1,"a":2161,"b":623},
+  {"kind":"deliver","node":3,"a":791,"b":3549},
+  {"kind":"deliver","node":1,"a":2775,"b":2851},
+  {"kind":"report","node":1,"a":677,"b":3791}
+]

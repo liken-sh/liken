@@ -1,0 +1,21 @@
+[
+  {"kind":"late","node":0},
+  {"kind":"deliver","node":3,"a":952,"b":2162},
+  {"kind":"deliver","node":3,"a":509,"b":3217},
+  {"kind":"time","node":2,"a":3800,"b":646},
+  {"kind":"deliver","node":1,"a":3648,"b":1886},
+  {"kind":"deliver","node":0,"a":2002,"b":2666},
+  {"kind":"deliver","node":1,"a":2365,"b":2835},
+  {"kind":"write","node":1,"a":2762,"b":2184},
+  {"kind":"deliver","node":1,"a":804,"b":3218},
+  {"kind":"deliver","node":1,"a":1821,"b":3126},
+  {"kind":"deliver","node":1,"a":3732,"b":1302},
+  {"kind":"kill","node":0,"a":3741,"b":1189},
+  {"kind":"deliver","node":0,"a":334,"b":2091},
+  {"kind":"write","node":2,"a":2934,"b":3749},
+  {"kind":"deliver","node":0,"a":1391,"b":1557},
+  {"kind":"wait","node":0,"a":3497,"b":1376},
+  {"kind":"ask","node":0,"a":2872,"b":2452},
+  {"kind":"wait","node":1,"a":1229,"b":801},
+  {"kind":"deliver","node":1,"a":590,"b":1989}
+]

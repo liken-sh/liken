@@ -1,0 +1,5 @@
+[
+  {"kind":"deliver","node":3,"a":884,"b":3456},
+  {"kind":"write","node":0,"a":38,"b":852},
+  {"kind":"kill","node":0,"a":3296,"b":2737}
+]

@@ -1,0 +1,8 @@
+[
+  {"kind":"cut","node":1,"a":754,"b":1671},
+  {"kind":"deliver","node":3,"a":3059,"b":3013},
+  {"kind":"write","node":3,"a":2338,"b":2959},
+  {"kind":"early","node":1,"a":3341,"b":676},
+  {"kind":"write","node":3,"a":2683,"b":2119},
+  {"kind":"early","node":3,"a":2664,"b":385}
+]

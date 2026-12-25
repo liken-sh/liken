@@ -1,0 +1,15 @@
+# Scrapes the operator.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: sqlite-operator
+  namespace: liken-system
+spec:
+  selector:
+    matchLabels:
+      app: sqlite-operator
+  podMetricsEndpoints:
+    - port: metrics
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

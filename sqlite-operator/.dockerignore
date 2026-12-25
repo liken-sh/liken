@@ -1,0 +1,19 @@
+# The build needs the module files and the Go sources. Everything else is
+# documentation, manifests, tests, the simulator, or the lab. A change to a
+# file in this list builds no image.
+deploy
+docs
+lab
+plans
+skills
+smoke
+notify/notifytest
+replica/simulate
+store/storetest
+**/*_test.go
+README.md
+AGENTS.md
+LICENSE
+/sqlite-operator
+/coverage.out
+/coverage-shards

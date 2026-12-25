@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sqlite-operator-peers
+spec:
+  clusterIP: None
+  # The agents link to each other before their pods are ready.
+  publishNotReadyAddresses: true
+  selector:
+    app: sqlite-operator-node
+  ports:
+    - name: peers
+      port: 8443
+      targetPort: peers

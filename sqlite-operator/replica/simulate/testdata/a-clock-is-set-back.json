@@ -1,0 +1,5 @@
+[
+  {"kind":"skew","node":0,"a":5},
+  {"kind":"cut","node":0,"a":112,"b":755},
+  {"kind":"deliver","node":1,"a":3854,"b":2070}
+]

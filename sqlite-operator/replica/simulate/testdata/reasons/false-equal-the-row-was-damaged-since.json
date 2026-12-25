@@ -1,0 +1,6 @@
+[
+  {"kind":"skew","node":3,"a":4},
+  {"kind":"wait","node":3,"a":238,"b":215},
+  {"kind":"time","node":1,"a":2854,"b":1624},
+  {"kind":"flip","node":3,"a":3003,"b":3744}
+]

@@ -1,0 +1,8 @@
+[
+  {"kind":"wait","node":3,"a":2482,"b":2964},
+  {"kind":"deliver","node":2,"a":615,"b":2569},
+  {"kind":"deliver","node":3,"a":3669,"b":3106},
+  {"kind":"kill","node":1,"a":2708,"b":1259},
+  {"kind":"flip","node":3,"a":1310,"b":3171},
+  {"kind":"wait","node":1,"a":1200,"b":3747}
+]

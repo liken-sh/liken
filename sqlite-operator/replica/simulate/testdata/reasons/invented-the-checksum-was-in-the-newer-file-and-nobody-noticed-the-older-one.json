@@ -1,0 +1,17 @@
+[
+  {"kind":"skew","node":2,"a":3},
+  {"kind":"skew","node":3},
+  {"kind":"image","node":1,"a":805,"b":2282},
+  {"kind":"follow","node":2,"a":1262,"b":205},
+  {"kind":"deliver","node":0,"a":930,"b":2787},
+  {"kind":"write","node":3,"a":1325,"b":1691},
+  {"kind":"write","node":3,"a":832,"b":458},
+  {"kind":"follow","node":0,"a":346,"b":3968},
+  {"kind":"report","node":1,"a":431,"b":646},
+  {"kind":"deliver","node":3,"a":1796,"b":2409},
+  {"kind":"early","node":0,"a":988,"b":3907},
+  {"kind":"early","node":0,"a":2647,"b":3599},
+  {"kind":"image","node":0,"a":1144,"b":378},
+  {"kind":"time","node":1,"a":1758,"b":1897},
+  {"kind":"unnoticed","node":0,"a":523,"b":844}
+]

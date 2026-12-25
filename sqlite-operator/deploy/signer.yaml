@@ -1,0 +1,67 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sqlite-operator-certificate-requests
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [podcertificaterequests]
+  matchConditions:
+    - name: sqlite-signer
+      expression: object.spec.signerName == 'sqlite.liken.sh/peer'
+  validations:
+    - expression: request.userInfo.username == 'system:node:' + object.spec.nodeName
+      messageExpression: >-
+        'a PodCertificateRequest for the signer sqlite.liken.sh/peer
+        is allowed only from the kubelet of the node it names, system:node:'
+        + object.spec.nodeName + ', and ' + request.userInfo.username
+        + ' sent it'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sqlite-operator-certificate-requests
+spec:
+  policyName: sqlite-operator-certificate-requests
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sqlite-operator-trust-bundles
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [certificates.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [clustertrustbundles]
+  matchConditions:
+    - name: sqlite-operator
+      expression: request.userInfo.username.matches('^system:serviceaccount:[^:]+:sqlite-operator$')
+  validations:
+    - expression: >-
+        has(oldObject.spec.signerName)
+        && oldObject.spec.signerName == 'sqlite.liken.sh/peer'
+        && has(oldObject.metadata.labels)
+        && 'sqlite.liken.sh/peer-ca' in oldObject.metadata.labels
+        && oldObject.metadata.labels['sqlite.liken.sh/peer-ca'] == 'true'
+      messageExpression: >-
+        'sqlite-operator may delete only a ClusterTrustBundle of the signer
+        sqlite.liken.sh/peer with the label sqlite.liken.sh/peer-ca=true,
+        and ' + oldObject.metadata.name + ' is not one'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sqlite-operator-trust-bundles
+spec:
+  policyName: sqlite-operator-trust-bundles
+  validationActions: [Deny]

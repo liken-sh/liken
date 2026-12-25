@@ -1,0 +1,19 @@
+[
+  {"kind":"deliver","node":3,"a":53,"b":920},
+  {"kind":"deliver","node":2,"a":3411,"b":2369},
+  {"kind":"deliver","node":1,"a":3500,"b":694},
+  {"kind":"compare","node":0,"a":3909,"b":1054},
+  {"kind":"deliver","node":0,"a":2731,"b":6},
+  {"kind":"image","node":2,"a":1649,"b":3212},
+  {"kind":"deliver","node":2,"a":571,"b":667},
+  {"kind":"deliver","node":3,"a":1415,"b":568},
+  {"kind":"wait","node":2,"a":2596,"b":2914},
+  {"kind":"drop","node":2,"a":3480,"b":124},
+  {"kind":"deliver","node":0,"a":3083,"b":1692},
+  {"kind":"deliver","node":1,"a":3285,"b":606},
+  {"kind":"unnoticed","node":2,"a":2578,"b":2639},
+  {"kind":"deliver","node":1,"a":390,"b":914},
+  {"kind":"deliver","node":3,"a":631,"b":1006},
+  {"kind":"deliver","node":3,"a":2605,"b":148},
+  {"kind":"report","node":3,"a":3581,"b":2655}
+]

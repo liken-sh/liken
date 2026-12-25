@@ -1,0 +1,6 @@
+[
+  {"kind":"write","node":3,"a":1997,"b":1206},
+  {"kind":"deliver","node":3,"a":2773,"b":2160},
+  {"kind":"wipe","node":3,"a":3},
+  {"kind":"quiet","node":3,"a":808,"b":3440}
+]

@@ -1,0 +1,13 @@
+[
+  {"kind":"wake","node":0,"a":1720,"b":1234},
+  {"kind":"deliver","node":2,"a":809,"b":3473},
+  {"kind":"delete","node":3,"a":3259,"b":2399},
+  {"kind":"rewind","node":3,"a":3852,"b":172},
+  {"kind":"write","node":0,"a":1042,"b":1942},
+  {"kind":"wait","node":3,"a":3449,"b":2996},
+  {"kind":"wait","node":3,"a":3870,"b":4078},
+  {"kind":"deliver","node":2,"a":1311,"b":2063},
+  {"kind":"early","node":1,"a":724,"b":2863},
+  {"kind":"image","node":2,"a":924,"b":3972},
+  {"kind":"early","node":3,"a":639,"b":48}
+]

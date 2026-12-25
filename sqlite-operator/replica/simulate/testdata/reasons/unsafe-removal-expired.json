@@ -1,0 +1,8 @@
+[
+  {"kind":"race","node":3,"a":242,"b":1791},
+  {"kind":"write","node":1,"a":3399,"b":3312},
+  {"kind":"quiet","node":2,"a":212,"b":219},
+  {"kind":"days","node":1,"a":1617,"b":938},
+  {"kind":"days","node":0,"a":473,"b":2691},
+  {"kind":"wipe","node":2,"a":2825,"b":442}
+]

@@ -1,0 +1,48 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: liken-system
+      namespace: liken-system
+    unsetOnly: true
+  # Kustomize 5.8 treats these cluster-scoped admission kinds as namespaced.
+  - |-
+    apiVersion: builtin
+    kind: PatchTransformer
+    metadata:
+      name: signer-policy-scope
+    target:
+      group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicy(Binding)?
+    patch: |-
+      - op: add
+        path: /metadata/namespace
+        value: ""
+      - op: remove
+        path: /metadata/namespace
+
+resources:
+  - admission-policy.yaml
+  - databases-crd.yaml
+  - databasecopies-crd.yaml
+  - csidriver.yaml
+  - signer.yaml
+  - rbac.yaml
+  - operator.yaml
+  - peers.yaml
+  - node.yaml
+  - network-policy.yaml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: sqlite-operator
+      app.kubernetes.io/part-of: liken
+
+images:
+  - name: ghcr.io/liken-sh/sqlite-operator
+    newTag: latest
