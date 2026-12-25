@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,6 +30,7 @@ import (
 const progressCompareMode = "progress-compare"
 
 const progressCompareUsage = `usage: library-operator progress-compare [--show-keys] [--all] [--wait=2m] COPY [COPY...]
+       library-operator progress-compare --repair=N [--wait=2m] COPY COPY [COPY...]
 
 Reads copies of the progress store, and says whether they have the same rows.
 With one COPY, it prints the counts and checksums of that one. It writes to no
@@ -48,6 +50,12 @@ unite them, and each copy is then compared with the union.
   --show-keys   print the keys of rows, which have titles and names of people
   --all         print every row to look at, and not the first 20 of each kind
   --wait=2m     how long the copies can take to answer; they are read at once
+
+With --repair, it prints what copy N of Corrosion lacks, and changes nothing. The
+output is the body of a POST to /v1/transactions of the agent of copy N: one
+INSERT INTO crsql_changes for each cell, with the version and the agent that
+wrote it first, so no copy sees a new change. Read it first. It has titles and
+names of people.
 
 The exit code is 0 when the copies are equal, 1 when they differ, and 2 when a
 copy cannot be read whole or its rows and its change records do not agree.
@@ -70,7 +78,7 @@ func runProgressCompare() {
 
 func progressCompare(ctx context.Context, arguments []string, out, problems io.Writer) int {
 	compared := &comparison{}
-	wait := copyReadWait
+	wait, repaired := copyReadWait, 0
 	var named []string
 	for _, argument := range arguments {
 		switch {
@@ -84,6 +92,12 @@ func progressCompare(ctx context.Context, arguments []string, out, problems io.W
 				fmt.Fprint(problems, progressCompareUsage)
 				return copiesUnproven
 			}
+		case strings.HasPrefix(argument, "--repair="):
+			var err error
+			if repaired, err = strconv.Atoi(strings.TrimPrefix(argument, "--repair=")); err != nil || repaired < 1 {
+				fmt.Fprint(problems, progressCompareUsage)
+				return copiesUnproven
+			}
 		case strings.HasPrefix(argument, "-"):
 			fmt.Fprint(problems, progressCompareUsage)
 			return copiesUnproven
@@ -91,12 +105,15 @@ func progressCompare(ctx context.Context, arguments []string, out, problems io.W
 			named = append(named, argument)
 		}
 	}
-	if len(named) == 0 {
+	if len(named) == 0 || repaired > len(named) {
 		fmt.Fprint(problems, progressCompareUsage)
 		return copiesUnproven
 	}
-	if compared.copies = readProgressCopies(ctx, named, wait, problems); compared.copies == nil {
+	if compared.copies = readProgressCopies(ctx, named, wait, repaired > 0, problems); compared.copies == nil {
 		return copiesUnproven
+	}
+	if repaired > 0 {
+		return compared.repair(repaired-1, out, problems)
 	}
 	report := bufio.NewWriter(out)
 	compared.out = report
@@ -113,13 +130,13 @@ const copyReadWait = 2 * time.Minute
 // readProgressCopies reads all copies at once, so that they are from nearly the
 // same moment and one slow agent costs only its own time. It names each copy
 // that it could not read whole, and then answers none.
-func readProgressCopies(ctx context.Context, named []string, wait time.Duration, problems io.Writer) []*progressCopy {
+func readProgressCopies(ctx context.Context, named []string, wait time.Duration, origins bool, problems io.Writer) []*progressCopy {
 	bounded, done := context.WithTimeout(ctx, wait)
 	defer done()
 	copies, failures := make([]*progressCopy, len(named)), make([]error, len(named))
 	var reads sync.WaitGroup
 	for at, each := range named {
-		reads.Go(func() { copies[at], failures[at] = readProgressCopy(bounded, each) })
+		reads.Go(func() { copies[at], failures[at] = readProgressCopy(bounded, each, origins) })
 	}
 	reads.Wait()
 	for at, err := range failures {

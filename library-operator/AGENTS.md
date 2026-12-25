@@ -92,6 +92,7 @@ a plan here and name the component that implements it.
   must not start another read while it takes its rows.
 - `progresscompare.go` is the command `progress-compare`, which reads
   copies of the progress store and says whether they are equal.
+  `progressrepair.go` prints what one copy of Corrosion lacks.
   `progresscopies.go` reads each kind of copy, and `progressshape.go`
   lists the columns, so add a new column of the progress store there
   too. The files in `testdata/progress-copies/` come from the cr-sqlite

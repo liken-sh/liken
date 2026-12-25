@@ -35,6 +35,10 @@ type progressCopy struct {
 	site string
 	// How many changes of other agents the agent knows of and does not have.
 	awaited int64
+	// Whether each cell has its origin, and the newest version that the copy has
+	// of each agent. Only a repair reads them.
+	origins bool
+	reached map[string]int64
 }
 
 // progressCopyRow is what a copy knows of one key.
@@ -53,6 +57,14 @@ type progressCopyRow struct {
 type progressCell struct {
 	version int64
 	value   string
+	origin  cellOrigin
+}
+
+// cellOrigin is the place of a cell in the history of the agent that wrote it.
+type cellOrigin struct {
+	site           string
+	dbVersion, seq int64
+	stamp          string
 }
 
 type progressFault struct {
@@ -76,10 +88,10 @@ func (c *progressCopy) fault(table, key, what string) {
 type copyRead func(ctx context.Context, sql string, row func(cells []any) error) error
 
 // readProgressCopy reads the copy that a person named.
-func readProgressCopy(ctx context.Context, named string) (*progressCopy, error) {
+func readProgressCopy(ctx context.Context, named string, origins bool) (*progressCopy, error) {
 	if strings.HasPrefix(named, "http://") {
 		agent := newProgressStore(strings.TrimSuffix(named, "/"), defaultProgressClient()).copy
-		return collectProgress(ctx, func(ctx context.Context, text string, row func(cells []any) error) error {
+		return collectProgress(ctx, origins, func(ctx context.Context, text string, row func(cells []any) error) error {
 			_, err := agent.query(ctx, statement{sql: text}, nil, row)
 			return pathless(err)
 		})
@@ -99,9 +111,9 @@ func readProgressCopy(ctx context.Context, named string) (*progressCopy, error) 
 		if _, err := os.Stat(file + "-shm"); err != nil {
 			return nil, errors.New("no agent has a Database open in this directory; name the file in it")
 		}
-		return readProgressFile(ctx, file, "")
+		return readProgressFile(ctx, file, "", origins)
 	}
-	return readQuietFile(ctx, path)
+	return readQuietFile(ctx, path, origins)
 }
 
 // pathless is an error without a path or an address in it, because a report can
@@ -125,7 +137,7 @@ func pathless(err error) error {
 // readQuietFile reads a file that nobody writes. SQLite is told that the file
 // never changes, because it would otherwise make files beside it. It then does
 // not read the log beside the file, so a log with rows is an error.
-func readQuietFile(ctx context.Context, path string) (*progressCopy, error) {
+func readQuietFile(ctx context.Context, path string, origins bool) (*progressCopy, error) {
 	before, err := stateOfQuiet(path)
 	if err != nil {
 		return nil, pathless(err)
@@ -134,7 +146,7 @@ func readQuietFile(ctx context.Context, path string) (*progressCopy, error) {
 		return nil, errors.New("the newest rows are in the -wal file beside it; copy both files to another directory" +
 			` and run "PRAGMA wal_checkpoint(TRUNCATE)" on the copy with sqlite3, or name the address of the agent`)
 	}
-	made, err := readProgressFile(ctx, path, "&immutable=1")
+	made, err := readProgressFile(ctx, path, "&immutable=1", origins)
 	if err != nil {
 		return nil, err
 	}
@@ -174,12 +186,12 @@ func stateOfQuiet(path string) (quietFile, error) {
 	return state, nil
 }
 
-func readProgressFile(ctx context.Context, path string, setting string) (*progressCopy, error) {
+func readProgressFile(ctx context.Context, path, setting string, origins bool) (*progressCopy, error) {
 	address := (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(),
 		RawQuery: "mode=ro&_pragma=query_only(1)&_pragma=temp_store(2)&_pragma=busy_timeout(30000)" + setting}).String()
 	db := sql.OpenDB(fileConnector{address: address})
 	defer db.Close()
-	made, err := collectProgress(ctx, func(ctx context.Context, text string, row func(cells []any) error) error {
+	made, err := collectProgress(ctx, origins, func(ctx context.Context, text string, row func(cells []any) error) error {
 		return eachRow(ctx, db, statement{sql: text}, nil, row)
 	})
 	if err != nil {
@@ -206,16 +218,18 @@ const (
 	copyCutText = "cut"
 	copySite    = "site"
 	copyAwaited = "awaited"
+	copyReached = "reached"
 )
 
 // collectProgress reads all tables with one statement, so that they are from
 // one moment also when a program writes the copy.
-func collectProgress(ctx context.Context, read copyRead) (*progressCopy, error) {
+func collectProgress(ctx context.Context, origins bool, read copyRead) (*progressCopy, error) {
 	held, err := columnsInCopy(ctx, read)
 	if err != nil {
 		return nil, err
 	}
-	made := &progressCopy{corrosion: held["crsql_site_id"] != nil, tables: map[string]map[string]*progressCopyRow{}}
+	made := &progressCopy{corrosion: held["crsql_site_id"] != nil, tables: map[string]map[string]*progressCopyRow{},
+		origins: origins, reached: map[string]int64{}}
 	if !made.corrosion && held["liken_state"] == nil {
 		return nil, errors.New("this is no copy of a store: it has the tables of neither Corrosion nor sqlite-operator")
 	}
@@ -286,6 +300,9 @@ func (c *progressCopy) readsOfAgent(held map[string]map[string]bool) []string {
 	if held["__corro_bookkeeping_gaps"] != nil {
 		parts = append(parts, `SELECT '`+copyAwaited+`', '', '', '', COALESCE(SUM(end - start + 1), 0) FROM __corro_bookkeeping_gaps`)
 	}
+	if c.origins {
+		parts = append(parts, `SELECT '`+copyReached+`', '', hex(site_id), '', db_version FROM crsql_db_versions`)
+	}
 	if held["__corro_seq_bookkeeping"] != nil {
 		parts = append(parts, `SELECT '`+copyAwaited+`', '', '', '', COUNT(*) FROM (SELECT DISTINCT site_id, db_version FROM __corro_seq_bookkeeping)`)
 	}
@@ -329,12 +346,11 @@ func (s progressShape) reads(from *progressCopy, clocked bool) []string {
 			continue
 		}
 		texts = append(texts, `quote(r."`+column.name+`")`)
-		cut = append(cut, `instr(CAST(r."`+column.name+`" AS BLOB), x'00') > 0`)
+		cut = append(cut, unreadableText(`r."`+column.name+`"`))
 	}
 	parts := []string{
 		fmt.Sprintf(`SELECT '%s', '%s', %s, %s, 0 FROM "%s" AS r`,
 			copyLiveRow, s.table, s.keyText("r"), strings.Join(texts, " || char(31) || "), s.table),
-		// quote() ends a text at a NUL.
 		fmt.Sprintf(`SELECT '%s', '%s', %s, '', 0 FROM "%s" AS r WHERE %s`,
 			copyCutText, s.table, s.keyText("r"), s.table, strings.Join(cut, " OR ")),
 	}
@@ -348,10 +364,30 @@ func (s progressShape) reads(from *progressCopy, clocked bool) []string {
 	if !clocked {
 		return parts
 	}
+	// The key of a deleted row is in no other table.
+	var keys []string
+	for _, column := range s.columns {
+		if column.key {
+			keys = append(keys, unreadableText(`p."`+column.name+`"`))
+		}
+	}
+	parts = append(parts, fmt.Sprintf(`SELECT '%s', '%s', %s, '', 0 FROM "%[2]s__crsql_pks" AS p WHERE %[4]s`,
+		copyCutText, s.table, s.keyText("p"), strings.Join(keys, " OR ")))
+	version := `c.col_version`
+	if from.origins {
+		version += ` || ' ' || c.db_version || ' ' || c.seq || ' ' || c.ts || ' ' ||
+  COALESCE((SELECT hex(s.site_id) FROM crsql_site_id AS s WHERE s.ordinal = c.site_id), '')`
+	}
 	return append(parts, fmt.Sprintf(`SELECT '%s', '%s', CASE WHEN p.__crsql_key IS NULL THEN '' ELSE %s END,
-  group_concat(c.col_name || ' ' || c.col_version, char(31)), COALESCE(MAX(CASE WHEN c.col_name = '-1' THEN c.col_version END), 1)
+  group_concat(c.col_name || ' ' || %s, char(31)), COALESCE(MAX(CASE WHEN c.col_name = '-1' THEN c.col_version END), 1)
 FROM "%[2]s__crsql_clock" AS c LEFT JOIN "%[2]s__crsql_pks" AS p ON p.__crsql_key = c.key GROUP BY c.key`,
-		copyCells, s.table, s.keyText("p")))
+		copyCells, s.table, s.keyText("p"), version))
+}
+
+// unreadableText is SQL for a value that a comparison cannot take apart: quote()
+// ends a text at a NUL, and char(31) separates the values of a row.
+func unreadableText(column string) string {
+	return `instr(CAST(` + column + ` AS BLOB), x'00') + instr(CAST(` + column + ` AS BLOB), x'1f') > 0`
 }
 
 func (c *progressCopy) take(cells []any) error {
@@ -370,11 +406,13 @@ func (c *progressCopy) take(cells []any) error {
 	case copyDropped:
 		c.fault(table, key, "the row has a value in the column "+droppedProgressColumn+", which a Database does not have")
 	case copyCutText:
-		c.fault(table, key, "a value has a NUL in it, and only the part before it was compared")
+		c.fault(table, key, "a value has a NUL or a separator in it, and the row was not compared whole")
 	case copySite:
 		c.site = text
 	case copyAwaited:
 		c.awaited += number
+	case copyReached:
+		c.reached[key] = number
 	}
 	return nil
 }
@@ -407,12 +445,20 @@ func (s progressShape) fillCells(row *progressCopyRow) error {
 		}
 	}
 	for each := range strings.SplitSeq(row.versions, "\x1f") {
-		name, version, _ := strings.Cut(each, " ")
-		number, err := strconv.ParseInt(version, 10, 64)
-		if err != nil {
-			return errors.New("a change record has no version")
+		parts := strings.Split(each, " ")
+		numbers := make([]int64, 3)
+		for at, part := range parts[1:min(len(parts), 4)] {
+			number, err := strconv.ParseInt(part, 10, 64)
+			if err != nil {
+				return errors.New("a change record has no version")
+			}
+			numbers[at] = number
 		}
-		row.cells[name] = progressCell{version: number, value: values[name]}
+		cell := progressCell{version: numbers[0], value: values[parts[0]]}
+		if len(parts) == 6 {
+			cell.origin = cellOrigin{dbVersion: numbers[1], seq: numbers[2], stamp: parts[4], site: parts[5]}
+		}
+		row.cells[parts[0]] = cell
 	}
 	row.versions = ""
 	return nil

@@ -588,6 +588,18 @@ A difference between the old copies is repaired in the old store, before
 a `Database` follows it. The old store is then a complete fallback, and
 one copy is enough to fill the new one.
 
+An agent asks for no change of a version that it believes to have, so a
+copy that lost rows without a gap stays short. `progress-compare
+--repair=N` prints the changes that copy N lacks, as inserts into
+`crsql_changes` with the version, the writer, and the time of the first
+write. A person reads them and gives them to the agent of that copy. No
+copy then sees a new change. A plain `INSERT` of the row would be a
+second change beside the first one. The command leaves out a change of a
+version that the copy has not reached, because the insert would raise
+the newest version of the copy, and its agent would not ask for the
+versions before that one. Each insert checks this again when it runs,
+because the copy can be on a new disk by then.
+
 ## The user of the pods
 
 The pods that write to a media volume run as root without capabilities.

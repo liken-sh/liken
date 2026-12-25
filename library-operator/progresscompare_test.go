@@ -434,7 +434,12 @@ func TestWhatACopyCannotHideFromTheComparison(t *testing.T) {
 		{"a table of a later release", corrosionCopy(t, "united", `CREATE TABLE play_marks (play TEXT)`),
 			"fault: copy 2, this release does not know the table play_marks"},
 		{"a value with a NUL", corrosionCopy(t, "united", `UPDATE plays SET phase = 'a' || char(0) || 'b' WHERE play = 'nosferatu'`),
-			"a value has a NUL in it"},
+			"a value has a NUL or a separator in it"},
+		{"a value with a separator", corrosionCopy(t, "united", `UPDATE plays SET phase = 'a' || char(31) || 'b' WHERE play = 'nosferatu'`),
+			"a value has a NUL or a separator in it"},
+		{"a deleted row with a separator in its key", corrosionCopy(t, "united",
+			`UPDATE play_people__crsql_pks SET person = 'a' || char(31) || 'b' WHERE __crsql_key = (SELECT max(__crsql_key) FROM play_people__crsql_pks)`),
+			"a value has a NUL or a separator in it"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			code, report := compareCopies(t, corrosionCopy(t, "united"), test.copied)
