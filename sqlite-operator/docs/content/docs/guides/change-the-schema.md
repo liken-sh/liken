@@ -35,9 +35,9 @@ must not be `NULL`.
 Apply the change, and wait until the operator has accepted it. The
 first command shows the message when it is refused:
 
-    kubectl -n example get database progress \
+    kubectl -n example get databases.sqlite.liken.sh progress \
       -o jsonpath='{.status.conditions[?(@.type=="SchemaAccepted")].message}{"\n"}'
-    kubectl -n example wait database/progress --for=condition=SchemaAccepted
+    kubectl -n example wait databases.sqlite.liken.sh/progress --for=condition=SchemaAccepted
 
 The condition keeps its status while the operator has not seen a new
 edit yet. `status.observedGeneration` equals `metadata.generation` when

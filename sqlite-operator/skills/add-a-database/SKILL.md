@@ -48,7 +48,11 @@ chooses the nodes, which you should do for data that matters.
 
 Apply the file, and look at the result:
 
-    kubectl -n example get databases
+    kubectl -n example get databases.sqlite.liken.sh
+
+The full name matters when another operator in the cluster, such as CloudNativePG,
+has a kind `Database` too. See
+[kubectl does not find the `Database`](https://liken.sh/sqlite/docs/guides/troubleshoot/#kubectl-does-not-find-the-database).
 
 `SchemaAccepted` is `True` when the schema is accepted. `Keepers` counts
 the durable copies that are ready, and `Ready` is `True` when all of them

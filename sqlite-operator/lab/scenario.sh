@@ -124,7 +124,7 @@ database() {
         fi
     done
     sed "s/copies: 2/copies: $copies/" manifests/database.yaml | kube -n "$ns" apply -f -
-    uid=$(kube -n "$ns" get database ledger -o jsonpath='{.metadata.uid}')
+    uid=$(kube -n "$ns" get databases.sqlite.liken.sh ledger -o jsonpath='{.metadata.uid}')
     [[ $uid =~ ^[a-f0-9-]{36}$ ]]
 }
 

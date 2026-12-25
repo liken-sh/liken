@@ -13,7 +13,7 @@ awk '/^```yaml$/ {inside=1; print "---"; next} /^```$/ {inside=0} inside' "$page
 kube delete namespace example --ignore-not-found --timeout=300s
 kube apply -f "$out/example.yaml"
 kube -n example rollout status deployment/visits --timeout=300s
-kube -n example wait database/visits --for=condition=Ready --timeout=180s
+kube -n example wait databases.sqlite.liken.sh/visits --for=condition=Ready --timeout=180s
 # A larger transaction needs what one insert almost never does, such as a
 # directory for the temporary files of SQLite.
 kube -n example exec deployment/visits -- python -c '

@@ -10,6 +10,9 @@ spec:
     listKind: DatabaseList
     plural: databases
     singular: database
+    # Other operators have a kind Database too, and kubectl takes only one of
+    # them for "database".
+    shortNames: [sqlitedb]
   versions:
     - name: v1alpha1
       served: true

@@ -5,7 +5,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname "$0")/../summary.s
 setup
 power_cut "$NODES"
 start_watch
-kube -n "$ns" patch database ledger --type=merge -p \
+kube -n "$ns" patch databases.sqlite.liken.sh ledger --type=merge -p \
     '{"spec":{"schema":"CREATE TABLE edits (id TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL, extra INTEGER NOT NULL DEFAULT 0);"}}'
 await 1 extra
 took schema_applied

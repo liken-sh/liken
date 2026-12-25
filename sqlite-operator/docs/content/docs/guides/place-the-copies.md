@@ -77,7 +77,7 @@ cordoned node, do not change the count.
 
 ## See where the copies are
 
-    kubectl -n example get databases,databasecopies
+    kubectl -n example get databases.sqlite.liken.sh,databasecopies
 
 `Copies` of the `Database` is the number that you asked for. `Keepers`
 is the number of nodes that match the selector and have a ready keeper,
@@ -87,7 +87,7 @@ copy of one node, and its name is `<database>-<node>`.
 
 To ask a script to wait for the keepers:
 
-    kubectl -n example wait database/progress --for=condition=Ready --timeout=5m
+    kubectl -n example wait databases.sqlite.liken.sh/progress --for=condition=Ready --timeout=5m
 
 ## Add a durable node
 
@@ -156,7 +156,7 @@ and so does one that comes back to a copy that was in use.
 
 ## Drain a node for maintenance
 
-    kubectl get databases -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,SAFE:.status.conditions[?(@.type=="EvictionSafe")].status'
+    kubectl get databases.sqlite.liken.sh -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,SAFE:.status.conditions[?(@.type=="EvictionSafe")].status'
     kubectl drain node-1 --ignore-daemonsets
 
 `EvictionSafe` of the `Database` is `True` when another keeper stays ready

@@ -469,7 +469,10 @@ When only the keepers are left in that list, delete the `Database`
 objects. The command waits while a pod still uses one, and the condition
 `Ready` of that `Database` names the pod:
 
-    kubectl delete databases --all --all-namespaces
+    kubectl delete databases.sqlite.liken.sh --all --all-namespaces
+
+**Use the full name here.** With only `databases`, `kubectl` can delete all
+`Database` objects of another operator instead, such as CloudNativePG.
 
 Wait until the keepers are gone too.
 
@@ -499,7 +502,7 @@ When the operator was deleted first, a deleted `Database` stays in
 remove the finalizer by hand, after you checked that no pod uses the
 `Database`:
 
-    kubectl -n example patch database progress --type merge -p '{"metadata":{"finalizers":null}}'
+    kubectl -n example patch databases.sqlite.liken.sh progress --type merge -p '{"metadata":{"finalizers":null}}'
 
 Each node still has the files of the deleted databases under
 `/var/lib/liken/pod-storage/sqlite`, or under the path that you chose.

@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find out why a pod with a sqlite.liken.sh volume does not start, why a schema is not accepted or a Database is not Ready, why a DatabaseCopy is not Ready, not SafeToRemove or SafeToEvict, or full, why nodes do not exchange edits, and where an edit went. Use when a pod is stuck in ContainerCreating with a SQLiteMountFailed or SQLiteVolumeRefused Event, when a pod has the Event SQLiteDatabaseGone, when a Database shows SchemaRejected, WaitingForKeepers, or MovingKeepers, when a Database stays in Terminating with DeletionWaitsForPods, when a deleted DatabaseCopy comes back with NodeIsDurable, CopyIsMounted, or EditsNotHeldElsewhere, when a program gets SQLITE_BUSY, SQLITE_FULL, disk I/O error (6410), or no durable answer, when an edit is gone, or when the agents' CA key is compromised."
+description: "Find out why a pod with a sqlite.liken.sh volume does not start, why a schema is not accepted or a Database is not Ready, why a DatabaseCopy is not Ready, not SafeToRemove or SafeToEvict, or full, why nodes do not exchange edits, and where an edit went. Use when kubectl does not find a Database that exists or names databases.postgresql.cnpg.io, when a pod is stuck in ContainerCreating with a SQLiteMountFailed or SQLiteVolumeRefused Event, when a pod has the Event SQLiteDatabaseGone, when a Database shows SchemaRejected, WaitingForKeepers, or MovingKeepers, when a Database stays in Terminating with DeletionWaitsForPods, when a deleted DatabaseCopy comes back with NodeIsDurable, CopyIsMounted, or EditsNotHeldElsewhere, when a program gets SQLITE_BUSY, SQLITE_FULL, disk I/O error (6410), or no durable answer, when an edit is gone, or when the agents' CA key is compromised."
 ---
 
 This skill is the guide at https://liken.sh/sqlite/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -10,8 +10,8 @@ This skill is the guide at https://liken.sh/sqlite/docs/guides/troubleshoot/, em
 Start with the objects. The conditions say what is true now, and the
 `Event`s say what changed in the last hour:
 
-    kubectl -n example get databases,databasecopies
-    kubectl -n example describe database progress
+    kubectl -n example get databases.sqlite.liken.sh,databasecopies
+    kubectl -n example describe databases.sqlite.liken.sh progress
     kubectl -n example describe databasecopies --show-events
     kubectl -n example describe pod <pod>
 
@@ -22,6 +22,22 @@ The log of the agent has more detail. Find the pod of the node first:
 
     kubectl -n liken-system get pods -l app=sqlite-operator-node -o wide
     kubectl -n liken-system logs <pod> -c agent
+
+## kubectl does not find the `Database`
+
+Other operators have a kind `Database` too. When one of them is in the cluster,
+`kubectl get databases` can show nothing, and a command that names a `Database` can
+fail although it is there. With CloudNativePG, the error is:
+
+    Error from server (NotFound): databases.postgresql.cnpg.io "progress" not found
+
+`kubectl` then took the kind of the other operator. Use the full name, as all commands
+of this manual do, or the short name `sqlitedb`:
+
+    kubectl -n example get databases.sqlite.liken.sh
+    kubectl -n example get sqlitedb
+
+`databasecopies` works as it is.
 
 ## A pod does not start
 

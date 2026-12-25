@@ -7,7 +7,7 @@ control 1 marker
 old=$uid
 start_watch
 kube -n "$ns" delete ds writers --cascade=foreground --timeout=300s
-kube -n "$ns" delete database ledger --timeout=300s
+kube -n "$ns" delete databases.sqlite.liken.sh ledger --timeout=300s
 took delete
 stop_process state/account.pid account
 start_account replacement
