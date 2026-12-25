@@ -11,8 +11,8 @@ package main
 // mix their reports, and the operator would start Jobs for one catalog by the
 // runs of the other.
 //
-// This file, databasetrialpods.go, and the calls to both go when the catalog
-// has moved (plan 122).
+// This file, databasetrialpods.go, databasetrialmedia.go, and the calls to them
+// go when the catalog has moved (plan 122).
 
 import (
 	"strings"
@@ -54,6 +54,9 @@ type databaseTrials struct {
 	// The desk of each namespace that has a trial, as of the pass in flight.
 	// Only the pass uses it.
 	now map[string]*trialDesk
+	// The namespaces of them whose Jobs must not write to the media
+	// (databasetrialmedia.go).
+	mediaReadOnly map[string]bool
 }
 
 func newDatabaseTrials(topicBase string, wake chan<- struct{}) *databaseTrials {
@@ -64,8 +67,10 @@ func newDatabaseTrials(topicBase string, wake chan<- struct{}) *databaseTrials {
 // subscribes to the reports of each.
 func (o *operator) followDatabaseTrials(catalogs map[string][]*NamespaceCatalog) {
 	o.trials.now = map[string]*trialDesk{}
+	o.trials.mediaReadOnly = map[string]bool{}
 	for namespace, held := range catalogs {
-		database := singleCatalog(held).catalog.trialDatabase()
+		catalog := singleCatalog(held).catalog
+		database := catalog.trialDatabase()
 		if database == "" {
 			continue
 		}
@@ -75,6 +80,7 @@ func (o *operator) followDatabaseTrials(catalogs map[string][]*NamespaceCatalog)
 			o.bus.Subscribe(catalogAvailabilityFilter(desk.base))
 		}
 		o.trials.now[namespace] = desk
+		o.trials.mediaReadOnly[namespace] = catalog.trialReadsMediaOnly()
 	}
 }
 

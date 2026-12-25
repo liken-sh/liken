@@ -181,7 +181,7 @@ func (o *operator) runTitlesFit(ctx context.Context, library *Library, report *l
 	if !library.Spec.Titles.Enabled {
 		return o.stopTitlesJobs(ctx, library, jobs, titlesFitMode, "the titles fit")
 	}
-	if report == nil || titlesJobRuns(library, jobs, titlesFitMode) {
+	if report == nil || o.mediaReadOnly(namespace) || titlesJobRuns(library, jobs, titlesFitMode) {
 		return nil
 	}
 	marked := report.TitlesMarked

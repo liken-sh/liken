@@ -467,6 +467,13 @@ and the screens of the namespace then use it. The Corrosion catalog and
 its reporter go on, and a second reporter reports the `Database` on
 topics of its own. The progress store has no trial.
 
+A test cluster often mounts the media of another installation. The
+annotation `library.liken.sh/catalog-database-trial-media-read-only`
+beside the first one keeps the Jobs of the trial from writing there: a
+Job has the walk and the close container and no phase, and mounts the
+media read-only. No worker of a heavy fact starts. A setting for every
+`Library`, with or without a trial, is [plan 81](81-a-library-that-only-reads.md).
+
 The operator builds each pod as before and then changes it, so a
 `Catalog` without the annotation gets the same pods, byte for byte. The
 annotation and its code go away when the catalog moves.

@@ -89,7 +89,7 @@ func (o *operator) runFactWorkers(ctx context.Context, library *Library, report 
 		if err := o.editRunningWorkers(ctx, library, worker, jobs); err != nil {
 			return err
 		}
-		if templates.missing(worker.fact) {
+		if templates.missing(worker.fact) || o.mediaReadOnly(namespace) {
 			continue
 		}
 		key := libraryKey(namespace, name) + "/" + worker.fact

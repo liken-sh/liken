@@ -117,6 +117,7 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres [
 	}
 	held := o.paths.held(namespace, name)
 	plan, due := nextLibraryJob(library, report, jobs, providers, held, now)
+	plan, due = o.withoutMediaWriters(namespace, plan, due)
 	if !due {
 		return nil
 	}

@@ -80,7 +80,8 @@ a plan here and name the component that implements it.
   catalog in a `Database` ([plan 122](plans/122-the-stores-move-to-sqlite-operator.md)).
   An annotation on the `Catalog` starts it. The operator builds each pod
   first and moves it onto the `Database` afterwards, so no builder may
-  know of a trial. `containercatalog.go` is how a container finds out
+  know of a trial. `databasetrialmedia.go` keeps the Jobs of a trial
+  from writing to the media. `containercatalog.go` is how a container finds out
   which catalog it has.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
