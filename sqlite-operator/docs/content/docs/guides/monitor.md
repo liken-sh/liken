@@ -179,7 +179,7 @@ spec:
             severity: warning
           annotations:
             summary: The log of {{ $labels.exported_namespace }}/{{ $labels.database }} on the node {{ $labels.node }} is {{ $value | humanize1024 }}B
-            description: A program on this node keeps a transaction open, or does long reads that overlap, or the disk is too slow, so the agent cannot empty the log. It can fill the disk. Find the program.
+            description: A program on this node keeps a transaction open, does long reads that overlap, or writes faster than the disk, so the agent cannot empty the log. It can fill the disk. Find the program.
         - alert: SQLiteCertificateExpires
           expr: sqlite_certificate_expiry_seconds - time() < 7 * 24 * 60 * 60
           for: 1h

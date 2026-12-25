@@ -95,7 +95,7 @@ The agent's log names the table after `Damaged`, `LogTooLarge`, and
 | Metric | Type | What it shows |
 |---|---|---|
 | `sqlite_file_bytes{namespace, database}` | gauge | The size of the database file |
-| `sqlite_log_bytes{namespace, database}` | gauge | The size of the write-ahead log. It grows while a program keeps a transaction open or does long reads that overlap. The agent empties it when it has more than 64 MiB, and a smaller one keeps its size. See [The log of a copy is large](/docs/guides/troubleshoot/#the-log-of-a-copy-is-large). 0 when the log is empty, or there is none |
+| `sqlite_log_bytes{namespace, database}` | gauge | The size of the write-ahead log. It grows while a program keeps a transaction open, does long reads that overlap, or writes faster than the disk. The agent empties it when it has more than 64 MiB, and a smaller one keeps its size. See [The log of a copy is large](/docs/guides/troubleshoot/#the-log-of-a-copy-is-large). 0 when the log is empty, or there is none |
 | `sqlite_checkpoints_blocked_total{namespace, database}` | counter | Times that a program that was reading kept the agent from moving the whole log into the database. Short reads count too, so look at `sqlite_log_bytes` as well |
 | `sqlite_disk_failed{namespace, database}` | gauge | 1 when SQLite could not read or write a file of the copy in the last 25 hours, as [the condition `DiskFailed`](/docs/guides/damaged-copy/#the-condition-diskfailed) says |
 | `sqlite_disk_free_bytes` | gauge | Free space on the disk that has the copies |

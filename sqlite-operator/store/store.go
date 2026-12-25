@@ -67,6 +67,9 @@ type Store struct {
 	// the one of its next call.
 	emptying   sync.Mutex
 	emptyWaits lockWaits
+	// heldAt is the first page of the log that was not in the database when EmptyLog last
+	// waited for a reader in vain, or 0.
+	heldAt int
 
 	// ctx ends every operation. proven is what prove found.
 	ctx    context.Context

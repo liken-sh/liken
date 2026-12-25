@@ -538,8 +538,8 @@ are free.
 
 SQLite writes each edit to the write-ahead log, `database.sqlite-wal`,
 and the agent moves it from there into the database. It can empty the log
-only at a moment when no program needs it. These programs leave no such
-moment:
+only at a moment when no program needs it, and when the disk has the pages
+that it moved. These are the causes of a large log:
 
 - **A read transaction that stays open.** Often it is a query whose result
   the program never read to its end or never closed, or a `BEGIN` without
@@ -547,14 +547,18 @@ moment:
 - **A large write transaction.** All that it writes goes to the log, and the
   agent cannot empty the log before the transaction ends.
 - **Long reads that overlap**, for example from several threads, when the
-  next one begins before the last one ends. Reads of a few milliseconds are
-  no problem, because they end while the agent
-  [makes the writes wait](#how-long-a-write-waits-while-the-agent-empties-the-log).
+  next one begins before the last one ends. The log can then grow to some
+  hundred MiB, and to more than 1 GiB beside a program that writes very fast,
+  until the agent
+  [makes the writes wait](#how-long-a-write-waits-while-the-agent-empties-the-log)
+  for the reads. It keeps growing when each read takes longer than about 2
+  seconds. Reads of a few milliseconds are no problem.
+- **Writes that are faster than the disk**, for example a large import without
+  a pause.
 
-While such a program runs and any program writes, `sqlite_log_bytes`
+While one of these lasts and any program writes, `sqlite_log_bytes`
 increases. Nothing is lost, but reads get slower, and the log can
-[fill the disk](#the-disk-is-full). A large import can also make the log
-grow for a while, most of all on a slow disk.
+[fill the disk](#the-disk-is-full).
 
 Only the programs on the same node matter. List the pods there that have
 the `Database`:
@@ -611,7 +615,8 @@ which is normal.
 To keep it from coming back, change the program:
 
 - Close each result, also after an error, and end each transaction.
-- Divide a large write into transactions of a few thousand rows.
+- Divide a large write into transactions of a few thousand rows, and in a
+  large import, leave a pause after each one.
 - Read a large table in parts, for example 1,000 rows after the last key,
   and with a new query for each part.
 - Leave a pause between long reads that repeat, or wait for a
@@ -624,35 +629,49 @@ To keep it from coming back, change the program:
 The agent empties a log of more than 64 MiB while it holds the write lock,
 so a program that writes waits:
 
-| Size of the log | How long a write waits at most for the programs that read |
+| Size of the log | How long one commit waits at most, about |
 |---|---|
-| up to 512 MiB | about 200 ms |
-| from 512 MiB to 1 GiB | more with the size, up to about 2 s |
-| over 1 GiB | about 2 s |
+| up to 256 MiB | 200 ms for the programs that read, and usually as long again for the disk. When a sync of the disk suddenly takes much longer, up to 4 s. |
+| over 256 MiB | 4 s |
 
-With a log of more than 512 MiB, the next wait comes at the earliest after
-ten times as long as the last one took.
+Up to 256 MiB, a disk that is always slow makes no program wait. The agent
+syncs while the programs go on, and tries again.
 
-The last sync of the disk can take about as long again. When a sync takes
-longer than the wait that the size allows, the agent does not take the lock,
-and the log grows until a longer wait is allowed.
+Over 256 MiB, the programs write faster than the disk, or a program that
+reads does not let go of the log:
 
-Together this is about 4 seconds at most, so a
-[busy timeout](/docs/guides/add-a-database/#open-the-file) of 10 seconds is
-enough on a disk that works well. Right after a transaction of some hundred
-MiB, or beside other programs that write, a write can wait longer.
-[`sqlite_merge_lock_seconds`](/docs/reference/metrics/#the-copies) has the
-time that the agent held the lock.
+- **When the disk is the cause**, one wait can be too short to empty the log.
+  The programs then have a short turn, less than half a second, and wait
+  again. This goes on until the disk has caught up and the log is empty. On
+  a very slow disk, that can last as long as the programs write without a
+  pause, and the log grows only by what they write in their turns.
+- **When a program that reads is the cause**, the programs that write wait
+  until its read ends. The agent gives a read more time when the log is
+  larger, up to about 2 seconds from 512 MiB on. A read that begins during the
+  wait can get as much time again, so a write can wait for up to about 4
+  seconds. When a read takes longer, the next wait comes at the earliest
+  after ten times as long as the last one took. For one read
+  that stays, such as a long report, the programs wait only once, and the
+  agent empties the log after the read ends.
 
-The [log of the agent](#troubleshoot) can have two warnings about this:
+A [busy timeout](/docs/guides/add-a-database/#open-the-file) of 10 seconds is
+enough for one such wait, and for a second one when the program misses its
+turn. A program that writes beside many others can miss more turns, and wait
+longer. [`sqlite_merge_lock_seconds`](/docs/reference/metrics/#the-copies)
+shows how long the agent held the lock.
+
+The [log of the agent](#troubleshoot) can have three warnings about this:
 
 | Message | Meaning | What to do |
 |---|---|---|
-| `The log got too large beside programs that read without a pause, so the programs had to wait longer while the agent emptied it` | The log had more than 512 MiB. `bytes` is its size, `waited` is how long the agent held the lock, and `emptied` says whether the log is empty now. | Find the program that reads, as above. During a large import on a slow disk, the message can come a few times. When it stops after the import, there is nothing to do. |
+| `The log got too large beside programs that read without a pause or write faster than the disk, so the programs had to wait longer while the agent emptied it` | The log had more than 256 MiB. `bytes` is the largest size that the agent saw, `waited` is the longest single wait, and `emptied` says whether the log is empty now. | During a large import, give the import pauses, or use a faster disk. When the message stops after the import, there is nothing else to do. Without an import, find the program that reads, as above. |
+| `The disk is slower than the programs that write, so they have to wait again and again while the agent empties the log` | One wait was too short to empty the log. `bytes` is the largest size of the log that the agent saw so far. The message comes once in each try. | Give the import pauses, or use a faster disk. |
 | `The agent could not empty the log, and tries again` | An error stopped this try. The copy goes on, and `error` has the reason, for example that no file descriptor was free. | Nothing, when it is rare. When it comes back, remove the cause that `error` names. |
 
-The first message comes only when the agent took the lock. When the log grows
-without this message, a program still reads, or the disk is too slow.
+The first message comes only when the agent took the lock, and at the end of
+its try. When the log keeps growing without this message, a program probably
+keeps a transaction open. The disk can also be so slow that the agent has not
+finished a try yet.
 
 ## A program gets an error from SQLite
 

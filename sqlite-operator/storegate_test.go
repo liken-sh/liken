@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/ncruces/go-sqlite3"
+	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/sqlite-operator/replica"
 	"github.com/liken-sh/liken/sqlite-operator/store"
@@ -38,7 +40,12 @@ func newGateFixture(t *testing.T) *gateFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	f.gate = newGate(s, func(took time.Duration) { f.held = append(f.held, took) })
+	lock := sync.Mutex{}
+	f.gate = newGate(s, func(took time.Duration) {
+		lock.Lock()
+		defer lock.Unlock()
+		f.held = append(f.held, took)
+	}, func(int64) {})
 	f.limits.Size = 4 << 20
 	return f
 }
@@ -110,21 +117,19 @@ func (f *gateFixture) try() bool {
 
 // Programs read all the time, in short transactions that overlap, so one of them always has
 // a mark in the log. It still starts again from its front, also when the program that
-// writes makes its own checkpoints. How long it gets meanwhile depends on the disk. The large
-// transactions have a pace that a slow disk keeps up with, see
-// plans/open-problems/the-log-grows-beside-a-program-that-writes-faster-than-the-disk.md.
+// writes makes its own checkpoints. How long it gets meanwhile depends on the disk.
 func TestOverlappingReadsDoNotKeepTheLog(t *testing.T) {
 	for _, c := range []struct {
 		name             string
 		checkpoint, rows int
-		pause            time.Duration
 	}{
-		{"single edits", 0, 1, 0},
-		{"single edits and SQLite's own checkpoints", 1000, 1, 0},
-		{"large transactions and SQLite's own checkpoints", 1000, 400, 500 * time.Millisecond},
+		{"single edits", 0, 1},
+		{"single edits and SQLite's own checkpoints", 1000, 1},
+		{"large transactions and SQLite's own checkpoints", 1000, 400},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newGateFixture(t)
+			f.limits.Large = 16 << 20 // Then a slow disk has less to do.
 			ctx, stop := context.WithCancel(t.Context())
 			programs := sync.WaitGroup{}
 			for i := range 3 {
@@ -142,16 +147,17 @@ func TestOverlappingReadsDoNotKeepTheLog(t *testing.T) {
 			programs.Go(func() {
 				for n := 0; ctx.Err() == nil; n++ {
 					f.exec(writer, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d) INSERT INTO t SELECT '%d-' || i, randomblob(20000) FROM n`, c.rows, n))
-					time.Sleep(c.pause)
 				}
 			})
-			for end := time.Now().Add(30 * time.Second); f.empties < 3 && time.Now().Before(end); {
+			largest := int64(0)
+			for end := time.Now().Add(2 * time.Minute); f.empties < 3 && largest < 1<<30 && time.Now().Before(end); {
 				f.transaction()
+				largest = max(largest, f.log())
 			}
 			stop()
 			programs.Wait()
 			if f.empties < 3 {
-				t.Errorf("the log was emptied %d times, and has %d MiB", f.empties, f.log()>>20)
+				t.Errorf("the log was emptied %d times, and had up to %d MiB", f.empties, largest>>20)
 			}
 		})
 	}
@@ -218,21 +224,44 @@ func TestARestEmptiesALongLog(t *testing.T) {
 	}
 }
 
+// The kernel tells an error of the disk once to each open file. A copy that closes during a
+// try is the only one that hears of it.
+func TestAClosingCopyTellsOfABadDisk(t *testing.T) {
+	bad, failed := atomic.Bool{}, make(chan struct{})
+	f := newGateFixture(t)
+	hookDisk(t, f.dir, func(op, _, _ string, _ int64) error {
+		if op != "sync" || !bad.CompareAndSwap(true, false) {
+			return nil
+		}
+		close(failed)
+		return unix.EIO
+	})
+	f.limits.Size = 0
+	f.write(f.program(), 1)
+	bad.Store(true)
+	if err := f.emptyLog(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	<-failed
+	if err := f.gate.Close(); !isDiskError(err) {
+		t.Errorf("the error is %v", err)
+	}
+}
+
 // A program that writes has more time without a wait than with one.
 func TestThePauseAfterALongWait(t *testing.T) {
-	limits := store.LogLimits{Size: 1, Large: 100}
 	for _, c := range []struct {
 		name string
 		e    emptied
 		want time.Duration
 	}{
-		{"a usual log", emptied{Emptied: store.Emptied{Size: 100, Held: 100 * time.Millisecond, Done: true}, took: 300 * time.Millisecond}, 300 * time.Millisecond},
-		{"a slow disk", emptied{Emptied: store.Emptied{Size: 100, Done: false}, took: 30 * time.Second}, 30 * time.Second},
-		{"a log that is far too long", emptied{Emptied: store.Emptied{Size: 101, Held: 2 * time.Second, Done: true}, took: 3 * time.Second}, 20 * time.Second},
+		{"a usual log", emptied{Emptied: store.Emptied{Done: true, Pause: 300 * time.Millisecond}}, 300 * time.Millisecond},
+		{"a try that failed", emptied{Emptied: store.Emptied{Pause: time.Millisecond}}, firstEmptyPause},
+		{"a slow disk", emptied{Emptied: store.Emptied{Pause: 30 * time.Second}}, 30 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				g := &gate{limits: limits, held: func(time.Duration) {}, restAt: time.Now(), stopEmpty: func() {}}
+				g := &gate{held: func(time.Duration) {}, restAt: time.Now(), stopEmpty: func() {}}
 				if g.emptied(c.e); time.Until(g.emptyDue()) != c.want {
 					t.Errorf("the next try comes after %s, want %s", time.Until(g.emptyDue()), c.want)
 				}

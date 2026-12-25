@@ -39,8 +39,14 @@ type files interface {
 	inPlace() error
 	// sync writes the log and the database to disk.
 	sync() error
+	// again opens the log and the database again, for syncs beside those of sync. The kernel
+	// tells an error of the disk once to each open file, so both sides get it.
+	again() (sync, close func() error, err error)
 	// pending is how many pages of the log are not in the database yet.
 	pending() int
+	// allMoved is not empty when the database has every page of the log. It is the same text
+	// again only when nobody committed and nobody moved a page in between.
+	allMoved() string
 	// logSize is how many bytes the file of the log has.
 	logSize() (int64, error)
 	// pages is how many pages the database and the log have at most.
@@ -161,6 +167,22 @@ func (d *dirFiles) sync() error {
 	return nil
 }
 
+func (d *dirFiles) again() (sync, close func() error, err error) {
+	own := &dirFiles{}
+	for _, f := range []struct {
+		from *os.File
+		to   **os.File
+	}{{d.log, &own.log}, {d.database, &own.database}} {
+		// This is the same file also when somebody replaced the one with that name.
+		fd, err := unix.Open(fmt.Sprintf("/proc/self/fd/%d", f.from.Fd()), unix.O_RDONLY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return nil, nil, errors.Join(fmt.Errorf("opening %s again: %w", f.from.Name(), err), own.close())
+		}
+		*f.to = os.NewFile(uintptr(fd), f.from.Name())
+	}
+	return own.sync, own.close, nil
+}
+
 func datasync(f *os.File) error {
 	if _, failed := firstFault("sync", f.Name(), 0, 1); failed {
 		return unix.EIO
@@ -211,6 +233,20 @@ func (d *dirFiles) pending() int {
 	last := binary.NativeEndian.Uint32(b[memoryLastAt:])
 	done := binary.NativeEndian.Uint32(b[memoryDoneAt:])
 	return max(0, int(last)-int(done))
+}
+
+func (d *dirFiles) allMoved() string { return allMoved(d.memory) }
+
+// allMoved has the header, which each commit changes, and how many pages were moved.
+func allMoved(memory io.ReaderAt) string {
+	b := make([]byte, memoryNeeded)
+	if _, err := memory.ReadAt(b, 0); err != nil || string(b[:memoryHeader]) != string(b[memoryHeader:2*memoryHeader]) {
+		return ""
+	}
+	if string(b[memoryLastAt:memoryLastAt+4]) != string(b[memoryDoneAt:memoryNeeded]) {
+		return ""
+	}
+	return string(b)
 }
 
 func (d *dirFiles) logSize() (int64, error) {

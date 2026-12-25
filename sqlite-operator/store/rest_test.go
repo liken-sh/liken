@@ -94,7 +94,7 @@ func TestEachOperationAfterARest(t *testing.T) {
 		"Update":     func(s *Store) error { return s.Update(func(tx replica.Tx) error { _, err := tx.State(); return err }) },
 		"Checkpoint": func(s *Store) error { _, err := s.Checkpoint(0); return err },
 		"EmptyLog": func(s *Store) error {
-			_, err := s.EmptyLog(t.Context(), LogLimits{Wait: time.Second, MostWait: time.Second})
+			_, err := s.EmptyLog(t.Context(), LogLimits{Wait: time.Second, MostWait: time.Second, MostSync: time.Minute})
 			return err
 		},
 		"Check": func(s *Store) error { return s.Check() },

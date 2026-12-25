@@ -2359,7 +2359,7 @@
       "id": 33,
       "type": "timeseries",
       "title": "Size of the log",
-      "description": "The size of the write-ahead log. It grows while a program keeps a transaction open or does long reads that overlap. The line is at 1 GiB, the size of the example alert SQLiteLogLarge.",
+      "description": "The size of the write-ahead log. It grows while a program keeps a transaction open, does long reads that overlap, or writes faster than the disk. The line is at 1 GiB, the size of the example alert SQLiteLogLarge.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

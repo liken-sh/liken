@@ -40,12 +40,15 @@ func (c *conn) openMemory() (uintptr, error) {
 }
 
 // nobodyWrites is whether the write lock is free.
-func (c *conn) nobodyWrites() (bool, error) {
+func (c *conn) nobodyWrites() (bool, error) { return c.isFree(writeLock) }
+
+// isFree is whether nobody else has a lock of the shared memory.
+func (c *conn) isFree(place int64) (bool, error) {
 	memory, err := c.openMemory()
 	if err != nil || memory == noFile {
 		return true, err
 	}
-	lock := unix.Flock_t{Type: unix.F_WRLCK, Whence: io.SeekStart, Start: writeLock, Len: 1}
+	lock := unix.Flock_t{Type: unix.F_WRLCK, Whence: io.SeekStart, Start: place, Len: 1}
 	err = unix.FcntlFlock(memory, unix.F_OFD_GETLK, &lock)
 	return lock.Type == unix.F_UNLCK, err
 }

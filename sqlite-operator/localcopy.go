@@ -204,11 +204,13 @@ func (d *database) run() {
 			if err != nil {
 				d.setOpen(false) // before anything that takes time
 			}
+			if closing := l.close(); isDiskError(closing) {
+				err = errors.Join(err, closing) // The kernel tells it only once.
+			} else if closing != nil {
+				d.log.Error("Closing a copy", "error", closing)
+			}
 			if !isFull(err) && !isDiskError(err) || time.Since(began) > healthy {
 				d.failed = 0
-			}
-			if closing := l.close(); err == nil && closing != nil {
-				d.log.Error("Closing a copy", "error", closing)
 			}
 		}
 		err = causeOfOpen(err)
@@ -604,7 +606,9 @@ func (d *database) begin(ctx context.Context, st *store.Store, back string) (*li
 	if err := d.salvage(ctx, st); err != nil {
 		return nil, err
 	}
-	g := newGate(st, func(held time.Duration) { d.agent.metrics.held(d, held) })
+	g := newGate(st, func(held time.Duration) { d.agent.metrics.held(d, held) }, func(logBytes int64) {
+		d.log.Warn("The disk is slower than the programs that write, so they have to wait again and again while the agent empties the log", "bytes", logBytes)
+	})
 	l := &live{
 		d: d, gate: g, clock: &d.clock, complete: map[string]time.Time{}, linked: map[string]link{}, begun: map[string]time.Time{}, compared: map[string]comparison{},
 		spoiled: map[string]int{}, opening: opening{at: time.Now()},

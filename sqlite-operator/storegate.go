@@ -26,9 +26,10 @@ type gate struct {
 	emptyPause time.Duration
 	emptying   chan emptied
 	stopEmpty  context.CancelFunc
-	blocked    int64 // checkpoints that a reader held up
-	checking   bool  // the reader can be the check of the indexes
-	held       func(time.Duration)
+	blocked    int64               // checkpoints that a reader held up
+	checking   bool                // the reader can be the check of the indexes
+	held       func(time.Duration) // from several goroutines, as slow
+	slow       func(logBytes int64)
 	used       bool      // whether the connections can be open since the last rest
 	restAt     time.Time // when they close, zero while they are closed
 	turn       turn
@@ -39,7 +40,7 @@ type gate struct {
 const checkpointPages = 500
 
 // logLimits have a size that is far over what the log has when its pages move out in time.
-var logLimits = store.LogLimits{Size: 64 << 20, Large: 512 << 20, Wait: 200 * time.Millisecond, MostWait: 2 * time.Second}
+var logLimits = store.LogLimits{Size: 64 << 20, Large: 256 << 20, Wait: 200 * time.Millisecond, MostWait: 2 * time.Second, MostSync: 4 * time.Second, Share: 10}
 
 const (
 	// The pause after a try that failed doubles from the first to the longest one, so the
@@ -50,20 +51,16 @@ const (
 	// log. SQLite tells nobody that a reader ended, and with no commit there is no other
 	// event.
 	quietEmptyPause = time.Minute
-	// emptyShare is how many times as long as the last wait the programs then have without
-	// one, when the log was so large that the wait could be long.
-	emptyShare = 10
 )
 
 // emptied is the result of one try to empty the log.
 type emptied struct {
 	store.Emptied
-	took time.Duration
-	err  error
+	err error
 }
 
-func newGate(s *store.Store, held func(time.Duration)) *gate {
-	return &gate{Store: s, checkpointAt: checkpointPages, limits: logLimits, held: held, used: true}
+func newGate(s *store.Store, held func(time.Duration), slow func(logBytes int64)) *gate {
+	return &gate{Store: s, checkpointAt: checkpointPages, limits: logLimits, held: held, slow: slow, used: true}
 }
 
 func (g *gate) Sync() error {
@@ -157,10 +154,11 @@ func (g *gate) emptyLog(now time.Time) error {
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan emptied, 1)
 	g.emptying, g.stopEmpty = done, stop
+	limits := g.limits
+	limits.Held, limits.Slow = g.held, g.slow
 	go func() {
-		start := time.Now()
-		e, err := g.Store.EmptyLog(ctx, g.limits)
-		done <- emptied{e, time.Since(start), err}
+		e, err := g.Store.EmptyLog(ctx, limits)
+		done <- emptied{e, err}
 	}()
 	return nil
 }
@@ -180,27 +178,23 @@ func (g *gate) emptyDue() time.Time {
 func (g *gate) emptied(e emptied) {
 	g.stopEmpty()
 	g.emptying = nil
-	if e.Held > 0 {
-		g.held(e.Held)
-	}
 	if e.Done {
 		g.emptyPause = 0
 	} else {
 		g.emptyPause = min(max(firstEmptyPause, 2*g.emptyPause), longestEmptyPause)
 	}
-	// A try that took long had a slow disk, and the programs need it too.
-	pause := max(g.emptyPause, e.took)
-	if e.Size > g.limits.Large {
-		pause = max(pause, emptyShare*e.Held)
-	}
-	g.emptyAt = time.Now().Add(pause)
+	g.emptyAt = time.Now().Add(max(g.emptyPause, e.Pause))
 }
 
 // Close waits for the try that runs, because its connection has the files open.
 func (g *gate) Close() error {
 	if g.emptying != nil {
 		g.stopEmpty()
-		<-g.emptying // The next open repairs what it found.
+		// The next open repairs what the try found, but the kernel tells an error of the disk
+		// only once.
+		if e := <-g.emptying; isDiskError(e.err) {
+			return errors.Join(e.err, g.Store.Close())
+		}
 	}
 	return g.Store.Close()
 }

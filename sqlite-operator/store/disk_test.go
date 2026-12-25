@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -273,10 +274,22 @@ func (f diskFiles) sync() error {
 	return nil
 }
 
+func (f diskFiles) again() (sync, done func() error, err error) {
+	return f.sync, func() error { return nil }, nil
+}
+
 func (f diskFiles) ready() error                            { return nil }
 func (f diskFiles) later(context.Context) ([]string, error) { return nil, nil }
 func (f diskFiles) inode() (int64, error)                   { return 1, nil }
 func (f diskFiles) pending() int                            { return pendingUnsure }
+func (f diskFiles) allMoved() string {
+	memory, err := os.Open(f.disk.shared + "-shm")
+	if err != nil {
+		return ""
+	}
+	defer memory.Close()
+	return allMoved(memory)
+}
 func (f diskFiles) logSize() (int64, error) {
 	f.disk.mu.Lock()
 	defer f.disk.mu.Unlock()

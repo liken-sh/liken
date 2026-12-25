@@ -196,7 +196,7 @@ func (l *live) idle() error {
 // waited for longer than usual.
 func (l *live) emptied(e emptied) error {
 	if e.Size > l.gate.limits.Large && e.Held > 0 {
-		l.d.log.Warn("The log got too large beside programs that read without a pause, so the programs had to wait longer while the agent emptied it", "bytes", e.Size, "waited", e.Held, "emptied", e.Done)
+		l.d.log.Warn("The log got too large beside programs that read without a pause or write faster than the disk, so the programs had to wait longer while the agent emptied it", "bytes", e.Size, "waited", e.Held, "emptied", e.Done)
 	}
 	l.gate.emptied(e)
 	l.d.noteDiskError(e.err)

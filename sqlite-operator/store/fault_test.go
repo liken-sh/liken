@@ -182,7 +182,7 @@ func TestAFaultAtEachPlace(t *testing.T) {
 		{"a check", "", failingSchema, func(_ context.Context, s *Store) error { return s.Check() }},
 		{"a checkpoint", "", failingSchema, func(_ context.Context, s *Store) error { _, err := s.Checkpoint(0); return err }},
 		{"an empty log", "", failingSchema, func(_ context.Context, s *Store) error {
-			_, err := s.EmptyLog(context.Background(), LogLimits{Wait: time.Second, MostWait: time.Second})
+			_, err := s.EmptyLog(context.Background(), LogLimits{Wait: time.Second, MostWait: time.Second, MostSync: time.Minute})
 			return err
 		}},
 		{"a newer schema", "", failingSchema, func(ctx context.Context, s *Store) error {
