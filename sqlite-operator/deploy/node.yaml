@@ -72,7 +72,7 @@ spec:
           resources:
             requests:
               cpu: 20m
-              memory: 64Mi
+              memory: 128Mi
         - name: plugin
           image: ghcr.io/liken-sh/sqlite-operator:latest
           args: [plugin]

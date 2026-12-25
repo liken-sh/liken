@@ -169,6 +169,19 @@ durable during the import, but later than usual.
 [A wait during an import](/docs/guides/safe-writes/#a-wait-during-an-import) has the
 exceptions.
 
+**The agent needs memory on each node.** For normal work, plan for about 100 MiB with
+one database. For each further database that gets edits, from this node or from
+another one, expect about 25 MiB more. That is an estimate for small rows. Large rows
+need more, so watch the memory of the agent when several databases get many edits at
+the same time. A database that gets no edits needs hardly any. The size of a database
+changes little.
+
+The check and the repair of a damaged copy need more memory for a while. So set no
+memory limit near these numbers: an agent that is killed during a repair has to start
+it again. The memory of the container can look much larger in a metric, because it
+includes the cache of the database files. The kernel takes that cache back when it
+needs the memory.
+
 **A schema** can have at most 128 KiB, and can only grow.
 [Change the schema](/docs/guides/change-the-schema/) lists what it can
 have.
