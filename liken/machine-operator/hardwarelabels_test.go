@@ -34,6 +34,7 @@ import (
 type labelFixture struct {
 	fake     *fakeapi.Server
 	client   *apiclient.Client
+	objects  *reader
 	uevents  chan struct{}
 	recorded *eventstest.Events
 }
@@ -61,6 +62,7 @@ func startLabelLoop(t *testing.T, node map[string]any, around func(http.Handler)
 	l.wakes, l.uevents = wakes, f.uevents
 	l.objects = watchThisMachine(t.Context(), watcher, client, "node-1", "lab", watch.Signal(wakes), func(string) {})
 	l.objects.recorder = events.New(t.Context(), client, component, events.Options{Instance: "node-1", Log: io.Discard})
+	f.objects = l.objects
 	startLoop(t, l)
 	synctest.Wait()
 	return f
@@ -307,6 +309,54 @@ func TestTheSoundLabelFollowsAnotherDriversSlice(t *testing.T) {
 		time.Sleep(absentDelay - time.Second)
 		wantLabels(t, "before the delay ends", f.labels(t), settled("liken.sh/sound"))
 		time.Sleep(time.Second)
+		wantLabels(t, "after the delay", f.labels(t), settled())
+	})
+}
+
+// slowReads makes each read of the API server take 8 seconds while slow
+// is set, and sends on reading when a read of the node's slices starts.
+type slowReads struct {
+	slow    atomic.Bool
+	reading chan struct{}
+}
+
+func (s *slowReads) around(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.slow.Load() && r.Method == http.MethodGet && !r.URL.Query().Has("watch") {
+			if r.URL.Path == kubernetes.ResourceSlicesPath {
+				s.reading <- struct{}{}
+			}
+			time.Sleep(8 * time.Second)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// The pass after a watch recovers reads every object from the API
+// server. When those reads are slow, the pass can find a slice missing
+// long after the pass began.
+func TestTheDelayCountsFromTheReadThatMissedTheSlice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		isolateLabels(t)
+		reads := &slowReads{reading: make(chan struct{}, 10)}
+		f := startLabelLoop(t, readyNode(), reads.around)
+		f.publish(t, mediaBus())
+		wantLabels(t, "with the slice", f.labels(t), settled("liken.sh/sound"))
+
+		began := time.Now()
+		reads.slow.Store(true)
+		f.objects.recovered.Store(true)
+		f.uevents <- struct{}{}
+		<-reads.reading
+		if elapsed := time.Since(began); elapsed <= absentDelay-8*time.Second {
+			t.Fatalf("the pass read the slices after %s, too early to test the delay", elapsed)
+		}
+		f.withdraw(t, "node-1-bluetooth.liken.sh")
+		reads.slow.Store(false)
+
+		time.Sleep(absentDelay - time.Second)
+		wantLabels(t, "before the delay ends", f.labels(t), settled("liken.sh/sound"))
+		time.Sleep(time.Minute)
 		wantLabels(t, "after the delay", f.labels(t), settled())
 	})
 }

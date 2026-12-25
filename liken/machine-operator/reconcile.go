@@ -269,7 +269,12 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// Every pass records which hardware is missing, also while the Node
 	// cannot be read, so the delay before a label becomes absent counts
 	// from the pass that first missed the device (hardwarelabels.go).
-	hardware := r.hardware.decide(observeHardware(r, m.Metadata.Name, devices, offered, facts), now)
+	// The time is read after the observation, because the reads can take
+	// many seconds while the API server is slow. With the time that the
+	// pass began, a slice that was withdrawn just before its read would
+	// count as missing for those seconds already.
+	observed := observeHardware(r, m.Metadata.Name, devices, offered, facts)
+	hardware := r.hardware.decide(observed, time.Now())
 	inventory.buses, inventory.delivery = devices.busErr, devices.deliveryErr
 	inventory.reportDevices(devices.buses, r.inventory, &status.Hardware, m.Status.Hardware, status.Boot.Serio, now)
 	status.Conditions = api.SetCondition(status.Conditions, inventory.condition(out), now)

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	resourceapi "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/yaml"
@@ -26,18 +27,17 @@ import (
 	"github.com/liken-sh/liken/liken/kubernetes"
 )
 
-// labelClaims has, for each hardware label, the claim template whose
-// conditions the label repeats, and the manifests that define it.
+// labelClaims has, for each hardware label, the manifests of the
+// DaemonSet whose claim the label repeats, with its DeviceClasses.
 var labelClaims = []struct {
 	label     string
-	template  string
 	manifests []string
 }{
-	{"liken.sh/sound", "every-sound-card", []string{"audio-operator/deploy/operator.yaml", "audio-operator/deploy/deviceclasses.yaml"}},
-	{"liken.sh/bluetooth", "bluetooth-adapter", []string{"bluetooth-operator/deploy/operator.yaml", "bluetooth-operator/deploy/deviceclasses.yaml"}},
-	{"liken.sh/cec", "cec-adapter", []string{"equipment-operator/deploy/cec.yaml", "equipment-operator/deploy/deviceclasses.yaml"}},
-	{"liken.sh/gpu", "media-capabilities", []string{"media-operator/deploy/capabilities.yaml"}},
-	{"liken.sh/display", "display-gpu", []string{"display-operator/deploy/operator.yaml", "display-operator/deploy/deviceclasses.yaml"}},
+	{"liken.sh/sound", []string{"audio-operator/deploy/operator.yaml", "audio-operator/deploy/deviceclasses.yaml"}},
+	{"liken.sh/bluetooth", []string{"bluetooth-operator/deploy/operator.yaml", "bluetooth-operator/deploy/deviceclasses.yaml"}},
+	{"liken.sh/cec", []string{"equipment-operator/deploy/cec.yaml", "equipment-operator/deploy/deviceclasses.yaml"}},
+	{"liken.sh/gpu", []string{"media-operator/deploy/capabilities.yaml"}},
+	{"liken.sh/display", []string{"display-operator/deploy/operator.yaml", "display-operator/deploy/deviceclasses.yaml"}},
 }
 
 // sampleDevice is one device with the driver that publishes it.
@@ -120,6 +120,8 @@ func sampleMachines() []sampleMachine {
 			others: []kubernetes.ResourceSlice{mediaBus()}, present: []string{"liken.sh/bluetooth", "liken.sh/sound"}},
 		{name: "a media bus whose adapter is unplugged",
 			others: []kubernetes.ResourceSlice{mediaBus(kubernetes.DeviceTaint{Key: "bluetooth.liken.sh/disconnected", Effect: "NoSchedule"})}},
+		{name: "a sound card, and a media bus whose adapter is unplugged", own: soundCard, present: []string{"liken.sh/sound"},
+			others: []kubernetes.ResourceSlice{mediaBus(kubernetes.DeviceTaint{Key: "bluetooth.liken.sh/disconnected", Effect: "NoSchedule"})}},
 		{name: "another driver's device without sound", others: []kubernetes.ResourceSlice{silent}},
 		{name: "another driver's device with the attributes of a GPU", others: []kubernetes.ResourceSlice{imitator}},
 		{name: "a USB CEC adapter", own: usbCEC, present: []string{"liken.sh/cec"}},
@@ -176,9 +178,9 @@ func TestTheHardwareLabelsOfAMachine(t *testing.T) {
 
 func TestTheHardwareLabelsAgreeWithTheClaims(t *testing.T) {
 	for _, c := range labelClaims {
-		claim := readShippedClaim(t, c.template, c.manifests)
+		claim := readShippedClaim(t, c.manifests)
 		for _, m := range sampleMachines() {
-			t.Run(c.template+" on "+m.name, func(t *testing.T) {
+			t.Run(claim.template+" on "+m.name, func(t *testing.T) {
 				matches := claim.allocates(t, m.devices(), nil)
 				if labeled := slices.Contains(m.labels(), c.label); labeled != matches {
 					t.Errorf("%s is present: %v, and the claim can match: %v; want them equal", c.label, labeled, matches)
@@ -192,7 +194,7 @@ func TestTheHardwareLabelsAgreeWithTheClaims(t *testing.T) {
 // without display-operator. Its claim requests only a render node, so
 // each machine with a display must satisfy it.
 func TestAMachineWithADisplaySatisfiesTheClaimOfDisplayCapture(t *testing.T) {
-	claim := readShippedClaim(t, "display-capture", []string{"display-operator/deploy/capture.yaml", "display-operator/deploy/deviceclasses.yaml"})
+	claim := readShippedClaim(t, []string{"display-operator/deploy/capture.yaml", "display-operator/deploy/deviceclasses.yaml"})
 	displays := slices.DeleteFunc(sampleMachines(), func(m sampleMachine) bool { return !slices.Contains(m.labels(), "liken.sh/display") })
 	if len(displays) == 0 {
 		t.Fatal("no sample machine has liken.sh/display present")
@@ -240,16 +242,20 @@ func TestTheComponentOfAnUnclaimedLabelDoesNotExist(t *testing.T) {
 	}
 }
 
-// shippedClaim is a claim template with the selectors of its classes.
+// shippedClaim is the claim template of a DaemonSet, with the selectors
+// of its classes.
 type shippedClaim struct {
+	template    string
 	requests    []resourceapi.DeviceRequest
 	constraints []resourceapi.DeviceConstraint
 	selectors   map[string][]cel.CompilationResult
 }
 
-func readShippedClaim(t *testing.T, template string, manifests []string) shippedClaim {
+func readShippedClaim(t *testing.T, manifests []string) shippedClaim {
 	t.Helper()
 	claim := shippedClaim{selectors: map[string][]cel.CompilationResult{}}
+	var claimed []string
+	templates := map[string]resourceapi.DeviceClaim{}
 	compiler := cel.GetCompiler(cel.Features{EnableConsumableCapacity: true})
 	for _, manifest := range manifests {
 		for _, document := range yamlDocuments(t, filepath.Join("..", "..", manifest)) {
@@ -269,14 +275,32 @@ func readShippedClaim(t *testing.T, template string, manifests []string) shipped
 			case "ResourceClaimTemplate":
 				var found resourceapi.ResourceClaimTemplate
 				decode(t, document, &found)
-				if found.Name == template {
-					claim.requests, claim.constraints = found.Spec.Spec.Devices.Requests, found.Spec.Spec.Devices.Constraints
+				templates[found.Name] = found.Spec.Spec.Devices
+			case "DaemonSet":
+				var set appsv1.DaemonSet
+				decode(t, document, &set)
+				for _, c := range set.Spec.Template.Spec.ResourceClaims {
+					if c.ResourceClaimTemplateName == nil {
+						t.Fatalf("the claim %s of the DaemonSet %s names no template", c.Name, set.Name)
+					}
+					claimed = append(claimed, *c.ResourceClaimTemplateName)
 				}
 			}
 		}
 	}
+	if len(claimed) != 1 {
+		t.Fatalf("the DaemonSets of %q claim %q, want one claim", manifests, claimed)
+	}
+	claim.template = claimed[0]
+	devices := templates[claim.template]
+	claim.requests, claim.constraints = devices.Requests, devices.Constraints
 	if len(claim.requests) == 0 {
-		t.Fatalf("%q has no ResourceClaimTemplate %s with requests", manifests, template)
+		t.Fatalf("%q has no ResourceClaimTemplate %s with requests", manifests, claim.template)
+	}
+	for _, request := range claim.requests {
+		if request.Exactly == nil || request.Exactly.Count > 1 {
+			t.Fatalf("the request %s of %s has firstAvailable or a count above 1, and this test and the labels read only requests for one device or for all", request.Name, claim.template)
+		}
 	}
 	return claim
 }
@@ -310,9 +334,15 @@ func decode(t *testing.T, document []byte, into any) {
 	}
 }
 
-// allocates reports whether each remaining request can have a device,
-// under the claim's constraints. A request with the mode All needs one
-// device at least, so it counts as a request for one.
+// allocates reports whether each remaining request can have a device of
+// its own, under the claim's constraints.
+//
+// A request with the mode All needs one device at least, so it counts as
+// a request for one. The scheduler is stricter: it refuses a claim for
+// All while any matching device has a taint that the request does not
+// tolerate. The label stays present then on purpose, because absent
+// would delete the audio pod that is running, each time a Bluetooth
+// adapter is unplugged.
 func (c shippedClaim) allocates(t *testing.T, devices []sampleDevice, chosen []sampleDevice) bool {
 	t.Helper()
 	if len(chosen) == len(c.requests) {
@@ -320,7 +350,8 @@ func (c shippedClaim) allocates(t *testing.T, devices []sampleDevice, chosen []s
 	}
 	request := c.requests[len(chosen)].Exactly
 	return slices.ContainsFunc(devices, func(d sampleDevice) bool {
-		return c.selects(t, request, d) && c.allocates(t, devices, append(slices.Clone(chosen), d))
+		taken := slices.ContainsFunc(chosen, func(other sampleDevice) bool { return other.driver == d.driver && other.Name == d.Name })
+		return !taken && c.selects(t, request, d) && c.allocates(t, devices, append(slices.Clone(chosen), d))
 	})
 }
 

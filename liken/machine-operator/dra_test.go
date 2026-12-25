@@ -85,6 +85,44 @@ func TestInventoryPublishesTheUSBBusAndDeviceNumbers(t *testing.T) {
 	}
 }
 
+// firmware-operator finds the devices with a usbfs node by these
+// numbers, and its claim selects on deviceNumber. So another device of
+// the same hardware must not have them.
+func TestOnlyADeviceWithTheUSBFSNodeHasTheNumbersOfItsPath(t *testing.T) {
+	mixer := hardware.Device{Bus: "usb", Address: "1-4:1.0", Driver: "snd-usb-audio", Class: "audio", BusNumber: 1, DeviceNumber: 8}
+	keyboard, line := mixer, pulse8Line
+	keyboard.Address = "1-6:1.1"
+	line.BusNumber, line.DeviceNumber = 1, 4
+	bus := "/dev/bus/usb/001/008"
+	cases := []struct {
+		name     string
+		device   hardware.Device
+		delivery hardware.Delivery
+		serio    []machine.SerioAttachment
+		want     map[string]bool
+	}{
+		{"a card with audio and MIDI", mixer, hardware.Delivery{BusNode: bus, Nodes: []hardware.DeliveredNode{
+			node("sound", "/dev/snd/controlC1"), node("sound", "/dev/snd/midiC1D0"), node("sound", "/dev/snd/pcmC1D0p")}}, nil,
+			map[string]bool{"usb-1-4-1-0": true, "usb-1-4-1-0-midi": false}},
+		{"a card with only MIDI", keyboard, hardware.Delivery{BusNode: bus, Nodes: []hardware.DeliveredNode{
+			node("sound", "/dev/snd/controlC1"), node("sound", "/dev/snd/midiC1D0")}}, nil,
+			map[string]bool{"usb-1-6-1-1": true}},
+		{"an attached serial line", line, attachedDelivery, []machine.SerioAttachment{pulse8Serio},
+			map[string]bool{deviceName(line) + "-cec": false, deviceName(line) + "-input": false}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := map[string]bool{}
+			for _, d := range inventoryDevices([]hardware.Device{c.device}, delivering(c.delivery), noRoles, c.serio) {
+				got[d.Name] = d.Attributes["busNumber"].Int != nil && d.Attributes["deviceNumber"].Int != nil
+			}
+			if !maps.Equal(got, c.want) {
+				t.Errorf("devices with both numbers = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // gpu returns an integrated GPU with the nodes that i915 creates: the
 // two DRM nodes, the framebuffer that fbdev emulation adds, and the
 // i2c buses for monitor control.

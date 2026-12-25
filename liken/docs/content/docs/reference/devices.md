@@ -186,8 +186,8 @@ not the comparison alone.
 | `serial` | string | the serial number of the hardware, when it has one |
 | `vendor` | string | the vendor ID, lowercase hex with no prefix |
 | `product` | string | the product ID, lowercase hex with no prefix |
-| `busNumber` | int | the number of the USB bus that the device is on, from `busnum` in sysfs. Only USB devices have it |
-| `deviceNumber` | int | the number that the kernel assigned to the USB device on its bus, from `devnum` in sysfs. The kernel assigns a new number each time the device enumerates, after a replug, a reset, or a firmware upload. Only USB devices have it |
+| `busNumber` | int | the number of the USB bus that the device is on, from `busnum` in sysfs. Only a device that provides the usbfs node of its USB device has it, as [USB devices](#usb-devices) describes |
+| `deviceNumber` | int | the number that the kernel assigned to the USB device on its bus, from `devnum` in sysfs. The kernel assigns a new number each time the device enumerates, after a replug, a reset, or a firmware upload. The same devices have it as `busNumber` |
 | `sound.liken.sh/supportsSound` | bool | a sound server can run against this device. The attribute has its own domain, so a selector reads it as `device.attributes["sound.liken.sh"].supportsSound`. The domain belongs to no single driver, so a `DeviceClass` that selects the attribute names no driver, and any driver can set it on a device that supports a sound server |
 | `midi.liken.sh/supportsMidi` | bool | the device has the MIDI ports of a card. A selector reads it as `device.attributes["midi.liken.sh"].supportsMidi`. The domain belongs to no single driver, as with `supportsSound` |
 | `midi.liken.sh/router` | bool | the device supplies `/dev/snd/seq`, the kernel's MIDI router |
@@ -362,14 +362,20 @@ A claim on a USB device also provides that device's usbfs node,
 program that uses libusb, such as Network UPS Tools, reads sysfs to
 find the hardware and then opens this node to talk to it. A node that a
 kernel driver registers, such as `hidraw`, supports only that driver's
-protocol, so it cannot replace the usbfs node. The devices of an
-attached serial line do not get the usbfs node, for the reason in
-[Serial-line adapters](#serial-line-adapters).
+protocol, so it cannot replace the usbfs node.
+
+Two kinds of device do not get the usbfs node, because it reaches the
+whole USB device:
+
+* The MIDI ports of a card that also has audio. The card's audio device
+  gets the node.
+* The devices of an attached serial line, for the reason in
+  [Serial-line adapters](#serial-line-adapters).
 
 The `busNumber` and `deviceNumber` attributes give the two numbers of
-the path. Do not select on them in a claim. Both change each time the
-device enumerates, so a claim that selects them stops matching after a
-replug.
+the path, and only a device that gets the node has them. Do not select
+on them in a claim. Both change each time the device enumerates, so a
+claim that selects them stops matching after a replug.
 
 A program that uses libusb cannot share an interface with a kernel
 driver, so it detaches the kernel driver while it runs. The kernel then
@@ -634,8 +640,9 @@ A claim on the MIDI ports provides the card's raw MIDI nodes,
 `/dev/snd/controlC*`, which alsa-lib opens first. The audio device has
 the control node too, because any number of programs can open it.
 
-To select MIDI ports, select `supportsMidi`. `subsystem: sound` and
-`class: audio` match a card's audio and its MIDI ports alike.
+To select MIDI ports, select `supportsMidi`. `subsystem: sound`,
+`class: audio`, and the card's `vendor`, `product`, and `serial` match
+its audio and its MIDI ports alike.
 
 The ALSA sequencer is the kernel's MIDI router. It connects the ports of
 cards and programs to each other, and several programs can listen to one

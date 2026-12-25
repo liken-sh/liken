@@ -77,9 +77,14 @@ func claimsPathIn(namespace string) string {
 // claimSelector returns a CEL expression that matches one appearance of
 // a device. strconv.Quote writes the address as a string literal that
 // CEL parses to the same value.
+//
+// Another device of the same hardware, such as the MIDI ports of a USB
+// sound card, has the same address and no deviceNumber (slice.go).
+// With has(), the claim does not match that device. Without it, reading
+// the absent attribute is an error, and the scheduler fails the claim.
 func claimSelector(a appearance) string {
-	return fmt.Sprintf(`device.attributes["%s"].address == %s && device.attributes["%s"].deviceNumber == %d`,
-		driverName, strconv.Quote(a.address), driverName, a.deviceNumber)
+	return fmt.Sprintf(`device.attributes["%[1]s"].address == %[2]s && has(device.attributes["%[1]s"].deviceNumber) && device.attributes["%[1]s"].deviceNumber == %[3]d`,
+		driverName, strconv.Quote(a.address), a.deviceNumber)
 }
 
 // buildUploadClaim returns the ResourceClaim for an upload pod. The pod

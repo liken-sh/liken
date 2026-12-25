@@ -224,6 +224,7 @@ func TestOnlyADeviceWithAUSBNodeIsReachable(t *testing.T) {
 	}{
 		{"a USB device", sliceOf("liken-1", bareChip("1-4", 3)), 1},
 		{"a PCI device", gpu, 0},
+		{"a USB sound card with MIDI ports", soundCardWithMIDI(), 1},
 		{"a slice with no node", sliceOf("", bareChip("1-4", 3)), 0},
 	}
 	for _, c := range cases {

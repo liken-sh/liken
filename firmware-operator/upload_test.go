@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func TestTheUploadPodsClaimSelectsTheAppearance(t *testing.T) {
 			t.Fatalf("the claim requests %+v, want one device of %s", requests, uploadClass)
 		}
 		selector := requests[0].Exactly.Selectors[0].CEL.Expression
-		wantSelector := `device.attributes["liken.sh"].address == "1-4.1.2" && device.attributes["liken.sh"].deviceNumber == 12`
+		wantSelector := `device.attributes["liken.sh"].address == "1-4.1.2" && has(device.attributes["liken.sh"].deviceNumber) && device.attributes["liken.sh"].deviceNumber == 12`
 		if selector != wantSelector {
 			t.Errorf("the claim selects %s, want %s", selector, wantSelector)
 		}
@@ -115,6 +116,41 @@ func TestTheClaimSelectorMatchesOnlyItsAppearance(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The scheduler evaluates the claim on every device of the machine, and
+// one evaluation error fails the claim. machine-operator publishes the
+// MIDI ports of a USB sound card as a second device with the card's
+// address and no usbfs node.
+func TestTheClaimSelectsOnlyTheHalfOfASoundCardWithTheUSBFSNode(t *testing.T) {
+	selector, err := newSelectors().compile(claimSelector(appearance{"liken-1", "1-4:1.0", 8}))
+	if err != nil {
+		t.Fatalf("compiling the claim selector: %v", err)
+	}
+	var selected []string
+	for _, item := range soundCardWithMIDI().Spec.Devices {
+		matched, err := matches(t.Context(), selector, device{attributes: item.Attributes})
+		if err != nil {
+			t.Errorf("evaluating the claim on %s: %v", item.Name, err)
+		}
+		if matched {
+			selected = append(selected, item.Name)
+		}
+	}
+	if want := []string{"usb-1-4-1-0"}; !slices.Equal(selected, want) {
+		t.Errorf("the claim selects %q, want %q", selected, want)
+	}
+}
+
+// soundCardWithMIDI is the slice of a machine with one USB sound card
+// that has MIDI ports.
+func soundCardWithMIDI() resourceSlice {
+	slice := sliceOf("liken-1", usb{address: "1-4:1.0", vendor: "1397", product: "0509", busNumber: 1, devNumber: 8})
+	midi := sliceDevice{Name: "usb-1-4-1-0-midi", Attributes: maps.Clone(slice.Spec.Devices[0].Attributes)}
+	delete(midi.Attributes, "busNumber")
+	delete(midi.Attributes, "deviceNumber")
+	slice.Spec.Devices = append(slice.Spec.Devices, midi)
+	return slice
 }
 
 // sliceOf builds the slice that machine-operator publishes for a

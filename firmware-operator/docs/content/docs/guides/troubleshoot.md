@@ -189,8 +189,10 @@ kubectl get resourceslice <node>-liken.sh -o yaml
   digits.
 - **The device has no `busNumber` or `deviceNumber`.** The operator
   builds the usbfs path from these attributes, so it uploads only to a
-  device that has both. An older `liken` release does not publish
-  them, so upgrade the machine.
+  device that has both. A USB sound card with MIDI ports is two devices
+  in the slice, and only its audio device has them, so select that
+  device. An older `liken` release does not publish them, so upgrade
+  the machine.
 - **`spec.machines` leaves the machine out.** Compare the selector
   with the labels of the `Machine`:
   `kubectl get machine <node> --show-labels`.

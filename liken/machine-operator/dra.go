@@ -202,9 +202,13 @@ func inventoryDevices(discovered []hardware.Device,
 			}
 			// firmware-operator builds a USB device's usbfs path from
 			// these, and compares the device number to find out that a
-			// device enumerated again. A claim must not select on
-			// either, because both change at each enumeration.
-			if d.BusNumber > 0 && d.DeviceNumber > 0 {
+			// device enumerated again. Its claim selects on the device
+			// number for one enumeration. A device without the usbfs
+			// node, such as the MIDI ports of a card, has neither
+			// number, so that claim can never match it. Any other claim
+			// must not select on them, because both change at each
+			// enumeration.
+			if d.BusNumber > 0 && d.DeviceNumber > 0 && hasUSBFSNode(p.Nodes) {
 				attrs["busNumber"] = kubernetes.AttrInt(int64(d.BusNumber))
 				attrs["deviceNumber"] = kubernetes.AttrInt(int64(d.DeviceNumber))
 			}
@@ -256,6 +260,13 @@ func inventoryDevices(discovered []hardware.Device,
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out
+}
+
+// hasUSBFSNode reports whether a device has the node that reaches the
+// whole USB device. A device with no kernel driver has it as its only
+// node, and any other device has it from Delivery.BusNode.
+func hasUSBFSNode(nodes []string) bool {
+	return slices.ContainsFunc(nodes, func(path string) bool { return strings.HasPrefix(path, "/dev/bus/usb/") })
 }
 
 // withVirtual adds the devices that belong to the kernel and to no

@@ -5,6 +5,11 @@ package main
 // as a new device in that machine's slice. A USB device has its port
 // path in the attribute address, and the bus number and device number
 // that the kernel assigned it in busNumber and deviceNumber.
+//
+// One USB device can be several devices in the slice. A sound card with
+// MIDI ports is one device for its audio and one for its MIDI, both with
+// the card's address. machine-operator sets busNumber and deviceNumber
+// only on the device that has the usbfs node.
 
 import (
 	"crypto/sha256"
@@ -77,7 +82,8 @@ func (d device) usbfsPath() string {
 
 // devicesOf returns the devices of a slice that have an address, a bus
 // number, and a device number, in a slice that has a nodeName. Any
-// other device has no usbfs node for an upload to write to.
+// other device has no usbfs node for an upload to write to, so a USB
+// device that is several devices in the slice is returned once.
 func devicesOf(slice resourceSlice) []device {
 	if slice.Spec.Driver != driverName || slice.Spec.NodeName == "" {
 		return nil
