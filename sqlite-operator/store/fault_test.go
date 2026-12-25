@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/liken-sh/liken/sqlite-operator/replica"
 )
@@ -180,6 +181,10 @@ func TestAFaultAtEachPlace(t *testing.T) {
 		{"the reads", "", failingSchema, reads},
 		{"a check", "", failingSchema, func(_ context.Context, s *Store) error { return s.Check() }},
 		{"a checkpoint", "", failingSchema, func(_ context.Context, s *Store) error { _, err := s.Checkpoint(0); return err }},
+		{"an empty log", "", failingSchema, func(_ context.Context, s *Store) error {
+			_, err := s.EmptyLog(context.Background(), LogLimits{Wait: time.Second, MostWait: time.Second})
+			return err
+		}},
 		{"a newer schema", "", failingSchema, func(ctx context.Context, s *Store) error {
 			schema, err := ReadSchema(ctx, failingSchema+`; CREATE TABLE more (k TEXT NOT NULL PRIMARY KEY, y BLOB DEFAULT x'00')`)
 			if err != nil {

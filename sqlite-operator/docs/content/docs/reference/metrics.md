@@ -33,7 +33,7 @@ node, so the `PodMonitor` adds the label `node`.
 | `sqlite_rows_total{namespace, database, direction}` | counter | Rows exchanged with other nodes. `direction` is `sent` or `received` |
 | `sqlite_rows_waiting_for_schema{namespace, database}` | gauge | Rows of other nodes with a table or a column that this copy does not know yet |
 | `sqlite_catch_up_waiting{namespace, database, peer}` | gauge | 1 for each durable node that a request to catch up has waited for longer than 10 seconds |
-| `sqlite_merge_lock_seconds{namespace, database}` | histogram | How long a transaction of the agent held the write lock. A program that writes waits for it |
+| `sqlite_merge_lock_seconds{namespace, database}` | histogram | How long the agent held the write lock for one transaction, or to empty the log. A program that writes waits for it |
 | `sqlite_copies_without_database` | gauge | Copies on the node that a pod still has, although their `Database` was deleted. Their edits reach no other node. See [A pod has a database that is gone](/docs/guides/troubleshoot/#a-pod-has-a-database-that-is-gone) |
 
 ## The comparisons
@@ -95,8 +95,8 @@ The agent's log names the table after `Damaged`, `LogTooLarge`, and
 | Metric | Type | What it shows |
 |---|---|---|
 | `sqlite_file_bytes{namespace, database}` | gauge | The size of the database file |
-| `sqlite_log_bytes{namespace, database}` | gauge | The size of the write-ahead log. It grows while a program keeps a read transaction open. 0 when there is no log |
-| `sqlite_checkpoints_blocked_total{namespace, database}` | counter | Times that an open read transaction kept the agent from emptying the log |
+| `sqlite_log_bytes{namespace, database}` | gauge | The size of the write-ahead log. It grows while a program keeps a transaction open or does long reads that overlap. The agent empties it when it has more than 64 MiB, and a smaller one keeps its size. See [The log of a copy is large](/docs/guides/troubleshoot/#the-log-of-a-copy-is-large). 0 when the log is empty, or there is none |
+| `sqlite_checkpoints_blocked_total{namespace, database}` | counter | Times that a program that was reading kept the agent from moving the whole log into the database. Short reads count too, so look at `sqlite_log_bytes` as well |
 | `sqlite_disk_failed{namespace, database}` | gauge | 1 when SQLite could not read or write a file of the copy in the last 25 hours, as [the condition `DiskFailed`](/docs/guides/damaged-copy/#the-condition-diskfailed) says |
 | `sqlite_disk_free_bytes` | gauge | Free space on the disk that has the copies |
 | `sqlite_disk_reserve_bytes` | gauge | The space that the agent keeps in reserve for a full disk |

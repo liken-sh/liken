@@ -280,7 +280,9 @@ the key of a row that arrives later, the two are a
   `immutable=1`.** Both assume that nobody else uses the file.
 - **Keep a transaction open for a long time.** An open write
   transaction blocks every other writer on the node, the agent
-  included. An open read transaction lets the log grow until it ends.
+  included. An open read transaction
+  [lets the log grow](/docs/guides/troubleshoot/#the-log-of-a-copy-is-large)
+  until it ends.
 - **Commit one large transaction right after the other.** Another program
   can then wait for seconds until it gets the write lock, as with every
   SQLite file. Use short transactions with a pause between them, for

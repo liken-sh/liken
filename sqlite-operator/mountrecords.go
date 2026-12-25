@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ncruces/go-sqlite3"
 	"golang.org/x/sys/unix"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -152,7 +153,7 @@ func (n *csiNode) restore() error {
 				}
 			}
 			if err != nil {
-				slog.Error("Could not reopen a mounted copy", "databaseUID", r.UID, "error", err)
+				slog.Log(n.ctx, levelOf(err, 0), "Could not reopen a mounted copy", "databaseUID", r.UID, "error", err)
 			}
 			// Keep detached records for an unpublish retry, even without a Pod.
 			if b == (binding{}) && err == nil && !r.ReleaseBy.IsZero() {
@@ -189,6 +190,7 @@ func (n *csiNode) adopt() {
 // and the agent can move the files. The file system announces nothing about most
 // errors, so this runs on a timer.
 func (n *csiNode) openLater(path string) {
+	began := time.Now()
 	for pause := time.Second; ; pause = min(2*pause, time.Minute) {
 		select {
 		case <-n.ctx.Done():
@@ -204,8 +206,18 @@ func (n *csiNode) openLater(path string) {
 		if err == nil {
 			return
 		}
-		slog.Error("Could not hold a mounted copy", "target", path, "after", pause, "error", err)
+		slog.Log(n.ctx, levelOf(err, time.Since(began)), "Could not hold a mounted copy", "target", path, "after", pause, "error", err)
 	}
+}
+
+// levelOf says how bad it is that a copy does not open. The agent starts together with the
+// plugin, and has the lock while SQLite reads the whole log. With a long log, that takes
+// longer than the plugin waits for a lock, so only a lock that lasts is an error.
+func levelOf(err error, waited time.Duration) slog.Level {
+	if errors.Is(err, sqlite3.BUSY) && waited < time.Minute {
+		return slog.LevelInfo
+	}
+	return slog.LevelError
 }
 
 // openAgain has nothing to do when the target is not mounted any more.

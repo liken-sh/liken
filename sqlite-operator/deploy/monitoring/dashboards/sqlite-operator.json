@@ -823,6 +823,28 @@
               {
                 "id": "unit",
                 "value": "bytes"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1073741824
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
               }
             ]
           }
@@ -2337,7 +2359,7 @@
       "id": 33,
       "type": "timeseries",
       "title": "Size of the log",
-      "description": "The size of the write-ahead log. It grows while programs read without a pause.",
+      "description": "The size of the write-ahead log. It grows while a program keeps a transaction open or does long reads that overlap. The line is at 1 GiB, the size of the example alert SQLiteLogLarge.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -2364,6 +2386,9 @@
             "stacking": {
               "group": "A",
               "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
             }
           },
           "mappings": [],
@@ -2373,6 +2398,10 @@
               {
                 "color": "green",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": 1073741824
               }
             ]
           },

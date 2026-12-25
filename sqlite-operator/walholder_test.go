@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	sqlite "github.com/ncruces/go-sqlite3"
+	"golang.org/x/sys/unix"
 	_ "modernc.org/sqlite"
 )
 
@@ -23,6 +25,25 @@ func createCopy(t *testing.T, dir string) *sqlite.Conn {
 	check(t, err)
 	check(t, db.Exec("PRAGMA journal_mode=WAL; CREATE TABLE sample (v TEXT); INSERT INTO sample VALUES ('visible')"))
 	return db
+}
+
+// TestALogThatTheAgentReads has the locks of a connection that reads the whole log, as the
+// first one does after a restart. The shared memory has nothing yet, so the plugin waits.
+func TestALogThatTheAgentReads(t *testing.T) {
+	dir := t.TempDir()
+	defer createCopy(t, dir).Close()
+	memory, err := os.OpenFile(filepath.Join(dir, "database.sqlite-shm"), os.O_RDWR, 0)
+	check(t, err)
+	defer memory.Close()
+	const write, locks = 120, 3 // to write, to move the log into the file, and to recover
+	check(t, unix.FcntlFlock(memory.Fd(), unix.F_OFD_SETLK, &unix.Flock_t{Type: unix.F_WRLCK, Whence: io.SeekStart, Start: write, Len: locks}))
+	_, err = memory.WriteAt(make([]byte, 96), 0) // both headers
+	check(t, err)
+	_, err = openWAL(dir)
+	equal(t, errors.Is(err, sqlite.BUSY_RECOVERY), true)
+	equal(t, levelOf(err, 0), slog.LevelInfo)
+	equal(t, levelOf(err, time.Hour), slog.LevelError)
+	equal(t, levelOf(os.ErrNotExist, 0), slog.LevelError)
 }
 
 // The same test executable acts as each client so they cannot share

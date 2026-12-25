@@ -159,7 +159,7 @@ func (l *live) stopping() (bool, error) {
 // idle waits for the next event or the next deadline.
 func (l *live) idle() error {
 	next := l.compareAt
-	due := []time.Time{l.mergeAt, l.scrubAt, l.checkAt, l.reread.at, l.stopBy, l.restAt, l.gate.restAt, l.heldAt, l.catching.next()}
+	due := []time.Time{l.mergeAt, l.scrubAt, l.checkAt, l.reread.at, l.stopBy, l.restAt, l.gate.restAt, l.gate.emptyDue(), l.heldAt, l.catching.next()}
 	if l.dirty {
 		due = append(due, l.measureAt)
 	}
@@ -183,8 +183,28 @@ func (l *live) idle() error {
 		return l.committed(commit, ok)
 	case r := <-l.checkDone():
 		return l.checked(r)
+	case r := <-l.gate.emptying:
+		return l.emptied(r)
 	case r := <-l.reread.done:
 		return l.wasReread(r)
+	}
+	return nil
+}
+
+// emptied takes the result of a try to empty the log. A person sees when the programs
+// waited for longer than usual.
+func (l *live) emptied(e emptied) error {
+	if e.Size > l.gate.limits.Large && e.Held > 0 {
+		l.d.log.Warn("The log got too large beside programs that read without a pause, so the programs had to wait longer while the agent emptied it", "bytes", e.Size, "waited", e.Held, "emptied", e.Done)
+	}
+	l.gate.emptied(e)
+	l.d.noteDiskError(e.err)
+	if errors.Is(e.err, store.ErrDamaged) || errors.Is(e.err, store.ErrReplaced) || isDiskError(e.err) || l.d.agent.space.isFull(e.err) {
+		return e.err
+	}
+	if e.err != nil {
+		// The connection of the try is its own, so this says nothing about the copy.
+		l.d.log.Warn("The agent could not empty the log, and tries again", "bytes", e.Size, "error", e.err)
 	}
 	return nil
 }
@@ -239,6 +259,18 @@ func (l *live) turn(w work) (busy bool, err error) {
 	}
 	if err := l.watchCheck(); err != nil {
 		return false, err
+	}
+	select {
+	case r := <-l.gate.emptying:
+		if err := l.emptied(r); err != nil {
+			return false, err
+		}
+	default:
+	}
+	if at := l.gate.emptyDue(); !at.IsZero() && !time.Now().Before(at) {
+		if err := l.gate.emptyLog(time.Now()); err != nil {
+			return false, err
+		}
 	}
 	for _, in := range w.in {
 		if err := l.receive(in); err != nil {

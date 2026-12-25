@@ -1,6 +1,6 @@
 ---
 name: monitor
-description: "Collect the metrics of sqlite-operator with the PodMonitors of its monitoring component or with another Prometheus, read its Grafana dashboard, and start from example alerts for edits that are only on one node, damaged copies, nodes that did not compare, a failed or full disk, and an expiring certificate. Use when setting up monitoring for replicated SQLite databases, when the namespace label of a series is liken-system, when the dashboard is missing or empty, or when one of the example alerts fires."
+description: "Collect the metrics of sqlite-operator with the PodMonitors of its monitoring component or with another Prometheus, read its Grafana dashboard, and start from example alerts for edits that are only on one node, damaged copies, nodes that did not compare, a failed or full disk, a log that grows, and an expiring certificate. Use when setting up monitoring for replicated SQLite databases, when the namespace label of a series is liken-system, when the dashboard is missing or empty, or when one of the example alerts fires."
 ---
 
 This skill is the guide at https://liken.sh/sqlite/docs/guides/monitor/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -173,6 +173,14 @@ spec:
           annotations:
             summary: The disk of the databases on the node {{ $labels.node }} is full
             description: Programs cannot write, and the copies cannot take the edits of other nodes. Free some space on the disk.
+        - alert: SQLiteLogLarge
+          expr: sqlite_log_bytes > 1024 * 1024 * 1024
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: The log of {{ $labels.exported_namespace }}/{{ $labels.database }} on the node {{ $labels.node }} is {{ $value | humanize1024 }}B
+            description: A program on this node keeps a transaction open, or does long reads that overlap, or the disk is too slow, so the agent cannot empty the log. It can fill the disk. Find the program.
         - alert: SQLiteCertificateExpires
           expr: sqlite_certificate_expiry_seconds - time() < 7 * 24 * 60 * 60
           for: 1h
@@ -203,6 +211,7 @@ What to do for each one is in these sections:
 | `SQLiteCopyWithoutDatabase` | [A pod has a database that is gone](https://liken.sh/sqlite/docs/guides/troubleshoot/#a-pod-has-a-database-that-is-gone) |
 | `SQLiteDiskFailed` | [The condition `DiskFailed`](https://liken.sh/sqlite/docs/guides/damaged-copy/#the-condition-diskfailed) |
 | `SQLiteDiskFull` | [The disk is full](https://liken.sh/sqlite/docs/guides/troubleshoot/#the-disk-is-full) |
+| `SQLiteLogLarge` | [The log of a copy is large](https://liken.sh/sqlite/docs/guides/troubleshoot/#the-log-of-a-copy-is-large) |
 | `SQLiteCertificateExpires` | [The agent does not start](https://liken.sh/sqlite/docs/guides/troubleshoot/#the-agent-does-not-start) |
 | `SQLiteReconcileFails` | [A Database is not ready](https://liken.sh/sqlite/docs/guides/troubleshoot/#a-database-is-not-ready) |
 
@@ -217,8 +226,6 @@ your cluster exports the conditions of custom resources.
   [the design of the tables](https://liken.sh/sqlite/docs/concepts/conflicts/#a-schema-that-avoids-conflicts).
 - `histogram_quantile(0.99, rate(sqlite_commit_to_durable_seconds_bucket[5m]))`
   is how long programs wait for a durable write.
-- `sqlite_log_bytes` grows while a program keeps a read transaction
-  open.
 - `sqlite_damaged_rows_found_total` is over 0 when a disk damaged rows since
   the agent started, also when the other nodes had them all. The disk of the
   node needs a look.

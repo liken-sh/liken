@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"testing"
+	"time"
 
 	"github.com/ncruces/go-sqlite3/vfs"
 
@@ -59,6 +60,9 @@ func powerHistory(t *testing.T, d *disk, synchronous string, agentSyncs bool) (s
 			if _, err := s.Checkpoint(0); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if n%10 == 0 {
+			emptyLog(t, s, 0, time.Second)
 		}
 	}
 	return start, promises

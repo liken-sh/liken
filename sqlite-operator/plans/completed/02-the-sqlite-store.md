@@ -245,6 +245,31 @@ reports that too, and the agent reads from its last counter.
 `Checkpoint` moves the log into the database without waiting for a
 program, and says when a long read keeps pages in the log.
 
+`EmptyLog` is for a log that `Checkpoint` cannot keep short. SQLite starts the log
+again from its front only when all of its pages are in the database and no reader
+uses it. When programs read all the time, in transactions that overlap, one of them
+always uses it, and the log grew to more than twice the size of the database. So over
+64 MiB, the agent takes the write lock for a moment. No new page comes then, the
+readers end, the new ones need only the database, and SQLite cuts the log to nothing.
+
+- **It runs beside the loop of the copy**, on a connection of its own. Its syncs and its
+  waits for locks can take seconds, and other nodes wait for the answers of the loop.
+- **It waits for the checkpoints of the programs.** With the defaults of SQLite, a
+  program makes one after almost each commit while the log is long, and then only
+  one of the two can run.
+- **The programs wait only for a short time.** The pages move and both files are
+  synced before the store takes the lock. The time of that sync is the forecast for the
+  one under the lock. When it is too long, the store syncs again first, up to five times,
+  and then gives up. With the lock, it waits for the readers for at most 200 ms.
+- **A log over 512 MiB makes the programs wait longer**, up to 2 s from 1 GiB on, and
+  then not again for ten times as long. A disk that is slower than the programs would
+  otherwise fill up. The agent writes a warning.
+- **The database is synced before the log goes.** SQLite does this only when its own
+  checkpoint moves a page. When a program with `synchronous=OFF` moved the last ones,
+  a power cut would lose edits that were safe in the log.
+- **A long read still keeps the log.** When it holds back more than 8,000 pages, the
+  store does not take the lock at all.
+
 ### The checksum in the index of the leaves
 
 The index `liken_leaf_…` has the leaf and the checksum. `LeafSums` reads the

@@ -277,5 +277,10 @@ func (f diskFiles) ready() error                            { return nil }
 func (f diskFiles) later(context.Context) ([]string, error) { return nil, nil }
 func (f diskFiles) inode() (int64, error)                   { return 1, nil }
 func (f diskFiles) pending() int                            { return pendingUnsure }
-func (f diskFiles) pages() int64                            { return pendingUnsure }
-func (f diskFiles) close() error                            { return nil }
+func (f diskFiles) logSize() (int64, error) {
+	f.disk.mu.Lock()
+	defer f.disk.mu.Unlock()
+	return int64(len(f.disk.files[diskDatabase+"-wal"])), nil
+}
+func (f diskFiles) pages() int64 { return pendingUnsure }
+func (f diskFiles) close() error { return nil }

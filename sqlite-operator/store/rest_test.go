@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/liken-sh/liken/sqlite-operator/replica"
 )
@@ -92,8 +93,12 @@ func TestEachOperationAfterARest(t *testing.T) {
 		"View":       func(s *Store) error { return s.View(func(tx replica.Tx) error { _, err := tx.State(); return err }) },
 		"Update":     func(s *Store) error { return s.Update(func(tx replica.Tx) error { _, err := tx.State(); return err }) },
 		"Checkpoint": func(s *Store) error { _, err := s.Checkpoint(0); return err },
-		"Check":      func(s *Store) error { return s.Check() },
-		"Sync":       func(s *Store) error { return s.Sync() },
+		"EmptyLog": func(s *Store) error {
+			_, err := s.EmptyLog(t.Context(), LogLimits{Wait: time.Second, MostWait: time.Second})
+			return err
+		},
+		"Check": func(s *Store) error { return s.Check() },
+		"Sync":  func(s *Store) error { return s.Sync() },
 		"Apply": func(s *Store) error {
 			return s.Apply(t.Context(), readSchema(t, small+`; CREATE TABLE u (k TEXT NOT NULL PRIMARY KEY)`))
 		},

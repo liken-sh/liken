@@ -212,7 +212,7 @@ KILLS_FIRST ?= $(NOW)
 
 .PHONY: deep-kills
 deep-kills:
-	go test -count=1 -timeout 2h -run '^TestKilledProcesses$$' ./store -kills $(KILLS) -kills.seed $(KILLS_FIRST)
+	go test -count=1 -timeout 2h -run '^TestKilled(Processes|WhileItEmptiesTheLog)$$' ./store -kills $(KILLS) -kills.seed $(KILLS_FIRST)
 
 # The agents of this check need many inotify instances. Next to another test run
 # on the same machine, it can end with "too many open files". A run that

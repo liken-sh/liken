@@ -45,6 +45,10 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	if dir := os.Getenv("STORE_TEST_EMPTIER"); dir != "" {
+		fmt.Fprintln(os.Stderr, emptier(dir))
+		os.Exit(1)
+	}
 	os.Exit(m.Run())
 }
 
@@ -179,6 +183,9 @@ func TestProcessesWriteWhileTheStoreMerges(t *testing.T) {
 			if _, err := s.Checkpoint(200); err != nil {
 				t.Error(err)
 			}
+			if merges%5 == 0 {
+				emptyLog(t, s, 0, 20*time.Millisecond)
+			}
 		}
 	}
 	c := program(t, dir)
@@ -214,6 +221,7 @@ func TestKilledProcesses(t *testing.T) {
 		}
 		cmd.Wait()
 		merge(t, s, pick, int64(i))
+		emptyLog(t, s, 0, 20*time.Millisecond)
 	}
 	checkCopy(t, s, c)
 }

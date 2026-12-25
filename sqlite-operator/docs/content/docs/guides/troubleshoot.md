@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot
 weight: 90
-description: "Find out why a pod with a sqlite.liken.sh volume does not start, why a schema is not accepted or a Database is not Ready, why a DatabaseCopy is not Ready, not SafeToRemove or SafeToEvict, or full, why nodes do not exchange edits, and where an edit went. Use when kubectl does not find a Database that exists or names databases.postgresql.cnpg.io, when a pod is stuck in ContainerCreating with a SQLiteMountFailed or SQLiteVolumeRefused Event, when a pod has the Event SQLiteDatabaseGone, when a Database shows SchemaRejected, WaitingForKeepers, or MovingKeepers, when a Database stays in Terminating with DeletionWaitsForPods, when a deleted DatabaseCopy comes back with NodeIsDurable, CopyIsMounted, or EditsNotHeldElsewhere, when a program gets SQLITE_BUSY, SQLITE_FULL, disk I/O error (6410), or no durable answer, when an edit is gone, or when the agents' CA key is compromised."
+description: "Find out why a pod with a sqlite.liken.sh volume does not start, why a schema is not accepted or a Database is not Ready, why a DatabaseCopy is not Ready, not SafeToRemove or SafeToEvict, or full, why nodes do not exchange edits, and where an edit went. Use when kubectl does not find a Database that exists or names databases.postgresql.cnpg.io, when a pod is stuck in ContainerCreating with a SQLiteMountFailed or SQLiteVolumeRefused Event, when a pod has the Event SQLiteDatabaseGone, when a Database shows SchemaRejected, WaitingForKeepers, or MovingKeepers, when a Database stays in Terminating with DeletionWaitsForPods, when a deleted DatabaseCopy comes back with NodeIsDurable, CopyIsMounted, or EditsNotHeldElsewhere, when a program gets SQLITE_BUSY, SQLITE_FULL, disk I/O error (6410), or no durable answer, when the write-ahead log of a copy grows or the alert SQLiteLogLarge fires, when an edit is gone, or when the agents' CA key is compromised."
 ---
 
 # Troubleshoot
@@ -512,9 +512,9 @@ Free some space:
 
 - Look at what else is on the disk. The reserve is only for the
   databases.
-- Look at `sqlite_log_bytes`. A log that is much larger than the
-  database means that a program keeps a read transaction open. Restart
-  that program.
+- Look at `sqlite_log_bytes`. When it is a large part of what is full,
+  [find the program that reads](#the-log-of-a-copy-is-large), and
+  restart it.
 - Look at `kept/` in the
   [directory of the copies](/docs/guides/install/#choose-the-directory-of-the-copies).
   Delete what you do not need of the
@@ -526,6 +526,126 @@ Free some space:
 
 The condition is `False` with the reason `ReserveKept` again when 128 MiB
 are free.
+
+## The log of a copy is large
+
+SQLite writes each edit to the write-ahead log, `database.sqlite-wal`,
+and the agent moves it from there into the database. It can empty the log
+only at a moment when no program needs it. These programs leave no such
+moment:
+
+- **A read transaction that stays open.** Often it is a query whose result
+  the program never read to its end or never closed, or a `BEGIN` without
+  its `COMMIT`. A long report or a slow backup does the same until it ends.
+- **A large write transaction.** All that it writes goes to the log, and the
+  agent cannot empty the log before the transaction ends.
+- **Long reads that overlap**, for example from several threads, when the
+  next one begins before the last one ends. Reads of a few milliseconds are
+  no problem, because they end while the agent
+  [makes the writes wait](#how-long-a-write-waits-while-the-agent-empties-the-log).
+
+While such a program runs and any program writes, `sqlite_log_bytes`
+increases. Nothing is lost, but reads get slower, and the log can
+[fill the disk](#the-disk-is-full). A large import can also make the log
+grow for a while, most of all on a slow disk.
+
+Only the programs on the same node matter. List the pods there that have
+the `Database`:
+
+```sh
+kubectl -n example get pods --field-selector spec.nodeName=node-1 -o json |
+  jq -r '.items[]
+    | select(any(.spec.volumes[]?; .csi.driver == "sqlite.liken.sh"
+        and .csi.volumeAttributes.database == "progress"))
+    | .metadata.name'
+```
+
+When there are several, this shows which one reads. It starts a
+privileged pod on the node, which looks 100 times within a few seconds at
+the locks that the programs have on the log:
+
+```sh
+uid=$(kubectl -n example get databases.sqlite.liken.sh progress \
+  -o jsonpath='{.metadata.uid}')
+kubectl debug node/node-1 -it --profile=sysadmin --image=busybox:1.38.0 -- sh -c '
+  copy=/host/var/lib/liken/pod-storage/sqlite/copies/$0
+  inode=$(stat -c %i $copy/database.sqlite-shm)
+  files=$(grep -ls "^ino:.*[^0-9]$inode\$" /proc/[0-9]*/fdinfo/*)
+  for n in $(seq 100); do
+    grep -ls ":$inode 12[3-7] " $files /dev/null | cut -d/ -f3 | sort -u
+    usleep 20000
+  done | sort | uniq -c | while read count pid; do
+    echo $count $(cat /proc/$pid/root/etc/hostname) $(tr "\0" " " < /proc/$pid/cmdline)
+  done' "$uid"
+```
+
+When you [chose another directory](/docs/guides/install/#choose-the-directory-of-the-copies)
+for the copies, put it in the place of `/var/lib/liken/pod-storage/sqlite`.
+Each line has a number, the name of a pod, and its command:
+
+    100 report-7d9c5b6f4-x2x8p python /app/report.py
+    2 web-5c9f7d8b6d-k4kqz /web
+
+The number says how often the program had a transaction open when the script
+looked. A program with 100 or nearly 100 is the one to look at, unless it
+does many short reads. A program with a low number is no problem, and the
+agent's own pod can be one of these.
+
+The script sees only the connections that were open when it started. No line
+means that none of them had a transaction open. Run it again while the log
+grows, and several times for a program that opens a connection for each
+query. `kubectl debug` leaves its pod behind, so delete the pod afterwards.
+
+To end it now, delete the pod of the program. The agent then empties the
+log by itself, after its next work on the copy or within about a minute.
+It does so only for a log of more than 64 MiB. A smaller one keeps its size,
+which is normal.
+
+To keep it from coming back, change the program:
+
+- Close each result, also after an error, and end each transaction.
+- Divide a large write into transactions of a few thousand rows.
+- Read a large table in parts, for example 1,000 rows after the last key,
+  and with a new query for each part.
+- Leave a pause between long reads that repeat, or wait for a
+  [change](/docs/guides/follow-changes/) and do not ask again and again.
+- For a long report, make a copy with
+  [`VACUUM INTO`](/docs/guides/back-up-and-restore/), and read that.
+
+### How long a write waits while the agent empties the log
+
+The agent empties a log of more than 64 MiB while it holds the write lock,
+so a program that writes waits:
+
+| Size of the log | How long a write waits at most for the programs that read |
+|---|---|
+| up to 512 MiB | about 200 ms |
+| from 512 MiB to 1 GiB | more with the size, up to about 2 s |
+| over 1 GiB | about 2 s |
+
+With a log of more than 512 MiB, the next wait comes at the earliest after
+ten times as long as the last one took.
+
+The last sync of the disk can take about as long again. When a sync takes
+longer than the wait that the size allows, the agent does not take the lock,
+and the log grows until a longer wait is allowed.
+
+Together this is about 4 seconds at most, so a
+[busy timeout](/docs/guides/add-a-database/#open-the-file) of 10 seconds is
+enough on a disk that works well. Right after a transaction of some hundred
+MiB, or beside other programs that write, a write can wait longer.
+[`sqlite_merge_lock_seconds`](/docs/reference/metrics/#the-copies) has the
+time that the agent held the lock.
+
+The [log of the agent](#troubleshoot) can have two warnings about this:
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `The log got too large beside programs that read without a pause, so the programs had to wait longer while the agent emptied it` | The log had more than 512 MiB. `bytes` is its size, `waited` is how long the agent held the lock, and `emptied` says whether the log is empty now. | Find the program that reads, as above. During a large import on a slow disk, the message can come a few times. When it stops after the import, there is nothing to do. |
+| `The agent could not empty the log, and tries again` | An error stopped this try. The copy goes on, and `error` has the reason, for example that no file descriptor was free. | Nothing, when it is rare. When it comes back, remove the cause that `error` names. |
+
+The first message comes only when the agent took the lock. When the log grows
+without this message, a program still reads, or the disk is too slow.
 
 ## A program gets an error from SQLite
 

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"github.com/liken-sh/liken/sqlite-operator/replica"
@@ -17,20 +19,51 @@ type gate struct {
 	// checkpointAt is how many pages the log can have before the next
 	// checkpoint.
 	checkpointAt int
-	blocked      int64 // checkpoints that a reader held up
-	checking     bool  // the reader can be the check of the indexes
-	held         func(time.Duration)
-	used         bool      // whether the connections can be open since the last rest
-	restAt       time.Time // when they close, zero while they are closed
-	turn         turn
+	// limits say when the log is too long. While it is, emptyAt is when the next try is
+	// due, emptyPause after a failed one, and emptying is the try that runs.
+	limits     store.LogLimits
+	emptyAt    time.Time
+	emptyPause time.Duration
+	emptying   chan emptied
+	stopEmpty  context.CancelFunc
+	blocked    int64 // checkpoints that a reader held up
+	checking   bool  // the reader can be the check of the indexes
+	held       func(time.Duration)
+	used       bool      // whether the connections can be open since the last rest
+	restAt     time.Time // when they close, zero while they are closed
+	turn       turn
 }
 
 // checkpointPages is under the 1,000 at which SQLite makes a program move the
 // log in its own commit, with two syncs.
 const checkpointPages = 500
 
+// logLimits have a size that is far over what the log has when its pages move out in time.
+var logLimits = store.LogLimits{Size: 64 << 20, Large: 512 << 20, Wait: 200 * time.Millisecond, MostWait: 2 * time.Second}
+
+const (
+	// The pause after a try that failed doubles from the first to the longest one, so the
+	// programs lose little time beside a reader that stays.
+	firstEmptyPause   = time.Second
+	longestEmptyPause = 10 * time.Second
+	// quietEmptyPause comes on top for a copy that got quiet while a program still used its
+	// log. SQLite tells nobody that a reader ended, and with no commit there is no other
+	// event.
+	quietEmptyPause = time.Minute
+	// emptyShare is how many times as long as the last wait the programs then have without
+	// one, when the log was so large that the wait could be long.
+	emptyShare = 10
+)
+
+// emptied is the result of one try to empty the log.
+type emptied struct {
+	store.Emptied
+	took time.Duration
+	err  error
+}
+
 func newGate(s *store.Store, held func(time.Duration)) *gate {
-	return &gate{Store: s, checkpointAt: checkpointPages, held: held, used: true}
+	return &gate{Store: s, checkpointAt: checkpointPages, limits: logLimits, held: held, used: true}
 }
 
 func (g *gate) Sync() error {
@@ -85,7 +118,7 @@ func (g *gate) rest(now time.Time, after time.Duration) error {
 		return nil
 	}
 	g.restAt = time.Time{}
-	return g.Store.Rest()
+	return errors.Join(g.emptyLog(now), g.Store.Rest())
 }
 
 // checkpoint runs after each transaction of the agent, so a long seal leaves
@@ -106,5 +139,68 @@ func (g *gate) checkpoint() error {
 	} else if c.Done == 0 && c.Pages >= checkpointPages {
 		g.checkpointAt = c.Pages + checkpointPages // it did not run
 	}
+	return g.emptyLog(time.Now())
+}
+
+// emptyLog is for a log that a checkpoint alone does not keep short, because programs
+// read all the time. It starts a try beside the loop of the copy, because the syncs and the
+// waits can take seconds. The check of the indexes reads for longer than any try waits.
+func (g *gate) emptyLog(now time.Time) error {
+	if g.checking || g.emptying != nil || now.Before(g.emptyAt) {
+		return nil
+	}
+	g.emptyAt = time.Time{}
+	size, err := g.Store.LogSize()
+	if err != nil || size <= g.limits.Size {
+		return err
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan emptied, 1)
+	g.emptying, g.stopEmpty = done, stop
+	go func() {
+		start := time.Now()
+		e, err := g.Store.EmptyLog(ctx, g.limits)
+		done <- emptied{e, time.Since(start), err}
+	}()
 	return nil
+}
+
+// emptyDue is when the loop has to call emptyLog again, or zero.
+func (g *gate) emptyDue() time.Time {
+	switch {
+	case g.checking || g.emptying != nil || g.emptyAt.IsZero():
+		return time.Time{}
+	case !g.used && g.restAt.IsZero():
+		return g.emptyAt.Add(quietEmptyPause) // A commit of a program calls it earlier.
+	}
+	return g.emptyAt
+}
+
+// emptied takes the result of a try.
+func (g *gate) emptied(e emptied) {
+	g.stopEmpty()
+	g.emptying = nil
+	if e.Held > 0 {
+		g.held(e.Held)
+	}
+	if e.Done {
+		g.emptyPause = 0
+	} else {
+		g.emptyPause = min(max(firstEmptyPause, 2*g.emptyPause), longestEmptyPause)
+	}
+	// A try that took long had a slow disk, and the programs need it too.
+	pause := max(g.emptyPause, e.took)
+	if e.Size > g.limits.Large {
+		pause = max(pause, emptyShare*e.Held)
+	}
+	g.emptyAt = time.Now().Add(pause)
+}
+
+// Close waits for the try that runs, because its connection has the files open.
+func (g *gate) Close() error {
+	if g.emptying != nil {
+		g.stopEmpty()
+		<-g.emptying // The next open repairs what it found.
+	}
+	return g.Store.Close()
 }

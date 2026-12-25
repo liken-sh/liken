@@ -63,6 +63,10 @@ type Store struct {
 	reader  *conn
 	tables  map[string]*table
 	schema  *Schema
+	// emptying is held by EmptyLog, which has a connection of its own, and emptyWaits is for
+	// the one of its next call.
+	emptying   sync.Mutex
+	emptyWaits lockWaits
 
 	// ctx ends every operation. proven is what prove found.
 	ctx    context.Context
@@ -429,6 +433,8 @@ func (s *Store) Rest() error {
 // Close leaves the log and the shared memory in place, because programs
 // cannot make them in a directory that only root can write.
 func (s *Store) Close() error {
+	s.emptying.Lock()
+	defer s.emptying.Unlock()
 	s.writing.Lock()
 	defer s.writing.Unlock()
 	s.reading.Lock()

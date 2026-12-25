@@ -41,6 +41,8 @@ type files interface {
 	sync() error
 	// pending is how many pages of the log are not in the database yet.
 	pending() int
+	// logSize is how many bytes the file of the log has.
+	logSize() (int64, error)
 	// pages is how many pages the database and the log have at most.
 	pages() int64
 	close() error
@@ -209,6 +211,14 @@ func (d *dirFiles) pending() int {
 	last := binary.NativeEndian.Uint32(b[memoryLastAt:])
 	done := binary.NativeEndian.Uint32(b[memoryDoneAt:])
 	return max(0, int(last)-int(done))
+}
+
+func (d *dirFiles) logSize() (int64, error) {
+	info, err := d.log.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
 }
 
 func (d *dirFiles) pages() (all int64) { return pagesIn(d.dir) }
