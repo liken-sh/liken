@@ -24,6 +24,12 @@ func (l *live) show() error {
 		l.wants.facts.Filled = true
 	}
 	catching, needSchema := l.catching.late()
+	var away []string
+	for _, name := range catching {
+		if _, linked := l.linked[name]; !linked {
+			away = append(away, name)
+		}
+	}
 	schema := l.gate.Schema().Text
 	now := l.d.board.read()
 	was := now
@@ -33,8 +39,8 @@ func (l *live) show() error {
 	now.doubtful = l.copy.Doubtful()
 	now.filled, now.mounted, now.unknown = l.wants.facts.Filled, l.wants.mounted, l.copy.Unknown()
 	changed := now.open != was.open || now.schema != was.schema || now.ready != was.ready || now.behind != was.behind || now.reason != was.reason ||
-		now.filled != was.filled || now.mounted != was.mounted || now.unknown != was.unknown || !maps.Equal(now.doubtful, was.doubtful) || !slices.Equal(catching, was.catching) || !slices.Equal(needSchema, was.needSchema)
-	now.catching, now.needSchema = catching, needSchema
+		now.filled != was.filled || now.mounted != was.mounted || now.unknown != was.unknown || !maps.Equal(now.doubtful, was.doubtful) || !slices.Equal(catching, was.catching) || !slices.Equal(away, was.away) || !slices.Equal(needSchema, was.needSchema)
+	now.catching, now.away, now.needSchema = catching, away, needSchema
 	if l.dirty && !time.Now().Before(l.measureAt) {
 		if err := l.measure(&now); err != nil {
 			return err
@@ -123,9 +129,8 @@ func (l *live) closedPeer() bool {
 	return false
 }
 
-// readiness says whether a program can expect the data here. It needs one
-// comparison since the file was opened: with another durable copy, or with
-// every copy when there is no other durable one.
+// readiness says whether a program can expect the data here. Once it can, a later
+// comparison changes nothing, however long it takes.
 func (l *live) readiness() (ready bool, reason, message string) {
 	if l.wants.gone {
 		return false, databaseGone, databaseGoneMessage
@@ -145,28 +150,20 @@ func (l *live) readiness() (ready bool, reason, message string) {
 	if !l.wants.facts.Registered {
 		return false, "NoDatabaseCopy", "The copy waits for its DatabaseCopy. It exchanges no rows before the API server has it"
 	}
-	durable, missing, comparing := false, false, false
-	for peer, isDurable := range l.wants.facts.Peers {
-		_, done := l.compared[peer]
-		if isDurable && done {
-			return true, "Compared", "The copy compared its rows with a durable copy"
-		}
-		durable = durable || isDurable
-		missing = missing || !done
-		if _, up := l.linked[peer]; up && !done {
-			comparing = true
-		}
-	}
 	// Nodes that are away hold it up, or a new copy sees no other one.
 	strangers, counted := l.wants.strangers(time.Time{}), !l.wants.census.IsZero()
+	ready, message = l.filling.ready(l.catching, len(strangers) > 0 || !counted && !l.wants.facts.Filled)
+	if ready {
+		return true, "Compared", message
+	}
+	missing, comparing := false, false
+	for peer := range l.wants.facts.Peers {
+		_, up := l.linked[peer]
+		missing = missing || !l.filling.counts[peer]
+		comparing = comparing || up && !l.filling.counts[peer]
+	}
 	if !counted && !comparing && (missing || len(strangers) > 0 || !l.wants.facts.Filled) {
 		l.d.askCensus(time.Time{})
 	}
-	if durable {
-		return false, "Filling", "The copy waits for a comparison with a durable copy"
-	}
-	if missing || len(strangers) > 0 || !counted && !l.wants.facts.Filled {
-		return false, "Filling", "The copy waits for a comparison with every other copy"
-	}
-	return true, "Compared", "The copy compared its rows with every other copy"
+	return false, "Filling", message
 }

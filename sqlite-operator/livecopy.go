@@ -36,6 +36,7 @@ type live struct {
 	complete map[string]time.Time
 	spoiled  map[string]int // the rows of each table that were found damaged, for one Event
 	catching *catching
+	filling  filling
 	opening  opening
 	drains   []chan struct{} // closed when nothing is unsent
 

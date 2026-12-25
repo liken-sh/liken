@@ -704,7 +704,12 @@ because only that keeps a running copy.
 
 **Mounting.** `NodePublishVolume` answers after the copy has its site
 and the accepted schema. With the attribute `waitForData`, it also
-waits for the first comparison, up to a deadline. An existing copy
+waits for the first comparison with a durable copy that is whole, up to a
+deadline. One proves only that the copy has what the peer had at its begin. So
+when it took longer than a minute, a second one follows, which began after the
+end of the first. A row that the peer can never send, or never take, does not
+hold up the copy: when two in a row left out rows, the second counts, and
+`status.comparisons` says how many rows differed. An existing copy
 mounts with no peer. It mounts with no API server too, after the agent has
 read the `Database` objects once since its start. Before that, the copy can
 be the one of a `Database` that was deleted and made again.

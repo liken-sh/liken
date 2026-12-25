@@ -428,8 +428,9 @@ use `catchUp`.
 
 ## Wait until a new copy has its data
 
-`{"ready": {}}` gives an answer at once: whether this copy has been
-compared with a durable one since its file was opened. A pod can use it
+`{"ready": {}}` gives an answer at once: whether this copy has
+everything that a durable copy with all the data had a short time before it
+became ready. A pod can use it
 as its readiness probe, so that it gets no traffic on a node whose copy
 is still empty. Save the function `ask` and this line in a file, and run
 it in an `exec` probe:

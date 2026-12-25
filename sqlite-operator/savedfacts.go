@@ -57,6 +57,19 @@ func (f facts) same(o facts) bool {
 		f.Schema == o.Schema && f.Copies == o.Copies && f.Durable == o.Durable && f.Registered == o.Registered && f.Boot == o.Boot && f.Inode == o.Inode && f.Site == o.Site && f.Filled == o.Filled && f.Whole == o.Whole && f.Unwanted == o.Unwanted
 }
 
+// otherDurable reports whether another node has a durable copy.
+func (f facts) otherDurable() bool {
+	for _, durable := range f.Peers {
+		if durable {
+			return true
+		}
+	}
+	return false
+}
+
+// fillsFrom reports whether a copy that is not ready needs a comparison with the peer.
+func (f facts) fillsFrom(peer string) bool { return f.Peers[peer] || !f.otherDurable() }
+
 func (f facts) clone() facts {
 	f.Peers = maps.Clone(f.Peers)
 	return f

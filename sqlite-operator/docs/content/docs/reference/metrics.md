@@ -26,7 +26,7 @@ node, so the `PodMonitor` adds the label `node`.
 
 | Metric | Type | What it shows |
 |---|---|---|
-| `sqlite_copy_ready{namespace, database}` | gauge | 1 when the copy finished its first comparison since its file was opened |
+| `sqlite_copy_ready{namespace, database}` | gauge | 1 when the copy has compared, since its file was opened, with a durable copy that has everything itself. When that took longer than a minute, a second comparison has to follow. With no other durable copy, it is 1 after the same with every other copy. It then stays 1 while the file is open |
 | `sqlite_unsent_edits{namespace, database}` | gauge | Edits of this node that no other node has confirmed |
 | `sqlite_oldest_unsent_edit_timestamp_seconds{namespace, database}` | gauge | When the oldest unsent edit was made. Absent when there is none |
 | `sqlite_commit_to_durable_seconds{namespace, database}` | histogram | The time from a commit to the answer that it is durable. It counts only the edits that a program waited for. A `wait` with `from` equal to `through` has no commit, and does not count |

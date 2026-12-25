@@ -24,7 +24,8 @@ gains or loses a digit, and not for each edit. The times in
 
 `CaughtUp` has the reason `NothingWaits` when it is `True`. When it is
 `False`, the reason is `WaitingForDurableCopies` when a request to catch
-up waits for nodes that do not answer, and `WaitingForSchema` when rows of
+up waits for nodes that do not answer, `Comparing` when those nodes are
+connected and the copy still compares its rows with them, and `WaitingForSchema` when rows of
 other nodes need a schema that this copy does not have yet. The message
 names the nodes. Before you delete the `Node` or the `DatabaseCopy` of one
 that is gone for good, make sure that its machine is off.

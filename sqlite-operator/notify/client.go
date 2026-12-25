@@ -188,10 +188,10 @@ func (c *Client) Seal(ctx context.Context) (bool, error) {
 	return err == nil && *answer.Sealed, err
 }
 
-// Ready returns nil when the copy finished its first comparison with the
-// other nodes since its file was opened. Otherwise it returns an [Error] with
-// the reason, such as Filling or WaitingForSchema. The agent answers at once, but while it is
-// away, Ready waits for it like every other call.
+// Ready returns nil when the copy has what a durable copy with all the data had a short
+// time before. Otherwise it returns an [Error] with the reason, such as Filling or
+// WaitingForSchema. The agent answers at once, but while it is away, Ready waits for it
+// like every other call.
 func (c *Client) Ready(ctx context.Context) error {
 	const doing = "asking whether the copy is ready"
 	answer, err := c.ask(ctx, doing, map[string]struct{}{"ready": {}}, func(m message) bool { return m.Ready != nil })

@@ -176,7 +176,7 @@ var (
 	damagedRows    = describe("sqlite_damaged_rows", "Rows that were damaged or that no trigger saw, and that no edit and no node replaced yet. Their contents can be wrong.", perDatabase...)
 	copyDamaged    = describe("sqlite_copy_damaged", "Whether SQLite cannot read the file and it could not be made again.", perDatabase...)
 	diskFailed     = describe("sqlite_disk_failed", "Whether SQLite could not read or write a file of the copy in the last 25 hours.", perDatabase...)
-	copyReady      = describe("sqlite_copy_ready", "Whether the copy finished its first comparison.", perDatabase...)
+	copyReady      = describe("sqlite_copy_ready", "Whether the copy has what a durable copy with all the data had.", perDatabase...)
 	peerAdded      = describe("sqlite_peer_known_timestamp_seconds", "When this agent first knew of the copy on the peer, in its present life.", with("peer")...)
 	comparedAt     = describe("sqlite_comparison_timestamp_seconds", "When the last comparison with the peer finished that left out no row.", with("peer")...)
 	differingRows  = describe("sqlite_comparison_differing_rows", "Rows that differed in the last comparison with the peer.", with("peer")...)

@@ -105,15 +105,16 @@ not know yet, the answer comes after the new schema is here.
 
 The agent sets no deadline here either. When the request waits longer
 than 10 seconds, the condition `CaughtUp` of the `DatabaseCopy` is `False`
-and names the nodes. Its reason is `WaitingForDurableCopies`, or
+and names the nodes. Its reason is `WaitingForDurableCopies` when they are
+not connected, `Comparing` when they are and the comparison still runs, or
 `WaitingForSchema` when their rows need another schema here.
 
 ## `ready`
 
     {"ready": {}}
 
-The agent answers at once whether the copy finished its first
-comparison since its file was opened:
+The agent answers at once whether the copy has everything that a durable
+copy with all the data had a short time before it became ready:
 
     {"ready": true}
     {"ready": false, "reason": "Filling", "message": "..."}

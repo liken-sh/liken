@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -23,26 +22,12 @@ func anEviction(t *testing.T, w *world) {
 	b.hasCondition(sqlite.SafeToRemove, "True", "")
 	b.hasCondition(sqlite.SafeToEvict, "True", "")
 
-	stop, stopped := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-				if _, err := a.trySet(fmt.Sprintf("while-b-is-evicted-%d", i), i); err != nil {
-					t.Error(err)
-				}
-			}
-		}
-	}()
+	end := a.writesAllTheTime()
 	for range 3 {
 		b.hasCondition(sqlite.SafeToRemove, "False", "NotHeldElsewhere")
 		equal(t, b.conditionOf(sqlite.SafeToEvict).Status, conditions.True)
 	}
-	close(stop)
-	<-stopped
+	end()
 	b.hasCondition(sqlite.SafeToRemove, "True", "") // No timer of this test compares.
 
 	record := b.path("state/mounts/one.json")

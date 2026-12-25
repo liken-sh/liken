@@ -454,6 +454,22 @@ reasons. No metric has a key, a value, a table, or a column.
   POSIX locks belong to a process, so the agent that closed the file
   dropped the locks of the program. The programs are processes of their
   own now, as they are in a cluster.
+- A new copy on a slow node said `Ready` and lacked a fifth of the rows. Its
+  comparison with a durable copy ran beside an import for many minutes, and it
+  proves only what the peer had at its begin. Now a second one has to follow
+  when the first took longer than a minute. The second is enough
+  however long it takes, because it has to bring only what came during the
+  first, and an import that does not end must not hold up a pod. The peer also
+  has to be whole during the comparison. When the comparison left out rows, the
+  copy asks again after 10 seconds, and takes the second one in a row with a
+  whole peer although it left out rows too. A row that is too large to leave
+  its node, or a sole durable copy that refused the schema, would else keep it
+  `Filling` for good. The log and `status.comparisons` say how many rows
+  differed. A copy that
+  is whole itself takes any durable one, because it can be the only one left
+  that has everything.
+- The same copy told a person to look for a machine that is off, while every node
+  was connected and sent rows. `CaughtUp` has the reason `Comparing` then.
 
 ## Measurements
 

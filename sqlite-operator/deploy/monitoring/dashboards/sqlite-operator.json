@@ -171,7 +171,7 @@
       "id": 3,
       "type": "stat",
       "title": "Copies not ready",
-      "description": "Copies that did not finish a comparison since their file was opened. A program can miss rows there. The condition Ready of the DatabaseCopy has the reason.",
+      "description": "Copies that still wait for the data of a durable copy that has everything. A program can miss rows there. The condition Ready of the DatabaseCopy has the reason.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

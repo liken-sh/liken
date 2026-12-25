@@ -220,7 +220,7 @@ type machine struct {
 // would hide an event that is missing.
 var quick = agentPace{Collect: 50 * time.Millisecond, Compare: time.Hour, ScrubEach: 50 * time.Millisecond,
 	ScrubAgain: time.Hour, Status: 20 * time.Millisecond, Drain: 2 * time.Second, Rest: 50 * time.Millisecond, Close: 20 * time.Millisecond, Late: 200 * time.Millisecond, KeepDamaged: 300 * time.Millisecond, CheckIndexes: time.Hour, CheckAgain: 20 * time.Millisecond, Evictable: 200 * time.Millisecond,
-	Asked: 300 * time.Millisecond, Again: 100 * time.Millisecond, Decide: 300 * time.Millisecond}
+	Asked: 300 * time.Millisecond, Again: 100 * time.Millisecond, Decide: 300 * time.Millisecond, LeftOut: 200 * time.Millisecond}
 
 // scenario is one case in a cluster that others used before it. It leaves
 // every node running, linked, and whole.

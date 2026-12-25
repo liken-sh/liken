@@ -125,6 +125,11 @@ type agentPace struct {
 	// Late is how long a request to catch up can wait before the DatabaseCopy
 	// and the log name the nodes that it waits for.
 	Late time.Duration
+	// Fresh is how long the first comparison can take and make the copy ready. On a slow
+	// node it can take half an hour while others write.
+	Fresh time.Duration
+	// LeftOut is the pause after a comparison that left out a row.
+	LeftOut time.Duration
 }
 
 func (p agentPace) orDefaults() agentPace {
@@ -152,6 +157,8 @@ func (p agentPace) orDefaults() agentPace {
 	set(&p.Rest, 30*time.Second)
 	set(&p.Close, 5*time.Second)
 	set(&p.Late, 10*time.Second)
+	set(&p.Fresh, time.Minute)
+	set(&p.LeftOut, 10*time.Second)
 	return p
 }
 

@@ -144,7 +144,7 @@ spec:
                     file, or until a person deletes it. With the reason `FileDamaged`,
                     the file was kept, and the copy stays closed until the agent
                     can make the file again. `CaughtUp` is false while a request waits
-                    for a durable copy that does not answer, or for a schema that has
+                    for a durable copy that does not answer or still compares, or for a schema that has
                     the tables and columns of another node's rows. Its message names
                     the nodes. `DiskFull` means the agent released the space that
                     it keeps in reserve, or the disk has little room and a person has

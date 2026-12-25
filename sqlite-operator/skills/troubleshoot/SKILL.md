@@ -288,8 +288,8 @@ The condition `Ready` of the `DatabaseCopy` has one of these reasons:
 
 | Reason | Cause | What to do |
 |---|---|---|
-| `Compared` | The copy was compared with another one since its file was opened. | Nothing. |
-| `Filling` | The copy waits for a comparison with a durable copy, or with every other copy when no other durable one exists. | Wait. If it takes long, see [The nodes do not reach each other](#the-nodes-do-not-reach-each-other). When a machine is gone for good, [power it off](https://liken.sh/sqlite/docs/guides/place-the-copies/#power-it-off-first), and then delete its `Node`. |
+| `Compared` | The copy has everything that a durable copy with all the data had a short time ago. While a program writes very many rows, the copy can be behind with the newest ones, although it is ready. | Nothing. |
+| `Filling` | The copy waits for a comparison with a durable copy that has everything itself, or with every other copy when no other durable one exists. A durable copy that still fills, or that lost its disk, does not count. When the first comparison took longer than a minute, the others can have written much since, so the copy waits for a second one. It waits for a second one too when the first left out rows, for example a row that cannot leave its node. | Wait. If it takes long, see [The nodes do not reach each other](#the-nodes-do-not-reach-each-other). When a machine is gone for good, [power it off](https://liken.sh/sqlite/docs/guides/place-the-copies/#power-it-off-first), and then delete its `Node`. |
 | `NoAcceptedSchema` | The agent knows no accepted schema. | See [A schema is refused](#a-schema-is-refused). |
 | `WaitingForSchema` | Other nodes sent rows with a table or a column that this copy does not have yet. | Wait until the node has the new schema. If it stays, check the agent's log and its access to the API server. |
 | `SchemaRefused` | The copy cannot take the accepted schema. An `Event` with the same reason has the error. | Read the message. A full disk is one cause. |
@@ -308,7 +308,13 @@ other nodes.
 Signs of this are a growing `Unsent` and `Oldest`, the alerts
 `SQLiteEditsNotSent` and `SQLiteNotCompared`, durable answers that do not
 come, and the condition `CaughtUp` with the reason
-`WaitingForDurableCopies`, whose message names the nodes.
+`WaitingForDurableCopies`, whose message names the nodes. The reason
+`Comparing` is no such sign: those nodes are connected, and the copy still
+reads what it lacks from them. Wait for it. If it stays, read
+`status.comparisons` of the `DatabaseCopy`. Where `complete` is false, rows
+were left out, and `differingRows` is how many rows differed. The copy is
+`Ready` without these rows when two comparisons in a row with a durable copy
+left them out.
 
 1. Check that the agent runs on both nodes.
 2. Look at the link of each agent to the other ones: `sqlite_peer_link_up`

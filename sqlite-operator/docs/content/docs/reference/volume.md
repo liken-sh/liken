@@ -35,9 +35,11 @@ accepted schema. On a node that never had a copy, the file has no rows
 at first, and they arrive while the program runs.
 
 With `waitForData`, the pod waits until the copy finished its first
-comparison with a durable copy, or with every other copy when no other
-durable one exists. A copy that was filled once does not wait again.
-When the time ends first, the kubelet tries again, and the pod then
+comparison with a durable copy that has everything itself, or with every
+other copy when no other durable one exists. When the first one takes
+longer than a minute, the pod waits for a second one, which brings what the
+others wrote during the first. A copy that was filled once does not wait
+again. When the time ends first, the kubelet tries again, and the pod then
 starts while the copy still fills. The Warning `SQLiteCopyStillFilling`
 on the pod says so, once. So `waitForData` shortens the time in which a
 program sees too few rows, and does not exclude it. A program that must know asks with

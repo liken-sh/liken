@@ -54,9 +54,6 @@ type request struct {
 	answer func()
 }
 
-// catchAgain is the pause after a comparison that left out a row.
-const catchAgain = 10 * time.Second
-
 func newCatching(l *live) *catching {
 	return &catching{l: l, asked: map[string]int64{}, done: map[string]int64{}, sound: map[string]bool{}, left: map[string]bool{}, whole: map[string]int64{}, again: map[string]time.Time{}}
 }
@@ -94,6 +91,7 @@ func (c *catching) lost() {
 	c.since = c.l.clock.now()
 	c.self, c.opened, c.caught = &request{at: c.since, since: time.Now()}, nil, false
 	clear(c.done)
+	c.l.filling = filling{}
 	c.retry()
 }
 
@@ -122,35 +120,41 @@ func (c *catching) retry() { clear(c.asked); clear(c.again) }
 
 func (c *catching) compared(r replica.Compared) {
 	c.left[r.Peer] = r.Unknown > 0
+	if r.Complete && r.Begun <= c.since {
+		return
+	}
+	if !c.l.ready && r.Unknown == 0 && r.Begun > c.since {
+		c.l.filling.compared(c, r)
+	}
 	switch {
 	case r.Complete:
-		if r.Begun <= c.since {
-			return
-		}
 		c.done[r.Peer], c.sound[r.Peer] = r.Begun, r.Whole
 		if !r.Whole && c.whole[r.Peer] != 0 {
 			// It lost something just now, and its next greeting says so. When it is
 			// whole again before that, no greeting comes.
-			c.again[r.Peer] = time.Now().Add(catchAgain)
+			c.again[r.Peer] = time.Now().Add(c.l.d.agent.cfg.Pace.LeftOut)
 		}
 	case r.Unknown > 0:
 		// The rows wait for a schema. The logic starts again with the next
 		// schema, and that compares again. So a timer has nothing to do here.
 	default:
 		// A row that is damaged on the peer comes when it is repaired there.
-		c.again[r.Peer] = time.Now().Add(catchAgain)
+		c.again[r.Peer] = time.Now().Add(c.l.d.agent.cfg.Pace.LeftOut)
 	}
 }
 
 func (c *catching) next() (at time.Time) {
 	oldest := c.oldest()
-	if oldest == nil {
+	if oldest == nil && c.l.ready {
 		return time.Time{}
 	}
 	for _, t := range c.again {
 		if at.IsZero() || t.Before(at) {
 			at = t
 		}
+	}
+	if oldest == nil {
+		return at
 	}
 	if late := oldest.since.Add(c.l.d.agent.cfg.Pace.Late); time.Now().Before(late) && (at.IsZero() || late.Before(at)) {
 		at = late
@@ -207,6 +211,13 @@ func (c *catching) step() error {
 		if !time.Now().Before(at) {
 			delete(c.again, peer)
 			delete(c.asked, peer)
+			if !c.l.ready && c.l.wants.facts.fillsFrom(peer) {
+				// The copy is not ready without it, also when it has caught up.
+				c.asked[peer] = c.l.clock.now()
+				if err := c.l.compare(peer); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	if c.self != nil {

@@ -286,7 +286,7 @@ func class(s shown, list []sqlite.Condition) string {
 	for _, table := range slices.Sorted(maps.Keys(s.doubtful)) {
 		fmt.Fprintf(&b, "%q %d\n", table, digits(int(s.doubtful[table])))
 	}
-	fmt.Fprintln(&b, s.measured, digits(s.unsent.Count), digits(s.lost), s.catching, s.needSchema)
+	fmt.Fprintln(&b, s.measured, digits(s.unsent.Count), digits(s.lost), s.catching, s.away, s.needSchema)
 	for _, peer := range slices.Sorted(maps.Keys(s.compared)) {
 		c := s.compared[peer]
 		fmt.Fprintln(&b, peer, c.complete, c.at.Truncate(time.Hour).Unix(), digits(c.rows))
@@ -368,9 +368,12 @@ func (d *database) conditions(s shown) (list []sqlite.Condition, bad map[string]
 	}
 	if len(s.needSchema) > 0 {
 		set(sqlite.CaughtUp, false, "WaitingForSchema", "The copy waits for a schema that has the tables and the columns of rows on these nodes: "+short(s.needSchema))
-	} else if len(s.catching) > 0 {
+	} else if len(s.away) > 0 {
 		set(sqlite.CaughtUp, false, "WaitingForDurableCopies", "The copy waits for the durable copies on these nodes: "+
-			short(s.catching)+". If a node is gone for good, make sure that its machine is off, and then delete its Node or its DatabaseCopy")
+			short(s.away)+". If a node is gone for good, make sure that its machine is off, and then delete its Node or its DatabaseCopy")
+	} else if len(s.catching) > 0 {
+		set(sqlite.CaughtUp, false, "Comparing", "The copy still compares its rows with the durable copies on these nodes, which are connected: "+short(s.catching))
+		bad[sqlite.CaughtUp] = "" // Nobody has to do anything.
 	} else if s.open {
 		set(sqlite.CaughtUp, true, "NothingWaits", "No request waits for another durable copy")
 	}

@@ -95,6 +95,7 @@ type shown struct {
 	complete   map[string]time.Time // the last comparison that left out nothing
 	known      map[string]time.Time
 	catching   []string // the durable nodes that hold up a request for long
+	away       []string // those of them that are not linked
 	needSchema []string // those of them whose rows need another schema here
 	lost       int
 	measured   bool // whether the counts are there
