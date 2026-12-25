@@ -314,6 +314,8 @@ reasons. No metric has a key, a value, a table, or a column.
 - Nothing that the agent writes for itself comes before that condition, also on a
   disk with no free block or with a read-only file system. When the agent has a
   copy of the file and cannot make the file again, the reason is `FileDamaged`.
+  That also holds when the disk fills after the file was emptied, until the agent has
+  read the rows back: the message then says not to delete the damaged file.
 - A healthy copy can also stay closed because of its disk. `SafeToRemove` and
   `SafeToEvict` are then false with the reason `DiskFull` or `DiskFailed`. SQLite
   reports some writes on a full disk as an error of the disk, so the agent looks

@@ -203,8 +203,8 @@ and its keeper is not ready. `SafeToRemove` and `SafeToEvict` of the
 |---|---|---|
 | `DamagedFileNotKept` | The file is damaged, and the agent cannot keep a copy of it. | See [A damaged file that cannot be kept](https://liken.sh/sqlite/docs/guides/damaged-copy/#a-damaged-file-that-cannot-be-kept). |
 | `FileDamaged` | The agent has a copy of the damaged file, and cannot make the file again. | See [The condition `Damaged`](https://liken.sh/sqlite/docs/guides/damaged-copy/#the-condition-damaged). |
-| `DiskFull` | The file is healthy, and the disk has no room. | See [The disk is full](https://liken.sh/sqlite/docs/guides/troubleshoot/#the-disk-is-full). |
-| `DiskFailed` | The file is healthy, and the disk gives errors. | See [The condition `DiskFailed`](https://liken.sh/sqlite/docs/guides/damaged-copy/#the-condition-diskfailed). |
+| `DiskFull` | The disk has no room. The file is healthy, but it can lack rows after a repair. The condition `Damaged` is `True` then. | See [The disk is full](https://liken.sh/sqlite/docs/guides/troubleshoot/#the-disk-is-full). |
+| `DiskFailed` | The disk gives errors. The file is healthy, but it can lack rows after a repair, as with `DiskFull`. | See [The condition `DiskFailed`](https://liken.sh/sqlite/docs/guides/damaged-copy/#the-condition-diskfailed). |
 
 The other nodes go on. So that you can still drain one of them, the operator does
 two things while the copy waits:

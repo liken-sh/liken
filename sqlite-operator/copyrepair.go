@@ -334,7 +334,7 @@ func (d *database) salvage(ctx context.Context, st *store.Store) error {
 		if errors.Is(err, store.ErrBusy) {
 			return err
 		}
-		if isFull(err) {
+		if d.agent.space.isFull(err) {
 			if d.reading.begin(); !d.reading.over(d.agent.cfg.Pace.KeepDamaged) {
 				return err
 			}

@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"math"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/ncruces/go-sqlite3"
 	"golang.org/x/sys/unix"
@@ -27,7 +30,7 @@ func TestARepairOnADiskThatTakesNothing(t *testing.T) {
 			{"no free block", unix.ENOSPC, "MiB more", sqlite.DiskFull},
 			{"read-only", unix.EROFS, "read-only", sqlite.DiskFailed},
 		} {
-			for _, step := range []string{"open", "marked", "aside"} {
+			for _, step := range []string{"open", "marked", "aside", "emptied", "reading"} {
 				if step == "open" && damage.name == "an index" {
 					continue // Only a check finds this damage, and the copy has to be open for one.
 				}
@@ -59,10 +62,16 @@ func TestARepairOnADiskThatTakesNothing(t *testing.T) {
 					case needsWrite:
 						m.hasCondition(refuses.condition, "True", "")
 						m.hasCondition(sqlite.SafeToRemove, "False", refuses.condition)
-					case step != "aside":
+					case step == "open" || step == "marked":
 						m.hasCondition(sqlite.Damaged, "True", sqlite.DamagedFileNotKept)
 						m.hasCondition(sqlite.Damaged, "True", refuses.says)
 						m.w.api.hasEvent(t, "DatabaseCopy", m.w.api.copies(t)[m.name].Name, sqlite.DamagedFileNotKept)
+					default: // The file is empty, and its rows are only in the damaged one in kept/.
+						m.hasCondition(sqlite.Damaged, "True", sqlite.FileDamaged)
+						if refuses.condition == sqlite.DiskFull {
+							m.hasCondition(sqlite.DiskFull, "True", "has not read these damaged files to their end, and tries again. Keep them")
+							equal(t, strings.Contains(m.condition(sqlite.DiskFull).Message, "Delete them"), false)
+						}
 					}
 					if !needsWrite { // There, a mount waits long, and the pauses grow.
 						equal(t, m.mount(0) != nil, true)
@@ -73,6 +82,43 @@ func TestARepairOnADiskThatTakesNothing(t *testing.T) {
 					m.keepsTheEdits(t, nil, images[i].rows, damage.lacks)
 				})
 			}
+		}
+	}
+}
+
+// TestOneErrorWhileAFileIsEmptied has a disk that fails once. The next try goes well,
+// and reads the rows back for long. One error calls no person in that time.
+func TestOneErrorWhileAFileIsEmptied(t *testing.T) {
+	images := brokenCopies(t)
+	const dir = "state/copies/*-2222-4333-8444-*/database.sqlite"
+	for i, damage := range damages[:2] {
+		for _, use := range []diskUse{{"aside", "write", dir}, {"aside", "sync", dir}, {"aside", "sync", dir + "-wal"}} {
+			t.Run(damage.name+", "+use.op+" of "+use.file[len(dir)-len("database.sqlite"):], func(t *testing.T) {
+				t.Parallel()
+				m, disk := repairWorld(t, images[i].dir, false, diskFault{onError, use, 1})
+				reads, first := make(chan struct{}), sync.Once{}
+				m.reading = make(chan struct{})
+				m.beside = func(step string) {
+					if step == "reading" {
+						first.Do(func() { close(reads) })
+					}
+				}
+				m.start()
+				select {
+				case <-reads:
+				case <-time.After(within):
+					t.Fatal("the agent does not read the rows back")
+				}
+				_, left, _ := disk.state()
+				equal(t, left, 0)
+				for range 50 {
+					equal(t, new(m.w.api.copies(t)[m.name]).WaitsForPerson(), false)
+					time.Sleep(2 * time.Millisecond)
+				}
+				close(m.reading)
+				eventually(t, "the copy opens", func() bool { return m.copyIs(true) })
+				m.hasCondition(sqlite.Damaged, "False", "")
+			})
 		}
 	}
 }

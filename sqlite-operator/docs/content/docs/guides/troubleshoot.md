@@ -521,7 +521,8 @@ Free some space:
   [old files](/docs/guides/back-up-and-restore/#a-database-that-was-deleted),
   but be careful with a directory whose name ends in `.unread` or
   `.incomplete`. It can have edits that no other node has. The message of the
-  condition names these too. See
+  condition names these too. Keep the ones that the agent has not read to
+  their end, unless nobody needs their edits: it needs them to finish a repair. See
   [The damaged files that stay](/docs/guides/damaged-copy/#the-damaged-files-that-stay).
 
 The condition is `False` with the reason `ReserveKept` again when 128 MiB

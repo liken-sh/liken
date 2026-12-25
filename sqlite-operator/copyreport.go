@@ -309,9 +309,13 @@ func (d *database) conditions(s shown) (list []sqlite.Condition, bad map[string]
 			bad[sqlite.Ready] = conditions.False
 		}
 	}
+	unread := d.notReadBack(s)
 	switch {
 	case s.waits == sqlite.DamagedFileNotKept || s.waits == sqlite.FileDamaged:
 		set(sqlite.Damaged, true, s.waits, s.damaged)
+	case len(unread) > 0:
+		set(sqlite.Damaged, true, sqlite.FileDamaged, "The file was damaged, and the agent emptied it. The disk does not let the agent read the rows back, so they are only in the damaged file, which can have edits that no other node has. "+
+			"The condition "+s.waits+" says what to do. Do not delete the damaged file before the agent has read it: "+short(unread))
 	case s.damaged != "":
 		set(sqlite.Damaged, true, sqlite.FileDamaged, "SQLite cannot read the file, and it could not be made again: "+s.damaged)
 	case len(s.doubtful) > 0:
@@ -382,19 +386,47 @@ func (d *database) conditions(s shown) (list []sqlite.Condition, bad map[string]
 			d.log.Error("Looking for damaged files", "error", err)
 		}
 	}
-	decide := ". These damaged files can have edits that did not come back, so the agent does not delete them. Delete them when nobody needs them: " + short(needed)
-	if d.agent.space.full() {
-		message := "The disk of the copies is full, and the agent gave up its reserve. Free some space"
-		if len(needed) > 0 {
-			message += decide
+	files := ""
+	if s.waits == sqlite.FileDamaged || s.waits == sqlite.DiskFull || s.waits == sqlite.DiskFailed {
+		// The closed copy still brings back what it can of the files that it did not read.
+		var later []string
+		for _, dir := range needed {
+			if !strings.HasSuffix(dir, "."+incompleteFile) {
+				later = append(later, dir)
+			}
 		}
-		set(sqlite.DiskFull, true, "ReserveReleased", message)
-	} else if len(needed) > 0 {
-		set(sqlite.DiskFull, true, "DamagedFilesKept", "The disk of the copies has little room"+decide)
+		needed = slices.DeleteFunc(needed, func(dir string) bool { return slices.Contains(later, dir) })
+		if len(later) > 0 {
+			files = ". The agent has not read these damaged files to their end, and tries again. Keep them, unless nobody needs their edits: " + short(later)
+		}
+	}
+	if len(needed) > 0 {
+		files += ". These damaged files can have edits that did not come back, so the agent does not delete them. Delete them when nobody needs them: " + short(needed)
+	}
+	if d.agent.space.full() {
+		set(sqlite.DiskFull, true, "ReserveReleased", "The disk of the copies is full, and the agent gave up its reserve. Free some space"+files)
+	} else if files != "" && d.agent.space.short() {
+		set(sqlite.DiskFull, true, "DamagedFilesKept", "The disk of the copies has little room"+files)
 	} else {
 		set(sqlite.DiskFull, false, "ReserveKept", "The disk has space")
 	}
 	return list, bad
+}
+
+// notReadBack are the damaged files that wait for the disk, as the closed copy does. The
+// file in their place is healthy, but it lacks what they have, so a person has to know.
+func (d *database) notReadBack(s shown) (dirs []string) {
+	if s.waits != sqlite.DiskFull && s.waits != sqlite.DiskFailed {
+		return nil
+	}
+	files, err := d.agent.state.damagedFiles(d.uid, unreadFile)
+	if err != nil {
+		d.log.Error("Looking for damaged files", "error", err)
+	}
+	for _, f := range files {
+		dirs = append(dirs, f.dir)
+	}
+	return dirs
 }
 
 func perTable(rows map[string]int64) (list []string) {

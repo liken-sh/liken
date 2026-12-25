@@ -31,9 +31,13 @@ hand while the agent runs. The only exception is
   message has the number of rows in each table. Every copy that has these rows
   shows it, not only the one with the bad disk. See
   [A damaged row that no other node has](#a-damaged-row-that-no-other-node-has).
-- **`FileDamaged`**: SQLite cannot read the file, and the agent could
-  not make it again. The message has the error, and what to do about the disk. The
-  agent then goes on by itself, within about 10 minutes. Meanwhile, the copy
+- **`FileDamaged`**: the file was damaged, and the disk does not let the agent
+  finish the repair. Either SQLite cannot read the file and the agent could not make
+  it again, or the agent made it again and cannot read the rows back into it. The
+  message has the error or names the condition that has it, and says what to do about
+  the disk. When it names a damaged file, do not delete that file: the rows are
+  only there. When the disk works again, the agent goes on by itself, within
+  about 10 minutes. Meanwhile, the copy
   [waits for you](https://liken.sh/sqlite/docs/guides/place-the-copies/#when-a-copy-waits-for-you).
 - **`DamagedFileNotKept`**: SQLite cannot read the file, and the agent cannot
   keep a copy of it. It waits for you. See

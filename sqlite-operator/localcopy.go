@@ -57,6 +57,7 @@ type database struct {
 	upkeep                        // what the agent saves about the file and its disk
 	keeping  patience             // for a damaged file that cannot be read whole
 	failed   int                  // how many tries to repair one failed for another reason
+	unmended bool                 // whether the last try to open ended in the repair
 	sooner   chan struct{}        // has a value when the next try should come now
 	diskGood *time.Timer          // for the end of the condition DiskFailed
 	reading  patience             // for one that cannot be read
@@ -295,7 +296,10 @@ func (d *database) setOpen(open bool) {
 // look at the free space, which sends to sooner.
 func (d *database) blockedBy(err error) (condition string, lacksRoom bool) {
 	full := d.agent.space.isFull(err)
-	if d.Finding != (finding{}) || !full && !isDiskError(err) {
+	// The file that was emptied is healthy. While it could not be emptied, cannotRepair
+	// decides, and has counted this error.
+	known := d.Finding != (finding{}) && (d.unmended || !d.Finding.Emptying)
+	if known || !full && !isDiskError(err) {
 		return "", false
 	}
 	if full && d.agent.space.makeRoom(noSpace, d.sooner) > 0 {
@@ -399,6 +403,7 @@ func (d *database) open() (*live, error) {
 }
 
 func (d *database) openOrRepair(ctx context.Context) (*live, error) {
+	d.unmended = false
 	var st *store.Store
 	if _, err := store.Look(d.dir()); errors.Is(err, os.ErrNotExist) {
 		d.forget() // A person deleted the file.
@@ -414,6 +419,7 @@ func (d *database) openOrRepair(ctx context.Context) (*live, error) {
 			failed = d.repair(ctx, err)
 		}
 		if failed != nil {
+			d.unmended = true
 			failed = d.cannotRepair(ctx, failed)
 			waits := (*waitsError)(nil)
 			if errors.As(failed, &waits) {
