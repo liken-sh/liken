@@ -125,6 +125,11 @@ func handOffDurable(ctx context.Context, catalog *Catalog, library string, run l
 	if err := safe(writeMade{}); err != nil {
 		return err
 	}
+	// In another copy, that wait said nothing of the rows that the Job wrote
+	// into the first one.
+	if err := catalog.stillSameCopy(waiting); err != nil {
+		return err
+	}
 	made, err := catalog.writeRun(ctx, library, run)
 	if err != nil {
 		return fmt.Errorf("writing the finished run of %s: %w", library, err)

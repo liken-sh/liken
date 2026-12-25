@@ -113,6 +113,14 @@ func TestATrialMovesTheJobsAndTheScreens(t *testing.T) {
 				t.Errorf("%s runs an agent of the Corrosion catalog", name)
 			}
 		}
+		// A Job writes, and nothing else does.
+		for name, readOnly := range map[string]bool{"the walk": false, "the screen": true, "the reporter": true} {
+			for _, mount := range specs[name].Containers[0].VolumeMounts {
+				if mount.Name == databaseVolumeName && mount.ReadOnly != readOnly {
+					t.Errorf("%s mounts the Database with readOnly %v, want %v", name, mount.ReadOnly, readOnly)
+				}
+			}
+		}
 		for _, container := range jobs[0].Spec.Template.Spec.Containers {
 			env := envOf(container)
 			if env[catalogDatabaseVariable] != databaseMountPath || env[catalogAPIVariable] != "" ||

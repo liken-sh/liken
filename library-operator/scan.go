@@ -311,6 +311,9 @@ func newScanner(started time.Time, log io.Writer) (*scanner, error) {
 	if err != nil {
 		return nil, err
 	}
+	if catalogInDatabase() {
+		catalog.copy = &pacedCopy{storeCopy: catalog.copy}
+	}
 	return &scanner{
 		root:           mountRoot,
 		library:        libraryKey(namespace, name),

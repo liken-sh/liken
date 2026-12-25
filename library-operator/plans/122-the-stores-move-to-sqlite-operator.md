@@ -214,7 +214,14 @@ with equal contents. So a `Job` does this instead:
 
 - It notes `site` after `catchUp`. If the copy has another one at the
   end, rows of the walk can be gone, and no answer would name them. The
-  container fails, and the retry walks again.
+  container fails, and the retry walks again. The containers of a `Job`
+  share the note in the file for the marks of the walk.
+- After every 5,000 edits, the walk waits until they are safe, for at
+  most 10 seconds. In an import of 200,000 rows without these pauses,
+  one edit in a hundred of another program took 8 to 12 seconds until it
+  was safe, and about 2 seconds with them. After one wait without an
+  answer the walk goes on without pauses, because no edit of anybody
+  gets safe then.
 - It writes each row of its own library that an answer names once more as
   the row stands, with no comparison. The next full walk compares every
   row with the volume.

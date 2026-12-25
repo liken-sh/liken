@@ -41,8 +41,8 @@ var _ storeCopy = (*corrosionAgent)(nil)
 // Corrosion has no request for this. A Job finds out by itself, from the run
 // that the Library's last report names and from the agent's metrics
 // (awaitSyncedCopy).
-func (a *corrosionAgent) catchUp(context.Context) error {
-	return fmt.Errorf("whether this copy of %s has caught up: %w", a.store, errCannotTell)
+func (a *corrosionAgent) catchUp(context.Context) (cursor, error) {
+	return cursor{}, fmt.Errorf("whether this copy of %s has caught up: %w", a.store, errCannotTell)
 }
 
 // Corrosion has no request for this either. A Job writes the name of its

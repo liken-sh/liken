@@ -43,9 +43,9 @@ type storeCopy interface {
 	subscribe(ctx context.Context, read statement, ready func(), row func(columns []string, cells []any, deleted bool)) error
 
 	// catchUp returns once this copy has every edit that was safe on other
-	// machines at the time of the call. A store that cannot tell answers
-	// errCannotTell at once.
-	catchUp(ctx context.Context) error
+	// machines at the time of the call, and says which copy that is. A store
+	// that cannot tell answers errCannotTell at once.
+	catchUp(ctx context.Context) (cursor, error)
 
 	// waitDurable returns once the edits of a write are safe on other
 	// machines. For a write that changed nothing, it waits for everything that

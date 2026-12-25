@@ -26,14 +26,16 @@ func agentOf(t *testing.T, held storeCopy) *corrosionAgent {
 func TestCorrosionCannotTellWhatIsOnOtherMachines(t *testing.T) {
 	catalog, _ := newSQLiteCatalog(t)
 	store, _ := newSQLiteProgressStore(t)
+	_, catalogBehind := catalog.copy.catchUp(t.Context())
+	_, storeBehind := store.copy.catchUp(t.Context())
 	cases := []struct {
 		name string
 		err  error
 		says string
 	}{
-		{name: "the catalog has caught up", err: catalog.copy.catchUp(t.Context()), says: "catalog"},
+		{name: "the catalog has caught up", err: catalogBehind, says: "catalog"},
 		{name: "a write to the catalog is safe", err: catalog.copy.waitDurable(t.Context(), writeMade{version: 1}, nil), says: "catalog"},
-		{name: "the progress store has caught up", err: store.copy.catchUp(t.Context()), says: "progress store"},
+		{name: "the progress store has caught up", err: storeBehind, says: "progress store"},
 		{name: "a write to the progress store is safe", err: store.copy.waitDurable(t.Context(), writeMade{version: 1}, nil),
 			says: "progress store"},
 	}

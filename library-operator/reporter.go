@@ -68,7 +68,8 @@ type reporter struct {
 	availabilityTopic string
 	catalog           *Catalog
 	// Whether the catalog is a Database. The reporter then waits for its copy
-	// once, before its first report (awaitCopy).
+	// before its first report, and again for each run that finishes
+	// (reportercopy.go).
 	inDatabase bool
 	bus        *Bus
 	log        io.Writer
@@ -85,6 +86,8 @@ type reporter struct {
 
 	mutex     sync.Mutex
 	published map[string]libraryReport
+	// The runs of a Database whose rows this copy has.
+	complete map[endedRun]bool
 	// The libraries this process has published no report of yet, because
 	// its copy of the catalog may be behind the report the broker retains.
 	waiting map[string]reportWait
@@ -232,15 +235,6 @@ func (r *reporter) serve(stopped context.Context) {
 	time.Sleep(reportFlushGrace)
 	stopBus()
 	<-done
-}
-
-// awaitCopy waits until the copy has the edits of the other machines. A report
-// of a copy that lacks rows makes the operator start Jobs for gaps that are not
-// open. The bound is the one of copyReached, for the same reason.
-func (r *reporter) awaitCopy(ctx context.Context) {
-	if err := awaitEditsOfOthers(ctx, r.catalog, reportSyncBound); err != nil && ctx.Err() == nil {
-		r.logf("reporting from a copy that can lack rows: %v", err)
-	}
 }
 
 // follow publishes every library the catalog holds, then follows the
@@ -412,7 +406,7 @@ func (r *reporter) publishLibrary(ctx context.Context, library string) {
 	if !r.copyReached(read, library, topic, func() { r.publishLibrary(ctx, library) }) {
 		return
 	}
-	report, err := r.buildReport(read, library)
+	report, err := r.completeReport(ctx, library)
 	if err != nil {
 		r.logf("could not build the report of %s: %v", library, err)
 		return

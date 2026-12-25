@@ -82,7 +82,10 @@ a plan here and name the component that implements it.
   first and moves it onto the `Database` afterwards, so no builder may
   know of a trial. `databasetrialmedia.go` keeps the Jobs of a trial
   from writing to the media. `containercatalog.go` is how a container finds out
-  which catalog it has.
+  which catalog it has, `jobcopy.go` how the containers of a Job know
+  that they all write into one copy, `reportercopy.go` how a report
+  waits for the rows of a finished run, and `pacedcopy.go` how a walk
+  leaves room for other writers.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
 - The browser and `media-operator`'s command sidecar read the cases of

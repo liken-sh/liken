@@ -121,7 +121,7 @@ func (d *trialDesk) moveScreen(pod *Pod) {
 		browser.Args = append(browser.Args, "--dialogue-index", path.Join(catalogStatePath, trialDialogueIndex))
 		setEnv(browser, libraryCatalogTotalsTopicVariable, catalogTotalsTopic(d.base, pod.Metadata.Namespace))
 		browser.VolumeMounts = append(browser.VolumeMounts,
-			VolumeMount{Name: databaseVolumeName, MountPath: databaseMountPath})
+			VolumeMount{Name: databaseVolumeName, MountPath: databaseMountPath, ReadOnly: true})
 	}
 }
 
@@ -158,6 +158,12 @@ func buildTrialReporterPod(catalog *NamespaceCatalog, desk *trialDesk, image, bu
 		},
 	}
 	onDatabase(&pod.Spec, desk.database)
+	// The reporter only reads.
+	for _, container := range pod.Spec.Containers {
+		for at := range container.VolumeMounts {
+			container.VolumeMounts[at].ReadOnly = true
+		}
+	}
 	return pod
 }
 

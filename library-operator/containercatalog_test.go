@@ -51,16 +51,40 @@ func TestARoleNeedsItsDatabase(t *testing.T) {
 	}
 }
 
-// databaseCatalog is a catalog in a Database, with the agent of its volume.
-func databaseCatalog(t *testing.T, dir string) (*Catalog, *notifytest.Server) {
-	t.Helper()
-	file, agent := openTestStore(t, dir)
-	marks, err := openWalkMarks(filepath.Join(t.TempDir(), "marks.sqlite"))
+func TestAWalkOfADatabaseIsPaced(t *testing.T) {
+	t.Setenv(catalogDatabaseVariable, databaseVolume(t, catalogSchemaPath))
+
+	walk, err := newScanner(time.Now(), io.Discard)
+
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(marks.writer.close)
-	return &Catalog{copy: file, marks: marks}, agent
+	paced, ok := walk.catalog.copy.(*pacedCopy)
+	if !ok {
+		t.Fatalf("the walk writes with a %T, want the one that pauses", walk.catalog.copy)
+	}
+	t.Cleanup(paced.storeCopy.(*storeFile).close)
+}
+
+// databaseCatalog is the catalog of a container alone in its Job, in a
+// Database, with the agent of its volume.
+func databaseCatalog(t *testing.T, dir string) (*Catalog, *notifytest.Server) {
+	t.Helper()
+	return databaseCatalogWith(t, dir, filepath.Join(t.TempDir(), "marks.sqlite"))
+}
+
+// databaseCatalogWith takes the file for the marks of a walk, which the
+// containers of one Job share.
+func databaseCatalogWith(t *testing.T, dir, marks string) (*Catalog, *notifytest.Server) {
+	t.Helper()
+	catalog, end, err := openCatalogFile(t.Context(), dir, marks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(end)
+	file, agent := openTestStore(t, dir)
+	catalog.copy.(*storeFile).agent = file.agent
+	return catalog, agent
 }
 
 func TestAContainerWaitsForTheEditsOfTheOtherMachines(t *testing.T) {

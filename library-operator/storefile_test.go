@@ -402,7 +402,10 @@ func TestAWaitEndsWithItsContext(t *testing.T) {
 		"for a write": func(ctx context.Context, file *storeFile, made writeMade) error {
 			return file.waitDurable(ctx, made, nil)
 		},
-		"for the other machines": func(ctx context.Context, file *storeFile, _ writeMade) error { return file.catchUp(ctx) },
+		"for the other machines": func(ctx context.Context, file *storeFile, _ writeMade) error {
+			_, err := file.catchUp(ctx)
+			return err
+		},
 	}
 	for name, wait := range waits {
 		t.Run(name, func(t *testing.T) {
@@ -428,11 +431,48 @@ func TestAWaitEndsWithItsContext(t *testing.T) {
 
 func TestACopyThatHasEverythingHasCaughtUp(t *testing.T) {
 	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	made := wrote(t, file, writeGenre("movie:tmdb:1", "Drama"))
 
-	if err := file.catchUp(t.Context()); err != nil {
-		t.Error(err)
+	caughtUp, err := file.catchUp(t.Context())
+
+	if err != nil || caughtUp.unchanged() != made.unchanged() {
+		t.Errorf("caught up at %+v with %v, want the state after %+v", caughtUp, err, made)
 	}
 }
+
+// The agent can have answered for the copy that is gone.
+func TestACopyThatBecomesAnotherOneCatchesUpAgain(t *testing.T) {
+	dir := databaseVolume(t, catalogSchemaPath)
+	synctest.Test(t, func(t *testing.T) {
+		file, agent := openTestStore(t, dir)
+		agent.Hold()
+		var caughtUp cursor
+		done := make(chan error, 1)
+		go func() {
+			var err error
+			caughtUp, err = file.catchUp(t.Context())
+			done <- err
+		}()
+		synctest.Wait()
+
+		wrote(t, file, anotherSite)
+		agent.Release()
+		agent.Hold()
+		synctest.Wait()
+		if len(done) != 0 {
+			t.Error("took the answer about the first copy for one about the second")
+		}
+		agent.Release()
+
+		if err := <-done; err != nil || caughtUp.site != 77 {
+			t.Errorf("caught up at %+v with %v, want the copy 77", caughtUp, err)
+		}
+	})
+}
+
+// anotherSite makes the copy another one, as sqlite-operator does when it
+// replaces a damaged file.
+var anotherSite = statement{sql: `UPDATE liken_state SET site = 77`}
 
 // SQLite deletes a temporary file as soon as it is open, so the test looks for
 // deleted ones among the open files of the process while a transaction runs.

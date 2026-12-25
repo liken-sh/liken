@@ -85,6 +85,25 @@ func TestATrialThatOnlyReadsTheMediaFillsNoGap(t *testing.T) {
 	}
 }
 
+// The fit reads the volume and writes its model there.
+func TestATrialThatOnlyReadsTheMediaFitsNoTitles(t *testing.T) {
+	for readOnly, want := range map[bool]int{true: 0, false: 1} {
+		cluster := newFakeCluster()
+		library := boundHouse(cluster)
+		library.Spec.Titles.Enabled = true
+		operator, _ := loggingOperator(t, cluster)
+		operator.trials.mediaReadOnly = map[string]bool{"house": readOnly}
+
+		if err := operator.runTitlesFit(t.Context(), library, markedReport(120, 35), nil, testNow); err != nil {
+			t.Fatal(err)
+		}
+
+		if jobs := cluster.heldJobs(); len(jobs) != want {
+			t.Errorf("with read-only media %v the operator made %d fits, want %d", readOnly, len(jobs), want)
+		}
+	}
+}
+
 func TestTheArtOfAFranchiseIsMediaToo(t *testing.T) {
 	operator := testOperator(t, newFakeCluster())
 	operator.trials.mediaReadOnly = map[string]bool{testLibraryNamespace: true}

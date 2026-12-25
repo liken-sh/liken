@@ -289,11 +289,25 @@ func missingFrom(held, rows []answerRow) []answerRow {
 	return missing
 }
 
-func (f *storeFile) catchUp(ctx context.Context) error {
-	if err := f.agent.CatchUp(ctx); err != nil {
-		return fmt.Errorf("catching up with %s: %w", f.store, err)
+// catchUp asks again when the copy became another one during the wait, because
+// nobody knows which of the two the agent spoke of.
+func (f *storeFile) catchUp(ctx context.Context) (cursor, error) {
+	for {
+		before, err := notify.ReadState(ctx, f.reader)
+		if err != nil {
+			return cursor{}, fmt.Errorf("reading %s: %w", f.store, err)
+		}
+		if err := f.agent.CatchUp(ctx); err != nil {
+			return cursor{}, fmt.Errorf("catching up with %s: %w", f.store, err)
+		}
+		after, err := notify.ReadState(ctx, f.reader)
+		if err != nil {
+			return cursor{}, fmt.Errorf("reading %s: %w", f.store, err)
+		}
+		if after.Site == before.Site {
+			return cursor{site: after.Site, seq: after.Seq}, nil
+		}
 	}
-	return nil
 }
 
 func (f *storeFile) waitDurable(ctx context.Context, made writeMade, own func(storeRow) bool) error {

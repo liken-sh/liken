@@ -20,6 +20,9 @@ type Catalog struct {
 	copy storeCopy
 	// Where a walk writes its marks. The reads of copy find them there.
 	marks markStore
+	// The copy of the Database in which the Job began (jobcopy.go), and 0 for
+	// a program that is no Job and for a Corrosion agent.
+	site int64
 }
 
 // NewCatalog builds the catalog that one Corrosion agent keeps, from the
