@@ -88,11 +88,13 @@ func unreadable(findings string) sqlite3.ErrorCode {
 		if found == nil {
 			return 0
 		}
-		code, err := strconv.Atoi(found[1])
+		extended, err := strconv.ParseUint(found[1], 10, 16)
 		if err != nil {
 			return sqlite3.IOERR // SQLite does not say which error it was.
 		}
-		if code := sqlite3.ErrorCode(code); code != sqlite3.CORRUPT {
+		// The text has the extended code, such as 266 for a read that failed.
+		var code sqlite3.ErrorCode
+		if errors.As(sqlite3.ExtendedErrorCode(extended), &code) && code != sqlite3.CORRUPT {
 			return code
 		}
 		return 0
