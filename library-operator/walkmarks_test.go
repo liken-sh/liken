@@ -142,6 +142,32 @@ func TestSeveralContainersMakeOneFileOfMarks(t *testing.T) {
 	}
 }
 
+// SQLite refuses at once to change the mode of a file that another program is
+// changing too, and does not wait as it does for a write.
+func TestTheFileOfMarksIsMadeByOneContainerAtATime(t *testing.T) {
+	for range 20 {
+		marks := filepath.Join(t.TempDir(), "marks.sqlite")
+		var opening sync.WaitGroup
+		start := make(chan struct{})
+		for range 8 {
+			opening.Go(func() {
+				<-start
+				opened, err := openWalkMarks(t.Context(), marks)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer opened.writer.close()
+				if err := (&Catalog{marks: opened}).ensureSeen(t.Context()); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		close(start)
+		opening.Wait()
+	}
+}
+
 func TestAFileOfMarksThatCannotBeMadeIsAnError(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing", "marks.sqlite")
 

@@ -75,8 +75,9 @@ func setEnv(container *Container, name, value string) {
 	}
 }
 
-// moveJob puts a Job on the Database of the trial, where there is one.
-func (d *trialDesk) moveJob(job *Job) {
+// moveJob puts a Job on the Database of the trial, where there is one. named has
+// the resources that the Library of the Job names itself.
+func (d *trialDesk) moveJob(job *Job, named LibraryContainers) {
 	if d == nil {
 		return
 	}
@@ -86,6 +87,7 @@ func (d *trialDesk) moveJob(job *Job) {
 	for index := range job.Spec.Template.Spec.Containers {
 		container := &job.Spec.Template.Spec.Containers[index]
 		setEnv(container, handoffTimeoutVariable, trialHandoffTimeout.String())
+		holdDatabase(container, containerRows[container.Name].named(named))
 	}
 }
 
@@ -158,6 +160,7 @@ func buildTrialReporterPod(catalog *NamespaceCatalog, desk *trialDesk, image, bu
 		},
 	}
 	onDatabase(&pod.Spec, desk.database)
+	holdDatabase(&pod.Spec.Containers[0], ContainerResources{})
 	// The reporter only reads.
 	for _, container := range pod.Spec.Containers {
 		for at := range container.VolumeMounts {

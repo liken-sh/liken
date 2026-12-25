@@ -10,8 +10,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"syscall"
 )
 
 // markStore keeps the table seen.
@@ -23,18 +26,36 @@ type markStore interface {
 // pod use.
 type walkMarks struct{ writer *fileWriter }
 
-// openWalkMarks makes the file at path if there is none. Several containers
-// of the pod can do that at the same time.
+// openWalkMarks makes the file at path if there is none. The containers of the
+// pod do that at the same time. SQLite does not wait for its turn to give a new
+// file a log, and fails at once when another program does the same. So one
+// container at a time does it, under a lock that ends with the container.
 //
 // Nobody needs the marks after a crash of the machine, because the pod is
 // gone then too. So no write waits for the disk.
-func openWalkMarks(path string) (*walkMarks, error) {
-	made, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600)
+func openWalkMarks(ctx context.Context, path string) (*walkMarks, error) {
+	turn, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("making the file of the walk's marks: %w", err)
 	}
-	made.Close()
-	return &walkMarks{writer: newFileWriter(path, `journal_mode(WAL)`, `synchronous(OFF)`)}, nil
+	defer turn.Close()
+	if err := syscall.Flock(int(turn.Fd()), syscall.LOCK_EX); err != nil {
+		return nil, fmt.Errorf("locking the file of the walk's marks: %w", err)
+	}
+	made, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, fmt.Errorf("making the file of the walk's marks: %w", err)
+	}
+	if err == nil {
+		made.Close()
+	}
+	marks := &walkMarks{writer: newFileWriter(path, `journal_mode(WAL)`, `synchronous(OFF)`)}
+	// The first transaction opens the file and gives it the log.
+	if _, err := marks.apply(ctx, nil); err != nil {
+		marks.writer.close()
+		return nil, err
+	}
+	return marks, nil
 }
 
 func (m *walkMarks) apply(ctx context.Context, statements []statement) (writeMade, error) {
@@ -58,7 +79,7 @@ func openCatalogFile(ctx context.Context, dir, marks string) (*Catalog, func(), 
 	catalog := &Catalog{}
 	end := func() {}
 	if marks != "" {
-		file, err := openWalkMarks(marks)
+		file, err := openWalkMarks(ctx, marks)
 		if err != nil {
 			return nil, nil, err
 		}

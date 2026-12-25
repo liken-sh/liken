@@ -194,7 +194,7 @@ func firstNumber(named, build string) string {
 // withGoMemoryLimit adds the soft limit that follows a container's memory
 // limit, where the limit leaves room for it.
 func withGoMemoryLimit(env []EnvVar, resources ResourceRequirements) []EnvVar {
-	soft := goMemoryLimit(resources)
+	soft := goMemoryLimit(resources, goMemoryHeadroom)
 	if soft == "" {
 		return env
 	}
@@ -209,12 +209,12 @@ func withGoMemoryLimit(env []EnvVar, resources ResourceRequirements) []EnvVar {
 // all. GOMEMLIMIT counts only what the runtime manages, so a soft limit at
 // half the container's limit would make the collector work far harder than
 // the kernel's limit requires.
-func goMemoryLimit(resources ResourceRequirements) string {
+func goMemoryLimit(resources ResourceRequirements, free string) string {
 	limit, err := resource.ParseQuantity(resources.Limits["memory"])
 	if err != nil {
 		return ""
 	}
-	headroom := resource.MustParse(goMemoryHeadroom)
+	headroom := resource.MustParse(free)
 	soft := limit.DeepCopy()
 	soft.Sub(headroom)
 	if soft.Cmp(headroom) < 0 {

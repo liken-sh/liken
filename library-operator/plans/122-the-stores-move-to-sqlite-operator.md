@@ -481,6 +481,12 @@ Job has the walk and the close container and no phase, and mounts the
 media read-only. No worker of a heavy fact starts. A setting for every
 `Library`, with or without a trial, is [plan 81](81-a-library-that-only-reads.md).
 
+SQLite runs inside each program that opens the `Database`, and no longer
+in the container of an agent. So each container of a trial has more
+memory than the build gives it, unless the `Library` names a number. The
+reporter counts the gaps itself, which the Corrosion agent did for it. It
+builds one report at a time, and rests longer after a longer one.
+
 The operator builds each pod as before and then changes it, so a
 `Catalog` without the annotation gets the same pods, byte for byte. The
 annotation and its code go away when the catalog moves.

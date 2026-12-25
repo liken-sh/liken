@@ -84,8 +84,12 @@ a plan here and name the component that implements it.
   from writing to the media. `containercatalog.go` is how a container finds out
   which catalog it has, `jobcopy.go` how the containers of a Job know
   that they all write into one copy, `reportercopy.go` how a report
-  waits for the rows of a finished run, and `pacedcopy.go` how a walk
-  leaves room for other writers.
+  waits for the rows of a finished run, `reporterpace.go` when the
+  reporter builds one, and `pacedcopy.go` how a walk leaves room for
+  other writers. SQLite runs inside each of these programs, so
+  `databasetrialmemory.go` gives their containers more memory, and
+  `maxReaders` in `storefile.go` bounds the connections of each. A read
+  must not start another read while it takes its rows.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
 - The browser and `media-operator`'s command sidecar read the cases of

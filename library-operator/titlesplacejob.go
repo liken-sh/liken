@@ -80,7 +80,7 @@ func (o *operator) runTitlesPlace(ctx context.Context, library *Library, report 
 	sync := o.syncFor(ctx, namespace, report.Runs)
 	job := buildTitlesPlaceJob(library, o.jobImages(), o.jobBus(), o.subtitleLanguages, sync,
 		model.Fitted, report.TitlesReadings, now)
-	o.trialIn(namespace).moveJob(job)
+	o.trialIn(namespace).moveJob(job, library.Spec.Containers)
 	created, err := o.startTitlesJob(ctx, library, job, "to place the end titles",
 		"which places the end titles", cause)
 	if !created {

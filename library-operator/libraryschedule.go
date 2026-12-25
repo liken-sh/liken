@@ -129,7 +129,7 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres [
 	plan.subgenres = subgenres
 	providers = o.confirmProviderKeys(ctx, library, providers, now)
 	job := buildLibraryJob(library, providers, o.languages, plan, o.jobImages(), o.jobBus(), now)
-	o.trialIn(namespace).moveJob(job)
+	o.trialIn(namespace).moveJob(job, library.Spec.Containers)
 	_, err := o.createJob(ctx, job)
 	if err != nil && !errors.Is(err, apiclient.ErrConflict) {
 		return fmt.Errorf("creating the library job %s: %w", job.Metadata.Name, err)

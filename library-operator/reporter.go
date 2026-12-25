@@ -101,6 +101,8 @@ type reporter struct {
 	// The rows of every replicated table, which the screens compare their
 	// own copies with.
 	totals *copyTotals
+	// The libraries to report without a rest, in a Database.
+	moved movedLibraries
 	// The mark that a Library's refresh times changed, which the bus handler
 	// raises and the republish loop answers, because the handler runs on the
 	// bus reader and must not wait on a catalog read.
@@ -221,6 +223,10 @@ func (r *reporter) serve(stopped context.Context) {
 	streams.Add(2)
 	go func() {
 		defer streams.Done()
+		if r.inDatabase {
+			r.republishInTurn(stopped, changed)
+			return
+		}
 		r.republishWhileChanging(stopped, changed)
 	}()
 	go func() {
@@ -247,7 +253,7 @@ func (r *reporter) follow(ctx context.Context) {
 
 		reached := false
 		err := r.catalog.subscribeRuns(ctx, func() { reached = true }, func(library string) {
-			r.publishLibrary(ctx, library)
+			r.publishNow(ctx, library)
 		})
 		if err != nil && ctx.Err() == nil {
 			r.logf("the run stream ended: %v", err)
@@ -338,7 +344,7 @@ func (r *reporter) publishEveryLibrary(ctx context.Context) {
 		return
 	}
 	for _, library := range r.withEmptyLibraries(libraries) {
-		r.publishLibrary(ctx, library)
+		r.publishNow(ctx, library)
 	}
 	r.mutex.Lock()
 	r.surveyed = true

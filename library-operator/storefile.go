@@ -28,6 +28,17 @@ const (
 	storeAgentName = "notify.sock"
 )
 
+// maxReaders bounds the connections that read at the same time. Each one keeps
+// its own cache and its own form of the schema, which is a few MiB, and the
+// reporter follows 17 tables at once. A read that finds none free waits, so a
+// read must not start another one while it takes its rows.
+//
+// readerCache is the page cache of one connection in KiB, as SQLite takes it.
+const (
+	maxReaders  = 4
+	readerCache = "2000"
+)
+
 // storeFile is one copy, and how an error names the store that it keeps.
 type storeFile struct {
 	store  string
@@ -50,9 +61,13 @@ func openStoreFile(ctx context.Context, store, dir, attach string) (*storeFile, 
 		// itself before an edit leaves this machine, so waitDurable promises
 		// the same as with FULL.
 		writer: newFileWriter(path, `synchronous(NORMAL)`),
-		reader: openFile(path, attach, `query_only(1)`),
+		reader: openFile(path, attach, `query_only(1)`, `cache_size(-`+readerCache+`)`),
 		agent:  notify.New(filepath.Join(dir, storeAgentName)),
 	}
+	// Without the second line, database/sql closes all but two of them after
+	// each use, and a new connection reads the whole schema again.
+	file.reader.SetMaxOpenConns(maxReaders)
+	file.reader.SetMaxIdleConns(maxReaders)
 	// Nothing opens a file before the first read. A volume that is not there
 	// is an error now, and not in the middle of a walk.
 	if _, err := notify.ReadState(ctx, file.reader); err != nil {

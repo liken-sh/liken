@@ -392,7 +392,7 @@ func TestTheSoftLimitIsWrittenInTheRuntimesUnits(t *testing.T) {
 		{"1000M", "966445568"},
 	} {
 		resources := ResourceRequirements{Limits: map[string]string{"memory": want.limit}}
-		if got := goMemoryLimit(resources); got != want.soft {
+		if got := goMemoryLimit(resources, goMemoryHeadroom); got != want.soft {
 			t.Errorf("a limit of %s gives %q, want %q", want.limit, got, want.soft)
 		}
 	}
