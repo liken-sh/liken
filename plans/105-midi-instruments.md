@@ -1,6 +1,8 @@
 # 105, MIDI instruments
 
-Proposed on 2026-12-25. Nothing is built.
+Proposed on 2026-12-25. Nothing is built. It waits for
+[plan 106](106-hardware-labels.md), which keeps `midi-operator` off the
+machines that have no MIDI.
 
 You'll be able to plug a USB keyboard into a `liken` machine, play a
 synthesizer with it, and record the notes along with the sound. With the
