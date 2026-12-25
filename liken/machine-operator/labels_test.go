@@ -33,7 +33,7 @@ func decodeLabelPatch(t *testing.T, patch []byte) (labels, annotations map[strin
 }
 
 func TestNodeLabelsNothingDeclaredPatchesNothing(t *testing.T) {
-	step := decideNodeLabels(nil, nodeWithLabels(map[string]string{"kubernetes.io/hostname": "node-1"}, nil))
+	step := decideNodeLabels(nil, hardwareDecision{}, nodeWithLabels(map[string]string{"kubernetes.io/hostname": "node-1"}, nil))
 	if step.patch != nil {
 		t.Errorf("patch = %s, want none because no labels are declared and none are owned", step.patch)
 	}
@@ -44,7 +44,7 @@ func TestNodeLabelsNothingDeclaredPatchesNothing(t *testing.T) {
 
 func TestNodeLabelsFirstApplication(t *testing.T) {
 	desired := map[string]string{"guid.foo/gpu": "true", "topology.kubernetes.io/zone": "closet"}
-	step := decideNodeLabels(desired, nodeWithLabels(nil, nil))
+	step := decideNodeLabels(desired, hardwareDecision{}, nodeWithLabels(nil, nil))
 	labels, annotations := decodeLabelPatch(t, step.patch)
 	if labels["guid.foo/gpu"] != "true" || labels["topology.kubernetes.io/zone"] != "closet" {
 		t.Errorf("labels = %v, want both declared labels", labels)
@@ -62,7 +62,7 @@ func TestNodeLabelsMatchingNodeNeedsNoPatch(t *testing.T) {
 	node := nodeWithLabels(
 		map[string]string{"guid.foo/gpu": "true", "kubernetes.io/hostname": "node-1"},
 		map[string]string{ownedLabelsAnnotation: "guid.foo/gpu"})
-	step := decideNodeLabels(desired, node)
+	step := decideNodeLabels(desired, hardwareDecision{}, node)
 	if step.patch != nil {
 		t.Errorf("patch = %s, want none because the node matches the spec", step.patch)
 	}
@@ -76,7 +76,7 @@ func TestNodeLabelsChangedValueIsReset(t *testing.T) {
 	node := nodeWithLabels(
 		map[string]string{"guid.foo/gpu": "false"},
 		map[string]string{ownedLabelsAnnotation: "guid.foo/gpu"})
-	step := decideNodeLabels(desired, node)
+	step := decideNodeLabels(desired, hardwareDecision{}, node)
 	labels, _ := decodeLabelPatch(t, step.patch)
 	if labels["guid.foo/gpu"] != "true" {
 		t.Errorf("labels = %v, want the label with the changed value set again", labels)
@@ -89,7 +89,7 @@ func TestNodeLabelsLabelRemovedFromSpecIsDeleted(t *testing.T) {
 	node := nodeWithLabels(
 		map[string]string{"guid.foo/gpu": "true"},
 		map[string]string{ownedLabelsAnnotation: "guid.foo/gpu"})
-	step := decideNodeLabels(nil, node)
+	step := decideNodeLabels(nil, hardwareDecision{}, node)
 	labels, annotations := decodeLabelPatch(t, step.patch)
 	if value, present := labels["guid.foo/gpu"]; !present || value != nil {
 		t.Errorf("labels = %v, want the label removed from the spec deleted with null", labels)
@@ -107,7 +107,7 @@ func TestNodeLabelsRemovalKeepsTheOtherLabels(t *testing.T) {
 	node := nodeWithLabels(
 		map[string]string{"guid.foo/gpu": "true", "guid.foo/nas": "true"},
 		map[string]string{ownedLabelsAnnotation: "guid.foo/gpu,guid.foo/nas"})
-	step := decideNodeLabels(desired, node)
+	step := decideNodeLabels(desired, hardwareDecision{}, node)
 	labels, annotations := decodeLabelPatch(t, step.patch)
 	if value, present := labels["guid.foo/gpu"]; !present || value != nil {
 		t.Errorf("labels = %v, want the label removed from the spec deleted", labels)
@@ -123,7 +123,7 @@ func TestNodeLabelsRemovalKeepsTheOtherLabels(t *testing.T) {
 func TestNodeLabelsLeaveOtherLabelsAlone(t *testing.T) {
 	// The annotation does not list a label that a person set.
 	node := nodeWithLabels(map[string]string{"team": "storage"}, nil)
-	step := decideNodeLabels(nil, node)
+	step := decideNodeLabels(nil, hardwareDecision{}, node)
 	if step.patch != nil {
 		t.Errorf("patch = %s, want none because a label that a person set is not this operator's to remove", step.patch)
 	}
@@ -138,8 +138,8 @@ func TestCarryOutNodeLabelsAppliesThePatch(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
-	step := decideNodeLabels(map[string]string{"guid.foo/gpu": "true"}, nodeWithLabels(nil, nil))
-	condition := carryOutNodeLabels(c, "node-1", step)
+	step := decideNodeLabels(map[string]string{"guid.foo/gpu": "true"}, hardwareDecision{}, nodeWithLabels(nil, nil))
+	condition := carryOutNodeLabels(c, "node-1", step, machineEvents{})
 	if condition.Status != api.ConditionTrue || condition.Reason != "Applied" {
 		t.Errorf("condition = %+v, want True Applied", condition)
 	}
@@ -152,8 +152,8 @@ func TestCarryOutNodeLabelsReportsAFailedPatch(t *testing.T) {
 	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
-	step := decideNodeLabels(map[string]string{"guid.foo/gpu": "true"}, nodeWithLabels(nil, nil))
-	condition := carryOutNodeLabels(c, "node-1", step)
+	step := decideNodeLabels(map[string]string{"guid.foo/gpu": "true"}, hardwareDecision{}, nodeWithLabels(nil, nil))
+	condition := carryOutNodeLabels(c, "node-1", step, machineEvents{})
 	if condition.Status != api.ConditionFalse || condition.Reason != "ApplyFailed" {
 		t.Errorf("condition = %+v, want False ApplyFailed because the API server refused the patch", condition)
 	}
@@ -181,7 +181,7 @@ func TestNodeLabelsOperatorNoneLabel(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			labels, annotations := decodeLabelPatch(t, decideNodeLabels(tc.desired, tc.node).patch)
+			labels, annotations := decodeLabelPatch(t, decideNodeLabels(tc.desired, hardwareDecision{}, tc.node).patch)
 			value, present := labels[key]
 			if present != tc.wantLabelInPatch || value != tc.wantLabel {
 				t.Errorf("label in patch: %v (present %v), want %v (present %v)", value, present, tc.wantLabel, tc.wantLabelInPatch)

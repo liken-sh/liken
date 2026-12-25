@@ -1,6 +1,6 @@
 ---
 name: hardware-modules
-description: "Make a machine's hardware appear as devices by naming its drivers in spec.modules in load order, with the parameters they need, by declaring in spec.serio the serial-line attachment a USB-CEC adapter needs, and by rebooting when a driver bound the wrong device. Use when a GPU, sound card, radio, sensor, USB controller, or USB-CEC adapter is missing from what a machine publishes, or when status.hardware.unclaimed lists a device."
+description: "Make a machine's hardware appear as devices by naming its drivers in spec.modules in load order, with the parameters they need, by declaring in spec.serio the serial-line attachment a USB-CEC adapter needs, and by rebooting when a driver bound the wrong device. Use when a GPU, sound card, radio, sensor, USB controller, or USB-CEC adapter is missing from what a machine publishes, when a machine must carry MIDI, or when status.hardware.unclaimed lists a device."
 ---
 
 This skill is the guide at https://liken.sh/docs/guides/hardware-modules/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -126,6 +126,30 @@ If `status.modules` reports `kvm_intel` or `kvm_amd` as `Failed`,
 virtualization is usually turned off in the firmware setup, under a
 name such as VT-x, VMX, SVM, or AMD-V.
 
+### Carry MIDI
+
+`status.hardware.unclaimed` does not list the modules that carry MIDI
+between instruments and programs, because `snd_usb_audio` already drives
+a USB keyboard and gives it a raw MIDI port. To let a pod use the
+kernel's MIDI router, declare two more modules:
+
+    spec:
+      modules:
+        - snd_usb_audio
+        - snd_seq_midi
+        - snd_virmidi
+
+`snd_seq_midi` connects each card's MIDI ports to the router.
+`snd_virmidi` adds a card with four virtual cables, each a MIDI port
+with the router at its other end. Each of the two also loads the router
+itself, `snd_seq`.
+
+The node then publishes the router as `sound-seq`, the virtual cables as
+`platform-snd-virmidi-0`, and the MIDI ports of each card. The label
+`liken.sh/midi` of the `Node` becomes `present`.
+[MIDI ports and the MIDI router](https://liken.sh/docs/reference/devices/#midi-ports-and-the-midi-router)
+describes the devices.
+
 ### Attach a USB-CEC adapter
 
 A USB-CEC adapter's driver is a serio driver. It binds to a serio
@@ -246,7 +270,9 @@ operator's:
     kubectl get resourceslices
 
 When a driver binds the device, its entry leaves
-`status.hardware.unclaimed`.
+`status.hardware.unclaimed`. For sound, Bluetooth, CEC, GPUs, and the MIDI router, the
+`Node`'s [hardware label](https://liken.sh/docs/reference/devices/#hardware-labels) also
+becomes `present`, and the operator's `DaemonSet` makes its pod there.
 
 Some USB devices still do not work after their drivers load. They
 power up as a bare chip with no program, and the host must upload

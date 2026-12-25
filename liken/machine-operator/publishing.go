@@ -17,7 +17,8 @@ package main
 // subsystem, because a jack reports the state of an output that the
 // same claim plays through. A Bluetooth adapter has no device node of
 // its own, so the policy recognizes it by its driver
-// (publishBluetooth). The serial line of a USB-CEC adapter needs the
+// (publishBluetooth). A sound card's MIDI ports publish apart from its
+// audio (publishAudio). The serial line of a USB-CEC adapter needs the
 // Machine's spec, and publishingserio.go has the policy for it.
 //
 // Any other hardware publishes as one exclusive device with all its
@@ -44,6 +45,11 @@ type publishedDevice struct {
 	RenderNode  bool
 	DisplayNode bool
 	Shareable   bool
+
+	// SupportsSound is true for a device that can play or record, and
+	// SupportsMIDI for a device with MIDI ports.
+	SupportsSound bool
+	SupportsMIDI  bool
 }
 
 // graphicsSubsystems are the subsystems of a GPU's own nodes: drm, and
@@ -235,8 +241,24 @@ func publishGraphics(byKind map[string][]string, kinds []string) []publishedDevi
 	return published
 }
 
-// publishAudio publishes one audio controller as one exclusive device
-// with its whole subtree.
+// publishAudio publishes a sound card as one exclusive device for its
+// audio and one for its MIDI ports, or as one device when it has only
+// one of them.
+//
+// The audio device is the primary and keeps the bare name, so a claim
+// that was allocated before the split still resolves to it. It has every
+// node but the MIDI ports: a card's hwdep nodes reach its codec, mixer,
+// or DSP, or lock its streams, and none is a MIDI port (the
+// SNDRV_HWDEP_IFACE list in include/uapi/sound/asound.h). The MIDI
+// device has the ports. Both have the control node,
+// because alsa-lib opens a card's control node before it opens a PCM or
+// raw MIDI node, and the kernel lets many programs open it.
+//
+// A card with MIDI ports and no PCM node, such as a keyboard, is one
+// device with every node of the card, under the bare name. The kernel
+// registers a card's PCM nodes before its MIDI nodes (enum
+// snd_device_type in include/sound/core.h), so a mixer that is still
+// registering never looks like such a card.
 //
 // A sound server such as PipeWire opens every PCM of the card and
 // mixes all streams through them. ALSA gives each PCM subdevice to one
@@ -244,16 +266,33 @@ func publishGraphics(byKind map[string][]string, kinds []string) []publishedDevi
 // would fail at play time in whichever pod opened second. An exclusive
 // device makes that claim wait in the scheduler instead.
 //
-// The jack nodes stay with the card, because a jack's state tells a
+// The jack nodes stay with the audio, because a jack's state tells a
 // player whether a display is connected to an output it plays through.
 // The device's subsystem is sound, because a workload selects an audio
 // controller by that subsystem.
 func publishAudio(delivery hardware.Delivery) []publishedDevice {
-	return []publishedDevice{{
-		Subsystem: "sound",
-		Nodes:     delivery.DevNodes(),
-	}}
+	nodes := delivery.DevNodes()
+	card := publishedDevice{
+		Subsystem:     "sound",
+		Nodes:         nodes,
+		SupportsSound: slices.ContainsFunc(nodes, isPCMNode),
+		SupportsMIDI:  slices.ContainsFunc(nodes, isMIDINode),
+	}
+	if !card.SupportsSound || !card.SupportsMIDI {
+		return []publishedDevice{card}
+	}
+	audio, midi := card, card
+	audio.SupportsMIDI, midi.SupportsSound = false, false
+	audio.Nodes = slices.DeleteFunc(slices.Clone(nodes), isMIDINode)
+	midi.Suffix = midiSuffix
+	midi.Nodes = slices.DeleteFunc(slices.Clone(nodes), func(path string) bool {
+		return !isMIDINode(path) && soundNodeName(path) != "controlC"
+	})
+	return []publishedDevice{audio, midi}
 }
+
+// isPCMNode reports whether a node plays or records audio.
+func isPCMNode(path string) bool { return soundNodeName(path) == "pcmC" }
 
 // publishBluetooth publishes a Bluetooth adapter as one exclusive
 // device with its usbfs node, and publishes nothing for an adapter

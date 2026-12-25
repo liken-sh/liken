@@ -56,10 +56,13 @@ spec:
       # because a node's screens depend on it. A capture is a request for
       # a picture of a screen, so this pod does not preempt a workload on
       # a full node, and the kubelet can evict it before the workloads.
-      # The same nodes as the display-operator DaemonSet: every node
-      # except one labeled display.liken.sh/display=none. On a node with
-      # no graphics card the claim matches no device, and the pod stays
-      # Pending.
+      # The same nodes as the display-operator DaemonSet, because a
+      # capture reads the screens that the operator drives. liken writes
+      # liken.sh/display=present only where the node also has a render
+      # node, so this claim can match there. display.liken.sh/display=none
+      # still keeps the pod off a node, and a later release removes that
+      # key. On a node with no graphics card and neither label, the claim
+      # matches no device, and the pod stays Pending.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -68,6 +71,9 @@ spec:
                   - key: display.liken.sh/display
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/display
+                    operator: NotIn
+                    values: ["absent"]
       tolerations:
         - operator: Exists
       containers:

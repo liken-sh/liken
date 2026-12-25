@@ -31,28 +31,32 @@ func daemonSetIn(t *testing.T, path string) *appsv1.DaemonSet {
 	return nil
 }
 
-// The label display.liken.sh/display=none keeps the DaemonSet's pod
-// off a node that has no graphics card. NotIn also matches a node with
-// no label. The requirement must be the only term, because the
-// scheduler ORs terms and a second term could place the pod on the
-// labeled node. It must be the only expression in its term, because
-// expressions are ANDed and a second one would also keep the pod off
-// nodes with no label.
-func TestDaemonSetAffinityExcludesNodesLabeledNone(t *testing.T) {
-	daemonSet := daemonSetIn(t, "deploy/operator.yaml")
-	affinity := daemonSet.Spec.Template.Spec.Affinity
-	if affinity == nil || affinity.NodeAffinity == nil ||
-		affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-		t.Fatalf("the DaemonSet %s has no required node affinity", daemonSet.Name)
-	}
-	terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-	want := corev1.NodeSelectorRequirement{
-		Key:      "display.liken.sh/display",
-		Operator: corev1.NodeSelectorOpNotIn,
-		Values:   []string{"none"},
-	}
-	if len(terms) != 1 || len(terms[0].MatchExpressions) != 1 ||
-		!equality.Semantic.DeepEqual(terms[0].MatchExpressions[0], want) {
-		t.Errorf("the node affinity is %+v, want one term with only %+v", terms, want)
+// A node with no display gets no pod from either DaemonSet, because
+// display-capture captures the screens that display-operator drives.
+// liken writes liken.sh/display=absent, and the old key
+// display.liken.sh/display=none still works for a liken that doesn't
+// write it. NotIn also matches a node with no label, so a node with
+// neither gets a pod. The requirements must be in the only term,
+// because the scheduler ORs terms and a second term could place the pod
+// on a labeled node. Expressions are ANDed, so either label keeps the
+// pod off.
+func TestDaemonSetAffinityExcludesNodesWithoutADisplay(t *testing.T) {
+	for _, manifest := range []string{"deploy/operator.yaml", "deploy/capture.yaml"} {
+		t.Run(manifest, func(t *testing.T) {
+			daemonSet := daemonSetIn(t, manifest)
+			affinity := daemonSet.Spec.Template.Spec.Affinity
+			if affinity == nil || affinity.NodeAffinity == nil ||
+				affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
+				t.Fatalf("the DaemonSet %s has no required node affinity", daemonSet.Name)
+			}
+			terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+			want := []corev1.NodeSelectorRequirement{
+				{Key: "display.liken.sh/display", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"none"}},
+				{Key: "liken.sh/display", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"absent"}},
+			}
+			if len(terms) != 1 || !equality.Semantic.DeepEqual(terms[0].MatchExpressions, want) {
+				t.Errorf("the node affinity is %+v, want one term with only %+v", terms, want)
+			}
+		})
 	}
 }

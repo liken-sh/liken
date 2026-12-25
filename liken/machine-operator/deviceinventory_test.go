@@ -18,7 +18,8 @@ import (
 )
 
 func publishDeviceInventory(r *reader, node *nodeObject, facts *machine.MachineStatus, serio []machine.SerioAttachment, mm *machineMetrics) error {
-	return readDeviceInventory(draSysfsRoot).publishDeviceInventory(r, node, facts, serio, mm)
+	devices := readDeviceInventory(draSysfsRoot)
+	return devices.publishDeviceInventory(r, node, devices.offered(facts, serio), mm)
 }
 
 type inventoryFixture struct {

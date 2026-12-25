@@ -59,11 +59,12 @@ func (b Buses) Inventory(sysRoot string) ([]Device, error) {
 // InventoryEvent reports whether a uevent can change what
 // DiscoverInventory and the delivery walks read. Every device outside
 // /devices/virtual/ can, because the inventory starts from every node
-// outside it. Under /devices/virtual/ the walks read only the misc
-// class, where /dev/uhid and /dev/uinput appear when their modules
-// load (MiscNode), and so do /dev/kvm, /dev/vhost-net, and
+// outside it. Under /devices/virtual/ the walks read two things. One is
+// the misc class, where /dev/uhid and /dev/uinput appear when their
+// modules load (MiscNode), and so do /dev/kvm, /dev/vhost-net, and
 // /dev/vhost-vsock, which machine-operator publishes as virtualization
-// devices.
+// devices. The other is the MIDI router, sound/seq, which appears when
+// snd_seq loads.
 //
 // The rest of /devices/virtual/ is the noise a node that runs
 // Kubernetes makes. Each pod that starts or stops adds or removes a
@@ -84,7 +85,7 @@ func InventoryEvent(event Uevent) bool {
 	if !strings.HasPrefix(event.DevPath, "/devices/virtual/") {
 		return true
 	}
-	return strings.HasPrefix(event.DevPath, "/devices/virtual/misc/")
+	return strings.HasPrefix(event.DevPath, "/devices/virtual/misc/") || event.DevPath == "/devices/virtual/sound/seq"
 }
 
 // enumeratedBuses are the buses DiscoverDevices walks. A node under a

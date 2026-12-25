@@ -130,6 +130,26 @@ until you roll forward again. `liken request-reboot` and
 release runs, use that release's `liken` CLI to request or approve a
 reboot.
 
+### Hardware labels that an older release does not update
+
+A release from before the
+[hardware labels](/docs/reference/devices/#hardware-labels), such as
+`liken.sh/sound`, does not know them. After a rollback to such a
+release, the labels stay on each `Node` with their last values, and
+nothing changes them. If you then add hardware to a machine, its label
+still says `absent`, and the operator for that hardware makes no pod
+there. To remove the labels from a machine that runs the older release:
+
+    kubectl label node <name> liken.sh/bluetooth- liken.sh/cec- \
+      liken.sh/display- liken.sh/gpu- liken.sh/midi- liken.sh/sound-
+
+A `Node` without the labels gets a pod of every device operator that you
+installed, and a pod with no hardware to claim stays `Pending`. To keep
+such a pod off, set only that label by hand, as in
+`kubectl label node <name> --overwrite liken.sh/cec=absent`. When the
+machine runs a newer release again, `liken` sets every label from the
+hardware.
+
 ### Before you roll back past a spec field
 
 A release later than `2026.10.08-002` can boot a proven manifest that

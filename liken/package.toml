@@ -21,6 +21,20 @@ name = "go"
 toolchain = "go"
 run = "make test-go"
 coverage = ["coverage.out"]
+# machine-operator's hardware labels repeat the conditions of these
+# claims, and its test evaluates the claims to compare.
+reads = [
+  "audio-operator/deploy/deviceclasses.yaml",
+  "audio-operator/deploy/operator.yaml",
+  "bluetooth-operator/deploy/deviceclasses.yaml",
+  "bluetooth-operator/deploy/operator.yaml",
+  "display-operator/deploy/capture.yaml",
+  "display-operator/deploy/deviceclasses.yaml",
+  "display-operator/deploy/operator.yaml",
+  "equipment-operator/deploy/cec.yaml",
+  "equipment-operator/deploy/deviceclasses.yaml",
+  "media-operator/deploy/capabilities.yaml",
+]
 
 # The hooks in .pre-commit-config.yaml that no other job runs: gofmt
 # and the hygiene checks. The jobs above run the tests and the

@@ -1,6 +1,6 @@
 ---
 name: operators
-description: How the liken-sh operators keep their view of the cluster and their devices current. Covers the guards every Kubernetes watch loop needs, the scenarios a watch loop must pass in a test, status writes, conditions and the Events they post, timers, device traffic, the node label that keeps a device DaemonSet off a node, the replacement of a pod that the kubelet ended, the order of preference between Linux, Kubernetes, and code of the project's own, where an operator runs and where its workloads run, and the decision to watch through client-go, with references for the code of a watch and of a read from the cache. Use when writing or reviewing an operator's watch, informer, reconcile pass, read of a watched kind, status write, condition, Event, metric, backstop, timer, device polling, wait for a socket, replaced pod, device DaemonSet, RBAC, deploy base, or signer of pod certificates. A new or changed condition, Event, or metric also changes the manual, so load the manuals skill with this one.
+description: How the liken-sh operators keep their view of the cluster and their devices current. Covers the guards every Kubernetes watch loop needs, the scenarios a watch loop must pass in a test, status writes, conditions and the Events they post, timers, device traffic, the node labels that keep a device DaemonSet off a node, the replacement of a pod that the kubelet ended, the order of preference between Linux, Kubernetes, and code of the project's own, where an operator runs and where its workloads run, and the decision to watch through client-go, with references for the code of a watch and of a read from the cache. Use when writing or reviewing an operator's watch, informer, reconcile pass, read of a watched kind, status write, condition, Event, metric, backstop, timer, device polling, wait for a socket, replaced pod, device DaemonSet, RBAC, deploy base, or signer of pod certificates. A new or changed condition, Event, or metric also changes the manual, so load the manuals skill with this one.
 ---
 
 # Writing and reviewing operators
@@ -35,7 +35,7 @@ watch, and check the watch against every guard and scenario here.
   upstream fault:** "Linux first, then Kubernetes, then code of our
   own".
 - **A device `DaemonSet` or its node affinity:** "A device DaemonSet
-  stays off a node labeled none".
+  stays off a node labeled absent".
 - **RBAC, a deploy base, or the scope of a kind:** "An operator runs
   in liken-system and watches every namespace".
 - **A signer of pod certificates, a `podCertificate` or
@@ -321,13 +321,13 @@ workaround for an upstream fault also says when the workaround can
 go, so that a later session can remove it when upstream ships the
 fix.
 
-## A device DaemonSet stays off a node labeled none
+## A device DaemonSet stays off a node labeled absent
 
 A device operator's `DaemonSet` makes a pod on every node, and the pod
 claims the node's hardware. On a node with no such hardware, the claim
-matches no device, and the pod stays `Pending` for good. So every
-such `DaemonSet` has this node affinity in its own `deploy/`
-manifest, and a person keeps the pod off a node with one label:
+matches no device, and the pod stays `Pending`. So `liken` labels every
+`Node` `present` or `absent` for each kind of hardware, and every such
+`DaemonSet` has this node affinity in its own `deploy/` manifest:
 
 ```yaml
 affinity:
@@ -335,42 +335,42 @@ affinity:
     requiredDuringSchedulingIgnoredDuringExecution:
       nodeSelectorTerms:
         - matchExpressions:
-            - key: <operator group>/<hardware>
+            - key: liken.sh/<hardware>
               operator: NotIn
-              values: ["none"]
+              values: ["absent"]
 ```
 
-- **The key.** Use one key for each kind of hardware, in the
-  operator's own API group, with the value `none`, such as
-  `audio.liken.sh/sound-card`. A new `DaemonSet` gets a new key of the
-  same form. To see the keys in use, search the `deploy/` manifests
-  for `operator: NotIn`.
+- **The key.** `liken` writes `liken.sh/<hardware>` from the devices
+  that the machine publishes, such as `liken.sh/cec`. Read the label of
+  the hardware without which the pod is of no use, and check that its
+  claim can match wherever the label is `present`. `display-capture`
+  claims only a render node, but it captures the screens that
+  `display-operator` drives, so it reads `liken.sh/display`, which is
+  `present` only with a render node. A new kind of hardware needs a new label in `liken`,
+  whose `present` condition is the claim's own. Root plan 106 explains
+  this.
 - **The default.** `NotIn` also matches a node that has no such label,
-  as the Kubernetes page on set-based requirements says. So with no
-  label, the `DaemonSet` makes a pod on every node, and the claim
-  decides where the pod can start. Use one term with one expression. A
-  second term is ORed with the first, and it lets the pod back onto a
-  labeled node. A second expression narrows where the pod runs.
-  `nodeSelectorTerms` is an atomic list, so when a cluster owner
-  patches in a node affinity, the patch replaces the term. The guide
-  says so.
-- **The label.** A person declares the label in the node's `Machine`,
-  in `spec.nodeLabels`. That field rejects only keys that start with
-  `liken.sh/`, so it accepts a key in an operator's subdomain. A
-  `Machine` accepts such a key only from `liken` 2026.09.28-002 on. An
-  older release rejects it, so an install guide must also show how to
-  set the label with `kubectl label`, for a cluster on an older
-  release. The machine operator applies the label, and it removes the
-  label when the key leaves the spec. A person can also set the label
-  with `kubectl label node`, and `liken` leaves in place a label that
-  it did not declare. When the label changes, the `DaemonSet`
-  controller deletes or adds the pod.
+  as the Kubernetes page on set-based requirements says. So on a cluster
+  without `liken`, or with a release that doesn't write the label, the
+  `DaemonSet` makes a pod on every node, and the claim decides where the
+  pod can start. A second term is ORed with the first, and it lets the
+  pod back onto a labeled node. `nodeSelectorTerms` is an atomic list,
+  so when a cluster owner patches in a node affinity, the patch replaces
+  the term. The guide says so.
+- **The old keys.** A `DaemonSet` from before `liken` wrote these labels
+  also has an expression for a key that a person writes, in the
+  operator's own API group, with the value `none`, such as
+  `equipment.liken.sh/cec`. It is in the same term, so either label
+  keeps the pod off. It stays for one release, and a later release
+  removes it. A new `DaemonSet` gets no such key.
+- **The label.** Nobody can declare a `liken.sh/` label in a `Machine`.
+  On a cluster without `liken`, a person sets it to `absent` with
+  `kubectl label node`. When a label changes, the `DaemonSet` controller
+  deletes or adds the pod.
 - **The test.** A test in the operator reads the `DaemonSet` from
-  `deploy/` and checks that it has the one term with its key, such as
-  `audio-operator/nodeaffinity_test.go`.
-- **The guide.** The install guide has the section "Keep the pods off
-  nodes with no ...", in the same words as the guides of the other
-  operators.
+  `deploy/` and checks that it has the one term with exactly its
+  expressions, as `TestTheDaemonSetStaysOffANodeWithoutAnAdapter` in
+  `equipment-operator` does.
 
 ## An operator runs in liken-system and watches every namespace
 

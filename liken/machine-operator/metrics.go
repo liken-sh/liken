@@ -245,8 +245,9 @@ func (m *machineMetrics) observeDevices(devices []kubernetes.SliceDevice) {
 }
 
 // deviceClass returns the device's class attribute. The class names
-// come from a fixed table (hardware/names.go), so the label has a
-// bounded set of values. A device with no class counts as "unknown",
+// come from a fixed table (hardware/names.go), and the devices with no
+// hardware add virtualization and sequencer, so the label has a bounded
+// set of values. A device with no class counts as "unknown",
 // so the counts add up to the number of devices in the slice.
 func deviceClass(d kubernetes.SliceDevice) string {
 	if attr, held := d.Attributes["class"]; held && attr.String != nil && *attr.String != "" {

@@ -48,14 +48,15 @@ the install needs no clone:
 `DaemonSet`. Each of its pods claims one CEC adapter through the
 `cec-adapter` `DeviceClass`. It can also match a GPU with DisplayPort
 CEC. [Select only USB adapters](#select-only-usb-adapters) if the
-machine offers both. On a node with no adapter the pod stays
-`Pending`, so
-[keep the pods off nodes with no CEC adapter](#keep-the-pods-off-nodes-with-no-cec-adapter).
-The [`CECBus`](https://liken.sh/equipment/docs/reference/cecbuses/) reference describes what the
-pod reports, and the [`Television`](https://liken.sh/equipment/docs/reference/televisions/)
-reference describes the TV that a `CECBus` in `Control` finds.
-To [control TV power](https://liken.sh/equipment/docs/guides/control-tv-power/) on its own,
-you can skip the receiver setup below.
+machine offers both. `liken` labels a node with no adapter, and it
+gets no pod. On a cluster without `liken`, the pod stays `Pending`
+there until you [keep the pods off nodes with no CEC
+adapter](#keep-the-pods-off-nodes-with-no-cec-adapter). The
+[`CECBus`](https://liken.sh/equipment/docs/reference/cecbuses/) reference describes what the pod
+reports, and the [`Television`](https://liken.sh/equipment/docs/reference/televisions/)
+reference describes the TV that a `CECBus` in `Control` finds. To
+[control TV power](https://liken.sh/equipment/docs/guides/control-tv-power/) on its own, you can
+skip the receiver setup below.
 
 Each pod serves its readiness and liveness probes at `/healthz` on port
 9200, and they succeed only while the node workload's main loop
@@ -106,10 +107,13 @@ pod so the `DaemonSet` creates a replacement with a new claim.
 
 ## Keep the pods off nodes with no CEC adapter
 
-The `DaemonSet` creates a pod on every node. On a node with no CEC
-adapter, the claim matches no device and the pod stays `Pending`. To
-create no pod on such a node, label the node
-`equipment.liken.sh/cec: none`.
+The `DaemonSet` makes no pod on a node labeled `liken.sh/cec: absent`.
+`liken` labels every `Node` `liken.sh/cec: present` or `liken.sh/cec:
+absent` from the hardware that it finds, so on `liken` you need no
+step. A `Machine` can't declare a label that starts with `liken.sh/`.
+When a label changes, the
+[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
+controller deletes or creates the pod on that node to match.
 
 The `DaemonSet` in the base has this node affinity, so you need no
 patch:
@@ -123,49 +127,48 @@ affinity:
             - key: equipment.liken.sh/cec
               operator: NotIn
               values: ["none"]
+            - key: liken.sh/cec
+              operator: NotIn
+              values: ["absent"]
 ```
 
-`NotIn` also matches a node that has no such label, as the Kubernetes
-page on
-[set-based requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)
-describes. So the `DaemonSet` creates a pod on every node without the
-label, and on no node labeled `none`. When a label changes, the
-[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
-controller deletes the pod from a node that no longer matches and
-creates one on a node that matches again.
+Both expressions must match, so either label keeps the pod off a node.
+`NotIn` also matches a node that has no such label ([set-based
+requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)),
+so a node with neither label gets a pod. On a node with no CEC
+adapter, that pod's claim matches no device, and the pod stays
+`Pending`.
 
-Declare the label in the node's `Machine`, so the machine's own record
-keeps it:
+On a cluster without `liken`, label each node with no CEC adapter:
+
+    kubectl label node node-1 liken.sh/cec=absent
+
+To run the pod on the node again, remove the label:
+
+    kubectl label node node-1 liken.sh/cec-
+
+A node that is removed and registers again has a new `Node` without
+the label, and you must label it again.
+
+The old label, `equipment.liken.sh/cec: none`, still works for a
+cluster whose `liken` doesn't write `liken.sh/cec` yet. A later
+release removes it. Declare it in the node's `Machine`:
 
     spec:
       nodeLabels:
         equipment.liken.sh/cec: none
 
 A `Machine` accepts a key in a `liken.sh` subdomain from `liken`
-2026.09.28-002 on. An older release refuses it, so on an older release
-use the `kubectl label` method below.
-
-The `liken` machine operator applies the label to the running node,
-and a machine that is demoted or installed again registers its new
-Node with the label. To run the pod on the node again, remove the key
-from `spec.nodeLabels`, and `liken` removes the label from the node,
-even when you had set it with `kubectl` first.
-
-You can also label the node with `kubectl`:
+2026.09.28-002 on. On an older release, label the node with `kubectl`:
 
     kubectl label node node-1 equipment.liken.sh/cec=none
 
-The label stays on the node across reboots, because `liken` removes
-only the labels that a `Machine` declared. But it is on the Node
-object, so when the machine is demoted or installed again and
-registers a new Node, you must label the new Node. To run the pod on
-the node again, remove the label:
+To undo this, remove the key from `spec.nodeLabels`, or run `kubectl
+label` again with the key and a trailing `-` in place of `=none`.
 
-    kubectl label node node-1 equipment.liken.sh/cec-
-
-If you patch a node affinity onto this `DaemonSet`, your patch
-replaces the base's list of terms, including the `none` term, so copy
-the `none` requirement into each term of your patch.
+A patch that sets a node affinity on this `DaemonSet` replaces the
+base's list of terms, so copy both expressions into each term of your
+patch.
 
 ## Which devices the operator adopts
 

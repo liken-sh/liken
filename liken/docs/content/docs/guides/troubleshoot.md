@@ -802,6 +802,33 @@ runs can remove everything the repository applied.
 [Give a workload a device](/docs/guides/devices/#when-a-claim-does-not-schedule)
 gives the checks, in order.
 
+## A device operator has no pod on a machine
+
+A device operator, such as `audio-operator`, makes no pod on a `Node`
+whose [hardware label](/docs/reference/devices/#hardware-labels) is
+`absent`:
+
+    kubectl get nodes -L liken.sh/sound,liken.sh/bluetooth,liken.sh/cec,liken.sh/gpu,liken.sh/display,liken.sh/midi
+    kubectl describe machine <name>
+
+The `HardwareLabelChanged` events on the `Machine` show the changes of
+the last hour. If the machine has the hardware, `liken` does not publish
+its device, usually because no driver is bound to it.
+[Load the drivers for a machine's hardware](/docs/guides/hardware-modules/)
+gives the steps, and the label becomes `present` when the device
+appears.
+
+If a label does not change, read two conditions of the `Machine`:
+
+* `InventoryCurrent` is `Unknown` when the machine operator cannot read
+  the [hardware](#the-hardware-inventory-looks-out-of-date). It leaves
+  the labels as they are until it can.
+* `NodeLabelsApplied` is `False` when the API server refused the change.
+  The message names the labels and gives the error.
+
+A machine that was rolled back to an older release can keep
+[labels that nothing updates](/docs/guides/rollback/#hardware-labels-that-an-older-release-does-not-update).
+
 ## A pod with an allocated claim stays in ContainerCreating
 
     kubectl describe pod <pod> -n <namespace>
@@ -825,6 +852,13 @@ controller owns is created again, and its claim is allocated to a
 matching device on any machine. If the new pod stays `Pending`, no
 device matches, so plug the device in again. A pod that no controller
 owns is not created again, so create it yourself.
+
+A device operator's own pod, such as the pod of `audio-operator`, goes
+away when the machine has no other device for it. The machine's
+[hardware label](/docs/reference/devices/#hardware-labels) becomes
+`absent` 30 seconds after the unplug, and the `DaemonSet` then deletes
+the `Pending` pod. When you plug the device in again, the label becomes
+`present` and the `DaemonSet` creates the pod.
 
 A pod that uses a named `ResourceClaim` that holds an unplugged device
 is not evicted. Its container fails to start, and its events mention
@@ -875,6 +909,7 @@ the condition's name. The other events are these:
 | `Roamed` | `Machine` | `Normal` | A radio moved from one access point of its network to another. The message gives both access points, with the channel and the band of each. |
 | `Associated` | `Machine` | `Normal` | A radio associated with an access point, at boot or after it lost its previous one. The message gives the access point and the reason for the loss. |
 | `DeviceUnplugged` | `Machine` | `Warning` | A device that a prepared claim held was unplugged, or appeared again at its address. The machine taints the device `liken.sh/unplugged`, and Kubernetes evicts the claim's pods. The message gives the device and the claim. The [device reference](/docs/reference/devices/#an-unplugged-device-evicts-its-pods) says what follows. |
+| `HardwareLabelChanged` | `Machine` | `Normal` | The operator set a [hardware label](/docs/reference/devices/#hardware-labels) of the machine's `Node`, because the hardware appeared, was missing for 30 seconds, or someone edited the label. The message gives the label, both values, and the hardware. |
 | `BackstopRepaired` | `Machine` | `Warning` | The operator's periodic backstop pass found and corrected a change that no event had started a pass for. The machine is correct again. A missed event is a bug in `liken`, so report it with the message, which names each step that wrote. |
 | `ClusterProvenRepaired` | `Machine` | `Normal` | The machine's proven copy of the `Cluster` document was not the document that the machine runs, so its next boot would have run another document. The operator wrote the running document as the proven copy. The message gives the hash of both documents. [The next boot would run another Cluster document](#the-next-boot-would-run-another-cluster-document) explains the copies. |
 | `RebootTurnGranted` | `Machine` | `Normal` | The cluster granted the machine a reboot turn. |

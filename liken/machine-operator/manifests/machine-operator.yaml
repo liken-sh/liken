@@ -22,7 +22,7 @@ metadata:
 ---
 # The pod below is privileged on its machine, so its rights in the
 # cluster are kept to what one machine needs: its own Machine and
-# Node, its own ResourceSlice, and the creation of the Cluster. The
+# Node, its node's ResourceSlices, and the creation of the Cluster. The
 # cluster operator has the rights over the fleet, such as the Cluster's
 # status and the OS pods on other nodes.
 #
@@ -71,16 +71,18 @@ rules:
   # it is cordoned. It deletes the Node when it demotes the machine from
   # leader (demotion.go), because k3s removes the etcd member of a
   # deleted Node. It patches the Node to cordon and uncordon it for a
-  # drain (drain.go) and to set the labels of the spec (labels.go). It
-  # has `patch` and not `update` because it changes only its own fields:
-  # the unschedulable flag, the spec's labels, and its own annotations.
+  # drain (drain.go), to set the labels of the spec (labels.go), and to
+  # set the labels of the machine's hardware (hardwarelabels.go). It has
+  # `patch` and not `update` because it changes only its own fields: the
+  # unschedulable flag, those labels, and its own annotations.
   - apiGroups: [""]
     resources: [nodes]
     verbs: [get, list, watch, delete, patch]
   # The node's ResourceSlice lists the devices that workloads can claim
   # through DRA (dra.go). As with Machines, the rule covers every
-  # ResourceSlice, and the operator writes and watches only the slice
-  # named for its node.
+  # ResourceSlice. The operator writes only its own slice, and watches
+  # the slices of every driver on its node, with a field selector, for
+  # the hardware labels.
   - apiGroups: [resource.k8s.io]
     resources: [resourceslices]
     verbs: [get, list, watch, create, update, delete]

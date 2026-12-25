@@ -63,8 +63,8 @@ func rebindClaimDevices(claimUID string, devices func() map[string]hardware.Devi
 		if !ok {
 			continue
 		}
-		if _, virtual := virtualizationNamed(allocated); virtual {
-			// A virtualization device has no hardware to rebind.
+		if _, virtual := virtualNamed(allocated); virtual {
+			// The device has no hardware to rebind.
 			continue
 		}
 		device, ok := resolveHardware(allocated, devices())

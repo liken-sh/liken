@@ -50,28 +50,36 @@ var draNaming = sync.OnceValue(func() *hardware.PCIIDs {
 // because the slice writer writes each pool as a single slice.
 const maxSliceDevices = 128
 
-// publishDeviceInventory writes this node's ResourceSlice only after
-// a complete observation. Otherwise an empty list would delete the
-// slice and a partial one would withdraw working devices.
-func (i deviceInventory) publishDeviceInventory(r *reader, node *nodeObject, facts *machine.MachineStatus, serio []machine.SerioAttachment, mm *machineMetrics) error {
-	if err := i.err(); err != nil {
-		return err
-	}
+// offered returns the devices that the slice publishes for the hardware
+// that this walk found. After an incomplete walk the list is partial.
+func (i deviceInventory) offered(facts *machine.MachineStatus, serio []machine.SerioAttachment) []kubernetes.SliceDevice {
 	devices := inventoryDevices(i.all, func(d hardware.Device) hardware.Delivery {
 		return i.deliveries[deviceName(d)]
 	}, protectionOf(facts), serio)
-	devices = withVirtualization(devices, i.virtual)
+	devices = withVirtual(devices, i.virtual)
 	if len(devices) > maxSliceDevices {
 		fmt.Fprintf(os.Stderr, "device inventory: %d devices exceed one slice's capacity of %d; dropping the overflow\n",
 			len(devices), maxSliceDevices)
 		devices = devices[:maxSliceDevices]
 	}
+	return devices
+}
+
+// publishDeviceInventory writes this node's ResourceSlice with the
+// devices that offered returned, only after a complete observation.
+// Otherwise an empty list would delete the slice and a partial one
+// would withdraw working devices.
+func (i deviceInventory) publishDeviceInventory(r *reader, node *nodeObject, offered []kubernetes.SliceDevice, mm *machineMetrics) error {
+	if err := i.err(); err != nil {
+		return err
+	}
 	// The metric counts before taintUnplugged adds the devices that are
 	// gone, so it counts only hardware that is present.
-	mm.observeDevices(devices)
+	mm.observeDevices(offered)
 	// A device that was unplugged while a prepared claim held it stays
-	// in the slice with a taint that evicts the claim's pods.
-	devices = taintUnplugged(devices, unpluggedDevices())
+	// in the slice with a taint that evicts the claim's pods. The clone
+	// keeps the taints out of offered, which the hardware labels read.
+	devices := taintUnplugged(slices.Clone(offered), unpluggedDevices())
 
 	owner := kubernetes.OwnerReference{
 		APIVersion: "v1",
@@ -217,8 +225,11 @@ func inventoryDevices(discovered []hardware.Device,
 			// driver's, because other drivers set it too. A DeviceClass
 			// that selects it matches every device that can run a sound
 			// server, whichever driver published it.
-			if p.Subsystem == "sound" {
-				attrs["sound.liken.sh/supportsSound"] = kubernetes.AttrBool(true)
+			if p.SupportsSound {
+				attrs[supportsSoundAttribute] = kubernetes.AttrBool(true)
+			}
+			if p.SupportsMIDI {
+				attrs[supportsMIDIAttribute] = kubernetes.AttrBool(true)
 			}
 			// address is in this driver's domain, so matchAttribute on
 			// it pairs only this driver's devices. Another driver, such
@@ -247,7 +258,9 @@ func inventoryDevices(discovered []hardware.Device,
 	return out
 }
 
-func withVirtualization(devices, virtual []kubernetes.SliceDevice) []kubernetes.SliceDevice {
+// withVirtual adds the devices that belong to the kernel and to no
+// hardware: the virtualization devices and the MIDI router.
+func withVirtual(devices, virtual []kubernetes.SliceDevice) []kubernetes.SliceDevice {
 	out := append(slices.Clone(devices), virtual...)
 	slices.SortFunc(out, func(a, b kubernetes.SliceDevice) int {
 		return strings.Compare(a.Name, b.Name)
@@ -283,6 +296,11 @@ func attributeString(s string) string {
 	}
 	return s[:64]
 }
+
+// supportsSoundAttribute marks a device that a sound server can use. No
+// single driver owns its domain: this operator sets it on a sound card
+// that can play or record, and bluetooth-operator on an adapter's media bus.
+const supportsSoundAttribute = "sound.liken.sh/supportsSound"
 
 // pciBusIDAttribute is the standard Kubernetes attribute for a PCI
 // address, in the extended BDF format Domain:Bus:Device.Function. See

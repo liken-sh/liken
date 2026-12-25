@@ -36,12 +36,14 @@ func documentsOf[T any](t *testing.T, path, kind string) []T {
 	return out
 }
 
-// An administrator labels a node that has no GPU
-// media.liken.sh/gpu=none to keep the pod off it, and every other node
-// must get a pod. Node selector terms are ORed, so a second term could
-// place the pod on a node labeled none. A second expression in the term
-// could keep the pod off an unlabeled node.
-func TestDaemonSetAffinityExcludesOnlyNodesLabeledGpuNone(t *testing.T) {
+// A node that has no GPU gets no pod. liken labels it
+// liken.sh/gpu=absent, and the old key media.liken.sh/gpu=none still
+// works for a liken that doesn't write the new label. A node with
+// neither label must get a pod. Node selector terms are ORed, so a
+// second term could place the pod on a labeled node. Expressions in a
+// term are ANDed, so either label keeps the pod off, and a third
+// expression could keep the pod off an unlabeled node.
+func TestDaemonSetAffinityExcludesOnlyNodesWithoutAGpu(t *testing.T) {
 	daemonSet := documentsOf[appsv1.DaemonSet](t, "../deploy/capabilities.yaml", "DaemonSet")[0]
 	affinity := daemonSet.Spec.Template.Spec.Affinity
 	if affinity == nil || affinity.NodeAffinity == nil ||
@@ -49,9 +51,11 @@ func TestDaemonSetAffinityExcludesOnlyNodesLabeledGpuNone(t *testing.T) {
 		t.Fatalf("the DaemonSet %s has no required node affinity", daemonSet.Name)
 	}
 	terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-	want := corev1.NodeSelectorRequirement{Key: "media.liken.sh/gpu", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"none"}}
-	if len(terms) != 1 || len(terms[0].MatchExpressions) != 1 ||
-		!equality.Semantic.DeepEqual(terms[0].MatchExpressions[0], want) {
+	want := []corev1.NodeSelectorRequirement{
+		{Key: "media.liken.sh/gpu", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"none"}},
+		{Key: "liken.sh/gpu", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"absent"}},
+	}
+	if len(terms) != 1 || !equality.Semantic.DeepEqual(terms[0].MatchExpressions, want) {
 		t.Errorf("the node affinity is %+v, want one term with only %+v", terms, want)
 	}
 }

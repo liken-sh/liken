@@ -33,14 +33,15 @@ func daemonSetIn(t *testing.T, path string) *appsv1.DaemonSet {
 	return nil
 }
 
-// A person keeps the pod off a node that has no CEC adapter by labeling
-// the node equipment.liken.sh/cec=none. NotIn also matches a node with
-// no such label, so every other node runs the pod. The affinity must be
-// this one expression in one term. Node selector terms are ORed, so a
-// second term could admit the labeled node, and the expressions of a
-// term are ANDed, so a second expression could exclude a node with no
-// label.
-func TestTheDaemonSetStaysOffANodeLabeledNone(t *testing.T) {
+// A node that has no CEC adapter gets no pod. liken labels it
+// liken.sh/cec=absent, and the old key equipment.liken.sh/cec=none
+// still works for a liken that doesn't write the new label. NotIn also
+// matches a node with no such label, so a node with neither label runs
+// the pod. The affinity must be these two expressions in one term.
+// Node selector terms are ORed, so a second term could admit a labeled
+// node, and the expressions of a term are ANDed, so either label keeps
+// the pod off and a third expression could exclude an unlabeled node.
+func TestTheDaemonSetStaysOffANodeWithoutAnAdapter(t *testing.T) {
 	t.Parallel()
 	daemonSet := daemonSetIn(t, "deploy/cec.yaml")
 	affinity := daemonSet.Spec.Template.Spec.Affinity
@@ -49,13 +50,11 @@ func TestTheDaemonSetStaysOffANodeLabeledNone(t *testing.T) {
 		t.Fatalf("the DaemonSet %s has no required node affinity", daemonSet.Name)
 	}
 	terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-	want := corev1.NodeSelectorRequirement{
-		Key:      "equipment.liken.sh/cec",
-		Operator: corev1.NodeSelectorOpNotIn,
-		Values:   []string{"none"},
+	want := []corev1.NodeSelectorRequirement{
+		{Key: "equipment.liken.sh/cec", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"none"}},
+		{Key: "liken.sh/cec", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"absent"}},
 	}
-	if len(terms) != 1 || len(terms[0].MatchExpressions) != 1 ||
-		!equality.Semantic.DeepEqual(terms[0].MatchExpressions[0], want) {
+	if len(terms) != 1 || !equality.Semantic.DeepEqual(terms[0].MatchExpressions, want) {
 		t.Errorf("the node affinity is %+v, want one term that holds only %+v", terms, want)
 	}
 }

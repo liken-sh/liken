@@ -8,7 +8,8 @@
 # A template, so that each pod gets its own claim for the adapter on
 # its own node. On a node without an adapter the claim matches no
 # device and the pod stays Pending, so nobody has to list the machines
-# that have one.
+# that have one. The node affinity below makes no pod on a node labeled
+# as having none.
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
@@ -51,11 +52,13 @@ spec:
         app: equipment-operator-cec
     spec:
       serviceAccountName: equipment-operator-cec
-      # A person labels a node `equipment.liken.sh/cec: none` to remove
-      # the Pending pod from a node with no adapter. NotIn also matches
-      # a node without the label, so by default every node gets a pod.
-      # A patch that sets its own node affinity replaces this whole list
-      # of terms, because the list is atomic.
+      # A node with no adapter gets no pod. `liken` labels each node
+      # `liken.sh/cec: absent` or `present`. The label
+      # `equipment.liken.sh/cec: none` still works for a `liken` that
+      # doesn't write the new one, and a later release removes it. NotIn
+      # also matches a node without the label, so a node with neither
+      # label gets a pod. A patch that sets its own node affinity
+      # replaces this whole list of terms, because the list is atomic.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -64,6 +67,9 @@ spec:
                   - key: equipment.liken.sh/cec
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/cec
+                    operator: NotIn
+                    values: ["absent"]
       # A TV is connected to a machine that drives a screen, and such a
       # machine has a NoSchedule taint.
       # The pod tolerates every taint, so only its claim decides where

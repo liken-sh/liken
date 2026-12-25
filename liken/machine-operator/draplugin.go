@@ -145,14 +145,17 @@ func (p *draPlugin) NodePrepareResources(ctx context.Context, req *drav1.NodePre
 // would publish at this moment. A device's own name is its primary
 // entry, and any other name is a device's name plus a companion's
 // suffix. An exact name match comes first, because one device's name
-// can begin with another's. A virtualization device has no hardware,
-// so its name resolves through publishingvirtualization.go.
+// can begin with another's. A virtualization device and the MIDI
+// router have no hardware, so their names resolve through virtualNamed.
 //
 // It returns errWithheld for a device that delivers a protected disk,
 // and errNotPublished for a name that no present device publishes.
 func (i deviceInventory) resolveAllocated(name string, serio []machine.SerioAttachment, platform protection) (publishedDevice, error) {
-	if v, ok := virtualizationNamed(name); ok {
-		return i.resolveVirtualization(v)
+	if virtual, ok := virtualNamed(name); ok {
+		if !i.offersVirtual(name) {
+			return publishedDevice{}, errNotPublished
+		}
+		return virtual, nil
 	}
 	if device, ok := i.byName[name]; ok {
 		delivery, ok := i.deliveries[name]

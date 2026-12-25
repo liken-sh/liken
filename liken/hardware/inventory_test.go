@@ -179,11 +179,11 @@ func TestBoardDevicesTolerateAMissingTree(t *testing.T) {
 }
 
 // The inventory's uevent match keeps every device event outside
-// /devices/virtual/, and under it, only the misc class's. The veth
-// pairs and their queues are what pods starting and stopping send. A
-// kernel object outside /devices/ is no device at all: an NFS mount
-// adds and removes its RPC clients under /kernel/sunrpc/, and a module
-// that loads announces itself under /module/.
+// /devices/virtual/, and under it, only the misc class's and the MIDI
+// router's. The veth pairs and their queues are what pods starting and
+// stopping send. A kernel object outside /devices/ is no device at all:
+// an NFS mount adds and removes its RPC clients under /kernel/sunrpc/,
+// and a module that loads announces itself under /module/.
 func TestInventoryEvent(t *testing.T) {
 	cases := []struct {
 		devpath string
@@ -193,6 +193,8 @@ func TestInventoryEvent(t *testing.T) {
 		{"/devices/platform/MSFT0101:00/tpm/tpm0", true},
 		{"/devices/pnp0/00:04/tty/ttyS0", true},
 		{"/devices/virtual/misc/uhid", true},
+		{"/devices/virtual/sound/seq", true},
+		{"/devices/virtual/sound/timer", false},
 		{"/devices/virtual/net/veth0f1c75eb", false},
 		{"/devices/virtual/net/veth0f1c75eb/queues/rx-0", false},
 		{"/devices/virtual/block/loop3", false},

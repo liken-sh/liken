@@ -1,8 +1,11 @@
 # 105, MIDI instruments
 
-Proposed on 2026-12-25. Nothing is built. It waits for
-[plan 106](106-hardware-labels.md), which keeps `midi-operator` off the
-machines that have no MIDI.
+Proposed on 2026-12-25. Nothing is built.
+[Plan 106](completed/106-hardware-labels.md) keeps `midi-operator` off
+the machines that have no MIDI, and [`liken` milestone
+115](../liken/plans/completed/115-a-sound-cards-midi-is-a-device-of-its-own.md)
+gives it the devices to claim. A machine with instruments declares the
+modules `snd_seq_midi` and `snd_virmidi`.
 
 You'll be able to plug a USB keyboard into a `liken` machine, play a
 synthesizer with it, and record the notes along with the sound. With the

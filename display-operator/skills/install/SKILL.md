@@ -232,9 +232,11 @@ repository applies the same base through
 
 The operator runs as a `DaemonSet`, so you don't name the machine
 with the monitors. Each pod claims the graphics card on its own node.
-On a node with no graphics card, the claim finds no device and the pod
-stays `Pending`, which uses no resources. To start no pod there, see
-[Keep the pods off nodes with no graphics card](#keep-the-pods-off-nodes-with-no-graphics-card).
+On a node with no graphics card, the claim finds no device. `liken`
+labels such a node, and it gets no pod. On a cluster without `liken`,
+the pod stays `Pending`, which uses no resources, until you [keep the
+pods off nodes with no graphics
+card](#keep-the-pods-off-nodes-with-no-graphics-card).
 
     kubectl -n liken-system get pods -o wide
 
@@ -391,9 +393,17 @@ plugin or a `media-api` of the older release. It writes the
 
 ## Keep the pods off nodes with no graphics card
 
-To start no operator pod on a node with no graphics card, label the
-node `display.liken.sh/display: none`. The `DaemonSet` in the base
-already has this node affinity, so you need no patch:
+The `display-operator` and `display-capture` `DaemonSet`s make no pod
+on a node labeled `liken.sh/display: absent`. `liken` labels every
+`Node` `liken.sh/display: present` or `liken.sh/display: absent` from
+the hardware that it finds, so on `liken` you need no step. A
+`Machine` can't declare a label that starts with `liken.sh/`. When a
+label changes, the
+[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
+controller deletes or creates the pods on that node to match.
+
+Both `DaemonSet`s in the base have this node affinity, so you need no
+patch:
 
 ```yaml
 affinity:
@@ -404,49 +414,47 @@ affinity:
             - key: display.liken.sh/display
               operator: NotIn
               values: ["none"]
+            - key: liken.sh/display
+              operator: NotIn
+              values: ["absent"]
 ```
 
-`NotIn` also matches a node that has no such label, as the
-Kubernetes page on
-[set-based requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)
-describes, so every node without the label gets a pod. When a label
-changes, the
-[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
-controller deletes the pod from a node that no longer matches, and
-starts one on a node that matches again.
+Both expressions must match, so either label keeps the pods off a
+node. `NotIn` also matches a node that has no such label ([set-based
+requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)),
+so a node with neither label gets the pods. On a node with no graphics
+card, their claims match no device, and the pods stay `Pending`.
 
-Declare the label in the node's `Machine`, with the rest of the
-machine's declaration:
+On a cluster without `liken`, label each node with no graphics card:
+
+    kubectl label node node-1 liken.sh/display=absent
+
+To run the pods on the node again, remove the label:
+
+    kubectl label node node-1 liken.sh/display-
+
+A node that is removed and registers again has a new `Node` without
+the label, and you must label it again.
+
+The old label, `display.liken.sh/display: none`, still works for a
+cluster whose `liken` doesn't write `liken.sh/display` yet. A later
+release removes it. Declare it in the node's `Machine`:
 
     spec:
       nodeLabels:
         display.liken.sh/display: none
 
 A `Machine` accepts a key in a `liken.sh` subdomain from `liken`
-2026.09.28-002 on. An older release refuses the key, so on an older
-release label the node with `kubectl`, as shown below.
-
-The `liken` machine operator applies the label to the running node,
-and a machine that is demoted or installed again registers a new
-`Node` that has the label from the start. To run the pod on that node
-again, remove the key from `spec.nodeLabels`, and `liken` removes the
-label from the node, even when you first set it with `kubectl`.
-
-You can also label the node with `kubectl`:
+2026.09.28-002 on. On an older release, label the node with `kubectl`:
 
     kubectl label node node-1 display.liken.sh/display=none
 
-A label set this way stays on the node after a reboot, because
-`liken` removes only labels that a `Machine` declared. But a machine
-that is demoted or installed again registers a new `Node`, and you
-must label it again. To run the pod on the node again, remove the
-label:
+To undo this, remove the key from `spec.nodeLabels`, or run `kubectl
+label` again with the key and a trailing `-` in place of `=none`.
 
-    kubectl label node node-1 display.liken.sh/display-
-
-A patch of your own that sets a node affinity on this `DaemonSet`
-replaces the list of terms in the base, including the `none` term.
-Copy the `none` requirement into each term of your patch.
+A patch that sets a node affinity on either `DaemonSet` replaces the
+base's list of terms, so copy both expressions into each term of your
+patch.
 
 ## Running a development build
 

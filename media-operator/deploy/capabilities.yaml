@@ -72,12 +72,14 @@ spec:
       priorityClassName: system-node-critical
       tolerations:
         - operator: Exists
-      # Label a node that has no render node media.liken.sh/gpu: none,
-      # and it gets no pod. NotIn also matches a node without the label,
-      # so an unlabeled node gets a pod that starts only when its claim
-      # is allocated. A patch that sets its own
-      # node affinity replaces this list of terms, because the list is
-      # atomic.
+      # A node that has no render node gets no pod. liken labels each
+      # node liken.sh/gpu: absent or present. The label
+      # media.liken.sh/gpu: none still works for a liken that doesn't
+      # write the new one, and a later release removes it. NotIn also
+      # matches a node without the label, so a node with neither label
+      # gets a pod that starts only when its claim is allocated. A patch
+      # that sets its own node affinity replaces this list of terms,
+      # because the list is atomic.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -86,6 +88,9 @@ spec:
                   - key: media.liken.sh/gpu
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/gpu
+                    operator: NotIn
+                    values: ["absent"]
       containers:
         - name: agent
           image: ghcr.io/liken-sh/media-operator-capabilities:latest

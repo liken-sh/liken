@@ -54,6 +54,7 @@ func TestTheFakeAnswersReadsAndWrites(t *testing.T) {
 		{"an unknown collection", http.MethodGet, "/api/v1/pods/x", "", http.StatusNotFound},
 		{"a create", http.MethodPost, "/api/v1/nodes", `{"metadata":{"name":"node-2"}}`, http.StatusCreated},
 		{"an update", http.MethodPut, "/api/v1/nodes/node-1/status", `{"metadata":{"name":"node-1"}}`, http.StatusOK},
+		{"a merge patch", http.MethodPatch, "/api/v1/nodes/node-1", `{"metadata":{"labels":{"a":"b"}}}`, http.StatusOK},
 		{"a delete", http.MethodDelete, "/api/v1/nodes/node-1", "", http.StatusOK},
 	}
 	for _, c := range cases {
@@ -164,5 +165,41 @@ func TestCheckVersionsAnswersUpdatesAsTheAPIServerDoes(t *testing.T) {
 				t.Errorf("resourceVersion = %q, want %q", got, c.version)
 			}
 		})
+	}
+}
+
+// A merge patch adds and removes keys and takes the next
+// resourceVersion. A patch that changes nothing keeps the version, as
+// the API server does.
+func TestAMergePatchChangesTheStoredObject(t *testing.T) {
+	fake, client := newTestServer(t)
+	fake.ApplyPatches()
+	labels := func(patch string) map[string]string {
+		t.Helper()
+		var node struct {
+			Metadata struct {
+				Labels map[string]string `json:"labels"`
+			} `json:"metadata"`
+		}
+		response := request(t, client, http.MethodPatch, "/api/v1/nodes/node-1", patch)
+		if err := json.NewDecoder(response.Body).Decode(&node); err != nil {
+			t.Fatal(err)
+		}
+		return node.Metadata.Labels
+	}
+
+	labels(`{"metadata":{"labels":{"a":"1","b":"2"}}}`)
+	got := labels(`{"metadata":{"labels":{"a":null}}}`)
+	version := fake.ResourceVersion("/api/v1/nodes", "node-1")
+	labels(`{"metadata":{"labels":{"b":"2"}}}`)
+
+	if len(got) != 1 || got["b"] != "2" {
+		t.Errorf("labels = %v, want only b=2", got)
+	}
+	if after := fake.ResourceVersion("/api/v1/nodes", "node-1"); version != "12" || after != version {
+		t.Errorf("resourceVersion = %s, and %s after a patch that changes nothing; want 12 both times", version, after)
+	}
+	if status := request(t, client, http.MethodPatch, "/api/v1/nodes/node-1", `{`).StatusCode; status != http.StatusBadRequest {
+		t.Errorf("a patch that does not parse answered %d, want 400", status)
 	}
 }

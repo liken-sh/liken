@@ -32,13 +32,16 @@ func daemonSetIn(t *testing.T, path string) *appsv1.DaemonSet {
 	return nil
 }
 
-// A person keeps the pod off a node with no Bluetooth adapter by
-// labeling the node. NotIn also matches a node that has no such label.
-// The requirement must be the only term, because Kubernetes ORs terms
-// and a second term would let the pod onto the labeled node. It must
-// also be the only expression in its term, because a second expression
-// would restrict which unlabeled nodes the pod can run on.
-func TestTheDaemonSetStaysOffANodeLabeledNone(t *testing.T) {
+// A node with no Bluetooth adapter gets no pod. liken labels it
+// liken.sh/bluetooth=absent, and the old key with the value none still
+// works for a liken that doesn't write the new label. NotIn also
+// matches a node that has no such label, so a node with neither label
+// gets a pod. The requirements must be in the only term, because
+// Kubernetes ORs terms and a second term would let the pod onto a
+// labeled node. Expressions in one term are ANDed, so either label
+// keeps the pod off, and any third expression would restrict which
+// unlabeled nodes the pod can run on.
+func TestTheDaemonSetStaysOffANodeWithoutAnAdapter(t *testing.T) {
 	daemonSet := daemonSetIn(t, "deploy/operator.yaml")
 	affinity := daemonSet.Spec.Template.Spec.Affinity
 	if affinity == nil || affinity.NodeAffinity == nil ||
@@ -46,13 +49,11 @@ func TestTheDaemonSetStaysOffANodeLabeledNone(t *testing.T) {
 		t.Fatalf("the DaemonSet %s has no required node affinity", daemonSet.Name)
 	}
 	terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-	want := corev1.NodeSelectorRequirement{
-		Key:      "bluetooth.liken.sh/bluetooth",
-		Operator: corev1.NodeSelectorOpNotIn,
-		Values:   []string{"none"},
+	want := []corev1.NodeSelectorRequirement{
+		{Key: "bluetooth.liken.sh/bluetooth", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"none"}},
+		{Key: "liken.sh/bluetooth", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"absent"}},
 	}
-	if len(terms) != 1 || len(terms[0].MatchExpressions) != 1 ||
-		!equality.Semantic.DeepEqual(terms[0].MatchExpressions[0], want) {
+	if len(terms) != 1 || !equality.Semantic.DeepEqual(terms[0].MatchExpressions, want) {
 		t.Errorf("the node affinity is %+v, want one term that holds only %+v", terms, want)
 	}
 }

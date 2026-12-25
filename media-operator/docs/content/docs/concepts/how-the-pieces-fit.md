@@ -31,12 +31,13 @@ set, so other workloads can use its other devices.
 ## What runs
 
 The install creates these `Deployment`s in `liken-system`:
-`media-operator`, the media API `media-api`, and the message bus `bus`,
-which runs one Mosquitto broker. It also creates the `DaemonSet`
-`media-capabilities`, whose pod publishes what a node's GPU media
-driver can decode, encode, and scale. On a node with no GPU the pod
-stays `Pending`. Label that node `media.liken.sh/gpu: none` and it gets
-no pod.
+`media-operator`, the media API `media-api`, and the message bus
+`bus`, which runs one Mosquitto broker. It also creates the
+`DaemonSet` `media-capabilities`, whose pod publishes what a node's
+GPU media driver can decode, encode, and scale. `liken` labels a node
+with no GPU `liken.sh/gpu: absent`, and it gets no pod. On a cluster
+without `liken`, the pod stays `Pending` there until you label the
+node.
 
 `media-api` captures a `Player` over HTTPS. It fetches the screen from
 `display-api` and the sound from `audio-api`, and muxes them into one

@@ -8,6 +8,7 @@
 # shared by every pod would allocate one adapter on one node. On a node
 # with no adapter, the claim cannot be allocated and the pod stays
 # Pending, so the DaemonSet needs no list of the nodes that have one.
+# The node affinity below makes no pod on a node labeled as having none.
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
@@ -64,12 +65,14 @@ spec:
       # while the node starts, and the devices must be published before
       # a pod can claim them.
       priorityClassName: system-node-critical
-      # A node labeled `bluetooth.liken.sh/bluetooth: none` gets no pod.
-      # Put the label on a node with no adapter, where the pod would
-      # otherwise stay Pending forever. `NotIn` also matches a node with
-      # no such label, so by default every node gets a pod. A patch that
-      # sets its own node affinity replaces this list of terms, because
-      # the list is atomic.
+      # A node with no adapter gets no pod, where the pod would
+      # otherwise stay Pending forever. `liken` labels each node
+      # `liken.sh/bluetooth: absent` or `present`. The label
+      # `bluetooth.liken.sh/bluetooth: none` still works for a `liken`
+      # that doesn't write the new one, and a later release removes it.
+      # `NotIn` also matches a node with no such label, so a node with
+      # neither label gets a pod. A patch that sets its own node affinity
+      # replaces this list of terms, because the list is atomic.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -78,6 +81,9 @@ spec:
                   - key: bluetooth.liken.sh/bluetooth
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/bluetooth
+                    operator: NotIn
+                    values: ["absent"]
       tolerations:
         - operator: Exists
       # The kernel supports `AF_BLUETOOTH` sockets only in the host's

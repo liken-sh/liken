@@ -5,7 +5,8 @@
 # buses. It is a template so that each pod of the DaemonSet gets its own
 # claim on the card of its own node. A node with no graphics card has no
 # matching device, so its pod stays Pending until one appears, and you
-# do not have to list which machines have screens.
+# do not have to list which machines have screens. The node affinity
+# below makes no pod on a node labeled as having no display.
 #
 # The card node is allocated to one claim, so only this pod sets modes
 # on the card. The render node is shareable, so transcoders can use the
@@ -77,11 +78,14 @@ spec:
       # because the devices must be published before anything can
       # claim them.
       priorityClassName: system-node-critical
-      # A node labeled display.liken.sh/display=none gets no pod. Every
-      # other node gets one, and the claim decides where it can start,
-      # so a node with no graphics card keeps a Pending pod until you
-      # label it. A patch that sets its own node affinity replaces this
-      # whole list of terms.
+      # liken labels each node liken.sh/display=absent or present, and an
+      # absent node gets no pod. The label display.liken.sh/display=none
+      # still works for a liken that doesn't write the new one, and a
+      # later release removes it. A node with neither label gets a pod,
+      # and the claim decides where it can start, so without liken a node
+      # with no graphics card keeps a Pending pod until you label it. A
+      # patch that sets its own node affinity replaces this whole list of
+      # terms.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -90,6 +94,9 @@ spec:
                   - key: display.liken.sh/display
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/display
+                    operator: NotIn
+                    values: ["absent"]
       tolerations:
         - operator: Exists
       # The kernel sends uevents only to the initial user namespace. A

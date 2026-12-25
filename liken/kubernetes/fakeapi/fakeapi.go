@@ -15,12 +15,14 @@
 // its copies current. A test of optimistic concurrency calls
 // CheckVersions, and the fake then answers an update the way the API
 // server does: 409 for a stale copy, and no new version for a write
-// that changes nothing.
+// that changes nothing. It answers a patch with the stored object and
+// changes nothing, until a test calls ApplyPatches.
 package fakeapi
 
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"reflect"
@@ -28,6 +30,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	jsonpatch "gopkg.in/evanphx/json-patch.v4"
 )
 
 // Collection is one collection's kind and its objects. The kind goes
@@ -55,6 +59,10 @@ type Server struct {
 	// checkVersions, while it is true, refuses an update from a stale
 	// copy and keeps the version of an update that changes nothing.
 	checkVersions bool
+
+	// applyPatches, while it is true, applies each merge patch to the
+	// stored object.
+	applyPatches bool
 }
 
 type queuedEvent struct {
@@ -94,6 +102,15 @@ func (s *Server) CheckVersions() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.checkVersions = true
+}
+
+// ApplyPatches makes each merge patch from now on change the stored
+// object and reach the watches. A patch that changes nothing keeps the
+// object's version and sends no event, as on the API server.
+func (s *Server) ApplyPatches() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.applyPatches = true
 }
 
 // New returns a server that holds the given collections.
@@ -183,6 +200,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				_ = json.NewEncoder(w).Encode(item)
 				return
 			}
+			if r.Method == http.MethodPatch && s.applyPatches {
+				patched, err := mergePatch(item, r.Body)
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				if !sameObject(patched, item) {
+					s.store(collection, "MODIFIED", patched)
+					c.Items[i] = patched
+					item = patched
+				}
+			}
 			if r.Method == http.MethodPut {
 				var written map[string]any
 				_ = json.NewDecoder(r.Body).Decode(&written)
@@ -207,6 +236,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNotFound)
 	_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`))
+}
+
+// mergePatch answers a copy of the object with a JSON merge patch
+// applied.
+func mergePatch(object map[string]any, body io.Reader) (map[string]any, error) {
+	patch, _ := io.ReadAll(body)
+	current, _ := json.Marshal(object)
+	merged, err := jsonpatch.MergePatch(current, patch)
+	if err != nil {
+		return nil, err
+	}
+	var patched map[string]any
+	return patched, json.Unmarshal(merged, &patched)
 }
 
 // version answers the resourceVersion an object names.

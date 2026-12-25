@@ -1,6 +1,9 @@
 # 106, A machine's labels say which hardware it has
 
-Proposed on 2026-12-25. Nothing is built.
+Proposed and built on 2026-12-25. The drills on real machines, item 3 of
+"How we'll prove it", have not run.
+[Plan 107](../107-drop-the-hand-written-hardware-labels.md) has the
+second release, which drops the hand-written labels.
 
 A device operator will run only on machines that have its hardware.
 Today its `DaemonSet` makes a pod for every machine. On a machine with
@@ -9,7 +12,7 @@ no such hardware the pod's claim matches nothing, and the pod stays
 can't avoid this itself: in 1.37 and 1.38 the `DaemonSet` controller
 reads a node's name, labels, and taints, and never its devices.
 
-[Plan 105, MIDI instruments](105-midi-instruments.md), waits for this
+[Plan 105, MIDI instruments](../105-midi-instruments.md), waits for this
 plan, because few machines have instruments.
 
 ## The labels
@@ -23,8 +26,8 @@ use it can match, so the conditions are the claims' own.
 | `liken.sh/sound` | any device with `supportsSound` | `audio-operator`, `audio-capture` |
 | `liken.sh/bluetooth` | a device whose driver is `btusb` | `bluetooth-operator` |
 | `liken.sh/cec` | a device whose subsystem is `cec` | `equipment-operator-cec` |
-| `liken.sh/gpu` | a `renderNode` | `display-capture`, `media-capabilities` |
-| `liken.sh/display` | a `displayNode`, a `renderNode`, and the `i2c-dev` wire of a display on the same GPU | `display-operator` |
+| `liken.sh/gpu` | a `renderNode` | `media-capabilities` |
+| `liken.sh/display` | a `displayNode`, a `renderNode`, and the `i2c-dev` wire of a display on the same GPU | `display-operator`, `display-capture` |
 
 Plan 105 will add `liken.sh/midi`. A `Machine` can't declare a label
 that starts with `liken.sh/`, so nobody can contradict what `liken`
@@ -62,11 +65,10 @@ pods back.
 
 ## What else changes
 
-`audio-operator` publishes no Bluetooth speaker on a machine that has no
-sound card
-([the open problem](../audio-operator/plans/open-problems/a-machine-with-a-radio-and-no-sound-card-publishes-no-devices.md)).
-This plan will fix that, because `liken.sh/sound` will send the pod to
-such a machine.
+`audio-operator` published no Bluetooth speaker on a machine that has no
+sound card, because it took the missing card for a failed read. This
+plan fixes that, because `liken.sh/sound` sends the pod to such a
+machine.
 
 ## What we set aside
 

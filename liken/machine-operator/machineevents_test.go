@@ -28,7 +28,8 @@ import (
 )
 
 // plugInSoundCard writes an audio controller into the fake sysfs: a pci
-// device bound to a driver, with one ALSA control node under it.
+// device bound to a driver, with an ALSA control node and a playback
+// node under it.
 func plugInSoundCard(t *testing.T, sysRoot string) {
 	t.Helper()
 	plugInSoundCardAt(t, sysRoot, "0000:00:1f.3", 0)
@@ -38,15 +39,18 @@ func plugInSoundCardAt(t *testing.T, sysRoot, address string, index int) {
 	t.Helper()
 	card := filepath.Join(sysRoot, "bus", "pci", "devices", address)
 	node := filepath.Join(card, "sound", fmt.Sprintf("card%d", index), fmt.Sprintf("controlC%d", index))
-	for _, dir := range []string{node, filepath.Join(sysRoot, "bus", "pci", "drivers", "snd_hda_intel"), filepath.Join(sysRoot, "class", "sound")} {
+	playback := filepath.Join(filepath.Dir(node), fmt.Sprintf("pcmC%dD0p", index))
+	for _, dir := range []string{node, playback, filepath.Join(sysRoot, "bus", "pci", "drivers", "snd_hda_intel"), filepath.Join(sysRoot, "class", "sound")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("creating the sound card directories: %v", err)
 		}
 	}
 	files := map[string]string{
-		filepath.Join(card, "modalias"): "pci:v00008086d000054C8",
-		filepath.Join(node, "dev"):      fmt.Sprintf("116:%d", index),
-		filepath.Join(node, "uevent"):   fmt.Sprintf("DEVNAME=snd/controlC%d", index),
+		filepath.Join(card, "modalias"):   "pci:v00008086d000054C8",
+		filepath.Join(node, "dev"):        fmt.Sprintf("116:%d", index),
+		filepath.Join(node, "uevent"):     fmt.Sprintf("DEVNAME=snd/controlC%d", index),
+		filepath.Join(playback, "dev"):    fmt.Sprintf("116:%d", 128+index),
+		filepath.Join(playback, "uevent"): fmt.Sprintf("DEVNAME=snd/pcmC%dD0p", index),
 	}
 	for path, content := range files {
 		if err := os.WriteFile(path, []byte(content+"\n"), 0o644); err != nil {
@@ -54,8 +58,9 @@ func plugInSoundCardAt(t *testing.T, sysRoot, address string, index int) {
 		}
 	}
 	links := map[string]string{
-		filepath.Join(card, "driver"):    filepath.Join(sysRoot, "bus", "pci", "drivers", "snd_hda_intel"),
-		filepath.Join(node, "subsystem"): filepath.Join(sysRoot, "class", "sound"),
+		filepath.Join(card, "driver"):        filepath.Join(sysRoot, "bus", "pci", "drivers", "snd_hda_intel"),
+		filepath.Join(node, "subsystem"):     filepath.Join(sysRoot, "class", "sound"),
+		filepath.Join(playback, "subsystem"): filepath.Join(sysRoot, "class", "sound"),
 	}
 	for link, target := range links {
 		if err := os.Symlink(target, link); err != nil {

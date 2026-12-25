@@ -24,7 +24,9 @@ type deviceInventory struct {
 
 func readDeviceInventory(sysRoot string) deviceInventory {
 	var i deviceInventory
-	i.virtual, i.deliveryErr = virtualizationSliceDevices(sysRoot, sysctlRoot)
+	virtualization, virtualizationErr := virtualizationSliceDevices(sysRoot, sysctlRoot)
+	router, routerErr := midiRouterDevices(sysRoot)
+	i.virtual, i.deliveryErr = append(virtualization, router...), errors.Join(virtualizationErr, routerErr)
 	buses, err := hardware.ReadBuses(sysRoot, draNaming())
 	i.buses, i.busErr = buses.Devices, err
 	all, err := buses.Inventory(sysRoot)

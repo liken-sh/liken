@@ -719,8 +719,9 @@ spec:
                     remove a label when it leaves the boot
                     configuration, so without the operator a removed
                     label stays on the node until someone runs `kubectl
-                    label`. The operator never changes a label that this
-                    spec has not declared. A key cannot
+                    label`. The operator changes no other label except
+                    the ones that report the machine's hardware, such as
+                    `liken.sh/sound`. A key cannot
                     start with `liken.sh/`, because the operating system
                     sets its own labels there. A key in a subdomain of
                     `liken.sh` is allowed. For example, when
@@ -742,8 +743,9 @@ spec:
                   #
                   # The third rule refuses the liken.sh/ prefix, because
                   # the image's k3s configuration sets liken.sh/machine
-                  # there, and a label from the spec could conflict with
-                  # it. A subdomain such as
+                  # there and machine-operator sets the hardware labels,
+                  # and a label from the spec could conflict with one.
+                  # A subdomain such as
                   # equipment.liken.sh is allowed, because an operator's
                   # DaemonSet stays off a node labeled
                   # <group>/<hardware>: none, and the Machine is where a
@@ -3792,7 +3794,9 @@ spec:
                     `ModuleParametersApplied`, `FeaturesReady`,
                     `WirelessJoined`, `NodeLabelsApplied`, and
                     `NodeTaintsApplied` report the parts of the spec
-                    that init or the operator applies. `NodeHealthy`
+                    that init or the operator applies.
+                    `NodeLabelsApplied` also reports the labels of the
+                    machine's hardware. `NodeHealthy`
                     reports the `Ready` condition of the `Node`.
                     `NodeCurrent` reports the cleanup after a demotion.
                     `NodeObserved` is `True` with reason `NodeRead` when

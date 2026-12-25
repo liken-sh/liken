@@ -97,7 +97,9 @@ belong to no bus: `/dev/kvm`, `/dev/vhost-net`, and `/dev/vhost-vsock`.
 A program that boots a virtual machine opens them, and the container
 runtime's default device rules refuse them to every container that has
 no claim. Each one appears when its module is loaded. See
-[Virtualization devices](#virtualization-devices).
+[Virtualization devices](#virtualization-devices). The kernel's MIDI
+router is one more device with no bus. See
+[MIDI ports and the MIDI router](#midi-ports-and-the-midi-router).
 
 The slice lists what workloads can claim, not all of the machine's
 hardware, and the scheduler can allocate only a device that the slice
@@ -133,7 +135,8 @@ place of punctuation: `pci-0000-00-02-0`, `usb-2-1-1-0`. A board
 device's address is the name that the firmware gives it, so a firmware
 TPM is `platform-msft0101-00`. A virtualization device's name is `misc-`
 followed by the kernel's name for its node: `misc-kvm`,
-`misc-vhost-net`, and `misc-vhost-vsock`. A name has at most 63
+`misc-vhost-net`, and `misc-vhost-vsock`. The MIDI router is
+`sound-seq`. A name has at most 63
 characters, the limit of a DNS label.
 
 The address identifies a position, not a unit. When you replace a
@@ -147,8 +150,8 @@ constrain two requests to one physical device.
 
 ## Attributes
 
-Every attribute except `sound.liken.sh/supportsSound` and
-`resource.kubernetes.io/pciBusID` is in the driver's domain, so a
+Every attribute except `resource.kubernetes.io/pciBusID` and those in
+the domains `sound.liken.sh` and `midi.liken.sh` is in the driver's domain, so a
 selector reads it as `device.attributes["liken.sh"].<name>`. When the
 hardware does not have an attribute, the attribute is absent, not
 empty, so `has(device.attributes["liken.sh"].serial)` tells you whether
@@ -168,8 +171,8 @@ not the comparison alone.
 |---|---|---|
 | `bus` | string | `pci` or `usb`. For a board device, the bus the kernel registered it on, such as `platform` |
 | `address` | string | the device's address on that bus: `0000:00:02.0` on PCI, the port path on USB, and the firmware's name for a board device, such as `MSFT0101:00`. Every device that `liken` publishes for one physical device has the same address |
-| `driver` | string | the name of the bound driver, such as `i915`. A virtualization device has no bound driver, so this is the module that registered its node: on `misc-kvm`, the vendor module, `kvm_intel` or `kvm_amd`, and on `misc-vhost-net` and `misc-vhost-vsock`, `vhost_net` and `vhost_vsock`. A module that is built into the kernel and has no parameters has no entry in `/sys/module`, and the device then has no `driver` |
-| `class` | string | the type of device, in one word: `display`, `multimedia`, `serial-bus`, or `virtualization` for a virtualization device |
+| `driver` | string | the name of the bound driver, such as `i915`. A virtualization device has no bound driver, so this is the module that registered its node: on `misc-kvm`, the vendor module, `kvm_intel` or `kvm_amd`, and on `misc-vhost-net` and `misc-vhost-vsock`, `vhost_net` and `vhost_vsock`. On `sound-seq` it is `snd_seq`. A module that is built into the kernel and has no parameters has no entry in `/sys/module`, and the device then has no `driver` |
+| `class` | string | the type of device, in one word: `display`, `multimedia`, `serial-bus`, `virtualization` for a virtualization device, or `sequencer` for the MIDI router |
 | `classCode` | string | the full class code that the bus reports: six hex digits on PCI, two on USB |
 | `subsystem` | string | the kind of node that `liken` publishes the device for: `drm`, `sound`, `tty`, `cec`. It is absent when the device's nodes are a mix that `liken` has no name for, and when the device has no node of its own, as with a Bluetooth adapter |
 | `renderNode` | bool | the device supplies a DRM render node |
@@ -186,6 +189,8 @@ not the comparison alone.
 | `busNumber` | int | the number of the USB bus that the device is on, from `busnum` in sysfs. Only USB devices have it |
 | `deviceNumber` | int | the number that the kernel assigned to the USB device on its bus, from `devnum` in sysfs. The kernel assigns a new number each time the device enumerates, after a replug, a reset, or a firmware upload. Only USB devices have it |
 | `sound.liken.sh/supportsSound` | bool | a sound server can run against this device. The attribute has its own domain, so a selector reads it as `device.attributes["sound.liken.sh"].supportsSound`. The domain belongs to no single driver, so a `DeviceClass` that selects the attribute names no driver, and any driver can set it on a device that supports a sound server |
+| `midi.liken.sh/supportsMidi` | bool | the device has the MIDI ports of a card. A selector reads it as `device.attributes["midi.liken.sh"].supportsMidi`. The domain belongs to no single driver, as with `supportsSound` |
+| `midi.liken.sh/router` | bool | the device supplies `/dev/snd/seq`, the kernel's MIDI router |
 | `resource.kubernetes.io/pciBusID` | string | the address of a PCI device, the same value as `address`, on every device that `liken` publishes for a PCI device. Kubernetes defines the attribute and its format, Domain:Bus:Device.Function, in the [standard device attributes](https://kubernetes.io/docs/reference/node/dra-standard-device-attributes/). The domain belongs to no single driver, so another driver can publish the same attribute for the same card, and a `matchAttribute` constraint can pair a device of `liken` with a device of that driver. A USB device has no such attribute |
 
 Select on the attribute that describes what you need. `renderNode` and
@@ -238,17 +243,19 @@ and has `renderNode: true`. The kernel driver arbitrates between
 concurrent clients of a render node, so more than one claim can hold
 it.
 
-An audio controller is a device whose nodes are all ALSA nodes of a
-sound card. It has `subsystem: sound` and
-`sound.liken.sh/supportsSound: true`, and it is exclusive. In practice
+An audio controller is the part of a sound card that plays and records.
+It has `subsystem: sound` and `sound.liken.sh/supportsSound: true`, and
+it is exclusive. In practice
 one sound server owns every PCM of a card and mixes its clients'
 streams through them, so the card belongs to one claim. A second claim
 for the card stays pending in the scheduler, which is easier to
 diagnose than a second program that fails with ALSA's `EBUSY` when it
 starts to play.
 
-A claim on an audio controller provides the card's whole subtree, which
-includes more than the `/dev/snd` nodes. ALSA registers an input device
+A claim on an audio controller provides every node of the card except
+its MIDI ports, which are
+[a device of their own](#midi-ports-and-the-midi-router). That includes
+more than the `/dev/snd` nodes. ALSA registers an input device
 for each jack that it can sense, and an HDA controller with HDMI outputs
 has one for each display pin, so the claim also provides those
 `/dev/input/event*` nodes. A jack reports the state of an output that
@@ -609,6 +616,55 @@ open it. A pod that needs both a profile and a vsock socket supplies its
 own profile with the type `Localhost`. QEMU's use of `/dev/vhost-vsock`
 opens no such socket, so the claim itself needs no change.
 
+### MIDI ports and the MIDI router
+
+To the kernel, a MIDI port belongs to a sound card. A USB keyboard is a
+card with no audio, and an audio interface with MIDI jacks is a card
+with both. The node publishes the MIDI ports of a card as an exclusive
+device with `midi.liken.sh/supportsMidi: true`:
+
+| Card | Devices |
+|---|---|
+| Audio and MIDI, such as a mixer with MIDI jacks | `usb-1-4-1-0`, with `supportsSound`, and `usb-1-4-1-0-midi`, with `supportsMidi` |
+| Only MIDI, such as a keyboard | `usb-1-6-1-1`, with `supportsMidi` |
+| Only audio | `usb-1-5-1-0`, with `supportsSound` |
+
+A claim on the MIDI ports provides the card's raw MIDI nodes,
+`/dev/snd/midiC*` and `/dev/snd/umpC*`, and its control node,
+`/dev/snd/controlC*`, which alsa-lib opens first. The audio device has
+the control node too, because any number of programs can open it.
+
+To select MIDI ports, select `supportsMidi`. `subsystem: sound` and
+`class: audio` match a card's audio and its MIDI ports alike.
+
+The ALSA sequencer is the kernel's MIDI router. It connects the ports of
+cards and programs to each other, and several programs can listen to one
+port. The node publishes it as `sound-seq`, with
+`midi.liken.sh/router: true` and the node `/dev/snd/seq`, while `snd_seq`
+is loaded. The
+[module guide](/docs/guides/hardware-modules/#carry-midi) lists the
+modules. The device is exclusive, because a program that opens the
+router can read and connect every MIDI port on the machine.
+
+A raw MIDI port has one reader and one writer at a time. While the
+router has a connection to a card's port, a program that opens the
+port's raw node waits, or fails with `EBUSY` when it opens the node with
+`O_NONBLOCK`.
+
+The virtual cables of `snd_virmidi` are a card with only MIDI on the
+platform bus, so they publish as one device, `platform-snd-virmidi-0`.
+The name stays the same across reboots, because the number is the
+module's own and not the card's.
+
+A release from before MIDI had devices of its own published every card
+as one sound device. A claim that such a release allocated keeps its
+device after the upgrade. For a card with audio and MIDI, the claim gets
+the audio. For a keyboard, it still gets the keyboard, so nothing else
+can claim the keyboard until the pod and its claim are replaced. To make
+`audio-operator` release its keyboards, restart its pods:
+
+    kubectl rollout restart daemonset/audio-operator -n liken-system
+
 ## An unplugged device evicts its pods
 
 Kubernetes allocates a claim once, and does not allocate it again while
@@ -672,6 +728,68 @@ enumerated, so a device that is missing then is not an unplug. Prepare
 fails, the kubelet retries it, and the pod waits in `ContainerCreating`
 until the device appears. When the device moved to another port while
 the machine was off, delete the pod.
+
+## Hardware labels
+
+`liken` labels each `Node` with the hardware that the machine has. Each
+label is `present` or `absent`:
+
+| Label | `present` when the machine has |
+| --- | --- |
+| `liken.sh/bluetooth` | A Bluetooth adapter that the `btusb` driver serves |
+| `liken.sh/cec` | A device whose `subsystem` is `cec` |
+| `liken.sh/display` | A GPU with a display node and the i2c buses of its display outputs, and a render node |
+| `liken.sh/gpu` | A GPU with a render node |
+| `liken.sh/midi` | The [MIDI router](#midi-ports-and-the-midi-router). A keyboard alone does not change this label |
+| `liken.sh/sound` | A device whose `sound.liken.sh/supportsSound` is true, from any DRA driver |
+
+    kubectl get nodes -L liken.sh/sound,liken.sh/bluetooth,liken.sh/cec,liken.sh/gpu,liken.sh/display,liken.sh/midi
+
+A `DaemonSet` that claims hardware needs these labels. Kubernetes picks
+the nodes of a `DaemonSet` from their labels and never from their
+devices, so without a label a machine with no such hardware gets a pod
+that stays `Pending`. The
+[device operators](/docs/concepts/claiming-hardware/) skip a node
+labeled `absent`, and your own `DaemonSet` can do the same:
+
+```yaml
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: liken.sh/gpu
+              operator: NotIn
+              values: ["absent"]
+```
+
+`NotIn` also matches a node with no such label. Any other workload needs
+only its claim, because the scheduler finds the node.
+
+The labels follow the hardware while the machine runs:
+
+* A label becomes `present` as soon as the machine operator finds the
+  device.
+* A label becomes `absent` after the device has been missing for 30
+  seconds, so a device that resets or moves to another port does not
+  change it. A new `Node` has no label for missing hardware until then.
+* A device that is unplugged while a pod's claim holds it counts as
+  missing.
+* When the machine operator cannot read the hardware, it changes no
+  label to `absent`. `InventoryCurrent` on the `Machine` reports the
+  failure.
+
+`bluetooth-operator` publishes the sound device of a Bluetooth adapter.
+So on a machine with Bluetooth and no sound card, `liken.sh/sound`
+becomes `present` once `bluetooth-operator` runs there.
+
+Each change posts a `HardwareLabelChanged` `Event` on the `Machine`. If
+the API server refuses a change, `NodeLabelsApplied` is `False`.
+
+`spec.nodeLabels` cannot declare these labels, and `liken` corrects one
+that you edit or delete. To keep a device operator off a machine that
+has its hardware, leave the driver out of `spec.modules`, or change the
+node affinity of the operator's `DaemonSet`.
 
 ## Limits
 

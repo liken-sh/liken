@@ -157,11 +157,16 @@ pass. Apply the matching manifests to enable the watch.
 
 ## Keep the pods off nodes with no Bluetooth adapter
 
-The `DaemonSet` creates a pod on every node. On a node with no
-Bluetooth adapter, the pod's claim matches no device and the pod stays
-`Pending`. To keep the pod off such a node, label the node
-`bluetooth.liken.sh/bluetooth: none`. The `DaemonSet` in the base has
-this node affinity, so you need no patch:
+The `DaemonSet` makes no pod on a node labeled `liken.sh/bluetooth:
+absent`. `liken` labels every `Node` `liken.sh/bluetooth: present` or
+`liken.sh/bluetooth: absent` from the hardware that it finds, so on
+`liken` you need no step. A `Machine` can't declare a label that
+starts with `liken.sh/`. When a label changes, the
+[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
+controller deletes or creates the pod on that node to match.
+
+The `DaemonSet` in the base has this node affinity, so you need no
+patch:
 
 ```yaml
 affinity:
@@ -172,48 +177,49 @@ affinity:
             - key: bluetooth.liken.sh/bluetooth
               operator: NotIn
               values: ["none"]
+            - key: liken.sh/bluetooth
+              operator: NotIn
+              values: ["absent"]
 ```
 
-`NotIn` also matches a node that has no such label, as the Kubernetes
-page on
-[set-based requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)
-describes, so a node with no label gets a pod. When a label changes, the
-[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
-controller deletes the pod from a node that no longer matches and
-creates one on a node that matches again.
+Both expressions must match, so either label keeps the pod off a node.
+`NotIn` also matches a node that has no such label ([set-based
+requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)),
+so a node with neither label gets a pod. On a node with no Bluetooth
+adapter, that pod's claim matches no device, and the pod stays
+`Pending`.
 
-Declare the label in the node's `Machine`, so that it stays with the
-machine's declaration:
+On a cluster without `liken`, label each node with no Bluetooth
+adapter:
+
+    kubectl label node node-1 liken.sh/bluetooth=absent
+
+To run the pod on the node again, remove the label:
+
+    kubectl label node node-1 liken.sh/bluetooth-
+
+A node that is removed and registers again has a new `Node` without
+the label, and you must label it again.
+
+The old label, `bluetooth.liken.sh/bluetooth: none`, still works for a
+cluster whose `liken` doesn't write `liken.sh/bluetooth` yet. A later
+release removes it. Declare it in the node's `Machine`:
 
     spec:
       nodeLabels:
         bluetooth.liken.sh/bluetooth: none
 
 A `Machine` accepts a key in a `liken.sh` subdomain from `liken`
-2026.09.28-002 on. On an older release, label the node with
-`kubectl` as shown below.
-
-The `liken` machine operator applies the label to the node, and
-applies it to the new `Node` when the machine is demoted or installed
-again.
-To run the pod on the node again, remove the key from
-`spec.nodeLabels`. `liken` then removes the label from the node, also
-when you first set it with `kubectl`.
-
-To label the node with `kubectl` instead:
+2026.09.28-002 on. On an older release, label the node with `kubectl`:
 
     kubectl label node node-1 bluetooth.liken.sh/bluetooth=none
 
-The label stays on the node across reboots, because `liken` removes
-only the labels that a `Machine` declared. A machine that is demoted
-or installed again registers a new `Node`, which you must label again.
-To run the pod on the node again, remove the label:
-
-    kubectl label node node-1 bluetooth.liken.sh/bluetooth-
+To undo this, remove the key from `spec.nodeLabels`, or run `kubectl
+label` again with the key and a trailing `-` in place of `=none`.
 
 A patch that sets a node affinity on this `DaemonSet` replaces the
-base's list of terms, with the `none` requirement in it. Copy that
-requirement into each term of your patch.
+base's list of terms, so copy both expressions into each term of your
+patch.
 
 ## Running a development build
 
@@ -276,9 +282,9 @@ describes each one.
     kubectl get pods -n liken-system -l app=bluetooth-operator
 
 A healthy install has one `Running` pod on each machine with an
-adapter. A machine without one has a `Pending` pod, or no pod when
-its node is labeled `bluetooth.liken.sh/bluetooth: none`. Then list
-the radios that the operator found:
+adapter. A machine without one has no pod when its node is labeled
+`liken.sh/bluetooth: absent`, as `liken` labels it, and a `Pending`
+pod otherwise. Then list the radios that the operator found:
 
     $ kubectl get adapters
     NAME                ALIAS   ADDRESS             NODE      POWERED   PRIVACY   BTMON   AGE

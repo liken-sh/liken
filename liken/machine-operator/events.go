@@ -21,6 +21,7 @@ package main
 //   - The creation of the Machine from the boot manifest.
 //   - A radio's new association with an access point.
 //   - A prepared claim's device that was unplugged.
+//   - A change to a hardware label of the Node.
 //   - A write by a backstop pass.
 //   - A proven cluster document replaced with the running one.
 //
@@ -50,6 +51,10 @@ const (
 	// reasonDeviceUnplugged is for a device that was unplugged while
 	// a prepared claim used it (unplugged.go).
 	reasonDeviceUnplugged = "DeviceUnplugged"
+
+	// reasonHardwareLabelChanged is for a Node label that the pass set
+	// to match the machine's hardware (hardwarelabels.go).
+	reasonHardwareLabelChanged = "HardwareLabelChanged"
 
 	// reasonClusterProvenRepaired is for a proven.yaml that the pass
 	// replaced with the running cluster document (cluster.go).

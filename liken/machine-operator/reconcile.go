@@ -48,6 +48,9 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	if r.inventory == nil {
 		r.inventory = &inventoryMemory{}
 	}
+	if r.hardware == nil {
+		r.hardware = &hardwareMemory{}
+	}
 	quiet := r
 	r = r.observedBy(out)
 	c := r.client
@@ -259,9 +262,14 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	// devices (unplugged.go).
 	mm.begin("devices")
 	devices := refreshDeviceInventory(draSysfsRoot, out, notes)
+	offered := devices.offered(facts, serio)
 	if nodeErr == nil {
-		_ = devices.publishDeviceInventory(r, node, facts, serio, mm)
+		_ = devices.publishDeviceInventory(r, node, offered, mm)
 	}
+	// Every pass records which hardware is missing, also while the Node
+	// cannot be read, so the delay before a label becomes absent counts
+	// from the pass that first missed the device (hardwarelabels.go).
+	hardware := r.hardware.decide(observeHardware(r, m.Metadata.Name, devices, offered, facts), now)
 	inventory.buses, inventory.delivery = devices.busErr, devices.deliveryErr
 	inventory.reportDevices(devices.buses, r.inventory, &status.Hardware, m.Status.Hardware, status.Boot.Serio, now)
 	status.Conditions = api.SetCondition(status.Conditions, inventory.condition(out), now)
@@ -329,9 +337,11 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 
 		// The pass sets the spec's labels on the Node again on every
 		// pass and removes the labels that the spec dropped, which the
-		// kubelet does not do (labels.go).
+		// kubelet does not do (labels.go). The same patch sets the
+		// labels of the machine's hardware (hardwarelabels.go).
 		status.Conditions = api.SetCondition(status.Conditions,
-			carryOutNodeLabels(c, m.Metadata.Name, decideNodeLabels(m.Spec.NodeLabels, node)), now)
+			carryOutNodeLabels(c, m.Metadata.Name, decideNodeLabels(m.Spec.NodeLabels, hardware, node), notes), now)
+		hardware.wakeWhenDue(node, out)
 
 		if busy == "" && requestsErr == nil && !disr.rebooting && !disr.draining && len(disr.holding) == 0 {
 			finishDrain(c, node, status.Boot.Time, notes, out)

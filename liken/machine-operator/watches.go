@@ -5,7 +5,7 @@ package main
 // because a copy changed. Without the watches, every pass would send a
 // request for this machine's Machine, its Node, the Cluster, the
 // registry credentials Secret, this node's operator pod, this node's
-// ResourceSlice, and its Disruptions, and most of those requests would
+// ResourceSlices, and its Disruptions, and most of those requests would
 // return nothing new.
 //
 // Each watch uses a field selector or a label selector to receive only
@@ -25,17 +25,20 @@ package main
 //     minutes. A pass for each of those writes would keep resetting the
 //     backstop timer (backstop.go), so the backstop pass would never
 //     run. A person's change to a label or a taint starts a pass, so
-//     the pass restores spec.nodeLabels and spec.nodeTaints at once.
-//     The pass leaves alone a label, a taint, or a cordon that the
-//     operator did not set (labels.go, taints.go, drain.go).
+//     the pass restores spec.nodeLabels, spec.nodeTaints, and the
+//     hardware labels at once. The pass leaves alone a label, a taint,
+//     or a cordon that the operator did not set (labels.go, taints.go,
+//     drain.go).
 //   - Every change to the Secret and to the operator pod. Both change
 //     rarely.
 //   - A Disruption that is created, deleted, or whose spec changed.
 //     cluster-operator's status writes start no pass.
-//   - A ResourceSlice that is deleted, or updated by another writer
-//     (sliceHandler). The kubelet deletes a driver's slices when it
-//     starts, so a k3s restart deletes this node's slice, and the pass
-//     writes it again.
+//   - This operator's ResourceSlice when it is deleted, or updated by
+//     another writer (sliceHandler). The kubelet deletes a driver's
+//     slices when it starts, so a k3s restart deletes the slice, and the
+//     pass writes it again.
+//   - Another DRA driver's ResourceSlice for this node when it changes
+//     which hardware labels the Node needs (hardwarelabels.go).
 //
 // Some waits also watch the node's pods, the PodDisruptionBudgets, the
 // HelmCharts, or the LoadBalancer Services, and only while they wait
@@ -72,6 +75,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -136,8 +140,10 @@ type reader struct {
 	clusters    *informer.Collection
 	credentials *informer.Collection
 	ownPods     *informer.Collection
-	slices      *informer.Collection
 	disruptions *informer.Collection
+
+	// slices holds the ResourceSlices of every DRA driver on this node.
+	slices *informer.Collection
 
 	// machineVersions records the resourceVersion of each status write
 	// this operator makes to its Machine, and of each read of it from
@@ -187,6 +193,10 @@ type reader struct {
 	// inventory keeps the decoded catalog and last successful checks
 	// between passes, including passes that needed no status write.
 	inventory *inventoryMemory
+
+	// hardware records which hardware is missing between passes
+	// (hardwarelabels.go).
+	hardware *hardwareMemory
 
 	// waits runs the watches that the waits use (waits.go). A nil value
 	// starts no watch, and those reads go to the API server.
@@ -247,7 +257,7 @@ func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *ap
 		statusWritten: &kubernetes.OwnWrite{}, fluxWritten: new(machine.FluxSyncTransferStatus),
 		slicesWritten: &kubernetes.SliceWriter{}, recovered: &atomic.Bool{},
 		waits: newWaits(ctx, watcher, wake, name), sysctls: newSysctlMemory(),
-		requestSizes: newRequestSizeMemory(), inventory: &inventoryMemory{}}
+		requestSizes: newRequestSizeMemory(), inventory: &inventoryMemory{}, hardware: &hardwareMemory{}}
 	start := func(kind string, source informer.Source, handler cache.ResourceEventHandler) *informer.Collection {
 		options := informer.Options{
 			Handler:  handler,
@@ -274,12 +284,12 @@ func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *ap
 	nodes := informer.Source{Resource: nodeResource, FieldSelector: named(name)}
 	pods := informer.Source{Resource: podResource, Namespace: "liken-system",
 		LabelSelector: operatorPodLabel, FieldSelector: "spec.nodeName=" + name}
-	slices := informer.Source{Resource: sliceResource, FieldSelector: named(kubernetes.ResourceSliceName(name))}
+	nodeSlices := informer.Source{Resource: sliceResource, FieldSelector: "spec.nodeName=" + name}
 
 	r.machines = start(machineKind, machines, watch.WakeOnMachineChange(machines, wake, r.statusWritten.Wrote))
 	r.nodes = start(nodeKind, nodes, watch.WakeOnContent[nodeObject](nodes, wake, withoutHeartbeats))
 	r.ownPods = start(podKind, pods, watch.WakeOnChange[kubernetes.Pod](pods, wake))
-	r.slices = start(resourceSliceKind, slices, sliceHandler(r.slicesWritten, wake))
+	r.slices = start(resourceSliceKind, nodeSlices, sliceHandler(kubernetes.ResourceSliceName(name), r.slicesWritten, wake))
 	requests := requestsSource(name)
 	r.disruptions = start(disruptionKind, requests, watch.WakeOnEdit[disruption.Disruption](requests, wake))
 	if clusterName != "" {
@@ -292,23 +302,62 @@ func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *ap
 	return r
 }
 
-// sliceHandler wakes the loop when the slice is deleted or updated by a
-// writer other than this operator. The echo of the operator's own write
-// is an update at the resourceVersion that the write returned. An
-// update with an unchanged resourceVersion, which the informer sends
-// after it lists again, is not a change.
-func sliceHandler(written *kubernetes.SliceWriter, wake func()) cache.ResourceEventHandler {
+// sliceHandler wakes the loop when the slice named own is deleted, or
+// updated by a writer other than this operator. The echo of the
+// operator's own write is an update at the resourceVersion that the
+// write returned. An update with an unchanged resourceVersion, which the
+// informer sends after it lists again, is not a change.
+//
+// Any other slice is another driver's, and it wakes the loop only when
+// it appears, changes, or vanishes in a way that can change a hardware
+// label. bluetooth-operator updates its slice each time a controller
+// connects, and those updates need no pass.
+func sliceHandler(own string, written *kubernetes.SliceWriter, wake func()) cache.ResourceEventHandler {
 	return cache.ResourceEventHandlerFuncs{
+		AddFunc: func(added any) {
+			s, ok := added.(*unstructured.Unstructured)
+			if ok && s.GetName() != own && len(labelsFromObject(s)) > 0 {
+				wake()
+			}
+		},
 		UpdateFunc: func(before, after any) {
 			old, okOld := before.(*unstructured.Unstructured)
 			now, okNew := after.(*unstructured.Unstructured)
-			if !okOld || !okNew || old.GetResourceVersion() == now.GetResourceVersion() || written.Wrote(now.GetResourceVersion()) {
+			if !okOld || !okNew || old.GetResourceVersion() == now.GetResourceVersion() {
+				return
+			}
+			if now.GetName() != own {
+				if !slices.Equal(labelsFromObject(old), labelsFromObject(now)) {
+					wake()
+				}
+				return
+			}
+			if !written.Wrote(now.GetResourceVersion()) {
+				wake()
+			}
+		},
+		DeleteFunc: func(deleted any) {
+			if missed, ok := deleted.(cache.DeletedFinalStateUnknown); ok {
+				deleted = missed.Obj
+			}
+			s, ok := deleted.(*unstructured.Unstructured)
+			if ok && s.GetName() != own && len(labelsFromObject(s)) == 0 {
 				return
 			}
 			wake()
 		},
-		DeleteFunc: func(any) { wake() },
 	}
+}
+
+// labelsFromObject is labelsFrom for the copy that a watch delivers. A
+// slice that does not decode gives no label. The pass then fails to read
+// it, and leaves the labels as they are.
+func labelsFromObject(object *unstructured.Unstructured) []string {
+	slice, err := informer.Convert[kubernetes.ResourceSlice](object)
+	if err != nil {
+		return nil
+	}
+	return labelsFrom(slice)
 }
 
 // throughAPIOnce returns a reader that reads every kind from the API
@@ -420,8 +469,25 @@ func (r *reader) operatorPods(nodeName string) ([]kubernetes.Pod, error) {
 	return kubernetes.List[kubernetes.Pod](r.client, ownPodPath(nodeName))
 }
 
-// resourceSlice reads this node's ResourceSlice, and returns nil when
-// it does not exist.
+// otherSlices lists the ResourceSlices that the other DRA drivers
+// publish for this node.
+func (r *reader) otherSlices(nodeName string) ([]kubernetes.ResourceSlice, error) {
+	all, ok := watch.List[kubernetes.ResourceSlice](r.view(r.slices))
+	if !ok {
+		var err error
+		all, err = kubernetes.List[kubernetes.ResourceSlice](r.client,
+			kubernetes.ResourceSlicesPath+"?fieldSelector=spec.nodeName%3D"+nodeName)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return slices.DeleteFunc(all, func(s kubernetes.ResourceSlice) bool {
+		return s.Spec.Driver == kubernetes.DriverName
+	}), nil
+}
+
+// resourceSlice reads the ResourceSlice that this operator writes for
+// the node, and returns nil when it does not exist.
 func (r *reader) resourceSlice(nodeName string) (*kubernetes.ResourceSlice, error) {
 	if s, found, ok := watch.Get[kubernetes.ResourceSlice](r.view(r.slices), kubernetes.ResourceSliceName(nodeName)); ok {
 		if !found {

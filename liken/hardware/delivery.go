@@ -292,7 +292,13 @@ func MiscNode(sysRoot, name string) string {
 
 // ReadMiscNode distinguishes an absent module from an unreadable node.
 func ReadMiscNode(sysRoot, name string) (string, error) {
-	dir := filepath.Join(sysRoot, "class", "misc", name)
+	return ReadClassNode(sysRoot, "misc", name)
+}
+
+// ReadClassNode is ReadMiscNode for a node of any device class, such as
+// the sound class's seq, which belongs to no card.
+func ReadClassNode(sysRoot, class, name string) (string, error) {
+	dir := filepath.Join(sysRoot, "class", class, name)
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	} else if err != nil {

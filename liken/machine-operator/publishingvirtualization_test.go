@@ -269,7 +269,7 @@ func TestTheSliceListsTheVirtualizationDevicesInNameOrder(t *testing.T) {
 	virtual := []kubernetes.SliceDevice{{Name: "misc-kvm"}, {Name: "misc-vhost-net"}}
 
 	var names []string
-	for _, d := range withVirtualization(hardware, virtual) {
+	for _, d := range withVirtual(hardware, virtual) {
 		names = append(names, d.Name)
 	}
 

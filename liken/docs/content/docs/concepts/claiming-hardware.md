@@ -61,9 +61,15 @@ publishes, through a `DeviceClass` that it ships for its own pod:
   each GPU, and the I2C buses that reach each monitor's controls.
 * `audio-operator` claims every device whose attribute
   `sound.liken.sh/supportsSound` is true. The operating system sets
-  that attribute on each sound card.
+  that attribute on each sound card that can play or record. A MIDI
+  keyboard is a sound card to the kernel, and it has no such attribute.
 * `bluetooth-operator` claims each USB Bluetooth radio that the kernel
   driver `btusb` serves.
+
+Each of them runs only on machines that have its hardware. The operating
+system [labels each `Node`](/docs/reference/devices/#hardware-labels)
+with the hardware it finds, and the operator's `DaemonSet` skips a node
+labeled `absent`.
 
 Some machines need a kernel module before the operating system
 publishes the hardware. [Load the drivers a machine

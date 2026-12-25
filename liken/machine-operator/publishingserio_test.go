@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/liken-sh/liken/liken/hardware"
-	"github.com/liken-sh/liken/liken/kubernetes"
 	"github.com/liken-sh/liken/liken/machine"
 )
 
@@ -117,15 +116,6 @@ func TestTheInventoryPublishesBothSerioDevicesExclusive(t *testing.T) {
 		!slices.Equal(subsystems, []string{"cec", "input"}) {
 		t.Errorf("device names are %v and subsystems are %v, want usb-1-4-1-0-cec and usb-1-4-1-0-input with cec and input", names, subsystems)
 	}
-}
-
-// stringAttribute returns one string attribute of a slice device, or
-// "" when the device has no such attribute.
-func stringAttribute(d kubernetes.SliceDevice, name string) string {
-	if a, ok := d.Attributes[name]; ok && a.String != nil {
-		return *a.String
-	}
-	return ""
 }
 
 // A line whose entry is removed from the spec stays attached until the
@@ -242,7 +232,7 @@ func TestDeclaredSerioWithholdsAWholeUSBDevice(t *testing.T) {
 	d := refreshDeviceInventory(draSysfsRoot, nil, machineEvents{})
 	node := &nodeObject{}
 	node.Metadata.Name, node.Metadata.UID = "node-1", "uid-node-1"
-	if err := d.publishDeviceInventory(&reader{client: f.client}, node, memoryBacked(), serio, f.mm); err != nil {
+	if err := d.publishDeviceInventory(&reader{client: f.client}, node, d.offered(memoryBacked(), serio), f.mm); err != nil {
 		t.Fatal(err)
 	}
 	if s := f.slice(t); s == nil || !slices.Equal(sliceNames(s.Spec.Devices), []string{"usb-2-1-1-0"}) {

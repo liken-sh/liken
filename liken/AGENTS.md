@@ -131,6 +131,15 @@ operator's kinds. When an operator needs a new fact about a device,
 the OS adds the fact as an attribute, and the logic of the feature
 stays in the operator.
 
+`machine-operator` also labels the `Node` with the hardware that the
+machine has (`hardwarelabels.go`), because a `DaemonSet` reads labels
+and never devices. A label may be `present` only when the claims of the
+pods that read it can match. `liken.sh/midi` has no such claim until
+`midi-operator` exists (`unclaimedLabels` in the test). A new label
+needs an entry in `labelClaims` of its
+test, and the manifests of that claim in the go job's `reads` in
+`package.toml`.
+
 ## Finding things
 
 - When you change a CRD's schema, raise its `liken.sh/schema-revision`

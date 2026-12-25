@@ -37,8 +37,21 @@ func newPassAPI() *fakeapi.Server {
 	return newPassAPIWithNode(readyNode())
 }
 
-// readyNode is node-1's Node, Ready and schedulable.
+// readyNode is node-1's Node, Ready and schedulable. It has the hardware
+// labels of a machine with no devices, so a pass over the empty sysfs of
+// isolatePass has no label to change and no delay to wait out.
 func readyNode() map[string]any {
+	node := unlabeledNode()
+	labels := map[string]any{}
+	for _, l := range hardwareLabels {
+		labels[l.key] = hardwareAbsent
+	}
+	node["metadata"].(map[string]any)["labels"] = labels
+	return node
+}
+
+// unlabeledNode is node-1's Node after it registers for the first time.
+func unlabeledNode() map[string]any {
 	return fakeapi.Object("v1", "Node", "", "node-1", map[string]any{
 		"status": map[string]any{"conditions": []any{map[string]any{
 			"type": "Ready", "status": "True", "lastTransitionTime": "2026-07-06T11:00:00Z",
@@ -216,6 +229,7 @@ func TestASettledPassOverTheCopiesSendsNoReads(t *testing.T) {
 			"GET /api/v1/namespaces/liken-system/pods",
 			"GET /api/v1/nodes/node-1",
 			"GET /apis/resource.k8s.io/v1/resourceslices/node-1-liken.sh",
+			"GET /apis/resource.k8s.io/v1/resourceslices",
 			"GET /apis/liken.sh/v1alpha1/disruptions",
 			"GET /apis/liken.sh/v1alpha1/clusters/lab",
 			"GET /api/v1/namespaces/liken-system/secrets/registry-credentials",

@@ -564,11 +564,16 @@ gives each reason of a refusal.
 
 ## Keep the capabilities pods off nodes with no GPU
 
-The `DaemonSet` creates a pod on every node. On a node with no GPU,
-the pod's claim matches no device, and the pod stays `Pending`. To
-keep the pod off such a node, label the node `media.liken.sh/gpu:
-none`. The `DaemonSet` in the base already has this node affinity, so
-you need no patch:
+The `DaemonSet` makes no pod on a node labeled `liken.sh/gpu: absent`.
+`liken` labels every `Node` `liken.sh/gpu: present` or `liken.sh/gpu:
+absent` from the hardware that it finds, so on `liken` you need no
+step. A `Machine` can't declare a label that starts with `liken.sh/`.
+When a label changes, the
+[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
+controller deletes or creates the pod on that node to match.
+
+The `DaemonSet` in the base has this node affinity, so you need no
+patch:
 
 ```yaml
 affinity:
@@ -579,46 +584,47 @@ affinity:
             - key: media.liken.sh/gpu
               operator: NotIn
               values: ["none"]
+            - key: liken.sh/gpu
+              operator: NotIn
+              values: ["absent"]
 ```
 
-`NotIn` also matches a node that has no such label
-([set-based requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)),
-so the `DaemonSet` runs a pod on every node except the ones labeled
-`none`. When a label changes, the
-[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
-controller deletes or creates the pod on that node to match.
+Both expressions must match, so either label keeps the pod off a node.
+`NotIn` also matches a node that has no such label ([set-based
+requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)),
+so a node with neither label gets a pod. On a node with no GPU, that
+pod's claim matches no device, and the pod stays `Pending`.
 
-Declare the label in the node's `Machine`, so it is recorded with the
-rest of the machine's declaration:
+On a cluster without `liken`, label each node with no GPU:
+
+    kubectl label node node-1 liken.sh/gpu=absent
+
+To run the pod on the node again, remove the label:
+
+    kubectl label node node-1 liken.sh/gpu-
+
+A node that is removed and registers again has a new `Node` without
+the label, and you must label it again.
+
+The old label, `media.liken.sh/gpu: none`, still works for a cluster
+whose `liken` doesn't write `liken.sh/gpu` yet. A later release
+removes it. Declare it in the node's `Machine`:
 
     spec:
       nodeLabels:
         media.liken.sh/gpu: none
 
 A `Machine` accepts a key in a `liken.sh` subdomain from `liken`
-2026.09.28-002 on. An older release refuses it, so on an older release
-use the `kubectl label` method below.
-
-The `liken` machine operator applies the label to the running node,
-and a machine that is demoted or installed again registers its new
-`Node` with the label. To run the pod on that node again, remove the
-key from `spec.nodeLabels`, and `liken` removes the label from the
-node, even when you first set the label with `kubectl`.
-
-You can also label the node with `kubectl`:
+2026.09.28-002 on. On an older release, label the node with `kubectl`:
 
     kubectl label node node-1 media.liken.sh/gpu=none
 
-`liken` removes only labels that a `Machine` declared, so this label
-stays on the node across reboots. When the machine is demoted or
-installed again, it registers a new `Node` without the label, and you
-label it again. To run the pod on that node again, remove the label:
+To undo this, remove the key from `spec.nodeLabels`, or run `kubectl
+label` again with the key and a trailing `-` in place of `=none`.
 
-    kubectl label node node-1 media.liken.sh/gpu-
-
-A patch of your own that sets a node affinity on this `DaemonSet`
-replaces the base's list of terms, `none` requirement included, so copy
-that requirement into each term of your patch.
+A patch that sets a node affinity on this `DaemonSet` replaces the
+base's list of terms, so copy both expressions into each term of your
+patch.
 
 ## Read the player's full output
 

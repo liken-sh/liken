@@ -144,14 +144,8 @@ func virtualizationSliceDevices(sysRoot, sysctlRoot string) ([]kubernetes.SliceD
 				return nil, err
 			}
 		}
-		// A misc device has no bound driver, so driver is the module
-		// that registered the node. A module built into the kernel with
-		// no parameters has no /sys/module entry, so the device then has
-		// no driver attribute, and selectors must guard with has().
 		if v.module != "" {
-			if _, err := os.Stat(filepath.Join(sysRoot, "module", v.module)); err == nil {
-				attrs["driver"] = kubernetes.AttrString(v.module)
-			} else if !errors.Is(err, fs.ErrNotExist) {
+			if err := addModuleDriver(sysRoot, v.module, attrs); err != nil {
 				return nil, err
 			}
 		}
@@ -163,6 +157,21 @@ func virtualizationSliceDevices(sysRoot, sysctlRoot string) ([]kubernetes.SliceD
 		})
 	}
 	return out, nil
+}
+
+// addModuleDriver sets driver to the module that registered a device's
+// node, for a device with no bound driver. A module built into the
+// kernel with no parameters has no /sys/module entry, so the device then
+// has no driver attribute, and selectors must guard with has().
+func addModuleDriver(sysRoot, module string, attrs map[string]kubernetes.DeviceAttribute) error {
+	_, err := os.Stat(filepath.Join(sysRoot, "module", module))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		attrs["driver"] = kubernetes.AttrString(module)
+	}
+	return err
 }
 
 // kvmAttributes adds the driver and nested attributes from the vendor
@@ -199,10 +208,19 @@ func kvmAttributes(sysRoot string, attrs map[string]kubernetes.DeviceAttribute) 
 	return nil
 }
 
-// resolveVirtualization checks the same list that the slice publishes.
-func (i deviceInventory) resolveVirtualization(v virtualizationDevice) (publishedDevice, error) {
-	if !slices.ContainsFunc(i.virtual, func(d kubernetes.SliceDevice) bool { return d.Name == v.name() }) {
-		return publishedDevice{}, errNotPublished
+// virtualNamed returns what a claim on a device with no hardware gets,
+// and false for the name of a hardware device.
+func virtualNamed(name string) (publishedDevice, bool) {
+	if v, ok := virtualizationNamed(name); ok {
+		return publishedDevice{Subsystem: "misc", Nodes: []string{v.node()}, Shareable: true}, true
 	}
-	return publishedDevice{Subsystem: "misc", Nodes: []string{v.node()}, Shareable: true}, nil
+	if name == midiRouterName {
+		return publishedDevice{Subsystem: "sound", Nodes: []string{midiRouterNode}}, true
+	}
+	return publishedDevice{}, false
+}
+
+// offersVirtual checks the same list that the slice publishes.
+func (i deviceInventory) offersVirtual(name string) bool {
+	return slices.ContainsFunc(i.virtual, func(d kubernetes.SliceDevice) bool { return d.Name == name })
 }
