@@ -128,10 +128,9 @@ func withoutTimeAdded(devices []SliceDevice) []SliceDevice {
 	return out
 }
 
-// ErrNoDevices is returned for an empty device list. The operator's pod
-// claims a sound card, and a sound card has playback PCM devices, so an
-// empty list means that reading them failed. Publishing it would remove
-// devices that prepared claims still name.
+// ErrNoDevices is returned for an empty device list. resourceslice.Ensure
+// deletes the slice for an empty list, and this operator never deletes
+// it, because prepared claims can still name its devices.
 var ErrNoDevices = errors.New("refusing to publish an empty inventory")
 
 // EnsureResourceSlice creates the slice when none exists, replaces it
@@ -141,8 +140,9 @@ var ErrNoDevices = errors.New("refusing to publish an empty inventory")
 // prepared claims outlive the operator's pod. A running consumer keeps
 // its socket mount, and the next operator pod's prepare call reads an
 // allocation that still names these devices. The Node owns the slice,
-// so the garbage collector deletes the slice with the Node. To
-// uninstall the operator, delete the slice by name.
+// so the garbage collector deletes the slice with the Node. The kubelet
+// deletes it when it starts, and 30 seconds after the operator's plugin
+// goes away (defaultWipingDelay in pkg/kubelet/cm/dra/manager.go).
 //
 // The replace sends the resourceVersion from the read, so a concurrent
 // write makes this one fail with apiclient.ErrConflict instead of

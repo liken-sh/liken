@@ -11,11 +11,12 @@ workloads, following `liken`'s
 [shared metrics contract](https://github.com/liken-sh/liken/blob/main/plans/completed/65-prometheus-metrics.md).
 
 * The `operator` container of the `audio-operator` `DaemonSet` runs on
-  every node with a sound card and serves plain HTTP on port 9200.
+  every node with a sound card or a Bluetooth radio, and serves plain
+  HTTP on port 9200.
 * The `capture` container of the `audio-capture` `DaemonSet` runs on
-  every node that is not labeled `audio.liken.sh/sound-card: none`,
-  which includes a node with no sound card, and serves plain HTTP on port 9200, which it names
-  `metrics`. Its taps are on port 9201, which requires the client
+  every node that is not labeled `liken.sh/sound: absent` or
+  `audio.liken.sh/sound-card: none`, and serves plain HTTP on port
+  9200, which it names `metrics`. Its taps are on port 9201, which requires the client
   certificate of `audio-api`, so a scrape does not use that port.
 * The `audio-api` `Deployment` runs once for the cluster and serves
   plain HTTP on port 9200.

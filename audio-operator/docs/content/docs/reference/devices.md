@@ -26,7 +26,9 @@ On a machine whose pod also claimed a Bluetooth media bus from the
 `bluetooth.liken.sh` driver, the operator publishes one more device
 for each paired Bluetooth speaker. A speaker that is switched off
 stays in the slice with taints, and it leaves the slice only when
-somebody unpairs it.
+somebody unpairs it. When `bluetoothd` does not respond, the speakers
+stay in the slice, and each one has taints while PipeWire has no node
+for it.
 
 A consumer claims a Bluetooth speaker, an HDMI output, and a
 microphone the same way. Each is a device of the `audio.liken.sh`
@@ -263,9 +265,26 @@ a constraint accepts either pairing.
 The operator never deletes an output that cannot play. It adds a taint
 instead. If the operator deleted the device while a claim still named
 it, the kubelet would retry the prepare call for a device that is in
-no slice, with no limit on the retries. A device leaves the slice only
-when its card leaves the machine, or when somebody unpairs a
-Bluetooth speaker.
+no slice, with no limit on the retries. The operator also never
+publishes an empty slice. So a device leaves the slice in two cases:
+
+* **Somebody unpairs a Bluetooth speaker.** When it was the only device,
+  it stays with the `disconnected` and `no-sink` taints until there is
+  another one to publish.
+* **You unplug a USB card**, and the machine has another device to
+  publish. When there is none, the card's outputs stay as they were,
+  with no new taint.
+
+When the operator's pod starts with no sound card, but with a Bluetooth
+radio, the outputs of a card that is missing stay with the
+`disconnected` and `no-sink` taints, also beside a paired speaker. They
+leave when a new pod finds a sound card.
+
+On `liken`, when the card was the machine's only sound device, the
+label `liken.sh/sound` on the `Node` becomes `absent` about 30 seconds
+after you unplug it, and the operator's pod is deleted, as
+[Keep the pods off nodes with no sound card](/docs/guides/install/#keep-the-pods-off-nodes-with-no-sound-card)
+describes. The kubelet deletes the slice about 30 seconds after that.
 
 | Key | Effect | When it appears | Who tolerates it |
 |---|---|---|---|
@@ -370,9 +389,10 @@ devices do not change after its driver binds.
 
 The pod gets the device nodes of its cards when it starts. A card that
 you plug in later is not in the slice until the pod is replaced. When
-you unplug a USB card, its endpoints leave the slice, and the pod keeps
-running. The operator never publishes an empty slice, so when no other
-endpoint is left, the devices of the unplugged card stay in it.
+you unplug a USB card and the machine has another device to publish,
+the endpoints of the card leave the slice, and the pod keeps running.
+[The taints](#the-taints) describes what happens when the card was the
+only one.
 
 Card profile switching is a job of WirePlumber's ALSA monitor, so
 the pod does not switch card profiles. Each sink's channel layout comes
@@ -575,9 +595,11 @@ the next allocation. The claims that already have the device keep it.
 
 The operator creates its slice on the first reconcile pass and writes
 it again when the card or the PipeWire graph no longer matches it. It
-never deletes the slice. The `Node` owns the slice, so a node that
-leaves the cluster takes the slice with it. The slice stays after the
-operator's pod stops, because prepared claims keep naming its devices
-across a restart. To remove the operator for good, finish with:
+never deletes the slice, because prepared claims keep naming its devices
+across a restart of its pod. The `Node` owns the slice, so a node that
+leaves the cluster takes the slice with it.
 
-    kubectl delete resourceslice <node>-audio.liken.sh
+The kubelet deletes the slice when the operator's pod has been gone for
+about 30 seconds, and also when the kubelet starts. A running operator
+then creates the slice again, unless the outputs of an unplugged card
+are all that it has.

@@ -6,8 +6,8 @@ describes its kinds.
 
 ## How it runs
 
-One `audio-operator` pod runs on each node that has a sound card. Its
-claim selects every device with `sound.liken.sh/supportsSound` set to
+One `audio-operator` pod runs on each node that has a sound card or a
+Bluetooth radio. Its claim selects every device with `sound.liken.sh/supportsSound` set to
 `true`. This includes the sound cards that `liken` publishes and the
 media bus that `bluetooth-operator` publishes for a Bluetooth radio.
 The media bus is a D-Bus connection to the radio's `bluetoothd`.

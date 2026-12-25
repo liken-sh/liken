@@ -2,9 +2,9 @@
 # graph in memory from the cards each time they start.
 ---
 # Each pod gets its own claim for the sound controllers on its node.
-# The DaemonSet creates a pod on every node, and where the claim
-# matches no device the pod stays Pending, so the pod runs only on
-# nodes with a sound card and nobody has to list them.
+# The claim matches a sound card and the media bus of a Bluetooth radio.
+# Where it matches no device, the pod stays Pending, so the pod runs
+# only on nodes with sound hardware and nobody has to list them.
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
@@ -63,12 +63,18 @@ spec:
       # this pod, so it can preempt ordinary pods on a full node, and
       # the kubelet evicts it last.
       priorityClassName: system-node-critical
-      # On a node with no sound card, the claim keeps the pod Pending
-      # forever. Label such a node audio.liken.sh/sound-card=none to
-      # keep the pod off it. NotIn also matches a node without the
-      # label, so an unlabeled node gets a pod and the claim decides
-      # whether it starts. A patch that sets its own nodeAffinity
+      # On a node with no sound card and no Bluetooth radio, the claim
+      # matches nothing and the pod would stay Pending. liken labels
+      # such a node liken.sh/sound=absent, and on a cluster without
+      # liken a person sets that label. NotIn also matches a node
+      # without the label, so an unlabeled node gets a pod and the claim
+      # decides whether it starts. A patch that sets its own nodeAffinity
       # replaces this whole list of terms, because the list is atomic.
+      #
+      # audio.liken.sh/sound-card=none is the older label, which a
+      # person sets by hand. It is here for a cluster whose liken does
+      # not write liken.sh/sound, and a later release removes it. Both
+      # expressions are in one term, so either label keeps the pod off.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -77,6 +83,9 @@ spec:
                   - key: audio.liken.sh/sound-card
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/sound
+                    operator: NotIn
+                    values: ["absent"]
       # liken taints a node while the node starts, and this operator
       # must publish its devices before any pod can claim them.
       tolerations:

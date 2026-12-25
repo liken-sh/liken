@@ -29,7 +29,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -313,12 +312,9 @@ func publishedELD(device SliceDevice) (eld, bool) {
 }
 
 func readPublishedELDs(client *apiclient.Client, nodeName string) map[string]eld {
-	slice, err := apiclient.Get[ResourceSlice](client, ResourceSlicesPath+"/"+sliceName(nodeName))
-	if errors.Is(err, apiclient.ErrNotFound) {
-		return nil
-	}
+	slice, err := readPublishedSlice(client, nodeName)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the slice this node last published: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
 		return nil
 	}
 	return sliceMonitorELDs(slice)

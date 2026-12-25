@@ -17,13 +17,16 @@ You need:
   from the devices that `liken`'s own driver publishes.
   [Devices](https://liken.sh/docs/reference/devices/) describes those
   devices.
-* A machine in that cluster with a sound card: a monitor with speakers
-  on HDMI or DisplayPort, or something wired to the analog jack.
+* A machine in that cluster with a sound card or a Bluetooth radio: a
+  monitor with speakers on HDMI or DisplayPort, something wired to the
+  analog jack, or a Bluetooth speaker.
 * For Bluetooth speakers, the
   [`bluetooth-operator`](https://liken.sh/bluetooth/) on the same
   machine. Its media bus gives the sound server access to
   `bluetoothd`'s D-Bus socket. The `bluetooth-operator` is optional.
-  A machine with a sound card and no radio needs nothing extra.
+  A machine with a sound card and no radio needs nothing extra. A
+  machine with a radio and no sound card publishes only its Bluetooth
+  speakers.
 * `kubectl` with cluster-admin access. You create the cluster-scoped
   [`DeviceClasses`](https://kubernetes.io/docs/reference/kubernetes-api/resource/device-class-v1/)
   for your workloads yourself, and the base creates cluster-scoped
@@ -47,7 +50,9 @@ operator's `sound-card` class selects on that attribute:
 
     kubectl get resourceslice <node>-liken.sh -o yaml
 
-If no device has the attribute, the operator's own claim cannot be
+A machine that plays only to Bluetooth speakers has the attribute on
+the media bus instead, in its `<node>-bluetooth.liken.sh` slice. If no
+device in either slice has the attribute, the operator's own claim cannot be
 allocated, and its pod stays `Pending`.
 [Claiming hardware](https://liken.sh/docs/concepts/claiming-hardware/)
 explains why: `liken` publishes the whole card, and this operator
@@ -279,13 +284,13 @@ the repository to apply the same files through
 
 The operator runs as a `DaemonSet`, so a pod starts on every node, and
 no manifest names the machine with the speakers. Each pod claims every
-audio controller on its own node. On a node with no sound card, the
-claim matches no device, and the pod stays `Pending`, which costs
-nothing. The `audio-capture` pod on that node does run, with a
-memory request of 16 MiB and no sound to record. A node labeled
-`audio.liken.sh/sound-card: none` gets neither pod, as
-[Keep the pods off nodes with no sound card](#keep-the-pods-off-nodes-with-no-sound-card)
-describes.
+audio controller and Bluetooth media bus on its own node. On a node
+with neither, the claim matches no device. `liken` labels such a node,
+and it gets no pod. On a cluster without `liken`, the operator's pod
+stays `Pending`, which costs nothing, and the `audio-capture` pod
+runs, with a memory request of 16 MiB and no sound to record, until
+you [keep the pods off nodes with no sound
+card](#keep-the-pods-off-nodes-with-no-sound-card).
 
     kubectl -n liken-system get pods -o wide
 
@@ -575,13 +580,16 @@ The API server deletes an `Event` an hour after it was posted. The
 
 ## Keep the pods off nodes with no sound card
 
-The `audio-operator` and `audio-capture` `DaemonSets` start a pod on
-every node. No label marks a node that has a sound card, because the
-operator's claim finds the card through DRA. On a node with no sound
-card, the claim matches no device, and the operator's pod stays
-`Pending`. The capture pod on that node runs, but it has no sound to
-record. To start neither pod on such a node, label the node
-`audio.liken.sh/sound-card: none`.
+The `audio-operator` and `audio-capture` `DaemonSets` make no pod on a
+node labeled `liken.sh/sound: absent`. `liken` labels every `Node`
+`liken.sh/sound: present` or `liken.sh/sound: absent` from the
+hardware that it finds, so on `liken` you need no step. A node with a
+Bluetooth radio and no sound card is `present` when
+`bluetooth-operator` runs on it, because the operator plays to
+Bluetooth speakers there. A `Machine` can't declare a label that
+starts with `liken.sh/`. When a label changes, the
+[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
+controller deletes or creates the pods on that node to match.
 
 Both `DaemonSets` in the base have this node affinity, so you need no
 patch:
@@ -595,54 +603,56 @@ affinity:
             - key: audio.liken.sh/sound-card
               operator: NotIn
               values: ["none"]
+            - key: liken.sh/sound
+              operator: NotIn
+              values: ["absent"]
 ```
 
-`NotIn` matches a node whose label has a different value, and it also
-matches a node that has no such label. The Kubernetes page on
-[set-based requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)
-describes this rule. So each `DaemonSet` starts a pod on every node
-that has no label, and starts none on a node labeled `none`. When a
-label changes, the
-[`DaemonSet`](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/)
-controller deletes the pod from a node that no longer matches, and
-creates a pod on a node that matches again.
+Both expressions must match, so either label keeps the pods off a
+node. `NotIn` also matches a node that has no such label ([set-based
+requirements](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/#set-based-requirement)),
+so a node with neither label gets both pods. If that node has no sound
+card and no Bluetooth radio, the operator's claim matches no device,
+and its pod stays `Pending`. The capture pod runs, but it has no sound
+to record.
 
-Declare the label in the node's `Machine`, so that the record of the
-machine includes it:
+On a cluster without `liken`, label each node with no sound card and
+no Bluetooth radio:
+
+    kubectl label node node-1 liken.sh/sound=absent
+
+To run the pods on the node again, remove the label:
+
+    kubectl label node node-1 liken.sh/sound-
+
+A node that is removed and registers again has a new `Node` without
+the label, and you must label it again.
+
+The old label, `audio.liken.sh/sound-card: none`, still works for a
+cluster whose `liken` doesn't write `liken.sh/sound` yet. A later
+release removes it. Declare it in the node's `Machine`:
 
     spec:
       nodeLabels:
         audio.liken.sh/sound-card: none
 
 A `Machine` accepts a key in a `liken.sh` subdomain from `liken`
-2026.09.28-002 on, and an older release refuses it. On an older
-release, use the `kubectl label` method below.
-
-The `liken` machine operator applies the label to the running node. A
-machine that you demote or install again registers a new Node, and the
-new Node has the label from the start. To run the pod on that node
-again, remove the key from `spec.nodeLabels`, and `liken` removes the
-label from the node. `liken` also removes a label that you set with
-`kubectl` before the `Machine` declared it, when the key leaves the
-spec.
-
-You can also label the node with `kubectl`:
+2026.09.28-002 on. On an older release, label the node with `kubectl`:
 
     kubectl label node node-1 audio.liken.sh/sound-card=none
 
-The label stays on the node across reboots. `liken` leaves it in
-place, because `liken` removes only the labels that a `Machine`
-declared. The label belongs to the Node object. A machine that you
-demote or install again registers a new Node, and you label the new
-Node again. To run the pod on that node again, remove the label:
+To undo this, remove the key from `spec.nodeLabels`, or run `kubectl
+label` again with the key and a trailing `-` in place of `=none`.
 
-    kubectl label node node-1 audio.liken.sh/sound-card-
+If you set the old label on a node with a Bluetooth radio and no sound
+card, remove it. The old label keeps the pods off that node even when
+`liken` labels it `liken.sh/sound: present`, so its Bluetooth speakers
+are never published.
 
-If you patch either `DaemonSet` with a node affinity of your own, your
-list of terms replaces the list in the base, including the `none`
-term. Copy the `none` requirement into each term of your patch, and
-give both `DaemonSets` the same affinity, so that each node with a
-`Sink` or `Source` has a capture pod.
+A patch that sets a node affinity on either `DaemonSet` replaces the
+base's list of terms, so copy both expressions into each term of your
+patch. Give both `DaemonSets` the same affinity, so that each node
+with a `Sink` or `Source` has a capture pod.
 
 ## Pin a release
 
@@ -701,8 +711,9 @@ certificate authority.
 
 ## Remove the operator
 
-Delete the manifests. Then delete the slice on each node that
-published one:
+Delete the manifests. The kubelet deletes the slice of each node about
+30 seconds after the operator's pod is gone, and the last command
+deletes one at once:
 
     kubectl delete -n liken-system \
       -f https://liken.sh/audio/deploy/rbac.yaml \
@@ -711,7 +722,7 @@ published one:
       -f https://liken.sh/audio/deploy/api.yaml \
       -f https://liken.sh/audio/deploy/signer.yaml
     kubectl delete -f https://liken.sh/audio/deploy/api-authentication.yaml
-    kubectl delete resourceslice <node>-audio.liken.sh
+    kubectl delete resourceslice --ignore-not-found <node>-audio.liken.sh
 
 The CA of the API stays after the `Deployment` is deleted. Delete the
 `Secret` and the `ConfigMap` `audio-api-ca`, and the `Lease`
@@ -735,8 +746,6 @@ The program for [realtime priority](#allow-realtime-priority) stays on
 each machine. When no pod claims a device of the operator anymore, you
 can delete the directory `/var/lib/kubelet/plugins/audio.liken.sh`.
 
-You delete the slice yourself because the operator never deletes it. If
-a device left the slice while a claim still named it, the kubelet's
-prepare call for that claim would never finish. So the
-operator adds taints to devices instead of removing them, and the
-slice stays after every pod is gone.
+Before you remove the operator, delete the pods that claim its devices.
+The kubelet cannot prepare a claim on a device whose driver is gone, so
+a pod that starts later with such a claim waits with no limit.

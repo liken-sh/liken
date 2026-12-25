@@ -32,35 +32,34 @@ func daemonSetIn(t *testing.T, path string) *appsv1.DaemonSet {
 	return nil
 }
 
-// The label audio.liken.sh/sound-card=none keeps the DaemonSet's pod
-// off a node, and NotIn also matches a node with no such label. The
-// scheduler ORs the terms of a node affinity, so a second term could let
-// the pod onto a labeled node. It ANDs the expressions in a term, so a
-// second expression could keep the pod off an unlabeled node.
+// Either label keeps the DaemonSet's pod off a node: liken.sh/sound=absent,
+// which liken writes, and audio.liken.sh/sound-card=none, which a person
+// writes. NotIn also matches a node that does not have the label, so a
+// node with neither label gets a pod.
+//
+// The scheduler ANDs the expressions in a term, so each label works
+// alone. It ORs the terms of a node affinity, so a second term could let
+// the pod onto a node that one of the labels excludes.
 //
 // The capture DaemonSet has the same affinity, so a node that has a
 // Sink or a Source also has a capture pod.
-func TestTheDaemonSetStaysOffANodeLabeledNone(t *testing.T) {
+func TestTheDaemonSetStaysOffANodeLabeledWithoutSound(t *testing.T) {
+	want := []corev1.NodeSelectorTerm{{MatchExpressions: []corev1.NodeSelectorRequirement{
+		{Key: "audio.liken.sh/sound-card", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"none"}},
+		{Key: "liken.sh/sound", Operator: corev1.NodeSelectorOpNotIn, Values: []string{"absent"}},
+	}}}
 	for _, manifest := range []string{"deploy/operator.yaml", "deploy/capture.yaml"} {
-		t.Run(manifest, func(t *testing.T) { staysOffANodeLabeledNone(t, manifest) })
-	}
-}
-
-func staysOffANodeLabeledNone(t *testing.T, manifest string) {
-	daemonSet := daemonSetIn(t, manifest)
-	affinity := daemonSet.Spec.Template.Spec.Affinity
-	if affinity == nil || affinity.NodeAffinity == nil ||
-		affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-		t.Fatalf("the DaemonSet %s has no required node affinity, want one", daemonSet.Name)
-	}
-	terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-	want := corev1.NodeSelectorRequirement{
-		Key:      "audio.liken.sh/sound-card",
-		Operator: corev1.NodeSelectorOpNotIn,
-		Values:   []string{"none"},
-	}
-	if len(terms) != 1 || len(terms[0].MatchExpressions) != 1 ||
-		!equality.Semantic.DeepEqual(terms[0].MatchExpressions[0], want) {
-		t.Errorf("the node affinity is %+v, want one term that contains only %+v", terms, want)
+		t.Run(manifest, func(t *testing.T) {
+			daemonSet := daemonSetIn(t, manifest)
+			affinity := daemonSet.Spec.Template.Spec.Affinity
+			if affinity == nil || affinity.NodeAffinity == nil ||
+				affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
+				t.Fatalf("the DaemonSet %s has no required node affinity, want one", daemonSet.Name)
+			}
+			terms := affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+			if !equality.Semantic.DeepEqual(terms, want) {
+				t.Errorf("the node affinity is %+v, want only %+v", terms, want)
+			}
+		})
 	}
 }

@@ -94,9 +94,8 @@ func TestReconcileClearsTheFailureCountAfterAGoodRead(t *testing.T) {
 	}
 }
 
-// A card with no PCM device is never a real state of a machine where
-// this operator runs, so the pass publishes nothing and does not read
-// the graph.
+// With no PCM device and no radio, the machine has nothing to publish,
+// so the pass sends nothing and does not read the graph.
 func TestReconcileSkipsTheWriteWhenTheCardHasNoPCMDevice(t *testing.T) {
 	api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
 	read := false
@@ -265,7 +264,7 @@ func TestTaintEverythingTaintsEveryOutput(t *testing.T) {
 	api := &slicePublishFixture{existing: publishedSlice(testDevices(), 3)}
 	operator := testReconciler(t, api, failingGraph, "pcmC0D0p", "pcmC0D3p")
 
-	operator.taintEverything()
+	operator.taintEverything(t.Context())
 
 	if api.updated == nil {
 		t.Fatal("taintEverything wrote no slice, want every output tainted")

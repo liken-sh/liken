@@ -3,11 +3,11 @@
 // one receives the PipeWire socket and the name of the sink that its
 // streams play to.
 //
-// The operator's own pod claims the machine's audio controller through
-// a liken.sh claim, runs PipeWire beside the operator, and publishes
-// PipeWire's sinks and sources in a ResourceSlice. Only a machine with
-// an audio controller publishes one, so the claim places the pod with
-// no node selector. liken publishes a controller as an exclusive
+// The operator's own pod claims the machine's audio controllers and the
+// media bus of its Bluetooth radio, runs PipeWire beside the operator,
+// and publishes PipeWire's sinks and sources in a ResourceSlice. The
+// claim matches only on a machine that has one of these devices, so the
+// pod starts only there. liken publishes a controller as an exclusive
 // device, so no other sound server can run on that card. The operator
 // uses only the interfaces that any DRA driver uses: the claim, the
 // slice, and CDI files.
@@ -71,9 +71,9 @@ const (
 	maxFailedGraphReads = 3
 
 	// writeRetryDelay is the wait before the single retry of a failed
-	// slice write. The retry covers a conflict with another writer and a
-	// short API server outage. When the retry fails too, the next event
-	// or the backstop tick writes the slice.
+	// write or read of the slice. The retry covers a conflict with
+	// another writer and a short API server outage. When the retry fails
+	// too, the next event or the backstop tick writes the slice.
 	writeRetryDelay = 2 * time.Second
 )
 

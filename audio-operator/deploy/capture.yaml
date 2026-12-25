@@ -1,6 +1,7 @@
 # The capture pods serve captures to audio-api, one on each node that
-# is not labeled audio.liken.sh/sound-card=none. Each one records from PipeWire's socket with
-# pw-record, encodes the sound, and streams it back.
+# no label marks as having no sound hardware. Each one records from
+# PipeWire's socket with pw-record, encodes the sound, and streams it
+# back.
 #
 # The capture server is in a DaemonSet of its own, and not in the
 # operator's pod, because a pod with a podCertificate volume does not
@@ -34,13 +35,11 @@ spec:
         app: audio-capture
     spec:
       serviceAccountName: audio-capture
-      # The same node affinity as the operator's DaemonSet. No label
-      # marks a node that has a sound card, because the operator's
-      # claim finds the card through DRA. So on an unlabeled node with
-      # no card, the operator's pod stays Pending and the capture pod
-      # runs with no PipeWire socket. audio-api never dials it, because
-      # no Sink or Source is on that node. Label such a node
-      # audio.liken.sh/sound-card=none to keep both pods off it.
+      # The same node affinity as the operator's DaemonSet, where a
+      # comment explains the two labels. This pod has no claim, so on a
+      # node with no sound hardware and neither label, it runs with no
+      # PipeWire socket. audio-api never dials it, because no Sink or
+      # Source is on that node.
       #
       # The pod has no priorityClassName. The operator's pod is
       # system-node-critical because each claim on the node depends on
@@ -54,6 +53,9 @@ spec:
                   - key: audio.liken.sh/sound-card
                     operator: NotIn
                     values: ["none"]
+                  - key: liken.sh/sound
+                    operator: NotIn
+                    values: ["absent"]
       tolerations:
         - operator: Exists
       containers:

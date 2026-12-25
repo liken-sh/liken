@@ -148,7 +148,7 @@ func TestAudioChecksTheSliceBeforeTheFinalTaint(t *testing.T) {
 		api.requests = nil
 		api.existing = publishedSlice(testDevices(), 3)
 		api.existing.Metadata.ResourceVersion = "9"
-		r.taintEverything()
+		r.taintEverything(t.Context())
 		if api.updated == nil || api.updated.Metadata.ResourceVersion != "9" {
 			t.Errorf("the final taint sent %v, want to replace version 9", api.requests)
 		}

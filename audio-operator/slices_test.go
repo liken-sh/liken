@@ -27,6 +27,11 @@ type slicePublishFixture struct {
 	requests []string
 	created  *ResourceSlice
 	updated  *ResourceSlice
+
+	// The fixture refuses the next refuseReads reads and the next
+	// refuseUpdates updates.
+	refuseReads   int
+	refuseUpdates int
 }
 
 func (f *slicePublishFixture) handler(t *testing.T) http.Handler {
@@ -34,6 +39,11 @@ func (f *slicePublishFixture) handler(t *testing.T) http.Handler {
 		f.requests = append(f.requests, r.Method+" "+r.URL.Path)
 		switch r.Method {
 		case http.MethodGet:
+			if f.refuseReads > 0 {
+				f.refuseReads--
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			if f.existing == nil {
 				w.WriteHeader(http.StatusNotFound)
 				return
@@ -44,6 +54,11 @@ func (f *slicePublishFixture) handler(t *testing.T) http.Handler {
 			_ = json.NewDecoder(r.Body).Decode(f.created)
 			_ = json.NewEncoder(w).Encode(f.created)
 		case http.MethodPut:
+			if f.refuseUpdates > 0 {
+				f.refuseUpdates--
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
 			f.updated = &ResourceSlice{}
 			_ = json.NewDecoder(r.Body).Decode(f.updated)
 			_ = json.NewEncoder(w).Encode(f.updated)

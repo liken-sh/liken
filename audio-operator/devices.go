@@ -102,10 +102,14 @@ func sliceDevices(outputs []alsaEndpoint, speakers map[string]speaker, graph pwG
 		devices = append(devices, device)
 	}
 	devices = append(devices, speakerDevices(speakers, graph.Speakers)...)
+	sortDevices(devices)
+	return devices
+}
+
+func sortDevices(devices []SliceDevice) {
 	slices.SortFunc(devices, func(a, b SliceDevice) int {
 		return strings.Compare(a.Name, b.Name)
 	})
-	return devices
 }
 
 // speakerDevices returns one device for each paired speaker. The

@@ -219,12 +219,12 @@ func TestABluetoothdThatStopsRespondingPostsItsFirstFailureAndItsRecovery(t *tes
 			},
 		}
 
-		operator.pairedSpeakers()
+		operator.pairedSpeakers(t.Context())
 		failure = errors.New("org.freedesktop.DBus.Error.NoReply")
-		operator.pairedSpeakers()
-		operator.pairedSpeakers()
+		operator.pairedSpeakers(t.Context())
+		operator.pairedSpeakers(t.Context())
 		failure = nil
-		operator.pairedSpeakers()
+		operator.pairedSpeakers(t.Context())
 		synctest.Wait()
 
 		want := []eventLine{

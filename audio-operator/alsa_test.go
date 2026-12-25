@@ -170,7 +170,7 @@ func TestConnectionTypeNamesTheBus(t *testing.T) {
 	}
 }
 
-// A Kubernetes node with no sound card has no /dev/snd, and
+// A pod on a machine with no sound card has no /dev/snd, and
 // readEndpoints returns no endpoints and no error.
 func TestReadEndpointsIdlesWithNoDirectory(t *testing.T) {
 	sndDir = filepath.Join(t.TempDir(), "absent")

@@ -204,10 +204,9 @@ type pcmDevice struct {
 func readEndpoints() ([]alsaEndpoint, error) {
 	entries, err := os.ReadDir(sndDir)
 	if errors.Is(err, os.ErrNotExist) {
-		// A Kubernetes node with no sound card has no /dev/snd. Returning
-		// no endpoints and no error lets the DaemonSet run the pod on
-		// every node, and the pod idles where there is no card. Any other
-		// read error fails.
+		// The container of a pod whose claim has only a Bluetooth media
+		// bus has no /dev/snd. claimedEndpoints checks that the claim
+		// has no card. Any other read error fails.
 		return nil, nil
 	}
 	if err != nil {
