@@ -521,22 +521,24 @@ func TestPruneLibraryAgainstTheRealSchema(t *testing.T) {
 	if got := agent.rowCount(t, "seen"); got != 7 {
 		t.Errorf("seen = %d, want only the marks of the current epoch", got)
 	}
-	// Every prune query reads the ids of one epoch, so the seen table
-	// carries the index that read leads with.
-	if !agent.holdsIndex(t, "seen_epoch") {
-		t.Error("the seen table carries no index on epoch")
-	}
 }
 
-// holdsIndex reports whether the database carries one index by name.
-func (a *sqliteAgent) holdsIndex(t *testing.T, name string) bool {
-	t.Helper()
-	count := 0
-	if err := a.db.QueryRow(
-		`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, name).Scan(&count); err != nil {
-		t.Fatal(err)
+// A walk of a large library has a mark for every row of the catalog, and a
+// sweep that read all of them for each table took a third of the walk.
+func TestASweepLooksUpOneMarkForEachRow(t *testing.T) {
+	for _, read := range []string{filePruneSQL(), itemPruneSQL("movies", "id", seenItem), contributorAliasPruneSQL()} {
+		catalog, agent := newSQLiteCatalog(t)
+		if err := catalog.ensureSeen(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		_, steps, err := agent.readAll(`EXPLAIN QUERY PLAN `+read, "house/movies", 1, pruneBatch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan := fmt.Sprint(steps); !strings.Contains(plan, "SEARCH seen") || strings.Contains(plan, "SCAN seen") {
+			t.Errorf("SQLite runs %q as %s, want a search of the marks", read, plan)
+		}
 	}
-	return count > 0
 }
 
 // A rescan reconciles one folder: the rows under it that the rescan did

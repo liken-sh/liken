@@ -27,12 +27,8 @@ package main
 //     beside a walk that began on such a clock, and the walk's sweep would then
 //     find no mark on what it read.
 //
-// The seen table is local to the agent and never gossips. A mark on a
-// replicated row would gossip to every reader on every walk, and a new
-// column on a populated cr-sqlite table backfills a clock row for every
-// existing row. The scanner creates seen at runtime, not in the schema
-// file, because cr-sqlite makes every table a schema file names a
-// replicated table. A table created through the write API stays local.
+// The seen table never leaves the pod of the walk (walkmarks.go). A mark on a
+// replicated row would go to every reader on every walk.
 
 import (
 	"context"
@@ -59,22 +55,16 @@ var pruneMinFraction = 0.5
 // read-error guard still applies at any size.
 var pruneRatioFloor = 8
 
-// ensureSeen creates the local seen table if it does not exist. The table
-// is not in the schema file, because every table the schema file names
-// becomes a replicated table that gossips. This one is created through the
-// write API instead, so it stays a plain local table the agent never
-// replicates.
-//
-// The index on epoch is what every prune query reads, because each one
-// asks for the ids this epoch marked.
+// ensureSeen creates the table of the marks if it does not exist. In an
+// agent's file it goes through the write API and not into the schema file,
+// because every table that the schema file names is replicated.
 func (c *Catalog) ensureSeen(ctx context.Context) error {
-	_, err := c.apply(ctx, createSeen)
+	_, err := c.applyMarks(ctx, createSeen)
 	return err
 }
 
 var createSeen = []statement{
 	{sql: `CREATE TABLE IF NOT EXISTS seen (id TEXT NOT NULL PRIMARY KEY, epoch INTEGER NOT NULL DEFAULT 0)`},
-	{sql: `CREATE INDEX IF NOT EXISTS seen_epoch ON seen (epoch)`},
 }
 
 // The key spaces of the seen table. Four kinds of key are marked, and an
@@ -127,7 +117,7 @@ const markSlack = 5 * time.Minute
 
 // beginMarks readies the seen table for a full walk, and answers its epoch.
 func (c *Catalog) beginMarks(ctx context.Context) (int64, error) {
-	_, err := c.apply(ctx, append(slices.Clone(createSeen), statement{
+	_, err := c.applyMarks(ctx, append(slices.Clone(createSeen), statement{
 		sql:    `DELETE FROM seen WHERE epoch > ?`,
 		params: []any{time.Now().Add(markSlack).UnixNano()},
 	}))
@@ -137,8 +127,14 @@ func (c *Catalog) beginMarks(ctx context.Context) (int64, error) {
 // The condition that a row's key has no mark from the sweep's epoch or a later
 // one. key is the SQL that joins the key's columns the way the mark joined
 // them, and the one parameter is the epoch.
+//
+// It looks up one mark for each row. NOT IN with a list of the marks makes
+// SQLite copy the whole list for each sweep. The inner names are not those of
+// seen, because a key can have a column id, which would then be the one of
+// seen.
 func unmarkedClause(space, key string) string {
-	return `'` + space + `' || ` + key + ` NOT IN (SELECT id FROM seen WHERE epoch >= ?)`
+	return `NOT EXISTS (SELECT 1 FROM (SELECT id AS marked, epoch AS marked_at FROM seen)` +
+		` WHERE marked = '` + space + `' || ` + key + ` AND marked_at >= ?)`
 }
 
 // markSeen marks every id with an epoch. An id that is already marked keeps
@@ -151,7 +147,7 @@ func (c *Catalog) markSeen(ctx context.Context, ids []string, epoch int64) (int,
 			params: []any{id, epoch},
 		}
 	}
-	return c.apply(ctx, statements)
+	return c.applyMarks(ctx, statements)
 }
 
 // cleanSeen drops the marks behind the current epoch, so the seen table
@@ -159,7 +155,7 @@ func (c *Catalog) markSeen(ctx context.Context, ids []string, epoch int64) (int,
 // the walk kept was marked with the current epoch, so a mark behind it
 // belongs to a row the prune removed.
 func (c *Catalog) cleanSeen(ctx context.Context, epoch int64) (int, error) {
-	return c.apply(ctx, []statement{{
+	return c.applyMarks(ctx, []statement{{
 		sql:    `DELETE FROM seen WHERE epoch < ?`,
 		params: []any{epoch},
 	}})

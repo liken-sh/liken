@@ -27,8 +27,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=mqtt go.mod /mqtt-operator/
+COPY --from=sqlite go.mod /sqlite-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=sqlite notify/ /sqlite-operator/notify/
 COPY *.go ./
 COPY subtitletracks/ ./subtitletracks/
 RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /library-operator-pod .

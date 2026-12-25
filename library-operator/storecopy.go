@@ -4,7 +4,8 @@ package main
 // keeps them. The catalog and the progress store each have many copies, and
 // a container reads and writes one of them through this interface. Above it
 // are the tables and what they mean. Below it is how the statements reach
-// the copy, today over HTTP to a Corrosion agent (corrosionagent.go).
+// the copy: over HTTP to a Corrosion agent (corrosionagent.go), or in the file
+// that sqlite-operator keeps on this machine (storefile.go).
 
 import (
 	"context"

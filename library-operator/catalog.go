@@ -18,13 +18,16 @@ const maxBatch = 500
 // Catalog reads and writes the rows of the catalog in one copy of the store.
 type Catalog struct {
 	copy storeCopy
+	// Where a walk writes its marks. The reads of copy find them there.
+	marks markStore
 }
 
 // NewCatalog builds the catalog that one Corrosion agent keeps, from the
 // agent's base address and an HTTP client. A test gives the address and the
 // client of its server.
 func NewCatalog(base string, httpClient *http.Client) *Catalog {
-	return &Catalog{copy: &corrosionAgent{store: "catalog", base: base, http: httpClient}}
+	agent := &corrosionAgent{store: "catalog", base: base, http: httpClient}
+	return &Catalog{copy: agent, marks: agent}
 }
 
 // apply runs the statements in transactions of at most maxBatch each.
@@ -39,10 +42,20 @@ func (c *Catalog) apply(ctx context.Context, statements []statement) (int, error
 // and the newest version the batch made. A Job writes its run through this
 // one, because the two values are what a confirmer proves it holds.
 func (c *Catalog) applyMade(ctx context.Context, statements []statement) (writeMade, error) {
+	return inBatches(ctx, c.copy, statements)
+}
+
+// applyMarks is apply for the marks of a walk.
+func (c *Catalog) applyMarks(ctx context.Context, statements []statement) (int, error) {
+	made, err := inBatches(ctx, c.marks, statements)
+	return made.applied, err
+}
+
+func inBatches(ctx context.Context, into markStore, statements []statement) (writeMade, error) {
 	made := writeMade{}
 	for start := 0; start < len(statements); start += maxBatch {
 		end := min(start+maxBatch, len(statements))
-		chunk, err := c.copy.apply(ctx, statements[start:end])
+		chunk, err := into.apply(ctx, statements[start:end])
 		made = made.and(chunk)
 		if err != nil {
 			return made, err

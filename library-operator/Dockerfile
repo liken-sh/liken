@@ -27,12 +27,16 @@ COPY go.mod go.sum ./
 # that kubernetes/ has relative to this component. Its module file
 # comes first for the same reason as this module's. go.mod replaces
 # mqtt-operator's module the same way, for the Go types of the Broker in
-# its mqtt package, from the build context named mqtt.
+# its mqtt package, from the build context named mqtt, and
+# sqlite-operator's, for the client of its agent in its notify package,
+# from the build context named sqlite.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=mqtt go.mod /mqtt-operator/
+COPY --from=sqlite go.mod /sqlite-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY --from=mqtt mqtt/ /mqtt-operator/mqtt/
+COPY --from=sqlite notify/ /sqlite-operator/notify/
 COPY *.go ./
 COPY subtitletracks/ ./subtitletracks/
 # CGO_ENABLED=0 with -trimpath is liken's own build discipline: a

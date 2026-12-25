@@ -6,12 +6,14 @@ module github.com/liken-sh/liken/library-operator
 go 1.27.5
 
 // The operator imports the Go types of mqtt-operator's Broker, which it
-// watches for the address of its broker (mqtt-operator plan 03). Both
-// modules are in this repository, and the replaces build against the
-// copies in the tree, so no version of either is published.
+// watches for the address of its broker (mqtt-operator plan 03), and the
+// client of sqlite-operator's agent. The modules are in this repository, and
+// the replaces build against the copies in the tree, so no version of any is
+// published.
 replace (
 	github.com/liken-sh/liken/kubernetes => ../kubernetes
 	github.com/liken-sh/liken/mqtt-operator => ../mqtt-operator
+	github.com/liken-sh/liken/sqlite-operator => ../sqlite-operator
 )
 
 require (
@@ -21,6 +23,9 @@ require (
 	// the copy in the tree, so no version of it is published.
 	github.com/liken-sh/liken/kubernetes v0.0.0
 	github.com/liken-sh/liken/mqtt-operator v0.0.0-00010101000000-000000000000
+	// The client of the agent that keeps a store on this machine. The tests
+	// also make a store with it.
+	github.com/liken-sh/liken/sqlite-operator v0.0.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/pflag v1.1.0
@@ -102,7 +107,10 @@ require (
 	github.com/monochromegane/go-gitignore v0.0.0-20200626010858-205db1a8cc00 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/narqo/go-badge v0.0.0-20230821190521-c9a75c019a59 // indirect
+	github.com/ncruces/go-sqlite3 v0.39.0 // indirect
+	github.com/ncruces/go-sqlite3-wasm/v6 v6.8.35500 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
+	github.com/ncruces/julianday v1.0.0 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/peterbourgon/diskv v2.0.1+incompatible // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect

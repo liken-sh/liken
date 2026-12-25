@@ -32,6 +32,15 @@ test: test-go test-media-browser test-docs
 # cannot bring client-go into every catalog pod and every library Job.
 POD_BUILD_CLIENT_GO := go list -tags pod -deps . | grep '^k8s.io/client-go'
 
+# The race detector checks every package except SQLite itself, which is C
+# translated to Go and not our code. The tests make their stores with it.
+RACE := -race -gcflags=github.com/ncruces/go-sqlite3-wasm/v6=-race=false
+
+# The limit for each package. It is shorter than the limit of the job in
+# package.toml, so go test can print which test hangs before CI stops the
+# job. Both limits are temporary, as package.toml says.
+TEST_TIMEOUT := 15m
+
 .PHONY: test-go
 test-go:
 	test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -39,7 +48,7 @@ test-go:
 	go vet ./...
 	go vet -tags pod .
 	test -z "$$($(POD_BUILD_CLIENT_GO))" || { echo 'the pod build links client-go:'; $(POD_BUILD_CLIENT_GO); exit 1; }
-	go test -race -covermode=atomic -coverprofile=coverage.out ./...
+	go test $(RACE) -timeout $(TEST_TIMEOUT) -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 
 .PHONY: test-media-browser

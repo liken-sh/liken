@@ -24,8 +24,10 @@ COPY go.mod go.sum ./
 # comes first for the same reason as this module's.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=mqtt go.mod /mqtt-operator/
+COPY --from=sqlite go.mod /sqlite-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=sqlite notify/ /sqlite-operator/notify/
 COPY *.go ./
 COPY subtitletracks/ ./subtitletracks/
 # CGO_ENABLED=0 with -trimpath is liken's own build discipline: a

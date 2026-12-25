@@ -147,6 +147,8 @@ group "default" {
     "firmware-operator-scan",
     "git-csi-driver",
     "mqtt-operator",
+    "sqlite-operator",
+    "sqlite-operator-cli",
     "library-operator",
     "library-operator-ffmpeg",
     "library-operator-media-browser",
@@ -168,8 +170,6 @@ group "default" {
     "recording-operator",
     "recording-operator-recorder",
     "recording-operator-screen",
-    "sqlite-operator",
-    "sqlite-operator-cli",
     "star-catalog-small",
     "star-catalog-standard",
     "star-catalog-full",
@@ -1050,6 +1050,44 @@ target "mqtt-operator" {
   cache-to   = CACHE_WRITE == "mqtt-operator" ? ["type=registry,ref=ghcr.io/liken-sh/mqtt-operator:buildcache,mode=max,ignore-error=true"] : []
 }
 
+target "sqlite-operator" {
+  description = "sqlite-operator, which keeps a replicated SQLite database on the nodes of a cluster and mounts it into pods."
+  context    = "sqlite-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/sqlite-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "sqlite-operator" ? ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "sqlite-operator-cli" {
+  description = "kubectl-liken-sqlite, the kubectl plugin that the liken toolkit pulls from this image."
+  context    = "sqlite-operator"
+  dockerfile = "Dockerfile.cli"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "distroless" = "docker-image://gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/sqlite-operator-cli:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator-cli:buildcache"]
+  cache-to   = CACHE_WRITE == "sqlite-operator-cli" ? ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator-cli:buildcache,mode=max,ignore-error=true"] : []
+}
+
 target "library-operator" {
   description = "library-operator, which keeps a catalog of films and series and puts a media browser on every screen."
   context    = "library-operator"
@@ -1060,6 +1098,7 @@ target "library-operator" {
     "kubernetes" = "kubernetes"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
+    "sqlite" = "sqlite-operator"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {
@@ -1081,6 +1120,7 @@ target "library-operator-ffmpeg" {
     "kubernetes" = "kubernetes"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
+    "sqlite" = "sqlite-operator"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {
@@ -1128,6 +1168,7 @@ target "library-operator-appearances" {
     "notices" = "notices"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "sqlite" = "sqlite-operator"
     "toolchains" = "toolchains"
   }
   args = {
@@ -1153,6 +1194,7 @@ target "library-operator-titles" {
     "notices" = "notices"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2"
+    "sqlite" = "sqlite-operator"
     "titles" = "library-operator/titles"
     "toolchains" = "toolchains"
   }
@@ -1191,6 +1233,7 @@ target "library-operator-cli" {
     "kubernetes" = "kubernetes"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
+    "sqlite" = "sqlite-operator"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {
@@ -1495,44 +1538,6 @@ target "recording-operator-screen" {
   tags       = ["ghcr.io/liken-sh/recording-operator-screen:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache"]
   cache-to   = CACHE_WRITE == "recording-operator-screen" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache,mode=max,ignore-error=true"] : []
-}
-
-target "sqlite-operator" {
-  description = "sqlite-operator, which keeps a replicated SQLite database on the nodes of a cluster and mounts it into pods."
-  context    = "sqlite-operator"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
-    "kubernetes" = "kubernetes"
-    "notices" = "notices"
-  }
-  args = {
-    VERSION = VERSION
-  }
-  tags       = ["ghcr.io/liken-sh/sqlite-operator:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator:buildcache"]
-  cache-to   = CACHE_WRITE == "sqlite-operator" ? ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator:buildcache,mode=max,ignore-error=true"] : []
-}
-
-target "sqlite-operator-cli" {
-  description = "kubectl-liken-sqlite, the kubectl plugin that the liken toolkit pulls from this image."
-  context    = "sqlite-operator"
-  dockerfile = "Dockerfile.cli"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "distroless" = "docker-image://gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
-    "kubernetes" = "kubernetes"
-    "notices" = "notices"
-    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
-  }
-  args = {
-    VERSION = VERSION
-  }
-  tags       = ["ghcr.io/liken-sh/sqlite-operator-cli:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator-cli:buildcache"]
-  cache-to   = CACHE_WRITE == "sqlite-operator-cli" ? ["type=registry,ref=ghcr.io/liken-sh/sqlite-operator-cli:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "star-catalog-small" {

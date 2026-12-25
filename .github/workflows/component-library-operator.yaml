@@ -82,7 +82,7 @@ jobs:
   go:
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'go') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: library-operator

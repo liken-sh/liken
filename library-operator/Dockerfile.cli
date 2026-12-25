@@ -20,11 +20,13 @@ WORKDIR /src
 COPY go.mod go.sum ./
 # go.mod replaces the shared kubernetes module with ../kubernetes, so
 # the module graph reads its go.mod from the second build context named
-# kubernetes, and it reads mqtt-operator's go.mod from the context named
-# mqtt in the same way. The CLI imports none of their packages, so the
-# module files are all it needs.
+# kubernetes, and it reads the go.mod of mqtt-operator and of
+# sqlite-operator from the contexts named mqtt and sqlite in the same way.
+# The CLI imports none of their packages, so the module files are all it
+# needs.
 COPY --from=kubernetes go.mod /kubernetes/
 COPY --from=mqtt go.mod /mqtt-operator/
+COPY --from=sqlite go.mod /sqlite-operator/
 RUN go mod download
 # Only the CLI package and the module files reach the build.
 # The CLI shares no code with the operator package.
