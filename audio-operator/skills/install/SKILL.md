@@ -655,6 +655,40 @@ base's list of terms, so copy both expressions into each term of your
 patch. Give both `DaemonSets` the same affinity, so that each node
 with a `Sink` or `Source` has a capture pod.
 
+## Take the Bluetooth radio away from a node
+
+When the operator's pod has a Bluetooth media bus in its claim, the
+pod can end only while `bluetooth-operator` runs on the same node. If
+`bluetooth-operator` leaves first, the audio pod stays `Terminating` at
+its next restart, and the node's sound cards play nothing. So before you
+remove `btusb` from a `Machine`'s modules, or unplug the radio, end the
+audio pod first:
+
+1. Label the node, so that the operator's pods leave it:
+
+       kubectl label node node-1 audio.liken.sh/sound-card=none
+
+2. Wait until the node has no `audio-operator` pod:
+
+       kubectl -n liken-system get pods -o wide
+
+3. Label the node so that the Bluetooth pod leaves too:
+
+       kubectl label node node-1 bluetooth.liken.sh/bluetooth=none
+
+4. If the node still has a sound card, remove the first label. The new
+   pod's claim has no media bus:
+
+       kubectl label node node-1 audio.liken.sh/sound-card-
+
+5. Remove the radio or its driver. When `liken` labels the node
+   `liken.sh/bluetooth: absent`, remove the label of step 3, and the
+   label of step 1 if you kept it.
+
+If the pod is already stuck, delete it with `--force`:
+
+    kubectl -n liken-system delete pod <pod> --force --grace-period=0
+
 ## Pin a release
 
 The site serves the manifests of the current `main`, and the images in

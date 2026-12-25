@@ -103,6 +103,11 @@ time. A module that you add loads live, without a reboot. Removing a
 module needs a reboot. A change in the order alone takes effect at the
 next boot, and the machine does not request a reboot for it.
 
+Before you remove `btusb` from a machine that runs `audio-operator`,
+[end its audio pod
+first](https://liken.sh/audio/docs/guides/install/#take-the-bluetooth-radio-away-from-a-node).
+Otherwise that pod stays `Terminating` after the reboot.
+
 ### Run virtual machines
 
 `status.hardware.unclaimed` does not list the modules that run virtual

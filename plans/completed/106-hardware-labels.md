@@ -1,7 +1,14 @@
 # 106, A machine's labels say which hardware it has
 
-Proposed and built on 2026-12-25. The drills on real machines, item 3 of
-"How we'll prove it", have not run.
+Proposed and built on 2026-12-25. On that day a real machine lost its
+sound and Bluetooth modules in one reboot. Both labels became `absent` 40
+seconds after the API server returned, and no device pod stayed
+`Pending`. When the modules were added back, the labels became `present`
+within 4 seconds, and the pods were ready within 17, without a reboot.
+The drill found one bug: [the audio pod can't end after
+`bluetooth-operator` leaves its
+node](../../audio-operator/plans/open-problems/the-audio-pod-cannot-end-after-bluetooth-operator-leaves-its-node.md).
+Unplugging a USB device while the machine runs was not drilled.
 [Plan 107](../107-drop-the-hand-written-hardware-labels.md) has the
 second release, which drops the hand-written labels.
 

@@ -220,6 +220,9 @@ A patch that sets a node affinity on this `DaemonSet` replaces the
 base's list of terms, so copy both expressions into each term of your
 patch.
 
+If `audio-operator` runs on the node too, [end its pod
+first](https://liken.sh/audio/docs/guides/install/#take-the-bluetooth-radio-away-from-a-node).
+
 ## Running a development build
 
 A push to `main` that changes the operator publishes a development
