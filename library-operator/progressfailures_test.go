@@ -164,7 +164,7 @@ func TestTheStoreAnswersAnErrorEvent(t *testing.T) {
 // row that is absent, which would let the message overwrite it.
 func TestTheStoreRefusesAShortRow(t *testing.T) {
 	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"row":[1,[1757300000]]}`+"\n")
+		_, _ = io.WriteString(w, `{"row":[1,[1757300000]]}`+"\n"+`{"eoq":{"time":0.1}}`+"\n")
 	}))
 	store := newProgressStore(apiservertest.Host, server.Client())
 

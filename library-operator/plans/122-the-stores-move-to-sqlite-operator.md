@@ -1,6 +1,7 @@
 # 122, The stores move to sqlite-operator
 
-Proposed on 2026-12-24. Nothing is built.
+Proposed on 2026-12-24. The trial of the catalog is built, and the command
+that compares copies of the progress store.
 
 The catalog and the progress store will each be a `Database` of
 [`sqlite-operator`](../../sqlite-operator/plans/00-design.md). The
@@ -382,21 +383,16 @@ Then each library gets a full walk, which adds what that copy lacked and
 removes what it should not have. When a catalog has no old claim, the
 walk fills it alone.
 
-The progress store is imported once from all old copies, because two of
-them can differ although neither reports a gap. The import takes the
-change records of Corrosion, and chooses for each row the greatest
-causal length, for each column the greatest version, and between equal
-versions the greatest value. This is the rule by which the old copies
-would have merged.
-
-A new recorder must not start on an empty store while the old one still
-has a history. So while the claim of an old progress store exists, the
-operator starts the recorder only when the `Catalog` has the annotation
-`library.liken.sh/progress-store`, with the value `imported` or
-`start-empty`. Until then `Ready` is `False`, with the reason
+The progress store moves [beside the old one](#the-progress-store-moves-beside-the-old-one),
+which needs a release that runs both. So the release that has only
+`Database`s does not start a recorder on an empty store while the claim
+of an old progress store exists. `Ready` is then `False`, with the reason
 `ProgressNotImported` and a message that names the claim and the guide.
-The operator deletes no claim of an old store while the `Catalog`
-exists. A person does, when they no longer need a way back.
+A person goes through the release with both stores, or says with the
+annotation `library.liken.sh/progress-store: start-empty` that the old
+history is not needed. The operator deletes no claim of an old store
+while the `Catalog` exists. A person does, when they no longer need a way
+back.
 
 ## The kinds afterwards
 
@@ -472,7 +468,8 @@ The annotation `library.liken.sh/catalog-database-trial` on a `Catalog`
 has the name of a `Database` with the tables of the catalog. The Jobs
 and the screens of the namespace then use it. The Corrosion catalog and
 its reporter go on, and a second reporter reports the `Database` on
-topics of its own. The progress store has no trial.
+topics of its own. The progress store has [a trial of its
+own](#the-progress-store-moves-beside-the-old-one).
 
 A test cluster often mounts the media of another installation. The
 annotation `library.liken.sh/catalog-database-trial-media-read-only`
@@ -490,6 +487,114 @@ builds one report at a time, and rests longer after a longer one.
 The operator builds each pod as before and then changes it, so a
 `Catalog` without the annotation gets the same pods, byte for byte. The
 annotation and its code go away when the catalog moves.
+
+## The progress store moves beside the old one
+
+A walk makes the catalog again, and nothing makes the progress store
+again. So both stores record for some days, and a person can turn back
+at any time without the loss of a play.
+
+One recorder has both stores. One of them leads, and the other follows.
+The recorder writes to the leader exactly as it does without a follower,
+and only the leader decides when a mark, a recommendation, or the end of
+a `Play` is safe. Then the recorder compares the two stores and copies
+the rows that differ. This one comparison also fills an empty follower
+and repairs one that was away, so there is no import and no second place
+that knows how a message becomes a row. A second recorder on the bus
+would not do: a play outside the cluster is not retained, the first
+recorder clears marks and recommendations, and the two would write other
+times.
+
+| Step | The leader | The screens read | The way back |
+|---|---|---|---|
+| no annotation | Corrosion alone | Corrosion | |
+| `library.liken.sh/progress-database-trial: <Database>` | Corrosion | Corrosion | remove the annotation |
+| and `library.liken.sh/progress-database-leads: "true"` | the `Database` | the `Database` | remove the second annotation, and wait until Corrosion leads |
+| the release without Corrosion | the `Database` alone | the `Database` | the old claims and the backups |
+
+As in the trial of the catalog, a `Catalog` without the annotations gets
+the same pods, byte for byte.
+
+### What a copy may do to the follower
+
+A comparison that trusts the leader blindly is the largest risk of this
+plan: an empty leader would empty the other store. These rules hold for
+each copy, and a copy that breaks one writes nothing at all and is
+reported:
+
+- **A row of the follower is deleted only when the leader has the record
+  of its deletion.** Both kinds of store keep such a record. A row that
+  the leader does not know is a reason to stop.
+- **The leader must have seen the last copy.** A leader from an old
+  backup knows most of the rows, and would write old positions over new
+  ones, which no record of a deletion prevents. So both stores have one
+  row with the number of the last copy and the name of the leader. The
+  recorder counts it up in the leader before each copy, and the follower
+  gets it in the transaction of the rows. A leader with a lower number
+  than its follower is not the leader that made it.
+- **A copy names the number that it goes on from.** So a recorder that
+  still ends cannot write over the copy of the next one.
+- **A position of the follower that is newer than the leader's**, of the
+  same attempt of one `Play`, is a reason to stop.
+
+The row with the number also says who leads, and the annotation only says
+who should. A recorder that starts with another wish first copies in the
+present direction. When the two are equal and the last write is safe on
+the durable copies of the `Database`, it writes the new leader into the
+row, first in the new leader. A crash in between leaves one store with
+the higher number, and that one says who leads. When the two do not
+become equal, the present leader goes on.
+
+A slow or broken follower never holds up the leader, with one exception.
+A person is forgotten only when both stores have forgotten them. The
+operator reports on the `Catalog` which store a deleted `Person` waits
+for, when that takes more than 10 minutes.
+
+### What a person sees
+
+The `Catalog` has the condition `ProgressCopiesEqual`. It is `False`
+while rows differ, with their number for each table, and when a copy was
+stopped, with the rule that stopped it. The recorder has metrics for the
+number of rows that differ and for the time of the last comparison. The
+operator lets the `Database` lead only when the condition is `True`, and
+its message says otherwise what is missing. The screens change when the
+recorder says that the `Database` leads.
+
+The two stores are no backups of each other, because a mistake in the
+recorder is in both. The nightly backup of the old store goes on until
+the end, and one of the `Database` starts before it leads.
+
+### The comparison of all copies
+
+Two copies of Corrosion can differ although neither reports a gap. The
+command `progress-compare` of the operator's program reads copies of
+both kinds: the API of an agent, a file or a backup, and the volume of a
+`Database`. It unites the change records of Corrosion by the rule by
+which the agents merge. For each row the greatest causal length wins,
+and for each column the greatest version. Then it compares every copy
+with the union, and prints the number of rows and a checksum for each
+table.
+
+It names the rows that a person has to look at: those that only one copy
+has, and those that one copy has after another one deleted them. It
+fails when the change records of a copy do not agree with its rows, or
+when two copies have different values with one version. It writes to no
+copy. It names rows by a hash, because their keys have titles and names
+of people, but a hash does not hide a title from somebody who guesses it.
+It reads all copies at once, within a time that a person can set, and it
+compares nothing when one of them did not answer whole.
+
+A difference between the old copies is repaired in the old store, before
+a `Database` follows it. The old store is then a complete fallback, and
+one copy is enough to fill the new one.
+
+## The user of the pods
+
+The pods that write to a media volume run as root without capabilities.
+A release of its own, after Corrosion is gone, will change that: a user
+and a group for each `Library`, with a fixed default that is not root. An
+installation can name root to stay as it is. Nothing changes the owner of
+present files by itself.
 
 ## Set aside
 
@@ -525,8 +630,11 @@ In tests, with real SQLite files and the fake of the socket:
 - a hundred runs add no key to `tallies`;
 - a follower in the browser sees each insert, change, and delete, and a
   new site, exactly as a full read does;
-- the import of three copies that each lack other rows gives the same
-  rows in any order of the copies, and a deleted row stays deleted.
+- the union of three copies that each lack other rows is what Corrosion
+  makes of them, in any order of the copies;
+- a follower stays as it is beside an empty leader, a leader from an old
+  backup, a leader with a damaged file, a second recorder, and a change of
+  the direction in the middle of a copy.
 
 On the lab fleet and the testbed, because a test cannot show it:
 

@@ -8,6 +8,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -125,7 +126,10 @@ func (a *corrosionAgent) query(ctx context.Context, read statement,
 	}
 	defer drain(resp.Body)
 
-	return cursor{}, eachLine(resp.Body, func(line []byte) error {
+	// An agent ends each whole answer with this event. An answer without it can
+	// end between two rows, and would read as one with fewer rows.
+	whole := false
+	err = eachLine(resp.Body, func(line []byte) error {
 		if columns != nil {
 			if names, held := decodeColumnsEvent(line); held {
 				columns(names)
@@ -134,16 +138,30 @@ func (a *corrosionAgent) query(ctx context.Context, read statement,
 		}
 		cells, isError, message, err := decodeQueryEvent(line)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", act, err)
 		}
 		if isError {
 			return fmt.Errorf("%s: %s", act, message)
 		}
 		if cells == nil {
+			whole = whole || isEndOfQuery(line)
 			return nil
 		}
 		return row(cells)
 	})
+	if err == nil && !whole {
+		err = fmt.Errorf("%s: the answer stopped before its end", act)
+	}
+	return cursor{}, err
+}
+
+func isEndOfQuery(line []byte) bool {
+	var event map[string]json.RawMessage
+	if err := json.Unmarshal(line, &event); err != nil {
+		return false
+	}
+	_, held := event[subscriptionEnd]
+	return held
 }
 
 // The event a table's update stream sends for every row that changed.
@@ -269,7 +287,9 @@ func eachLine(body io.Reader, read func(line []byte) error) error {
 			continue
 		}
 		if err := read(scanner.Bytes()); err != nil {
-			return err
+			// The scanner hands over the half line of a stream that broke, and
+			// has the reason.
+			return cmp.Or(scanner.Err(), err)
 		}
 	}
 	return scanner.Err()

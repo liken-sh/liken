@@ -90,6 +90,12 @@ a plan here and name the component that implements it.
   `databasetrialmemory.go` gives their containers more memory, and
   `maxReaders` in `storefile.go` bounds the connections of each. A read
   must not start another read while it takes its rows.
+- `progresscompare.go` is the command `progress-compare`, which reads
+  copies of the progress store and says whether they are equal.
+  `progresscopies.go` reads each kind of copy, and `progressshape.go`
+  lists the columns, so add a new column of the progress store there
+  too. The files in `testdata/progress-copies/` come from the cr-sqlite
+  extension itself, so do not write them by hand.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
 - The browser and `media-operator`'s command sidecar read the cases of

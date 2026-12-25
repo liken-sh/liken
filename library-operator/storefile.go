@@ -187,14 +187,21 @@ func (f *storeFile) read(ctx context.Context, read statement,
 	if err != nil {
 		return cursor{}, err
 	}
-	rows, err := tx.QueryContext(ctx, read.sql, read.params...)
+	return cursor{site: state.Site, seq: state.Seq}, eachRow(ctx, tx, read, columns, row)
+}
+
+// eachRow runs one read, and calls columns and row as storeCopy.query does.
+func eachRow(ctx context.Context, from interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}, read statement, columns func(names []string), row func(cells []any) error) error {
+	rows, err := from.QueryContext(ctx, read.sql, read.params...)
 	if err != nil {
-		return cursor{}, err
+		return err
 	}
 	defer rows.Close()
 	names, err := rows.Columns()
 	if err != nil {
-		return cursor{}, err
+		return err
 	}
 	if columns != nil {
 		columns(names)
@@ -205,13 +212,13 @@ func (f *storeFile) read(ctx context.Context, read statement,
 			into[at] = &cells[at]
 		}
 		if err := rows.Scan(into...); err != nil {
-			return cursor{}, err
+			return err
 		}
 		if err := row(cells); err != nil {
-			return cursor{}, err
+			return err
 		}
 	}
-	return cursor{site: state.Site, seq: state.Seq}, rows.Err()
+	return rows.Err()
 }
 
 // follow asks the shadow table of the table for an edit past the cursor each
