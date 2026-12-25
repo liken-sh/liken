@@ -1,6 +1,6 @@
 ---
 name: monitor
-description: "Collect the metrics of sqlite-operator with the PodMonitors of its monitoring component or with another Prometheus, and start from example alerts for edits that are only on one node, damaged copies, nodes that did not compare, a failed or full disk, and an expiring certificate. Use when setting up monitoring for replicated SQLite databases, when the namespace label of a series is liken-system, or when one of the example alerts fires."
+description: "Collect the metrics of sqlite-operator with the PodMonitors of its monitoring component or with another Prometheus, read its Grafana dashboard, and start from example alerts for edits that are only on one node, damaged copies, nodes that did not compare, a failed or full disk, and an expiring certificate. Use when setting up monitoring for replicated SQLite databases, when the namespace label of a series is liken-system, when the dashboard is missing or empty, or when one of the example alerts fires."
 ---
 
 This skill is the guide at https://liken.sh/sqlite/docs/guides/monitor/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -17,7 +17,8 @@ of them.
 
 If you run the prometheus-operator, add the component `deploy/monitoring`
 to your `kustomization.yaml`, next to the base. It has a `PodMonitor` for
-the agents and one for the operator, both in `liken-system`:
+the agents and one for the operator, both in `liken-system`, and
+[a Grafana dashboard](#the-dashboard) in the namespace `monitoring`:
 
 ```yaml
 resources:
@@ -36,6 +37,51 @@ namespace of the scraped pod, which is `liken-system`. Prometheus then
 stores the namespace of the `Database` as `exported_namespace`. The
 queries on this page use that name. When your scrape sets no `namespace`,
 or honors the labels of the target, write `namespace` in its place.
+
+## The dashboard
+
+The component also has the dashboard `sqlite-operator`, as the `ConfigMap`
+`sqlite-operator-dashboard` in the namespace `monitoring`. It has the label
+`grafana_dashboard: "1"`, and the Grafana of the kube-prometheus-stack
+loads every `ConfigMap` with that label. With another Grafana, import
+[the file](https://github.com/liken-sh/liken/blob/main/sqlite-operator/deploy/monitoring/dashboards/sqlite-operator.json).
+
+When your monitoring is in another namespace, change the one of the
+`ConfigMap` with a patch in your `kustomization.yaml`:
+
+```yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: sqlite-operator-dashboard
+    patch: |-
+      - op: replace
+        path: /metadata/namespace
+        value: <namespace>
+```
+
+Each row of the dashboard answers one question. Read it from the top:
+
+| Row | What to look at |
+|---|---|
+| Is anything wrong now? | Each number is 0 when all is well. The table below them has one line for each copy, so it shows which copy it is. |
+| Which edits are on one node only? | The age of the oldest edit that no other node has. |
+| How long until an edit is durable? | How long the programs that asked for it waited, as the median and the 99th percentile. |
+| Do the copies agree? | The time since the last comparison, and how many rows differed in it. |
+| Do the nodes reach each other? | Links that are down, and connections that an agent refused. |
+| What does it cost? | Rows and bytes sent, the time in which the agent held the write lock, the files, the disk, and the memory and CPU of the agents. |
+| The operator and the versions | The version of each agent, failed passes of the operator, and the certificates. |
+
+A `Database` with one copy, as on a cluster with one node, has no other
+node to send its edits to. All its edits stay unsent, and this is no fault.
+The table shows them, and 0 under "Other copies". The panels about edits on
+one node only and about comparisons leave such a `Database` out.
+
+When an agent is down, its copies are missing in every panel. So look at
+"Agents down" first.
+
+The dashboard uses `exported_namespace`, as the queries on this page do. It
+stays empty with a scrape that gives the label another name.
 
 ## Example alerts
 

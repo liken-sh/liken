@@ -144,7 +144,9 @@ images:
 ```
 
 The base puts its objects in `liken-system`, so your kustomization
-needs no `namespace` field. A clone works too: `kubectl apply -k
+needs no `namespace` field. That field would also move the
+[dashboard](/docs/guides/monitor/#the-dashboard) of the component
+`deploy/monitoring` out of its namespace. A clone works too: `kubectl apply -k
 sqlite-operator/deploy/` from the repository applies the same base.
 
 Watch the parts start:

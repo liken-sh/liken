@@ -11,8 +11,8 @@ The agent on each node and the operator serve Prometheus metrics at
 [shared metrics contract](https://github.com/liken-sh/liken/blob/main/plans/completed/65-prometheus-metrics.md).
 The port is plain HTTP, like that of every `liken` component. A metric
 has names and counts. It never has a key, a value, or the name of a
-table. [Monitor the copies](/docs/guides/monitor/) sets up Prometheus,
-and has examples of alerts. The CSI plugin serves no metrics.
+table. [Monitor the copies](/docs/guides/monitor/) sets up Prometheus and
+a Grafana dashboard, and has examples of alerts. The CSI plugin serves no metrics.
 
 [`SQLITE_METRICS_ADDRESS`](/docs/guides/install/#the-settings) in the
 `DaemonSet` and in the `Deployment` sets the address. An empty value turns

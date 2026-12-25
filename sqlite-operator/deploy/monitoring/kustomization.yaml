@@ -1,13 +1,30 @@
-# Optional monitoring for the agents and the operator. It changes nothing in
-# the base, so a cluster without the prometheus-operator can leave it out. A
-# cluster that runs the prometheus-operator adds it beside the base:
+# Optional monitoring: a PodMonitor for the agents, one for the operator, and
+# a Grafana dashboard. It changes nothing in the base, so a cluster without the
+# prometheus-operator can leave it out. A cluster that runs the
+# prometheus-operator adds it beside the base:
 #
 #   resources:
 #     - https://github.com/liken-sh/liken//sqlite-operator/deploy?ref=<version>
 #   components:
 #     - https://github.com/liken-sh/liken//sqlite-operator/deploy/monitoring?ref=<version>
+#
+# The component sets no namespace, because that would also move the dashboard
+# out of the namespace monitoring. The PodMonitors set their own.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:
   - podmonitor-node.yaml
   - podmonitor-operator.yaml
+
+# The Grafana sidecar of the kube-prometheus-stack loads every ConfigMap with
+# the label grafana_dashboard: "1". Without the hash in its name, an edit
+# replaces the ConfigMap, and Grafana does not load two versions.
+configMapGenerator:
+  - name: sqlite-operator-dashboard
+    namespace: monitoring
+    files:
+      - dashboards/sqlite-operator.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
