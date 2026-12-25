@@ -10,6 +10,8 @@ import (
 // whole version wins against it. So an edit never has one, even when the clock
 // is before 1970 or the edit is on top of such a version.
 func TestTheTimeOfAnEditIsNeverBelowOne(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const unix = 2440587.5 // the Julian day of 1970-01-01
 	for _, clock := range []struct {
 		name string

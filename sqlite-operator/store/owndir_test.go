@@ -114,6 +114,7 @@ func makeCopy(t *testing.T, dir string) {
 // Root in a container can put anything in the directory of its copy. The agent
 // must not follow it to another copy, and must not wait for it.
 func TestAFileThatIsNoFile(t *testing.T) {
+	oneGoroutine(t)
 	root := t.TempDir()
 	theirs, unchanged := neighbor(t, root)
 	for what, put := range map[string]func(path, suffix string) error{
@@ -163,6 +164,7 @@ var swaps = flag.Int("swaps", 20, "how many times each way opens a file that is 
 // The same, while the program puts the link and the file in each other's place
 // all the time.
 func TestAFileThatIsSwapped(t *testing.T) {
+	t.Parallel()
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		for name := range entries(t, nil) {
 			t.Run(name+" "+FileName+suffix, func(t *testing.T) {
@@ -207,6 +209,8 @@ func TestAFileThatIsSwapped(t *testing.T) {
 }
 
 func TestLook(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	if _, err := Look(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("without a database, got the error %v", err)
@@ -246,6 +250,8 @@ func TestLook(t *testing.T) {
 }
 
 func TestAReaderWritesNothing(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, open := range map[string]func(dir string) (*sqlite3.Conn, error){
 		"OpenToRead":   func(dir string) (*sqlite3.Conn, error) { return OpenToRead(t.Context(), dir) },
 		"OpenReadOnly": func(dir string) (*sqlite3.Conn, error) { return OpenReadOnly(t.Context(), dir) },
@@ -280,6 +286,8 @@ func TestAReaderWritesNothing(t *testing.T) {
 
 // A merge can make a row that a CHECK refuses. That is no damage.
 func TestAReaderIgnoresAConstraint(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, n INTEGER CHECK (n > 0))`)
 	must(t, program(t, dir), `PRAGMA ignore_check_constraints = ON; INSERT INTO t VALUES ('one', -1)`)
@@ -300,6 +308,8 @@ func TestAReaderIgnoresAConstraint(t *testing.T) {
 
 // The file of a copy that is open can also be moved away for another one.
 func TestALinkToTheMovedFileIsAReplacedFile(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	name := filepath.Join(dir, FileName)

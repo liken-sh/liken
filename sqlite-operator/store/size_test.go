@@ -9,6 +9,8 @@ import (
 
 // The key 'one' has 3 bytes.
 func TestARowHasALimit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const rest = MaxRowBytes - 3
 	text := func(s string, n int) replica.Value { return str(strings.Repeat(s, n)) }
 	for _, c := range []struct {

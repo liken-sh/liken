@@ -26,6 +26,7 @@ func openToClose(t *testing.T, dir, schema string) *Store {
 // Its connection has read that schema already, and it keeps prepared statements.
 // SQLite prepares those again, now with the new triggers.
 func TestAProgramWithAnOlderSchema(t *testing.T) {
+	t.Parallel()
 	next := small + `; CREATE TABLE u (k TEXT NOT NULL PRIMARY KEY)`
 	next = strings.Replace(next, "a TEXT", "a TEXT, b INTEGER NOT NULL DEFAULT 5", 1)
 	for _, driver := range []string{"sqlite3", "sqlite"} { // ncruces and modernc
@@ -114,6 +115,8 @@ func TestAProgramWithAnOlderSchema(t *testing.T) {
 // A transaction that began before the change still reads the older schema, and
 // cannot write over the newer one.
 func TestATransactionFromBeforeTheChangeOfTheSchema(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)

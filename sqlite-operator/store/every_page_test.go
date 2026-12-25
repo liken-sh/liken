@@ -27,6 +27,8 @@ var (
 // each table with its indexes about once a day, so a rule may stay broken until
 // then when that check finds the damage. An early answer is wrong even then.
 func TestABitOfEveryPageIsRepaired(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newHistory(t)
 	roots := p.roots("a")
 	p.close()

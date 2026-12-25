@@ -29,6 +29,8 @@ type place struct {
 // agent fills it again, the copies settle, and no answer calls an edit durable
 // that no other copy has.
 func TestABitOfEverySyncTableIsRepaired(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newHistory(t)
 	places := p.places("a")
 	p.close()

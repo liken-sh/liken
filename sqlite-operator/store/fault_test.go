@@ -144,6 +144,7 @@ func contentsOf(t *testing.T, s *Store) string {
 // A call that returns an error did nothing or everything. After the fault, the
 // copy opens again and has no damage.
 func TestAFaultAtEachPlace(t *testing.T) {
+	t.Parallel()
 	inUpdate := func(f func(*Store, replica.Tx) error) func(context.Context, *Store) error {
 		return func(_ context.Context, s *Store) error {
 			return s.Update(func(tx replica.Tx) error { return f(s, tx) })

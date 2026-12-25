@@ -18,6 +18,7 @@ import (
 // The agent can start again while programs still write. Their commits come
 // between the reads of Open.
 func TestOpenWhileAProgramWrites(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	openStore(t, dir, small)
 	p := program(t, dir)
@@ -55,6 +56,8 @@ func TestOpenWhileAProgramWrites(t *testing.T) {
 // A release can refuse a schema that the one before it took. The programs of a
 // copy that has the schema go on.
 func TestACopyKeepsASchemaThatThisReleaseRefuses(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	long := small + " -- " + strings.Repeat("x", MaxSchema)
@@ -76,6 +79,8 @@ func TestACopyKeepsASchemaThatThisReleaseRefuses(t *testing.T) {
 }
 
 func TestARecordedSchemaIsNotCheckedAgainstTheRules(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, text string
 		taken      bool
@@ -100,6 +105,8 @@ func TestARecordedSchemaIsNotCheckedAgainstTheRules(t *testing.T) {
 // Two edits that a CHECK takes can merge into a row that it refuses. The check
 // of a file that comes after ErrMemory must not call that damage.
 func TestARowThatACheckRefusesIsNotDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	s := openStore(t, t.TempDir(), `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, a TEXT CHECK (a <> 'refused'))`)
 	put(t, s, replica.Row{
 		Key: replica.Key{Table: "t", Values: []replica.Value{str("one")}},
@@ -133,6 +140,7 @@ func (f openedFiles) name() string {
 
 // The check of a large file takes long, and the store does other work meanwhile.
 func TestTheCheckAfterErrMemoryHoldsNoLock(t *testing.T) {
+	oneGoroutine(t)
 	v := &openedVFS{VFSFilename: vfs.Find("").(vfs.VFSFilename)}
 	vfs.Register("opened", v)
 	defer vfs.Unregister("opened")

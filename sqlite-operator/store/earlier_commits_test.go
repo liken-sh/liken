@@ -48,6 +48,8 @@ func rowOf(t *testing.T, s *Store, table, key string) (row replica.Row) {
 }
 
 func TestAPageThatLooksRightAfterAGap(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	sixty := func(table string) string {
 		return `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 59) INSERT INTO ` + table + ` SELECT printf('key%02d', i), 'old ' || hex(zeroblob(100)) FROM n;`
 	}
@@ -114,6 +116,8 @@ func TestAPageThatLooksRightAfterAGap(t *testing.T) {
 // with the same rows can stand in for one that is gone, and then it gives the same values.
 // Whatever is damaged, a row with a checksum is one that somebody wrote into this table.
 func TestTwoTablesWithTheSameContents(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := restartedWith(t, dir, testBoot, alikeWithIndex)
 	p := program(t, dir)
@@ -195,6 +199,8 @@ func besideNewer(t *testing.T, lost func(*sqlite3.Conn)) (files map[string]strin
 
 // The process of a large import was killed during its commit.
 func TestAKilledCommitIsNoWholeOne(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	files, _ := besideNewer(t, func(c *sqlite3.Conn) {
 		must(t, c, `BEGIN; WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300) INSERT INTO t SELECT 'import ' || i, hex(randomblob(1500)) FROM n;
 			UPDATE t SET a = 'never committed' WHERE k = 'row'; COMMIT`)
@@ -221,6 +227,8 @@ func noneOfTheLost(t *testing.T, s *Store) {
 
 // Several commits are behind the newer one. The damage can also hide where that one ends.
 func TestSeveralCommitsThatSQLiteNeverShowed(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	files, before := besideNewer(t, func(c *sqlite3.Conn) {
 		for i := range 6 {
 			must(t, c, fmt.Sprintf(`UPDATE t SET a = 'never synced %d' WHERE k = 'row'`, i))
@@ -247,6 +255,8 @@ func TestSeveralCommitsThatSQLiteNeverShowed(t *testing.T) {
 // Nothing is damaged. The rows of a commit that no program saw do not appear, and Open says
 // once how many there are.
 func TestNothingOfAKilledCommitComesBack(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, rows := range []int{3, 30, 300} {
 		t.Run(fmt.Sprint(rows), func(t *testing.T) {
 			files, _ := besideNewer(t, func(c *sqlite3.Conn) {
@@ -283,6 +293,8 @@ var killedSeeds = flag.Int("killed.seeds", 12, "how many killed commits the test
 // A process is killed during a commit of any size, and others go on. No row of that commit
 // is in a table after the next start.
 func TestNoRowOfAKilledCommitAppears(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = small + `; CREATE TABLE w (k TEXT NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`
 	reports, appeared := 0, 0
 	for seed := range *killedSeeds {
@@ -352,6 +364,8 @@ func TestNoRowOfAKilledCommitAppears(t *testing.T) {
 // frames of one more commit are in the log, so nothing shows where the earlier ones begin.
 // The acknowledged edit stays, and Open says that there was something else.
 func TestAnAcknowledgedEditStays(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, hidden := range []bool{false, true} {
 		t.Run(fmt.Sprintf("a killed commit %t", hidden), func(t *testing.T) {
 			dir := t.TempDir()

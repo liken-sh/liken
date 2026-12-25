@@ -48,6 +48,8 @@ func wantLost(t *testing.T, s *Store, want ...replica.CheckedRecord) {
 }
 
 func TestAMarkerTakesThePlaceOfARecord(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, table := range []string{"t", "", "gone", "it's \"\xff\x00\" <b>"} {
 		t.Run(fmt.Sprintf("%q", table), func(t *testing.T) {
 			dir := t.TempDir()
@@ -84,6 +86,8 @@ func TestAMarkerTakesThePlaceOfARecord(t *testing.T) {
 }
 
 func TestAMarkerGoesWithItsDay(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	s := openStore(t, t.TempDir(), small)
 	older, newer := replica.LostMarker{Sum: replica.Sum{1}, Day: 10}, replica.LostMarker{Sum: replica.Sum{2}, Day: 11}
 	markLost(t, s, older)
@@ -98,6 +102,8 @@ func TestAMarkerGoesWithItsDay(t *testing.T) {
 // one has nothing to do. The copy knows of the loss all the time, also after a
 // restart.
 func TestADamagedMarkerIsReplaced(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, damage := range []string{
 		`row = zeroblob(length(row))`, `row = x''`, `row = CAST(substr(row, 1, length(row) - 1) || x'ff' AS BLOB)`,
 		`row = CAST(substr(row, 1, 47) || x'55' || substr(row, 49) AS BLOB)`, // Through, which is nowhere else
@@ -153,6 +159,8 @@ func TestADamagedMarkerIsReplaced(t *testing.T) {
 // The drop of the record and the marker are one transaction, so no cut leaves
 // neither, and after a sync the marker stays.
 func TestAMarkerSurvivesAPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	d := newDisk(t)
 	schema := readSchema(t, small)
 	s, err := open(t.Context(), Options{Schema: schema, BootID: testBoot}, diskFiles{d})
@@ -196,6 +204,8 @@ func TestAMarkerSurvivesAPowerCut(t *testing.T) {
 }
 
 func TestSalvageKeepsTheMarkOfALoss(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	whole, unreadable, unnamed, here := lostEdit(1), lostEdit(2), lostEdit(3), lostEdit(4)
@@ -247,6 +257,8 @@ func TestSalvageKeepsTheMarkOfALoss(t *testing.T) {
 // With a schema that is a guess, SQLite could read a page of another table as
 // liken_lost, and each row there would become a loss.
 func TestSalvageMarksNothingFromAnotherTable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = `CREATE TABLE a (k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (k, n)) WITHOUT ROWID;
 		CREATE TABLE b (k INTEGER NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`
 	guessed := 0
@@ -280,6 +292,8 @@ func TestSalvageMarksNothingFromAnotherTable(t *testing.T) {
 // Every checksum of another length reads as the zero one, so all those records
 // become one marker, in whatever page each of them is.
 func TestRecordsWithChecksumsOfAnotherLengthBecomeOneMarker(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a")
 	for n := range int64(6) {
 		lose(t, p.n["a"].store, lostEdit(n+1).Row)
@@ -314,6 +328,8 @@ func TestRecordsWithChecksumsOfAnotherLengthBecomeOneMarker(t *testing.T) {
 }
 
 func TestAMarkerWithTheZeroChecksumReplacesEachOfAnotherLength(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	s := openStore(t, t.TempDir(), small)
 	for n := range int64(3) {
 		lose(t, s, lostEdit(n+1).Row)
@@ -333,6 +349,8 @@ func TestAMarkerWithTheZeroChecksumReplacesEachOfAnotherLength(t *testing.T) {
 // site, in the same boot too: a program that asks after an earlier edit hears
 // that the site changed. With the old site, nobody would hear of the loss.
 func TestASalvageWithAMarkerChangesTheSite(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir, aside := t.TempDir(), t.TempDir()
 	s := openToClose(t, dir, small)
 	p := program(t, dir)

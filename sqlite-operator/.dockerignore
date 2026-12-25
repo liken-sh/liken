@@ -16,4 +16,5 @@ AGENTS.md
 LICENSE
 /sqlite-operator
 /coverage.out
+/coverage-store.out
 /coverage-shards

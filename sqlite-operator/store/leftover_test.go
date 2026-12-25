@@ -8,6 +8,8 @@ import (
 
 // A frame with one other word is a damaged one, wherever the word is.
 func TestOneChangedWordIsDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	r := rand.New(rand.NewPCG(1, 2))
 	before := logSum{r.Uint32(), r.Uint32()}
 	frame := make([]byte, frameSize)

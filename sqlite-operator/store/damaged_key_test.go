@@ -10,6 +10,8 @@ import (
 // row has the true key, so the true row comes back from a peer. The row with
 // the wrong key has no version, and nothing looks for it.
 func TestABitInTheKeyOfATableIsRepaired(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a", "b", "c")
 	p.exec("a", `INSERT INTO t VALUES ('one', 'x')`)
 	p.deliver()
@@ -33,6 +35,8 @@ func TestABitInTheKeyOfATableIsRepaired(t *testing.T) {
 // A program asks about an edit whose lost record is damaged. The answer cannot
 // name the edit, so it says that it is incomplete.
 func TestAnAnswerCountsADamagedLostRecord(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a", "b", "c")
 	from, err := p.n["a"].store.state()
 	p.must(err)
@@ -56,6 +60,8 @@ func TestAnAnswerCountsADamagedLostRecord(t *testing.T) {
 // One bit flips in the site of the copy. The next edits have a site that the
 // copy does not know as its own, so a push passes over them.
 func TestABitInTheSiteHidesNoEdit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, bit := range []int{5, 63} {
 		p := newPair(t, "a", "b", "c")
 		p.exec("a", `INSERT INTO t VALUES ('one', 'x')`)

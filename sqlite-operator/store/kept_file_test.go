@@ -56,6 +56,7 @@ func lostIn(t *testing.T, s *Store) (all []string) {
 // The disk fails during the first salvage. Programs then edit rows that are back,
 // and the second salvage brings the rest. It changes nothing that is there.
 func TestSalvageAgainAfterTheDiskFailed(t *testing.T) {
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name string
 		fail func(string, int64) bool
@@ -123,6 +124,7 @@ var failOnce = flag.Int("fails.once", 8, "how many times a single read of a dama
 // A read that fails once is the hardest to notice: the next one is good. When
 // Salvage gives no error, it has read everything.
 func TestAReadThatFailsOnce(t *testing.T) {
+	oneGoroutine(t)
 	w := brokenWreck(t)
 	healthy := openStore(t, t.TempDir(), salvageSchema)
 	reads := 0
@@ -149,6 +151,7 @@ func TestAReadThatFailsOnce(t *testing.T) {
 // The disk never gives one block of the kept file. Each salvage brings the same
 // rows, those around the block, and says that it did not read everything.
 func TestSalvageAroundABlockThatNeverComes(t *testing.T) {
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)
@@ -200,6 +203,7 @@ func TestSalvageAroundABlockThatNeverComes(t *testing.T) {
 // and only the row with a checksum comes back. After any other read, SQLite still
 // gets the whole log, and all three do. Two would be the rows of a shorter log.
 func TestALogThatFailsOnce(t *testing.T) {
+	oneGoroutine(t)
 	dir, aside := t.TempDir(), t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)
@@ -239,6 +243,7 @@ func TestALogThatFailsOnce(t *testing.T) {
 // SetAside went around a block. The disk is then no longer the problem, and the
 // file has all that it will ever have.
 func TestABlockThatSetAsideDidNotGet(t *testing.T) {
+	oneGoroutine(t)
 	w := copyOfWreck(t, 1000)
 	page := w.spread("liken_leaf_t", 1)[0]
 	aside := t.TempDir()
@@ -256,6 +261,7 @@ func TestABlockThatSetAsideDidNotGet(t *testing.T) {
 // Without the whole log, the database still has what a checkpoint moved. The caller
 // can tell that from a copy that never had a log.
 func TestSetAsideWithoutTheLog(t *testing.T) {
+	oneGoroutine(t)
 	dir, aside := t.TempDir(), t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)

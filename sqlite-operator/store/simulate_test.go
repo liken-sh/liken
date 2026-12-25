@@ -23,6 +23,8 @@ var simulateFrom = flag.Uint64("simulate.from", 0, "the first seed of the histor
 // of this package in every node. The simulator usually has its own store in
 // memory, which is faster, and this shows that the two agree.
 func TestTheSimulatorRunsOnSQLite(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	var stats sync.Map
 	t.Cleanup(func() {
 		stats.Range(func(name, total any) bool {

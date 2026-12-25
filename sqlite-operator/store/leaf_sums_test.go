@@ -79,6 +79,8 @@ func sameSums(a, b map[uint16][]replica.Sum) bool {
 }
 
 func TestTheIndexHasTheSumsOfALeaf(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := restartedWith(t, dir, "boot", twoShapes)
 	p := program(t, dir)
@@ -109,6 +111,8 @@ func TestTheIndexHasTheSumsOfALeaf(t *testing.T) {
 // A comparison lists and sends what the table has. When only the index is wrong, the list
 // still has the checksum of the table.
 func TestTheRowsOfALeafComeFromTheTable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, table := range []string{"t", "w"} {
 		dir := t.TempDir()
 		s := restartedWith(t, dir, "boot", twoShapes)
@@ -129,6 +133,8 @@ func TestTheRowsOfALeafComeFromTheTable(t *testing.T) {
 
 // A file of an earlier build has the index without the checksum. Open makes it again.
 func TestAnOldLeafIndexIsMadeAgain(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, change := range map[string]string{
 		"without the checksum": `DROP INDEX liken_leaf_t; CREATE INDEX "liken_leaf_t" ON "liken_sync_t"(liken_leaf) WHERE liken_leaf IS NOT NULL`,
 		"missing":              `DROP INDEX liken_leaf_t`,
@@ -161,6 +167,8 @@ func TestAnOldLeafIndexIsMadeAgain(t *testing.T) {
 // Only the versions lose a row, and the indexes still name it. The scrub reads the changes, and
 // a comparison lists a leaf. Both say so, in a table with a rowid and in one without.
 func TestARowThatOnlyTheIndexesHaveIsDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, table := range []string{"t", "w"} {
 		dir := t.TempDir()
 		s := restartedWith(t, dir, "boot", twoShapes)
@@ -181,6 +189,8 @@ func TestARowThatOnlyTheIndexesHaveIsDamage(t *testing.T) {
 }
 
 func TestRepairLeavesTakesTheTable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, table := range []string{"t", "w"} {
 		for name, damage := range map[string]func(*testing.T, *sqlite3.Conn){
 			"another checksum": func(t *testing.T, p *sqlite3.Conn) { onlyInTheIndex(t, p, table) },
@@ -214,6 +224,8 @@ func TestRepairLeavesTakesTheTable(t *testing.T) {
 // Open makes no index again that is already right, also when the name of the table looks like
 // a part of a statement.
 func TestARightIndexStays(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = `CREATE TABLE "x"" ON y" (k TEXT PRIMARY KEY NOT NULL, a TEXT);`
 	dir := t.TempDir()
 	if err := restartedWith(t, dir, "boot", schema).Close(); err != nil {
@@ -229,6 +241,8 @@ func TestARightIndexStays(t *testing.T) {
 
 // The index of the leaves leads to each row once, whatever the key is.
 func TestALeafListsEachRowOnce(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, c := range map[string]struct{ schema, rows string }{
 		"a key with the name of the row ID":       {`CREATE TABLE t (rowid TEXT NOT NULL, b TEXT NOT NULL, a TEXT, PRIMARY KEY (rowid, b));`, `(1, 1, 'x'), (1, 2, 'x'), (1, 3, 'x'), (2, 1, 'x')`},
 		"a key with all names of the row ID":      {`CREATE TABLE t (rowid TEXT NOT NULL, oid TEXT NOT NULL, _rowid_ TEXT NOT NULL, PRIMARY KEY (rowid, oid, _rowid_));`, `(1, 1, 1), (1, 1, 2), (1, 2, 1), (1, 2, 2)`},

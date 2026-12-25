@@ -108,6 +108,8 @@ func wantKept(t *testing.T, dir string, kept []string, edit string) {
 // The ten edits are after a damaged frame, and SQLite stops there. The program empties
 // the log at once, so nothing but Open can bring them back.
 func TestOpenBringsBackTheCommitsAfterADamagedFrame(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name                 string
 		sealed               bool
@@ -156,6 +158,8 @@ func TestOpenBringsBackTheCommitsAfterADamagedFrame(t *testing.T) {
 // Only the agent ended, and the file is the same one. The copy gets a new site anyway,
 // because the old one would give the numbers of the lost commits to other edits.
 func TestLaterCommitsAlwaysGiveANewSite(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	l := laterCopy(t, true, insertEdit)
 	for name, data := range l.files {
 		if err := os.WriteFile(filepath.Join(l.first, name), []byte(data), 0o600); err != nil {
@@ -174,6 +178,8 @@ func TestLaterCommitsAlwaysGiveANewSite(t *testing.T) {
 // back as doubtful. One without its contents is counted, also when two tables have the
 // same form and nothing says which of them the version is of.
 func TestLaterCommitsWithoutOneTree(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const twin = small + `; CREATE TABLE u (k TEXT NOT NULL PRIMARY KEY, a TEXT)`
 	for _, c := range []struct{ name, tree, schema string }{
 		{"no versions", "liken_sync_t", small},
@@ -225,6 +231,8 @@ func TestLaterCommitsWithoutOneTree(t *testing.T) {
 // rows of the later commits get new numbers, and with them the copy can reach the
 // recorded one again although edits are missing. So FoundCounter is from before them.
 func TestOpenTellsTheCounterThatTheFileHad(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, place := range map[string]func(size int64) int64{
 		"damage in an early commit": func(int64) int64 { return frameAt(2) + 100 },
 		"damage in the last commit": func(size int64) int64 { return size - 2*frameSize + 100 },
@@ -272,6 +280,8 @@ func TestOpenTellsTheCounterThatTheFileHad(t *testing.T) {
 // than the file has, or another node had confirmed more, some of them were synced, so it
 // was no power cut.
 func TestOnlyUnsyncedEditsAreLostInAPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, c := range map[string]struct {
 		recorded, held int64
 		want           bool
@@ -304,6 +314,7 @@ var laterEvery = flag.Int("later.every", 7, "end Open at one step, or damage one
 // Every write and every sync of Open fails in turn, as a full disk or a crash can do it.
 // The next Open goes on, and has the edits.
 func TestAnOpenThatEndsEarlyKeepsTheLaterCommits(t *testing.T) {
+	oneGoroutine(t)
 	for fails := 1; ; fails += *laterEvery {
 		l := laterCopy(t, true, insertEdit)
 		steps := 0
@@ -340,6 +351,7 @@ func TestAnOpenThatEndsEarlyKeepsTheLaterCommits(t *testing.T) {
 // The disk is full. Open changes nothing then, because its first commit would go over the
 // later ones.
 func TestALogThatCannotBeKept(t *testing.T) {
+	oneGoroutine(t)
 	l := laterCopy(t, true, insertEdit)
 	end := FailIO(func(op, path string, _ int64) bool { return op == "write" && strings.HasSuffix(path, "-copying") })
 	_, err := Open(t.Context(), Options{Dir: l.dir, Schema: readSchema(t, small), BootID: "boot-2"})
@@ -357,6 +369,8 @@ func TestALogThatCannotBeKept(t *testing.T) {
 // The plugin can open the file before the agent. Its connection reads the log up to the
 // damage, and keeps the shared memory in use.
 func TestAConnectionBeforeOpen(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	l := laterCopy(t, true, insertEdit)
 	first := program(t, l.dir)
 	if n := count(t, first, `SELECT count(*) FROM t WHERE k LIKE 'edit%'`); n != 0 {
@@ -372,6 +386,8 @@ func TestAConnectionBeforeOpen(t *testing.T) {
 // A connection that opened the file before the damage knows every frame, so nothing is
 // lost.
 func TestDamageUnderAnOpenFile(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	p := program(t, dir)
@@ -395,6 +411,8 @@ func TestDamageUnderAnOpenFile(t *testing.T) {
 
 // Nothing of these is a commit that somebody could miss.
 func TestOpenSaysNothingWithoutALaterCommit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, change := range map[string]func(t *testing.T, p *sqlite3.Conn, dir string, files map[string]string){
 		"a cut in the last commit": func(t *testing.T, p *sqlite3.Conn, dir string, files map[string]string) {
 			files[FileName+"-wal"] = files[FileName+"-wal"][:len(files[FileName+"-wal"])-100]
@@ -459,6 +477,7 @@ func TestOpenSaysNothingWithoutALaterCommit(t *testing.T) {
 // program wrote. With a sync at each commit, only rows of the last one can come back. A tear
 // inside a block can make that commit look like one of a killed process, and Open counts it.
 func TestPowerCutsOnTheLaterCommits(t *testing.T) {
+	t.Parallel()
 	for i, synchronous := range []string{"FULL", "NORMAL"} {
 		t.Run(synchronous, func(t *testing.T) {
 			d := newDisk(t)
@@ -508,6 +527,8 @@ var laterSeeds = flag.Int("later.seeds", 6, "how many random logs Open reads")
 // A block of the log has noise at a random place. Open has every edit that a salvage of
 // the same files finds.
 func TestOpenFindsWhatASalvageFinds(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	regained := 0
 	for seed := range *laterSeeds {
 		r := rand.New(rand.NewPCG(uint64(seed), 11))
@@ -570,6 +591,7 @@ func TestOpenFindsWhatASalvageFinds(t *testing.T) {
 // Open kept the log and did not come further, and then the database is found damaged.
 // The copy of the damaged files has that log too, and a salvage reads it.
 func TestALaterLogInADamagedCopy(t *testing.T) {
+	oneGoroutine(t)
 	l := laterCopy(t, true, insertEdit)
 	end := FailIO(func(op, path string, _ int64) bool {
 		return op == "write" && path == filepath.Join(l.dir, FileName+"-wal")
@@ -608,6 +630,7 @@ func TestALaterLogInADamagedCopy(t *testing.T) {
 // The disk does not give a block of the log. After the damaged frame, Open takes the
 // other ones. Before it, SQLite has an error, and nothing changes.
 func TestABadBlockAndADamagedFrame(t *testing.T) {
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name  string
 		block int64
@@ -646,6 +669,8 @@ func TestABadBlockAndADamagedFrame(t *testing.T) {
 // next edits are on the new leaf, which no page leads to, and they have no checksum. The
 // contents show their table only when no other table has as many columns.
 func TestLaterCommitsOnANewLeaf(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, c := range map[string]struct {
 		schema string
 		want   bool
@@ -725,6 +750,8 @@ func TestLaterCommitsOnANewLeaf(t *testing.T) {
 // accounted for: its edit is in the table, or replaced by a later one there, or in
 // liken_lost, or in the number of those that did not come back.
 func TestEveryWholeCommitIsAccountedFor(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, schema := range []string{small, small + ` WITHOUT ROWID`} {
 		for seed := range *laterSeeds {
 			r := rand.New(rand.NewPCG(uint64(seed), 13))

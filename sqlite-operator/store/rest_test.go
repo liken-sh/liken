@@ -24,6 +24,7 @@ func rest(t testing.TB, s *Store) {
 // A copy that rests has no connection, and SQLite deletes the log with the last
 // one that closes. Root in a container may do that.
 func TestAProgramThatClosesLastKeepsTheLog(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	log := filepath.Join(dir, FileName+"-wal")
@@ -51,6 +52,8 @@ func TestAProgramThatClosesLastKeepsTheLog(t *testing.T) {
 // The first connection of all empties the shared memory, because it could be
 // from before a crash. The store has the file open, and reads it at any time.
 func TestTheSharedMemoryStaysAsItIsDuringARest(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	rest(t, s)
@@ -73,6 +76,7 @@ func TestTheSharedMemoryStaysAsItIsDuringARest(t *testing.T) {
 
 // The watch needs no connection, and takes one when a program commits.
 func TestAWatchGoesOnDuringARest(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	reports := watch(t, s)
@@ -89,6 +93,7 @@ func TestAWatchGoesOnDuringARest(t *testing.T) {
 
 // Everything works after a rest, in any order.
 func TestEachOperationAfterARest(t *testing.T) {
+	t.Parallel()
 	operations := map[string]func(s *Store) error{
 		"View":       func(s *Store) error { return s.View(func(tx replica.Tx) error { _, err := tx.State(); return err }) },
 		"Update":     func(s *Store) error { return s.Update(func(tx replica.Tx) error { _, err := tx.State(); return err }) },
@@ -128,6 +133,8 @@ func TestEachOperationAfterARest(t *testing.T) {
 // A file that a program replaced during a rest is another database, although it
 // has the right name.
 func TestAFileReplacedDuringARest(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		t.Run(FileName+suffix, func(t *testing.T) {
 			dir := t.TempDir()
@@ -168,6 +175,7 @@ func rssAnon(t testing.TB) int {
 // A node can have many copies that nobody uses. A connection has at least 1 MiB
 // of its own, and SQLite never gives any of it back before its end.
 func TestARestingCopyIsSmall(t *testing.T) {
+	oneGoroutine(t)
 	const copies = 20
 	var stores []*Store
 	first := rssAnon(t)
@@ -197,6 +205,7 @@ func TestARestingCopyIsSmall(t *testing.T) {
 // A call that comes too late must not open the copy again, because nobody
 // would close it.
 func TestNothingOpensAClosedStoreAgain(t *testing.T) {
+	t.Parallel()
 	for name, before := range map[string]func(*Store) error{
 		"after a rest": (*Store).Rest,
 		"in use":       func(*Store) error { return nil },

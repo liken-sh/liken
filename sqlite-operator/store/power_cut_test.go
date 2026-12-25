@@ -13,6 +13,8 @@ import (
 // Each log has a gap of a power cut. A change in a frame that has whole neighbors is
 // damage nevertheless.
 func TestDamageIsNoPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	r := rand.New(rand.NewPCG(*blockCutSeed, 9))
 	d := newDisk(t)
 	start := steadyWrites(t, d, "NORMAL", r)
@@ -95,6 +97,8 @@ func isWhole(log []byte, at int64) bool {
 // A frame is 24 bytes longer than a block, so some blocks have no salts, and nothing says
 // whether somebody wrote one. The other gaps of the log decide.
 func TestAGapInABlockWithoutSalts(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, small)
 	must(t, program(t, dir), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400) INSERT INTO t SELECT i, hex(randomblob(1500)) FROM n;
@@ -146,8 +150,15 @@ func hasNoSalts(block int64) bool {
 // block has a part of an earlier round of the log then, and no salts that could say so. The
 // agent had given the rows of the commit their checksums, but no part of a commit may come back.
 func TestAPowerCutThatLosesABlockWithoutSalts(t *testing.T) {
-	for _, rows := range []int{2, 3, 5, 10, 40} {
-		for part := range 6 { // The block is in another place of the commit each time.
+	t.Parallel()
+	oneGoroutine(t)
+	// The block is in another place of the commit with each part.
+	sizes, parts := []int{2, 5, 40}, []int{0, 2, 5}
+	if *cutEvery == 1 {
+		sizes, parts = []int{2, 3, 5, 10, 40}, []int{0, 1, 2, 3, 4, 5}
+	}
+	for _, rows := range sizes {
+		for _, part := range parts {
 			t.Run(fmt.Sprintf("%d rows, place %d", rows, part), func(t *testing.T) {
 				d := newDisk(t)
 				s, err := open(t.Context(), Options{Schema: readSchema(t, small), BootID: testBoot}, diskFiles{d})

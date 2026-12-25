@@ -26,6 +26,8 @@ func breakFile(t *testing.T, dir string, at, size int64) {
 }
 
 func TestADamagedFileIsRefilledInPlace(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name     string
 		at, size int64
@@ -78,6 +80,8 @@ func TestADamagedFileIsRefilledInPlace(t *testing.T) {
 }
 
 func TestCheckReportsDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	c := program(t, dir)

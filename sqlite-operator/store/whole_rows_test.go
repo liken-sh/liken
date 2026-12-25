@@ -40,6 +40,8 @@ func changedPart(before, after string) (from, to int) {
 // comes back as a whole one then, because it can be an older edit, or the contents of another
 // table. See plans/open-problems/rows-without-a-checksum-after-a-gap.md.
 func TestNoWholeRowWithoutAChecksumAfterAGap(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	proven, doubtful := 0, 0
 	for seed := *wholeFrom; seed < *wholeFrom+uint64(*wholeSeeds); seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {

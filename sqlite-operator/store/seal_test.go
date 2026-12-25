@@ -11,6 +11,8 @@ import (
 // does not make it a sealed row. A sealed row that lost its checksum is
 // damaged, and not one that waits for its seal.
 func TestASealedRowNeedsItsChecksum(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, damage   string
 		sealed         bool // before the damage
@@ -74,6 +76,8 @@ func TestASealedRowNeedsItsChecksum(t *testing.T) {
 
 // Only a sealed row is in the tree of fingerprints.
 func TestARowWithoutASealIsNotInTheTree(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	must(t, program(t, dir), `INSERT INTO t VALUES ('one', 'x')`)
@@ -102,6 +106,8 @@ func TestARowWithoutASealIsNotInTheTree(t *testing.T) {
 // neither of the two lists. In only one of them, it would make each comparison
 // with a peer find the same difference.
 func TestALeafNumberThatIsTooLargeIsDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, bit := range []int{16, 20, 40, 62, 63} {
 		t.Run(fmt.Sprint(bit), func(t *testing.T) {
 			dir := t.TempDir()
@@ -132,6 +138,8 @@ func TestALeafNumberThatIsTooLargeIsDamage(t *testing.T) {
 
 // The scrub corrects a damaged leaf number of a sealed row with another seal.
 func TestASealOfASealedRowCorrectsItsLeaf(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)

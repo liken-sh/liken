@@ -25,6 +25,8 @@ var (
 // Whatever pages are gone, Salvage ends, and each row that it takes is one
 // that was there.
 func TestSalvageOfRandomDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for i := range *salvageSeeds {
 		seed := *salvageFrom + i
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
@@ -59,6 +61,8 @@ func TestSalvageOfRandomDamage(t *testing.T) {
 // With no schema and no checksum, nothing shows which table a row is from. So it does
 // not come back, and with a broken log not as a doubtful row either.
 func TestSalvageWithNoSchemaAndNoChecksum(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, log := range map[string]string{"no log": "", "a broken log": strings.Repeat("?", 100)} {
 		t.Run(name, func(t *testing.T) {
 			dir, aside := t.TempDir(), t.TempDir()
@@ -90,6 +94,8 @@ func TestSalvageWithNoSchemaAndNoChecksum(t *testing.T) {
 // Salvage then finds less, and must not take the rows of one table for those
 // of another.
 func TestSalvageWithNoSchemaAfterItGrew(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const first = `CREATE TABLE b (k TEXT NOT NULL PRIMARY KEY, x TEXT);`
 	const second = `CREATE TABLE a (k TEXT NOT NULL PRIMARY KEY, x TEXT);
 CREATE TABLE b (k TEXT NOT NULL PRIMARY KEY, x TEXT);`
@@ -126,6 +132,8 @@ CREATE TABLE b (k TEXT NOT NULL PRIMARY KEY, x TEXT);`
 
 // A row that is bad in one way and must not come back.
 func TestSalvageRefusesARowThatIsNotWhole(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct{ name, sql string }{
 		{"a sealed row with other contents", `UPDATE t SET a = 'other' WHERE k = 'sealed'`},
 		{"a sealed row that is gone", `DELETE FROM t WHERE k = 'sealed'`},
@@ -158,6 +166,8 @@ func TestSalvageRefusesARowThatIsNotWhole(t *testing.T) {
 
 // A program can write to the new copy before Salvage reaches the row.
 func TestSalvageMergesByTheRules(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	old, dir := t.TempDir(), t.TempDir()
 	openStore(t, old, small)
 	must(t, program(t, old), `INSERT INTO t VALUES ('one', 'before the damage')`)
@@ -183,6 +193,8 @@ func setAside(ctx context.Context, dir, to string) error {
 
 // The whole order, with a program that has the file open all the time.
 func TestADamagedCopyRecovers(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir, aside, empty := t.TempDir(), t.TempDir(), t.TempDir()
 	s := openStore(t, dir, small)
 	holder := program(t, dir)
@@ -227,6 +239,8 @@ func TestADamagedCopyRecovers(t *testing.T) {
 
 // Somebody can restore the database alone.
 func TestSetAsideOfADatabaseWithNoLog(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	from, dir, aside := t.TempDir(), t.TempDir(), t.TempDir()
 	s := openStore(t, from, small)
 	must(t, program(t, from), `INSERT INTO t VALUES ('one', 'x')`)
@@ -251,6 +265,7 @@ func TestSetAsideOfADatabaseWithNoLog(t *testing.T) {
 }
 
 func TestSetAsideWaitsForACommit(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	openStore(t, dir, small)
 	p := program(t, dir)
@@ -269,6 +284,7 @@ func TestSetAsideWaitsForACommit(t *testing.T) {
 
 // The context can end before SQLite made the shared memory.
 func TestSetAsideWithAnEndedContext(t *testing.T) {
+	t.Parallel()
 	broken, _ := brokenCopy(t, small, false)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -280,6 +296,7 @@ func TestSetAsideWithAnEndedContext(t *testing.T) {
 // Without the locks, a checkpoint between the copies of the two files would
 // leave a database without some of its pages.
 func TestSetAsideWhileAProgramWrites(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	openStore(t, dir, small)
 	p := program(t, dir)
@@ -321,6 +338,7 @@ func TestSetAsideWhileAProgramWrites(t *testing.T) {
 
 // The agent can stop in the middle, and run Salvage again.
 func TestSalvageStops(t *testing.T) {
+	t.Parallel()
 	w := newWreck(t)
 	s := openStore(t, t.TempDir(), salvageSchema)
 	ctx, cancel := context.WithCancel(t.Context())

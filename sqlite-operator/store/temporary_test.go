@@ -15,6 +15,8 @@ import (
 // A temporary file does the same in memory, on the disk, and where the disk does not take
 // it. Only the size of the file says which of them it is.
 func TestATemporaryFileIsAFile(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, dir := range map[string]string{"on the disk": t.TempDir(), "without a disk": filepath.Join(t.TempDir(), "gone")} {
 		t.Run(name, func(t *testing.T) {
 			f := &temporaryFile{dir: dir}
@@ -72,6 +74,8 @@ func TestATemporaryFileIsAFile(t *testing.T) {
 // These need the largest temporary files that the store makes: an index over all rows, and
 // the new numbers after a contradiction.
 func TestLargeTemporaryFiles(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const rows = 60_000
 	dir := t.TempDir()
 	s := restartedWith(t, dir, testBoot, small)
@@ -92,6 +96,8 @@ func TestLargeTemporaryFiles(t *testing.T) {
 // Without a disk, a file that would take all the memory is an error for SQLite, and the
 // agent goes on.
 func TestATemporaryFileThatIsTooLarge(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	f := &temporaryFile{dir: filepath.Join(t.TempDir(), "gone")}
 	if _, err := f.WriteAt([]byte("x"), mostWithoutDisk); !errors.Is(err, sqlite3.FULL) {
 		t.Errorf("got the error %v", err)

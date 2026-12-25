@@ -116,6 +116,7 @@ func (w *writers) wait(n int64) {
 // the refilled copy or in the kept file, and no program sees a database without its
 // tables.
 func TestNoCommitIsLostDuringARepair(t *testing.T) {
+	t.Parallel()
 	for seed := *repairFrom; seed < *repairFrom+*repairSeeds; seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			r := rand.New(rand.NewPCG(uint64(seed), 7))
@@ -191,6 +192,8 @@ func TestNoCommitIsLostDuringARepair(t *testing.T) {
 // The log of the file goes on, or starts again, or was damaged, while the kept copy
 // waits. The last commit is always in the copy.
 func TestTheKeptLogGetsTheLastCommits(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const more = `INSERT INTO t VALUES ('more', 'x'); UPDATE t SET a = 'last' WHERE k = 'one'`
 	for _, c := range []struct {
 		name string
@@ -248,6 +251,8 @@ func TestTheKeptLogGetsTheLastCommits(t *testing.T) {
 // its commits go over the damage and the frames after it. The kept copy still says
 // that the log was damaged, and still has those frames, which only a person can read.
 func TestTheKeptLogStaysDamaged(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	broken, _ := brokenCopy(t, small, true)
 	dir, aside := asAfterAPowerCut(t, broken), t.TempDir()
 	a, err := SetAside(t.Context(), dir, aside)
@@ -282,6 +287,7 @@ func TestTheKeptLogStaysDamaged(t *testing.T) {
 // The disk fails while the refill adds the last commits to the kept log, or their
 // frames are damaged. The file then keeps everything, and the next attempt works.
 func TestTheLastCommitsCannotBeKept(t *testing.T) {
+	oneGoroutine(t)
 	none := func(string, string) func() { return func() {} }
 	fails := func(op string, kept bool) func(string, string) func() {
 		return func(dir, aside string) func() {
@@ -344,6 +350,7 @@ func TestTheLastCommitsCannotBeKept(t *testing.T) {
 
 // Only one can repair a file at a time, and nobody waits after its context ended.
 func TestTwoRepairsOfOneFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := opened(t, dir).Close(); err != nil {
 		t.Fatal(err)

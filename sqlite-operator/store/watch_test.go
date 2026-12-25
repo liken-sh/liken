@@ -67,6 +67,8 @@ func TestWatchReportsEveryCommit(t *testing.T) {
 }
 
 func TestTheStoreDoesNotReportItself(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	c := program(t, dir)
@@ -97,6 +99,7 @@ func TestTheStoreDoesNotReportItself(t *testing.T) {
 // A large transaction writes to the log before its commit, and the commit
 // can come after the event.
 func TestWatchWaitsForALongTransaction(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(t.Context(), Options{Dir: dir, Schema: readSchema(t, small), BootID: testBoot, BusyLimit: 5 * time.Millisecond})
 	if err != nil {
@@ -122,6 +125,7 @@ func TestWatchWaitsForALongTransaction(t *testing.T) {
 }
 
 func TestADeletedLogIsAReport(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	reports := watch(t, s)

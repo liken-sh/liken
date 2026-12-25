@@ -37,6 +37,8 @@ var innerRows = flag.Int("inner.rows", 200, "the most rows of each table in the 
 // bad place on the disk can do. Every sealed row whose leaf is whole comes back.
 // An edit without a checksum does not, and Salvage counts those that it saw.
 func TestSalvageWithoutTheWayToTheLeaves(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, rows := range []int{40, *innerRows, oldRows} {
 		w := copyOfWreck(t, rows)
 		file, err := os.ReadFile(filepath.Join(w.dir, FileName))
@@ -122,6 +124,8 @@ func salvageWreck(t *testing.T, w *wreck) (Salvaged, map[string]replica.Row) {
 // its versions too. A broken log can also have an earlier version, to which its own
 // pages of the indexes lead.
 func TestSalvageOfARowThatNoIndexLeadsTo(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name  string
 		seal  bool
@@ -193,6 +197,8 @@ func TestSalvageOfARowThatNoIndexLeadsTo(t *testing.T) {
 // columns. The newest version wins, and a deletion that only this file has too. It
 // can also be in the log.
 func TestSalvageOfOldLeaves(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const twins = `CREATE TABLE a (k TEXT NOT NULL PRIMARY KEY, x TEXT); CREATE TABLE b (k TEXT NOT NULL PRIMARY KEY, x TEXT)`
 	for name, later := range map[string]string{
 		"without a log": ``,
@@ -248,6 +254,8 @@ var looseSeeds = flag.Int("loose.seeds", 5, "how many files with random bytes be
 // Every tree is broken, so each leaf is tried for each table, and a part of the
 // leaves has random bytes, or bytes of another page.
 func TestSalvageOfRandomLeaves(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for seed := range *looseSeeds {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()

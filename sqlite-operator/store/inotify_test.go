@@ -98,6 +98,7 @@ func TestAllCopiesShareOneInotifyInstance(t *testing.T) {
 
 // The kernel gives two watches of one file the same number.
 func TestTwoWatchesOfOneLog(t *testing.T) {
+	t.Parallel()
 	log := logIn(t, t.TempDir())
 	first, second := watchLog(t, log), watchLog(t, log)
 	write(t, log)
@@ -152,6 +153,7 @@ func TestANewLogIsWatched(t *testing.T) {
 }
 
 func TestDispatch(t *testing.T) {
+	t.Parallel()
 	record := func(watch int32, mask uint32, name string) []byte {
 		b := binary.NativeEndian.AppendUint32(nil, uint32(watch))
 		b = binary.NativeEndian.AppendUint32(b, mask)

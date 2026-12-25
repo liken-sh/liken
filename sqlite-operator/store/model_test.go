@@ -534,6 +534,8 @@ func quoteAll(names []string) []string {
 }
 
 func TestTriggersMatchTheModel(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	var longest atomic.Int64
 	t.Run("seeds", func(t *testing.T) {
 		for i := range *modelSeeds {

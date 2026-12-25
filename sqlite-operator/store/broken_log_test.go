@@ -38,6 +38,8 @@ func versionsOf(t *testing.T, s *Store, all map[replica.Sum]string) {
 // salvage gives back is a version that a program wrote, with its own contents, or is
 // doubtful.
 func TestABrokenLogInventsNoRow(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for seed := *brokenLogFrom; seed < *brokenLogFrom+uint64(*brokenLogSeeds); seed++ {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()
@@ -153,6 +155,8 @@ func asideWithoutLogFrom(t *testing.T, dir, earlier string, blocks int64) string
 // SQLite reads the log up to a block that is gone. What is after it, or what a
 // checkpoint moved into the database, comes back too.
 func TestSalvageOfABrokenLog(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name       string
 		checkpoint bool
@@ -214,6 +218,8 @@ func TestSalvageOfABrokenLog(t *testing.T) {
 // A whole version stays in the table, also when it is older, and also when the edit
 // deleted it. The contents of the edit are then in liken_lost.
 func TestSalvageCountsWhatABrokenLogLeavesOut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, later             string
 		sealed                  bool
@@ -277,6 +283,8 @@ func TestSalvageCountsWhatABrokenLogLeavesOut(t *testing.T) {
 // The deletion of a row is in the lost part of the log, so the salvage finds the
 // row again, with its old version. The other copies have the deletion, which wins.
 func TestADeletionInTheLostPartOfTheLogStays(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, by := range []string{"a", "b"} {
 		t.Run("deleted on "+by, func(t *testing.T) {
 			p := newPair(t, "a", "b", "c")
@@ -321,6 +329,8 @@ func TestADeletionInTheLostPartOfTheLogStays(t *testing.T) {
 }
 
 func TestWhereTheLogEnds(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)

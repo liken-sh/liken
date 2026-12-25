@@ -32,6 +32,8 @@ func likeLeftovers(t *testing.T, files map[string]string) {
 // than one commit, but there the log stays with the others. Without all that, Open cannot
 // tell. It says how many edits there were, and keeps nothing.
 func TestDamageThatLooksLikeAKilledCommit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, c := range map[string]struct {
 		recorded, held     int64
 		sealed, one        bool
@@ -89,6 +91,8 @@ func TestDamageThatLooksLikeAKilledCommit(t *testing.T) {
 
 // What another node has comes back from there, when Open took the edits for leftovers.
 func TestAPeerGivesBackWhatLooksLikeLeftovers(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a", "b")
 	defer p.close()
 	p.exec("a", `INSERT INTO t VALUES ('old', 'x')`)
@@ -118,6 +122,8 @@ func TestAPeerGivesBackWhatLooksLikeLeftovers(t *testing.T) {
 // A power cut also leaves the header of a frame and loses its contents. The number in the
 // frame still proves its neighbor, and Open does not take that for a killed commit.
 func TestALostBlockIsNoLeftover(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, fill := range map[string]func(block, salts []byte){
 		"zeros":                       func(block, _ []byte) { clear(block) },
 		"an earlier round of the log": func(block, salts []byte) { older(block, salts) },
@@ -168,6 +174,8 @@ func older(block, salts []byte) {
 // came back have raised the counter of the file then. The next Open says the same as the
 // first one nevertheless, and the log stays.
 func TestTheNextOpenSaysTheSameOfALog(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	kept := 0
 	for block := int64(1); block < 16; block += 2 {
 		for _, recorded := range []int64{2, 6, 10, 14} {
@@ -210,6 +218,8 @@ func TestTheNextOpenSaysTheSameOfALog(t *testing.T) {
 // The part of the log after a power cut can have several contents of a row. LeftOut counts
 // each row once, so it is never more than the edits that are gone.
 func TestSeveralContentsAfterAPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	p := program(t, dir)
@@ -238,6 +248,8 @@ func TestSeveralContentsAfterAPowerCut(t *testing.T) {
 // Programs can have raised the counter since then. So the log stays for a person, also when
 // the counter is high enough now.
 func TestALogWithoutNumbersCountsAsDamaged(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	l := laterCopy(t, false, insertEdit, `DELETE FROM t WHERE k = 'edit 3'`, `INSERT INTO t VALUES ('last', 'x')`)
 	log := []byte(l.files[FileName+"-wal"])
 	clear(log[frameAt(2)/blockSize*blockSize:][:2*blockSize])
@@ -264,6 +276,8 @@ func TestALogWithoutNumbersCountsAsDamaged(t *testing.T) {
 // agent does. Its edits get the numbers of those behind the damage. No number says how many
 // edits are gone then, so the log stays, and every Open says the same.
 func TestAProgramGoesOnAfterTheDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, recorded := range []int64{12, 40} { // The program raises the counter over 12.
 		for _, sealed := range []bool{false, true} {
 			dir := t.TempDir()
@@ -320,6 +334,8 @@ func TestAProgramGoesOnAfterTheDamage(t *testing.T) {
 // One bit of the last commit is wrong. Nobody misses a commit that nobody synced. When a
 // number says that it was synced, Open says so, and the log stays with what is not back.
 func TestADamagedLastCommit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, recorded := range []int64{0, 12} {
 		dir := t.TempDir()
 		s := opened(t, dir)
@@ -360,6 +376,8 @@ func TestADamagedLastCommit(t *testing.T) {
 
 // Without a restart of the machine there was no power cut, whatever the log looks like.
 func TestZerosInTheSameBootAreDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, boot := range []string{testBoot, "boot-2"} {
 		l := laterCopy(t, false, insertEdit)
 		log := []byte(l.files[FileName+"-wal"])
@@ -381,6 +399,7 @@ func TestZerosInTheSameBootAreDamage(t *testing.T) {
 
 // When the disk refuses to cut the log, the next Open uses the copy that is there.
 func TestOneCopyOfALogThatCannotBeCut(t *testing.T) {
+	oneGoroutine(t)
 	l := laterCopy(t, true, insertEdit)
 	end := FailIO(func(op, path string, _ int64) bool {
 		return op == "write" && path == filepath.Join(l.dir, FileName+"-wal")
@@ -404,6 +423,8 @@ func TestOneCopyOfALogThatCannotBeCut(t *testing.T) {
 // transaction, so nothing of it is there, as with SQLite alone, and nothing of the commits
 // after it.
 func TestNoPartOfATransactionAfterAPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, sealed := range []bool{false, true} {
 		dir := t.TempDir()
 		s := opened(t, dir)
@@ -438,6 +459,8 @@ func TestNoPartOfATransactionAfterAPowerCut(t *testing.T) {
 // numbers in its run. The last of the lost edits is not gone in silence, also when the next
 // Open comes after one more edit.
 func TestAProgramGoesOnWithTheSameRow(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, sealed := range []bool{false, true} {
 		for _, updates := range []int{1, 5, 20} {
 			for _, pause := range []time.Duration{0, 100 * time.Millisecond} {
@@ -507,6 +530,8 @@ func TestAProgramGoesOnWithTheSameRow(t *testing.T) {
 // edits, and no row is built on them. So this is no leftover of a killed process, and each
 // Open says so.
 func TestASealAloneIsNoKilledCommit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, more := range []int{0, 5} { // The counter is then at the number of the edit, or over it.
 		dir := t.TempDir()
 		s := opened(t, dir)
@@ -556,6 +581,8 @@ func TestASealAloneIsNoKilledCommit(t *testing.T) {
 // agent and the plugin are in one pod, though. When both are down and no program has a
 // connection open either, the next one ends at the damage.
 func TestAConnectionThatStaysOpenKeepsTheLog(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, stays := range []bool{true, false} {
 		dir := t.TempDir()
 		s := opened(t, dir)
@@ -607,6 +634,8 @@ func TestAConnectionThatStaysOpenKeepsTheLog(t *testing.T) {
 // row of another node wins over that edit, and liken_lost has it. The page is behind the last
 // commit, and nothing is damaged or missing.
 func TestAKilledCommitAfterAConflict(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, rows := range []int{100, 300} {
 		p := newPair(t, "a", "b")
 		p.exec("a", fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d) INSERT INTO t SELECT printf('%%05d', i), hex(randomblob(150)) FROM n`, rows))

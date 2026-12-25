@@ -24,6 +24,8 @@ func scanOnly(t *testing.T, d *damaged, table *salvageTable, way salvageWay) *sa
 // Each way through a table finds all keys but those of the damaged page.
 // Salvage uses several ways, which hides a fault in one of them.
 func TestSalvageScansFromBothEnds(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	w := newWreck(t)
 	parts := map[string][]string{
 		"t": {"t", "liken_sync_t", "sqlite_autoindex_liken_sync_t_1", "liken_seq_t", "liken_leaf_t"},
@@ -59,6 +61,8 @@ func TestSalvageScansFromBothEnds(t *testing.T) {
 // A program can use every number as a key, negative ones too. The indexes are
 // gone, so only the order of the key leads past the damaged pages.
 func TestSalvageFindsTheNumbersBetweenDamagedPages(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const integer = `CREATE TABLE t(k INTEGER NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`
 	for _, c := range []struct{ name, key string }{
 		{"positive keys", "i"},
@@ -108,6 +112,8 @@ func TestSalvageFindsTheNumbersBetweenDamagedPages(t *testing.T) {
 }
 
 func TestSalvageInventsNoDeletion(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const integer = `CREATE TABLE t(k INTEGER NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`
 	const hidden = `CREATE TABLE t(rowid TEXT NOT NULL, oid TEXT NOT NULL, _rowid_ TEXT NOT NULL, PRIMARY KEY (rowid, oid, _rowid_))`
 	for _, c := range []struct{ name, schema, insert, page, key, other string }{

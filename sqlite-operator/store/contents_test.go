@@ -11,6 +11,8 @@ import (
 // everything in it, and it compares the contents for that. So Salvage knows them
 // only when nothing in the file speaks against them.
 func TestSalvageNamesTheContents(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const withoutTheIndex = `PRAGMA writable_schema = ON;
 		CREATE TEMP TABLE hidden AS SELECT * FROM sqlite_schema WHERE name = 'liken_lost_day';
 		DELETE FROM sqlite_schema WHERE name = 'liken_lost_day'; PRAGMA writable_schema = RESET;
@@ -80,6 +82,8 @@ func TestSalvageNamesTheContents(t *testing.T) {
 // The columns of the table have all the names of the row ID, so nothing can list its
 // rows by that.
 func TestARowWithoutAVersionCountsInEveryTable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, rowid TEXT, oid TEXT, _rowid_ TEXT)`
 	dir := t.TempDir()
 	s := openStore(t, dir, schema)

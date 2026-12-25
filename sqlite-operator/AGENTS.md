@@ -75,8 +75,12 @@ the wire. A change to it needs a new version of the protocol.
 `make test` runs what CI runs on a push: a fixed sample of each check,
 small enough to end in a few minutes. The same samples run every time,
 so a push finds a bug that a change made in a place that the samples
-reach. The deep checks run many more cases, with new seeds. No workflow
-runs them. Run them by hand:
+reach. All packages run with the race detector, except that a test of
+`store/` that calls `oneGoroutine` runs without it. In one goroutine,
+the detector finds only a race with another test, and it makes these
+tests several times slower. A new test runs with it, unless it calls
+`oneGoroutine`. The deep checks run many more cases, with new seeds. No
+workflow runs them. Run them by hand:
 
 - before a release
 - after a change to `replica/`, to `store/`, or to the order in which
@@ -91,7 +95,7 @@ a check starts at the time of the run, so each run covers new cases.
 | `deep-histories` | An order of edits, messages, restarts, and lost disks that makes two copies differ, or loses an edit without a record. First, it searches for each planted fault, which a push only replays from a saved history. | `HISTORIES_SECONDS`, `HISTORIES_FIRST`, `WORKERS` | at most 1 hour for the planted faults, and then `HISTORIES_SECONDS`, 1 hour by default. It prints how many histories it runs each second. The 10 million before the first release take 10,000,000 divided by that rate. |
 | `deep-sqlite` | A history in which the SQLite store does something else than the store in memory, which the simulator uses. | `SQLITE_HISTORIES`, `SQLITE_FIRST` | grows with `SQLITE_HISTORIES`, 1,000 by default |
 | `deep-models` | A series of SQL statements after which the triggers recorded a wrong version of a row. | `MODELS`, `MODELS_FIRST` | grows with `MODELS`, 300 by default |
-| `deep-cuts` | A step of the disk at which a power cut leaves a file that does not open, or that lost a commit the store had promised. | `CUTS_FIRST` | 10 times the test `TestPowerCuts` of a push, which tries every tenth step |
+| `deep-cuts` | A step of the disk at which a power cut leaves a file that does not open, or that lost a commit the store had promised. Also a lost block of the log after which a part of a commit comes back. | `CUTS_FIRST` | 10 times the test `TestPowerCuts` of a push, which tries every tenth step, and 3 times `TestAPowerCutThatLosesABlockWithoutSalts`, which tries 9 of 30 places |
 | `deep-faults` | A read or a write of the disk whose failure the agent takes for damage, or after which a call did half of its work. A push lets only the first one at each place in the code fail. | none | measure it with the first run |
 | `deep-bits` | A bit of a value in the tables of the agent that no repair finds when it flips, or that makes the agent report an edit as durable too early. | `BITS` | grows with `BITS`, the bits of each value. All of them, the default, take about 50 times as long as `BITS=2`. |
 | `deep-pages` | The same for a bit anywhere in the pages of the file, also in an index. | `PAGE_BITS`, `PAGE_FIRST` | grows with `PAGE_BITS`, the bits for each table and index, 1,000 by default |
@@ -99,6 +103,7 @@ a check starts at the time of the run, so each run covers new cases.
 | `deep-kills` | A moment at which the death of a program or of the agent leaves a wrong file. | `KILLS`, `KILLS_FIRST` | grows with `KILLS`. The default is the 10,000 before the first release. |
 | `deep-repair` | A repair of a damaged file that loses an edit without a record, or never ends, after an error of the disk, the end of the agent, a power cut, or something that a program or the cluster does at that step. A push plays each error with only one of the five damaged files. | `REPAIR_PAIRS`, `REPAIR_FIRST` | grows with `REPAIR_PAIRS`, the pairs of errors for each damaged file, 40 by default |
 | `deep-agent` | A durable edit that is lost, or a copy that does not catch up, while four whole agents restart, reboot, lose the network, and lose or damage their files. | `AGENT_TIME`, `AGENT_SEED` | `AGENT_TIME`, 10 minutes by default |
+| `deep-race` | A data race in a test of `store/` that a push runs only without the race detector, and a test that calls `oneGoroutine` although it starts another goroutine. | none | twice as long as all tests of `store/` with the race detector. It needs up to 3 GB of memory. |
 
 Run `deep-histories` after each change to the core in `replica/` or to the
 simulator in `replica/simulate/`. Such a change can make a saved history
@@ -108,17 +113,18 @@ Where the time grows with a count, run the target with a small count
 first, for example `make deep-kills KILLS=100`, and multiply. The line
 that `go test` prints at the end has the time without the build.
 
-Each target prints its seed, except `deep-faults`, and `deep-bits` with
-its default, which try every case. To repeat a failure, give the seed in the
-`FIRST` or `SEED` variable. The name of a failed test of `deep-sqlite`,
-`deep-models`, and `deep-salvage` ends in its own seed, so set the count
-to 1 with it. `deep-kills` and `deep-agent` run real processes, and
-`deep-salvage` damages a file with random contents, so a second run is not
-the same. Run them several times before you decide that a failure is gone.
-The seed of `deep-repair` only chooses the pairs of errors. The name of a
-failed case has its errors, so run that name with `-run` and the same seed.
-When `deep-repair` ends with "too many open files", another test run on the
-machine uses the inotify instances that its agents need. Run it alone.
+Each target prints its seed, except `deep-race`, `deep-faults`, and
+`deep-bits` with its default, which try every case. To repeat a failure,
+give the seed in the `FIRST` or `SEED` variable. The name of a failed
+test of `deep-sqlite`, `deep-models`, and `deep-salvage` ends in its own
+seed, so set the count to 1 with it. `deep-kills` and `deep-agent` run
+real processes, and `deep-salvage` damages a file with random contents,
+so a second run is not the same. Run them several times before you
+decide that a failure is gone. The seed of `deep-repair` only chooses
+the pairs of errors. The name of a failed case has its errors, so run
+that name with `-run` and the same seed. When `deep-repair` ends with
+"too many open files", another test run on the machine uses the inotify
+instances that its agents need. Run it alone.
 
 A failure of `deep-histories` also prints the shortest history that it
 could make of it, step by step, and saves it to `failure.json`:

@@ -10,6 +10,8 @@ const plays = `CREATE TABLE plays (id TEXT NOT NULL PRIMARY KEY, position INTEGE
 CREATE INDEX by_position ON plays(position)`
 
 func TestCompareAccepts(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, old, new string
 		want           []string
@@ -45,6 +47,8 @@ func TestCompareAccepts(t *testing.T) {
 }
 
 func TestCompareRefuses(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const base = `CREATE TABLE t(k TEXT NOT NULL PRIMARY KEY, a INT DEFAULT 1 CHECK(a > 0), b TEXT)`
 	for _, c := range []struct{ name, new, want string }{
 		{"a removed table", `CREATE TABLE u(k TEXT NOT NULL PRIMARY KEY)`, `table "t" is missing`},
@@ -79,6 +83,8 @@ func TestCompareRefuses(t *testing.T) {
 }
 
 func TestAColumnThatCanBeNullNow(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	old := `CREATE TABLE t(k TEXT NOT NULL PRIMARY KEY, a TEXT NOT NULL DEFAULT '')`
 	_, err := Compare(t.Context(), readSchema(t, old), readSchema(t, strings.Replace(old, "TEXT NOT NULL DEFAULT", "TEXT DEFAULT", 1)))
 	if want := `column "a" was NOT NULL`; err == nil || !strings.Contains(err.Error(), want) {

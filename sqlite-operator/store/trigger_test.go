@@ -31,6 +31,8 @@ func checkShadow(t testing.TB, c *sqlite3.Conn) {
 // A program's TEMP trigger runs before the triggers of the copy, and can
 // change the row again.
 func TestTemporaryTriggersOfAProgram(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, trigger := range []string{
 		`AFTER INSERT ON main.t BEGIN UPDATE t SET a = a || '!' WHERE k = new.k; END`,
 		`AFTER INSERT ON main.t WHEN new.a <> 'again' BEGIN DELETE FROM t WHERE k = new.k; END`,
@@ -71,6 +73,8 @@ func TestTemporaryTriggersOfAProgram(t *testing.T) {
 // SQLite allows 2,000 columns in a table and a depth of 1,000 in an
 // expression.
 func TestTriggersOfAWideTable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	columns := make([]string, 1990)
 	for i := range columns {
 		columns[i] = fmt.Sprintf("c%d", i)
@@ -87,6 +91,8 @@ func TestTriggersOfAWideTable(t *testing.T) {
 }
 
 func TestAProgramSeesOnlyItsOwnChanges(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, a TEXT)`)
 	c := program(t, dir)

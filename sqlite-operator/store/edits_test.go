@@ -46,6 +46,8 @@ func sealEverything(t *testing.T, s *Store) {
 // Whatever a program does with its triggers on, no healthy copy may look like one
 // with a hidden row. Each case runs on rows with and without a checksum.
 func TestTheEditsAddUp(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, a TEXT);
 		CREATE TABLE w (k INTEGER NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`
 	for _, c := range []struct {
@@ -98,6 +100,8 @@ func TestTheEditsAddUp(t *testing.T) {
 // The agent changes the same numbers: a merge writes rows, a seal moves
 // sealed_through forwards in batches, and the scrub can move it back.
 func TestTheEditsAddUpAfterTheAgentWrites(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)
@@ -134,6 +138,7 @@ func TestTheEditsAddUpAfterTheAgentWrites(t *testing.T) {
 // Programs write while the agent seals. A long transaction of one ends only after
 // a seal had to wait for it.
 func TestTheEditsAddUpWhileTheAgentSeals(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	done := make(chan error)
@@ -178,6 +183,8 @@ func hide(k string) string {
 // builds the index again, and the edit is there. No number was used twice, so the
 // copy keeps its site.
 func TestAHiddenEditIsFound(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, hidden := range []string{"one", "two", "three"} {
 		t.Run(hidden, func(t *testing.T) {
 			dir := t.TempDir()
@@ -217,6 +224,8 @@ func TestAHiddenEditIsFound(t *testing.T) {
 // No answer may call a hidden edit durable, and it reaches the peers after the
 // next start.
 func TestAHiddenEditIsNotDurable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a", "b", "c")
 	a := p.n["a"]
 	must(t, a.program, `INSERT INTO t VALUES ('hidden', 'x'), ('seen', 'x')`)

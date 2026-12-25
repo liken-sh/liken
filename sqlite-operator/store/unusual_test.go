@@ -92,6 +92,7 @@ func otherLibrary(statements string) func(*testing.T, *Store, *sqlite3.Conn) {
 // some of them itself. The agent empties a file that it calls damaged, so no
 // check may do that here.
 func TestAnUnusualFileIsNotDamaged(t *testing.T) {
+	t.Parallel()
 	const row = `INSERT INTO t VALUES ('one', 'x');`
 	for _, c := range []struct {
 		name, schema string
@@ -211,6 +212,8 @@ func agentCheck(name string) error {
 // A program can keep a table with a collation of its own next to the others. The
 // check leaves that table out, and still finds damage in the rest.
 func TestTheCheckLeavesOutOnlyWhatSQLiteCannotRead(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s, err := Open(t.Context(), Options{Dir: dir, Schema: readSchema(t, small), BootID: testBoot})
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 )
 
 func TestDoubtfulRowsHasALimit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	s := openStore(t, t.TempDir(), salvageSchema)
 	for _, key := range []replica.Key{{Table: "t", Values: []replica.Value{str("one")}}, {Table: "t", Values: []replica.Value{str("two")}},
 		{Table: "w", Values: []replica.Value{{Type: replica.Integer, Integer: 7}}}} {

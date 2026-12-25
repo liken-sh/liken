@@ -64,6 +64,7 @@ func lostFiles(before, after map[string]string) string {
 // deletes the log with the frames after it. Both are what a salvage needs. So nothing
 // that ends with an error does it, also when the disk fails at any read of the log.
 func TestARefusedCopyKeepsItsFiles(t *testing.T) {
+	oneGoroutine(t)
 	refill := func(t *testing.T, dir string, a *Aside) error {
 		// The new contents do not get into the log. The database can still be written.
 		defer FailIO(func(op, path string, _ int64) bool {
@@ -122,6 +123,8 @@ func TestARefusedCopyKeepsItsFiles(t *testing.T) {
 // A copy that rests has no connection, and a program of the pod closes the last one.
 // The locks of the store keep SQLite from the checkpoint and from the end of the log.
 func TestAProgramThatClosesLastKeepsTheLogOfARestingCopy(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	p := program(t, dir)
@@ -152,6 +155,8 @@ func TestAProgramThatClosesLastKeepsTheLogOfARestingCopy(t *testing.T) {
 // log up to the damage, so the later edits stay in the log only. The next commits go
 // over them, from the damaged frame on, and a salvage before that still finds them.
 func TestACheckpointOverADamagedFrame(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name       string
 		restart    bool
@@ -206,6 +211,8 @@ func TestACheckpointOverADamagedFrame(t *testing.T) {
 // The same damage, and a program commits before the agent opens the file. The edits behind
 // its commits have a checksum, so somebody committed them, and Open brings them back.
 func TestOpenAfterCommitsOverADamagedFrame(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	p := program(t, dir)

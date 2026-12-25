@@ -14,6 +14,7 @@ import (
 // One sector is bad, and the kernel fails the whole block around it. Every reader
 // of the store then loses one page and not 512.
 func TestABadSectorCostsOnePage(t *testing.T) {
+	oneGoroutine(t)
 	const bad = 100
 	dir, aside := t.TempDir(), t.TempDir()
 	s := opened(t, dir)
@@ -60,6 +61,7 @@ func TestABadSectorCostsOnePage(t *testing.T) {
 // SQLite reads one page, and the good ones around a bad sector fail too. Then the
 // store sees every row, and the programs that read next do as well.
 func TestTheStoreReadsAroundABadSector(t *testing.T) {
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	must(t, program(t, dir), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO t SELECT i, 'x' FROM n`)
@@ -102,6 +104,8 @@ func (f partial) WriteAt(p []byte, at int64) (int, error) {
 }
 
 func TestAWriteOverABadBlock(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const size = 4*blockSize - 1000
 	old := bytes.Repeat([]byte("old."), size/4)
 	for _, c := range []struct {

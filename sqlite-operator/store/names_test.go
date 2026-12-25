@@ -3,6 +3,8 @@ package store
 import "testing"
 
 func TestAPercentSignInAName(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, `CREATE TABLE "50%s %d" ("%v" TEXT NOT NULL PRIMARY KEY, "%" TEXT)`)
 	must(t, program(t, dir), `INSERT INTO "50%s %d" VALUES ('one', 'x')`)

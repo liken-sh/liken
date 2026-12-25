@@ -11,6 +11,8 @@ import (
 // The caller saves what Open says, and can end before that. So each Open says it again until
 // the caller calls Settled, also when a program went on meanwhile.
 func TestOpenSaysItAgainUntilItIsSettled(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, c := range map[string]struct {
 		sealed   bool
 		recorded int64
@@ -55,6 +57,7 @@ func TestOpenSaysItAgainUntilItIsSettled(t *testing.T) {
 
 // Open ends at each step, and the next one says what is back. Only the caller ends that.
 func TestAnOpenThatEndsEarlyIsNotForgotten(t *testing.T) {
+	oneGoroutine(t)
 	for fails := 1; ; fails += *laterEvery {
 		l := laterCopy(t, true, insertEdit)
 		n := 0
@@ -87,6 +90,8 @@ func TestAnOpenThatEndsEarlyIsNotForgotten(t *testing.T) {
 
 // Nothing is to report after most power cuts, so nothing waits for the caller.
 func TestAQuietLogNeedsNoSettled(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	p := program(t, dir)

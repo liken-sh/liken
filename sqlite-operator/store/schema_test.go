@@ -20,6 +20,8 @@ func readSchema(t testing.TB, text string) *Schema {
 }
 
 func TestReadSchemaRefuses(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct{ name, text, want string }{
 		{"no primary key", `CREATE TABLE t(a)`, `table "t" has no primary key`},
 		{"a key that can be null", `CREATE TABLE t(k TEXT PRIMARY KEY)`, `table "t", key column "k" can be null: write "k" TEXT NOT NULL`},
@@ -71,6 +73,8 @@ func TestReadSchemaRefuses(t *testing.T) {
 }
 
 func TestReadSchemaNamesEveryProblem(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	_, err := ReadSchema(t.Context(), `CREATE TABLE a(x); CREATE TABLE b(k TEXT PRIMARY KEY)`)
 	for _, want := range []string{`table "a"`, `table "b"`} {
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -104,6 +108,8 @@ func TestReadSchemaStopsAtTheDeadline(t *testing.T) {
 }
 
 func TestDefaults(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	integer := func(i int64) *replica.Value { return &replica.Value{Type: replica.Integer, Integer: i} }
 	text := func(s string) *replica.Value { return &replica.Value{Type: replica.Text, Bytes: []byte(s)} }
 	real := func(f float64) *replica.Value { return &replica.Value{Type: replica.Real, Real: f} }
@@ -139,6 +145,8 @@ func TestDefaults(t *testing.T) {
 }
 
 func TestReadSchemaKeepsTheOrderOfTheKey(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	s := readSchema(t, `CREATE TABLE t(a INT NOT NULL, x, b TEXT NOT NULL, PRIMARY KEY(b, a)) WITHOUT ROWID`)
 	got := s.Tables[0]
 	if len(got.Key) != 2 || got.Key[0].Name != "b" || got.Key[1].Name != "a" || got.Columns[0].Name != "x" {

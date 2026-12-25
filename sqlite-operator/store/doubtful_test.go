@@ -61,6 +61,8 @@ func writeFiles(t *testing.T, files map[string]string) (dir string) {
 // edit is. The last edits are after the damage, and most of them come back too. No row
 // has contents that nobody wrote.
 func TestABadBlockInTheLogLeavesNoEditOut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, place := range []struct {
 		name string
 		at   float64
@@ -182,6 +184,8 @@ func badBlockInTheLog(t *testing.T, place float64, sealed, half bool) {
 // Large rows go past the memory that a salvage takes, and the state of the file can
 // be gone too.
 func TestTheLimitsOfDoubtfulRows(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const size = 1<<20 - 100
 	for _, c := range []struct {
 		name, damage string
@@ -213,6 +217,8 @@ func TestTheLimitsOfDoubtfulRows(t *testing.T) {
 // edit is no longer the one of its row. A salvage before the next seal still brings the
 // edits back, and counts the deletion.
 func TestSalvageAfterARepairOfTheCounter(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := opened(t, dir)
 	must(t, program(t, dir), `INSERT INTO t VALUES ('gone', 'x'), ('one', 'x'), ('two', 'x'); DELETE FROM t WHERE k = 'gone'; UPDATE liken_state SET seq = 1`)

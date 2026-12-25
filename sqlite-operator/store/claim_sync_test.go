@@ -13,6 +13,8 @@ import (
 // told a peer that it has a row. The programs commit without a sync, and what
 // they do between two answers can hide that something is not on the disk yet.
 func TestWhatAPeerWasToldSurvivesAPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, between := range map[string][]string{
 		"a commit": {
 			`INSERT INTO t VALUES ('row', 'x')`,

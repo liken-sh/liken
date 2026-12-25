@@ -59,6 +59,8 @@ var keyMoves = []keyMove{
 // see is a lost edit: the old key stays on the other nodes, and the new one
 // never arrives there.
 func TestEachWayToChangeAKey(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, m := range keyMoves {
 		for _, recursive := range []string{"OFF", "ON"} {
 			t.Run(m.name+", recursive triggers "+recursive, func(t *testing.T) {

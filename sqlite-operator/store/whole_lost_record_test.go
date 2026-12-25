@@ -13,6 +13,8 @@ import (
 // record here is as AddLost wrote it, so none is damaged. The copy gets the
 // table of the first ones only later, and the text of a REAL key then changes.
 func TestAWholeLostRecordIsNotDamaged(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const later = small + `;
 		CREATE TABLE r (k REAL NOT NULL PRIMARY KEY, a TEXT);
 		CREATE TABLE b (k BLOB NOT NULL, n INTEGER NOT NULL, a TEXT, PRIMARY KEY (k, n));`
@@ -97,6 +99,8 @@ func TestAWholeLostRecordIsNotDamaged(t *testing.T) {
 
 // A program finds the record of an edit with json_array().
 func TestAProgramFindsALostRecordByItsKey(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = `CREATE TABLE r (k REAL NOT NULL PRIMARY KEY, a TEXT);`
 	s := openStore(t, t.TempDir(), schema)
 	if err := s.Update(func(tx replica.Tx) error {

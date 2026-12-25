@@ -87,6 +87,8 @@ func writeRow(t testing.TB, c *sqlite3.Conn, table *table, key replica.Key, dead
 }
 
 func TestConformance(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	storetest.Run(t, func(t *testing.T) storetest.Copy {
 		dir := t.TempDir()
 		s := openStore(t, dir, storetest.Schema)
@@ -99,6 +101,8 @@ func TestConformance(t *testing.T) {
 }
 
 func TestLostRecordsAreReadableWithSQL(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, storetest.Schema)
 	row := replica.Row{

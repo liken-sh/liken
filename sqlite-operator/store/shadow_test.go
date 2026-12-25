@@ -11,6 +11,8 @@ import (
 // One new integer key fits on four pages. The program writes its table,
 // the counter, the shadow and the sequence index. It has no leaf yet.
 func TestFirstInsertWritesFourPages(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, `CREATE TABLE t(k INTEGER NOT NULL PRIMARY KEY) WITHOUT ROWID`)
 	c := program(t, dir)
@@ -25,6 +27,8 @@ func TestFirstInsertWritesFourPages(t *testing.T) {
 // A change after a high counter and a leaf with one member should not
 // walk or sort the other rows, including rows that have no checksum yet.
 func TestLookingUpOneChangeAndOneLeaf(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, schema := range []string{small, `CREATE TABLE t(k INTEGER NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`} {
 		t.Run(schema, func(t *testing.T) {
 			dir := t.TempDir()

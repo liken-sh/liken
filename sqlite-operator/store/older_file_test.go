@@ -10,6 +10,8 @@ import (
 // the new site, because the counter reaches the recorded one again with the next
 // edits, and then nothing shows it any more. A new boot alone takes nothing away.
 func TestAnOlderFileIsNotWhole(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, sql, boot string
 		recorded        int64

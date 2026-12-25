@@ -7,6 +7,8 @@ import (
 )
 
 func TestRecorded(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	r := Recorded{Dir: t.TempDir(), Name: "one", BootID: testBoot}
 	read := func(r Recorded, want int64) {
 		t.Helper()

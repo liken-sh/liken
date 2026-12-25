@@ -35,6 +35,7 @@ func modes(t *testing.T, dir string) map[string]fs.FileMode {
 // A program that cannot create files needs all three, with any umask of the
 // agent, and after the agent is gone.
 func TestTheFilesAreThereForEveryUser(t *testing.T) {
+	oneGoroutine(t)
 	defer syscall.Umask(syscall.Umask(0o077))
 	dir := filepath.Join(t.TempDir(), "copies", "one")
 	s, err := Open(t.Context(), Options{Dir: dir, Schema: readSchema(t, small), BootID: testBoot})
@@ -79,6 +80,8 @@ func reopen(t *testing.T, dir, boot string) (replica.State, bool) {
 }
 
 func TestANewSite(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	restore := func(t *testing.T, dir string) {
 		path := filepath.Join(dir, FileName)
 		data, err := os.ReadFile(path)
@@ -125,6 +128,8 @@ func TestANewSite(t *testing.T) {
 }
 
 func TestOpenRefuses(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, sql, want string
 		is              error
@@ -151,6 +156,8 @@ func TestOpenRefuses(t *testing.T) {
 }
 
 func TestACopyNeedsADirectory(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -162,6 +169,8 @@ func TestACopyNeedsADirectory(t *testing.T) {
 }
 
 func TestTheBootHasOneID(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	first, err := BootID()
 	second, again := BootID()
 	if err != nil || again != nil || first == "" || first != second {
@@ -170,6 +179,8 @@ func TestTheBootHasOneID(t *testing.T) {
 }
 
 func TestANewCopyNeedsASchemaAndABoot(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, o := range []Options{{BootID: testBoot}, {Schema: readSchema(t, small)}} {
 		o.Dir = t.TempDir()
 		if s, err := Open(t.Context(), o); err == nil {
@@ -180,6 +191,8 @@ func TestANewCopyNeedsASchemaAndABoot(t *testing.T) {
 }
 
 func TestOpenPutsBackWhatAProgramRemoved(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const schema = small + `; CREATE INDEX by_a ON t(a)`
 	for _, sql := range []string{`DROP TRIGGER liken_insert_t`, `DROP INDEX by_a`, `DROP TABLE t`} {
 		t.Run(sql, func(t *testing.T) {
@@ -200,6 +213,8 @@ func TestOpenPutsBackWhatAProgramRemoved(t *testing.T) {
 }
 
 func TestAnOlderCounterGivesANewSite(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		recorded int64
 		want     bool
@@ -221,6 +236,8 @@ func TestAnOlderCounterGivesANewSite(t *testing.T) {
 // Each change of the schema makes every program prepare its statements
 // again, so a start must not cause one.
 func TestAStartDoesNotChangeTheSchema(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, modelSchema)
 	c := program(t, dir)
@@ -232,6 +249,8 @@ func TestAStartDoesNotChangeTheSchema(t *testing.T) {
 }
 
 func TestApplyAddsAColumn(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	c := program(t, dir)
@@ -273,6 +292,7 @@ func TestApplyAddsAColumn(t *testing.T) {
 }
 
 func TestUpdateWaitsForAProgram(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s, err := Open(t.Context(), Options{Dir: dir, Schema: readSchema(t, small), BootID: testBoot, BusyLimit: 50 * time.Millisecond})
 	if err != nil {
@@ -292,6 +312,8 @@ func TestUpdateWaitsForAProgram(t *testing.T) {
 }
 
 func TestAViewIsOneSnapshot(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	c := program(t, dir)

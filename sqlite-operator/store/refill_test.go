@@ -61,6 +61,7 @@ func brokenCopy(t *testing.T, schema string, log bool) (dir string, holder *sqli
 // A program looks at each write of the refill. It never sees a database without its
 // tables, because it could make them again and write into them.
 func TestNoProgramSeesAnEmptyDatabase(t *testing.T) {
+	oneGoroutine(t)
 	dir, holder := brokenCopy(t, small, false)
 	looks := 0
 	end := FailIO(func(op, path string, _ int64) bool {
@@ -80,6 +81,7 @@ func TestNoProgramSeesAnEmptyDatabase(t *testing.T) {
 
 // The disk does not give some blocks of the old contents, until somebody writes them.
 func TestRefillOverBadBlocks(t *testing.T) {
+	oneGoroutine(t)
 	for name, bad := range map[string]map[string]int64{
 		"the first page":      {FileName: 0},
 		"a later page":        {FileName: 3},
@@ -122,6 +124,8 @@ func TestRefillOverBadBlocks(t *testing.T) {
 // Whoever opens a log after a power cut reads up to the first damaged frame. What
 // programs commit after the refill must not be behind it.
 func TestACommitAfterARefillSurvivesAPowerCut(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir, holder := brokenCopy(t, small, true)
 	if err := Refill(t.Context(), dir, "boot", openStore(t, t.TempDir(), small), nil); err != nil {
 		t.Fatal(err)
@@ -134,6 +138,8 @@ func TestACommitAfterARefillSurvivesAPowerCut(t *testing.T) {
 
 // A program that reads keeps the log in use. The refill does not wait for it long.
 func TestARefillNextToALongRead(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir, holder := brokenCopy(t, small, true)
 	must(t, holder, `BEGIN; SELECT count(*) FROM sqlite_schema`)
 	if err := Refill(t.Context(), dir, "boot", openStore(t, t.TempDir(), small), nil); err != nil {
@@ -145,6 +151,8 @@ func TestARefillNextToALongRead(t *testing.T) {
 // SQLite knows a schema by its number. A program can have a statement for tables
 // that were in other places of the file.
 func TestARefillWithAnotherSchema(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const more = `CREATE TABLE a (k TEXT NOT NULL PRIMARY KEY, a TEXT); CREATE TABLE b (k TEXT NOT NULL PRIMARY KEY, a TEXT); ` + small
 	dir, holder := brokenCopy(t, small, false)
 	for _, schema := range []string{small, more} {
@@ -163,6 +171,8 @@ func TestARefillWithAnotherSchema(t *testing.T) {
 
 // Somebody replaces the file in spite of the locks.
 func TestAFileThatChangedSinceItWasCopied(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for name, change := range map[string]func(dir string) error{
 		"another file": func(dir string) error {
 			path := filepath.Join(dir, FileName)

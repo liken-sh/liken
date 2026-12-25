@@ -16,6 +16,8 @@ import (
 // doubtful. Nothing in the file proves that somebody saw the others, so they only count, and
 // a person keeps the file.
 func TestSalvageOfAFileFromADrill(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	files := map[string]string{}
 	for _, suffix := range []string{"", "-wal"} {
 		f, err := os.Open("testdata/damaged-root-and-log.sqlite" + suffix + ".gz")

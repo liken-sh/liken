@@ -14,6 +14,7 @@
 # publishes. CI writes both on every run and reads them once; they
 # never belong to the tree.
 /coverage.out
+/coverage-store.out
 /coverage.html
 /coverage-shards/
 

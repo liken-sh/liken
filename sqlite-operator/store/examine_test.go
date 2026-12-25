@@ -4,74 +4,66 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
 
-// A program commits again and again, with pauses. The agent examines the file and refills it until no
-// commit came between the two. Then every commit was in the file when the agent read
-// it, or it is in the new one.
+// A program commits beside an agent that examines the file and refills it. When a commit comes
+// between the two, the refill refuses. So every commit was in the file when the agent read it,
+// or it is in the new one.
 func TestNoCommitIsLostAfterExamine(t *testing.T) {
 	dir := t.TempDir()
 	if err := opened(t, dir).Close(); err != nil {
 		t.Fatal(err)
 	}
-	stop, done := make(chan struct{}), make(chan int)
-	go func() {
-		n := 0
-		defer func() { done <- n }()
-		p, err := openProgram(filepath.Join(dir, FileName))
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer p.Close()
-		if err := p.BusyTimeout(10 * time.Second); err != nil {
+	p := program(t, dir)
+	all, before, changed := 0, 0, 0
+	commit := func() {
+		if err := p.Exec(fmt.Sprintf(`INSERT INTO t VALUES ('key%d', 'x')`, all)); err != nil {
 			t.Error(err)
 		}
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			if err := p.Exec(fmt.Sprintf(`INSERT INTO t VALUES ('key%d', 'x')`, n)); err != nil {
-				t.Error(err)
-				return
-			}
-			n++
-			time.Sleep(time.Duration(n%5) * 40 * time.Millisecond)
+		all++
+	}
+	// Each fourth attempt has no commit beside it, so the test ends on a slow machine too. One
+	// has a commit between the two steps, and in the others they come at any moment.
+	for refills, attempt := 0, 0; refills < 8; attempt++ {
+		commits := sync.WaitGroup{}
+		if attempt%4 > 1 {
+			commits.Go(func() {
+				for n := range 3 {
+					time.Sleep(time.Duration((attempt*7+n*13)%40) * time.Millisecond)
+					commit()
+				}
+			})
 		}
-	}()
-	changed, before := 0, 0
-	for refills, start := 0, time.Now(); refills < 8; {
 		a, found, err := Examine(t.Context(), dir)
+		if attempt%4 == 1 {
+			commit()
+		}
 		if err == nil {
-			time.Sleep(time.Duration(changed%4) * 30 * time.Millisecond)
 			err = Refill(t.Context(), dir, "boot", openStore(t, t.TempDir(), small), a)
 		}
+		commits.Wait()
 		switch {
 		case err == nil:
 			refills++
 			before += found.Rows
-		case errors.Is(err, ErrChangedSince) && time.Since(start) < 30*time.Second:
+		case errors.Is(err, ErrChangedSince):
 			changed++
 		default:
-			close(stop)
-			<-done
 			t.Fatal(err)
 		}
 	}
-	close(stop)
-	all := <-done
 	after := int(count(t, program(t, dir), `SELECT count(*) FROM t`))
-	if before+after != all {
-		t.Errorf("%d commits, and %d of them were found and %d are in the new file", all, before, after)
+	if before+after != all || changed == 0 {
+		t.Errorf("%d commits, and %d of them were found and %d are in the new file, after %d attempts that a commit ended", all, before, after, changed)
 	}
-	t.Logf("%d commits ended an attempt, of %d", changed, all)
 }
 
 func TestACommitAfterExamineEndsTheRefill(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct{ name, before string }{
 		{"the log goes on", `INSERT INTO t VALUES ('one', 'x')`},
 		{"the log starts again", `INSERT INTO t VALUES ('one', 'x'); PRAGMA wal_checkpoint(PASSIVE)`},
@@ -111,6 +103,7 @@ func TestACommitAfterExamineEndsTheRefill(t *testing.T) {
 // The disk does not give a block, so the file proves nothing, and nobody holds its
 // locks afterwards.
 func TestExamineOverABadBlock(t *testing.T) {
+	oneGoroutine(t)
 	dir := t.TempDir()
 	if err := opened(t, dir).Close(); err != nil {
 		t.Fatal(err)

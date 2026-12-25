@@ -8,6 +8,8 @@ import (
 )
 
 func TestEachLostRecordIsInOnePage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const records = 50
 	s := openStore(t, t.TempDir(), small)
 	for n := range int64(records) {
@@ -40,6 +42,8 @@ func TestEachLostRecordIsInOnePage(t *testing.T) {
 // The scrub drops a record whose checksum has another length or type, and a peer
 // sends it again. The next scrub then has nothing to do.
 func TestARecordWithAChecksumOfAnotherLengthComesFromAPeer(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, sum := range []string{`x''`, `substr(sum, 1, 15)`, `CAST(sum || x'00' AS BLOB)`, `CAST(hex(sum) AS TEXT)`, `7`} {
 		t.Run(sum, func(t *testing.T) {
 			p := newPair(t, "a", "b", "c")

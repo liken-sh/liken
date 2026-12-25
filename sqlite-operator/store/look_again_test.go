@@ -44,6 +44,8 @@ func rowIn(s *Store, key replica.Value) (c replica.Change, found bool, err error
 // damaged, and nothing may take the place of the row. A row that is damaged itself
 // is a doubtful one as before.
 func TestAnIndexThatHidesARow(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const names, versions = "sqlite_autoindex_t_1", "sqlite_autoindex_liken_sync_t_1"
 	for _, c := range []struct {
 		name   string
@@ -114,6 +116,8 @@ func TestAnIndexThatHidesARow(t *testing.T) {
 // A program can damage any number of rows, and each second read goes through the
 // whole table.
 func TestTheSecondReadsHaveALimit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	a := &again{since: time.Now()}
 	reads := 0
 	read := func() error { reads++; return ErrDamaged }

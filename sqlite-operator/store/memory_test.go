@@ -20,6 +20,8 @@ func runOut(t replica.Tx) error {
 }
 
 func TestAHealthyCopyThatRanOutOfMemoryIsNotDamaged(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s, err := Open(t.Context(), Options{Dir: dir, Schema: readSchema(t, small), BootID: testBoot})
 	if err != nil {
@@ -42,6 +44,8 @@ func TestAHealthyCopyThatRanOutOfMemoryIsNotDamaged(t *testing.T) {
 }
 
 func TestRunningOutOfMemoryOnADamagedFileShowsTheDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	w := newWreck(t)
 	s, err := Open(t.Context(), Options{Dir: w.dir, BootID: testBoot})
 	if err != nil {
@@ -57,6 +61,8 @@ func TestRunningOutOfMemoryOnADamagedFileShowsTheDamage(t *testing.T) {
 // The check of a damaged file can need more memory than it gets. Then nothing is
 // proved, and the agent tries again.
 func TestACheckWithTooLittleMemoryProvesNothing(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	w := newWreck(t)
 	w.flip(t, "liken_seq_t", 3)
 	if err := checkFile(t.Context(), prepared(t, w.dir), maxCheckMemory); !errors.Is(err, ErrDamaged) {
@@ -68,6 +74,8 @@ func TestACheckWithTooLittleMemoryProvesNothing(t *testing.T) {
 }
 
 func TestASchemaThatNeedsTooMuchMemoryIsAnError(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	_, err := schemaWith(t.Context(), small, func(c *sqlite3.Conn, _ *Schema) ([]string, error) {
 		return nil, c.Exec(`SELECT length(randomblob(600000000))`)
 	})
@@ -77,6 +85,8 @@ func TestASchemaThatNeedsTooMuchMemoryIsAnError(t *testing.T) {
 }
 
 func TestSalvageGoesOnAfterSQLiteRanOutOfMemory(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	w := newWreck(t)
 	w.claim(t, "t", 500_000_000)
 	found, err := Salvage(t.Context(), w.dir, openStore(t, t.TempDir(), salvageSchema))

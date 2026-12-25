@@ -241,6 +241,8 @@ func flips(names ...string) func(*testing.T, *wreck) {
 }
 
 func TestSalvage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	testSalvage(t, *wreckRows, "")
 	// With fewer rows, these pass also when no scan goes on after a damaged page.
 	if *wreckRows < 1000 {

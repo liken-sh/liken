@@ -16,6 +16,8 @@ import (
 // Two random wrecks of the same seed must be the same file, or a seed that fails
 // says nothing.
 func TestAWreckComesFromItsSeed(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	a, b := newWreckOf(t, 5, oldRows), newWreckOf(t, 5, oldRows)
 	if contents(t, a.dir)[FileName] != contents(t, b.dir)[FileName] {
 		t.Error("the same seed made two different files")
@@ -26,6 +28,7 @@ func TestAWreckComesFromItsSeed(t *testing.T) {
 // when the salvage reads such a row. A scan of the same connection then went on
 // at an earlier row, and found the same garbage again.
 func TestSalvageEndsNextToADamagedRowID(t *testing.T) {
+	t.Parallel()
 	w := newWreck(t)
 	pages := w.pages["liken_sync_t"]
 	breakFile(t, w.dir, (pages[14]-1)*pageSize+293, 1615)
@@ -91,6 +94,7 @@ func interior(p []byte, number int64, child uint32) {
 
 // Nothing that reads such a file may run for ever, and no check calls it healthy.
 func TestEveryReadOfAFoldedTreeEnds(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"sqlite_schema", "t", "w", "liken_sync_t", "liken_sync_w", "liken_seq_t", "liken_leaf_t", "sqlite_autoindex_liken_sync_t_1"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -163,6 +167,8 @@ func TestTheEndOfTheContextEndsALongStatement(t *testing.T) {
 // A statement that no healthy file needs ends by itself, and the file, which is
 // healthy, is not called damaged.
 func TestAStatementWithoutAnEndIsNoDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	s := openStore(t, t.TempDir(), small)
 	err := s.View(func(tx replica.Tx) error {
 		return s.reader.exec(`WITH n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n`)
@@ -178,6 +184,7 @@ func TestAStatementWithoutAnEndIsNoDamage(t *testing.T) {
 // A wait for the lock of another connection is no work, however long it takes. It
 // must not make a healthy file look damaged.
 func TestAWaitIsNoWork(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	p := program(t, dir)

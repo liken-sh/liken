@@ -19,7 +19,8 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 	| grep -vE '/(replica/simulate/search|store/storetest)$$'
 
 # The same steps as the jobs of CI, with the two shards one after the
-# other. Each test runs once.
+# other. Each test runs once, except those of store/ that also run with the
+# race detector.
 .PHONY: test-go
 test-go: test-go-lint
 	rm -rf coverage-shards
@@ -46,6 +47,12 @@ CORE_PACKAGES := '/(replica|store|sqlite)(/|$$)'
 # The race detector checks every package except SQLite itself, which is C
 # translated to Go and not our code. With the detector on it, the tests of
 # store/ take nearly four times as long.
+#
+# All tests of store/ run once without the detector, and those with several
+# goroutines run a second time with it. In a test with one goroutine it finds
+# nothing, except in state that two tests share, and it makes the test several
+# times slower. Such a test calls oneGoroutine. Before a release, `make
+# deep-race` checks that call, and looks for a race between those tests.
 RACE := -race -gcflags=github.com/ncruces/go-sqlite3-wasm/v6=-race=false
 SHARD ?= 1
 
@@ -55,10 +62,31 @@ SHARD ?= 1
 # repository asks for fast tests, and the limits come down when the tests do.
 TEST_TIMEOUT := 15m
 
+SHARD_FLAGS := -vet=off -timeout $(TEST_TIMEOUT) -covermode=atomic
+
+# The three parts of shard 1 run beside each other, because the tests of
+# replica/ use one CPU for each package. With no package in its list, go test
+# would test the current directory, so an empty list stops the target.
 .PHONY: test-go-shard
 test-go-shard:
-	packages=$$(go list ./... | grep $(if $(filter 2,$(SHARD)),-v) -E $(CORE_PACKAGES)) && \
-		go test $(RACE) -vet=off -timeout $(TEST_TIMEOUT) -covermode=atomic -coverprofile=coverage.out $$packages
+ifeq ($(SHARD),1)
+	$(MAKE) -j3 --output-sync=target test-go-core test-go-store test-go-store-race
+	tail -n +2 coverage-store.out >>coverage.out
+else
+	packages=$$(go list ./... | grep -vE $(CORE_PACKAGES)) && \
+		go test $(RACE) $(SHARD_FLAGS) -coverprofile=coverage.out $$packages
+endif
+
+.PHONY: test-go-core test-go-store test-go-store-race
+test-go-core:
+	packages=$$(go list ./... | grep -E $(CORE_PACKAGES) | grep -v '/store$$') && \
+		go test $(RACE) $(SHARD_FLAGS) -coverprofile=coverage.out $$packages
+
+test-go-store:
+	go test $(SHARD_FLAGS) -coverprofile=coverage-store.out ./store
+
+test-go-store-race:
+	go test $(RACE) -vet=off -timeout $(TEST_TIMEOUT) ./store -several.goroutines
 
 # CI's gate job downloads each shard's profile into
 # coverage-shards/<artifact>/coverage.out. This target sums the count
@@ -133,7 +161,7 @@ manifest-check:
 # at the first failure. The seeds start at the time of the run, so each
 # run is a new search. A target prints its seed, and a variable repeats it.
 .PHONY: deep
-deep: deep-histories deep-sqlite deep-models deep-cuts deep-faults deep-bits deep-pages deep-salvage deep-kills deep-repair deep-agent
+deep: deep-histories deep-sqlite deep-models deep-cuts deep-faults deep-bits deep-pages deep-salvage deep-kills deep-repair deep-agent deep-race
 
 NOW := $(shell date +%s)
 
@@ -174,7 +202,7 @@ CUTS_FIRST ?= $(NOW)
 .PHONY: deep-cuts
 deep-cuts:
 	@echo "power cuts with the seed $(CUTS_FIRST)"
-	go test -count=1 -timeout 30m -run '^TestPowerCuts$$' -v ./store -cuts.every 1 -cuts.seed $(CUTS_FIRST)
+	go test -count=1 -timeout 30m -run '^(TestPowerCuts|TestAPowerCutThatLosesABlockWithoutSalts)$$' -v ./store -cuts.every 1 -cuts.seed $(CUTS_FIRST)
 
 # This check has no seed, because it tries each fault there is.
 .PHONY: deep-faults
@@ -230,3 +258,11 @@ AGENT_SEED ?= $(NOW)
 .PHONY: deep-agent
 deep-agent:
 	go test $(RACE) -count=1 -timeout 60m -v -run '^TestSoak$$' . -soak $(AGENT_TIME) -soak-seed $(AGENT_SEED)
+
+# All tests of store/ side by side with the race detector, so it sees state that
+# two tests share. The second command runs them one after the other, and fails
+# when a test that calls oneGoroutine started another goroutine.
+.PHONY: deep-race
+deep-race:
+	go test $(RACE) -count=1 -timeout 60m ./store
+	go test -count=1 -timeout 60m ./store -run '^TestATestWithOneGoroutineStartsNoOther$$' -goroutines.check

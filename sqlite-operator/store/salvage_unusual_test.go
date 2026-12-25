@@ -22,6 +22,8 @@ func rootOf(t *testing.T, dir, name string) int64 {
 }
 
 func TestSalvageOfAnUnusualFile(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	var columns strings.Builder
 	for i := range 150 {
 		fmt.Fprintf(&columns, ", column_with_a_long_name_%d TEXT DEFAULT 'none'", i)
@@ -86,6 +88,8 @@ func TestSalvageOfAnUnusualFile(t *testing.T) {
 
 // Both scans see the records at the ends, and each one counts once.
 func TestSalvageOfLostRecordsAroundADamagedPage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir, aside := t.TempDir(), t.TempDir()
 	s := openStore(t, dir, small)
 	for n := range int64(200) {
@@ -136,6 +140,8 @@ func swapEntries(t *testing.T, dir string, page int64) {
 // A page with its entries in the wrong order hides rows from a search, and SQLite
 // reads it without an error.
 func TestAPageInTheWrongOrderIsDamage(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name string
 		read func(replica.Tx) error
@@ -189,6 +195,8 @@ func inodeAt(t *testing.T, dir string) uint64 {
 // Nobody knows whether the contents of a doubtful row are true. A salvage says no
 // more about it, and a whole version in the new copy stays.
 func TestSalvageOfADoubtfulRow(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	row := remote("one", -1000)
 	row.Version.Columns = []replica.Column{{Name: "a", Value: str("doubtful")}}
 	for _, c := range []struct {
@@ -229,6 +237,8 @@ func TestSalvageOfADoubtfulRow(t *testing.T) {
 // The new copy has a damaged row where the old one has a whole one. Its next edits
 // need a new site, because the damaged row can have been a later edit.
 func TestSalvageReplacesADamagedRowOfTheNewCopy(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	aside, dir := t.TempDir(), t.TempDir()
 	openStore(t, aside, small)
 	must(t, program(t, aside), `INSERT INTO t VALUES ('one', 'whole')`)

@@ -12,6 +12,8 @@ import (
 // The shadow of these tables has a rowid, and their keys take its names.
 // The last one leaves no name for it.
 func TestAKeyNamedAfterTheRowID(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, names := range [][]string{{"rowid"}, {"OID"}, {"_rowid_"}, {"rowid", "oid", "_rowid_"}} {
 		t.Run(strings.Join(names, " "), func(t *testing.T) {
 			list := strings.Join(names, ", ")
@@ -53,6 +55,8 @@ func TestAKeyNamedAfterTheRowID(t *testing.T) {
 // Two values that the program's key calls equal are one row of the shadow,
 // and two that it calls different are two.
 func TestTheShadowKeyIsAsUniqueAsTheKey(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	values := []string{"1", "1.0", "'1'", "'1.0'", "' 1'", "x'31'", "'one'", "0.0", "-0.0", "1e3", "'1e3'",
 		"9007199254740993", "9007199254740992", "9007199254740992.0", "'9007199254740993'", "9223372036854775807", "9223372036854775808", "9223372036854775807.0", "0.1", "'0.1'", "9e999"}
 	for _, kind := range []string{"NUMERIC", "REAL", "DECIMAL(10, 2)", "TEXT", "BLOB", "INTEGER"} {
@@ -105,6 +109,8 @@ func TestTheShadowKeyIsAsUniqueAsTheKey(t *testing.T) {
 // it, also between two reads of one View, so nothing in the store may keep
 // one.
 func TestOtherRowIDs(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, schema := range []string{small, `CREATE TABLE t(k INTEGER NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID`} {
 		t.Run(schema, func(t *testing.T) {
 			from, dir := t.TempDir(), t.TempDir()
@@ -153,6 +159,8 @@ func TestOtherRowIDs(t *testing.T) {
 // The insert into the shadow has a rowid of its own, and SQLite puts back
 // the one that the program asks for.
 func TestTheLastRowIDIsTheProgramsOwn(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, small)
 	p := program(t, dir)

@@ -25,6 +25,7 @@ func opened(t *testing.T, dir string) *Store {
 // The disk fails at one step of a refill, once or from then on. The file then has the
 // old contents or the new ones, and the next refill ends the work.
 func TestRefillOnADiskThatFails(t *testing.T) {
+	oneGoroutine(t)
 	prepare := func(t *testing.T, at, size int64) (dir string, holder *sqlite3.Conn) {
 		dir = t.TempDir()
 		s := opened(t, dir)
@@ -110,6 +111,7 @@ func TestRefillOnADiskThatFails(t *testing.T) {
 }
 
 func TestEachKindOfStepCanFail(t *testing.T) {
+	oneGoroutine(t)
 	dir := t.TempDir()
 	for _, op := range []string{"read", "write", "sync"} {
 		if err := opened(t, dir).Close(); err != nil {

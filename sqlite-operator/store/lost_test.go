@@ -12,6 +12,8 @@ import (
 // The manual finds a record with key = json_array(...), so SQLite itself
 // says what each key has to be, from the row that a program wrote.
 func TestTheKeyOfALostEditIsAJSONArrayOfSQLite(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct{ kind, value string }{
 		{"TEXT", `'film-1'`},
 		{"TEXT", `''`},
@@ -53,6 +55,8 @@ func TestTheKeyOfALostEditIsAJSONArrayOfSQLite(t *testing.T) {
 // json_array() refuses a blob, and a text that is not UTF-8 would give a
 // text that is not JSON.
 func TestAKeyThatJSONCannotHold(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct{ kind, value, want string }{
 		{"BLOB", `x'00ff'`, `[{"blob":"00ff"},"<&>"]`},
 		{"TEXT", `CAST(x'61ff' AS TEXT)`, `[{"text":"61ff"},"<&>"]`},
@@ -71,6 +75,8 @@ func TestAKeyThatJSONCannotHold(t *testing.T) {
 }
 
 func TestTheContentsOfALostEditAreJSON(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, `CREATE TABLE t(k TEXT NOT NULL PRIMARY KEY, a TEXT, b, c REAL DEFAULT 1, d TEXT DEFAULT 'x', e)`)
 	p := program(t, dir)
@@ -84,6 +90,8 @@ func TestTheContentsOfALostEditAreJSON(t *testing.T) {
 
 // A copy keeps the lost edits of a table that it does not have.
 func TestALostEditOfAnUnknownTable(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	lose(t, s, replica.Row{Key: replica.Key{Table: "gone", Values: []replica.Value{str("<b>")}}, Version: replica.Version{Stamp: replica.Stamp{At: 1, Site: 2, N: 3}, From: 3}})

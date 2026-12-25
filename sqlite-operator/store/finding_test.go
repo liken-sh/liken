@@ -10,6 +10,8 @@ import (
 // SQLite puts the error of the disk into the text of a check, where it looks
 // like damage. The code in the text is the only difference.
 func TestWhatAFindingProves(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name, text string
 		want       error

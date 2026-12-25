@@ -10,6 +10,8 @@ import (
 // Two copies agree on a row only when the second one reads back what the
 // first one read, whatever the type of the column does to the value.
 func TestAMergedRowKeepsItsChecksum(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, declared := range []string{"", "INTEGER", "NUMERIC", "REAL", "TEXT", "BLOB"} {
 		t.Run(declared, func(t *testing.T) {
 			schema := `CREATE TABLE t (k ` + declared + ` NOT NULL PRIMARY KEY, a ` + declared + `) WITHOUT ROWID`

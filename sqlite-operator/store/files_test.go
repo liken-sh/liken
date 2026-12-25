@@ -46,6 +46,8 @@ func prepared(t *testing.T, dir string) *dirFiles {
 // Sync uses descriptors of its own. When a process closes any descriptor of
 // a file, the kernel drops its POSIX locks on it, but not its OFD locks.
 func TestAClosedDescriptorDropsNoLock(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	if err := s.Update(func(replica.Tx) error {
@@ -71,6 +73,8 @@ func TestAClosedDescriptorDropsNoLock(t *testing.T) {
 }
 
 func TestSyncNoticesAReplacedFile(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, suffix := range []string{"", "-wal"} {
 		dir := t.TempDir()
 		s := openStore(t, dir, small)
@@ -84,6 +88,8 @@ func TestSyncNoticesAReplacedFile(t *testing.T) {
 }
 
 func TestCheckpoint(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	c, reader := program(t, dir), program(t, dir)
@@ -129,6 +135,8 @@ func TestCheckpoint(t *testing.T) {
 }
 
 func TestReserve(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	r := Reserve{Path: filepath.Join(t.TempDir(), "reserve"), Size: 1 << 20}
 	for range 2 {
 		if err := r.Keep(); err != nil {

@@ -12,6 +12,7 @@ import (
 // A program that inserts rows while the scrub runs never has a row with no
 // version, also in a table that a new schema just made.
 func TestTheScrubSeesNoStrayOfAProgram(t *testing.T) {
+	t.Parallel()
 	p := newPair(t, "a", "b", "c")
 	a := p.n["a"]
 	p.must(a.store.Apply(t.Context(), readSchema(t, pairSchema+`CREATE TABLE u (n INTEGER NOT NULL, m TEXT NOT NULL, PRIMARY KEY (n, m));`)))
@@ -51,6 +52,8 @@ func TestTheScrubSeesNoStrayOfAProgram(t *testing.T) {
 // Rows with no version on two pages and in a key of two columns all reach the
 // peer.
 func TestStraysOnMorePagesReachThePeer(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a", "b", "c")
 	schema := readSchema(t, pairSchema+`CREATE TABLE u (n INTEGER NOT NULL, m TEXT NOT NULL, PRIMARY KEY (n, m));`)
 	for _, name := range p.names {
@@ -112,6 +115,8 @@ func BenchmarkStrays(b *testing.B) {
 // Salvage counts a row that has no version, and does not take it: nobody knows
 // whether it is newer than the row of a peer.
 func TestSalvageCountsAStrayAndLeavesIt(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, pairSchema)
 	p := program(t, dir)
@@ -149,6 +154,8 @@ func TestSalvageCountsAStrayAndLeavesIt(t *testing.T) {
 // The version of a peer replaces a row that has none, and the contents that
 // were there stay in a lost record.
 func TestAPeerReplacesAStray(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	p := newPair(t, "a", "b", "c")
 	p.damage("a", `INSERT INTO t VALUES ('one', 'stray')`)
 	p.exec("b", `INSERT INTO t VALUES ('one', 'x')`)

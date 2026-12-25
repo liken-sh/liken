@@ -10,6 +10,8 @@ import (
 // its table or in liken_lost, or the log stays. Two tables have the same columns, so a page
 // that no tree leads to does not say of which one it is.
 func TestNoEditIsGoneInSilence(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for form, options := range map[string]string{"with row IDs": "", "without row IDs": " WITHOUT ROWID"} {
 		for _, sealed := range []bool{false, true} {
 			for _, words := range []int64{1, 3} {

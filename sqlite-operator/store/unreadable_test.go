@@ -31,6 +31,8 @@ func (d badDisk) ReadAt(p []byte, at int64) (int, error) {
 }
 
 func TestACopyOfAFileWithUnreadableBlocks(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	data := bytes.Repeat([]byte("0123456789abcdef"), 5<<20/16)
 	data = data[:len(data)-100] // The last block is not full.
 	last := int64(len(data)-1) / blockSize
@@ -87,6 +89,8 @@ func TestACopyOfAFileWithUnreadableBlocks(t *testing.T) {
 // A full disk is another problem than a bad one. The agent makes room, and tries
 // again.
 func TestACopyThatDoesNotFit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	out, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
 	if err != nil {
 		t.Skip(err)
@@ -122,6 +126,8 @@ func setAsideFrom(t *testing.T, dir string, bad map[string][]int64) string {
 // The value has pages of its own, and the last one is only contents. The row has
 // no checksum yet, so nothing but the page itself says that it is gone.
 func TestSalvageInventsNoContents(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	const large = `replace(hex(zeroblob(5000)), '0', 'y')`
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
@@ -177,6 +183,8 @@ func TestSalvageInventsNoContents(t *testing.T) {
 
 // SetAside itself has no bad disk in a test, so this is the rest of it.
 func TestSetAsideCopiesBothFiles(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir, aside := t.TempDir(), t.TempDir()
 	openStore(t, dir, small)
 	must(t, program(t, dir), `INSERT INTO t VALUES ('one', 'x')`)

@@ -81,6 +81,7 @@ func TestUpdateAfterARefusedTryUpdateWaits(t *testing.T) {
 }
 
 func TestTryUpdateRollsBack(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	wrong := errors.New("wrong")

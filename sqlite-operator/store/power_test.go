@@ -15,7 +15,7 @@ import (
 
 // cutEvery makes the test cut the power at each tenth step of the disk. Each
 // case starts at another step. With 1 it cuts at every step.
-var cutEvery = flag.Int("cuts.every", 10, "cut the power at one step of the disk in this many")
+var cutEvery = flag.Int("cuts.every", 10, "cut the power at one step of the disk in this many. With 1, a lost block without salts is also in every place")
 
 // cutSeed chooses the writes that a cut loses.
 var cutSeed = flag.Uint64("cuts.seed", 1, "the seed of the power cuts")
@@ -127,6 +127,7 @@ func surveyAfterCut(t *testing.T, schema *Schema, d *disk) (found survey, err er
 }
 
 func TestPowerCuts(t *testing.T) {
+	t.Parallel()
 	for i, c := range []struct {
 		name, synchronous string
 		agentSyncs, lies  bool

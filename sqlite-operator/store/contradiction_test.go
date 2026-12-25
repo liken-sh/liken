@@ -12,6 +12,8 @@ import (
 // each row, and each edit that no peer has yet, must survive the repair and reach
 // the peers.
 func TestAContradictionIsRepairedInPlace(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct {
 		name    string
 		damage  []string
@@ -68,6 +70,8 @@ func TestAContradictionIsRepairedInPlace(t *testing.T) {
 
 // Such a repair needs a file that the check calls healthy.
 func TestAContradictionInADamagedFileIsNotRepaired(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	w := newWreck(t)
 	must(t, program(t, w.dir), `UPDATE liken_state SET seq = 0`)
 	for _, page := range w.pages["w"][3:6] {
@@ -82,6 +86,8 @@ func TestAContradictionInADamagedFileIsNotRepaired(t *testing.T) {
 // The agent stops at a contradiction that a program makes while it runs, and does
 // not call it damage. The next start repairs it.
 func TestAMissingStateWhileTheAgentRuns(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	s := openStore(t, dir, small)
 	must(t, program(t, dir), `DELETE FROM liken_state`)
@@ -98,6 +104,8 @@ func TestAMissingStateWhileTheAgentRuns(t *testing.T) {
 // A write without a version would never reach the other nodes, and nobody would
 // see that. So the program gets an error until the agent has repaired the copy.
 func TestNoWriteWhileTheStateIsMissing(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, small)
 	p := program(t, dir)
@@ -121,6 +129,8 @@ func TestNoWriteWhileTheStateIsMissing(t *testing.T) {
 // With no accepted schema, only the tables say what the schema was. A program
 // could have altered one.
 func TestTheSchemaComesFromTheTablesOnlyWhenTheTriggersFit(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, c := range []struct{ name, sql, want string }{
 		{"nothing else changed", ``, ""},
 		{"a column was added", `ALTER TABLE t ADD COLUMN mine`, "is not the one of its table"},

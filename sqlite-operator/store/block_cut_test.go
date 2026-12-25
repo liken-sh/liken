@@ -132,6 +132,8 @@ func steadyWrites(t *testing.T, d *disk, synchronous string, r *rand.Rand) (star
 // person: no kept log, and no lost record. Three blocks in 515 can look like damage, so a
 // long run has a cut now and then that counts as damage.
 func TestPowerCutsThatLoseBlocks(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
 	for _, synchronous := range []string{"NORMAL", "FULL"} {
 		for name, lose := range map[string]lostBlocks{"1 block in 20": eachBlock(0.05), "every other block": eachBlock(0.5), "a run of blocks": aRun} {
 			t.Run(synchronous+", "+name, func(t *testing.T) {
