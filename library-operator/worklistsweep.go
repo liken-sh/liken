@@ -50,7 +50,7 @@ func (o *operator) keepsWorkList(list workList, library *Library, jobs []Job, he
 			return false
 		}
 	}
-	listed := listedRun(o.reports.latestFor(list.namespace, list.library))
+	listed := listedRun(o.reportOf(list.namespace, list.library))
 	return listed.Finished.IsZero() || !jobNewer(listed.Job, list.run)
 }
 

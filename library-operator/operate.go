@@ -157,6 +157,9 @@ type operator struct {
 	// what "online" means for every Library of that namespace.
 	reporters *reporters
 
+	// The catalogs that are in a Database of sqlite-operator for a trial.
+	trials *databaseTrials
+
 	// The webhook paths the server holds for the next pass, one
 	// set per Library. A path becomes a scan Job on the pass that finds
 	// no full walk running.
@@ -305,6 +308,7 @@ func newOperator(client *apiclient.Client, stamped images,
 		webhookAddress:   webhookAddress,
 		reports:          newReports(wake),
 		reporters:        newReporters(wake),
+		trials:           newDatabaseTrials(topicBase, wake),
 		paths:            newHeldPaths(wake),
 		plays:            newPlayRequests(wake),
 		marks:            newStoreMarks(wake),
@@ -465,6 +469,7 @@ func (o *operator) pass() {
 		people = &PersonList{}
 	}
 	byNamespace := catalogsByNamespace(catalogs.Items)
+	o.followDatabaseTrials(byNamespace)
 	// The namespaces a progress store stands in, which are the ones
 	// whose Plays the operator holds a finalizer on.
 	stores := storeNamespaces(byNamespace)
@@ -637,6 +642,9 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 		o.workLists.fold(list, payload)
 		return
 	}
+	if o.foldTrialMessage(topic, payload) {
+		return
+	}
 	namespace, name, kind, ok := parseLibraryTopic(o.topicBase, topic)
 	if !ok {
 		return
@@ -662,12 +670,18 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 	if kind != libraryStatusKind {
 		return
 	}
+	o.foldReport(o.reports, topic, namespace, name, payload)
+}
+
+// foldReport puts one report on a desk, and logs the runs that ended since the
+// report before it.
+func (o *operator) foldReport(desk *reports, topic, namespace, name string, payload []byte) {
 	var report libraryReport
 	if err := json.Unmarshal(payload, &report); err != nil {
 		fmt.Fprintf(os.Stderr, "reading the report on %s: %v\n", topic, err)
 		return
 	}
-	for _, run := range o.reports.fold(namespace, name, report) {
+	for _, run := range desk.fold(namespace, name, report) {
 		o.logRun(namespace, name, run)
 	}
 }

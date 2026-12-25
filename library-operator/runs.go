@@ -92,7 +92,12 @@ const runsLibraryColumn = "library"
 // version that agent gave it, which is what the Job writes back into the
 // row and what a confirmer proves it holds.
 func (c *Catalog) UpsertRun(ctx context.Context, library string, run libraryRun) (string, int64, error) {
-	made, err := c.applyMade(ctx, []statement{{
+	made, err := c.writeRun(ctx, library, run)
+	return made.actor, made.version, err
+}
+
+func (c *Catalog) writeRun(ctx context.Context, library string, run libraryRun) (writeMade, error) {
+	return c.applyMade(ctx, []statement{{
 		sql: `INSERT INTO runs (library, worker, job, started, finished, unidentified, removed, failure, actor, version) ` +
 			`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
 			`ON CONFLICT (library, worker) DO UPDATE SET ` +
@@ -102,7 +107,6 @@ func (c *Catalog) UpsertRun(ctx context.Context, library string, run libraryRun)
 		params: []any{library, run.Worker, run.Job, runSeconds(run.Started), runSeconds(run.Finished),
 			run.Unidentified, run.Removed, run.Failure, run.Actor, run.Version},
 	}})
-	return made.actor, made.version, err
 }
 
 // DeleteRuns takes every worker's row for one library. The runs table

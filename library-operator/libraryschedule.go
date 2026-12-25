@@ -120,14 +120,15 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres [
 	if !due {
 		return nil
 	}
-	if report != nil {
-		plan.sync = syncTargetFor(report.Runs)
+	plan.sync = o.syncFor(ctx, namespace, reportRuns(report))
+	if o.trialHoldsGaps(namespace, plan) {
+		return nil
 	}
-	plan.sync.caughtUp = o.copiesCaughtUpIn(ctx, namespace)
 	plan.subtitleLanguages = o.subtitleLanguages
 	plan.subgenres = subgenres
 	providers = o.confirmProviderKeys(ctx, library, providers, now)
 	job := buildLibraryJob(library, providers, o.languages, plan, o.jobImages(), o.jobBus(), now)
+	o.trialIn(namespace).moveJob(job)
 	_, err := o.createJob(ctx, job)
 	if err != nil && !errors.Is(err, apiclient.ErrConflict) {
 		return fmt.Errorf("creating the library job %s: %w", job.Metadata.Name, err)
@@ -148,6 +149,16 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres [
 		}
 	}
 	return nil
+}
+
+// syncFor is what a Job's copy of the catalog must hold before the Job reads it.
+func (o *operator) syncFor(ctx context.Context, namespace string, runs []libraryRun) syncTarget {
+	if o.trialIn(namespace) != nil {
+		return trialSync(runs)
+	}
+	sync := syncTargetFor(runs)
+	sync.caughtUp = o.copiesCaughtUpIn(ctx, namespace)
+	return sync
 }
 
 // Whether the pass may start a Job after one failed. A failure that no later

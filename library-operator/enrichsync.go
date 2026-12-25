@@ -17,6 +17,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -166,7 +167,13 @@ func jobAgentReader(client *http.Client, catalog *Catalog) agentReader {
 // makes the whole wait. A phase that skipped it would read a part of the
 // library, ask providers again for facts the volume holds, and write to
 // the volume. An agent with no metrics address takes no verdict.
+//
+// A store that knows when its copy has caught up answers for both, and only a
+// Corrosion agent cannot tell.
 func awaitSyncedCopy(ctx context.Context, catalog *Catalog, target syncTarget, agent agentReader, timeout time.Duration) error {
+	if err := awaitEditsOfOthers(ctx, catalog, timeout); !errors.Is(err, errCannotTell) {
+		return err
+	}
 	deadline := time.Now().Add(timeout)
 	if err := awaitCatalogSync(ctx, catalog, target, timeout); err != nil {
 		return err
@@ -175,6 +182,21 @@ func awaitSyncedCopy(ctx context.Context, catalog *Catalog, target syncTarget, a
 		return nil
 	}
 	return awaitCaughtUp(ctx, agent, time.Until(deadline), timeout)
+}
+
+// awaitEditsOfOthers waits until this copy has every edit that was safe on
+// other machines when the wait began.
+func awaitEditsOfOthers(ctx context.Context, catalog *Catalog, timeout time.Duration) error {
+	waiting, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	err := catalog.copy.catchUp(waiting)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil && waiting.Err() != nil {
+		return fmt.Errorf("the catalog of this machine did not get the edits of the others within %s: %w", timeout, err)
+	}
+	return err
 }
 
 // awaitCaughtUp reads the agent until the verdict reads ready, and fails

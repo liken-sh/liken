@@ -80,6 +80,9 @@ pub struct LocalCatalog {
     store: Option<PathBuf>,
     connection: Option<Connection>,
     shared: Arc<updates::Shared>,
+    // The thread that listens to the agent of a Database, in place of the
+    // streams. The reader's copy has none.
+    feed: Option<updates::socket::Feed>,
     shelf: Arc<search::Shelf>,
     // The dialogue index and the thread that answers from it. Nothing on a
     // source with no library root, and on the reader's copy, which answers
@@ -142,7 +145,25 @@ impl LocalCatalog {
                 retry.clone(),
             );
         }
+        Self::over(database.into(), shared, None, quiet)
+    }
+
+    /// The source over a Database of sqlite-operator. `socket` is in the same
+    /// volume as the file, and its agent says when the file changed.
+    pub fn beside(database: impl Into<PathBuf>, socket: impl Into<PathBuf>) -> Self {
         let database = database.into();
+        let shared = Arc::new(updates::Shared::default());
+        let feed =
+            updates::socket::follow(shared.clone(), database.clone(), socket.into(), Monotonic);
+        Self::over(database, shared, Some(feed), Monotonic)
+    }
+
+    fn over(
+        database: PathBuf,
+        shared: Arc<updates::Shared>,
+        feed: Option<updates::socket::Feed>,
+        quiet: impl Clock,
+    ) -> Self {
         let shelf = Arc::new(search::Shelf::default());
         search::follow(shelf.clone(), shared.clone(), database.clone(), quiet);
         Self {
@@ -150,6 +171,7 @@ impl LocalCatalog {
             store: None,
             connection: None,
             shared,
+            feed,
             shelf,
             dialogue: None,
             counters: BTreeMap::new(),
@@ -177,12 +199,24 @@ impl LocalCatalog {
 
     /// The same source with an index of its own over what is said in each
     /// video. `api` is the catalog agent's own HTTP API base, whose
-    /// `dialogue` stream says when a text file is new.
+    /// `dialogue` stream says when a text file is new. A source over a
+    /// Database learns that from its socket.
     pub fn with_dialogue(mut self, dialogue: Dialogue, api: &str) -> Self {
+        let changes = Arc::new(updates::Shared::default());
+        match &self.feed {
+            Some(feed) => feed.mark_dialogue(changes.clone()),
+            None => updates::follow(
+                changes.clone(),
+                api.to_string(),
+                "dialogue",
+                Change::Catalog,
+                Monotonic,
+            ),
+        }
         self.dialogue = Some(dialogue::Threads::start(
             self.database.clone(),
             dialogue,
-            api,
+            changes,
             self.shared.clone(),
             Monotonic,
         ));
@@ -1161,6 +1195,7 @@ impl Source for LocalCatalog {
             store: self.store.clone(),
             connection: None,
             shared: self.shared.clone(),
+            feed: None,
             shelf: self.shelf.clone(),
             dialogue: None,
             counters: BTreeMap::new(),

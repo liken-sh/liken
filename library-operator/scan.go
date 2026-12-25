@@ -194,6 +194,8 @@ type scanner struct {
 	dialogueLanguages []string
 	// The household's subgenres, which every title is scored against.
 	subgenres givenSubgenres
+	// Whether the catalog is a Database, whose runs name no write.
+	inDatabase bool
 	// Whether the scan noted the videos before the walk, and whether the walk
 	// read the whole root, so the scan notes the scope the body names.
 	noted       bool
@@ -211,7 +213,12 @@ func runScan() {
 	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	scan := newScanner(time.Now().UTC(), os.Stdout)
+	scan, err := newScanner(time.Now().UTC(), os.Stdout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "library.liken.sh: %v\n", err)
+		stop()
+		os.Exit(1)
+	}
 	if err := scan.runPhase(stopped); err != nil {
 		scan.logf("the scan job failed: %v", err)
 		stop()
@@ -249,6 +256,9 @@ func (s *scanner) runPhase(ctx context.Context) error {
 		}
 		return errors.Join(err, s.board.finish(scanPhase, err))
 	}
+	if s.inDatabase && !s.walkedBefore(ctx) {
+		s.sync.actor = ""
+	}
 	s.noteVideosBefore(ctx)
 	walked := s.runJob(ctx)
 	if ctx.Err() != nil {
@@ -262,20 +272,30 @@ func (s *scanner) runPhase(ctx context.Context) error {
 	return s.board.finish(scanPhase, walked)
 }
 
+// walkedBefore says whether this copy has a full walk of the library that
+// ended well. The operator chose this Job by a report, and the report can be of
+// a Database that somebody deleted and made again since. A walk that compared
+// the volume with an empty copy would post every video as added.
+func (s *scanner) walkedBefore(ctx context.Context) bool {
+	runs, err := s.catalog.Runs(ctx)
+	if err != nil {
+		s.logf("could not read the last walk, so this one counts as the first: %v", err)
+		return false
+	}
+	walk, held := runOf(runs[s.library], workerScan)
+	return held && !walk.Finished.IsZero() && walk.Failure == ""
+}
+
 // NewScanner reads the container's environment and builds the
 // client that speaks for this Library. started is the time the walk's own
 // record carries before it reads anything.
-func newScanner(started time.Time, log io.Writer) *scanner {
+func newScanner(started time.Time, log io.Writer) (*scanner, error) {
 	namespace := os.Getenv(libraryNamespaceVariable)
 	name := os.Getenv(libraryNameVariable)
 	kind := os.Getenv(libraryKindVariable)
 	root := os.Getenv(libraryRootVariable)
 	if root == "" {
 		root = "/"
-	}
-	api := os.Getenv(catalogAPIVariable)
-	if api == "" {
-		api = defaultCatalogAPI
 	}
 	ignore := parseIgnore(os.Getenv(libraryIgnoreVariable))
 	mountRoot := path.Join(libraryMountPath, root)
@@ -287,7 +307,10 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 		namespace, name, kind, mountRoot)
 
 	client := &http.Client{Timeout: catalogWriteTimeout}
-	catalog := NewCatalog(api, client)
+	catalog, _, err := openContainerCatalog(client)
+	if err != nil {
+		return nil, err
+	}
 	return &scanner{
 		root:           mountRoot,
 		library:        libraryKey(namespace, name),
@@ -308,7 +331,8 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 
 		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
 		subgenres:         readSubgenres(os.LookupEnv(subgenresVariable)),
-	}
+		inDatabase:        catalogInDatabase(),
+	}, nil
 }
 
 // The whole of a walk: write the run with no finish, walk, and write the

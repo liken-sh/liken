@@ -67,8 +67,11 @@ type reporter struct {
 	topicBase         string
 	availabilityTopic string
 	catalog           *Catalog
-	bus               *Bus
-	log               io.Writer
+	// Whether the catalog is a Database. The reporter then waits for its copy
+	// once, before its first report (awaitCopy).
+	inDatabase bool
+	bus        *Bus
+	log        io.Writer
 	// The verdict of this pod's catchup container, which a library's first
 	// report also waits for, and the client that reads it. An empty address
 	// waits for no verdict, because a store of one copy runs no catchup
@@ -119,36 +122,43 @@ func runReport() {
 	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	newReporter(os.Stdout).serve(stopped)
+	report, err := newReporter(os.Stdout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "library.liken.sh: %v\n", err)
+		stop()
+		os.Exit(1)
+	}
+	report.serve(stopped)
 }
 
 // newReporter reads the namespace, the bus, and the agent's address
 // out of the container's environment, the only place a pod with no API
 // credential learns them.
-func newReporter(log io.Writer) *reporter {
+func newReporter(log io.Writer) (*reporter, error) {
 	namespace := os.Getenv(libraryNamespaceVariable)
 	base := os.Getenv(topicBaseVariable)
 	if base == "" {
 		base = defaultTopicBase
 	}
-	api := os.Getenv(catalogAPIVariable)
-	if api == "" {
-		api = defaultCatalogAPI
+	// No client timeout, because the run stream stays open for the
+	// life of the pod. Every read bounds itself with a context instead.
+	catalog, place, err := openContainerCatalog(&http.Client{})
+	if err != nil {
+		return nil, err
 	}
 
-	fmt.Fprintf(log, "library.liken.sh: reporting the catalog of %s from %s\n", namespace, api)
+	fmt.Fprintf(log, "library.liken.sh: reporting the catalog of %s from %s\n", namespace, place)
 
 	report := &reporter{
 		namespace:         namespace,
 		topicBase:         base,
 		availabilityTopic: catalogAvailabilityTopic(base, namespace),
-		// No client timeout, because the run stream stays open for the
-		// life of the pod. Every read bounds itself with a context instead.
-		catalog:       NewCatalog(api, &http.Client{}),
-		log:           log,
-		published:     map[string]libraryReport{},
-		verdict:       os.Getenv(catchupReadyVariable),
-		verdictClient: &http.Client{Timeout: verdictReadTimeout},
+		catalog:           catalog,
+		inDatabase:        catalogInDatabase(),
+		log:               log,
+		published:         map[string]libraryReport{},
+		verdict:           os.Getenv(catchupReadyVariable),
+		verdictClient:     &http.Client{Timeout: verdictReadTimeout},
 	}
 	endpoint := busEndpointOf(os.Getenv(busAddressVariable), base)
 	clientID := busClientID(reportMode, namespace, os.Getenv(catalogNameVariable))
@@ -165,7 +175,7 @@ func newReporter(log io.Writer) *reporter {
 	report.bus = newBus(os.Getenv(busAddressVariable), clientID,
 		&busWill{Topic: report.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		report.onConnect, report.handleBusMessage)
-	return report
+	return report, nil
 }
 
 // Serve holds the bus, the run stream, and one update stream
@@ -188,6 +198,10 @@ func (r *reporter) serve(stopped context.Context) {
 		defer close(done)
 		r.bus.Run(running)
 	}()
+
+	if r.inDatabase {
+		r.awaitCopy(stopped)
+	}
 
 	// The runs stream carries the values a report needs. The update
 	// streams carry only the fact that a row moved, so they mark a
@@ -218,6 +232,15 @@ func (r *reporter) serve(stopped context.Context) {
 	time.Sleep(reportFlushGrace)
 	stopBus()
 	<-done
+}
+
+// awaitCopy waits until the copy has the edits of the other machines. A report
+// of a copy that lacks rows makes the operator start Jobs for gaps that are not
+// open. The bound is the one of copyReached, for the same reason.
+func (r *reporter) awaitCopy(ctx context.Context) {
+	if err := awaitEditsOfOthers(ctx, r.catalog, reportSyncBound); err != nil && ctx.Err() == nil {
+		r.logf("reporting from a copy that can lack rows: %v", err)
+	}
 }
 
 // follow publishes every library the catalog holds, then follows the
@@ -301,6 +324,7 @@ func (r *reporter) publishKnownLibraries(ctx context.Context) {
 	}
 	r.mutex.Unlock()
 
+	libraries = r.withEmptyLibraries(libraries)
 	slices.Sort(libraries)
 	for _, library := range libraries {
 		r.publishLibrary(ctx, library)
@@ -319,12 +343,30 @@ func (r *reporter) publishEveryLibrary(ctx context.Context) {
 		r.logf("could not read the libraries the catalog holds: %v", err)
 		return
 	}
-	for _, library := range libraries {
+	for _, library := range r.withEmptyLibraries(libraries) {
 		r.publishLibrary(ctx, library)
 	}
 	r.mutex.Lock()
 	r.surveyed = true
 	r.mutex.Unlock()
+}
+
+// withEmptyLibraries adds the libraries that have no row in a Database, which
+// this process knows from the refresh times that the operator publishes for
+// each. The operator starts no Job of a library while the Database has no
+// report of it, so an empty report starts the first walk.
+func (r *reporter) withEmptyLibraries(libraries []string) []string {
+	if !r.inDatabase {
+		return libraries
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	for library := range r.refresh {
+		if !slices.Contains(libraries, library) {
+			libraries = append(libraries, library)
+		}
+	}
+	return libraries
 }
 
 // newTotals is the publisher of this copy's totals.
@@ -410,7 +452,7 @@ func (r *reporter) copyReached(ctx context.Context, library, topic string, again
 	_, published := r.published[library]
 	wait, waiting := r.waiting[library]
 	r.mutex.Unlock()
-	if published {
+	if published || r.inDatabase {
 		return true
 	}
 	if !waiting {

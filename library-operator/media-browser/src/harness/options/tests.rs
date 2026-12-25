@@ -149,6 +149,31 @@ fn the_catalog_flags_land_in_the_options() {
 }
 
 #[test]
+fn a_catalog_has_one_agent() {
+    let Ok(Invocation::Run(options)) = Options::parse(args(
+        "--catalog /state/database.sqlite --catalog-socket /state/notify.sock",
+    )) else {
+        panic!("the flags parse");
+    };
+    assert_eq!(
+        options.catalog_socket,
+        Some(PathBuf::from("/state/notify.sock"))
+    );
+
+    assert_eq!(
+        Options::parse(args("--catalog-socket /state/notify.sock")),
+        Err("--catalog-socket needs --catalog".to_string())
+    );
+    assert_eq!(
+        Options::parse(args(
+            "--catalog /state/database.sqlite --catalog-socket /state/notify.sock \
+             --updates http://127.0.0.1:20081",
+        )),
+        Err("--catalog-socket and --updates exclude each other".to_string())
+    );
+}
+
+#[test]
 fn the_catalog_flags_are_all_optional() {
     let Ok(Invocation::Run(options)) = Options::parse(Vec::new()) else {
         panic!("no flags parse");

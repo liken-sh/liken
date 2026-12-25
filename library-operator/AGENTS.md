@@ -68,14 +68,20 @@ a plan here and name the component that implements it.
 - `storecopy.go` is the interface between the rows of a store and the
   program that keeps its copies. `corrosionagent.go` implements it over
   the HTTP API of the Corrosion agent, and `storefile.go` in the SQLite
-  file that `sqlite-operator` keeps on the machine. No program opens
-  that file yet. A writer gives each statement one text for all rows,
-  because a statement is slow only the first time (`filewriter.go`).
+  file that `sqlite-operator` keeps on the machine. A writer gives each
+  statement one text for all rows, because a statement is slow only the
+  first time (`filewriter.go`).
   A reader of a number takes it through `cells.go`, because its Go type
   depends on the implementation.
   A program that needs a write on another machine before it goes on
   waits with `untilDurable` in `durablewrite.go`. Its transaction must be
   safe to repeat, and the repeat also writes rows with equal contents.
+- `databasetrial.go` and `databasetrialpods.go` are the trial of the
+  catalog in a `Database` ([plan 122](plans/122-the-stores-move-to-sqlite-operator.md)).
+  An annotation on the `Catalog` starts it. The operator builds each pod
+  first and moves it onto the `Database` afterwards, so no builder may
+  know of a trial. `containercatalog.go` is how a container finds out
+  which catalog it has.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
 - The browser and `media-operator`'s command sidecar read the cases of

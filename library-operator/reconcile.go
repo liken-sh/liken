@@ -66,7 +66,12 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
 	var heldUntil time.Time
 	o.publishMark(libraryRefreshTopic(o.topicBase, namespace, name), factReopenTimes(library))
-	report := reportFor(library, o.reports.latestFor(namespace, name), providers)
+	trial := o.trialIn(namespace)
+	if trial != nil {
+		o.publishMark(libraryRefreshTopic(trial.base, namespace, name), factReopenTimes(library))
+	}
+	jobs = trial.jobsOn(jobs)
+	report := reportFor(library, o.reportOf(namespace, name), providers)
 	o.metrics.observeLibraryReport(library, report)
 	o.metrics.observeTitlesModels(library)
 
@@ -114,7 +119,9 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		// hold has a bound, and a Job created past it posts an Event. A
 		// worker reads no catalog, and a cleanup Job's deletes reach a copy
 		// that is behind as it fills, so neither waits.
+		// The Jobs of a trial read none of those copies.
 		until, behind := catalogCopiesHold(choice.catalog)
+		behind = behind && trial == nil
 		if behind && now.Before(until) {
 			heldUntil = until
 		} else {
@@ -138,7 +145,7 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		jobs:              jobs,
 		sources:           checkSources(library, providers),
 		resolved:          resolveSources(library, providers),
-		online:            o.reporters.onlineFor(namespace),
+		online:            o.reporterOnline(namespace),
 		gpuTemplates:      templates,
 		titlesFit:         o.titlesFits.latestFor(namespace, name),
 		titlesPlacing:     o.titlesPlacings.latestFor(namespace, name),
@@ -277,6 +284,9 @@ func libraryVolume(volume *PersistentVolume) *LibraryVolume {
 // any placing it created.
 func (o *operator) runCatalogJobs(ctx context.Context, library *Library, catalog *NamespaceCatalog, report *libraryReport,
 	jobs []Job, providers providerSet, now time.Time) ([]Job, error) {
+	if o.trialHoldsJobs(library.Metadata.Namespace, report) {
+		return jobs, nil
+	}
 	// The placing of the end titles runs an agent on the catalog claim, as
 	// a library Job does, so the Job it creates joins the list the library
 	// step reads, and that step starts no Job beside it.

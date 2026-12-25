@@ -19,6 +19,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -79,8 +80,14 @@ const confirmerColumn = "confirmer"
 // The second write is one version past the first, and the row names the
 // first, because that version covers every data row and the run row with
 // them.
+//
+// A store that knows when a write is on other machines needs none of this,
+// and handOffDurable is the whole hand-off there.
 func handOff(ctx context.Context, catalog *Catalog, library string, run libraryRun,
 	log io.Writer, timeout time.Duration) error {
+	if err := handOffDurable(ctx, catalog, library, run, log, timeout); !errors.Is(err, errCannotTell) {
+		return err
+	}
 	actor, version, err := catalog.UpsertRun(ctx, library, run)
 	if err != nil {
 		return fmt.Errorf("writing the finished run of %s: %w", library, err)
@@ -92,6 +99,52 @@ func handOff(ctx context.Context, catalog *Catalog, library string, run libraryR
 	wait := newHandoffWaiter(catalog, library, run)
 	wait.log = log
 	return wait.wait(ctx, timeout)
+}
+
+// handOffDurable waits until everything that this copy has is safe on other
+// machines, writes the finished run, and waits for that write too. So a
+// finished run says that the rows of its Job are safe. The run names no write,
+// because the version of one copy means nothing in another.
+func handOffDurable(ctx context.Context, catalog *Catalog, library string, run libraryRun,
+	log io.Writer, timeout time.Duration) error {
+	waiting, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	safe := func(made writeMade) error {
+		err := catalog.copy.waitDurable(waiting, made, func(row storeRow) bool {
+			return len(row.key) > 0 && row.key[0] == library
+		})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil && waiting.Err() != nil {
+			return fmt.Errorf("the rows of the %s run of %s are not safe on other machines after %s: %w",
+				run.Worker, run.Job, timeout, err)
+		}
+		return withoutDoubts(err, run, log)
+	}
+	if err := safe(writeMade{}); err != nil {
+		return err
+	}
+	made, err := catalog.writeRun(ctx, library, run)
+	if err != nil {
+		return fmt.Errorf("writing the finished run of %s: %w", library, err)
+	}
+	return safe(made)
+}
+
+// withoutDoubts lets a hand-off go on when all rows are safe and some were
+// damaged or lost to another machine. The next walk of the library writes them
+// again. A copy that became another one is no such case: nobody knows which
+// rows of the Job it has, so the Job fails, and Kubernetes starts it again.
+func withoutDoubts(err error, run libraryRun, log io.Writer) error {
+	doubted, ok := errors.AsType[*writeAgainError](err)
+	if !ok || (len(doubted.rows) == 0 && !doubted.counted) {
+		return err
+	}
+	if log != nil {
+		fmt.Fprintf(log, "library.liken.sh: after the %s run of %s: %v\n", run.Worker, run.Job, err)
+	}
+	return nil
 }
 
 // HandoffWaiter is one Job's wait for a catalog pod to confirm its

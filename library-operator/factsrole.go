@@ -141,6 +141,16 @@ func (e *enricher) runSynced(ctx context.Context, facts []string,
 		return err
 	}
 	e.logf("the catalog synced in %s", time.Since(started).Round(time.Second))
+	if e.afterWalk {
+		walked, err := e.awaitWalk(ctx)
+		if err != nil {
+			return err
+		}
+		if !walked {
+			e.logf("the walk failed, so the %s phase does nothing until a walk succeeds", e.container)
+			return nil
+		}
+	}
 	// The dataset reads start once for the container, and they run beside
 	// the facts, so a read of a large file does not delay the plot or the
 	// other ratings.

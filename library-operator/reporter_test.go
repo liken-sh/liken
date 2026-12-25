@@ -30,7 +30,10 @@ func TestNewReporterReadsItsEnvironment(t *testing.T) {
 		t.Setenv(busAddressVariable, "")
 		var logged strings.Builder
 
-		report := newReporter(&logged)
+		report, err := newReporter(&logged)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		if report.namespace != "house" {
 			t.Errorf("namespace = %q, want house", report.namespace)

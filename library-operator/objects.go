@@ -593,6 +593,13 @@ type Volume struct {
 	EmptyDir              *EmptyDirVolumeSource              `json:"emptyDir,omitempty"`
 	ConfigMap             *ConfigMapVolumeSource             `json:"configMap,omitempty"`
 	Projected             *ProjectedVolumeSource             `json:"projected,omitempty"`
+	CSI                   *CSIVolumeSource                   `json:"csi,omitempty"`
+}
+
+// A volume that a CSI driver makes for one pod.
+type CSIVolumeSource struct {
+	Driver           string            `json:"driver"`
+	VolumeAttributes map[string]string `json:"volumeAttributes,omitempty"`
 }
 
 // A projected volume. The operator projects the gossip certificate that

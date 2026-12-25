@@ -56,6 +56,8 @@ media-browser [FLAGS]
 
   --catalog PATH           the catalog agent's SQLite file; without it, the sample
   --updates URL            the agent's HTTP API base
+  --catalog-socket PATH    the socket beside a catalog that is a Database of
+                           sqlite-operator, in place of --updates
   --progress PATH          the progress store's SQLite file
   --progress-updates URL   the progress agent's HTTP API base
   --people FILE            the Person list, as JSON
@@ -104,6 +106,10 @@ pub struct Options {
     pub catalog: Option<PathBuf>,
     /// The base of the agent's HTTP API, where the update streams are.
     pub updates: Option<String>,
+    /// The socket of the agent of sqlite-operator, beside a catalog that is
+    /// one of its Databases. It says when the catalog changed, as the streams
+    /// of `updates` do for a Corrosion agent.
+    pub catalog_socket: Option<PathBuf>,
     /// The progress store's SQLite file, beside the catalog's. Without it
     /// the browser reads no progress.
     pub progress: Option<PathBuf>,
@@ -187,6 +193,7 @@ impl Default for Options {
         Self {
             catalog: None,
             updates: None,
+            catalog_socket: None,
             progress: None,
             progress_updates: None,
             people: Vec::new(),
@@ -242,6 +249,7 @@ impl Options {
                 "--help" => return Ok(Invocation::Help),
                 "--catalog" => options.catalog = Some(PathBuf::from(value()?)),
                 "--updates" => options.updates = Some(value()?),
+                "--catalog-socket" => options.catalog_socket = Some(PathBuf::from(value()?)),
                 "--progress" => options.progress = Some(PathBuf::from(value()?)),
                 "--progress-updates" => options.progress_updates = Some(value()?),
                 "--people" => {
@@ -288,6 +296,9 @@ impl Options {
             if options.updates.is_some() {
                 return Err("--updates needs --catalog".to_string());
             }
+            if options.catalog_socket.is_some() {
+                return Err("--catalog-socket needs --catalog".to_string());
+            }
             if !options.library_roots.is_empty() {
                 return Err("--library-root needs --catalog".to_string());
             }
@@ -295,6 +306,11 @@ impl Options {
             if options.print_progress {
                 return Err("--print-progress needs --catalog".to_string());
             }
+        }
+
+        // A catalog has one agent, and each flag names another kind of it.
+        if options.updates.is_some() && options.catalog_socket.is_some() {
+            return Err("--catalog-socket and --updates exclude each other".to_string());
         }
 
         // The progress stream wakes re-reads of one file, so a stream

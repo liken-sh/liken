@@ -36,6 +36,9 @@ type enricher struct {
 	// container then runs its facts once.
 	board *phaseBoard
 	needs []string
+	// Whether the container waits for the end of the walk before its first
+	// gap read (awaitWalk).
+	afterWalk bool
 	// The write the local copy must hold before the first gap read, and
 	// the agent whose verdict the container waits for after it. A
 	// container with no address takes no verdict.
@@ -119,10 +122,6 @@ func newEnricher(log io.Writer) (*enricher, error) {
 	if root == "" {
 		root = "/"
 	}
-	api := os.Getenv(catalogAPIVariable)
-	if api == "" {
-		api = defaultCatalogAPI
-	}
 	mountRoot := path.Join(libraryMountPath, root)
 	job := os.Getenv(jobNameVariable)
 	worker := os.Getenv(libraryWorkerVariable)
@@ -132,7 +131,10 @@ func newEnricher(log io.Writer) (*enricher, error) {
 	container := os.Getenv(libraryContainerVariable)
 
 	client := &http.Client{Timeout: catalogWriteTimeout}
-	catalog := NewCatalog(api, client)
+	catalog, _, err := openContainerCatalog(client)
+	if err != nil {
+		return nil, err
+	}
 	work := &enricher{
 		library:           libraryKey(namespace, name),
 		kind:              os.Getenv(libraryKindVariable),
@@ -145,6 +147,7 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		writer:            newVolumeWriter(writerName(job, container)),
 		log:               log,
 		needs:             phaseNeeds(os.Getenv(libraryPhaseNeedsVariable)),
+		afterWalk:         catalogInDatabase(),
 		sync:              syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
 		ignore:            parseIgnore(os.Getenv(libraryIgnoreVariable)),
 		refresh:           parseReopenTimes(os.Getenv(libraryRefreshVariable)),

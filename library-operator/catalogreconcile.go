@@ -95,7 +95,11 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 		if err := o.standCatalogService(ctx, namespace, owners); err != nil {
 			fmt.Fprintf(os.Stderr, "standing the catalog service in %s: %v\n", namespace, err)
 		}
-		if err := o.standCatalogEndpoints(ctx, namespace, owners, members); err != nil {
+		if err := o.standTrialReporter(ctx, catalog, now); err != nil {
+			fmt.Fprintf(os.Stderr, "standing the reporter of the trial in %s: %v\n", namespace, err)
+		}
+		agents := catalogAgents(members)
+		if err := o.standCatalogEndpoints(ctx, namespace, owners, agents); err != nil {
 			fmt.Fprintf(os.Stderr, "standing the catalog endpoints in %s: %v\n", namespace, err)
 		}
 		progressPods, err := o.standProgressPods(ctx, catalog, now)
@@ -156,7 +160,7 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 			// because a condition from part of the members could turn
 			// True and back and post an Event for each change.
 			if o.gossipKnown() && membersRead {
-				gossip, due := o.gossipCondition(held, append(slices.Clone(members), progressMembers.Items...), now)
+				gossip, due := o.gossipCondition(held, append(slices.Clone(agents), progressMembers.Items...), now)
 				o.wakeBy(due)
 				status.Conditions = SetCondition(status.Conditions, gossip, now)
 			}
@@ -197,7 +201,7 @@ func catalogObjectOwner(catalog *NamespaceCatalog) OwnerReference {
 // class verdict before any copy is read.
 func standingCatalogStatus(catalog *NamespaceCatalog, catalogPods, progressPods []*Pod, pods []Pod,
 	blocked blocker, now time.Time) CatalogStatus {
-	members := catalogMembers(catalog.Metadata.Namespace, pods)
+	members := catalogMembers(catalog.Metadata.Namespace, catalogAgents(pods))
 	condition := Condition{
 		Type:               catalogConditionReady,
 		Status:             ConditionTrue,

@@ -123,7 +123,11 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
     // A run with no update stream reads the file alone, and a title
     // that lands after it opens waits for the next re-read.
     let updates = options.updates.clone().unwrap_or_default();
-    let mut source = LocalCatalog::new(catalog, &updates)
+    let source = match &options.catalog_socket {
+        Some(socket) => LocalCatalog::beside(catalog, socket),
+        None => LocalCatalog::new(catalog, &updates),
+    };
+    let mut source = source
         .with_preferences(options.preferences.clone())
         .with_seasons(options.seasons.clone());
     if let Some(progress_file) = options.progress.clone() {

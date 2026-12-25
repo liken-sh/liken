@@ -236,9 +236,11 @@ steps later. A phase that reads its gap in between finds titles that
 nobody asked a provider about, although their ledgers on the volume say
 otherwise. With Corrosion this happens only after a catalog was lost. A
 new `Database` is always empty, so every phase would ask again for a
-part of the library. So the phases start when the walk has ended. They
-can start during the walk again when the walk writes the attempts in
-the transaction of their titles.
+part of the library. So the phases start when the walk has ended, and
+they do nothing after a walk that failed. The next Job that fills gaps
+waits for a walk that succeeds. The phases can start during the walk
+again when the walk writes the attempts in the transaction of their
+titles.
 
 ## Where the durable copies are
 

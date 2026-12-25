@@ -65,13 +65,14 @@ func runTitlesPlace() {
 	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	bus := busEndpointOf(os.Getenv(busAddressVariable), os.Getenv(topicBaseVariable))
-	api := os.Getenv(catalogAPIVariable)
-	if api == "" {
-		api = defaultCatalogAPI
-	}
 	model, _ := time.Parse(time.RFC3339Nano, os.Getenv(titlesModelFittedVariable))
 	client := &http.Client{Timeout: catalogWriteTimeout}
-	catalog := NewCatalog(api, client)
+	catalog, _, err := openContainerCatalog(client)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "library.liken.sh: %v\n", err)
+		stop()
+		os.Exit(1)
+	}
 	run := &titlesPlaceRun{
 		namespace:      os.Getenv(libraryNamespaceVariable),
 		name:           os.Getenv(libraryNameVariable),

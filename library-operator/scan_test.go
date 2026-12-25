@@ -61,7 +61,11 @@ func scanEnvironment(t *testing.T) {
 // MustScanner builds the scanner of the environment the test set.
 func mustScanner(t *testing.T, log io.Writer) *scanner {
 	t.Helper()
-	return newScanner(time.Now().UTC(), log)
+	scan, err := newScanner(time.Now().UTC(), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scan
 }
 
 func waitForBroker(t *testing.T, accepted <-chan *fakeBroker) *fakeBroker {

@@ -88,6 +88,36 @@ func (e *enricher) pass(ctx context.Context, facts []string) error {
 	return nil
 }
 
+// awaitWalk returns once the walk of this Job has ended, and at once in a Job
+// with none. It is false when the walk failed: the rows can then lack attempts
+// that the ledgers have, and the phase must leave its work for a later Job.
+//
+// The walk writes the rows of up to scanFlushBatch titles, and then the
+// attempts of those titles from their ledgers. A phase that reads its gap in
+// between asks a provider again about each of them. A Database is empty before
+// its first walk, so this could be every title of the library.
+func (e *enricher) awaitWalk(ctx context.Context) (walked bool, err error) {
+	if e.board == nil || !slices.Contains(e.needs, scanPhase) {
+		return true, nil
+	}
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	marks, err := e.board.watch(watching)
+	if err != nil {
+		return false, err
+	}
+	for {
+		if walk := e.board.ended(scanPhase); walk.ended {
+			return walk.failure == "", nil
+		}
+		select {
+		case <-marks:
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
+}
+
 // The phase's loop, from the first pass to the end. A pass runs when the gap
 // holds work and the gap changed since the last pass, because a gap that did
 // not change holds only titles the last pass left: titles outside the Job's

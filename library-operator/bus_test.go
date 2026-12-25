@@ -487,7 +487,10 @@ func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
 		build func() *Bus
 		want  string
 	}{
-		{"the reporter", func() *Bus { return newReporter(io.Discard).bus }, "report/den-tv/left"},
+		{"the reporter", func() *Bus {
+			reporter, _ := newReporter(io.Discard)
+			return reporter.bus
+		}, "report/den-tv/left"},
 		{"the progress role", func() *Bus { return newProgress(io.Discard).bus }, "progress/den-tv/left"},
 		{"the Jellyfin role", func() *Bus { return newJellyfin(io.Discard).bus }, "jellyfin/den-tv/left"},
 		{"the Jellyfin backfill", func() *Bus { return newJellyfinBackfill(io.Discard).bus }, "jellyfin-backfill/den-tv/left"},

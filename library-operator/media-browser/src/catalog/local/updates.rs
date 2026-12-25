@@ -343,5 +343,7 @@ fn pause(shared: &Shared, backoff: Duration, clock: &mut impl Clock) {
     }
 }
 
+pub(super) mod socket;
+
 #[cfg(test)]
 mod tests;

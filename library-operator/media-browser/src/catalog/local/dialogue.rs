@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::clock::Clock;
-use super::updates::{self, Shared};
+use super::updates::Shared;
 use crate::catalog::Change;
 use crate::catalog::dialogue::Heard;
 use crate::catalog::dialogue::ask::Ask;
@@ -69,23 +69,16 @@ pub(super) struct Threads {
 }
 
 impl Threads {
-    /// Start them. `window` holds the waker of the browser's loop, which an
+    /// Start them. `changes` is marked when a row of the `dialogue` table
+    /// changes. `window` holds the waker of the browser's loop, which an
     /// answer wakes.
     pub fn start(
         database: PathBuf,
         dialogue: Dialogue,
-        api: &str,
+        changes: Arc<Shared>,
         window: Arc<Shared>,
         clock: impl Clock + Clone,
     ) -> Self {
-        let changes = Arc::new(Shared::default());
-        updates::follow(
-            changes.clone(),
-            api.to_string(),
-            "dialogue",
-            Change::Catalog,
-            clock.clone(),
-        );
         let index = dialogue.index.clone();
         let files = Arc::new(Files {
             database,
