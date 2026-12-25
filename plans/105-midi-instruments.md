@@ -30,6 +30,14 @@ anywhere.
   (`snd-virmidi`) that the operator connects in the router. Several pods
   can listen to one port. Only the operator will open the router,
   because the router shows every port to whoever opens it.
+- **The operator will silence what a pod leaves behind.** When a pod
+  dies with a note held, the router sends no note off, so the
+  synthesizer keeps sounding. The operator will send "all notes off"
+  when a claim ends.
+- **A backup or a restore will have the synthesizer to itself.** The
+  router merges senders event by event, so a note played during a long
+  SysEx transfer lands inside it and breaks it. The operator will hold
+  the other connections to that port until the transfer ends.
 - **`Synthesizer`** will be to an instrument what `Receiver` is to an
   amplifier, with a driver block for each brand. Its status will report
   the identity, the mode, and the selected patches. The first driver
@@ -84,9 +92,11 @@ Pass Thru on.
 
 ## How we'll prove it
 
-1. **First, the virtual cable, on a laptop.** A program with one cable
-   must not see another's notes. A connection must outlive the program
-   that made it. Timestamps must line up with audio.
+1. **First, the virtual cable, on a laptop.** This ran on 2026-12-25,
+   and the cable does what the design needs. A cable delivers nothing
+   until its reader's first read, so a recorder must read once before
+   the first note. We haven't compared the timestamps with recorded
+   audio, so step 3 has to.
 2. **Then on a machine with the instruments.** Restart the operator
    during a held chord and hear no change. Unplug the keyboard, plug it
    into another port, and play again.
