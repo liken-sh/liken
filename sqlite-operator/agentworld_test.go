@@ -299,7 +299,6 @@ func (m *machine) start() *machine {
 	up := sync.OnceFunc(func() { close(exists) })
 	go func() {
 		defer up()
-		defer m.ended.Store(true)
 		err := runAgent(ctx, agentConfig{
 			Node: m.name, Namespace: "test", Pod: "pod-" + m.name, StateDir: m.path("state"), RunDir: m.path("run"), TLSDir: m.path("tls"),
 			started: func(a *nodeAgent) { m.agent.Store(a); up() }, Metrics: m.w.net.listen(m.name, m.metricsAddress()), Probes: m.w.net.listen(m.name, m.probesAddress()),
@@ -347,6 +346,7 @@ func (m *machine) start() *machine {
 		if err != nil && !m.mayEnd {
 			endedAgents.Store(m.w.root.Name(), fmt.Sprintf("the agent of %s ended with %v", m.name, err))
 		}
+		m.ended.Store(true) // before done, or it could come after the start of the next agent
 		done <- err
 	}()
 	m.stop = sync.OnceFunc(func() {

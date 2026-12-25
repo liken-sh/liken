@@ -26,6 +26,16 @@ func (m *machine) ask(f func(*live) error) {
 	d.box.do(f)
 }
 
+// closes ends the open copy with an error, after f ran. The copy does nothing for itself
+// during f, so nothing of it comes between the changes that f makes.
+func (m *machine) closes(with error, f func()) {
+	waits, done := make(chan struct{}), make(chan struct{})
+	m.ask(func(*live) error { close(waits); <-done; return with })
+	<-waits
+	defer close(done)
+	f()
+}
+
 // posted counts the Events with a reason. A repeat raises the count of one.
 func (a *controlPlane) posted(reason string) (n int) {
 	for _, e := range a.events.List() {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -72,11 +71,12 @@ func TestARepairLeavesNothingOpen(t *testing.T) {
 					b.start().use()
 				}
 				b.set("row", i)
-				b.breakHeader()
-				if tc.waits {
-					b.disk.refuse(unix.ENOSPC)
-				}
-				b.ask(func(*live) error { return errReadable }) // It closes the copy and opens it with no pause.
+				b.closes(errReadable, func() { // This error opens the copy again with no pause.
+					b.breakHeader()
+					if tc.waits {
+						b.disk.refuse(unix.ENOSPC)
+					}
+				})
 				if tc.waits {
 					b.hasCondition(sqlite.Damaged, "True", sqlite.DamagedFileNotKept)
 					b.disk.takesAll()
@@ -91,18 +91,23 @@ func TestARepairLeavesNothingOpen(t *testing.T) {
 			for i := range warm {
 				round(i)
 			}
+			// A copy at rest has the fewest files open. When something else opens one for a
+			// moment, this counts one too many, but a leak would leave one for each round.
+			eventually(t, "the copy rests", func() bool { return !tc.stays || b.rests() })
 			before, routines := descriptors(t), runtime.NumGoroutine()
-			eventually(t, "nothing opens a file for a moment", func() bool {
-				time.Sleep(20 * time.Millisecond)
-				was := before
-				before = descriptors(t)
-				return maps.Equal(was, before)
-			})
 			for i := range *leakRounds {
 				round(warm + i)
 			}
 			var after map[string]int
-			eventually(t, fmt.Sprintf("as much is open as before, %v", before), func() bool { after = descriptors(t); return maps.Equal(before, after) })
+			eventually(t, fmt.Sprintf("no more is open than before, %v", before), func() bool {
+				after = descriptors(t)
+				for kind, count := range after {
+					if count > before[kind] {
+						return false
+					}
+				}
+				return true
+			})
 			eventually(t, "the goroutines ended", func() bool { return runtime.NumGoroutine() <= routines+2 })
 			t.Logf("after %d rounds: %v, goroutines %d and %d", *leakRounds, after, routines, runtime.NumGoroutine())
 		})

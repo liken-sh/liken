@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
+	"github.com/ncruces/go-sqlite3"
 	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/sqlite-operator/sqlite"
@@ -116,6 +118,38 @@ func TestAHealthyCopyWhoseDiskTakesNothing(t *testing.T) {
 			a.hasCondition(sqlite.SafeToEvict, "True", "HeldElsewhere")
 		})
 	}
+}
+
+// TestADamageThatAFullDiskHides has a file that is damaged while nobody reads it, and a
+// full disk that closes the copy first. Until the disk has room, the agent only knows of
+// the disk. Then it finds the damage, and brings back the row that no other node has.
+func TestADamageThatAFullDiskHides(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, "b-keeper")
+	b := w.nodes["b-keeper"]
+	b.disk = newBadDisk(t, b.dir)
+	b.free = func(string) (int64, error) {
+		if b.disk.takesNothing() {
+			return 0, nil
+		}
+		return math.MaxInt64 / 2, nil
+	}
+	b.start().use()
+	b.set("only-here", 5)
+	eventually(t, "the row has its checksum", func() bool { return b.number("SELECT sealed_through = seq FROM liken_state") == 1 })
+	b.closes(fmt.Errorf("committing: %w", sqlite3.IOERR), func() {
+		b.breakHeader()
+		b.disk.refuse(unix.ENOSPC)
+	})
+	b.hasCondition(sqlite.DiskFull, "True", "")
+	b.hasCondition(sqlite.SafeToRemove, "False", sqlite.DiskFull)
+	equal(t, string(b.condition(sqlite.Damaged).Status) != "True", true)
+
+	b.disk.takesAll()
+	b.agent.Load().space.look() // It comes every 10 seconds.
+	eventually(t, "the file was repaired", b.repaired)
+	w.api.hasEvent(t, "DatabaseCopy", w.api.copies(t)["b-keeper"].Name, "CopyDamaged")
+	b.sees("only-here", 5)
 }
 
 // refuse begins now, at whatever step.
