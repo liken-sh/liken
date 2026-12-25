@@ -1,9 +1,13 @@
 package main
 
-// containerd does not write an image unpack in a crash-safe order. A
-// machine that crashes during an unpack can keep a database that marks
-// the image as unpacked over torn files, and containerd never unpacks
-// that digest again. machine/imports.go describes the failure.
+// By default, containerd does not write an image unpack in a crash-safe
+// order. A machine that crashes during an unpack can keep a database
+// that marks the image as unpacked over torn files, and containerd never
+// unpacks that digest again. machine/imports.go describes the failure.
+// containerdSyncDropIn in k3s.go puts the writes in order. The record
+// still repairs what that setting does not cover: a store that an
+// earlier release filled, and the files that k3s itself writes without
+// a sync, such as the kubelet's keys.
 //
 // So before k3s starts, init hashes the image tarballs and compares
 // them with the imported-images record. When the hashes match the

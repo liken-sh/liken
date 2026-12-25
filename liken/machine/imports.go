@@ -6,8 +6,9 @@ package machine
 //
 // At startup, the containerd embedded in k3s imports every tarball in
 // agent/images. It writes metadata to its database and extracts each
-// layer into a snapshot directory, and it does not order these writes
-// to survive a power loss. After a power loss, the database can record
+// layer into a snapshot directory. Before init set sync_fs
+// (containerdSyncDropIn in init/k3s.go), nothing ordered these writes to
+// survive a power loss. After a power loss, the database can record
 // a layer as unpacked while its files are incomplete. containerd does
 // not unpack that layer again, so every container from the image fails
 // with "exec format error" on every later boot. When the damaged image

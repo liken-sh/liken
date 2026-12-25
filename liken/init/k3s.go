@@ -79,6 +79,11 @@ var (
 	// deletes the file when the cluster stops setting a level.
 	k3sContainerdDropIn = "/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/10-liken-log-level.toml"
 
+	// k3sContainerdSyncDropIn is the file that makes containerd sync
+	// each layer to disk, beside k3sContainerdDropIn. Every machine has
+	// it on every boot. containerdSyncDropIn explains the setting.
+	k3sContainerdSyncDropIn = "/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/10-liken-sync-layers.toml"
+
 	// tokenPath is the cluster's join token in the image. The identity
 	// package mints it offline with the CAs, and the token contains a
 	// hash of the CA. Init passes k3s the path as token-file, so the
@@ -445,6 +450,37 @@ func containerdLogLevelDropIn(level string) string {
 	return b.String()
 }
 
+// containerdSyncDropIn is the content of the file at
+// k3sContainerdSyncDropIn. With sync_fs, containerd calls syncfs after
+// it extracts a layer and before it records the layer as unpacked.
+//
+// Without it, a power cut some seconds after a pull breaks the image on
+// that machine for good. containerd syncs its database, but not the
+// files of the layer, so after the boot the database can record a layer
+// whose files are empty. containerd does not unpack that layer again,
+// and every container from the image fails with "exec format error".
+//
+// The setting is on the diff service, because both unpacks of a k3s node
+// go through it: a pull by the kubelet, and the unpack of an imported
+// tarball when its first container is created. The CRI plugin's
+// image_pull_with_sync_fs covers only the pull.
+//
+// containerd's transfer service does not use the diff service. k3s keeps
+// the kubelet's pulls off the transfer service with use_local_image_pull
+// in its template. If a later k3s removes that key, this setting no
+// longer covers a pull.
+//
+// syncfs writes everything that is dirty on the clusterState
+// filesystem, so on a slow disk a pull takes longer, by about the time
+// that the disk needs to write the unpacked layers.
+const containerdSyncDropIn = `# Written by liken at boot: containerd syncs each layer to disk before
+# it records the layer as unpacked.
+version = 3
+
+[plugins.'io.containerd.service.v1.diff-service']
+  sync_fs = true
+`
+
 // k3sServerDB is the directory of the control plane's datastore (sqlite
 // through kine, or embedded etcd) on the clusterState filesystem.
 const k3sServerDB = "/var/lib/rancher/k3s/server/db"
@@ -628,11 +664,14 @@ func writeK3sBootConfig(clusterDoc *cluster.Cluster, m *machine.Machine, conns [
 	}
 
 	// On a first boot, k3s has not created the directory yet.
+	if err := os.MkdirAll(filepath.Dir(k3sContainerdSyncDropIn), 0o755); err != nil {
+		return role, err
+	}
+	if err := os.WriteFile(k3sContainerdSyncDropIn, []byte(containerdSyncDropIn), 0o644); err != nil {
+		return role, err
+	}
 	containerdLevel := clusterDoc.ContainerdSpec().LogLevel
 	if document := containerdLogLevelDropIn(containerdLevel); document != "" {
-		if err := os.MkdirAll(filepath.Dir(k3sContainerdDropIn), 0o755); err != nil {
-			return role, err
-		}
 		if err := os.WriteFile(k3sContainerdDropIn, []byte(document), 0o644); err != nil {
 			return role, err
 		}

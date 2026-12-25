@@ -4,6 +4,26 @@ Milestone 23. Completed. A machine that is killed during an image
 unpack heals itself, because a later boot discards a container store
 that was never proven.
 
+Status on 2026-12-24: a QEMU lab guest lost power some seconds after
+the kubelet pulled an image, and the image had the same fault for good.
+This design covers only the tarballs that liken imports. `init` now also
+sets `sync_fs` on containerd's diff service (`containerdSyncDropIn` in
+`init/k3s.go`), so containerd syncs each layer before it records the
+layer as unpacked. That setting covers the pulls and the imports, and
+the section "The design" below is wrong that no configuration covers
+the import: it names `image_pull_with_sync_fs`, which is a setting of
+the CRI plugin and covers only a pull. The record and the discard stay,
+for a store that an earlier release filled and for the files that k3s
+writes without a sync. The setting does not repair an image that is
+already broken.
+
+The proof on 2026-12-25 cut the power of a QEMU lab guest some seconds
+after a pull. With the setting, the image ran after the boot in 5 of 5
+runs. Without it, the image failed with "exec format error" in both
+runs. A pull of 160 MB took 1.3 to 1.5 seconds with and without the
+setting, on a laptop's SSD. Not measured: a slow disk, and what the
+extra sync costs an etcd on the same filesystem.
+
 liken machines can be killed without warning. The design assumes this:
 the OS is an initramfs that rebuilds itself from two files, the
 documents that matter go through a staged/proven lifecycle, and a power

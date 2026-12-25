@@ -674,16 +674,17 @@ func fakeK3sConfigs(t *testing.T, withToken bool) (serverDropIns, agentDropIns s
 	t.Helper()
 	dir := t.TempDir()
 	oldServer, oldAgent, oldKubelet, oldCopy := k3sServerConfig, k3sAgentConfig, k3sKubeletConfig, k3sKubeletConfigCopy
-	oldDropIn, oldToken := k3sContainerdDropIn, tokenPath
+	oldDropIn, oldSyncDropIn, oldToken := k3sContainerdDropIn, k3sContainerdSyncDropIn, tokenPath
 	k3sServerConfig = filepath.Join(dir, "config.yaml")
 	k3sAgentConfig = filepath.Join(dir, "agent.yaml")
 	k3sKubeletConfig = filepath.Join(dir, "kubelet.yaml")
 	k3sKubeletConfigCopy = filepath.Join(dir, "kubelet.conf.d", "10-cli-config.conf")
 	k3sContainerdDropIn = filepath.Join(dir, "containerd", "config-v3.toml.d", "10-liken-log-level.toml")
+	k3sContainerdSyncDropIn = filepath.Join(dir, "containerd", "config-v3.toml.d", "10-liken-sync-layers.toml")
 	tokenPath = filepath.Join(dir, "token")
 	t.Cleanup(func() {
 		k3sServerConfig, k3sAgentConfig, k3sKubeletConfig, k3sKubeletConfigCopy = oldServer, oldAgent, oldKubelet, oldCopy
-		k3sContainerdDropIn, tokenPath = oldDropIn, oldToken
+		k3sContainerdDropIn, k3sContainerdSyncDropIn, tokenPath = oldDropIn, oldSyncDropIn, oldToken
 	})
 	if withToken {
 		if err := os.WriteFile(tokenPath, []byte("K10abc::server:secret\n"), 0o600); err != nil {
@@ -957,6 +958,37 @@ func TestWriteK3sBootConfigRetractsTheContainerdDropIn(t *testing.T) {
 	}
 	if _, err := os.Stat(operators); err != nil {
 		t.Errorf("the retraction deleted another file in the directory: %v, want it kept", err)
+	}
+}
+
+// containerd reads the file on every node, so both roles write it, and
+// a machine with no cluster document writes it too.
+func TestWriteK3sBootConfigSyncsUnpackedLayers(t *testing.T) {
+	cases := map[string]struct {
+		name       string
+		clusterDoc *cluster.Cluster
+	}{
+		"a leader":                   {"node-1", labCluster()},
+		"a follower":                 {"node-2", labCluster()},
+		"a machine with no cluster":  {"node-1", nil},
+		"a cluster with a log level": {"node-1", debugCluster()},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			fakeK3sConfigs(t, true)
+			if _, err := writeK3sBootConfig(tc.clusterDoc, bootMachine(tc.name, nil), nil); err != nil {
+				t.Fatalf("writing the boot config: %v", err)
+			}
+
+			got, err := os.ReadFile(k3sContainerdSyncDropIn)
+			if err != nil {
+				t.Fatalf("reading the containerd drop-in: %v", err)
+			}
+			want := "version = 3\n\n[plugins.'io.containerd.service.v1.diff-service']\n  sync_fs = true\n"
+			if !strings.HasSuffix(string(got), want) {
+				t.Errorf("the containerd drop-in is:\n%s\nwant it to end with:\n%s", got, want)
+			}
+		})
 	}
 }
 
