@@ -160,7 +160,7 @@ func TestTheFinalMarksTheRowEnded(t *testing.T) {
 	}
 
 	ended := testRecordedAt.Add(time.Hour)
-	if err := store.recordFinal(t.Context(), "play-1",
+	if _, _, err := store.recordFinal(t.Context(), "play-1",
 		playFinal{Phase: "Finished", Item: 1}, 3599, 3600, ended); err != nil {
 		t.Fatal(err)
 	}
@@ -181,12 +181,12 @@ func TestTheFinalMarksTheRowEnded(t *testing.T) {
 func TestASecondFinalLeavesTheEndedRowAlone(t *testing.T) {
 	store, db := newSQLiteProgressStore(t)
 	final := playFinal{Phase: playPhaseFinished, Item: 1}
-	if err := store.recordFinal(t.Context(), "play-1", final, 472, 7200, testRecordedAt); err != nil {
+	if _, _, err := store.recordFinal(t.Context(), "play-1", final, 472, 7200, testRecordedAt); err != nil {
 		t.Fatal(err)
 	}
 
 	later := testRecordedAt.Add(5 * time.Minute)
-	if err := store.recordFinal(t.Context(), "play-1", final, 472, 7200, later); err != nil {
+	if _, _, err := store.recordFinal(t.Context(), "play-1", final, 472, 7200, later); err != nil {
 		t.Fatal(err)
 	}
 
@@ -201,7 +201,7 @@ func TestASecondFinalLeavesTheEndedRowAlone(t *testing.T) {
 func TestAPositionAfterTheFinalWritesNothing(t *testing.T) {
 	store, db := newSQLiteProgressStore(t)
 	final := playFinal{Phase: playPhaseFinished, Item: 1}
-	if err := store.recordFinal(t.Context(), "play-1", final, 472, 7200, testRecordedAt); err != nil {
+	if _, _, err := store.recordFinal(t.Context(), "play-1", final, 472, 7200, testRecordedAt); err != nil {
 		t.Fatal(err)
 	}
 

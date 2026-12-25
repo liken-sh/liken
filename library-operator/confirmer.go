@@ -274,16 +274,6 @@ func decodeFinishedRun(columns []string, cells []any) (finishedRun, bool) {
 	return run, run.version > 0
 }
 
-// NamedString reads one named column of a streamed row as a string.
-func namedString(columns []string, cells []any, name string) (string, bool) {
-	cell, held := cellNamed(columns, cells, name)
-	if !held {
-		return "", false
-	}
-	value, ok := cell.(string)
-	return value, ok
-}
-
 // Settle confirms one run the run stream carries where this copy holds
 // it, and reports whether the run is confirmed. The stream delivers its
 // events on one goroutine, so no delete of the run arrives while this reads.

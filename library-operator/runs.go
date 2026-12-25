@@ -188,13 +188,6 @@ func decodeRun(cells []any) (string, libraryRun, bool) {
 	}, true
 }
 
-// A SQLite integer arrives from the API as a JSON number, so every
-// count and every time reads back through float64.
-func cellNumber(cell any) int64 {
-	number, _ := cell.(float64)
-	return int64(number)
-}
-
 // The runs table holds Unix seconds. A run that has not finished holds
 // zero rather than a time, and runTime reads zero back as the zero time.
 func runSeconds(at time.Time) int64 {

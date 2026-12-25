@@ -211,11 +211,7 @@ func (c *Catalog) earliestSetMember(ctx context.Context, library, set string) (s
 		}
 		member.released, _ = cells[0].(string)
 		member.art, _ = cells[1].(string)
-		// The query API answers JSON, so an integer column arrives as a
-		// float64.
-		if added, ok := cells[2].(float64); ok {
-			member.added = int64(added)
-		}
+		member.added = cellNumber(cells[2])
 		body, _ := cells[3].(string)
 		var decoded movieBody
 		if err := json.Unmarshal([]byte(body), &decoded); err == nil {

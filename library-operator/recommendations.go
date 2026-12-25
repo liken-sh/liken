@@ -111,8 +111,17 @@ func (p *progress) recordRecommendation(ctx context.Context, name string, payloa
 		return
 	}
 
-	if err := p.store.apply(ctx, press.statements(name)); err != nil {
+	made, err := p.store.copy.apply(ctx, press.statements(name))
+	if err != nil {
 		p.logf("could not record the recommendation %s: %v", name, err)
+		return
+	}
+	err = p.store.untilDurable(ctx, made, rewrite{
+		again: p.store.repeat(press.rewriteStatements(name, made.changed())),
+		own:   func(row storeRow) bool { return press.owns(name, row) },
+	})
+	if err != nil {
+		p.logf("kept the recommendation %s, because its rows may not be on another machine yet: %v", name, err)
 		return
 	}
 	pressed := time.Unix(press.At, 0).UTC().Format(time.RFC3339)
@@ -196,6 +205,62 @@ func (r recommendationPress) statements(name string) []statement {
 			` ON CONFLICT DO NOTHING`,
 		params: []any{name, r.Kind, r.Player, r.At},
 	})
+}
+
+// rewriteStatements write the rows of the press again, also those that have
+// their contents already (rewrite). written says that this delivery of the
+// press wrote its rows a moment ago, and only then do they put back a pair
+// that is gone. After an earlier delivery, a pair is gone because a person in
+// it was forgotten. The time that a pair was withdrawn never changes.
+func (r recommendationPress) rewriteStatements(name string, written bool) []statement {
+	if r.Act == actWithdraw {
+		statements := r.withdrawStatements()
+		for _, row := range r.Rows {
+			statements = append(statements, statement{
+				sql: `UPDATE recommendation_people SET withdrawn = withdrawn` +
+					` WHERE recommendation = ? AND recommender = ? AND recipient = ?`,
+				params: []any{row.Recommendation, row.Recommender, row.Recipient},
+			})
+		}
+		return statements
+	}
+	if !written {
+		return append(r.statements(name),
+			statement{sql: `UPDATE recommendation_aliases SET id = id WHERE recommendation = ?`, params: []any{name}},
+			statement{sql: `UPDATE recommendation_people SET withdrawn = withdrawn WHERE recommendation = ?`, params: []any{name}},
+			statement{sql: `UPDATE recommendations SET at = at WHERE recommendation = ?`, params: []any{name}})
+	}
+	statements := []statement{}
+	for _, provider := range slices.Sorted(maps.Keys(r.Aliases)) {
+		statements = append(statements, statement{
+			sql: `INSERT INTO recommendation_aliases (recommendation, provider, id) VALUES (?, ?, ?)` +
+				` ON CONFLICT DO UPDATE SET id = excluded.id`,
+			params: []any{name, provider, r.Aliases[provider]},
+		})
+	}
+	for _, pair := range r.pairs(name) {
+		statements = append(statements, statement{
+			sql: `INSERT INTO recommendation_people (recommendation, recommender, recipient) VALUES (?, ?, ?)` +
+				` ON CONFLICT DO UPDATE SET withdrawn = recommendation_people.withdrawn`,
+			params: []any{name, pair.Recommender, pair.Recipient},
+		})
+	}
+	return append(statements, statement{
+		sql: `INSERT INTO recommendations (recommendation, kind, player, at) VALUES (?, ?, ?, ?)` +
+			` ON CONFLICT DO UPDATE SET kind = excluded.kind, player = excluded.player, at = excluded.at`,
+		params: []any{name, r.Kind, r.Player, r.At},
+	})
+}
+
+// owns says whether a row of the store is one that the press answers for.
+func (r recommendationPress) owns(name string, row storeRow) bool {
+	if r.Act == actWithdraw {
+		return row.table == "recommendation_people" && slices.ContainsFunc(r.Rows, func(pair recommendedPair) bool {
+			return slices.Equal(row.key, []string{pair.Recommendation, pair.Recommender, pair.Recipient})
+		})
+	}
+	return slices.Contains([]string{"recommendations", "recommendation_aliases", "recommendation_people"}, row.table) &&
+		row.key[0] == name
 }
 
 // unrecorded ends the insert of a row that belongs to a press: it writes

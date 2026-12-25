@@ -31,8 +31,8 @@ func TestNewSweeperReadsItsLibraryFromTheEnvironment(t *testing.T) {
 	if sweep.library != "house/movies" {
 		t.Errorf("library = %q, want house/movies", sweep.library)
 	}
-	if sweep.catalog.base != defaultCatalogAPI {
-		t.Errorf("catalog = %q, want the loopback agent %s", sweep.catalog.base, defaultCatalogAPI)
+	if agentOf(t, sweep.catalog.copy).base != defaultCatalogAPI {
+		t.Errorf("catalog = %q, want the loopback agent %s", agentOf(t, sweep.catalog.copy).base, defaultCatalogAPI)
 	}
 	if !strings.Contains(logged.String(), "house/movies") {
 		t.Errorf("log = %q, want the library it sweeps", logged.String())
@@ -52,8 +52,8 @@ func TestNewSweeperTakesTheCatalogAddressItIsGiven(t *testing.T) {
 
 	sweep := newSweeper(&bytes.Buffer{})
 
-	if sweep.catalog.base != "http://127.0.0.1:9999" {
-		t.Errorf("catalog = %q, want the address the environment named", sweep.catalog.base)
+	if agentOf(t, sweep.catalog.copy).base != "http://127.0.0.1:9999" {
+		t.Errorf("catalog = %q, want the address the environment named", agentOf(t, sweep.catalog.copy).base)
 	}
 }
 

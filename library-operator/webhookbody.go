@@ -410,7 +410,7 @@ func seriesChange(ctx context.Context, catalog *Catalog, library, id string, ali
 				return nil
 			}
 			episode, _ := cells[0].(string)
-			names = append(names, episodeNames(episode, aliases, int(int64Cell(cells[1])), int(int64Cell(cells[2])))...)
+			names = append(names, episodeNames(episode, aliases, int(cellNumber(cells[1])), int(cellNumber(cells[2])))...)
 			return nil
 		}); err != nil {
 		return "", fmt.Errorf("reading the episodes of a changed series: %w", err)
@@ -514,7 +514,7 @@ func buildWalkEpisode(ctx context.Context, catalog *Catalog, library, id string,
 		return walkEpisode{}, nil
 	}
 	episode := walkEpisode{Row: row}
-	names := episodeNames(id, seriesAliases, int(int64Cell(row["season"])), int(int64Cell(row["episode"])))
+	names := episodeNames(id, seriesAliases, int(cellNumber(row["season"])), int(cellNumber(row["episode"])))
 	changed, previous := change.itemChange(id, names)
 	episode.Change = changed
 	if episode.Previous, err = change.previousFiles(previous); err != nil {

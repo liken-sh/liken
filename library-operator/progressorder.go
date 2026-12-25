@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/progressclock"
@@ -74,19 +75,47 @@ func sampleUpdate(play string, status mediaPlayStatus, position, duration int) s
 
 // Only a closing write or a report that raced the close needs to
 // read the winner back. The live path still takes one transaction.
-func (p *progress) acknowledge(ctx context.Context, play string) {
-	cells, err := p.store.row(ctx, `SELECT item,position,duration,position_version,ended,play_uid,attempt FROM plays WHERE play=? LIMIT 1`, []any{play})
-	if err != nil || len(cells) != 7 {
+//
+// made and statements are the write. The operator deletes the Play once it
+// reads that the row has ended, and nothing sends the last position again
+// then. So the role says that only when the row is safe on another machine.
+func (p *progress) acknowledge(ctx context.Context, play string, made writeMade, statements []statement) {
+	saved, err := p.saved(ctx, play)
+	if err == nil && saved.Ended {
+		err = p.store.untilDurable(ctx, made, rewrite{
+			again: p.store.repeat(append(slices.Clip(statements), rewritePlay(play))),
+			own:   func(row storeRow) bool { return row.table == "plays" && row.key[0] == play },
+		})
+		if err != nil {
+			p.logf("did not say that %s has ended, because its row may not be on another machine yet: %v", playNamed(p.namespace, play), err)
+			return
+		}
+		// A repeat, or another machine, can have changed the row in the wait.
+		saved, err = p.saved(ctx, play)
+	}
+	if err != nil {
 		p.logf("could not read the saved position of %s: %v", playNamed(p.namespace, play), err)
 		return
 	}
+	p.publishRecorded(play, saved)
+}
+
+// saved is what the row of a Play holds.
+func (p *progress) saved(ctx context.Context, play string) (playRecorded, error) {
+	cells, err := p.store.row(ctx, `SELECT item,position,duration,position_version,ended,play_uid,attempt FROM plays WHERE play=? LIMIT 1`, []any{play})
+	if err != nil {
+		return playRecorded{}, err
+	}
+	if len(cells) != 7 {
+		return playRecorded{}, fmt.Errorf("%d cells for the 7 columns of the row", len(cells))
+	}
 	version, _ := cells[3].(string)
 	uid, _ := cells[5].(string)
-	p.publishRecorded(play, playRecorded{
-		Item: cellInt(cells[0]), Position: formatPosition(cellInt(cells[1])),
-		Duration: formatPosition(cellInt(cells[2])), PositionVersion: version,
-		Ended: cellInt(cells[4]) != 0, PlayUID: uid, Attempt: int64(cellInt(cells[6])),
-	})
+	return playRecorded{
+		Item: int(cellNumber(cells[0])), Position: formatPosition(int(cellNumber(cells[1]))),
+		Duration: formatPosition(int(cellNumber(cells[2]))), PositionVersion: version,
+		Ended: cellNumber(cells[4]) != 0, PlayUID: uid, Attempt: cellNumber(cells[6]),
+	}, nil
 }
 
 func (p *progress) saveVersioned(ctx context.Context, play string, status mediaPlayStatus, position, duration int) error {
@@ -110,9 +139,10 @@ func (p *progress) saveVersioned(ctx context.Context, play string, status mediaP
 		return nil
 	}
 	update.sql += " AND ended<>0"
-	_, err = p.store.applyRows(ctx, []statement{update})
+	late := []statement{update}
+	made, err := p.store.copy.apply(ctx, late)
 	if err == nil {
-		p.acknowledge(ctx, play)
+		p.acknowledge(ctx, play, made, late)
 	}
 	return err
 }

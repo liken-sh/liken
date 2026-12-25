@@ -219,9 +219,8 @@ func (e *enricher) wakes(ctx context.Context, facts []string) (<-chan struct{}, 
 	if slices.Contains(e.needs, scanPhase) {
 		tables = append(tables, "runs")
 	}
-	catalog := e.catalog.streaming()
 	for _, table := range tables {
-		streams.Go(func() { followTableChanges(following, catalog, table, changed, e.logf) })
+		streams.Go(func() { followTableChanges(following, e.catalog, table, changed, e.logf) })
 	}
 	return changed, func() {
 		cancel()

@@ -131,7 +131,8 @@ func newEnricher(log io.Writer) (*enricher, error) {
 	}
 	container := os.Getenv(libraryContainerVariable)
 
-	catalog := NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout})
+	client := &http.Client{Timeout: catalogWriteTimeout}
+	catalog := NewCatalog(api, client)
 	work := &enricher{
 		library:           libraryKey(namespace, name),
 		kind:              os.Getenv(libraryKindVariable),
@@ -140,7 +141,7 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		job:               job,
 		container:         container,
 		catalog:           catalog,
-		verdictAgent:      jobAgentReader(catalog),
+		verdictAgent:      jobAgentReader(client, catalog),
 		writer:            newVolumeWriter(writerName(job, container)),
 		log:               log,
 		needs:             phaseNeeds(os.Getenv(libraryPhaseNeedsVariable)),

@@ -1,77 +1,33 @@
 package main
 
-// catalog.go is the write side of the catalog: a client that posts rows to its
-// own sidecar's Corrosion agent over /v1/transactions. Reads come from the
-// SQLite file directly and never through this client. Nothing writes the file
-// outside the agent, because a write outside it corrupts the CRDT clocks, so
-// every write is a batch of statements posted here.
+// catalog.go is the write side of the catalog: the rows of its tables as
+// batches of statements for this container's copy of the store. The media
+// browser reads the SQLite file directly, and never through this side.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 )
 
-// The transactions endpoint every write posts to.
-const transactionsPath = "/v1/transactions"
-
-// The batch ceiling the proof of concept measured: 500 statements per request
+// The batch ceiling the proof of concept measured: 500 statements per transaction
 // seeded 5000 titles in under half a second.
 const maxBatch = 500
 
-// Catalog writes to one Corrosion agent. base is the agent's API address, bound
-// to localhost in the pod.
+// Catalog reads and writes the rows of the catalog in one copy of the store.
 type Catalog struct {
-	base string
-	http *http.Client
+	copy storeCopy
 }
 
-// NewCatalog builds a client from the agent's base address and an HTTP client.
-// A test hands in an httptest server's base and its client.
+// NewCatalog builds the catalog that one Corrosion agent keeps, from the
+// agent's base address and an HTTP client. A test gives the address and the
+// client of its server.
 func NewCatalog(base string, httpClient *http.Client) *Catalog {
-	return &Catalog{base: base, http: httpClient}
+	return &Catalog{copy: &corrosionAgent{store: "catalog", base: base, http: httpClient}}
 }
 
-// statement is one SQL statement and its bound parameters. Every value is a
-// parameter and never concatenated into the SQL, so a title with a quote in it
-// is data and not syntax.
-type statement struct {
-	sql    string
-	params []any
-}
-
-// transactionResponse is the agent's answer: one result per statement, each
-// with the rows it changed or the error that stopped it.
-//
-// Version is the db version this write left on the writing agent,
-// and null where the write changed nothing. ActorID is that agent's own
-// id. Together they name the write a standing copy has to hold, which is
-// how a Job proves its rows landed.
-type transactionResponse struct {
-	Results []transactionResult `json:"results"`
-	Version *int64              `json:"version"`
-	ActorID string              `json:"actor_id"`
-}
-
-type transactionResult struct {
-	RowsAffected int    `json:"rows_affected"`
-	Error        string `json:"error"`
-}
-
-// What one write left behind: the rows it applied, the agent that
-// applied them, and the db version that agent gave the last request of the
-// batch. A caller that only counts rows reads the count and drops the rest.
-type writeMade struct {
-	applied int
-	actor   string
-	version int64
-}
-
-// apply chunks the statements into requests of at most maxBatch and posts each.
+// apply runs the statements in transactions of at most maxBatch each.
 // It returns the rows applied so far and stops at the first failure, so a caller
 // sees both what landed and what broke.
 func (c *Catalog) apply(ctx context.Context, statements []statement) (int, error) {
@@ -79,79 +35,18 @@ func (c *Catalog) apply(ctx context.Context, statements []statement) (int, error
 	return made.applied, err
 }
 
-// ApplyMade is apply with the write's own identity kept: the actor
+// ApplyMade is apply with the write's own name kept: the actor
 // and the newest version the batch made. A Job writes its run through this
 // one, because the two values are what a confirmer proves it holds.
 func (c *Catalog) applyMade(ctx context.Context, statements []statement) (writeMade, error) {
 	made := writeMade{}
 	for start := 0; start < len(statements); start += maxBatch {
 		end := min(start+maxBatch, len(statements))
-		chunk, err := c.post(ctx, statements[start:end])
-		made.applied += chunk.applied
-		if chunk.actor != "" {
-			made.actor = chunk.actor
-		}
-		made.version = max(made.version, chunk.version)
+		chunk, err := c.copy.apply(ctx, statements[start:end])
+		made = made.and(chunk)
 		if err != nil {
 			return made, err
 		}
-	}
-	return made, nil
-}
-
-// post sends one batch as a JSON array of [sql, [params...]] entries and reads
-// the count applied. A non-2xx status or a per-statement error is a failure the
-// caller sees.
-func (c *Catalog) post(ctx context.Context, statements []statement) (writeMade, error) {
-	body := make([]any, len(statements))
-	for i, s := range statements {
-		params := s.params
-		if params == nil {
-			params = []any{}
-		}
-		body[i] = []any{s.sql, params}
-	}
-	// The payload is strings, numbers, and slices of them, so it always
-	// marshals, and there is no failure here for a caller to answer.
-	payload, _ := json.Marshal(body)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+transactionsPath, bytes.NewReader(payload))
-	if err != nil {
-		return writeMade{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return writeMade{}, err
-	}
-	defer drain(resp.Body)
-
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		message, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
-		return writeMade{}, fmt.Errorf("catalog transaction: %s: %s", resp.Status, message)
-	}
-
-	var result transactionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return writeMade{}, fmt.Errorf("catalog transaction: decoding response: %w", err)
-	}
-	// One result per statement is the contract, so a short answer is a
-	// failure and never a batch that applied.
-	if len(result.Results) != len(statements) {
-		return writeMade{}, fmt.Errorf("catalog transaction: %d results for %d statements",
-			len(result.Results), len(statements))
-	}
-	made := writeMade{actor: result.ActorID}
-	if result.Version != nil {
-		made.version = *result.Version
-	}
-	for _, r := range result.Results {
-		if r.Error != "" {
-			return made, fmt.Errorf("catalog transaction: %s", r.Error)
-		}
-		made.applied += r.RowsAffected
 	}
 	return made, nil
 }

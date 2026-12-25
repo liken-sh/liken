@@ -286,7 +286,8 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 	fmt.Fprintf(log, "library.liken.sh: %s/%s is a %s library at %s\n",
 		namespace, name, kind, mountRoot)
 
-	catalog := NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout})
+	client := &http.Client{Timeout: catalogWriteTimeout}
+	catalog := NewCatalog(api, client)
 	return &scanner{
 		root:           mountRoot,
 		library:        libraryKey(namespace, name),
@@ -303,7 +304,7 @@ func newScanner(started time.Time, log io.Writer) *scanner {
 		webhooks:       os.Getenv(libraryNoteVideosVariable) != "",
 		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
-		verdictAgent:   jobAgentReader(catalog),
+		verdictAgent:   jobAgentReader(client, catalog),
 
 		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
 		subgenres:         readSubgenres(os.LookupEnv(subgenresVariable)),

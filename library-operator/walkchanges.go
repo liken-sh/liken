@@ -66,7 +66,7 @@ func (c *Catalog) videoStates(ctx context.Context, library string) (videoStates,
 		path, _ := cells[0].(string)
 		state, held := states[path]
 		if !held {
-			state = videoState{Size: int64Cell(cells[1]), Modified: int64Cell(cells[2])}
+			state = videoState{Size: cellNumber(cells[1]), Modified: cellNumber(cells[2])}
 		}
 		if item, _ := cells[3].(string); item != "" {
 			state.Items = append(state.Items, item)
@@ -179,13 +179,6 @@ func (c *Catalog) videoRowsOf(ctx context.Context, library string, paths []strin
 		}
 	}
 	return rows, nil
-}
-
-// An integer cell of a query event. The agent sends an integer as a JSON
-// number, which decodes to float64.
-func int64Cell(cell any) int64 {
-	number, _ := cell.(float64)
-	return int64(number)
 }
 
 // The two changes a walk makes to a video that a webhook reports.

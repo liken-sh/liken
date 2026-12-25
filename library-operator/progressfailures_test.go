@@ -186,7 +186,7 @@ func TestTheStoreRefusesAShortAnswer(t *testing.T) {
 		{name: "one result for two statements", body: `{"results":[{"rows_affected":1}]}`, says: "results for"},
 		{name: "a per-statement error", body: `{"results":[{"error":"no such table"},{"rows_affected":0}]}`,
 			says: "no such table"},
-		{name: "an answer that is not JSON", body: `not json`, says: "decoding the answer"},
+		{name: "an answer that is not JSON", body: `not json`, says: "decoding response"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

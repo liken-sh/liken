@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -68,22 +69,20 @@ func (p *progress) recordMark(ctx context.Context, name string, payload []byte) 
 	// fails leaves the mark on the broker: the next delivery writes the
 	// rows that are missing, and recordOutside leaves the ones that stand.
 	works := mark.works(name)
+	var made writeMade
+	written := map[string]bool{}
 	for _, work := range works {
-		err := p.store.recordOutside(ctx, work.row, outsidePlay{
-			PositionVersion: mark.PositionVersion, Player: mark.Player,
-			People:   mark.People,
-			Aliases:  mark.Aliases,
-			Season:   work.season,
-			Episode:  work.episode,
-			Position: work.position,
-			Duration: work.duration,
-			Ended:    true,
-			At:       mark.At,
-		})
+		one, err := p.store.writeOutside(ctx, work.row, mark.outside(work))
 		if err != nil {
 			p.logf("could not record the mark %s: %v", work.row, err)
 			return
 		}
+		written[work.row] = one.changed()
+		made = made.and(one)
+	}
+	if err := p.markUntilDurable(ctx, mark, works, written, made); err != nil {
+		p.logf("kept the mark %s, because its rows may not be on another machine yet: %v", name, err)
+		return
 	}
 	pressed := time.Unix(mark.At, 0).UTC().Format(time.RFC3339)
 	switch {
@@ -107,6 +106,28 @@ func (p *progress) recordMark(ctx context.Context, name string, payload []byte) 
 	// before it fires reads the mark back on its next subscription and
 	// schedules the clear again from the same press.
 	time.AfterFunc(wait, func() { p.clearRecorded("mark "+name, topic) })
+}
+
+// markUntilDurable waits until the rows of a mark are safe on another
+// machine. written says which of them this delivery wrote.
+func (p *progress) markUntilDurable(ctx context.Context, mark titleMark, works []markedWork, written map[string]bool, made writeMade) error {
+	return p.store.untilDurable(ctx, made, rewrite{
+		again: func(ctx context.Context, named []storeRow) (writeMade, error) {
+			var made writeMade
+			for _, work := range works {
+				one, err := p.store.rewriteOutside(ctx, work.row, mark.outside(work), written[work.row],
+					slices.DeleteFunc(slices.Clone(named), func(row storeRow) bool { return !row.isOfPlay(work.row) }))
+				if err != nil {
+					return made, err
+				}
+				made = made.and(one)
+			}
+			return made, nil
+		},
+		own: func(named storeRow) bool {
+			return slices.ContainsFunc(works, func(work markedWork) bool { return named.isOfPlay(work.row) })
+		},
+	})
 }
 
 // clearRecorded clears the message of a recorded mark, or of a recorded
@@ -202,6 +223,21 @@ func (m titleMark) works(name string) []markedWork {
 		}
 	}
 	return works
+}
+
+// outside is the message of one row that the mark writes.
+func (m titleMark) outside(work markedWork) outsidePlay {
+	return outsidePlay{
+		PositionVersion: m.PositionVersion, Player: m.Player,
+		People:   m.People,
+		Aliases:  m.Aliases,
+		Season:   work.season,
+		Episode:  work.episode,
+		Position: work.position,
+		Duration: work.duration,
+		Ended:    true,
+		At:       m.At,
+	}
 }
 
 // unknownMark answers the first mark the message or one of its entries

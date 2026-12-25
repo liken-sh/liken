@@ -205,8 +205,7 @@ func (c *Catalog) countTables(ctx context.Context, tables []string) (map[string]
 			return nil
 		}
 		table, named := cells[0].(string)
-		// A SqliteValue integer arrives as a JSON number.
-		rows, counted := cells[1].(float64)
+		rows, counted := cellWhole(cells[1])
 		if named && counted {
 			held[table] = int(rows)
 		}

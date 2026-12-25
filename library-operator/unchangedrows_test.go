@@ -262,7 +262,7 @@ func TestAReusedPlayNameWritesOnlyWhatDiffers(t *testing.T) {
 	ended := time.Now().UTC()
 	final := playFinal{Phase: playPhaseFinished, PlayUID: "uid-1", Attempt: 1, Pod: "pod-1",
 		Position: "0:07:30", PositionVersion: clock.Next(ended)}
-	if err := store.recordFinal(t.Context(), "play-1", final, 450, 5400, ended); err != nil {
+	if _, _, err := store.recordFinal(t.Context(), "play-1", final, 450, 5400, ended); err != nil {
 		t.Fatal(err)
 	}
 	changed := watchPlays(t, db)

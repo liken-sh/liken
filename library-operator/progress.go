@@ -128,7 +128,7 @@ func newProgressOn(namespace, base, mediaBase string, store *progressStore, log 
 	role.totals = &copyTotals{
 		topic:         progressTotalsTopic(base, namespace),
 		tables:        progressTables,
-		agent:         NewCatalog(store.base, store.http),
+		agent:         &Catalog{copy: store.copy},
 		verdictClient: &http.Client{Timeout: verdictReadTimeout},
 		publish: func(ctx context.Context, topic string, payload []byte, retained bool) error {
 			return role.bus.PublishWait(ctx, topic, payload, retained)
@@ -353,11 +353,12 @@ func (p *progress) recordFinal(ctx context.Context, play string, payload []byte)
 	position := p.seconds(play, final.Position)
 	duration := p.seconds(play, final.Duration)
 
-	if err := p.store.recordFinal(ctx, play, final, position, duration, time.Now().UTC()); err != nil {
+	made, statements, err := p.store.recordFinal(ctx, play, final, position, duration, time.Now().UTC())
+	if err != nil {
 		p.logf("could not record the final status of %s: %v", playNamed(p.namespace, play), err)
 		return
 	}
-	p.acknowledge(ctx, play)
+	p.acknowledge(ctx, play, made, statements)
 }
 
 // forget takes one person out of this namespace's store and answers

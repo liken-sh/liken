@@ -70,7 +70,8 @@ func runTitlesPlace() {
 		api = defaultCatalogAPI
 	}
 	model, _ := time.Parse(time.RFC3339Nano, os.Getenv(titlesModelFittedVariable))
-	catalog := NewCatalog(api, &http.Client{Timeout: catalogWriteTimeout})
+	client := &http.Client{Timeout: catalogWriteTimeout}
+	catalog := NewCatalog(api, client)
 	run := &titlesPlaceRun{
 		namespace:      os.Getenv(libraryNamespaceVariable),
 		name:           os.Getenv(libraryNameVariable),
@@ -78,7 +79,7 @@ func runTitlesPlace() {
 		job:            os.Getenv(jobNameVariable),
 		catalog:        catalog,
 		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
-		verdictAgent:   jobAgentReader(catalog),
+		verdictAgent:   jobAgentReader(client, catalog),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
 		handoffTimeout: handoffTimeout(os.Getenv(handoffTimeoutVariable)),
 		model:          model,
@@ -186,10 +187,8 @@ func (c *Catalog) titlesPlacements(ctx context.Context, library string) (map[str
 			}
 			path, _ := cells[0].(string)
 			row := markRow{Library: library, Path: path, Ordinal: titlesPlacementOrdinal,
-				Kind: markKindCreditsPlacement, Source: markSourceTitles, Start: cellMillis(cells[1])}
-			if confidence, ok := cells[2].(float64); ok {
-				row.Confidence = &confidence
-			}
+				Kind: markKindCreditsPlacement, Source: markSourceTitles, Start: cellMillis(cells[1]),
+				Confidence: cellShare(cells[2])}
 			held[path] = row
 			return nil
 		})

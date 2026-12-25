@@ -735,8 +735,8 @@ func TestTheConfirmerReadsItsPodOutOfTheEnvironment(t *testing.T) {
 		if work.name != testConfirmerPod {
 			t.Errorf("name = %q, want the pod the environment names", work.name)
 		}
-		if work.catalog.base != defaultCatalogAPI {
-			t.Errorf("catalog = %q, want the loopback agent %s", work.catalog.base, defaultCatalogAPI)
+		if agentOf(t, work.catalog.copy).base != defaultCatalogAPI {
+			t.Errorf("catalog = %q, want the loopback agent %s", agentOf(t, work.catalog.copy).base, defaultCatalogAPI)
 		}
 		if !strings.Contains(log.String(), testConfirmerPod) {
 			t.Errorf("log = %q, want the copy it confirms against", log.String())

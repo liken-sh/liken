@@ -141,10 +141,8 @@ func (c *Catalog) estimateMarks(ctx context.Context, library string) (map[string
 			kind, _ := cells[2].(string)
 			source, _ := cells[5].(string)
 			row := markRow{Library: library, Path: path, Ordinal: int(cellNumber(cells[1])), Kind: kind,
-				Start: cellMillis(cells[3]), End: cellMillis(cells[4]), Source: source}
-			if confidence, held := cells[6].(float64); held {
-				row.Confidence = &confidence
-			}
+				Start: cellMillis(cells[3]), End: cellMillis(cells[4]), Source: source,
+				Confidence: cellShare(cells[6])}
 			if row.Ordinal < 0 && row.Ordinal != titlesPlacementOrdinal {
 				held[markKey{Path: path, Ordinal: row.Ordinal}] = row
 				return nil
@@ -153,16 +151,6 @@ func (c *Catalog) estimateMarks(ctx context.Context, library string) (map[string
 			return nil
 		})
 	return provided, held, err
-}
-
-// A column that holds milliseconds or SQL NULL, as an edge of a mark.
-func cellMillis(cell any) *int64 {
-	number, held := cell.(float64)
-	if !held {
-		return nil
-	}
-	value := int64(number)
-	return &value
 }
 
 // One subtitle file of a video, with what chooses it.

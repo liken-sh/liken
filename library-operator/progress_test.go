@@ -35,8 +35,8 @@ func TestNewProgressReadsItsEnvironment(t *testing.T) {
 		if role.namespace != "house" {
 			t.Errorf("namespace = %q, want house", role.namespace)
 		}
-		if role.store.base != defaultProgressAPI {
-			t.Errorf("store = %q, want the loopback agent %s", role.store.base, defaultProgressAPI)
+		if agentOf(t, role.store.copy).base != defaultProgressAPI {
+			t.Errorf("store = %q, want the loopback agent %s", agentOf(t, role.store.copy).base, defaultProgressAPI)
 		}
 		if role.topicBase != defaultTopicBase || role.mediaBase != defaultMediaTopicBase {
 			t.Errorf("bases = %q and %q, want the two defaults", role.topicBase, role.mediaBase)

@@ -18,6 +18,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"time"
@@ -145,9 +146,10 @@ func (e *enricher) awaitCatalogSync(ctx context.Context) error {
 }
 
 // The reader of a Job's own agent that the verdict takes. The Job's agent
-// is the catalog sidecar, which opens the catalog's metrics port.
-func jobAgentReader(catalog *Catalog) agentReader {
-	return agentReader{client: catalog.http, metrics: agentMetricsURL(catalogMetricsPort), catalog: catalog,
+// is the catalog sidecar, which opens the catalog's metrics port. client
+// reads the metrics.
+func jobAgentReader(client *http.Client, catalog *Catalog) agentReader {
+	return agentReader{client: client, metrics: agentMetricsURL(catalogMetricsPort), catalog: catalog,
 		caughtUpAtStart: os.Getenv(copiesCaughtUpVariable) == "true"}
 }
 

@@ -258,6 +258,7 @@ func TestSubscribeReadsWhatItCanAndSurfacesTheRest(t *testing.T) {
 // in the middle of a Job.
 func proxyCatalog(t *testing.T, catalog *Catalog, refuse func(path string, body []byte) bool) *Catalog {
 	t.Helper()
+	agent := agentOf(t, catalog.copy)
 	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if refuse(r.URL.Path, body) {
@@ -269,13 +270,13 @@ func proxyCatalog(t *testing.T, catalog *Catalog, refuse func(path string, body 
 		// it, a subscription the caller dropped holds this server open for
 		// ever and the test's own shutdown waits on it.
 		forward, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
-			catalog.base+r.URL.Path, bytes.NewReader(body))
+			agent.base+r.URL.Path, bytes.NewReader(body))
 		if err != nil {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
 		forward.Header.Set("Content-Type", "application/json")
-		answer, err := catalog.http.Do(forward)
+		answer, err := agent.http.Do(forward)
 		if err != nil {
 			w.WriteHeader(http.StatusBadGateway)
 			return

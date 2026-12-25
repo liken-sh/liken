@@ -35,8 +35,8 @@ func TestNewReporterReadsItsEnvironment(t *testing.T) {
 		if report.namespace != "house" {
 			t.Errorf("namespace = %q, want house", report.namespace)
 		}
-		if report.catalog.base != defaultCatalogAPI {
-			t.Errorf("catalog = %q, want the loopback agent %s", report.catalog.base, defaultCatalogAPI)
+		if agentOf(t, report.catalog.copy).base != defaultCatalogAPI {
+			t.Errorf("catalog = %q, want the loopback agent %s", agentOf(t, report.catalog.copy).base, defaultCatalogAPI)
 		}
 		if want := catalogAvailabilityTopic(defaultTopicBase, "house"); report.availabilityTopic != want {
 			t.Errorf("availability topic = %q, want %q", report.availabilityTopic, want)
@@ -581,6 +581,7 @@ func TestTheReporterPublishesOfflineOnItsWayOut(t *testing.T) {
 func TestTheReporterOpensTheStreamAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		catalog, _ := newSQLiteCatalog(t)
+		agent := agentOf(t, catalog.copy)
 		attempts := make(chan struct{}, 8)
 		refusing := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, subscriptionsPath) {
@@ -591,7 +592,7 @@ func TestTheReporterOpensTheStreamAgain(t *testing.T) {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
-			http.Redirect(w, r, catalog.base+r.URL.Path, http.StatusTemporaryRedirect)
+			http.Redirect(w, r, agent.base+r.URL.Path, http.StatusTemporaryRedirect)
 		}))
 
 		servingReporter(t, NewCatalog(apiservertest.Host, refusing.Client()))

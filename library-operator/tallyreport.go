@@ -76,7 +76,7 @@ func decodeTally(cells []any) (libraryTally, bool) {
 	container, _ := cells[2].(string)
 	metric, _ := cells[4].(string)
 	labels, _ := cells[5].(string)
-	value, _ := cells[6].(float64)
+	value, _ := cellReal(cells[6])
 	return libraryTally{
 		Worker:    worker,
 		Job:       job,
