@@ -3,8 +3,14 @@
 Proposed on 2026-12-24. Built on 2026-12-25. Before that day's removal of
 Corrosion, the catalog and the progress store of the installations that
 moved ran in `Database`s through the two annotations that this plan
-describes. No drill of [How it will be proved](#how-it-will-be-proved) has
-run with a release that has no Corrosion.
+describes. Release `2026.12.25-003` has no Corrosion. A testbed of one
+machine and a home cluster with four screens took it on the same day, by the
+[upgrade guide](../../docs/content/docs/guides/upgrade-from-corrosion.md).
+Each kept every row of the watch history. The testbed's catalog filled
+itself again in about seven minutes, with the same number of movies, series,
+episodes, and files, and a film played there was recorded. The drills with a
+power cut, a restart of each durable node, and a screen that was off, under
+[How it will be proved](#how-it-will-be-proved), have not run.
 
 These parts are built differently from the text below, or not at all:
 

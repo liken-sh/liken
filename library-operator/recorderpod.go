@@ -66,9 +66,9 @@ func (o *operator) standRecorder(ctx context.Context, catalog *NamespaceCatalog,
 		o.broker.address, o.topicBase, o.mediaTopicBase), now)
 }
 
-// oldProgressClaim says whether the claim is there on which releases before
-// 2026.12.26 kept the watch history. The operator reads nothing from it and
-// never deletes it.
+// oldProgressClaim says whether the claim is there on which release
+// 2026.12.25-002 and older ones kept the watch history. The operator reads
+// nothing from it and never deletes it.
 func (o *operator) oldProgressClaim(ctx context.Context, catalog *NamespaceCatalog) (bool, error) {
 	_, err := o.readClaim(ctx, catalog.Metadata.Namespace, oldProgressClaimName(catalog.Metadata.Name))
 	if errors.Is(err, apiclient.ErrNotFound) {

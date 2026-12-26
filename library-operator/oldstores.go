@@ -1,9 +1,9 @@
 package main
 
-// oldstores.go takes away what releases before 2026.12.26 made for a Catalog
-// and this one does not use: the pods of their two stores, and the conditions
-// about them. Their claims stay, because they can have the only copy of the
-// watch history, and a person deletes them.
+// oldstores.go takes away what release 2026.12.25-002 and older ones made for
+// a Catalog and this one does not use: the pods of their two stores, and the
+// conditions about them. Their claims stay, because they can have the only copy
+// of the watch history, and a person deletes them.
 
 import (
 	"context"
