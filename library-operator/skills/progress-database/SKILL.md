@@ -1,6 +1,6 @@
 ---
 name: progress-database
-description: "Move the watch history of a namespace, its progress store, from Corrosion to a Database of sqlite-operator: stop recording, compare the copies, import with progress-import, compare again, and go back. Use when a Catalog should get the annotation library.liken.sh/progress-database, when ProgressInDatabase is False with ImportNeeded, or when an import is refused."
+description: "Move the watch history of a namespace, its progress store, from Corrosion to a Database of sqlite-operator: stop recording, compare the copies, import with progress-import, compare again, and go back with progress-export. Use when a Catalog should get the annotation library.liken.sh/progress-database, when ProgressInDatabase is False with ImportNeeded, or when an import is refused."
 ---
 
 This skill is the guide at https://liken.sh/library/docs/guides/progress-database/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -81,13 +81,36 @@ rows.
 
 ## Go back
 
-The pods and the volumes of Corrosion stay, and nothing writes to them. To
-go back, remove the annotation:
+The pods and the volumes of Corrosion stay, and nothing writes to them. So
+Corrosion has nothing of what was recorded since the move, until you copy
+it. Do that before you remove the annotation:
 
-    kubectl -n media annotate catalog media library.liken.sh/progress-database-
+1. End every film, and keep everybody from marking a title until the last
+   step.
 
-The recorder and the screens then use Corrosion again. It has nothing of
-what was recorded since the move.
+2. Write what changed since the move to a file. This includes rows that
+   were deleted, such as those of a person who was forgotten. The file has
+   the names of titles and people, so do not share it:
+
+        kubectl -n media exec media-progress-0 -c recorder -- \
+          /library-operator-pod progress-export > since-the-move.json
+
+   It has `[` and `]` alone when nothing changed. Then go on with step 5.
+
+3. Send the file to an agent of Corrosion:
+
+        kubectl -n media port-forward pod/media-progress-0 18081:8081 &
+        curl --fail-with-body -H 'Content-Type: application/json' \
+          --data-binary @since-the-move.json http://127.0.0.1:18081/v1/transactions
+
+4. Compare the two stores as in step 5 of the move. Go on only when they
+   are equal. Then delete the file.
+
+5. Remove the annotation:
+
+        kubectl -n media annotate catalog media library.liken.sh/progress-database-
+
+The recorder and the screens then use Corrosion again.
 
 A release from before this annotation ignores it. It records into
 Corrosion, and the `Database` gets nothing of that.

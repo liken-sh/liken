@@ -522,8 +522,10 @@ after its transaction, the next run finds the same rows and waits again.
 
 The screens change when the recorder reports that the rows are there. The
 pods and volumes of Corrosion stay as they are, so a person goes back when
-they remove the annotation. What was recorded since the move is then
-missing there.
+they remove the annotation. `progress-export` prints what was recorded
+since the move as a body for Corrosion's write API, with the rows that were
+deleted. A row that the `Database` never had is not deleted in Corrosion.
+Nothing copies in this direction by itself.
 
 ### The comparison of all copies
 
