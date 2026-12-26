@@ -27,7 +27,7 @@ var templateFiles embed.FS
 
 // prekVersion is the version of prek that every prek job and the root
 // workflow's repository job run, so a hook behaves the same in each.
-const prekVersion = "0.6.1"
+const prekVersion = "0.6.2"
 
 // prekSHA256 is the SHA-256 digest of prek's x86_64-unknown-linux-gnu
 // archive at prekVersion, which prek-action downloads on the
@@ -37,7 +37,7 @@ const prekVersion = "0.6.1"
 // sha256 input, and the action fails on a mismatch.
 // `ci/latest.sh --bump prek` writes both constants, after it checks the
 // archive against the release's .sha256 file and its GitHub attestation.
-const prekSHA256 = "4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5"
+const prekSHA256 = "fb79ab5581e7aec52bb13c5e00903c71f8e2e7502af9d4b0a5428229cd735e00"
 
 // fluxVersionFile holds the flux release that the OS ships. The
 // publish job pushes each deploy artifact with the flux CLI of that

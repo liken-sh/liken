@@ -94,10 +94,10 @@ jobs:
       # with the change it would make. sha256 is the digest
       # that prekSHA256 in ci/workflow.go pins, because the action checks
       # only the versions in its own table.
-      - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
+      - uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
         with:
-          prek-version: 0.6.1
-          sha256: 4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5
+          prek-version: 0.6.2
+          sha256: fb79ab5581e7aec52bb13c5e00903c71f8e2e7502af9d4b0a5428229cd735e00
           extra-args: --all-files ffmpeg/
 
   # Each image builds through docker-bake.hcl at the top of the
