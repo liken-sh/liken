@@ -54,9 +54,16 @@ The commands use the `Catalog` `media` in the namespace `media`, and the
    code 0. `progress-compare` without an argument explains how to repair a
    copy that lacks rows.
 
-3. Back up the store in Corrosion, which is the file `state.db` on the
-   volume of each pod. A copy of this file alone, while its agent runs,
-   can lack the newest rows, so check it with `progress-compare` too.
+3. Back up the store in Corrosion. This writes a whole copy beside the
+   store, on the volume of the pod:
+
+        kubectl -n media exec media-progress-0 -c progress -- \
+          /corrosion --config /etc/corrosion/progress.toml backup /var/lib/progress/backup.db
+
+   Do not copy the file `state.db` in its place. The newest rows are not
+   in that file while its agent runs. Copy `backup.db` from the volume to
+   another machine, and compare it there with an address of step 2:
+   `progress-compare` takes the name of a file too.
 
 4. Import. The command writes all rows in one transaction, and then waits
    until other machines have them. When it stops before it says
@@ -73,7 +80,9 @@ The commands use the `Catalog` `media` in the namespace `media`, and the
    a title during the move, it records that now, and the comparison names
    this one play. For another copy of the `Database`, run
    `progress-compare` with the directory of the volume in a pod that mounts
-   it, and compare the checksums.
+   it, and compare the checksums. On a node that had no copy, the pod
+   itself starts one, and it has only a part of the rows until it is full.
+   So when rows are missing there, run the comparison once more.
 
 `ProgressInDatabase` is now `True`, and the screens restart once and read
 the `Database`. An import never writes into a `Database` that has other
@@ -116,4 +125,7 @@ A release from before this annotation ignores it. It records into
 Corrosion, and the `Database` gets nothing of that.
 
 To move once more after a way back, make a new `Database`, and name it in
-the annotation.
+the annotation. Never name the old one again. The recorder starts at once
+on a `Database` that has a play, and `ProgressInDatabase` is `True` without
+an import. Everything that Corrosion recorded since the way back is then
+missing.
