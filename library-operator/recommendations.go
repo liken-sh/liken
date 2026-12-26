@@ -131,7 +131,7 @@ func (p *progress) recordRecommendation(ctx context.Context, name string, payloa
 	default:
 		p.logf("recorded %s, pressed at %s, pairs of people recommended: %d", name, pressed, len(press.pairs(name)))
 	}
-	p.clearRecorded("recommendation "+name, topic)
+	p.answer(topic, nil)
 }
 
 // readPress reads one message, and answers an error for one that has no row

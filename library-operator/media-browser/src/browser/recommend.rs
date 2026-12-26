@@ -2,7 +2,7 @@
 // for the picker, the browser raises it over the stack, and the link at its
 // foot sends the choice. The press is on the page at once, because the source
 // draws the presses that the store does not have yet. The store's own changes
-// come back on the stream of the progress store, as a play's position does,
+// come back from the follower of the store, as a play's position does,
 // whichever screen sent them.
 
 use super::{Browser, lines};

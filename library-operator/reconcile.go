@@ -1,7 +1,6 @@
 package main
 
-// One pass over one Library: resolve the storage it names, stand its
-// catalog claim, start its Job when one is due and no other Job of it is
+// One pass over one Library: resolve the storage it names, start its Job when one is due and no other Job of it is
 // unfinished, and write what all of it says into its status.
 //
 // The order is the order of the conditions. A Library that names a
@@ -40,8 +39,7 @@ type binding struct {
 //
 // The catalog is a precondition beside the storage. A Library gets a
 // Job only when its storage is bound and its namespace holds exactly
-// one Catalog. Every Job's catalog agent joins the cluster that Catalog
-// creates and uses a volume that it sizes.
+// one Catalog.
 func (o *operator) reconcile(ctx context.Context, library *Library, choice catalogChoice,
 	jobs []Job, pods []Pod, providers providerSet, now time.Time) error {
 	if err := o.holdLibrary(ctx, library); err != nil {
@@ -64,13 +62,9 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	}
 
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
-	var heldUntil time.Time
 	o.publishMark(libraryRefreshTopic(o.topicBase, namespace, name), factReopenTimes(library))
-	trial := o.trialIn(namespace)
-	if trial != nil {
-		o.publishMark(libraryRefreshTopic(trial.base, namespace, name), factReopenTimes(library))
-	}
-	jobs = trial.jobsOn(jobs)
+	catalog := o.databases[namespace].catalog
+	jobs = jobsOn(catalog.name, jobs)
 	report := reportFor(library, o.reportOf(namespace, name), providers)
 	o.metrics.observeLibraryReport(library, report)
 	o.metrics.observeTitlesModels(library)
@@ -91,9 +85,6 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		if err := o.retireLegacyWorkers(ctx, library); err != nil {
 			return err
 		}
-		if err := o.standCatalogClaim(ctx, library, choice.catalog); err != nil {
-			return err
-		}
 		if err := o.retireOwnedClaimTemplates(ctx, library); err != nil {
 			return err
 		}
@@ -104,34 +95,22 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		}
 	}
 	if libraryStands(bound, choice) && clients.reason == "" {
-		// A worker runs no catalog agent and waits for no source, so it
+		// A worker reads no catalog and waits for no source, so it
 		// starts whatever the gate of the library Job says.
 		if err := o.runFactWorkers(ctx, library, report, jobs, templates, now); err != nil {
 			return err
 		}
 		// The fit of the titles model is a worker of the same kind: one pod
-		// on the volume, with no catalog agent.
+		// on the volume, with no catalog.
 		if err := o.runTitlesFit(ctx, library, report, jobs, now); err != nil {
 			return err
 		}
-		// A Job that reads the catalog waits while a durable catalog copy
-		// is behind, because the Job's agent syncs from those copies. The
-		// hold has a bound, and a Job created past it posts an Event. A
-		// worker reads no catalog, and a cleanup Job's deletes reach a copy
-		// that is behind as it fills, so neither waits.
-		// The Jobs of a trial read none of those copies.
-		until, behind := catalogCopiesHold(choice.catalog)
-		behind = behind && trial == nil
-		if behind && now.Before(until) {
-			heldUntil = until
-		} else {
-			created := o.jobsCreated
+		// A Job that writes the catalog waits until the Database can be
+		// used, because a Job has a deadline.
+		if catalog.blocked.reason == "" {
 			var err error
 			if jobs, err = o.runCatalogJobs(ctx, library, choice.catalog, report, jobs, providers, now); err != nil {
 				return err
-			}
-			if behind && o.jobsCreated > created {
-				postStartedBehindCopies(o.recorder, library, until)
 			}
 		}
 	}
@@ -145,13 +124,13 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 		jobs:              jobs,
 		sources:           checkSources(library, providers),
 		resolved:          resolveSources(library, providers),
-		online:            o.reporterOnline(namespace),
+		online:            o.reporters.onlineFor(namespace),
 		gpuTemplates:      templates,
 		titlesFit:         o.titlesFits.latestFor(namespace, name),
 		titlesPlacing:     o.titlesPlacings.latestFor(namespace, name),
 		operatorNamespace: o.namespace,
 		fault:             o.observeJobFault(ctx, jobs, pods, report, namespace, name, now),
-		copiesHeldUntil:   heldUntil,
+		database:          catalog.blocked,
 		clients:           clients,
 	}
 	return writeLibraryStatus(ctx, o.recorder, o.client, o.versions.libraries, library,
@@ -284,10 +263,11 @@ func libraryVolume(volume *PersistentVolume) *LibraryVolume {
 // any placing it created.
 func (o *operator) runCatalogJobs(ctx context.Context, library *Library, catalog *NamespaceCatalog, report *libraryReport,
 	jobs []Job, providers providerSet, now time.Time) ([]Job, error) {
-	if o.trialHoldsJobs(library.Metadata.Namespace, report) {
+	// Without a report, the operator does not know what the Database has.
+	if report == nil {
 		return jobs, nil
 	}
-	// The placing of the end titles runs an agent on the catalog claim, as
+	// The placing of the end titles writes the catalog, as
 	// a library Job does, so the Job it creates joins the list the library
 	// step reads, and that step starts no Job beside it.
 	placing, err := o.runTitlesPlace(ctx, library, report, jobs, now)
@@ -333,9 +313,8 @@ func (o *operator) stopTurnedOffJobs(ctx context.Context, library *Library, jobs
 // template, the created pod when there was none, the stale pod marked as
 // deleted when this pass deleted it, and nil when another writer created
 // it first. Every pod this
-// operator stands and rebuilds goes through here: a Catalog's catalog pod
-// and a Player's screen pod both. A stale copy of a store of two or more
-// copies is the exception, and copyevictions.go evicts it.
+// operator stands and rebuilds goes through here: the reporter, the recorder,
+// and the Jellyfin pod of a Catalog, and a Player's screen pod.
 //
 // A Deployment finds a stale pod by stamping a hash of the
 // template it built and comparing that hash, never by comparing live
@@ -379,14 +358,9 @@ func (o *operator) standPod(ctx context.Context, desired *Pod, now time.Time) (*
 	// it completes, so one divergence causes one delete and not one
 	// delete per pass.
 	//
-	// On a class that is not per-node this wait is also the ReadWriteOnce
-	// handoff for the catalog pod, whose claim admits one pod at a time:
-	// the pass creates the replacement only after the old pod releases
-	// the claim, which is the create on the not-found branch above.
-	//
-	// A screen pod's catalog claim is ReadWriteOnce on such a class as
-	// well, so the same wait is its handoff: the replacement mounts the
-	// claim only after the pod before it has released it.
+	// The wait also means that two recorders never write at the same time, and
+	// that a screen's art claim, which is ReadWriteOnce on a class that is not
+	// per-node, is free for the replacement.
 	if live.Metadata.DeletionTimestamp != "" {
 		return live, nil
 	}

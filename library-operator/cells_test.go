@@ -83,13 +83,13 @@ func (w wholeNumbers) query(ctx context.Context, read statement,
 // Each reader of the catalog that takes a number, over the same rows in both
 // types.
 func TestTheReadersOfTheCatalogTakeTheNumbersOfAFile(t *testing.T) {
-	overHTTP, _ := newSQLiteCatalog(t)
+	catalog, _ := newSQLiteCatalog(t)
 	started := time.Unix(1_700_000_000, 0).UTC()
 	start, end, sure, whole := int64(5_400_000), int64(5_700_000), 0.75, float64(1)
 	video := fileRow{Library: estimateLibrary, Path: "One/one.mkv", Type: fileTypeVideo, Role: fileRolePrimary, Present: true,
 		SizeBytes: 7_000_000_000, DurationMs: 5_800_000, Modified: 1_690_000_000, CreditsChapterMs: 5_500_000,
 		Items: []fileItem{{Item: "movie:tmdb:1"}}}
-	if err := upsertWalk(t.Context(), overHTTP, &walkResult{
+	if err := upsertWalk(t.Context(), catalog, &walkResult{
 		movies: []movieRow{{Library: estimateLibrary, Id: "movie:tmdb:1", Path: "One", Title: "One", Added: 1_680_000_000, SetID: "set:tmdb:9"}},
 		files:  []fileRow{video},
 		marks: []markRow{
@@ -103,16 +103,16 @@ func TestTheReadersOfTheCatalogTakeTheNumbersOfAFile(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := overHTTP.UpsertRun(t.Context(), estimateLibrary, libraryRun{Worker: "scan", Job: "scan-1",
-		Started: started, Finished: started.Add(time.Minute), Unidentified: 2, Removed: 3, Version: 12}); err != nil {
+	if err := catalog.UpsertRun(t.Context(), estimateLibrary, libraryRun{Worker: "scan", Job: "scan-1",
+		Started: started, Finished: started.Add(time.Minute), Unidentified: 2, Removed: 3}); err != nil {
 		t.Fatal(err)
 	}
-	counted := newTallies(overHTTP, estimateLibrary, "scan", "scan-1", "scan", started)
+	counted := newTallies(catalog, estimateLibrary, "scan", "scan-1", "scan", started)
 	counted.add(tallyAttempts, 4, "fact", factCredits, "result", attemptFound)
 	if err := counted.flush(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	ofAFile := &Catalog{copy: wholeNumbers{overHTTP.copy}}
+	ofAFile := &Catalog{copy: wholeNumbers{catalog.copy}}
 
 	readers := []struct {
 		name string
@@ -136,7 +136,7 @@ func TestTheReadersOfTheCatalogTakeTheNumbersOfAFile(t *testing.T) {
 	}
 	for _, reader := range readers {
 		t.Run(reader.name, func(t *testing.T) {
-			want, err := reader.read(overHTTP)
+			want, err := reader.read(catalog)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -157,8 +157,8 @@ func TestTheReadersOfTheCatalogTakeTheNumbersOfAFile(t *testing.T) {
 // The recorder compares numbers of the row before it writes. An older
 // message must not win because the row's numbers read as 0.
 func TestTheRecorderComparesTheNumbersOfAFile(t *testing.T) {
-	overHTTP, db := newSQLiteProgressStore(t)
-	store := &progressStore{copy: wholeNumbers{overHTTP.copy}}
+	inMemory, db := newSQLiteProgressStore(t)
+	store := &progressStore{copy: wholeNumbers{inMemory.copy}}
 	held := outsidePlay{Player: "jellyfin", Position: 900, Duration: 3600, At: testRecordedAt.Unix(), Ended: true}
 	if err := store.recordOutside(t.Context(), "outside-1", held); err != nil {
 		t.Fatal(err)
@@ -176,8 +176,5 @@ func TestTheRecorderComparesTheNumbersOfAFile(t *testing.T) {
 
 	if row := heldPlay(t, db, "outside-1"); row.Position != 900 || row.Ended != held.At {
 		t.Errorf("row = %+v, want the position and the end it had", row)
-	}
-	if alive, err := store.peersAlive(t.Context()); err != nil || !alive {
-		t.Errorf("peersAlive = %v, %v, want the one peer", alive, err)
 	}
 }

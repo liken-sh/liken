@@ -9,8 +9,7 @@ package main
 //
 // A phase ends when every phase it waits for has ended and one pass after
 // that found no work. Between passes it waits for an event: a row change on
-// a table its gap queries read, which the local agent's update stream
-// reports, or a mark on the phases volume. It polls nothing.
+// a table its gap queries read, which the store reports, or a mark on the phases volume. It polls nothing.
 
 import (
 	"context"
@@ -94,8 +93,8 @@ func (e *enricher) pass(ctx context.Context, facts []string) error {
 //
 // The walk writes the rows of up to scanFlushBatch titles, and then the
 // attempts of those titles from their ledgers. A phase that reads its gap in
-// between asks a provider again about each of them. A Database is empty before
-// its first walk, so this could be every title of the library.
+// between asks a provider again about each of them. The catalog has nothing of a
+// library before its first walk, so this could be every title of the library.
 func (e *enricher) awaitWalk(ctx context.Context) (walked bool, err error) {
 	if e.board == nil || !slices.Contains(e.needs, scanPhase) {
 		return true, nil

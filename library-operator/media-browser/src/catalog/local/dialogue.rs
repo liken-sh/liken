@@ -1,4 +1,4 @@
-// Dialogue search over the agent's replica. The catalog's `dialogue` rows
+// Dialogue search over the catalog's replica. The catalog's `dialogue` rows
 // say which text file each video has, the library volumes hold the files,
 // and this source keeps an index of its own over them. No thread
 // that does the work ever holds a frame: one keeps the index current, one
@@ -37,16 +37,16 @@ pub struct Dialogue {
     /// between two texts of one video that say a line as well.
     pub languages: Vec<String>,
     /// The free space on its volume, in bytes, at which the index stops
-    /// growing. The catalog's agent writes to the same volume, and an agent
-    /// on a full volume cannot run. Below a quarter of this, the index is
+    /// growing. The cache of scaled art writes to the same volume, and stops
+    /// at the first write that fails. Below a quarter of this, the index is
     /// deleted.
     pub reserve: u64,
 }
 
-/// The free space an index leaves by default: 512 MiB. The agent's log of a
-/// first sync and its own upkeep fit in it, and the default claim of 2Gi
-/// still holds a catalog of 1 GiB and the index of a large library.
-pub const RESERVE: u64 = 512 << 20;
+/// The free space an index leaves by default: 192 MiB. The operator keeps the
+/// budget of the art cache below the size of its claim, and the index takes
+/// what is left above this.
+pub const RESERVE: u64 = 192 << 20;
 
 // What the threads share.
 struct Files {
@@ -80,6 +80,16 @@ impl Threads {
         clock: impl Clock + Clone,
     ) -> Self {
         let index = dialogue.index.clone();
+        // The directory comes first, because the volume of a missing one does
+        // not say what it has free.
+        if let Some(directory) = index.parent()
+            && let Err(error) = std::fs::create_dir_all(directory)
+        {
+            eprintln!(
+                "media-browser: cannot make the directory of the dialogue index {}: {error}",
+                directory.display()
+            );
+        }
         let files = Arc::new(Files {
             database,
             dialogue,
@@ -105,13 +115,13 @@ impl Threads {
 
 #[cfg(test)]
 impl crate::catalog::local::LocalCatalog {
-    // How many changes of the `dialogue` table this source has taken in.
-    pub(in crate::catalog::local) fn dialogue_revision(&self) -> u64 {
-        let threads = self
-            .dialogue
-            .as_ref()
-            .expect("the source searches dialogue");
-        *threads.changes.revision.lock().unwrap()
+    // The changes of the `dialogue` table that this source has taken in.
+    pub(in crate::catalog::local) fn dialogue_changes(&self) -> Arc<Shared> {
+        let threads = self.dialogue.as_ref();
+        threads
+            .expect("the source searches dialogue")
+            .changes
+            .clone()
     }
 }
 

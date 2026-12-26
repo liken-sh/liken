@@ -20,10 +20,7 @@ use crate::catalog::{Slot, Source};
 
 const FEATURES: &str = "screening/features";
 const SERIALS: &str = "screening/serials";
-const SCHEMA: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../corrosion/schema/catalog.sql"
-);
+const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/catalog.sql");
 
 // The second every fixture's text file was written at.
 const WRITTEN: i64 = 1_000_000;
@@ -551,15 +548,17 @@ fn a_row_of_an_unknown_library_is_no_work_to_wait_for() {
     assert_eq!(passed(&screen), Pass::Done);
 }
 
-// The whole source: a video whose row lands while the browser runs is
-// found without a restart.
+// The whole source, with its index in a directory that is not there yet.
 #[test]
 fn a_source_indexes_on_a_thread_of_its_own_and_answers_through_the_waker() {
     let screen = Screen::new();
     screen.film(1, 5.0, "Bring the lantern.");
     let (sender, woken) = std::sync::mpsc::channel();
-    let mut source = LocalCatalog::new(screen.dir.path().join("catalog.db"), "http://127.0.0.1:1")
-        .with_dialogue(screen.dialogue(0), "http://127.0.0.1:1");
+    let mut source =
+        LocalCatalog::new(screen.dir.path().join("catalog.db")).with_dialogue(Dialogue {
+            index: screen.dir.path().join("index/dialogue.db"),
+            ..screen.dialogue(0)
+        });
     source.wake_by(Arc::new(move || {
         let _ = sender.send(());
     }));

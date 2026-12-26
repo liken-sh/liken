@@ -20,7 +20,7 @@ func TestTheLongestListFitsWhatCarriesIt(t *testing.T) {
 		// leaves room for the rest of the Job, and for a change of it.
 		roomyJob = 1536 << 10 / 4
 	)
-	list := schemaField(t, catalogSchema(t), "schema", "openAPIV3Schema", "properties", "spec",
+	list := schemaField(t, catalogCRDVersion(t), "schema", "openAPIV3Schema", "properties", "spec",
 		"properties", "subgenres").(map[string]any)
 	field := func(keys ...string) map[string]any {
 		return schemaField(t, list, append([]string{"items", "properties"}, keys...)...).(map[string]any)

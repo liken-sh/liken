@@ -52,7 +52,7 @@ const (
 	// The index of a file, the places of its blocks, and the text of one track
 	// are in memory at once, and one budget in subtitletracks bounds them for
 	// the whole file. A film takes 18 MB in all.
-	dialogueMemoryLimit = "128Mi"
+	dialogueMemoryLimit = "256Mi"
 )
 
 // The codecs of a text subtitle track, by ffprobe's names.

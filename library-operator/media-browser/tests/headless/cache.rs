@@ -15,8 +15,6 @@ fn cached_catalog_run(
         &[
             "--catalog",
             &text(database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("drill/films={}", text(volume)),
             "--cache-dir",

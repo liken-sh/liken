@@ -254,9 +254,8 @@ store held.
 ## 4. The backfill
 
 The operator runs one backfill on its own, with no step for you to
-take. It waits until every durable copy of the progress store is up,
-then runs one `Job` named after the `Catalog` with the suffix
-`-jellyfin-backfill`.
+take. It waits until the recorder is ready, then runs one `Job` named
+after the `Catalog` with the suffix `-jellyfin-backfill`.
 
 For every Jellyfin user the `Job` reads two lists. It records an item
 with a resume point at the position Jellyfin holds, even when a person
@@ -282,10 +281,9 @@ cannot name the plays that the connection lost. The operator then runs
 the `Job` again.
 
 The reconcile reads the same two lists at every start. The backfill
-keeps one job of its own: it waits until every durable copy of the
-progress store is up, and it reports in `status.jellyfin` that the whole
-history of a server reached the store once. The reconcile waits only
-for the progress role's online message, and reports in the pod log.
+keeps one job of its own: it reports in `status.jellyfin` that the whole
+history of a server reached the store once. The reconcile reports only in
+the pod log.
 
 `status.jellyfin` on the `Catalog` reports the state of the backfill:
 

@@ -486,6 +486,6 @@ On a cluster, a drill on a namespace of three copies of each store:
 - A `Job` whose own copy refills for longer than `SYNC_TIMEOUT`, 10
   minutes by default, fails and retries, and on a `per-node` claim a
   retry on another node starts from an empty directory again.
-- The open problem
-  `../open-problems/a-store-with-one-copy-loses-its-data-when-its-pod-moves.md`
-  is related: a replacement placed on its old node needs no refill.
+- The open problem of a store with one copy that loses its data when its
+  pod moves is related: a replacement placed on its old node needs no
+  refill. [Plan 122](122-the-stores-move-to-sqlite-operator.md) settled it.

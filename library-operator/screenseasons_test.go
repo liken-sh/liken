@@ -36,7 +36,7 @@ func TestTheSeasonsOfACatalogReachTheBrowser(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			pod := buildScreenPod(denScreen(), houseLibraries(), catalogOfSeasons(test.seasons),
-				testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
+				"", testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 			got := ""
 			for _, variable := range pod.Spec.Containers[0].Env {
 				if variable.Name == seasonsVariable {
@@ -73,7 +73,7 @@ func TestAnEmptyListOfSeasonsStaysAnEmptyList(t *testing.T) {
 }
 
 func TestTheSchemaHoldsTheOperatorsSeasons(t *testing.T) {
-	seasons := schemaField(t, catalogSchema(t), "schema", "openAPIV3Schema", "properties",
+	seasons := schemaField(t, catalogCRDVersion(t), "schema", "openAPIV3Schema", "properties",
 		"spec", "properties", "seasons").(map[string]any)
 
 	encoded, err := json.Marshal(seasons["default"])
@@ -112,7 +112,7 @@ func TestTheSchemaTakesTheDaysTheBrowserReads(t *testing.T) {
 		"easter-61": false, "Easter": false,
 	}
 	for _, end := range []string{"from", "to"} {
-		field := schemaField(t, catalogSchema(t), "schema", "openAPIV3Schema", "properties", "spec",
+		field := schemaField(t, catalogCRDVersion(t), "schema", "openAPIV3Schema", "properties", "spec",
 			"properties", "seasons", "items", "properties", end).(map[string]any)
 		pattern := regexp.MustCompile(field["pattern"].(string))
 		for day, takes := range cases {

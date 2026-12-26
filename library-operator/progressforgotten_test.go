@@ -12,17 +12,14 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // progressOnABroker is the house namespace's progress role over a store in
 // SQLite, subscribed through its own bus to the broker.
 func progressOnABroker(t *testing.T, broker *retainBroker) {
 	t.Helper()
-	server := apiservertest.Start(t, &sqliteAgent{db: newSQLiteProgress(t)})
-	role := newProgressOn("house", defaultTopicBase, defaultMediaTopicBase,
-		newProgressStore(apiservertest.Host, server.Client()), io.Discard)
+	role := progressOver(memoryOver(newSQLiteProgress(t)), io.Discard)
+	role.recording.Store(true)
 	role.bus = newBus(testBusAddress, "progress-house", nil, role.onConnect, role.onMessage)
 	role.bus.dial = broker.dial
 	role.subscribe()

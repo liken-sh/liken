@@ -252,7 +252,7 @@ func TestQualifiedName(t *testing.T) {
 		"golang":                     "docker.io/library/golang",
 		"moby/buildkit":              "docker.io/moby/buildkit",
 		"gcr.io/distroless/static":   "gcr.io/distroless/static",
-		"ghcr.io/liken-sh/corrosion": "ghcr.io/liken-sh/corrosion",
+		"ghcr.io/liken-sh/elsewhere": "ghcr.io/liken-sh/elsewhere",
 		"localhost/x":                "localhost/x",
 		"localhost:5000/x":           "localhost:5000/x",
 	}

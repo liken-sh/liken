@@ -133,7 +133,7 @@ func trickplayWorkerJob(count, parallelism int) *Job {
 	library := trickplayMovies()
 	library.Spec.Trickplay.Parallelism = parallelism
 	return buildFactWorkerJob(library, trickplayWorker,
-		jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage, corrosion: testCorrosionImage}, testJobBus,
+		jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage}, testJobBus,
 		"http://library-operator.liken-system.svc/webhook/house/movies", enrichedRun(), count, testNow)
 }
 
@@ -167,15 +167,11 @@ func TestAShortListRunsEveryVideoAtOnce(t *testing.T) {
 	}
 }
 
-// The worker's pod holds no catalog: one container, no agent, and no member
-// label. It reads its video from the bus, writes the volume the phases
+// The worker's pod holds no catalog: one container and no Database. It reads its video from the bus, writes the volume the phases
 // write, and carries the address it asks for rescans at.
 func TestAWorkerPodReadsItsVideoFromTheBus(t *testing.T) {
 	pod := trickplayWorkerJob(3, 1).Spec.Template
 
-	if _, held := pod.Metadata.Labels[memberLabelKey]; held {
-		t.Error("the worker's pod carries the catalog member label")
-	}
 	if len(pod.Spec.InitContainers) != 0 || len(pod.Spec.Containers) != 1 {
 		t.Fatalf("pod runs %d init containers and %d containers, want the worker alone",
 			len(pod.Spec.InitContainers), len(pod.Spec.Containers))
@@ -185,7 +181,7 @@ func TestAWorkerPodReadsItsVideoFromTheBus(t *testing.T) {
 		t.Errorf("volumes = %+v, want the storage claim alone, writable", pod.Spec.Volumes)
 	}
 	container := pod.Spec.Containers[0]
-	env := envOf(container)
+	env := containerEnvironment(container)
 	want := map[string]string{
 		libraryFactVariable: factTrickplay,
 		workListVariable:    "movies-walk-1",

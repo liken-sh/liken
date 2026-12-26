@@ -24,9 +24,7 @@ import (
 )
 
 // The container name a person reads in kubectl logs, and the name label that
-// tells this pod from a catalog pod, a progress pod, and a screen pod. The
-// pod carries neither gossip member label, so it reaches neither cluster's
-// EndpointSlice.
+// tells this pod from the reporter, the recorder, and a screen pod.
 const (
 	jellyfinContainer  = "jellyfin"
 	jellyfinLabelValue = "library-jellyfin"
@@ -193,8 +191,7 @@ func (o *operator) standJellyfinPod(ctx context.Context, catalog *NamespaceCatal
 	return o.standPod(ctx, desired, now)
 }
 
-// The Service is written on divergence alone, the rule standGossipService
-// holds. The update writes the live object with the operator's own fields set
+// The Service is written on divergence alone. The update writes the live object with the operator's own fields set
 // on it, because the API server assigned the address and both address fields
 // are immutable.
 func (o *operator) standJellyfinService(ctx context.Context, catalog *NamespaceCatalog) error {

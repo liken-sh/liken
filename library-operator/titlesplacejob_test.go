@@ -20,13 +20,13 @@ func placingHouse(cluster *fakeCluster) *Library {
 	return library
 }
 
-// A report that counts the readings and placements given, after a confirmed
-// run that the placing's agent must hold before it reads.
+// A report that counts the readings and placements given, after a
+// Job that handed off.
 func readingsReport(readings, placements int) *libraryReport {
 	return &libraryReport{
 		TitlesReadings: titlesReadings{Readings: readings, Placements: placements},
 		Runs: []libraryRun{{Worker: workerEnrich, Job: "movies-walk-1", Started: testNow.Add(-time.Hour),
-			Finished: testNow.Add(-time.Minute), Actor: "actor-1", Version: 41}},
+			Finished: testNow.Add(-time.Minute)}},
 	}
 }
 
@@ -36,13 +36,14 @@ func placingJob(status JobStatus) Job {
 }
 
 // The pass starts one placing on a Library whose model has placed nothing,
-// and no second one while the first is listed. The Job runs the catalog
-// agent on the Library's catalog claim and mounts the library read-only.
+// and no second one while the first is listed. The Job
+// mounts the Database, and the library read-only.
 func TestThePassStartsAPlacingForANewModel(t *testing.T) {
 	cluster := newFakeCluster()
 	library := placingHouse(cluster)
 	operator, logged := loggingOperator(t, cluster)
 	operator.subtitleLanguages = []string{"en", "fr"}
+	operator.databases = map[string]catalogDatabases{"house": testDatabases(testNamespaceCatalog())}
 
 	created, err := operator.runTitlesPlace(t.Context(), library, readingsReport(1297, 0), nil, testNow)
 	if err != nil {
@@ -63,23 +64,18 @@ func TestThePassStartsAPlacingForANewModel(t *testing.T) {
 	if container.Image != operator.titlesImage || container.Command[1] != titlesPlaceMode {
 		t.Errorf("container = %+v, want the placing on the titles image", container)
 	}
-	if len(pod.InitContainers) != 1 || pod.InitContainers[0].Name != catalogContainer ||
-		created.Spec.Template.Metadata.Labels[memberLabelKey] != memberLabelValue {
-		t.Errorf("pod = %+v, want the catalog agent, in the catalog's member set", pod)
-	}
 	if !container.VolumeMounts[0].ReadOnly || !pod.Volumes[0].PersistentVolumeClaim.ReadOnly ||
-		pod.Volumes[2].PersistentVolumeClaim.ClaimName != scannerCatalogClaimName("movies") {
-		t.Errorf("volumes = %+v mounted at %+v, want the library read-only and the catalog claim", pod.Volumes,
+		pod.Volumes[2].CSI.VolumeAttributes["database"] != "house-catalog" {
+		t.Errorf("volumes = %+v mounted at %+v, want the library read-only and the Database", pod.Volumes,
 			container.VolumeMounts)
 	}
 	env := map[string]string{}
 	for _, variable := range container.Env {
 		env[variable.Name] = variable.Value
 	}
-	if env[titlesModelFittedVariable] != "2026-11-14T12:00:00Z" || env[syncActorVariable] != "actor-1" ||
-		env[syncVersionVariable] != "41" || env[librarySubtitleLanguagesVariable] != "en,fr" ||
+	if env[titlesModelFittedVariable] != "2026-11-14T12:00:00Z" || env[librarySubtitleLanguagesVariable] != "en,fr" ||
 		env[busAddressVariable] != testBusAddress {
-		t.Errorf("env = %v, want the model, the sync target, the languages, and the bus", env)
+		t.Errorf("env = %v, want the model, the languages, and the bus", env)
 	}
 	var started titlesPlaced
 	if err := json.Unmarshal([]byte(created.Metadata.Annotations[titlesPlacingAnnotation]), &started); err != nil ||
@@ -293,7 +289,7 @@ func TestWhichReadingsWakeAPass(t *testing.T) {
 }
 
 // A pass that starts a placing starts no library Job beside it, because both
-// run an agent on the one catalog claim. The walk that is due waits for the
+// write the rows of the one Library. The walk that is due waits for the
 // placing to finish.
 func TestAPassThatStartsAPlacingStartsNoLibraryJob(t *testing.T) {
 	cluster := newFakeCluster()

@@ -7,7 +7,7 @@
 // number changes when another connection commits to the file, which here is
 // the catalog agent or the progress agent, because this connection only
 // reads. So the copy is dropped on the first read after any write, whether
-// or not the update streams delivered that write's event.
+// or not the follower of the store has said that something changed.
 //
 // The copy also keeps the episodes the catalog holds of each series the
 // plays name, because the series rule needs them and they change with the

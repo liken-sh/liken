@@ -13,7 +13,7 @@ import (
 func containerOfJob(t *testing.T, dir, marks string) (*Catalog, error) {
 	t.Helper()
 	catalog, _ := databaseCatalogWith(t, dir, marks)
-	return catalog, awaitSyncedCopy(t.Context(), catalog, syncTarget{}, agentReader{}, time.Minute)
+	return catalog, awaitSyncedCopy(t.Context(), catalog, time.Minute)
 }
 
 // The rows that the Job wrote into the first copy can be gone, so no finished
@@ -25,7 +25,7 @@ func TestAJobDoesNotEndInAnotherCopy(t *testing.T) {
 	}{{"one container", false}, {"containers with a file of their own", true}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			dir, marks := databaseVolume(t, catalogSchemaPath), ""
+			dir, marks := testDatabase(t, catalogSchemaPath), ""
 			if c.marks {
 				marks = filepath.Join(t.TempDir(), "marks.sqlite")
 			}
@@ -49,7 +49,7 @@ func TestAJobDoesNotEndInAnotherCopy(t *testing.T) {
 // The scan can have written into the copy that is gone, and the container that
 // closes the Job starts in the next one.
 func TestAContainerFailsInAnotherCopyThanItsJob(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		marks := filepath.Join(t.TempDir(), "marks.sqlite")
 		scan, err := containerOfJob(t, dir, marks)

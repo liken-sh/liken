@@ -84,10 +84,10 @@ func jellyfinBackfillRole(catalog *NamespaceCatalog, image, busAddress, topicBas
 // server, a Job that gave up past its backoff is deleted so the next pass
 // creates it again, and a Job that is neither is still running. With no Job
 // standing and no finish against this server, the pass creates the Job once
-// every durable copy of the progress store is up, because a message the store
+// the recorder is up, because a message the store
 // misses is one nothing publishes again.
 func (o *operator) standJellyfinBackfill(ctx context.Context, catalog *NamespaceCatalog,
-	jobs []Job, progressPods []*Pod, now time.Time) *CatalogJellyfinStatus {
+	jobs []Job, recorder *Pod, now time.Time) *CatalogJellyfinStatus {
 	namespace, name := catalog.Metadata.Namespace, catalog.Metadata.Name
 	key := libraryKey(namespace, name)
 	held := jellyfinBackfillJobOf(jobs, namespace, name)
@@ -115,7 +115,7 @@ func (o *operator) standJellyfinBackfill(ctx context.Context, catalog *Namespace
 	if blocked, _ := o.clientsBlocked(ctx, namespace); blocked.reason != "" {
 		return &CatalogJellyfinStatus{Server: server, Backfill: backfillPending}
 	}
-	if !progressStoreListening(progressPods) || !o.mayStandBackfill(key, now) {
+	if !runs(recorder) || !o.mayStandBackfill(key, now) {
 		return &CatalogJellyfinStatus{Server: server, Backfill: backfillPending}
 	}
 	created := buildJellyfinBackfillJob(catalog, o.scannerImage, o.broker.address, o.topicBase, o.mediaTopicBase)
@@ -186,25 +186,6 @@ func jellyfinBackfillJobOf(jobs []Job, namespace, catalog string) *Job {
 		return nil
 	}
 	return &held[0]
-}
-
-// whether the progress store is up to record the backfill. Every durable copy
-// counts, on the same terms storeReplicaCount counts one: the pod runs and
-// the kubelet marks every container of it ready, its Corrosion agent
-// included and catchup excepted, because the backfill writes its rows to
-// a copy that is behind as well as to one that has caught up. A namespace
-// that stands no copy is not listening.
-func progressStoreListening(pods []*Pod) bool {
-	if len(pods) == 0 {
-		return false
-	}
-	for _, pod := range pods {
-		if pod == nil || pod.Status.Phase != podRunning ||
-			!everyContainerReadyBeside(pod, progressContainer) {
-			return false
-		}
-	}
-	return true
 }
 
 // the recreate backoff of the backfill Job, on the curve the cleanup Job's

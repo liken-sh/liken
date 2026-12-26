@@ -345,26 +345,25 @@ func TestTheWalkWritesNoRowForTheTilesOfAGoneVideo(t *testing.T) {
 
 // The scan notes the outputs only after a full walk on a synced copy, and the
 // close container removes them. A webhook rescan of the same folder, a first
-// walk with no write to reach, and a walk that could not read the whole
+// walk, and a walk that could not read the whole
 // volume remove nothing.
 func TestAFullWalkRemovesTheOutputsOfAGoneVideoAndARescanDoesNot(t *testing.T) {
 	cases := []struct {
 		name       string
 		scanPath   string
-		actor      string
-		version    int64
+		walked     bool
 		unreadable bool
 		removed    bool
 	}{
-		{name: "a full walk", actor: sqliteAgentActor, version: 5, removed: true},
-		{name: "a webhook rescan", scanPath: upgradedFilm, actor: sqliteAgentActor, version: 5},
-		{name: "a first walk", version: 5},
-		{name: "an incomplete walk", actor: sqliteAgentActor, version: 5, unreadable: true},
+		{name: "a full walk", walked: true, removed: true},
+		{name: "a webhook rescan", scanPath: upgradedFilm, walked: true},
+		{name: "a first walk"},
+		{name: "an incomplete walk", walked: true, unreadable: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				catalog, agent := newSQLiteCatalog(t)
+				catalog, _ := newSQLiteCatalog(t)
 				run, log := closingJob(t, catalog, scanPhase)
 				for _, name := range append([]string{newVideo, oldSheet, oldTextFile}, oldRecords...) {
 					writeFile(t, filepath.Join(run.root, upgradedFilm, name), "bytes")
@@ -372,17 +371,16 @@ func TestAFullWalkRemovesTheOutputsOfAGoneVideoAndARescanDoesNot(t *testing.T) {
 				if c.unreadable {
 					unreadableFolder(t, run.root, "Orbit (1979)")
 				}
-				agent.holdVersion(t, sqliteAgentActor, 5)
+				seedWalk(t, catalog)
 				scan, _, _ := scanJob(t, run.root, libraryKindMovies, c.scanPath)
 				scan.catalog = catalog
 				scan.board = newPhaseBoard(run.board.dir)
-				scan.sync, scan.syncTimeout = syncTarget{actor: c.actor, version: c.version}, time.Minute
+				scan.walked, scan.syncTimeout = c.walked, time.Minute
 				if err := scan.runPhase(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				done := make(chan error, 1)
 				go func() { done <- run.runJob(t.Context()) }()
-				confirmTheRun(t, catalog, workerEnrich, run.job)
 				if err := <-done; err != nil {
 					t.Fatalf("the job failed: %v", err)
 				}

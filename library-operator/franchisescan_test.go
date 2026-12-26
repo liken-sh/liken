@@ -1,24 +1,20 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // franchiseScanner is one franchises scan Job over a checkout, wired to a
 // real SQLite catalog on the shipped schema. The rows and the prune run with
 // no cluster and no agent.
-func franchiseScanner(t *testing.T, checkout, art string) (*scanner, *sqliteAgent) {
+func franchiseScanner(t *testing.T, checkout, art string) (*scanner, *memoryStore) {
 	t.Helper()
 	catalog, agent := newSQLiteCatalog(t)
 	return franchiseScannerOn(t, catalog, checkout, art), agent
@@ -130,29 +126,21 @@ func TestEveryFranchiseScanWalksTheCheckout(t *testing.T) {
 func refusingCatalog(t *testing.T, transactions int, queries bool) *Catalog {
 	t.Helper()
 	answered := 0
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, queriesPath) {
-			if !queries {
-				w.WriteHeader(http.StatusInternalServerError)
-				return
+	return catalogOver(&stubCopy{
+		write: func(statements []statement) (int, error) {
+			answered++
+			if answered > transactions {
+				return 0, errRefused
 			}
-			_, _ = io.WriteString(w, "{\"columns\":[\"n\"]}\n{\"row\":[1,[0]]}\n{\"eoq\":{\"time\":0}}\n")
-			return
-		}
-		answered++
-		if answered > transactions {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-		var posted []any
-		_ = json.NewDecoder(r.Body).Decode(&posted)
-		results := make([]map[string]any, len(posted))
-		for i := range results {
-			results[i] = map[string]any{"rows_affected": 1}
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
-	}))
-	return NewCatalog(apiservertest.Host, server.Client())
+			return len(statements), nil
+		},
+		read: func(statement) ([][]any, error) {
+			if !queries {
+				return nil, errRefused
+			}
+			return [][]any{{int64(0)}}, nil
+		},
+	})
 }
 
 // A scan whose catalog refuses a step fails the Job, so Kubernetes runs it
@@ -245,15 +233,14 @@ func lastRunPosted(t *testing.T, recorder *catalogRecorder) []any {
 }
 
 // A Job that walked its checkout writes a finished run with no
-// failure, the run a catalog pod confirms.
+// failure, the run the reporter publishes.
 func TestTheFranchiseScanJobWritesItsRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		checkout := franchiseCheckout(t, map[string]string{"Example Saga/franchise.yaml": wholeFranchiseFile})
-		scan, recorder, catalog := franchiseScanJob(t, checkout)
+		scan, recorder, _ := franchiseScanJob(t, checkout)
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRunOf(t, catalog, "house/franchises", scan.worker(), scan.job)
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
@@ -269,11 +256,10 @@ func TestTheFranchiseScanJobWritesItsRun(t *testing.T) {
 // which the operator reads as the Failed phase.
 func TestTheFranchiseScanJobReportsACheckoutItCouldNotRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scan, recorder, catalog := franchiseScanJob(t, filepath.Join(t.TempDir(), "no-such-checkout"))
+		scan, recorder, _ := franchiseScanJob(t, filepath.Join(t.TempDir(), "no-such-checkout"))
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRunOf(t, catalog, "house/franchises", scan.worker(), scan.job)
 		if err := <-done; err == nil {
 			t.Fatal("the job succeeded, want it failed on a checkout it could not read")
 		}

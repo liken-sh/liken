@@ -3,13 +3,11 @@ package main
 // storecopy.go is the line between the rows of a store and the program that
 // keeps them. The catalog and the progress store each have many copies, and
 // a container reads and writes one of them through this interface. Above it
-// are the tables and what they mean. Below it is how the statements reach
-// the copy: over HTTP to a Corrosion agent (corrosionagent.go), or in the file
-// that sqlite-operator keeps on this machine (storefile.go).
+// are the tables and what they mean. Below it is the file that sqlite-operator
+// keeps on this machine (storefile.go).
 
 import (
 	"context"
-	"errors"
 	"strconv"
 )
 
@@ -43,8 +41,7 @@ type storeCopy interface {
 	subscribe(ctx context.Context, read statement, ready func(), row func(columns []string, cells []any, deleted bool)) error
 
 	// catchUp returns once this copy has every edit that was safe on other
-	// machines at the time of the call, and says which copy that is. A store
-	// that cannot tell answers errCannotTell at once.
+	// machines at the time of the call, and says which copy that is.
 	catchUp(ctx context.Context) (cursor, error)
 
 	// waitDurable returns once the edits of a write are safe on other
@@ -58,16 +55,11 @@ type storeCopy interface {
 	// another machine. The caller then writes its rows again, also those that
 	// look right (rewrite). own says which rows are the caller's, because the
 	// store can also name rows that this write has nothing to do with, and
-	// those are no reason for an error. A store that cannot tell answers
-	// errCannotTell at once. The error of the context means that no answer
-	// came in time. The edits are in this copy then, and the store goes on
+	// those are no reason for an error. The error of the context means that no
+	// answer came in time. The edits are in this copy then, and the store goes on
 	// sending them.
 	waitDurable(ctx context.Context, made writeMade, own func(storeRow) bool) error
 }
-
-// errCannotTell is the answer of a store that has no way to know what
-// catchUp or waitDurable asks. It says nothing about the rows.
-var errCannotTell = errors.New("this store cannot tell")
 
 // statement is one SQL statement and its bound parameters. Every value is a
 // parameter and never concatenated into the SQL, so a title with a quote in it
@@ -120,10 +112,6 @@ func (w writeMade) and(next writeMade) writeMade {
 
 // cursor is a state of one copy: the copy, and how many changes it had
 // counted. The zero cursor is the state before every change.
-//
-// A store without cursors, as Corrosion is, answers the zero cursor and
-// ignores the one it gets. It does not report a change that was made while
-// nobody followed, so a caller reads the table again each time it follows.
 type cursor struct {
 	site int64
 	seq  int64

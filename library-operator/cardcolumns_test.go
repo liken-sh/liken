@@ -6,7 +6,7 @@ import (
 )
 
 // The card's two columns of one item, as the agent holds them.
-func cardColumns(t *testing.T, agent *sqliteAgent, table, id string) []any {
+func cardColumns(t *testing.T, agent *memoryStore, table, id string) []any {
 	t.Helper()
 	_, rows, err := agent.readAll(
 		`SELECT content_rating, tagline FROM `+table+` WHERE library = ? AND id = ?`,

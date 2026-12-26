@@ -65,7 +65,7 @@ fn led(ids: &[&'static str]) -> Vec<(&'static str, &'static str, i64)> {
 }
 
 fn shared(path: &Path, today: &str) -> Vec<String> {
-    LocalCatalog::new(path, NO_AGENT)
+    LocalCatalog::new(path)
         .remembered(day(today))
         .shared
         .iter()
@@ -75,7 +75,7 @@ fn shared(path: &Path, today: &str) -> Vec<String> {
 
 // The headings of the home page's strips on one day, and the cards of each.
 fn page(path: &Path, today: &str) -> Vec<Strip> {
-    let mut source = LocalCatalog::new(path, NO_AGENT);
+    let mut source = LocalCatalog::new(path);
     home::read(&mut source, day(today), &[], &[])
         .blocks
         .into_iter()
@@ -246,7 +246,7 @@ fn a_person_with_a_strip_of_their_own_is_not_drawn_as_well() {
             .filter(|strip| strip.heading.starts_with("Ada Example"))
             .count()
     };
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let about = |candidate: &Candidate| matches!(candidate.query, Query::Person { .. });
     assert!(source.pool(day(DIED)).iter().any(about));
 
@@ -266,7 +266,7 @@ fn a_read_that_the_page_asks_twice_is_made_once() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     dead(&path, FILMS, "Ada Example", (DIED, ""), &led(&["1968"]));
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     source.begin_page_read();
     let first = source.remembered(day(DIED));

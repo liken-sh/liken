@@ -284,7 +284,7 @@ func (c *Catalog) ReplaceDialogue(ctx context.Context, files []fileRow, rows []d
 }
 
 // A row that already holds these values takes no write, because a write of the
-// same values still gossips to every reader.
+// same values still goes to every machine that has a copy.
 func dialogueUpserts(rows []dialogueRow) []statement {
 	statements := make([]statement, 0, len(rows))
 	for _, row := range rows {

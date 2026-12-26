@@ -30,7 +30,7 @@ fn a_named_series(path: &Path) {
 }
 
 fn identity(path: &Path, library: &str, selection: &Selection) -> Identity {
-    LocalCatalog::new(path, NO_AGENT).identity(library, selection)
+    LocalCatalog::new(path).identity(library, selection)
 }
 
 #[test]

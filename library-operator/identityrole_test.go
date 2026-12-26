@@ -357,7 +357,7 @@ func TestAnIdentityItemReadsTheTableItsScopeNames(t *testing.T) {
 func TestTheIdentityFactFailsWhereItCannotReadItsGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		work, _ := testEnricher(t, libraryKindMovies, t.TempDir(),
-			NewCatalog(unreachableAddress, refusedClient()))
+			refusingEverything())
 		client, _ := newFakeTMDb(t, nil)
 
 		if err := work.identityGap(t.Context(), client); err == nil {

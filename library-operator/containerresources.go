@@ -25,9 +25,9 @@ import (
 
 // The memory a Go container keeps free below its limit. The heap passes
 // the soft limit by a little before a collection ends, and the kernel
-// charges the container for memory the runtime does not count, such as
-// the directory and inode caches of a walk.
-const goMemoryHeadroom = "32Mi"
+// charges the container for memory the runtime does not count: that of
+// SQLite, and the directory and inode caches of a walk.
+const goMemoryHeadroom = "64Mi"
 
 // What the build gives one container: the CPU and memory it asks for,
 // and the memory it may take.
@@ -51,7 +51,7 @@ type containerRow struct {
 // that this operator does not build.
 var containerRows = map[string]containerRow{
 	scannerContainer: {
-		containerNumbers{scannerCPURequest, scannerMemoryRequest, walkMemoryLimit},
+		containerNumbers{scannerCPURequest, walkMemoryRequest, walkMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Scan }},
 	factProbe: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, probeMemoryLimit},
@@ -89,24 +89,21 @@ var containerRows = map[string]containerRow{
 	closeMode: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Close }},
-	catalogContainer: {
-		containerNumbers{catalogCPURequest, catalogMemoryRequest, libraryJobAgentMemoryLimit},
-		func(c LibraryContainers) ContainerResources { return c.Catalog }},
 	cleanupContainer: {
 		containerNumbers{scannerCPURequest, scannerMemoryRequest, scannerMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Cleanup }},
 
 	factTrickplay: {
-		containerNumbers{trickplayCPURequest, scannerMemoryRequest, trickplayMemoryLimit},
+		containerNumbers{trickplayCPURequest, workerMemoryRequest, trickplayMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Trickplay }},
 	factAppearances: {
-		containerNumbers{appearancesCPURequest, scannerMemoryRequest, appearancesMemoryLimit},
+		containerNumbers{appearancesCPURequest, workerMemoryRequest, appearancesMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Appearances }},
 	factTitles: {
-		containerNumbers{titlesCPURequest, scannerMemoryRequest, titlesMemoryLimit},
+		containerNumbers{titlesCPURequest, workerMemoryRequest, titlesMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.Titles }},
 	titlesFitMode: {
-		containerNumbers{titlesFitCPURequest, scannerMemoryRequest, titlesFitMemoryLimit},
+		containerNumbers{titlesFitCPURequest, workerMemoryRequest, titlesFitMemoryLimit},
 		func(c LibraryContainers) ContainerResources { return c.TitlesFit }},
 	titlesPlaceMode: {
 		containerNumbers{titlesPlaceCPURequest, scannerMemoryRequest, titlesPlaceMemoryLimit},
@@ -136,8 +133,8 @@ type ContainerLimits struct {
 }
 
 // LibraryContainers is the containers a Library's own Jobs run, each field
-// named for the container in the pod. The thirteen of the Library's Job are
-// the containers of one pod: the walk, its phases, and the catalog agent.
+// named for the container in the pod. Those of the Library's Job are
+// the containers of one pod: the walk, its phases, and the close.
 // The rest are the containers of the Jobs that run beside it.
 type LibraryContainers struct {
 	Scan         ContainerResources `json:"scan,omitzero"`
@@ -153,7 +150,6 @@ type LibraryContainers struct {
 	Contributors ContainerResources `json:"contributors,omitzero"`
 	TrailerFiles ContainerResources `json:"trailer-files,omitzero"`
 	Close        ContainerResources `json:"close,omitzero"`
-	Catalog      ContainerResources `json:"catalog,omitzero"`
 	Cleanup      ContainerResources `json:"cleanup,omitzero"`
 	Trickplay    ContainerResources `json:"trickplay,omitzero"`
 	Appearances  ContainerResources `json:"appearances,omitzero"`
@@ -173,12 +169,17 @@ func (s LibrarySpec) containerResources(name string) ResourceRequirements {
 		panic("library-operator: no default resources for container " + name)
 	}
 	numbers, named := row.numbers, row.named(s.Containers)
+	request, limit := firstNumber(named.Requests.Memory, numbers.memory), firstNumber(named.Limits.Memory, numbers.limit)
+	// A Library that was made before the build's request grew can name a smaller
+	// limit alone, and the API server refuses a request above the limit.
+	asked, err := resource.ParseQuantity(request)
+	allowed, unread := resource.ParseQuantity(limit)
+	if err == nil && unread == nil && asked.Cmp(allowed) > 0 {
+		request = limit
+	}
 	return ResourceRequirements{
-		Requests: map[string]string{
-			"cpu":    firstNumber(named.Requests.CPU, numbers.cpu),
-			"memory": firstNumber(named.Requests.Memory, numbers.memory),
-		},
-		Limits: map[string]string{"memory": firstNumber(named.Limits.Memory, numbers.limit)},
+		Requests: map[string]string{"cpu": firstNumber(named.Requests.CPU, numbers.cpu), "memory": request},
+		Limits:   map[string]string{"memory": limit},
 	}
 }
 
@@ -194,7 +195,7 @@ func firstNumber(named, build string) string {
 // withGoMemoryLimit adds the soft limit that follows a container's memory
 // limit, where the limit leaves room for it.
 func withGoMemoryLimit(env []EnvVar, resources ResourceRequirements) []EnvVar {
-	soft := goMemoryLimit(resources, goMemoryHeadroom)
+	soft := goMemoryLimit(resources)
 	if soft == "" {
 		return env
 	}
@@ -202,19 +203,18 @@ func withGoMemoryLimit(env []EnvVar, resources ResourceRequirements) []EnvVar {
 }
 
 // goMemoryLimit is the soft limit a Go container gets for the memory it may
-// take, which is GOMEMLIMIT: 32Mi under the limit, as scan and close were
-// set by hand before a Library could change them.
+// take, which is GOMEMLIMIT: 64Mi under the limit.
 //
 // A limit that leaves less room than the headroom gets no soft limit at
 // all. GOMEMLIMIT counts only what the runtime manages, so a soft limit at
 // half the container's limit would make the collector work far harder than
 // the kernel's limit requires.
-func goMemoryLimit(resources ResourceRequirements, free string) string {
+func goMemoryLimit(resources ResourceRequirements) string {
 	limit, err := resource.ParseQuantity(resources.Limits["memory"])
 	if err != nil {
 		return ""
 	}
-	headroom := resource.MustParse(free)
+	headroom := resource.MustParse(goMemoryHeadroom)
 	soft := limit.DeepCopy()
 	soft.Sub(headroom)
 	if soft.Cmp(headroom) < 0 {

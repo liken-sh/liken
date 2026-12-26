@@ -15,7 +15,7 @@ import (
 
 // The rows of one file, one line each in ordinal order, with an open end
 // read back as the database holds it.
-func marksOfFile(t *testing.T, agent *sqliteAgent, library, path string) []string {
+func marksOfFile(t *testing.T, agent *memoryStore, library, path string) []string {
 	t.Helper()
 	rows, err := agent.db.Query(`SELECT kind, start_ms, end_ms, source FROM marks `+
 		`WHERE library = ? AND path = ? ORDER BY ordinal`, library, path)
@@ -44,7 +44,7 @@ func nullText(value sql.NullInt64) string {
 
 // The confidence of each row of one file in ordinal order, and "null" for a
 // row that holds none.
-func confidencesOfFile(t *testing.T, agent *sqliteAgent, library, path string) []string {
+func confidencesOfFile(t *testing.T, agent *memoryStore, library, path string) []string {
 	t.Helper()
 	rows, err := agent.db.Query(`SELECT confidence FROM marks WHERE library = ? AND path = ? ORDER BY ordinal`,
 		library, path)

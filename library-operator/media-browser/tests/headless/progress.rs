@@ -21,10 +21,7 @@ pub(super) fn store(dir: &Path, database: &Path) -> PathBuf {
 
     let path = dir.join("progress.db");
     let connection = rusqlite::Connection::open(&path).expect("open the fixture store");
-    let schema = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../corrosion/progress-schema/progress.sql"
-    );
+    let schema = concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/progress.sql");
     connection
         .execute_batch(&std::fs::read_to_string(schema).expect("read the progress schema"))
         .expect("apply the progress schema");
@@ -121,8 +118,6 @@ fn a_page_in_the_middle_of_a_film_draws_its_status_line() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--progress",
             &text(&progress),
             "--audience",
@@ -167,8 +162,6 @@ fn a_page_of_a_finished_film_draws_its_check() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--progress",
             &text(&progress),
             "--audience",

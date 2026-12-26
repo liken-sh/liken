@@ -61,18 +61,15 @@ type libraryObservation struct {
 	// The last placing of the Library's end titles that the broker holds, or
 	// nil.
 	titlesPlacing *titlesPlacing
-	// The time until which a durable catalog copy that is behind holds the
-	// Library's Jobs, and zero while nothing holds them.
-	copiesHeldUntil time.Time
+	// Why the catalog's Database cannot be used now, or an empty blocker. The
+	// Library's Jobs that write the catalog then wait.
+	database blocker
 }
 
 // podRequestsOf sums the requests of the pod of the newest Job of a
 // Library, and is nil while the Library has no Job. A Job that fills gaps
 // runs fewer containers than a walk, so the sum follows the Job that
 // started last.
-//
-// The agent of a Job is a native sidecar, an init container that the
-// kubelet counts in the pod's requests, so both lists count here.
 func podRequestsOf(jobs []Job) *LibraryRequests {
 	var newest *Job
 	for at := range jobs {
@@ -85,8 +82,7 @@ func podRequestsOf(jobs []Job) *LibraryRequests {
 		return nil
 	}
 	cpu, memory := resource.Quantity{}, resource.Quantity{}
-	for _, container := range slices.Concat(newest.Spec.Template.Spec.InitContainers,
-		newest.Spec.Template.Spec.Containers) {
+	for _, container := range newest.Spec.Template.Spec.Containers {
 		for name, sum := range map[string]*resource.Quantity{"cpu": &cpu, "memory": &memory} {
 			amount, err := resource.ParseQuantity(container.Resources.Requests[name])
 			if err != nil {
@@ -301,7 +297,7 @@ func boundCondition(bound binding, generation int64) Condition {
 
 // ReadyCondition reports whether this library is being scanned.
 // Ready is the whole path working: the storage is bound, the namespace
-// holds one Catalog whose pod runs with every container ready, the
+// holds one Catalog whose Database is ready and whose reporter runs, the
 // walk's schedule parses, the Library's Jobs start and succeed, the
 // reporter is on the bus, and it has reported this library. Each reason names the step that has not
 // happened, so the condition says where to look.
@@ -311,7 +307,7 @@ func readyCondition(seen libraryObservation, schedule string, generation int64) 
 		Status:             ConditionFalse,
 		ObservedGeneration: generation,
 	}
-	_, blocker := catalogPodBlocker(seen.choice.pod)
+	reporter := storePodBlocker(seen.choice.pod, "reporter")
 	_, unparsed := parseScanSchedule(schedule)
 	switch {
 	case seen.bound.volume == nil:
@@ -328,13 +324,12 @@ func readyCondition(seen libraryObservation, schedule string, generation int64) 
 		// broker, so the Library waits until they can.
 		condition.Reason = seen.clients.reason
 		condition.Message = seen.clients.message
-	case blocker != "":
+	case seen.database.reason != "":
+		condition.Reason = reasonCatalogNotDurable
+		condition.Message = seen.database.message
+	case reporter.reason != "":
 		condition.Reason = reasonCatalogPending
-		condition.Message = blocker
-	case !seen.copiesHeldUntil.IsZero():
-		condition.Reason = reasonCatalogCopiesBehind
-		condition.Message = fmt.Sprintf("a copy of the catalog has not caught up with its peers, so the Library's Jobs wait; "+
-			"they start anyway at %s", seen.copiesHeldUntil.UTC().Format(time.RFC3339))
+		condition.Message = reporter.message
 	case unparsed != nil:
 		// The operator starts every walk from this schedule, so a schedule
 		// it cannot read is a Library that never walks.
@@ -360,80 +355,35 @@ func readyCondition(seen libraryObservation, schedule string, generation int64) 
 	return condition
 }
 
-// everyContainerReady reports whether the kubelet marks every
-// container of a catalog pod ready.
-func everyContainerReady(pod *Pod) bool {
-	return everyContainerReadyBeside(pod, catalogContainer)
-}
-
-// everyContainerReadyBeside reports whether the kubelet marks every
-// container in the pod ready, where agent names the Corrosion agent's
-// own container. A pod the kubelet has said nothing about is not ready:
+// everyContainerReady reports whether the kubelet marks every container in the
+// pod ready. A pod the kubelet has said nothing about is not ready:
 // an empty list is a pod that is still starting, not a pod whose
 // containers all passed.
-//
-// The agent counts here as much as the container beside it, and the
-// kubelet reports it under initContainerStatuses because it is a native
-// sidecar. A pod whose agent has not opened its API is not up.
-//
-// A durable copy of a store past the first runs the agent as its own
-// container and carries no sidecar, so the agent is looked for in both
-// lists.
-//
-// The catchup container does not count. Its verdict says whether the copy
-// has caught up with its peers, which only the PodDisruptionBudget and the
-// Catalog's CopiesCaughtUp read. A copy that is behind stays a ready peer
-// in the gossip slice, because DNS answers a headless name from ready
-// endpoints alone and a copy that refills must still be found, and it
-// stays an up copy to every reader here.
-func everyContainerReadyBeside(pod *Pod, agent string) bool {
-	if !containerReady(pod.Status.InitContainerStatuses, agent) &&
-		!containerReady(pod.Status.ContainerStatuses, agent) {
-		return false
-	}
-	if len(pod.Status.ContainerStatuses) == 0 {
-		return false
-	}
-	for _, container := range pod.Status.ContainerStatuses {
-		if !container.Ready && container.Name != catchupContainer {
-			return false
-		}
-	}
-	return true
-}
-
-// containerReady reads one named container's readiness out of a status
-// list. A container the kubelet has not reported is not ready.
-func containerReady(statuses []ContainerStatus, name string) bool {
-	for _, status := range statuses {
-		if status.Name == name {
-			return status.Ready
-		}
-	}
-	return false
+func everyContainerReady(pod *Pod) bool {
+	return len(pod.Status.ContainerStatuses) > 0 &&
+		!slices.ContainsFunc(pod.Status.ContainerStatuses, func(container ContainerStatus) bool { return !container.Ready })
 }
 
 // podPendingMessage prefers the kubelet's own words, because the
-// ordinary hold is the volume: a pod whose claim no node can mount
-// says so, and that sentence is the part a person acts on.
-func podPendingMessage(pod *Pod) string {
+// ordinary hold is the volume, and that sentence is the part a person acts on.
+func podPendingMessage(pod *Pod, what string) string {
 	if pod.Status.Message != "" {
 		return pod.Status.Message
 	}
 	if pod.Status.Phase == podRunning {
-		return "the catalog pod runs and not every container is ready"
+		return "the " + what + " pod runs and not every container is ready"
 	}
-	return "the catalog pod has not started"
+	return "the " + what + " pod has not started"
 }
 
-func podFailureMessage(pod *Pod) string {
+func podFailureMessage(pod *Pod, what string) string {
 	if pod.Status.Message != "" {
-		return "the kubelet ended the catalog pod: " + strings.TrimSuffix(pod.Status.Message, ".")
+		return "the kubelet ended the " + what + " pod: " + strings.TrimSuffix(pod.Status.Message, ".")
 	}
 	if pod.Status.Reason != "" {
-		return "the kubelet ended the catalog pod: " + pod.Status.Reason
+		return "the kubelet ended the " + what + " pod: " + pod.Status.Reason
 	}
-	return "the kubelet ended the catalog pod"
+	return "the kubelet ended the " + what + " pod"
 }
 
 // writeLibraryStatus writes the status compose derives from the

@@ -77,7 +77,7 @@ fn a_movie_carries_the_format_of_each_audio_stream_by_its_index_in_the_container
     insert_other(&path, 2, "subtitle", "subrip");
     insert_audio(&path, &stereo);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation
@@ -93,7 +93,7 @@ fn a_file_the_probe_has_not_read_carries_no_audio_streams() {
     let dir = TempDir::new().unwrap();
     let path = lantern(&dir);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation

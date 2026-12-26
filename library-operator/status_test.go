@@ -26,7 +26,7 @@ func boundVolume() binding {
 }
 
 // scanning is the whole path working: the storage bound, the
-// namespace's catalog pod up, and the reporter on the bus. Every case
+// namespace's reporter pod up, and the reporter on the bus. Every case
 // below changes one thing about it.
 func scanning() libraryObservation {
 	return libraryObservation{
@@ -37,7 +37,7 @@ func scanning() libraryObservation {
 	}
 }
 
-// a running catalog pod, a standing schedule, and a report on the desk
+// a running reporter pod, a standing schedule, and a report on the desk
 // is the whole path working, and the status carries the reporter's
 // counts, times, and runs as it published them.
 func TestDeriveStatusCarriesTheReport(t *testing.T) {
@@ -110,7 +110,7 @@ func TestDeriveStatusKeepsTheLastWalkWhileAWalkRuns(t *testing.T) {
 
 // the address is reported on the condition the schedule is written on:
 // the storage is bound, and the namespace holds one Catalog. It does
-// not wait on the catalog pod, so a roll of that pod leaves it in
+// not wait on the reporter pod, so a roll of that pod leaves it in
 // place.
 func TestDeriveStatusReportsTheWebhookAddress(t *testing.T) {
 	unbound := scanning()
@@ -127,7 +127,7 @@ func TestDeriveStatusReportsTheWebhookAddress(t *testing.T) {
 	}{
 		{name: "a library that is scanned", seen: scanning(),
 			webhook: "http://library-operator.liken-system.svc/webhook/house/movies"},
-		{name: "a catalog pod this pass replaced", seen: rolling,
+		{name: "a reporter pod this pass replaced", seen: rolling,
 			webhook: "http://library-operator.liken-system.svc/webhook/house/movies"},
 		{name: "storage that is not bound", seen: unbound},
 		{name: "a namespace with no Catalog", seen: noCatalog},
@@ -161,19 +161,19 @@ func TestReadyConditionNamesTheStepThatIsMissing(t *testing.T) {
 	noPod.choice = catalogChoice{catalog: testNamespaceCatalog()}
 
 	failedPod := scanning()
-	failed := readyCatalogPod("house", "house")
+	failed := readyReporter(testNamespaceCatalog())
 	failed.Status.Phase = podFailed
 	failed.Status.Reason = "Evicted"
 	failedPod.choice = catalogChoice{catalog: testNamespaceCatalog(), pod: failed}
 
 	succeededPod := scanning()
-	succeeded := readyCatalogPod("house", "house")
+	succeeded := readyReporter(testNamespaceCatalog())
 	succeeded.Status.Phase = podSucceeded
 	succeeded.Status.Reason = "Terminated"
 	succeededPod.choice = catalogChoice{catalog: testNamespaceCatalog(), pod: succeeded}
 
 	startingPod := scanning()
-	starting := readyCatalogPod("house", "house")
+	starting := readyReporter(testNamespaceCatalog())
 	starting.Status.ContainerStatuses[0].Ready = false
 	startingPod.choice = catalogChoice{catalog: testNamespaceCatalog(), pod: starting}
 
@@ -204,21 +204,21 @@ func TestReadyConditionNamesTheStepThatIsMissing(t *testing.T) {
 				"the operator stands none until one remains",
 		},
 		{
-			name: "no catalog pod", seen: noPod,
-			reason: reasonCatalogPending, message: "there is no catalog pod yet",
+			name: "no reporter pod", seen: noPod,
+			reason: reasonCatalogPending, message: "there is no reporter pod yet",
 		},
 		{
-			name: "a catalog pod the kubelet gave up on", seen: failedPod,
-			reason: reasonCatalogPending, message: "the kubelet ended the catalog pod: Evicted",
+			name: "a reporter pod the kubelet gave up on", seen: failedPod,
+			reason: reasonCatalogPending, message: "the kubelet ended the reporter pod: Evicted",
 		},
 		{
-			name: "a catalog pod the kubelet ended as Succeeded", seen: succeededPod,
-			reason: reasonCatalogPending, message: "the kubelet ended the catalog pod: Terminated",
+			name: "a reporter pod the kubelet ended as Succeeded", seen: succeededPod,
+			reason: reasonCatalogPending, message: "the kubelet ended the reporter pod: Terminated",
 		},
 		{
-			name: "a catalog pod whose containers are not ready", seen: startingPod,
+			name: "a reporter pod whose containers are not ready", seen: startingPod,
 			reason:  reasonCatalogPending,
-			message: "the catalog pod runs and not every container is ready",
+			message: "the reporter pod runs and not every container is ready",
 		},
 		{
 			name: "a schedule that does not parse", seen: scanning(), schedule: "every hour",
@@ -267,7 +267,7 @@ func TestThePhaseSaysWhatTheLibraryIsDoing(t *testing.T) {
 		phase  string
 	}{
 		{
-			name: "a catalog pod that has not started",
+			name: "a reporter pod that has not started",
 			change: func(seen *libraryObservation) {
 				seen.choice = catalogChoice{catalog: testNamespaceCatalog()}
 				seen.report = between
@@ -319,7 +319,7 @@ func TestThePhaseSaysWhatTheLibraryIsDoing(t *testing.T) {
 	}
 }
 
-// a catalog pod that reports no container at all is still starting, so
+// a reporter pod that reports no container at all is still starting, so
 // it is not ready.
 func TestReadyConditionRefusesAPodTheKubeletHasNotSpokenFor(t *testing.T) {
 	seen := scanning()
@@ -349,23 +349,23 @@ func TestPodFailureMessagePrefersTheKubeletsWords(t *testing.T) {
 		{
 			name:   "a message",
 			status: PodStatus{Message: "the node is out of memory"},
-			want:   "the kubelet ended the catalog pod: the node is out of memory",
+			want:   "the kubelet ended the reporter pod: the node is out of memory",
 		},
 		{
 			name:   "a reason alone",
 			status: PodStatus{Reason: "Evicted"},
-			want:   "the kubelet ended the catalog pod: Evicted",
+			want:   "the kubelet ended the reporter pod: Evicted",
 		},
 		{
 			name:   "a message that ends a sentence",
 			status: PodStatus{Message: "The node was low on resource: memory."},
-			want:   "the kubelet ended the catalog pod: The node was low on resource: memory",
+			want:   "the kubelet ended the reporter pod: The node was low on resource: memory",
 		},
-		{name: "neither", status: PodStatus{}, want: "the kubelet ended the catalog pod"},
+		{name: "neither", status: PodStatus{}, want: "the kubelet ended the reporter pod"},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
-			if got := podFailureMessage(&Pod{Status: one.status}); got != one.want {
+			if got := podFailureMessage(&Pod{Status: one.status}, "reporter"); got != one.want {
 				t.Errorf("message = %q, want %q", got, one.want)
 			}
 		})
@@ -377,10 +377,10 @@ func TestPodFailureMessagePrefersTheKubeletsWords(t *testing.T) {
 func TestPodPendingMessagePrefersTheKubeletsWords(t *testing.T) {
 	pending := &Pod{Status: PodStatus{Phase: podPending, Message: "no node can mount the volume"}}
 
-	if got := podPendingMessage(pending); got != "no node can mount the volume" {
+	if got := podPendingMessage(pending, "reporter"); got != "no node can mount the volume" {
 		t.Errorf("message = %q, want the kubelet's own words", got)
 	}
-	if got := podPendingMessage(&Pod{Status: PodStatus{Phase: podPending}}); got != "the catalog pod has not started" {
+	if got := podPendingMessage(&Pod{Status: PodStatus{Phase: podPending}}, "reporter"); got != "the reporter pod has not started" {
 		t.Errorf("message = %q, want the bare fact", got)
 	}
 }
@@ -606,13 +606,13 @@ func TestTheStatusReportsTheNewestJobsRequests(t *testing.T) {
 	newer.Metadata.CreationTimestamp = testNow
 
 	// The walk pod of a Library with no source: the scan, the probe, the
-	// arrival, the color, the dialogue, the close, and the agent beside them.
+	// arrival, the color, the dialogue, and the close.
 	requests := podRequestsOf([]Job{*newer, *older})
 	if requests == nil {
 		t.Fatal("the status reports no request with two Jobs")
 	}
-	if requests.CPU != "70m" || requests.Memory != "256Mi" {
-		t.Errorf("the pod asks for %s and %s, want 70m and 256Mi", requests.CPU, requests.Memory)
+	if requests.CPU != "60m" || requests.Memory != "336Mi" {
+		t.Errorf("the pod asks for %s and %s, want 60m and 336Mi", requests.CPU, requests.Memory)
 	}
 	if podRequestsOf(nil) != nil {
 		t.Error("a Library with no Job reports a request")

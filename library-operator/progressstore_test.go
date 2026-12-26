@@ -9,22 +9,18 @@ import (
 	"database/sql"
 	"testing"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // The time every test here records at, so a written row carries a value
 // a test can name.
 var testRecordedAt = time.Unix(1_700_000_000, 0).UTC()
 
-// newSQLiteProgressStore serves the progress schema over the two
-// endpoints a Corrosion agent answers, and hands back the store the
-// progress role writes through.
+// newSQLiteProgressStore is the store that the progress role writes through,
+// over a database with the progress schema.
 func newSQLiteProgressStore(t *testing.T) (*progressStore, *sql.DB) {
 	t.Helper()
 	db := newSQLiteProgress(t)
-	server := apiservertest.Start(t, &sqliteAgent{db: db})
-	return newProgressStore(apiservertest.Host, server.Client()), db
+	return &progressStore{copy: memoryOver(db)}, db
 }
 
 // The first position report creates the row, stamps the time it
@@ -372,13 +368,12 @@ func TestForgettingAPersonLeavesThePlaysAndTheOthers(t *testing.T) {
 	}
 }
 
-// A store whose agent refuses the write answers the failure, so the
+// A store that refuses the write answers the failure, so the
 // role logs it and drops the message.
-func TestTheStoreAnswersTheFailureItsAgentGives(t *testing.T) {
-	db := newSQLiteProgress(t)
-	agent := &sqliteAgent{db: db, transactionsLeft: 1}
-	server := apiservertest.Start(t, agent)
-	store := newProgressStore(apiservertest.Host, server.Client())
+func TestTheStoreAnswersTheFailureOfAWrite(t *testing.T) {
+	refusing := memoryOver(newSQLiteProgress(t))
+	refusing.transactionsLeft = 1
+	store := &progressStore{copy: refusing}
 
 	_, err := store.recordPosition(t.Context(), "play-1", 0, 10, 3600, testRecordedAt)
 

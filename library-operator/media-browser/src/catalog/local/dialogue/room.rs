@@ -1,5 +1,5 @@
-// The space the index may take. Its volume is the catalog agent's too, and
-// an agent on a full volume cannot run, so the index gives way in two
+// The space the index may take. Its volume is that of the scaled art too, whose
+// cache stops at the first write that fails, so the index gives way in two
 // steps: first it stops growing, and then it is deleted.
 
 use std::path::Path;
@@ -30,10 +30,10 @@ impl Volume {
         }
     }
 
-    // Below a quarter of the reserve, 128 MiB of the default, the index is
+    // Below a quarter of the reserve, 48 MiB of the default, the index is
     // deleted. The index stops its own growth at the reserve, so only
-    // something else on the volume brings the free space this low, and the
-    // agent needs the space more. A removal writes up to 40 MiB
+    // something else on the volume brings the free space this low, and
+    // that needs the space more. A removal writes up to 40 MiB
     // of log before it gives any space back, which still fits above the
     // floor. The
     // distance to the reserve also keeps an index from coming and going:
@@ -89,7 +89,7 @@ impl Volume {
             }
             Room::Short => format!(
                 "the volume of the dialogue index has {free} MiB free, less than the {reserve} MiB \
-                 kept for the catalog, so no more dialogue is indexed until the volume has more \
+                 that the index leaves free, so no more dialogue is indexed until the volume has more \
                  space"
             ),
             Room::Gone => format!(

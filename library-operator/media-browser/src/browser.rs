@@ -65,7 +65,7 @@ use recommend::Recommending;
 use refresh::Refresh;
 
 /// The browsing screen, generic over where its rows and its art
-/// come from, so one browser draws the agent's file, a test fixture, and
+/// come from, so one browser draws the catalog's file, a test fixture, and
 /// the sample the same way.
 pub struct Browser<S: Source, A: Art> {
     source: S,
@@ -1070,7 +1070,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         // The source names what changed. A catalog change, and a progress
         // change no play names, go through the policy, which reads the whole
         // screen at once on a shown screen and holds the read on a hidden
-        // one. A play the progress stream names is read for the works the
+        // one. A play the progress store names is read for the works the
         // screen draws and nothing else (`live.rs`), so a film's position,
         // which moves once a second for two hours, never reads a whole
         // screen.

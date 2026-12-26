@@ -36,7 +36,7 @@ func doubleLink(part, parts int) []fileRow {
 }
 
 // Every walk writes every link, so a link written again with the parts it
-// already holds changes no row, and the agent broadcasts nothing. A link
+// already holds changes no row, and no other machine gets an edit. A link
 // written with other parts, such as the first walk after the columns were
 // added, takes the new parts.
 func TestUpsertFileItemsChangesALinkOnlyWhenItsPartsDiffer(t *testing.T) {

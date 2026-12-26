@@ -7,8 +7,7 @@ package main
 // kubelet starts it again. The pass replaces it.
 //
 // A claim can pin the replacement to the node that ended the pod: a
-// display claim pins a screen pod, and a volume on a node-local class
-// pins a store copy. So the replacement waits, by the rule of
+// display claim pins a screen pod. So the replacement waits, by the rule of
 // kubernetes/endedpods: 10 seconds after the ended pod's creation for
 // its first try, doubling with each try, to a limit of 5 minutes.
 //
@@ -19,10 +18,7 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
-	"os"
-	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -40,8 +36,6 @@ func tries(pod *Pod) int {
 }
 
 // endOf returns what the rule of kubernetes/endedpods reads of a pod.
-// The catalog agent is a native sidecar, so the time the last container
-// stopped can be in initContainerStatuses.
 func endOf(pod *Pod) endedpods.Pod {
 	end := endedpods.Pod{
 		Phase:   pod.Status.Phase,
@@ -52,7 +46,7 @@ func endOf(pod *Pod) endedpods.Pod {
 	for _, c := range pod.Status.Conditions {
 		end.Conditions = append(end.Conditions, endedpods.Condition{Type: c.Type, Status: c.Status, LastTransitionTime: c.LastTransitionTime})
 	}
-	for _, status := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+	for _, status := range pod.Status.ContainerStatuses {
 		if status.State.Terminated != nil {
 			end.Finished = append(end.Finished, status.State.Terminated.FinishedAt)
 		}
@@ -75,7 +69,7 @@ func endOf(pod *Pod) endedpods.Pod {
 // delete and the create. The wait then starts again at 10 seconds.
 func (o *operator) replaceEnded(ctx context.Context, live, desired *Pod, now time.Time) (*Pod, error) {
 	end := endOf(live)
-	if now.Before(end.ReplaceAt()) || o.leftToTheHeal(live, now) {
+	if now.Before(end.ReplaceAt()) {
 		return live, nil
 	}
 	namespace, name := live.Metadata.Namespace, live.Metadata.Name
@@ -98,61 +92,6 @@ func (o *operator) replaceEnded(ctx context.Context, live, desired *Pod, now tim
 		postPodRecreated(o.recorder, live)
 	}
 	return created, nil
-}
-
-// leftToTheHeal reports an ended store copy whose node is not Ready. A
-// node-local class keeps the copy's data on that node, and a replacement
-// that the scheduler put on another node would start empty. So the heal
-// of a stranded copy (storeheal.go) takes it, after the grace that lets
-// a node come back from a reboot. A copy that a node has not taken yet
-// has no node to wait for, and a pod of a node that is gone from the list
-// is the pod garbage collector's to delete. A Jellyfin pod and a screen
-// pod keep no store, so they are replaced on any node.
-//
-// The heal measures its grace from the time of the node's Ready
-// condition, and takes no copy on a node whose condition has no time.
-// For such a node the pass measures the same grace from the copy's end,
-// or from its creation when it never ran, and replaces the copy after
-// it, so that no copy waits for ever.
-func (o *operator) leftToTheHeal(pod *Pod, now time.Time) bool {
-	if pod.Metadata.Labels[storeLabelKey] == "" || pod.Spec.NodeName == "" {
-		return false
-	}
-	nodes, err := o.watched.readNodes()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the nodes for the ended copy %s/%s: %v\n",
-			pod.Metadata.Namespace, pod.Metadata.Name, err)
-		return true
-	}
-	for index := range nodes.Items {
-		if nodes.Items[index].Metadata.Name != pod.Spec.NodeName {
-			continue
-		}
-		ready, timed := nodeReadiness(&nodes.Items[index])
-		if ready {
-			return false
-		}
-		if timed {
-			return true
-		}
-		end, held := endOf(pod).EndedAt()
-		if !held {
-			end = pod.Metadata.CreationTimestamp
-		}
-		return now.Sub(end) <= strandedNodeGrace
-	}
-	return true
-}
-
-// nodeReadiness reports whether a node is Ready, and whether its Ready
-// condition carries the time the heal measures its grace from.
-func nodeReadiness(node *Node) (ready, timed bool) {
-	for _, condition := range node.Status.Conditions {
-		if condition.Type == nodeConditionReady {
-			return condition.Status == nodeReadyVerdict, !condition.LastTransitionTime.IsZero()
-		}
-	}
-	return false, false
 }
 
 // podEndedBy is the kubelet's words for why it ended a pod

@@ -196,10 +196,6 @@ latest_image() {
         latest_tag="$version"
         note="the newest release of anchore/syft"
         ;;
-    corrosion)
-        latest_tag="$(tags "$repo" | newest_matching '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$')" || latest_tag=""
-        note="the newest release of liken-sh/corrosion"
-        ;;
     buildroot)
         # buildroot's CI names the image that it tests buildroot with,
         # and the registry can hold a newer tag that no buildroot commit

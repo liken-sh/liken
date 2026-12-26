@@ -11,7 +11,7 @@ more than read lines. It connects again when the agent restarts, repeats
 its request, reads its rows again after `SiteChanged`, and looks at
 `overwritten` and `unnamed`. `library-operator` is the first component
 that needs this, in [several
-programs](../../../library-operator/plans/122-the-stores-move-to-sqlite-operator.md#what-each-program-waits-for).
+programs](../../../library-operator/plans/completed/122-the-stores-move-to-sqlite-operator.md#what-each-program-waits-for).
 Its tests also need an agent that they can hold and restart.
 
 ## The contracts

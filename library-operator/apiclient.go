@@ -110,16 +110,7 @@ const (
 	// The StorageClasses, cluster-scoped in the storage group, read by
 	// name for the provisioner behind the class a claim names.
 	storageClassesPath = "/apis/storage.k8s.io/v1/storageclasses"
-
-	// The slices behind the catalog Services, one in every namespace that
-	// holds a Library.
-	endpointSlicePrefix = "/apis/" + endpointSliceAPIVersion + "/namespaces/"
 )
-
-// catalogMemberSelector narrows the pod watch to the pods that hold a
-// catalog agent, whatever kind of pod they are: the catalog pod, a
-// running Job's pod, and a screen pod.
-const catalogMemberSelector = memberLabelKey + "=" + memberLabelValue
 
 func libraryPath(namespace, name string) string {
 	return libraryPrefix + namespace + "/libraries/" + name
@@ -158,10 +149,6 @@ func personPath(name string) string {
 
 func podsPath(namespace string) string {
 	return corePrefix + namespace + "/pods"
-}
-
-func endpointSlicesPath(namespace string) string {
-	return endpointSlicePrefix + namespace + "/endpointslices"
 }
 
 func servicesPath(namespace string) string {
@@ -205,9 +192,7 @@ func PatchLibraryFinalizers(ctx context.Context, c *apiclient.Client, namespace,
 // GetPersistentVolumeClaim reads the claim a Library names, for two
 // answers: whether it is bound, and which volume it is bound to. An
 // absent claim is apiclient.ErrNotFound, which the pass reports as the
-// ClaimNotFound reason rather than as a failure. It also reads the
-// catalog claim the operator provisions, to tell an existing one from
-// none.
+// ClaimNotFound reason rather than as a failure.
 func GetPersistentVolumeClaim(ctx context.Context, c *apiclient.Client, namespace, name string) (*PersistentVolumeClaim, error) {
 	claim := &PersistentVolumeClaim{}
 	if err := c.WithContext(ctx).RequestJSON(http.MethodGet, claimPath(namespace, name), nil, claim); err != nil {
@@ -216,8 +201,8 @@ func GetPersistentVolumeClaim(ctx context.Context, c *apiclient.Client, namespac
 	return claim, nil
 }
 
-// CreatePersistentVolumeClaim provisions a catalog claim: a Library's,
-// the catalog pod's, or a screen's. The operator creates one once and never
+// CreatePersistentVolumeClaim provisions a claim of the operator's own, such
+// as a screen's. The operator creates one once and never
 // updates it, because a claim's spec is immutable once it binds.
 func CreatePersistentVolumeClaim(ctx context.Context, c *apiclient.Client, claim *PersistentVolumeClaim) (*PersistentVolumeClaim, error) {
 	body, err := json.Marshal(claim)
@@ -231,7 +216,7 @@ func CreatePersistentVolumeClaim(ctx context.Context, c *apiclient.Client, claim
 	return created, nil
 }
 
-// DeletePersistentVolumeClaim removes the catalog claim of a screen
+// DeletePersistentVolumeClaim removes the art claim of a screen
 // the scheduler cannot place. It is the one claim this operator deletes. An
 // already-absent claim is success, because the operator deletes the claim to
 // replace it and a delete that races another pass must not fail.

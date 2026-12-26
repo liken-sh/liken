@@ -1,9 +1,9 @@
 package main
 
-// What these tests read: the progress schema every agent of the
-// progress cluster loads, against a real SQLite database. cr-sqlite
-// imposes rules the plain database does not enforce, so the tests read
-// those out of the loaded database and out of the file's own text.
+// What these tests read: the schema of the progress Database, against a
+// real SQLite database. sqlite-operator has rules that SQLite does not
+// enforce, so the tests read those out of the loaded database and out of
+// the file's own text.
 
 import (
 	"database/sql"
@@ -15,9 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// progressSchemaPath is the schema the progress agent loads, from the
-// image at /etc/corrosion/progress-schema. The tests read the same file.
-const progressSchemaPath = "corrosion/progress-schema/progress.sql"
+const progressSchemaPath = "schema/progress.sql"
 
 // newSQLiteProgress opens a database with the shipped progress schema.
 func newSQLiteProgress(t *testing.T) *sql.DB {
@@ -36,26 +34,11 @@ func newSQLiteProgress(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	// The driver runs a whole script in one Exec when it binds no
-	// parameters, which is how the agent loads this file too.
+	// parameters.
 	if _, err := db.Exec(string(schema)); err != nil {
 		t.Fatalf("loading the progress schema: %v", err)
 	}
-	// The agent's membership table, with one Alive peer, because the role
-	// clears a mark only while its agent has a peer alive. A test of that
-	// rule changes the peer's state.
-	if _, err := db.Exec(`CREATE TABLE __corro_members (actor_id BLOB PRIMARY KEY NOT NULL, address TEXT NOT NULL, foca_state JSON);
-INSERT INTO __corro_members VALUES (x'01', '10.42.0.2:8788', '{"state":"Alive"}')`); err != nil {
-		t.Fatalf("creating the members table: %v", err)
-	}
 	return db
-}
-
-// setPeerState sets the SWIM state of the fake agent's one peer.
-func setPeerState(t *testing.T, db *sql.DB, state string) {
-	t.Helper()
-	if _, err := db.Exec(`UPDATE __corro_members SET foca_state = ?`, `{"state":"`+state+`"}`); err != nil {
-		t.Fatal(err)
-	}
 }
 
 // The tables the store is made of, with the columns the progress role
@@ -100,10 +83,9 @@ func TestTheProgressSchemaHoldsTheIndexesTheReadsTake(t *testing.T) {
 	}
 }
 
-// cr-sqlite refuses a table with no primary key and a column that is
-// NOT NULL with no default, so a schema that breaks either rule leaves
-// the agent serving the old tables and failing every write.
-func TestTheProgressSchemaKeepsTheCrSqliteColumnRules(t *testing.T) {
+// sqlite-operator refuses a schema with a table that has no primary key, or a
+// new column that is NOT NULL with no default.
+func TestTheProgressSchemaKeepsTheColumnRulesOfSqliteOperator(t *testing.T) {
 	db := newSQLiteProgress(t)
 
 	for _, table := range progressTables {
@@ -131,9 +113,9 @@ func TestTheProgressSchemaKeepsTheCrSqliteColumnRules(t *testing.T) {
 	}
 }
 
-// cr-sqlite refuses a unique index beyond the primary key, and it reads
-// only CREATE TABLE and CREATE INDEX out of a schema file.
-func TestTheProgressSchemaStatesNothingCrSqliteRefuses(t *testing.T) {
+// sqlite-operator refuses a unique index beyond the primary key, and every
+// statement but CREATE TABLE and CREATE INDEX.
+func TestTheProgressSchemaStatesNothingSqliteOperatorRefuses(t *testing.T) {
 	db := newSQLiteProgress(t)
 	for _, table := range progressTables {
 		rows, err := db.Query(`SELECT name, "unique", origin FROM pragma_index_list(?)`, table)

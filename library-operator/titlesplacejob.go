@@ -4,11 +4,9 @@ package main
 // when a pass starts a Library's placing Job, and the Job it starts. The
 // trigger is in titlesplace.go, and the pod's program in titlesplacerun.go.
 //
-// The placing Job writes the catalog, so it runs the catalog agent of a
-// library Job on the Library's catalog claim. Two agents on one claim
-// corrupt its database, so the Job starts only while no other Job of the
-// Library that holds the claim is unfinished, and a library Job waits for
-// it in the same way (libraryschedule.go).
+// The placing Job writes the catalog, so it starts only while no other Job of
+// the Library that writes the catalog is unfinished, and a library Job waits
+// for it in the same way (libraryschedule.go).
 
 import (
 	"context"
@@ -48,13 +46,13 @@ const titlesPlaceThreads = 4
 // once. Nobody has measured the peak of a run.
 const (
 	titlesPlaceCPURequest  = "1"
-	titlesPlaceMemoryLimit = "1Gi"
+	titlesPlaceMemoryLimit = "1152Mi"
 )
 
 // The placing step of one Library's pass. It deletes a run for a Library
 // that turned the fact off, and starts a run where one is due, answering the
 // Job it created so the steps after it in the pass see it. A run waits for
-// every other Job that holds the catalog claim, and for a fit, which can
+// every other Job of the Library that writes the catalog, and for a fit, which can
 // write a new model while the run reads the old one.
 func (o *operator) runTitlesPlace(ctx context.Context, library *Library, report *libraryReport, jobs []Job,
 	now time.Time) (*Job, error) {
@@ -77,10 +75,9 @@ func (o *operator) runTitlesPlace(ctx context.Context, library *Library, report 
 	if cause == "" {
 		return nil, nil
 	}
-	sync := o.syncFor(ctx, namespace, report.Runs)
-	job := buildTitlesPlaceJob(library, o.jobImages(), o.jobBus(), o.subtitleLanguages, sync,
-		model.Fitted, report.TitlesReadings, now)
-	o.trialIn(namespace).moveJob(job, library.Spec.Containers)
+	job := buildTitlesPlaceJob(library, o.jobImages(), o.jobBus(), o.subtitleLanguages,
+		walkedBefore(report.Runs), model.Fitted, report.TitlesReadings, now)
+	mountCatalog(job, o.databases[namespace].catalog.name)
 	created, err := o.startTitlesJob(ctx, library, job, "to place the end titles",
 		"which places the end titles", cause)
 	if !created {
@@ -91,10 +88,8 @@ func (o *operator) runTitlesPlace(ctx context.Context, library *Library, report 
 
 // The placing Job of one Library. The pod reads the readings, the names, and
 // the model from the volume, which it mounts read-only, and reads and writes
-// the catalog through its agent. Its copy must hold the Library's last
-// confirmed write before it reads, as a library Job's must, and the close of
-// the run waits for a catalog pod to confirm what it wrote.
-func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, languages []string, sync syncTarget,
+// the catalog. The run ends when what it wrote is safe on other machines.
+func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, languages []string, walked bool,
 	model time.Time, counts titlesReadings, created time.Time) *Job {
 	// The annotation holds the fields of a titlesPlaced that the trigger
 	// compares, and no counts of a run that has not happened.
@@ -103,12 +98,9 @@ func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, la
 		Readings      int       `json:"readings"`
 		NewestReading time.Time `json:"newestReading,omitzero"`
 	}{model, counts.Readings, counts.NewestReading})
-	agent := libraryJobAgent(library, images.corrosion)
 	env := []EnvVar{
-		{Name: catalogAPIVariable, Value: defaultCatalogAPI},
-		{Name: syncActorVariable, Value: sync.actor},
-		{Name: syncVersionVariable, Value: strconv.FormatInt(sync.version, 10)},
-		{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(sync.caughtUp)},
+		{Name: catalogDatabaseVariable, Value: databaseMountPath},
+		{Name: walkedBeforeVariable, Value: strconv.FormatBool(walked)},
 		{Name: syncTimeoutVariable, Value: defaultSyncTimeout.String()},
 		{Name: handoffTimeoutVariable, Value: defaultHandoffTimeout.String()},
 		{Name: titlesModelFittedVariable, Value: model.UTC().Format(time.RFC3339Nano)},
@@ -123,7 +115,6 @@ func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, la
 		scratch:     titlesPlaceScratch,
 		env:         append(env, bus.env()...),
 		readOnly:    true,
-		agent:       &agent,
 		resources:   library.Spec.containerResources(titlesPlaceMode),
 	}, created)
 }

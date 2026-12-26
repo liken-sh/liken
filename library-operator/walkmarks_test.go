@@ -46,7 +46,7 @@ func changeCount(t *testing.T, catalog *Catalog) int64 {
 var moviePaths = statement{sql: `SELECT library, path FROM movies ORDER BY library, path`}
 
 func TestASecondWalkMakesNoEdit(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	root := titleTree(t, "A (2001)", "B (2002)")
 	walked(t, fileScanner(t, root, "media/films", openTestCatalog(t, dir, filepath.Join(t.TempDir(), "first.sqlite"))))
 	again := openTestCatalog(t, dir, filepath.Join(t.TempDir(), "second.sqlite"))
@@ -61,7 +61,7 @@ func TestASecondWalkMakesNoEdit(t *testing.T) {
 
 func TestAWalkOfAFileSweepsWhatLeftTheVolume(t *testing.T) {
 	root := titleTree(t, "A (2001)", "B (2002)")
-	catalog := openTestCatalog(t, databaseVolume(t, catalogSchemaPath), filepath.Join(t.TempDir(), "marks.sqlite"))
+	catalog := openTestCatalog(t, testDatabase(t, catalogSchemaPath), filepath.Join(t.TempDir(), "marks.sqlite"))
 	scan := fileScanner(t, root, "media/films", catalog)
 	walked(t, scan)
 	if err := os.RemoveAll(filepath.Join(root, "B (2002)")); err != nil {
@@ -80,7 +80,7 @@ func TestAWalkOfAFileSweepsWhatLeftTheVolume(t *testing.T) {
 
 // Each library has a Job of its own, and all Jobs of a machine write one file.
 func TestTwoLibrariesWalkInOneFile(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	var folders []string
 	for n := range 40 {
 		folders = append(folders, fmt.Sprintf("Invented %02d (2001)", n))
@@ -113,7 +113,7 @@ func TestTwoLibrariesWalkInOneFile(t *testing.T) {
 
 // The containers of a Job start at the same moment, and share the marks.
 func TestSeveralContainersMakeOneFileOfMarks(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	marks := filepath.Join(t.TempDir(), "marks.sqlite")
 	catalogs := make([]*Catalog, 8)
 
@@ -171,7 +171,7 @@ func TestTheFileOfMarksIsMadeByOneContainerAtATime(t *testing.T) {
 func TestAFileOfMarksThatCannotBeMadeIsAnError(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing", "marks.sqlite")
 
-	if _, _, err := openCatalogFile(t.Context(), databaseVolume(t, catalogSchemaPath), missing); err == nil {
+	if _, _, err := openCatalogFile(t.Context(), testDatabase(t, catalogSchemaPath), missing); err == nil {
 		t.Error("the catalog opened, want an error")
 	}
 }

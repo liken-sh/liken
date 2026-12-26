@@ -2,236 +2,206 @@ package main
 
 // This file runs the scanner's own SQL against a real SQLite database
 // loaded with the shipped schema, so the mark-and-sweep is proved against
-// the column names, the key spaces, and the joins the agent holds, and
+// the column names, the key spaces, and the joins of the catalog, and
 // not against a fake that reads the statements by keyword. A query that
 // names a column the schema does not have fails here.
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// sqliteAgent answers the two endpoints a real Corrosion agent answers,
-// against a SQLite database in memory. The scanner writes through the
-// transaction endpoint and reads through the query endpoint, so a whole
-// prune runs here with no agent and no cr-sqlite.
-type sqliteAgent struct {
+// memoryStore is a copy of the catalog in memory. It has no triggers and no
+// agent, so it makes a test of the rows fast. The tests of storefile_test.go
+// and containercatalog_test.go use a Database that sqlite-operator made.
+type memoryStore struct {
 	db *sql.DB
 
-	// The mutex covers what the endpoints share, because the agent
-	// serves the transaction, the query, the subscription, and the
-	// update streams at the same time.
 	mutex sync.Mutex
-	// the most statements one posted transaction carried, so a test reads the
-	// bound a chunked sweep keeps.
+	// The most statements that one transaction had, so a test reads the
+	// bound of a sweep in batches.
 	largestBatch int
-	// One entry per open update stream, each waiting on the
-	// writes that name its table.
-	watchers []tableWatcher
-	// A channel the next transaction closes, which every open
-	// subscription waits on before it reads its query again.
+	// Every write that changed a row, in order. The place in the list is the
+	// sequence of the write.
+	edits []string
+	// A channel the next write closes, which every follower waits on.
 	written chan struct{}
-	// How many reads, and how many writes, the agent answers before it refuses
+	// How many reads, and how many writes, the store answers before it refuses
 	// every later one. Zero answers every request, and a positive number is what
 	// a test sets to stop a walk or a sweep at one of its steps.
 	queriesLeft      int
 	transactionsLeft int
-	// The agent's own identity and the db version of its last
-	// write, which the transaction response carries and the confirmer
-	// reads back out of the cr-sqlite bookkeeping tables.
-	actor   string
-	siteID  []byte
-	version int64
 }
 
-// The one agent identity every test writes under, in the dashed
-// form the transaction response gives and the packed form hex() reads.
-const (
-	sqliteAgentActor  = "d98bd6b3-1f2e-4c5a-8b90-1234567890ab"
-	sqliteAgentSiteID = "D98BD6B31F2E4C5A8B901234567890AB"
+var (
+	_ storeCopy = (*memoryStore)(nil)
+	_ markStore = (*memoryStore)(nil)
 )
 
-// Records a writer as a member of the cluster in the SWIM state given,
-// as the agent's membership table does.
-func (a *sqliteAgent) recordMember(t *testing.T, actor, state string) {
+// memorySite is the one copy that a memoryStore is.
+const memorySite = 1
+
+// newSQLiteCatalog is a catalog over an empty database with the shipped schema.
+func newSQLiteCatalog(t *testing.T) (*Catalog, *memoryStore) {
 	t.Helper()
-	id, err := hex.DecodeString(actorHex(actor))
+	store := memoryOver(openEmptyCatalog(t))
+	return catalogOver(store), store
+}
+
+func memoryOver(db *sql.DB) *memoryStore {
+	return &memoryStore{db: db, written: make(chan struct{})}
+}
+
+func (m *memoryStore) apply(ctx context.Context, statements []statement) (writeMade, error) {
+	if m.refuses(&m.transactionsLeft) {
+		return writeMade{}, errRefused
+	}
+	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
-		t.Fatal(err)
+		return writeMade{}, err
 	}
-	if _, err := a.db.Exec(`INSERT INTO __corro_members (actor_id, address, foca_state) VALUES (?, '10.42.0.1:8787', ?)`,
-		id, `{"state":"`+state+`"}`); err != nil {
-		t.Fatal(err)
+	defer tx.Rollback()
+	applied := 0
+	var changed []string
+	for _, each := range statements {
+		outcome, err := tx.ExecContext(ctx, each.sql, each.params...)
+		if err != nil {
+			return writeMade{}, err
+		}
+		if affected, _ := outcome.RowsAffected(); affected > 0 {
+			applied += int(affected)
+			changed = append(changed, each.sql)
+		}
 	}
+	if err := tx.Commit(); err != nil {
+		return writeMade{}, err
+	}
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	m.largestBatch = max(m.largestBatch, len(statements))
+	before := int64(len(m.edits))
+	m.edits = append(m.edits, changed...)
+	if len(changed) > 0 {
+		close(m.written)
+		m.written = make(chan struct{})
+	}
+	return writeMade{applied: applied, actor: siteName(memorySite), after: before, version: int64(len(m.edits))}, nil
 }
 
-// Records a range of one writer's versions as missing, so a test
-// drives a copy that holds a later version with a hole behind it.
-func (a *sqliteAgent) recordGap(t *testing.T, actor string, start, end int64) {
-	t.Helper()
-	id, err := hex.DecodeString(actorHex(actor))
+func (m *memoryStore) query(ctx context.Context, read statement,
+	columns func(names []string), row func(cells []any) error) (cursor, error) {
+	if m.refuses(&m.queriesLeft) {
+		return cursor{}, errRefused
+	}
+	seen, _ := m.state()
+	names, rows, err := m.readAll(read.sql, read.params...)
 	if err != nil {
-		t.Fatal(err)
+		return cursor{}, err
 	}
-	if _, err := a.db.Exec(`INSERT INTO __corro_bookkeeping_gaps (actor_id, start, "end") VALUES (?, ?, ?)`,
-		id, start, end); err != nil {
-		t.Fatal(err)
+	if columns != nil {
+		columns(names)
 	}
+	for _, cells := range rows {
+		if err := row(cells); err != nil {
+			return cursor{}, err
+		}
+	}
+	return seen, nil
 }
 
-// Records one of a writer's versions as buffered and not applied: the
-// agent holds its changes from the first up to the sequence given, of the
-// ten the version has.
-func (a *sqliteAgent) buffer(t *testing.T, actor string, version, through int64) {
-	t.Helper()
-	id, err := hex.DecodeString(actorHex(actor))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.db.Exec(`INSERT INTO __corro_seq_bookkeeping (site_id, db_version, start_seq, end_seq, last_seq, ts) `+
-		`VALUES (?, ?, 0, ?, 9, '0')`, id, version, through); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// The last sequence of a version that buffer records.
-const lastBuffered = 9
-
-// The agent applies every version it had buffered.
-func (a *sqliteAgent) applyBuffered(t *testing.T) {
-	t.Helper()
-	if _, err := a.db.Exec(`DELETE FROM __corro_seq_bookkeeping`); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// Records another writer's newest version, so a test drives a copy
-// that holds versions of an agent that never wrote through it.
-func (a *sqliteAgent) holdVersion(t *testing.T, actor string, version int64) {
-	t.Helper()
-	id, err := hex.DecodeString(actorHex(actor))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.db.Exec(
-		`INSERT INTO crsql_db_versions (site_id, db_version) VALUES (?, ?) `+
-			`ON CONFLICT (site_id) DO UPDATE SET db_version = excluded.db_version`,
-		id, version); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// newSQLiteCatalog opens a database with the shipped schema, serves it
-// over the agent's two endpoints, and hands back the client the scanner
-// writes through.
-func newSQLiteCatalog(t *testing.T) (*Catalog, *sqliteAgent) {
-	t.Helper()
-	db := openEmptyCatalog(t)
-	siteID, err := hex.DecodeString(sqliteAgentSiteID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	agent := &sqliteAgent{db: db, actor: sqliteAgentActor, siteID: siteID}
-	return NewCatalog(apiservertest.Host, apiservertest.Start(t, agent).Client()), agent
-}
-
-func (a *sqliteAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if strings.HasSuffix(r.URL.Path, queriesPath) {
-		a.serveQuery(w, r)
-		return
-	}
-	if strings.HasSuffix(r.URL.Path, subscriptionsPath) {
-		a.serveSubscription(w, r)
-		return
-	}
-	if at := strings.Index(r.URL.Path, updatesPath); at >= 0 {
-		a.serveUpdates(w, r, r.URL.Path[at+len(updatesPath):])
-		return
-	}
-	a.serveTransaction(w, r)
-}
-
-// Answers a subscription the way the agent does: the columns, the
-// rows the query holds now, the end of that snapshot, and then one change
-// per row that appears or moves after it, until the caller goes away. A
-// row that leaves the query's result streams as a delete with its last
-// cells. This agent tells rows apart by their cells alone, so a row whose
-// cells move streams a delete of the old cells beside the change.
-func (a *sqliteAgent) serveSubscription(w http.ResponseWriter, r *http.Request) {
-	query, params := parseQuery(readBody(r))
-	enc := json.NewEncoder(w)
-	flusher, _ := w.(http.Flusher)
-
-	// The subscription takes the channel of the next write before it
-	// reads, so a write that lands during the read is not lost.
-	written := a.nextWrite()
-	columns, rows, err := a.readAll(query, params...)
-	if err != nil {
-		_ = enc.Encode(map[string]any{"error": err.Error()})
-		return
-	}
-	_ = enc.Encode(map[string]any{"columns": columns})
-	held := map[string][]any{}
-	for number, cells := range rows {
-		held[fmt.Sprint(cells)] = cells
-		_ = enc.Encode(map[string]any{"row": []any{number + 1, cells}})
-	}
-	changes := len(held)
-	_ = enc.Encode(map[string]any{"eoq": map[string]any{"time": 0.0}})
-	flusher.Flush()
-
+func (m *memoryStore) follow(ctx context.Context, table string, since cursor, opened, changed func()) error {
+	opened()
 	for {
+		now, written := m.state()
+		if m.changedSince(table, since.seq) {
+			changed()
+		}
+		since = now
 		select {
-		case <-r.Context().Done():
-			return
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-written:
 		}
-		written = a.nextWrite()
-		_, rows, err := a.readAll(query, params...)
+	}
+}
+
+func (m *memoryStore) subscribe(ctx context.Context, read statement,
+	ready func(), row func(columns []string, cells []any, deleted bool)) error {
+	var before []answerRow
+	for first := true; ; first = false {
+		_, written := m.state()
+		columns, rows, err := m.readAll(read.sql, read.params...)
 		if err != nil {
-			return
+			return err
 		}
-		current := map[string]bool{}
+		var now []answerRow
 		for _, cells := range rows {
-			current[fmt.Sprint(cells)] = true
+			now = append(now, answerRow{text: fmt.Sprintf("%#v", cells), cells: cells})
 		}
-		for key, cells := range held {
-			if current[key] {
-				continue
-			}
-			delete(held, key)
-			changes++
-			_ = enc.Encode(map[string]any{"change": []any{"delete", 0, cells, changes}})
-			flusher.Flush()
+		for _, gone := range missingFrom(now, before) {
+			row(columns, gone.cells, true)
 		}
-		for number, cells := range rows {
-			key := fmt.Sprint(cells)
-			if _, seen := held[key]; seen {
-				continue
-			}
-			held[key] = cells
-			changes++
-			_ = enc.Encode(map[string]any{"change": []any{"update", number + 1, cells, changes}})
-			flusher.Flush()
+		for _, arrived := range missingFrom(before, now) {
+			row(columns, arrived.cells, false)
+		}
+		before = now
+		if first && ready != nil {
+			ready()
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-written:
 		}
 	}
+}
+
+func (m *memoryStore) catchUp(ctx context.Context) (cursor, error) {
+	now, _ := m.state()
+	return now, ctx.Err()
+}
+
+func (m *memoryStore) waitDurable(ctx context.Context, _ writeMade, _ func(storeRow) bool) error {
+	return ctx.Err()
+}
+
+// state is where the store is, and the channel that its next write closes.
+func (m *memoryStore) state() (cursor, <-chan struct{}) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	return cursor{site: memorySite, seq: int64(len(m.edits))}, m.written
+}
+
+func (m *memoryStore) changedSince(table string, seq int64) bool {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	return slices.ContainsFunc(m.edits[seq:], regexp.MustCompile(`\b`+table+`\b`).MatchString)
+}
+
+// refuses says whether a call is past the number the test allowed.
+func (m *memoryStore) refuses(left *int) bool {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	if *left == 0 {
+		return false
+	}
+	*left--
+	return *left == 0
 }
 
 // Reads one query into its columns and every row's cells.
-func (a *sqliteAgent) readAll(query string, params ...any) ([]string, [][]any, error) {
-	rows, err := a.db.Query(query, params...)
+func (m *memoryStore) readAll(query string, params ...any) ([]string, [][]any, error) {
+	rows, err := m.db.Query(query, params...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -252,154 +222,9 @@ func (a *sqliteAgent) readAll(query string, params ...any) ([]string, [][]any, e
 	return columns, out, rows.Err()
 }
 
-// serveTransaction runs each posted statement and answers with one
-// result per statement, the shape the write client reads.
-func (a *sqliteAgent) serveTransaction(w http.ResponseWriter, r *http.Request) {
-	if a.refusesWrite() {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	statements := parseStatements(readBody(r))
-	a.mutex.Lock()
-	a.largestBatch = max(a.largestBatch, len(statements))
-	a.mutex.Unlock()
-	defer a.notifyWatchers(statements)
-	defer a.announceWrite()
-	changed := int64(0)
-	results := make([]map[string]any, len(statements))
-	for i, s := range statements {
-		outcome, err := a.db.Exec(s.sql, s.params...)
-		if err != nil {
-			results[i] = map[string]any{"error": err.Error()}
-			continue
-		}
-		affected, _ := outcome.RowsAffected()
-		changed += affected
-		results[i] = map[string]any{"rows_affected": affected}
-	}
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"results":  results,
-		"version":  a.wrote(changed),
-		"actor_id": a.actor,
-	})
-}
-
-// nextWrite answers the channel the next transaction closes.
-func (a *sqliteAgent) nextWrite() <-chan struct{} {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	if a.written == nil {
-		a.written = make(chan struct{})
-	}
-	return a.written
-}
-
-// announceWrite wakes every subscription that waits on a write.
-func (a *sqliteAgent) announceWrite() {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	if a.written != nil {
-		close(a.written)
-		a.written = nil
-	}
-}
-
-// The db version this write left, and null where it changed
-// nothing, which is what the agent answers. A write that changed rows
-// also moves the version this agent holds of its own writes, because a
-// writer's own copy holds everything it wrote.
-func (a *sqliteAgent) wrote(changed int64) any {
-	if changed == 0 {
-		return nil
-	}
-	a.mutex.Lock()
-	a.version++
-	version := a.version
-	a.mutex.Unlock()
-	if _, err := a.db.Exec(
-		`INSERT INTO crsql_db_versions (site_id, db_version) VALUES (?, ?) `+
-			`ON CONFLICT (site_id) DO UPDATE SET db_version = excluded.db_version`,
-		a.siteID, version); err != nil {
-		return nil
-	}
-	return version
-}
-
-// nullParams answers whether a query names null where its parameters go.
-// Corrosion takes only a list or an object there, and refuses a null with
-// a 422, so a client with no parameters must send an empty list.
-func nullParams(body []byte) bool {
-	var pair []json.RawMessage
-	return json.Unmarshal(body, &pair) == nil && len(pair) == 2 && string(pair[1]) == "null"
-}
-
-// serveQuery runs one read and streams the events the agent streams:
-// the columns, one row event per row, then the end-of-query marker.
-func (a *sqliteAgent) serveQuery(w http.ResponseWriter, r *http.Request) {
-	if a.refusesRead() {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	body := readBody(r)
-	if nullParams(body) {
-		http.Error(w, "data did not match any variant of untagged enum Statement", http.StatusUnprocessableEntity)
-		return
-	}
-	query, params := parseQuery(body)
-	rows, err := a.db.Query(query, params...)
-	enc := json.NewEncoder(w)
-	if err != nil {
-		_ = enc.Encode(map[string]any{"error": err.Error()})
-		return
-	}
-	defer rows.Close()
-
-	columns, _ := rows.Columns()
-	_ = enc.Encode(map[string]any{"columns": columns})
-	number := 0
-	for rows.Next() {
-		cells := make([]any, len(columns))
-		into := make([]any, len(columns))
-		for i := range cells {
-			into[i] = &cells[i]
-		}
-		if err := rows.Scan(into...); err != nil {
-			_ = enc.Encode(map[string]any{"error": err.Error()})
-			return
-		}
-		number++
-		_ = enc.Encode(map[string]any{"row": []any{number, cells}})
-	}
-	_ = enc.Encode(map[string]any{"eoq": map[string]any{"time": 0.0}})
-}
-
-// Whether this read is past the number the test allowed. A test that allowed
-// none is never refused, so every other test reads the way it always did.
-func (a *sqliteAgent) refusesRead() bool {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	if a.queriesLeft == 0 {
-		return false
-	}
-	a.queriesLeft--
-	return a.queriesLeft == 0
-}
-
-// Whether this write is past the number the test allowed, read the way a
-// refused read is.
-func (a *sqliteAgent) refusesWrite() bool {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	if a.transactionsLeft == 0 {
-		return false
-	}
-	a.transactionsLeft--
-	return a.transactionsLeft == 0
-}
-
 // rowCount reads how many rows one table holds, so a test reads the
 // survivors of a sweep.
-func (a *sqliteAgent) rowCount(t *testing.T, table string) int {
+func (a *memoryStore) rowCount(t *testing.T, table string) int {
 	t.Helper()
 	count := 0
 	if err := a.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&count); err != nil {
@@ -411,7 +236,7 @@ func (a *sqliteAgent) rowCount(t *testing.T, table string) int {
 // holdsItem reports whether one library still holds one item id. It
 // names both, because an id identifies a row only inside its own
 // library.
-func (a *sqliteAgent) holdsItem(t *testing.T, table, library, id string) bool {
+func (a *memoryStore) holdsItem(t *testing.T, table, library, id string) bool {
 	t.Helper()
 	count := 0
 	if err := a.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE library = ? AND id = ?`,
@@ -424,7 +249,7 @@ func (a *sqliteAgent) holdsItem(t *testing.T, table, library, id string) bool {
 // rowsFor reads how many rows of one table one library holds, the
 // count a cross-library test reads to prove that one library's prune
 // left the other library whole.
-func (a *sqliteAgent) rowsFor(t *testing.T, table, library string) int {
+func (a *memoryStore) rowsFor(t *testing.T, table, library string) int {
 	t.Helper()
 	count := 0
 	if err := a.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE library = ?`, library).Scan(&count); err != nil {
@@ -677,7 +502,7 @@ func seedTwoLibraries(t *testing.T, catalog *Catalog, epoch int64) {
 
 // libraryRows is the row count of each table one seeded library holds, the
 // shape a cross-library test reads back after the other library's prune.
-func libraryRows(t *testing.T, agent *sqliteAgent, library string) map[string]int {
+func libraryRows(t *testing.T, agent *memoryStore, library string) map[string]int {
 	t.Helper()
 	rows := map[string]int{}
 	for _, table := range []string{"movies", "files", "file_items", "aliases"} {
@@ -811,7 +636,7 @@ func TestPruneLibraryStopsAtTheWriteItsCatalogRefuses(t *testing.T) {
 // One library with one title the next walk did not mark, and the epoch that
 // walk carried. The other library's identical rows stand beside it, so a
 // sweep that reaches too far is visible.
-func seedOnePrunableTitle(t *testing.T, catalog *Catalog, agent *sqliteAgent) int64 {
+func seedOnePrunableTitle(t *testing.T, catalog *Catalog, agent *memoryStore) int64 {
 	t.Helper()
 	ctx := t.Context()
 	if err := catalog.ensureSeen(ctx); err != nil {

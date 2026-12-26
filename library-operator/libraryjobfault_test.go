@@ -16,7 +16,7 @@ func TestEveryLibraryJobCarriesTheDeadline(t *testing.T) {
 		job  *Job
 	}{
 		{name: "a walk", job: testEnrichJob(studioMovies(), "")},
-		{name: "the cleanup", job: buildCleanupJob(studioMovies(), "scanner", "corrosion")},
+		{name: "the cleanup", job: buildCleanupJob(studioMovies(), "scanner")},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {

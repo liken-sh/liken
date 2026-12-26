@@ -1,20 +1,16 @@
 package main
 
-// A deleted Library takes its rows with it. The catalog
-// replicates to every agent in the namespace, and each scan prunes only
+// A deleted Library takes its rows with it. Each scan prunes only
 // its own library, so a deleted Library's items, files, links, and
-// aliases would stay in the standing catalog forever. The operator
+// aliases would stay in the catalog forever. The operator
 // holds a finalizer on every Library, and the deletion window the
-// finalizer opens is where a cleanup Job deletes those rows and
-// replication carries the deletes to the catalog pod.
+// finalizer opens is where a cleanup Job deletes those rows.
 //
 // The departure is a ladder, read from the top on every pass. The
 // schedule goes first, then the departure waits out any scan that is
-// still running, because a scan rewrites the rows the sweep deletes and
-// holds the claim the cleanup Job needs. The finalizer
-// goes when the cleanup Job exited zero, because the Job exits zero only
-// when a standing catalog pod holds its deletes, the delete of its own
-// run among them (cleanup.go).
+// still running, because a scan rewrites the rows the sweep deletes. The
+// finalizer goes when the cleanup Job exited zero, because the Job exits zero
+// only when its deletes are safe on other machines (cleanup.go).
 //
 // A finalizer's classic cost is an object stuck deleting forever. The
 // operator never gives up on a timer: while something blocks the
@@ -90,24 +86,19 @@ func (o *operator) departureStage(ctx context.Context, library *Library, choice 
 		return departure{}, err
 	}
 
-	// A Job that is still running rewrites the rows the sweep deletes, and
-	// it holds the claim the cleanup Job needs. The guard reads the Job and
+	// A Job that is still running rewrites the rows the sweep deletes. The guard reads the Job and
 	// not its pods, because a Job between the pods of its backoff has no pod
 	// running, and its next pod writes the rows the sweep deleted. The
 	// reporter's runs are read as well, because a Job the controller has not
 	// started has written no run. An open run row whose Job the pass did not
 	// list is a run that died, and it holds no departure back.
-	report := o.reports.latestFor(namespace, name)
+	report := o.reportOf(namespace, name)
 	if running := departureBlocker(jobs, report, namespace, name); running.reason != "" {
 		return running, nil
 	}
 
-	blocker, err := o.standDepartureClaim(ctx, library, choice)
-	if err != nil {
-		return departure{}, err
-	}
-	if blocker != "" {
-		return departure{reason: reasonBlocked, message: blocker}, nil
+	if blocked := o.databases[namespace].catalog.blocked; blocked.reason != "" {
+		return departure{reason: reasonBlocked, message: blocked.message}, nil
 	}
 
 	job, err := o.standCleanupJob(ctx, library, jobs)
@@ -119,7 +110,7 @@ func (o *operator) departureStage(ctx context.Context, library *Library, choice 
 	}
 	if cleanupComplete(job) {
 		return departure{clear: true, why: "the job " + job.Metadata.Name +
-			" swept its rows and a catalog pod confirmed the sweep"}, nil
+			" swept its rows from the catalog"}, nil
 	}
 	return departure{
 		reason:  reasonSweeping,
@@ -127,31 +118,10 @@ func (o *operator) departureStage(ctx context.Context, library *Library, choice 
 	}, nil
 }
 
-// standDepartureClaim gives the cleanup Job a volume to mount, and
-// answers with the sentence a person has to act on, or empty when
-// the claim stands. A fresh empty claim is enough: the agent joins
-// the namespace's cluster, the rows arrive over gossip, and the sweep
-// deletes what has arrived. The Job exits zero only when a standing
-// catalog pod confirms that its copy holds every delete.
-func (o *operator) standDepartureClaim(ctx context.Context, library *Library, choice catalogChoice) (string, error) {
-	namespace := library.Metadata.Namespace
-	name := scannerCatalogClaimName(library.Metadata.Name)
-
-	_, err := GetPersistentVolumeClaim(ctx, o.client, namespace, name)
-	if err == nil {
-		return "", nil
-	}
-	if !errors.Is(err, apiclient.ErrNotFound) {
-		return "", err
-	}
-	return "", o.standCatalogClaim(ctx, library, choice.catalog)
-}
-
 // releaseLibrary lets a swept Library go: it retires the cleanup Job,
 // drops the library's retained messages from the bus, and takes the
 // finalizer off last, so the act that releases the object is the final
-// one. The garbage collector then takes the catalog claim with the
-// Library.
+// one.
 func (o *operator) releaseLibrary(ctx context.Context, library *Library, why string) error {
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
 

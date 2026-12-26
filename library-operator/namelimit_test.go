@@ -47,9 +47,9 @@ func TestTheLongestNamesLeaveEveryBuiltNameValid(t *testing.T) {
 	name := strings.Repeat("n", maxNameLength)
 	built := []string{
 		jellyfinBackfillJobName(name), jellyfinName(name),
-		catalogStoreName(name), progressStoreName(name),
+		catalogDatabaseName(name), progressDatabaseName(name), reporterPodName(name), recorderPodName(name),
 		datasetsClaimName(name),
-		screenClaimName(name), screenArtClaimName(name),
+		screenArtClaimName(name),
 	}
 	for _, one := range built {
 		if len(one) > 63 {

@@ -21,7 +21,10 @@ type waitAnswer func(own func(storeRow) bool) error
 // made the write.
 func siteChanged(func(storeRow) bool) error { return &writeAgainError{} }
 
-func cannotTell(func(storeRow) bool) error { return errCannotTell }
+// errStopped is an answer that says nothing of the rows.
+var errStopped = errors.New("the agent stopped")
+
+func stopped(func(storeRow) bool) error { return errStopped }
 
 func allSafe(func(storeRow) bool) error { return nil }
 
@@ -128,8 +131,8 @@ func TestAProgramWritesItsRowsAgain(t *testing.T) {
 			answers: []waitAnswer{allSafe}, waits: []writeMade{changed, changed.unchanged()}},
 		{name: "a row of another program", first: unchanged, answers: []waitAnswer{doubts(storeRow{table: "plays", key: []string{"play-2"}})},
 			waits: []writeMade{unchanged}},
-		{name: "a store that cannot tell", first: changed, answers: []waitAnswer{cannotTell},
-			waits: []writeMade{changed}, want: errCannotTell},
+		{name: "an agent that stopped", first: changed, answers: []waitAnswer{stopped},
+			waits: []writeMade{changed}, want: errStopped},
 		{name: "another copy, once", first: changed, repeat: unchanged, answers: []waitAnswer{siteChanged, allSafe},
 			waits: []writeMade{changed, unchanged}, repeats: 1},
 		{name: "an own row, once", first: unchanged, repeat: changed, answers: []waitAnswer{doubts(ownRow), allSafe},

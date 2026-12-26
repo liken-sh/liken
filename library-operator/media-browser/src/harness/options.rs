@@ -54,20 +54,21 @@ pub const METRICS_ADDRESS: &str = "METRICS_LISTEN_ADDRESS";
 pub const HELP: &str = "\
 media-browser [FLAGS]
 
-  --catalog PATH           the catalog agent's SQLite file; without it, the sample
-  --updates URL            the agent's HTTP API base
-  --catalog-socket PATH    the socket beside a catalog that is a Database of
-                           sqlite-operator, in place of --updates
+  --catalog PATH           the catalog's SQLite file; without it, the sample
+  --catalog-socket PATH    the notify.sock beside a catalog that is a Database
+                           of sqlite-operator; without it, no change of the
+                           file is noticed
   --progress PATH          the progress store's SQLite file
-  --progress-updates URL   the progress agent's HTTP API base
-  --progress-socket PATH   the socket beside a progress store that is a
-                           Database, in place of --progress-updates
+  --progress-socket PATH   the same socket beside the progress store
   --people FILE            the Person list, as JSON
   --audience NAMES         who is watching, comma separated
   --library-root NAME=PATH where a library's volume is read; repeatable
   --dialogue-index PATH    where the index of what is said in each video is
-                           kept; without it, dialogue.db beside --catalog
-  --cache-dir PATH         where scaled art is cached; without it, no disk cache
+                           kept; without it, dialogue.db beside --catalog.
+                           A missing directory is made
+  --cache-dir PATH         where scaled art is cached; without it, no disk
+                           cache. A missing directory is made, and takes the
+                           cache that stands beside it as v1
   --cache-budget BYTES     the bytes the disk cache keeps; without it, 512 MiB
   --script \"0.0:p,3.0:o\"   key events at seconds from the first frame; space
                            types a space
@@ -103,21 +104,16 @@ pub enum Invocation {
 /// The flags the media browser accepts.
 #[derive(Debug, PartialEq)]
 pub struct Options {
-    /// The catalog agent's SQLite file. Without it the binary browses the
-    /// sample catalog and reads no volume.
+    /// The catalog's SQLite file. Without it the binary browses the sample
+    /// catalog and reads no volume.
     pub catalog: Option<PathBuf>,
-    /// The base of the agent's HTTP API, where the update streams are.
-    pub updates: Option<String>,
     /// The socket of the agent of sqlite-operator, beside a catalog that is
-    /// one of its Databases. It says when the catalog changed, as the streams
-    /// of `updates` do for a Corrosion agent.
+    /// one of its Databases. It says when the catalog changed. Without it the
+    /// browser reads a plain file, and notices no change of it.
     pub catalog_socket: Option<PathBuf>,
     /// The progress store's SQLite file, beside the catalog's. Without it
     /// the browser reads no progress.
     pub progress: Option<PathBuf>,
-    /// The base of the progress agent's HTTP API. The progress agent is a
-    /// second agent with an API of its own, not the catalog agent's.
-    pub progress_updates: Option<String>,
     /// The socket of the agent beside a progress store that is a Database.
     pub progress_socket: Option<PathBuf>,
     /// Every `Person` the cluster holds. An empty list means no name is
@@ -135,7 +131,8 @@ pub struct Options {
     /// Where each library's volume is read, keyed by the catalog's
     /// library column, `namespace/name`.
     pub library_roots: Vec<(String, PathBuf)>,
-    /// Where scaled art is cached. `None` leaves the disk cache off.
+    /// Where scaled art is cached. `None` leaves the disk cache off. The
+    /// browser makes the directory when it is missing.
     pub cache_dir: Option<PathBuf>,
     /// The file of the dialogue index, and nothing where it stands beside
     /// the catalog's file.
@@ -196,10 +193,8 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             catalog: None,
-            updates: None,
             catalog_socket: None,
             progress: None,
-            progress_updates: None,
             progress_socket: None,
             people: Vec::new(),
             people_file: None,
@@ -253,10 +248,8 @@ impl Options {
             match arg.as_str() {
                 "--help" => return Ok(Invocation::Help),
                 "--catalog" => options.catalog = Some(PathBuf::from(value()?)),
-                "--updates" => options.updates = Some(value()?),
                 "--catalog-socket" => options.catalog_socket = Some(PathBuf::from(value()?)),
                 "--progress" => options.progress = Some(PathBuf::from(value()?)),
-                "--progress-updates" => options.progress_updates = Some(value()?),
                 "--progress-socket" => options.progress_socket = Some(PathBuf::from(value()?)),
                 "--people" => {
                     let path = value()?;
@@ -295,13 +288,10 @@ impl Options {
             }
         }
 
-        // The stream and the volumes are read for a catalog, so
+        // The socket and the volumes are read for a catalog, so
         // either flag without one is a run that could not do what it asked
         // for.
         if options.catalog.is_none() {
-            if options.updates.is_some() {
-                return Err("--updates needs --catalog".to_string());
-            }
             if options.catalog_socket.is_some() {
                 return Err("--catalog-socket needs --catalog".to_string());
             }
@@ -314,21 +304,10 @@ impl Options {
             }
         }
 
-        // A catalog has one agent, and each flag names another kind of it.
-        if options.updates.is_some() && options.catalog_socket.is_some() {
-            return Err("--catalog-socket and --updates exclude each other".to_string());
-        }
-
-        // The progress stream wakes re-reads of one file, so a stream
-        // without that file has nothing to wake.
-        if options.progress.is_none() && options.progress_updates.is_some() {
-            return Err("--progress-updates needs --progress".to_string());
-        }
+        // The socket wakes reads of one file, so a socket without that file has
+        // nothing to wake.
         if options.progress.is_none() && options.progress_socket.is_some() {
             return Err("--progress-socket needs --progress".to_string());
-        }
-        if options.progress_updates.is_some() && options.progress_socket.is_some() {
-            return Err("--progress-socket and --progress-updates exclude each other".to_string());
         }
 
         // The people list is the closed set of names an audience may hold,

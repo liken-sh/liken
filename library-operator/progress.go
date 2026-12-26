@@ -1,7 +1,6 @@
 package main
 
-// The progress role is the container beside the standing progress
-// agent. It is the one process in the namespace that writes the
+// The progress role is the one process in the namespace that writes the
 // progress store: it subscribes to each Play's position and audience,
 // writes the rows, and publishes what it recorded.
 //
@@ -15,10 +14,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -31,8 +28,8 @@ import (
 // reporter. The operator writes it over the image's entrypoint.
 const progressMode = "progress"
 
-// progressWriteTimeout bounds one message's writes and reads, so an
-// agent that stops answering cannot hold the bus reader forever.
+// progressWriteTimeout bounds one message's writes and reads, so a
+// stuck disk cannot hold the bus reader forever.
 const progressWriteTimeout = 30 * time.Second
 
 // How long the role holds the bus open after it publishes the closing
@@ -51,30 +48,15 @@ type progress struct {
 	store             *progressStore
 	bus               *Bus
 	log               io.Writer
-	// copies is how many durable copies the progress store has. A store of
-	// one copy has no peer that keeps a row, so the role clears a mark
-	// without waiting for one.
-	copies int
-
-	// heldMessages names each mark and each recommendation the role keeps
-	// while no peer is alive, so it logs each one once.
-	heldMutex    sync.Mutex
-	heldMessages map[string]bool
-
 	// The rows of every table of this copy, which the screens compare their
 	// own copies with.
 	totals *copyTotals
 
-	// The Database that has the store, and nil for the store in Corrosion
-	// (progressdatabase.go). recording is false while the recorder waits for the
-	// rows, and it then takes no message and is not online.
+	// The Database that has the store (recorderdatabase.go). recording is false
+	// until the recorder has it, and it then takes no message and is not online.
 	database  *progressDatabase
 	recording atomic.Bool
 }
-
-// progressCopiesVariable names how many durable copies the progress store
-// has, which the operator sets on the progress role.
-const progressCopiesVariable = "LIBRARY_PROGRESS_COPIES"
 
 // runProgress is the role's whole program: read the environment,
 // record until the kubelet stops the container, and mark the role
@@ -83,67 +65,55 @@ func runProgress() {
 	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	role := newProgress(os.Stdout)
-	if role.database != nil {
-		role.serveDatabase(stopped)
-		return
+	role, err := newProgress(os.Stdout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "library.liken.sh: %v\n", err)
+		stop()
+		os.Exit(1)
 	}
-	role.subscribe()
 	role.serve(stopped)
 }
 
 // newProgress reads the namespace, the two topic trees, the broker, and
-// the agent's address out of the container's environment, the only
+// the place of the store out of the container's environment, the only
 // place a pod with no API credential learns them.
-func newProgress(log io.Writer) *progress {
+func newProgress(log io.Writer) (*progress, error) {
+	database, err := newProgressDatabase()
+	if err != nil {
+		return nil, err
+	}
 	namespace := os.Getenv(libraryNamespaceVariable)
 	base := os.Getenv(topicBaseVariable)
 	if base == "" {
 		base = defaultTopicBase
 	}
-	api := progressAPIOf(os.Getenv(progressAPIVariable))
 
-	role := newProgressOn(namespace, base, mediaTopicBaseOf(os.Getenv(mediaTopicBaseVariable)),
-		// No client timeout, because every request bounds itself with a
-		// context instead.
-		newProgressStore(api, defaultProgressClient()), log)
-	// A missing or unreadable count is a store of one copy, which clears
-	// each mark when its retention runs out.
-	role.copies, _ = strconv.Atoi(os.Getenv(progressCopiesVariable))
-	if role.database = newProgressDatabase(); role.database != nil {
-		role.recording.Store(false)
-		fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to the Database %s\n", namespace, role.database.name)
-	} else {
-		fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to %s\n", namespace, api)
-	}
-
-	role.totals.verdict = os.Getenv(catchupReadyVariable)
+	role := newProgressOn(namespace, base, mediaTopicBaseOf(os.Getenv(mediaTopicBaseVariable)), database, log)
+	fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to the Database %s\n", namespace, database.name)
 
 	role.bus = newBus(os.Getenv(busAddressVariable), busClientID(progressMode, namespace, os.Getenv(catalogNameVariable)),
 		&busWill{Topic: role.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		role.onConnect, role.onMessage)
-	return role
+	return role, nil
 }
 
-// newProgressOn builds the role around a store a caller already has, so
+// newProgressOn builds the role around a Database a caller names, so
 // a test drives the whole handler with no environment and no pod.
-func newProgressOn(namespace, base, mediaBase string, store *progressStore, log io.Writer) *progress {
+func newProgressOn(namespace, base, mediaBase string, database *progressDatabase, log io.Writer) *progress {
 	role := &progress{
 		attempts: map[string]playbackAttempt{}, waiting: map[string]map[playbackAttempt]mediaPlayStatus{},
 		namespace:         namespace,
 		topicBase:         base,
 		mediaBase:         mediaBase,
 		availabilityTopic: progressAvailabilityTopic(base, namespace),
-		store:             store,
+		store:             &progressStore{},
+		database:          database,
 		log:               log,
-		heldMessages:      map[string]bool{},
 	}
-	role.recording.Store(true)
 	role.totals = &copyTotals{
-		topic:         progressTotalsTopic(base, namespace),
-		tables:        progressTables,
-		agent:         &Catalog{copy: store.copy},
-		verdictClient: &http.Client{Timeout: verdictReadTimeout},
+		topic:  progressTotalsTopic(base, namespace),
+		tables: progressTables,
+		store:  &Catalog{},
 		publish: func(ctx context.Context, topic string, payload []byte, retained bool) error {
 			return role.bus.PublishWait(ctx, topic, payload, retained)
 		},
@@ -175,14 +145,29 @@ func (p *progress) subscribe() {
 }
 
 // Serve holds the bus open until the context ends, then marks this role
-// offline and returns. The bus runs on a context of its own, so the
-// closing publish has a live connection to go out on.
+// offline and returns. It records once it has the store.
 func (p *progress) serve(stopped context.Context) {
 	defer p.runBus()()
+	store := p.openDatabase(stopped)
+	if store == nil {
+		return
+	}
+	p.use(store)
+	if p.database.waitsForImport && !p.waitForImport(stopped) {
+		return
+	}
+	p.reportStore(false)
+	p.subscribe()
+	p.recording.Store(true)
+	p.bus.Publish(p.availabilityTopic, []byte(availabilityOnline), true)
 	p.record(stopped)
 }
 
-// runBus answers the function that closes the bus.
+// use gives the role the copy of the store that it writes and counts.
+func (p *progress) use(store storeCopy) { p.store.copy, p.totals.store.copy = store, store }
+
+// runBus holds the bus open on a context of its own, so the closing publish has
+// a live connection to go out on. It answers the function that closes the bus.
 func (p *progress) runBus() func() {
 	running, stopBus := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -204,7 +189,7 @@ func (p *progress) record(stopped context.Context) {
 	var totals sync.WaitGroup
 	for _, table := range progressTables {
 		totals.Go(func() {
-			followTableChanges(stopped, p.totals.agent, table, p.totals.changed, p.logf)
+			followTableChanges(stopped, p.totals.store, table, p.totals.changed, p.logf)
 		})
 	}
 	totals.Go(func() { p.totals.run(stopped) })
@@ -219,9 +204,7 @@ func (p *progress) record(stopped context.Context) {
 // message the role publishes is derived from a message the broker holds
 // retained, and the resubscribe delivers those back.
 func (p *progress) onConnect(bus *Bus) {
-	if p.database != nil {
-		p.database.republish(bus, progressStoreTopic(p.topicBase, p.namespace))
-	}
+	p.database.republish(bus, progressStoreTopic(p.topicBase, p.namespace))
 	if !p.recording.Load() {
 		return
 	}

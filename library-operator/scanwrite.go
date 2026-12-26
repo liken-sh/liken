@@ -1,7 +1,6 @@
 package main
 
-// scanwrite.go writes a walk's rows to the catalog. The scanner is the one
-// writer of its agent's catalog. It upserts every row a walk read, and a
+// scanwrite.go writes a walk's rows to the catalog. The scanner upserts every row a walk read, and a
 // separate mark-and-sweep pass in prune.go removes the rows a walk did not
 // reach.
 

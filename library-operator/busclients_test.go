@@ -5,7 +5,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"net/http"
 	"reflect"
@@ -40,8 +39,8 @@ func managedBroker(address string) brokerState {
 const testSecureAddress = "mqtts://bus.liken-system.svc:8883"
 
 // A house with a Library, its Catalog, and a Player whose idle screen the
-// operator serves, so one pass builds a catalog copy with the reporter, a
-// progress copy, a screen, and a walk Job whose close container publishes
+// operator serves, so one pass builds the reporter, the
+// recorder, a screen, and a walk Job whose close container publishes
 // the list of the appearances worker.
 func houseOfClients(t *testing.T, cluster *fakeCluster, state brokerState) *operator {
 	t.Helper()
@@ -50,6 +49,8 @@ func houseOfClients(t *testing.T, cluster *fakeCluster, state brokerState) *oper
 		Address: "mqtt://ignored.liken-system.svc", StatusTopic: "liken/media/players/house/den/status"}
 	operator := testOperator(t, cluster)
 	useBroker(operator, state)
+	// No walk starts before the reporter says what the Database has.
+	reported(t, operator, "house-catalog", nil)
 	return operator
 }
 
@@ -117,8 +118,7 @@ func TestEveryClientOfAnMQTTSBrokerGetsItsCertificateTheCAAndItsAccount(t *testi
 			}
 		}
 	}
-	// The catalog copy with the reporter, the progress copy, the screen,
-	// and the walk Job.
+	// The reporter, the recorder, the screen, and the walk Job.
 	if connecting != 4 {
 		t.Errorf("%d pods and Jobs connect to the broker, want 4: %v", connecting, slices.Sorted(maps.Keys(clientSpecs(cluster))))
 	}
@@ -319,7 +319,7 @@ func TestANewAddressReplacesTheLongLivedPodsAndNotTheJobs(t *testing.T) {
 	cluster.heldCatalog("house").Spec.Jellyfin = jellyfinCatalog().Spec.Jellyfin
 	operator.pass()
 	jobs := slices.Sorted(maps.Keys(cluster.jobs))
-	longLived := []string{"den-media-browser", "house-catalog-0", "house-progress-0", "house-jellyfin"}
+	longLived := []string{"den-media-browser", "house-reporter", "house-recorder", "house-jellyfin"}
 	for _, name := range longLived {
 		if pod := cluster.heldPod(name); pod == nil || !podConnectsToBus(&pod.Spec) {
 			t.Fatalf("the first pass stood no %s that connects: %v", name, slices.Sorted(maps.Keys(clientSpecs(cluster))))
@@ -393,28 +393,24 @@ func TestTheClientSignerAndRoleAreMQTTOperators(t *testing.T) {
 }
 
 // While the Broker has no address, the stand of a client pod answers the
-// pod that runs, so the Catalog and the endpoints report it as before.
+// pod that runs, so the Catalog reports it as before.
 func TestAClientPodThatRunsIsTheStandingPodWhileTheBrokerHasNoAddress(t *testing.T) {
 	cases := []struct {
 		name  string
 		stand func(*operator, *Pod) (*Pod, error)
 	}{
 		{"a pod", func(o *operator, desired *Pod) (*Pod, error) { return o.standPod(t.Context(), desired, testNow) }},
-		{"a copy of a store of several copies", func(o *operator, desired *Pod) (*Pod, error) {
-			stood, _, err := o.standCopy(t.Context(), desired, testNow)
-			return stood, err
-		}},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
 			cluster := newFakeCluster()
 			operator := testOperator(t, cluster)
-			running := testCatalogPod(housekeepingCatalog(), 0)
+			running := readyReporter(housekeepingCatalog())
 			running.Status.Phase = podRunning
 			cluster.pods[running.Metadata.Name] = running
 			useBroker(operator, brokerState{})
 
-			stood, err := one.stand(operator, testCatalogPod(housekeepingCatalog(), 0))
+			stood, err := one.stand(operator, readyReporter(housekeepingCatalog()))
 
 			if err != nil || stood == nil || stood.Status.Phase != podRunning {
 				t.Errorf("the stand answered %v, %v, want the pod that runs", stood, err)
@@ -463,107 +459,6 @@ func TestTurningAFactOffStopsItsWorkerWhileTheBrokerHasNoAddress(t *testing.T) {
 	}
 }
 
-// podContainerNames are the names of a pod's containers, its native
-// sidecars first.
-func podContainerNames(pod *Pod) []string {
-	return strings.Fields(containerNames(append(slices.Clone(pod.Spec.InitContainers), pod.Spec.Containers...)))
-}
-
-// While no client pod can start, the first copy of each store starts
-// without the container that connects to the broker, so the namespace
-// keeps a durable copy of its catalog and of its progress. When the
-// Broker has an address again, the pass replaces the copy with the whole
-// pod, as for any change of the pod it builds.
-func TestTheFirstCopyOfAStoreStartsWithoutItsBrokerClientWhileTheBrokerHasNoAddress(t *testing.T) {
-	cases := []struct {
-		name   string
-		pod    string
-		client string
-	}{
-		{"the catalog", "house-catalog-0", reporterContainer},
-		{"the progress store", "house-progress-0", recorderContainer},
-	}
-	for _, one := range cases {
-		for _, ended := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, a copy that ended %v", one.name, ended), func(t *testing.T) {
-				firstCopyWithoutItsClient(t, one.pod, one.client, ended)
-			})
-		}
-	}
-}
-
-// firstCopyWithoutItsClient runs the case of the test above: passes with
-// no Broker, with no copy or with a copy that the kubelet ended, and then
-// the passes after the Broker has an address.
-func firstCopyWithoutItsClient(t *testing.T, name, client string, ended bool) {
-	t.Helper()
-	cluster := newFakeCluster()
-	boundHouse(cluster)
-	operator := testOperator(t, cluster)
-	if ended {
-		useBroker(operator, managedBroker(testSecureAddress))
-		operator.pass()
-		cluster.heldPod(name).Status.Phase = podFailed
-	}
-	useBroker(operator, brokerState{})
-
-	// A copy that ended is deleted at once, because the copy without its
-	// client is another pod, and the next pass creates that copy.
-	operator.pass()
-	operator.pass()
-
-	copied := cluster.heldPod(name)
-	if copied == nil {
-		t.Fatalf("the passes left no %s, want the copy without its broker client", name)
-	}
-	if names := podContainerNames(copied); slices.Contains(names, client) || podConnectsToBus(&copied.Spec) {
-		t.Errorf("the copy runs %v, want no %s and no container that connects", names, client)
-	}
-	// The API server refuses a pod with no container that is not a native
-	// sidecar.
-	if len(copied.Spec.Containers) == 0 {
-		t.Errorf("the copy has the native sidecars %v and no container", podContainerNames(copied))
-	}
-	catalog := catalogConditionOf(t, cluster.heldCatalog("house"), catalogConditionReady)
-	if catalog.Reason != reasonBrokerUnavailable {
-		t.Errorf("the Catalog's Ready is %s, want BrokerUnavailable while the copy runs without its %s",
-			catalog.Reason, client)
-	}
-
-	useBroker(operator, managedBroker(testSecureAddress))
-	operator.pass()
-	operator.pass()
-
-	whole := cluster.heldPod(name)
-	if whole == nil || !slices.Contains(podContainerNames(whole), client) {
-		t.Errorf("after the Broker has an address, the copy is %v, want it with its %s", whole, client)
-	}
-}
-
-// A copy that runs with its broker client keeps running while the Broker
-// has no address, because a replacement without the client would stop
-// the copy for nothing.
-func TestARunningFirstCopyKeepsItsBrokerClientWhileTheBrokerHasNoAddress(t *testing.T) {
-	cluster := newFakeCluster()
-	operator := houseOfClients(t, cluster, managedBroker(testSecureAddress))
-	operator.pass()
-	for _, pod := range cluster.pods {
-		pod.Status.Phase = podRunning
-	}
-
-	useBroker(operator, brokerState{})
-	operator.pass()
-
-	for _, name := range []string{"house-catalog-0", "house-progress-0"} {
-		if pod := cluster.heldPod(name); pod == nil || !podConnectsToBus(&pod.Spec) {
-			t.Errorf("the copy %s is %v, want the running copy with its broker client", name, pod)
-		}
-	}
-	if got := cluster.countRequests(http.MethodDelete, "pods"); got != 0 {
-		t.Errorf("the pass deleted %d pods, want none", got)
-	}
-}
-
 // A refused create of the ServiceAccount or the RoleBinding holds the
 // namespace's client pods with the reason ServiceAccountNotCreated, and
 // the next pass tries again.
@@ -600,14 +495,14 @@ func TestTheJellyfinBackfillWaitsForTheBrokerWithoutABackoff(t *testing.T) {
 	useBroker(operator, brokerState{})
 
 	for range 3 {
-		operator.standJellyfinBackfill(t.Context(), catalog, nil, []*Pod{readyProgressPod(catalog)}, testNow)
+		operator.standJellyfinBackfill(t.Context(), catalog, nil, readyRecorder(catalog), testNow)
 	}
 
 	if logged.Len() != 0 {
 		t.Errorf("logged %q, want nothing while the Broker has no address", logged)
 	}
 	useBroker(operator, brokerState{found: true, address: testBusAddress})
-	status := operator.standJellyfinBackfill(t.Context(), catalog, nil, []*Pod{readyProgressPod(catalog)}, testNow)
+	status := operator.standJellyfinBackfill(t.Context(), catalog, nil, readyRecorder(catalog), testNow)
 	if status == nil || status.Backfill != backfillRunning {
 		t.Errorf("the backfill is %+v after the Broker has an address, want it running", status)
 	}

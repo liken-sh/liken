@@ -326,21 +326,22 @@ If the lists are empty, the titles have no tags yet. Check that the
 ## See what each strip holds
 
 The scan writes a row to the `themes` table of the catalog for each title of
-each strip. The pod is named for the `Catalog`, as in
-`<catalog>-catalog-0`. Count the titles of every subgenre:
+each strip. [Query the catalog](https://liken.sh/library/docs/guides/catalog/#reading-the-catalog-by-hand)
+to read them. The `Database` is named for the `Catalog`, as in
+`<catalog>-catalog`. Count the titles of every subgenre:
 
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+    kubectl liken sqlite query media-catalog -n media \
       "SELECT theme, name, COUNT(*) FROM themes WHERE season = 0 GROUP BY theme, name ORDER BY COUNT(*)"
 
 Count the titles of every season, with episodes apart:
 
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+    kubectl liken sqlite query media-catalog -n media \
       "SELECT theme, IIF(kind = 'episodes', 'episodes', 'movies and series'), COUNT(*) FROM themes WHERE season = 1 GROUP BY 1, 2"
 
 An entry of your list that is missing from the answer has no title. List the
 titles of one strip, and why each one is in it:
 
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+    kubectl liken sqlite query media-catalog -n media \
       "SELECT COALESCE(m.title, s.title), t.score, t.evidence FROM themes t LEFT JOIN movies m ON t.kind = 'movies' AND m.library = t.library AND m.id = t.item LEFT JOIN series s ON t.kind = 'series' AND s.library = t.library AND s.id = t.item WHERE t.theme = 'heists' AND t.kind <> 'episodes' ORDER BY t.score DESC"
 
 The evidence is a list of signs, each with its points and what was found:
@@ -352,7 +353,7 @@ as in `[["length",4,"22 min"]]`.
 
 The catalog has the length of each video, in minutes:
 
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+    kubectl liken sqlite query media-catalog -n media \
       "SELECT f.path, f.duration_ms / 60000 FROM files f JOIN file_items i ON i.library = f.library AND i.path = f.path JOIN movies m ON m.library = i.library AND m.id = i.item WHERE m.title = 'The Lamplighter' AND f.type = 'video' AND f.role = 'primary'"
 
 A length of 0 is a video that the `probe` fact hasn't read, or can't open. The

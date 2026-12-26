@@ -32,7 +32,7 @@ func refusingAgent(context.Context) (net.Conn, error) {
 }
 
 func TestTheFollowersOfAStoreShareAConnection(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		dials := countDials(file, agent.Dial)
@@ -61,7 +61,7 @@ func TestTheFollowersOfAStoreShareAConnection(t *testing.T) {
 }
 
 func TestAFollowerAfterTheLastOneConnectsAgain(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		dials := countDials(file, agent.Dial)
@@ -86,7 +86,7 @@ func TestAFollowerAfterTheLastOneConnectsAgain(t *testing.T) {
 // An agent refuses a connection when it has too many. The follower tries again
 // itself, so it has to hear of it.
 func TestAFollowerHearsThatItsAgentRefused(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, _ := openTestStore(t, dir)
 		countDials(file, refusingAgent)

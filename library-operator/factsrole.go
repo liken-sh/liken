@@ -88,9 +88,9 @@ func namedFacts(list string) []string {
 
 // Every name is checked before the first fact runs, so a container that names
 // a fact this image cannot run fails before it writes to the volume. Then the
-// container waits once for its own copy of the catalog to hold what the
-// standing pod reports, because a gap query against a copy that has not
-// synced names a fraction of the work.
+// container waits once for its own copy of the catalog to have the edits of
+// the other machines, because a gap query against a copy that lacks rows names
+// work that is done.
 //
 // In a library Job the container is one phase. It holds its running lock,
 // runs the phase loop, and writes its mark. A phase that fails writes a
@@ -133,23 +133,21 @@ func (e *enricher) runSynced(ctx context.Context, facts []string,
 	if e.subgenres.unread != nil {
 		return e.subgenres.unread
 	}
-	// The wait is silent otherwise, and it can run for minutes on a fresh
-	// claim, so its two ends are logged.
-	e.logf("waiting for the catalog to sync onto this claim")
+	// The wait is silent otherwise, and it can run for minutes on a machine
+	// that never had the catalog, so its two ends are logged.
+	e.logf("waiting for the catalog of this machine to have the edits of the others")
 	started := time.Now()
 	if err := e.awaitCatalogSync(ctx); err != nil {
 		return err
 	}
-	e.logf("the catalog synced in %s", time.Since(started).Round(time.Second))
-	if e.afterWalk {
-		walked, err := e.awaitWalk(ctx)
-		if err != nil {
-			return err
-		}
-		if !walked {
-			e.logf("the walk failed, so the %s phase does nothing until a walk succeeds", e.container)
-			return nil
-		}
+	e.logf("the catalog was complete after %s", time.Since(started).Round(time.Second))
+	walked, err := e.awaitWalk(ctx)
+	if err != nil {
+		return err
+	}
+	if !walked {
+		e.logf("the walk failed, so the %s phase does nothing until a walk succeeds", e.container)
+		return nil
 	}
 	// The dataset reads start once for the container, and they run beside
 	// the facts, so a read of a large file does not delay the plot or the

@@ -103,12 +103,11 @@ func testTitlesPlace(t *testing.T, catalog *Catalog, root string) (*titlesPlaceR
 		log: log, base: defaultTopicBase, dial: broker.dial, scratch: t.TempDir()}, broker, log
 }
 
-// Runs the placing to its end, with a catalog pod that confirms its run.
+// Runs the placing to its end, with an agent that has its run on another machine.
 func placeAndConfirm(t *testing.T, run *titlesPlaceRun) error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- run.place(t.Context()) }()
-	confirmTheRunOf(t, run.catalog, titlesLibrary, titlesPlaceMode, run.job)
 	return <-done
 }
 
@@ -270,18 +269,18 @@ func TestAPlacingTheCatalogRefusesFails(t *testing.T) {
 	}
 }
 
-// A placing whose copy never holds the Library's last confirmed run fails
-// at the sync timeout, before it writes a run, so the Job retries.
+// A placing whose copy never catches up fails at the sync timeout, before it
+// writes a run, so the Job retries.
 func TestAPlacingOnACopyThatNeverSyncsFails(t *testing.T) {
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
-		catalog, _ := newSQLiteCatalog(t)
-		root := seedPlacingLibrary(t, catalog)
-		run, broker, _ := testTitlesPlace(t, catalog, root)
-		run.sync = syncTarget{actor: "an-agent-no-copy-holds", version: 9}
+		catalog, agent := databaseCatalog(t, dir)
+		agent.Hold()
+		run, broker, _ := testTitlesPlace(t, catalog, t.TempDir())
 
 		err := run.place(t.Context())
 
-		if err == nil || !strings.Contains(err.Error(), "did not reach version 9") {
+		if err == nil || !strings.Contains(err.Error(), "did not get the edits of the others") {
 			t.Errorf("place = %v, want the sync timeout", err)
 		}
 		if _, held := broker.retainedOn(titlesPlaceTopic(defaultTopicBase, "studio", "movies")); held {

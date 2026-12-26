@@ -236,7 +236,7 @@ const WORKS: &str = "SELECT DISTINCT named.library, named.item \
 const PEOPLE: &str = "SELECT recommender, recipient FROM progress.recommendation_people \
                       WHERE recommendation = ?1";
 
-/// Resolve each press that the streams named to its works and its people.
+/// Resolve each press that the store named to its works and its people.
 /// `presses` maps each press to the people of the rows that changed, which
 /// a delete took out of the store. A press whose work the catalog does not
 /// have is in the answer with no work, because the browser may still hold

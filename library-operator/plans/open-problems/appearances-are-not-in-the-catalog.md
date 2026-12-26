@@ -21,8 +21,7 @@ in [plan 75](../completed/75-scene-level-cast-appearances.md#step-2-the-catalog)
 A film had about 650 to 780 named faces in plan 75's measurements, one
 per keyframe. One row per observation is then about one million rows
 for a library of about 1,450 films, and every copy of the catalog
-carries them: the catalog pods', each library `Job`'s, and each
-screen's. On a home cluster on 2026-10-07, each node's pod-storage
+carries them, on each node that a `Job` or a screen uses. On a home cluster on 2026-10-07, each node's pod-storage
 partition was 8.3 GB with 4.4 to 7.1 GB free, and a copy of the catalog
 was about 720 MB before any appearance row. A span joins the keyframes
 of one person into one interval, which is several times fewer rows,

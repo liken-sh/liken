@@ -2,57 +2,43 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// An agent that takes every write and refuses every read, so a test drives a
+// A catalog that takes every write and refuses every read, so a test drives a
 // container whose gap read fails after its first write landed.
 func writeOnlyCatalog(t *testing.T) *Catalog {
 	t.Helper()
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, queriesPath) {
-			http.Error(w, "database is locked", http.StatusInternalServerError)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]any{{"rows_affected": 1}}})
-	}))
-	return NewCatalog(apiservertest.Host, server.Client())
+	return catalogOver(&stubCopy{read: func(statement) ([][]any, error) { return nil, errRefused }})
 }
 
-// An agent that answers the gap read once and refuses every read after it, so
+// oneReadThenRefuses is a catalog that answers the first read with one cell
+// and refuses every read after it. It answers the wait for the edits of others,
+// which is no read of rows.
+func oneReadThenRefuses(cell any) *Catalog {
+	served := 0
+	return catalogOver(&stubCopy{read: func(read statement) ([][]any, error) {
+		if read.sql == "" {
+			return nil, nil
+		}
+		served++
+		if served > 1 {
+			return nil, errRefused
+		}
+		return [][]any{{cell}}, nil
+	}})
+}
+
+// A catalog that answers the gap read once and refuses every read after it, so
 // a test drives a container whose per-item read fails mid-run.
 func oneGapThenRefuses(t *testing.T, id string) *Catalog {
 	t.Helper()
-	var mutex sync.Mutex
-	served := 0
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, queriesPath) {
-			_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]any{{"rows_affected": 1}}})
-			return
-		}
-		mutex.Lock()
-		served++
-		first := served == 1
-		mutex.Unlock()
-		if !first {
-			http.Error(w, "database is locked", http.StatusInternalServerError)
-			return
-		}
-		encoder := json.NewEncoder(w)
-		_ = encoder.Encode(map[string]any{"columns": []string{"id"}})
-		_ = encoder.Encode(map[string]any{"row": []any{1, []any{id}}})
-		_ = encoder.Encode(map[string]any{"eoq": map[string]any{"time": 0.0}})
-	}))
-	return NewCatalog(apiservertest.Host, server.Client())
+	return oneReadThenRefuses(id)
 }
 
 func TestTheProbeFailsWhereTheGapReadIsRefused(t *testing.T) {
@@ -166,27 +152,10 @@ func TestAnElementTheDecoderCannotSkipFailsTheEdit(t *testing.T) {
 	})
 }
 
-// An agent that answers one read and refuses every read after it, so a test
-// drives a reporter whose second count fails.
+// A catalog whose second count fails.
 func oneCountThenRefuses(t *testing.T) *Catalog {
 	t.Helper()
-	var mutex sync.Mutex
-	served := 0
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mutex.Lock()
-		served++
-		first := served == 1
-		mutex.Unlock()
-		if !first {
-			http.Error(w, "database is locked", http.StatusInternalServerError)
-			return
-		}
-		encoder := json.NewEncoder(w)
-		_ = encoder.Encode(map[string]any{"columns": []string{"count"}})
-		_ = encoder.Encode(map[string]any{"row": []any{1, []any{0.0}}})
-		_ = encoder.Encode(map[string]any{"eoq": map[string]any{"time": 0.0}})
-	}))
-	return NewCatalog(apiservertest.Host, server.Client())
+	return oneReadThenRefuses(int64(0))
 }
 
 func TestAGapCountThatIsRefusedIsAnError(t *testing.T) {
@@ -321,20 +290,14 @@ func (c cancellingTransport) RoundTrip(request *http.Request) (*http.Response, e
 }
 
 func TestAnItemRowWithTooFewColumnsIsSkipped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			encoder := json.NewEncoder(w)
-			_ = encoder.Encode(map[string]any{"columns": []string{"path", "title"}})
-			_ = encoder.Encode(map[string]any{"row": []any{1, []any{"A", "A"}}})
-			_ = encoder.Encode(map[string]any{"eoq": map[string]any{"time": 0.0}})
-		}))
+	short := catalogOver(&stubCopy{read: func(statement) ([][]any, error) { return [][]any{{"A", "A"}}, nil }})
 
-		item, held, err := NewCatalog(apiservertest.Host, server.Client()).identityItem(t.Context(), "house/movies", "movie:path:a")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if held || item.path != "" {
-			t.Errorf("item = %+v, held = %v, want a row the reader left alone", item, held)
-		}
-	})
+	item, held, err := short.identityItem(t.Context(), "house/movies", "movie:path:a")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held || item.path != "" {
+		t.Errorf("item = %+v, held = %v, want a row the reader left alone", item, held)
+	}
 }

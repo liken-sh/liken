@@ -26,10 +26,10 @@ The guides follow the order in which you set things up:
 10. Check what to expect on a
    [small machine](/docs/guides/small-machines/).
 
-When something goes wrong with the gossip between the agents,
-[troubleshoot gossip certificates](/docs/guides/troubleshoot/).
-To rotate the CA that signs the agents' certificates, or to recover
-from a compromised CA, [rotate the gossip CA](/docs/guides/gossip-ca/).
+When a `Catalog` or a `Library` is not ready, or a pod does not start,
+[troubleshoot](/docs/guides/troubleshoot/). Before you upgrade from
+release `2026.12.25-002` or an older one, read
+[Upgrade from a release with Corrosion](/docs/guides/upgrade-from-corrosion/).
 
 [Libraries, the catalog, and the screens](/docs/concepts/how-the-pieces-fit/) explains
 the model behind these steps.

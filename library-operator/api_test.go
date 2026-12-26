@@ -205,8 +205,7 @@ func TestAPersistentVolumeSpecThatIsNotAnObjectFails(t *testing.T) {
 	}
 }
 
-// The catalog agent gossips on the pod's own address, and nothing
-// knows that address until the kubelet starts the pod, so the operator
+// Nothing knows a pod's name or address until the pod exists, so the operator
 // declares the variable and the downward API fills it. The keys here
 // are the ones the kubelet reads, so the test writes them out in full
 // and reads them back.

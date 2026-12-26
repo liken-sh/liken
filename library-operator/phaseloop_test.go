@@ -78,14 +78,14 @@ func probeGap(t *testing.T, work *enricher) []string {
 	return paths
 }
 
-// A phase that waits for the walk works on each file the walk writes while
-// the walk runs, and ends only after the walk's mark.
-func TestAPhaseWorksOnTheWalksRowsAsTheyArrive(t *testing.T) {
+// A phase that needs another one works on each row that arrives while the other
+// runs, and ends only after its mark.
+func TestAPhaseWorksOnRowsAsTheyArrive(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		catalog, _ := newSQLiteCatalog(t)
-		work := phaseOf(t, catalog, factProbe, scanPhase)
-		scan := newPhaseBoard(work.board.dir)
-		if err := scan.start(scanPhase); err != nil {
+		work := phaseOf(t, catalog, factProbe, factIdentity)
+		identity := newPhaseBoard(work.board.dir)
+		if err := identity.start(factIdentity); err != nil {
 			t.Fatal(err)
 		}
 		answering(t, answeringProbe(ffprobeOfOneFile))
@@ -97,17 +97,17 @@ func TestAPhaseWorksOnTheWalksRowsAsTheyArrive(t *testing.T) {
 		for len(probeGap(t, work)) != 0 {
 			select {
 			case <-deadline:
-				t.Fatal("the phase never probed the file the walk wrote")
+				t.Fatal("the phase never probed the file that arrived")
 			case <-time.After(5 * time.Millisecond):
 			}
 		}
 		select {
 		case err := <-done:
-			t.Fatalf("the phase ended while the walk ran: %v", err)
+			t.Fatalf("the phase ended while the other one ran: %v", err)
 		case <-time.After(50 * time.Millisecond):
 		}
 
-		if err := scan.finish(scanPhase, nil); err != nil {
+		if err := identity.finish(factIdentity, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := <-done; err != nil {
@@ -128,7 +128,7 @@ func TestAFinishedWalkRowStandsForTheScansMark(t *testing.T) {
 		if work.needsEnded(t.Context()) {
 			t.Fatal("the walk read as ended before it wrote a row")
 		}
-		if _, _, err := catalog.UpsertRun(t.Context(), work.library, libraryRun{
+		if err := catalog.UpsertRun(t.Context(), work.library, libraryRun{
 			Worker: workerRescan, Job: work.job, Started: testNow, Finished: testNow,
 		}); err != nil {
 			t.Fatal(err)

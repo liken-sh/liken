@@ -263,33 +263,15 @@ func TestDepartPassesADeadEnrichRun(t *testing.T) {
 	}
 }
 
-// a claim deleted while the library lived leaves the rows in the
-// standing catalog, so the departure stands a fresh claim and sweeps
-// from it.
-func TestDepartStandsACatalogClaimTheSweepNeeds(t *testing.T) {
-	cluster := newFakeCluster()
-	library := departingMovies(cluster)
-	delete(cluster.claims, "movies-catalog")
-
-	if err := connectedOperator(t, cluster).depart(t.Context(), library, standingCatalog(), nil); err != nil {
-		t.Fatal(err)
-	}
-
-	if cluster.heldClaim("movies-catalog") == nil {
-		t.Error("the pass stood no catalog claim for the cleanup job to mount")
-	}
-	if cluster.heldJob("house", "movies-cleanup") == nil {
-		t.Error("the pass stood no cleanup job")
-	}
-}
-
 // with the scans quiet the pass stands the cleanup Job: this operator's
-// image in the cleanup role on the library's own claim.
+// image in the cleanup role, on the Database of the catalog.
 func TestDepartStandsTheCleanupJob(t *testing.T) {
 	cluster := newFakeCluster()
 	library := departingMovies(cluster)
+	operator := connectedOperator(t, cluster)
+	operator.databases = map[string]catalogDatabases{"house": testDatabases(standingCatalog().catalog)}
 
-	if err := connectedOperator(t, cluster).depart(t.Context(), library, standingCatalog(), nil); err != nil {
+	if err := operator.depart(t.Context(), library, standingCatalog(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -301,23 +283,18 @@ func TestDepartStandsTheCleanupJob(t *testing.T) {
 	if container.Command[1] != cleanupMode {
 		t.Errorf("command = %v, want the cleanup role", container.Command)
 	}
-	var claims []string
-	for _, volume := range job.Spec.Template.Spec.Volumes {
-		if volume.PersistentVolumeClaim != nil {
-			claims = append(claims, volume.Name)
-		}
-	}
-	if len(claims) != 1 {
-		t.Errorf("claims = %v, want the catalog claim alone", claims)
+	if volumes := job.Spec.Template.Spec.Volumes; len(volumes) != 1 || volumes[0].CSI == nil ||
+		volumes[0].CSI.VolumeAttributes["database"] != "house-catalog" {
+		t.Errorf("volumes = %+v, want the Database of the catalog alone", volumes)
 	}
 	if stage := departingCondition(t, cluster); stage.Reason != reasonSweeping {
 		t.Errorf("Departing = %+v, want %s", stage, reasonSweeping)
 	}
 }
 
-// The cleanup container reads the catalog over loopback and reaches
-// no broker, because the confirmation it waits for is a row in the catalog.
-func TestTheCleanupJobReadsItsAgentAndNoBroker(t *testing.T) {
+// The cleanup container reads the catalog in its volume and reaches no
+// broker, because the agent there says when its deletes are safe.
+func TestTheCleanupJobReadsItsDatabaseAndNoBroker(t *testing.T) {
 	cluster := newFakeCluster()
 	library := departingMovies(cluster)
 
@@ -330,8 +307,8 @@ func TestTheCleanupJobReadsItsAgentAndNoBroker(t *testing.T) {
 		t.Fatal("the pass stood no cleanup job")
 	}
 	environment := containerEnvironment(job.Spec.Template.Spec.Containers[0])
-	if got := environment[catalogAPIVariable]; got != defaultCatalogAPI {
-		t.Errorf("%s = %q, want %q", catalogAPIVariable, got, defaultCatalogAPI)
+	if got := environment[catalogDatabaseVariable]; got != databaseMountPath {
+		t.Errorf("%s = %q, want %q", catalogDatabaseVariable, got, databaseMountPath)
 	}
 	if _, held := environment[busAddressVariable]; held {
 		t.Errorf("%s reaches the sweep, and the sweep uses no bus", busAddressVariable)
@@ -397,7 +374,6 @@ func TestDepartReportsAFailureItCannotReadPast(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "the catalog claim", path: "/api/v1/namespaces/house/persistentvolumeclaims/movies-catalog"},
 		{name: "the scan schedule", path: "/apis/batch/v1/namespaces/house/cronjobs/movies-scan"},
 		{name: "the cleanup job", path: "/apis/batch/v1/namespaces/house/jobs"},
 	}

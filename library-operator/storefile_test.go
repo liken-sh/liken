@@ -22,8 +22,8 @@ import (
 	"github.com/liken-sh/liken/sqlite-operator/store"
 )
 
-// databaseVolume makes the volume of a Database with the schema of the file.
-func databaseVolume(t *testing.T, schemaPath string) string {
+// testDatabase makes the volume of a Database with the schema of the file.
+func testDatabase(t *testing.T, schemaPath string) string {
 	t.Helper()
 	text, err := os.ReadFile(schemaPath)
 	if err != nil {
@@ -99,7 +99,7 @@ func wrote(t *testing.T, held storeCopy, statements ...statement) writeMade {
 }
 
 func TestAWriteToTheFileHasTheNameOfItsEdits(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 
 	first := wrote(t, file, writeGenre("movie:tmdb:1", "Drama"), writeGenre("movie:tmdb:2", "Crime"))
 	same := wrote(t, file, writeGenre("movie:tmdb:1", "Drama"))
@@ -117,7 +117,7 @@ func TestAWriteToTheFileHasTheNameOfItsEdits(t *testing.T) {
 }
 
 func TestAFailedWriteLeavesNothing(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 
 	_, err := file.apply(t.Context(), []statement{
 		writeGenre("movie:tmdb:1", "Drama"),
@@ -134,7 +134,7 @@ func TestAFailedWriteLeavesNothing(t *testing.T) {
 }
 
 func TestAWriteThatWaitsForItsTurnEndsWithItsContext(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 	ended, end := context.WithCancel(t.Context())
 	end()
 
@@ -150,7 +150,7 @@ func TestAWriteThatWaitsForItsTurnEndsWithItsContext(t *testing.T) {
 
 // Two containers of a pod, or the pods of two libraries, write one file.
 func TestTwoProgramsWriteOneFile(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	first, _ := openTestStore(t, dir)
 	second, _ := openTestStore(t, dir)
 
@@ -174,7 +174,7 @@ func TestTwoProgramsWriteOneFile(t *testing.T) {
 // SQLite compiles the triggers of a table with each statement, so a walk that
 // does not keep its statements takes about ten times as long.
 func TestAWriterKeepsItsStatementsAcrossTransactions(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 	first := writeGenre("movie:tmdb:1", "Drama")
 	wrote(t, file, first)
 	compiled := file.writer.kept[first.sql]
@@ -189,7 +189,7 @@ func TestAWriterKeepsItsStatementsAcrossTransactions(t *testing.T) {
 // Without its log, the copy of the machine is damaged. The user of the test
 // may delete it, as root may in a pod.
 func TestTheLastConnectionLeavesTheLog(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	file, err := openStoreFile(t.Context(), "catalog", dir, "")
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +206,7 @@ func TestTheLastConnectionLeavesTheLog(t *testing.T) {
 // A statement has as many placeholders as values, so a long run sends more
 // texts than a connection keeps.
 func TestAWriterForgetsStatementsWhenItHasTooMany(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 	var statements []statement
 	for n := range maxKeptStatements + 10 {
 		statements = append(statements, statement{sql: fmt.Sprintf(`DELETE FROM genres WHERE rank = %d`, n)})
@@ -220,7 +220,7 @@ func TestAWriterForgetsStatementsWhenItHasTooMany(t *testing.T) {
 }
 
 func TestAReadOfTheFile(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 	made := wrote(t, file, writeGenre("movie:tmdb:1", "Drama"))
 
 	var columns []string
@@ -244,7 +244,7 @@ func TestAReadOfTheFile(t *testing.T) {
 }
 
 func TestAReadEndsWithTheErrorOfItsCaller(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 	enough := errors.New("enough")
 
 	_, err := file.query(t.Context(), statement{sql: `SELECT 1`}, nil, func([]any) error { return enough })
@@ -269,7 +269,7 @@ func TestAStoreThatIsNotThereIsAnError(t *testing.T) {
 }
 
 func TestAFollowerHearsOfEachChangeOfItsTable(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		before, err := file.query(t.Context(), statement{sql: `SELECT 1`}, nil, func([]any) error { return nil })
@@ -301,7 +301,7 @@ func TestAFollowerHearsOfEachChangeOfItsTable(t *testing.T) {
 
 // A cursor of a copy that is gone says nothing about this one.
 func TestAFollowerOfAnotherCopyReadsAgain(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, _ := openTestStore(t, dir)
 		wrote(t, file, writeGenre("movie:tmdb:1", "Drama"))
@@ -317,7 +317,7 @@ func TestAFollowerOfAnotherCopyReadsAgain(t *testing.T) {
 }
 
 func TestASubscriptionReportsWhatDiffers(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		wrote(t, file, writeGenre("movie:tmdb:1", "Drama"), writeGenre("movie:tmdb:2", "Crime"))
@@ -370,11 +370,11 @@ func TestAWaitForTheRowsOfAFile(t *testing.T) {
 			wait: func(made writeMade) writeMade { made.actor = "1"; return made }},
 		{name: "a write of nothing", wait: func(writeMade) writeMade { return writeMade{} }},
 		{name: "a write to another kind of store", want: errAny,
-			wait: func(writeMade) writeMade { return writeMade{actor: sqliteAgentActor} }},
+			wait: func(writeMade) writeMade { return writeMade{actor: "a-word"} }},
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
-			file, agent := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+			file, agent := openTestStore(t, testDatabase(t, catalogSchemaPath))
 			made := wrote(t, file, writeGenre("movie:tmdb:1", "Drama"))
 			agent.Changed()
 			if each.does != nil {
@@ -397,7 +397,7 @@ func TestAWaitForTheRowsOfAFile(t *testing.T) {
 var errAny = errors.New("any error")
 
 func TestAWaitEndsWithItsContext(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	waits := map[string]func(ctx context.Context, file *storeFile, made writeMade) error{
 		"for a write": func(ctx context.Context, file *storeFile, made writeMade) error {
 			return file.waitDurable(ctx, made, nil)
@@ -430,7 +430,7 @@ func TestAWaitEndsWithItsContext(t *testing.T) {
 }
 
 func TestACopyThatHasEverythingHasCaughtUp(t *testing.T) {
-	file, _ := openTestStore(t, databaseVolume(t, catalogSchemaPath))
+	file, _ := openTestStore(t, testDatabase(t, catalogSchemaPath))
 	made := wrote(t, file, writeGenre("movie:tmdb:1", "Drama"))
 
 	caughtUp, err := file.catchUp(t.Context())
@@ -442,7 +442,7 @@ func TestACopyThatHasEverythingHasCaughtUp(t *testing.T) {
 
 // The agent can have answered for the copy that is gone.
 func TestACopyThatBecomesAnotherOneCatchesUpAgain(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		agent.Hold()
@@ -488,7 +488,7 @@ func TestTheStoreNeedsNoTemporaryDirectory(t *testing.T) {
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
-			db, err := sql.Open("sqlite", each.address(filepath.Join(databaseVolume(t, catalogSchemaPath), storeFileName)))
+			db, err := sql.Open("sqlite", each.address(filepath.Join(testDatabase(t, catalogSchemaPath), storeFileName)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -520,7 +520,7 @@ func unnamedOpenFiles(t *testing.T) []string {
 	}
 	var unnamed []string
 	for _, descriptor := range open {
-		if name, err := os.Readlink(descriptor); err == nil && strings.HasSuffix(name, " (deleted)") {
+		if name, err := os.Readlink(descriptor); err == nil && strings.HasSuffix(name, " (deleted)") && !strings.Contains(name, storeFileName) {
 			unnamed = append(unnamed, name)
 		}
 	}

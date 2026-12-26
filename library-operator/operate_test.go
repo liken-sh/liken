@@ -7,6 +7,7 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -65,7 +66,7 @@ func TestPassClearsTheLitterOfALibraryItNeverSaw(t *testing.T) {
 		cluster := newFakeCluster()
 		operator, broker := operatorOnABroker(t, cluster)
 		operator.handleBusMessage(libraryStatusTopic(defaultTopicBase, "studio", "films"),
-			[]byte(`{"titles":4}`))
+			[]byte(`{"database":"studio-catalog","titles":4}`))
 
 		operator.pass()
 
@@ -109,7 +110,7 @@ func TestPassCarriesOnPastOneBrokenLibrary(t *testing.T) {
 	cluster.libraries["series"] = series
 	cluster.broken["/api/v1/namespaces/house/persistentvolumeclaims/shows"] = http.StatusInternalServerError
 
-	testOperator(t, cluster).pass()
+	reportingOperator(t, cluster).pass()
 
 	if !cluster.heldWalk("house", "movies") {
 		t.Error("the movies library was not reconciled")
@@ -133,90 +134,43 @@ func TestPassStopsWhenTheCollectionCannotBeRead(t *testing.T) {
 	}
 }
 
-// a pass stands one catalog Service and one EndpointSlice in every
-// namespace that holds a Catalog, each over that namespace's member
-// pods and owned by that namespace's Catalog.
-func TestPassStandsACatalogInEveryNamespaceThatHoldsALibrary(t *testing.T) {
+// A pass makes the Databases, the reporter, and the recorder in every namespace
+// that has a Catalog.
+func TestPassMakesTheStoresOfEveryNamespace(t *testing.T) {
 	cluster := newFakeCluster()
-	house := boundHouse(cluster)
-	studio := boundStudio(cluster)
-	for _, one := range []struct {
-		library *Library
-		address string
-	}{{house, "10.42.1.7"}, {studio, "10.42.3.2"}} {
-		pod := scannerPodAt(one.library.Metadata.Name+"-scan-1", one.library.Metadata.Namespace,
-			one.address, "nuc-1")
-		cluster.pods[pod.Metadata.Name] = &pod
-	}
+	boundHouse(cluster)
+	boundStudio(cluster)
 
 	testOperator(t, cluster).pass()
 
-	for _, one := range []struct {
-		namespace string
-		owner     string
-		address   string
-	}{{"house", "house", "10.42.1.7"}, {"studio", "studio", "10.42.3.2"}} {
-		service := cluster.heldService(one.namespace, catalogServiceName)
-		if service == nil {
-			t.Fatalf("the pass wrote no catalog Service in %s", one.namespace)
+	for _, namespace := range []string{"house", "studio"} {
+		if cluster.heldPod(namespace+"-reporter") == nil || cluster.heldPod(namespace+"-recorder") == nil {
+			t.Errorf("the pass did not make both pods in %s", namespace)
 		}
-		if len(service.Metadata.OwnerReferences) != 1 ||
-			service.Metadata.OwnerReferences[0].Name != one.owner {
-			t.Errorf("ownerReferences = %+v, want the Catalog %s",
-				service.Metadata.OwnerReferences, one.owner)
-		}
-		slice := cluster.heldEndpointSlice(one.namespace, catalogServiceName)
-		if slice == nil {
-			t.Fatalf("the pass wrote no catalog slice in %s", one.namespace)
-		}
-		if len(slice.Endpoints) != 1 || slice.Endpoints[0].Addresses[0] != one.address {
-			t.Errorf("endpoints = %+v, want the member pod of %s alone",
-				slice.Endpoints, one.namespace)
+		if cluster.databases[namespace+"/"+namespace+"-catalog"] == nil || cluster.databases[namespace+"/"+namespace+"-progress"] == nil {
+			t.Errorf("the pass did not make both Databases in %s", namespace)
 		}
 	}
 }
 
 // a pass stands the screen of every delegated Player, in the namespace
-// the Player is in, and the screen pod joins that namespace's catalog
-// slice beside the scan pod.
+// the Player is in.
 func TestPassStandsTheScreenOfADelegatedPlayer(t *testing.T) {
 	cluster := newFakeCluster()
 	boundHouse(cluster)
-	scanner := scannerPodAt("movies-scan-1", testLibraryNamespace, "10.42.1.7", "nuc-1")
-	cluster.pods[scanner.Metadata.Name] = &scanner
 	seedPlayer(cluster, "den", testLibraryNamespace, screenController)
 	seedPlayer(cluster, "kitchen-radio", testLibraryNamespace, "media.liken.sh/idle-screen")
 	operator := testOperator(t, cluster)
 
 	operator.pass()
 
-	pod := cluster.heldPod("den-media-browser")
-	if pod == nil {
-		t.Fatal("the pass stood no screen pod")
+	if cluster.heldPod("den-media-browser") == nil {
+		t.Error("the pass stood no screen pod")
 	}
 	if cluster.heldPod("kitchen-radio-media-browser") != nil {
 		t.Error("the pass stood a screen for a Player another controller serves")
 	}
 
-	// The pod has no address until the kubelet gives it one, so the
-	// slice carries it from the pass after that.
-	pod.Status.PodIP = "10.42.2.4"
-	pod.Status.InitContainerStatuses = []ContainerStatus{{Name: catalogContainer, Ready: true}}
-	pod.Status.ContainerStatuses = []ContainerStatus{{Name: browserContainer, Ready: true}}
-
-	operator.pass()
-
-	slice := cluster.heldEndpointSlice(testLibraryNamespace, catalogServiceName)
-	if slice == nil {
-		t.Fatal("the pass wrote no catalog slice")
-	}
-	addresses := []string{}
-	for _, endpoint := range slice.Endpoints {
-		addresses = append(addresses, endpoint.Addresses[0])
-	}
-	if len(addresses) != 2 || addresses[0] != "10.42.1.7" || addresses[1] != "10.42.2.4" {
-		t.Errorf("addresses = %v, want the scan pod and the screen", addresses)
-	}
 }
 
 // A cluster with no media-operator serves no Players. The pass reports
@@ -227,41 +181,13 @@ func TestPassCarriesOnWithNoPlayersToRead(t *testing.T) {
 	boundHouse(cluster)
 	cluster.broken[playersPath] = http.StatusNotFound
 
-	testOperator(t, cluster).pass()
+	reportingOperator(t, cluster).pass()
 
 	if !cluster.heldWalk("house", "movies") {
 		t.Error("the pass started no walk")
 	}
 	if cluster.heldLibrary("movies").Status.Conditions == nil {
 		t.Error("the pass wrote no status for the library")
-	}
-}
-
-// A failure to read a Service or to read a slice is reported and does
-// not stop the pass. Every Library still gets its
-// status.
-func TestPassCarriesOnPastABrokenCatalogObject(t *testing.T) {
-	cases := []struct {
-		name string
-		path string
-	}{
-		{name: "the Service cannot be read",
-			path: servicesPath(testLibraryNamespace) + "/" + catalogServiceName},
-		{name: "the slice cannot be read",
-			path: endpointSlicesPath(testLibraryNamespace) + "/" + catalogServiceName},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			cluster := newFakeCluster()
-			boundHouse(cluster)
-			cluster.broken[one.path] = http.StatusInternalServerError
-
-			testOperator(t, cluster).pass()
-
-			if cluster.heldLibrary("movies").Status.Conditions == nil {
-				t.Error("the pass wrote no status for the library")
-			}
-		})
 	}
 }
 
@@ -287,7 +213,7 @@ func TestHandleBusMessageFoldsWhatItCanRead(t *testing.T) {
 	library := testOperator(t, cluster)
 
 	library.handleBusMessage(libraryStatusTopic(defaultTopicBase, "house", "movies"),
-		[]byte(`{"titles":12,"unidentified":2}`))
+		[]byte(`{"database":"house-catalog","titles":12,"unidentified":2}`))
 
 	report := library.reports.latestFor("house", "movies")
 	if report == nil {
@@ -376,7 +302,10 @@ func TestPassDepartsADeletingLibraryAndReconcilesTheRest(t *testing.T) {
 		Status:   PersistentVolumeClaimStatus{Phase: claimBound},
 	}
 
-	testOperator(t, cluster).pass()
+	operator := testOperator(t, cluster)
+	operator.reports.fold("house", "shows", libraryReport{Database: "house-catalog"})
+
+	operator.pass()
 
 	if cluster.heldJob("house", "movies-cleanup") == nil {
 		t.Error("the pass stood no cleanup job for the departing library")
@@ -411,7 +340,7 @@ func TestPassForgetsTheBackoffOfALibraryThatIsGone(t *testing.T) {
 	}
 }
 
-// a pass that cannot read the Jobs or the member pods reports it and
+// a pass that cannot read the Jobs or their pods reports it and
 // reconciles nothing, because it cannot tell what is running or whether
 // a namespace's catalog stands.
 func TestPassStopsWhenTheClusterCannotBeRead(t *testing.T) {
@@ -420,7 +349,7 @@ func TestPassStopsWhenTheClusterCannotBeRead(t *testing.T) {
 		path string
 	}{
 		{name: "the jobs", path: jobsAllPath},
-		{name: "the member pods", path: podsAllPath + "?" + catalogMemberQuery},
+		{name: "the pods of the Jobs", path: podsAllPath + "?labelSelector=" + url.QueryEscape(jobPodsSelector)},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
@@ -447,7 +376,9 @@ func TestPassServesTheHeldWebhookPaths(t *testing.T) {
 	operator.paths.hold("house", "gone", "/library/movies/Salt Flats (2021)")
 	// The report carries a scan run, so the pass starts no first walk
 	// of its own, and the one Job it creates is the webhook's.
-	operator.reports.fold("house", "movies", *scanRunReport())
+	report := scanRunReport()
+	report.Database = "house-catalog"
+	operator.reports.fold("house", "movies", *report)
 
 	operator.pass()
 

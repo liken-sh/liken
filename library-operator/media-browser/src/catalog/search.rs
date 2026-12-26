@@ -1,7 +1,6 @@
-// The in-memory index that answers the `Search` query. Corrosion's
-// schema allows only tables and indexes, so no FTS5 table replicates,
-// and a second database file next to the replica would be one more
-// thing to be stale or torn on a one-gigabyte machine. The catalog is
+// The in-memory index that answers the `Search` query. The copy of the catalog
+// is read-only here, and a second database file for the titles would be one
+// more thing to be stale or torn on a one-gigabyte machine. The catalog is
 // thousands of titles, so a folded copy of every searchable string fits
 // in a few megabytes and a read over all of it takes milliseconds.
 //

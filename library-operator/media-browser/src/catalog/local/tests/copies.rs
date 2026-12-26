@@ -50,7 +50,7 @@ fn each_store_is_counted_in_its_own_file() {
     connection
         .execute("INSERT INTO plays (play) VALUES ('one')", [])
         .unwrap();
-    let mut source = LocalCatalog::new(&catalog, NO_AGENT).with_progress(progress, NO_AGENT);
+    let mut source = LocalCatalog::new(&catalog).with_progress(progress);
     source.yield_to_film(false);
 
     let films = Rows::from([("movies".into(), 4)]);
@@ -65,7 +65,7 @@ fn each_store_is_counted_in_its_own_file() {
 #[test]
 fn a_store_with_nothing_to_count_starts_no_thread() {
     let dir = TempDir::new().unwrap();
-    let mut source = LocalCatalog::new(fixture(&dir), NO_AGENT);
+    let mut source = LocalCatalog::new(fixture(&dir));
 
     source.expect(Store::Catalog, None);
     source.expect(Store::Progress, Some(Rows::from([("plays".into(), 2)])));

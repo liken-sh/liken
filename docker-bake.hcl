@@ -90,7 +90,6 @@ target "toolchains" {
     "buildkit" = "docker-image://moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
     "buildkit-syft-scanner" = "docker-image://docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430"
     "buildroot" = "docker-image://registry.gitlab.com/buildroot.org/buildroot/base:20250218.2110@sha256:340aa0de68e8e13e4eca70a00aaf94ec68d3a3891c28f3e7495d844829a8c958"
-    "corrosion" = "docker-image://ghcr.io/liken-sh/corrosion:2026.12.11-001@sha256:b72b6cd3a78fcf03f65e685653c7e95bb0daed0eb3daa60085e7b7f1d9c20448"
     "cosign" = "docker-image://ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769"
     "debian" = "docker-image://debian:sid-slim@sha256:221cb1673dc474811ff69c5d40750ad1c7043b45df553072709a58328b6a156e"
     "distroless" = "docker-image://gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
@@ -154,7 +153,6 @@ group "default" {
     "library-operator-media-browser",
     "library-operator-appearances",
     "library-operator-titles",
-    "library-operator-corrosion",
     "library-operator-cli",
     "mpv",
     "media-operator",
@@ -1205,22 +1203,6 @@ target "library-operator-titles" {
   tags       = ["ghcr.io/liken-sh/library-operator-titles:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/library-operator-titles:buildcache"]
   cache-to   = CACHE_WRITE == "library-operator-titles" ? ["type=registry,ref=ghcr.io/liken-sh/library-operator-titles:buildcache,mode=max,ignore-error=true"] : []
-}
-
-target "library-operator-corrosion" {
-  description = "Corrosion, from liken's fork, which replicates the catalog and the progress store to each scanner and media browser."
-  context    = "library-operator/corrosion"
-  dockerfile = "Dockerfile"
-  platforms  = ["linux/amd64"]
-  contexts = {
-    "corrosion" = "docker-image://ghcr.io/liken-sh/corrosion:2026.12.11-001@sha256:b72b6cd3a78fcf03f65e685653c7e95bb0daed0eb3daa60085e7b7f1d9c20448"
-  }
-  args = {
-    VERSION = VERSION
-  }
-  tags       = ["ghcr.io/liken-sh/library-operator-corrosion:${VERSION}"]
-  cache-from = ["type=registry,ref=ghcr.io/liken-sh/library-operator-corrosion:buildcache"]
-  cache-to   = CACHE_WRITE == "library-operator-corrosion" ? ["type=registry,ref=ghcr.io/liken-sh/library-operator-corrosion:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "library-operator-cli" {

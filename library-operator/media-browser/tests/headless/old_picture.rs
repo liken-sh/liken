@@ -269,8 +269,6 @@ fn a_biography_that_never_arrives_doesnt_stop_the_browser() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("drill/films={}", text(&volume)),
             "--script",

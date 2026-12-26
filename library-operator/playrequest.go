@@ -3,10 +3,9 @@ package main
 // The playback half of the operator. A screen pod holds no API
 // credential, so a person's choice on the wall reaches the control
 // plane over the bus: the browser resolves the list from the catalog
-// beside it and publishes the paths, and this file joins each path to
+// it mounts and publishes the paths, and this file joins each path to
 // the Library's claim and creates the Play. The browser resolves and
-// the operator does not, because Corrosion's API binds to loopback in
-// every pod, so the operator can read no namespace's catalog.
+// the operator does not, because the operator mounts no namespace's catalog.
 
 import (
 	"context"

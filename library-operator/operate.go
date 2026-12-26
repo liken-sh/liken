@@ -33,7 +33,6 @@ import (
 // one that is unset derives.
 const (
 	scannerImageVariable     = "SCANNER_IMAGE"
-	corrosionImageVariable   = "CORROSION_IMAGE"
 	browserImageVariable     = "BROWSER_IMAGE"
 	ffmpegImageVariable      = "FFMPEG_IMAGE"
 	appearancesImageVariable = "APPEARANCES_IMAGE"
@@ -96,10 +95,9 @@ type operator struct {
 	client *apiclient.Client
 	// recorder posts the Events (eventposts.go). The operator binary builds
 	// it in operatorprocess.go, and a nil recorder posts nothing.
-	recorder       *events.Recorder
-	scannerImage   string
-	corrosionImage string
-	browserImage   string
+	recorder     *events.Recorder
+	scannerImage string
+	browserImage string
 	// The image the containers that open a media file run on: the probe and
 	// the trailer files phases, and the trickplay worker.
 	ffmpegImage string
@@ -157,10 +155,12 @@ type operator struct {
 	// what "online" means for every Library of that namespace.
 	reporters *reporters
 
-	// The catalogs that are in a Database of sqlite-operator for a trial.
-	trials *databaseTrials
-	// The recorders on a Database, and whether it has the rows
-	// (progressdatabasepod.go).
+	// The Databases of each namespace with one Catalog, as this pass read them
+	// (databases.go), and the namespaces whose Jobs must not write to the media
+	// (mediareadonly.go).
+	databases map[string]catalogDatabases
+	mediaHeld map[string]bool
+	// What the recorders say of the progress Databases (recorderpod.go).
 	progressStores *progressStoreDesk
 
 	// The webhook paths the server holds for the next pass, one
@@ -267,11 +267,6 @@ type operator struct {
 	metrics        *metrics
 	metricsAddress string
 
-	// The gossip settings the process read at start, and the facts of the
-	// signer, which is nil where no signer runs (gossipcatalog.go).
-	gossip    gossipSettings
-	authority gossipAuthorityFacts
-
 	// wakeAt is the earliest deadline for a status change or retry
 	// that needs a pass without an event, or zero.
 	wakeAt time.Time
@@ -298,7 +293,6 @@ func newOperator(client *apiclient.Client, stamped images,
 		client:           client,
 		versions:         newObjectVersions(),
 		scannerImage:     stamped.scanner,
-		corrosionImage:   stamped.corrosion,
 		browserImage:     stamped.browser,
 		ffmpegImage:      stamped.ffmpeg,
 		appearancesImage: stamped.appearances,
@@ -311,7 +305,6 @@ func newOperator(client *apiclient.Client, stamped images,
 		webhookAddress:   webhookAddress,
 		reports:          newReports(wake),
 		reporters:        newReporters(wake),
-		trials:           newDatabaseTrials(topicBase, wake),
 		progressStores:   newProgressStoreDesk(wake),
 		paths:            newHeldPaths(wake),
 		plays:            newPlayRequests(wake),
@@ -333,7 +326,6 @@ func newOperator(client *apiclient.Client, stamped images,
 		providerBases:  defaultProviderBases(),
 		providerClient: &http.Client{Timeout: providerCheckTimeout},
 		providerCalls:  map[string]providerCall{},
-		gossip:         defaultGossipSettings(),
 		log:            os.Stdout,
 	}
 	// The operator names no will, because no message of its own says
@@ -369,15 +361,13 @@ func newOperator(client *apiclient.Client, stamped images,
 }
 
 // Pass reconciles every Library in the cluster against its namespace's
-// Catalog, then stands the catalog cluster of each namespace that holds
+// Catalog, then stands the pods of each namespace that holds
 // a Catalog. That is the namespace's work and not one Library's. A
 // failure on one object is reported and the pass continues, because one
 // library's broken claim must not freeze every other library's status.
 //
-// it stands the screen of every delegated Player as well, after the
-// libraries and before the catalog cluster, so the catalog step reads the
-// screen pods this pass created. A pod with no address yet reaches the
-// EndpointSlice on the pass after the kubelet gives it one.
+// The Databases come first, because every Job and every pod that uses the
+// catalog names one.
 func (o *operator) pass() {
 	ctx, done := context.WithTimeout(context.Background(), passTimeout)
 	defer done()
@@ -425,20 +415,17 @@ func (o *operator) pass() {
 	// fields.
 	o.languages = householdLanguages(preferences)
 	o.subtitleLanguages = householdSubtitleLanguages(preferences)
-	// The Jobs and the member pods are read once for the whole
-	// pass, because a Library's status reads both and the catalog step
-	// reads the pods again. The member pods include the pods of every
-	// library Job, because each one runs a catalog agent. A read that fails ends the pass: without the
-	// Jobs the pass cannot tell what is running, and without the pods it
-	// cannot tell whether a namespace's catalog stands.
+	// The Jobs are read once for the whole pass. A read that fails ends the
+	// pass, because without them it cannot tell what is running.
 	jobs, err := o.watched.readWorkerJobs(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reading the worker jobs: %v\n", err)
 		return
 	}
-	members, err := o.watched.readMemberPods()
+	// The pods of the Jobs say why a Job has not started.
+	jobPods, err := o.watched.readJobPods()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the catalog member pods: %v\n", err)
+		fmt.Fprintf(os.Stderr, "reading the pods of the library jobs: %v\n", err)
 		return
 	}
 	reads, err := readPass(o.watched)
@@ -474,7 +461,8 @@ func (o *operator) pass() {
 		people = &PersonList{}
 	}
 	byNamespace := catalogsByNamespace(catalogs.Items)
-	o.followDatabaseTrials(byNamespace)
+	o.standDatabases(ctx, byNamespace)
+	o.followMediaReadOnly(byNamespace)
 	// The namespaces a progress store stands in, which are the ones
 	// whose Plays the operator holds a finalizer on.
 	stores := storeNamespaces(byNamespace)
@@ -499,7 +487,9 @@ func (o *operator) pass() {
 		live[libraryKey(namespace, name)] = true
 
 		choice := singleCatalog(byNamespace[namespace])
-		choice.pod = catalogPodOf(choice.catalog, members.Items)
+		if choice.catalog != nil {
+			choice.pod = reads.pods[libraryKey(namespace, reporterPodName(choice.catalog.Metadata.Name))]
+		}
 
 		// A deleting Library takes the departure and never the
 		// reconcile, because the reconcile would stand the schedule
@@ -516,7 +506,7 @@ func (o *operator) pass() {
 			continue
 		}
 
-		err := o.reconcile(ctx, library, choice, jobs.Items, members.Items, checked, now)
+		err := o.reconcile(ctx, library, choice, jobs.Items, jobPods.Items, checked, now)
 		o.metrics.observeReconcile(kindLibrary, time.Since(started), err)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "reconciling library %s/%s: %v\n", namespace, name, err)
@@ -571,8 +561,8 @@ func (o *operator) pass() {
 	// so the pass deletes only a pod that stands.
 	screens := reads.screenPods()
 	for _, namespace := range screenNamespaces(players.Items) {
-		// A screen's catalog claim is sized and classed by the
-		// namespace's one Catalog, and a namespace with none, or with more
+		// A screen's art claim is sized and classed by the
+		// namespace's one Catalog. A namespace with none, or with more
 		// than one, stands its screens on an emptyDir.
 		o.reconcileScreens(ctx, namespace, singleCatalog(byNamespace[namespace]).catalog,
 			players.Items, libraries.Items, people.Items, screens, now)
@@ -594,7 +584,7 @@ func (o *operator) pass() {
 	}
 	o.reconcilePeople(ctx, people.Items, stores, now)
 
-	o.reconcileCatalogs(ctx, byNamespace, members.Items, jobs.Items, now)
+	o.reconcileCatalogs(ctx, byNamespace, reads.screenPods(), jobs.Items, now)
 
 	// The sweep goes last, after every reconcile, so a sweep the server
 	// refuses costs the pass its volume cleanup and nothing else.
@@ -647,7 +637,7 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 		o.workLists.fold(list, payload)
 		return
 	}
-	if o.foldProgressStore(topic, payload) || o.foldTrialMessage(topic, payload) {
+	if o.foldProgressStore(topic, payload) {
 		return
 	}
 	namespace, name, kind, ok := parseLibraryTopic(o.topicBase, topic)
@@ -675,18 +665,23 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 	if kind != libraryStatusKind {
 		return
 	}
-	o.foldReport(o.reports, topic, namespace, name, payload)
+	o.foldReport(topic, namespace, name, payload)
 }
 
-// foldReport puts one report on a desk, and logs the runs that ended since the
-// report before it.
-func (o *operator) foldReport(desk *reports, topic, namespace, name string, payload []byte) {
+// foldReport puts one report on the desk, and logs the runs that ended since
+// the report before it. A report that names no Database is of an earlier
+// release, which kept the catalog elsewhere, and the broker retains it until the
+// reporter publishes its own.
+func (o *operator) foldReport(topic, namespace, name string, payload []byte) {
 	var report libraryReport
 	if err := json.Unmarshal(payload, &report); err != nil {
 		fmt.Fprintf(os.Stderr, "reading the report on %s: %v\n", topic, err)
 		return
 	}
-	for _, run := range desk.fold(namespace, name, report) {
+	if report.Database == "" {
+		return
+	}
+	for _, run := range o.reports.fold(namespace, name, report) {
 		o.logRun(namespace, name, run)
 	}
 }
@@ -718,7 +713,7 @@ func (o *operator) logRun(namespace, name string, run libraryRun) {
 type collections interface {
 	readLibraries(ctx context.Context) (*LibraryList, error)
 	readCatalogs(ctx context.Context) (*CatalogList, error)
-	readMemberPods() (*PodList, error)
+	readJobPods() (*PodList, error)
 	readPlayers() (*PlayerList, error)
 	readMediaPreferences() (*MediaPreferencesList, error)
 	readMetadataProviders(ctx context.Context) (*MetadataProviderList, error)
@@ -730,7 +725,6 @@ type collections interface {
 	readClaims() (*PersistentVolumeClaimList, error)
 	readVolumes() (*PersistentVolumeList, error)
 	readStoodPods() (*PodList, error)
-	readProgressMembers() (*PodList, error)
 	readWorkerJobs(ctx context.Context) (*JobList, error)
 	readWorkerPods() (*PodList, error)
 	readNodes() (*NodeList, error)
@@ -739,10 +733,10 @@ type collections interface {
 	// where it differs from the one the pass builds. An absent object is
 	// apiclient.ErrNotFound.
 	readService(ctx context.Context, namespace, name string) (*Service, error)
-	readEndpointSlice(ctx context.Context, namespace, name string) (*EndpointSlice, error)
 	readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error)
 	readClaimTemplate(ctx context.Context, namespace, name string) (*ResourceClaimTemplate, error)
-	readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error)
+	// errDatabasesNotServed while the API server serves no Databases.
+	readDatabase(ctx context.Context, namespace, name string) (*Database, error)
 	readServiceAccount(ctx context.Context, namespace, name string) (*ServiceAccount, error)
 	readRoleBinding(ctx context.Context, namespace, name string) (*RoleBinding, error)
 }

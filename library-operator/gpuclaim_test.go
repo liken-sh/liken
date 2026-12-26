@@ -188,12 +188,12 @@ func TestAPassDeletesOnlyTheTemplatesTheOperatorCreated(t *testing.T) {
 		deleted  bool
 	}{
 		{name: "owned by the Library", deleted: true, template: &ResourceClaimTemplate{Metadata: ObjectMeta{
-			Name: "movies-trickplay", Namespace: "house", Labels: libraryLabels("movies"),
+			Name: "movies-trickplay", Namespace: "house", Labels: workerLabels("movies", workerScan),
 			OwnerReferences: []OwnerReference{libraryOwner(library)}}}},
 		{name: "written by a person", template: &ResourceClaimTemplate{Metadata: ObjectMeta{
-			Name: "movies-trickplay", Namespace: "house", Labels: libraryLabels("movies")}}},
+			Name: "movies-trickplay", Namespace: "house", Labels: workerLabels("movies", workerScan)}}},
 		{name: "owned by an earlier Library of the same name", template: &ResourceClaimTemplate{Metadata: ObjectMeta{
-			Name: "movies-trickplay", Namespace: "house", Labels: libraryLabels("movies"),
+			Name: "movies-trickplay", Namespace: "house", Labels: workerLabels("movies", workerScan),
 			OwnerReferences: []OwnerReference{{APIVersion: libraryAPIVersion, Kind: "Library", Name: "movies",
 				UID: "another-uid", Controller: true}}}}},
 	}

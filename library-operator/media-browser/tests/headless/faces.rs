@@ -111,8 +111,6 @@ fn the_strip_and_the_rows_heading_draw_the_picture_of_a_person_in_the_room() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--progress",
             &text(&progress),
             "--people",
@@ -193,8 +191,6 @@ fn a_films_poster_draws_the_faces_of_the_people_who_played_it() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--progress",
             &text(&progress),
             "--people",

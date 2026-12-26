@@ -3,8 +3,8 @@ package main
 // What these tests read: the Events the operator posts. Each condition
 // transition of a Library, a Catalog, or a MetadataProvider posts one
 // Event with the condition's reason and message, after the status write
-// lands. A Job the pass creates, a walk that ends, and a stranded copy
-// the heal deletes each post one Event too. Each test runs in a synctest
+// lands. A Job the pass creates, a walk that ends, and a pod
+// deleted from a lost node each post one Event too. Each test runs in a synctest
 // bubble and waits for the recorder's queue to drain before it reads.
 
 import (
@@ -249,28 +249,36 @@ func TestEveryCatalogOfANamespaceWithTwoPostsAWarning(t *testing.T) {
 	})
 }
 
-// A stranded copy the heal deletes posts a Warning on the Catalog that
-// owns it, because the pod it names is gone by the time a person looks.
-func TestAHealedCopyPostsAWarningOnItsCatalog(t *testing.T) {
+// A pod that the operator deletes from a lost node posts a Warning on the
+// Catalog that owns it, because the pod it names is gone by the time a person
+// looks.
+func TestAStrandedPodPostsAWarningOnItsCatalog(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cluster := newFakeCluster()
 		catalog := seedCatalog(cluster, "house", "house")
-		stranded := copyOnNode(cluster, catalog, 0, "nuc-2")
-		cluster.nodes["nuc-2"] = nodeAt("nuc-2", "False", 11*time.Minute)
+		stranded := readyReporter(catalog)
+		stranded.Spec.NodeName = "node-2"
+		cluster.pods[stranded.Metadata.Name] = stranded
+		cluster.nodes["node-2"] = notReadyNode("node-2", 11*time.Minute)
 
-		testOperator(t, cluster).reconcileCatalogs(t.Context(),
-			oneNamespace("house", catalog), []Pod{*stranded}, nil, testNow)
+		testOperator(t, cluster).pass()
 
 		var got []posted
 		for _, one := range postedAbout(cluster, "Catalog", "house") {
-			if one.Reason == reasonStoreCopyHealed {
+			if one.Reason == reasonStrandedPodDeleted {
 				got = append(got, one)
 			}
 		}
-		want := []posted{{"Warning", reasonStoreCopyHealed, "deleted the copy house-catalog-0 and its claim, " +
-			"because its node nuc-2 has not been Ready for more than " + strandedNodeGrace.String()}}
+		want := []posted{{"Warning", reasonStrandedPodDeleted, "Deleted the pod house-reporter, " +
+			"because its node node-2 has not been Ready for more than " + strandedNodeGrace.String()}}
 		assertPosted(t, got, want)
 	})
+}
+
+// notReadyNode is a node whose kubelet stopped answering a while ago.
+func notReadyNode(name string, since time.Duration) *Node {
+	return &Node{Metadata: ObjectMeta{Name: name}, Status: NodeStatus{Conditions: []NodeCondition{
+		{Type: nodeConditionReady, Status: "Unknown", LastTransitionTime: time.Now().Add(-since)}}}}
 }
 
 // A provider whose check changes its verdict posts the new verdict once.

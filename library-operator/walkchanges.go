@@ -93,7 +93,7 @@ var rowsBeforeBudget = 4 << 20
 
 // How many videos the scan reads the rows of in one batch of queries. A
 // series folder can hold thousands of videos, and a query for each video
-// would make thousands of requests to the agent before the walk starts.
+// would make thousands of queries before the walk starts.
 const rowsBeforeBatch = 100
 
 // Writes the whole rows of each video under the folders, a batch of videos at
@@ -240,11 +240,11 @@ func pathsOfItems(states videoStates) map[string][]string {
 // volume. The scan calls it once its copy has caught up. A copy that has not
 // reads as a library with fewer videos, and every video it lacks would read
 // as added. A Library with
-// no confirmed run is on its first walk, which catalogs what the volume
+// no walk before this one is on its first walk, which catalogs what the volume
 // already held, so the scan writes no note and the close container posts
 // nothing.
 func (s *scanner) noteVideosBefore(ctx context.Context) {
-	if s.board == nil || !s.webhooks || s.sync.actor == "" {
+	if s.board == nil || !s.webhooks || !s.walked {
 		return
 	}
 	states, err := s.catalog.videoStates(ctx, s.library)

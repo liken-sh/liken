@@ -14,10 +14,7 @@ use crate::catalog::{Change, Source};
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
-const SCHEMA: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../corrosion/progress-schema/progress.sql"
-);
+const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/progress.sql");
 
 // The volume of a Database with the progress store. Its triggers note each edit
 // as those of the agent do, with the key that the schema gives each table.
@@ -178,7 +175,7 @@ fn another_copy_and_a_file_that_cannot_be_read_name_nothing() {
 // The source over an empty catalog and the volume, with a waker that a test can
 // wait for.
 fn source(volume: &Volume) -> (LocalCatalog, mpsc::Receiver<()>) {
-    let mut source = LocalCatalog::new(volume.dir.path().join("catalog.db"), "http://127.0.0.1:1")
+    let mut source = LocalCatalog::new(volume.dir.path().join("catalog.db"))
         .with_progress_beside(volume.database(), volume.dir.path().join("notify.sock"));
     let (sender, receiver) = mpsc::channel();
     source.wake_by(Arc::new(move || {

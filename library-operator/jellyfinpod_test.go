@@ -27,7 +27,7 @@ func testJellyfinPod(catalog *NamespaceCatalog) *Pod {
 }
 
 // The pod is named for the Catalog, owned by it, and carries a name label of
-// its own, so neither gossip cluster's peer list reaches it.
+// its own.
 func TestJellyfinPodBelongsToItsCatalog(t *testing.T) {
 	pod := testJellyfinPod(jellyfinCatalog())
 
@@ -43,11 +43,6 @@ func TestJellyfinPodBelongsToItsCatalog(t *testing.T) {
 	}
 	if pod.Metadata.Labels[scannerLabelKey] != jellyfinLabelValue {
 		t.Errorf("labels = %v, want the jellyfin name label", pod.Metadata.Labels)
-	}
-	for _, key := range []string{memberLabelKey, progressMemberLabelKey} {
-		if _, held := pod.Metadata.Labels[key]; held {
-			t.Errorf("labels = %v, want no %s on a jellyfin pod", pod.Metadata.Labels, key)
-		}
 	}
 }
 
@@ -91,7 +86,7 @@ func TestJellyfinPodRunsTheJellyfinRole(t *testing.T) {
 // The role learns the namespace, both topic trees, the broker, the Jellyfin
 // server, and the address it listens on from its environment alone.
 func TestJellyfinPodReadsItsSettingsFromTheEnvironment(t *testing.T) {
-	held := envOf(testJellyfinPod(jellyfinCatalog()).Spec.Containers[0])
+	held := containerEnvironment(testJellyfinPod(jellyfinCatalog()).Spec.Containers[0])
 
 	cases := []struct {
 		variable string

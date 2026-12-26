@@ -11,12 +11,12 @@ import (
 	"testing"
 )
 
-// perNodeCatalog builds a Catalog whose stores are on a per-node class,
+// perNodeCatalog builds a Catalog whose screens are on a per-node class,
 // and seeds that class into the cluster.
 func perNodeCatalog(cluster *fakeCluster) *NamespaceCatalog {
 	seedStorageClass(cluster, "per-node", perNodeProvisioner)
 	catalog := housekeepingCatalog()
-	catalog.Spec.Storage.StorageClassName = "per-node"
+	catalog.Spec.Screens.StorageClassName = "per-node"
 	return catalog
 }
 
@@ -26,16 +26,16 @@ func perNodeCatalog(cluster *fakeCluster) *NamespaceCatalog {
 // removes it.
 func TestBuildPerNodeVolumeNamesTheDriverAndTheClaim(t *testing.T) {
 	catalog := housekeepingCatalog()
-	catalog.Spec.Storage.Size = "8Gi"
-	catalog.Spec.Storage.StorageClassName = "per-node"
+	catalog.Spec.Screens.ArtCache.Size = "8Gi"
+	catalog.Spec.Screens.StorageClassName = "per-node"
 
-	volume := buildPerNodeVolume(buildCatalogPodClaim(catalog))
+	volume := buildPerNodeVolume(buildScreenClaim(denScreen(), catalog))
 
-	if volume.Metadata.Name != "house-house-catalog" {
+	if volume.Metadata.Name != "house-den-media-browser-art" {
 		t.Errorf("name = %q, want the namespace and the claim", volume.Metadata.Name)
 	}
 	labels := volume.Metadata.Labels
-	if labels[claimNamespaceLabelKey] != "house" || labels[claimLabelKey] != "house-catalog" {
+	if labels[claimNamespaceLabelKey] != "house" || labels[claimLabelKey] != "den-media-browser-art" {
 		t.Errorf("labels = %v, want the claim's namespace and name", labels)
 	}
 	if volume.Spec.CSI == nil || volume.Spec.CSI.Driver != perNodeProvisioner ||
@@ -43,7 +43,7 @@ func TestBuildPerNodeVolumeNamesTheDriverAndTheClaim(t *testing.T) {
 		t.Errorf("csi = %+v, want the driver and the volume's own name as the handle", volume.Spec.CSI)
 	}
 	if volume.Spec.ClaimRef == nil || volume.Spec.ClaimRef.Namespace != "house" ||
-		volume.Spec.ClaimRef.Name != "house-catalog" {
+		volume.Spec.ClaimRef.Name != "den-media-browser-art" {
 		t.Errorf("claimRef = %+v, want the claim it is reserved for", volume.Spec.ClaimRef)
 	}
 	if len(volume.Spec.AccessModes) != 1 || volume.Spec.AccessModes[0] != accessModeReadWriteMany {
@@ -67,21 +67,21 @@ func TestStandClaimWritesTheVolumeBeforeTheClaim(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := perNodeCatalog(cluster)
 
-	if err := testOperator(t, cluster).standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+	if err := testOperator(t, cluster).standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 		t.Fatal(err)
 	}
 
-	claim := cluster.heldClaim("house-catalog")
+	claim := cluster.heldClaim("den-media-browser-art")
 	if claim == nil {
 		t.Fatal("the pass provisioned no claim")
 	}
-	if claim.Spec.VolumeName != "house-house-catalog" {
+	if claim.Spec.VolumeName != "house-den-media-browser-art" {
 		t.Errorf("volumeName = %q, want the volume the pass wrote", claim.Spec.VolumeName)
 	}
 	if len(claim.Spec.AccessModes) != 1 || claim.Spec.AccessModes[0] != accessModeReadWriteMany {
 		t.Errorf("accessModes = %v, want ReadWriteMany", claim.Spec.AccessModes)
 	}
-	if cluster.heldVolume("house-house-catalog") == nil {
+	if cluster.heldVolume("house-den-media-browser-art") == nil {
 		t.Fatal("the pass wrote no volume for the claim")
 	}
 	volumes := cluster.firstRequest(http.MethodPost, "persistentvolumes")
@@ -108,13 +108,13 @@ func TestStandClaimWritesNoVolumeOnAnotherClass(t *testing.T) {
 			cluster := newFakeCluster()
 			seedStorageClass(cluster, "local-path", "rancher.io/local-path")
 			catalog := housekeepingCatalog()
-			catalog.Spec.Storage.StorageClassName = one.class
+			catalog.Spec.Screens.StorageClassName = one.class
 
-			if err := testOperator(t, cluster).standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+			if err := testOperator(t, cluster).standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 				t.Fatal(err)
 			}
 
-			claim := cluster.heldClaim("house-catalog")
+			claim := cluster.heldClaim("den-media-browser-art")
 			if claim == nil {
 				t.Fatal("the pass provisioned no claim")
 			}
@@ -131,52 +131,6 @@ func TestStandClaimWritesNoVolumeOnAnotherClass(t *testing.T) {
 	}
 }
 
-// A Library's catalog claim asks for ReadWriteOncePod, so the scheduler
-// admits one pod of the claim in the cluster at a time. A per-node class
-// keeps that mode on the claim and on the volume the claim binds to, and
-// every other class receives ReadWriteOnce, because Kubernetes applies
-// ReadWriteOncePod only to CSI volumes.
-func TestStandClaimKeepsOnePodOnALibrarysCatalogClaim(t *testing.T) {
-	cases := []struct {
-		name   string
-		class  string
-		volume bool
-		want   string
-	}{
-		{name: "a per-node class", class: "per-node", volume: true, want: accessModeReadWriteOncePod},
-		{name: "a class of another provisioner", class: "local-path", want: accessModeReadWriteOnce},
-		{name: "no class at all", want: accessModeReadWriteOnce},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			cluster := newFakeCluster()
-			seedStorageClass(cluster, "per-node", perNodeProvisioner)
-			seedStorageClass(cluster, "local-path", "rancher.io/local-path")
-			catalog := housekeepingCatalog()
-			catalog.Spec.Libraries.StorageClassName = one.class
-
-			if err := testOperator(t, cluster).standCatalogClaim(t.Context(), studioMovies(), catalog); err != nil {
-				t.Fatal(err)
-			}
-
-			claim := cluster.heldClaim("movies-catalog")
-			if claim == nil {
-				t.Fatal("the pass provisioned no claim")
-			}
-			if len(claim.Spec.AccessModes) != 1 || claim.Spec.AccessModes[0] != one.want {
-				t.Errorf("claim accessModes = %v, want %s", claim.Spec.AccessModes, one.want)
-			}
-			volume := cluster.heldVolume("house-movies-catalog")
-			if (volume != nil) != one.volume {
-				t.Fatalf("volume = %+v, want a volume only on a per-node class", volume)
-			}
-			if volume != nil && (len(volume.Spec.AccessModes) != 1 || volume.Spec.AccessModes[0] != one.want) {
-				t.Errorf("volume accessModes = %v, want %s", volume.Spec.AccessModes, one.want)
-			}
-		})
-	}
-}
-
 // A claim whose name was used before finds the old volume still there,
 // Released, with the uid of the claim the binder gave it in its
 // claimRef. The pass replaces that volume, so the fresh claim binds to
@@ -185,18 +139,18 @@ func TestStandClaimReplacesTheVolumeOfAClaimThatIsGone(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := perNodeCatalog(cluster)
 	operator := testOperator(t, cluster)
-	if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+	if err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "house-catalog"); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+	if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "den-media-browser-art"); err != nil {
 		t.Fatal(err)
 	}
 
-	volume := cluster.heldVolume("house-house-catalog")
+	if err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
+		t.Fatal(err)
+	}
+
+	volume := cluster.heldVolume("house-den-media-browser-art")
 	if volume == nil {
 		t.Fatal("the pass left no volume for the claim it wrote")
 	}
@@ -209,8 +163,8 @@ func TestStandClaimReplacesTheVolumeOfAClaimThatIsGone(t *testing.T) {
 	if got := cluster.countRequests(http.MethodDelete, "persistentvolumes"); got != 1 {
 		t.Errorf("volume deletes = %d, want the one volume of the claim that is gone", got)
 	}
-	claim := cluster.heldClaim("house-catalog")
-	if claim == nil || claim.Spec.VolumeName != "house-house-catalog" {
+	claim := cluster.heldClaim("den-media-browser-art")
+	if claim == nil || claim.Spec.VolumeName != "house-den-media-browser-art" {
 		t.Errorf("claim = %+v, want it naming the volume the pass wrote", claim)
 	}
 }
@@ -224,30 +178,30 @@ func TestStandClaimKeepsAVolumeNoClaimHasLeft(t *testing.T) {
 		uid   string
 	}{
 		{name: "a volume waiting for its claim"},
-		{name: "a volume already bound to it", phase: claimBound, uid: "house-catalog-uid"},
+		{name: "a volume already bound to it", phase: claimBound, uid: "den-media-browser-art-uid"},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
 			cluster := newFakeCluster()
 			catalog := perNodeCatalog(cluster)
-			standing := buildPerNodeVolume(buildCatalogPodClaim(catalog))
+			standing := buildPerNodeVolume(buildScreenClaim(denScreen(), catalog))
 			standing.Status.Phase = one.phase
 			standing.Spec.ClaimRef.UID = one.uid
 			cluster.volumes[standing.Metadata.Name] = encodeVolume(standing)
 
-			if err := testOperator(t, cluster).standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+			if err := testOperator(t, cluster).standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 				t.Fatal(err)
 			}
 
 			if got := cluster.countRequests(http.MethodDelete, "persistentvolumes"); got != 0 {
 				t.Errorf("volume deletes = %d, want the standing volume kept", got)
 			}
-			volume := cluster.heldVolume("house-house-catalog")
+			volume := cluster.heldVolume("house-den-media-browser-art")
 			if volume == nil || volume.Spec.ClaimRef.UID != one.uid {
 				t.Errorf("volume = %+v, want the one that already stood", volume)
 			}
-			claim := cluster.heldClaim("house-catalog")
-			if claim == nil || claim.Spec.VolumeName != "house-house-catalog" {
+			claim := cluster.heldClaim("den-media-browser-art")
+			if claim == nil || claim.Spec.VolumeName != "house-den-media-browser-art" {
 				t.Errorf("claim = %+v, want it naming the volume that stood", claim)
 			}
 		})
@@ -262,28 +216,28 @@ func TestStandClaimReportsWhatTheServerRefusesOverAStandingVolume(t *testing.T) 
 		name    string
 		request string
 	}{
-		{name: "the read", request: "GET " + volumesPath + "/house-house-catalog"},
-		{name: "the delete", request: "DELETE " + volumesPath + "/house-house-catalog"},
+		{name: "the read", request: "GET " + volumesPath + "/house-den-media-browser-art"},
+		{name: "the delete", request: "DELETE " + volumesPath + "/house-den-media-browser-art"},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
 			cluster := newFakeCluster()
 			catalog := perNodeCatalog(cluster)
 			operator := testOperator(t, cluster)
-			if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+			if err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 				t.Fatal(err)
 			}
-			if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "house-catalog"); err != nil {
+			if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "den-media-browser-art"); err != nil {
 				t.Fatal(err)
 			}
 			cluster.broken[one.request] = http.StatusInternalServerError
 
-			err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog))
+			err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog))
 
 			if err == nil {
 				t.Fatal("err = nil, want the failure the pass could not read past")
 			}
-			if cluster.heldClaim("house-catalog") != nil {
+			if cluster.heldClaim("den-media-browser-art") != nil {
 				t.Error("the pass wrote a claim over a volume it could not read")
 			}
 		})
@@ -295,12 +249,12 @@ func TestStandClaimReportsWhatTheServerRefusesOverAStandingVolume(t *testing.T) 
 func TestStandClaimLeavesAnExistingClaim(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := perNodeCatalog(cluster)
-	cluster.claims["house-catalog"] = &PersistentVolumeClaim{
-		Metadata: ObjectMeta{Name: "house-catalog", Namespace: "house"},
+	cluster.claims["den-media-browser-art"] = &PersistentVolumeClaim{
+		Metadata: ObjectMeta{Name: "den-media-browser-art", Namespace: "house"},
 		Status:   PersistentVolumeClaimStatus{Phase: claimBound},
 	}
 
-	if err := testOperator(t, cluster).standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+	if err := testOperator(t, cluster).standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -318,7 +272,7 @@ func TestStandClaimReportsAVolumeThatVanishedAfterAConflict(t *testing.T) {
 	catalog := perNodeCatalog(cluster)
 	cluster.refuseCreate = true
 
-	err := testOperator(t, cluster).standClaim(t.Context(), buildCatalogPodClaim(catalog))
+	err := testOperator(t, cluster).standClaim(t.Context(), buildScreenClaim(denScreen(), catalog))
 	if err == nil {
 		t.Fatal("err = nil, want the vanished volume reported")
 	}
@@ -344,12 +298,12 @@ func TestStandClaimReportsAClassItCannotRead(t *testing.T) {
 			catalog := perNodeCatalog(cluster)
 			cluster.broken[one.path] = http.StatusInternalServerError
 
-			err := testOperator(t, cluster).standClaim(t.Context(), buildCatalogPodClaim(catalog))
+			err := testOperator(t, cluster).standClaim(t.Context(), buildScreenClaim(denScreen(), catalog))
 
 			if err == nil || !strings.Contains(err.Error(), "the API server is unwell") {
 				t.Fatalf("err = %v, want the server's own message", err)
 			}
-			if cluster.heldClaim("house-catalog") != nil {
+			if cluster.heldClaim("den-media-browser-art") != nil {
 				t.Error("the pass wrote a claim it could not write a volume for")
 			}
 		})
@@ -363,14 +317,14 @@ func TestTheClassIsReadOncePerPass(t *testing.T) {
 	catalog := perNodeCatalog(cluster)
 	operator := testOperator(t, cluster)
 
-	for range 2 {
-		if err := operator.standClaim(t.Context(), buildProgressClaim(catalog)); err != nil {
+	for _, name := range []string{"den", "kitchen", "hall"} {
+		if name == "hall" {
+			clear(operator.perNodeClasses)
+		}
+		player := seedPlayer(cluster, name, "house", screenController)
+		if err := operator.standClaim(t.Context(), buildScreenClaim(player, catalog)); err != nil {
 			t.Fatal(err)
 		}
-	}
-	clear(operator.perNodeClasses)
-	if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
-		t.Fatal(err)
 	}
 
 	if got := cluster.countRequests(http.MethodGet, "storageclasses"); got != 2 {
@@ -384,10 +338,10 @@ func TestTheSweepDeletesTheVolumeOfAClaimThatIsGone(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := perNodeCatalog(cluster)
 	operator := testOperator(t, cluster)
-	if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+	if err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "house-catalog"); err != nil {
+	if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "den-media-browser-art"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -395,7 +349,7 @@ func TestTheSweepDeletesTheVolumeOfAClaimThatIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if cluster.heldVolume("house-house-catalog") != nil {
+	if cluster.heldVolume("house-den-media-browser-art") != nil {
 		t.Error("the volume of a claim that is gone stands, want it swept")
 	}
 }
@@ -406,7 +360,7 @@ func TestTheSweepLeavesEveryVolumeButItsOwnReleasedOnes(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := perNodeCatalog(cluster)
 	operator := testOperator(t, cluster)
-	if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+	if err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 		t.Fatal(err)
 	}
 	cluster.volumes["pv-of-another-writer"] = `{"metadata":{"name":"pv-of-another-writer"},` +
@@ -416,7 +370,7 @@ func TestTheSweepLeavesEveryVolumeButItsOwnReleasedOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if cluster.heldVolume("house-house-catalog") == nil {
+	if cluster.heldVolume("house-den-media-browser-art") == nil {
 		t.Error("the sweep took the volume of a claim that stands")
 	}
 	if cluster.heldVolume("pv-of-another-writer") == nil {
@@ -432,17 +386,17 @@ func TestTheSweepReportsWhatTheServerRefuses(t *testing.T) {
 		request string
 	}{
 		{name: "the list", request: volumesPath},
-		{name: "the delete", request: "DELETE " + volumesPath + "/house-house-catalog"},
+		{name: "the delete", request: "DELETE " + volumesPath + "/house-den-media-browser-art"},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
 			cluster := newFakeCluster()
 			catalog := perNodeCatalog(cluster)
 			operator := testOperator(t, cluster)
-			if err := operator.standClaim(t.Context(), buildCatalogPodClaim(catalog)); err != nil {
+			if err := operator.standClaim(t.Context(), buildScreenClaim(denScreen(), catalog)); err != nil {
 				t.Fatal(err)
 			}
-			if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "house-catalog"); err != nil {
+			if err := DeletePersistentVolumeClaim(t.Context(), operator.client, "house", "den-media-browser-art"); err != nil {
 				t.Fatal(err)
 			}
 			cluster.broken[one.request] = http.StatusInternalServerError
@@ -456,76 +410,18 @@ func TestTheSweepReportsWhatTheServerRefuses(t *testing.T) {
 	}
 }
 
-// A pass sweeps its own Released volumes, so a namespace whose Catalog
-// is deleted loses the volumes behind its stores.
+// A pass sweeps its own Released volumes, so a namespace whose Player
+// is deleted loses the volume behind its art.
 func TestAPassSweepsTheReleasedVolumes(t *testing.T) {
 	cluster := newFakeCluster()
-	cluster.volumes["house-house-catalog"] = `{"metadata":{"name":"house-house-catalog",` +
-		`"labels":{"` + claimNamespaceLabelKey + `":"house","` + claimLabelKey + `":"house-catalog"}},` +
+	cluster.volumes["house-den-media-browser-art"] = `{"metadata":{"name":"house-den-media-browser-art",` +
+		`"labels":{"` + claimNamespaceLabelKey + `":"house","` + claimLabelKey + `":"den-media-browser-art"}},` +
 		`"status":{"phase":"Released"},"spec":{"csi":{"driver":"` + perNodeProvisioner + `"}}}`
 
 	testOperator(t, cluster).pass()
 
-	if cluster.heldVolume("house-house-catalog") != nil {
+	if cluster.heldVolume("house-den-media-browser-art") != nil {
 		t.Error("the pass left a released volume of its own")
-	}
-}
-
-// Every claim the operator writes goes through standClaim, so each of
-// them binds to a volume of its own on a per-node class.
-func TestEveryClaimTheOperatorWritesGoesThroughStandClaim(t *testing.T) {
-	cases := []struct {
-		name   string
-		stand  func(*operator, *NamespaceCatalog) error
-		volume string
-	}{
-		{
-			name:   "the scanner claim of a Library",
-			volume: "house-movies-catalog",
-			stand: func(o *operator, catalog *NamespaceCatalog) error {
-				return o.standCatalogClaim(t.Context(), studioMovies(), catalog)
-			},
-		},
-		{
-			name:   "the catalog store",
-			volume: "house-house-catalog",
-			stand: func(o *operator, catalog *NamespaceCatalog) error {
-				return o.standCatalogPodClaim(t.Context(), catalog)
-			},
-		},
-		{
-			name:   "the progress store",
-			volume: "house-house-progress",
-			stand: func(o *operator, catalog *NamespaceCatalog) error {
-				return o.standProgressClaim(t.Context(), catalog)
-			},
-		},
-		{
-			name:   "the claims of a screen",
-			volume: "house-den-media-browser-catalog",
-			stand: func(o *operator, catalog *NamespaceCatalog) error {
-				return o.standScreenClaims(t.Context(), denScreen(), catalog)
-			},
-		},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			cluster := newFakeCluster()
-			catalog := perNodeCatalog(cluster)
-			catalog.Spec.Screens.StorageClassName = "per-node"
-
-			if err := one.stand(testOperator(t, cluster), catalog); err != nil {
-				t.Fatal(err)
-			}
-
-			volume := cluster.heldVolume(one.volume)
-			if volume == nil {
-				t.Fatalf("the pass wrote no volume %s", one.volume)
-			}
-			if volume.Spec.CSI == nil || volume.Spec.CSI.Driver != perNodeProvisioner {
-				t.Errorf("csi = %+v, want the per-node driver", volume.Spec.CSI)
-			}
-		})
 	}
 }
 

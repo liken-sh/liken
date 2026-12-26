@@ -10,9 +10,7 @@ package main
 // library root (rootliken.go), derives the Library's set rows and mark
 // estimates (markestimaterows.go), publishes the work list of each heavy
 // fact the Library runs (worklist.go), writes the one finished runs row,
-// and waits for a catalog pod to confirm it. Every container of the Job
-// writes through the one agent, so that confirmation covers every row the
-// Job wrote. Last, it posts the walk to the Library's webhooks
+// and waits until every row of the Job is safe on other machines. Last, it posts the walk to the Library's webhooks
 // (webhookpost.go).
 
 import (
@@ -59,8 +57,8 @@ type closeRun struct {
 	webhooks webhookPoster
 }
 
-// The role's whole program. A Job no catalog pod confirms fails, so its rows
-// stay on its claim and the retry carries them.
+// The role's whole program. A Job whose rows are not safe on other machines in
+// time fails, and the retry waits for them again.
 func runClose() {
 	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -110,7 +108,7 @@ func newCloseRun(log io.Writer) (*closeRun, error) {
 // failure in the runs row, and the operator starts no worker on it.
 func (r *closeRun) runJob(ctx context.Context) error {
 	run := libraryRun{Worker: workerEnrich, Job: r.job, Started: time.Now().UTC()}
-	if _, _, err := r.catalog.UpsertRun(ctx, r.library, run); err != nil {
+	if err := r.catalog.UpsertRun(ctx, r.library, run); err != nil {
 		return fmt.Errorf("writing the run of %s: %w", r.library, err)
 	}
 	r.sweepOldTallies(ctx, run.Started)

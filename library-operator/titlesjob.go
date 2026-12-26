@@ -114,8 +114,7 @@ func publishTitlesResult(ctx context.Context, dial func(context.Context) (net.Co
 // What one Job of the titles model states of its own: the role, how long it
 // may run, what it asks for, the annotations the trigger reads back, the
 // directory of its scratch emptyDir, and the environment beside the
-// Library's. A Job that writes the catalog also names the catalog agent,
-// which runs as a native sidecar on the Library's catalog claim.
+// Library's.
 type titlesJobSpec struct {
 	mode        string
 	timeout     time.Duration
@@ -126,9 +125,6 @@ type titlesJobSpec struct {
 	// Whether the pod mounts the library volume read-only. The fit writes the
 	// model there, and the placing Job writes nothing there.
 	readOnly bool
-	// The catalog agent, for a Job that reads and writes the catalog, and
-	// nil for a Job that reads the volume alone.
-	agent *Container
 }
 
 // One Job of the titles model, owned by the Library so the garbage collector
@@ -174,20 +170,6 @@ func buildTitlesJob(library *Library, images jobImages, spec titlesJobSpec, crea
 			SecurityContext: unprivileged(),
 		}},
 	}
-	podLabels := labels
-	if spec.agent != nil {
-		// The agent's state is the Library's own catalog claim, which every
-		// library Job's agent uses, so the pass starts this Job only while no
-		// other Job of the Library that holds the claim is unfinished. The
-		// member label puts the pod in the namespace's EndpointSlice, where
-		// the agent finds its peers.
-		pod.InitContainers = []Container{*spec.agent}
-		pod.Volumes = append(pod.Volumes, Volume{Name: catalogVolumeName,
-			PersistentVolumeClaim: &PersistentVolumeClaimVolumeSource{
-				ClaimName: scannerCatalogClaimName(library.Metadata.Name),
-			}})
-		podLabels = withMemberLabel(labels)
-	}
 	return &Job{
 		APIVersion: batchAPIVersion,
 		Kind:       "Job",
@@ -202,7 +184,7 @@ func buildTitlesJob(library *Library, images jobImages, spec titlesJobSpec, crea
 			BackoffLimit:            &backoff,
 			ActiveDeadlineSeconds:   &deadline,
 			TTLSecondsAfterFinished: &ttl,
-			Template:                PodTemplateSpec{Metadata: ObjectMeta{Labels: podLabels}, Spec: pod},
+			Template:                PodTemplateSpec{Metadata: ObjectMeta{Labels: labels}, Spec: pod},
 		},
 	}
 }

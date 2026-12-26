@@ -2,17 +2,13 @@ package main
 
 // The screen pod is what a delegated Player becomes: one pod per
 // Player, in the Player's namespace and owned by it, so deleting the Player
-// tears it down. It holds the media browser and a Corrosion agent of its own.
+// tears it down. It holds the media browser.
 //
-// The agent's state and the browser's scaled art are claims of the
-// screen's own, sized by the namespace Catalog, so a screen that restarts
-// syncs a delta and draws the wall from the art it already holds. A
-// screen in a namespace with no single Catalog has no sizes to read, so
-// both are emptyDirs and it rebuilds them on every start.
-//
-// The browser reads the catalog from the agent's file and the update
-// stream from its loopback API, and it draws poster art from every Library's
-// storage claim in the namespace, each mounted read-only. It draws on the
+// The browser reads the catalog and the watch history from the two Databases of
+// the namespace, which the CSI driver of sqlite-operator mounts, and it draws
+// poster art from every Library's
+// storage claim in the namespace, each mounted read-only. The art it scaled is
+// on a claim of the screen's own (screenclaim.go). It draws on the
 // screen media-operator claimed for the Player: the pod holds that claim, and
 // the browser container takes the requests media-operator named in it.
 
@@ -41,7 +37,7 @@ const (
 )
 
 // The name label value a screen pod carries. It is neither a
-// worker Job's value nor the catalog pod's, so one list answers one
+// worker Job's value nor the reporter's, so one list answers one
 // kind of pod.
 const screenLabelValue = "library-media-browser"
 
@@ -60,9 +56,8 @@ const librariesMountPath = "/libraries"
 const displayClaimName = "devices"
 
 // How long the kubelet waits between the SIGTERM and the kill on a
-// screen pod. The browser writes nothing to the catalog, and the agent
-// beside it holds only rows its peers replicate to it, so a kill costs
-// a re-sync and no data. The container's first process passes the
+// screen pod. The browser writes to neither Database, so a kill costs no
+// data. The container's first process passes the
 // SIGTERM to the browser it runs as a child, and the browser has no
 // handler, so it ends at once. The grace bounds a stop that does not.
 const screenGracePeriod = 15
@@ -160,22 +155,15 @@ func screenPodName(player string) string {
 	return player + "-media-browser"
 }
 
-// ScreenLabels is what one Player's screen pod carries: the name
-// label a list of this operator's screens selects on, the Player it
-// draws for, and the two member labels that make its agents peers of
-// the namespace's catalog cluster and its progress cluster.
+// screenLabels is what one Player's screen pod carries: the name
+// label a list of this operator's screens selects on, and the Player it
+// draws for.
 func screenLabels(player string) map[string]string {
-	return withProgressMemberLabel(withMemberLabel(map[string]string{
+	return map[string]string{
 		scannerLabelKey: screenLabelValue,
 		playerLabelKey:  player,
-	}))
+	}
 }
-
-// Where the screen's progress agent keeps its file: one directory of
-// the screen's catalog claim, beside the catalog agent's files at the
-// claim's root, so one claim carries both and the browser starts with
-// progress already on disk.
-const screenProgressSubPath = "progress"
 
 // PlayerOwner ties the pod's life to the Player's. Controller is true
 // because exactly one thing manages this pod, and the UID is what the garbage
@@ -195,12 +183,11 @@ func playerOwner(player *Player) OwnerReference {
 // function of the Player, the namespace's Libraries, and the operator's own
 // settings alone, so two passes over an unchanged namespace build the same
 // pod, which is what makes the template hash mean anything. The Libraries are
-// read in name order for the same reason.
-func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatalog, browserImage, corrosionImage string, bus busEndpoint, household *MediaPreferencesSpec) *Pod {
+// read in name order for the same reason. artSize is the size of the art claim.
+func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatalog, artSize, browserImage string, bus busEndpoint, household *MediaPreferencesSpec) *Pod {
 	grace := int64(screenGracePeriod)
-	// The browser holds no Kubernetes credential. It reads the catalog
-	// from the agent beside it, and nothing in the pod speaks to the API
-	// server.
+	// The browser holds no Kubernetes credential, and nothing in the pod
+	// speaks to the API server.
 	noToken := false
 	shown := slices.Clone(libraries)
 	slices.SortFunc(shown, func(one, other Library) int {
@@ -221,15 +208,14 @@ func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatal
 			},
 		})
 	}
-	// The rows and the art are claims of the screen's own, which the
-	// pass creates before this pod. A namespace with no single Catalog
-	// states no size, so both are emptyDirs, and on every start the agent
-	// pays a full sync and the browser scales every piece of art again.
-	volumes = append(volumes,
-		screenCatalogVolume(player, catalog),
-		screenArtVolume(player, catalog),
-		peopleVolume(),
-	)
+	volumes = append(volumes, screenArtVolume(player, catalog), peopleVolume())
+	// A namespace with no single Catalog has no Databases, and its screens draw
+	// no library.
+	if catalog != nil {
+		volumes = append(volumes,
+			databaseVolume(databaseVolumeName, catalogDatabaseName(catalog.Metadata.Name)),
+			databaseVolume(progressDatabaseVolumeName, progressDatabaseName(catalog.Metadata.Name)))
+	}
 
 	return &Pod{
 		APIVersion: podAPIVersion,
@@ -248,18 +234,8 @@ func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatal
 			RestartPolicy:                 "Always",
 			TerminationGracePeriodSeconds: &grace,
 			AutomountServiceAccountToken:  &noToken,
-			// The catalog agent is the same native sidecar every other
-			// pod runs, so the kubelet passes its startupProbe before it
-			// starts the browser, and the browser's first read never races an
-			// API that is not listening. The progress agent is the second
-			// sidecar, on the same terms, so the screen is a member of both
-			// of the namespace's clusters and the browser reads both files.
-			InitContainers: []Container{
-				screenCatalogSidecar(corrosionImage),
-				screenProgressSidecar(corrosionImage),
-			},
 			Containers: []Container{
-				browserSidecar(player, shown, catalog, browserImage, bus, household),
+				browserSidecar(player, shown, catalog, artSize, browserImage, bus, household),
 			},
 			Volumes: volumes,
 			// The display claim media-operator stood for this Player.
@@ -274,8 +250,8 @@ func buildScreenPod(player *Player, libraries []Library, catalog *NamespaceCatal
 }
 
 // The one taint a screen pod accepts. A cluster owner taints a machine
-// that exists to drive one screen, which keeps scan jobs, catalog
-// replicas, and every other pod off a small box. The screen pod belongs
+// that exists to drive one screen, which keeps scan jobs and
+// every other pod off a small box. The screen pod belongs
 // there: its display claim already pins it to that machine.
 //
 // The toleration names the key and NoSchedule alone. It tolerates no
@@ -287,85 +263,34 @@ func screenTolerations() []Toleration {
 	}
 }
 
-// The catalog agent of a screen pod syncs and applies on slower settings
-// than the image's, set through the variables Corrosion reads over its
-// configuration file. A screen only reads the catalog, and it runs for
-// days with nothing to do, so most of its agent's idle cost was syncs
-// that found nothing and two timers that woke it ten times a second.
-//
-// The sync ceiling is the longest wait between two syncs, which repair
-// a write whose broadcast the agent missed. At 60 seconds such a write
-// reaches the screen within about a minute. An agent that finds its
-// peers only after its first syncs have found none waits up to the
-// ceiling again, so it can take about two minutes to catch up.
-//
-// The apply wait is how long the agent holds a small batch of peer
-// changes before it applies it, and its timers wake the idle agent once
-// in each period. At 1,000 ms a single change lands up to a second after
-// it arrives.
-//
-// The durable copies and the Jobs' agents keep the image's settings,
-// because a Job's hand-off waits on a durable copy that repairs a missed
-// broadcast at its own next sync. The progress agent beside this one
-// keeps them too, because a screen reports its position once a second.
-// Plan 87 has the measurements.
-const (
-	screenSyncCeilingVariable  = "PERF__MAX_SYNC_BACKOFF"
-	screenSyncCeilingSeconds   = "60"
-	screenApplyTimeoutVariable = "PERF__APPLY_QUEUE_TIMEOUT"
-	screenApplyTimeoutMillis   = "1000"
-)
-
-func screenCatalogSidecar(image string) Container {
-	agent := catalogSidecar(image)
-	agent.Env = append(agent.Env,
-		EnvVar{Name: screenSyncCeilingVariable, Value: screenSyncCeilingSeconds},
-		EnvVar{Name: screenApplyTimeoutVariable, Value: screenApplyTimeoutMillis},
-	)
-	return agent
-}
-
-// The progress agent of a screen pod: the progress store's own sidecar
-// with its file moved onto the screen's catalog claim, under a directory
-// of its own.
-func screenProgressSidecar(image string) Container {
-	agent := progressSidecar(image)
-	agent.VolumeMounts = []VolumeMount{
-		{Name: catalogVolumeName, MountPath: progressStatePath, SubPath: screenProgressSubPath},
-	}
-	return agent
-}
-
 // BrowserSidecar builds the container that draws the wall. It learns
-// the catalog, the update stream, and every library root from its arguments
+// the two Databases and every library root from its arguments
 // alone, because it holds no API credential to look one up with. Each library
 // claim is mounted read-only, so the browser cannot write to a media volume
 // whatever it does.
-func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatalog, image string, bus busEndpoint, household *MediaPreferencesSpec) Container {
+func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatalog, artSize, image string, bus busEndpoint, household *MediaPreferencesSpec) Container {
 	topicBase := bus.base
 	args := []string{
-		"--catalog", path.Join(catalogStatePath, catalogStateFile),
-		"--updates", defaultCatalogAPI,
-		// The progress rows and their update stream, from the second
-		// agent, and the people file the pass writes for the namespace.
-		"--progress", path.Join(progressStatePath, catalogStateFile),
-		"--progress-updates", defaultProgressAPI,
+		// The rows of each Database, and the socket on which the agent of the
+		// CSI driver says which rows changed.
+		"--catalog", path.Join(databaseMountPath, storeFileName),
+		"--catalog-socket", path.Join(databaseMountPath, storeAgentName),
+		"--progress", path.Join(progressDatabaseMountPath, storeFileName),
+		"--progress-socket", path.Join(progressDatabaseMountPath, storeAgentName),
+		// The people file the pass writes for the namespace.
 		"--people", peopleFilePath(),
-		"--cache-dir", artCacheMountPath,
+		"--cache-dir", artCachePath,
+		"--dialogue-index", dialogueIndexPath,
 	}
-	args = append(args, artCacheArgs(catalog)...)
-	// The browser reads the agent's database file straight off the
-	// shared volume, so the catalog volume is mounted here as well as in
-	// the agent. Without this mount the path --catalog names does not
-	// exist in the browser's filesystem, the open fails, and the wall
-	// draws an empty library list. The mount is not read-only, because
-	// SQLite in WAL mode opens a read-only connection through the -shm
-	// file beside the database, and that file must be writable.
 	mounts := []VolumeMount{
-		{Name: catalogVolumeName, MountPath: catalogStatePath},
-		{Name: catalogVolumeName, MountPath: progressStatePath, SubPath: screenProgressSubPath},
 		{Name: artCacheVolumeName, MountPath: artCacheMountPath},
 		{Name: peopleVolumeName, MountPath: peopleMountPath, ReadOnly: true},
+	}
+	if catalog != nil {
+		args = append(args, artCacheArgs(artSize)...)
+		mounts = append(mounts,
+			VolumeMount{Name: databaseVolumeName, MountPath: databaseMountPath, ReadOnly: true},
+			VolumeMount{Name: progressDatabaseVolumeName, MountPath: progressDatabaseMountPath, ReadOnly: true})
 	}
 	for index := range libraries {
 		library := &libraries[index]
@@ -518,14 +443,14 @@ func remoteTopics(remotes []PlayerIdleRemote) []EnvVar {
 }
 
 // ReconcileScreens brings one namespace's screen pods into line. A
-// Player that names this operator as its idle controller gets its claims and a
+// Player that names this operator as its idle controller gets its claim and a
 // pod, and a Player that names another, or none, loses the pod that stands
 // for it.
 //
 // The operator sends two other deletes here. media-operator deletes
 // the pod itself when the claim under it must be replaced, and the next pass
 // creates it again. On a node-local class, a screen the scheduler has
-// refused for longer than the grace loses its pod and both of its claims,
+// refused for longer than the grace loses its pod and its claim,
 // which is the recovery in screenclaim.go.
 //
 // A failure on one Player is reported and the pass carries on, because
@@ -583,19 +508,20 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 		if recovered {
 			continue
 		}
-		// The claim stands before the pod, because a pod that named a
-		// claim nothing had created would sit Pending until the next pass.
+		artSize := ""
 		if catalog != nil {
-			if err := o.standScreenClaims(ctx, player, catalog); err != nil {
-				fmt.Fprintf(os.Stderr, "standing the claims of the screen of %s/%s: %v\n",
+			// A pod that mounts a Database that is not there would wait for it,
+			// and a live screen draws what it has.
+			if !o.databases[namespace].stand() {
+				continue
+			}
+			if artSize, err = o.standScreenClaim(ctx, player, catalog); err != nil {
+				fmt.Fprintf(os.Stderr, "standing the claim of the screen of %s/%s: %v\n",
 					namespace, name, err)
 				continue
 			}
 		}
-		desired := buildScreenPod(player, inNamespace, catalog, o.browserImage, o.corrosionImage, o.jobBus(), o.household)
-		o.trialIn(namespace).moveScreen(desired)
-		readProgressFrom(desired, o.progressForScreen(catalog, standing[screenPodName(name)]))
-		applyGossip(namespace, &desired.Spec, o.gossip)
+		desired := buildScreenPod(player, inNamespace, catalog, artSize, o.browserImage, o.jobBus(), o.household)
 		if _, err := o.standPod(ctx, desired, now); err != nil {
 			fmt.Fprintf(os.Stderr, "standing the screen of %s/%s: %v\n", namespace, name, err)
 		}

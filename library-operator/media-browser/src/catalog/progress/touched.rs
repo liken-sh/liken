@@ -1,8 +1,8 @@
 // One play the progress store changed, as the browser matches it against
 // what a screen draws. Every writer of the store changes a row of
 // `plays`, `play_people`, or `play_aliases`: a `Play`'s position, its
-// final, a mark, and an outside play from Jellyfin. The agent's update
-// stream names the play, and the source resolves the play to the works
+// final, a mark, and an outside play from Jellyfin. The store
+// names the play, and the source resolves the play to the works
 // it names and the people on it. A screen then reads the progress of a
 // work again only where it draws that work for people the play names.
 

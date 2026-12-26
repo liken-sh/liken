@@ -14,11 +14,14 @@ Radarr, Sonarr, and Jellyfin post to, and it starts a scan of the
 folder that each post names. The pods and `Job`s run the pod build of
 this program, which is the same code built with the tag `pod`.
 
-Each namespace has a Corrosion cluster for the catalog and another
-for the progress store, the database of each person's progress in
-each title. Each Corrosion agent stores a full SQLite copy of its
-database. The catalog pods publish a report of each `Library` on the
-bus, and the operator writes the report into the `Library`'s status.
+Each `Catalog` has two `Database`s of `sqlite-operator`: one for the
+catalog, and one for the progress store, the database of each person's
+progress in each title. The operator applies both and never deletes one,
+because nothing can make the progress store again. Every node that uses a
+`Database` has a full SQLite copy, which all pods of the node share. The
+reporter, a pod of its own, publishes a report of each `Library` on the
+bus, and the operator writes the report into the `Library`'s status. The
+recorder, another pod, is the only writer of the progress store.
 
 Each `Library` runs one `Job` at a time. The `Job` scans the library
 and then enriches it, with one container for each phase, and it
@@ -32,11 +35,10 @@ posts the titles that the walk added or replaced to the addresses in
 the `Library`'s `spec.webhooks` (plan 99).
 
 For each `Player` that hands its idle screen to this operator, a
-screen pod runs the media browser from `media-browser/`, beside one
-Corrosion agent for each cluster. The browser reads its own copy of
-the catalog and reads presses from `media-operator`'s bus. When a
-person picks a title, the browser publishes it, and the operator
-creates the `Play`.
+screen pod runs the media browser from `media-browser/`. The browser
+reads its machine's copy of both databases and reads presses from
+`media-operator`'s bus. When a person picks a title, the browser publishes
+it, and the operator creates the `Play`.
 
 ## Design
 
@@ -62,41 +64,23 @@ a plan here and name the component that implements it.
 
 - `logcontent_test.go` checks the log line rule against the lines that
   the `Job`s and the operator write.
-- `corrosion/schema/` and `corrosion/progress-schema/` contain the
-  schemas that every agent loads, and the Corrosion image includes
-  them.
-- `storecopy.go` is the interface between the rows of a store and the
-  program that keeps its copies. `corrosionagent.go` implements it over
-  the HTTP API of the Corrosion agent, and `storefile.go` in the SQLite
-  file that `sqlite-operator` keeps on the machine. A writer gives each
-  statement one text for all rows, because a statement is slow only the
-  first time (`filewriter.go`).
-  A reader of a number takes it through `cells.go`, because its Go type
-  depends on the implementation.
+- `schema/catalog.sql` and `schema/progress.sql` are the schemas of the two
+  `Database`s, and the operator writes them into `spec.schema`. A schema can
+  only grow: `sqlite-operator` refuses one that drops or changes a table or
+  a column.
+- `storefile.go` is a store in the SQLite file that `sqlite-operator` keeps
+  on the machine. A writer gives each statement one text for all rows,
+  because a statement is slow only the first time (`filewriter.go`).
   A program that needs a write on another machine before it goes on
   waits with `untilDurable` in `durablewrite.go`. Its transaction must be
   safe to repeat, and the repeat also writes rows with equal contents.
-- `databasetrial.go` and `databasetrialpods.go` are the trial of the
-  catalog in a `Database` ([plan 122](plans/122-the-stores-move-to-sqlite-operator.md)).
-  An annotation on the `Catalog` starts it. The operator builds each pod
-  first and moves it onto the `Database` afterwards, so no builder may
-  know of a trial. `databasetrialmedia.go` keeps the Jobs of a trial
-  from writing to the media. `containercatalog.go` is how a container finds out
-  which catalog it has, `jobcopy.go` how the containers of a Job know
-  that they all write into one copy, `reportercopy.go` how a report
-  waits for the rows of a finished run, `reporterpace.go` when the
-  reporter builds one, and `pacedcopy.go` how a walk leaves room for
-  other writers. SQLite runs inside each of these programs, so
-  `databasetrialmemory.go` gives their containers more memory, and
-  `maxReaders` in `storefile.go` bounds the connections of each. A read
-  must not start another read while it takes its rows.
-- `progresscompare.go` is the command `progress-compare`, which reads
-  copies of the progress store and says whether they are equal.
-  `progressrepair.go` prints what one copy of Corrosion lacks.
-  `progresscopies.go` reads each kind of copy, and `progressshape.go`
-  lists the columns, so add a new column of the progress store there
-  too. The files in `testdata/progress-copies/` come from the cr-sqlite
-  extension itself, so do not write them by hand.
+- `jobcopy.go` is how the containers of a Job know that they all write
+  into one copy, `reportercopy.go` how a report waits for the rows of a
+  finished run, `reporterpace.go` when the reporter builds one, and
+  `pacedcopy.go` how a walk leaves room for other writers. SQLite runs
+  inside each of these programs, so its memory counts for their
+  containers, and `maxReaders` in `storefile.go` bounds the connections of
+  each. A read must not start another read while it takes its rows.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
 - The browser and `media-operator`'s command sidecar read the cases of

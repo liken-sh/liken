@@ -86,14 +86,11 @@ func noteVideosNow(t *testing.T, run *closeRun, catalog *Catalog) {
 	}
 }
 
-// Runs the close container to its end, confirming each run it hands off.
-func runClosing(t *testing.T, run *closeRun, catalog *Catalog, workers ...string) {
+// Runs the close container to its end.
+func runClosing(t *testing.T, run *closeRun) {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- run.runJob(t.Context()) }()
-	for _, worker := range append([]string{workerEnrich}, workers...) {
-		confirmTheRun(t, catalog, worker, run.job)
-	}
 	if err := <-done; err != nil {
 		t.Fatalf("the job failed: %v", err)
 	}
@@ -109,7 +106,7 @@ func TestAWalkPostsEveryTitleItChangedWithTheToken(t *testing.T) {
 		seedMovie(t, catalog, "movie:tmdb:1002", "Another Survey (1999)", 300)
 		seedVideo(t, catalog, "The Long Survey (1999)/movie.mkv", 900, "movie:tmdb:1001")
 
-		runClosing(t, run, catalog, workerWebhooks)
+		runClosing(t, run)
 
 		body := receiver.lastBody(t)
 		var got []string
@@ -143,7 +140,7 @@ func TestTheBodyIsPostedFromThePhasesVolume(t *testing.T) {
 			seedMovie(t, catalog, fmt.Sprintf("movie:tmdb:%d", 2000+number), fmt.Sprintf("Survey %d (1999)", number), 100)
 		}
 
-		runClosing(t, run, catalog, workerWebhooks)
+		runClosing(t, run)
 
 		written, err := run.board.readNote(webhookBodyNote)
 		if err != nil {
@@ -180,7 +177,7 @@ func TestADeliveryIsARunsRowThatNamesTheAddressThatRefused(t *testing.T) {
 				noteVideosNow(t, run, catalog)
 				seedMovie(t, catalog, "movie:tmdb:1002", "Another Survey (1999)", 300)
 
-				runClosing(t, run, catalog, workerWebhooks)
+				runClosing(t, run)
 
 				delivery := webhooksRun(t, catalog)
 				if delivery.Failure != c.failure || delivery.Finished.IsZero() {
@@ -205,9 +202,7 @@ func TestAnAddressThatNeverAnswersIsTriedForTheDeadline(t *testing.T) {
 		started := time.Now()
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		time.Sleep(webhookDeadline + webhookLongestBackoff)
-		confirmTheRun(t, catalog, workerWebhooks, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -256,7 +251,7 @@ func TestAJobPostsNothingWhenItHasNothingToReport(t *testing.T) {
 					noteVideosNow(t, run, catalog)
 				}
 
-				runClosing(t, run, catalog)
+				runClosing(t, run)
 
 				if got := receiver.requests(); got != 0 {
 					t.Errorf("requests = %d, want none", got)
@@ -287,16 +282,16 @@ func webhookMovies() *Library {
 // takes the addresses, and each token through a secretKeyRef, so no container
 // reads the API server.
 func TestAWalkOfALibraryWithWebhooksTakesTheirEnvironment(t *testing.T) {
-	plan := libraryJob{mode: jobModeWalk, sync: syncTarget{actor: "actor-1", version: 7}}
+	plan := libraryJob{mode: jobModeWalk, walked: true}
 
 	job := buildLibraryJob(webhookMovies(), providerSet{}, nil, plan, testJobImages, testJobBus, testNow)
 
-	scan := envOf(*jobContainer(job, scanPhase))
-	if scan[libraryNoteVideosVariable] == "" || scan[syncActorVariable] != "actor-1" || scan[syncVersionVariable] != "7" {
-		t.Errorf("scan env = %v, want the note and the sync target", scan)
+	scan := containerEnvironment(*jobContainer(job, scanPhase))
+	if scan[libraryNoteVideosVariable] == "" || scan[walkedBeforeVariable] != "true" {
+		t.Errorf("scan env = %v, want the note and the earlier walk", scan)
 	}
 	closing := jobContainer(job, closeMode)
-	if got := envOf(*closing)[libraryWebhooksVariable]; got != `["http://plain.test/hook","http://checked.test/hook"]` {
+	if got := containerEnvironment(*closing)[libraryWebhooksVariable]; got != `["http://plain.test/hook","http://checked.test/hook"]` {
 		t.Errorf("%s = %s, want both addresses in order", libraryWebhooksVariable, got)
 	}
 	var tokens []string
@@ -311,17 +306,17 @@ func TestAWalkOfALibraryWithWebhooksTakesTheirEnvironment(t *testing.T) {
 	}
 }
 
-// Every walk's scan takes the write its copy must hold, because the sweep of
-// the outputs of gone videos waits for it, and a Library with no webhooks
+// Every walk's scan is told of an earlier walk, because the sweep of
+// the outputs of gone videos needs one, and a Library with no webhooks
 // still notes no videos.
-func TestAWalkOfALibraryWithoutWebhooksTakesTheSyncTarget(t *testing.T) {
-	plan := libraryJob{mode: jobModeWalk, sync: syncTarget{actor: "actor-1", version: 7}}
+func TestAWalkOfALibraryWithoutWebhooksIsToldOfTheWalkBefore(t *testing.T) {
+	plan := libraryJob{mode: jobModeWalk, walked: true}
 
 	job := buildLibraryJob(studioMovies(), providerSet{}, nil, plan, testJobImages, testJobBus, testNow)
 
-	scan := envOf(*jobContainer(job, scanPhase))
-	if scan[syncActorVariable] != "actor-1" || scan[syncVersionVariable] != "7" || scan[syncTimeoutVariable] == "" {
-		t.Errorf("scan env = %v, want the sync target and its timeout", scan)
+	scan := containerEnvironment(*jobContainer(job, scanPhase))
+	if scan[walkedBeforeVariable] != "true" || scan[syncTimeoutVariable] == "" {
+		t.Errorf("scan env = %v, want the earlier walk and the sync timeout", scan)
 	}
 	if got, held := scan[libraryNoteVideosVariable]; held {
 		t.Errorf("%s = %s, want none for a Library with no webhooks", libraryNoteVideosVariable, got)
@@ -336,7 +331,7 @@ func TestAGapJobTakesNoWebhook(t *testing.T) {
 
 	job := buildLibraryJob(library, providerSet{}, nil, plan, testJobImages, testJobBus, testNow)
 
-	if got, held := envOf(*jobContainer(job, closeMode))[libraryWebhooksVariable]; held {
+	if got, held := containerEnvironment(*jobContainer(job, closeMode))[libraryWebhooksVariable]; held {
 		t.Errorf("%s = %s, want none on a Job that does not walk", libraryWebhooksVariable, got)
 	}
 }
@@ -369,7 +364,7 @@ func TestADeliveryLogsNoTitleAndNoAddress(t *testing.T) {
 		noteVideosNow(t, run, catalog)
 		seedMovie(t, catalog, "movie:tmdb:1002", "Another Survey (1999)", 300)
 
-		runClosing(t, run, catalog, workerWebhooks)
+		runClosing(t, run)
 
 		wantOpaque(t, run.log.(*bytes.Buffer).String(), []string{"posted 1 title to 1 webhook, and 1 refused it"},
 			[]string{"Another Survey", "receiver.test"})
@@ -461,7 +456,7 @@ func TestAWalkOfFoldersSaysSo(t *testing.T) {
 		noteVideosNow(t, run, catalog)
 		seedMovie(t, catalog, "movie:tmdb:1002", "Another Survey (1999)", 300)
 
-		runClosing(t, run, catalog, workerWebhooks)
+		runClosing(t, run)
 
 		if walk := receiver.lastBody(t).Walk; walk != walkFolders {
 			t.Errorf("walk = %q, want %q", walk, walkFolders)

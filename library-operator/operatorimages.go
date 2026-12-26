@@ -4,11 +4,10 @@ package main
 // come from its own pod. The Deployment names the operator image
 // once, with a tag, and every companion image is that repository at
 // the same tag: library-operator itself for the scanner, and
-// library-operator-corrosion, library-operator-media-browser,
-// library-operator-ffmpeg, and library-operator-appearances beside it.
+// library-operator-media-browser, library-operator-ffmpeg,
+// library-operator-appearances, and library-operator-titles beside it.
 // So one pin in a kustomization moves every image together, and no
-// manifest names a version twice. SCANNER_IMAGE, CORROSION_IMAGE,
-// BROWSER_IMAGE, FFMPEG_IMAGE, APPEARANCES_IMAGE, and TITLES_IMAGE still win when set, for a test or for a cluster whose pod names its image
+// manifest names a version twice. SCANNER_IMAGE, BROWSER_IMAGE, FFMPEG_IMAGE, APPEARANCES_IMAGE, and TITLES_IMAGE still win when set, for a test or for a cluster whose pod names its image
 // by digest, which has no tag to share.
 
 import (
@@ -29,16 +28,15 @@ const (
 	operatorContainer = "operator"
 )
 
-// The six images the operator stamps into the pods and Jobs it creates, and
+// The five images the operator stamps into the pods and Jobs it creates, and
 // the tag they share. Version feeds liken_build_info, the gauge every process
 // in the organization carries, so a cluster's dashboard shows this operator's
 // release without a second source for it. It is empty where every image
 // variable is set by hand, because a pin with no tag names no release to
 // report.
 type images struct {
-	scanner   string
-	corrosion string
-	browser   string
+	scanner string
+	browser string
 	// The image the two file facts run on, which carries ffprobe, ffmpeg, and
 	// the VA-API drivers.
 	ffmpeg string
@@ -59,13 +57,12 @@ type images struct {
 func operatorImages(ctx context.Context, client *apiclient.Client, namespace string) (images, error) {
 	named := images{
 		scanner:     os.Getenv(scannerImageVariable),
-		corrosion:   os.Getenv(corrosionImageVariable),
 		browser:     os.Getenv(browserImageVariable),
 		ffmpeg:      os.Getenv(ffmpegImageVariable),
 		appearances: os.Getenv(appearancesImageVariable),
 		titles:      os.Getenv(titlesImageVariable),
 	}
-	if named.scanner != "" && named.corrosion != "" && named.browser != "" && named.ffmpeg != "" &&
+	if named.scanner != "" && named.browser != "" && named.ffmpeg != "" &&
 		named.appearances != "" && named.titles != "" {
 		return named, nil
 	}
@@ -87,9 +84,6 @@ func operatorImages(ctx context.Context, client *apiclient.Client, namespace str
 	}
 	if named.scanner != "" {
 		derived.scanner = named.scanner
-	}
-	if named.corrosion != "" {
-		derived.corrosion = named.corrosion
 	}
 	if named.browser != "" {
 		derived.browser = named.browser
@@ -129,7 +123,6 @@ func deriveImages(reference string) (images, error) {
 	}
 	return images{
 		scanner:     reference,
-		corrosion:   repository + "-corrosion:" + tag,
 		browser:     repository + "-media-browser:" + tag,
 		ffmpeg:      repository + "-ffmpeg:" + tag,
 		appearances: repository + "-appearances:" + tag,

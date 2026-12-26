@@ -103,7 +103,7 @@ struct Fake {
     // A change on the progress store that names no play, which reads every
     // progress the screen draws again.
     progressed: bool,
-    // The plays the store's stream named since the browser last asked.
+    // The plays the store named since the browser last asked.
     touched: Vec<Touched>,
     woken: bool,
     calls: Vec<&'static str>,

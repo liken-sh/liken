@@ -10,7 +10,7 @@ import (
 )
 
 // the whole release rule: the cleanup Job exited zero, which it does
-// only once a catalog pod confirmed its sweep.
+// only once another machine has its sweep.
 func TestDepartReleasesWhenTheCleanupJobSucceeds(t *testing.T) {
 	cluster := newFakeCluster()
 	library := departingMovies(cluster)

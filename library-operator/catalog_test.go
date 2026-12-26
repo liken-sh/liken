@@ -1,105 +1,67 @@
 package main
 
-// These tests run the write client against a small HTTP
-// server that captures the posted transactions, so the statements, the
-// parameterization, the 500-batching, and the errors are proved with no
-// Corrosion agent.
+// These tests run the write side of the catalog against a recorder of the
+// statements, so the statements, the parameters, and the batches are proved
+// with no store.
 
 import (
 	"context"
-	"encoding/json"
-	"io"
-	"net/http"
+	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// capturedStatement is one posted statement decoded back from the wire:
-// the SQL and the parameters bound to it.
-type capturedStatement struct {
-	sql    string
-	params []any
-}
-
-// catalogRecorder captures every posted batch and answers with a
-// success result per statement, unless a test sets a status or a body.
+// catalogRecorder keeps every batch written to it, and finds no row for any
+// read. refuse makes it refuse every write.
 type catalogRecorder struct {
 	mu       sync.Mutex
-	requests [][]capturedStatement
-	status   int
-	respBody string
+	requests [][]statement
+	refuse   error
 }
 
-func (rec *catalogRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// A query reads from the catalog, which this recorder holds none of,
-	// so it answers an empty stream: the columns marker and the
-	// end-of-query marker, with no rows between them.
-	if strings.HasSuffix(r.URL.Path, queriesPath) {
-		status := rec.status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, `{"columns":["c"]}`+"\n"+`{"eoq":{"time":0.0}}`+"\n")
-		return
-	}
-	body, _ := io.ReadAll(r.Body)
-	statements := parseStatements(body)
-
+func (rec *catalogRecorder) record(statements []statement) {
 	rec.mu.Lock()
-	rec.requests = append(rec.requests, statements)
-	status, override := rec.status, rec.respBody
-	rec.mu.Unlock()
+	defer rec.mu.Unlock()
+	rec.requests = append(rec.requests, asStored(statements))
+}
 
-	if status == 0 {
-		status = http.StatusOK
+// asStored gives each number the type that SQLite has for it.
+func asStored(statements []statement) []statement {
+	stored := make([]statement, len(statements))
+	for at, each := range statements {
+		params := slices.Clone(each.params)
+		for index, param := range params {
+			switch value := param.(type) {
+			case int:
+				params[index] = int64(value)
+			case bool:
+				params[index] = int64(map[bool]int{true: 1}[value])
+			}
+		}
+		stored[at] = statement{sql: each.sql, params: params}
 	}
-	w.WriteHeader(status)
-	if override != "" {
-		_, _ = io.WriteString(w, override)
-		return
-	}
-	results := make([]map[string]any, len(statements))
-	for i := range results {
-		results[i] = map[string]any{"rows_affected": 1}
-	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+	return stored
 }
 
 // The batches this recorder captured, flattened to one list.
-func (rec *catalogRecorder) all() []capturedStatement {
+func (rec *catalogRecorder) all() []statement {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	var out []capturedStatement
-	for _, batch := range rec.requests {
-		out = append(out, batch...)
-	}
-	return out
-}
-
-// parseStatements decodes a posted body of [sql, [params...]] entries.
-func parseStatements(body []byte) []capturedStatement {
-	var raw []json.RawMessage
-	_ = json.Unmarshal(body, &raw)
-	out := make([]capturedStatement, len(raw))
-	for i, entry := range raw {
-		var pair []json.RawMessage
-		_ = json.Unmarshal(entry, &pair)
-		var sql string
-		_ = json.Unmarshal(pair[0], &sql)
-		out[i] = capturedStatement{sql: sql, params: parseParams(pair[1])}
-	}
-	return out
+	return slices.Concat(rec.requests...)
 }
 
 func testCatalog(t *testing.T, rec *catalogRecorder) *Catalog {
 	t.Helper()
-	server := apiservertest.Start(t, rec)
-	return NewCatalog(apiservertest.Host, server.Client())
+	return catalogOver(&stubCopy{write: func(statements []statement) (int, error) {
+		rec.record(statements)
+		if rec.refuse != nil {
+			return 0, rec.refuse
+		}
+		return len(statements), nil
+	}})
 }
 
 func TestUpsertMoviesPostsAParameterizedUpsert(t *testing.T) {
@@ -129,8 +91,7 @@ func TestUpsertMoviesPostsAParameterizedUpsert(t *testing.T) {
 	if !strings.Contains(got.sql, "INSERT INTO movies") || !strings.Contains(got.sql, "ON CONFLICT (library, id) DO UPDATE SET") {
 		t.Errorf("sql = %q, want an upsert on movies keyed by the library and the id", got.sql)
 	}
-	// A change to a primary-key column is a delete and a create in
-	// cr-sqlite, so the update names no key column.
+	// The update names no key column.
 	for _, column := range []string{"library = excluded.library", "id = excluded.id"} {
 		if strings.Contains(got.sql, column) {
 			t.Errorf("sql = %q, want no update of a primary-key column", got.sql)
@@ -461,79 +422,12 @@ func TestEmptyInputPostsNothing(t *testing.T) {
 	}
 }
 
-func TestPostSurfacesANon2xxStatus(t *testing.T) {
-	rec := &catalogRecorder{status: http.StatusInternalServerError, respBody: "the agent failed"}
-	catalog := testCatalog(t, rec)
+func TestARefusedWriteIsAnError(t *testing.T) {
+	catalog := testCatalog(t, &catalogRecorder{refuse: errRefused})
 
-	applied, err := catalog.UpsertMovies(context.Background(), []movieRow{{Id: "movie:tmdb:1001"}})
-	if err == nil {
-		t.Fatal("err = nil, want the agent's status")
-	}
-	if !strings.Contains(err.Error(), "the agent failed") {
-		t.Errorf("err = %v, want it to carry the message", err)
-	}
-	if applied != 0 {
-		t.Errorf("applied = %d, want 0", applied)
-	}
-}
+	applied, err := catalog.UpsertMovies(t.Context(), []movieRow{{Id: "movie:tmdb:1001"}})
 
-func TestPostSurfacesAStatementError(t *testing.T) {
-	rec := &catalogRecorder{respBody: `{"results":[{"error":"no such column"}]}`}
-	catalog := testCatalog(t, rec)
-
-	_, err := catalog.UpsertMovies(context.Background(), []movieRow{{Id: "movie:tmdb:1001"}})
-	if err == nil || !strings.Contains(err.Error(), "no such column") {
-		t.Fatalf("err = %v, want the statement error", err)
-	}
-}
-
-func TestPostSurfacesADecodeError(t *testing.T) {
-	rec := &catalogRecorder{respBody: "not json"}
-	catalog := testCatalog(t, rec)
-
-	_, err := catalog.UpsertMovies(context.Background(), []movieRow{{Id: "movie:tmdb:1001"}})
-	if err == nil || !strings.Contains(err.Error(), "decoding response") {
-		t.Fatalf("err = %v, want a decode error", err)
-	}
-}
-
-func TestPostSurfacesATransportError(t *testing.T) {
-	rec := &catalogRecorder{}
-	server := apiservertest.Start(t, rec)
-	catalog := NewCatalog(apiservertest.Host, server.Client())
-	server.SetDown(true)
-
-	_, err := catalog.UpsertMovies(context.Background(), []movieRow{{Id: "movie:tmdb:1001"}})
-	if err == nil {
-		t.Fatal("err = nil, want a transport error")
-	}
-}
-
-func TestPostSurfacesABadBaseURL(t *testing.T) {
-	catalog := NewCatalog("http://\x7f", http.DefaultClient)
-
-	_, err := catalog.UpsertMovies(context.Background(), []movieRow{{Id: "movie:tmdb:1001"}})
-	if err == nil {
-		t.Fatal("err = nil, want a request-construction error")
-	}
-}
-
-// The agent answers one result per statement. A body with fewer results
-// describes a batch the agent did not run in full, so the write fails
-// rather than reporting the rows the short answer happened to carry.
-func TestAShortTransactionAnswerIsAFailure(t *testing.T) {
-	catalog, recorder := recordingCatalog(t)
-	recorder.respBody = `{"results":[{"rows_affected":1}]}`
-
-	applied, err := catalog.UpsertMovies(t.Context(), []movieRow{
-		{Id: "movie:tmdb:1", Library: "house/movies", Path: "One"},
-		{Id: "movie:tmdb:2", Library: "house/movies", Path: "Two"},
-	})
-
-	if err == nil {
-		t.Error("a short transaction answer read as success")
-	}
-	if applied != 0 {
-		t.Errorf("applied = %d, want none from a batch the agent did not answer for", applied)
+	if !errors.Is(err, errRefused) || applied != 0 {
+		t.Errorf("the write applied %d rows with the error %v, want none and the refusal", applied, err)
 	}
 }

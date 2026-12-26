@@ -1,8 +1,9 @@
 package main
 
 // webhookpost.go posts a walk to the addresses a Library names in
-// spec.webhooks (plan 99). The close container posts after its hand-off, so a
-// catalog pod holds every row the document names before a receiver reads it.
+// spec.webhooks (plan 99). The close container posts after its hand-off, so
+// every row the document names is safe on another machine before a receiver
+// reads it.
 // A receiver that refuses or does not answer does not fail the Job, because
 // the catalog holds the titles. The delivery is a runs row of its own worker,
 // which the close container hands off as it does the phases' run, so
@@ -43,8 +44,7 @@ func webhookTokenVariable(position int) string {
 }
 
 // How long the close container tries one address, and the backoff between
-// its tries. The Job holds the Library's catalog claim while it tries, so the
-// Library's next Job waits for it, and the bound keeps that wait short.
+// its tries. The Library's next Job waits for this one, and the bound keeps that wait short.
 const (
 	webhookDeadline       = 2 * time.Minute
 	webhookFirstBackoff   = time.Second

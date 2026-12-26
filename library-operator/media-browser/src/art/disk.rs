@@ -11,11 +11,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use super::key::Key;
 use super::store::Scaled;
 
+// The adopt module: the cache of an older release, in the root of the volume.
+mod adopt;
 mod format;
 mod trim;
 
 use format::{FileRead, ReadOutcome, SourceStamp};
 use trim::Index;
+
+// The directory of the entries. Its name changes with their form.
+const VERSION: &str = "v1";
 
 /// The default disk cache holds 512 MiB of scaled art.
 pub const DEFAULT_BUDGET: usize = 512 * 1024 * 1024;
@@ -44,6 +49,13 @@ impl DiskCache {
     }
 
     pub(super) fn with_budget(root: PathBuf, budget: usize) -> Self {
+        if let Err(reason) = adopt::adopt(&root) {
+            eprintln!(
+                "media-browser: the directory {VERSION} beside the art cache {} stays where it \
+                 is: {reason}. If an older release kept its art there, delete it to free the space",
+                root.display()
+            );
+        }
         match open(root, budget) {
             Ok(state) => Self { state: Some(state) },
             Err(error) => {
@@ -197,7 +209,7 @@ impl State {
 }
 
 fn open(root: PathBuf, budget: usize) -> std::io::Result<State> {
-    let version = root.join("v1");
+    let version = root.join(VERSION);
     fs::create_dir_all(&version)?;
     let file_type = version.symlink_metadata()?.file_type();
     if !file_type.is_dir() || file_type.is_symlink() {

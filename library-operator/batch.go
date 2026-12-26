@@ -41,10 +41,6 @@ const jobIndexFailureCountAnnotation = "batch.kubernetes.io/job-index-failure-co
 // The field path the downward API reads that annotation from.
 const jobIndexFailureCountFieldPath = "metadata.annotations['" + jobIndexFailureCountAnnotation + "']"
 
-// The pod's own name, through the downward API. A confirmer keys
-// its row by it, because the row says which copy holds the versions.
-const podNameFieldPath = "metadata.name"
-
 // podNamespaceFieldPath is the downward API's path of the pod's namespace.
 const podNamespaceFieldPath = "metadata.namespace"
 
@@ -206,9 +202,6 @@ func CreateJob(ctx context.Context, c *apiclient.Client, job *Job) (*Job, error)
 // It counts each Job it creates, so a caller tells whether a step created
 // one.
 func (o *operator) createJob(ctx context.Context, job *Job) (*Job, error) {
-	// A Job's pod with an agent gets its gossip certificate like every
-	// other member.
-	applyGossip(job.Metadata.Namespace, &job.Spec.Template.Spec, o.gossip)
 	o.mountMediaReadOnly(job)
 	// A Job's pod that connects to the broker gets its certificate and its
 	// ServiceAccount, and waits while no such pod can start.

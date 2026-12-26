@@ -53,8 +53,6 @@ fn page(dir: &Path, database: &Path, volume: &Path, library: &str, frames: &Path
         &[
             "--catalog",
             &text(database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("{library}={}", text(volume)),
             "--script",
@@ -145,10 +143,7 @@ fn cast(database: &Path, item: &str, count: u32) {
 fn series_fixture(dir: &Path) -> (PathBuf, PathBuf) {
     let database = dir.join("state.db");
     let connection = rusqlite::Connection::open(&database).expect("open the fixture database");
-    let schema = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../corrosion/schema/catalog.sql"
-    );
+    let schema = concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/catalog.sql");
     connection
         .execute_batch(&std::fs::read_to_string(schema).expect("read the schema"))
         .expect("apply the schema");

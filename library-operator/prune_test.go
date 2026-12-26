@@ -466,7 +466,7 @@ func TestFullWalkKeepsTheCountWhenTheWalkFallsFarShort(t *testing.T) {
 func TestFullWalkLeavesTheReportOnAWriteError(t *testing.T) {
 	root := titleTree(t, "A (2001)")
 	scan, fake := fakeScanner(t, root, libraryKindMovies)
-	fake.failStatus = 500
+	fake.refuse = true
 
 	scan.fullWalk(context.Background())
 
@@ -475,21 +475,21 @@ func TestFullWalkLeavesTheReportOnAWriteError(t *testing.T) {
 	}
 }
 
-// a prune read that misses the freshly created seen table must not
+// a prune that cannot read the marks must not
 // discard the walk's title count. The walk read and wrote the volume, so the
 // report carries the count and the failed prune is logged and left for the
 // next walk, in place of a report stuck at zero for a whole scanInterval.
-func TestFullWalkReportsTitlesWhenThePruneReadMissesSeen(t *testing.T) {
+func TestFullWalkReportsTitlesWhenThePruneCannotReadTheMarks(t *testing.T) {
 	root := titleTree(t, "A (2001)", "B (2002)")
 	scan, fake := fakeScanner(t, root, libraryKindMovies)
 	var logged bytes.Buffer
 	scan.log = &logged
-	fake.seenLagReads = 1
+	fake.seenRefusals = 1
 
 	scan.fullWalk(context.Background())
 
 	if scan.report.Titles != 2 {
-		t.Errorf("titles = %d, want the two titles the walk read despite the prune read miss", scan.report.Titles)
+		t.Errorf("titles = %d, want the two titles the walk read despite the refused read", scan.report.Titles)
 	}
 	if len(fake.held(fake.movies)) != 2 {
 		t.Errorf("movies = %v, want the two titles the walk wrote", fake.held(fake.movies))
@@ -499,8 +499,7 @@ func TestFullWalkReportsTitlesWhenThePruneReadMissesSeen(t *testing.T) {
 	}
 }
 
-// the second count read tells a change from no change, and it reads
-// the catalog back through the query API, so it can lag too. A failure there
+// the second count read tells a change from no change. A failure there
 // still leaves the walk's title count in the report and is logged, in place
 // of a report stuck at zero.
 func TestFullWalkReportsTitlesWhenTheAfterCountFails(t *testing.T) {

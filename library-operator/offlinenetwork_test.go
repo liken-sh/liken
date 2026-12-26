@@ -1,8 +1,7 @@
 package main
 
 // The tests reach no network. A test that needs a peer, such as a
-// catalog agent, a metadata provider, or a Jellyfin server, serves the
-// peer's handler over in-memory connections through apiservertest. A
+// metadata provider or a Jellyfin server, serves the peer's handler over in-memory connections through apiservertest. A
 // test that needs a peer that answers nothing uses a transport that
 // refuses every request, the way a closed port refuses a connection.
 // So no test waits on a socket, and a test in a synctest bubble keeps

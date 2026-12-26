@@ -121,12 +121,11 @@ func TestTheEstimatesFollowTheProviderMarksThatArrive(t *testing.T) {
 	}
 }
 
-// The db version of the agent's last write that changed a row, which moves
-// with each such write.
-func (a *sqliteAgent) transactionCount() int64 {
+// transactionCount is the number of writes that changed a row.
+func (a *memoryStore) transactionCount() int {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	return a.version
+	return len(a.edits)
 }
 
 // A derivation that changes nothing writes nothing, and a file whose inputs
@@ -249,6 +248,7 @@ func TestTheSubtitleLanguagesReachTheCloseContainer(t *testing.T) {
 	t.Setenv(librarySubtitleLanguagesVariable, containerEnvironment(*jobContainer(job, closeMode))[librarySubtitleLanguagesVariable])
 	t.Setenv(libraryNamespaceVariable, "house")
 	t.Setenv(libraryNameVariable, "movies")
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 	t.Setenv(libraryContainerVariable, closeMode)
 	t.Setenv(libraryWorkerVariable, workerEnrich)
 
@@ -272,7 +272,6 @@ func TestTheCloseContainerDerivesTheMarkEstimates(t *testing.T) {
 		run.library, run.kind = estimateLibrary, libraryKindSeries
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(context.Background()) }()
-		confirmTheRunOf(t, catalog, estimateLibrary, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -290,7 +289,6 @@ func closeTheSeriesJob(t *testing.T, catalog *Catalog, placesTitles bool) {
 	run.library, run.kind, run.placesTitles = estimateLibrary, libraryKindSeries, placesTitles
 	done := make(chan error, 1)
 	go func() { done <- run.runJob(context.Background()) }()
-	confirmTheRunOf(t, catalog, estimateLibrary, workerEnrich, run.job)
 	if err := <-done; err != nil {
 		t.Fatalf("the job failed: %v", err)
 	}

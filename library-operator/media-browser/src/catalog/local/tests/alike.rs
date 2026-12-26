@@ -78,7 +78,7 @@ fn a_shared_director_scores_three_and_a_shared_lead_two_and_the_genre_one() {
     film(&path, FILMS, "once", "Comedy", 6.0);
     credit(&path, FILMS, "once", 3, "Dov", "actor");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         scores(&mut source),
         [
@@ -104,7 +104,7 @@ fn a_film_that_shares_only_the_genre_or_a_minor_part_is_not_alike() {
     film(&path, FILMS, "acted", "Drama", 9.0);
     credit(&path, FILMS, "acted", 0, "Ada", "actor");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert!(scores(&mut source).is_empty());
 }
 
@@ -116,7 +116,7 @@ fn another_library_s_films_are_not_alike() {
     film(&path, "default/other", "elsewhere", "Drama", 9.0);
     credit(&path, "default/other", "elsewhere", 9, "Ada", "director");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert!(scores(&mut source).is_empty());
 }
 
@@ -128,7 +128,7 @@ fn an_alike_film_carries_its_slot_and_its_imdb_rating() {
     film(&path, FILMS, "directed", "Comedy", 6.4);
     credit(&path, FILMS, "directed", 9, "Ada", "director");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let found = source.alike(FILMS, "here");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].slot.library, FILMS);
@@ -155,7 +155,7 @@ fn an_alike_film_names_the_people_it_shares_directors_first_and_each_once() {
     credit(&path, FILMS, "other", 8, "Bram", "director");
     credit(&path, FILMS, "other", 9, "Ada", "director");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let found = source.alike(FILMS, "here");
     assert_eq!(found[0].shared, ["Ada", "Bram", "Cora", "Dov"]);
     assert_eq!(found[0].score, 12);
@@ -175,7 +175,7 @@ fn a_film_with_no_rating_reads_as_zero() {
         .unwrap();
     credit(&path, FILMS, "bare", 9, "Ada", "director");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let found = source.alike(FILMS, "here");
     assert_eq!(found[0].rating, 0.0);
     assert_eq!(found[0].score, 3);

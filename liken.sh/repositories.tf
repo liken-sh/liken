@@ -47,23 +47,6 @@ locals {
       homepage    = "https://liken.sh"
       topics      = []
     }
-    # A fork keeps its issues on the upstream project, so this one has
-    # none of its own. Its merges keep GitHub's defaults.
-    corrosion = {
-      description    = "liken's shallow fork of Corrosion: the ghcr image and a short stack of upstream-bound changes"
-      cname          = null
-      homepage       = "https://superfly.github.io/corrosion/"
-      topics         = []
-      has_issues     = false
-      merge_defaults = true
-    }
-  }
-}
-
-locals {
-  merge_defaults = {
-    for name, repo in local.repositories :
-    name => lookup(repo, "merge_defaults", false)
   }
 }
 
@@ -82,7 +65,7 @@ resource "github_repository" "repositories" {
 
   # The settings every repository shares, stated so an apply never
   # writes a provider default over a value someone chose.
-  has_issues                  = lookup(each.value, "has_issues", true)
+  has_issues                  = true
   has_projects                = false
   has_wiki                    = false
   has_discussions             = false
@@ -95,11 +78,10 @@ resource "github_repository" "repositories" {
 
   # A squash merge takes the pull request's title and body as its
   # commit message, and a pull request offers to update its branch
-  # from the base. merge_defaults keeps GitHub's defaults on a
-  # repository that asks for them.
-  allow_update_branch         = !local.merge_defaults[each.key]
-  squash_merge_commit_title   = local.merge_defaults[each.key] ? "COMMIT_OR_PR_TITLE" : "PR_TITLE"
-  squash_merge_commit_message = local.merge_defaults[each.key] ? "COMMIT_MESSAGES" : "PR_BODY"
+  # from the base.
+  allow_update_branch         = true
+  squash_merge_commit_title   = "PR_TITLE"
+  squash_merge_commit_message = "PR_BODY"
 
   lifecycle {
     # Terraform must never delete a repository because an entry left

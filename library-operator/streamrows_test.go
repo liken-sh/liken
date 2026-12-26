@@ -25,7 +25,7 @@ func fullStream(library, path string, ordinal int) streamRow {
 }
 
 // How many streams one file holds.
-func streamsOfFile(t *testing.T, agent *sqliteAgent, library, path string) int {
+func streamsOfFile(t *testing.T, agent *memoryStore, library, path string) int {
 	t.Helper()
 	count := 0
 	if err := agent.db.QueryRow(`SELECT count(*) FROM streams WHERE library = ? AND path = ?`,
@@ -36,7 +36,7 @@ func streamsOfFile(t *testing.T, agent *sqliteAgent, library, path string) int {
 }
 
 // The columns of one stream row, as the database holds them.
-func streamColumns(t *testing.T, agent *sqliteAgent, library, path string, ordinal int) []any {
+func streamColumns(t *testing.T, agent *memoryStore, library, path string, ordinal int) []any {
 	t.Helper()
 	row := agent.db.QueryRow(
 		`SELECT kind, codec, profile, width, height, depth, frame_rate, `+
@@ -361,7 +361,7 @@ func TestAnUnprobedFileCarriesAZeroProbeMark(t *testing.T) {
 // its streams behind.
 func TestTheFileSweepStopsWhenTheStreamDeleteFails(t *testing.T) {
 	catalog, recorder := recordingCatalog(t)
-	recorder.status = 500
+	recorder.refuse = errRefused
 
 	if _, err := deleteFilesWithStreams(t.Context(), catalog, "house/movies", []string{"One/one.mkv"}); err == nil {
 		t.Error("the file sweep hid a failed stream delete")

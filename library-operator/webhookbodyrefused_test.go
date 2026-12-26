@@ -12,7 +12,7 @@ import (
 
 // A movie with every kind of row a body reads: a video, a credit with its
 // person, a set, a trailer, and a member of a franchise in another library.
-func seedFullMovie(t *testing.T, catalog *Catalog, agent *sqliteAgent) map[string]string {
+func seedFullMovie(t *testing.T, catalog *Catalog, agent *memoryStore) map[string]string {
 	t.Helper()
 	if _, err := catalog.UpsertMovies(t.Context(), []movieRow{{
 		Id: "movie:tmdb:1002", Library: "house/movies", Kind: libraryKindMovies,
@@ -65,7 +65,7 @@ func TestAMovieCarriesItsSetAndItsFranchises(t *testing.T) {
 
 // How many reads one build of the titles makes, from the count the agent
 // takes off queriesLeft as it answers.
-func readsOfABuild(t *testing.T, kind string, seed func(*testing.T, *Catalog, *sqliteAgent) map[string]string) int {
+func readsOfABuild(t *testing.T, kind string, seed func(*testing.T, *Catalog, *memoryStore) map[string]string) int {
 	t.Helper()
 	catalog, agent := newSQLiteCatalog(t)
 	changes := changeOf(t, catalog, seed(t, catalog, agent))
@@ -78,7 +78,7 @@ func readsOfABuild(t *testing.T, kind string, seed func(*testing.T, *Catalog, *s
 }
 
 // A series of one episode with one video, which the walk added.
-func seedOneEpisode(t *testing.T, catalog *Catalog, _ *sqliteAgent) map[string]string {
+func seedOneEpisode(t *testing.T, catalog *Catalog, _ *memoryStore) map[string]string {
 	t.Helper()
 	if _, err := catalog.UpsertSeries(t.Context(), []seriesRow{{
 		Id: "series:tvdb:2001", Library: "house/movies", Kind: libraryKindSeries, Title: "The Long Road",
@@ -101,7 +101,7 @@ func TestABuildWhoseCatalogRefusesAReadReturnsTheError(t *testing.T) {
 	builds := []struct {
 		name string
 		kind string
-		seed func(*testing.T, *Catalog, *sqliteAgent) map[string]string
+		seed func(*testing.T, *Catalog, *memoryStore) map[string]string
 	}{
 		{"a movie", libraryKindMovies, seedFullMovie},
 		{"a series", libraryKindSeries, seedOneEpisode},

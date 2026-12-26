@@ -90,7 +90,7 @@ fn main() {
     }
 }
 
-// A run with a catalog reads the agent's file and the volumes the
+// A run with a catalog reads its file and the volumes the
 // library roots name. A run without one browses the invented sample, so the
 // client opens on a workstation with no cluster.
 fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
@@ -120,12 +120,11 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
         );
     };
 
-    // A run with no update stream reads the file alone, and a title
-    // that lands after it opens waits for the next re-read.
-    let updates = options.updates.clone().unwrap_or_default();
+    // A run with no socket reads the file alone, and a title that lands after
+    // it opens waits for the next re-read.
     let source = match &options.catalog_socket {
         Some(socket) => LocalCatalog::beside(catalog, socket),
-        None => LocalCatalog::new(catalog, &updates),
+        None => LocalCatalog::new(catalog),
     };
     let mut source = source
         .with_preferences(options.preferences.clone())
@@ -133,10 +132,7 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
     if let Some(progress_file) = options.progress.clone() {
         source = match &options.progress_socket {
             Some(socket) => source.with_progress_beside(progress_file, socket.clone()),
-            None => {
-                let stream = options.progress_updates.clone().unwrap_or_default();
-                source.with_progress(progress_file, &stream)
-            }
+            None => source.with_progress(progress_file),
         };
     }
 
@@ -160,7 +156,7 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
             languages: options.preferences.languages(),
             reserve: RESERVE,
         };
-        source = source.with_dialogue(dialogue, &updates);
+        source = source.with_dialogue(dialogue);
     }
 
     let roots = options.library_roots.iter().cloned().collect();

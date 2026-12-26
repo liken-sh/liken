@@ -22,9 +22,8 @@ const (
 
 // UpsertFranchises writes the franchises rows. A repeat write updates the
 // row in place, so a re-walk of an unchanged checkout changes no row and
-// broadcasts nothing. The conflict target is the whole primary key, and the
-// update names no key column, because cr-sqlite reads a change to a key
-// column as a delete and a create.
+// sends nothing to the other machines. The conflict target is the whole primary
+// key, and the update names no key column.
 func (c *Catalog) UpsertFranchises(ctx context.Context, rows []franchiseRow) (int, error) {
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
@@ -62,7 +61,7 @@ func (c *Catalog) UpsertFranchiseMembers(ctx context.Context, rows []franchiseMe
 
 // UpsertFranchiseRuns writes the run rows. Every column of a run row is a
 // key column, so the row carries nothing to update and a repeat write
-// broadcasts nothing.
+// sends nothing to the other machines.
 func (c *Catalog) UpsertFranchiseRuns(ctx context.Context, rows []franchiseRunRow) (int, error) {
 	statements := make([]statement, len(rows))
 	for i, row := range rows {

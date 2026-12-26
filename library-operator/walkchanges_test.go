@@ -68,24 +68,32 @@ func seedVideo(t *testing.T, catalog *Catalog, path string, size int64, items ..
 	}
 }
 
-// A scan of a Library that posts webhooks, on a phases volume of its own, whose
-// copy must hold the write that target names.
-func notingScanner(t *testing.T, catalog *Catalog, target syncTarget) (*scanner, *bytes.Buffer) {
+// seedWalk writes the run of an earlier walk that ended well.
+func seedWalk(t *testing.T, catalog *Catalog) {
+	t.Helper()
+	if err := catalog.UpsertRun(t.Context(), "house/movies", libraryRun{Worker: workerScan, Job: "movies-walk-1",
+		Started: time.Unix(10, 0), Finished: time.Unix(20, 0)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A scan of a walked Library that posts webhooks, on a phases volume of its own.
+func notingScanner(t *testing.T, catalog *Catalog) (*scanner, *bytes.Buffer) {
 	t.Helper()
 	log := &bytes.Buffer{}
 	return &scanner{
 		library: "house/movies", kind: libraryKindMovies, root: t.TempDir(), catalog: catalog,
-		log: log, board: newPhaseBoard(t.TempDir()), webhooks: true, sync: target,
+		log: log, board: newPhaseBoard(t.TempDir()), webhooks: true, walked: true,
 		syncTimeout: time.Minute,
 	}, log
 }
 
 func TestTheScanNotesTheVideosBeforeItWalks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		catalog, agent := newSQLiteCatalog(t)
+		catalog, _ := newSQLiteCatalog(t)
 		seedMovie(t, catalog, "movie:tmdb:1001", "The Long Survey (1999)", 700)
-		agent.holdVersion(t, sqliteAgentActor, 5)
-		scan, _ := notingScanner(t, catalog, syncTarget{actor: sqliteAgentActor, version: 5})
+		seedWalk(t, catalog)
+		scan, _ := notingScanner(t, catalog)
 
 		scan.noteVideosBefore(t.Context())
 
@@ -106,7 +114,8 @@ func TestTheScanNotesTheVideosBeforeItWalks(t *testing.T) {
 func TestTheScanNotesNothingOnAFirstWalk(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		catalog, _ := newSQLiteCatalog(t)
-		scan, _ := notingScanner(t, catalog, syncTarget{})
+		scan, _ := notingScanner(t, catalog)
+		scan.walked = false
 
 		scan.noteVideosBefore(t.Context())
 
@@ -159,8 +168,8 @@ func TestTheCloseContainerFindsNoChangeItCannotProve(t *testing.T) {
 func TestAScanWhoseCatalogRefusesTheReadNotesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent := newSQLiteCatalog(t)
-		agent.holdVersion(t, sqliteAgentActor, 5)
-		scan, log := notingScanner(t, catalog, syncTarget{actor: sqliteAgentActor, version: 5})
+		seedWalk(t, catalog)
+		scan, log := notingScanner(t, catalog)
 		// The first call proves the sync. The scan waits for its copy once,
 		// so the second call reads the videos alone, and the catalog refuses
 		// that read.

@@ -55,24 +55,17 @@ var (
 	jobResource              = mustGroupVersion(batchAPIVersion).WithResource("jobs")
 	nodeResource             = schema.GroupVersionResource{Version: "v1", Resource: "nodes"}
 	serviceResource          = schema.GroupVersionResource{Version: "v1", Resource: "services"}
-	endpointSliceResource    = mustGroupVersion(endpointSliceAPIVersion).WithResource("endpointslices")
 	configMapResource        = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
 	claimTemplateResource    = mustGroupVersion(deviceAPIVersion).WithResource("resourceclaimtemplates")
-	budgetResource           = mustGroupVersion(pdbAPIVersion).WithResource("poddisruptionbudgets")
+	databaseResource         = mustGroupVersion(databaseAPIVersion).WithResource("databases")
 	serviceAccountResource   = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
 	roleBindingResource      = mustGroupVersion(rbacAPIVersion).WithResource("rolebindings")
 )
 
-// The selectors of the watches of the objects the operator stands. A
-// Service and a people ConfigMap carry scannerLabelKey, and an
-// EndpointSlice carries the managed-by label every slice this operator
-// writes carries.
+// The selectors of the watches of the objects the operator stands.
 const (
-	ownedServicesSelector = scannerLabelKey + " in (" +
-		catalogLabelValue + "," + progressLabelValue + "," + jellyfinLabelValue + ")"
-	ownedSlicesSelector     = managedByLabel + "=" + endpointSliceManager
+	ownedServicesSelector   = scannerLabelKey + "=" + jellyfinLabelValue
 	ownedConfigMapsSelector = scannerLabelKey + "=" + screenLabelValue
-	ownedBudgetsSelector    = scannerLabelKey + "=" + budgetLabelValue
 )
 
 func mustGroupVersion(apiVersion string) schema.GroupVersion {
@@ -87,7 +80,7 @@ func mustGroupVersion(apiVersion string) schema.GroupVersion {
 type watches struct {
 	libraries         *collection[Library]
 	catalogs          *collection[NamespaceCatalog]
-	memberPods        *collection[Pod]
+	jobPods           *collection[Pod]
 	players           *collection[Player]
 	mediaPreferences  *collection[MediaPreferences]
 	metadataProviders *collection[MetadataProvider]
@@ -100,19 +93,19 @@ type watches struct {
 	// are watched whole. A Library also names any ResourceClaimTemplate
 	// in its namespace, which the cluster owner writes with no label of
 	// this operator, so the templates are watched whole too. The pods,
-	// the Jobs, the Services, the slices, and the ConfigMaps are the
+	// the Jobs, the Services, and the ConfigMaps are the
 	// operator's own, selected by its labels.
-	claims          *collection[PersistentVolumeClaim]
-	volumes         *collection[PersistentVolume]
-	stoodPods       *collection[Pod]
-	progressMembers *collection[Pod]
-	workerJobs      *collection[Job]
-	nodes           *collection[Node]
-	services        *collection[Service]
-	endpointSlices  *collection[EndpointSlice]
-	configMaps      *collection[ConfigMap]
-	claimTemplates  *collection[ResourceClaimTemplate]
-	budgets         *collection[PodDisruptionBudget]
+	claims         *collection[PersistentVolumeClaim]
+	volumes        *collection[PersistentVolume]
+	stoodPods      *collection[Pod]
+	workerJobs     *collection[Job]
+	nodes          *collection[Node]
+	services       *collection[Service]
+	configMaps     *collection[ConfigMap]
+	claimTemplates *collection[ResourceClaimTemplate]
+	// The Databases of the whole cluster, because one that a person made has no
+	// label of this operator.
+	databases *collection[Database]
 	// The ServiceAccount library-client and its RoleBinding in each
 	// namespace, which the operator creates for its MQTT clients
 	// (clientaccount.go).
@@ -158,9 +151,9 @@ type oneWatch interface {
 //     wakes the pass when it changes the spec, the deletion mark, or the
 //     object's identity. So this operator's own status writes, and its
 //     own finalizer patches on a Library, wake no pass.
-//   - A Player, MediaPreferences, a Play, a Person, and a catalog member
-//     pod are objects other writers change: media-operator,
-//     people-operator, and the kubelet. The pass reads their status, so a
+//   - A Player, MediaPreferences, a Play, a Person, a
+//     Database, and a Job's pod are objects other writers change: media-operator,
+//     people-operator, sqlite-operator, and the kubelet. The pass reads their status, so a
 //     change wakes the pass when any field this operator reads changed.
 //     The Play watch can also skip a running position (playChanged).
 //     A field outside the operator's structs, such as a status field that
@@ -174,7 +167,7 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 			edited(func(library *Library) *ObjectMeta { return &library.Metadata })),
 		catalogs: newCollection(ctx, client, wake, m, "catalogs", kindCatalog, catalogResource, "",
 			edited(func(catalog *NamespaceCatalog) *ObjectMeta { return &catalog.Metadata })),
-		memberPods: newCollection(ctx, client, wake, m, "catalog member pods", kindPod, podResource, catalogMemberSelector,
+		jobPods: newCollection(ctx, client, wake, m, "library job pods", kindPod, podResource, jobPodsSelector,
 			readChanged(func(pod *Pod) *ObjectMeta { return &pod.Metadata })),
 		players: newCollection(ctx, client, wake, m, "players", kindPlayer, playerResource, "",
 			readChanged(func(player *Player) *ObjectMeta { return &player.Metadata })),
@@ -194,16 +187,12 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 			readChanged(func(volume *PersistentVolume) *ObjectMeta { return &volume.Metadata })),
 		stoodPods: newCollection(ctx, client, wake, m, "stood pods", kindPod, podResource, stoodPodsSelector,
 			readChanged(func(pod *Pod) *ObjectMeta { return &pod.Metadata })),
-		progressMembers: newCollection(ctx, client, wake, m, "progress member pods", kindPod, podResource,
-			progressMemberSelector, readChanged(func(pod *Pod) *ObjectMeta { return &pod.Metadata })),
 		workerJobs: newCollection(ctx, client, wake, m, "worker jobs", kindJob, jobResource, workerJobsSelector,
 			readChanged(func(job *Job) *ObjectMeta { return &job.Metadata })),
 		nodes: newCollection(ctx, client, wake, m, "nodes", kindNode, nodeResource, "",
 			readChanged(func(node *Node) *ObjectMeta { return &node.Metadata })),
 		services: newCollection(ctx, client, wake, m, "services", kindService, serviceResource, ownedServicesSelector,
 			addedOrRemoved[Service]),
-		endpointSlices: newCollection(ctx, client, wake, m, "endpoint slices", kindEndpointSlice, endpointSliceResource,
-			ownedSlicesSelector, addedOrRemoved[EndpointSlice]),
 		configMaps: newCollection(ctx, client, wake, m, "people config maps", kindConfigMap, configMapResource,
 			ownedConfigMapsSelector, addedOrRemoved[ConfigMap]),
 		// The pass reads only whether a template exists, so a create or a
@@ -212,11 +201,8 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 		// it.
 		claimTemplates: newCollection(ctx, client, wake, m, "claim templates", kindClaimTemplate,
 			claimTemplateResource, "", addedOrRemoved[ResourceClaimTemplate]),
-		// The pass reads the spec it wrote, so a budget written or
-		// removed by another writer wakes it. The status changes as copies
-		// turn ready, and the pods' own watch wakes the pass for that.
-		budgets: newCollection(ctx, client, wake, m, "disruption budgets", kindPodDisruptionBudget, budgetResource,
-			ownedBudgetsSelector, addedOrRemoved[PodDisruptionBudget]),
+		databases: newCollection(ctx, client, wake, m, "databases", kindDatabase, databaseResource, "",
+			readChanged(func(database *Database) *ObjectMeta { return &database.Metadata })),
 		serviceAccounts: newCollection(ctx, client, wake, m, "client service accounts", kindServiceAccount,
 			serviceAccountResource, clientAccountSelector, addedOrRemoved[ServiceAccount]),
 		roleBindings: newCollection(ctx, client, wake, m, "client role bindings", kindRoleBinding,
@@ -232,10 +218,10 @@ func startWatches(ctx context.Context, client dynamic.Interface, wake chan<- str
 
 // all is every informer, the seven the operator needs first.
 func (w *watches) all() []oneWatch {
-	return []oneWatch{w.libraries, w.catalogs, w.memberPods,
+	return []oneWatch{w.libraries, w.catalogs, w.jobPods,
 		w.claims, w.volumes, w.stoodPods, w.workerJobs,
 		w.players, w.mediaPreferences, w.metadataProviders, w.plays, w.people,
-		w.progressMembers, w.nodes, w.services, w.endpointSlices, w.configMaps, w.claimTemplates, w.budgets,
+		w.nodes, w.services, w.configMaps, w.claimTemplates, w.databases,
 		w.serviceAccounts, w.roleBindings, w.workerPods}
 }
 
@@ -251,11 +237,11 @@ func (w *watches) wait() { w.group.Wait() }
 // failed its first read. The pass acts on what it reads, so a first
 // pass on a copy that is still empty would read every Library as gone.
 //
-// The Libraries, the Catalogs, the member pods, the claims, the volumes,
+// The Libraries, the Catalogs, the Jobs' pods, the claims, the volumes,
 // the stood pods, and the worker Jobs must be read: without them a pass
 // cannot tell what stands from what it must create, so a failure there
 // ends the operator. The Players, the MediaPreferences, the
-// MetadataProviders, the Plays, and the people belong to operators a
+// MetadataProviders, the Plays, the people, and the Databases belong to operators a
 // cluster may not run, and a collection nobody serves reads as empty
 // until its informer reads it. The rest cost a pass one step when they
 // have not been read, as a failed read of them always has. A pass before
@@ -299,8 +285,8 @@ func (w *watches) readCatalogs(ctx context.Context) (*CatalogList, error) {
 	return &CatalogList{Items: items}, err
 }
 
-func (w *watches) readMemberPods() (*PodList, error) {
-	items, err := w.memberPods.items()
+func (w *watches) readJobPods() (*PodList, error) {
+	items, err := w.jobPods.items()
 	return &PodList{Items: items}, err
 }
 
@@ -346,11 +332,6 @@ func (w *watches) readVolumes() (*PersistentVolumeList, error) {
 
 func (w *watches) readStoodPods() (*PodList, error) {
 	items, err := w.stoodPods.items()
-	return &PodList{Items: items}, err
-}
-
-func (w *watches) readProgressMembers() (*PodList, error) {
-	items, err := w.progressMembers.items()
 	return &PodList{Items: items}, err
 }
 
@@ -403,22 +384,21 @@ func (w *watches) readService(ctx context.Context, namespace, name string) (*Ser
 		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), servicesPath(namespace)+"/"+name)
 }
 
-func (w *watches) readEndpointSlice(ctx context.Context, namespace, name string) (*EndpointSlice, error) {
-	return informer.ReadSelected[EndpointSlice](w.client.WithContext(ctx),
-		informer.Held{View: w.endpointSlices.view(), Versions: w.versions.endpointSlices},
-		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), endpointSlicesPath(namespace)+"/"+name)
-}
-
 func (w *watches) readClaimTemplate(ctx context.Context, namespace, name string) (*ResourceClaimTemplate, error) {
 	return informer.ReadSelected[ResourceClaimTemplate](w.client.WithContext(ctx),
 		informer.Held{View: w.claimTemplates.view(), Versions: w.versions.claimTemplates},
 		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), claimTemplatesPath(namespace)+"/"+name)
 }
 
-func (w *watches) readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error) {
-	return informer.ReadSelected[PodDisruptionBudget](w.client.WithContext(ctx),
-		informer.Held{View: w.budgets.view(), Versions: w.versions.budgets},
-		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), budgetsPath(namespace)+"/"+name)
+// Before the first read succeeds, the answer is that nothing serves Databases:
+// the API server refuses the list until sqlite-operator's CRD is there.
+func (w *watches) readDatabase(ctx context.Context, namespace, name string) (*Database, error) {
+	if !w.databases.read.Load() {
+		return nil, errDatabasesNotServed
+	}
+	return informer.ReadSelected[Database](w.client.WithContext(ctx),
+		informer.Held{View: w.databases.view(), Versions: w.versions.databases},
+		informer.Key(&ObjectMeta{Namespace: namespace, Name: name}), databasePath(namespace, name))
 }
 
 func (w *watches) readServiceAccount(ctx context.Context, namespace, name string) (*ServiceAccount, error) {
@@ -548,9 +528,9 @@ func (c *collection[T]) view() informer.View { return c.watch.View() }
 // items answers from the store even while the API server forbids the
 // watch, which is an exception to the rule of the operators skill.
 // This operator has no read of these collections from the API server:
-// the pass reads the member pods, the Players, the MediaPreferences, the
-// Plays, the people, the claims, the volumes, the stood pods, the
-// progress pods, and the nodes only from their stores. While the watch
+// the pass reads the Jobs' pods, the Players, the MediaPreferences, the
+// Plays, the people, the claims, the volumes, the stood pods,
+// and the nodes only from their stores. While the watch
 // is forbidden, the reflector lists the collection again after each
 // backoff, which grows to between thirty and sixty seconds, so the store
 // is at most that old.

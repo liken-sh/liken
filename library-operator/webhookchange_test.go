@@ -19,7 +19,7 @@ import (
 type changeWorld struct {
 	t       *testing.T
 	catalog *Catalog
-	agent   *sqliteAgent
+	agent   *memoryStore
 	scan    *scanner
 	closing *closeRun
 }
@@ -32,7 +32,7 @@ func newChangeWorld(t *testing.T, kind string) *changeWorld {
 		scan: &scanner{
 			library: "house/movies", kind: kind, root: t.TempDir(), catalog: catalog,
 			log: &strings.Builder{}, board: board, webhooks: true,
-			sync: syncTarget{actor: sqliteAgentActor, version: 5}, syncTimeout: time.Minute,
+			walked: true, syncTimeout: time.Minute,
 		},
 		closing: &closeRun{enricher: &enricher{library: "house/movies", kind: kind, catalog: catalog, board: board}},
 	}
@@ -116,7 +116,6 @@ func (w *changeWorld) note(folders ...string) {
 // webhook gave it, which can name a video file as well as a folder.
 func (w *changeWorld) notePaths(paths ...string) {
 	w.t.Helper()
-	w.agent.holdVersion(w.t, sqliteAgentActor, 5)
 	w.scan.scanPaths = paths
 	w.closing.scanPaths = paths
 	w.scan.noteVideosBefore(w.t.Context())

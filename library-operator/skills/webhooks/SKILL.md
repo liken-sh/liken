@@ -62,8 +62,8 @@ meantime goes into the next `Job`. So five imports during one run start
 one `Job`, not five. The probe, the color, the dialogue, and the trailer files stop
 starting new titles fifteen minutes into a run, so a `Job` that works
 through a backlog of them ends within about fifteen minutes and one title, and the folders that
-waited go next. Trickplay runs in a worker `Job` that runs no catalog
-agent, outside the `Library`'s one `Job` at a time, so no folder waits
+waited go next. Trickplay runs in a worker `Job` that does not use the
+catalog, outside the `Library`'s one `Job` at a time, so no folder waits
 for a decode. Past 64 distinct folders held for one
 `Library`, the whole set collapses to a full walk.
 
@@ -116,7 +116,7 @@ user.
 A walk `Job` can post the titles it added or replaced to addresses that
 you name in `spec.webhooks`. The post arrives after the walk's phases
 have written each title's ids, its `.nfo` file, and its art, and after
-a catalog pod holds the rows. So a notifier that you connect here
+the rows are durable. So a notifier that you connect here
 sends "ready to watch" when the title is on the wall. A notifier that
 Radarr or Sonarr calls directly sends it when the file lands, before
 the walk.
@@ -235,8 +235,8 @@ The close container retries each address that does not answer with a
 2xx status. It waits 1 second before the first retry and doubles the
 wait up to 30 seconds. It stops after 2 minutes, and when the receiver
 answers with a 4xx status other than 408 or 429. The `Library`'s next
-`Job` waits for those 2 minutes, because the `Job` that retries still
-holds the catalog claim. A delivery that fails does not fail the
+`Job` waits for those 2 minutes, because only one `Job` of a `Library`
+runs at a time. A delivery that fails does not fail the
 `Job`, and the close container does not send it again.
 
 The last delivery is the `webhooks` entry of `status.runs`. Its

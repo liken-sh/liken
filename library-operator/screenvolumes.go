@@ -1,44 +1,33 @@
 package main
 
-// The two volumes a screen pod carries beside its libraries: the rows
-// its catalog agent syncs, and the art its browser scaled. Each is a
-// claim of the screen's own in a namespace with one Catalog, and an
-// emptyDir in a namespace with none.
+// The volumes a screen pod has beside its libraries: the two Databases, and the
+// art its browser scaled. The art is on a claim of the screen's own in a
+// namespace with one Catalog, and on an emptyDir in a namespace with none.
 
 import (
 	"strconv"
 	"strings"
 )
 
-// The browser keeps every piece of art it scaled on the node's local
-// disk, at this path, on the volume of this name.
+// The browser keeps the art it scaled and the index of the dialogue search on
+// the node's local disk, in two directories of the volume of this name.
 const (
 	artCacheVolumeName = "art-cache"
 	artCacheMountPath  = "/var/cache/media-browser"
+	artCachePath       = artCacheMountPath + "/art"
+	dialogueIndexPath  = artCacheMountPath + "/index/dialogue.db"
 	// The cap on the emptyDir a screen with no Catalog holds: the
-	// browser's own 512 MiB default plus the headroom below.
+	// browser's own 512 MiB default with room for an atomic write.
 	artCacheSizeLimit = "640Mi"
 )
 
-// The room an atomic write needs for its temporary file before the
-// rename. The operator keeps it out of the budget it gives the browser,
-// so the cache never fills the volume it is on.
-const artCacheHeadroom = 128 << 20
+// artCacheHeadroom is the part of the volume that the art leaves free: for the
+// index, which is there twice while the browser builds a new one, and for the
+// temporary file of an atomic write.
+const artCacheHeadroom = 1 << 30
 
-// The volume the catalog agent's state is on: the screen's own claim
-// where the namespace holds one Catalog, and an emptyDir where it does not.
-func screenCatalogVolume(player *Player, catalog *NamespaceCatalog) Volume {
-	if catalog == nil {
-		return Volume{Name: catalogVolumeName, EmptyDir: &EmptyDirVolumeSource{}}
-	}
-	return Volume{Name: catalogVolumeName, PersistentVolumeClaim: &PersistentVolumeClaimVolumeSource{
-		ClaimName: screenClaimName(player.Metadata.Name),
-	}}
-}
-
-// The volume the scaled art is on, by the same rule as the catalog
-// volume, so a screen that restarts draws the wall from art it already
-// scaled.
+// The volume the scaled art is on, which a claim keeps for a screen that
+// restarts.
 func screenArtVolume(player *Player, catalog *NamespaceCatalog) Volume {
 	if catalog == nil {
 		return Volume{Name: artCacheVolumeName, EmptyDir: &EmptyDirVolumeSource{
@@ -50,19 +39,16 @@ func screenArtVolume(player *Player, catalog *NamespaceCatalog) Volume {
 	}}
 }
 
-// What the browser is told to keep under: the claim's size less the
-// headroom. A screen on the emptyDir is told nothing and keeps the
-// browser's own default, and so is a screen whose Catalog states a size
-// the operator cannot read.
-func artCacheArgs(catalog *NamespaceCatalog) []string {
-	if catalog == nil {
+// What the browser is told to keep its art under: the size of the volume less
+// the headroom, which takes at most half of a small volume. A screen on the
+// emptyDir is told nothing and keeps the browser's own default, and so is a
+// screen whose size the operator cannot read.
+func artCacheArgs(size string) []string {
+	bytes, ok := parseBinaryQuantity(size)
+	if !ok || bytes <= 0 {
 		return nil
 	}
-	size, ok := parseBinaryQuantity(artCacheSize(catalog))
-	if !ok || size <= artCacheHeadroom {
-		return nil
-	}
-	return []string{"--cache-budget", strconv.FormatInt(size-artCacheHeadroom, 10)}
+	return []string{"--cache-budget", strconv.FormatInt(bytes-min(artCacheHeadroom, bytes/2), 10)}
 }
 
 // The binary suffixes a Kubernetes quantity carries. The operator reads

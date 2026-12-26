@@ -7,10 +7,8 @@ package main
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +20,7 @@ import (
 // the Play's own, from the final status the operator publishes.
 const playPhaseRunning = "Running"
 
-// progressTables is every replicated table of the store.
+// progressTables is every table of the store.
 var progressTables = []string{"plays", "play_people", "play_aliases",
 	"recommendations", "recommendation_aliases", "recommendation_people"}
 
@@ -30,20 +28,6 @@ var progressTables = []string{"plays", "play_people", "play_aliases",
 // of it.
 type progressStore struct {
 	copy storeCopy
-}
-
-// newProgressStore builds the store that one Corrosion agent keeps, from the
-// agent's base address and an HTTP client. A test gives the address and the
-// client of its server.
-func newProgressStore(base string, httpClient *http.Client) *progressStore {
-	return &progressStore{copy: &corrosionAgent{store: "the progress store", base: base, http: httpClient}}
-}
-
-// defaultProgressClient is the HTTP client the role reaches its own
-// agent with. It states no timeout, because every request bounds itself
-// with a context.
-func defaultProgressClient() *http.Client {
-	return &http.Client{}
 }
 
 // playRow is one row of the plays table, as the store writes it and
@@ -177,7 +161,7 @@ func deleteOthers(table, column, play string, kept []string) statement {
 // time, so it sends the same second again on every run, and this rule lets
 // a corrected position replace the row.
 //
-// The read of the row comes first, because a Corrosion transaction cannot
+// The read of the row comes first, because the statements of a write cannot
 // branch. The row names no Library, because no Play of this cluster wrote
 // it.
 func (s *progressStore) recordOutside(ctx context.Context, play string, outside outsidePlay) error {
@@ -373,13 +357,8 @@ func (s *progressStore) forgetPerson(ctx context.Context, person string) error {
 
 // untilDurable is the wait of the role before it clears or answers a message,
 // because the message is the only other copy of the rows until then.
-// Corrosion cannot tell, and the role then goes on without an answer.
 func (s *progressStore) untilDurable(ctx context.Context, made writeMade, w rewrite) error {
-	err := untilDurable(ctx, s.copy, made, w)
-	if errors.Is(err, errCannotTell) {
-		return nil
-	}
-	return err
+	return untilDurable(ctx, s.copy, made, w)
 }
 
 // repeat is a rewrite.again for statements that can run any number of times.
@@ -452,16 +431,6 @@ func (s *progressStore) apply(ctx context.Context, statements []statement) error
 func (s *progressStore) applyRows(ctx context.Context, statements []statement) (int, error) {
 	made, err := s.copy.apply(ctx, statements)
 	return made.applied, err
-}
-
-// peersAlive reports whether the agent has a peer that is Alive. The
-// agent's members table lists its peers and not the agent itself.
-func (s *progressStore) peersAlive(ctx context.Context) (bool, error) {
-	cells, err := s.row(ctx, aliveMembersSQL, nil)
-	if err != nil {
-		return false, err
-	}
-	return len(cells) > 0 && cellNumber(cells[0]) > 0, nil
 }
 
 // row runs one read and answers the first row's cells, or nil where the

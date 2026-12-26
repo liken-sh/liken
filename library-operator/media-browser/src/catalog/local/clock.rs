@@ -1,4 +1,4 @@
-// The indexer waits for quiet and each dropped stream waits to reconnect.
+// The indexer waits for quiet and each follower waits to connect again.
 // Both must release the revision lock while they wait so a catalog change
 // or a halt can wake them.
 use std::sync::MutexGuard;

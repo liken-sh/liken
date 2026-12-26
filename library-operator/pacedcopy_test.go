@@ -16,7 +16,7 @@ func manyGenres(from, count int) []statement {
 }
 
 func TestAWalkWaitsUntilItsRowsAreSafe(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		paced := &pacedCopy{storeCopy: file}
@@ -46,7 +46,7 @@ func TestAWalkWaitsUntilItsRowsAreSafe(t *testing.T) {
 }
 
 func TestAWalkPausesAgainAfterAnAnswer(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		paced := &pacedCopy{storeCopy: file}
@@ -63,7 +63,7 @@ func TestAWalkPausesAgainAfterAnAnswer(t *testing.T) {
 }
 
 func TestAWalkGoesOnWhenNoOtherMachineAnswers(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		file, agent := openTestStore(t, dir)
 		paced := &pacedCopy{storeCopy: file}

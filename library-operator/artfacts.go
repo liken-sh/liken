@@ -133,7 +133,7 @@ func (t artType) fileFor(gap artGap) string {
 // How much memory the art container may take. It is above the scanner's
 // because this container holds one image in memory while it writes it, where
 // every other container holds one row at a time.
-const artMemoryLimit = "256Mi"
+const artMemoryLimit = "384Mi"
 
 // The name of the container that runs the art facts.
 const artContainerName = "art"

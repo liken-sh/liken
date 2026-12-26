@@ -51,8 +51,8 @@ func houseLibraries() []Library {
 }
 
 func testScreenPod(player *Player, libraries []Library) *Pod {
-	return buildScreenPod(player, libraries, testNamespaceCatalog(),
-		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
+	return buildScreenPod(player, libraries, testNamespaceCatalog(), defaultArtCacheSize,
+		testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 }
 
 // The pod's name, namespace, owner, and marks are what tie it to the
@@ -88,7 +88,7 @@ func TestScreenPodBelongsToItsPlayer(t *testing.T) {
 
 // A screen is a standing service, so the pod restarts in place, and it
 // stops on the screen's own short grace and not the scanner's minute,
-// because a screen's agent holds no work a longer wait would finish.
+// because it writes to neither Database.
 // The pod holds no ServiceAccount token, because nothing in it speaks
 // to the API server.
 func TestScreenPodStandsAndStopsQuickly(t *testing.T) {
@@ -104,55 +104,43 @@ func TestScreenPodStandsAndStopsQuickly(t *testing.T) {
 		t.Errorf("terminationGracePeriodSeconds = %d, want 15",
 			*pod.Spec.TerminationGracePeriodSeconds)
 	}
-	// The pods that run a catalog agent keep their own period, because a
-	// change to the screen's grace must never reach them.
-	if scannerGracePeriod != 90 {
-		t.Errorf("scannerGracePeriod = %d, want 90", scannerGracePeriod)
-	}
 	if pod.Spec.AutomountServiceAccountToken == nil || *pod.Spec.AutomountServiceAccountToken {
 		t.Error("automountServiceAccountToken is not false; the browser holds no credential")
 	}
 }
 
-// The browser reads the sidecar's own file and its loopback API, and it
-// takes one library root per Library in the namespace, in name order.
-func TestScreenPodBrowserReadsTheCatalogAndEveryLibraryRoot(t *testing.T) {
+// The browser reads the two Databases and hears of their changes on the
+// sockets beside them, and it takes one library root per Library in the
+// namespace, in name order.
+func TestScreenPodBrowserReadsTheDatabasesAndEveryLibraryRoot(t *testing.T) {
 	pod := testScreenPod(denScreen(), houseLibraries())
 
-	if len(pod.Spec.Containers) != 1 {
-		t.Fatalf("containers = %d, want the browser alone", len(pod.Spec.Containers))
+	if len(pod.Spec.InitContainers) != 0 || len(pod.Spec.Containers) != 1 {
+		t.Fatalf("the pod runs %+v, want the browser alone", pod.Spec)
 	}
 	browser := pod.Spec.Containers[0]
-	if browser.Name != browserContainer {
-		t.Errorf("container = %q, want %s", browser.Name, browserContainer)
+	if browser.Name != browserContainer || browser.Image != testBrowserImage {
+		t.Errorf("container = %q on %q, want the browser", browser.Name, browser.Image)
 	}
-	if browser.Image != testBrowserImage {
-		t.Errorf("image = %q, want %q", browser.Image, testBrowserImage)
-	}
-	want := "--catalog /var/lib/corrosion/state.db --updates http://127.0.0.1:8080 " +
-		"--progress /var/lib/progress/state.db --progress-updates http://127.0.0.1:8081 " +
+	want := "--catalog /var/lib/library-catalog/database.sqlite --catalog-socket /var/lib/library-catalog/notify.sock " +
+		"--progress /var/lib/library-progress/database.sqlite --progress-socket /var/lib/library-progress/notify.sock " +
 		"--people /etc/library/people/people.json " +
-		"--cache-dir /var/cache/media-browser --cache-budget 2013265920 " +
+		"--cache-dir /var/cache/media-browser/art --dialogue-index /var/cache/media-browser/index/dialogue.db " +
+		"--cache-budget 2147483648 " +
 		"--library-root house/films=/libraries/films/exports/films " +
 		"--library-root house/shows=/libraries/shows"
 	if got := strings.Join(browser.Args, " "); got != want {
 		t.Errorf("args = %q,\nwant %q", got, want)
 	}
-}
-
-// The browser reads the agent's database file itself, so the catalog
-// volume reaches the browser container as well as the agent, at the
-// path its --catalog argument names.
-func TestScreenPodBrowserMountsTheCatalogFile(t *testing.T) {
-	pod := testScreenPod(denScreen(), houseLibraries())
-	browser := pod.Spec.Containers[0]
-
-	for _, mount := range browser.VolumeMounts {
-		if mount.Name == catalogVolumeName && mount.MountPath == catalogStatePath && !mount.ReadOnly {
-			return
+	for volume, database := range map[string]string{databaseVolumeName: "house-catalog", progressDatabaseVolumeName: "house-progress"} {
+		if source := podVolume(t, pod, volume).CSI; source == nil || source.VolumeAttributes["database"] != database {
+			t.Errorf("the volume %s = %+v, want the Database %s", volume, source, database)
+		}
+		mount := browser.VolumeMounts[slices.IndexFunc(browser.VolumeMounts, func(each VolumeMount) bool { return each.Name == volume })]
+		if !mount.ReadOnly {
+			t.Errorf("the browser mounts %s writable, want it read-only", volume)
 		}
 	}
-	t.Errorf("the browser mounts %+v, want %s at %s", browser.VolumeMounts, catalogVolumeName, catalogStatePath)
 }
 
 func artCacheMounts(mounts []VolumeMount) []VolumeMount {
@@ -185,20 +173,12 @@ func serializedVolume(t *testing.T, volume Volume) string {
 	return string(body)
 }
 
-func TestScreenPodGivesOnlyTheBrowserAWritableArtCache(t *testing.T) {
-	pod := testScreenPod(denScreen(), houseLibraries())
-	browserMounts := artCacheMounts(pod.Spec.Containers[0].VolumeMounts)
-	catalogMounts := artCacheMounts(pod.Spec.InitContainers[0].VolumeMounts)
+func TestScreenPodGivesTheBrowserAWritableArtCache(t *testing.T) {
+	mounts := artCacheMounts(testScreenPod(denScreen(), houseLibraries()).Spec.Containers[0].VolumeMounts)
 
-	if len(browserMounts) != 1 {
-		t.Fatalf("browser art cache mounts = %+v, want one", browserMounts)
-	}
-	want := VolumeMount{Name: artCacheVolumeName, MountPath: artCacheMountPath}
-	if browserMounts[0] != want {
-		t.Errorf("browser art cache mount = %+v, want %+v", browserMounts[0], want)
-	}
-	if len(catalogMounts) != 0 {
-		t.Errorf("catalog art cache mounts = %+v, want none", catalogMounts)
+	want := []VolumeMount{{Name: artCacheVolumeName, MountPath: artCacheMountPath}}
+	if !slices.Equal(mounts, want) {
+		t.Errorf("art cache mounts = %+v, want %+v", mounts, want)
 	}
 }
 
@@ -222,8 +202,8 @@ func TestScreenPodArtCacheIsAClaimUnderACatalog(t *testing.T) {
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
-			pod := buildScreenPod(denScreen(), houseLibraries(), one.catalog,
-				testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
+			pod := buildScreenPod(denScreen(), houseLibraries(), one.catalog, defaultArtCacheSize,
+				testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 
 			got := serializedVolume(t, artCacheVolume(t, pod.Spec.Volumes))
 			if got != one.want {
@@ -233,38 +213,24 @@ func TestScreenPodArtCacheIsAClaimUnderACatalog(t *testing.T) {
 	}
 }
 
-// The browser is told the claim's size less the 128 MiB of headroom an
-// atomic write needs. A size the operator cannot read, or one no larger
-// than the headroom, tells it nothing.
+// The browser is told the size of the volume less the headroom for its index,
+// and at least half of a small volume. A size the operator cannot read tells it
+// nothing.
 func TestScreenPodTellsTheBrowserTheCacheBudget(t *testing.T) {
 	cases := []struct {
 		name string
 		size string
 		want string
 	}{
-		{name: "the default size", want: "--cache-budget 2013265920"},
-		{name: "gibibytes", size: "4Gi", want: "--cache-budget 4160749568"},
-		{name: "mebibytes", size: "512Mi", want: "--cache-budget 402653184"},
-		{name: "a plain count of bytes", size: "1000000000", want: "--cache-budget 865782272"},
-		{name: "a size inside the headroom", size: "128Mi"},
+		{name: "the default size", size: "3Gi", want: "--cache-budget 2147483648"},
+		{name: "a small volume", size: "512Mi", want: "--cache-budget 268435456"},
+		{name: "a plain count of bytes", size: "1000000000", want: "--cache-budget 500000000"},
 		{name: "a size the operator cannot read", size: "two gigs"},
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
-			catalog := testNamespaceCatalog()
-			catalog.Spec.Screens.ArtCache.Size = one.size
-			pod := buildScreenPod(denScreen(), nil, catalog,
-				testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
-
-			args := strings.Join(pod.Spec.Containers[0].Args, " ")
-			if one.want == "" {
-				if strings.Contains(args, "--cache-budget") {
-					t.Errorf("args = %q, want no budget", args)
-				}
-				return
-			}
-			if !strings.Contains(args, one.want) {
-				t.Errorf("args = %q, want %q", args, one.want)
+			if got := strings.Join(artCacheArgs(one.size), " "); got != one.want {
+				t.Errorf("args = %q, want %q", got, one.want)
 			}
 		})
 	}
@@ -273,64 +239,40 @@ func TestScreenPodTellsTheBrowserTheCacheBudget(t *testing.T) {
 // A screen with no Catalog is on the emptyDir and takes no budget flag,
 // so the browser keeps its own default.
 func TestScreenPodOnTheEmptyDirTellsTheBrowserNoBudget(t *testing.T) {
-	pod := buildScreenPod(denScreen(), nil, nil,
-		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
+	pod := buildScreenPod(denScreen(), nil, nil, "",
+		testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 
 	if args := strings.Join(pod.Spec.Containers[0].Args, " "); strings.Contains(args, "--cache-budget") {
 		t.Errorf("args = %q, want no budget on an emptyDir", args)
 	}
 }
 
-func TestAnUnboundedEmptyDirStillSerializesWithNoSettings(t *testing.T) {
-	volume := screenCatalogVolume(denScreen(), nil)
-
-	got := serializedVolume(t, volume)
-	want := `{"name":"catalog","emptyDir":{}}`
-	if got != want {
-		t.Errorf("volume = %s, want %s", got, want)
-	}
-}
-
-// A namespace with no Library still stands a screen: the browser draws
-// the wall the catalog holds, and it mounts the catalog and no media
-// volume.
+// A namespace with no Library still stands a screen: the browser draws the wall
+// the catalog has, and it mounts no media volume.
 func TestScreenPodWithNoLibrariesMountsNone(t *testing.T) {
 	pod := testScreenPod(denScreen(), nil)
 
-	browser := pod.Spec.Containers[0]
-	if len(browser.VolumeMounts) != 4 || browser.VolumeMounts[0].Name != catalogVolumeName ||
-		browser.VolumeMounts[1].Name != catalogVolumeName ||
-		browser.VolumeMounts[2].Name != artCacheVolumeName ||
-		browser.VolumeMounts[3].Name != peopleVolumeName {
-		t.Errorf("volumeMounts = %+v, want the catalog twice, the art cache, and the people", browser.VolumeMounts)
+	names := []string{}
+	for _, mount := range pod.Spec.Containers[0].VolumeMounts {
+		names = append(names, mount.Name)
 	}
-	if strings.Contains(strings.Join(browser.Args, " "), "--library-root") {
-		t.Errorf("args = %v, want no library root", browser.Args)
+	if want := []string{artCacheVolumeName, peopleVolumeName, databaseVolumeName, progressDatabaseVolumeName}; !slices.Equal(names, want) ||
+		len(pod.Spec.Volumes) != len(want) {
+		t.Errorf("the browser mounts %v of %+v, want %v", names, pod.Spec.Volumes, want)
 	}
-	if len(pod.Spec.Volumes) != 3 || pod.Spec.Volumes[0].Name != catalogVolumeName ||
-		pod.Spec.Volumes[1].Name != artCacheVolumeName || pod.Spec.Volumes[2].Name != peopleVolumeName {
-		t.Errorf("volumes = %+v, want the catalog, the art cache, and the people", pod.Spec.Volumes)
+	if args := strings.Join(pod.Spec.Containers[0].Args, " "); strings.Contains(args, "--library-root") {
+		t.Errorf("args = %q, want no library root", args)
 	}
 }
 
-// The progress agent's file lives in one directory of the catalog claim,
-// and the browser mounts that same directory at the path its --progress
-// argument names. The people file is a ConfigMap the pod can start
-// without, mounted read-only.
-func TestScreenPodBrowserMountsTheProgressDirectoryAndThePeopleFile(t *testing.T) {
+// The people file is a ConfigMap the pod can start without, mounted read-only.
+func TestScreenPodBrowserMountsThePeopleFile(t *testing.T) {
 	pod := testScreenPod(denScreen(), nil)
 
-	browser := pod.Spec.Containers[0]
-	progress := browser.VolumeMounts[1]
-	if progress.MountPath != progressStatePath || progress.SubPath != screenProgressSubPath || progress.ReadOnly {
-		t.Errorf("progress mount = %+v, want %s on the %s directory of the claim, writable",
-			progress, progressStatePath, screenProgressSubPath)
+	if want := (VolumeMount{Name: peopleVolumeName, MountPath: peopleMountPath, ReadOnly: true}); !slices.Contains(pod.Spec.Containers[0].VolumeMounts, want) {
+		t.Errorf("mounts = %+v, want %+v", pod.Spec.Containers[0].VolumeMounts, want)
 	}
-	people := browser.VolumeMounts[3]
-	if people.MountPath != peopleMountPath || !people.ReadOnly {
-		t.Errorf("people mount = %+v, want %s read-only", people, peopleMountPath)
-	}
-	volume := pod.Spec.Volumes[2]
+	volume := podVolume(t, pod, peopleVolumeName)
 	if volume.ConfigMap == nil || volume.ConfigMap.Name != peopleConfigMapName ||
 		volume.ConfigMap.Optional == nil || !*volume.ConfigMap.Optional {
 		t.Errorf("people volume = %+v, want the optional %s map", volume, peopleConfigMapName)
@@ -338,7 +280,7 @@ func TestScreenPodBrowserMountsTheProgressDirectoryAndThePeopleFile(t *testing.T
 }
 
 // Every Library's claim is mounted read-only under its own
-// directory, and the catalog agent's state is the screen's own claim.
+// directory.
 func TestScreenPodMountsEveryLibraryReadOnly(t *testing.T) {
 	pod := testScreenPod(denScreen(), houseLibraries())
 
@@ -369,11 +311,6 @@ func TestScreenPodMountsEveryLibraryReadOnly(t *testing.T) {
 	}
 	if !films.PersistentVolumeClaim.ReadOnly {
 		t.Error("the library volume is not read-only")
-	}
-	catalog := volumes[catalogVolumeName]
-	if catalog.EmptyDir != nil || catalog.PersistentVolumeClaim == nil ||
-		catalog.PersistentVolumeClaim.ClaimName != "den-media-browser-catalog" {
-		t.Errorf("catalog volume = %+v, want the screen's catalog claim", catalog)
 	}
 }
 
@@ -426,7 +363,7 @@ func TestScreenPodTakesTheRequestsThePlayerNames(t *testing.T) {
 }
 
 // The browser arms its window watchdog from the environment, and it
-// runs with no capability, as both containers of the scanner pod do.
+// runs with no capability, as the containers of a Job do.
 func TestScreenPodBrowserArmsTheWatchdogAndRunsUnprivileged(t *testing.T) {
 	pod := testScreenPod(denScreen(), houseLibraries())
 
@@ -443,56 +380,6 @@ func TestScreenPodBrowserArmsTheWatchdogAndRunsUnprivileged(t *testing.T) {
 	}
 }
 
-// The catalog agent is the same native sidecar the scanner pod runs,
-// with the same probes, so the browser starts against an API that is
-// already listening.
-func TestScreenPodRunsTheSameCatalogSidecar(t *testing.T) {
-	pod := testScreenPod(denScreen(), houseLibraries())
-
-	if len(pod.Spec.InitContainers) != 2 {
-		t.Fatalf("initContainers = %d, want the catalog and progress sidecars", len(pod.Spec.InitContainers))
-	}
-	sidecar := pod.Spec.InitContainers[0]
-	if sidecar.Name != catalogContainer || sidecar.Image != testCorrosionImage {
-		t.Errorf("sidecar = %q on %q, want the catalog agent", sidecar.Name, sidecar.Image)
-	}
-	if sidecar.RestartPolicy != "Always" || sidecar.StartupProbe == nil {
-		t.Errorf("sidecar = %+v, want a native sidecar with a startup probe", sidecar)
-	}
-	if len(sidecar.VolumeMounts) != 1 || sidecar.VolumeMounts[0].MountPath != catalogStatePath {
-		t.Errorf("volumeMounts = %+v, want the catalog state directory", sidecar.VolumeMounts)
-	}
-}
-
-// The second sidecar is the progress store's own agent, with its file on
-// the screen's catalog claim in a directory of its own, so the screen's
-// two agents share one claim and neither sees the other's files. The pod
-// carries the progress member label, so the namespace's progress
-// EndpointSlice names it as a peer.
-func TestScreenPodRunsTheProgressSidecarOnTheCatalogClaim(t *testing.T) {
-	pod := testScreenPod(denScreen(), houseLibraries())
-
-	sidecar := pod.Spec.InitContainers[1]
-	if sidecar.Name != progressContainer || sidecar.Image != testCorrosionImage {
-		t.Errorf("sidecar = %q on %q, want the progress agent", sidecar.Name, sidecar.Image)
-	}
-	if sidecar.RestartPolicy != "Always" || sidecar.StartupProbe == nil {
-		t.Errorf("sidecar = %+v, want a native sidecar with a startup probe", sidecar)
-	}
-	if strings.Join(sidecar.Args, " ") != "agent --config "+progressConfigPath {
-		t.Errorf("args = %v, want the progress configuration", sidecar.Args)
-	}
-	mount := sidecar.VolumeMounts
-	if len(mount) != 1 || mount[0].Name != catalogVolumeName || mount[0].MountPath != progressStatePath ||
-		mount[0].SubPath != screenProgressSubPath {
-		t.Errorf("volumeMounts = %+v, want the %s directory of the catalog claim at %s",
-			mount, screenProgressSubPath, progressStatePath)
-	}
-	if pod.Metadata.Labels[progressMemberLabelKey] != progressMemberLabelValue {
-		t.Errorf("labels = %v, want the progress member label", pod.Metadata.Labels)
-	}
-}
-
 // The pass writes the namespace's people file before it stands a pod,
 // cut to the fields the browser draws, in name order, and owned
 // by the namespace's Catalog. A later pass with the same people
@@ -501,7 +388,7 @@ func TestReconcileScreensWritesThePeopleFileOfTheNamespace(t *testing.T) {
 	cluster := newFakeCluster()
 	boundHouse(cluster)
 	seedPlayer(cluster, "den", testLibraryNamespace, screenController)
-	operator := testOperator(t, cluster)
+	operator := screenOperator(t, cluster, cluster.catalogs["house"])
 	people := []Person{
 		{Metadata: ObjectMeta{Name: "person-b"}, Spec: PersonSpec{DisplayName: "Person B"}},
 		{Metadata: ObjectMeta{Name: "person-a"}},
@@ -561,7 +448,7 @@ func TestReconcileScreensStandsAPodForADelegatedPlayer(t *testing.T) {
 	cluster := newFakeCluster()
 	boundHouse(cluster)
 	seedPlayer(cluster, "den", testLibraryNamespace, screenController)
-	operator := testOperator(t, cluster)
+	operator := screenOperator(t, cluster, cluster.catalogs["house"])
 
 	operator.reconcileScreens(t.Context(), testLibraryNamespace, cluster.catalogs["house"],
 		[]Player{*cluster.players["den"]}, []Library{*cluster.libraries["movies"]}, nil, nil, testNow)
@@ -719,7 +606,7 @@ func TestReconcileScreensCarriesOnPastAFailure(t *testing.T) {
 		},
 		{
 			name: "the claim cannot be read", controller: screenController,
-			path:    claimPath(testLibraryNamespace, "den-media-browser-catalog"),
+			path:    claimPath(testLibraryNamespace, "den-media-browser-art"),
 			catalog: testNamespaceCatalog(),
 		},
 	}
@@ -730,7 +617,7 @@ func TestReconcileScreensCarriesOnPastAFailure(t *testing.T) {
 			standing := seedPlayer(cluster, "kitchen", testLibraryNamespace, screenController)
 			cluster.broken[one.path] = http.StatusInternalServerError
 
-			testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, one.catalog,
+			screenOperator(t, cluster, testNamespaceCatalog()).reconcileScreens(t.Context(), testLibraryNamespace, one.catalog,
 				[]Player{*broken, *standing}, nil, nil, nil, testNow)
 
 			if cluster.heldPod("kitchen-media-browser") == nil {
@@ -976,8 +863,8 @@ func TestPassStampsTheHouseholdZoneOnTheScreen(t *testing.T) {
 // so the clock and the day's draw follow the house. A cluster that states
 // none leaves the variable out, and the pod reads UTC.
 func TestScreenPodCarriesTheHouseholdZoneAsTZ(t *testing.T) {
-	pod := buildScreenPod(denScreen(), houseLibraries(), testNamespaceCatalog(),
-		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, &MediaPreferencesSpec{TimeZone: "America/New_York"})
+	pod := buildScreenPod(denScreen(), houseLibraries(), testNamespaceCatalog(), defaultArtCacheSize,
+		testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, &MediaPreferencesSpec{TimeZone: "America/New_York"})
 	environment := map[string]string{}
 	for _, variable := range pod.Spec.Containers[0].Env {
 		environment[variable.Name] = variable.Value

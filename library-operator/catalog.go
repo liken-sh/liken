@@ -7,7 +7,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"strings"
 )
 
@@ -21,16 +20,8 @@ type Catalog struct {
 	// Where a walk writes its marks. The reads of copy find them there.
 	marks markStore
 	// The copy of the Database in which the Job began (jobcopy.go), and 0 for
-	// a program that is no Job and for a Corrosion agent.
+	// a program that is no Job.
 	site int64
-}
-
-// NewCatalog builds the catalog that one Corrosion agent keeps, from the
-// agent's base address and an HTTP client. A test gives the address and the
-// client of its server.
-func NewCatalog(base string, httpClient *http.Client) *Catalog {
-	agent := &corrosionAgent{store: "catalog", base: base, http: httpClient}
-	return &Catalog{copy: agent, marks: agent}
 }
 
 // apply runs the statements in transactions of at most maxBatch each.
@@ -41,9 +32,8 @@ func (c *Catalog) apply(ctx context.Context, statements []statement) (int, error
 	return made.applied, err
 }
 
-// ApplyMade is apply with the write's own name kept: the actor
-// and the newest version the batch made. A Job writes its run through this
-// one, because the two values are what a confirmer proves it holds.
+// ApplyMade is apply with the write's own name kept, which a caller needs to
+// wait until the write is safe on other machines.
 func (c *Catalog) applyMade(ctx context.Context, statements []statement) (writeMade, error) {
 	return inBatches(ctx, c.copy, statements)
 }
@@ -89,8 +79,7 @@ func updateChanged(table string, columns ...string) string {
 // carries no injection.
 //
 // The conflict target is the whole primary key, (library, id), and the
-// update names no primary-key column, because cr-sqlite reads a change
-// to a key column as a delete and a create.
+// update names no primary-key column.
 func plainItemUpsert(table string, params []any) statement {
 	return statement{
 		sql: `INSERT INTO ` + table + ` (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug) ` +
@@ -235,7 +224,7 @@ func (c *Catalog) UpsertFiles(ctx context.Context, rows []fileRow) (int, error) 
 //
 // Every walk writes every link, so the update on a conflict runs only where
 // the part or the parts differ. A repeat write changes no row and
-// broadcasts nothing, and the first walk after the columns were added
+// sends nothing to the other machines, and the first walk after the columns were added
 // records them on every link of a file of several episodes.
 func (c *Catalog) UpsertFileItems(ctx context.Context, rows []fileRow) (int, error) {
 	var statements []statement
@@ -380,7 +369,7 @@ func (c *Catalog) DeleteAliases(ctx context.Context, library string, aliases []s
 // entry here. The runs table is one of them, so a library that has lost
 // every item row but whose last Job wrote a run is still a library the
 // reporter reports on.
-var catalogTables = []string{"aliases", "movies", "sets", "series", "episodes", "file_items", "files", "streams", "marks", "dialogue", "runs", "confirmations", "attempts",
+var catalogTables = []string{"aliases", "movies", "sets", "series", "episodes", "file_items", "files", "streams", "marks", "dialogue", "runs", "attempts",
 	"contributors", "contributor_aliases", "contributor_ids", "contributor_merges", "credits", "genres", "themes", "trailers",
 	"franchises", "franchise_members", "franchise_runs", "tallies"}
 

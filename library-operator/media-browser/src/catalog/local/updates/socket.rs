@@ -1,8 +1,7 @@
 // The changes of a store that is a Database of sqlite-operator. Its agent says
 // on one socket that the file has a new change, and the file says which tables
-// and rows have it. So one thread serves every table, where a Corrosion agent
-// has a stream for each. This file has the thread and the catalog, and
-// `progress.rs` has the progress store.
+// and rows have it. So one thread serves every table. This file has the thread
+// and the catalog, and `progress.rs` has the progress store.
 
 use std::io::{BufRead, BufReader, ErrorKind};
 use std::os::unix::net::UnixStream;

@@ -11,7 +11,7 @@ import (
 )
 
 // The two entries of one person that the merge would join into one.
-func twoEntriesOnAgent(t *testing.T) (*enricher, *sqliteAgent, string) {
+func twoEntriesOnAgent(t *testing.T) (*enricher, *memoryStore, string) {
 	t.Helper()
 	catalog, agent := newSQLiteCatalog(t)
 	root := t.TempDir()

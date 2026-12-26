@@ -28,7 +28,7 @@ func depsFixture(t *testing.T, operatorDepends string) DepsChecker {
 		"operator/go.mod":          "module x\n",
 		"operator/docs/go.mod":     "module x/docs\n",
 		"operator/Cargo.lock":      "",
-		"operator/Dockerfile":      "ARG BASE=ghcr.io/liken-sh/base-image:2026.09.08-001\nFROM golang AS build\nFROM ${BASE}\nFROM ghcr.io/liken-sh/corrosion:1\nFROM base-image AS runtime\nCOPY --from=brand fonts /f\n",
+		"operator/Dockerfile":      "ARG BASE=ghcr.io/liken-sh/base-image:2026.09.08-001\nFROM golang AS build\nFROM ${BASE}\nFROM ghcr.io/liken-sh/elsewhere:1\nFROM base-image AS runtime\nCOPY --from=brand fonts /f\n",
 		"operator/testdata/go.mod": "module ignored\n",
 	})
 	abs, err := filepath.Abs(root)

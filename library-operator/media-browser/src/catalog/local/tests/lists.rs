@@ -29,7 +29,7 @@ fn libraries_come_back_counted_and_ordered_by_name() {
         "lantern returns",
     );
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.libraries(),
         vec![
@@ -63,7 +63,7 @@ fn a_library_draws_no_more_posters_than_its_tile_holds() {
         );
     }
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.libraries()[0].art,
         [
@@ -94,7 +94,7 @@ fn a_library_draws_as_the_posters_of_its_newest_added_titles_with_art() {
         )
         .unwrap();
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let libraries = source.libraries();
     assert_eq!(libraries[0].library, "default/bare");
     assert!(libraries[0].art.is_empty());
@@ -128,7 +128,7 @@ fn a_library_wall_comes_back_in_sort_key_order() {
         "elsewhere",
     );
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let answer = source.wall(&library("default/films"));
     assert_eq!(answer.name, "films");
     let ids: Vec<&str> = answer.slots.iter().map(|slot| slot.id.as_str()).collect();
@@ -154,7 +154,7 @@ fn a_slot_carries_the_tagline_its_card_leads_with() {
     insert_page(&path, "default/films", "one", "1999", "", BODY);
     insert_page(&path, "default/films", "two", "1999", "", "{}");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let slots = source.wall(&library("default/films")).slots;
     assert_eq!(slots[0].tagline, "One line.");
     assert_eq!(slots[1].tagline, "");
@@ -179,7 +179,7 @@ fn a_series_library_wall_stamps_every_slot_with_its_kind() {
         "harrow",
     );
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let slots = source.wall(&library("default/shows")).slots;
     assert_eq!(slots.len(), 1);
     assert_eq!(slots[0].id, "series:tvdb:8001");
@@ -213,7 +213,7 @@ fn a_series_slot_counts_the_seasons_its_episodes_fall_into_and_a_movie_counts_no
         );
     }
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let shows = source.wall(&library("default/shows")).slots;
     let counted: Vec<(&str, i64)> = shows
         .iter()
@@ -241,7 +241,7 @@ fn episodes_come_back_by_season_and_then_by_episode() {
         1,
     );
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let episodes = source.episodes("default/shows", series);
     let numbers: Vec<(i64, i64)> = episodes
         .iter()
@@ -264,7 +264,7 @@ fn an_episode_carries_the_second_its_file_arrived() {
         .execute("UPDATE episodes SET added = 1794116747", [])
         .unwrap();
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.episodes("default/shows", series)[0].added,
         1794116747
@@ -276,7 +276,7 @@ fn a_missing_file_reads_as_empty_until_the_agent_writes_it() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("catalog.db");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert!(source.libraries().is_empty());
     assert!(source.wall(&library("default/films")).slots.is_empty());
     assert!(
@@ -308,7 +308,7 @@ fn a_file_without_the_schema_reads_as_empty() {
     let path = dir.path().join("catalog.db");
     Connection::open(&path).unwrap();
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert!(source.libraries().is_empty());
     assert!(source.wall(&library("default/films")).slots.is_empty());
 }
@@ -318,7 +318,7 @@ fn a_fresh_source_reports_no_change() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(source.changed(), Change::None);
 }
 
@@ -334,7 +334,7 @@ fn a_reader_reads_the_same_file_and_leaves_the_streams_running() {
         "lantern",
     );
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let mut reader = source.reader().expect("the local catalog answers a reader");
     reader.wake_by(Arc::new(|| {}));
 
@@ -382,7 +382,7 @@ fn a_wall_reads_the_card_columns_and_the_body_only_where_they_are_unwritten() {
             [],
         )
         .unwrap();
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     let cards: Vec<(String, String)> = source
         .wall(&library("default/films"))

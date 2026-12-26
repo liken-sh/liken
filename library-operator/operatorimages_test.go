@@ -16,7 +16,6 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 	cases := []struct {
 		name        string
 		reference   string
-		corrosion   string
 		browser     string
 		ffmpeg      string
 		appearances string
@@ -25,7 +24,6 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 	}{
 		{name: "a release tag",
 			reference:   "ghcr.io/liken-sh/library-operator:2026.09.03-007",
-			corrosion:   "ghcr.io/liken-sh/library-operator-corrosion:2026.09.03-007",
 			browser:     "ghcr.io/liken-sh/library-operator-media-browser:2026.09.03-007",
 			ffmpeg:      "ghcr.io/liken-sh/library-operator-ffmpeg:2026.09.03-007",
 			appearances: "ghcr.io/liken-sh/library-operator-appearances:2026.09.03-007",
@@ -33,7 +31,6 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 			version:     "2026.09.03-007"},
 		{name: "a development build",
 			reference:   "ghcr.io/liken-sh/library-operator:2026.09.03-007-dev-003-abcdef01",
-			corrosion:   "ghcr.io/liken-sh/library-operator-corrosion:2026.09.03-007-dev-003-abcdef01",
 			browser:     "ghcr.io/liken-sh/library-operator-media-browser:2026.09.03-007-dev-003-abcdef01",
 			ffmpeg:      "ghcr.io/liken-sh/library-operator-ffmpeg:2026.09.03-007-dev-003-abcdef01",
 			appearances: "ghcr.io/liken-sh/library-operator-appearances:2026.09.03-007-dev-003-abcdef01",
@@ -41,7 +38,6 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 			version:     "2026.09.03-007-dev-003-abcdef01"},
 		{name: "a registry with a port",
 			reference:   "registry:5000/liken-sh/library-operator:2026.09.03-007",
-			corrosion:   "registry:5000/liken-sh/library-operator-corrosion:2026.09.03-007",
 			browser:     "registry:5000/liken-sh/library-operator-media-browser:2026.09.03-007",
 			ffmpeg:      "registry:5000/liken-sh/library-operator-ffmpeg:2026.09.03-007",
 			appearances: "registry:5000/liken-sh/library-operator-appearances:2026.09.03-007",
@@ -49,7 +45,6 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 			version:     "2026.09.03-007"},
 		{name: "no registry",
 			reference:   "library-operator:2026.09.03-007",
-			corrosion:   "library-operator-corrosion:2026.09.03-007",
 			browser:     "library-operator-media-browser:2026.09.03-007",
 			ffmpeg:      "library-operator-ffmpeg:2026.09.03-007",
 			appearances: "library-operator-appearances:2026.09.03-007",
@@ -63,7 +58,7 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := images{scanner: one.reference, corrosion: one.corrosion, browser: one.browser,
+			want := images{scanner: one.reference, browser: one.browser,
 				ffmpeg: one.ffmpeg, appearances: one.appearances, titles: one.titles, version: one.version}
 			if derived != want {
 				t.Errorf("images = %+v, want %+v", derived, want)
@@ -117,7 +112,6 @@ func testImageClient(t *testing.T, cluster *fakeCluster) *apiclient.Client {
 	t.Helper()
 	server := cluster.start(t)
 	t.Setenv(scannerImageVariable, "")
-	t.Setenv(corrosionImageVariable, "")
 	t.Setenv(browserImageVariable, "")
 	t.Setenv(ffmpegImageVariable, "")
 	t.Setenv(appearancesImageVariable, "")
@@ -137,7 +131,6 @@ func TestTheImagesComeFromTheOperatorsOwnPod(t *testing.T) {
 	}
 	want := images{
 		scanner:     "ghcr.io/liken-sh/library-operator:2026.09.03-007",
-		corrosion:   "ghcr.io/liken-sh/library-operator-corrosion:2026.09.03-007",
 		browser:     "ghcr.io/liken-sh/library-operator-media-browser:2026.09.03-007",
 		ffmpeg:      "ghcr.io/liken-sh/library-operator-ffmpeg:2026.09.03-007",
 		appearances: "ghcr.io/liken-sh/library-operator-appearances:2026.09.03-007",
@@ -164,7 +157,6 @@ func TestOneImageVariableWinsAndTheRestDerive(t *testing.T) {
 	}
 	want := images{
 		scanner:     "ghcr.io/liken-sh/library-operator:2026.09.03-007",
-		corrosion:   "ghcr.io/liken-sh/library-operator-corrosion:2026.09.03-007",
 		browser:     "ghcr.io/liken-sh/library-operator-media-browser:mine",
 		ffmpeg:      "ghcr.io/liken-sh/library-operator-ffmpeg:mine",
 		appearances: "ghcr.io/liken-sh/library-operator-appearances:mine",
@@ -180,7 +172,6 @@ func TestEveryImageVariableSetReadsNoPod(t *testing.T) {
 	cluster := newFakeCluster()
 	client := testImageClient(t, cluster)
 	t.Setenv(scannerImageVariable, testScannerImage)
-	t.Setenv(corrosionImageVariable, testCorrosionImage)
 	t.Setenv(browserImageVariable, testBrowserImage)
 	t.Setenv(ffmpegImageVariable, testFFmpegImage)
 	t.Setenv(appearancesImageVariable, testAppearancesImage)
@@ -192,7 +183,7 @@ func TestEveryImageVariableSetReadsNoPod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := images{scanner: testScannerImage, corrosion: testCorrosionImage,
+	want := images{scanner: testScannerImage,
 		browser: testBrowserImage, ffmpeg: testFFmpegImage, appearances: testAppearancesImage,
 		titles: testTitlesImage}
 	if got != want {

@@ -22,7 +22,7 @@ func readyProvider(name, namespace string, facts ...string) *MetadataProvider {
 }
 
 // The images a test Job runs.
-var testJobImages = jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage, corrosion: testCorrosionImage}
+var testJobImages = jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage}
 
 // The walk Job of one Library, built the way a pass builds it, with every
 // phase its sources serve. Every provider named here is a source of the
@@ -67,7 +67,7 @@ func jobContainer(job *Job, name string) *Container {
 	return nil
 }
 
-// The agent is the one init container. The walk, every phase the sources
+// The walk, every phase the sources
 // serve, and the close container are regular containers, so all of them
 // start together.
 func TestAWalkJobRunsEveryPhaseBesideTheWalk(t *testing.T) {
@@ -75,8 +75,8 @@ func TestAWalkJobRunsEveryPhaseBesideTheWalk(t *testing.T) {
 		providerOfBlock("intros", providerBlockTheIntroDB))
 
 	spec := job.Spec.Template.Spec
-	if len(spec.InitContainers) != 1 || spec.InitContainers[0].Name != catalogContainer {
-		t.Fatalf("initContainers = %+v, want the catalog agent alone", spec.InitContainers)
+	if len(spec.InitContainers) != 0 {
+		t.Fatalf("initContainers = %+v, want none", spec.InitContainers)
 	}
 	want := []string{scannerContainer, factProbe, arrivalContainerName, factIdentity, nfoContainerName,
 		artContainerName, trailerContainerName, marksContainerName, colorContainerName, dialogueContainerName, contributorsContainerName, closeMode}
@@ -161,8 +161,7 @@ func TestAPhaseInheritsTheNeedsOfAnAbsentPhase(t *testing.T) {
 
 // The scan mounts the storage read-only, so a scanner a person supplies never
 // writes the media. The phases mount it read-write, because they write beside
-// the media. Every container but the agent mounts the phases volume, and the
-// agent runs on the Library's one catalog claim.
+// the media. Every container mounts the phases volume.
 func TestTheJobMountsTheVolumes(t *testing.T) {
 	job := testEnrichJob(studioMovies(), "", readyProvider("tmdb", "house", factIdentity))
 
@@ -182,9 +181,6 @@ func TestTheJobMountsTheVolumes(t *testing.T) {
 	volumes := map[string]Volume{}
 	for _, volume := range job.Spec.Template.Spec.Volumes {
 		volumes[volume.Name] = volume
-	}
-	if claim := volumes[catalogVolumeName].PersistentVolumeClaim; claim == nil || claim.ClaimName != "movies-catalog" {
-		t.Errorf("catalog volume = %+v, want the Library's one catalog claim", volumes[catalogVolumeName])
 	}
 	if claim := volumes[libraryVolumeName].PersistentVolumeClaim; claim == nil || claim.ClaimName != "movies" || claim.ReadOnly {
 		t.Errorf("library volume = %+v, want the Library's claim, read-write at the volume", volumes[libraryVolumeName])
@@ -258,7 +254,7 @@ func TestEveryFranchisesMountOfTheStorageIsReadOnly(t *testing.T) {
 }
 
 // The key reaches every phase through a secretKeyRef, so no container reads
-// the API server, and the agent carries none.
+// the API server.
 func TestEveryPhaseCarriesEveryProviderKey(t *testing.T) {
 	job := testEnrichJob(studioMovies(), "",
 		readyProvider("tmdb", "house", factIdentity),
@@ -278,11 +274,7 @@ func TestEveryPhaseCarriesEveryProviderKey(t *testing.T) {
 			t.Errorf("%s reads %+v for OMDb, want the account's own Secret", container.Name, reference)
 		}
 	}
-	for _, variable := range job.Spec.Template.Spec.InitContainers[0].Env {
-		if variable.ValueFrom != nil && variable.ValueFrom.SecretKeyRef != nil {
-			t.Errorf("the catalog agent reads %s, want no provider key", variable.Name)
-		}
-	}
+
 }
 
 // A Library whose sources name no ready provider still runs the probe, the
@@ -349,12 +341,12 @@ func TestAWalkOfSeveralFoldersNamesNoneInTheOnePath(t *testing.T) {
 	}
 }
 
-// Every container but the scan counts under the enrich worker, reads the
-// write its copy must hold, and names itself.
-func TestEveryPhaseNamesItsWorkerAndItsSyncTarget(t *testing.T) {
+// Every container but the scan counts under the enrich worker, bounds its wait
+// for the catalog, and names itself.
+func TestEveryPhaseNamesItsWorkerAndItsSyncTimeout(t *testing.T) {
 	library := studioMovies()
 	plan := libraryJob{mode: jobModeWalk, phases: servedPhases(library, providerSet{}),
-		sync: syncTarget{actor: sqliteAgentActor, version: 40}}
+		walked: true}
 
 	job := buildLibraryJob(library, providerSet{}, nil, plan, testJobImages, testJobBus, testNow)
 
@@ -366,8 +358,8 @@ func TestEveryPhaseNamesItsWorkerAndItsSyncTarget(t *testing.T) {
 		if got[libraryWorkerVariable] != workerEnrich || got[libraryContainerVariable] != container.Name {
 			t.Errorf("%s reads %v, want the enrich worker and its own name", container.Name, got)
 		}
-		if got[syncActorVariable] != sqliteAgentActor || got[syncVersionVariable] != "40" {
-			t.Errorf("%s reads %v, want the sync target", container.Name, got)
+		if got[syncTimeoutVariable] == "" {
+			t.Errorf("%s reads %v, want the bound on its wait for the catalog", container.Name, got)
 		}
 	}
 }
@@ -658,7 +650,7 @@ func TestTheCloseContainerCollectsGarbageUnderItsLimit(t *testing.T) {
 
 	closing := jobContainer(job, closeMode)
 
-	if got := containerEnvironment(*closing)[goMemoryLimitVariable]; got != "32MiB" {
-		t.Errorf("%s = %q, want 32MiB under the limit of %s", goMemoryLimitVariable, got, closing.Resources.Limits["memory"])
+	if got := containerEnvironment(*closing)[goMemoryLimitVariable]; got != "128MiB" {
+		t.Errorf("%s = %q, want 64Mi under the limit of %s", goMemoryLimitVariable, got, closing.Resources.Limits["memory"])
 	}
 }

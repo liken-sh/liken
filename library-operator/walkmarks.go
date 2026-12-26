@@ -2,9 +2,8 @@ package main
 
 // walkmarks.go is where the marks of a walk live (prune.go).
 //
-// In a Corrosion agent's file they are a table that does not gossip. The file
-// of sqlite-operator can have no such table, because its schema is that of the
-// Database, and every library of the machine writes it. So a Job that walks
+// They are no table of the catalog, because every table of a Database goes to
+// the other machines. So a Job that walks
 // keeps its marks in a file of its own, on an emptyDir that ends with the
 // pod, and its reads of the catalog attach that file.
 

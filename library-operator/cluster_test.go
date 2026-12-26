@@ -46,10 +46,9 @@ type fakeCluster struct {
 	secrets   map[string]*Secret
 	claims    map[string]*PersistentVolumeClaim
 	pods      map[string]*Pod
-	// The catalog objects the operator writes, by namespace and name,
+	// The Services and ConfigMaps the operator writes, by namespace and name,
 	// because the operator stands one of each in every namespace that
 	// holds a Library.
-	slices     map[string]*EndpointSlice
 	services   map[string]*Service
 	configMaps map[string]*ConfigMap
 	// The Jobs the operator creates, keyed by namespace and name, because
@@ -75,7 +74,7 @@ type fakeCluster struct {
 	// The people the progress half reads, by name. A Person is
 	// cluster-scoped, so its name is its whole identity.
 	people map[string]*Person
-	// The nodes the heal of a stranded copy reads, by name, which the
+	// The nodes that the delete of a stranded pod reads, by name, which the
 	// operator reads and never writes.
 	nodes map[string]*Node
 
@@ -88,13 +87,15 @@ type fakeCluster struct {
 	// serves, and the server answers 404 for a class no test seeded.
 	storageClasses map[string]*StorageClass
 	requests       []string
-	// The PodDisruptionBudgets the operator stands, by namespace and name.
-	// A test seeds each budget's status, because no disruption controller
-	// runs here, and evictions decides each eviction from that status.
-	budgets   map[string]*PodDisruptionBudget
-	evictions *fakeEvictions
-	// The pods deleted with no grace period, by path. A heal of a copy
-	// on a dead node is the one delete that must be forced.
+	// The Databases, by namespace and name. sqlite-operator reports each one
+	// Ready as soon as it is applied, unless a test sets databaseMessage, which
+	// is why it is not.
+	databases       map[string]*Database
+	databaseMessage string
+	// noDatabases is a cluster without the CRD of sqlite-operator.
+	noDatabases bool
+	// The pods deleted with no grace period, by path. The delete of a pod
+	// on a dead node is the one that must be forced.
 	forcedDeletes []string
 	// GracefulPodDeletes answers a delete of a pod the way the API server
 	// answers it for a pod whose containers still run: the pod stays, with
@@ -136,7 +137,6 @@ func newFakeCluster() *fakeCluster {
 
 		storageClasses: map[string]*StorageClass{},
 		pods:           map[string]*Pod{},
-		slices:         map[string]*EndpointSlice{},
 		services:       map[string]*Service{},
 		configMaps:     map[string]*ConfigMap{},
 		jobs:           map[string]*Job{},
@@ -146,13 +146,8 @@ func newFakeCluster() *fakeCluster {
 		nodes:          map[string]*Node{},
 		broken:         map[string]int{},
 		recorded:       &eventstest.Events{},
-		budgets:        map[string]*PodDisruptionBudget{},
+		databases:      map[string]*Database{},
 		busClients:     newFakeBusClients(),
-	}
-	cluster.evictions = &fakeEvictions{
-		Pod:     cluster.evictedPod,
-		Budgets: cluster.evictionBudgets,
-		Evicted: func(_, name string) { delete(cluster.pods, name) },
 	}
 	return cluster
 }
@@ -314,12 +309,8 @@ func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&created)
 		f.claims[created.Metadata.Name] = &created
 		_ = json.NewEncoder(w).Encode(created)
-	case strings.HasSuffix(r.URL.Path, "/eviction"):
-		f.evictions.ServeHTTP(w, r)
-	case r.URL.Path == budgetsAllPath:
-		answerSelected(w, r, f.budgets, func(held *PodDisruptionBudget) map[string]string { return held.Metadata.Labels })
-	case strings.Contains(r.URL.Path, "/poddisruptionbudgets"):
-		f.serveBudget(w, r, namespaceOf(r.URL.Path)+"/"+name)
+	case strings.Contains(r.URL.Path, "/apis/"+databaseAPIVersion+"/"):
+		f.serveDatabase(w, r, namespaceOf(r.URL.Path)+"/"+name)
 	case r.URL.Path == jobsAllPath:
 		list := JobList{Metadata: ListMeta{ResourceVersion: "1"}}
 		for _, key := range sortedNames(f.jobs) {
@@ -343,8 +334,6 @@ func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(list)
 	case r.URL.Path == servicesAllPath:
 		answerSelected(w, r, f.services, func(held *Service) map[string]string { return held.Metadata.Labels })
-	case r.URL.Path == endpointSlicesAllPath:
-		answerSelected(w, r, f.slices, func(held *EndpointSlice) map[string]string { return held.Metadata.Labels })
 	case r.URL.Path == claimTemplatesAllPath:
 		answerSelected(w, r, f.claimTemplates,
 			func(held *ResourceClaimTemplate) map[string]string { return held.Metadata.Labels })
@@ -370,8 +359,6 @@ func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 		f.serveVolumes(w, r)
 	case strings.Contains(r.URL.Path, "/persistentvolumes/"):
 		f.serveVolume(w, r, name)
-	case strings.Contains(r.URL.Path, "/endpointslices"):
-		f.serveEndpointSlice(w, r, namespaceOf(r.URL.Path)+"/"+name)
 	case strings.Contains(r.URL.Path, "/services"):
 		f.serveService(w, r, namespaceOf(r.URL.Path)+"/"+name)
 	case strings.Contains(r.URL.Path, "/configmaps"):
@@ -912,31 +899,63 @@ func namespaceOf(urlPath string) string {
 	return namespace
 }
 
-// ServeEndpointSlice answers a catalog slice the way the API server
-// does: an absent slice is a 404, a create stores what the body
-// carries, and an update replaces it. The stored resourceVersion is
-// what a conditional write is checked against.
-func (f *fakeCluster) serveEndpointSlice(w http.ResponseWriter, r *http.Request, key string) {
-	switch r.Method {
-	case http.MethodPost:
-		if f.refuseCreate {
-			w.WriteHeader(http.StatusConflict)
+// serveDatabase answers a read, a server-side apply, and the patch that puts the
+// copies elsewhere. It refuses a delete, which the operator never sends.
+func (f *fakeCluster) serveDatabase(w http.ResponseWriter, r *http.Request, key string) {
+	if f.noDatabases {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	switch {
+	case r.URL.Path == databasesAllPath:
+		answerSelected(w, r, f.databases, func(held *Database) map[string]string { return held.Metadata.Labels })
+	case r.Method == http.MethodGet:
+		answer(w, f.databases[key])
+	case r.Method == http.MethodPatch && r.Header.Get("Content-Type") == "application/apply-patch+yaml" &&
+		r.URL.Query().Get("fieldManager") == fieldManager && r.URL.Query().Get("force") == "true":
+		database := &Database{Metadata: ObjectMeta{UID: key + "-uid"}}
+		if held := f.databases[key]; held != nil {
+			copied := *held
+			database = &copied
+		}
+		// As a server-side apply, this keeps the labels of a selector that
+		// another writer made.
+		_ = json.NewDecoder(r.Body).Decode(database)
+		f.holdDatabaseLocked(database)
+		answer(w, f.databases[key])
+	case r.Method == http.MethodPatch && r.Header.Get("Content-Type") == "application/json-patch+json":
+		var patch []struct {
+			Op, Path string
+			Value    DurableCopies
+		}
+		if json.NewDecoder(r.Body).Decode(&patch) != nil || len(patch) != 1 || patch[0].Op != "add" || patch[0].Path != "/spec/durable" {
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		f.writeEndpointSlice(w, r, "1")
-	case http.MethodPut:
-		f.writeEndpointSlice(w, r, "2")
+		f.databases[key].Spec.Durable = patch[0].Value
+		f.holdDatabaseLocked(f.databases[key])
+		answer(w, f.databases[key])
 	default:
-		answer(w, f.slices[key])
+		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 }
 
-func (f *fakeCluster) writeEndpointSlice(w http.ResponseWriter, r *http.Request, resourceVersion string) {
-	var written EndpointSlice
-	_ = json.NewDecoder(r.Body).Decode(&written)
-	written.Metadata.ResourceVersion = resourceVersion
-	f.slices[written.Metadata.Namespace+"/"+written.Metadata.Name] = &written
-	_ = json.NewEncoder(w).Encode(written)
+// holdDatabaseLocked stores the Database with the status of sqlite-operator.
+func (f *fakeCluster) holdDatabaseLocked(database *Database) {
+	database.Metadata.Generation++
+	database.Metadata.ResourceVersion = strconv.FormatInt(database.Metadata.Generation, 10)
+	database.Status = DatabaseStatus{ObservedGeneration: database.Metadata.Generation, ReadyKeepers: database.Spec.Durable.Copies,
+		Conditions: []Condition{{Type: databaseConditionSchemaAccepted, Status: ConditionTrue}, {Type: databaseConditionReady, Status: ConditionTrue}}}
+	if f.databaseMessage != "" {
+		database.Status.Conditions[1] = Condition{Type: databaseConditionReady, Status: ConditionFalse, Message: f.databaseMessage}
+	}
+	f.databases[database.Metadata.Namespace+"/"+database.Metadata.Name] = database
+}
+
+func (f *fakeCluster) heldDatabase(name string) *Database {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.databases["house/"+name]
 }
 
 // AssignedClusterIP is the address the fake API server gives a Service
@@ -982,89 +1001,6 @@ func (f *fakeCluster) serveConfigMap(w http.ResponseWriter, r *http.Request, key
 	default:
 		answer(w, f.configMaps[key])
 	}
-}
-
-// A budget is created, replaced, read, and deleted by name. A write
-// keeps the status a test seeded, because the API server takes a budget's
-// status only through its subresource, and raises the generation on a
-// change of spec.
-func (f *fakeCluster) serveBudget(w http.ResponseWriter, r *http.Request, key string) {
-	held := f.budgets[key]
-	switch r.Method {
-	case http.MethodPost, http.MethodPut:
-		if r.Method == http.MethodPost && f.refuseCreate {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		var written PodDisruptionBudget
-		_ = json.NewDecoder(r.Body).Decode(&written)
-		key = written.Metadata.Namespace + "/" + written.Metadata.Name
-		held = f.budgets[key]
-		if r.Method == http.MethodPost && held != nil {
-			w.WriteHeader(http.StatusConflict)
-			return
-		}
-		written.Metadata.Generation = 1
-		if held != nil {
-			written.Status = held.Status
-			written.Metadata.Generation = held.Metadata.Generation + 1
-		}
-		written.Metadata.ResourceVersion = strconv.FormatInt(written.Metadata.Generation, 10)
-		f.budgets[key] = &written
-		_ = json.NewEncoder(w).Encode(written)
-	case http.MethodDelete:
-		if held == nil {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		delete(f.budgets, key)
-	default:
-		answer(w, held)
-	}
-}
-
-// The pod an eviction names, as the eviction reads it.
-func (f *fakeCluster) evictedPod(_, name string) (evictionPod, bool) {
-	pod, held := f.pods[name]
-	if !held {
-		return evictionPod{}, false
-	}
-	return evictionPod{
-		Labels:   pod.Metadata.Labels,
-		Phase:    pod.Status.Phase,
-		Ready:    podIsReady(pod),
-		Deleting: pod.Metadata.DeletionTimestamp != "",
-	}, true
-}
-
-// A pod is Ready when the kubelet's Ready condition on it is True, which
-// is what the API server's eviction reads.
-func podIsReady(pod *Pod) bool {
-	return slices.ContainsFunc(pod.Status.Conditions, func(condition PodCondition) bool {
-		return condition.Type == podReady && condition.Status == conditionIsTrue
-	})
-}
-
-// The budgets of one namespace, as the eviction reads them.
-func (f *fakeCluster) evictionBudgets(namespace string) []*evictionBudget {
-	var budgets []*evictionBudget
-	for _, key := range sortedNames(f.budgets) {
-		held := f.budgets[key]
-		if held.Metadata.Namespace != namespace || held.Spec.Selector == nil {
-			continue
-		}
-		budgets = append(budgets, &evictionBudget{
-			Namespace: namespace, Name: held.Metadata.Name,
-			MatchLabels:                held.Spec.Selector.MatchLabels,
-			UnhealthyPodEvictionPolicy: held.Spec.UnhealthyPodEvictionPolicy,
-			Generation:                 held.Metadata.Generation,
-			ObservedGeneration:         held.Status.ObservedGeneration,
-			CurrentHealthy:             held.Status.CurrentHealthy,
-			DesiredHealthy:             held.Status.DesiredHealthy,
-			DisruptionsAllowed:         held.Status.DisruptionsAllowed,
-		})
-	}
-	return budgets
 }
 
 func (f *fakeCluster) writeConfigMap(w http.ResponseWriter, r *http.Request, resourceVersion string) {
@@ -1114,12 +1050,6 @@ func (f *fakeCluster) heldLibrary(name string) *Library {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	return f.libraries[name]
-}
-
-func (f *fakeCluster) heldEndpointSlice(namespace, name string) *EndpointSlice {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	return f.slices[namespace+"/"+name]
 }
 
 func (f *fakeCluster) heldService(namespace, name string) *Service {
@@ -1268,7 +1198,7 @@ func testOperator(t *testing.T, cluster *fakeCluster) *operator {
 	t.Helper()
 	server := cluster.start(t)
 	operator := newOperator(apiclient.New(apiservertest.Host, server.Client(), ""),
-		images{scanner: testScannerImage, corrosion: testCorrosionImage, browser: testBrowserImage,
+		images{scanner: testScannerImage, browser: testBrowserImage,
 			ffmpeg: testFFmpegImage, appearances: testAppearancesImage},
 		testBrokerName, defaultTopicBase, testOperatorNamespace, testWebhookAddress)
 	// The broker is in plaintext, so a pod gets only the URL. The tests of
@@ -1284,6 +1214,15 @@ func testOperator(t *testing.T, cluster *fakeCluster) *operator {
 	// in a synctest bubble and waits for the queue to drain.
 	operator.recorder = events.New(t.Context(), operator.client, eventComponent,
 		events.Options{Instance: "library-operator-0", Log: io.Discard})
+	return operator
+}
+
+// reportingOperator is the operator of testOperator with a first report of the
+// movies Library, whose Database has no rows. No walk starts without a report.
+func reportingOperator(t *testing.T, cluster *fakeCluster) *operator {
+	t.Helper()
+	operator := testOperator(t, cluster)
+	operator.reports.fold("house", "movies", libraryReport{Database: "house-catalog"})
 	return operator
 }
 
@@ -1395,10 +1334,9 @@ func testRunContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// CatalogOwner is the ownerReference the catalog Service and
-// EndpointSlice carry, so a test states the owner it expects in the
-// same shape a pass builds. The Catalog owns both, and it is the
-// controller, because a namespace holds one Catalog.
+// CatalogOwner is the ownerReference of what the operator makes for a Catalog,
+// so a test states the owner it expects in the same shape a pass builds. It is
+// the controller, because a namespace holds one Catalog.
 func catalogOwner(name, uid string) OwnerReference {
 	return OwnerReference{APIVersion: catalogAPIVersion, Kind: "Catalog", Name: name, UID: uid, Controller: true}
 }
@@ -1427,44 +1365,44 @@ func withCatalog() catalogChoice {
 	return catalogChoice{catalog: testNamespaceCatalog()}
 }
 
-// ReadyCatalogPod is the namespace's catalog pod as the kubelet
-// reports it with both containers up, which is the state a Library
-// needs before it is Ready.
-func readyCatalogPod(catalog, namespace string) *Pod {
-	pod := buildCatalogPod(
-		&NamespaceCatalog{Metadata: ObjectMeta{Name: catalog, Namespace: namespace, UID: catalog + "-uid"}},
-		0, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
-	applyGossip(namespace, &pod.Spec, defaultGossipSettings())
-	// The stamp is what a pass compares against, so a pod without one
-	// would read as stale and be replaced on the pass that read it.
+// testDatabases are the two Databases of a Catalog, as a pass reads them when
+// sqlite-operator serves both.
+func testDatabases(catalog *NamespaceCatalog) catalogDatabases {
+	served := func(database *Database) storeDatabase {
+		return storeDatabase{name: database.Metadata.Name, live: database}
+	}
+	return catalogDatabases{catalog: served(buildCatalogDatabase(catalog, nil)), progress: served(buildProgressDatabase(catalog, nil))}
+}
+
+// readyPod is a pod that the kubelet reports up, stamped as a pass stamps it.
+func readyPod(pod *Pod) *Pod {
+	// A pod without the stamp would read as stale and be replaced on the pass
+	// that read it.
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}
-	pod.Status = PodStatus{
-		Phase:                 podRunning,
-		PodIP:                 "10.42.0.9",
-		InitContainerStatuses: []ContainerStatus{{Name: catalogContainer, Ready: true}},
-		ContainerStatuses:     []ContainerStatus{{Name: reporterContainer, Ready: true}},
+	pod.Status = PodStatus{Phase: podRunning}
+	for _, container := range pod.Spec.Containers {
+		pod.Status.ContainerStatuses = append(pod.Status.ContainerStatuses, ContainerStatus{Name: container.Name, Ready: true})
 	}
 	return pod
 }
 
-// ReadyCatalogCopy is one durable copy of the namespace's catalog past
-// the first, as the kubelet reports it: the agent alone, and up.
-func readyCatalogCopy(catalog, namespace string, index int) *Pod {
-	pod := buildCatalogPod(
-		&NamespaceCatalog{Metadata: ObjectMeta{Name: catalog, Namespace: namespace, UID: catalog + "-uid"}},
-		index, 1, testScannerImage, testCorrosionImage, testBusAddress, defaultTopicBase)
-	applyGossip(namespace, &pod.Spec, defaultGossipSettings())
-	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
-		panic(err)
-	}
-	pod.Status = PodStatus{
-		Phase:             podRunning,
-		PodIP:             "10.42.0.10",
-		ContainerStatuses: []ContainerStatus{{Name: catalogContainer, Ready: true}},
-	}
-	return pod
+func readyReporter(catalog *NamespaceCatalog) *Pod {
+	return readyPod(buildReporterPod(catalog, testDatabases(catalog).catalog, testScannerImage, testBusAddress, defaultTopicBase))
+}
+
+func readyRecorder(catalog *NamespaceCatalog) *Pod {
+	return readyPod(buildRecorderPod(catalog, testDatabases(catalog).progress, false, testScannerImage, testBusAddress,
+		defaultTopicBase, defaultMediaTopicBase))
+}
+
+// reconciledCatalogs is the part of a pass that makes the Databases and the
+// pods of the Catalogs.
+func reconciledCatalogs(t *testing.T, o *operator, catalogs map[string][]*NamespaceCatalog, screens []Pod, now time.Time) {
+	t.Helper()
+	o.standDatabases(t.Context(), catalogs)
+	o.reconcileCatalogs(t.Context(), catalogs, screens, nil, now)
 }
 
 // StandingCatalog is the namespace's Catalog with its pod up, as
@@ -1473,7 +1411,7 @@ func standingCatalog() catalogChoice {
 	catalog := testNamespaceCatalog()
 	return catalogChoice{
 		catalog: catalog,
-		pod:     readyCatalogPod(catalog.Metadata.Name, catalog.Metadata.Namespace),
+		pod:     readyReporter(catalog),
 	}
 }
 

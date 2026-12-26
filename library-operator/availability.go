@@ -2,7 +2,7 @@ package main
 
 // One namespace's reporter is either on the bus or it is not,
 // and that one signal stands for every Library of the namespace,
-// because the catalog pod is the one process that reports them all.
+// because the reporter is the one process that reports them all.
 
 import "sync"
 
@@ -34,7 +34,7 @@ func (r *reporters) mark(namespace string, online bool) {
 }
 
 // A namespace the desk holds nothing for reads offline, which is
-// the state before its catalog pod first connects.
+// the state before its reporter first connects.
 func (r *reporters) onlineFor(namespace string) bool {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()

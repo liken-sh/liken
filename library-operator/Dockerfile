@@ -4,9 +4,8 @@
 # tools.
 # The two facts that open a media file, the probe with ffprobe and trickplay
 # with ffmpeg, run on the image Dockerfile.ffmpeg builds instead, because a
-# static ffmpeg loads no VA-API driver. The media browser and the Corrosion
-# sidecar build from media-browser/Dockerfile and corrosion/Dockerfile, and the
-# release ships the four together.
+# static ffmpeg loads no VA-API driver. The media browser builds from
+# media-browser/Dockerfile, and the release ships them together.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a module download partway through
@@ -39,6 +38,7 @@ COPY --from=mqtt mqtt/ /mqtt-operator/mqtt/
 COPY --from=sqlite notify/ /sqlite-operator/notify/
 COPY *.go ./
 COPY subtitletracks/ ./subtitletracks/
+COPY schema/ ./schema/
 # CGO_ENABLED=0 with -trimpath is liken's own build discipline: a
 # static binary with no paths from the build machine in it. It runs
 # from scratch, where there is no loader to need.
@@ -48,7 +48,7 @@ COPY subtitletracks/ ./subtitletracks/
 # build, with the build tag pod, and every pod and Job the operator
 # creates runs it. The pod build leaves out client-go, which the
 # operator's watches and its Lease link, so the program that each
-# catalog pod and each library Job runs is much smaller than the full
+# reporter and each library Job runs is much smaller than the full
 # build. operate_pod.go says why.
 #
 # -ldflags sets main.version, which the program gives to a metadata

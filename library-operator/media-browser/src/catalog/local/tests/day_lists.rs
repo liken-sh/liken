@@ -21,11 +21,11 @@ fn ids(answer: &Answer) -> Vec<&str> {
 }
 
 fn anniversaries(path: &Path) -> Answer {
-    LocalCatalog::new(path, NO_AGENT).wall(&Query::Anniversaries { today: TODAY })
+    LocalCatalog::new(path).wall(&Query::Anniversaries { today: TODAY })
 }
 
 fn disputed(path: &Path, side: Side) -> Answer {
-    LocalCatalog::new(path, NO_AGENT).wall(&Query::Disputed { side })
+    LocalCatalog::new(path).wall(&Query::Disputed { side })
 }
 
 // One film with these ratings in its body.
@@ -147,7 +147,7 @@ fn the_pool_holds_a_list_only_where_it_fills_a_strip() {
         insert_added_movie(&path, FILMS, &format!("aged-{number}"), "1996-12-28", 0);
     }
 
-    let lists: Vec<(Query, u64)> = LocalCatalog::new(&path, NO_AGENT)
+    let lists: Vec<(Query, u64)> = LocalCatalog::new(&path)
         .pool(TODAY)
         .into_iter()
         .filter(|candidate| candidate.kind() == Kind::List)
@@ -176,7 +176,7 @@ fn one_page_reads_the_scores_once() {
     let viewers = Query::Disputed {
         side: Side::Viewers,
     };
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     source.begin_page_read();
     source.pool(TODAY);

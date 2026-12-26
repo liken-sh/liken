@@ -31,8 +31,8 @@ type PersistentVolumeClaim struct {
 // provisioner.
 //
 // PersistentVolumeClaimSpec is the write half of the claim. The operator
-// reads a media claim through VolumeName and Phase, and it writes a catalog
-// claim through AccessModes, Resources, and StorageClassName. An empty
+// reads a media claim through VolumeName and Phase, and it writes a claim of
+// its own through AccessModes, Resources, and StorageClassName. An empty
 // StorageClassName is omitted, so the cluster's default StorageClass binds
 // the claim.
 type PersistentVolumeClaimSpec struct {
@@ -50,6 +50,8 @@ type VolumeResourceRequirements struct {
 
 type PersistentVolumeClaimStatus struct {
 	Phase string `json:"phase,omitempty"`
+	// The size of the volume behind a bound claim.
+	Capacity map[string]string `json:"capacity,omitempty"`
 }
 
 // A claim is usable only in the Bound phase. Pending means no volume
@@ -58,22 +60,13 @@ const claimBound = "Bound"
 
 // The core group a PersistentVolumeClaim belongs to, and the two access
 // modes a claim takes. ReadWriteOnce is the mode on every class but a
-// per-node one, because one agent writes one SQLite database and
-// Corrosion agents gossip rather than share a file. ReadWriteMany is the
-// mode on a per-node class, because every node that mounts the volume
-// holds a copy of its own, and ReadWriteOnce would refuse the second
-// node.
-//
-// ReadWriteOncePod is the mode of a Library's catalog claim on a per-node
-// class. ReadWriteOnce limits a volume to one node, and every pod on that
-// node can mount it. ReadWriteOncePod limits the claim to one pod in the
-// cluster, so a second Job of the Library stays Pending and never starts
-// a second agent on the same database.
+// per-node one. ReadWriteMany is the mode on a per-node class, because every
+// node that mounts the volume holds a copy of its own, and ReadWriteOnce would
+// refuse the second node.
 const (
-	claimAPIVersion            = "v1"
-	accessModeReadWriteOnce    = "ReadWriteOnce"
-	accessModeReadWriteMany    = "ReadWriteMany"
-	accessModeReadWriteOncePod = "ReadWriteOncePod"
+	claimAPIVersion         = "v1"
+	accessModeReadWriteOnce = "ReadWriteOnce"
+	accessModeReadWriteMany = "ReadWriteMany"
 )
 
 // A PersistentVolume is read for what serves the storage behind a
@@ -223,45 +216,21 @@ type StorageClassList struct {
 
 // The marks the objects this operator writes carry. The name
 // label is the standard Kubernetes one, and its value tells a Job of
-// this operator's from a catalog pod and from a screen pod, so one
+// this operator's from the reporter's pod and from a screen pod, so one
 // cluster-wide list answers one kind. The library label names the
 // Library an object belongs to, and the worker label names which worker
-// a Job runs. The member label is on every pod that holds a catalog
-// agent, whatever kind of pod it is, and it is what the catalog
-// EndpointSlice is written over. The progress member label is the same
-// mark for the progress cluster, on a key of its own, because a pod may
-// hold an agent of either cluster or of both. The annotation carries
+// a Job runs. The annotation carries
 // the hash of the template an object was built from, which is how a
 // pass tells a live object from the one it would build now.
 const (
-	scannerLabelKey          = "app.kubernetes.io/name"
-	workerLabelValue         = "library-worker"
-	catalogLabelValue        = "library-catalog"
-	progressLabelValue       = "library-progress"
-	libraryLabelKey          = "library.liken.sh/library"
-	workerLabelKey           = "library.liken.sh/worker"
-	memberLabelKey           = "library.liken.sh/catalog"
-	memberLabelValue         = "member"
-	progressMemberLabelKey   = "library.liken.sh/progress"
-	progressMemberLabelValue = "member"
-	templateHashAnnotation   = "library.liken.sh/template-hash"
+	scannerLabelKey        = "app.kubernetes.io/name"
+	workerLabelValue       = "library-worker"
+	catalogLabelValue      = "library-catalog"
+	progressLabelValue     = "library-progress"
+	libraryLabelKey        = "library.liken.sh/library"
+	workerLabelKey         = "library.liken.sh/worker"
+	templateHashAnnotation = "library.liken.sh/template-hash"
 )
-
-// The store label names which of the namespace's two durable stores a
-// pod or a claim is a copy of. The member labels above are on every pod
-// that holds an agent, a Job's pod and a screen pod included, so they
-// cannot tell the durable copies from the rest.
-const (
-	storeLabelKey           = "library.liken.sh/store"
-	catalogStoreLabelValue  = "catalog"
-	progressStoreLabelValue = "progress"
-)
-
-// The label pair that names one Library's objects, on the
-// catalog claim the Library owns.
-func libraryLabels(library string) map[string]string {
-	return map[string]string{libraryLabelKey: library}
-}
 
 // The labels one Job and its pods carry: the name label one list
 // selects on, the Library the Job works for, and the worker it runs.
@@ -273,27 +242,9 @@ func workerLabels(library, worker string) map[string]string {
 	}
 }
 
-// The member label on top of the labels a pod already carries,
-// so that every pod holding a catalog agent reaches the namespace's
-// EndpointSlice through one selector.
-func withMemberLabel(labels map[string]string) map[string]string {
-	marked := maps.Clone(labels)
-	marked[memberLabelKey] = memberLabelValue
-	return marked
-}
-
-// The same mark for the progress cluster, so the progress
-// EndpointSlice is written over the pods that hold a progress agent and
-// over no others.
-func withProgressMemberLabel(labels map[string]string) map[string]string {
-	marked := maps.Clone(labels)
-	marked[progressMemberLabelKey] = progressMemberLabelValue
-	return marked
-}
-
 // A pod. The operator writes a spec once and reads a status
 // every pass, because a Library is Ready only when its namespace's
-// catalog pod runs.
+// reporter runs.
 type Pod struct {
 	APIVersion string     `json:"apiVersion,omitempty"`
 	Kind       string     `json:"kind,omitempty"`
@@ -302,22 +253,17 @@ type Pod struct {
 	Status     PodStatus  `json:"status"`
 }
 
-// PodList is one list of pods: the catalog member pods the watch holds,
-// or the pods a pass lists by label.
+// PodList is one list of pods.
 type PodList struct {
 	Metadata ListMeta `json:"metadata"`
 	Items    []Pod    `json:"items"`
 }
 
 // The pod spec's few fields: a restartPolicy, Always on a
-// standing pod and Never on a Job's pod, which runs to completion. The
-// termination grace period is long enough for a busy catalog agent to
-// finish its exit.
+// standing pod and Never on a Job's pod, which runs to completion.
 type PodSpec struct {
 	RestartPolicy string `json:"restartPolicy,omitempty"`
-	// NodeName is written by the scheduler, never by the builder. The
-	// catalog EndpointSlice carries it, so a reader can tell which peers
-	// are local to a node.
+	// NodeName is written by the scheduler, never by the builder.
 	NodeName                      string `json:"nodeName,omitempty"`
 	TerminationGracePeriodSeconds *int64 `json:"terminationGracePeriodSeconds,omitempty"`
 	// AutomountServiceAccountToken is a pointer because the field's
@@ -328,26 +274,21 @@ type PodSpec struct {
 	// mqtts:// broker, because the signer of its certificate checks that
 	// account (busclients.go). Every other pod runs as the namespace's
 	// default account.
-	ServiceAccountName string `json:"serviceAccountName,omitempty"`
-	// InitContainers holds the native sidecar. A container here
-	// with restartPolicy Always starts before the containers below and
-	// keeps running beside them, so the kubelet brings the catalog agent
-	// up and passes its startupProbe before it starts the container it
-	// serves.
-	InitContainers []Container `json:"initContainers,omitempty"`
-	Containers     []Container `json:"containers"`
-	Volumes        []Volume    `json:"volumes,omitempty"`
+	ServiceAccountName string      `json:"serviceAccountName,omitempty"`
+	InitContainers     []Container `json:"initContainers,omitempty"`
+	Containers         []Container `json:"containers"`
+	Volumes            []Volume    `json:"volumes,omitempty"`
 	// The claims the pod holds, under the names its containers ask for
 	// them by. A screen pod names the display claim media-operator stood for
 	// its Player, and a worker of a heavy fact names the template its
 	// Library names for the worker's GPU.
 	ResourceClaims []PodResourceClaim `json:"resourceClaims,omitempty"`
-	// The scheduling rules the pod carries. The durable copies of a store
-	// are the only pods this operator gives any.
+	// The nodes the pod can run on, which the operator states for the reporter
+	// and the recorder.
 	Affinity *Affinity `json:"affinity,omitempty"`
-	// The taints the pod accepts. A screen pod is the only pod this
-	// operator gives any, because its display claim already pins it to
-	// one machine. Every other pod this operator builds stays off a
+	// The taints the pod accepts: a screen pod's, because its display claim
+	// already pins it to one machine, and those of the nodes that keep a
+	// Database, on the reporter and the recorder. Every other pod stays off a
 	// tainted machine, which is why the cluster owner set the taint.
 	Tolerations []Toleration `json:"tolerations,omitempty"`
 	// How the pods of one set prefer to spread over the nodes. The pods of a
@@ -373,33 +314,34 @@ type TopologySpreadConstraint struct {
 // empty. Effect names one effect, and an empty Effect would accept
 // every effect of that key, which this operator never asks for.
 type Toleration struct {
-	Key      string `json:"key"`
+	Key      string `json:"key,omitempty"`
 	Operator string `json:"operator,omitempty"`
 	Value    string `json:"value,omitempty"`
 	Effect   string `json:"effect,omitempty"`
+	// The operator states none, and carries the one that a person states for a
+	// Database.
+	TolerationSeconds *int64 `json:"tolerationSeconds,omitempty"`
 }
 
-// The one kind of affinity this operator states: the rule that keeps two
-// copies of one store off one node.
+// The one kind of affinity this operator states: the nodes that keep a
+// Database, for the pod that serves it.
 type Affinity struct {
-	PodAntiAffinity *PodAntiAffinity `json:"podAntiAffinity,omitempty"`
+	NodeAffinity *NodeAffinity `json:"nodeAffinity,omitempty"`
 }
 
-// A required term is a placement the scheduler refuses to break, so a
-// copy with nowhere to go stays Pending and the status says so.
-type PodAntiAffinity struct {
-	RequiredDuringSchedulingIgnoredDuringExecution []PodAffinityTerm `json:"requiredDuringSchedulingIgnoredDuringExecution,omitempty"`
+type NodeAffinity struct {
+	RequiredDuringSchedulingIgnoredDuringExecution *NodeSelector `json:"requiredDuringSchedulingIgnoredDuringExecution,omitempty"`
 }
 
-// One term names the pods it reads and the topology it spreads them
-// over. The selector reads the pod's own namespace.
-type PodAffinityTerm struct {
-	LabelSelector *LabelSelector `json:"labelSelector,omitempty"`
-	TopologyKey   string         `json:"topologyKey"`
+type NodeSelector struct {
+	NodeSelectorTerms []NodeSelectorTerm `json:"nodeSelectorTerms"`
 }
 
-// The equality half of a Kubernetes label selector, the only half this
-// operator states.
+type NodeSelectorTerm struct {
+	MatchExpressions []LabelSelectorRequirement `json:"matchExpressions,omitempty"`
+}
+
+// A Kubernetes label selector.
 type LabelSelector struct {
 	MatchLabels      map[string]string          `json:"matchLabels,omitempty"`
 	MatchExpressions []LabelSelectorRequirement `json:"matchExpressions,omitempty"`
@@ -441,15 +383,6 @@ type Container struct {
 	// the pod rather than waiting for it to exit before the next
 	// container starts.
 	RestartPolicy string `json:"restartPolicy,omitempty"`
-	// The two probes on the catalog agent. The startupProbe gates
-	// the start of the container beside it, and the livenessProbe covers
-	// the agent's running life. Neither Corrosion agent carries a
-	// readinessProbe. The gossip EndpointSlice reads the agent's own
-	// readiness, and a momentary API hiccup must not drop the agent from
-	// the bootstrap list. The verdict on whether a durable copy has
-	// caught up is the readinessProbe of its catchup container.
-	StartupProbe  *Probe `json:"startupProbe,omitempty"`
-	LivenessProbe *Probe `json:"livenessProbe,omitempty"`
 	// The readinessProbe gates a container's place in the endpoints of a
 	// Service that states a selector. The jellyfin role stands behind
 	// such a Service, so its readiness decides whether Jellyfin's webhook
@@ -466,15 +399,8 @@ type ContainerPort struct {
 	Protocol      string `json:"protocol,omitempty"`
 }
 
-// A Probe is the check the kubelet runs on a container. This
-// operator probes the catalog agent by running a command inside the
-// container, because the agent's API binds loopback alone, so nothing
-// the kubelet dials over the pod network reaches it.
-//
-// A role that listens on the pod network is probed by an httpGet instead,
-// which costs no process inside the container.
+// A Probe is the check the kubelet runs on a container.
 type Probe struct {
-	Exec *ExecAction `json:"exec,omitempty"`
 	// A container that binds a port on the pod network is probed by an
 	// httpGet from the kubelet, because the kubelet reaches that port and
 	// no command has to run inside the container.
@@ -490,12 +416,6 @@ type Probe struct {
 type HTTPGetAction struct {
 	Path string `json:"path,omitempty"`
 	Port int32  `json:"port"`
-}
-
-// An ExecAction runs a command inside the container. An exit of
-// zero is the check passing.
-type ExecAction struct {
-	Command []string `json:"command,omitempty"`
 }
 
 // ResourceRequirements is the room a container asks for and the
@@ -533,9 +453,7 @@ type Capabilities struct {
 }
 
 // An env var carries a literal value, or a reference to a field of the
-// pod itself. The catalog agent needs the address it gossips on, and
-// the kubelet assigns that address when the pod starts, so that one
-// value comes through valueFrom.
+// pod itself.
 type EnvVar struct {
 	Name      string        `json:"name"`
 	Value     string        `json:"value,omitempty"`
@@ -558,9 +476,7 @@ type SecretKeySelector struct {
 	Key  string `json:"key"`
 }
 
-// The field to read, as a path into the pod, such as status.podIP.
-// That one is the address the catalog agent gossips on, which nothing
-// knows until the pod has an address.
+// The field to read, as a path into the pod, such as metadata.name.
 type ObjectFieldSelector struct {
 	FieldPath string `json:"fieldPath"`
 }
@@ -569,24 +485,12 @@ type VolumeMount struct {
 	Name      string `json:"name"`
 	MountPath string `json:"mountPath"`
 	ReadOnly  bool   `json:"readOnly,omitempty"`
-	// SubPath mounts one directory of the volume, so two agents keep
-	// their files on one claim without seeing each other's.
-	SubPath string `json:"subPath,omitempty"`
-	// SubPathExpr is SubPath with the container's variables expanded, so
-	// each pod of an Indexed Job mounts the directory of its own index.
+	// SubPathExpr mounts one directory of the volume, with the container's
+	// variables expanded, so each pod of an Indexed Job mounts the directory of its own index.
 	SubPathExpr string `json:"subPathExpr,omitempty"`
 }
 
-// A scan pod carries two volumes: the library's claim, mounted
-// read-only, and the catalog agent's durable claim. A cleanup pod
-// carries the second alone, and the catalog pod carries the
-// namespace's own.
-//
-// A screen pod carries one claim per Library of its namespace, all
-// read-only, and its catalog agent's own claim beside them. That agent holds
-// a copy of the namespace's catalog, and the claim is what makes a restart a
-// delta sync. A screen in a namespace with no single Catalog carries an
-// unbounded emptyDir there. Its art cache uses a separate bounded emptyDir.
+// One volume of a pod, from one of the sources that this operator uses.
 type Volume struct {
 	Name                  string                             `json:"name"`
 	PersistentVolumeClaim *PersistentVolumeClaimVolumeSource `json:"persistentVolumeClaim,omitempty"`
@@ -602,9 +506,8 @@ type CSIVolumeSource struct {
 	VolumeAttributes map[string]string `json:"volumeAttributes,omitempty"`
 }
 
-// A projected volume. The operator projects the gossip certificate that
-// the kubelet asks the operator's signer for, and the CAs of the
-// signer's ClusterTrustBundles (gossippod.go).
+// A projected volume. The operator projects the certificate that a pod
+// connects to the broker with, and the CA of the broker (busclients.go).
 type ProjectedVolumeSource struct {
 	Sources []VolumeProjection `json:"sources"`
 }
@@ -617,18 +520,11 @@ type VolumeProjection struct {
 
 // The kubelet makes a key of KeyType, sends a PodCertificateRequest to
 // the signer, and writes the key and the issued certificate to one file
-// at CredentialBundlePath. The kubelet copies UserAnnotations into the
-// request, which is how the request names its store.
+// at CredentialBundlePath.
 type PodCertificateProjection struct {
 	SignerName           string `json:"signerName"`
 	KeyType              string `json:"keyType"`
-	MaxExpirationSeconds *int32 `json:"maxExpirationSeconds,omitempty"`
 	CredentialBundlePath string `json:"credentialBundlePath,omitempty"`
-	// The files of the certificate chain and of the key, for a client
-	// that reads them apart, such as an MQTT client.
-	CertificateChainPath string            `json:"certificateChainPath,omitempty"`
-	KeyPath              string            `json:"keyPath,omitempty"`
-	UserAnnotations      map[string]string `json:"userAnnotations,omitempty"`
 }
 
 // The kubelet writes the certificates of every ClusterTrustBundle of the
@@ -673,21 +569,13 @@ type PersistentVolumeClaimVolumeSource struct {
 }
 
 // The pod status this operator reads: the phase, the per
-// container readiness, the words the kubelet gives for a failure, and
-// the address the catalog agents gossip on.
+// container readiness, and the words the kubelet gives for a failure.
 type PodStatus struct {
-	Phase   string `json:"phase,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Message string `json:"message,omitempty"`
-	// PodIP is the address the kubelet assigned. It is the address the
-	// catalog agents gossip on, and a pod without one is not a peer yet.
-	PodIP string `json:"podIP,omitempty"`
-	// The catalog agent is a native sidecar, so the kubelet reports it
-	// here and not beside the container it serves. A readiness gate that
-	// read only the list below would never see the agent at all.
-	InitContainerStatuses []ContainerStatus `json:"initContainerStatuses,omitempty"`
-	ContainerStatuses     []ContainerStatus `json:"containerStatuses,omitempty"`
-	Conditions            []PodCondition    `json:"conditions,omitempty"`
+	Phase             string            `json:"phase,omitempty"`
+	Reason            string            `json:"reason,omitempty"`
+	Message           string            `json:"message,omitempty"`
+	ContainerStatuses []ContainerStatus `json:"containerStatuses,omitempty"`
+	Conditions        []PodCondition    `json:"conditions,omitempty"`
 }
 
 // PodCondition is the fields this operator reads of a pod
@@ -703,20 +591,15 @@ type PodCondition struct {
 	LastTransitionTime time.Time `json:"lastTransitionTime,omitzero"`
 }
 
-// The pod conditions this operator reads, and the two verdicts it
-// compares them with. PodScheduled False is the scheduler's refusal, and
-// Ready is the kubelet's verdict on the whole pod, which the API server's
-// eviction and a PodDisruptionBudget read too.
+// The pod condition this operator reads, and the verdict it compares it with.
+// PodScheduled False is the scheduler's refusal.
 const (
 	podScheduled     = "PodScheduled"
-	podReady         = "Ready"
-	conditionIsTrue  = "True"
 	conditionIsFalse = "False"
 )
 
 // Ready is the kubelet's own verdict on the container, which is what
-// the Library's Ready condition folds. A Running pod whose catalog
-// agent has not opened its API yet is not ready.
+// the Library's Ready condition folds.
 type ContainerStatus struct {
 	Name  string `json:"name"`
 	Ready bool   `json:"ready"`

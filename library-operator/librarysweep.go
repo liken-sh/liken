@@ -1,18 +1,13 @@
 package main
 
 // This file is the sweep the cleanup Job runs: every row one library
-// holds, out of every replicated table, through the local agent.
+// holds, out of every replicated table.
 //
 // The sweep reads bounded batches of keys and deletes by key, the
 // shape pruneLibrary already uses, and not one bare DELETE per
-// table. The local harness settled that. One `DELETE FROM movies
-// WHERE library = ?` over 47,500 rows took 8.5 seconds, reached one
-// peer after 67 seconds, and never reached the other: that peer
-// buffered all 47,500 changes as one version with a contiguous seq
-// range and no recorded gap, never applied them, stayed divergent
-// past ten minutes, and an agent restart did not clear it. The same
-// delete in batches of 2,500 reached both peers in about half a
-// second. So no transaction here carries more than pruneBatch rows.
+// table. One transaction reaches the other machines whole, so a small one
+// keeps the writes of the other Jobs from waiting long. No transaction here
+// carries more than pruneBatch rows.
 
 import "context"
 

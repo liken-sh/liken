@@ -45,7 +45,7 @@ const personKind = "Person"
 
 // The finalizer this operator holds on every Library. It keeps a
 // deleted Library open until the departure in depart.go has swept
-// the library's rows out of every surviving agent's catalog. The
+// the library's rows out of the catalog. The
 // name is in this operator's own group, so the finalizer says which
 // controller answers for it.
 const libraryFinalizer = "library.liken.sh/cleanup-library"
@@ -1034,14 +1034,14 @@ const (
 	reasonNoCatalog    = "NoCatalog"
 	reasonManyCatalogs = "ManyCatalogs"
 	reasonNoReport     = "NoReport"
-	// The namespace's catalog pod is not up, spec.scan.schedule does
-	// not parse, and the namespace's reporter has left the bus.
-	reasonCatalogPending = "CatalogPending"
-	// A durable copy of the namespace's catalog has not caught up with its
-	// peers, so the Library's Jobs that read the catalog wait.
-	reasonCatalogCopiesBehind = "CatalogCopiesBehind"
-	reasonScheduleInvalid     = "ScheduleInvalid"
-	reasonOffline             = "Offline"
+	// The namespace's reporter pod is not up, the catalog's Database cannot
+	// be used, so the Library's Jobs that read the catalog wait,
+	// spec.scan.schedule does not parse, and the namespace's reporter has
+	// left the bus.
+	reasonCatalogPending    = "CatalogPending"
+	reasonCatalogNotDurable = "CatalogNotDurable"
+	reasonScheduleInvalid   = "ScheduleInvalid"
+	reasonOffline           = "Offline"
 	// A Job of the library has a pod that has not started, and a Job of the
 	// library failed and no later Job succeeded.
 	reasonJobNotStarted = "JobNotStarted"

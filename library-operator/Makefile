@@ -29,7 +29,7 @@ test: test-go test-media-browser test-docs
 # The pod build is the program every pod and Job the operator creates
 # runs, built with the tag pod (operate_pod.go says why). The check vets
 # it and fails when anything in it links client-go, so a new import
-# cannot bring client-go into every catalog pod and every library Job.
+# cannot bring client-go into every reporter pod and every library Job.
 POD_BUILD_CLIENT_GO := go list -tags pod -deps . | grep '^k8s.io/client-go'
 
 # The race detector checks every package except SQLite itself, which is C

@@ -50,13 +50,6 @@ the component's name as a prefix, such as
 creates a prefixed tag, and the release workflow does not run for
 one. The OS's tags before `2026.08.18-002` have a `v` prefix.
 
-`corrosion` is outside this repository. It uses the same CalVer scheme
-with its own tags. On its `liken` branch, `make -C liken release` tags
-the next serial of the day and publishes `ghcr.io/liken-sh/corrosion`
-at that tag. The `corrosion` entry of `toolchains/images.toml` pins
-that image by tag and digest, and `library-operator/corrosion/Dockerfile`
-refers to it by its bare name.
-
 ## What a tag releases
 
 A pushed tag such as `2026.10.02-001` is a release. For each component

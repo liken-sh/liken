@@ -48,17 +48,10 @@ fn library(name: &str) -> Query {
     }
 }
 
-// The tests build their fixture from the schema every agent loads, the
-// one file in corrosion/schema, so a schema change tests the reads
+// The tests build their fixture from the schema of the catalog's Database, the
+// file that the operator embeds, so a schema change tests the reads
 // against itself.
-const SCHEMA: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../corrosion/schema/catalog.sql"
-);
-
-// No agent answers on port 1, so the read tests exercise the file
-// alone and the stream threads only back off.
-const NO_AGENT: &str = "http://127.0.0.1:1";
+const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/catalog.sql");
 
 fn fixture(dir: &TempDir) -> PathBuf {
     let path = dir.path().join("catalog.db");

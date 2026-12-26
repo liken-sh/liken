@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -9,11 +8,10 @@ import (
 
 // The rows of a Job can arrive after its finished run.
 func TestAReporterOfADatabaseWaitsForTheRowsOfAFinishedRun(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent := databaseCatalog(t, dir)
-		report, accepted, _ := servingReporterWith(t, catalog, noRetainedReport, io.Discard,
-			func(r *reporter) { r.inDatabase = true })
+		report, accepted, _ := servingReporter(t, catalog)
 		broker := waitForBroker(t, accepted)
 		topic := libraryStatusTopic(defaultTopicBase, "house", "movies")
 		report.handleBusMessage(libraryRefreshTopic(defaultTopicBase, "house", "movies"), []byte("{}"))

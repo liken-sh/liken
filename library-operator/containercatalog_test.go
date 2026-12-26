@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,11 +15,11 @@ import (
 )
 
 func TestAContainerOpensTheCatalogOfItsEnvironment(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	t.Setenv(catalogDatabaseVariable, dir)
 	t.Setenv(walkMarksVariable, filepath.Join(t.TempDir(), "marks.sqlite"))
 
-	catalog, place, err := openContainerCatalog(&http.Client{})
+	catalog, err := openContainerCatalog()
 
 	if err != nil {
 		t.Fatal(err)
@@ -28,8 +27,8 @@ func TestAContainerOpensTheCatalogOfItsEnvironment(t *testing.T) {
 	t.Cleanup(catalog.copy.(*storeFile).close)
 	t.Cleanup(catalog.marks.(*walkMarks).writer.close)
 	wrote(t, catalog.copy, writeGenre("movie:tmdb:1", "Drama"))
-	if held := answered(t, catalog.copy, statement{sql: `SELECT genre FROM genres`}); place != dir || len(held) != 1 {
-		t.Errorf("the catalog is at %q with the genres %q, want the Database at %q with one", place, held, dir)
+	if held := answered(t, catalog.copy, statement{sql: `SELECT genre FROM genres`}); len(held) != 1 {
+		t.Errorf("the catalog has the genres %q, want one", held)
 	}
 }
 
@@ -41,6 +40,7 @@ func TestARoleNeedsItsDatabase(t *testing.T) {
 		"scan":   func() error { _, err := newScanner(time.Now(), io.Discard); return err },
 		"facts":  func() error { _, err := newEnricher(io.Discard); return err },
 		"report": func() error { _, err := newReporter(io.Discard); return err },
+		"sweep":  func() error { _, err := newSweeper(io.Discard); return err },
 	}
 	for name, start := range roles {
 		t.Run(name, func(t *testing.T) {
@@ -52,7 +52,7 @@ func TestARoleNeedsItsDatabase(t *testing.T) {
 }
 
 func TestAWalkOfADatabaseIsPaced(t *testing.T) {
-	t.Setenv(catalogDatabaseVariable, databaseVolume(t, catalogSchemaPath))
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 
 	walk, err := newScanner(time.Now(), io.Discard)
 
@@ -88,7 +88,7 @@ func databaseCatalogWith(t *testing.T, dir, marks string) (*Catalog, *notifytest
 }
 
 func TestAContainerWaitsForTheEditsOfTheOtherMachines(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	cases := []struct {
 		name string
 		does func(agent *notifytest.Server)
@@ -103,7 +103,7 @@ func TestAContainerWaitsForTheEditsOfTheOtherMachines(t *testing.T) {
 				catalog, agent := databaseCatalog(t, dir)
 				agent.Hold()
 				answer := make(chan error, 1)
-				go func() { answer <- awaitSyncedCopy(t.Context(), catalog, syncTarget{}, agentReader{}, time.Minute) }()
+				go func() { answer <- awaitSyncedCopy(t.Context(), catalog, time.Minute) }()
 				synctest.Wait()
 				if len(answer) != 0 {
 					t.Fatal("the wait ended before the edits arrived")
@@ -125,7 +125,7 @@ var closedRun = libraryRun{Worker: workerEnrich, Job: "movies-walk-1",
 // A finished run says that the rows of its Job are safe, so it is written after
 // they are.
 func TestAFinishedRunOfADatabaseFollowsItsRows(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent := databaseCatalog(t, dir)
 		wrote(t, catalog.copy, writeGenre("movie:tmdb:1", "Drama"))
@@ -143,7 +143,7 @@ func TestAFinishedRunOfADatabaseFollowsItsRows(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		late := answered(t, catalog.copy, statement{sql: `SELECT job, actor, version FROM runs`})
+		late := answered(t, catalog.copy, statement{sql: `SELECT job FROM runs`})
 		if len(early) != 0 || len(late) != 1 {
 			t.Errorf("the runs were %q before the rows were safe and %q after, want none and one", early, late)
 		}
@@ -167,7 +167,7 @@ func TestTheHandOffOfADatabase(t *testing.T) {
 		{name: "the rows are never safe", does: func(*notifytest.Server) {}, want: "not safe on other machines after 1h0m0s"},
 	}
 	for _, c := range cases {
-		dir := databaseVolume(t, catalogSchemaPath)
+		dir := testDatabase(t, catalogSchemaPath)
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				catalog, agent := databaseCatalog(t, dir)
@@ -207,11 +207,10 @@ func TestTheHandOffFailsInAnotherCopy(t *testing.T) {
 // before the record of its probe. A phase that reads its gap in between does
 // again what the ledger says is done.
 func TestAPhaseOnADatabaseStartsAfterTheWalk(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, _ := databaseCatalog(t, dir)
 		work := phaseOf(t, catalog, factProbe, scanPhase)
-		work.afterWalk = true
 		seedProbeGap(t, catalog, work.root, "The Long Survey (1982)", "The Long Survey (1982).mkv")
 		walk := newPhaseBoard(work.board.dir)
 		if err := walk.start(scanPhase); err != nil {
@@ -238,11 +237,10 @@ func TestAPhaseOnADatabaseStartsAfterTheWalk(t *testing.T) {
 
 // A walk that failed can leave titles whose attempts are only in the ledgers.
 func TestAPhaseOnADatabaseDoesNothingAfterAFailedWalk(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, _ := databaseCatalog(t, dir)
 		work := phaseOf(t, catalog, factProbe, scanPhase)
-		work.afterWalk = true
 		seedProbeGap(t, catalog, work.root, "The Long Survey (1982)", "The Long Survey (1982).mkv")
 		asked := 0
 		probe := answeringProbe(ffprobeOfOneFile)
@@ -264,11 +262,10 @@ func TestAPhaseOnADatabaseDoesNothingAfterAFailedWalk(t *testing.T) {
 }
 
 func TestAPhaseThatIsStoppedDuringTheWalkEnds(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, _ := databaseCatalog(t, dir)
 		work := phaseOf(t, catalog, factProbe, scanPhase)
-		work.afterWalk = true
 		stopping, stop := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- work.runFacts(stopping, []string{factProbe}) }()
@@ -303,14 +300,13 @@ func TestAWalkNotesTheVideosOnlyInACopyThatWasWalked(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			catalog, _ := databaseCatalog(t, databaseVolume(t, catalogSchemaPath))
+			catalog, _ := databaseCatalog(t, testDatabase(t, catalogSchemaPath))
 			for _, run := range c.runs {
-				if _, _, err := catalog.UpsertRun(t.Context(), "house/movies", run); err != nil {
+				if err := catalog.UpsertRun(t.Context(), "house/movies", run); err != nil {
 					t.Fatal(err)
 				}
 			}
-			scan, log := notingScanner(t, catalog, syncTarget{actor: trialSyncActor})
-			scan.inDatabase = true
+			scan, log := notingScanner(t, catalog)
 
 			if err := scan.runPhase(t.Context()); err != nil {
 				t.Fatal(err)
@@ -325,12 +321,11 @@ func TestAWalkNotesTheVideosOnlyInACopyThatWasWalked(t *testing.T) {
 
 // The report of an empty Database is what starts the first walk.
 func TestAReporterOfADatabaseReportsALibraryWithNoRow(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent := databaseCatalog(t, dir)
 		agent.Hold()
-		report, accepted, _ := servingReporterWith(t, catalog, noRetainedReport, io.Discard,
-			func(r *reporter) { r.inDatabase = true })
+		report, accepted, _ := servingReporter(t, catalog)
 		broker := waitForBroker(t, accepted)
 		report.handleBusMessage(libraryRefreshTopic(defaultTopicBase, "house", "movies"), []byte("{}"))
 		time.Sleep(time.Minute)
@@ -345,14 +340,14 @@ func TestAReporterOfADatabaseReportsALibraryWithNoRow(t *testing.T) {
 	})
 }
 
-// A copy that never catches up is reported after the bound, as with Corrosion.
+// A copy that never catches up is reported after the bound.
 func TestAReporterOfADatabaseReportsAfterTheBound(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent := databaseCatalog(t, dir)
 		agent.Hold()
 		log := &syncLog{}
-		report, accepted, _ := servingReporterWith(t, catalog, noRetainedReport, log, func(r *reporter) { r.inDatabase = true })
+		report, accepted, _ := servingReporterLogging(t, catalog, log)
 		broker := waitForBroker(t, accepted)
 		report.handleBusMessage(libraryRefreshTopic(defaultTopicBase, "house", "movies"), []byte("{}"))
 

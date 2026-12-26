@@ -145,10 +145,10 @@ answer is meant to outlive the process that wrote it.
 
 | Topic | Writer | Readers | Retained | Payload |
 |---|---|---|---|---|
-| `libraries/{namespace}/{name}/status` | the catalog pod's reporter | the operator | yes | [the library report](#the-library-report) |
-| `catalogs/{namespace}/availability` | the catalog pod's reporter | the operator | yes | `online` or `offline` |
-| `catalogs/{namespace}/totals` | the catalog pod's reporter | the media browser | yes | [the totals of a store](#the-totals-of-a-store) |
-| `libraries/{namespace}/{name}/refresh` | the operator | the catalog pod's reporter | yes | [the refresh times](#the-refresh-times) |
+| `libraries/{namespace}/{name}/status` | the reporter | the operator | yes | [the library report](#the-library-report) |
+| `catalogs/{namespace}/availability` | the reporter | the operator | yes | `online` or `offline` |
+| `catalogs/{namespace}/totals` | the reporter | the media browser | yes | [the totals of a store](#the-totals-of-a-store) |
+| `libraries/{namespace}/{name}/refresh` | the operator | the reporter | yes | [the refresh times](#the-refresh-times) |
 | `libraries/{namespace}/{name}/missing/{fact}/{job}/{index}` | a library `Job`'s close container | one pod of the fact's worker `Job` | yes | [a work list](#a-work-list) |
 | `libraries/{namespace}/{name}/missing/{fact}/{job}/count` | a library `Job`'s close container | the operator | yes | [a work list](#a-work-list) |
 | `players/{namespace}/{player}/play` | the media browser, or any client | the operator | no | [the play request](#the-play-request) |
@@ -164,13 +164,11 @@ answer is meant to outlive the process that wrote it.
 | `people/{person}/forgotten/{namespace}` | the progress role | the operator | yes | [the forgotten answer](#the-forgotten-answer) |
 | `progress/{namespace}/availability` | the progress role | the jellyfin role | yes | `online` or `offline` |
 | `progress/{namespace}/totals` | the progress role | the media browser | yes | [the totals of a store](#the-totals-of-a-store) |
-| `progress/{namespace}/store` | the progress role on a `Database` | the operator | yes | [the store of the progress role](#the-store-of-the-progress-role) |
+| `progress/{namespace}/store` | the progress role | the operator | yes | [the store of the progress role](#the-store-of-the-progress-role) |
 
-The writers are the roles of this operator's pods. The reporter is
-the container beside the standing catalog agent in the namespace's
-catalog pod. The progress role is the container beside the standing
-progress agent. The jellyfin role is the pod the operator runs
-beside the progress store when the namespace's `Catalog` names a
+The writers are the roles of this operator's pods. The reporter is the pod
+`<catalog>-reporter`. The progress role is the pod `<catalog>-recorder`.
+The jellyfin role is the pod the operator runs when the namespace's `Catalog` names a
 server in [`spec.jellyfin`](/docs/reference/catalogs/#specjellyfin).
 The operator itself holds the one API credential.
 
@@ -183,11 +181,10 @@ finished. The progress role clears its own `forgotten`
 answer when it reads an empty `forget`. The media browser clears its
 own audience topic when the answer on it lapses. The progress role
 clears each mark once it has recorded it and the retention has run.
-It keeps the mark while its Corrosion agent has no peer alive, and
-tries again each minute, because until a peer receives the row the
-retained message is the mark's only other copy. It clears a
-recommendation as soon as it has recorded it, and keeps one by the same
-rule while no peer is alive. The jellyfin role clears its record of a
+It keeps the mark until its row is
+[durable](/docs/guides/catalog/#copies), because until then the retained
+message can be the mark's only other copy. It clears a recommendation as
+soon as its row is durable. The jellyfin role clears its record of a
 sent mark with the mark. The totals of a store and the two
 `availability` topics belong to a namespace. Nothing clears them when its
 `Catalog` goes, and the next `Catalog` of the namespace replaces them.
@@ -221,19 +218,20 @@ the `recorded` mark of a `Play` that is gone still stands.
 
 The reporter publishes one report per `Library`, retained, and
 rebuilds it whenever the catalog's runs table changes and while any
-replicated table keeps changing. A reporter that starts publishes its
-first report of a `Library` when its copy of the catalog holds the
-newest confirmed run that the retained report names, or after ten
-minutes. The operator folds each report into
+other table keeps changing. A reporter that starts waits, for at most ten
+minutes, for the durable rows of the other nodes before its first report.
+It does the same before a report that names a run that has just finished,
+because its own copy can lack rows of that run. The operator folds each report into
 that `Library`'s status, so the fields are the ones
 [the `Library` status](/docs/reference/libraries/#status) carries. The
 close container of a `Library`'s `Job` writes the `enrich` run as the
-`Job`'s last catalog write and exits only when a catalog pod confirms
-it, so a run in this report with a finish is also the proof that a
-catalog pod holds every row the `Job` wrote.
+`Job`'s last catalog write, after all other rows of the `Job` are durable.
+So an `enrich` run with a finish is also the proof that the rows of that
+`Job` are durable.
 
 | Field | Type | Meaning |
 |---|---|---|
+| `database` | string | The `Database` that the report is about. The operator ignores a report without this field, or with the name of another `Database`. |
 | `titles` | integer | How many titles the catalog holds for this library. |
 | `unidentified` | integer | How many folders the last walk could not identify. |
 | `lastWalk` | RFC 3339 time | When the scan run last finished. The catalog keeps one run for each worker, so while a walk runs, this is the zero time, `0001-01-01T00:00:00Z`, and the `Library`'s `status.lastWalk` keeps the finish of the walk before. |
@@ -258,6 +256,7 @@ run has them. `failure` is one sentence on why the run failed, and it
 is empty for a run that finished its work.
 
     {
+      "database": "media-catalog",
       "titles": 128,
       "unidentified": 9,
       "lastWalk": "2026-08-29T21:04:11Z",
@@ -309,8 +308,8 @@ deleted.
 `libraries/{namespace}/{name}/titles-place`
 
 What the last placing of one library's end titles did. The placing
-`Job` of the `Library` publishes it retained when it ends, after a
-catalog pod has confirmed its rows, and the operator writes it into
+`Job` of the `Library` publishes it retained when it ends, after its rows
+are durable, and the operator writes it into
 `placed` in `status.titlesModels`. The operator clears the topic when
 the `Library` is deleted.
 
@@ -342,7 +341,7 @@ refresh and retry times of each fact the `Library` names, retained,
 whenever the times change and after each connect to the broker. The reporter subscribes to the refresh topics
 of its own namespace and publishes the report again when one changes, so
 an edit of `spec.refresh` or `spec.retry` reaches `gaps` with no restart of
-the catalog pod. The payload is the value a `Job`'s containers read from
+the reporter. The payload is the value a `Job`'s containers read from
 `LIBRARY_REFRESH`: an object whose `refresh` and `retry` keys each hold one
 RFC 3339 time per fact, and a key is absent where its field names no fact.
 The walk is not a fact, and it is not in the payload. A `Library` that
@@ -392,10 +391,10 @@ next library `Job` lists the videos again.
 
 `catalogs/{namespace}/availability`
 
-`online` while the catalog pod's reporter runs. The reporter names
+`online` while the reporter runs. The reporter names
 this topic as its MQTT Last Will with `offline` as the payload,
-publishes `online` once it connects, and publishes `offline` as it
-stops. Both are retained. A pod the kubelet killed reads `offline`,
+publishes `online` once its copy has caught up, and publishes `offline` as
+it stops. Both are retained. A pod the kubelet killed reads `offline`,
 and every `Library` of the namespace reads the phase `Offline` with
 it. The reports the reporter left behind stand: the counts describe
 the catalog, and they hold until the next report replaces them.
@@ -407,20 +406,21 @@ availability topic per namespace and none per `Library`.
 
 `progress/{namespace}/store`
 
-    {"database": "media-progress", "imported": true}
+    {"database": "media-progress", "waitsForImport": false}
 
-A progress role on a `Database` publishes this once its copy has caught
-up. `imported` is false until the `Database` has a play. Until then, the
-role takes no message and is not `online`, and the broker keeps the
-retained ones. The operator makes the condition `ProgressInDatabase` of it,
-and moves the screens when it is true.
+The progress role publishes this once its copy has caught up.
+`waitsForImport` is true while the claim of
+[a release with Corrosion](/docs/guides/upgrade-from-corrosion/#progressnotimported)
+exists and the `Database` has no play. The role then takes no message and is
+not `online`, and the broker keeps the retained ones. The operator sets
+`Ready` of the `Catalog` to `False` with the reason `ProgressNotImported`.
 
 ## The totals of a store
 
 `catalogs/{namespace}/totals` and `progress/{namespace}/totals`
 
-How many rows each table of a store has in its first durable copy. The
-reporter publishes the totals of the catalog, and the progress role
+How many rows each table of a store has in the copy of the pod that
+publishes them. The reporter publishes the totals of the catalog, and the progress role
 publishes those of the progress store. A screen's copy holds the same
 tables, so the media browser counts its own rows against these and knows
 how much of the store has arrived. The browser draws
@@ -439,14 +439,12 @@ last count again after each connect to the broker, so a change while the
 broker is away arrives with the connect. It publishes nothing in
 these cases, and the last totals stay:
 
-- The store has two or more copies, and the first one has not
-  [caught up](/docs/guides/catalog/#when-a-copy-has-caught-up). A copy
-  that is filling itself would name too few rows. The state `NotQuiet` is
-  ready and still counts as not caught up here.
+- The copy of the pod has not caught up with the durable copies since the
+  pod started. A copy that is filling itself would name too few rows.
 - The reporter has not yet reported every `Library` of the namespace since
   it started.
-- The store has one copy, and the copy has no rows. A copy that lost its
-  volume would otherwise tell every screen that nothing is missing.
+- The copy has no rows. Every screen would otherwise read that nothing is
+  missing.
 
 The operator names the two topics on the browser container as
 `LIBRARY_CATALOG_TOTALS_TOPIC` and `LIBRARY_PROGRESS_TOTALS_TOPIC`. A

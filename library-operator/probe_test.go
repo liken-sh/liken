@@ -214,7 +214,7 @@ func TestTheProbeWorksOverTheFolderItsJobNames(t *testing.T) {
 
 func TestTheProbeFailsWhereItCannotReadItsGap(t *testing.T) {
 	work, _ := testEnricher(t, libraryKindMovies, t.TempDir(),
-		NewCatalog(unreachableAddress, refusedClient()))
+		refusingEverything())
 
 	if err := work.probeGap(t.Context(), answeringProbe(ffprobeOfOneFile)); err == nil {
 		t.Error("the probe reported no error, want the unreachable sidecar's")

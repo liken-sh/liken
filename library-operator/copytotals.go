@@ -1,22 +1,18 @@
 package main
 
-// The totals of a store: how many rows each replicated table of its main
-// copy has. A screen compares its own copy with them, so its browser can
-// show how much of the catalog has arrived, and its metrics can show a copy
-// that stalled or that lacks rows.
+// The totals of a store: how many rows each table of one copy that has caught
+// up has. A screen compares its own copy with them, so its browser can show how
+// much of the catalog has arrived, and its metrics can show a copy that stalled
+// or that lacks rows.
 //
-// Two containers publish them, each for the agent in its own pod: the
-// reporter for the catalog and the progress role for the progress store.
-// Only the first copy of a store runs either one, so one process writes
-// each topic.
+// The reporter publishes them for the catalog, and the progress role for the
+// progress store, so one process writes each topic.
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -28,25 +24,19 @@ import (
 // the copy.
 const totalsDebounce = 10 * time.Second
 
-// storeTotals is the message: one count for each replicated table. A
+// storeTotals is the message: one count for each table. A
 // reader compares only the tables that its own copy has too, so an older
 // or a newer schema on either side changes nothing.
 type storeTotals struct {
 	Tables map[string]int `json:"tables"`
 }
 
-// copyTotals counts one store's main copy and publishes what it finds.
+// copyTotals counts one copy of a store and publishes what it finds.
 type copyTotals struct {
 	topic  string
 	tables []string
-	// The agent of this pod. Its client has no timeout, because a stream of
-	// updates stays open. Each count bounds itself.
-	agent *Catalog
-	// The catchup container of this pod, and nothing in a store of one copy,
-	// which has no peer to catch up with.
-	verdict       string
-	verdictClient *http.Client
-	// A guard of the publisher's own beside the verdict, or nothing.
+	store  *Catalog
+	// Whether the copy is ready to be counted, or nil for one that always is.
 	whole func() bool
 	// Bus.PublishWait. A bus with no connection answers errBusDisconnected
 	// at once.
@@ -66,11 +56,9 @@ type copyTotals struct {
 // run counts the tables once, and again after each marked change, until the
 // context ends.
 //
-// A timer looks again in two cases. While the totals are held back there is
-// no event to wait for: the verdict is only served on GET /ready, and it
-// turns when a quiet minute has passed or when the agent's own counters
-// settle, neither of which changes a table. And the bus does not say when a
-// full queue has room again.
+// A timer looks again in two cases. While the totals are held back, no change
+// of a table has to follow. And the bus does not say when a full queue has room
+// again.
 func (t *copyTotals) run(ctx context.Context) {
 	look := t.count
 	for {
@@ -106,19 +94,9 @@ func (t *copyTotals) count(ctx context.Context) bool {
 	if t.whole != nil && !t.whole() {
 		return false
 	}
-	// The verdict is read before the count, so the count covers at least
-	// the copy that the verdict is about.
-	if t.verdict != "" {
-		ready, state := readVerdict(ctx, t.verdictClient, t.verdict)
-		// NotQuiet is ready because a wait ended, and says nothing of what
-		// the copy has.
-		if !ready || state == stateNotQuiet {
-			return false
-		}
-	}
 	read, cancel := context.WithTimeout(ctx, reportReadTimeout)
 	defer cancel()
-	tables, err := t.agent.countTables(read, t.tables)
+	tables, err := t.store.countTables(read, t.tables)
 	if err != nil {
 		if ctx.Err() == nil {
 			t.logf("could not count the rows of the store: %v", err)
@@ -137,10 +115,9 @@ func (t *copyTotals) count(ctx context.Context) bool {
 func (t *copyTotals) keep(tables map[string]int) bool {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	// The only copy of a store has no verdict. When it starts empty, it may
-	// have lost its volume. A copy this process saw with rows before is
-	// empty because the rows were deleted.
-	if t.verdict == "" && t.latest == nil && noRows(tables) {
+	// A copy that starts empty says nothing. A copy this process saw with rows
+	// before is empty because the rows were deleted.
+	if t.latest == nil && noRows(tables) {
 		return false
 	}
 	if payload, _ := json.Marshal(storeTotals{Tables: tables}); !bytes.Equal(payload, t.latest) {
@@ -212,24 +189,4 @@ func (c *Catalog) countTables(ctx context.Context, tables []string) (map[string]
 		return nil
 	})
 	return held, err
-}
-
-// readVerdict asks a catchup container whether its copy is ready, and in
-// which state. A container that does not answer reads as not ready.
-func readVerdict(ctx context.Context, client *http.Client, address string) (bool, copyState) {
-	ctx, cancel := context.WithTimeout(ctx, verdictReadTimeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		return false, ""
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return false, ""
-	}
-	defer drain(response.Body)
-	// The line starts with the state and a colon (catchupserve.go).
-	line, _ := io.ReadAll(io.LimitReader(response.Body, 256))
-	state, _, _ := strings.Cut(string(line), ":")
-	return response.StatusCode == http.StatusOK, copyState(state)
 }

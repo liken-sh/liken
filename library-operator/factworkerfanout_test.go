@@ -31,7 +31,7 @@ func TestTheWorkerPodsPreferDifferentNodes(t *testing.T) {
 		t.Fatalf("spread = %+v, want one constraint", spread)
 	}
 	one := spread[0]
-	if one.MaxSkew != 1 || one.TopologyKey != hostnameTopologyKey || one.WhenUnsatisfiable != "ScheduleAnyway" {
+	if one.MaxSkew != 1 || one.TopologyKey != "kubernetes.io/hostname" || one.WhenUnsatisfiable != "ScheduleAnyway" {
 		t.Errorf("constraint = %+v, want a skew of 1 over the node's hostname, scheduled anyway", one)
 	}
 	for key, value := range one.LabelSelector.MatchLabels {

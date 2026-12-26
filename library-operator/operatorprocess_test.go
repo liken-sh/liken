@@ -121,7 +121,6 @@ func TestStartProcessRefusesWhatItCannotName(t *testing.T) {
 
 func TestOperateRefusesOutsideACluster(t *testing.T) {
 	t.Setenv(scannerImageVariable, testScannerImage)
-	t.Setenv(corrosionImageVariable, testCorrosionImage)
 	t.Setenv(browserImageVariable, testBrowserImage)
 	t.Setenv(brokerVariable, "liken-system/bus")
 	t.Setenv(operatorNamespaceVariable, testOperatorNamespace)
@@ -143,7 +142,6 @@ func TestOperateRefusesOutsideACluster(t *testing.T) {
 // stepped down.
 func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
 	t.Setenv(scannerImageVariable, "")
-	t.Setenv(corrosionImageVariable, "")
 	t.Setenv(browserImageVariable, "")
 	// The operator derives its images from its own pod, which the
 	// downward API variable names.
@@ -168,6 +166,7 @@ func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		library.reports.fold("house", "movies", libraryReport{Database: "house-catalog"})
 		library.listen = func(string, string) (net.Listener, error) { return newPipeListener(), nil }
 		library.bus.dial = func(context.Context) (net.Conn, error) { return nil, errors.New("no broker") }
 		returned := make(chan error, 1)
@@ -208,7 +207,7 @@ func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
 func TestRunReconcilesOnceAndStops(t *testing.T) {
 	cluster := newFakeCluster()
 	boundHouse(cluster)
-	library := testOperator(t, cluster)
+	library := reportingOperator(t, cluster)
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
 	var reported strings.Builder

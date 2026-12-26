@@ -55,7 +55,7 @@ fn an_episode_plays_from_its_part_of_its_file() {
         let dir = TempDir::new().unwrap();
         let path = fixture(&dir);
         a_season_with_a_double(&path, duration_ms);
-        let mut source = LocalCatalog::new(&path, NO_AGENT);
+        let mut source = LocalCatalog::new(&path);
 
         let items = source.play("default/shows", &episode_chosen(episode));
 
@@ -70,7 +70,7 @@ fn a_film_plays_from_the_start_of_its_file() {
     let path = fixture(&dir);
     insert_movie(&path, "default/films", "movie:tmdb:7001", "Film", "film");
     insert_main_file(&path, "default/films", "Film.mkv", "movie:tmdb:7001");
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     let items = source.play("default/films", &movie_chosen());
 
@@ -84,7 +84,7 @@ fn each_episode_answers_its_place_in_its_file() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     a_season_with_a_double(&path, 2_640_000);
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     let places: Vec<Place> = (1..=4)
         .map(|episode| source.place("default/shows", SERIES, (1, episode)))

@@ -31,14 +31,6 @@ import (
 // How long the broker keeps a mark after the press.
 const markRetention = 24 * time.Hour
 
-// How long the role waits to clear a message again when its agent has no
-// peer alive. The timer reads the members table again, which is a read
-// on a timer, because no event source exists: the role holds no
-// subscription to its agent, and the agent's members table is its own
-// bookkeeping, not a replicated table that a subscription or an update
-// stream of the agent's API can follow.
-const markPeerWait = time.Minute
-
 // recordMark writes one mark as its rows and schedules its clear. An empty
 // payload is the clear itself, which records nothing.
 //
@@ -99,13 +91,13 @@ func (p *progress) recordMark(ctx context.Context, name string, payload []byte) 
 
 	wait := markClearIn(mark.At, time.Now())
 	if wait == 0 {
-		p.clearRecorded("mark "+name, topic)
+		p.answer(topic, nil)
 		return
 	}
 	// The timer is a clock: the retention of one mark. A role that restarts
 	// before it fires reads the mark back on its next subscription and
 	// schedules the clear again from the same press.
-	time.AfterFunc(wait, func() { p.clearRecorded("mark "+name, topic) })
+	time.AfterFunc(wait, func() { p.answer(topic, nil) })
 }
 
 // markUntilDurable waits until the rows of a mark are safe on another
@@ -128,49 +120,6 @@ func (p *progress) markUntilDurable(ctx context.Context, mark titleMark, works [
 			return slices.ContainsFunc(works, func(work markedWork) bool { return named.isOfPlay(work.row) })
 		},
 	})
-}
-
-// clearRecorded clears the message of a recorded mark, or of a recorded
-// recommendation, only while the agent has a peer alive, in a store of two
-// or more copies. What the role records while gossip is down is on this
-// copy's disk alone, and the retained message on the broker is then its
-// only other copy, so the role keeps it until a peer can receive the rows.
-// A store of one copy has no such peer, so the role clears the message at
-// once. held is the kind of the message and its name, for the log.
-func (p *progress) clearRecorded(held, topic string) {
-	if p.copies > 1 {
-		ctx, done := context.WithTimeout(context.Background(), progressAnswerWait)
-		alive, err := p.store.peersAlive(ctx)
-		done()
-		if err != nil || !alive {
-			p.logHeld(held, err)
-			time.AfterFunc(markPeerWait, func() { p.clearRecorded(held, topic) })
-			return
-		}
-	}
-	p.heldMutex.Lock()
-	delete(p.heldMessages, held)
-	p.heldMutex.Unlock()
-	p.answer(topic, nil)
-}
-
-// logHeld logs that the role keeps the message, once per message.
-func (p *progress) logHeld(held string, err error) {
-	p.heldMutex.Lock()
-	if p.heldMessages == nil {
-		p.heldMessages = map[string]bool{}
-	}
-	logged := p.heldMessages[held]
-	p.heldMessages[held] = true
-	p.heldMutex.Unlock()
-	if logged {
-		return
-	}
-	if err != nil {
-		p.logf("kept the %s, because the members of the progress store could not be read: %v", held, err)
-		return
-	}
-	p.logf("kept the %s until a peer of the progress store is alive", held)
 }
 
 // markClearIn is how long a mark pressed at this Unix time stays on the

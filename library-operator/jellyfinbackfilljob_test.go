@@ -88,7 +88,7 @@ func TestJellyfinBackfillJobRunsTheRoleWithNothingListening(t *testing.T) {
 // the role listens on.
 func TestJellyfinBackfillJobReadsTheRolesEnvironment(t *testing.T) {
 	container := testJellyfinBackfillJob(jellyfinCatalog()).Spec.Template.Spec.Containers[0]
-	held := envOf(container)
+	held := containerEnvironment(container)
 
 	cases := []struct {
 		variable string
@@ -114,18 +114,6 @@ func TestJellyfinBackfillJobReadsTheRolesEnvironment(t *testing.T) {
 	if key == nil || key.SecretKeyRef == nil || key.SecretKeyRef.Name != "jellyfin-api-key" {
 		t.Errorf("%s = %+v, want the Secret's key", jellyfinAPIKeyVariable, key)
 	}
-}
-
-// A durable copy of the progress store the kubelet reports up, as the pass
-// reads it.
-func readyProgressPod(catalog *NamespaceCatalog) *Pod {
-	pod := testProgressPod(catalog, 0)
-	pod.Status = PodStatus{
-		Phase:                 podRunning,
-		InitContainerStatuses: []ContainerStatus{{Name: progressContainer, Ready: true}},
-		ContainerStatuses:     []ContainerStatus{{Name: recorderContainer, Ready: true}},
-	}
-	return pod
 }
 
 // The backfill Job as the Job controller left it, with the counts a pass
@@ -160,7 +148,7 @@ func TestStandJellyfinBackfillFollowsTheCatalogAndTheJob(t *testing.T) {
 		status *CatalogJellyfinStatus
 		// The Job the cluster holds, as the controller left it.
 		job *JobStatus
-		// Every durable copy of the progress store is up.
+		// The recorder is up.
 		listening bool
 		// A Job stands once the pass is over.
 		stands bool
@@ -259,12 +247,12 @@ func TestStandJellyfinBackfillFollowsTheCatalogAndTheJob(t *testing.T) {
 				cluster.holdJob(held)
 				jobs = append(jobs, *held)
 			}
-			pods := []*Pod{}
+			var recorder *Pod
 			if one.listening {
-				pods = append(pods, readyProgressPod(catalog))
+				recorder = readyRecorder(catalog)
 			}
 
-			got := testOperator(t, cluster).standJellyfinBackfill(t.Context(), catalog, jobs, pods, testNow)
+			got := testOperator(t, cluster).standJellyfinBackfill(t.Context(), catalog, jobs, recorder, testNow)
 
 			if want := jellyfinStatusJSON(t, one.want); jellyfinStatusJSON(t, got) != want {
 				t.Errorf("status = %s, want %s", jellyfinStatusJSON(t, got), want)
@@ -280,46 +268,19 @@ func TestStandJellyfinBackfillFollowsTheCatalogAndTheJob(t *testing.T) {
 // The server the Catalog names in every test here.
 const testJellyfinURL = "http://jellyfin.jellyfin.svc:8096"
 
-// A copy that is not up holds the backfill back, whatever the shape of what
-// the kubelet reports.
-func TestTheBackfillWaitsForEveryCopyOfTheProgressStore(t *testing.T) {
-	catalog := jellyfinCatalog()
-
-	cases := []struct {
-		name      string
-		pods      []*Pod
-		listening bool
-	}{
-		{name: "a namespace with no copy"},
-		{name: "a copy the pass could not stand", pods: []*Pod{nil}},
-		{name: "a copy that has not started", pods: []*Pod{testProgressPod(catalog, 0)}},
-		{name: "a copy up beside one that is not", listening: false, pods: []*Pod{
-			readyProgressPod(catalog), testProgressPod(catalog, 1),
-		}},
-		{name: "every copy up", listening: true, pods: []*Pod{readyProgressPod(catalog)}},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			if got := progressStoreListening(one.pods); got != one.listening {
-				t.Errorf("listening = %v, want %v", got, one.listening)
-			}
-		})
-	}
-}
-
 // A backfill Job that keeps failing is created again on a wait that doubles,
 // so a server the backfill cannot read does not cost a Job every pass.
 func TestTheBackfillWaitsBeforeItStandsTheJobAgain(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := jellyfinCatalog()
-	pods := []*Pod{readyProgressPod(catalog)}
+	recorder := readyRecorder(catalog)
 	operator := testOperator(t, cluster)
 
-	first := operator.standJellyfinBackfill(t.Context(), catalog, nil, pods, testNow)
+	first := operator.standJellyfinBackfill(t.Context(), catalog, nil, recorder, testNow)
 	held := backfillJobWith(catalog, JobStatus{Failed: 3})
-	catalog.Status.Jellyfin = operator.standJellyfinBackfill(t.Context(), catalog, []Job{*held}, pods, testNow)
-	waiting := operator.standJellyfinBackfill(t.Context(), catalog, nil, pods, testNow)
-	again := operator.standJellyfinBackfill(t.Context(), catalog, nil, pods, testNow.Add(time.Hour))
+	catalog.Status.Jellyfin = operator.standJellyfinBackfill(t.Context(), catalog, []Job{*held}, recorder, testNow)
+	waiting := operator.standJellyfinBackfill(t.Context(), catalog, nil, recorder, testNow)
+	again := operator.standJellyfinBackfill(t.Context(), catalog, nil, recorder, testNow.Add(time.Hour))
 
 	if first.Backfill != backfillRunning || waiting.Backfill != backfillPending || again.Backfill != backfillRunning {
 		t.Errorf("the three stands were %q, %q, and %q, want Running, Pending, and Running",
@@ -376,7 +337,7 @@ func TestTheBackfillReportsAFailedCreate(t *testing.T) {
 	catalog := jellyfinCatalog()
 
 	got := testOperator(t, cluster).standJellyfinBackfill(t.Context(), catalog, nil,
-		[]*Pod{readyProgressPod(catalog)}, testNow)
+		readyRecorder(catalog), testNow)
 
 	if got.Backfill != backfillPending {
 		t.Errorf("backfill = %q, want %q", got.Backfill, backfillPending)
@@ -391,7 +352,7 @@ func TestTheBackfillTakesAConflictAsSuccess(t *testing.T) {
 	catalog := jellyfinCatalog()
 
 	got := testOperator(t, cluster).standJellyfinBackfill(t.Context(), catalog, nil,
-		[]*Pod{readyProgressPod(catalog)}, testNow)
+		readyRecorder(catalog), testNow)
 
 	if got.Backfill != backfillRunning {
 		t.Errorf("backfill = %q, want %q", got.Backfill, backfillRunning)

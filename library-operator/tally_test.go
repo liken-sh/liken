@@ -11,7 +11,7 @@ import (
 
 // tallyRowCount is how many rows the table holds for one library. A test
 // reads it where two runs hold the same metric under the same labels.
-func tallyRowCount(t *testing.T, agent *sqliteAgent, library string) int {
+func tallyRowCount(t *testing.T, agent *memoryStore, library string) int {
 	t.Helper()
 	count := 0
 	if err := agent.db.QueryRow(
@@ -23,7 +23,7 @@ func tallyRowCount(t *testing.T, agent *sqliteAgent, library string) int {
 
 // talliesHeld reads one library's rows as the table holds them, keyed by
 // metric and labels.
-func talliesHeld(t *testing.T, agent *sqliteAgent, library string) map[tallyCell]float64 {
+func talliesHeld(t *testing.T, agent *memoryStore, library string) map[tallyCell]float64 {
 	t.Helper()
 	rows, err := agent.db.Query(
 		`SELECT metric, labels, value FROM tallies WHERE library = ? ORDER BY metric, labels`, library)

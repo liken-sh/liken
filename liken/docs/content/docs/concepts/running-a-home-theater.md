@@ -35,8 +35,9 @@ of its own driver, `media.liken.sh`.
 
 [`library-operator`](https://liken.sh/library/) declares a `Library`
 for each directory of films or series, and scans each one into
-a `Catalog`, a SQLite database that Corrosion copies to every screen
-in the namespace. Its media browser takes the place of a `Player`'s
+a `Catalog`, a SQLite database that
+[`sqlite-operator`](https://liken.sh/sqlite/) copies to every screen in
+the namespace. Its media browser takes the place of a `Player`'s
 idle screen and starts a `Play` on that `Player`. A
 `MetadataProvider` adds titles, plots, and art, which the operator
 writes as `.nfo` files and art files beside the media.

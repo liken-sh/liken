@@ -6,8 +6,7 @@ package main
 // change of each movie and episode, and the videos the walk took away from
 // each one, as the catalog held them before the walk. The rows are the
 // catalog's own columns, so a column the schema gains reaches a receiver with
-// no change here. Corrosion refuses to drop or rename a column, so a receiver
-// that reads a column keeps reading it.
+// no change here.
 //
 // The close container reads the rows after the hand-off, so the ids are the
 // ones identity wrote and every phase's rows are in the document.

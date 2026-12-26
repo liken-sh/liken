@@ -1,13 +1,11 @@
 package main
 
 // The API server refuses a pod whose port name is not an IANA service
-// name, so a copy with such a name is never created and its store runs a
-// copy short. These tests build every copy the operator stands and check
-// each name.
+// name, so a pod with such a name is never created. This test builds each
+// pod with a port and checks the name.
 
 import (
 	"regexp"
-	"slices"
 	"testing"
 )
 
@@ -20,25 +18,14 @@ func validServiceName(name string) bool {
 	return len(name) <= 15 && serviceName.MatchString(name) && regexp.MustCompile(`[a-z]`).MatchString(name)
 }
 
-func TestEveryPortOfEveryCopyHasAServiceName(t *testing.T) {
-	cases := []struct {
-		name   string
-		build  storeCopyBuilder
-		index  int
-		copies int
-	}{
-		{name: "catalog copy 0 of 3", build: catalogCopyOf, index: 0, copies: 3},
-		{name: "catalog copy 2 of 3", build: catalogCopyOf, index: 2, copies: 3},
-		{name: "catalog copy 0 of 1", build: catalogCopyOf, index: 0, copies: 1},
-		{name: "progress copy 0 of 3", build: progressCopyOf, index: 0, copies: 3},
-		{name: "progress copy 2 of 3", build: progressCopyOf, index: 2, copies: 3},
-		{name: "progress copy 0 of 1", build: progressCopyOf, index: 0, copies: 1},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			pod := c.build(housekeepingCatalog(), c.index, c.copies)
-
-			for _, container := range append(slices.Clone(pod.Spec.InitContainers), pod.Spec.Containers...) {
+func TestEveryPortOfEveryPodHasAServiceName(t *testing.T) {
+	catalog := jellyfinCatalog()
+	for _, pod := range []*Pod{testJellyfinPod(catalog), testScreenPod(denScreen(), nil)} {
+		t.Run(pod.Metadata.Name, func(t *testing.T) {
+			for _, container := range pod.Spec.Containers {
+				if len(container.Ports) == 0 {
+					t.Errorf("container %s has no port", container.Name)
+				}
 				for _, port := range container.Ports {
 					if !validServiceName(port.Name) {
 						t.Errorf("container %s: port name %q is not an IANA service name", container.Name, port.Name)

@@ -2,9 +2,8 @@ package main
 
 // enrichjob.go builds the one Job a Library runs. The Job runs the walk in
 // walk mode, and every phase the Library's sources serve, as regular
-// containers that start together, beside one Corrosion agent on the
-// Library's one catalog claim. The agent is the only init container, because
-// Kubernetes runs a native sidecar as an init container. A close container
+// containers that start together, and each opens the catalog's Database. A
+// close container
 // writes the run's start, waits for every phase's mark, publishes the work
 // list of each heavy fact the Library runs, and hands off.
 //
@@ -41,13 +40,13 @@ const jobCreatedAnnotation = "library.liken.sh/created"
 const jobPathsAnnotation = "library.liken.sh/paths"
 
 // What one library Job covers: its mode, the folders a walk rescans and none
-// for a full walk, the phases it runs in the table's order, and the write
-// its copy of the catalog must hold before the phases read a gap.
+// for a full walk, and the phases it runs in the table's order.
 type libraryJob struct {
 	mode   string
 	paths  []string
 	phases []servedPhase
-	sync   syncTarget
+	// Whether the Database has the rows of an earlier walk (walkedBefore).
+	walked bool
 	// The household's subtitle languages, which the close container's mark
 	// estimates read.
 	subtitleLanguages []string
@@ -80,12 +79,11 @@ func (j libraryJob) described() string {
 }
 
 // The images a library Job and the worker Jobs run: the operator's own, the
-// one with ffmpeg for the phases that open a media file, the catalog agent's,
-// and the one with the face models for the appearances worker.
+// one with ffmpeg for the phases that open a media file, and those of the
+// appearances and titles workers.
 type jobImages struct {
 	operator    string
 	ffmpeg      string
-	corrosion   string
 	appearances string
 	titles      string
 }
@@ -143,8 +141,8 @@ func (plan libraryJob) included() []string {
 func libraryPodTemplate(library *Library, providers providerSet, languages []string,
 	plan libraryJob, images jobImages, bus busEndpoint) PodTemplateSpec {
 	grace := int64(scannerGracePeriod)
-	// No container holds a Kubernetes credential. Each reads its work through
-	// the agent beside it and takes a provider key through a secretKeyRef, so
+	// No container holds a Kubernetes credential. Each reads its work from
+	// the catalog and takes a provider key through a secretKeyRef, so
 	// nothing in this pod reads the API server.
 	noToken := false
 
@@ -178,12 +176,11 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 		RestartPolicy:                 "Never",
 		TerminationGracePeriodSeconds: &grace,
 		AutomountServiceAccountToken:  &noToken,
-		InitContainers:                []Container{libraryJobAgent(library, images.corrosion)},
 		Containers:                    containers,
 		Volumes:                       libraryJobVolumes(library, providers, included),
 	}
 	return PodTemplateSpec{
-		Metadata: ObjectMeta{Labels: withMemberLabel(workerLabels(library.Metadata.Name, plan.mode)),
+		Metadata: ObjectMeta{Labels: workerLabels(library.Metadata.Name, plan.mode),
 			Annotations: subgenresAnnotations(plan.subgenres)},
 		Spec: spec,
 	}
@@ -213,12 +210,6 @@ func workListFacts(library *Library) []string {
 // Library's sources name an imdb provider that has one.
 func libraryJobVolumes(library *Library, providers providerSet, included []string) []Volume {
 	volumes := []Volume{
-		// The agent's state is the Library's own durable claim. It keeps the
-		// agent's actor id and its rows between runs, so a run syncs a delta
-		// rather than the whole namespace.
-		{Name: catalogVolumeName, PersistentVolumeClaim: &PersistentVolumeClaimVolumeSource{
-			ClaimName: scannerCatalogClaimName(library.Metadata.Name),
-		}},
 		{Name: libraryVolumeName, PersistentVolumeClaim: &PersistentVolumeClaimVolumeSource{
 			ClaimName: library.Spec.Storage.Claim,
 			ReadOnly:  phaseVolumeOf(library) != libraryVolumeName,
@@ -250,15 +241,12 @@ func phaseVolumeOf(library *Library) string {
 }
 
 // The scan container of a walk: the scanner, with the phases volume where it
-// writes its mark, and the write its copy must hold before it reads the
-// catalog or walks.
+// writes its mark.
 func walkContainer(library *Library, plan libraryJob, languages []string, image string) Container {
 	scan := scannerSidecar(library, plan.paths, image)
 	scan.Env = append(scan.Env,
 		EnvVar{Name: libraryPhasesVariable, Value: phasesMountPath},
-		EnvVar{Name: syncActorVariable, Value: plan.sync.actor},
-		EnvVar{Name: syncVersionVariable, Value: strconv.FormatInt(plan.sync.version, 10)},
-		EnvVar{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(plan.sync.caughtUp)},
+		EnvVar{Name: walkedBeforeVariable, Value: strconv.FormatBool(plan.walked)},
 		EnvVar{Name: syncTimeoutVariable, Value: defaultSyncTimeout.String()},
 	)
 	scan.Env = append(scan.Env, dialogueLanguagesEnv(library, plan, languages)...)
@@ -291,8 +279,8 @@ func phaseContainer(library *Library, providers providerSet, languages []string,
 	return container
 }
 
-// What every container but the scan shares: the worker its counts go under,
-// the phases volume, and the write its copy must hold. The close container
+// What every container but the scan shares: the worker its counts go under and
+// the phases volume. The close container
 // also names every phase it waits for.
 func withPhaseEnv(container *Container, plan libraryJob, waits []string) {
 	container.Env = append(container.Env,
@@ -300,9 +288,7 @@ func withPhaseEnv(container *Container, plan libraryJob, waits []string) {
 		// Job writes one runs row, under that worker.
 		EnvVar{Name: libraryWorkerVariable, Value: workerEnrich},
 		EnvVar{Name: libraryPhasesVariable, Value: phasesMountPath},
-		EnvVar{Name: syncActorVariable, Value: plan.sync.actor},
-		EnvVar{Name: syncVersionVariable, Value: strconv.FormatInt(plan.sync.version, 10)},
-		EnvVar{Name: copiesCaughtUpVariable, Value: strconv.FormatBool(plan.sync.caughtUp)},
+		EnvVar{Name: walkedBeforeVariable, Value: strconv.FormatBool(plan.walked)},
 	)
 	if waits != nil {
 		container.Env = append(container.Env, EnvVar{Name: libraryPhaseNeedsVariable, Value: strings.Join(waits, ",")})
@@ -326,7 +312,7 @@ func enrichContainer(library *Library, name, role string, paths []string, image 
 			{Name: libraryNameVariable, Value: library.Metadata.Name},
 			{Name: libraryKindVariable, Value: library.Spec.Kind},
 			{Name: libraryRootVariable, Value: library.Spec.Storage.Root},
-			{Name: catalogAPIVariable, Value: defaultCatalogAPI},
+			{Name: catalogDatabaseVariable, Value: databaseMountPath},
 			{Name: libraryIgnoreVariable, Value: ignoreValue(library)},
 			{Name: libraryRefreshVariable, Value: refreshValue(library)},
 			{Name: scanPathsVariable, Value: scanPathsValue(paths)},
@@ -398,4 +384,4 @@ func containerFactTimes(times map[string]time.Time) refreshTimes {
 // time, and each run decodes one frame on one thread. The decoder of a
 // 3840x2160 HEVC frame allocates its reference frames, so the container
 // needs more than 256Mi. Plan 102 has the measurement.
-const probeMemoryLimit = "512Mi"
+const probeMemoryLimit = "640Mi"

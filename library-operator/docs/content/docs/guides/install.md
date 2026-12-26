@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install library-operator on a liken cluster: create the storage, apply the manifests, declare a Catalog, and confirm it runs. Use when a cluster has no library-operator yet, when running a development build, or when removing the operator."
+description: "Install library-operator on a liken cluster: install the operators it needs, create the storage, apply the manifests, declare a Catalog, and confirm it runs. Use when a cluster has no library-operator yet, when running a development build, or when removing the operator."
 ---
 
 # Install the operator
@@ -24,21 +24,21 @@ You need:
   has no `status.address`, the operator creates no pod that connects
   to it, and each `Library` and `Catalog` reports `Ready` as `False`
   with the reason `BrokerUnavailable`.
+* [`sqlite-operator`](https://liken.sh/sqlite/docs/guides/install/),
+  installed first. It keeps the copies of the catalog and of the watch
+  history on the nodes. Without it, each `Catalog` reports `Ready` as
+  `False` with the reason `DatabasesNotServed`, and no pod or `Job` that
+  needs the catalog starts.
 * A volume that holds the media, as a `PersistentVolumeClaim` in the
   namespace where the `Library` will be. The operator never creates
   this claim. See [The media claim](#the-media-claim) below.
-* A `StorageClass` for the catalogs. The operator provisions those
-  claims itself: one for the catalog pods, one per `Library`, and two
-  per screen. See [The catalog claims](#the-catalog-claims).
+* A `StorageClass` for the art of each screen. See
+  [The art claims](#the-art-claims).
 * `kubectl` with cluster-admin access. The base creates a
-  `ClusterRole`, three `CustomResourceDefinitions`, and a
-  `ValidatingAdmissionPolicy`.
+  `ClusterRole` and three `CustomResourceDefinitions`.
 * Kubernetes 1.37 or later, which serves `PodCertificateRequest` and
-  `ClusterTrustBundle` in `certificates.k8s.io/v1`. The agents of the
-  catalog and the progress store gossip over mutual TLS with
-  certificates from these APIs. On an older cluster, no member gets a
-  certificate, so the stores do not start, and each `Catalog` reports
-  `GossipSecured` as `False` with the reason `CertificatesUnavailable`.
+  `ClusterTrustBundle` in `certificates.k8s.io/v1`. `mqtt-operator` and
+  `sqlite-operator` sign certificates through these APIs.
 
 This operator publishes no devices and needs no `DeviceClass`. The
 screen it draws uses the `Player`'s existing display claim, which
@@ -77,33 +77,17 @@ on the same node, which nothing in the schema enforces.
 A franchises library needs a second claim for the art its scan
 downloads. [Franchises](/docs/guides/franchises/) covers it.
 
-### The catalog claims
+### The art claims
 
-The catalog is SQLite, and one agent writes each copy. So the operator
-provisions a catalog claim as `ReadWriteOnce`, and as `ReadWriteMany`
-on a per-node class, where every node holds a copy of its own. A
-`Library`'s claim on a per-node class is `ReadWriteOncePod`, so
-Kubernetes admits one pod of it in the cluster at a time. The
-namespace's `Catalog` names the class of each kind of claim:
+The operator creates one claim for each screen, for the art that the media
+browser scaled. `spec.screens.storageClassName` of the `Catalog` names its
+class, and the cluster's default class is used when the field is empty. A
+screen always runs on the machine of its display, so a class with
+node-local storage, such as `local-path`, fits.
 
-* `spec.storage.storageClassName` for the catalog pod's claim, the
-  catalog of record every other agent syncs from.
-* `spec.progress.storageClassName` for the progress store's claim,
-  the record of who watched what. It defaults to the catalog's class,
-  and `spec.progress.size` gives the store a size of its own.
-* `spec.libraries.storageClassName` for the catalog claim of every
-  `Library`, `<library>-catalog`. It defaults to the catalog's class.
-* `spec.screens.storageClassName` for both claims of every screen.
-
-A class left empty binds to the cluster's default class.
-
-Keep the catalog of record and the progress store on classes that
-survive a lost node, such as block storage from a SAN. A SQLite file on
-NFS can corrupt when its
-node is lost, so do not use an NFS class. A `Library`'s claim is a
-working copy that a `Job` rebuilds from the catalog of record, and a
-screen pod is pinned to the machine that holds its display. A
-node-local class such as `local-path` fits both.
+The catalog and the watch history need no claim. `sqlite-operator` keeps
+their copies in a directory on the disk of each node that uses them:
+[Choose the directory of the copies](https://liken.sh/sqlite/docs/guides/install/#choose-the-directory-of-the-copies).
 
 ## 2. Apply the manifests
 
@@ -129,9 +113,9 @@ The operator's version is the release tag that last published it. The
 tag lists every component and its version.
 
 The base creates the three `CustomResourceDefinitions`, a
-`ServiceAccount`, a `ClusterRole` with its binding, two `Role`s with
-their bindings, two `ValidatingAdmissionPolicy` objects with their bindings, one
-`Deployment`, and one `Service`. The `Deployment` runs one
+`ServiceAccount`, a `ClusterRole` with its binding, a `Role` with its
+binding, a `RoleBinding` to `mqtt-operator`'s `ClusterRole` `mqtt-client`,
+one `Deployment`, and one `Service`. The `Deployment` runs one
 unprivileged replica with every capability dropped. The `Service` is
 the address every `Library`'s [webhook](/docs/guides/webhooks/) is
 reached at.
@@ -162,130 +146,31 @@ namespace. Its grants, by object:
 * `media-operator`'s `Player` and `MediaPreferences`: read. `Play`:
   read, create, and patch. `people.liken.sh`'s `Person`: read and
   patch, for one finalizer.
+* `sqlite-operator`'s `Database`: read, create, and patch, for the two
+  of each `Catalog`. The operator cannot delete one.
 * `Secrets`: `get`, to run the reachability check of a
   `MetadataProvider`. `Nodes`, `StorageClasses`, and
   `ResourceClaimTemplates`: read. The grant on
   `ResourceClaimTemplates` also deletes, for the templates an earlier
   release created.
 * The claims, volumes, pods, and `Jobs` it owns: read, create, and
-  delete. The grant on `PersistentVolumes` is the one for volumes the
-  operator writes for a claim on a per-node class. The grant on pods
-  also patches, to record on each member pod when its certificates
-  expire and whether the signer refused one.
-* `PodCertificateRequests`: read, and update of their status, to sign
-  each agent's certificate. `signers`: `sign` and `attest`, for the
-  signer name `library.liken.sh/gossip` only. `ClusterTrustBundles`:
-  read, create, and delete, to publish the gossip CA.
-* `Services` and `EndpointSlices`: read, create, and update, and
-  `Services` also delete. `ConfigMaps`: read, create, and update. The
-  `ConfigMap` of each screen namespace holds the `Person` list that
-  every screen reads.
+  delete, and `patch` on `Jobs`. The grant on `PersistentVolumes` is the one for
+  volumes the operator writes for a claim on a per-node class.
+* `Services`: read, create, update, and delete. `ConfigMaps`: read,
+  create, and update. The `ConfigMap` of each screen namespace holds the
+  `Person` list that every screen reads.
+* `mqtt-operator`'s `Broker`, and the `ClusterTrustBundle` with its CA:
+  read. `ServiceAccounts` and `RoleBindings`: read and create, for
+  [the connection to the bus](#4-confirm-it-runs).
 * `Events`: list, create, and patch.
-* `pods/eviction`: create, to replace a stale copy of a store of two or
-  more copies one at a time. `PodDisruptionBudgets`: read, create,
-  update, and delete, for the budget over the copies of each such store.
 * `CronJobs`: delete only, to remove the `CronJob` that an earlier
   release created for each `Library`.
-
-The second `Role`, `library-operator-gossip-ca`, grants the `Secret`
-`library-gossip-ca` in the operator's namespace, which contains the
-gossip CA. The operator reads, watches, creates, and updates that
-`Secret`, and no other `Secret` in the namespace.
-
-### The gossip CA's key
-
-Any principal that can read every `Secret` in the operator's namespace
-can read the CA's private key, and with it sign a certificate that
-joins any namespace's stores. That includes each principal with `get`
-or `list` on `secrets` in every namespace, and each operator whose
-`Role` in `liken-system` grants every `Secret` there. Before you give a
-workload such a grant, count it as a holder of the CA's key. Check one
-service account:
-
-    kubectl auth can-i get secret/library-gossip-ca -n liken-system --as=system:serviceaccount:<namespace>:<name>
-
-When a principal that should not have the key could read it, follow
-[Rotate the gossip CA](/docs/guides/gossip-ca/#a-compromised-ca).
-
-### Who can obtain a store identity
-
-The signer issues a certificate for a pod that has the member label of
-a store and a `podCertificate` volume for that store. It does not check
-who created the pod. So anyone who can create pods in a namespace can
-create such a pod and obtain that namespace's store identities, which
-let it read and write the namespace's catalog and progress. Count each
-principal with `create` on `pods` in a namespace as a member of that
-namespace's stores. The identity does not reach any other namespace.
-
-### The admission policy
-
-A `PodCertificateRequest` does not record who created it. The
-`ValidatingAdmissionPolicy` `library-gossip-certificate-requests` in
-`gossip-admission-policy.yaml` allows a request for the signer name
-`library.liken.sh/gossip` only from the kubelet of the node that the
-request names, whose username is `system:node:<nodeName>`. So no
-principal other than that kubelet can ask for a certificate for a pod
-on that node. The policy does not check a request for any other
-signer. Its `failurePolicy` is `Fail`, so the API server refuses such a
-request when it cannot evaluate the policy, and the kubelet tries
-again.
-
-The `ClusterRole` grants `delete` on every `ClusterTrustBundle`,
-because RBAC cannot name a cluster-scoped object by its labels. The
-`ValidatingAdmissionPolicy` `library-operator-trust-bundles`, in the
-same file, limits it. It allows the `ServiceAccount`
-`library-operator`, in any namespace, to delete only a
-`ClusterTrustBundle` of the signer `library.liken.sh/gossip` with the
-label `app.kubernetes.io/name: library-gossip-ca`, so a fault or a
-compromise of the operator cannot delete the CA of another signer.
-
-### Gossip settings
-
-The operator reads its gossip settings from environment variables in
-[`operator.yaml`](/deploy/operator.yaml). It refuses to start when a
-value does not parse or is out of range, and its log line names the
-variable.
-
-| Variable | Default | Values |
-|---|---|---|
-| `GOSSIP_CA_KEY_TYPE` | `ML-DSA-87` | `ML-DSA-87` or `ECDSAP384`. A change starts a rotation to a CA of the new type. |
-| `GOSSIP_CA_LIFETIME` | `2160h` | A Go duration, at least 3 times `GOSSIP_LEAF_LIFETIME`. The operator starts a rotation at two thirds of it. |
-| `GOSSIP_LEAF_KEY_TYPE` | `ECDSAP384` | `ECDSAP256`, `ECDSAP384`, `ECDSAP521`, `ED25519`, `RSA3072`, or `RSA4096`. The kubelet makes each pod's key of this type. |
-| `GOSSIP_LEAF_LIFETIME` | `168h` | A Go duration from `1h` to `2184h`. The kubelet asks for a new certificate at two thirds of it. |
-| `GOSSIP_KEY_EXCHANGE_GROUPS` | `X25519MLKEM768,SECP256R1MLKEM768` | Comma-separated rustls group names that every agent offers and accepts. |
-| `GOSSIP_BUNDLE_PROPAGATION` | `10m` | A Go duration, more than 0. How long a rotation waits after it publishes a new CA before it signs with that CA. |
-
-The kubelet asks for a new certificate at two thirds of its lifetime,
-so the stores keep their gossip through an operator outage of up to a
-third of `GOSSIP_LEAF_LIFETIME`: about 2 days at the default. A pod
-created while the operator is down starts none of its containers until
-the operator signs its certificate
-([a pod that waits for its certificate](/docs/guides/troubleshoot/#a-pod-that-waits-for-its-certificate)).
-
-Change a setting with a patch of your own in your kustomization. A
-strategic merge patch replaces the variable of the same name:
-
-    patches:
-      - patch: |-
-          apiVersion: apps/v1
-          kind: Deployment
-          metadata:
-            name: library-operator
-          spec:
-            template:
-              spec:
-                containers:
-                  - name: operator
-                    env:
-                      - name: GOSSIP_LEAF_LIFETIME
-                        value: 72h
 
 This site serves the same files as raw YAML, so a clone is never
 needed: [`libraries-crd.yaml`](/deploy/libraries-crd.yaml),
 [`catalogs-crd.yaml`](/deploy/catalogs-crd.yaml),
 [`metadataproviders-crd.yaml`](/deploy/metadataproviders-crd.yaml),
-[`rbac.yaml`](/deploy/rbac.yaml),
-`gossip-admission-policy.yaml`, and
+[`rbac.yaml`](/deploy/rbac.yaml), and
 [`operator.yaml`](/deploy/operator.yaml).
 
 ## 3. Declare a Catalog
@@ -303,12 +188,17 @@ exactly one `Catalog` in the namespace before the first `Library`. A
       name: media
       namespace: media
     spec:
-      storage: {}
+      storage:
+        copies: 2
+      progress:
+        copies: 2
 
-An empty `storage` provisions a `4Gi` claim on the default class.
-[Catalog](/docs/reference/catalogs/) describes every field, and
-[The catalog](/docs/guides/catalog/) describes what the pod it creates
-does.
+This is for a cluster with three control-plane nodes. The operator makes a
+`Database` for the catalog and one for the watch history, and each has two
+durable copies on those nodes. On a cluster with one machine, leave out
+both fields for one copy of each. To put the copies on other nodes, and to
+back up the watch history, see [The catalog](/docs/guides/catalog/).
+[Catalog](/docs/reference/catalogs/) describes every field.
 
 The home page of this `Catalog` has strips for four seasons and none for
 subgenres, such as Heists or Time travel, until `spec.subgenres` lists
@@ -322,6 +212,7 @@ to choose them.
 
     kubectl -n liken-system get pods
     kubectl -n liken-system logs deploy/library-operator
+    kubectl -n media wait catalog media --for=condition=Ready --timeout=5m
 
 The operator's log reports its first pass and the `Broker` it
 connects to:
@@ -378,6 +269,13 @@ The same build publishes the manifests as the OCI artifact
 image of the operator set to that version. A Flux `OCIRepository`
 can pull that artifact by the version, with no sha.
 
+## Upgrading from a release with Corrosion
+
+Release `2026.12.25-002` and the releases before it kept the catalog and
+the watch history in Corrosion.
+[Upgrade from a release with Corrosion](/docs/guides/upgrade-from-corrosion/)
+has the steps. Move the watch history before you apply a later release.
+
 ## Upgrading from an operator that names the bus by address
 
 An operator before mqtt-operator's `Broker` read the broker's address
@@ -407,14 +305,13 @@ removes its rows from the namespace's catalog. If the operator's
     kubectl -n media delete catalog media
     kubectl delete -k https://github.com/liken-sh/liken//library-operator/deploy?ref=<tag>
 
-Deleting the `Catalog` deletes the catalog pod and the claim the
-operator provisioned for it. Deleting the base deletes the
-`CustomResourceDefinitions`, and with them every `MetadataProvider`.
-The media claim and what is on it stay.
+Deleting the `Catalog` deletes the catalog and its `Database`. Deleting
+the base deletes the `CustomResourceDefinitions`, and with them every
+`MetadataProvider`. The media claim and what is on it stay.
 
-The operator creates the gossip CA's `Secret` and its
-`ClusterTrustBundle`s, and the base does not contain them, so they
-stay too. Delete them:
+The watch history stays too, in the `Database` `media-progress`, because
+nothing can make it again. To delete it for good, first
+[back it up](/docs/guides/catalog/#back-up-the-watch-history), and then
+delete the `Database`:
 
-    kubectl -n liken-system delete secret library-gossip-ca
-    kubectl delete clustertrustbundles -l app.kubernetes.io/name=library-gossip-ca
+    kubectl -n media delete databases.sqlite.liken.sh media-progress

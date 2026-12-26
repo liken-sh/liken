@@ -35,9 +35,8 @@ in the `media-operator` manual describes the delegation from its side.
 ## 2. What the operator runs
 
 The operator creates a pod named `<player>-media-browser`, owned by
-the `Player`, so deleting the `Player` deletes the pod. It has two
-containers: the catalog agent as a native sidecar, and the browser.
-The browser starts after the agent's startup probe passes.
+the `Player`, so deleting the `Player` deletes the pod. It has one
+container, `browser`.
 
 When the kubelet ends the pod, for an eviction, a rejection at
 admission, or a node shutdown, the pod stays `Failed` or `Succeeded`.
@@ -54,8 +53,10 @@ and no further `Event` until a pod ran for longer than 5 minutes
 before the kubelet ended it. `kubectl describe player` shows it.
 
 The pod mounts every `Library` of the namespace read-only, whatever
-the browser does. It mounts its own catalog claim and its own art
-claim, where the browser keeps every piece of art it scaled. It uses
+the browser does. It mounts the machine's copies of the
+[catalog and the watch history](https://liken.sh/library/docs/guides/catalog/#screens) read-only
+too. Its art claim is for every piece of art that the browser scaled, and
+for the index of what is said in each video. It uses
 the existing `ResourceClaim` that `media-operator` holds for the
 `Player`, so no second claim on the display is created.
 
@@ -203,11 +204,11 @@ and no more rows arrive for 90 seconds. Focus never lands on it, and there is
 nothing to press.
 
 A ring that stays and stops moving means that the screen's copy stopped
-filling before it had 97 percent. Look
-at the `catalog` container of the screen's pod, and compare
-`library_browser_store_rows` with `library_browser_store_expected_rows` in
-[the metrics](https://liken.sh/library/docs/reference/metrics/). A screen shows no mark until it has
-heard from the catalog's first copy over the bus.
+filling before it had 97 percent. Look at the `DatabaseCopy` of the
+screen's machine, as
+[Troubleshoot](https://liken.sh/library/docs/guides/troubleshoot/#a-screen-lacks-a-part-of-the-library)
+shows. A screen shows no mark until it has heard from the reporter over the
+bus.
 
 ## 5. The screens
 
@@ -778,8 +779,8 @@ it. On that page the button takes the place of Trailer and of Pick up
 here. Back returns to the search.
 
 Each screen builds an index of the dialogue for itself, in the file
-`dialogue.db` beside its copy of the catalog. It takes about 21 KB for
-each subtitle file, so about 170 MB for 8,000 of them. A library that
+`index/dialogue.db` on its art claim. It takes about 21 KB for each
+subtitle file, so about 170 MB for 8,000 of them. A library that
 holds subtitles in several languages takes that much for each language.
 The browser builds the index in the background, the highest rated films
 first, and a search finds each video as soon as it is in the index. A new subtitle file is found within
@@ -802,20 +803,20 @@ or for 30 minutes, because a new copy of the catalog starts empty and
 fills. A library with no subtitles has no index
 file.
 
-The index shares its volume with the catalog, and gives way to it:
+The index shares its volume with the scaled art, and gives way to it:
 
 | Free space on the volume | What the index does |
 |---|---|
-| 512 MiB or more | It grows. |
-| less than 512 MiB | It stops growing. A search still finds the videos that are in it, and videos that leave the catalog still leave it. |
-| less than 128 MiB | The browser deletes it, and a search finds titles only. |
+| 192 MiB or more | It grows. |
+| less than 192 MiB | It stops growing. A search still finds the videos that are in it, and videos that leave the catalog still leave it. |
+| less than 48 MiB | The browser deletes it, and a search finds titles only. |
 
-It starts to grow again within a minute after 528 MiB are free. The browser's log says
-when one of these changes, and the metric
+It starts to grow again within a minute after 198 MiB are free. The
+browser's log says when one of these changes, and the metric
 [`library_browser_dialogue_volume_short`](https://liken.sh/library/docs/reference/metrics/)
-reads 1 below 512 MiB. The highest rated films are indexed first, so an
-index that stopped holds those. To index the rest, give the screen's
-catalog claim more space.
+reads 1 below 192 MiB. The highest rated films are indexed first, so an
+index that stopped holds those. To index the rest,
+[give the art claim more space](https://liken.sh/library/docs/guides/catalog/#screens).
 
 ### The on-screen keyboard
 
@@ -967,8 +968,8 @@ the catalog's running time where none does. A title with neither
 sends no watched mark, and the browser logs a line that says so.
 
 The screen shows the mark with no press, once the progress role has
-recorded it. Each screen pod's progress agent names every play whose
-row changed as the row arrives, and the browser then reads the
+recorded it. The agent of `sqlite-operator` on the screen's machine tells
+the browser when a play changes, and the browser then reads the
 progress of the titles on its screen again. So every screen of the
 namespace shows a mark pressed on another screen, and a position that
 a `Play` records moves the bars, the status lines, and the

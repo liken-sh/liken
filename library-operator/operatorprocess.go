@@ -38,7 +38,6 @@ type processSettings struct {
 	mediaTopicBase string
 	port           string
 	metricsAddress string
-	gossip         gossipSettings
 }
 
 // Operate reads the operator's environment and returns its failure
@@ -124,10 +123,6 @@ func readSettings() (processSettings, error) {
 	// says an empty address serves no metrics, so a cluster that wants
 	// none only has to leave the variable unset.
 	s.metricsAddress = os.Getenv(metricsAddressVariable)
-	// A gossip setting the operator cannot use stops it here, because
-	// its fault shows only later: a leaf the API server refuses, or a CA
-	// that expires before its leaves.
-	s.gossip, err = readGossipSettings(os.Getenv)
 	return s, err
 }
 
@@ -171,7 +166,6 @@ func startProcess(s processSettings, client *apiclient.Client, config *rest.Conf
 	// pod.
 	library.recorder = events.New(context.Background(), client, eventComponent, events.Options{})
 	library.metricsAddress = s.metricsAddress
-	library.gossip = s.gossip
 	if library.metricsAddress != "" {
 		library.metrics = newMetrics(stamped.version)
 	}
@@ -253,9 +247,6 @@ func (o *operator) run(stopped context.Context, report io.Writer, watching dynam
 	// The Broker's watch starts before the first pass, so the operator's
 	// client and the pods of that pass have its address.
 	brokerWatched := o.watchBroker(watchContext, watching)
-	// The signer and the CA act in the leader alone, on the same watch
-	// context, so they stop before the Lease is released.
-	o.authority = o.startGossipSigner(watchContext, watching, watched)
 	defer held.stepDown(func() bool {
 		stopWatches()
 		watched.wait()

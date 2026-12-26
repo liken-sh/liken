@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,8 +15,7 @@ import (
 func pacedReporter(t *testing.T, dir string) (*Catalog, *notifytest.Server, *fakeBroker) {
 	t.Helper()
 	catalog, agent := databaseCatalog(t, dir)
-	report, accepted, _ := servingReporterWith(t, catalog, noRetainedReport, io.Discard,
-		func(r *reporter) { r.inDatabase = true })
+	report, accepted, _ := servingReporter(t, catalog)
 	broker := waitForBroker(t, accepted)
 	report.handleBusMessage(libraryRefreshTopic(defaultTopicBase, "house", "movies"), []byte("{}"))
 	waitForTopic(t, broker, libraryStatusTopic(defaultTopicBase, "house", "movies"))
@@ -58,7 +56,7 @@ func writeMovie(t *testing.T, catalog *Catalog, agent *notifytest.Server, number
 
 // A walk writes several times a second.
 func TestAReporterOfADatabaseRestsWhileAWalkWrites(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent, broker := pacedReporter(t, dir)
 		const writes = 120
@@ -82,7 +80,7 @@ func TestAReporterOfADatabaseRestsWhileAWalkWrites(t *testing.T) {
 
 // The operator starts the next Job when it reads that a run finished.
 func TestAReporterOfADatabaseReportsAFinishedRunWithoutARest(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent, broker := pacedReporter(t, dir)
 		writeMovie(t, catalog, agent, 1)
@@ -119,7 +117,7 @@ func TestARestIsLongerAfterALongRound(t *testing.T) {
 
 // A reporter that opened a connection for each table was killed at 64Mi.
 func TestAReporterOfADatabaseKeepsAFewConnections(t *testing.T) {
-	dir := databaseVolume(t, catalogSchemaPath)
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
 		catalog, agent, broker := pacedReporter(t, dir)
 		for number := range 10 {

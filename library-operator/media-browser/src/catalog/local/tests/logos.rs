@@ -54,7 +54,7 @@ fn a_film_and_its_trailer_carry_the_films_logo() {
         let path = fixture(&dir);
         a_film(&path, logo);
 
-        let mut source = LocalCatalog::new(&path, NO_AGENT);
+        let mut source = LocalCatalog::new(&path);
         for chosen in [movie_chosen(), trailer_chosen()] {
             let items = source.play("default/films", &chosen);
             assert_eq!(items[0].presentation.logo, carried, "{chosen:?}");
@@ -75,7 +75,7 @@ fn an_episode_carries_its_series_logo() {
             insert_logo(&path, "default/shows", file, SERIES);
         }
 
-        let mut source = LocalCatalog::new(&path, NO_AGENT);
+        let mut source = LocalCatalog::new(&path);
         let items = source.play("default/shows", &episode_chosen(2));
         assert_eq!(items[0].presentation.logo, carried);
     }

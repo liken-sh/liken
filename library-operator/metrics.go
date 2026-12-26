@@ -53,18 +53,17 @@ const (
 	kindPlay             = "Play"
 	kindPerson           = "Person"
 
-	kindClaim               = "PersistentVolumeClaim"
-	kindVolume              = "PersistentVolume"
-	kindJob                 = "Job"
-	kindNode                = "Node"
-	kindService             = "Service"
-	kindEndpointSlice       = "EndpointSlice"
-	kindConfigMap           = "ConfigMap"
-	kindPodDisruptionBudget = "PodDisruptionBudget"
-	kindClaimTemplate       = "ResourceClaimTemplate"
-	kindServiceAccount      = "ServiceAccount"
-	kindRoleBinding         = "RoleBinding"
-	kindBroker              = "Broker"
+	kindClaim          = "PersistentVolumeClaim"
+	kindVolume         = "PersistentVolume"
+	kindJob            = "Job"
+	kindNode           = "Node"
+	kindService        = "Service"
+	kindConfigMap      = "ConfigMap"
+	kindDatabase       = "Database"
+	kindClaimTemplate  = "ResourceClaimTemplate"
+	kindServiceAccount = "ServiceAccount"
+	kindRoleBinding    = "RoleBinding"
+	kindBroker         = "Broker"
 )
 
 // metrics holds every series this operator publishes. A nil *metrics is
@@ -101,11 +100,6 @@ type metrics struct {
 	// tallyCounters is the counters the Jobs' own counts feed, by tally
 	// metric name.
 	tallyCounters map[string]*prometheus.CounterVec
-
-	// The signer's series (gossipmetrics.go).
-	gossipRequests   *prometheus.CounterVec
-	gossipCANotAfter prometheus.Gauge
-	gossipCAStep     *prometheus.GaugeVec
 
 	// lastRun is the newest run this operator has already turned into a
 	// duration observation, by library and worker. The pass reads the
@@ -187,20 +181,8 @@ func newMetrics(version string) *metrics {
 			Help: "What the last placing of a library's end titles counted: the placements the catalog holds (placed), those with a confidence of 0.6 or more (sure), and the readings with no end titles (none).",
 		}, []string{"library", "kind", "count"}),
 		tallyCounters: newTallyCounters(factory),
-		gossipRequests: factory.NewCounterVec(prometheus.CounterOpts{
-			Name: "library_gossip_certificate_requests_total",
-			Help: "The gossip certificate requests the signer answered, by outcome (issued, denied, or failed) and the reason of a refusal.",
-		}, []string{"outcome", "reason"}),
-		gossipCANotAfter: factory.NewGauge(prometheus.GaugeOpts{
-			Name: "library_gossip_ca_not_after_timestamp_seconds",
-			Help: "When the gossip CA that signs now expires.",
-		}),
-		gossipCAStep: factory.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "library_gossip_ca_rotation_step",
-			Help: "The step of the gossip CA's rotation: 1 for the current step (Steady, Publishing, or Retiring), 0 for the others.",
-		}, []string{"step"}),
-		lastRun:   map[runKey]time.Time{},
-		lastTally: map[tallyStateKey]float64{},
+		lastRun:       map[runKey]time.Time{},
+		lastTally:     map[tallyStateKey]float64{},
 	}
 }
 

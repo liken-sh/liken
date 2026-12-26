@@ -1,9 +1,8 @@
 # The Catalog API, declared to Kubernetes. A namespace has exactly one
-# Catalog. It creates the durable copies that hold the namespace's
-# catalog, and the first copy reports it. It sizes the volume every
-# catalog agent uses, and it owns those pods, their claims, and the
-# namespace's catalog Service and EndpointSlice. More than one Catalog
-# in a namespace marks every Catalog Blocked and creates no cluster.
+# Catalog. The operator makes two Databases of sqlite-operator for it: one
+# for the catalog of the namespace's Libraries, and one for the watch
+# history. More than one Catalog in a namespace marks every Catalog Blocked
+# and creates nothing.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -24,18 +23,12 @@ spec:
       subresources:
         status: {}
       additionalPrinterColumns:
-        - name: Size
-          type: string
-          jsonPath: .status.storageSize
         - name: Copies
           type: integer
-          jsonPath: .status.replicas.catalog.wanted
+          jsonPath: .status.catalog.readyKeepers
         - name: Ready
           type: string
           jsonPath: .status.conditions[?(@.type=="Ready")].status
-        - name: Gossip
-          type: string
-          jsonPath: .status.conditions[?(@.type=="GossipSecured")].reason
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
@@ -55,108 +48,195 @@ spec:
           properties:
             spec:
               type: object
-              required: [storage]
               description: >-
-                Where the catalog is stored and how large each agent's
-                copy is.
+                Where the catalog and the watch history are kept, and what
+                the screens of the namespace show.
               properties:
                 storage:
                   type: object
-                  default: {}
                   description: >-
-                    The catalog of record every other agent copies,
-                    held on one claim that every durable copy mounts.
-                    The size is also the size of every working copy,
-                    and the class is the default class for the progress
-                    and libraries claims.
+                    The nodes that keep the catalog. The operator makes the
+                    `Database` `<catalog>-catalog`, or takes over the one that
+                    exists, and Kubernetes deletes it with the `Catalog`. Every node that runs a `Job` or a screen gets a
+                    copy too, while the pod runs.
                   properties:
-                    size:
-                      type: string
-                      default: 4Gi
-                      description: >-
-                        The size of each agent's catalog volume. A
-                        catalog of 1,600 films and 200 series is about
-                        1.1 GiB at rest, and a copy's first sync reaches
-                        about one and a half times that before
-                        Corrosion returns the pages it staged the
-                        changes in. A screen also keeps its index of the
-                        dialogue on this volume, a few hundred MiB while
-                        it is built.
-                    storageClassName:
-                      type: string
-                      minLength: 1
-                      description: >-
-                        The StorageClass each agent's catalog volume
-                        binds to. Omitted, the cluster's default binds
-                        it. A class the per-node driver serves, whose
-                        provisioner is per-node.liken.sh, lets the
-                        operator run more than one copy of the
-                        catalog, because every copy then holds a
-                        directory of its own on the node where it runs.
-                        The operator reads the provisioner of the class
-                        and never matches its name.
-                    claimName:
-                      type: string
-                      minLength: 1
-                      description: "An existing PersistentVolumeClaim in this namespace for every copy of the catalog to mount, in place of the one the operator provisions. The operator creates no claim and no volume when it is set."
-                    replicas:
+                    copies:
                       type: integer
+                      format: int32
                       minimum: 1
-                      default: 1
                       description: >-
-                        How many durable copies of the catalog the
-                        operator runs for the namespace. The copies are peers that
-                        Corrosion syncs from one another, and every copy
-                        mounts one claim of storage.size, named after
-                        the Catalog with the suffix -catalog. More than
-                        one copy needs a per-node class. On any other
-                        class the operator runs one copy, and the
-                        Ready condition is False with the reason
-                        ClassNotPerNode. No two copies share a node, so
-                        a copy the scheduler cannot place stays Pending
-                        and the Catalog is not Ready. A copy on a node
-                        that stays NotReady for ten minutes is deleted
-                        and started again elsewhere. It takes the claim
-                        with it only on a class that binds the claim to
-                        the node. A copy taken away by a lower count
-                        loses its pod alone, because the claim serves
-                        the copies that remain.
+                        Number of nodes that keep a copy of the catalog for good.
+                        Omitted, a `Database` that exists keeps its own count,
+                        and a new one has 1. With one copy, a lost disk
+                        takes the catalog with it, and a walk of each
+                        `Library` makes it again.
+                    nodeSelector:
+                      type: object
+                      description: >-
+                        Nodes that keep it, as in `spec.durable.nodeSelector`
+                        of a `Database`. An empty selector matches all nodes.
+                        Omitted, a `Database` that exists keeps its own selector,
+                        and a new one selects the nodes with the label
+                        `node-role.kubernetes.io/control-plane`.
+                      properties:
+                        matchLabels:
+                          type: object
+                          maxProperties: 128
+                          additionalProperties:
+                            type: string
+                            maxLength: 63
+                          description: Each key must have the given value on the node. Omit for no equality tests.
+                        matchExpressions:
+                          type: array
+                          maxItems: 128
+                          description: All requirements must match in addition to `matchLabels`. Defaults to none.
+                          items:
+                            type: object
+                            required: [key, operator]
+                            properties:
+                              key:
+                                type: string
+                                minLength: 1
+                                maxLength: 317
+                                description: Node label to test, including its optional prefix.
+                              operator:
+                                type: string
+                                enum: [In, NotIn, Exists, DoesNotExist]
+                                description: Whether the label value belongs to a set or the label exists.
+                              values:
+                                type: array
+                                maxItems: 256
+                                items:
+                                  type: string
+                                  maxLength: 63
+                                description: Label values for `In` or `NotIn`. Omit for existence tests.
+                    tolerations:
+                      type: array
+                      maxItems: 64
+                      description: >-
+                        Taints of those nodes that the copies tolerate, as in
+                        `spec.tolerations` of a pod. Omitted, a `Database` that exists
+                        keeps its own, and a new one without a `nodeSelector`
+                        here tolerates the taint
+                        `node-role.kubernetes.io/control-plane`.
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            type: string
+                            minLength: 1
+                            maxLength: 317
+                            description: Key of the taint. Omit it with `Exists` to tolerate every taint.
+                          operator:
+                            type: string
+                            enum: [Exists, Equal]
+                            description: Whether the taint needs the given value. Defaults to `Equal`.
+                          value:
+                            type: string
+                            maxLength: 63
+                            description: Value of the taint for `Equal`. Defaults to the empty value.
+                          effect:
+                            type: string
+                            enum: [NoSchedule, PreferNoSchedule, NoExecute]
+                            description: Effect of the taint. Omit it to match every effect.
+                          tolerationSeconds:
+                            type: integer
+                            format: int64
+                            description: >-
+                              Seconds that a copy stays after a `NoExecute` taint appears.
+                              Omit it to stay for good.
                 progress:
                   type: object
-                  default: {}
-                  description: "The claim the progress store runs on: who watched what, and how far. Each field defaults to the field of the same name under storage, so a Catalog that names neither keeps the store on the catalog's class at the catalog's size."
+                  description: >-
+                    The nodes that keep the watch history: who watched what,
+                    and how far. The operator makes the `Database`
+                    `<catalog>-progress`, or takes over the one that exists.
+                    Nothing can make its rows again, so it has no owner and
+                    stays when you delete the `Catalog`. Delete the `Database`
+                    yourself when you want the history gone.
                   properties:
-                    size:
-                      type: string
-                      description: "The size of the progress claim, in a binary unit such as 256Mi. The progress rows are small next to the catalog, so a namespace that keeps both central stores on a durable class names a smaller size here. Omitted, the claim takes storage.size. A size change applies to a new claim, not an existing one, because a bound claim's spec is immutable. Delete the existing claim, and the next pass creates it at the new size."
-                    storageClassName:
-                      type: string
-                      minLength: 1
-                      description: "The StorageClass the progress claim binds to. Omitted, the claim takes storage.storageClassName, and when that is also omitted the cluster's default binds it. A per-node class lets the operator run more than one copy of the progress store, on the same terms as storage.storageClassName."
-                    replicas:
+                    copies:
                       type: integer
+                      format: int32
                       minimum: 1
-                      default: 1
                       description: >-
-                        How many durable copies of the progress store
-                        the operator runs for the namespace, on the same terms as
-                        storage.replicas, against the class this block
-                        names. Every copy mounts one claim, named after
-                        the Catalog with the suffix -progress. More than
-                        one copy needs a per-node class here as well,
-                        and on any other class the Ready condition is
-                        False with the reason ClassNotPerNode. The first
-                        copy records what crosses the bus, and every
-                        copy after it holds the rows.
-                libraries:
-                  type: object
-                  default: {}
-                  description: "The claim each Library's Jobs run on, one Job at a time, named after the Library with the suffix -catalog. Each is a working copy of the whole catalog that a Job rebuilds from the catalog of record, so a namespace that keeps the catalog of record on a durable class keeps these on a node-local class such as local-path. On a per-node class the claim is ReadWriteOncePod, so Kubernetes admits one pod of it in the cluster at a time."
-                  properties:
-                    storageClassName:
-                      type: string
-                      minLength: 1
-                      description: "The StorageClass a Library's catalog claim binds to. Omitted, it takes storage.storageClassName, and when that is also omitted the cluster's default binds it. There is no size here: every agent holds the whole catalog, so the claim takes storage.size."
+                        Number of nodes that keep a copy of the watch history for good.
+                        Omitted, a `Database` that exists keeps its own count,
+                        and a new one has 1. Nothing makes the watch history
+                        again, so have 2 or more where the cluster has the
+                        nodes for it.
+                    nodeSelector:
+                      type: object
+                      description: >-
+                        Nodes that keep it, as in `spec.durable.nodeSelector`
+                        of a `Database`. An empty selector matches all nodes.
+                        Omitted, the selector of `storage` applies, and
+                        without that one the same default.
+                      properties:
+                        matchLabels:
+                          type: object
+                          maxProperties: 128
+                          additionalProperties:
+                            type: string
+                            maxLength: 63
+                          description: Each key must have the given value on the node. Omit for no equality tests.
+                        matchExpressions:
+                          type: array
+                          maxItems: 128
+                          description: All requirements must match in addition to `matchLabels`. Defaults to none.
+                          items:
+                            type: object
+                            required: [key, operator]
+                            properties:
+                              key:
+                                type: string
+                                minLength: 1
+                                maxLength: 317
+                                description: Node label to test, including its optional prefix.
+                              operator:
+                                type: string
+                                enum: [In, NotIn, Exists, DoesNotExist]
+                                description: Whether the label value belongs to a set or the label exists.
+                              values:
+                                type: array
+                                maxItems: 256
+                                items:
+                                  type: string
+                                  maxLength: 63
+                                description: Label values for `In` or `NotIn`. Omit for existence tests.
+                    tolerations:
+                      type: array
+                      maxItems: 64
+                      description: >-
+                        Taints of those nodes that the copies tolerate, as in
+                        `spec.tolerations` of a pod. Omitted, the tolerations of
+                        `storage` apply, and without those the same default.
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            type: string
+                            minLength: 1
+                            maxLength: 317
+                            description: Key of the taint. Omit it with `Exists` to tolerate every taint.
+                          operator:
+                            type: string
+                            enum: [Exists, Equal]
+                            description: Whether the taint needs the given value. Defaults to `Equal`.
+                          value:
+                            type: string
+                            maxLength: 63
+                            description: Value of the taint for `Equal`. Defaults to the empty value.
+                          effect:
+                            type: string
+                            enum: [NoSchedule, PreferNoSchedule, NoExecute]
+                            description: Effect of the taint. Omit it to match every effect.
+                          tolerationSeconds:
+                            type: integer
+                            format: int64
+                            description: >-
+                              Seconds that a copy stays after a `NoExecute` taint appears.
+                              Omit it to stay for good.
                 screens:
                   type: object
                   default: {}
@@ -165,20 +245,20 @@ spec:
                     storageClassName:
                       type: string
                       minLength: 1
-                      description: "The StorageClass both of a screen's claims bind to. Omitted, the cluster's default binds them. A node-local class such as local-path is the right one, because a screen pod is already pinned to the machine that holds its display. On such a class, a screen the scheduler refuses for five minutes loses its pod and both claims, and the next pass creates them again where the display is. On a per-node class the claims pin the pod to no node, and the operator never deletes them."
+                      description: "The StorageClass that the art claim of each screen binds to. Omitted, the cluster's default binds it. A node-local class such as local-path is the right one, because a screen pod runs only on the machine that has its display. On such a class, a screen the scheduler refuses for five minutes loses its pod and its claim, and the next pass creates them again where the display is. On a per-node class the claim pins the pod to no node, and the operator never deletes it."
                     artCache:
                       type: object
                       default: {}
-                      description: "The volume each screen's browser keeps its scaled art on: posters, backdrops, episode stills, logos, and headshots. A screen that restarts draws the wall from art it already scaled."
+                      description: "The volume each screen's browser keeps its scaled art on: posters, backdrops, episode stills, logos, and headshots. A screen that restarts draws the wall from art it already scaled. The volume also has the browser's index of the dialogue."
                       properties:
                         size:
                           type: string
-                          default: 2Gi
-                          description: "The size of each screen's art claim, in a binary unit such as 2Gi. The browser is told to keep 128 MiB under it. A size change applies to new screens, not existing ones, because a bound claim's spec is immutable. Delete an existing screen's claim, and the next pass creates it at the new size."
+                          default: 3Gi
+                          description: "The size of each screen's art claim, in a binary unit such as 3Gi. The art takes at most this size less 1 GiB, which stays free for the index, or half of it on a claim smaller than 2Gi. A size change applies to new screens, not existing ones, because a bound claim's spec is immutable. Delete an existing screen's claim, and the next pass creates it at the new size."
                 jellyfin:
                   type: object
                   required: [url, secretRef]
-                  description: "The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, beside the progress store. The pod records what Jellyfin reports into the progress store, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair."
+                  description: "The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, which mounts the progress `Database`. The pod records what Jellyfin reports there, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair."
                   properties:
                     url:
                       type: string
@@ -295,62 +375,45 @@ spec:
             status:
               type: object
               description: >-
-                The catalog cluster that this Catalog runs. Only the
-                library operator writes it.
+                The two `Databases` of this `Catalog` and the screens that
+                read them. Only the library operator writes it.
               properties:
-                members:
-                  type: array
-                  x-kubernetes-list-type: atomic
-                  description: "The pods that are members of the namespace's catalog cluster: the durable copies of the catalog, the pods of the Jobs that are running, and the screen pods."
-                  items:
-                    type: string
-                storageSize:
-                  type: string
-                  description: >-
-                    The storage size the agents were given.
-                replicas:
+                catalog:
                   type: object
-                  description: "The durable copies of the namespace's two stores: for each, the count that is up beside the count the Catalog asks for."
+                  description: "The `Database` of the catalog. Absent while the operator cannot read it."
                   properties:
-                    catalog:
-                      type: object
-                      description: "The copies of the catalog."
-                      properties:
-                        ready:
-                          type: integer
-                          description: "How many copies run with every container ready."
-                        wanted:
-                          type: integer
-                          description: "How many copies the Catalog asks for, from storage.replicas. The count is the one the Catalog states, so a Catalog whose class cannot hold more than one copy reports the copies it asked for beside the one that is up."
-                    progress:
-                      type: object
-                      description: "The copies of the progress store."
-                      properties:
-                        ready:
-                          type: integer
-                          description: "How many copies run with every container ready."
-                        wanted:
-                          type: integer
-                          description: "How many copies the Catalog asks for, from progress.replicas."
+                    database:
+                      type: string
+                      description: "The name of the `Database`, in this namespace."
+                    readyKeepers:
+                      type: integer
+                      description: "How many of its durable copies are ready, as its own status says."
+                progress:
+                  type: object
+                  description: "The `Database` of the watch history. Absent while the operator cannot read it."
+                  properties:
+                    database:
+                      type: string
+                      description: "The name of the `Database`, in this namespace."
+                    readyKeepers:
+                      type: integer
+                      description: "How many of its durable copies are ready, as its own status says."
                 screens:
                   type: array
                   x-kubernetes-list-type: atomic
-                  description: "One entry per screen pod in the namespace, in Player order: the Player it draws for, the claim its catalog agent runs on, the claim its art cache is on, the node it runs on, and its phase. A screen whose namespace has no single Catalog runs on emptyDirs and names neither claim."
+                  description: "One entry per screen pod in the namespace, in Player order: the Player it draws for, the claim its art cache is on, the node it runs on, and its phase. A screen whose namespace has no single Catalog has its art on an emptyDir and names no claim."
                   items:
                     type: object
                     properties:
                       player:
                         type: string
                         description: "The Player the screen draws for."
-                      claim:
-                        type: string
-                        description: "The claim the screen's catalog agent runs on, or empty for a screen on an emptyDir."
                       artClaim:
                         type: string
                         description: "The claim the screen's art cache is on, or empty for a screen on an emptyDir."
                       node:
                         type: string
-                        description: "The node the screen pod runs on. On a node-local class it is the node both of its claims are bound to."
+                        description: "The node the screen pod runs on. On a node-local class it is the node its claim is bound to."
                       phase:
                         type: string
                         description: "The screen pod's phase, as the kubelet reports it."
@@ -363,26 +426,33 @@ spec:
                       description: "The server address the backfill ran against, from spec.jellyfin.url. A Catalog that changes the address runs the backfill again against the new one."
                     backfill:
                       type: string
-                      description: "The backfill's current phase. Pending waits for every durable copy of the progress store to be up. Running means the Job is running. Failed means the Job failed past its backoff limit, and the operator deletes it and creates it again after a wait that doubles each time. Finished means the Job exited zero. To run the backfill again against the same server, clear status.jellyfin."
+                      description: "The backfill's current phase. Pending waits for the recorder of the watch history to run. Running means the Job is running. Failed means the Job failed past its backoff limit, and the operator deletes it and creates it again after a wait that doubles each time. Finished means the Job exited zero. To run the backfill again against the same server, clear status.jellyfin."
                     backfilled:
                       type: string
                       format: date-time
                       description: "When the backfill finished, in UTC. Absent until it did."
-                catalogBehind:
-                  type: object
-                  description: "The spell in which a durable copy of the catalog has not caught up with its peers. While CopiesCaughtUp is False with the reason CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog until an hour after `since`. A copy of the progress store starts no spell. Absent while no spell runs."
-                  properties:
-                    since:
-                      type: string
-                      format: date-time
-                      description: "When a catalog copy fell behind, in UTC. A copy that falls behind again within ten minutes of `caughtUp` keeps this time, so a copy that flaps does not restart the hold."
-                    caughtUp:
-                      type: string
-                      format: date-time
-                      description: "When every catalog copy last caught up within the spell, in UTC. The spell ends ten minutes later if no copy falls behind again. Absent while a copy is behind."
                 conditions:
                   type: array
-                  description: "The typed observations the operator keeps on this Catalog, in the standard Kubernetes form. ProgressInDatabase, on a Catalog with the annotation `library.liken.sh/progress-database` alone, says whether the Database has the watch history. Ready is True when every durable copy of the catalog runs with every container ready, the `catchup` container excepted, because a copy that is behind is still a copy that is up; CopiesCaughtUp reports `catchup`. It is False with the reason ClassNotPerNode when the Catalog asks for copies of a store on a class that cannot hold more than one, and otherwise False with the reason PodPending, PodFailed, or ManyCatalogs, naming the first copy that is not up. While no pod that connects to the broker can start in the namespace, Ready is False with the reason BrokerUnavailable when the Broker that LIBRARY_BROKER names does not exist or has no status.address, NameInUse when a ServiceAccount or RoleBinding named library-client in the namespace was not created by the operator, or ServiceAccountNotCreated when the API server refused the create of either. The first copy of each store then keeps running as it was, or starts without its reporter or its recorder when it is missing or ended. PodFailed names a copy that the kubelet ended, while it waits for its replacement, while a finalizer keeps it after the delete, or while its node is not Ready, and it stays while each replacement is Pending, until one runs. A copy that stops after a delete, such as a copy that the operator replaces because the pod it builds has changed, is PodPending. CopiesCaughtUp is False while a durable copy that runs `catchup` has not caught up, a copy that has not started included and a copy the scheduler has refused for five minutes excepted, with the reason CatalogCopiesBehind for a copy of the catalog or ProgressCopiesBehind for a copy of the progress store, and its message names those copies. It also names the copies that the PodDisruptionBudgets leave out because the scheduler cannot place them, and says when the annotation `library.liken.sh/suspend-disruption-budgets` suspends the budgets. While it is False with CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog, for up to an hour after `status.catalogBehind.since`. GossipSecured is True with the reason MutualTLS when every running member of both stores has its certificate. Every member gossips over mutual TLS, so a member without a certificate does not gossip. When it is False, the reason is the first of these that applies. CertificatesUnavailable: the cluster does not serve `podcertificaterequests`, so each new member waits for a certificate that nothing issues. CertificateDenied: the signer denied or failed the certificate request of a member, and the message names the pod. CertificatePending: a member has waited more than 2 minutes for its certificate, or its certificate expires in less than a sixth of its lifetime. PlaintextMember: a running member has no certificate volume, because an operator from before mutual TLS built it, and the message names the pod. GossipSecured covers gossip between the agents only. The progress store also takes writes from the MQTT broker, which GossipSecured does not cover. When the Broker's address is mqtts://, the broker's TLS and the certificate of each client protect those writes."
+                  description: >-
+                    What the operator last saw, in the standard Kubernetes
+                    form. `Ready` is `True` when both `Databases` are ready and
+                    the reporter and the recorder have caught up with them. It
+                    is `False` with one of these reasons. `ManyCatalogs`: the
+                    namespace has more than one `Catalog`. `DatabasesNotServed`:
+                    sqlite-operator is not installed. `DatabaseNotReady`: a
+                    `Database` is not ready, and the message has its own words.
+                    `ProgressNotImported`: the claim `<catalog>-progress` of an
+                    earlier release exists and the progress `Database` has no
+                    play, so nothing is recorded until you import the watch
+                    history or delete the claim. `BrokerUnavailable`: the
+                    `Broker` that `LIBRARY_BROKER` names does not exist or has
+                    no `status.address`. `NameInUse`: a `ServiceAccount` or
+                    `RoleBinding` named `library-client` in the namespace was
+                    not created by the operator. `ServiceAccountNotCreated`: the
+                    API server refused the create of either. `PodPending` or
+                    `PodFailed`: the pod of the reporter or of the recorder does
+                    not run. `CatchingUp`: a copy does not have the newest rows
+                    yet.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

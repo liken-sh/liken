@@ -37,10 +37,6 @@ const eventComponent = "library-operator"
 
 // The reasons of the actions that change no condition.
 const (
-	// The pass created a Job of a Library that reads the catalog while a
-	// durable catalog copy was still behind, because the hold ended.
-	// Warning, because the Job can read part of the catalog.
-	reasonStartedBehindCopies = "StartedBehindCopies"
 	// The pass created a Job of a Library: a walk, a walk of the folders a
 	// webhook named, or the phases after a walk. Normal.
 	reasonJobCreated = "JobCreated"
@@ -57,9 +53,9 @@ const (
 	reasonWebhooksDelivered = "WebhooksDelivered"
 	// A walk Job could not post its walk to one webhook or more. Warning.
 	reasonWebhooksFailed = "WebhooksFailed"
-	// The heal deleted a durable copy of a store, and its claim, from a
-	// node that stayed NotReady. Warning, because a node is down.
-	reasonStoreCopyHealed = "StoreCopyHealed"
+	// The operator deleted the reporter or the recorder from a node that
+	// stayed NotReady. Warning, because a node is down.
+	reasonStrandedPodDeleted = "StrandedPodDeleted"
 	// The pass created a long-running pod again after the kubelet ended
 	// it, on the Catalog that owns the pod. Warning, because the kubelet
 	// ends a pod for pressure on its node, a rejection at admission, or a
@@ -96,13 +92,9 @@ var warningReasons = map[string]bool{
 	// Library: Departing.
 	reasonBlocked: true,
 	// Catalog: Ready.
-	catalogReasonClassNotPerNode: true,
-	// Catalog: GossipSecured.
-	gossipReasonCertificatesUnavailable: true,
-	gossipReasonCertificateDenied:       true,
-	gossipReasonCertificatePending:      true,
-	gossipReasonPlaintextMember:         true,
-	catalogReasonPodFailed:              true,
+	catalogReasonDatabasesNotServed:  true,
+	catalogReasonProgressNotImported: true,
+	catalogReasonPodFailed:           true,
 	// MetadataProvider: Ready and Cached.
 	reasonNoSecret:     true,
 	reasonRefused:      true,
@@ -218,41 +210,14 @@ func statusRunOf(runs []libraryStatusRun, worker string) (libraryStatusRun, bool
 
 // postJobCreated posts the Job the pass created for a Library, with what
 // it does and why, the words of the log line.
-// postStartedBehindCopies posts the Job a pass created past the hold.
-func postStartedBehindCopies(recorder *events.Recorder, library *Library, until time.Time) {
-	recorder.Warning(libraryReference(library), reasonStartedBehindCopies,
-		fmt.Sprintf("a copy of the catalog has not caught up with its peers, and the hold ended at %s, so the Job started anyway",
-			until.UTC().Format(time.RFC3339)))
-}
-
 func postJobCreated(recorder *events.Recorder, library *Library, job string, plan libraryJob) {
 	recorder.Normal(libraryReference(library), reasonJobCreated,
 		fmt.Sprintf("created the Job %s, %s, because %s", job, plan.described(), plan.cause))
 }
 
-// postStoreCopyHealed posts the heal of a stranded copy on the Catalog
-// that owns the copy. The pod is gone once the heal deletes it, and the
-// Catalog is the object a person reads for the namespace's stores. A pod
-// with no Catalog owner posts nothing; the log line still names it.
-func postStoreCopyHealed(recorder *events.Recorder, pod *Pod, message string) {
-	for _, owner := range pod.Metadata.OwnerReferences {
-		if owner.Kind != "Catalog" {
-			continue
-		}
-		recorder.Warning(events.ObjectReference{
-			APIVersion: owner.APIVersion,
-			Kind:       owner.Kind,
-			Namespace:  pod.Metadata.Namespace,
-			Name:       owner.Name,
-			UID:        owner.UID,
-		}, reasonStoreCopyHealed, message)
-		return
-	}
-}
-
 // postPodRecreated posts the replacement of a pod that the kubelet
-// ended, on the object that controls the pod: the Catalog for its store
-// copies and its Jellyfin pod, and the Player for its screen. The ended
+// ended, on the object that controls the pod: the Catalog for its
+// reporter, its recorder, and its Jellyfin pod, and the Player for its screen. The ended
 // pod and the kubelet's words in its status are gone once the pass
 // replaces it, so the Event is where a person reads why the pod was
 // created again. A Player is media-operator's object, so the reason

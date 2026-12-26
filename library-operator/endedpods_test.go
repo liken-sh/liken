@@ -15,8 +15,7 @@ import (
 	"time"
 )
 
-// The node every ended pod of these tests ran on. It is Ready, so an
-// ended store copy on it is replaced and not left to the heal.
+// The node every ended pod of these tests ran on.
 const endedNode = "node-1"
 
 // ended is a pod that the kubelet ended, as a pass reads it: stamped
@@ -24,7 +23,6 @@ const endedNode = "node-1"
 // tries, on endedNode, and with the words the kubelet writes for an
 // eviction.
 func ended(pod *Pod, phase string, created time.Time, tries int) *Pod {
-	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}
@@ -44,9 +42,20 @@ func ended(pod *Pod, phase string, created time.Time, tries int) *Pod {
 // endedCluster is a cluster that holds one ended pod on a Ready node.
 func endedCluster(pod *Pod) *fakeCluster {
 	cluster := newFakeCluster()
-	cluster.nodes[endedNode] = nodeAt(endedNode, nodeReadyVerdict, time.Hour)
 	cluster.pods[pod.Metadata.Name] = pod
 	return cluster
+}
+
+// housekeepingCatalog is the Catalog of the pods in these tests.
+func housekeepingCatalog() *NamespaceCatalog {
+	return &NamespaceCatalog{Metadata: ObjectMeta{Name: "house", Namespace: "house", UID: "house-uid"}}
+}
+
+func standTestReporter(t *testing.T, o *operator, now time.Time) {
+	t.Helper()
+	if _, err := o.standReporter(t.Context(), housekeepingCatalog(), testDatabases(housekeepingCatalog()), now); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // endedPod is one kind of pod the operator stands: the pod as this
@@ -64,25 +73,21 @@ type endedPod struct {
 func endedPods() []endedPod {
 	return []endedPod{
 		{
-			name: "the catalog pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
+			name: "the reporter", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildCatalogPod(housekeepingCatalog(), 0, 1, o.scannerImage, o.corrosionImage,
+				return buildReporterPod(housekeepingCatalog(), testDatabases(housekeepingCatalog()).catalog, o.scannerImage,
 					o.broker.address, o.topicBase)
 			},
-			stand: func(t *testing.T, o *operator, now time.Time) {
-				if _, err := o.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, now); err != nil {
-					t.Fatal(err)
-				}
-			},
+			stand: standTestReporter,
 		},
 		{
-			name: "the progress pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
+			name: "the recorder", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildProgressPod(housekeepingCatalog(), 0, 1, o.scannerImage, o.corrosionImage,
+				return buildRecorderPod(housekeepingCatalog(), testDatabases(housekeepingCatalog()).progress, false, o.scannerImage,
 					o.broker.address, o.topicBase, o.mediaTopicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
-				if _, err := o.standProgressPod(t.Context(), housekeepingCatalog(), 0, 1, now); err != nil {
+				if _, err := o.standRecorder(t.Context(), housekeepingCatalog(), testDatabases(housekeepingCatalog()), now); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -102,7 +107,7 @@ func endedPods() []endedPod {
 		{
 			name: "the screen pod", ownerKind: "Player", ownerName: "den", reason: reasonScreenPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildScreenPod(denScreen(), nil, nil, o.browserImage, o.corrosionImage,
+				return buildScreenPod(denScreen(), nil, nil, "", o.browserImage,
 					busEndpoint{address: testBusAddress, base: o.topicBase}, o.household)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {
@@ -168,12 +173,10 @@ func TestAnEndedPodWaitsItsTurn(t *testing.T) {
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
-			pod := ended(testCatalogPod(housekeepingCatalog(), 0), podFailed, testNow.Add(-one.age), one.tries)
+			pod := ended(readyReporter(housekeepingCatalog()), podFailed, testNow.Add(-one.age), one.tries)
 			cluster := endedCluster(pod)
 
-			if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
-				t.Fatal(err)
-			}
+			standTestReporter(t, testOperator(t, cluster), testNow)
 
 			if replaced := cluster.countRequests(http.MethodDelete, "pods") == 1; replaced != one.replaced {
 				t.Errorf("the pass replaced the pod %s old with %d tries: %v, want %v",
@@ -292,13 +295,11 @@ func TestOnlyAFirstEndOrALongRunPostsAnEvent(t *testing.T) {
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				pod := endedAfter(ended(testCatalogPod(housekeepingCatalog(), 0), podFailed,
+				pod := endedAfter(ended(readyReporter(housekeepingCatalog()), podFailed,
 					testNow.Add(-one.age), one.tries), one.ran, one.by)
 				cluster := endedCluster(pod)
 
-				if _, err := testOperator(t, cluster).standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
-					t.Fatal(err)
-				}
+				standTestReporter(t, testOperator(t, cluster), testNow)
 
 				if got := len(postedAbout(cluster, "Catalog", "house")); got != one.events {
 					t.Errorf("Events = %d, want %d", got, one.events)
@@ -312,17 +313,13 @@ func TestOnlyAFirstEndOrALongRunPostsAnEvent(t *testing.T) {
 // its pod can have fixed what the kubelet refused. So an ended pod of
 // another template is replaced at once, and the new pod has no count.
 func TestAChangedTemplateReplacesAnEndedPodAtOnce(t *testing.T) {
-	pod := ended(testCatalogPod(housekeepingCatalog(), 0), podFailed, testNow.Add(-time.Second), 4)
+	pod := ended(readyReporter(housekeepingCatalog()), podFailed, testNow.Add(-time.Second), 4)
 	pod.Metadata.Annotations[templateHashAnnotation] = "an-older-template"
 	cluster := endedCluster(pod)
 	operator := testOperator(t, cluster)
 
-	if _, err := operator.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := operator.standCatalogPod(t.Context(), housekeepingCatalog(), 0, 1, testNow); err != nil {
-		t.Fatal(err)
-	}
+	standTestReporter(t, operator, testNow)
+	standTestReporter(t, operator, testNow)
 
 	replacement := cluster.heldPod(pod.Metadata.Name)
 	if replacement == nil || replacement.Status.Phase != "" {
@@ -364,10 +361,8 @@ func TestTheEventOfAnEndedPodGivesTheKubeletsWords(t *testing.T) {
 	}
 }
 
-// The pods that connect to the broker and run no durable store: the
+// The pods that wait for the address of the broker: the
 // Jellyfin pod, and a screen whose Player's idle screen is on the bus.
-// A durable copy of a store starts without its broker client in place
-// of waiting (busclients_test.go).
 func endedBrokerClients() []endedPod {
 	var clients []endedPod
 	for _, one := range endedPods() {
@@ -376,7 +371,7 @@ func endedBrokerClients() []endedPod {
 			clients = append(clients, one)
 		case "the screen pod":
 			one.build = func(o *operator) *Pod {
-				return buildScreenPod(denScreenOnTheBus(), nil, nil, o.browserImage, o.corrosionImage,
+				return buildScreenPod(denScreenOnTheBus(), nil, nil, "", o.browserImage,
 					busEndpoint{address: o.broker.address, base: o.topicBase}, o.household)
 			}
 			one.stand = func(t *testing.T, o *operator, now time.Time) {

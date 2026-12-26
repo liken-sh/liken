@@ -165,8 +165,7 @@ func TestTheSweeperDeletesTheLibraryItWasNamed(t *testing.T) {
 	}
 }
 
-// no one transaction carries a whole library, because a huge delete wedged
-// a peer on the harness; see librarysweep.go.
+// no one transaction carries a whole library, as librarysweep.go says.
 func TestSweepLibraryChunksALargeDelete(t *testing.T) {
 	batchWas := pruneBatch
 	t.Cleanup(func() { pruneBatch = batchWas })

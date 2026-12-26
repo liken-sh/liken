@@ -76,7 +76,7 @@ fn ids(answer: &Answer) -> Vec<&str> {
 }
 
 fn source(path: &Path) -> LocalCatalog {
-    LocalCatalog::new(path, NO_AGENT).with_seasons(seasons())
+    LocalCatalog::new(path).with_seasons(seasons())
 }
 
 // The page of one day, as the row and the item count of each strip.
@@ -146,7 +146,7 @@ fn a_day_out_of_season_draws_no_strip_of_one() {
     };
     assert_eq!(seasonal(strips(&mut source(&path), TODAY)), 2);
     assert_eq!(seasonal(strips(&mut source(&path), march)), 0);
-    let mut untold = LocalCatalog::new(&path, NO_AGENT);
+    let mut untold = LocalCatalog::new(&path);
     assert_eq!(seasonal(strips(&mut untold, TODAY)), 0);
 }
 
@@ -483,7 +483,7 @@ fn a_season_whose_titles_are_not_in_yet_gives_way_to_the_next() {
         r#"[{"theme":"christmas","name":"Christmas","from":"12-01","to":"12-26"},
             {"theme":"winter","name":"Winter","from":"12-01","to":"02-28"}]"#,
     );
-    let mut source = LocalCatalog::new(&path, NO_AGENT).with_seasons(seasons);
+    let mut source = LocalCatalog::new(&path).with_seasons(seasons);
 
     let page = home::read(&mut source, TODAY, &[], &[]);
 

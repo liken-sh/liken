@@ -32,7 +32,7 @@ func seedArrivalGap(t *testing.T, catalog *Catalog, root, folder, file string) {
 }
 
 // One integer column of one row, read straight off the database.
-func readColumn(t *testing.T, agent *sqliteAgent, query string, args ...any) int64 {
+func readColumn(t *testing.T, agent *memoryStore, query string, args ...any) int64 {
 	t.Helper()
 	var value int64
 	if err := agent.db.QueryRow(query, args...).Scan(&value); err != nil {
@@ -41,17 +41,17 @@ func readColumn(t *testing.T, agent *sqliteAgent, query string, args ...any) int
 	return value
 }
 
-func arrivedOf(t *testing.T, agent *sqliteAgent, path string) int64 {
+func arrivedOf(t *testing.T, agent *memoryStore, path string) int64 {
 	t.Helper()
 	return readColumn(t, agent, `SELECT arrived FROM files WHERE library = ? AND path = ?`, arrivalLibrary, path)
 }
 
-func addedOf(t *testing.T, agent *sqliteAgent, table, id string) int64 {
+func addedOf(t *testing.T, agent *memoryStore, table, id string) int64 {
 	t.Helper()
 	return readColumn(t, agent, `SELECT added FROM `+table+` WHERE library = ? AND id = ?`, arrivalLibrary, id)
 }
 
-func attemptResultOf(t *testing.T, agent *sqliteAgent, fact, item string) string {
+func attemptResultOf(t *testing.T, agent *memoryStore, fact, item string) string {
 	t.Helper()
 	var result string
 	err := agent.db.QueryRow(`SELECT result FROM attempts WHERE library = ? AND item = ? AND `+attemptFactColumn+` = ?`,
@@ -299,7 +299,7 @@ func TestTheArrivalFactWorksOverTheFolderItsJobNames(t *testing.T) {
 
 func TestTheArrivalFactFailsWhereItCannotReadItsGap(t *testing.T) {
 	work, _ := testEnricher(t, libraryKindMovies, t.TempDir(),
-		NewCatalog(unreachableAddress, refusedClient()))
+		refusingEverything())
 
 	if err := work.arrivalFact(t.Context()); err == nil {
 		t.Error("the fact reported no error, want the unreachable catalog's")

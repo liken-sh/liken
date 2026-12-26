@@ -83,10 +83,8 @@ func wokeOnceIdle(wake <-chan struct{}) bool {
 }
 
 // Each watch reads its own collection, and the pass reads each object
-// as the operator's struct. The pod watch reads only the pods that hold
-// a catalog agent.
+// as the operator's struct. The watch of the Jobs' pods reads no other pod.
 func TestEachWatchAnswersThePassWithItsCollection(t *testing.T) {
-	member := readyCatalogPod("house", "house")
 	cases := []struct {
 		name string
 		read func(ctx context.Context, watched *watches) (string, error)
@@ -100,9 +98,9 @@ func TestEachWatchAnswersThePassWithItsCollection(t *testing.T) {
 			list, err := watched.readCatalogs(ctx)
 			return joined(list.Items, func(c NamespaceCatalog) string { return c.Metadata.Name }), err
 		}},
-		{name: "member pods", want: member.Metadata.Name + " 10.42.0.9", read: func(_ context.Context, watched *watches) (string, error) {
-			list, err := watched.readMemberPods()
-			return joined(list.Items, func(p Pod) string { return p.Metadata.Name + " " + p.Status.PodIP }), err
+		{name: "the pods of the Jobs", want: "movies-walk-a-x", read: func(_ context.Context, watched *watches) (string, error) {
+			list, err := watched.readJobPods()
+			return joined(list.Items, func(p Pod) string { return p.Metadata.Name }), err
 		}},
 		{name: "players", want: "den true", read: func(_ context.Context, watched *watches) (string, error) {
 			list, err := watched.readPlayers()
@@ -139,7 +137,8 @@ func TestEachWatchAnswersThePassWithItsCollection(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				cluster := newFakeCluster()
 				boundHouse(cluster)
-				cluster.pods[member.Metadata.Name] = member
+				cluster.pods["movies-walk-a-x"] = &Pod{Metadata: ObjectMeta{Name: "movies-walk-a-x", Namespace: "house",
+					Labels: workerLabels("movies", jobModeWalk)}}
 				cluster.pods[testOperatorPod] = operatorPod(testScannerImage)
 				seedPlayer(cluster, "den", "house", screenController)
 				cluster.preferences = &MediaPreferences{Metadata: ObjectMeta{Name: "default"},
@@ -217,12 +216,12 @@ func TestAWatchWakesThePassOnlyForAChangeItActsOn(t *testing.T) {
 		{name: "a Player written with nothing the operator reads", wakes: false, change: func(cluster *fakeCluster) {
 			cluster.players["den"].Metadata.ResourceVersion = "31"
 		}},
-		{name: "a member pod whose reporter is no longer ready", wakes: true, change: func(cluster *fakeCluster) {
-			cluster.pods["house-catalog-0"].Status.ContainerStatuses[0].Ready = false
+		{name: "a reporter that is no longer ready", wakes: true, change: func(cluster *fakeCluster) {
+			cluster.pods["house-reporter"].Status.ContainerStatuses[0].Ready = false
 		}},
-		{name: "a catalog pod that the kubelet evicted", wakes: true, change: func(cluster *fakeCluster) {
-			cluster.pods["house-catalog-0"].Status.Phase = podFailed
-			cluster.pods["house-catalog-0"].Status.Reason = "Evicted"
+		{name: "a recorder that the kubelet evicted", wakes: true, change: func(cluster *fakeCluster) {
+			cluster.pods["house-recorder"].Status.Phase = podFailed
+			cluster.pods["house-recorder"].Status.Reason = "Evicted"
 		}},
 		{name: "a Jellyfin pod that the kubelet evicted", wakes: true, change: func(cluster *fakeCluster) {
 			cluster.pods["house-jellyfin"].Status.Phase = podFailed
@@ -237,11 +236,14 @@ func TestAWatchWakesThePassOnlyForAChangeItActsOn(t *testing.T) {
 		{name: "a worker Job that finishes", wakes: true, change: func(cluster *fakeCluster) {
 			cluster.jobs["house/movies-walk-a"].Status.Succeeded = 1
 		}},
-		{name: "the operator's own write of its Service", wakes: false, change: func(cluster *fakeCluster) {
-			cluster.services["house/catalog"].Spec.PublishNotReadyAddresses = false
+		{name: "a Database that is not Ready any more", wakes: true, change: func(cluster *fakeCluster) {
+			cluster.databases["house/house-catalog"].Status.Conditions[1].Status = ConditionFalse
+		}},
+		{name: "a Database written with nothing the operator reads", wakes: false, change: func(cluster *fakeCluster) {
+			cluster.databases["house/house-catalog"].Metadata.ResourceVersion = "31"
 		}},
 		{name: "a Service somebody deleted", wakes: true, change: func(cluster *fakeCluster) {
-			delete(cluster.services, "house/catalog")
+			delete(cluster.services, "house/house-jellyfin")
 		}},
 		{name: "a ResourceClaimTemplate the cluster owner writes", wakes: true, change: func(cluster *fakeCluster) {
 			cluster.claimTemplates["house/appearances-gpu"] = ownersTemplate("appearances-gpu")
@@ -267,14 +269,15 @@ func TestAWatchWakesThePassOnlyForAChangeItActsOn(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				cluster := newFakeCluster()
 				boundHouse(cluster)
-				member := readyCatalogPod("house", "house")
-				cluster.pods[member.Metadata.Name] = member
+				cluster.pods["house-reporter"] = readyReporter(testNamespaceCatalog())
+				cluster.pods["house-recorder"] = readyRecorder(testNamespaceCatalog())
+				cluster.holdDatabaseLocked(buildCatalogDatabase(testNamespaceCatalog(), nil))
 				cluster.pods["house-jellyfin"] = testJellyfinPod(jellyfinCatalog())
 				seedPlayer(cluster, "den", "house", screenController)
 				cluster.people["person-a"] = &Person{Metadata: ObjectMeta{Name: "person-a"}}
 				cluster.jobs["house/movies-walk-a"] = &Job{Metadata: ObjectMeta{Name: "movies-walk-a", Namespace: "house",
 					Labels: map[string]string{scannerLabelKey: workerLabelValue}}}
-				cluster.services["house/catalog"] = buildCatalogService("house", nil)
+				cluster.services["house/house-jellyfin"] = buildJellyfinService(jellyfinCatalog())
 				cluster.claimTemplates["house/trickplay-gpu"] = ownersTemplate("trickplay-gpu")
 				cluster.pods["movies-titles-0"] = workerPod("movies-titles-0", notCounted)
 				_, wake := watchedCluster(t, cluster, nil)
@@ -456,8 +459,8 @@ func TestTheWatchesDropANodesImages(t *testing.T) {
 // trickplay worker names, and the names of the templates an earlier
 // release created, from the watch: a settled pass sends the API server
 // nothing. The same pass sent 20 requests when it listed the claims, the
-// volumes, the pods, the Jobs, and the nodes, and read the Services and
-// the slices by name.
+// volumes, the pods, the Jobs, and the nodes, and read the Services
+// by name.
 func TestASteadyPassListsNoWatchedCollectionAndWakesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cluster := newFakeCluster()
@@ -465,8 +468,8 @@ func TestASteadyPassListsNoWatchedCollectionAndWakesNothing(t *testing.T) {
 		cluster.claimTemplates["house/trickplay-gpu"] = ownersTemplate("trickplay-gpu")
 		boundStudio(cluster)
 		for _, namespace := range []string{"house", "studio"} {
-			pod := readyCatalogPod(namespace, namespace)
-			cluster.pods[pod.Metadata.Name] = pod
+			cluster.pods[namespace+"-reporter"] = readyReporter(cluster.catalogs[namespace])
+			cluster.pods[namespace+"-recorder"] = readyRecorder(cluster.catalogs[namespace])
 		}
 		seedPlayer(cluster, "den", "house", screenController)
 		cluster.people["person-a"] = &Person{Metadata: ObjectMeta{Name: "person-a", UID: "person-a-uid"}}

@@ -3,7 +3,7 @@ package main
 // What these tests prove: the operator publishes each Library's refresh
 // times on the bus, the reporter counts each gap with the refresh times of
 // its Library, and a change on the bus republishes the report with no restart
-// of the catalog pod.
+// of its pod.
 
 import (
 	"encoding/json"

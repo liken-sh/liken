@@ -3,9 +3,8 @@ package main
 // what these tests read: the pod template a scan Job runs. It is the
 // whole of what a Library becomes at run time, so what it carries is
 // worth reading field by field: the mount that makes the volume
-// read-only, the environment the scanner learns its Library from, and
-// the address the catalog agent gossips on. The pod requests the client
-// makes are tested here too.
+// read-only, and the environment the scanner learns its Library from. The
+// pod requests the client makes are tested here too.
 
 import (
 	"net/http"
@@ -17,7 +16,6 @@ import (
 // one place.
 const (
 	testScannerImage     = "ghcr.io/liken-sh/library-operator:test"
-	testCorrosionImage   = "ghcr.io/liken-sh/library-operator-corrosion:test"
 	testBrowserImage     = "ghcr.io/liken-sh/library-operator-media-browser:test"
 	testFFmpegImage      = "ghcr.io/liken-sh/library-operator-ffmpeg:test"
 	testAppearancesImage = "ghcr.io/liken-sh/library-operator-appearances:test"
@@ -56,9 +54,8 @@ func scanPodOf(library *Library, path string) *Pod {
 }
 
 // the marks are what tie the pod to its Library: the name label one
-// list of this operator's Jobs selects on, the library and worker it
-// belongs to, and the member label that makes its agent a peer of the
-// namespace's catalog cluster.
+// list of this operator's Jobs selects on, and the library and worker it
+// belongs to.
 func TestScanPodCarriesItsLibrarysMarks(t *testing.T) {
 	labels := testScanPod(studioMovies()).Metadata.Labels
 
@@ -66,7 +63,6 @@ func TestScanPodCarriesItsLibrarysMarks(t *testing.T) {
 		scannerLabelKey: workerLabelValue,
 		libraryLabelKey: "movies",
 		workerLabelKey:  jobModeWalk,
-		memberLabelKey:  memberLabelValue,
 	}
 	for key, value := range want {
 		if labels[key] != value {
@@ -79,8 +75,7 @@ func TestScanPodCarriesItsLibrarysMarks(t *testing.T) {
 }
 
 // a Job's pod runs to completion, so it never restarts in place, and
-// the grace period is long enough for the catalog agent to finish its
-// exit.
+// the grace period is long enough for a phase to end its write.
 func TestScanPodRunsToCompletionAndStopsSlowly(t *testing.T) {
 	pod := testScanPod(studioMovies())
 
@@ -133,10 +128,7 @@ func TestScannerContainerReadsTheVolumeReadOnly(t *testing.T) {
 	}
 }
 
-// The scanner answers on no port: the webhook is on the operator now,
-// and the catalog agent's write API is loopback only. The catalog agent
-// still declares its own metrics port, proved in
-// TestCatalogContainerDeclaresItsMetricsPort.
+// The scanner answers on no port: the webhook is on the operator.
 func TestScanPodDeclaresNoPortOnTheScanner(t *testing.T) {
 	scanner := podContainer(t, testScanPod(studioMovies()), scannerContainer)
 
@@ -146,8 +138,7 @@ func TestScanPodDeclaresNoPortOnTheScanner(t *testing.T) {
 }
 
 // The Job's own name reaches the scanner through the downward API,
-// because the scanner writes that name into the runs row a catalog pod
-// confirms.
+// because the scanner writes that name into its runs row.
 func TestScannerContainerReadsItsJobName(t *testing.T) {
 	scanner := testScanPod(studioMovies()).Spec.Containers[0]
 
@@ -194,7 +185,7 @@ func TestScannerContainerCarriesTheLibrarysEnvironment(t *testing.T) {
 		libraryNameVariable:      "movies",
 		libraryKindVariable:      libraryKindMovies,
 		libraryRootVariable:      "/movies",
-		catalogAPIVariable:       defaultCatalogAPI,
+		catalogDatabaseVariable:  databaseMountPath,
 		libraryIgnoreVariable:    "null",
 		libraryArtVariable:       "",
 		scanPathVariable:         "",
@@ -203,17 +194,13 @@ func TestScannerContainerCarriesTheLibrarysEnvironment(t *testing.T) {
 		libraryPhasesVariable:    phasesMountPath,
 		// The walk opens the dialogue gap of a video for a language that is new.
 		libraryDialogueLanguagesVariable: defaultLanguage,
-		// Every walk's scan waits for the write its copy must hold before it
-		// names the outputs of gone videos, and a first walk has none.
-		syncActorVariable:   "",
-		syncVersionVariable: "0",
-		syncTimeoutVariable: defaultSyncTimeout.String(),
-		// No Catalog in the plan read every copy caught up.
-		copiesCaughtUpVariable: "false",
+		syncTimeoutVariable:              defaultSyncTimeout.String(),
+		// The first walk of a Database compares with nothing.
+		walkedBeforeVariable: "false",
 		// The Go runtime collects garbage before the heap reaches this
 		// soft limit, which sits under the container's limit, so the
 		// kernel does not kill a walk for garbage the collector frees.
-		goMemoryLimitVariable: "96MiB",
+		goMemoryLimitVariable: "192MiB",
 	}
 	got := containerEnvironment(pod.Spec.Containers[0])
 	for name, value := range want {
@@ -253,146 +240,10 @@ func TestScannerContainerCarriesTheIgnoreList(t *testing.T) {
 	}
 }
 
-// The catalog agent announces the pod's own address to its peers, and
-// nothing knows that address until the kubelet assigns it, so the
-// downward API reads it into POD_IP and the gossip address is built
-// from that variable.
-func TestCatalogContainerGossipsOnThePodsAddress(t *testing.T) {
+// No container needs a capability, and none may gain one.
+func TestTheContainersOfAJobDropEveryCapability(t *testing.T) {
 	pod := testScanPod(studioMovies())
-
-	catalog := catalogSidecarOf(t, pod)
-	if catalog.Image != testCorrosionImage {
-		t.Errorf("image = %q, want %q", catalog.Image, testCorrosionImage)
-	}
-	if len(catalog.Env) != 2 {
-		t.Fatalf("env = %v, want the address and the gossip variable", catalog.Env)
-	}
-	if catalog.Env[0].Name != podIPVariable {
-		t.Errorf("env[0] = %+v, want %s first", catalog.Env[0], podIPVariable)
-	}
-	if catalog.Env[0].ValueFrom == nil || catalog.Env[0].ValueFrom.FieldRef == nil {
-		t.Fatalf("env[0] = %+v, want a field reference", catalog.Env[0])
-	}
-	if catalog.Env[0].ValueFrom.FieldRef.FieldPath != "status.podIP" {
-		t.Errorf("fieldPath = %q, want status.podIP", catalog.Env[0].ValueFrom.FieldRef.FieldPath)
-	}
-	if catalog.Env[1].Name != gossipAddressVariable {
-		t.Errorf("env[1] = %+v, want %s second", catalog.Env[1], gossipAddressVariable)
-	}
-	if catalog.Env[1].Value != "$(POD_IP):8787" {
-		t.Errorf("gossip address = %q, want $(POD_IP):8787", catalog.Env[1].Value)
-	}
-}
-
-// The catalog agent declares the port Corrosion's own configuration
-// opens for its Prometheus metrics, so the catalog PodMonitor has a
-// named port to scrape, the same way every liken process names its own.
-func TestCatalogContainerDeclaresItsMetricsPort(t *testing.T) {
-	pod := testScanPod(studioMovies())
-
-	catalog := catalogSidecarOf(t, pod)
-	if len(catalog.Ports) != 1 {
-		t.Fatalf("ports = %v, want one", catalog.Ports)
-	}
-	port := catalog.Ports[0]
-	if port.Name != catalogMetricsPortName || port.ContainerPort != catalogMetricsPort {
-		t.Errorf("port = %+v, want %s on %d", port, catalogMetricsPortName, catalogMetricsPort)
-	}
-}
-
-// the catalog agent writes its database on a durable claim, so a run
-// starts from the catalog its claim holds rather than re-syncing the
-// whole namespace over gossip. The claim is mounted writable, and it is
-// the Library's own catalog claim.
-func TestCatalogContainerWritesToItsDurableClaim(t *testing.T) {
-	pod := testScanPod(studioMovies())
-
-	catalog := catalogSidecarOf(t, pod)
-	if len(catalog.VolumeMounts) != 1 {
-		t.Fatalf("volumeMounts = %v, want one", catalog.VolumeMounts)
-	}
-	mount := catalog.VolumeMounts[0]
-	if mount.MountPath != catalogStatePath || mount.ReadOnly {
-		t.Errorf("mount = %+v, want %s writable", mount, catalogStatePath)
-	}
-	source := podVolume(t, pod, mount.Name).PersistentVolumeClaim
-	if source == nil {
-		t.Fatalf("volume %s is not a claim", mount.Name)
-	}
-	if source.ClaimName != "movies-catalog" {
-		t.Errorf("claimName = %q, want the Library's catalog claim", source.ClaimName)
-	}
-	if source.ReadOnly {
-		t.Error("the catalog claim is mounted read-only, but the agent writes it")
-	}
-}
-
-// the catalog agent is a native sidecar: an initContainer with
-// restartPolicy Always, so the kubelet starts it and passes its
-// startupProbe before it starts the scanner. The scanner is the only
-// ordinary container, so its first walk cannot race a catalog API that
-// is not listening.
-func TestCatalogContainerIsANativeSidecar(t *testing.T) {
-	pod := testScanPod(studioMovies())
-
-	if len(pod.Spec.InitContainers) != 1 {
-		t.Fatalf("initContainers = %v, want the catalog agent alone", pod.Spec.InitContainers)
-	}
-	catalog := pod.Spec.InitContainers[0]
-	if catalog.Name != catalogContainer {
-		t.Errorf("initContainer = %q, want %s", catalog.Name, catalogContainer)
-	}
-	if catalog.RestartPolicy != "Always" {
-		t.Errorf("restartPolicy = %q, want Always", catalog.RestartPolicy)
-	}
-	if len(pod.Spec.Containers) == 0 || pod.Spec.Containers[0].Name != scannerContainer {
-		t.Errorf("containers = %v, want the scanner first", pod.Spec.Containers)
-	}
-}
-
-// the startupProbe and the livenessProbe run a query inside the
-// container, because the catalog agent's API binds loopback alone and
-// nothing the kubelet dials over the pod network reaches it. The
-// startupProbe gates the worker's start, and the livenessProbe covers
-// the agent's running life.
-func TestCatalogContainerProbesWithAnExecQuery(t *testing.T) {
-	catalog := catalogSidecarOf(t, testScanPod(studioMovies()))
-
-	cases := []struct {
-		name             string
-		probe            *Probe
-		period           int
-		failureThreshold int
-	}{
-		{"startup", catalog.StartupProbe, 3, 30},
-		{"liveness", catalog.LivenessProbe, 30, 3},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			if one.probe == nil {
-				t.Fatal("the probe is unset")
-			}
-			if one.probe.Exec == nil {
-				t.Fatalf("probe = %+v, want an exec query", one.probe)
-			}
-			if strings.Join(one.probe.Exec.Command, " ") != "/corrosion query SELECT 1" {
-				t.Errorf("command = %v, want the catalog query", one.probe.Exec.Command)
-			}
-			if one.probe.PeriodSeconds != one.period {
-				t.Errorf("periodSeconds = %d, want %d", one.probe.PeriodSeconds, one.period)
-			}
-			if one.probe.FailureThreshold != one.failureThreshold {
-				t.Errorf("failureThreshold = %d, want %d", one.probe.FailureThreshold, one.failureThreshold)
-			}
-		})
-	}
-}
-
-// Neither container needs a capability, and neither may gain one.
-func TestBothContainersDropEveryCapability(t *testing.T) {
-	pod := testScanPod(studioMovies())
-	both := append(append([]Container{}, pod.Spec.InitContainers...), pod.Spec.Containers...)
-	for _, container := range both {
+	for _, container := range pod.Spec.Containers {
 		t.Run(container.Name, func(t *testing.T) {
 			security := container.SecurityContext
 			if security == nil || security.Capabilities == nil {
@@ -408,90 +259,17 @@ func TestBothContainersDropEveryCapability(t *testing.T) {
 	}
 }
 
-// the scanner walks a volume and the catalog agent holds a database,
-// so the two ask for different room. The requests are what the
-// scheduler places the pod by, and the limits are what the kubelet
-// holds each container to.
-func TestContainersAskForTheirOwnRoom(t *testing.T) {
-	cases := []struct {
-		container   string
-		cpuRequest  string
-		memoryLimit string
-	}{
-		{container: scannerContainer, cpuRequest: "10m", memoryLimit: "128Mi"},
-		{container: catalogContainer, cpuRequest: "10m", memoryLimit: "1Gi"},
-	}
-	pod := testScanPod(studioMovies())
-	for _, one := range cases {
-		t.Run(one.container, func(t *testing.T) {
-			resources := podContainer(t, pod, one.container).Resources
-			if resources.Requests["cpu"] != one.cpuRequest {
-				t.Errorf("cpu request = %q, want %q", resources.Requests["cpu"], one.cpuRequest)
-			}
-			if resources.Limits["memory"] != one.memoryLimit {
-				t.Errorf("memory limit = %q, want %q", resources.Limits["memory"], one.memoryLimit)
-			}
-			if resources.Requests["memory"] == "" {
-				t.Error("memory request is unset")
-			}
-			if _, capped := resources.Limits["cpu"]; capped {
-				t.Errorf("limits = %v, want no cpu limit", resources.Limits)
-			}
-		})
-	}
-}
-
-// A screen's catalog agent syncs and applies on the slower idle settings,
-// because it only reads. A durable copy and a Job's agent keep the
-// image's settings, because a Job's hand-off waits on a durable copy
-// that syncs every 15 seconds. An empty value is a variable the pod does
-// not set.
-func TestEachRolesCatalogAgentSyncsOnItsOwnSchedule(t *testing.T) {
-	cases := []struct {
-		name         string
-		pod          *Pod
-		syncCeiling  string
-		applyTimeout string
-	}{
-		{name: "a screen", pod: testScreenPod(denScreen(), houseLibraries()),
-			syncCeiling: "60", applyTimeout: "1000"},
-		{name: "a durable copy", pod: testCatalogPod(housekeepingCatalog(), 0)},
-		{name: "a Library's Job", pod: testScanPod(studioMovies())},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			environment := containerEnvironment(podContainer(t, one.pod, catalogContainer))
-
-			if got := environment["PERF__MAX_SYNC_BACKOFF"]; got != one.syncCeiling {
-				t.Errorf("PERF__MAX_SYNC_BACKOFF = %q, want %q", got, one.syncCeiling)
-			}
-			if got := environment["PERF__APPLY_QUEUE_TIMEOUT"]; got != one.applyTimeout {
-				t.Errorf("PERF__APPLY_QUEUE_TIMEOUT = %q, want %q", got, one.applyTimeout)
-			}
-		})
-	}
-}
-
-// PodContainer reads one container the pod carries by name, across the
-// scanner in containers and the catalog agent in initContainers, so a
-// test names a container and never an index into either list.
+// PodContainer reads one container the pod carries by name, so a test names a
+// container and never an index into the list.
 func podContainer(t *testing.T, pod *Pod, name string) Container {
 	t.Helper()
-	both := append(append([]Container{}, pod.Spec.InitContainers...), pod.Spec.Containers...)
-	for _, container := range both {
+	for _, container := range pod.Spec.Containers {
 		if container.Name == name {
 			return container
 		}
 	}
 	t.Fatalf("the pod carries no container named %s", name)
 	return Container{}
-}
-
-// CatalogSidecarOf reads the catalog agent, which the pod carries as a
-// native sidecar in initContainers.
-func catalogSidecarOf(t *testing.T, pod *Pod) Container {
-	t.Helper()
-	return podContainer(t, pod, catalogContainer)
 }
 
 // PodVolume reads the pod volume one mount names, so a test proves the

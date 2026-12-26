@@ -1,7 +1,7 @@
 package main
 
 // The progress store is written by one process per namespace, the
-// progress role beside the progress agent, and that process holds no
+// progress role, and that process holds no
 // Kubernetes credential. The operator is the only API client. So every
 // fact that crosses between them crosses the bus, on the topics this
 // file names, and the two never share a type beyond the payloads here.
@@ -339,22 +339,21 @@ func mediaPlayAvailabilityFilter(mediaBase, namespace string) string {
 	return mediaBase + "/plays/" + namespace + "/+/" + mediaAvailabilityKind
 }
 
-// Carries online or offline for one namespace's progress role, the
-// container beside the standing progress agent. Retained, with offline
+// Carries online or offline for one namespace's progress role. Retained, with offline
 // as the Last Will, so a killed pod does not read as a running role.
 func progressAvailabilityTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + libraryAvailabilityKind
 }
 
-// Carries how many rows each replicated table of the progress store has
+// Carries how many rows each table of the progress store has
 // (copytotals.go). The progress role publishes it retained, and each screen
 // compares its own copy with it.
 func progressTotalsTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + storeTotalsKind
 }
 
-// Carries whether the Database of a progress role has the rows
-// (progressStoreReport). Retained.
+// Carries whether a progress role has its Database (progressStoreReport).
+// Retained.
 func progressStoreTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + progressStoreKind
 }

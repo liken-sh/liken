@@ -91,6 +91,7 @@ func TestTheCloseContainerReadsTheVideosPerJob(t *testing.T) {
 	t.Setenv(libraryNamespaceVariable, "house")
 	t.Setenv(libraryNameVariable, "movies")
 	t.Setenv(jobNameVariable, "movies-walk-1")
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 	t.Setenv(libraryWorkerVariable, workerEnrich)
 	t.Setenv(libraryContainerVariable, closeMode)
 	t.Setenv(libraryWorkListsVariable, "trickplay,appearances,titles")
@@ -186,7 +187,6 @@ func TestTheListTakesAtMostVideosPerJob(t *testing.T) {
 				done := make(chan error, 1)
 				go func() { done <- run.runJob(t.Context()) }()
 
-				confirmTheRun(t, catalog, workerEnrich, run.job)
 				if err := <-done; err != nil {
 					t.Fatal(err)
 				}

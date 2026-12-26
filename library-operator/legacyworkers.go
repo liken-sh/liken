@@ -2,8 +2,7 @@ package main
 
 // legacyworkers.go removes what an earlier release stood for each Library:
 // the CronJob that ran the full walk, and the separate catalog claims of the
-// enrich, trickplay, and trailers Jobs. Every Job of a Library runs on the
-// one catalog claim, behind the operator's gate, and the operator starts the
+// enrich, trickplay, and trailers Jobs. The operator starts the
 // walk itself. The old claims hold copies of the catalog that no Job mounts,
 // so they only take space.
 

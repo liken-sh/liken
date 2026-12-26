@@ -18,7 +18,7 @@
 /coverage-media-browser.xml
 /coverage.html
 
-# State the local harness writes: catalogs, agent logs, and captures.
+# State that local/titles writes: models, readings, and labels.
 /local/state/
 
 /cli/dist/

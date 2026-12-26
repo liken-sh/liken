@@ -61,7 +61,7 @@ fn a_studio_wall_answers_its_title_and_release_orders() {
     let path = fixture(&dir);
     gullwing(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let mut wall = |sort| {
         source.wall(&Query::Studio {
             name: "Gullwing Pictures".into(),
@@ -79,7 +79,7 @@ fn a_studio_wall_is_headed_by_its_name_and_the_counts_by_kind() {
     let path = fixture(&dir);
     gullwing(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let query = Query::studio("Gullwing Pictures");
     let answer = source.wall(&query);
     let counts = Counts::of(answer.slots.iter().map(|slot| slot.kind.as_str()));
@@ -95,7 +95,7 @@ fn a_studio_no_title_names_answers_an_empty_wall() {
     let path = fixture(&dir);
     gullwing(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let answer = source.wall(&Query::studio("Gullwing"));
     assert!(answer.slots.is_empty());
 }
@@ -121,7 +121,7 @@ fn the_studios_read_answers_each_name_in_order_with_its_wall_s_titles() {
     let path = fixture(&dir);
     gullwing(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         studios(
             &mut source,
@@ -144,7 +144,7 @@ fn the_studios_read_carries_each_title_s_library_and_kind() {
     let path = fixture(&dir);
     gullwing(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let found = source.studios(&["Gullwing Pictures".to_string()]);
     let places: Vec<(&str, &str, &str)> = found[0]
         .titles
@@ -173,6 +173,6 @@ fn the_studios_read_of_no_name_answers_none() {
     let path = fixture(&dir);
     gullwing(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert!(source.studios(&[]).is_empty());
 }

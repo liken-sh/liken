@@ -110,10 +110,10 @@ pub(super) fn path(version: &Path, key: &Key) -> Option<PathBuf> {
     Some(version.join(&hex[..2]).join(&hex[2..]))
 }
 
-fn valid_shard(name: &str) -> bool {
+pub(super) fn valid_shard(name: &str) -> bool {
     name.len() == 2 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-fn valid_name(name: &str) -> bool {
+pub(super) fn valid_name(name: &str) -> bool {
     name.len() == 62 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

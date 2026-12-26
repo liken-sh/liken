@@ -8,7 +8,7 @@ import (
 )
 
 // a namespace the desk holds nothing for reads offline, which is the
-// state before its catalog pod first connects.
+// state before its reporter first connects.
 func TestReportersReadOfflineUntilTheyConnect(t *testing.T) {
 	desk := newReporters(make(chan struct{}, 1))
 

@@ -37,10 +37,9 @@ var watchedKinds = map[string]struct{ apiVersion, kind string }{
 	jobsAllPath:            {batchAPIVersion, "Job"},
 	nodesPath:              {"v1", "Node"},
 	servicesAllPath:        {"v1", "Service"},
-	endpointSlicesAllPath:  {endpointSliceAPIVersion, "EndpointSlice"},
 	configMapsAllPath:      {"v1", "ConfigMap"},
 	claimTemplatesAllPath:  {deviceAPIVersion, "ResourceClaimTemplate"},
-	budgetsAllPath:         {pdbAPIVersion, "PodDisruptionBudget"},
+	databasesAllPath:       {databaseAPIVersion, "Database"},
 	testBrokersPath:        {"mqtt.liken.sh/v1alpha1", "Broker"},
 	serviceAccountsAllPath: {"v1", "ServiceAccount"},
 	roleBindingsAllPath:    {rbacAPIVersion, "RoleBinding"},
@@ -50,10 +49,9 @@ var watchedKinds = map[string]struct{ apiVersion, kind string }{
 // name in each namespace, which only its watches read.
 const (
 	servicesAllPath       = "/api/v1/services"
-	endpointSlicesAllPath = "/apis/" + endpointSliceAPIVersion + "/endpointslices"
 	configMapsAllPath     = "/api/v1/configmaps"
 	claimTemplatesAllPath = "/apis/" + deviceAPIVersion + "/resourceclaimtemplates"
-	budgetsAllPath        = "/apis/" + pdbAPIVersion + "/poddisruptionbudgets"
+	databasesAllPath      = "/apis/" + databaseAPIVersion + "/databases"
 )
 
 // One open watch: the collection and the selector it asked for, and the

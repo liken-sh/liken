@@ -12,7 +12,7 @@ import (
 // The report the reporter publishes for the house's movies, delivered on
 // its topic the way the broker delivers it.
 func publishRuns(operator *operator, runs ...libraryRun) {
-	payload, err := json.Marshal(libraryReport{Runs: runs})
+	payload, err := json.Marshal(libraryReport{Database: "house-catalog", Runs: runs})
 	if err != nil {
 		panic(err)
 	}
@@ -42,15 +42,6 @@ func TestARunThatEndsLeavesOneLine(t *testing.T) {
 			name:    "a run that failed",
 			reports: [][]libraryRun{{runStarted}, {runStarted, runFailed}},
 			want:    []string{"the job movies-walk-1 ended its enrich run with a failure: the catalog answered 503: no leader"},
-		},
-		{
-			name: "a finished row written again with its write",
-			reports: [][]libraryRun{{runStarted}, {runEnded}, {func() libraryRun {
-				again := runEnded
-				again.Actor, again.Version = sqliteAgentActor, 77
-				return again
-			}()}},
-			want: []string{"finished its scan run"},
 		},
 		{
 			name:    "the same report published again",

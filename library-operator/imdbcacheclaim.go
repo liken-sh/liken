@@ -63,8 +63,7 @@ func buildDatasetsClaim(provider *MetadataProvider, class string) *PersistentVol
 }
 
 // The Cached verdict, and the claim behind it. A claim on any other class is
-// ReadWriteOnce, and a Job that mounts it and its own catalog claim on
-// another node never starts. So with no per-node class the operator makes no
+// ReadWriteOnce, and a second Job that mounts it on another node never starts. So with no per-node class the operator makes no
 // claim, and each run asks the provider directly. The claim follows
 // the create-once rule of every claim this operator writes.
 func (o *operator) standDatasetsCache(ctx context.Context, provider *MetadataProvider) Condition {

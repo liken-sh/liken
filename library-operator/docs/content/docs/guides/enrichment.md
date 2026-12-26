@@ -265,8 +265,7 @@ The scrub-bar thumbnails are the `trickplay` fact, which runs where
 `spec.trickplay.enabled` is set. One title's decode runs for minutes,
 so the fact runs in a worker `Job` of its own, outside the `Job` that
 walks the `Library`. A walk and a webhook's rescan never wait for a
-decode, because the worker runs no catalog agent and holds none of the
-`Library`'s catalog claim.
+decode, because the worker does not use the catalog.
 
 The worker gets its videos from the bus. When every phase of a
 `Job` of the `Library` has ended, the `Job`'s close container reads
@@ -926,10 +925,9 @@ library has a model and one of these holds:
   the library runs, so the last videos of a backfill and a single new
   episode do not wait for 50.
 
-The `Job` is one pod on the titles image, with the catalog agent of a
-library `Job` beside it on the library's catalog claim. So it runs only
-while no other `Job` of the library that holds that claim runs, and a
-walk waits for it. It also waits for a fit `Job`. It mounts the library
+The `Job` is one pod on the titles image, and it writes to the catalog. So
+it runs only while no other `Job` of the library that uses the catalog
+runs, and a walk waits for it. It also waits for a fit `Job`. It mounts the library
 read-only, writes the paths of the videos into a file in an `emptyDir`,
 and runs `titles place` once, on four threads, over every reading, because
 `place` places the episodes of a folder together. A reading that the
@@ -1346,15 +1344,16 @@ result is `error`, the people of the last answer stay on the list, and the
 next ask is a day later. To ask again now, set the fact's time in the
 `Library`'s [`spec.refresh`](/docs/reference/libraries/).
 
-To see the deaths of the last weeks that the catalog knows:
+To see the deaths of the last weeks that the catalog knows,
+[query the catalog](/docs/guides/catalog/#reading-the-catalog-by-hand):
 
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+    kubectl liken sqlite query media-catalog -n media \
       "SELECT library, name, born, died, died_found FROM contributors WHERE died >= date('now', '-37 days') ORDER BY died DESC"
 
 To see who TMDb is asked about, and when Wikidata was last asked, which is
 the row of `.contributors`:
 
-    kubectl -n media exec media-catalog-0 -c catalog -- /corrosion query \
+    kubectl liken sqlite query media-catalog -n media \
       "SELECT library, item, result, datetime(at, 'unixepoch') FROM attempts WHERE concern = 'contributor.deaths'"
 
 If you expected someone and they are not on the screen, check these causes:

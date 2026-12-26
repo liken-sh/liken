@@ -4,8 +4,7 @@ package main
 
 // This file replaces operatorprocess.go in the pod build, the binary
 // that runs every role but the operator: the scanner and the enricher
-// in each library Job, the confirmer and the reporter in each catalog
-// pod, the progress agent, and the Jellyfin roles. The operator links
+// in each library Job, the reporter, the recorder, and the Jellyfin roles. The operator links
 // client-go for its watches and its Lease, and the Lease links
 // client-go's typed clientset and its scheme. That more than doubles
 // the binary and the memory each role takes at start, and those roles

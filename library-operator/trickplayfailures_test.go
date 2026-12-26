@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +15,7 @@ import (
 // A gap read that fails is an error, so the worker fails and works no part of
 // a gap it could not read whole.
 func TestAGapReadThatIsRefusedIsAnError(t *testing.T) {
-	catalog := NewCatalog(unreachableAddress, refusedClient())
+	catalog := refusingEverything()
 
 	if _, err := catalog.workItems(t.Context(), factTrickplay, trickplayLibrary, ledgerTime, reopenTime{}); err == nil {
 		t.Error("the gap read answered, want the refused read as an error")
@@ -26,13 +25,11 @@ func TestAGapReadThatIsRefusedIsAnError(t *testing.T) {
 // A row the gap read cannot use is no work, so a short answer or a row with
 // no path leaves the gap.
 func TestARowTheTrickplayGapCannotUseIsNoWork(t *testing.T) {
-	body := `{"columns":["path","size_bytes","duration_ms"]}` + "\n" +
-		`{"row":[1,["",5,100]]}` + "\n" +
-		`{"row":[2,["A/a.mkv",5]]}` + "\n" +
-		`{"eoq":{"time":0.1}}` + "\n"
+	catalog := catalogOver(&stubCopy{read: func(statement) ([][]any, error) {
+		return [][]any{{"", int64(5), int64(100)}, {"A/a.mkv", int64(5)}}, nil
+	}})
 
-	items, err := streamingServer(t, http.StatusOK, body).
-		workItems(t.Context(), factTrickplay, trickplayLibrary, ledgerTime, reopenTime{})
+	items, err := catalog.workItems(t.Context(), factTrickplay, trickplayLibrary, ledgerTime, reopenTime{})
 	if err != nil {
 		t.Fatal(err)
 	}

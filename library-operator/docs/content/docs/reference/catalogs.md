@@ -8,22 +8,26 @@ toc: true
 
 # `Catalog`
 
-A `Catalog` is a namespace's shared catalog: one Corrosion cluster that
-every `Library` in the namespace writes into. Declare one `Catalog` in a
-namespace. It runs the catalog pod, the one durable member of that
-cluster, which holds the namespace's catalog on a durable claim and
-reports what it holds over the bus. It sizes that claim, the claim
-every `Library`'s `Job`s take, and the claim every screen's agent runs
-on, and it owns the pod, its claim, and the namespace's catalog
-`Service` and `EndpointSlice`.
+A `Catalog` is a namespace's shared catalog, which every `Library` in the
+namespace writes into. Declare one `Catalog` in a namespace.
+`library-operator` makes two `Database`s of
+[sqlite-operator](https://liken.sh/sqlite/) for it, in the same namespace:
+
+| `Database` | Holds | When the `Catalog` is deleted |
+|---|---|---|
+| `<catalog>-catalog` | The titles, the files, and their details. A walk of each `Library` makes them again. | Kubernetes deletes it. |
+| `<catalog>-progress` | The watch history, which nothing can make again. | It stays. Delete it yourself if you want the history gone. |
+
+When a `Database` of that name exists, `library-operator` takes it over
+with its rows. It never deletes a `Database`. It also runs two pods for
+the `Catalog`: the reporter, which publishes what the catalog holds, and
+the recorder, which writes the watch history.
 
 A `Catalog` name is at most 32 characters, because `library-operator` builds the names
 of the objects it creates from it, and Kubernetes limits some of those
 names to 63 characters.
 
-Each catalog agent holds the whole namespace's catalog, because the
-cluster gossips every row to every peer. So one size covers the whole
-namespace, on the `Catalog`, in place of a size on each `Library`.
+This `Catalog` keeps both `Database`s on two nodes:
 
     apiVersion: library.liken.sh/v1alpha1
     kind: Catalog
@@ -32,113 +36,114 @@ namespace, on the `Catalog`, in place of a size on each `Library`.
       namespace: media
     spec:
       storage:
-        size: 4Gi
+        copies: 2
+      progress:
+        copies: 2
 
 A namespace has exactly one `Catalog`. A `Library` in a namespace with no
 `Catalog` waits until one exists, and more than one `Catalog` marks every
-`Catalog` in the namespace `Blocked` and runs no cluster. An empty
-`storageClassName` binds each catalog volume to the cluster's default
-`StorageClass`. A `claimName` names an existing claim for the catalog
-pod to mount in place of the one the operator provisions. A SQLite
-file on a claim served over NFS can corrupt when its node is lost, so
-prefer a `StorageClass` that binds node-local storage. A
-`spec.screens.storageClassName` classes the screens' claims apart from
-the durable one, and omitted, the cluster's default binds them too.
-
-## Gossip
-
-The agents of both stores gossip over mutual TLS, with a certificate
-that `library-operator` signs for each pod. No field turns it off. The
-condition `GossipSecured` says whether every member has its
-certificate, and the `GOSSIP` column shows its reason. The
-[catalog guide](/docs/guides/catalog/#how-gossip-is-secured) explains
-how the certificates are issued.
-
-## The progress store in a Database
-
-The annotation `library.liken.sh/progress-database` has the name of a
-`Database` of sqlite-operator in the namespace of the `Catalog`. The
-progress store is then there, and no longer in Corrosion. Follow the guide
-[Move the watch history to a Database](/docs/guides/progress-database/),
-because nothing is recorded until its rows are imported. The condition
-`ProgressInDatabase` is on a `Catalog` with this annotation alone:
-
-| Status | Reason | Meaning |
-|---|---|---|
-| `Unknown` | `RecorderNotReady` | The recorder has not opened the `Database`. Look at the pod `<catalog>-progress-0`. |
-| `False` | `ImportNeeded` | The `Database` has no play. The message has the command for the import. |
-| `True` | `Imported` | The recorder and the screens use the `Database`. |
-
-## Copies that have caught up
-
-When a store has two or more copies, each copy runs a `catchup`
-container whose readiness says whether the copy has caught up with its
-peers. The [catalog guide](/docs/guides/catalog/#when-a-copy-has-caught-up)
-explains the verdict.
-
-| State | Ready |
-|---|---|
-| `NoHandshake` | no |
-| `NoMembers` | no |
-| `Receiving` | no |
-| `Behind` | no |
-| `AgentUnreachable` | no |
-| `CaughtUp` | yes |
-| `GapsNoPeerHolds` | yes |
-| `NotQuiet` | yes |
-
-The condition `CopiesCaughtUp` is `False` while a copy that runs
-`catchup` has not caught up, a copy that has not started included, with the reason `CatalogCopiesBehind`
-or `ProgressCopiesBehind`, and `True` with `CaughtUp` otherwise.
+`Catalog` in the namespace `Blocked` and creates nothing.
 
 | Annotation | Value | Effect |
 |---|---|---|
-| `library.liken.sh/suspend-disruption-budgets` | the reason | The operator deletes the `PodDisruptionBudget` of each store and writes neither back while the annotation stays. |
+| `library.liken.sh/media-read-only` | any but `false` | No `Job` of the namespace writes to a media volume. A walk still reads the media and writes the catalog. |
 
 The namespace's shared catalog. Declare one Catalog in a namespace, and every Library in it writes into that catalog.
 
 ## spec
 
-Where the catalog is stored and how large each agent's copy is.
+Where the catalog and the watch history are kept, and what the screens of the namespace show.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="spec--storage"></span>`storage` | [object](#specstorage) | yes | The catalog of record every other agent copies, held on one claim that every durable copy mounts. The size is also the size of every working copy, and the class is the default class for the progress and libraries claims. |
-| <span id="spec--progress"></span>`progress` | [object](#specprogress) | no | The claim the progress store runs on: who watched what, and how far. Each field defaults to the field of the same name under storage, so a Catalog that names neither keeps the store on the catalog's class at the catalog's size. |
-| <span id="spec--libraries"></span>`libraries` | [object](#speclibraries) | no | The claim each Library's Jobs run on, one Job at a time, named after the Library with the suffix -catalog. Each is a working copy of the whole catalog that a Job rebuilds from the catalog of record, so a namespace that keeps the catalog of record on a durable class keeps these on a node-local class such as local-path. On a per-node class the claim is ReadWriteOncePod, so Kubernetes admits one pod of it in the cluster at a time. |
+| <span id="spec--storage"></span>`storage` | [object](#specstorage) | no | The nodes that keep the catalog. The operator makes the `Database` `<catalog>-catalog`, or takes over the one that exists, and Kubernetes deletes it with the `Catalog`. Every node that runs a `Job` or a screen gets a copy too, while the pod runs. |
+| <span id="spec--progress"></span>`progress` | [object](#specprogress) | no | The nodes that keep the watch history: who watched what, and how far. The operator makes the `Database` `<catalog>-progress`, or takes over the one that exists. Nothing can make its rows again, so it has no owner and stays when you delete the `Catalog`. Delete the `Database` yourself when you want the history gone. |
 | <span id="spec--screens"></span>`screens` | [object](#specscreens) | no | The settings every screen pod in the namespace takes. |
-| <span id="spec--jellyfin"></span>`jellyfin` | [object](#specjellyfin) | no | The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, beside the progress store. The pod records what Jellyfin reports into the progress store, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair. |
+| <span id="spec--jellyfin"></span>`jellyfin` | [object](#specjellyfin) | no | The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, which mounts the progress `Database`. The pod records what Jellyfin reports there, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair. |
 | <span id="spec--seasons"></span>`seasons` | [\[\]object](#specseasons) | no | The themes of the year that every screen in the namespace offers on its home page, each between two dates. The operator decides which titles belong to a theme when it scans a Library, and a screen shows a strip of them only between the dates. The list replaces the default, so name every season you want. An empty list, `[]`, turns the strips off. The dates are days in the household's time zone, which the media.liken.sh `MediaPreferences` sets. A change replaces the screen pods. |
 | <span id="spec--subgenres"></span>`subgenres` | [\[\]object](#specsubgenres) | no | The subgenres that the home page can have a strip of, such as Heists or Time travel. There is no default: a `Catalog` that names no subgenre has no strip of one. Start from the list in https://liken.sh/library/examples/subgenres.yaml, and read https://liken.sh/library/docs/guides/seasons-and-subgenres/ to choose and change the entries. A film or a series is in a subgenre when it has one of the `keywords`, when its pictures fit `picture`, or when it is a film no longer than `maxMinutes`. The next scan of each `Library` applies a change, and it opens no video and asks no provider. A strip needs at least 4 films or series, and the subgenres that have them take turns on the home page, four each day. |
 
 ### spec.storage
 
-The catalog of record every other agent copies, held on one claim that every durable copy mounts. The size is also the size of every working copy, and the class is the default class for the progress and libraries claims.
+The nodes that keep the catalog. The operator makes the `Database` `<catalog>-catalog`, or takes over the one that exists, and Kubernetes deletes it with the `Catalog`. Every node that runs a `Job` or a screen gets a copy too, while the pod runs.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specstorage--size"></span>`size` | string | no | The size of each agent's catalog volume. A catalog of 1,600 films and 200 series is about 1.1 GiB at rest, and a copy's first sync reaches about one and a half times that before Corrosion returns the pages it staged the changes in. A screen also keeps its index of the dialogue on this volume, a few hundred MiB while it is built. Default: `4Gi`. |
-| <span id="specstorage--storageclassname"></span>`storageClassName` | string | no | The StorageClass each agent's catalog volume binds to. Omitted, the cluster's default binds it. A class the per-node driver serves, whose provisioner is per-node.liken.sh, lets the operator run more than one copy of the catalog, because every copy then holds a directory of its own on the node where it runs. The operator reads the provisioner of the class and never matches its name. |
-| <span id="specstorage--claimname"></span>`claimName` | string | no | An existing PersistentVolumeClaim in this namespace for every copy of the catalog to mount, in place of the one the operator provisions. The operator creates no claim and no volume when it is set. |
-| <span id="specstorage--replicas"></span>`replicas` | integer | no | How many durable copies of the catalog the operator runs for the namespace. The copies are peers that Corrosion syncs from one another, and every copy mounts one claim of storage.size, named after the Catalog with the suffix -catalog. More than one copy needs a per-node class. On any other class the operator runs one copy, and the Ready condition is False with the reason ClassNotPerNode. No two copies share a node, so a copy the scheduler cannot place stays Pending and the Catalog is not Ready. A copy on a node that stays NotReady for ten minutes is deleted and started again elsewhere. It takes the claim with it only on a class that binds the claim to the node. A copy taken away by a lower count loses its pod alone, because the claim serves the copies that remain. Default: `1`. |
+| <span id="specstorage--copies"></span>`copies` | integer | no | Number of nodes that keep a copy of the catalog for good. Omitted, a `Database` that exists keeps its own count, and a new one has 1. With one copy, a lost disk takes the catalog with it, and a walk of each `Library` makes it again. |
+| <span id="specstorage--nodeselector"></span>`nodeSelector` | [object](#specstoragenodeselector) | no | Nodes that keep it, as in `spec.durable.nodeSelector` of a `Database`. An empty selector matches all nodes. Omitted, a `Database` that exists keeps its own selector, and a new one selects the nodes with the label `node-role.kubernetes.io/control-plane`. |
+| <span id="specstorage--tolerations"></span>`tolerations` | [\[\]object](#specstoragetolerations) | no | Taints of those nodes that the copies tolerate, as in `spec.tolerations` of a pod. Omitted, a `Database` that exists keeps its own, and a new one without a `nodeSelector` here tolerates the taint `node-role.kubernetes.io/control-plane`. |
+
+#### spec.storage.nodeSelector
+
+Nodes that keep it, as in `spec.durable.nodeSelector` of a `Database`. An empty selector matches all nodes. Omitted, a `Database` that exists keeps its own selector, and a new one selects the nodes with the label `node-role.kubernetes.io/control-plane`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specstoragenodeselector--matchlabels"></span>`matchLabels` | map[string]string | no | Each key must have the given value on the node. Omit for no equality tests. |
+| <span id="specstoragenodeselector--matchexpressions"></span>`matchExpressions` | [\[\]object](#specstoragenodeselectormatchexpressions) | no | All requirements must match in addition to `matchLabels`. Defaults to none. |
+
+#### spec.storage.nodeSelector.matchExpressions[]
+
+All requirements must match in addition to `matchLabels`. Defaults to none.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specstoragenodeselectormatchexpressions--key"></span>`key` | string | yes | Node label to test, including its optional prefix. |
+| <span id="specstoragenodeselectormatchexpressions--operator"></span>`operator` | string | yes | Whether the label value belongs to a set or the label exists. One of: `In`, `NotIn`, `Exists`, `DoesNotExist`. |
+| <span id="specstoragenodeselectormatchexpressions--values"></span>`values` | []string | no | Label values for `In` or `NotIn`. Omit for existence tests. |
+
+#### spec.storage.tolerations[]
+
+Taints of those nodes that the copies tolerate, as in `spec.tolerations` of a pod. Omitted, a `Database` that exists keeps its own, and a new one without a `nodeSelector` here tolerates the taint `node-role.kubernetes.io/control-plane`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specstoragetolerations--key"></span>`key` | string | no | Key of the taint. Omit it with `Exists` to tolerate every taint. |
+| <span id="specstoragetolerations--operator"></span>`operator` | string | no | Whether the taint needs the given value. Defaults to `Equal`. One of: `Exists`, `Equal`. |
+| <span id="specstoragetolerations--value"></span>`value` | string | no | Value of the taint for `Equal`. Defaults to the empty value. |
+| <span id="specstoragetolerations--effect"></span>`effect` | string | no | Effect of the taint. Omit it to match every effect. One of: `NoSchedule`, `PreferNoSchedule`, `NoExecute`. |
+| <span id="specstoragetolerations--tolerationseconds"></span>`tolerationSeconds` | integer | no | Seconds that a copy stays after a `NoExecute` taint appears. Omit it to stay for good. |
 
 ### spec.progress
 
-The claim the progress store runs on: who watched what, and how far. Each field defaults to the field of the same name under storage, so a Catalog that names neither keeps the store on the catalog's class at the catalog's size.
+The nodes that keep the watch history: who watched what, and how far. The operator makes the `Database` `<catalog>-progress`, or takes over the one that exists. Nothing can make its rows again, so it has no owner and stays when you delete the `Catalog`. Delete the `Database` yourself when you want the history gone.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specprogress--size"></span>`size` | string | no | The size of the progress claim, in a binary unit such as 256Mi. The progress rows are small next to the catalog, so a namespace that keeps both central stores on a durable class names a smaller size here. Omitted, the claim takes storage.size. A size change applies to a new claim, not an existing one, because a bound claim's spec is immutable. Delete the existing claim, and the next pass creates it at the new size. |
-| <span id="specprogress--storageclassname"></span>`storageClassName` | string | no | The StorageClass the progress claim binds to. Omitted, the claim takes storage.storageClassName, and when that is also omitted the cluster's default binds it. A per-node class lets the operator run more than one copy of the progress store, on the same terms as storage.storageClassName. |
-| <span id="specprogress--replicas"></span>`replicas` | integer | no | How many durable copies of the progress store the operator runs for the namespace, on the same terms as storage.replicas, against the class this block names. Every copy mounts one claim, named after the Catalog with the suffix -progress. More than one copy needs a per-node class here as well, and on any other class the Ready condition is False with the reason ClassNotPerNode. The first copy records what crosses the bus, and every copy after it holds the rows. Default: `1`. |
+| <span id="specprogress--copies"></span>`copies` | integer | no | Number of nodes that keep a copy of the watch history for good. Omitted, a `Database` that exists keeps its own count, and a new one has 1. Nothing makes the watch history again, so have 2 or more where the cluster has the nodes for it. |
+| <span id="specprogress--nodeselector"></span>`nodeSelector` | [object](#specprogressnodeselector) | no | Nodes that keep it, as in `spec.durable.nodeSelector` of a `Database`. An empty selector matches all nodes. Omitted, the selector of `storage` applies, and without that one the same default. |
+| <span id="specprogress--tolerations"></span>`tolerations` | [\[\]object](#specprogresstolerations) | no | Taints of those nodes that the copies tolerate, as in `spec.tolerations` of a pod. Omitted, the tolerations of `storage` apply, and without those the same default. |
 
-### spec.libraries
+#### spec.progress.nodeSelector
 
-The claim each Library's Jobs run on, one Job at a time, named after the Library with the suffix -catalog. Each is a working copy of the whole catalog that a Job rebuilds from the catalog of record, so a namespace that keeps the catalog of record on a durable class keeps these on a node-local class such as local-path. On a per-node class the claim is ReadWriteOncePod, so Kubernetes admits one pod of it in the cluster at a time.
+Nodes that keep it, as in `spec.durable.nodeSelector` of a `Database`. An empty selector matches all nodes. Omitted, the selector of `storage` applies, and without that one the same default.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="speclibraries--storageclassname"></span>`storageClassName` | string | no | The StorageClass a Library's catalog claim binds to. Omitted, it takes storage.storageClassName, and when that is also omitted the cluster's default binds it. There is no size here: every agent holds the whole catalog, so the claim takes storage.size. |
+| <span id="specprogressnodeselector--matchlabels"></span>`matchLabels` | map[string]string | no | Each key must have the given value on the node. Omit for no equality tests. |
+| <span id="specprogressnodeselector--matchexpressions"></span>`matchExpressions` | [\[\]object](#specprogressnodeselectormatchexpressions) | no | All requirements must match in addition to `matchLabels`. Defaults to none. |
+
+#### spec.progress.nodeSelector.matchExpressions[]
+
+All requirements must match in addition to `matchLabels`. Defaults to none.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specprogressnodeselectormatchexpressions--key"></span>`key` | string | yes | Node label to test, including its optional prefix. |
+| <span id="specprogressnodeselectormatchexpressions--operator"></span>`operator` | string | yes | Whether the label value belongs to a set or the label exists. One of: `In`, `NotIn`, `Exists`, `DoesNotExist`. |
+| <span id="specprogressnodeselectormatchexpressions--values"></span>`values` | []string | no | Label values for `In` or `NotIn`. Omit for existence tests. |
+
+#### spec.progress.tolerations[]
+
+Taints of those nodes that the copies tolerate, as in `spec.tolerations` of a pod. Omitted, the tolerations of `storage` apply, and without those the same default.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specprogresstolerations--key"></span>`key` | string | no | Key of the taint. Omit it with `Exists` to tolerate every taint. |
+| <span id="specprogresstolerations--operator"></span>`operator` | string | no | Whether the taint needs the given value. Defaults to `Equal`. One of: `Exists`, `Equal`. |
+| <span id="specprogresstolerations--value"></span>`value` | string | no | Value of the taint for `Equal`. Defaults to the empty value. |
+| <span id="specprogresstolerations--effect"></span>`effect` | string | no | Effect of the taint. Omit it to match every effect. One of: `NoSchedule`, `PreferNoSchedule`, `NoExecute`. |
+| <span id="specprogresstolerations--tolerationseconds"></span>`tolerationSeconds` | integer | no | Seconds that a copy stays after a `NoExecute` taint appears. Omit it to stay for good. |
 
 ### spec.screens
 
@@ -146,20 +151,20 @@ The settings every screen pod in the namespace takes.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specscreens--storageclassname"></span>`storageClassName` | string | no | The StorageClass both of a screen's claims bind to. Omitted, the cluster's default binds them. A node-local class such as local-path is the right one, because a screen pod is already pinned to the machine that holds its display. On such a class, a screen the scheduler refuses for five minutes loses its pod and both claims, and the next pass creates them again where the display is. On a per-node class the claims pin the pod to no node, and the operator never deletes them. |
-| <span id="specscreens--artcache"></span>`artCache` | [object](#specscreensartcache) | no | The volume each screen's browser keeps its scaled art on: posters, backdrops, episode stills, logos, and headshots. A screen that restarts draws the wall from art it already scaled. |
+| <span id="specscreens--storageclassname"></span>`storageClassName` | string | no | The StorageClass that the art claim of each screen binds to. Omitted, the cluster's default binds it. A node-local class such as local-path is the right one, because a screen pod runs only on the machine that has its display. On such a class, a screen the scheduler refuses for five minutes loses its pod and its claim, and the next pass creates them again where the display is. On a per-node class the claim pins the pod to no node, and the operator never deletes it. |
+| <span id="specscreens--artcache"></span>`artCache` | [object](#specscreensartcache) | no | The volume each screen's browser keeps its scaled art on: posters, backdrops, episode stills, logos, and headshots. A screen that restarts draws the wall from art it already scaled. The volume also has the browser's index of the dialogue. |
 
 #### spec.screens.artCache
 
-The volume each screen's browser keeps its scaled art on: posters, backdrops, episode stills, logos, and headshots. A screen that restarts draws the wall from art it already scaled.
+The volume each screen's browser keeps its scaled art on: posters, backdrops, episode stills, logos, and headshots. A screen that restarts draws the wall from art it already scaled. The volume also has the browser's index of the dialogue.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specscreensartcache--size"></span>`size` | string | no | The size of each screen's art claim, in a binary unit such as 2Gi. The browser is told to keep 128 MiB under it. A size change applies to new screens, not existing ones, because a bound claim's spec is immutable. Delete an existing screen's claim, and the next pass creates it at the new size. Default: `2Gi`. |
+| <span id="specscreensartcache--size"></span>`size` | string | no | The size of each screen's art claim, in a binary unit such as 3Gi. The art takes at most this size less 1 GiB, which stays free for the index, or half of it on a claim smaller than 2Gi. A size change applies to new screens, not existing ones, because a bound claim's spec is immutable. Delete an existing screen's claim, and the next pass creates it at the new size. Default: `3Gi`. |
 
 ### spec.jellyfin
 
-The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, beside the progress store. The pod records what Jellyfin reports into the progress store, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair.
+The Jellyfin server this namespace keeps playback progress with, in both directions. A Catalog that names one makes the operator run a pod and a Service named after the Catalog with the suffix -jellyfin, which mounts the progress `Database`. The pod records what Jellyfin reports there, and writes what a screen played back to Jellyfin. Omitted, the operator runs neither and deletes the previous pair.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -199,55 +204,43 @@ The subgenres that the home page can have a strip of, such as Heists or Time tra
 
 ## status
 
-The catalog cluster that this Catalog runs. Only the library operator writes it.
+The two `Databases` of this `Catalog` and the screens that read them. Only the library operator writes it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="status--members"></span>`members` | []string | no | The pods that are members of the namespace's catalog cluster: the durable copies of the catalog, the pods of the Jobs that are running, and the screen pods. |
-| <span id="status--storagesize"></span>`storageSize` | string | no | The storage size the agents were given. |
-| <span id="status--replicas"></span>`replicas` | [object](#statusreplicas) | no | The durable copies of the namespace's two stores: for each, the count that is up beside the count the Catalog asks for. |
-| <span id="status--screens"></span>`screens` | [\[\]object](#statusscreens) | no | One entry per screen pod in the namespace, in Player order: the Player it draws for, the claim its catalog agent runs on, the claim its art cache is on, the node it runs on, and its phase. A screen whose namespace has no single Catalog runs on emptyDirs and names neither claim. |
+| <span id="status--catalog"></span>`catalog` | [object](#statuscatalog) | no | The `Database` of the catalog. Absent while the operator cannot read it. |
+| <span id="status--progress"></span>`progress` | [object](#statusprogress) | no | The `Database` of the watch history. Absent while the operator cannot read it. |
+| <span id="status--screens"></span>`screens` | [\[\]object](#statusscreens) | no | One entry per screen pod in the namespace, in Player order: the Player it draws for, the claim its art cache is on, the node it runs on, and its phase. A screen whose namespace has no single Catalog has its art on an emptyDir and names no claim. |
 | <span id="status--jellyfin"></span>`jellyfin` | [object](#statusjellyfin) | no | The one-time backfill of the progress the namespace's Jellyfin server already held before this operator recorded it: the server it ran against, its current phase, and when it finished. Present only while spec.jellyfin names a server. |
-| <span id="status--catalogbehind"></span>`catalogBehind` | [object](#statuscatalogbehind) | no | The spell in which a durable copy of the catalog has not caught up with its peers. While CopiesCaughtUp is False with the reason CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog until an hour after `since`. A copy of the progress store starts no spell. Absent while no spell runs. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | The typed observations the operator keeps on this Catalog, in the standard Kubernetes form. ProgressInDatabase, on a Catalog with the annotation `library.liken.sh/progress-database` alone, says whether the Database has the watch history. Ready is True when every durable copy of the catalog runs with every container ready, the `catchup` container excepted, because a copy that is behind is still a copy that is up; CopiesCaughtUp reports `catchup`. It is False with the reason ClassNotPerNode when the Catalog asks for copies of a store on a class that cannot hold more than one, and otherwise False with the reason PodPending, PodFailed, or ManyCatalogs, naming the first copy that is not up. While no pod that connects to the broker can start in the namespace, Ready is False with the reason BrokerUnavailable when the Broker that LIBRARY_BROKER names does not exist or has no status.address, NameInUse when a ServiceAccount or RoleBinding named library-client in the namespace was not created by the operator, or ServiceAccountNotCreated when the API server refused the create of either. The first copy of each store then keeps running as it was, or starts without its reporter or its recorder when it is missing or ended. PodFailed names a copy that the kubelet ended, while it waits for its replacement, while a finalizer keeps it after the delete, or while its node is not Ready, and it stays while each replacement is Pending, until one runs. A copy that stops after a delete, such as a copy that the operator replaces because the pod it builds has changed, is PodPending. CopiesCaughtUp is False while a durable copy that runs `catchup` has not caught up, a copy that has not started included and a copy the scheduler has refused for five minutes excepted, with the reason CatalogCopiesBehind for a copy of the catalog or ProgressCopiesBehind for a copy of the progress store, and its message names those copies. It also names the copies that the PodDisruptionBudgets leave out because the scheduler cannot place them, and says when the annotation `library.liken.sh/suspend-disruption-budgets` suspends the budgets. While it is False with CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog, for up to an hour after `status.catalogBehind.since`. GossipSecured is True with the reason MutualTLS when every running member of both stores has its certificate. Every member gossips over mutual TLS, so a member without a certificate does not gossip. When it is False, the reason is the first of these that applies. CertificatesUnavailable: the cluster does not serve `podcertificaterequests`, so each new member waits for a certificate that nothing issues. CertificateDenied: the signer denied or failed the certificate request of a member, and the message names the pod. CertificatePending: a member has waited more than 2 minutes for its certificate, or its certificate expires in less than a sixth of its lifetime. PlaintextMember: a running member has no certificate volume, because an operator from before mutual TLS built it, and the message names the pod. GossipSecured covers gossip between the agents only. The progress store also takes writes from the MQTT broker, which GossipSecured does not cover. When the Broker's address is mqtts://, the broker's TLS and the certificate of each client protect those writes. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | What the operator last saw, in the standard Kubernetes form. `Ready` is `True` when both `Databases` are ready and the reporter and the recorder have caught up with them. It is `False` with one of these reasons. `ManyCatalogs`: the namespace has more than one `Catalog`. `DatabasesNotServed`: sqlite-operator is not installed. `DatabaseNotReady`: a `Database` is not ready, and the message has its own words. `ProgressNotImported`: the claim `<catalog>-progress` of an earlier release exists and the progress `Database` has no play, so nothing is recorded until you import the watch history or delete the claim. `BrokerUnavailable`: the `Broker` that `LIBRARY_BROKER` names does not exist or has no `status.address`. `NameInUse`: a `ServiceAccount` or `RoleBinding` named `library-client` in the namespace was not created by the operator. `ServiceAccountNotCreated`: the API server refused the create of either. `PodPending` or `PodFailed`: the pod of the reporter or of the recorder does not run. `CatchingUp`: a copy does not have the newest rows yet. |
 
-### status.replicas
+### status.catalog
 
-The durable copies of the namespace's two stores: for each, the count that is up beside the count the Catalog asks for.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| <span id="statusreplicas--catalog"></span>`catalog` | [object](#statusreplicascatalog) | no | The copies of the catalog. |
-| <span id="statusreplicas--progress"></span>`progress` | [object](#statusreplicasprogress) | no | The copies of the progress store. |
-
-#### status.replicas.catalog
-
-The copies of the catalog.
+The `Database` of the catalog. Absent while the operator cannot read it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="statusreplicascatalog--ready"></span>`ready` | integer | no | How many copies run with every container ready. |
-| <span id="statusreplicascatalog--wanted"></span>`wanted` | integer | no | How many copies the Catalog asks for, from storage.replicas. The count is the one the Catalog states, so a Catalog whose class cannot hold more than one copy reports the copies it asked for beside the one that is up. |
+| <span id="statuscatalog--database"></span>`database` | string | no | The name of the `Database`, in this namespace. |
+| <span id="statuscatalog--readykeepers"></span>`readyKeepers` | integer | no | How many of its durable copies are ready, as its own status says. |
 
-#### status.replicas.progress
+### status.progress
 
-The copies of the progress store.
+The `Database` of the watch history. Absent while the operator cannot read it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="statusreplicasprogress--ready"></span>`ready` | integer | no | How many copies run with every container ready. |
-| <span id="statusreplicasprogress--wanted"></span>`wanted` | integer | no | How many copies the Catalog asks for, from progress.replicas. |
+| <span id="statusprogress--database"></span>`database` | string | no | The name of the `Database`, in this namespace. |
+| <span id="statusprogress--readykeepers"></span>`readyKeepers` | integer | no | How many of its durable copies are ready, as its own status says. |
 
 ### status.screens[]
 
-One entry per screen pod in the namespace, in Player order: the Player it draws for, the claim its catalog agent runs on, the claim its art cache is on, the node it runs on, and its phase. A screen whose namespace has no single Catalog runs on emptyDirs and names neither claim.
+One entry per screen pod in the namespace, in Player order: the Player it draws for, the claim its art cache is on, the node it runs on, and its phase. A screen whose namespace has no single Catalog has its art on an emptyDir and names no claim.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusscreens--player"></span>`player` | string | no | The Player the screen draws for. |
-| <span id="statusscreens--claim"></span>`claim` | string | no | The claim the screen's catalog agent runs on, or empty for a screen on an emptyDir. |
 | <span id="statusscreens--artclaim"></span>`artClaim` | string | no | The claim the screen's art cache is on, or empty for a screen on an emptyDir. |
-| <span id="statusscreens--node"></span>`node` | string | no | The node the screen pod runs on. On a node-local class it is the node both of its claims are bound to. |
+| <span id="statusscreens--node"></span>`node` | string | no | The node the screen pod runs on. On a node-local class it is the node its claim is bound to. |
 | <span id="statusscreens--phase"></span>`phase` | string | no | The screen pod's phase, as the kubelet reports it. |
 
 ### status.jellyfin
@@ -257,21 +250,12 @@ The one-time backfill of the progress the namespace's Jellyfin server already he
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusjellyfin--server"></span>`server` | string | no | The server address the backfill ran against, from spec.jellyfin.url. A Catalog that changes the address runs the backfill again against the new one. |
-| <span id="statusjellyfin--backfill"></span>`backfill` | string | no | The backfill's current phase. Pending waits for every durable copy of the progress store to be up. Running means the Job is running. Failed means the Job failed past its backoff limit, and the operator deletes it and creates it again after a wait that doubles each time. Finished means the Job exited zero. To run the backfill again against the same server, clear status.jellyfin. |
+| <span id="statusjellyfin--backfill"></span>`backfill` | string | no | The backfill's current phase. Pending waits for the recorder of the watch history to run. Running means the Job is running. Failed means the Job failed past its backoff limit, and the operator deletes it and creates it again after a wait that doubles each time. Finished means the Job exited zero. To run the backfill again against the same server, clear status.jellyfin. |
 | <span id="statusjellyfin--backfilled"></span>`backfilled` | string | no | When the backfill finished, in UTC. Absent until it did. |
-
-### status.catalogBehind
-
-The spell in which a durable copy of the catalog has not caught up with its peers. While CopiesCaughtUp is False with the reason CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog until an hour after `since`. A copy of the progress store starts no spell. Absent while no spell runs.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| <span id="statuscatalogbehind--since"></span>`since` | string | no | When a catalog copy fell behind, in UTC. A copy that falls behind again within ten minutes of `caughtUp` keeps this time, so a copy that flaps does not restart the hold. |
-| <span id="statuscatalogbehind--caughtup"></span>`caughtUp` | string | no | When every catalog copy last caught up within the spell, in UTC. The spell ends ten minutes later if no copy falls behind again. Absent while a copy is behind. |
 
 ### status.conditions[]
 
-The typed observations the operator keeps on this Catalog, in the standard Kubernetes form. ProgressInDatabase, on a Catalog with the annotation `library.liken.sh/progress-database` alone, says whether the Database has the watch history. Ready is True when every durable copy of the catalog runs with every container ready, the `catchup` container excepted, because a copy that is behind is still a copy that is up; CopiesCaughtUp reports `catchup`. It is False with the reason ClassNotPerNode when the Catalog asks for copies of a store on a class that cannot hold more than one, and otherwise False with the reason PodPending, PodFailed, or ManyCatalogs, naming the first copy that is not up. While no pod that connects to the broker can start in the namespace, Ready is False with the reason BrokerUnavailable when the Broker that LIBRARY_BROKER names does not exist or has no status.address, NameInUse when a ServiceAccount or RoleBinding named library-client in the namespace was not created by the operator, or ServiceAccountNotCreated when the API server refused the create of either. The first copy of each store then keeps running as it was, or starts without its reporter or its recorder when it is missing or ended. PodFailed names a copy that the kubelet ended, while it waits for its replacement, while a finalizer keeps it after the delete, or while its node is not Ready, and it stays while each replacement is Pending, until one runs. A copy that stops after a delete, such as a copy that the operator replaces because the pod it builds has changed, is PodPending. CopiesCaughtUp is False while a durable copy that runs `catchup` has not caught up, a copy that has not started included and a copy the scheduler has refused for five minutes excepted, with the reason CatalogCopiesBehind for a copy of the catalog or ProgressCopiesBehind for a copy of the progress store, and its message names those copies. It also names the copies that the PodDisruptionBudgets leave out because the scheduler cannot place them, and says when the annotation `library.liken.sh/suspend-disruption-budgets` suspends the budgets. While it is False with CatalogCopiesBehind, the operator creates no Job of a Library that reads the catalog, for up to an hour after `status.catalogBehind.since`. GossipSecured is True with the reason MutualTLS when every running member of both stores has its certificate. Every member gossips over mutual TLS, so a member without a certificate does not gossip. When it is False, the reason is the first of these that applies. CertificatesUnavailable: the cluster does not serve `podcertificaterequests`, so each new member waits for a certificate that nothing issues. CertificateDenied: the signer denied or failed the certificate request of a member, and the message names the pod. CertificatePending: a member has waited more than 2 minutes for its certificate, or its certificate expires in less than a sixth of its lifetime. PlaintextMember: a running member has no certificate volume, because an operator from before mutual TLS built it, and the message names the pod. GossipSecured covers gossip between the agents only. The progress store also takes writes from the MQTT broker, which GossipSecured does not cover. When the Broker's address is mqtts://, the broker's TLS and the certificate of each client protect those writes.
+What the operator last saw, in the standard Kubernetes form. `Ready` is `True` when both `Databases` are ready and the reporter and the recorder have caught up with them. It is `False` with one of these reasons. `ManyCatalogs`: the namespace has more than one `Catalog`. `DatabasesNotServed`: sqlite-operator is not installed. `DatabaseNotReady`: a `Database` is not ready, and the message has its own words. `ProgressNotImported`: the claim `<catalog>-progress` of an earlier release exists and the progress `Database` has no play, so nothing is recorded until you import the watch history or delete the claim. `BrokerUnavailable`: the `Broker` that `LIBRARY_BROKER` names does not exist or has no `status.address`. `NameInUse`: a `ServiceAccount` or `RoleBinding` named `library-client` in the namespace was not created by the operator. `ServiceAccountNotCreated`: the API server refused the create of either. `PodPending` or `PodFailed`: the pod of the reporter or of the recorder does not run. `CatchingUp`: a copy does not have the newest rows yet.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

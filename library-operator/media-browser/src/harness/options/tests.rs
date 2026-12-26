@@ -131,14 +131,13 @@ fn the_last_cache_directory_overrides_the_first() {
 #[test]
 fn the_catalog_flags_land_in_the_options() {
     let Ok(Invocation::Run(options)) = Options::parse(args(
-        "--catalog /state/state.db --updates http://127.0.0.1:20081 \
+        "--catalog /state/state.db \
          --library-root local/movies=/films --library-root local/series=/shows",
     )) else {
         panic!("the flags parse");
     };
 
     assert_eq!(options.catalog, Some(PathBuf::from("/state/state.db")));
-    assert_eq!(options.updates, Some("http://127.0.0.1:20081".to_string()));
     assert_eq!(
         options.library_roots,
         vec![
@@ -149,7 +148,7 @@ fn the_catalog_flags_land_in_the_options() {
 }
 
 #[test]
-fn a_progress_store_has_one_agent() {
+fn the_socket_of_the_progress_store_needs_the_store() {
     let Ok(Invocation::Run(options)) = Options::parse(args(
         "--progress /progress/database.sqlite --progress-socket /progress/notify.sock",
     )) else {
@@ -164,17 +163,10 @@ fn a_progress_store_has_one_agent() {
         Options::parse(args("--progress-socket /progress/notify.sock")),
         Err("--progress-socket needs --progress".to_string())
     );
-    assert_eq!(
-        Options::parse(args(
-            "--progress /progress/database.sqlite --progress-socket /progress/notify.sock \
-             --progress-updates http://127.0.0.1:20091",
-        )),
-        Err("--progress-socket and --progress-updates exclude each other".to_string())
-    );
 }
 
 #[test]
-fn a_catalog_has_one_agent() {
+fn the_socket_of_the_catalog_needs_the_catalog() {
     let Ok(Invocation::Run(options)) = Options::parse(args(
         "--catalog /state/database.sqlite --catalog-socket /state/notify.sock",
     )) else {
@@ -189,13 +181,6 @@ fn a_catalog_has_one_agent() {
         Options::parse(args("--catalog-socket /state/notify.sock")),
         Err("--catalog-socket needs --catalog".to_string())
     );
-    assert_eq!(
-        Options::parse(args(
-            "--catalog /state/database.sqlite --catalog-socket /state/notify.sock \
-             --updates http://127.0.0.1:20081",
-        )),
-        Err("--catalog-socket and --updates exclude each other".to_string())
-    );
 }
 
 #[test]
@@ -205,16 +190,12 @@ fn the_catalog_flags_are_all_optional() {
     };
 
     assert_eq!(options.catalog, None);
-    assert_eq!(options.updates, None);
+    assert_eq!(options.catalog_socket, None);
     assert!(options.library_roots.is_empty());
 }
 
 #[test]
-fn a_stream_or_a_volume_without_a_catalog_is_an_error() {
-    assert_eq!(
-        Options::parse(args("--updates http://127.0.0.1:20081")),
-        Err("--updates needs --catalog".to_string())
-    );
+fn a_volume_without_a_catalog_is_an_error() {
     assert_eq!(
         Options::parse(args("--library-root local/movies=/films")),
         Err("--library-root needs --catalog".to_string())
@@ -459,7 +440,7 @@ fn people_file(dir: &tempfile::TempDir, json: &str) -> String {
 #[test]
 fn help_names_the_progress_flags() {
     assert!(HELP.contains("--progress PATH"));
-    assert!(HELP.contains("--progress-updates URL"));
+    assert!(HELP.contains("--progress-socket PATH"));
     assert!(HELP.contains("--people FILE"));
     assert!(HELP.contains("--audience NAMES"));
     assert!(HELP.contains("--print-progress"));
@@ -469,17 +450,12 @@ fn help_names_the_progress_flags() {
 #[test]
 fn the_progress_flags_land_in_the_options() {
     let Ok(Invocation::Run(options)) = Options::parse(args(
-        "--catalog /state/state.db --progress /state/progress.db \
-         --progress-updates http://127.0.0.1:20091 --print-progress",
+        "--catalog /state/state.db --progress /state/progress.db --print-progress",
     )) else {
         panic!("the flags parse");
     };
 
     assert_eq!(options.progress, Some(PathBuf::from("/state/progress.db")));
-    assert_eq!(
-        options.progress_updates,
-        Some("http://127.0.0.1:20091".to_string())
-    );
     assert!(options.print_progress);
 }
 
@@ -490,16 +466,8 @@ fn a_progress_flag_without_its_value_is_an_error() {
         Err("--progress needs a value".to_string())
     );
     assert_eq!(
-        Options::parse(args("--progress-updates")),
-        Err("--progress-updates needs a value".to_string())
-    );
-}
-
-#[test]
-fn a_progress_stream_without_its_file_is_an_error() {
-    assert_eq!(
-        Options::parse(args("--progress-updates http://127.0.0.1:20091")),
-        Err("--progress-updates needs --progress".to_string())
+        Options::parse(args("--progress-socket")),
+        Err("--progress-socket needs a value".to_string())
     );
 }
 

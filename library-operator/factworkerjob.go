@@ -180,7 +180,7 @@ func workerParallelism(library *Library, worker factWorker, count int) int32 {
 
 // The images every Job of this operator runs.
 func (o *operator) jobImages() jobImages {
-	return jobImages{operator: o.scannerImage, ffmpeg: o.ffmpegImage, corrosion: o.corrosionImage,
+	return jobImages{operator: o.scannerImage, ffmpeg: o.ffmpegImage,
 		appearances: o.appearancesImage, titles: o.titlesImage}
 }
 
@@ -281,7 +281,7 @@ func factWorkerPod(library *Library, worker factWorker, images jobImages, bus bu
 		Volumes:                       []Volume{factWorkerVolume(library)},
 		TopologySpreadConstraints: []TopologySpreadConstraint{{
 			MaxSkew:           1,
-			TopologyKey:       hostnameTopologyKey,
+			TopologyKey:       "kubernetes.io/hostname",
 			WhenUnsatisfiable: "ScheduleAnyway",
 			LabelSelector:     &LabelSelector{MatchLabels: maps.Clone(labels)},
 		}},

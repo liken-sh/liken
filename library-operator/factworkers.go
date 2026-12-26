@@ -60,8 +60,8 @@ func factWorkerOf(fact string) (factWorker, bool) {
 }
 
 // Whether a Job's worker label names a heavy fact, or the fit of the titles
-// model. Such a Job runs no catalog agent, so it holds no gate that the
-// Library's catalog claim needs.
+// model. Such a Job writes no catalog, so no other Job of the Library waits for
+// it.
 func isFactWorker(worker string) bool {
 	_, held := factWorkerOf(worker)
 	return held || worker == titlesFitMode

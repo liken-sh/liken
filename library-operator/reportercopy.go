@@ -1,7 +1,7 @@
 package main
 
-// reportercopy.go is how the reporter of a Database keeps out of a report the
-// gaps that only its own copy has.
+// reportercopy.go is how the reporter keeps out of a report the gaps that only
+// its own copy has.
 //
 // A finished run says that the rows of its Job are safe on other machines. They
 // can arrive here after the run does, because another machine can bring each. A
@@ -20,8 +20,7 @@ type endedRun struct {
 }
 
 // awaitCopy waits until the copy has the edits of the other machines, and keeps
-// the runs that had finished before that. The bound is the one of copyReached,
-// for the same reason.
+// the runs that had finished before that.
 func (r *reporter) awaitCopy(ctx context.Context) {
 	runs, err := r.catalog.Runs(ctx)
 	if err != nil && ctx.Err() == nil {
@@ -57,15 +56,14 @@ func (r *reporter) lacksRowsOf(library string, runs []libraryRun) bool {
 	return false
 }
 
-// completeReport builds the report of one library. In a Database it builds the
-// report again after the copy caught up, when the first one names a run that
-// finished since.
+// completeReport builds the report of one library. It builds the report again
+// after the copy caught up, when the first one names a run that finished since.
 func (r *reporter) completeReport(ctx context.Context, library string) (libraryReport, error) {
 	for {
 		read, cancel := context.WithTimeout(ctx, reportReadTimeout)
 		report, err := r.buildReport(read, library)
 		cancel()
-		if err != nil || !r.inDatabase || !r.lacksRowsOf(library, report.Runs) {
+		if err != nil || !r.lacksRowsOf(library, report.Runs) {
 			return report, err
 		}
 		r.awaitCopy(ctx)

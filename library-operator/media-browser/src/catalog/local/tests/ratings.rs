@@ -104,7 +104,7 @@ fn every_state(check: impl Fn(&mut LocalCatalog, &[&str])) {
         let dir = TempDir::new().unwrap();
         let path = fixture(&dir);
         rated(&path, |id| written.contains(&id));
-        check(&mut LocalCatalog::new(&path, NO_AGENT), written);
+        check(&mut LocalCatalog::new(&path), written);
     }
 }
 
@@ -126,7 +126,7 @@ fn a_catalog_without_the_rating_column_reads_every_score_from_the_body() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     without_the_column(&path);
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     let highest = ["ember 7.0", "amber 6.1", "delta 6.1", "cusp 2.9", "brine"];
     let lowest = ["cusp 2.9", "amber 6.1", "delta 6.1", "ember 7.0", "brine"];
@@ -181,7 +181,7 @@ fn a_wall_in_any_other_order_carries_no_score() {
     let dir = TempDir::new().unwrap();
     let path = fixture(&dir);
     rated(&path, |_| true);
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
 
     for query in [
         library(Sort::Title),

@@ -197,7 +197,7 @@ func TestAScanPhaseNotesBeforeItWalksAndTheScopeAfter(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(w.scan.root, found), []byte("video"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		w.agent.holdVersion(t, sqliteAgentActor, 5)
+		seedWalk(t, w.catalog)
 		w.scan.scanPaths = []string{"/elsewhere/Not On The Volume (2001)"}
 		w.closing.scanPaths = w.scan.scanPaths
 

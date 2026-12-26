@@ -45,9 +45,7 @@ image = { version = "=0.25.10", default-features = false, features = [
     "jpeg",
     "png",
 ] }
-# base64 opens the `data:` URI a person's thumbnail arrives in. ureq and
-# the Prometheus exporter already build this version, so naming it here
-# adds no crate to the build.
+# base64 opens the `data:` URI a person's thumbnail arrives in.
 base64 = "=0.23.1"
 # libc is here for glibc's mallopt, which main.rs calls to pin the
 # allocator's mmap and trim thresholds. Without the pin, image decodes
@@ -71,7 +69,7 @@ serde_json = "=1.0.157"
 # SHA-256 gives each disk cache key a stable file name across processes
 # and Rust releases.
 sha2 = "=0.11.3"
-# rusqlite reads the agent's file; bundled compiles its own SQLite so
+# rusqlite reads the catalog's file; bundled compiles its own SQLite so
 # the read path loads no extension and matches no system library. The
 # bundled build has FTS5, which holds the words of the dialogue index.
 rusqlite = { version = "=0.44.0", features = ["bundled"] }
@@ -89,10 +87,6 @@ flate2 = "=1.1.11"
 # is a workspace of its own at the top of the repository, and it states
 # its dependency versions in its own Cargo.toml.
 media-screen = { path = "../../media-screen" }
-# ureq holds the streaming update subscriptions; it decodes the chunked
-# body and puts a timeout on every read; the defaults come off because the
-# agent answers on loopback with no TLS and no compression.
-ureq = { version = "=3.6.0", default-features = false }
 # The search fold decomposes every string (NFD) and drops the combining
 # marks, so "Brévelle" answers to "brevelle".
 unicode-normalization = "=0.1.26"

@@ -1,11 +1,9 @@
 package main
 
-// reporterpace.go is when the reporter of a Database builds its reports.
+// reporterpace.go is when the reporter builds its reports.
 //
 // A report counts every gap of a library, and in a large one that takes a
-// second of a CPU. The agent of the Corrosion catalog does this work in its own
-// container. Here SQLite runs inside the reporter, on the file that the walk
-// writes at the same time.
+// second of a CPU, on the file that a walk writes at the same time.
 
 import (
 	"context"
@@ -54,15 +52,9 @@ func (r *reporter) republishInTurn(ctx context.Context, changed <-chan struct{})
 
 func restAfter(round time.Duration) time.Duration { return max(reportRest, restShare*round) }
 
-// publishNow reports a library without a rest. In a Database, republishInTurn
-// does it, so a library with ten runs is reported once for all of them.
-func (r *reporter) publishNow(ctx context.Context, library string) {
-	if r.inDatabase {
-		r.moved.add(library)
-		return
-	}
-	r.publishLibrary(ctx, library)
-}
+// publishNow reports a library without a rest. republishInTurn does it, so a
+// library with ten runs is reported once for all of them.
+func (r *reporter) publishNow(library string) { r.moved.add(library) }
 
 // movedLibraries is the set of libraries that the reporter reports next. Its
 // zero value is empty.

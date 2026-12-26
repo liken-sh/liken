@@ -10,8 +10,8 @@ directories inside components serve a different audience. We generate
 them from the manuals so people can use the guides with their own
 agents.
 
-`corrosion`, `plugins`, `log`, and `liken-dev-cluster` are separate
-repositories. Root plan 69 in `plans/completed/` explains why.
+`plugins`, `log`, and `liken-dev-cluster` are separate repositories.
+Root plan 69 in `plans/completed/` explains why.
 
 ## Use what Linux and Kubernetes already provide
 
@@ -182,8 +182,6 @@ We push directly to `main` without a pull request. Rebase onto
 edited, run its tests again. Push `HEAD:main` and verify the push
 before removing the worktree and deleting the branch. If your local
 `main` is behind, you may need `git branch -D` to delete the branch.
-
-In the separate `corrosion` repository, work on the `liken` branch.
 
 ## Pins, images, and releases
 

@@ -55,7 +55,6 @@ func (l *Library) GetObjectMeta() memo.Meta               { return &l.Metadata }
 func (c *NamespaceCatalog) GetObjectMeta() memo.Meta      { return &c.Metadata }
 func (p *MetadataProvider) GetObjectMeta() memo.Meta      { return &p.Metadata }
 func (s *Service) GetObjectMeta() memo.Meta               { return &s.Metadata }
-func (s *EndpointSlice) GetObjectMeta() memo.Meta         { return &s.Metadata }
 func (m *ConfigMap) GetObjectMeta() memo.Meta             { return &m.Metadata }
 func (m *ServiceAccount) GetObjectMeta() memo.Meta        { return &m.Metadata }
 func (m *RoleBinding) GetObjectMeta() memo.Meta           { return &m.Metadata }
@@ -65,8 +64,7 @@ func (t *ResourceClaimTemplate) GetObjectMeta() memo.Meta { return &t.Metadata }
 // objectVersions is the memo of each kind this process writes and then
 // reads back from a store to decide whether to write again: the status of
 // the Libraries, the Catalogs, and the MetadataProviders, the whole of the
-// Services, the EndpointSlices, the people ConfigMaps, and the
-// PodDisruptionBudgets it stands, and
+// Services, the people ConfigMaps, and the Databases it stands, and
 // the worker Jobs it creates and deletes, and the ResourceClaimTemplates
 // an earlier release created, which it deletes. A library Job's name holds the
 // time it was created, so a second create of one never meets a 409, and
@@ -81,16 +79,15 @@ func (t *ResourceClaimTemplate) GetObjectMeta() memo.Meta { return &t.Metadata }
 // every stand reads as success, and a delete names the uid it read where
 // a copy of the same name can follow. Their stores need no memo.
 type objectVersions struct {
-	libraries, catalogs, providers       *memo.Versions
-	services, endpointSlices, configMaps *memo.Versions
-	jobs, claimTemplates                 *memo.Versions
-	budgets                              *memo.Versions
-	serviceAccounts, roleBindings        *memo.Versions
+	libraries, catalogs, providers  *memo.Versions
+	services, configMaps, databases *memo.Versions
+	jobs, claimTemplates            *memo.Versions
+	serviceAccounts, roleBindings   *memo.Versions
 }
 
 func newObjectVersions() objectVersions {
 	return objectVersions{libraries: memo.New(), catalogs: memo.New(), providers: memo.New(),
-		services: memo.New(), endpointSlices: memo.New(), configMaps: memo.New(),
-		jobs: memo.New(), claimTemplates: memo.New(), budgets: memo.New(),
+		services: memo.New(), databases: memo.New(), configMaps: memo.New(),
+		jobs: memo.New(), claimTemplates: memo.New(),
 		serviceAccounts: memo.New(), roleBindings: memo.New()}
 }

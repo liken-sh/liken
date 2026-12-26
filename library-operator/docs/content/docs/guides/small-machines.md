@@ -1,7 +1,7 @@
 ---
 title: Running on a small machine
 weight: 90
-description: "The memory each library-operator pod takes on a one-gigabyte screen machine, and the `spec.containers` fields that set the CPU and memory of a `Library`'s `Job`s and of its workers. Those fields reach no screen pod, `Catalog` copy, progress store, or Jellyfin pod. Use when a screen pod is evicted or killed for memory, when a container of a `Job` fails on memory, or when sizing a small node."
+description: "The memory each library-operator pod takes on a one-gigabyte screen machine, and the `spec.containers` fields that set the CPU and memory of a `Library`'s `Job`s and of its workers. Those fields reach no screen pod, reporter, recorder, or Jellyfin pod. Use when a screen pod is evicted or killed for memory, when a container of a `Job` fails on memory, or when sizing a small node."
 ---
 
 # Running on a small machine
@@ -14,88 +14,49 @@ change them.
 The settings change the `Job`s of a `Library` only. `spec.containers`
 sets the CPU and memory of the containers of those `Job`s, and of the
 workers that run beside them. No field sets the memory of a screen pod,
-a `Catalog` copy, the progress store, or the Jellyfin pod. So a screen
+the reporter, the recorder, or the Jellyfin pod. So a screen
 that the kernel ended for memory has nothing to raise there, and [what
 a screen machine runs](#what-a-screen-machine-runs) gives what to do
 instead.
 
 ## What a screen machine runs
 
-A screen pod is two containers. The catalog agent holds the namespace's
-catalog and requests `64Mi` of memory with a `512Mi` limit. The limit is
-wide for the agent's first sync, when its peers send changes faster than
-it applies them and it holds the ones that wait. The agent's
-configuration holds that queue to 1,000 changesets, about 100 MB, and
-the image limits how much freed memory glibc keeps. A first sync of a
-synthetic catalog of 600,000 rows peaked at 338 MiB with both limits,
-and at 1,029 MiB with neither. The agent settles below its peak once
-the sync completes. The browser has no limit of its own.
+A screen machine runs the screen pod, with the browser as its one
+container, and the pod of `sqlite-operator` that runs on every node. The
+agent in that pod keeps the machine's copies of the catalog and the watch
+history up to date. It serves every pod of the machine.
 
-Measured on a one-gigabyte box, after the screen's catalog synced,
-the browser rested at 216 MiB, most of it the page-size backdrops in
-its cache. On a workstation, a walk through a wall with focus resting
-at every step peaked at 186 MiB and rested at 153 MiB. Two things in
-the browser hold those numbers down:
+The browser has no memory limit. SQLite runs inside it, and reads the
+copies from the disk. It keeps 96 decoded posters and three decoded
+backdrops in memory, sized from the window, and it decodes one page-size
+image at a time. The index of
+[what is said in each video](/docs/guides/browser/#searching-for-a-line) is
+on disk.
 
-* It pins glibc's `mmap` and trim thresholds at 128 KiB, so a
-  page-size decode comes from `mmap` and returns to the kernel when
-  freed. Without the pin, decode buffers dirtied the allocator's
-  arenas, and the browser held up to 300 MiB it never released.
-* It decodes one page-size image at a time. Four at once dirtied four
-  arenas on a one-gigabyte box.
+Every piece of art that the browser scales goes to a cache on the screen's
+art claim. `spec.screens.artCache.size` of the `Catalog` is the size of the
+claim, `3Gi` by default, and the browser
+[keeps a part of it free](/docs/guides/catalog/#screens) for the index. A
+screen in a namespace with no single `Catalog` has no copy of the catalog,
+draws an empty library, and keeps the cache on an `emptyDir`.
 
-The browser also keeps an index of [what is said in each
-video](/docs/guides/browser/#searching-for-a-line). On a workstation, the
-same walk through the home page, two searches, and a film's page peaked
-at 200 MiB in a browser with no such index, at 217 to 223 MiB with an
-index of 8,000 subtitle files, and at 228 MiB while the browser built
-that index. The index's file is on the screen's catalog claim, and takes
-about 170 MB there for those files. It [gives way to the
-catalog](/docs/guides/browser/#searching-for-a-line) on a claim that
-fills.
+A new machine needs more work once, when its copies fill. After that, a
+screen that restarts reads the copies that are there.
 
-The browser keeps 96 decoded posters and three decoded backdrops in
-memory, sized from the window. Every piece of art it scales goes to a
-disk cache on the screen's art claim, sized by
-`spec.screens.artCache.size` with 2Gi as the default. A screen in a
-namespace with no single `Catalog` keeps that cache on an `emptyDir`
-capped at `640Mi`, with a 512 MiB budget inside it.
+What to do when the machine has too little memory:
 
-None of those numbers is a field except the art cache's size,
-`spec.screens.artCache.size` on the `Catalog`. The `emptyDir` cap is a
-constant of the operator's build. A screen's agent is not
-`spec.containers.catalog`: that field sets the agent of the `Job`s of
-a `Library`. The rest of this guide is about those `Job`s and their
-workers.
-
-## Give the screens a claim
-
-The largest measured cost on a small box is a screen restart on an
-`emptyDir`, where the agent syncs the whole catalog again every time.
-A `Catalog` in the namespace gives every screen a claim, and the sync
-happens once:
-
-| Screen restart | On an `emptyDir` | On a claim |
-|---|---|---|
-| Time to the full catalog | 157 s | 0 to 1 s |
-| Agent memory after | 211 MiB | 11 MiB |
-
-    apiVersion: library.liken.sh/v1alpha1
-    kind: Catalog
-    metadata:
-      name: media
-      namespace: media
-    spec:
-      storage:
-        size: 4Gi
-      screens:
-        storageClassName: local-path
+* **Keep other pods away from it.** Put the taint
+  `media.liken.sh/player` on the machine. A `Job` of a `Library` tolerates
+  no taint, so it does not run there.
+* **Do not make it a durable node.** Leave it out of
+  [`spec.storage.nodeSelector`](/docs/guides/catalog/#choose-the-nodes), so
+  it has no keepers, and neither the reporter nor the recorder.
 
 ## The containers of a Job
 
 A `Library` runs one `Job` at a time, and every container of that `Job`
-is a regular container that runs at the same time as the others, beside
-one catalog agent. The containers share one pod, so Kubernetes places
+is a regular container that runs at the same time as the others. The
+containers share one pod, so Kubernetes places
 the pod by the sum of their requests.
 
 Each container is a field of `spec.containers`, named after the
@@ -107,30 +68,30 @@ limit only throttles a decode.
 
 | Container | Memory request | Memory limit | CPU request |
 |---|---|---|---|
-| `catalog`, the agent of every `Job` | `64Mi` | `1Gi` | `10m` |
-| `scan`, in a walk | `32Mi` | `128Mi` | `10m` |
-| `probe` | `32Mi` | `512Mi` | `10m` |
-| `art` | `32Mi` | `256Mi` | `10m` |
-| `trailer-files`, when `spec.trailers.enabled` is on | `32Mi` | `256Mi` | `10m` |
-| `arrival` | `32Mi` | `64Mi` | `10m` |
-| `identity` | `32Mi` | `64Mi` | `10m` |
-| `nfo` | `32Mi` | `64Mi` | `10m` |
-| `trailer` | `32Mi` | `64Mi` | `10m` |
-| `marks` | `32Mi` | `64Mi` | `10m` |
-| `color`, for a library of movies, unless `spec.color.enabled` is off | `32Mi` | `128Mi` | `10m` |
-| `dialogue`, unless `spec.dialogue.enabled` is off | `32Mi` | `128Mi` | `10m` |
-| `contributors` | `32Mi` | `64Mi` | `10m` |
-| `close`, at the end of every `Job` | `32Mi` | `64Mi` | `10m` |
+| `scan`, in a walk | `96Mi` | `256Mi` | `10m` |
+| `probe` | `48Mi` | `640Mi` | `10m` |
+| `art` | `48Mi` | `384Mi` | `10m` |
+| `trailer-files`, when `spec.trailers.enabled` is on | `48Mi` | `384Mi` | `10m` |
+| `arrival` | `48Mi` | `192Mi` | `10m` |
+| `identity` | `48Mi` | `192Mi` | `10m` |
+| `nfo` | `48Mi` | `192Mi` | `10m` |
+| `trailer` | `48Mi` | `192Mi` | `10m` |
+| `marks` | `48Mi` | `192Mi` | `10m` |
+| `color`, for a library of movies, unless `spec.color.enabled` is off | `48Mi` | `256Mi` | `10m` |
+| `dialogue`, unless `spec.dialogue.enabled` is off | `48Mi` | `256Mi` | `10m` |
+| `contributors` | `48Mi` | `192Mi` | `10m` |
+| `close`, at the end of every `Job` | `48Mi` | `192Mi` | `10m` |
 
 A walk of a `Library` of movies whose sources serve every phase runs
-thirteen containers beside the agent, so the pod requests about `480Mi`.
-A `Job` that fills gaps runs only the phases with work, and requests
-less.
+thirteen containers, so the pod requests `672Mi`. A `Job` that fills gaps
+runs only the phases with work, and requests less.
 
-The catalog claim of a `Job` is per node, so the pod runs on the node
-that the claim bound to. A request raised past that node's free memory
-leaves the `Job` `Pending` on it, and `Ready` reports `JobNotStarted`
-with the scheduler's `Unschedulable` reason.
+SQLite runs inside each container that uses the catalog, and its memory
+counts for that container.
+
+A pod whose requests are larger than the free memory of every node stays
+`Pending`, and `Ready` reports `JobNotStarted` with the scheduler's
+`Unschedulable` reason.
 
 The requests are small because the containers idle between walks. A
 request is what the scheduler places the pod by, and a limit is the
@@ -154,41 +115,22 @@ for a 4K frame beside the probe itself. Plan 102 in
 `library-operator/plans/completed/` records the measurement. The art
 limit is wide because the art container holds an image while it writes
 it. The `scan` limit is wide because the walk reads eight title folders
-at once and holds each whole, so eight long series set its peak. A walk
-of a dozen synthetic series of 3,000 episodes each peaked at `87Mi`.
+at once and holds each whole, so eight long series set its peak.
 
-`scan` and `close` set `GOMEMLIMIT` to `32Mi` under their memory limit,
+`scan` and `close` set `GOMEMLIMIT` to `64Mi` under their memory limit,
 so the Go runtime collects its garbage before the kernel's limit:
-`96MiB` at the default limit of `128Mi` of `scan`, and `32MiB` at the
-default limit of `64Mi` of `close`. The soft limit follows the limit
+`192MiB` at the default limit of `256Mi` of `scan`, and `128MiB` at the
+default limit of `192Mi` of `close`. The soft limit follows the limit
 you set, and the operator leaves it unset when the limit is below
-`64Mi`, because the soft limit would be smaller than the `32Mi` of
+`128Mi`, because the soft limit would be smaller than the `64Mi` of
 headroom. No other container sets `GOMEMLIMIT`, and `cleanup` sets none,
 although it has the numbers of `close`.
 
-The `catalog` container of a `Job` has a higher limit than the agent of
-a screen. The catalog claim of a `Job` is on the node, so the first
-`Job` of a `Library` on each node syncs the whole namespace onto an
-empty claim. Without the queue limit above, a first sync on a larger
-catalog exceeded `1Gi`, and the `Job` failed when the kernel killed its
-agent. The request stays at `64Mi`, because the scheduler places
-the pod by its request. A `Job` tolerates no taint, so it does not run
-on a screen machine that carries the `media.liken.sh/player` taint.
-
-Every pod that runs an agent, except a screen pod, has a termination
-grace period of 90 seconds, three times the default. An agent at rest
-tells its peers that it leaves, waits until each peer confirms, for at
-most five seconds, and exits. An agent that applies a backlog of buffered
-changes, most often on a restart in the middle of a first sync, keeps
-applying for up to 60 seconds before it exits, and the 90 seconds
-cover that wait and the pod's other containers.
-
 ## The worker pods
 
-A worker is a pod of its own, with one container and no agent, and it
-runs beside the `Library`'s `Job`, so a node that takes both holds the
-sum of the two. The workers of one `Library` can run at the same time.
-A worker with `parallelism` above 1 runs that many such pods, and two
+A worker is a pod of its own, with one container, and it runs beside the
+`Library`'s `Job`, so a node that takes both holds the sum of the two.
+The workers of one `Library` can run at the same time. A worker with `parallelism` above 1 runs that many such pods, and two
 of them can share a node, so a node can hold the limit more than once.
 The workers' containers are fields of `spec.containers` too:
 
@@ -198,7 +140,7 @@ The workers' containers are fields of `spec.containers` too:
 | `appearances`, when `spec.appearances.enabled` is on | `32Mi` | `1536Mi` | `1` |
 | `titles`, when `spec.titles.enabled` is on | `32Mi` | `1536Mi` | `1` |
 | `titles-fit`, only while `spec.titles.enabled` is on | `32Mi` | `4Gi` | `1` |
-| `titles-place`, only while `spec.titles.enabled` is on | `32Mi` | `1Gi` | `1` |
+| `titles-place`, only while `spec.titles.enabled` is on | `48Mi` | `1152Mi` | `1` |
 
 `titles-fit` and `titles-place` are the two `Job`s of the end-titles
 model.
@@ -317,6 +259,6 @@ The other settings that fit a small machine:
 * **Refresh one fact at a time.** Each name in `spec.refresh` reopens
   every title for that fact, and a `Job` fills it before the next.
 
-A `Catalog` copy, the progress store, and the Jellyfin pod take the
+The reporter, the recorder, and the Jellyfin pod take the
 numbers of the operator's build, and `spec.containers` does not reach
 them.

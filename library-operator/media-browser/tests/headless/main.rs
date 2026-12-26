@@ -218,10 +218,7 @@ fn text(path: &Path) -> String {
 fn fixture(dir: &Path) -> (PathBuf, PathBuf) {
     let database = dir.join("state.db");
     let connection = rusqlite::Connection::open(&database).expect("open the fixture database");
-    let schema = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../corrosion/schema/catalog.sql"
-    );
+    let schema = concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/catalog.sql");
     connection
         .execute_batch(&std::fs::read_to_string(schema).expect("read the schema"))
         .expect("apply the schema");

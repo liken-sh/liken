@@ -33,6 +33,14 @@ type Event struct {
 	Series         *EventSeries    `json:"series,omitempty"`
 }
 
+// ObjectReference names the object that an Event is about.
+type ObjectReference struct {
+	Kind      string `json:"kind,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+	Name      string `json:"name,omitempty"`
+	UID       string `json:"uid,omitempty"`
+}
+
 // EventSeries is the count of one repeated event and the time it was last
 // seen.
 type EventSeries struct {

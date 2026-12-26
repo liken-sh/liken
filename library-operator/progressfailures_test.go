@@ -1,36 +1,25 @@
 package main
 
 // What these tests prove: what the progress role and its store do when
-// a message is not what it says, when the agent refuses, and when the
-// API server is unwell. Nothing here stops the role, because the next
+// a message is not what it says and when the store refuses. Nothing here stops the role, because the next
 // report repeats the position and the operator's final closes the gap.
 
 import (
-	"io"
-	"net/http"
 	"strings"
 	"testing"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// refusingProgress is one role whose agent refuses every write and
-// every read, so a test drives the failure each handler answers.
-func refusingProgress(t *testing.T) (*progress, *strings.Builder) {
-	t.Helper()
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = io.WriteString(w, "the agent is unwell")
-	}))
-
+// refusingProgress is one role whose store refuses every write and every read,
+// so a test drives the failure each handler answers.
+func refusingProgress(*testing.T) (*progress, *strings.Builder) {
 	logged := &strings.Builder{}
-	role := newProgressOn("house", defaultTopicBase, defaultMediaTopicBase,
-		newProgressStore(apiservertest.Host, server.Client()), logged)
-	role.bus = newBus("nowhere", "progress-house", nil, nil, role.onMessage)
-	return role, logged
+	return progressOver(&stubCopy{
+		write: func([]statement) (int, error) { return 0, errRefused },
+		read:  func(statement) ([][]any, error) { return nil, errRefused },
+	}, logged), logged
 }
 
-// Each message an agent refuses leaves a line in the pod log and stops
+// Each message the store refuses leaves a line in the pod log and stops
 // there, because the writes that follow it would name a row the store
 // does not hold.
 func TestARefusedWriteIsLoggedAndDropped(t *testing.T) {
@@ -144,101 +133,6 @@ func TestAMessageOnAnotherTopicWritesNothing(t *testing.T) {
 	}
 }
 
-// A read the agent answers with an error event is a failure the store
-// hands back, so a query that names a column the schema does not have
-// never reads as an empty answer.
-func TestTheStoreAnswersAnErrorEvent(t *testing.T) {
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"error":"no such column: nowhere"}`+"\n")
-	}))
-	store := newProgressStore(apiservertest.Host, server.Client())
-
-	err := store.recordOutside(t.Context(), "play-1", outsidePlay{})
-
-	if err == nil || !strings.Contains(err.Error(), "no such column") {
-		t.Errorf("err = %v, want the agent's own message", err)
-	}
-}
-
-// A row with fewer cells than the read names is a failure, and never a
-// row that is absent, which would let the message overwrite it.
-func TestTheStoreRefusesAShortRow(t *testing.T) {
-	server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"row":[1,[1757300000]]}`+"\n"+`{"eoq":{"time":0.1}}`+"\n")
-	}))
-	store := newProgressStore(apiservertest.Host, server.Client())
-
-	err := store.recordOutside(t.Context(), "play-1", outsidePlay{})
-
-	if err == nil || !strings.Contains(err.Error(), "1 cells") {
-		t.Errorf("err = %v, want the short row named", err)
-	}
-}
-
-// The agent answers one result per statement. A short answer is a
-// failure and never a batch that applied.
-func TestTheStoreRefusesAShortAnswer(t *testing.T) {
-	cases := []struct {
-		name string
-		body string
-		says string
-	}{
-		{name: "one result for two statements", body: `{"results":[{"rows_affected":1}]}`, says: "results for"},
-		{name: "a per-statement error", body: `{"results":[{"error":"no such table"},{"rows_affected":0}]}`,
-			says: "no such table"},
-		{name: "an answer that is not JSON", body: `not json`, says: "decoding response"},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			server := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				_, _ = io.WriteString(w, testCase.body)
-			}))
-			store := newProgressStore(apiservertest.Host, server.Client())
-
-			_, err := store.recordPosition(t.Context(), "play-1", 0, 1, 2, testRecordedAt)
-
-			if err == nil || !strings.Contains(err.Error(), testCase.says) {
-				t.Errorf("err = %v, want %q", err, testCase.says)
-			}
-		})
-	}
-}
-
-// A store whose address is no address answers the failure rather than
-// hiding it, on the write and on the read alike.
-func TestTheStoreAnswersAnAddressItCannotReach(t *testing.T) {
-	store := newProgressStore(unreachableAddress, refusedClient())
-
-	if err := store.forgetPerson(t.Context(), "person-b"); err == nil {
-		t.Error("the store hid a write it could not send")
-	}
-	if err := store.recordOutside(t.Context(), "play-1", outsidePlay{}); err == nil {
-		t.Error("the store hid a read it could not send")
-	}
-}
-
-// A base that is no URL fails before the request goes out.
-func TestTheStoreAnswersABaseItCannotBuildARequestFrom(t *testing.T) {
-	store := newProgressStore("://nowhere", &http.Client{})
-
-	if err := store.forgetPerson(t.Context(), "person-b"); err == nil {
-		t.Error("the store hid a request it could not build")
-	}
-}
-
-// The claim and the pods both stop on the failure the API server gives,
-// so a pass reports it and the next pass tries again.
-func TestStandProgressStopsOnTheFailureTheAPIGives(t *testing.T) {
-	cluster := newFakeCluster()
-	catalog := seedCatalog(cluster, "house", "house")
-	cluster.broken["/api/v1/namespaces/house/persistentvolumeclaims/house-progress"] =
-		http.StatusInternalServerError
-
-	if _, err := testOperator(t, cluster).standProgressPods(t.Context(), catalog, testNow); err == nil {
-		t.Error("the pass stood a progress pod over a claim it could not read")
-	}
-}
-
 // The media topic base is media-operator's own default until this
 // operator's Deployment names another.
 func TestTheMediaTopicBaseFallsBackToTheDefault(t *testing.T) {
@@ -280,13 +174,5 @@ func TestTheProgressAvailabilityFilterReachesEveryNamespace(t *testing.T) {
 	if topic := progressAvailabilityTopic(defaultTopicBase, "house"); !strings.HasPrefix(topic,
 		strings.TrimSuffix(filter, "+/availability")) {
 		t.Errorf("the topic %q is not under the filter %q", topic, filter)
-	}
-}
-
-// The client the role reaches its own agent with states no timeout,
-// because every request bounds itself with a context.
-func TestTheProgressClientBoundsNothingByItself(t *testing.T) {
-	if client := defaultProgressClient(); client.Timeout != 0 {
-		t.Errorf("timeout = %v, want none; a context bounds every request", client.Timeout)
 	}
 }

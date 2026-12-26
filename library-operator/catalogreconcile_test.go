@@ -1,12 +1,14 @@
 package main
 
-// what these tests read: what a pass does with a namespace's Catalog.
-// It stands the catalog pod, the catalog Service, the EndpointSlice,
-// and the Catalog's own status from the one Catalog, and it marks every
-// Catalog Blocked when a namespace holds more than one.
+// What these tests read: what a pass does with a namespace's Catalog. It makes
+// the two Databases, the reporter, the recorder, and the Catalog's own status,
+// and it marks every Catalog Blocked when a namespace holds more than one.
 
 import (
+	"encoding/json"
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,225 +19,107 @@ func oneNamespace(namespace string, catalogs ...*NamespaceCatalog) map[string][]
 	return map[string][]*NamespaceCatalog{namespace: catalogs}
 }
 
-// a namespace with one Catalog stands the catalog pod, its claim, the
-// catalog Service, and the slice, all owned by the Catalog, and the
-// Catalog's status lists the member pods and the storage size.
-func TestReconcileCatalogsStandsTheClusterFromOneCatalog(t *testing.T) {
+// The two pods run where the Databases keep their copies, because the rows are
+// there already, and each mounts its Database alone.
+func TestACatalogGetsAReporterAndARecorder(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := seedCatalog(cluster, "house", "house")
-	pod := scannerPodAt("movies-scanner", "house", "10.42.1.7", "node-1")
+	catalog.Spec.Storage = DurableCopies{Copies: 2, NodeSelector: &LabelSelector{MatchLabels: map[string]string{"disk": "large"}},
+		Tolerations: []Toleration{{Key: "storage", Operator: "Exists"}}}
 
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), []Pod{pod}, nil, testNow)
+	reconciledCatalogs(t, testOperator(t, cluster), oneNamespace("house", catalog), nil, testNow)
 
-	if cluster.heldPod("house-catalog-0") == nil {
-		t.Fatal("the pass stood no catalog pod")
+	for name, database := range map[string]string{"house-reporter": "house-catalog", "house-recorder": "house-progress"} {
+		pod := cluster.heldPod(name)
+		if pod == nil {
+			t.Fatalf("the pass made no pod %s", name)
+		}
+		if !slices.Contains(pod.Metadata.OwnerReferences, catalogObjectOwner(catalog)) {
+			t.Errorf("%s has the owners %+v, want the Catalog", name, pod.Metadata.OwnerReferences)
+		}
+		if len(pod.Spec.Volumes) != 1 || pod.Spec.Volumes[0].CSI.VolumeAttributes["database"] != database {
+			t.Errorf("%s has the volumes %+v, want the Database %s", name, pod.Spec.Volumes, database)
+		}
+		if readOnly := pod.Spec.Containers[0].VolumeMounts[0].ReadOnly; readOnly != (name == "house-reporter") {
+			t.Errorf("%s mounts its Database with readOnly %v", name, readOnly)
+		}
+		term := pod.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms[0]
+		if want := (LabelSelectorRequirement{Key: "disk", Operator: "In", Values: []string{"large"}}); !reflect.DeepEqual(term.MatchExpressions, []LabelSelectorRequirement{want}) {
+			t.Errorf("%s runs on the nodes %+v, want those of the Database", name, term)
+		}
+		if !reflect.DeepEqual(pod.Spec.Tolerations, catalog.Spec.Storage.Tolerations) {
+			t.Errorf("%s has the tolerations %+v, want those of the Database", name, pod.Spec.Tolerations)
+		}
 	}
-	if cluster.heldClaim("house-catalog") == nil {
-		t.Fatal("the pass provisioned no claim for the catalog pod")
-	}
-	service := cluster.heldService("house", catalogServiceName)
-	if service == nil || len(service.Metadata.OwnerReferences) != 1 ||
-		service.Metadata.OwnerReferences[0].Name != "house" {
-		t.Fatalf("service = %+v, want one owned by the Catalog", service)
-	}
-	slice := cluster.heldEndpointSlice("house", catalogServiceName)
-	if slice == nil || len(slice.Endpoints) != 1 || slice.Endpoints[0].Addresses[0] != "10.42.1.7" {
-		t.Fatalf("slice = %+v, want the one scanner pod's address", slice)
-	}
-	status := cluster.heldCatalog("house").Status
-	if len(status.Members) != 1 || status.Members[0] != "movies-scanner" {
-		t.Errorf("members = %v, want the member pod the pass read", status.Members)
-	}
-	if status.StorageSize != defaultCatalogSize {
-		t.Errorf("storageSize = %q, want the default", status.StorageSize)
-	}
-	// The pod was created on this pass, so the kubelet has said nothing
-	// about it and Ready reads PodPending.
-	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
+	// The pods were created on this pass, so the kubelet has said nothing
+	// about them.
+	ready := catalogConditionOf(t, cluster.heldCatalog("house"), catalogConditionReady)
 	if ready.Status != ConditionFalse || ready.Reason != catalogReasonPodPending {
 		t.Errorf("Ready = %+v, want False with PodPending", ready)
 	}
 }
 
-// A Catalog on a per-node class that asks for more than one copy of a
-// store stands one numbered pod per copy, all on the store's one claim,
-// and the status says how many it asks for.
-func TestReconcileCatalogsStandsEveryCopyOfBothStores(t *testing.T) {
-	cluster := newFakeCluster()
-	seedStorageClass(cluster, "per-node", perNodeProvisioner)
-	catalog := seedCatalog(cluster, "house", "house")
-	catalog.Spec.Storage.StorageClassName = "per-node"
-	catalog.Spec.Storage.Replicas = 3
-	catalog.Spec.Progress.Replicas = 2
-
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), nil, nil, testNow)
-
-	for _, name := range []string{
-		"house-catalog-0", "house-catalog-1", "house-catalog-2",
-		"house-progress-0", "house-progress-1",
-	} {
-		if cluster.heldPod(name) == nil {
-			t.Errorf("the pass stood no pod %s", name)
-		}
+// saidOnTheBus is what the reporter and the recorder of the house say when they
+// have their Databases.
+func saidOnTheBus(t *testing.T, o *operator, waitsForImport bool) {
+	t.Helper()
+	o.handleBusMessage(catalogAvailabilityTopic(o.topicBase, "house"), []byte(availabilityOnline))
+	report, err := json.Marshal(progressStoreReport{Database: "house-progress", WaitsForImport: waitsForImport})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range []string{"house-catalog", "house-progress"} {
-		if cluster.heldClaim(name) == nil {
-			t.Errorf("the pass provisioned no claim %s", name)
-		}
-	}
-	if cluster.heldPod("house-progress-2") != nil {
-		t.Error("the pass stood a copy the Catalog did not ask for")
-	}
-	replicas := cluster.heldCatalog("house").Status.Replicas
-	if replicas.Catalog.Wanted != 3 || replicas.Progress.Wanted != 2 {
-		t.Errorf("replicas = %+v, want three catalog copies and two progress copies", replicas)
-	}
+	o.handleBusMessage(progressStoreTopic(o.topicBase, "house"), report)
 }
 
-// A Catalog that asks for copies on a class that is not per-node stands
-// one copy of each store and reports ClassNotPerNode, because one claim
-// on such a class binds to one node.
-func TestReconcileCatalogsStandsOneCopyOnAClassThatIsNotPerNode(t *testing.T) {
-	cluster := newFakeCluster()
-	seedStorageClass(cluster, "local-path", "rancher.io/local-path")
-	catalog := seedCatalog(cluster, "house", "house")
-	catalog.Spec.Storage.StorageClassName = "local-path"
-	catalog.Spec.Storage.Replicas = 3
-
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), nil, nil, testNow)
-
-	if cluster.heldPod("house-catalog-0") == nil {
-		t.Error("the pass stood no catalog pod")
+// Ready names the first thing that a person can act on.
+func TestTheReadyConditionOfACatalog(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(t *testing.T, cluster *fakeCluster, o *operator)
+		reason  string
+		says    string
+	}{
+		{name: "everything runs", reason: catalogReasonStanding, says: "house-catalog and house-progress"},
+		{name: "no sqlite-operator", reason: catalogReasonDatabasesNotServed, says: "Install sqlite-operator",
+			arrange: func(_ *testing.T, cluster *fakeCluster, _ *operator) { cluster.noDatabases = true }},
+		{name: "a Database that is not ready", reason: catalogReasonDatabaseNotReady, says: "No node has a copy yet",
+			arrange: func(_ *testing.T, cluster *fakeCluster, _ *operator) {
+				cluster.databaseMessage = "No node has a copy yet"
+			}},
+		{name: "a reporter that starts", reason: catalogReasonPodPending, says: "the reporter pod runs and not every container is ready",
+			arrange: func(_ *testing.T, cluster *fakeCluster, _ *operator) {
+				cluster.pods["house-reporter"].Status.ContainerStatuses[0].Ready = false
+			}},
+		{name: "a recorder that failed", reason: catalogReasonPodFailed, says: "the kubelet ended the recorder pod",
+			arrange: func(_ *testing.T, cluster *fakeCluster, _ *operator) {
+				pod := cluster.pods["house-recorder"]
+				pod.Status = PodStatus{Phase: podFailed, Reason: "Evicted"}
+				pod.Metadata.CreationTimestamp = testNow
+			}},
+		{name: "a reporter with no rows yet", reason: catalogReasonCatchingUp, says: "its copy still catches up",
+			arrange: func(_ *testing.T, _ *fakeCluster, o *operator) {
+				o.handleBusMessage(catalogAvailabilityTopic(o.topicBase, "house"), []byte(availabilityOffline))
+			}},
 	}
-	if cluster.heldPod("house-catalog-1") != nil {
-		t.Error("the pass stood a second copy on a class that binds a claim to one node")
-	}
-	status := cluster.heldCatalog("house").Status
-	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
-	if ready.Status != ConditionFalse || ready.Reason != catalogReasonClassNotPerNode {
-		t.Fatalf("Ready = %+v, want False with ClassNotPerNode", ready)
-	}
-	if !strings.Contains(ready.Message, "local-path") {
-		t.Errorf("message = %q, want the class named", ready.Message)
-	}
-	if status.Replicas.Catalog.Wanted != 3 {
-		t.Errorf("wanted = %d, want the count the Catalog asks for", status.Replicas.Catalog.Wanted)
-	}
-}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cluster := newFakeCluster()
+			catalog := seedCatalog(cluster, "house", "house")
+			o := testOperator(t, cluster)
+			cluster.pods["house-reporter"], cluster.pods["house-recorder"] = readyReporter(catalog), readyRecorder(catalog)
+			saidOnTheBus(t, o, false)
+			if c.arrange != nil {
+				c.arrange(t, cluster, o)
+			}
 
-// A Catalog that asks for fewer copies than it stands loses the pods
-// above the count it asks for, keeps the first, and keeps the claim
-// every copy mounts.
-func TestReconcileCatalogsTakesDownTheCopiesItNoLongerAsksFor(t *testing.T) {
-	cluster := newFakeCluster()
-	catalog := seedCatalog(cluster, "house", "house")
-	standingCatalogCopies(cluster, catalog, 3)
+			reconciledCatalogs(t, o, oneNamespace("house", catalog), nil, testNow)
 
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), nil, nil, testNow)
-
-	if cluster.heldPod("house-catalog-0") == nil || cluster.heldClaim("house-catalog") == nil {
-		t.Error("the pass took down the copy the Catalog still asks for")
-	}
-	for _, name := range []string{"house-catalog-1", "house-catalog-2"} {
-		if cluster.heldPod(name) != nil {
-			t.Errorf("%s stands, want it taken down", name)
-		}
-	}
-}
-
-// The status counts the copies of each store that are up beside the
-// count the Catalog asks for, and Ready reports the first copy that is
-// not up in that copy's own words.
-func TestStandingCatalogStatusCountsTheCopiesOfBothStores(t *testing.T) {
-	catalog := testNamespaceCatalog()
-	catalog.Spec.Storage.Replicas = 3
-	catalog.Spec.Progress.Replicas = 2
-	starting := readyCatalogCopy("house", "house", 2)
-	starting.Status.ContainerStatuses[0].Ready = false
-
-	status := standingCatalogStatus(catalog,
-		[]*Pod{
-			readyCatalogPod("house", "house"),
-			readyCatalogCopy("house", "house", 1),
-			starting,
-		},
-		[]*Pod{progressPodAt("house-progress-0", "house", "10.42.0.5"), nil},
-		nil, blocker{}, testNow)
-
-	if status.Replicas.Catalog != (StoreReplicas{Ready: 2, Wanted: 3}) {
-		t.Errorf("catalog copies = %+v, want two of three up", status.Replicas.Catalog)
-	}
-	if status.Replicas.Progress != (StoreReplicas{Ready: 1, Wanted: 2}) {
-		t.Errorf("progress copies = %+v, want one of two up", status.Replicas.Progress)
-	}
-	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
-	if ready.Status != ConditionFalse || ready.Reason != catalogReasonPodPending {
-		t.Errorf("Ready = %+v, want False with PodPending while a copy starts", ready)
-	}
-	if ready.Message == "" {
-		t.Error("the condition carries no message for the copy that is not up")
-	}
-}
-
-// A copy the scheduler cannot place carries the kubelet's own words,
-// because the ordinary hold on a third copy is a cluster with two
-// nodes and a rule that keeps two copies apart.
-func TestStandingCatalogStatusReportsAPendingCopy(t *testing.T) {
-	catalog := testNamespaceCatalog()
-	catalog.Spec.Storage.Replicas = 2
-	pending := readyCatalogCopy("house", "house", 1)
-	pending.Status = PodStatus{Phase: podPending, Message: "no node fits the pod's anti-affinity"}
-
-	status := standingCatalogStatus(catalog,
-		[]*Pod{readyCatalogPod("house", "house"), pending}, nil, nil, blocker{}, testNow)
-
-	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
-	if ready.Status != ConditionFalse || ready.Reason != catalogReasonPodPending {
-		t.Errorf("Ready = %+v, want False with PodPending", ready)
-	}
-	if ready.Message != "no node fits the pod's anti-affinity" {
-		t.Errorf("message = %q, want the kubelet's own words", ready.Message)
-	}
-	if status.Replicas.Catalog != (StoreReplicas{Ready: 1, Wanted: 2}) {
-		t.Errorf("catalog copies = %+v, want one of two up", status.Replicas.Catalog)
-	}
-}
-
-// a Catalog that names a claim of its own mounts that claim, and the
-// operator provisions none.
-func TestReconcileCatalogsMountsTheClaimTheCatalogNames(t *testing.T) {
-	cluster := newFakeCluster()
-	catalog := seedCatalog(cluster, "house", "house")
-	catalog.Spec.Storage.ClaimName = "catalog-of-my-own"
-
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), nil, nil, testNow)
-
-	if cluster.heldClaim("house-catalog-0") != nil {
-		t.Error("the pass provisioned a claim over the one the Catalog names")
-	}
-	pod := cluster.heldPod("house-catalog-0")
-	if pod == nil {
-		t.Fatal("the pass stood no catalog pod")
-	}
-	source := podVolume(t, pod, catalogVolumeName).PersistentVolumeClaim
-	if source == nil || source.ClaimName != "catalog-of-my-own" {
-		t.Errorf("claim = %+v, want the one the Catalog names", source)
-	}
-}
-
-// a catalog pod the kubelet reports ready makes the Catalog Ready.
-func TestReconcileCatalogsIsReadyWhenTheCatalogPodIsUp(t *testing.T) {
-	cluster := newFakeCluster()
-	catalog := seedCatalog(cluster, "house", "house")
-	pod := readyCatalogPod("house", "house")
-	cluster.pods["house-catalog-0"] = pod
-
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), []Pod{*pod}, nil, testNow)
-
-	status := cluster.heldCatalog("house").Status
-	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
-	if ready.Status != ConditionTrue || ready.Reason != catalogReasonStanding {
-		t.Errorf("Ready = %+v, want True with Standing", ready)
+			ready := catalogConditionOf(t, cluster.heldCatalog("house"), catalogConditionReady)
+			if ready.Reason != c.reason || !strings.Contains(ready.Message, c.says) ||
+				(ready.Status == ConditionTrue) != (c.reason == catalogReasonStanding) {
+				t.Errorf("Ready = %+v, want %s that says %q", ready, c.reason, c.says)
+			}
+		})
 	}
 }
 
@@ -247,19 +131,16 @@ func TestReconcileCatalogsMarksEveryCatalogBlockedWhenThereAreTwo(t *testing.T) 
 	first := seedCatalog(cluster, "first", "house")
 	second := seedCatalog(cluster, "second", "house")
 
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", first, second), nil, nil, testNow)
+	reconciledCatalogs(t, testOperator(t, cluster), oneNamespace("house", first, second), nil, testNow)
 
-	if cluster.heldService("house", catalogServiceName) != nil {
-		t.Error("the pass stood a catalog Service for a namespace with two Catalogs")
+	if len(cluster.pods)+len(cluster.databases) != 0 {
+		t.Errorf("the pass made the pods %v and the Databases %v for a namespace with two Catalogs", cluster.pods, cluster.databases)
 	}
 	for _, name := range []string{"first", "second"} {
 		status := cluster.heldCatalog(name).Status
 		ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
 		if ready.Status != ConditionFalse || ready.Reason != catalogReasonManyCatalogs {
 			t.Errorf("%s Ready = %+v, want False with ManyCatalogs", name, ready)
-		}
-		if len(status.Members) != 0 {
-			t.Errorf("%s members = %v, want none while blocked", name, status.Members)
 		}
 	}
 }
@@ -269,12 +150,12 @@ func TestReconcileCatalogsMarksEveryCatalogBlockedWhenThereAreTwo(t *testing.T) 
 func TestReconcileCatalogsCarriesOnFromAFailedWrite(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := seedCatalog(cluster, "house", "house")
-	cluster.broken["/api/v1/namespaces/house/pods/house-catalog-0"] = http.StatusInternalServerError
+	cluster.broken["/api/v1/namespaces/house/pods/house-reporter"] = http.StatusInternalServerError
 
-	testOperator(t, cluster).reconcileCatalogs(t.Context(), oneNamespace("house", catalog), nil, nil, testNow)
+	reconciledCatalogs(t, testOperator(t, cluster), oneNamespace("house", catalog), nil, testNow)
 
-	if cluster.heldService("house", catalogServiceName) == nil {
-		t.Error("the pass stood no catalog Service after the pod failed")
+	if cluster.heldPod("house-recorder") == nil {
+		t.Error("the pass made no recorder after the reporter failed")
 	}
 }
 
@@ -291,59 +172,29 @@ func TestCatalogObjectOwnerIsTheControllingCatalog(t *testing.T) {
 	}
 }
 
-// the standing status lists only the member pods of the Catalog's own
-// namespace, in name order, with the storage the agents were given.
-func TestStandingCatalogStatusReportsTheNamespacesMembers(t *testing.T) {
-	catalog := &NamespaceCatalog{
-		Metadata: ObjectMeta{Name: "house", Namespace: "house"},
-		Spec:     CatalogSpec{Storage: CatalogStorage{Size: "4Gi"}},
-	}
-	pods := []Pod{
-		scannerPodAt("shows-scanner", "house", "10.42.1.8", "node-1"),
-		scannerPodAt("series-scanner", "studio", "10.42.3.2", "node-2"),
-		scannerPodAt("movies-scanner", "house", "10.42.1.7", "node-1"),
-	}
-
-	status := standingCatalogStatus(catalog, []*Pod{readyCatalogPod("house", "house")}, nil, pods, blocker{}, testNow)
-
-	want := []string{"movies-scanner", "shows-scanner"}
-	if len(status.Members) != 2 || status.Members[0] != want[0] || status.Members[1] != want[1] {
-		t.Errorf("members = %v, want %v", status.Members, want)
-	}
-	if status.StorageSize != "4Gi" {
-		t.Errorf("storageSize = %q, want the Catalog's size", status.StorageSize)
-	}
-	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
-	if ready.Status != ConditionTrue || ready.Reason != catalogReasonStanding {
-		t.Errorf("Ready = %+v, want True with Standing", ready)
-	}
-}
-
 // The status lists one entry per screen pod of the namespace: the
-// Player, the two claims it runs on, the node, and the pod's phase. A
-// screen on emptyDirs names neither claim.
+// Player, the art claim it runs on, the node, and the pod's phase. A
+// screen on an emptyDir names no claim.
 func TestStandingCatalogStatusReportsTheScreens(t *testing.T) {
 	catalog := testNamespaceCatalog()
-	onAClaim := buildScreenPod(denScreen(), nil, catalog,
-		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
+	onAClaim := buildScreenPod(denScreen(), nil, catalog, "3Gi",
+		testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	onAClaim.Spec.NodeName = "node-2"
 	onAClaim.Status.Phase = podRunning
 	kitchen := &Player{Metadata: ObjectMeta{Name: "kitchen", Namespace: "house", UID: "kitchen-uid"}}
-	onAnEmptyDir := buildScreenPod(kitchen, nil, nil,
-		testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
+	onAnEmptyDir := buildScreenPod(kitchen, nil, nil, "",
+		testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	onAnEmptyDir.Status.Phase = podPending
 
-	status := standingCatalogStatus(catalog, []*Pod{readyCatalogPod("house", "house")}, nil, []Pod{
-		scannerPodAt("movies-scanner", "house", "10.42.1.7", "node-1"),
+	status := standingCatalogStatus(catalog, testDatabases(catalog), []Pod{
 		*onAnEmptyDir,
 		*onAClaim,
-		screenPodAt("studio-media-browser", "studio", "10.42.3.9", "node-3"),
+		{Metadata: ObjectMeta{Name: "studio-media-browser", Namespace: "studio"}},
 	}, blocker{}, testNow)
 
 	want := []CatalogScreen{
 		{
 			Player:   "den",
-			Claim:    "den-media-browser-catalog",
 			ArtClaim: "den-media-browser-art",
 			Node:     "node-2",
 			Phase:    podRunning,
@@ -360,7 +211,7 @@ func TestStandingCatalogStatusReportsTheScreens(t *testing.T) {
 	}
 }
 
-// A blocked status reports no members and a condition that names the
+// A blocked status has a condition that names the
 // conflict.
 func TestBlockedCatalogStatusNamesTheConflict(t *testing.T) {
 	catalog := &NamespaceCatalog{Metadata: ObjectMeta{Name: "first", Namespace: "house"}}
@@ -368,9 +219,6 @@ func TestBlockedCatalogStatusNamesTheConflict(t *testing.T) {
 
 	status := blockedCatalogStatus(catalog, others, testNow)
 
-	if len(status.Members) != 0 {
-		t.Errorf("members = %v, want none while blocked", status.Members)
-	}
 	ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
 	if ready.Status != ConditionFalse || ready.Reason != catalogReasonManyCatalogs {
 		t.Errorf("Ready = %+v, want False with ManyCatalogs", ready)
@@ -387,7 +235,7 @@ func TestWriteCatalogStatusWritesOnlyAChange(t *testing.T) {
 	seedCatalog(cluster, "house", "house")
 	operator := testOperator(t, cluster)
 	catalog := cluster.heldCatalog("house")
-	settled := standingCatalogStatus(catalog, []*Pod{readyCatalogPod("house", "house")}, nil, nil, blocker{}, testNow)
+	settled := standingCatalogStatus(catalog, testDatabases(catalog), nil, blocker{}, testNow)
 
 	if err := operator.writeCatalogStatus(t.Context(), catalog, func(*NamespaceCatalog) CatalogStatus { return settled }); err != nil {
 		t.Fatal(err)
@@ -399,15 +247,15 @@ func TestWriteCatalogStatusWritesOnlyAChange(t *testing.T) {
 		t.Fatalf("status writes = %d, want one", got)
 	}
 
-	settled.StorageSize = "9Gi"
+	settled.Catalog.ReadyKeepers = 9
 	if err := operator.writeCatalogStatus(t.Context(), catalog, func(*NamespaceCatalog) CatalogStatus { return settled }); err != nil {
 		t.Fatal(err)
 	}
 	if got := cluster.countRequests(http.MethodPut, "catalogs"); got != 2 {
 		t.Errorf("status writes = %d, want two", got)
 	}
-	if got := cluster.heldCatalog("house").Status.StorageSize; got != "9Gi" {
-		t.Errorf("the held storage size = %q, want the 9Gi the second write sent", got)
+	if got := cluster.heldCatalog("house").Status.Catalog.ReadyKeepers; got != 9 {
+		t.Errorf("the held count of keepers is %d, want the 9 that the second write sent", got)
 	}
 }
 
@@ -438,7 +286,7 @@ func TestWriteCatalogStatusSettlesAConflictAndReportsAFailure(t *testing.T) {
 			older.Metadata.ResourceVersion = "6"
 
 			err := operator.writeCatalogStatus(t.Context(), &older, func(held *NamespaceCatalog) CatalogStatus {
-				return standingCatalogStatus(held, []*Pod{readyCatalogPod("house", "house")}, nil, nil, blocker{}, testNow)
+				return standingCatalogStatus(held, testDatabases(held), nil, blocker{}, testNow)
 			})
 
 			if (err != nil) != testCase.wantErr {
@@ -449,47 +297,6 @@ func TestWriteCatalogStatusSettlesAConflictAndReportsAFailure(t *testing.T) {
 			}
 			if got := countObjectReads(cluster.requestLines(), "catalogs"); got != testCase.wantReads {
 				t.Errorf("reads of the Catalog = %d, want %d", got, testCase.wantReads)
-			}
-		})
-	}
-}
-
-// Ready follows the catalog pod alone, and its reason names what the
-// pod is doing, so a person reads one object to find the namespace's
-// catalog.
-func TestStandingCatalogStatusFollowsTheCatalogPod(t *testing.T) {
-	failed := readyCatalogPod("house", "house")
-	failed.Status.Phase = podFailed
-	failed.Status.Reason = "Evicted"
-	starting := readyCatalogPod("house", "house")
-	starting.Status.ContainerStatuses[0].Ready = false
-
-	cases := []struct {
-		name   string
-		pod    *Pod
-		status ConditionStatus
-		reason string
-	}{
-		{name: "no pod yet", status: ConditionFalse, reason: catalogReasonPodPending},
-		{name: "a failed pod", pod: failed, status: ConditionFalse, reason: catalogReasonPodFailed},
-		{name: "a starting pod", pod: starting, status: ConditionFalse, reason: catalogReasonPodPending},
-		{
-			name: "a ready pod", pod: readyCatalogPod("house", "house"),
-			status: ConditionTrue, reason: catalogReasonStanding,
-		},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			catalog := &NamespaceCatalog{Metadata: ObjectMeta{Name: "house", Namespace: "house"}}
-
-			status := standingCatalogStatus(catalog, []*Pod{one.pod}, nil, nil, blocker{}, testNow)
-
-			ready := conditionOf(t, LibraryStatus{Conditions: status.Conditions}, catalogConditionReady)
-			if ready.Status != one.status || ready.Reason != one.reason {
-				t.Errorf("Ready = %+v, want %s with %s", ready, one.status, one.reason)
-			}
-			if ready.Message == "" {
-				t.Error("the condition carries no message")
 			}
 		})
 	}

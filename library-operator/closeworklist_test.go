@@ -48,7 +48,6 @@ func TestTheCloseContainerPublishesTheListBeforeTheRun(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
@@ -73,7 +72,6 @@ func TestAnEmptyGapPublishesNoList(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +93,6 @@ func TestAListThatDidNotPublishFailsTheRun(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}

@@ -30,7 +30,7 @@ func TestAWallSortsByTheIMDbRatingAndThenByTMDbs(t *testing.T) {
 }
 
 // The rating column of one title, as the agent holds it.
-func ratingColumn(t *testing.T, agent *sqliteAgent, table, id string) any {
+func ratingColumn(t *testing.T, agent *memoryStore, table, id string) any {
 	t.Helper()
 	_, rows, err := agent.readAll(`SELECT rating FROM `+table+` WHERE library = ? AND id = ?`,
 		"house/movies", id)

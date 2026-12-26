@@ -246,7 +246,7 @@ fn the_cost_of_a_count() {
         .query_map([], |row| row.get(0))
         .unwrap()
         .map(Result::unwrap)
-        .filter(|name: &String| !name.contains("__") && !name.starts_with("crsql"))
+        .filter(|name: &String| !name.starts_with("liken_"))
         .collect();
     let totals: Rows = names.into_iter().map(|name| (name, 1)).collect();
     for _ in 0..5 {

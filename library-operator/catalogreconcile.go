@@ -1,10 +1,9 @@
 package main
 
-// Catalogreconcile.go stands the namespace catalog. A pass reconciles each
-// namespace's one Catalog into the catalog Service, the EndpointSlice, and
-// the Catalog's own status. A namespace with more than one Catalog stands
-// nothing new this pass: every Catalog in it is marked Blocked, and the
-// Service and the slice that already stand are left as they are.
+// catalogreconcile.go makes a namespace's one Catalog into its pods, and writes
+// the Catalog's status. In a namespace with more than one Catalog, the operator
+// makes nothing new, every Catalog in it is marked Blocked, and what is there
+// stays.
 
 import (
 	"context"
@@ -21,56 +20,25 @@ import (
 	"github.com/liken-sh/liken/kubernetes/memo"
 )
 
-// reconcileCatalogs stands each namespace's catalog cluster from its one
-// Catalog: the durable copies that hold the catalog, of which the first
-// reports it, the claim under each copy, and the Service and EndpointSlice
-// the agents find each other through, and the claim of the worker copies
-// where the Catalog names a class for them. Every object is owned by the
-// Catalog, which is their real owner: they describe the namespace's one
-// Corrosion cluster. A namespace with more than one Catalog marks every
-// Catalog in it Blocked and stands nothing new. A failure in one namespace
-// is reported, and the rest still stand.
+// reconcileCatalogs makes the reporter and the recorder of each namespace, on
+// the Databases that standDatabases read. A failure in one namespace is
+// reported, and the pass goes on with the rest.
 //
-// Each namespace stands a second Corrosion cluster beside the catalog,
-// the progress store, with durable copies, a claim under each, a Service,
-// and a slice of its own. The two clusters never mix: the catalog is
-// rebuilt by a rescan and progress is not, so they hold different
-// durability rules.
+// A Catalog that names a Jellyfin server also gets the jellyfin pod, its
+// Service, and once a Job that copies what Jellyfin already had into the
+// progress store. The pass deletes them when the Catalog names none.
 //
-// A Catalog that names a Jellyfin server also stands the jellyfin pod and its
-// Service, one pair per namespace. A Catalog that names none stands neither,
-// and the pass deletes the pair it stood before.
-//
-// the same Catalog stands one more thing, once: the backfill Job that carries
-// what Jellyfin already held into the progress store. The pass reads the
-// worker Jobs it was handed to tell where that run stands, and reports it on
-// the Catalog's own status.
-//
-// The members the pass hands in are every pod that holds a catalog agent,
-// read once for the whole pass: the durable copies of the catalog, the
-// pods of the Jobs that are running, and the screen pods. The progress
-// agents and the nodes are read here, because this step alone needs them.
+// The operator does not watch a Job's pod or a screen here: neither decides
+// whether the namespace's catalog is served. screens is for the status alone.
 func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string][]*NamespaceCatalog,
-	members []Pod, jobs []Job, now time.Time) {
-	// A read that fails costs this pass its progress slices and nothing
-	// else. The pods stand, and the next pass writes the slices.
-	progressMembers, err := o.watched.readProgressMembers()
-	membersRead := err == nil
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the progress member pods: %v\n", err)
-		progressMembers = &PodList{}
-	}
-	// The nodes are read for the heal alone, so a read that fails costs
-	// this pass its heal and nothing else. The copies stand, and the next
-	// pass reads the nodes again.
+	screens []Pod, jobs []Job, now time.Time) {
+	// Without the nodes, no pod is deleted as stranded in this pass.
 	nodes, err := o.watched.readNodes()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reading the nodes: %v\n", err)
 		nodes = &NodeList{}
 	}
-	// The heal goes before the stand, so a copy freed from a dead node is
-	// stood again by the same pass that freed it.
-	o.healStrandedStoreReplicas(ctx, append(slices.Clone(members), progressMembers.Items...), nodes.Items, now)
+	stranded := strandedNodes(nodes.Items, now)
 	for _, namespace := range slices.Sorted(maps.Keys(byNamespace)) {
 		catalogs := byNamespace[namespace]
 		if len(catalogs) != 1 {
@@ -83,100 +51,60 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 			}
 			continue
 		}
-		catalog := catalogs[0]
-		owners := []OwnerReference{catalogObjectOwner(catalog)}
-		// The pod is stood before the status is written, so a Catalog
-		// that has just been created reports its own pod on the pass
-		// that made it rather than one tick later.
-		catalogPods, err := o.standCatalogPods(ctx, catalog, now)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "standing the catalog pods in %s: %v\n", namespace, err)
-		}
-		if err := o.standCatalogService(ctx, namespace, owners); err != nil {
-			fmt.Fprintf(os.Stderr, "standing the catalog service in %s: %v\n", namespace, err)
-		}
-		if err := o.standTrialReporter(ctx, catalog, now); err != nil {
-			fmt.Fprintf(os.Stderr, "standing the reporter of the trial in %s: %v\n", namespace, err)
-		}
-		agents := catalogAgents(members)
-		if err := o.standCatalogEndpoints(ctx, namespace, owners, agents); err != nil {
-			fmt.Fprintf(os.Stderr, "standing the catalog endpoints in %s: %v\n", namespace, err)
-		}
-		progressPods, err := o.standProgressPods(ctx, catalog, now)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "standing the progress pods in %s: %v\n", namespace, err)
-		}
-		if err := o.standProgressService(ctx, namespace, owners); err != nil {
-			fmt.Fprintf(os.Stderr, "standing the progress service in %s: %v\n", namespace, err)
-		}
-		// A slice written from a read that failed would hold no peer, and
-		// every progress agent would lose the others, so the pass writes
-		// the slice only from a read that succeeded.
-		if membersRead {
-			if err := o.standProgressEndpoints(ctx, namespace, owners, progressMembers.Items); err != nil {
-				fmt.Fprintf(os.Stderr, "standing the progress endpoints in %s: %v\n", namespace, err)
-			}
-		}
-		// The jellyfin pair stands beside the progress store while
-		// the Catalog names a Jellyfin server, and comes down when it
-		// names none.
-		if err := o.standJellyfin(ctx, catalog, now); err != nil {
-			fmt.Fprintf(os.Stderr, "standing the jellyfin role in %s: %v\n", namespace, err)
-		}
-		// the one-time backfill stands after the pair, on the Jobs
-		// this pass already listed and the copies of the progress
-		// store it just stood. It reports where it stands rather than
-		// failing, because a backfill that cannot run costs the
-		// Catalog nothing else.
-		backfill := o.standJellyfinBackfill(ctx, catalog, jobs, progressPods, now)
-		// The classes are read before the status is built, so a Catalog
-		// that asks for copies a class cannot hold reports that on the
-		// same pass.
-		reason, message, err := o.blockedStore(ctx, catalog)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the storage classes in %s: %v\n", namespace, err)
-		}
-		// Copy 0 of the catalog runs the reporter, and copy 0 of the
-		// progress store runs the recorder, which connect to the broker.
-		// While no pod that connects can start, those copies run without
-		// them or keep running as they were, and Ready gives the reason.
-		if reason == "" {
-			clients, err := o.clientsBlocked(ctx, namespace)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "standing the MQTT clients in %s: %v\n", namespace, err)
-			}
-			reason, message = clients.reason, clients.message
-		}
-		compose := func(held *NamespaceCatalog) CatalogStatus {
-			status := standingCatalogStatus(held, catalogPods, progressPods, members,
-				blocker{reason: reason, message: message}, now)
-			// the Jellyfin half is set here and not built with the rest,
-			// because it is the verdict of the step above and not a
-			// reading of the pods this status reports.
-			status.Jellyfin = backfill
-			// GossipSecured reads the members of both stores. Until the
-			// signer's first list is answered, or when the progress
-			// members were not read, the condition stays as it was,
-			// because a condition from part of the members could turn
-			// True and back and post an Event for each change.
-			if o.gossipKnown() && membersRead {
-				gossip, due := o.gossipCondition(held, append(slices.Clone(agents), progressMembers.Items...), now)
-				o.wakeBy(due)
-				status.Conditions = SetCondition(status.Conditions, gossip, now)
-			}
-			status.Conditions = o.withProgressStore(held, status.Conditions, now)
-			return status
-		}
-		if err := o.writeCatalogStatus(ctx, catalog, compose); err != nil {
-			fmt.Fprintf(os.Stderr, "writing the catalog status in %s: %v\n", namespace, err)
-		}
+		o.reconcileCatalog(ctx, catalogs[0], screens, jobs, stranded, now)
 	}
 }
 
-// CatalogObjectOwner is the ownerReference the catalog Service and
-// EndpointSlice carry. One Catalog per namespace owns both, so it is the
-// controller, and the garbage collector removes them when the Catalog is
-// deleted.
+func (o *operator) reconcileCatalog(ctx context.Context, catalog *NamespaceCatalog, screens []Pod, jobs []Job,
+	stranded map[string]bool, now time.Time) {
+	namespace := catalog.Metadata.Namespace
+	databases := o.databases[namespace]
+	report := func(doing string, err error) {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s in %s: %v\n", doing, namespace, err)
+		}
+	}
+	// The pods are created before the status is written, so a new Catalog
+	// reports its own pods on the pass that made them.
+	o.deleteStrandedPods(ctx, catalog, stranded)
+	reporter, err := o.standReporter(ctx, catalog, databases, now)
+	report("creating the reporter", err)
+	recorder, err := o.standRecorder(ctx, catalog, databases, now)
+	report("creating the recorder", err)
+	report("deleting the pods of an earlier release", o.deleteOldStorePods(ctx, catalog, reporter, recorder))
+	report("creating the jellyfin role", o.standJellyfin(ctx, catalog, now))
+	// The backfill reports where it is rather than failing, because a
+	// backfill that cannot run costs the Catalog nothing else.
+	backfill := o.standJellyfinBackfill(ctx, catalog, jobs, recorder, now)
+	// While no pod that connects to the broker can start, the pods run as
+	// they were, and Ready gives the reason.
+	clients, err := o.clientsBlocked(ctx, namespace)
+	report("creating the MQTT clients", err)
+	oldClaim, err := o.oldProgressClaim(ctx, catalog)
+	report("reading the claim of an earlier release", err)
+
+	blocked := firstBlocker(databases.catalog.blocked, databases.progress.blocked)
+	recording := o.recorderBlocker(catalog, databases.progress.name, oldClaim)
+	if blocked.reason == "" && recording.reason == catalogReasonProgressNotImported {
+		blocked = recording
+	}
+	blocked = firstBlocker(blocked, clients, storePodBlocker(reporter, "reporter"), storePodBlocker(recorder, "recorder"), recording)
+	if blocked.reason == "" && !o.reporters.onlineFor(namespace) {
+		blocked = blocker{reason: catalogReasonCatchingUp, message: "The reporter has not reported the Database " +
+			databases.catalog.name + " yet, because its copy still catches up"}
+	}
+	compose := func(held *NamespaceCatalog) CatalogStatus {
+		status := standingCatalogStatus(held, databases, screens, blocked, now)
+		status.Jellyfin = backfill
+		return status
+	}
+	if err := o.writeCatalogStatus(ctx, catalog, compose); err != nil {
+		report("writing the catalog status", err)
+	}
+}
+
+// catalogObjectOwner is the ownerReference of what the operator makes for a
+// Catalog, so the garbage collector removes it when the Catalog is deleted.
 func catalogObjectOwner(catalog *NamespaceCatalog) OwnerReference {
 	return OwnerReference{
 		APIVersion: catalogAPIVersion,
@@ -187,45 +115,29 @@ func catalogObjectOwner(catalog *NamespaceCatalog) OwnerReference {
 	}
 }
 
-// standingCatalogStatus reports the cluster the Catalog stands: every
-// member agent pod of the namespace, the storage size the agents were
-// given, the copies of each store that are up beside the copies the
-// Catalog asks for, and one entry per screen pod with the two claims it
-// runs on.
-//
-// Ready follows the durable copies of the catalog alone, because those
-// pods hold the catalog and report it. A Job's pod comes and goes, and a
-// screen pod holds a copy, so neither decides whether the namespace's
-// catalog stands. Ready is True when every copy is up, and False on the
-// first copy that is not, with that copy's own reason. A Catalog that
-// asks for copies on a class that cannot hold them is False with the
-// class verdict before any copy is read.
-func standingCatalogStatus(catalog *NamespaceCatalog, catalogPods, progressPods []*Pod, pods []Pod,
+// standingCatalogStatus reports the two Databases of the Catalog and the
+// screens. Ready is True when the rows of both Databases can be used and the
+// reporter and the recorder have them.
+func standingCatalogStatus(catalog *NamespaceCatalog, databases catalogDatabases, screens []Pod,
 	blocked blocker, now time.Time) CatalogStatus {
-	members := catalogMembers(catalog.Metadata.Namespace, catalogAgents(pods))
 	condition := Condition{
 		Type:               catalogConditionReady,
 		Status:             ConditionTrue,
 		ObservedGeneration: catalog.Metadata.Generation,
 		Reason:             catalogReasonStanding,
-		Message:            fmt.Sprintf("the namespace catalog stands with %d member agents", len(members)),
+		Message: fmt.Sprintf("The Databases %s and %s are served, and the reporter and the recorder use them",
+			databases.catalog.name, databases.progress.name),
 	}
-	if reason, message := blocked.or(catalogPodsBlocker(catalogPods)); reason != "" {
+	if blocked.reason != "" {
 		condition.Status = ConditionFalse
-		condition.Reason = reason
-		condition.Message = message
+		condition.Reason = blocked.reason
+		condition.Message = blocked.message
 	}
 	return CatalogStatus{
-		Members:     members,
-		StorageSize: catalogStorageSize(catalog),
-		Replicas: CatalogReplicas{
-			Catalog:  storeReplicaCount(catalogPods, catalogContainer, catalogReplicaCount(catalog)),
-			Progress: storeReplicaCount(progressPods, progressContainer, progressReplicaCount(catalog)),
-		},
-		Screens:       catalogScreens(catalog.Metadata.Namespace, pods),
-		CatalogBehind: nextCatalogBehind(catalog.Status.CatalogBehind, len(behindCopies(catalogPods, now)) > 0, now),
-		Conditions: SetCondition(SetCondition(slices.Clone(catalog.Status.Conditions), condition, now),
-			copiesCaughtUpCondition(catalog, catalogPods, progressPods, now), now),
+		Catalog:    databases.catalog.status(),
+		Progress:   databases.progress.status(),
+		Screens:    catalogScreens(catalog.Metadata.Namespace, screens),
+		Conditions: SetCondition(withoutOldConditions(catalog.Status.Conditions), condition, now),
 	}
 }
 
@@ -237,44 +149,27 @@ type blocker struct {
 	message string
 }
 
-// or returns this verdict when it holds one, and the verdict passed in
-// when it does not. The class verdict comes first, because a copy the
-// operator never stood is the reason the Catalog waits, and a pod
-// verdict says nothing about the copies that are missing.
-func (b blocker) or(reason, message string) (string, string) {
-	if b.reason != "" {
-		return b.reason, b.message
-	}
-	return reason, message
-}
-
-// The first copy of the catalog that is not up, so the condition names
-// one thing the namespace waits on and not a list. A copy the scheduler
-// cannot place carries the scheduler's own words, which is the sentence a
-// person acts on.
-func catalogPodsBlocker(pods []*Pod) (string, string) {
-	for _, pod := range pods {
-		if reason, message := catalogPodBlocker(pod); reason != "" {
-			return reason, message
+// firstBlocker is the first verdict that holds one, so a condition names one
+// thing to do.
+func firstBlocker(verdicts ...blocker) blocker {
+	for _, verdict := range verdicts {
+		if verdict.reason != "" {
+			return verdict
 		}
 	}
-	return "", ""
+	return blocker{}
 }
 
-// The screen pods of the namespace, in Player order, out of the member
-// pods the pass read. A screen carries the name label of its own kind, so the
-// catalog pod and a Job's pod are not screens.
+// The screen pods of the namespace, in Player order.
 func catalogScreens(namespace string, pods []Pod) []CatalogScreen {
 	screens := []CatalogScreen{}
 	for index := range pods {
 		pod := &pods[index]
-		if pod.Metadata.Namespace != namespace ||
-			pod.Metadata.Labels[scannerLabelKey] != screenLabelValue {
+		if pod.Metadata.Namespace != namespace {
 			continue
 		}
 		screens = append(screens, CatalogScreen{
 			Player:   pod.Metadata.Labels[playerLabelKey],
-			Claim:    screenClaimOf(pod, catalogVolumeName),
 			ArtClaim: screenClaimOf(pod, artCacheVolumeName),
 			Node:     pod.Spec.NodeName,
 			Phase:    pod.Status.Phase,
@@ -299,8 +194,7 @@ func screenClaimOf(pod *Pod, volumeName string) string {
 }
 
 // BlockedCatalogStatus marks a Catalog Blocked when its namespace holds more
-// than one, with a condition that names the conflict. The Catalog stands no
-// cluster, so it reports no members.
+// than one, with a condition that names the conflict.
 func blockedCatalogStatus(catalog *NamespaceCatalog, catalogs []*NamespaceCatalog, now time.Time) CatalogStatus {
 	condition := Condition{
 		Type:               catalogConditionReady,
@@ -310,23 +204,8 @@ func blockedCatalogStatus(catalog *NamespaceCatalog, catalogs []*NamespaceCatalo
 		Message:            manyCatalogsMessage(catalogs),
 	}
 	return CatalogStatus{
-		StorageSize: catalogStorageSize(catalog),
-		Conditions:  SetCondition(slices.Clone(catalog.Status.Conditions), condition, now),
+		Conditions: SetCondition(withoutOldConditions(catalog.Status.Conditions), condition, now),
 	}
-}
-
-// CatalogMembers is the member agent pods of the namespace's
-// cluster: the catalog pod, the pods of the Jobs that are running, and
-// the screen pods, by name, sorted so two passes read the same list.
-func catalogMembers(namespace string, pods []Pod) []string {
-	members := []string{}
-	for index := range pods {
-		if pods[index].Metadata.Namespace == namespace {
-			members = append(members, pods[index].Metadata.Name)
-		}
-	}
-	sort.Strings(members)
-	return members
 }
 
 // WriteCatalogStatus writes the status compose derives from the Catalog,

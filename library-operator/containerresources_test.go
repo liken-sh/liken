@@ -54,15 +54,16 @@ func envValueOf(containers []Container, container, variable string) string {
 	return ""
 }
 
-// The pod of a walk Job, with the agent and every container a walk builds:
+// The pod of a walk Job, with every container a walk builds:
 // the sources serve the phases, so the art and the trailer files are there
 // as well as the walk's own containers.
 func testWalkContainers(library *Library) []Container {
 	library.Spec.Trailers.Enabled = true
-	template := testEnrichJob(library, "", readyProvider("tmdb", "house"),
+	job := testEnrichJob(library, "", readyProvider("tmdb", "house"),
 		providerOfBlock("intros", providerBlockTheIntroDB),
-		providerOfBlock("peertube", providerBlockPeerTube)).Spec.Template
-	return slices.Concat(template.Spec.InitContainers, template.Spec.Containers)
+		providerOfBlock("peertube", providerBlockPeerTube))
+	mountCatalog(job, "house-catalog")
+	return job.Spec.Template.Spec.Containers
 }
 
 // A Library that names nothing in spec.containers builds the numbers this
@@ -76,12 +77,12 @@ func TestALibraryThatNamesNothingBuildsTheBuildsNumbers(t *testing.T) {
 		memory    string
 		limit     string
 	}{
-		{scannerContainer, "10m", "32Mi", "128Mi"},
-		{factProbe, "10m", "32Mi", "512Mi"},
-		{artContainerName, "10m", "32Mi", "256Mi"},
-		{trailerFileContainerName, "10m", "32Mi", "256Mi"},
-		{closeMode, "10m", "32Mi", "64Mi"},
-		{catalogContainer, "10m", "64Mi", "1Gi"},
+		{scannerContainer, "10m", "96Mi", "256Mi"},
+		{arrivalContainerName, "10m", "48Mi", "192Mi"},
+		{factProbe, "10m", "48Mi", "640Mi"},
+		{artContainerName, "10m", "48Mi", "384Mi"},
+		{trailerFileContainerName, "10m", "48Mi", "384Mi"},
+		{closeMode, "10m", "48Mi", "192Mi"},
 	} {
 		resources := resourcesOf(t, containers, want.container)
 		if got := resources.Requests["cpu"]; got != want.cpu {
@@ -96,14 +97,13 @@ func TestALibraryThatNamesNothingBuildsTheBuildsNumbers(t *testing.T) {
 	}
 }
 
-// The soft limit of a Go container is 32Mi under its memory limit, which is
-// what the scan and the close containers were set by hand before a Library
-// could change them.
-func TestTheSoftLimitSits32MiUnderTheMemoryLimit(t *testing.T) {
+// SQLite takes its memory outside of the Go heap, so the soft limit of a Go
+// container leaves room for it.
+func TestTheSoftLimitSits64MiUnderTheMemoryLimit(t *testing.T) {
 	containers := testWalkContainers(studioMovies())
 	for _, want := range []struct{ container, soft string }{
-		{scannerContainer, "96MiB"},
-		{closeMode, "32MiB"},
+		{scannerContainer, "192MiB"},
+		{closeMode, "128MiB"},
 	} {
 		if got := envValueOf(containers, want.container, goMemoryLimitVariable); got != want.soft {
 			t.Errorf("%s has %s=%q, want %q", want.container, goMemoryLimitVariable, got, want.soft)
@@ -124,7 +124,6 @@ func TestALibrarysNumbersReachItsJob(t *testing.T) {
 		Requests: ContainerRequests{CPU: "20m", Memory: "64Mi"},
 		Limits:   ContainerLimits{Memory: "256Mi"},
 	}
-	library.Spec.Containers.Catalog = ContainerResources{Limits: ContainerLimits{Memory: "2Gi"}}
 
 	containers := testWalkContainers(library)
 	scan := resourcesOf(t, containers, scannerContainer)
@@ -134,15 +133,12 @@ func TestALibrarysNumbersReachItsJob(t *testing.T) {
 	if scan.Limits["memory"] != "256Mi" {
 		t.Errorf("the scan may take %v, want 256Mi", scan.Limits["memory"])
 	}
-	if got := envValueOf(containers, scannerContainer, goMemoryLimitVariable); got != "224MiB" {
-		t.Errorf("the scan has %s=%q, want 224MiB", goMemoryLimitVariable, got)
-	}
-	if got := resourcesOf(t, containers, catalogContainer).Limits["memory"]; got != "2Gi" {
-		t.Errorf("the agent may take %q, want 2Gi", got)
+	if got := envValueOf(containers, scannerContainer, goMemoryLimitVariable); got != "192MiB" {
+		t.Errorf("the scan has %s=%q, want 192MiB", goMemoryLimitVariable, got)
 	}
 	// The containers the Library does not name keep the build's numbers.
-	if got := resourcesOf(t, containers, factProbe).Limits["memory"]; got != "512Mi" {
-		t.Errorf("the probe may take %q, want the build's 512Mi", got)
+	if got := resourcesOf(t, containers, factProbe).Limits["memory"]; got != "640Mi" {
+		t.Errorf("the probe may take %q, want the build's 640Mi", got)
 	}
 }
 
@@ -189,10 +185,9 @@ func TestALibrarysNumbersReachEveryContainerOfEveryJob(t *testing.T) {
 			libraryRun{}).Spec.Containers,
 		"titles-fit": buildTitlesFitJob(library, testJobImages, testJobBus, titlesMarked{},
 			testNow).Spec.Template.Spec.Containers,
-		"titles-place": buildTitlesPlaceJob(library, testJobImages, testJobBus, nil, syncTarget{},
+		"titles-place": buildTitlesPlaceJob(library, testJobImages, testJobBus, nil, false,
 			testNow, titlesReadings{}, testNow).Spec.Template.Spec.Containers,
-		"cleanup": buildCleanupJob(library, testScannerImage,
-			testCorrosionImage).Spec.Template.Spec.Containers,
+		"cleanup": buildCleanupJob(library, testScannerImage).Spec.Template.Spec.Containers,
 	}
 
 	seen := map[string]bool{}
@@ -385,14 +380,14 @@ func containerWithCPU(cpu, memory string) map[string]any {
 // B where a Kubernetes quantity's do not.
 func TestTheSoftLimitIsWrittenInTheRuntimesUnits(t *testing.T) {
 	for _, want := range []struct{ limit, soft string }{
-		{"128Mi", "96MiB"},
-		{"1Gi", "992MiB"},
-		{"64Mi", "32MiB"},
-		{"48Mi", ""},
-		{"1000M", "966445568"},
+		{"256Mi", "192MiB"},
+		{"1Gi", "960MiB"},
+		{"128Mi", "64MiB"},
+		{"96Mi", ""},
+		{"1000M", "932891136"},
 	} {
 		resources := ResourceRequirements{Limits: map[string]string{"memory": want.limit}}
-		if got := goMemoryLimit(resources, goMemoryHeadroom); got != want.soft {
+		if got := goMemoryLimit(resources); got != want.soft {
 			t.Errorf("a limit of %s gives %q, want %q", want.limit, got, want.soft)
 		}
 	}

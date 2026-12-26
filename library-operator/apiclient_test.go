@@ -237,7 +237,7 @@ func TestEveryVerbReportsAServerFailure(t *testing.T) {
 			return err
 		}},
 		{name: "DeletePersistentVolumeClaim", call: func(c *apiclient.Client) error {
-			return DeletePersistentVolumeClaim(t.Context(), c, "house", "den-media-browser-catalog")
+			return DeletePersistentVolumeClaim(t.Context(), c, "house", "den-media-browser-art")
 		}},
 		{name: "GetPersistentVolume", call: func(c *apiclient.Client) error {
 			_, err := GetPersistentVolume(t.Context(), c, "pv-movies")
@@ -260,18 +260,6 @@ func TestEveryVerbReportsAServerFailure(t *testing.T) {
 		}},
 		{name: "CreatePod", call: func(c *apiclient.Client) error { _, err := CreatePod(t.Context(), c, &Pod{}); return err }},
 		{name: "DeletePod", call: func(c *apiclient.Client) error { return DeletePod(t.Context(), c, "house", "movies-scanner") }},
-		{name: "GetEndpointSlice", call: func(c *apiclient.Client) error {
-			_, err := GetEndpointSlice(t.Context(), c, "house", "catalog")
-			return err
-		}},
-		{name: "CreateEndpointSlice", call: func(c *apiclient.Client) error {
-			_, err := CreateEndpointSlice(t.Context(), c, &EndpointSlice{})
-			return err
-		}},
-		{name: "UpdateEndpointSlice", call: func(c *apiclient.Client) error {
-			_, err := UpdateEndpointSlice(t.Context(), c, &EndpointSlice{})
-			return err
-		}},
 		{name: "GetService", call: func(c *apiclient.Client) error {
 			_, err := GetService(t.Context(), c, "house", "catalog")
 			return err

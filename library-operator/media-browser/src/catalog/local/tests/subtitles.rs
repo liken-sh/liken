@@ -74,7 +74,7 @@ fn a_movie_carries_each_subtitle_stream_by_its_index_in_the_container() {
     insert_stream(&path, 3, "subtitle", Some(0));
     insert_stream(&path, 4, "subtitle", None);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation
@@ -109,7 +109,7 @@ fn an_image_stream_carries_its_measurement_only_when_all_three_columns_have_valu
             .unwrap();
     }
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation
@@ -150,7 +150,7 @@ fn a_movie_carries_the_text_subtitle_files_mpv_loads_beside_it() {
         insert_subtitle_file(&path, name, events);
     }
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation
@@ -189,7 +189,7 @@ fn an_episode_carries_the_subtitle_tracks_of_its_own_file() {
         )
         .unwrap();
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/shows", &episode_chosen(2))[0]
             .presentation
@@ -218,7 +218,7 @@ fn a_file_carries_every_stream_and_the_subtitle_files_beside_it() {
     insert_stream(&path, 1, "subtitle", Some(31));
     insert_subtitle_file(&path, "The Lantern/The Lantern.en.srt", Some(1_200));
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let tracks = source.tracks("default/films", FILM);
     assert_eq!(
         tracks.streams[0],

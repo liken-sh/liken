@@ -20,7 +20,6 @@ import (
 	"io/fs"
 	"math"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path"
@@ -41,11 +40,8 @@ type titlesPlaceRun struct {
 	root      string
 	job       string
 	catalog   *Catalog
-	// The Library's last confirmed write, which the copy must hold before
-	// the run reads it, the agent whose verdict the run waits for after it,
-	// and the bounds of that wait and of the hand-off.
-	sync           syncTarget
-	verdictAgent   agentReader
+	// The bounds of the wait for the edits of other machines, and of the
+	// hand-off.
 	syncTimeout    time.Duration
 	handoffTimeout time.Duration
 	// When the model was fitted, as the operator gave it.
@@ -66,8 +62,7 @@ func runTitlesPlace() {
 	defer stop()
 	bus := busEndpointOf(os.Getenv(busAddressVariable), os.Getenv(topicBaseVariable))
 	model, _ := time.Parse(time.RFC3339Nano, os.Getenv(titlesModelFittedVariable))
-	client := &http.Client{Timeout: catalogWriteTimeout}
-	catalog, _, err := openContainerCatalog(client)
+	catalog, err := openContainerCatalog()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "library.liken.sh: %v\n", err)
 		stop()
@@ -79,8 +74,6 @@ func runTitlesPlace() {
 		root:           path.Join(libraryMountPath, os.Getenv(libraryRootVariable)),
 		job:            os.Getenv(jobNameVariable),
 		catalog:        catalog,
-		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
-		verdictAgent:   jobAgentReader(client, catalog),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
 		handoffTimeout: handoffTimeout(os.Getenv(handoffTimeoutVariable)),
 		model:          model,
@@ -103,12 +96,12 @@ func runTitlesPlace() {
 // model. The result records the model and the readings, so the operator
 // starts no run on them again.
 func (r *titlesPlaceRun) place(ctx context.Context) error {
-	if err := awaitSyncedCopy(ctx, r.catalog, r.sync, r.verdictAgent, r.syncTimeout); err != nil {
+	if err := awaitSyncedCopy(ctx, r.catalog, r.syncTimeout); err != nil {
 		return err
 	}
 	library := libraryKey(r.namespace, r.name)
 	run := libraryRun{Worker: titlesPlaceMode, Job: r.job, Started: time.Now().UTC()}
-	if _, _, err := r.catalog.UpsertRun(ctx, library, run); err != nil {
+	if err := r.catalog.UpsertRun(ctx, library, run); err != nil {
 		return fmt.Errorf("writing the run of %s: %w", library, err)
 	}
 	readings, err := r.catalog.titlesReadingList(ctx, library)

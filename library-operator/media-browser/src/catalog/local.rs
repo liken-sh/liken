@@ -1,5 +1,5 @@
-// The Source over plan 06's delivery. Every read is a SQLite read of
-// the agent's local file, and a background stream marks changes, so
+// The Source over this machine's own copies of the two stores. Every read is a
+// SQLite read of a local file, and a background thread marks changes, so
 // the views re-read the file and never ask a service.
 
 use std::collections::{BTreeMap, HashMap};
@@ -69,9 +69,8 @@ mod updates;
 pub use dialogue::{Dialogue, RESERVE};
 pub use seen::{Kept, Versions};
 
-// The file opens read-only because only scanners write, through their
-// agents. A write from here would bypass the agent's CRDT bookkeeping,
-// and the row would never reach a peer.
+// The file opens read-only because only the operator's programs write, each to
+// a durable copy. A screen's copy takes no write.
 pub struct LocalCatalog {
     database: PathBuf,
     // The progress store's file, attached beside the catalog on the same
@@ -80,8 +79,8 @@ pub struct LocalCatalog {
     store: Option<PathBuf>,
     connection: Option<Connection>,
     shared: Arc<updates::Shared>,
-    // The thread that listens to the agent of a Database, in place of the
-    // streams. The reader's copy has none.
+    // The thread that listens to the agent of a Database. A source over a plain
+    // file has none, and neither has the reader's copy.
     feed: Option<updates::socket::Feed>,
     shelf: Arc<search::Shelf>,
     // The dialogue index and the thread that answers from it. Nothing on a
@@ -94,10 +93,10 @@ pub struct LocalCatalog {
     // Whether a film runs, which a counter that starts later must know too.
     playing: bool,
     page_reads: Option<PageReads>,
-    // Whether this source owns the update streams. The source the browser
-    // holds owns them and stops them when it drops. The second source over
-    // the same file reads alone and stops nothing.
-    streams: bool,
+    // Whether this source takes the changes and stops the threads that find
+    // them when it drops, as the one the browser holds does. The second source
+    // over the same files reads alone and stops nothing.
+    follows: bool,
     // The last answer of the progress read. See `seen.rs`.
     kept: Option<seen::Kept>,
     // The language preferences of the `Player` this browser runs for,
@@ -120,36 +119,17 @@ struct PageReads {
 }
 
 impl LocalCatalog {
-    // `database` is the agent's SQLite file, and `api` is the agent's
-    // loopback HTTP base. One stream per table follows updates
-    // from construction on, so an event before the first read still
-    // marks a re-read and nothing lands unseen. `themes` is beside them,
-    // because a scan can add a theme to titles that do not change.
-    pub fn new(database: impl Into<PathBuf>, api: &str) -> Self {
-        Self::with_clocks(database, api, Monotonic, Monotonic)
-    }
-
-    fn with_clocks(
-        database: impl Into<PathBuf>,
-        api: &str,
-        retry: impl Clock + Clone,
-        quiet: impl Clock,
-    ) -> Self {
-        let shared = Arc::new(updates::Shared::default());
-        for table in ["movies", "series", "episodes", "themes"] {
-            updates::follow(
-                shared.clone(),
-                api.to_string(),
-                table,
-                Change::Catalog,
-                retry.clone(),
-            );
-        }
-        Self::over(database.into(), shared, None, quiet)
+    /// The source over a plain file, which nothing follows: a read answers what
+    /// the file has at that moment, and no change of the file wakes the loop.
+    /// The harness and a run on a workstation read a catalog so.
+    pub fn new(database: impl Into<PathBuf>) -> Self {
+        Self::over(database.into(), Arc::default(), None, Monotonic)
     }
 
     /// The source over a Database of sqlite-operator. `socket` is in the same
-    /// volume as the file, and its agent says when the file changed.
+    /// volume as the file, and its agent says when the file changed. The source
+    /// follows it from here on, so a change before the first read still marks a
+    /// new one.
     pub fn beside(database: impl Into<PathBuf>, socket: impl Into<PathBuf>) -> Self {
         let database = database.into();
         let shared = Arc::new(updates::Shared::default());
@@ -177,7 +157,7 @@ impl LocalCatalog {
             counters: BTreeMap::new(),
             playing: false,
             page_reads: None,
-            streams: true,
+            follows: true,
             kept: None,
             preferences: Preferences::default(),
             seasons: Vec::new(),
@@ -198,20 +178,12 @@ impl LocalCatalog {
     }
 
     /// The same source with an index of its own over what is said in each
-    /// video. `api` is the catalog agent's own HTTP API base, whose
-    /// `dialogue` stream says when a text file is new. A source over a
-    /// Database learns that from its socket.
-    pub fn with_dialogue(mut self, dialogue: Dialogue, api: &str) -> Self {
+    /// video. A source over a Database learns from its socket when a text file
+    /// is new.
+    pub fn with_dialogue(mut self, dialogue: Dialogue) -> Self {
         let changes = Arc::new(updates::Shared::default());
-        match &self.feed {
-            Some(feed) => feed.mark_dialogue(changes.clone()),
-            None => updates::follow(
-                changes.clone(),
-                api.to_string(),
-                "dialogue",
-                Change::Catalog,
-                Monotonic,
-            ),
+        if let Some(feed) = &self.feed {
+            feed.mark_dialogue(changes.clone());
         }
         self.dialogue = Some(dialogue::Threads::start(
             self.database.clone(),
@@ -223,38 +195,19 @@ impl LocalCatalog {
         self
     }
 
-    /// The same source with the progress store beside the catalog.
-    /// `updates` is the progress agent's own HTTP API base. A change to any
-    /// of the plays' tables names the play the row belongs to, and
-    /// [`Source::touched`] answers the works and the people of each play.
-    /// [`Source::recommendations_touched`] does the same for each press on
-    /// the Recommend mark. A file that is not there yet leaves the progress
-    /// reads empty.
-    pub fn with_progress(self, path: PathBuf, updates: &str) -> Self {
-        let shared = self.shared.clone();
-        self.over_progress(path, |_| {
-            for table in [
-                "plays",
-                "play_people",
-                "play_aliases",
-                "recommendations",
-                "recommendation_people",
-            ] {
-                updates::follow(
-                    shared.clone(),
-                    updates.to_string(),
-                    table,
-                    Change::Progress,
-                    Monotonic,
-                );
-            }
-        })
+    /// The same source with the progress store beside the catalog, as a plain
+    /// file that nothing follows. A file that is not there yet leaves the
+    /// progress reads empty.
+    pub fn with_progress(self, path: PathBuf) -> Self {
+        self.over_progress(path, |_| {})
     }
 
     /// The same source with a progress store that is a Database of
     /// sqlite-operator. `socket` is in the same volume as the file, and its
-    /// agent says when the file changed. It names plays and presses as
-    /// [`Self::with_progress`] does.
+    /// agent says when the file changed. A change to any of the plays' tables
+    /// names the play the row belongs to, and [`Source::touched`] answers the
+    /// works and the people of each play. [`Source::recommendations_touched`]
+    /// does the same for each press on the Recommend mark.
     pub fn with_progress_beside(self, path: PathBuf, socket: PathBuf) -> Self {
         let shared = self.shared.clone();
         self.over_progress(path, |path| {
@@ -273,7 +226,7 @@ impl LocalCatalog {
     }
 
     // The connection opens on demand and drops on any failure, because
-    // plan 06 lets the agent be absent for a moment. A missing or
+    // the agent makes the file, and the browser can start first. A missing or
     // half-born file reads as empty, and the next call retries. The
     // failure is logged, because a wall that draws nothing looks the
     // same whether the catalog is empty or the file is unreachable, and
@@ -311,9 +264,8 @@ impl LocalCatalog {
 
     // The progress file joins this connection as the schema `progress`.
     // SQLite opens an attached file with the flags the main file carries,
-    // and the main file is read-only, so the store is read-only too, and no
-    // write from here can bypass the agent's bookkeeping. A failed attach
-    // leaves the progress reads answering empty, and the log line is
+    // and the main file is read-only, so the store is read-only too. A failed
+    // attach leaves the progress reads answering empty, and the log line is
     // the only sign of the difference from an empty store.
     fn attach(&self, connection: &Connection) {
         let Some(store) = &self.store else {
@@ -481,7 +433,7 @@ impl LocalCatalog {
 
 impl Drop for LocalCatalog {
     fn drop(&mut self) {
-        if self.streams {
+        if self.follows {
             self.shared.halt();
         }
     }
@@ -1049,7 +1001,7 @@ impl Source for LocalCatalog {
 
     // Resolved on the browser's own connection, as `touched` is.
     fn recommendations_touched(&mut self) -> Vec<Touched> {
-        if !self.streams || self.store.is_none() {
+        if !self.follows || self.store.is_none() {
             return Vec::new();
         }
         let presses = self.shared.take_recommended();
@@ -1126,7 +1078,7 @@ impl Source for LocalCatalog {
     }
 
     fn changed(&mut self) -> Change {
-        if !self.streams {
+        if !self.follows {
             return Change::None;
         }
         Change::of(
@@ -1136,11 +1088,11 @@ impl Source for LocalCatalog {
     }
 
     // The plays resolve on the browser's own connection, because the
-    // stream's thread holds none. A resolve that fails marks the progress
+    // thread that names them holds none. A resolve that fails marks the progress
     // store changed, so the browser reads everything it draws instead of
     // losing the change.
     fn touched(&mut self) -> Vec<Touched> {
-        if !self.streams || self.store.is_none() {
+        if !self.follows || self.store.is_none() {
             return Vec::new();
         }
         let plays = self.shared.take_touched();
@@ -1157,7 +1109,7 @@ impl Source for LocalCatalog {
     }
 
     fn wake_by(&mut self, wake: Waker) {
-        if self.streams {
+        if self.follows {
             *self.shared.wake.lock().unwrap() = Some(wake);
         }
     }
@@ -1204,7 +1156,7 @@ impl Source for LocalCatalog {
     }
 
     // The second source over the same file: its own read-only connection,
-    // opened on its first read, and no claim on the streams.
+    // opened on its first read, and no claim on the changes.
     // It attaches the same progress store and carries the same preferences,
     // so a read off the reader thread answers what the first source answers.
     fn reader(&mut self) -> Option<Box<dyn Source + Send>> {
@@ -1219,7 +1171,7 @@ impl Source for LocalCatalog {
             counters: BTreeMap::new(),
             playing: false,
             page_reads: None,
-            streams: false,
+            follows: false,
             kept: None,
             preferences: self.preferences.clone(),
             seasons: self.seasons.clone(),

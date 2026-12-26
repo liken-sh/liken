@@ -16,13 +16,10 @@ import (
 	"time"
 )
 
-// The column of the attempts table that holds the fact. Corrosion applies the
-// difference between the schema file and the database on every start. It adds
-// tables, columns, and indexes, and it refuses to remove a column. This
-// column is also part of the primary key, and Corrosion refuses to add a
-// primary key column to a table that exists. So the column keeps the name it
-// was created with, every Go name is fact, and this constant is the one place
-// the two meet.
+// The column of the attempts table that holds the fact. The column is part of
+// the primary key, and a new name for it would need the whole table again. So
+// it keeps the name it was created with, every Go name is fact, and this
+// constant is the one place the two meet.
 const attemptFactColumn = "concern"
 
 // One enricher's last attempt at one item, as the attempts table holds it.
@@ -394,7 +391,7 @@ func readLikenDir(liken likenDir, result *walkResult) []alternateTitle {
 // the number the operator schedules on and the rows the container finds are
 // one set.
 //
-// The reporter runs in the catalog pod, which reads no Library, so it
+// The reporter reads no Library, so it
 // counts with the refresh and retry times the operator publishes on the bus
 // for each Library. A Library with no such times counts each gap with none.
 func (c *Catalog) gapCounts(ctx context.Context, library string, now time.Time,

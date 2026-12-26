@@ -378,10 +378,10 @@ func (s *scanner) noteOrphans() {
 }
 
 // Whether the walk this scan ran may name outputs to remove: a walk of the
-// whole library, on a copy that held an earlier run. A first walk has none,
+// whole library that was walked before. A first walk has none,
 // and a webhook rescan names nothing.
 func (s *scanner) namesOrphans() bool {
-	return s.walkedWhole && s.sync.actor != "" && len(s.scanPaths) == 0
+	return s.walkedWhole && s.walked && len(s.scanPaths) == 0
 }
 
 // The close container's half: each output and temporary the scan named,

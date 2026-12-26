@@ -23,7 +23,7 @@ const (
 	// One sheet is in memory at a time. The worker's own sheets take 35 MB of
 	// the process in all, and the largest sheet that the measurement accepts is
 	// three times the size of one of those.
-	colorMemoryLimit = "128Mi"
+	colorMemoryLimit = "256Mi"
 )
 
 // What the tiles of one video showed. Tiles is the modified time of the tile

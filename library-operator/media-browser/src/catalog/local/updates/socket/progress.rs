@@ -1,7 +1,6 @@
 // The changes of a progress store that is a Database. The file names each row
 // that changed, a deleted one too, so the browser reads again what those plays
-// and presses changed and nothing else, as with the streams of a Corrosion
-// agent.
+// and presses changed and nothing else.
 
 use std::path::PathBuf;
 use std::sync::Arc;

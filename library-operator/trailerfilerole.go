@@ -25,7 +25,7 @@ const (
 // How much memory this container may take. The pull streams onto the volume
 // and the remux copies streams, so ffprobe's own 60 MB is the line it has to
 // clear.
-const trailersMemoryLimit = "256Mi"
+const trailersMemoryLimit = "384Mi"
 
 // How many titles pull at once. A pull is bytes over the network, so two keep
 // the link busy without filling the volume with temporaries.

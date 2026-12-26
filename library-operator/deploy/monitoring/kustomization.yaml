@@ -14,8 +14,6 @@ kind: Component
 
 resources:
   - podmonitor-operator.yaml
-  - podmonitor-catalog.yaml
-  - podmonitor-progress.yaml
   - podmonitor-browser.yaml
 
 configMapGenerator:

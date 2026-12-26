@@ -9,9 +9,9 @@ use rusqlite::Connection;
 use tempfile::TempDir;
 
 use super::{Changes, File, PAGE_TABLES, State, follow, says_changed};
-use crate::catalog::local::LocalCatalog;
-use crate::catalog::local::clock::{Manual, Monotonic};
+use crate::catalog::local::clock::Manual;
 use crate::catalog::local::updates::Shared;
+use crate::catalog::local::{Dialogue, LocalCatalog};
 use crate::catalog::{Change, Source};
 
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -206,32 +206,33 @@ fn an_edit_of_a_theme_leaves_the_title_index_alone() {
     assert_eq!(*source.shared.revision.lock().unwrap(), 0);
 }
 
-// An edit of the text of a video changes nothing that a page draws.
+// An operator that reads the text out of a library's videos writes a row
+// every few seconds for hours. The rows change nothing that a page draws and
+// nothing that the title index has, so they reach the dialogue index alone.
 #[test]
 fn an_edit_of_the_dialogue_marks_the_dialogue_alone() {
     let volume = Volume::new();
-    let shared = Arc::new(Shared::default());
-    let dialogue = Arc::new(Shared::default());
+    let mut source =
+        LocalCatalog::beside(volume.database(), volume.socket()).with_dialogue(Dialogue {
+            index: volume.dir.path().join("dialogue.db"),
+            roots: Vec::new(),
+            languages: Vec::new(),
+            reserve: 0,
+        });
+    let dialogue = source.dialogue_changes();
     let (sender, receiver) = mpsc::channel();
     *dialogue.wake.lock().unwrap() = Some(Arc::new(move || {
         let _ = sender.send(());
     }));
-    let feed = follow(
-        shared.clone(),
-        volume.database(),
-        volume.socket(),
-        Monotonic,
-    );
-    feed.mark_dialogue(dialogue.clone());
     let mut agent = volume.accept();
 
     volume.edit("dialogue");
     say(&mut agent);
     receiver.recv_timeout(DEADLINE).unwrap();
 
-    assert!(!shared.changed.load(Ordering::Acquire));
     assert_eq!(*dialogue.revision.lock().unwrap(), 1);
-    shared.halt();
+    assert_eq!(source.changed(), Change::None);
+    assert_eq!(*source.shared.revision.lock().unwrap(), 0);
 }
 
 // The agent restarts with its pod. The next connection starts with `changed`,

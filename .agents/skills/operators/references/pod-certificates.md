@@ -41,8 +41,8 @@ each request against its pod, writes the one status of each request,
 runs the CA and its rotation, and publishes the `ClusterTrustBundle`s.
 The operator supplies only the decisions that differ between signers.
 The signers that use it are `mqtt-operator/signer.go`,
-`library-operator/gossipsigner.go`, `display-operator/apisigner.go`,
-`audio-operator/apisigner.go`, `media-operator/apisigner.go`, and
+`display-operator/apisigner.go`, `audio-operator/apisigner.go`,
+`media-operator/apisigner.go`, and
 `sqlite-operator/signer.go`. Read the one closest to your case before
 you write another.
 
@@ -83,9 +83,8 @@ Fill a `podcertificates.Config` and call `podcertificates.New`:
   the request, so check for nil. `RequestsListed` and
   `RequestsUnserved` run when the list of the requests first succeeds,
   and when the API server does not serve the kind or forbids the list.
-  `CA` runs after each round that read the CA. `library-operator`
-  records its metrics, its pods' records, and `GossipSecured` through
-  these. The `kubernetes/` module has no Prometheus dependency, so the
+  `CA` runs after each round that read the CA. An operator records
+  its metrics and its conditions through these. The `kubernetes/` module has no Prometheus dependency, so the
   metrics stay in the operator.
 - **`Sources`**, or a call of `Signer.Watch`. `Watch` starts watches
   of the requests and the bundles with the field selector
@@ -236,7 +235,7 @@ the `Secret` from the API server at each round, because it writes the
   `<prefix>bundle-seen-at`, `<prefix>retire-at`,
   `<prefix>compromise-minted`, and `<prefix>compromise-started`. The
   prefix is `display.liken.sh/ca-` for `display-api`, and
-  `library.liken.sh/gossip-ca-` for `library-operator`.
+  `sqlite.liken.sh/ca-` for `sqlite-operator`.
 - **Compromise.** When a person sets the `CompromiseAnnotation` on the
   `Secret`, the signer mints a new CA, removes every old CA from the
   bundles at once, records the start, runs `Compromised`, removes the

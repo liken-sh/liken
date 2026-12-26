@@ -201,8 +201,8 @@ An output goes when all of these hold:
   hides its videos, keep every output.
 
 Only a full walk of a `Job` finds these outputs, and only when it
-reads the whole volume on a copy of the catalog that reached the
-`Job`'s write. A webhook rescan removes nothing. The scan hands the
+reads the whole volume and its rows are durable. A webhook rescan removes
+nothing. The scan hands the
 outputs to the close container, which checks each one again, removes
 it, and logs one line of counts:
 
@@ -350,16 +350,13 @@ The walk writes a `runs` row under the `scan` worker when it starts,
 and again when it finishes. A walk of folders writes its row under the
 `rescan` worker, so the full walk's counts stay beside it. The `Job`'s
 `close` container writes the `enrich` row after the last phase and
-waits until a catalog pod confirms it. So a `Job` that completed is a
-`Job` whose rows reached a durable copy of the catalog.
+waits until it is durable. So a `Job` that completed is a `Job` whose
+rows are on the disks of
+[as many durable nodes as the `Catalog` asks for](/docs/guides/catalog/#copies).
 
-Every `Job` of a `Library` runs its catalog agent on the `Library`'s one
-catalog claim, `<library>-catalog`. The operator's rule of one `Job` at
-a time is what keeps two agents off one database. The trickplay worker
-runs no agent and mounts no catalog claim, so it runs beside these
-`Job`s and the rule leaves it out. On a per-node class
-the claim is also `ReadWriteOncePod`, so the scheduler keeps a second
-pod of the claim `Pending` while the first one runs.
+The workers of trickplay, the appearances, and the end titles do not use
+the catalog, so they run beside these `Job`s, and the rule of one `Job` at
+a time leaves them out.
 
 ## A Job that does not start or that fails
 
@@ -396,11 +393,13 @@ failed. Read its pods by its worker label:
 
     kubectl -n media get pods -l library.liken.sh/library=movies,library.liken.sh/worker=trickplay
 
-Every `Job` of a `Library` that runs a catalog agent has a deadline of
+Every `Job` of a `Library` that uses the catalog has a deadline of
 two hours in `activeDeadlineSeconds`, and the time its pod stays
 `Pending` counts. The longest healthy `Job` is shorter: its copy of the
 catalog catches up within 30 minutes, the probe, the color, the dialogue, and the
-trailer files start no title after 15 minutes, and one trailer file takes at most 20 minutes. At the deadline, Kubernetes fails the `Job` with the
+trailer files start no title after 15 minutes, one trailer file takes at
+most 20 minutes, and its rows are durable within 30 minutes. At the
+deadline, Kubernetes fails the `Job` with the
 reason `DeadlineExceeded`, so a `Job` whose pod never starts holds back
 the next `Job` of the `Library` for at most two hours.
 
@@ -448,12 +447,9 @@ A `Library` has a finalizer, and deleting it starts a departure that
 removes its rows from the namespace's catalog. The operator starts no
 new `Job` for a deleting `Library`, and it waits for any `Job` of the
 `Library` to finish. Then it runs a cleanup `Job` named
-`<library>-cleanup` on the `Library`'s catalog claim, which deletes the
-rows in batches through its own catalog agent. The `Job` then writes
-its own `runs` row and waits for a catalog pod to confirm it, the way
-every worker `Job` does. After the confirmation, it deletes that row
-too, and waits for a catalog pod to hold the delete, so the catalog
-keeps no row of the departed `Library`. The finalizer clears when the
+`<library>-cleanup`, which deletes the rows in batches and ends when the
+deletes are durable, so the catalog keeps no row of the departed
+`Library`. The finalizer clears when the
 cleanup `Job` succeeds. Before it clears, the operator drops the
 library's retained messages from the bus: its status, its
 availability, its refresh, and the results of its titles fit and of
@@ -470,9 +466,7 @@ keeps failing or the namespace holds two `Catalogs`. There is no timeout. The op
 reports the blocker for as long as the object is deleting.
 
 A namespace with no `Catalog` releases at once, because nothing there
-holds the rows. A library whose own catalog claim is already gone gets
-a fresh, empty one for the cleanup `Job`. That `Job`'s agent receives
-the rows over gossip and then sweeps them.
+holds the rows.
 
 ## Reading progress
 

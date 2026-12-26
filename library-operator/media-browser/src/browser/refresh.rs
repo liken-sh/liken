@@ -6,8 +6,8 @@
 //
 // A progress change a play names does not come here. The browser matches
 // it against what the screen draws and reads that work alone (`live.rs`).
-// The progress change held here is one that names no play: a stream that
-// dropped, or a play that changed while the screen was hidden.
+// The progress change held here is one that names no play: another copy
+// of the store, or a play that changed while the screen was hidden.
 
 use crate::catalog::Change;
 

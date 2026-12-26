@@ -282,7 +282,7 @@ its own. A change of model makes every faces record stale, and the
 fact runs the expensive pass again.
 
 **Hardware.** The fact runs as a `Job` of its own, the way
-trickplay does after [plan 58](completed/58-trickplay-on-the-gpu.md).
+trickplay does after [plan 58](58-trickplay-on-the-gpu.md).
 As built, it is a worker `Job`, as trickplay's is: the library `Job`
 writes the gap as a work list onto the volume when it ends, and the
 operator starts the worker on that list. The CPU is the default, and

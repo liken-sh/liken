@@ -32,7 +32,7 @@ const (
 type dialogueFilm struct {
 	root    string
 	catalog *Catalog
-	agent   *sqliteAgent
+	agent   *memoryStore
 	work    *enricher
 }
 

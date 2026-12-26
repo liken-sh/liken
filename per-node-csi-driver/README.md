@@ -13,8 +13,7 @@ a node. It keeps the copy until you delete the `PersistentVolume`. It
 never copies data between nodes, and it does nothing to make the
 copies match. So it suits only a workload that can fill an empty copy
 by itself. A replicated store can: it keeps a full copy in each pod,
-and a new copy catches up from the others over the network. The
-Corrosion agents of a `library-operator` catalog work this way. A
+and a new copy catches up from the others over the network. A
 cache can too: it fills its copy with items that it can make again,
 such as decoded art or fetched files. Do not use the driver for any
 other workload, because a file written on one node is not there on

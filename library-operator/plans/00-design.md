@@ -102,20 +102,19 @@ status for a person to read, and playback does not depend on it.
 
 ## The catalog
 
-The catalog is a SQLite database replicated by
-[Corrosion](https://github.com/superfly/corrosion). A Corrosion agent
-runs as a sidecar in every pod that reads or writes the catalog: beside
-each scanner, and beside the media browser on each screen. The agents
-of one namespace form one cluster. They find each other by SWIM gossip
-over QUIC, and each change reaches every peer in that cluster. Every
-agent stores a full copy of its namespace's catalog on its own disk.
+The catalog is a SQLite database, a `Database` of
+[`sqlite-operator`](../../sqlite-operator/plans/00-design.md). Every node
+where a pod reads or writes the catalog has a full copy of it on its own
+disk, and all pods of the node share that copy. An agent on each node
+sends each change to the other nodes.
+[Plan 122](completed/122-the-stores-move-to-sqlite-operator.md) has the
+design, and the reasons for the move from Corrosion.
 
-The contract has three rules. Every write goes through the local agent's
-HTTP API, and only scanners write. A screen never writes. Every read is
-a SQLite read of the local file, with no extension loaded and no service
-in the path. A media browser receives each change from its agent's
-update stream, which names the primary keys that changed, and re-reads
-those rows from its own file.
+The contract has three rules. Only the `Job`s of a `Library` write, and
+each one ends only when its rows are on the disks of enough nodes. A
+screen never writes. Every read and write is SQLite in the file of the
+node, with no service in the path. A media browser hears from the node's
+agent that the file changed, and reads the changed rows from it.
 
 The catalog separates three things. An item is a logical work: a movie,
 a series, an episode. A file is a physical file on the volume that holds
@@ -135,15 +134,11 @@ which a move of that folder breaks. Writing a cleaner id back to the
 volume would fix that, and it waits in
 [`open-problems/`](open-problems/).
 
-The schema is one file that every agent loads. An item carries a header,
+The schema is one file, and the operator writes it into the `Database`. An
+item carries a header,
 the columns every kind shares and every list sorts on, and a body in the
 kind's own shape, stored as JSON. One table with every kind's columns as
 optional fields is the shape the header-and-body rule prevents.
-
-A proof of concept confirmed the fit. A change written on one node
-reached a subscriber on another in 17 ms at the median, and an agent
-with 105,000 rows used 74 MB of resident memory at rest. The costs it
-found are in [`open-problems/`](open-problems/).
 
 ## Enrichment
 
@@ -222,7 +217,7 @@ people through owner references, and the work's aliases through
 annotations. The set of people on a `Play` is the whole record of who
 shares its progress: there is no resource for a group, because the
 people at the screen name the group every time they play. A second
-`Corrosion` cluster per namespace, the progress store, records every
+`Database` per namespace, the progress store, records every
 `Play` from the bus, keyed on aliases and `Person` names and never on
 catalog ids, and every screen holds a copy. Plan 14 states the
 contracts, and plan 51 removed the `Watch` it also defined.
@@ -244,8 +239,8 @@ it and names the repository it lands in. Four are known.
 
 The operator, the scanners the project ships, and the release tooling
 are Go, like the operators below. The media browser is Rust, because
-Iced is. Corrosion is Rust and arrives as a binary in a sidecar image. A
-scanner is a contract: an image that reads a mount and posts to a local
-HTTP API, in whatever language suits its parsers.
+Iced is. A scanner is a contract: an image that reads a mount and writes
+into the SQLite file of the catalog, in whatever language suits its
+parsers.
 
 The project patches and forks what it needs. The plans name the patches.

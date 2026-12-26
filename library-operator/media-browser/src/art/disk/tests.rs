@@ -10,6 +10,8 @@ use super::*;
 use crate::art::Fit;
 use crate::art::decode::decode_art;
 
+// The adopt tests: the cache of an older release, in the root of the volume.
+mod adopt;
 mod publication;
 
 fn key(art: &str, width: u32, height: u32, fit: Fit) -> Key {

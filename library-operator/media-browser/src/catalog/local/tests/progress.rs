@@ -15,12 +15,9 @@ use super::*;
 use crate::catalog::progress::Origin;
 use crate::catalog::{Progress, Resume, Work};
 
-// The progress store's own schema, the one file every agent of the progress
-// cluster loads, so a schema change tests the reads against itself.
-pub(super) const PROGRESS_SCHEMA: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../corrosion/progress-schema/progress.sql"
-);
+// The progress store's own schema, the file that the operator embeds, so a schema change tests the reads against itself.
+pub(super) const PROGRESS_SCHEMA: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../schema/progress.sql");
 
 const FILMS: &str = "default/films";
 const SHOWS: &str = "default/shows";
@@ -122,7 +119,7 @@ fn a_show(catalog: &Path) {
 
 // The source both files are read through.
 fn source_over(catalog: &Path, store: PathBuf) -> LocalCatalog {
-    LocalCatalog::new(catalog, NO_AGENT).with_progress(store, NO_AGENT)
+    LocalCatalog::new(catalog).with_progress(store)
 }
 
 fn watching(source: &mut dyn Source, people: &[&str]) -> Vec<Resume> {

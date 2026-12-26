@@ -40,9 +40,6 @@ func main() {
 		case reportMode:
 			runReport()
 			return
-		case confirmMode:
-			runConfirm()
-			return
 		case factsMode:
 			runFacts()
 			return
@@ -66,18 +63,6 @@ func main() {
 			return
 		case jellyfinBackfillMode:
 			runJellyfinBackfill()
-			return
-		case catchupMode:
-			runCatchup()
-			return
-		case progressExportMode:
-			runProgressExport()
-			return
-		case progressImportMode:
-			runProgressImport()
-			return
-		case progressCompareMode:
-			runProgressCompare()
 			return
 		}
 	}

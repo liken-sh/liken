@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -379,4 +380,23 @@ func TestTheRoleDoesNotWaitForAPositionAnAudienceOrAnOutsidePlay(t *testing.T) {
 			t.Errorf("the role waited for %+v, want no wait", store.waits)
 		}
 	})
+}
+
+// lockedBuffer is a log that a role writes from its own goroutine and the test
+// reads.
+type lockedBuffer struct {
+	mutex sync.Mutex
+	text  strings.Builder
+}
+
+func (b *lockedBuffer) Write(line []byte) (int, error) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	return b.text.Write(line)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	return b.text.String()
 }

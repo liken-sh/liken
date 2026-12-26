@@ -1,8 +1,8 @@
 # The Go images copy go.mod, go.sum, the Go sources in this directory and in
-# subtitletracks/ and cli/, and nothing else. Everything below is documentation, plans,
-# manifests, examples, test data, smoke scripts, generated skills, a workstation's
-# build output, or the source of an image with its own context (the
-# media browser's Rust tree, `appearances`, `titles`, and Corrosion). Sending any
+# subtitletracks/ and cli/, the schemas in schema/, and nothing else.
+# Everything below is documentation, plans, manifests, examples, test data,
+# smoke scripts, generated skills, a workstation's build output, or the source of an image with its own context (the
+# media browser's Rust tree, `appearances`, and `titles`). Sending any
 # of it to the daemon costs the build time and no Go build reads it. A
 # change to any of it must not rebuild the Go images, and CI selects
 # images by what this file leaves in. The cargo target directory is the
@@ -16,7 +16,6 @@ local
 media-browser
 appearances
 titles
-corrosion
 skills
 smoke
 coverage.out

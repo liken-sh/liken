@@ -313,7 +313,7 @@ func TestTheSchemaKeepsEveryStatusFieldTheOperatorWrites(t *testing.T) {
 	seen.report = &libraryReport{Titles: 1, LastWalk: now, LastChange: now,
 		Gaps: map[string]int{"trickplay": 2},
 		Runs: []libraryRun{{Worker: workerScan, Job: "movies-walk-1", Started: now, Finished: now,
-			Unidentified: 1, Removed: 1, Failure: "a failure", Actor: "agent", Version: 7}}}
+			Unidentified: 1, Removed: 1, Failure: "a failure"}}}
 	seen.resolved = []librarySource{{Name: "tmdb", Block: "tmdb", Ready: true, Reason: "Reachable"}}
 	status := deriveLibraryStatus(studioMovies(), seen, now)
 	body, err := json.Marshal(status)

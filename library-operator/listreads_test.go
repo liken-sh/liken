@@ -9,15 +9,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
-
-// The pod list the pass would send for the catalog member pods, which a
-// test breaks by its whole request line.
-const catalogMemberQuery = "labelSelector=" + memberLabelKey + "%3D" + memberLabelValue
 
 // listReads answers every collection with one list from the API server.
 type listReads struct {
@@ -44,8 +41,8 @@ func (r listReads) readCatalogs(ctx context.Context) (*CatalogList, error) {
 	return readListWith[CatalogList](ctx, r.client, catalogsPath)
 }
 
-func (r listReads) readMemberPods() (*PodList, error) {
-	return readList[PodList](r.client, podsAllPath+"?"+catalogMemberQuery)
+func (r listReads) readJobPods() (*PodList, error) {
+	return readList[PodList](r.client, podsAllPath+"?labelSelector="+url.QueryEscape(jobPodsSelector))
 }
 
 func (r listReads) readPlayers() (*PlayerList, error) {
@@ -80,10 +77,6 @@ func (r listReads) readStoodPods() (*PodList, error) {
 	return readList[PodList](r.client, podsAllPath+"?labelSelector="+url.QueryEscape(stoodPodsSelector))
 }
 
-func (r listReads) readProgressMembers() (*PodList, error) {
-	return readList[PodList](r.client, podsAllPath+"?labelSelector="+url.QueryEscape(progressMemberSelector))
-}
-
 func (r listReads) readWorkerJobs(ctx context.Context) (*JobList, error) {
 	return readListWith[JobList](ctx, r.client, jobsAllPath+"?labelSelector="+url.QueryEscape(workerJobsSelector))
 }
@@ -100,16 +93,18 @@ func (r listReads) readService(ctx context.Context, namespace, name string) (*Se
 	return GetService(ctx, r.client, namespace, name)
 }
 
-func (r listReads) readEndpointSlice(ctx context.Context, namespace, name string) (*EndpointSlice, error) {
-	return GetEndpointSlice(ctx, r.client, namespace, name)
-}
-
 func (r listReads) readClaimTemplate(ctx context.Context, namespace, name string) (*ResourceClaimTemplate, error) {
 	return GetResourceClaimTemplate(ctx, r.client, namespace, name)
 }
 
-func (r listReads) readBudget(ctx context.Context, namespace, name string) (*PodDisruptionBudget, error) {
-	return GetPodDisruptionBudget(ctx, r.client, namespace, name)
+func (r listReads) readDatabase(ctx context.Context, namespace, name string) (*Database, error) {
+	database, err := apiclient.Get[Database](r.client.WithContext(ctx), databasePath(namespace, name))
+	if errors.Is(err, apiclient.ErrNotFound) {
+		if _, missing := readListWith[ListMeta](ctx, r.client, databasesAllPath); missing != nil {
+			return nil, errDatabasesNotServed
+		}
+	}
+	return database, err
 }
 
 func (r listReads) readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error) {

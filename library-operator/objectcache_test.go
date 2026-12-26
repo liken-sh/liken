@@ -61,10 +61,7 @@ func TestAPassDoesNotActOnACopyOlderThanItsOwnWrite(t *testing.T) {
 	cluster := newFakeCluster()
 	catalog := jellyfinCatalog()
 	cluster.catalogs[catalog.Metadata.Name] = catalog
-	listening := readyProgressPod(catalog)
-	if err := stampTemplateHash(&listening.Metadata, listening.Spec); err != nil {
-		t.Fatal(err)
-	}
+	listening := readyRecorder(catalog)
 	cluster.pods[listening.Metadata.Name] = listening
 	cluster.holdJob(backfillJobWith(catalog, JobStatus{Succeeded: 1}))
 	operator := testOperator(t, cluster)
@@ -228,7 +225,7 @@ func (r jobStoreReads) readWorkerJobs(ctx context.Context) (*JobList, error) {
 func TestAPassDoesNotCreateAJobTwiceBeforeTheWatchDeliversIt(t *testing.T) {
 	cluster := newFakeCluster()
 	boundHouse(cluster)
-	operator := testOperator(t, cluster)
+	operator := reportingOperator(t, cluster)
 	operator.watched = jobStoreReads{
 		listReads: listReads{client: operator.client},
 		jobs:      informer.Held{View: storeHolding[Job](t), Versions: operator.versions.jobs},

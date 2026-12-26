@@ -1,24 +1,19 @@
 package main
 
-// These tests run the upsert layer against the same capturing HTTP server
-// the catalog tests use, so the item, file, and alias writes and the error
-// path are proved with no Corrosion agent. The mark-and-sweep reconciliation
-// is proved against a stateful fake in prune_test.go.
+// These tests run the upserts of a scan against a recorder of the statements.
+// The mark-and-sweep reconciliation is proved against a stateful fake in
+// prune_test.go.
 
 import (
 	"strings"
 	"testing"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// recordingCatalog builds a catalog client and the recorder behind it,
-// and ends the server with the test.
+// recordingCatalog is a catalog and the recorder of what was written to it.
 func recordingCatalog(t *testing.T) (*Catalog, *catalogRecorder) {
 	t.Helper()
 	recorder := &catalogRecorder{}
-	server := apiservertest.Start(t, recorder)
-	return NewCatalog(apiservertest.Host, server.Client()), recorder
+	return testCatalog(t, recorder), recorder
 }
 
 // sqlKinds reads the leading verb-and-table of every posted statement,
@@ -114,7 +109,7 @@ func TestUpsertWalkWritesNothingForAnEmptyWalk(t *testing.T) {
 
 func TestUpsertWalkSurfacesAWriteError(t *testing.T) {
 	catalog, recorder := recordingCatalog(t)
-	recorder.status = 500
+	recorder.refuse = errRefused
 	err := upsertWalk(t.Context(), catalog, oneMovie("movie:tmdb:1", "One"))
 	if err == nil {
 		t.Error("upsertWalk hid a catalog write failure")

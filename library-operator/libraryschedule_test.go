@@ -6,7 +6,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -60,8 +59,8 @@ func libraryWithProvider() (*Library, providerSet) {
 }
 
 // A walk of another Library, and a walk in another namespace, hold nothing
-// here. Every Job of this Library that runs an agent on its catalog claim
-// holds the gate. A heavy fact's worker runs none, so it holds nothing.
+// here. Every Job of this Library that writes its catalog holds the gate. A
+// heavy fact's worker writes none, so it holds nothing.
 func TestTheGateReadsEveryJobOfOneLibrary(t *testing.T) {
 	otherLibrary := houseJob("shows-walk-1", jobModeWalk, JobStatus{Active: 1})
 	otherLibrary.Metadata.Labels[libraryLabelKey] = "shows"
@@ -345,30 +344,43 @@ func TestTheJobCreateAcceptsAConflict(t *testing.T) {
 	}
 }
 
-// The Job carries the write its copy must hold: the newest confirmed run the
-// report carries.
-func TestTheJobCarriesTheSyncTargetOfTheReport(t *testing.T) {
-	cluster := newFakeCluster()
-	library := boundHouse(cluster)
-	report := &libraryReport{Runs: []libraryRun{{Worker: workerEnrich, Job: "movies-walk-1",
-		Started: testNow.Add(-2 * time.Hour), Finished: testNow.Add(-2 * time.Hour),
-		Actor: sqliteAgentActor, Version: 77}}}
+// A walk is told whether the Database has the rows of an earlier one, which is
+// what lets it remove files and post webhooks.
+func TestAWalkIsToldOfAWalkThatEndedWell(t *testing.T) {
+	walk := libraryRun{Worker: workerScan, Job: "movies-walk-1",
+		Started: testNow.Add(-2 * time.Hour), Finished: testNow.Add(-2 * time.Hour)}
+	closed := walk
+	closed.Worker = workerEnrich
+	failed := walk
+	failed.Failure = "the volume does not answer"
+	cases := []struct {
+		name string
+		runs []libraryRun
+		want string
+	}{
+		{"a walk that a Job closed", []libraryRun{walk, closed}, "true"},
+		{"a walk that no Job closed", []libraryRun{walk}, "false"},
+		{"a walk that failed", []libraryRun{failed, closed}, "false"},
+		{"no walk", nil, "false"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cluster := newFakeCluster()
+			library := boundHouse(cluster)
 
-	if err := testOperator(t, cluster).runLibrary(t.Context(), library, nil, report, nil, providerSet{}, testNow); err != nil {
-		t.Fatal(err)
-	}
+			if err := testOperator(t, cluster).runLibrary(t.Context(), library, nil, &libraryReport{Runs: c.runs},
+				nil, providerSet{}, testNow); err != nil {
+				t.Fatal(err)
+			}
 
-	created := cluster.heldJobs()
-	if len(created) != 1 {
-		t.Fatalf("jobs = %+v, want the walk", created)
-	}
-	closing := jobContainer(&created[0], closeMode)
-	got := containerEnvironment(*closing)
-	if got[syncActorVariable] != sqliteAgentActor || got[syncVersionVariable] != "77" {
-		t.Errorf("close reads %v, want the report's newest confirmed run", got)
-	}
-	if !strings.HasPrefix(created[0].Metadata.Name, "movies-walk-") {
-		t.Errorf("name = %q, want a walk of movies", created[0].Metadata.Name)
+			created := cluster.heldJobs()
+			if len(created) != 1 {
+				t.Fatalf("jobs = %+v, want the walk", created)
+			}
+			if got := containerEnvironment(*jobContainer(&created[0], scannerContainer))[walkedBeforeVariable]; got != c.want {
+				t.Errorf("%s = %q, want %q", walkedBeforeVariable, got, c.want)
+			}
+		})
 	}
 }
 

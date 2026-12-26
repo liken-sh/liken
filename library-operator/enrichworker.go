@@ -36,14 +36,6 @@ type enricher struct {
 	// container then runs its facts once.
 	board *phaseBoard
 	needs []string
-	// Whether the container waits for the end of the walk before its first
-	// gap read (awaitWalk).
-	afterWalk bool
-	// The write the local copy must hold before the first gap read, and
-	// the agent whose verdict the container waits for after it. A
-	// container with no address takes no verdict.
-	sync         syncTarget
-	verdictAgent agentReader
 	// When this container stops starting titles, and the zero time where
 	// its phase has no time limit.
 	stopStarting time.Time
@@ -60,8 +52,8 @@ type enricher struct {
 	// The folders this Job was narrowed to, relative to the library root,
 	// and none where the Job covers the whole library.
 	scopes []string
-	// How long a container waits for its own copy to hold the walk
-	// that the catalog pods hold.
+	// How long a container waits for its own copy to have the edits of the
+	// other machines.
 	syncTimeout time.Duration
 	// Whether the rating.imdb gap holds episodes, and which old ratings it
 	// opens, from the environment.
@@ -130,8 +122,7 @@ func newEnricher(log io.Writer) (*enricher, error) {
 	}
 	container := os.Getenv(libraryContainerVariable)
 
-	client := &http.Client{Timeout: catalogWriteTimeout}
-	catalog, _, err := openContainerCatalog(client)
+	catalog, err := openContainerCatalog()
 	if err != nil {
 		return nil, err
 	}
@@ -143,12 +134,9 @@ func newEnricher(log io.Writer) (*enricher, error) {
 		job:               job,
 		container:         container,
 		catalog:           catalog,
-		verdictAgent:      jobAgentReader(client, catalog),
 		writer:            newVolumeWriter(writerName(job, container)),
 		log:               log,
 		needs:             phaseNeeds(os.Getenv(libraryPhaseNeedsVariable)),
-		afterWalk:         catalogInDatabase(),
-		sync:              syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
 		ignore:            parseIgnore(os.Getenv(libraryIgnoreVariable)),
 		refresh:           parseReopenTimes(os.Getenv(libraryRefreshVariable)),
 		syncTimeout:       syncTimeout(os.Getenv(syncTimeoutVariable)),

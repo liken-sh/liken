@@ -25,6 +25,7 @@ func closingJob(t *testing.T, catalog *Catalog, needs ...string) (*closeRun, *by
 	work.job = "movies-walk-1"
 	work.needs = needs
 	work.board = tickingBoard(t)
+	work.syncTimeout = scanTestTimeout
 	shortSettle(t)
 	return &closeRun{enricher: work, handoffTimeout: scanTestTimeout}, log
 }
@@ -41,14 +42,16 @@ func shortSettle(t *testing.T) {
 // it waits for the copy as the phases do. A copy that does not catch up fails
 // the container before it hands anything off, and Kubernetes retries the Job.
 func TestTheCloseContainerHandsNothingOffFromACopyThatDoesNotCatchUp(t *testing.T) {
+	dir := testDatabase(t, catalogSchemaPath)
 	synctest.Test(t, func(t *testing.T) {
-		catalog, _ := newSQLiteCatalog(t)
+		catalog, agent := databaseCatalog(t, dir)
+		agent.Hold()
 		run, _ := closingJob(t, catalog)
-		run.sync, run.syncTimeout = syncTarget{actor: otherAgent, version: 9}, time.Minute
+		run.syncTimeout = time.Minute
 
 		err := run.runJob(t.Context())
 
-		if err == nil || !strings.Contains(err.Error(), "did not reach version 9") {
+		if err == nil || !strings.Contains(err.Error(), "did not get the edits of the others") {
 			t.Errorf("runJob = %v, want the copy's failure", err)
 		}
 		runs, err := catalog.Runs(t.Context())
@@ -89,7 +92,6 @@ func TestTheCloseContainerWaitsForEveryPhaseAndNamesTheFailures(t *testing.T) {
 		if err := identity.finish(factIdentity, errors.New("the key was refused")); err != nil {
 			t.Fatal(err)
 		}
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -133,12 +135,11 @@ func TestTheCloseContainerTakesAFinishedWalkForTheScansMark(t *testing.T) {
 		go func() { done <- run.runJob(t.Context()) }()
 
 		awaitRun(t, catalog, func(held libraryRun) bool { return !held.Started.IsZero() })
-		if _, _, err := catalog.UpsertRun(t.Context(), run.library, libraryRun{
+		if err := catalog.UpsertRun(t.Context(), run.library, libraryRun{
 			Worker: workerScan, Job: run.job, Started: time.Now().UTC(), Finished: time.Now().UTC(),
 		}); err != nil {
 			t.Fatal(err)
 		}
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
@@ -167,7 +168,6 @@ func TestTheCloseContainerDerivesTheSets(t *testing.T) {
 		run, _ := closingJob(t, scan.catalog)
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
-		confirmTheRun(t, scan.catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -202,7 +202,6 @@ func TestTheCloseContainerSweepsTheOldTallies(t *testing.T) {
 		seedOldTallies(t, catalog, run.library, workerEnrich)
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -232,13 +231,13 @@ func TestASweepTheCatalogRefusesNeverEndsTheRun(t *testing.T) {
 	})
 }
 
-// A container that cannot reach its agent writes no start and fails.
-func TestTheCloseContainerFailsWhereItCannotReachItsAgent(t *testing.T) {
+// A container whose catalog refuses writes no start and fails.
+func TestTheCloseContainerFailsWhereItsCatalogRefuses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		run, _ := closingJob(t, NewCatalog(unreachableAddress, refusedClient()))
+		run, _ := closingJob(t, refusingEverything())
 
 		if err := run.runJob(t.Context()); err == nil {
-			t.Error("the job reported no error, want the unreachable agent's")
+			t.Error("the job reported no error, want the refusal")
 		}
 	})
 }
@@ -267,6 +266,7 @@ func TestTheCloseContainerReadsItsJobOutOfTheEnvironment(t *testing.T) {
 	t.Setenv(libraryNamespaceVariable, "house")
 	t.Setenv(libraryNameVariable, "movies")
 	t.Setenv(jobNameVariable, "movies-walk-1")
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 	t.Setenv(handoffTimeoutVariable, "")
 	t.Setenv(libraryWorkerVariable, workerEnrich)
 	t.Setenv(libraryContainerVariable, closeMode)
@@ -309,7 +309,6 @@ func TestTheCloseContainerRemovesTheLikenDirectoryAtTheRoot(t *testing.T) {
 		writeFile(t, titleLedger, "attempts: []\n")
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -343,7 +342,6 @@ func TestTheCloseContainerKeepsTheTitlesModelAtTheRoot(t *testing.T) {
 		writeFile(t, stray, "attempts: []\n")
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -370,7 +368,6 @@ func TestARootWithNoLikenDirectoryIsLeftAlone(t *testing.T) {
 		run, log := closingJob(t, catalog)
 		done := make(chan error, 1)
 		go func() { done <- run.runJob(t.Context()) }()
-		confirmTheRun(t, catalog, workerEnrich, run.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}

@@ -111,7 +111,7 @@ adds the claim and the `Unidentified` count. Those are the folders the
 walk could not name, and they are still browsable under their folder
 names.
 
-`Status` is the phase. `Pending` means the storage, the catalog pod, or
+`Status` is the phase. `Pending` means the storage, the catalog, or
 the schedule is not ready yet. `Scanning` means a walk runs, and
 `Enriching` means the phases of a `Job` run after its walk or in a
 `Job` that fills gaps. `Idle` is the state between `Jobs`. `Blocked`
@@ -128,15 +128,19 @@ Four conditions report why the phase is what it is:
 
 * `Bound` reports the storage. The reasons for `False` are
   `ClaimNotFound`, `ClaimUnbound`, and `VolumeNotFound`.
-* `Ready` reports the scanning path: the catalog pod runs,
+* `Ready` reports the scanning path: the catalog is ready,
   `spec.scan.schedule` parses, the library's `Jobs` start and succeed,
   and the reporter has reported this library. The reasons for `False`,
   in the order they are checked, are `NotBound`, `NoCatalog`,
   `ManyCatalogs`, `BrokerUnavailable`, `NameInUse`,
-  `ServiceAccountNotCreated`, `CatalogPending`,
+  `ServiceAccountNotCreated`, `CatalogPending`, `CatalogNotDurable`,
   `ScheduleInvalid`, `JobNotStarted`, `JobFailed`, `Offline`, and
   `NoReport`. The message of `JobNotStarted` and of `JobFailed` names
-  the `Job` and the reason Kubernetes gives. `BrokerUnavailable`,
+  the `Job` and the reason Kubernetes gives. `CatalogNotDurable` means
+  that the catalog's `Database` is not `Ready`, so no `Job` that uses the
+  catalog starts:
+  [What happens when a node is away](/docs/guides/catalog/#what-happens-when-a-node-is-away)
+  says why. `BrokerUnavailable`,
   `NameInUse`, and `ServiceAccountNotCreated` mean that the operator
   creates no pod or `Job` that connects to the broker in the namespace:
   [Install the operator](/docs/guides/install/#4-confirm-it-runs) says
@@ -192,12 +196,6 @@ last hour:
   `True` posts `Ready`.
 * `JobCreated` (`Normal`) names each `Job` the operator creates for the
   library, what it runs, and why.
-* `StartedBehindCopies` (`Warning`) says that the operator created a `Job`
-  that reads the catalog while a durable catalog copy had still not
-  caught up, because the hour that a copy that is behind holds the
-  `Job`s had ended. The
-  [catalog guide](/docs/guides/catalog/#jobs-wait-while-a-catalog-copy-is-behind)
-  describes the hold.
 * `ScanCompleted` (`Normal`) gives the titles and files of a walk that
   finished, and `ScanFailed` (`Warning`) gives the failure of a walk that
   did not. The operator posts each one when the reporter publishes the

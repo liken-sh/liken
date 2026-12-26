@@ -1,12 +1,8 @@
 package main
 
 // The cleanup Job is what a deleting Library becomes on its way
-// out: the scan pod with the walk taken off it. It runs the same image
-// in its cleanup role, beside the same Corrosion agent on the departing
-// library's own catalog claim, and it mounts no media volume, because
-// it reads no media. That claim already holds every row of the
-// namespace's catalog, so the agent starts with nothing to sync and the
-// sweep acts on local rows at once.
+// out: it runs the operator's image in its cleanup role on the catalog's
+// Database, and it mounts no media volume, because it reads no media.
 
 import (
 	"context"
@@ -25,7 +21,7 @@ func cleanupJobName(library string) string {
 
 // The Job that sweeps one library's rows, built from the Library
 // and the operator's own settings alone.
-func buildCleanupJob(library *Library, scannerImage, corrosionImage string) *Job {
+func buildCleanupJob(library *Library, scannerImage string) *Job {
 	backoff, ttl := int32(scanBackoffLimit), int32(scanJobTTL)
 	deadline := int64(libraryJobDeadline / time.Second)
 	return &Job{
@@ -42,14 +38,13 @@ func buildCleanupJob(library *Library, scannerImage, corrosionImage string) *Job
 			ActiveDeadlineSeconds:   &deadline,
 			TTLSecondsAfterFinished: &ttl,
 			Template: workerPodTemplate(library, workerCleanup,
-				cleanupSidecar(library, scannerImage), corrosionImage),
+				cleanupSidecar(library, scannerImage)),
 		},
 	}
 }
 
 // The container that runs the sweep. It learns its library from
-// its environment alone, it reads the catalog API at the same loopback
-// address the scanner reads, and the Job's own name reaches it through
+// its environment alone, and the Job's own name reaches it through
 // the downward API, because it writes that name into the runs row.
 func cleanupSidecar(library *Library, image string) Container {
 	return Container{
@@ -59,7 +54,7 @@ func cleanupSidecar(library *Library, image string) Container {
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: library.Metadata.Namespace},
 			{Name: libraryNameVariable, Value: library.Metadata.Name},
-			{Name: catalogAPIVariable, Value: defaultCatalogAPI},
+			{Name: catalogDatabaseVariable, Value: databaseMountPath},
 			{Name: jobNameVariable, ValueFrom: &EnvVarSource{
 				FieldRef: &ObjectFieldSelector{FieldPath: jobNameFieldPath},
 			}},
@@ -74,10 +69,7 @@ func cleanupSidecar(library *Library, image string) Container {
 // operator stands: the Job exists for one teardown, and a rebuild would
 // restart the sweep it is running. A Job that failed is deleted on a
 // backoff and created again, because its name is fixed and a new Job
-// takes the name only after the failed one is gone. The pass starts no
-// other Job of a deleting Library, and the departure waits for every
-// Job of it to finish first, so the cleanup's agent is the only one on
-// the Library's catalog claim.
+// takes the name only after the failed one is gone.
 func (o *operator) standCleanupJob(ctx context.Context, library *Library, jobs []Job) (*Job, error) {
 	namespace, name := library.Metadata.Namespace, library.Metadata.Name
 	live := cleanupJobOf(jobs, namespace, name)
@@ -85,7 +77,9 @@ func (o *operator) standCleanupJob(ctx context.Context, library *Library, jobs [
 		if !o.mayStandCleanup(libraryKey(namespace, name)) {
 			return nil, nil
 		}
-		created, err := o.createJob(ctx, buildCleanupJob(library, o.scannerImage, o.corrosionImage))
+		job := buildCleanupJob(library, o.scannerImage)
+		mountCatalog(job, o.databases[namespace].catalog.name)
+		created, err := o.createJob(ctx, job)
 		if errors.Is(err, apiclient.ErrConflict) {
 			// Another writer created it first, which is the state this
 			// create was for; the next pass reads it.
@@ -173,15 +167,13 @@ func cleanupBackoffDelay(count int) time.Duration {
 }
 
 // The departing Library's rows are gone once its cleanup Job exited
-// zero. The Job exits zero only after a standing catalog pod confirmed
-// its sweep and held the delete of its own run, so the catalog holds no
-// row of the library, and the reporter publishes no report for it.
+// zero. The Job exits zero only after its deletes were safe on other
+// machines, so the catalog holds no row of the library.
 func cleanupComplete(job *Job) bool {
 	return job != nil && job.Status.Succeeded > 0
 }
 
-// The cleanup Job of a released Library goes with its pods, so
-// nothing is left holding the claim the garbage collector removes next.
+// The cleanup Job of a released Library goes with its pods.
 func (o *operator) retireCleanupJob(ctx context.Context, namespace, library string) error {
 	return o.deleteJob(ctx, namespace, cleanupJobName(library))
 }

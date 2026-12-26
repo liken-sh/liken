@@ -56,7 +56,7 @@ func TestTheSubtitleFileThatIsTheTextOfAVideo(t *testing.T) {
 }
 
 // dialogueRowsOf reads the table back, in key order.
-func dialogueRowsOf(t *testing.T, agent *sqliteAgent) []dialogueRow {
+func dialogueRowsOf(t *testing.T, agent *memoryStore) []dialogueRow {
 	t.Helper()
 	rows, err := agent.db.Query(`SELECT library, path, language, text, source, modified FROM dialogue ORDER BY 1, 2, 3`)
 	if err != nil {

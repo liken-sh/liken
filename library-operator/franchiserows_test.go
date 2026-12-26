@@ -170,7 +170,7 @@ func TestTheMemberRowsCarryTheReleasedDate(t *testing.T) {
 
 // heldRelease reads the released date and the year one member row holds
 // off the shipped schema.
-func heldRelease(t *testing.T, agent *sqliteAgent, position int) (string, int) {
+func heldRelease(t *testing.T, agent *memoryStore, position int) (string, int) {
 	t.Helper()
 	released, year := "", 0
 	err := agent.db.QueryRow(

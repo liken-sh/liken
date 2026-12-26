@@ -240,7 +240,7 @@ func writeSetTitle(t *testing.T, root string, title setTitle) {
 
 // sqliteScanner is a scanner over a real database loaded with the shipped
 // schema, so a walk and a rescan write and read the catalog's own columns.
-func sqliteScanner(t *testing.T, root string) (*scanner, *sqliteAgent) {
+func sqliteScanner(t *testing.T, root string) (*scanner, *memoryStore) {
 	t.Helper()
 	catalog, agent := newSQLiteCatalog(t)
 	scan := &scanner{
@@ -254,7 +254,7 @@ func sqliteScanner(t *testing.T, root string) (*scanner, *sqliteAgent) {
 }
 
 // setRowOf reads one set row back out of the database.
-func setRowOf(t *testing.T, agent *sqliteAgent, library, id string) setRow {
+func setRowOf(t *testing.T, agent *memoryStore, library, id string) setRow {
 	t.Helper()
 	row := setRow{Id: id, Library: library}
 	err := agent.db.QueryRow(
@@ -416,7 +416,7 @@ func TestARescanOfASeriesLibraryReadsNoSets(t *testing.T) {
 // reaches the caller instead of a set row derived from nothing.
 func TestReconcileSetsSurfacesACatalogFailure(t *testing.T) {
 	catalog, recorder := recordingCatalog(t)
-	recorder.status = 500
+	recorder.refuse = errRefused
 
 	if err := reconcileSets(t.Context(), catalog, "house/movies", []string{"set:tmdb:1570"}); err == nil {
 		t.Error("reconcileSets hid a catalog failure")

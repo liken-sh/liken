@@ -8,15 +8,11 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
-	"io"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 func TestTheRecommendationTopicsAreOneTopicForEachPress(t *testing.T) {
@@ -226,56 +222,16 @@ func TestAMessageThatIsNoRecommendationIsCleared(t *testing.T) {
 	}
 }
 
-// The role clears a press as soon as a peer can keep its rows. Jellyfin
-// reads no recommendation, so nothing needs the message for longer.
-func TestARecordedPressIsClearedOnceAPeerIsAlive(t *testing.T) {
-	for _, each := range []struct{ name, payload string }{
-		{"recommend-den-1", oneRecommend}, {"withdraw-den-2", oneWithdraw},
-	} {
-		t.Run(each.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				role, broker, db := servingProgress(t)
-				waitForTopic(t, broker, role.availabilityTopic)
-				role.copies = 2
-				var logged lockedBuffer
-				role.log = &logged
-				setPeerState(t, db, "Down")
-				topic := recommendationTopic(defaultTopicBase, "house", each.name)
-
-				deliver(role, each.name, each.payload)
-				time.Sleep(3*markPeerWait - time.Second)
-				synctest.Wait()
-				// The rows it recorded change the totals of the store too.
-				for len(broker.pubs) > 0 {
-					if published := <-broker.pubs; published.topic == topic {
-						t.Fatalf("the role cleared %q while no peer was alive", published.topic)
-					}
-				}
-				if held := strings.Count(logged.String(), "kept the recommendation "+each.name); held != 1 {
-					t.Errorf("log = %q, want one line that the role kept the press", logged.String())
-				}
-
-				setPeerState(t, db, "Alive")
-				time.Sleep(markPeerWait)
-				if published := waitForTopic(t, broker, topic); len(published.payload) != 0 || !published.retained {
-					t.Errorf("message = %q retained %v, want the clear", published.payload, published.retained)
-				}
-			})
-		})
-	}
-}
-
 // A press the store refused stays on the broker, and the next session
 // delivers it again.
 func TestAPressTheStoreRefusesStaysOnTheBroker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		role, broker, _ := servingProgress(t)
 		waitForTopic(t, broker, role.availabilityTopic)
-		refusing := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-			io.WriteString(w, "no such table: recommendations")
-		}))
-		role.store = newProgressStore(apiservertest.Host, refusing.Client())
+		role.store.copy = &stubCopy{
+			write: func([]statement) (int, error) { return 0, errRefused },
+			read:  func(statement) ([][]any, error) { return nil, errRefused },
+		}
 		var logged lockedBuffer
 		role.log = &logged
 

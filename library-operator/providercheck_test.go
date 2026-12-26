@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
@@ -783,7 +784,7 @@ func TestASourceNoCheckHasReachedHoldsEveryJob(t *testing.T) {
 			operator := testOperator(t, cluster)
 			operator.reports.fold("house", "movies", libraryReport{
 				Gaps: map[string]int{factProbe: 4, factTrickplay: 4},
-				Runs: scanRunReport().Runs})
+				Runs: walkedRuns(testNow)})
 
 			if err := operator.reconcile(t.Context(), library, standingCatalog(),
 				nil, nil, providers, testNow); err != nil {
@@ -809,7 +810,7 @@ func TestProviderCheckOnAProviderThatIsDown(t *testing.T) {
 	operator := providerOperator(t, cluster,
 		tokenServer(t, http.StatusInternalServerError, "the-key"))
 	operator.reports.fold("house", "movies", libraryReport{
-		Gaps: map[string]int{factProbe: 4}, Runs: scanRunReport().Runs})
+		Gaps: map[string]int{factProbe: 4}, Runs: walkedRuns(testNow.Add(time.Minute))})
 
 	providers := operator.checkProviders(t.Context(), []MetadataProvider{*provider}, testNow)
 

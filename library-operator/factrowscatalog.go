@@ -3,7 +3,7 @@ package main
 // The statements a fact writes its own columns with. Every column has one
 // owner, plan 34's table, and each statement here names that owner's columns
 // and no other, so two phases that write one row at the same time never race
-// on a column. Corrosion merges a row per column, last writer wins, which is
+// on a column. Two machines that write one row merge it per column, last writer wins, which is
 // what makes that safe. The scan alone writes whole rows.
 
 import (

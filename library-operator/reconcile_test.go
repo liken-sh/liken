@@ -196,29 +196,6 @@ func TestReconcileWaitsForACatalog(t *testing.T) {
 	}
 }
 
-// A bound Library in a namespace with a Catalog provisions its durable
-// catalog claim before it starts its first walk. With no class named, the
-// claim is ReadWriteOnce, because ReadWriteOncePod needs a CSI volume.
-func TestReconcileProvisionsTheCatalogClaim(t *testing.T) {
-	cluster := newFakeCluster()
-	library := boundHouse(cluster)
-
-	if err := testOperator(t, cluster).reconcile(t.Context(), library, standingCatalog(), nil, nil, nil, testNow); err != nil {
-		t.Fatal(err)
-	}
-
-	claim := cluster.heldClaim("movies-catalog")
-	if claim == nil {
-		t.Fatal("the reconcile provisioned no catalog claim")
-	}
-	if len(claim.Spec.AccessModes) != 1 || claim.Spec.AccessModes[0] != accessModeReadWriteOnce {
-		t.Errorf("accessModes = %v, want ReadWriteOnce", claim.Spec.AccessModes)
-	}
-	if !cluster.heldWalk("house", "movies") {
-		t.Error("the reconcile started no walk")
-	}
-}
-
 // A request that fails is a failure the pass reports, because it
 // cannot tell what the cluster holds.
 func TestReconcileFailsWhenTheClusterCannotBeRead(t *testing.T) {
@@ -335,7 +312,7 @@ func TestReconcileDeletesTheObjectsOfAnEarlierRelease(t *testing.T) {
 func TestReconcileReportsAFailedFolderScan(t *testing.T) {
 	cluster := newFakeCluster()
 	library := boundHouse(cluster)
-	operator := testOperator(t, cluster)
+	operator := reportingOperator(t, cluster)
 	operator.paths.hold("house", "movies", "/library/movies/Landfall (2016)")
 	cluster.broken["/apis/batch/v1/namespaces/house/jobs"] = http.StatusInternalServerError
 
@@ -352,7 +329,7 @@ func TestReconcileReportsAFailedFolderScan(t *testing.T) {
 func TestReconcileStartsTheFirstWalk(t *testing.T) {
 	cluster := newFakeCluster()
 	library := boundHouse(cluster)
-	operator := testOperator(t, cluster)
+	operator := reportingOperator(t, cluster)
 
 	if err := operator.reconcile(t.Context(), library, standingCatalog(), nil, nil, nil, testNow); err != nil {
 		t.Fatal(err)
@@ -396,8 +373,8 @@ func scanRunReport() *libraryReport {
 	}}
 }
 
-// Two states start no first walk: a report that carries a scan run,
-// and a scan Job the controller has not marked Complete or Failed,
+// Three states start no first walk: no report, a report that carries a scan
+// run, and a scan Job the controller has not marked Complete or Failed,
 // which covers a Job between the pods of its backoff. Every other
 // state starts one.
 func TestReconcileStartsNoWalkWhenAScanHasRun(t *testing.T) {
@@ -407,7 +384,8 @@ func TestReconcileStartsNoWalkWhenAScanHasRun(t *testing.T) {
 		jobs    []Job
 		started bool
 	}{
-		{name: "no report yet", started: true},
+		{name: "no report yet"},
+		{name: "a report of a Database with no rows", report: &libraryReport{}, started: true},
 		{
 			name: "a report with another worker's run",
 			report: &libraryReport{Runs: []libraryRun{
@@ -420,6 +398,7 @@ func TestReconcileStartsNoWalkWhenAScanHasRun(t *testing.T) {
 		{name: "a scan between its pods", jobs: []Job{walkJob(JobStatus{Failed: 1})}},
 		{
 			name:    "a scan the controller marked failed",
+			report:  &libraryReport{},
 			jobs:    []Job{walkJob(JobStatus{Failed: 3, Conditions: []JobCondition{failedJobCondition()}})},
 			started: true,
 		},
@@ -461,7 +440,9 @@ func TestReconcileBindsTheStorageClaimOfAFranchisesLibrary(t *testing.T) {
 		`{"capacity":{"storage":"1Gi"},"accessModes":["ReadOnlyMany"],` +
 		`"csi":{"driver":"git.liken.sh"}}}`
 
-	if err := testOperator(t, cluster).reconcile(t.Context(), library,
+	operator := testOperator(t, cluster)
+	operator.reports.fold("house", "franchises", libraryReport{Database: "house-catalog"})
+	if err := operator.reconcile(t.Context(), library,
 		standingCatalog(), nil, nil, nil, testNow); err != nil {
 		t.Fatal(err)
 	}

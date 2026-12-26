@@ -1,151 +1,133 @@
 ---
-title: Troubleshoot gossip certificates
+title: Troubleshoot
 weight: 95
-description: "Find why a pod with a Corrosion agent waits for its gossip certificate, why the signer or the admission policy refused a certificate request, and why a Catalog reports GossipSecured False with CertificatesUnavailable, CertificateDenied, CertificatePending, or PlaintextMember. Use when a catalog copy, a progress copy, a screen, or a library Job stays in ContainerCreating or Init with a FailedMount Event for a gossip-certificate volume, when a GossipCertificateDenied or GossipCertificateFailed Event appears, when the GOSSIP column of kubectl get catalogs shows anything other than MutualTLS, when the library-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator, or when a container of a Job ended for memory with the reason OOMKilled and exit code 137."
+description: "Find why a Catalog or a Library is not ready, why no Job starts, why nothing is recorded, why a screen lacks a part of the library, and why a pod does not start. Use when a Catalog reports DatabasesNotServed, DatabaseNotReady, ProgressNotImported, or CatchingUp, when a Library reports CatalogNotDurable, when a pod with a sqlite.liken.sh volume stays in ContainerCreating, when a mark or a position does not appear on the screens, when the library-operator pod stays in ContainerCreating while it waits for its bus certificate from mqtt-operator, or when a container of a Job ended for memory with the reason OOMKilled and exit code 137."
 ---
 
-# Troubleshoot gossip certificates
+# Troubleshoot
 
-Each pod that runs a Corrosion agent gets a certificate from
-`library-operator` before its containers start
-([how gossip is secured](/docs/guides/catalog/#how-gossip-is-secured)).
-Start from the `Catalog` of the namespace. Its condition
-`GossipSecured` gives the first problem that applies:
+Start with the objects. The conditions say what is true now, and the
+`Event`s say what changed in the last hour:
 
-    kubectl -n media get catalog media -o jsonpath='{range .status.conditions[?(@.type=="GossipSecured")]}{.reason}: {.message}{"\n"}{end}'
+    kubectl -n media get catalogs,libraries
+    kubectl -n media describe catalog media
+    kubectl -n media describe library movies
+    kubectl -n media get databases.sqlite.liken.sh,databasecopies.sqlite.liken.sh
 
-Each section below starts from one reason or symptom.
+## DatabasesNotServed
 
-## A pod that waits for its certificate
+The cluster does not know the kind `Database`, so `sqlite-operator` is not
+installed. No pod or `Job` that needs the catalog starts. Follow
+[its install guide](https://liken.sh/sqlite/docs/guides/install/). The
+`Catalog` continues by itself after that.
 
-A pod with an agent starts none of its containers until the kubelet
-has written the pod's certificate and the CA into its volumes. While
-it waits, `kubectl get pods` shows the pod as `ContainerCreating`, or
-as `Init:0/1` for a pod whose agent is a native sidecar. The kubelet
-posts a `FailedMount` `Warning` `Event` on the pod that names the
-volume: `gossip-certificate-catalog`, `gossip-certificate-progress`, or
-`gossip-trust`.
+## DatabaseNotReady
 
-    kubectl -n media describe pod media-catalog-0
-    kubectl -n media get podcertificaterequests
+One of the two [`Database`s](/docs/guides/catalog/#the-two-databases) of
+the `Catalog` is not `Ready`. The message has the `Database`'s own words.
+Look at it and at its keepers:
 
-A pod waits in these cases:
+    kubectl -n media describe databases.sqlite.liken.sh media-catalog media-progress
+    kubectl -n media get pods -l sqlite.liken.sh/database-uid -o wide
 
-- **The operator is not running, or no copy leads.** The kubelet tries
-  the mount again after a backoff of up to 2 minutes, so a pod starts
-  up to 2 minutes after the operator signs its request. Check the
-  operator's pod and its log:
+The usual causes:
 
-      kubectl -n liken-system get pods -l app=library-operator
-      kubectl -n liken-system logs deploy/library-operator
+- **Fewer nodes match than `copies` says.** The column `Shortage` of the
+  `Database` is `True`. Without a `nodeSelector`, only nodes with the label
+  `node-role.kubernetes.io/control-plane` match, and some clusters show no
+  such node. [Choose the nodes](/docs/guides/catalog/#choose-the-nodes) in
+  the `Catalog`, or lower `copies`.
+- **A keeper is `Pending`.** Its node has a taint that
+  `spec.storage.tolerations` does not name, or is cordoned or full. The
+  pod's `Event`s say which.
+- **A durable node is off.** See
+  [What happens when a node is away](/docs/guides/catalog/#what-happens-when-a-node-is-away).
 
-- **The request is pending for more than 2 minutes.** The `Catalog`
-  reports `GossipSecured` as `False` with the reason
-  `CertificatePending`. The same reason shows when a member's
-  certificate expires in less than a sixth of its lifetime, because
-  the kubelet has not received a new one. The signer records the start
-  and the end of each certificate on the pod, in the annotations
-  `library.liken.sh/gossip-certificate-not-before-<store>` and
-  `library.liken.sh/gossip-certificate-not-after-<store>`, where
-  `<store>` is `catalog` or `progress`. A pending pod whose annotations
-  show a certificate for each of its stores waits on something else.
-  Check the operator's log for the request's name.
-- **The `gossip-trust` volume is empty.** The kubelet fills it from
-  the `ClusterTrustBundle`s with the label
-  `app.kubernetes.io/name: library-gossip-ca`. The operator publishes
-  the first one when it mints the CA, so a pod waits on this volume
-  only until the operator's first pass after the install.
+[A `Database` is not ready](https://liken.sh/sqlite/docs/guides/troubleshoot/#a-database-is-not-ready)
+explains every reason of a `Database`. Change the copies on the `Catalog`,
+and not on the `Database`, because the operator changes the `Database`
+back.
 
-      kubectl get clustertrustbundles -l app.kubernetes.io/name=library-gossip-ca
+## CatchingUp
 
-- **The signer refused the request.** See the next section.
+The reporter or the recorder runs, and waits until its copy has every
+durable row. On a node with a new copy, this takes as long as the copy
+fills. When it stays, a durable copy that has to answer is on a node that
+is off. The condition `CaughtUp` of each copy names the nodes that it waits
+for:
 
-## A denied request
+    kubectl -n media describe databasecopies.sqlite.liken.sh
+    kubectl -n media logs media-reporter
+    kubectl -n media logs media-recorder
 
-The signer denies a request only for a pod that it has read from the
-API server and that does not qualify. A denied or failed request is
-final, because the API server allows one status write and the kubelet
-does not ask again. So the pod does not get that certificate for as
-long as it lives. The operator does not delete it, because a denial
-with a cause that is still there would repeat for the new pod.
+Start the node again. When it will not return, follow
+[A machine that is gone for good](https://liken.sh/sqlite/docs/guides/place-the-copies/#a-machine-that-is-gone-for-good).
 
-The operator posts a `GossipCertificateDenied` or
-`GossipCertificateFailed` `Warning` `Event` on the pod, whose message
-names the request. On a member pod it also records the reason and the
-time in the annotation
-`library.liken.sh/gossip-certificate-refused-catalog` or
-`library.liken.sh/gossip-certificate-refused-progress`, and the
-`Catalog` reports `GossipSecured` as `False` with the reason
-`CertificateDenied` and the pod's name. After a `WrongNode` denial it
-posts no `Event` and records nothing on the pod, because another node
-sent that request and the pod's own certificate is not affected. Its
-log line names the request and the pod. After a `PodGone` denial for a
-pod that a new pod of the same name replaced, it records nothing on the
-new pod, because the new pod's own request can still be issued.
+## ProgressNotImported
 
-Fix the cause from the table below, and then delete the pod, so its
-owner creates a new one that asks again:
+The cluster has the claim `<catalog>-progress` of a release with Corrosion,
+and the watch history in it was not moved. Nothing is recorded. Do not
+delete the claim before you read
+[Upgrade from a release with Corrosion](/docs/guides/upgrade-from-corrosion/#progressnotimported),
+because it can have the only copy of the watch history.
 
-    kubectl -n media get pods -o custom-columns=NAME:.metadata.name,CATALOG:.metadata.annotations.library\.liken\.sh/gossip-certificate-refused-catalog,PROGRESS:.metadata.annotations.library\.liken\.sh/gossip-certificate-refused-progress
-    kubectl -n media delete pod <pod>
+## CatalogNotDurable
 
-The API server deletes the request 15 minutes after its creation, so
-the `Event` and the annotation are the record.
+`Ready` of a `Library` has this reason while the `Database` of the catalog
+is not `Ready`. No `Job` that uses the catalog starts, because it could not
+make its rows durable. A `Job` that already runs waits for up to 30 minutes
+at its end. See [DatabaseNotReady](#databasenotready). The operator starts
+the `Job`s that are due when the `Database` is `Ready` again.
 
-    kubectl -n media get events --field-selector reason=GossipCertificateDenied
-    kubectl -n media get events --field-selector reason=GossipCertificateFailed
+## A mark or a position does not appear
 
-The reason of the request's `Denied` or `Failed` condition says why:
+The recorder writes the watch history, and the screens read their own
+copies of it. Check in this order:
 
-| Reason | Meaning |
-|---|---|
-| `PodNotMember` | The pod is not a member of the store that the request names. A member has the label `library.liken.sh/catalog=member` or `library.liken.sh/progress=member` and a `podCertificate` volume for that store, and only the operator creates such pods. |
-| `UnknownStore` | The request's `library.liken.sh/store` annotation names no store, or a store other than `catalog` and `progress`. |
-| `NoProjection` | The pod has no `podCertificate` volume for the signer `library.liken.sh/gossip`. |
-| `WrongNode` | The pod does not run on the node that the request names. |
-| `WrongServiceAccount` | The pod does not run as the `ServiceAccount` that the request names. |
-| `PodGone` | The pod does not exist, it is being deleted, or a pod of the same name with another UID replaced it. |
-| `SigningFailed` | The operator could not sign the certificate after 8 tries. Its log line for each try gives the cause. |
+1. The `Catalog` is `Ready`. Its reason says when nothing is recorded.
+2. The recorder runs, and its log shows no error:
 
-The admission policy `library-gossip-certificate-requests` refuses a
-request for this signer from any principal other than the kubelet of
-the node that the request names. A request that it refuses is never
-created, so it posts no `Event` of the operator. The API server
-returns the policy's message to the sender, which names the node and
-the username. A kubelet's refused request shows in its `FailedMount`
-`Event`, and a request sent with `kubectl` shows the message in the
-terminal.
+       kubectl -n media get pod media-recorder
+       kubectl -n media logs media-recorder
 
-## CertificatesUnavailable
+3. The copy of the screen's machine is `Ready`, as in the next section.
 
-The cluster does not serve `podcertificaterequests` in
-`certificates.k8s.io/v1`, or the operator's role does not grant the
-list. Kubernetes serves the kind from release 1.37. No member gets a
-certificate, so each new member waits in `ContainerCreating`, and a
-release that replaces the copies waits on the first copy that it
-replaces. The members that already run keep their certificates until
-the certificates expire. The operator retries its list after a
-backoff. Check whether the API server serves the kind, and whether the
-operator may list it:
+While the recorder is away, the bus keeps marks and recommendations, and
+the recorder writes them when it is back. The position of a film is not
+kept, so a film that ended in that time is at its last recorded place.
 
-    kubectl api-resources --api-group=certificates.k8s.io
-    kubectl auth can-i list podcertificaterequests.certificates.k8s.io --as=system:serviceaccount:liken-system:library-operator
+## A screen lacks a part of the library
 
-Upgrade the cluster to a release that serves `PodCertificateRequest`
-and `ClusterTrustBundle`, or apply the operator's `rbac.yaml` again.
-When the list succeeds, the signer issues each waiting certificate.
+A screen draws what the copy of its machine has. A machine that never had a
+copy fills it, and
+[a mark in the strip](/docs/guides/browser/#when-the-catalog-is-still-arriving)
+shows how far it is. When it stops, look at the copy of that machine:
 
-## PlaintextMember
+    kubectl -n media get pod living-room-media-browser -o wide
+    kubectl -n media get databasecopies.sqlite.liken.sh --field-selector spec.node=<node>
 
-A running member has no certificate volume, because an operator from
-before mutual TLS built it. The message names the pod. Its agent
-gossips in plaintext, and no member with a certificate accepts its
-gossip. The operator replaces each copy and each screen from an older
-operator, as [a release](/docs/guides/catalog/#the-cost-of-a-release)
-does, and a `Job`'s pod runs to its end, 2 hours at most for a library
-`Job`. When the condition stays, follow
-[upgrading from an operator without mutual
-TLS](/docs/guides/catalog/#upgrading-from-an-operator-without-mutual-tls).
+The columns `Ready` and `Damaged` say what is wrong, and
+[A copy is not ready](https://liken.sh/sqlite/docs/guides/troubleshoot/#a-copy-is-not-ready)
+explains each reason. `library_browser_store_rows` and
+`library_browser_store_expected_rows` in
+[the metrics](/docs/reference/metrics/) show how many rows are missing.
+
+When the screen has every row and a title is missing, the title is not in
+the catalog. Look at the [`Library`](/docs/guides/libraries/) and at
+[its last scan](/docs/guides/scanning/).
+
+## A pod waits for its database
+
+A pod of a `Job`, a screen, the reporter, or the recorder has a volume of
+the CSI driver `sqlite.liken.sh`. While the volume cannot be mounted, the
+pod stays in `ContainerCreating`, and its `Event`s have the cause:
+
+    kubectl -n media describe pod living-room-media-browser
+
+[A pod does not start](https://liken.sh/sqlite/docs/guides/troubleshoot/#a-pod-does-not-start)
+in the manual of `sqlite-operator` explains each one. When the message says
+that the driver is not in the list of registered CSI drivers, the pod of
+the `DaemonSet` `sqlite-operator-node` does not run on that node.
 
 ## A container of a Job killed for memory
 
@@ -160,8 +142,7 @@ names the `Job`. The container's state names the reason:
 
 `describe` shows that container as `Terminated`, with `Reason:
 OOMKilled` and `Exit Code: 137`. A container that restarted shows the
-same reason in its last state. The agent is an init container, so a pod
-whose agent ended shows it in `.status.initContainerStatuses` instead.
+same reason in its last state.
 
 Raise the memory limit of the container that ended, under its name in
 `spec.containers`. A `probe` that ended gets

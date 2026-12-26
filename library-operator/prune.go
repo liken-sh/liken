@@ -13,7 +13,7 @@ package main
 // clock, and because an attempt doesn't say which rows its fact wrote.
 //
 // The rule holds for the rows of other writers because each of them marks too.
-// The phases of a Job run beside the walk, through the same agent, and one can
+// The phases of a Job run beside the walk, in the same file, and one can
 // write a title that the walk already read. So a fact marks the keys it read
 // from the volume before it writes their rows (enricher.mark), and a rescan of
 // one folder does the same with its own epoch (flushWalk). Both epochs are
@@ -55,9 +55,8 @@ var pruneMinFraction = 0.5
 // read-error guard still applies at any size.
 var pruneRatioFloor = 8
 
-// ensureSeen creates the table of the marks if it does not exist. In an
-// agent's file it goes through the write API and not into the schema file,
-// because every table that the schema file names is replicated.
+// ensureSeen creates the table of the marks if it does not exist. The
+// table is not in the schema file, because every table there is replicated.
 func (c *Catalog) ensureSeen(ctx context.Context) error {
 	_, err := c.applyMarks(ctx, createSeen)
 	return err

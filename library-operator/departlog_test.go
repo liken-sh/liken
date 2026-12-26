@@ -25,7 +25,7 @@ func TestADepartureLeavesOneLinePerStep(t *testing.T) {
 			name:   "the sweep is confirmed",
 			choice: standingCatalog(),
 			jobs:   []Job{cleanup},
-			want:   "library house/movies: released the finalizer, because the job movies-cleanup swept its rows and a catalog pod confirmed the sweep",
+			want:   "library house/movies: released the finalizer, because the job movies-cleanup swept its rows from the catalog",
 		},
 		{
 			name:   "no Catalog",

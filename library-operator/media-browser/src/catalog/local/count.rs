@@ -5,10 +5,9 @@
 //
 // It counts when totals arrive. While this copy lacks rows, it counts again
 // after the agent writes, which inotify reports on the write-ahead log:
-// every commit goes there first, whichever table it changes. The update
-// streams (`updates.rs`) name one row for each event and follow four
-// tables, and a copy that fills would send hundreds of thousands of events
-// through them if they followed the rest. A copy that lacks nothing is not
+// every commit goes there first, whichever table it changes. The follower of
+// the store (`updates/socket.rs`) looks only at the tables that a page draws,
+// and a source over a plain file has none. A copy that lacks nothing is not
 // watched, and its thread sleeps until new totals arrive.
 
 use std::ffi::{OsStr, OsString};

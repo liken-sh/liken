@@ -600,7 +600,7 @@ func TestAContributorOutsideTheScopeIsLeftAlone(t *testing.T) {
 func TestAContributorFactEndsWhenTheCatalogFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		work, _ := testEnricher(t, libraryKindMovies, t.TempDir(),
-			NewCatalog(unreachableAddress, refusedClient()))
+			refusingEverything())
 		client, _ := newPersonTMDb(t, map[string]string{})
 
 		if err := work.contributorGap(t.Context(), factContributorIDs, client); err == nil {

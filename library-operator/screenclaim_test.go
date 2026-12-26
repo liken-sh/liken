@@ -1,117 +1,119 @@
 package main
 
-// The two claims a screen holds, the pass that creates them before the
-// pod, and the recovery of a screen the scheduler cannot place where
-// its volumes are.
+// The art claim of a screen, the pass that creates it before the pod, and the
+// recovery of a screen the scheduler cannot place where its volume is.
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
-// The Catalog a screen's claim is built from: the size every agent in
-// the namespace takes, and the class the screens block names.
-func testCatalogWithScreens(size, class string) *NamespaceCatalog {
-	catalog := testNamespaceCatalog()
-	catalog.Spec.Storage.Size = size
-	catalog.Spec.Screens.StorageClassName = class
-	return catalog
-}
-
-// A screen holds two claims: the catalog claim sized from spec.storage
-// and the art claim sized from spec.screens.artCache. Both take the
-// screens block's class, the screen and Player labels, and the Player
-// as owner.
-func TestScreenClaimsAreNamedSizedLabeledAndOwned(t *testing.T) {
-	catalog := testCatalogWithScreens("2Gi", "local-path")
-	catalog.Spec.Screens.ArtCache.Size = "4Gi"
-	claims := screenClaims(denScreen(), catalog)
-
-	cases := []struct{ name, size string }{
-		{"den-media-browser-catalog", "2Gi"},
-		{"den-media-browser-art", "4Gi"},
+// The art claim takes the size and the class of the screens block, the screen
+// and Player labels, and the Player as owner. An absent class is omitted, so
+// the cluster's default StorageClass binds the claim.
+func TestTheArtClaimIsNamedSizedLabeledAndOwned(t *testing.T) {
+	cases := []struct{ name, size, class, want string }{
+		{name: "a Catalog that names both", size: "4Gi", class: "local-path", want: "4Gi"},
+		{name: "a Catalog that names neither", want: "3Gi"},
 	}
-	if len(claims) != len(cases) {
-		t.Fatalf("claims = %d, want the catalog claim and the art claim", len(claims))
-	}
-	for index, one := range cases {
-		claim := claims[index]
-		if claim.Metadata.Name != one.name {
-			t.Errorf("name = %q, want %s", claim.Metadata.Name, one.name)
-		}
-		if claim.Metadata.Namespace != testLibraryNamespace {
-			t.Errorf("namespace = %q, want %s", claim.Metadata.Namespace, testLibraryNamespace)
-		}
-		if len(claim.Spec.AccessModes) != 1 || claim.Spec.AccessModes[0] != accessModeReadWriteOnce {
-			t.Errorf("accessModes = %v, want ReadWriteOnce", claim.Spec.AccessModes)
-		}
-		if claim.Spec.Resources.Requests["storage"] != one.size {
-			t.Errorf("storage = %q, want %s", claim.Spec.Resources.Requests["storage"], one.size)
-		}
-		if claim.Spec.StorageClassName != "local-path" {
-			t.Errorf("storageClassName = %q, want the screens' class", claim.Spec.StorageClassName)
-		}
-		if claim.Metadata.Labels[scannerLabelKey] != screenLabelValue {
-			t.Errorf("labels = %v, want the screen name label", claim.Metadata.Labels)
-		}
-		if claim.Metadata.Labels[playerLabelKey] != "den" {
-			t.Errorf("labels = %v, want the player label", claim.Metadata.Labels)
-		}
-		want := playerOwner(denScreen())
-		if len(claim.Metadata.OwnerReferences) != 1 || claim.Metadata.OwnerReferences[0] != want {
-			t.Errorf("ownerReferences = %+v, want %+v", claim.Metadata.OwnerReferences, want)
-		}
+	for _, one := range cases {
+		t.Run(one.name, func(t *testing.T) {
+			catalog := testNamespaceCatalog()
+			catalog.Spec.Screens.ArtCache.Size, catalog.Spec.Screens.StorageClassName = one.size, one.class
+
+			claim := buildScreenClaim(denScreen(), catalog)
+
+			if claim.Metadata.Name != "den-media-browser-art" || claim.Metadata.Namespace != testLibraryNamespace {
+				t.Errorf("the claim is %s/%s, want house/den-media-browser-art", claim.Metadata.Namespace, claim.Metadata.Name)
+			}
+			if !slices.Equal(claim.Spec.AccessModes, []string{accessModeReadWriteOnce}) ||
+				claim.Spec.Resources.Requests["storage"] != one.want || claim.Spec.StorageClassName != one.class {
+				t.Errorf("spec = %+v, want ReadWriteOnce with %s of the class %q", claim.Spec, one.want, one.class)
+			}
+			if claim.Metadata.Labels[scannerLabelKey] != screenLabelValue || claim.Metadata.Labels[playerLabelKey] != "den" {
+				t.Errorf("labels = %v, want the screen name label and the player label", claim.Metadata.Labels)
+			}
+			if !slices.Equal(claim.Metadata.OwnerReferences, []OwnerReference{playerOwner(denScreen())}) {
+				t.Errorf("ownerReferences = %+v, want the Player", claim.Metadata.OwnerReferences)
+			}
+		})
 	}
 }
 
-// An absent class is omitted, so the cluster's default StorageClass
-// binds the claim, and an absent size takes the default of its own field.
-func TestScreenClaimsOmitAnAbsentClassAndDefaultTheSizes(t *testing.T) {
-	claims := screenClaims(denScreen(), testNamespaceCatalog())
+// screenOperator is an operator of a namespace whose Databases are ready.
+func screenOperator(t *testing.T, cluster *fakeCluster, catalog *NamespaceCatalog) *operator {
+	t.Helper()
+	o := testOperator(t, cluster)
+	o.databases = map[string]catalogDatabases{catalog.Metadata.Namespace: testDatabases(catalog)}
+	return o
+}
 
-	want := []string{defaultCatalogSize, defaultArtCacheSize}
-	for index, claim := range claims {
-		if claim.Spec.StorageClassName != "" {
-			t.Errorf("storageClassName = %q, want it omitted for the default class", claim.Spec.StorageClassName)
-		}
-		if claim.Spec.Resources.Requests["storage"] != want[index] {
-			t.Errorf("storage = %q, want %s", claim.Spec.Resources.Requests["storage"], want[index])
-		}
+// boundArtClaim is the art claim of a screen that has its volume.
+func boundArtClaim(player *Player, catalog *NamespaceCatalog) *PersistentVolumeClaim {
+	claim := buildScreenClaim(player, catalog)
+	claim.Status.Phase = claimBound
+	return claim
+}
+
+// Nothing resizes a claim, so the budget of the browser comes from the volume
+// that the screen has, and from the Catalog only for a claim that the pass
+// makes.
+func TestTheArtBudgetIsThatOfTheVolume(t *testing.T) {
+	cases := []struct {
+		name  string
+		claim func(*PersistentVolumeClaim)
+		want  string
+	}{
+		{name: "no claim yet", want: "--cache-budget 2147483648"},
+		{name: "a claim that is bound", want: "--cache-budget 1073741824",
+			claim: func(claim *PersistentVolumeClaim) { claim.Status.Capacity = map[string]string{"storage": "2Gi"} }},
+		{name: "a claim that is not bound yet", want: "--cache-budget 536870912",
+			claim: func(claim *PersistentVolumeClaim) { claim.Spec.Resources.Requests["storage"] = "1Gi" }},
+	}
+	for _, one := range cases {
+		t.Run(one.name, func(t *testing.T) {
+			cluster := newFakeCluster()
+			player := seedPlayer(cluster, "den", testLibraryNamespace, screenController)
+			catalog := seedCatalog(cluster, "house", testLibraryNamespace)
+			if one.claim != nil {
+				claim := boundArtClaim(player, catalog)
+				one.claim(claim)
+				cluster.claims[claim.Metadata.Name] = claim
+			}
+
+			screenOperator(t, cluster, catalog).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
+				[]Player{*player}, nil, nil, nil, testNow)
+
+			pod := cluster.heldPod("den-media-browser")
+			if pod == nil {
+				t.Fatal("the pass stood no screen pod")
+			}
+			if args := strings.Join(pod.Spec.Containers[0].Args, " "); !strings.Contains(args, one.want) {
+				t.Errorf("args = %q, want %q", args, one.want)
+			}
+		})
 	}
 }
 
-// The pass creates both claims before the pod, and each of the pod's
-// two volumes names the claim it was made for.
-func TestReconcileScreensStandsBothClaimsBeforeThePod(t *testing.T) {
+// The pass creates the claim before the pod, and the pod's volume names it.
+func TestReconcileScreensMakesTheArtClaimBeforeThePod(t *testing.T) {
 	cluster := newFakeCluster()
 	player := seedPlayer(cluster, "den", testLibraryNamespace, screenController)
 	catalog := seedCatalog(cluster, "house", testLibraryNamespace)
 
-	testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
+	screenOperator(t, cluster, catalog).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
 		[]Player{*player}, nil, nil, nil, testNow)
 
-	cases := []struct{ claim, volume, size string }{
-		{"den-media-browser-catalog", catalogVolumeName, defaultCatalogSize},
-		{"den-media-browser-art", artCacheVolumeName, defaultArtCacheSize},
-	}
 	pod := cluster.heldPod("den-media-browser")
-	if pod == nil {
-		t.Fatal("the pass stood no screen pod")
+	if pod == nil || cluster.heldClaim("den-media-browser-art") == nil {
+		t.Fatal("the pass did not make both the screen pod and its art claim")
 	}
-	for _, one := range cases {
-		claim := cluster.heldClaim(one.claim)
-		if claim == nil {
-			t.Fatalf("the pass provisioned no %s for the screen", one.claim)
-		}
-		if claim.Spec.Resources.Requests["storage"] != one.size {
-			t.Errorf("storage = %q, want %s", claim.Spec.Resources.Requests["storage"], one.size)
-		}
-		source := podVolume(t, pod, one.volume).PersistentVolumeClaim
-		if source == nil || source.ClaimName != one.claim {
-			t.Errorf("%s volume = %+v, want %s", one.volume, source, one.claim)
-		}
+	source := podVolume(t, pod, artCacheVolumeName).PersistentVolumeClaim
+	if source == nil || source.ClaimName != "den-media-browser-art" {
+		t.Errorf("the art volume = %+v, want the art claim", source)
 	}
 	claimed := cluster.firstRequest(http.MethodPost, "persistentvolumeclaims")
 	stood := cluster.firstRequest(http.MethodPost, "pods")
@@ -121,25 +123,23 @@ func TestReconcileScreensStandsBothClaimsBeforeThePod(t *testing.T) {
 }
 
 // A claim that already stands is left alone, so a screen comes back on
-// the catalog and the art it holds.
+// the art it has.
 func TestReconcileScreensLeavesAnExistingScreenClaim(t *testing.T) {
 	cluster := newFakeCluster()
 	player := seedPlayer(cluster, "den", testLibraryNamespace, screenController)
 	catalog := seedCatalog(cluster, "house", testLibraryNamespace)
-	for _, claim := range boundScreenClaims(player) {
-		cluster.claims[claim.Metadata.Name] = claim
-	}
+	cluster.claims["den-media-browser-art"] = boundArtClaim(player, catalog)
 
-	testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
+	screenOperator(t, cluster, catalog).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
 		[]Player{*player}, nil, nil, nil, testNow)
 
 	if got := cluster.countRequests(http.MethodPost, "persistentvolumeclaims"); got != 0 {
-		t.Errorf("creates = %d, want none over claims that already stand", got)
+		t.Errorf("creates = %d, want none over a claim that already stands", got)
 	}
 }
 
 // A namespace with no single Catalog has no size to read, so the pod
-// keeps its emptyDirs and the pass provisions nothing.
+// keeps its emptyDir and the pass provisions nothing.
 func TestReconcileScreensWithNoCatalogKeepsTheEmptyDir(t *testing.T) {
 	cluster := newFakeCluster()
 	player := seedPlayer(cluster, "den", testLibraryNamespace, screenController)
@@ -154,10 +154,8 @@ func TestReconcileScreensWithNoCatalogKeepsTheEmptyDir(t *testing.T) {
 	if pod == nil {
 		t.Fatal("the pass stood no screen pod")
 	}
-	for _, name := range []string{catalogVolumeName, artCacheVolumeName} {
-		if podVolume(t, pod, name).EmptyDir == nil {
-			t.Errorf("%s volume = %+v, want an emptyDir", name, podVolume(t, pod, name))
-		}
+	if volume := podVolume(t, pod, artCacheVolumeName); volume.EmptyDir == nil {
+		t.Errorf("the art volume = %+v, want an emptyDir", volume)
 	}
 }
 
@@ -167,7 +165,7 @@ func TestStandScreenClaimAcceptsAConflict(t *testing.T) {
 	cluster := newFakeCluster()
 	cluster.refuseCreate = true
 
-	err := testOperator(t, cluster).standScreenClaims(t.Context(), denScreen(), testNamespaceCatalog())
+	_, err := testOperator(t, cluster).standScreenClaim(t.Context(), denScreen(), testNamespaceCatalog())
 
 	if err != nil {
 		t.Fatalf("err = %v, want a conflict to read as success", err)
@@ -177,27 +175,21 @@ func TestStandScreenClaimAcceptsAConflict(t *testing.T) {
 // A read that fails for any other reason is reported, because the pass
 // cannot tell whether the claim exists.
 func TestStandScreenClaimReportsAFailedRead(t *testing.T) {
-	cases := []string{"den-media-browser-catalog", "den-media-browser-art"}
-	for _, name := range cases {
-		t.Run(name, func(t *testing.T) {
-			cluster := newFakeCluster()
-			cluster.broken[claimPath(testLibraryNamespace, name)] = http.StatusInternalServerError
+	cluster := newFakeCluster()
+	cluster.broken[claimPath(testLibraryNamespace, "den-media-browser-art")] = http.StatusInternalServerError
 
-			err := testOperator(t, cluster).standScreenClaims(t.Context(), denScreen(), testNamespaceCatalog())
+	_, err := testOperator(t, cluster).standScreenClaim(t.Context(), denScreen(), testNamespaceCatalog())
 
-			if err == nil || !strings.Contains(err.Error(), "the API server is unwell") {
-				t.Fatalf("err = %v, want the server's own message", err)
-			}
-		})
+	if err == nil || !strings.Contains(err.Error(), "the API server is unwell") {
+		t.Fatalf("err = %v, want the server's own message", err)
 	}
 }
 
 // An age of the PodScheduled False condition past the grace.
 const pastTheGrace = unschedulableGrace + time.Minute
 
-// A screen's claims on a per-node class bind to a volume of their own,
-// so the pod they belong to is pinned to no node, and the recovery leaves
-// the pod and both claims in place.
+// A screen's claim on a per-node class binds to a volume of its own, so the pod
+// is pinned to no node, and the recovery leaves the pod and the claim in place.
 func TestReconcileScreensKeepsAnUnschedulableScreenOnAPerNodeClass(t *testing.T) {
 	cluster := newFakeCluster()
 	seedStorageClass(cluster, "per-node", perNodeProvisioner)
@@ -206,29 +198,23 @@ func TestReconcileScreensKeepsAnUnschedulableScreenOnAPerNodeClass(t *testing.T)
 	catalog.Spec.Screens.StorageClassName = "per-node"
 	pod := unschedulableScreenPod(player, catalog, testNow.Add(-pastTheGrace))
 	cluster.pods[pod.Metadata.Name] = pod
-	for _, claim := range screenClaims(player, catalog) {
-		claim.Status.Phase = claimBound
-		cluster.claims[claim.Metadata.Name] = claim
-	}
+	cluster.claims["den-media-browser-art"] = boundArtClaim(player, catalog)
 
-	testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
+	screenOperator(t, cluster, catalog).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
 		[]Player{*player}, nil, nil, []Pod{*pod}, testNow)
 
 	if cluster.heldPod("den-media-browser") == nil {
-		t.Error("the pass took a screen pod whose claims pin it to no node")
+		t.Error("the pass took a screen pod whose claim pins it to no node")
 	}
-	for _, name := range []string{"den-media-browser-catalog", "den-media-browser-art"} {
-		if cluster.heldClaim(name) == nil {
-			t.Errorf("the pass took the claim %s, which pins the pod to no node", name)
-		}
+	if cluster.heldClaim("den-media-browser-art") == nil {
+		t.Error("the pass took the art claim, which pins the pod to no node")
 	}
 }
 
 // A screen pod as the scheduler left it, with the PodScheduled
 // condition the API server wrote and the time it wrote it.
 func unschedulableScreenPod(player *Player, catalog *NamespaceCatalog, since time.Time) *Pod {
-	pod := buildScreenPod(player, nil, catalog, testBrowserImage, testCorrosionImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
-	applyGossip(pod.Metadata.Namespace, &pod.Spec, defaultGossipSettings())
+	pod := buildScreenPod(player, nil, catalog, artCacheSize(catalog), testBrowserImage, busEndpoint{address: testBusAddress, base: defaultTopicBase}, nil)
 	if err := stampTemplateHash(&pod.Metadata, pod.Spec); err != nil {
 		panic(err)
 	}
@@ -244,19 +230,8 @@ func unschedulableScreenPod(player *Player, catalog *NamespaceCatalog, since tim
 	return pod
 }
 
-// The screen's own claims, bound to volumes on the node the pod first
-// landed on.
-func boundScreenClaims(player *Player) []*PersistentVolumeClaim {
-	claims := screenClaims(player, testNamespaceCatalog())
-	for _, claim := range claims {
-		claim.Status.Phase = claimBound
-	}
-	return claims
-}
-
-// Past the grace, on a Bound catalog claim of this Player's own, the
-// pass deletes the pod and both claims. In every other state it deletes
-// none of them.
+// Past the grace, on a Bound art claim of this Player's own, the pass deletes
+// the pod and the claim. In every other state it deletes neither.
 func TestReconcileScreensRecoversAnUnschedulableScreen(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -306,84 +281,17 @@ func TestReconcileScreensRecoversAnUnschedulableScreen(t *testing.T) {
 				one.pod(pod)
 			}
 			cluster.pods[pod.Metadata.Name] = pod
-			claims := boundScreenClaims(player)
+			claim := boundArtClaim(player, catalog)
+			cluster.claims[claim.Metadata.Name] = claim
 			if one.claim != nil {
-				one.claim(claims[0])
-			}
-			for _, claim := range claims {
-				cluster.claims[claim.Metadata.Name] = claim
+				one.claim(claim)
 			}
 
-			testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
+			screenOperator(t, cluster, catalog).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
 				[]Player{*player}, nil, nil, []Pod{*pod}, testNow)
 
 			if gone := cluster.heldPod("den-media-browser") == nil; gone != one.wantOut {
 				t.Errorf("the pod is gone = %v, want %v", gone, one.wantOut)
-			}
-			for _, claim := range claims {
-				if gone := cluster.heldClaim(claim.Metadata.Name) == nil; gone != one.wantOut {
-					t.Errorf("%s is gone = %v, want %v", claim.Metadata.Name, gone, one.wantOut)
-				}
-			}
-		})
-	}
-}
-
-// The art claim's delete carries the same three guards and the Bound
-// check, so a claim that fails one of them stands while the pod and the
-// catalog claim go.
-func TestReconcileScreensGuardsTheArtClaimDelete(t *testing.T) {
-	cases := []struct {
-		name    string
-		art     func(*PersistentVolumeClaim)
-		wantOut bool
-	}{
-		{name: "every guard passes", wantOut: true},
-		{
-			name: "the claim never bound",
-			art:  func(claim *PersistentVolumeClaim) { claim.Status.Phase = "Pending" },
-		},
-		{
-			name: "the claim carries another name",
-			art:  func(claim *PersistentVolumeClaim) { claim.Metadata.Name = "movies-catalog" },
-		},
-		{
-			name: "the claim carries no screen label",
-			art:  func(claim *PersistentVolumeClaim) { delete(claim.Metadata.Labels, scannerLabelKey) },
-		},
-		{
-			name: "the claim names another Player",
-			art:  func(claim *PersistentVolumeClaim) { claim.Metadata.Labels[playerLabelKey] = "kitchen" },
-		},
-		{
-			name: "the owner holds another UID",
-			art: func(claim *PersistentVolumeClaim) {
-				claim.Metadata.OwnerReferences[0].UID = "an-older-den"
-			},
-		},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			cluster := newFakeCluster()
-			player := seedPlayer(cluster, "den", testLibraryNamespace, screenController)
-			catalog := seedCatalog(cluster, "house", testLibraryNamespace)
-			pod := unschedulableScreenPod(player, catalog, testNow.Add(-pastTheGrace))
-			cluster.pods[pod.Metadata.Name] = pod
-			claims := boundScreenClaims(player)
-			if one.art != nil {
-				one.art(claims[1])
-			}
-			cluster.claims["den-media-browser-catalog"] = claims[0]
-			cluster.claims["den-media-browser-art"] = claims[1]
-
-			testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
-				[]Player{*player}, nil, nil, []Pod{*pod}, testNow)
-
-			if cluster.heldPod("den-media-browser") != nil {
-				t.Error("the pod stands, want the recovery to have taken it")
-			}
-			if cluster.heldClaim("den-media-browser-catalog") != nil {
-				t.Error("the catalog claim stands, want the recovery to have taken it")
 			}
 			if gone := cluster.heldClaim("den-media-browser-art") == nil; gone != one.wantOut {
 				t.Errorf("the art claim is gone = %v, want %v", gone, one.wantOut)
@@ -402,7 +310,7 @@ func TestReconcileScreensCarriesOnPastAFailedRecovery(t *testing.T) {
 	}{
 		{
 			name:      "the claim cannot be read",
-			broken:    http.MethodGet + " " + claimPath(testLibraryNamespace, "den-media-browser-catalog"),
+			broken:    http.MethodGet + " " + claimPath(testLibraryNamespace, "den-media-browser-art"),
 			wantPodIn: true,
 		},
 		{
@@ -412,10 +320,6 @@ func TestReconcileScreensCarriesOnPastAFailedRecovery(t *testing.T) {
 		},
 		{
 			name:   "the claim cannot be deleted",
-			broken: http.MethodDelete + " " + claimPath(testLibraryNamespace, "den-media-browser-catalog"),
-		},
-		{
-			name:   "the art claim cannot be deleted",
 			broken: http.MethodDelete + " " + claimPath(testLibraryNamespace, "den-media-browser-art"),
 		},
 	}
@@ -427,12 +331,10 @@ func TestReconcileScreensCarriesOnPastAFailedRecovery(t *testing.T) {
 			catalog := seedCatalog(cluster, "house", testLibraryNamespace)
 			pod := unschedulableScreenPod(player, catalog, testNow.Add(-pastTheGrace))
 			cluster.pods[pod.Metadata.Name] = pod
-			for _, claim := range boundScreenClaims(player) {
-				cluster.claims[claim.Metadata.Name] = claim
-			}
+			cluster.claims["den-media-browser-art"] = boundArtClaim(player, catalog)
 			cluster.broken[one.broken] = http.StatusInternalServerError
 
-			testOperator(t, cluster).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
+			screenOperator(t, cluster, catalog).reconcileScreens(t.Context(), testLibraryNamespace, catalog,
 				[]Player{*player, *standing}, nil, nil, []Pod{*pod}, testNow)
 
 			if held := cluster.heldPod("den-media-browser") != nil; held != one.wantPodIn {
@@ -452,7 +354,7 @@ func TestDeletePersistentVolumeClaimReadsAnAbsentClaimAsSuccess(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 
-	if err := DeletePersistentVolumeClaim(t.Context(), client, "house", "den-media-browser-catalog"); err != nil {
+	if err := DeletePersistentVolumeClaim(t.Context(), client, "house", "den-media-browser-art"); err != nil {
 		t.Fatalf("err = %v, want an absent claim to read as success", err)
 	}
 }
@@ -461,10 +363,10 @@ func TestDeletePersistentVolumeClaimReadsAnAbsentClaimAsSuccess(t *testing.T) {
 func TestDeletePersistentVolumeClaimDeletesByName(t *testing.T) {
 	client, recorded := recordingAPI(t, PersistentVolumeClaim{})
 
-	if err := DeletePersistentVolumeClaim(t.Context(), client, "house", "den-media-browser-catalog"); err != nil {
+	if err := DeletePersistentVolumeClaim(t.Context(), client, "house", "den-media-browser-art"); err != nil {
 		t.Fatal(err)
 	}
 
 	expectRequest(t, recorded, http.MethodDelete,
-		"/api/v1/namespaces/house/persistentvolumeclaims/den-media-browser-catalog")
+		"/api/v1/namespaces/house/persistentvolumeclaims/den-media-browser-art")
 }

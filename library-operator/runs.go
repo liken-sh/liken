@@ -38,21 +38,9 @@ type libraryRun struct {
 	// Failure is why that run failed, and empty for a run that finished
 	// its work. status.phase reads Failed while the scan run carries one.
 	Failure string `json:"failure,omitempty"`
-	// The write this run was made by: the agent that applied the
-	// finished-run write, and the db version it gave that write. A
-	// confirmer that holds every version of that actor up to this one
-	// holds every row the Job wrote. Both are zero until the Job writes
-	// the row again with the answer its first write gave.
-	Actor   string `json:"actor,omitempty"`
-	Version int64  `json:"version,omitempty"`
 }
 
-// One run as status.runs reports it: the runs row without the write that
-// made it. The actor and the db version are the handoff's own and mean
-// nothing to a person, and the schema does not name them. The API server
-// drops a field its schema does not name, so a status that carried them
-// would differ from the stored one on every pass and be written again
-// each time.
+// One run as status.runs reports it.
 type libraryStatusRun struct {
 	Worker       string    `json:"worker"`
 	Job          string    `json:"job"`
@@ -77,35 +65,28 @@ func statusRuns(runs []libraryRun) []libraryStatusRun {
 
 // The read of the whole runs table. It needs no LIMIT, because the
 // table holds one row per library and worker.
-const runsQuery = `SELECT library, worker, job, started, finished, unidentified, removed, failure, actor, version FROM runs`
+const runsQuery = `SELECT library, worker, job, started, finished, unidentified, removed, failure FROM runs`
 
 // The column the reporter reads out of a runs change to learn which
 // library's report to publish again.
 const runsLibraryColumn = "library"
 
 // UpsertRun writes one worker's run of one library in place. The conflict
-// target is the whole primary key, and the update names no key column,
-// because cr-sqlite reads a change to a key column as a delete and a
-// create.
-//
-// It answers with the agent that applied the write and the db
-// version that agent gave it, which is what the Job writes back into the
-// row and what a confirmer proves it holds.
-func (c *Catalog) UpsertRun(ctx context.Context, library string, run libraryRun) (string, int64, error) {
-	made, err := c.writeRun(ctx, library, run)
-	return made.actor, made.version, err
+// target is the whole primary key, and the update names no key column.
+func (c *Catalog) UpsertRun(ctx context.Context, library string, run libraryRun) error {
+	_, err := c.writeRun(ctx, library, run)
+	return err
 }
 
 func (c *Catalog) writeRun(ctx context.Context, library string, run libraryRun) (writeMade, error) {
 	return c.applyMade(ctx, []statement{{
-		sql: `INSERT INTO runs (library, worker, job, started, finished, unidentified, removed, failure, actor, version) ` +
-			`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
+		sql: `INSERT INTO runs (library, worker, job, started, finished, unidentified, removed, failure) ` +
+			`VALUES (?, ?, ?, ?, ?, ?, ?, ?) ` +
 			`ON CONFLICT (library, worker) DO UPDATE SET ` +
 			`job = excluded.job, started = excluded.started, finished = excluded.finished, ` +
-			`unidentified = excluded.unidentified, removed = excluded.removed, ` +
-			`failure = excluded.failure, actor = excluded.actor, version = excluded.version`,
+			`unidentified = excluded.unidentified, removed = excluded.removed, failure = excluded.failure`,
 		params: []any{library, run.Worker, run.Job, runSeconds(run.Started), runSeconds(run.Finished),
-			run.Unidentified, run.Removed, run.Failure, run.Actor, run.Version},
+			run.Unidentified, run.Removed, run.Failure},
 	}})
 }
 
@@ -116,14 +97,6 @@ func (c *Catalog) DeleteRuns(ctx context.Context, library string) (int, error) {
 	return c.apply(ctx, []statement{{
 		sql:    `DELETE FROM runs WHERE library = ?`,
 		params: []any{library},
-	}})
-}
-
-// DeleteRun takes one worker's row for one library.
-func (c *Catalog) DeleteRun(ctx context.Context, library, worker string) (int, error) {
-	return c.apply(ctx, []statement{{
-		sql:    `DELETE FROM runs WHERE library = ? AND worker = ?`,
-		params: []any{library, worker},
 	}})
 }
 
@@ -168,7 +141,7 @@ func (c *Catalog) subscribeRuns(ctx context.Context, onReady func(), onLibrary f
 // decodeRun reads one runs row out of the cells the query streams, in
 // the column order runsQuery names.
 func decodeRun(cells []any) (string, libraryRun, bool) {
-	if len(cells) < 10 {
+	if len(cells) < 8 {
 		return "", libraryRun{}, false
 	}
 	library, ok := cells[0].(string)
@@ -178,7 +151,6 @@ func decodeRun(cells []any) (string, libraryRun, bool) {
 	worker, _ := cells[1].(string)
 	job, _ := cells[2].(string)
 	failure, _ := cells[7].(string)
-	actor, _ := cells[8].(string)
 	return library, libraryRun{
 		Worker:       worker,
 		Job:          job,
@@ -187,8 +159,6 @@ func decodeRun(cells []any) (string, libraryRun, bool) {
 		Unidentified: int(cellNumber(cells[5])),
 		Removed:      int(cellNumber(cells[6])),
 		Failure:      failure,
-		Actor:        actor,
-		Version:      cellNumber(cells[9]),
 	}, true
 }
 

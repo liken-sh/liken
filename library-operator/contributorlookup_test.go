@@ -243,7 +243,7 @@ func TestTheLookupByIDReadsEverySchemeAndSurvivesTheCatalog(t *testing.T) {
 		{
 			name: "a catalog that cannot be read",
 			catalog: func(t *testing.T, _ string) *Catalog {
-				return NewCatalog(unreachableAddress, refusedClient())
+				return refusingEverything()
 			},
 			want: ".contributors/th/theodore-harker",
 		},

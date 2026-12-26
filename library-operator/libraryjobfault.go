@@ -15,9 +15,9 @@ import (
 )
 
 // How long the pod of a Job may stay Pending before the status names the Job.
-// A pod pulls its images, mounts its volumes, and waits for the agent's
-// startup probe before its containers start. The startup probe allows 90
-// seconds, and the first pull of the ffmpeg image onto a small machine takes
+// A pod pulls its images and mounts its volumes before its containers start. A
+// machine with no copy of the Database waits up to databaseWait for the rows,
+// and the first pull of the ffmpeg image onto a small machine takes
 // minutes, so a shorter time names healthy Jobs.
 const jobStartGrace = 5 * time.Minute
 

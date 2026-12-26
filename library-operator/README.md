@@ -25,12 +25,11 @@ also does not create the claim that stores your media.
 Install [`media-operator`](https://liken.sh/media/) first. Each
 `Play` that this operator creates is a `media-operator` kind, and the
 operator, its `Job`s, and its screens use `media-operator`'s message
-bus. [Corrosion](https://github.com/liken-sh/corrosion), from
-`liken`'s fork, copies the catalog to each screen and each `Job`.
+bus. Install [`sqlite-operator`](https://liken.sh/sqlite/) too. It keeps
+the copies of the catalog and of the watch history on the nodes, so each
+screen and each `Job` reads the disk of its own machine.
 A `Library` can mount any `PersistentVolumeClaim` that the cluster
-can mount. A `StorageClass` of
-[`per-node-csi-driver`](https://liken.sh/per-node/) lets the operator
-run more than one copy of the catalog. A `Person` of
+can mount. A `Person` of
 [`people-operator`](https://liken.sh/people/) identifies who watched
 a `Play`. A `Library` can request a GPU through a
 `ResourceClaimTemplate`. The GPU decodes video for the seek bar
@@ -43,10 +42,10 @@ The operator defines these resources:
   such as films, or a checkout of franchise files that show the films
   and series of one story in story order. It lists the providers to ask,
   in order, and the work to run on its videos.
-- A `Catalog` configures the namespace's shared catalog. The operator
-  creates catalog pods that store the durable copy and replicate it to
-  every screen and `Job`. In the `Catalog`, you set the size of each
-  claim that stores a copy. You can also name a Jellyfin server to sync
+- A `Catalog` configures the namespace's shared catalog and its watch
+  history. The operator makes a `Database` of `sqlite-operator` for each.
+  In the `Catalog`, you set how many durable copies they have and on which
+  nodes. You can also name a Jellyfin server to sync
   viewing progress in both directions, and choose the strips of the home
   page: the seasons, such as Christmas, and the subgenres, such as Heists.
   There is no strip of a subgenre until you list some. Start from

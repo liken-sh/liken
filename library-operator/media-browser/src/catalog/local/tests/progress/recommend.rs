@@ -331,7 +331,7 @@ fn a_run_with_no_store_answers_no_recommendation() {
     let dir = TempDir::new().unwrap();
     let catalog = fixture(&dir);
     a_film(&catalog);
-    let mut source = LocalCatalog::new(&catalog, NO_AGENT);
+    let mut source = LocalCatalog::new(&catalog);
     let bo = room(&["bo"]);
     assert!(source.recommended(&bo).is_empty());
     assert!(source.recommendations(FILMS, FILM, &bo).to.is_empty());

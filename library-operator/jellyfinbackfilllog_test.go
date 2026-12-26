@@ -43,7 +43,7 @@ func TestTheBackfillLeavesOneLinePerStep(t *testing.T) {
 			}
 			operator, logged := loggingOperator(t, newFakeCluster())
 
-			operator.standJellyfinBackfill(t.Context(), catalog, jobs, []*Pod{readyProgressPod(catalog)}, testNow)
+			operator.standJellyfinBackfill(t.Context(), catalog, jobs, readyRecorder(catalog), testNow)
 
 			wantOneLine(t, logged, c.want)
 		})
@@ -59,7 +59,7 @@ func TestAFinishedBackfillAddsNoLine(t *testing.T) {
 	jobs := []Job{*backfillJobWith(catalog, JobStatus{Succeeded: 1})}
 	operator, logged := loggingOperator(t, newFakeCluster())
 
-	operator.standJellyfinBackfill(t.Context(), catalog, jobs, []*Pod{readyProgressPod(catalog)}, testNow)
+	operator.standJellyfinBackfill(t.Context(), catalog, jobs, readyRecorder(catalog), testNow)
 
 	if logged.Len() != 0 {
 		t.Errorf("logged %q, want nothing", logged)

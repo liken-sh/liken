@@ -581,7 +581,7 @@ func TestAReleaseThatDoesNotLandLeavesTheMarkStanding(t *testing.T) {
 // A namespace that stands no store records nothing, so a Play there
 // that carries the finalizer is one nobody would ever release. A
 // namespace with two Catalogs stands no store either, which is the rule
-// the catalog pod stands on.
+// the reporter stands on.
 func TestAPlayNoStoreWillRecordIsReleased(t *testing.T) {
 	cases := []struct {
 		name    string

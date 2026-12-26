@@ -91,7 +91,7 @@ func libraryAvailabilityTopic(base, namespace, name string) string {
 // them, and it holds no API credential, so it cannot read the Library. The
 // operator publishes the times retained whenever they change, so the report
 // follows an edit of spec.refresh or spec.retry with no restart of the
-// catalog pod, and a reporter that starts later reads the current times.
+// reporter, and a reporter that starts later reads the current times.
 func libraryRefreshTopic(base, namespace, name string) string {
 	return base + "/libraries/" + namespace + "/" + name + "/" + libraryRefreshKind
 }
@@ -115,9 +115,8 @@ func libraryAvailabilityFilter(base string) string {
 	return base + "/libraries/+/+/" + libraryAvailabilityKind
 }
 
-// Carries online or offline for the namespace's one reporter, the
-// container beside the standing catalog agent that publishes every
-// library's report.
+// Carries online or offline for the namespace's one reporter, which publishes
+// every library's report.
 func catalogAvailabilityTopic(base, namespace string) string {
 	return base + "/catalogs/" + namespace + "/" + libraryAvailabilityKind
 }

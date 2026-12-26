@@ -24,12 +24,16 @@ import (
 const claimsAllPath = "/api/v1/persistentvolumeclaims"
 
 // The selector that reaches every pod this operator stands by name: the
-// copies of both durable stores, the screens, and the Jellyfin pod. A
-// pod of another writer that took one of those names carries no such
-// label, so the pass never sees it, and its create of that name meets a
-// conflict and leaves the pod alone.
+// reporters, the recorders, the screens, and the Jellyfin pod, with the pods of
+// an earlier release (oldstores.go). A pod of another writer that took one of
+// those names carries no such label, so the pass never sees it, and its create
+// of that name meets a conflict and leaves the pod alone.
 const stoodPodsSelector = scannerLabelKey + " in (" +
 	catalogLabelValue + "," + progressLabelValue + "," + screenLabelValue + "," + jellyfinLabelValue + ")"
+
+// The selector of the pods of the Jobs that write the catalog, whose status says
+// why a Job has not started.
+const jobPodsSelector = workerLabelKey + " in (" + jobModeWalk + "," + jobModeGaps + "," + titlesPlaceMode + ")"
 
 // The objects one pass read, keyed by namespace and name, or by name
 // alone for a volume, which has no namespace. The pods are kept in

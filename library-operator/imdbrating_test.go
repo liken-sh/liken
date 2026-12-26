@@ -32,7 +32,7 @@ func imdbEnricher(t *testing.T, kind string) (*enricher, *Catalog, *datasetServe
 
 // The same enricher, with the catalog's agent, which a test tells to refuse
 // a read or a write.
-func imdbEnricherOnAgent(t *testing.T, kind string) (*enricher, *Catalog, *sqliteAgent, *datasetServer, string) {
+func imdbEnricherOnAgent(t *testing.T, kind string) (*enricher, *Catalog, *memoryStore, *datasetServer, string) {
 	t.Helper()
 	catalog, agent := newSQLiteCatalog(t)
 	root := t.TempDir()

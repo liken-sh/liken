@@ -44,8 +44,10 @@ func newFakeBroker(conn net.Conn) *fakeBroker {
 	broker := &fakeBroker{
 		conn:   conn,
 		reader: bufio.NewReader(conn),
-		subs:   make(chan string, 8),
-		pubs:   make(chan brokerPublish, 8),
+		// Most tests read no filter, and a client that subscribes while it
+		// connects sends each of its filters twice.
+		subs: make(chan string, 32),
+		pubs: make(chan brokerPublish, 8),
 	}
 	go broker.serve()
 	return broker
@@ -491,7 +493,10 @@ func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
 			reporter, _ := newReporter(io.Discard)
 			return reporter.bus
 		}, "report/den-tv/left"},
-		{"the progress role", func() *Bus { return newProgress(io.Discard).bus }, "progress/den-tv/left"},
+		{"the progress role", func() *Bus {
+			role, _ := newProgress(io.Discard)
+			return role.bus
+		}, "progress/den-tv/left"},
 		{"the Jellyfin role", func() *Bus { return newJellyfin(io.Discard).bus }, "jellyfin/den-tv/left"},
 		{"the Jellyfin backfill", func() *Bus { return newJellyfinBackfill(io.Discard).bus }, "jellyfin-backfill/den-tv/left"},
 		{"the operator", func() *Bus {
@@ -502,6 +507,8 @@ func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv(libraryNamespaceVariable, "den-tv")
 			t.Setenv(catalogNameVariable, "left")
+			t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
+			t.Setenv(progressDatabaseVariable, t.TempDir())
 			if got := c.build().clientID; got != c.want {
 				t.Errorf("the client identifier is %q, want %q", got, c.want)
 			}

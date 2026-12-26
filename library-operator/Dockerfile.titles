@@ -31,6 +31,7 @@ COPY --from=kubernetes . /kubernetes/
 COPY --from=sqlite notify/ /sqlite-operator/notify/
 COPY *.go ./
 COPY subtitletracks/ ./subtitletracks/
+COPY schema/ ./schema/
 RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /library-operator-pod .
 # The license files of the Go standard library and of each module that
 # the binary links. notices/go.sh says why the image needs them.

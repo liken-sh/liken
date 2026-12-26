@@ -78,7 +78,7 @@ fn a_movie_carries_the_active_area_of_each_video_stream_by_its_index_in_the_cont
         .unwrap();
     insert_video(&path, &unagreed);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation
@@ -94,7 +94,7 @@ fn a_file_the_probe_has_not_read_carries_no_video_streams() {
     let dir = TempDir::new().unwrap();
     let path = lantern(&dir);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     assert_eq!(
         source.play("default/films", &movie_chosen())[0]
             .presentation

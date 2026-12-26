@@ -1,5 +1,5 @@
 // The seam between the catalog and the views. The views draw rows, and a
-// `Source` yields them, so one set of views draws the agent's file, a
+// `Source` yields them, so one set of views draws the catalog's file, a
 // test fixture, and the sample data the same way.
 
 use std::collections::HashMap;
@@ -11,8 +11,8 @@ use crate::log::opaque;
 // main copy.
 pub mod copy;
 
-// The local module implements this seam over plan 06's delivery: a
-// read-only open of the agent's file, and its update stream.
+// The local module implements this seam over this machine's copy of the
+// catalog: a read-only open of its file, and a follower of its changes.
 pub mod local;
 
 // The query module: the closed set of queries a wall is fed by, and the
@@ -521,8 +521,8 @@ impl Change {
 /// episodes by their aired numbers.
 ///
 /// Every method reads local state and returns at once; no call waits on a
-/// network. [`Source::changed`] carries the freshness contract from plan
-/// 06: a source with an update stream folds events in behind these calls,
+/// network. [`Source::changed`] carries the freshness contract: a
+/// source that follows its files takes the changes in behind these calls,
 /// wakes the loop through the handle from [`Source::wake_by`], and names
 /// what changed once, and the views then re-read what they show.
 pub trait Source {
@@ -801,7 +801,7 @@ pub trait Source {
 
     /// Every recommendation the progress store changed since the last call,
     /// resolved to the works and to the people on either side of it. A
-    /// source with no progress stream answers nothing.
+    /// source that follows no store answers nothing.
     fn recommendations_touched(&mut self) -> Vec<Touched> {
         Vec::new()
     }
@@ -839,13 +839,13 @@ pub trait Source {
     }
 
     /// What changed since the last call. A progress change here is one the
-    /// source cannot name play by play, such as a stream that dropped, so
+    /// source cannot name play by play, such as another copy of the store, so
     /// every progress a screen draws is read again.
     fn changed(&mut self) -> Change;
 
     /// Every play the progress store changed since the last call, resolved
-    /// to the works and the people it names. A source with no progress
-    /// stream answers nothing.
+    /// to the works and the people it names. A source that follows
+    /// no store answers nothing.
     fn touched(&mut self) -> Vec<Touched> {
         Vec::new()
     }
@@ -868,13 +868,13 @@ pub trait Source {
     /// own, so a read runs off the frame thread. A source that has no
     /// second read to give answers nothing, and the caller then reads in
     /// place. The second source reports no changes and wakes no loop: the
-    /// first one carries the stream.
+    /// first one takes them.
     fn reader(&mut self) -> Option<Box<dyn Source + Send>> {
         None
     }
 
-    /// Take the handle that wakes the loop, for a source with a stream of
-    /// its own. A source with no stream takes it and does nothing.
+    /// Take the handle that wakes the loop, for a source that follows
+    /// its files. Another source takes it and does nothing.
     fn wake_by(&mut self, wake: Waker);
 }
 

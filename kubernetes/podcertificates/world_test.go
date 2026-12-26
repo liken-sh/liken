@@ -21,14 +21,13 @@ import (
 	"github.com/liken-sh/liken/kubernetes/podcertificates/podcertificatestest"
 )
 
-// The names of the test's signer. The annotation prefix is
-// library-operator's, so the tests read state under a prefix that is
-// not the plain ca-.
+// The names of the test's signer. The annotation prefix has a word before
+// ca-, so the tests read state under a prefix that is not the plain ca-.
 const (
 	signerName       = "test.liken.sh/api"
 	namespace        = "liken-system"
 	secretName       = "test-api-ca"
-	annotationPrefix = "library.liken.sh/gossip-ca-"
+	annotationPrefix = "test.liken.sh/api-ca-"
 	compromised      = "test.liken.sh/compromised"
 	bundleLabel      = "test.liken.sh/api-ca"
 )

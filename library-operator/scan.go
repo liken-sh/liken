@@ -1,14 +1,11 @@
 package main
 
 // The scanner is the scan container of a library Job in walk mode. It
-// walks one library's volume once, beside a Corrosion agent of its own on
-// the Library's claim, and it holds no Kubernetes credentials. It writes the
-// catalog only through that agent's transaction API, on the pod's
-// loopback. It publishes no report: it writes a runs row first and last.
-// In a library Job it then writes its mark on the phases volume, and the
-// Job's close container hands the rows off. Run alone, with no phases
-// volume, it waits for a catalog pod to confirm its row before it exits,
-// because an agent drops unsent broadcasts on SIGTERM.
+// walks one library's volume once and writes what it found into the catalog of
+// its machine, and it holds no Kubernetes credentials. It publishes no report:
+// it writes a runs row first and last. In a library Job it then writes its mark
+// on the phases volume, and the Job's close container hands the rows off. Run
+// alone, with no phases volume, it hands them off itself.
 //
 // A Job walks the whole root, or the folders SCAN_PATHS names, which are
 // the paths webhooks reported. It does not use inotify, which fires only
@@ -22,7 +19,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"net/http"
 	"os"
 	"os/signal"
 	"path"
@@ -49,7 +45,6 @@ const (
 	libraryRootVariable      = "LIBRARY_ROOT"
 	busAddressVariable       = "LIBRARY_BUS_ADDRESS"
 	topicBaseVariable        = "LIBRARY_TOPIC_BASE"
-	catalogAPIVariable       = "LIBRARY_CATALOG_API"
 	libraryIgnoreVariable    = "LIBRARY_IGNORE"
 	// LIBRARY_ART is where the art claim is mounted, for a franchises
 	// scanner alone. Every other kind reads it empty and downloads nothing.
@@ -120,11 +115,6 @@ func parseIgnore(raw string) ignoreSet {
 	return set
 }
 
-// The catalog API address the scanner posts to when the environment
-// names none. The agent binds it on the pod's loopback, so the scanner
-// and its agent share one address.
-const defaultCatalogAPI = "http://127.0.0.1:8080"
-
 // libraryMountPath is where the operator mounts the Library's claim in
 // the scanner container. The root from the Library's spec is a path
 // inside that mount, so the volume's own layout is what the spec names
@@ -136,8 +126,7 @@ const libraryMountPath = "/library"
 // checkout and its art directory on the art claim carry the same name.
 const artMountPath = "/art"
 
-// catalogWriteTimeout bounds a walk's writes to the catalog agent, so a
-// stuck agent cannot hold a walk open forever.
+// catalogWriteTimeout bounds the last write of a container that is stopping.
 const catalogWriteTimeout = 2 * time.Minute
 
 // One scan Job's scanner: the root it walks, the catalog it
@@ -154,7 +143,7 @@ type scanner struct {
 	art     string
 	catalog *Catalog
 	// The Job this container runs, the folders it rescans, and how
-	// long it waits for a catalog pod to confirm its run.
+	// long it waits for its rows to be safe on other machines.
 	job            string
 	scanPaths      []string
 	handoffTimeout time.Duration
@@ -184,18 +173,17 @@ type scanner struct {
 	staleTemporaries []string
 
 	// Whether the Library posts webhooks, so the scan notes its videos
-	// before the walk, and the write its copy must hold before that read.
+	// before the walk, and how long its copy may take to have the edits of the
+	// other machines before that read.
 	webhooks    bool
-	sync        syncTarget
 	syncTimeout time.Duration
-	// The agent whose verdict the scan waits for after the sync target.
-	verdictAgent agentReader
+	// Whether the library was walked before. The operator says so by the
+	// reporter's word, and the scan asks its own copy too (walkedBefore).
+	walked bool
 	// The languages the dialogue fact of this Job looks for.
 	dialogueLanguages []string
 	// The household's subgenres, which every title is scored against.
 	subgenres givenSubgenres
-	// Whether the catalog is a Database, whose runs name no write.
-	inDatabase bool
 	// Whether the scan noted the videos before the walk, and whether the walk
 	// read the whole root, so the scan notes the scope the body names.
 	noted       bool
@@ -250,15 +238,13 @@ func (s *scanner) runPhase(ctx context.Context) error {
 	// before the walk, which keeps a volume that reads short from emptying
 	// the library, would be too low. The failed mark lets the other
 	// containers end, because the pod fails only when each has.
-	if err := awaitSyncedCopy(ctx, s.catalog, s.sync, s.verdictAgent, s.syncTimeout); err != nil {
+	if err := awaitSyncedCopy(ctx, s.catalog, s.syncTimeout); err != nil {
 		if ctx.Err() != nil {
 			return err
 		}
 		return errors.Join(err, s.board.finish(scanPhase, err))
 	}
-	if s.inDatabase && !s.walkedBefore(ctx) {
-		s.sync.actor = ""
-	}
+	s.walked = s.walked && s.walkedBefore(ctx)
 	s.noteVideosBefore(ctx)
 	walked := s.runJob(ctx)
 	if ctx.Err() != nil {
@@ -306,14 +292,11 @@ func newScanner(started time.Time, log io.Writer) (*scanner, error) {
 	fmt.Fprintf(log, "library.liken.sh: %s/%s is a %s library at %s\n",
 		namespace, name, kind, mountRoot)
 
-	client := &http.Client{Timeout: catalogWriteTimeout}
-	catalog, _, err := openContainerCatalog(client)
+	catalog, err := openContainerCatalog()
 	if err != nil {
 		return nil, err
 	}
-	if catalogInDatabase() {
-		catalog.copy = &pacedCopy{storeCopy: catalog.copy}
-	}
+	catalog.copy = &pacedCopy{storeCopy: catalog.copy}
 	return &scanner{
 		root:           mountRoot,
 		library:        libraryKey(namespace, name),
@@ -328,27 +311,23 @@ func newScanner(started time.Time, log io.Writer) (*scanner, error) {
 		handoffTimeout: handoffTimeout(os.Getenv(handoffTimeoutVariable)),
 		board:          boardOf(os.Getenv(libraryPhasesVariable)),
 		webhooks:       os.Getenv(libraryNoteVideosVariable) != "",
-		sync:           syncTargetOf(os.Getenv(syncActorVariable), os.Getenv(syncVersionVariable)),
 		syncTimeout:    syncTimeout(os.Getenv(syncTimeoutVariable)),
-		verdictAgent:   jobAgentReader(client, catalog),
+		walked:         os.Getenv(walkedBeforeVariable) == "true",
 
 		dialogueLanguages: commaNames(os.Getenv(libraryDialogueLanguagesVariable)),
 		subgenres:         readSubgenres(os.LookupEnv(subgenresVariable)),
-		inDatabase:        catalogInDatabase(),
 	}, nil
 }
 
 // The whole of a walk: write the run with no finish, walk, and write the
-// run again with what the walk left. A scanner run alone then hands off to
-// the standing catalog pods.
+// run again with what the walk left. A scanner run alone then hands off.
 //
-// The first write says a walk is running. The hand-off is what proves a
-// standing pod holds every row this Job wrote. In a library Job the close
-// container makes the hand-off after every phase, and its write covers the
-// walk's rows, because every container of the Job writes through one agent.
+// The first write says a walk is running. In a library Job the close
+// container makes the hand-off after every phase, and it covers the walk's
+// rows, because every container of the Job writes into one copy.
 func (s *scanner) runJob(ctx context.Context) error {
 	run := libraryRun{Worker: s.worker(), Job: s.job, Started: time.Now().UTC()}
-	if _, _, err := s.catalog.UpsertRun(ctx, s.library, run); err != nil {
+	if err := s.catalog.UpsertRun(ctx, s.library, run); err != nil {
 		return fmt.Errorf("writing the run of %s: %w", s.library, err)
 	}
 	// This worker's old tally rows are deleted where the run's start is
@@ -371,7 +350,7 @@ func (s *scanner) runJob(ctx context.Context) error {
 	s.mutex.Unlock()
 
 	if s.board != nil {
-		if _, _, err := s.catalog.UpsertRun(ctx, s.library, run); err != nil {
+		if err := s.catalog.UpsertRun(ctx, s.library, run); err != nil {
 			return fmt.Errorf("writing the finished run of %s: %w", s.library, err)
 		}
 		return walked
@@ -597,10 +576,8 @@ func (s *scanner) fullWalk(ctx context.Context) error {
 // settleWalk is the tail every walk of this library shares: the prune,
 // the counts, the report, and the one summary line. The walk read its
 // source and wrote what it holds, so the count is settled before this
-// runs. The prune and the second count read the catalog back through the
-// query API, which can miss the walk's own writes for a window after a
-// fresh agent starts, so a failure in either is logged and left for the
-// next walk. `folders` is what the walk read, and the title count the
+// runs. A failure of the prune or of the second count is logged and left
+// for the next walk. `folders` is what the walk read, and the title count the
 // log carries is what the catalog holds after the prune. The two differ
 // where two folders name one provider id, because the id is the item's
 // key and the second folder writes over the first. The log names both,

@@ -1,11 +1,11 @@
 package main
 
 // libraryschedule.go decides when a Library runs its Job. The operator starts
-// a Job only when no other Job of the Library that holds its catalog claim is
-// unfinished, because each of them runs an agent on the one catalog claim,
-// and two agents on one database corrupt it. A heavy fact's worker holds no
-// claim, and factworkerjob.go starts it on its own terms. The gate reads the Job list the pass read, so a
-// restarted operator keeps it with no state of its own.
+// a Job only when no other Job of the Library that writes the catalog is
+// unfinished, because two of them would write the ledgers of one volume. A
+// heavy fact's worker writes no catalog, and factworkerjob.go starts it on its
+// own terms. The gate reads the Job list the pass read, so a restarted operator
+// keeps it with no state of its own.
 //
 // Behind the gate the pass chooses one Job. A walk runs when
 // spec.scan.schedule says a walk is due, when spec.refresh asks for one, and
@@ -44,8 +44,8 @@ const (
 //
 // The deadline is above the longest healthy Job. The longest Job measured on
 // liken-1 ran for 7 minutes 53 seconds: a full walk of a large movies
-// library onto an empty catalog claim, where the agent's first sync took
-// most of the time.
+// library on a machine that had no copy of the catalog.
+//
 // The trailer files, the probe, and the dialogue phase start no title or file after
 // phaseTimeLimit, 15 minutes, and then finish the one they have. One trailer
 // file can take trailerPullTimeout and then trailerRemuxTimeout, 20 minutes,
@@ -79,7 +79,7 @@ func jobsOfLibrary(jobs []Job, namespace, library string) []Job {
 	return held
 }
 
-// The Jobs of one Library that run an agent on its catalog claim: every Job
+// The Jobs of one Library that write the catalog: every Job
 // but the heavy facts' workers, the cleanup Job and a Job an earlier release
 // created included.
 func catalogJobsOf(jobs []Job, namespace, library string) []Job {
@@ -88,10 +88,10 @@ func catalogJobsOf(jobs []Job, namespace, library string) []Job {
 	})
 }
 
-// Whether any Job of this Library that holds its catalog claim is unfinished:
+// Whether any Job of this Library that writes the catalog is unfinished:
 // one the controller has marked neither Complete nor Failed. A Job between the
 // pods of its backoff counts. A heavy fact's worker does not count, because
-// it runs no agent, so a walk or a webhook's rescan never waits for a decode.
+// it writes no catalog, so a walk or a webhook's rescan never waits for a decode.
 func libraryJobUnfinished(jobs []Job, namespace, library string) bool {
 	return slices.ContainsFunc(catalogJobsOf(jobs, namespace, library), func(job Job) bool {
 		return !job.finished()
@@ -121,15 +121,15 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres [
 	if !due {
 		return nil
 	}
-	plan.sync = o.syncFor(ctx, namespace, reportRuns(report))
-	if o.trialHoldsGaps(namespace, plan) {
+	plan.walked = walkedBefore(reportRuns(report))
+	if plan.waitsForWalk() {
 		return nil
 	}
 	plan.subtitleLanguages = o.subtitleLanguages
 	plan.subgenres = subgenres
 	providers = o.confirmProviderKeys(ctx, library, providers, now)
 	job := buildLibraryJob(library, providers, o.languages, plan, o.jobImages(), o.jobBus(), now)
-	o.trialIn(namespace).moveJob(job, library.Spec.Containers)
+	mountCatalog(job, o.databases[namespace].catalog.name)
 	_, err := o.createJob(ctx, job)
 	if err != nil && !errors.Is(err, apiclient.ErrConflict) {
 		return fmt.Errorf("creating the library job %s: %w", job.Metadata.Name, err)
@@ -150,16 +150,6 @@ func (o *operator) runLibrary(ctx context.Context, library *Library, subgenres [
 		}
 	}
 	return nil
-}
-
-// syncFor is what a Job's copy of the catalog must hold before the Job reads it.
-func (o *operator) syncFor(ctx context.Context, namespace string, runs []libraryRun) syncTarget {
-	if o.trialIn(namespace) != nil {
-		return trialSync(runs)
-	}
-	sync := syncTargetFor(runs)
-	sync.caughtUp = o.copiesCaughtUpIn(ctx, namespace)
-	return sync
 }
 
 // Whether the pass may start a Job after one failed. A failure that no later

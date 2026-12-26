@@ -226,7 +226,7 @@ func TestAPassGivesTheJobTheSubgenresOfTheCatalog(t *testing.T) {
 	choice := standingCatalog()
 	choice.catalog.Spec.Subgenres = []CatalogSubgenre{{Theme: "heists", Name: "Heists", Keywords: []string{"heist"}}}
 
-	if err := testOperator(t, cluster).reconcile(t.Context(), library, choice, nil, nil, providerSet{}, testNow); err != nil {
+	if err := reportingOperator(t, cluster).reconcile(t.Context(), library, choice, nil, nil, providerSet{}, testNow); err != nil {
 		t.Fatal(err)
 	}
 

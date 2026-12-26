@@ -14,40 +14,44 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// The role reads the namespace, both topic trees, the broker, and its
-// agent's address out of the environment, and falls back to the
-// loopback agent and the two default topic bases.
+// The role reads the namespace, both topic trees, the broker, and its Database
+// out of the environment, and falls back to the two default topic bases.
 func TestNewProgressReadsItsEnvironment(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		t.Setenv(libraryNamespaceVariable, "house")
-		t.Setenv(topicBaseVariable, "")
-		t.Setenv(mediaTopicBaseVariable, "")
-		t.Setenv(progressAPIVariable, "")
-		t.Setenv(busAddressVariable, "")
-		var logged strings.Builder
+	t.Setenv(libraryNamespaceVariable, "house")
+	t.Setenv(topicBaseVariable, "")
+	t.Setenv(mediaTopicBaseVariable, "")
+	t.Setenv(progressDatabaseVariable, t.TempDir())
+	t.Setenv(progressDatabaseNameVariable, "house-progress")
+	t.Setenv(busAddressVariable, "")
+	var logged strings.Builder
 
-		role := newProgress(&logged)
+	role, err := newProgress(&logged)
 
-		if role.namespace != "house" {
-			t.Errorf("namespace = %q, want house", role.namespace)
-		}
-		if agentOf(t, role.store.copy).base != defaultProgressAPI {
-			t.Errorf("store = %q, want the loopback agent %s", agentOf(t, role.store.copy).base, defaultProgressAPI)
-		}
-		if role.topicBase != defaultTopicBase || role.mediaBase != defaultMediaTopicBase {
-			t.Errorf("bases = %q and %q, want the two defaults", role.topicBase, role.mediaBase)
-		}
-		if want := progressAvailabilityTopic(defaultTopicBase, "house"); role.availabilityTopic != want {
-			t.Errorf("availability topic = %q, want %q", role.availabilityTopic, want)
-		}
-		if !strings.Contains(logged.String(), "house") {
-			t.Errorf("log = %q, want the namespace it records", logged.String())
-		}
-	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if role.namespace != "house" || role.database.name != "house-progress" || role.database.waitsForImport {
+		t.Errorf("the role records %s to %+v, want house to house-progress", role.namespace, role.database)
+	}
+	if role.topicBase != defaultTopicBase || role.mediaBase != defaultMediaTopicBase {
+		t.Errorf("bases = %q and %q, want the two defaults", role.topicBase, role.mediaBase)
+	}
+	if want := progressAvailabilityTopic(defaultTopicBase, "house"); role.availabilityTopic != want {
+		t.Errorf("availability topic = %q, want %q", role.availabilityTopic, want)
+	}
+	if !strings.Contains(logged.String(), "house") {
+		t.Errorf("log = %q, want the namespace it records", logged.String())
+	}
+}
+
+func TestARecorderNeedsItsDatabase(t *testing.T) {
+	t.Setenv(progressDatabaseVariable, "")
+
+	if _, err := newProgress(io.Discard); err == nil || !strings.Contains(err.Error(), progressDatabaseVariable) {
+		t.Errorf("err = %v, want the variable that is unset", err)
+	}
 }
 
 // The role reads a media status topic in its own namespace, its own
@@ -79,17 +83,22 @@ func TestTheProgressRoleSubscribesToEveryTopicItRecords(t *testing.T) {
 	})
 }
 
-// recordingProgress is one role over a store loaded with the shipped
-// schema and a bus that never connects, so a test drives a message
-// through the handler and reads the rows.
+// progressOver is a role over the store that a test gives it, on a bus that
+// never connects, so a test drives a message through the handler.
+func progressOver(store storeCopy, log io.Writer) *progress {
+	role := &progress{}
+	database := &progressDatabase{name: "house-progress", open: func(context.Context) (storeCopy, error) { return role.store.copy, nil }}
+	role = newProgressOn("house", defaultTopicBase, defaultMediaTopicBase, database, log)
+	role.use(store)
+	role.bus = newBus("nowhere", "progress-house", nil, nil, role.onMessage)
+	return role
+}
+
+// recordingProgress is one role over a store loaded with the shipped schema.
 func recordingProgress(t *testing.T) (*progress, *sql.DB) {
 	t.Helper()
 	db := newSQLiteProgress(t)
-	server := apiservertest.Start(t, &sqliteAgent{db: db})
-
-	role := newProgressOn("house", defaultTopicBase, defaultMediaTopicBase,
-		newProgressStore(apiservertest.Host, server.Client()), io.Discard)
-	role.bus = newBus("nowhere", "progress-house", nil, nil, role.onMessage)
+	role := progressOver(memoryOver(db), io.Discard)
 	role.subscribe()
 	return role, db
 }
@@ -272,17 +281,14 @@ func servingProgress(t *testing.T) (*progress, *fakeBroker, *sql.DB) {
 func servingProgressWith(t *testing.T, change func(*progress)) (*progress, *fakeBroker, *sql.DB) {
 	t.Helper()
 	db := newSQLiteProgress(t)
-	server := apiservertest.Start(t, &sqliteAgent{db: db})
 	dial, accepted := testBroker(t)
 
-	role := newProgressOn("house", defaultTopicBase, defaultMediaTopicBase,
-		newProgressStore(apiservertest.Host, server.Client()), io.Discard)
+	role := progressOver(memoryOver(db), io.Discard)
 	role.bus = newBus(testBusAddress, "progress-house",
 		&busWill{Topic: role.availabilityTopic, Payload: []byte(availabilityOffline), Retained: true},
 		role.onConnect, role.onMessage)
 	role.bus.dial = dial
 	change(role)
-	role.subscribe()
 
 	stopped, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -441,11 +447,8 @@ func TestAnEmptyForgetClearsTheAnswer(t *testing.T) {
 func TestAMalformedPositionRecordsZero(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		db := newSQLiteProgress(t)
-		server := apiservertest.Start(t, &sqliteAgent{db: db})
 		var logged strings.Builder
-		role := newProgressOn("house", defaultTopicBase, defaultMediaTopicBase,
-			newProgressStore(apiservertest.Host, server.Client()), &logged)
-		role.bus = newBus("nowhere", "progress-house", nil, nil, role.onMessage)
+		role := progressOver(memoryOver(db), &logged)
 
 		role.onMessage(mediaPlayStatusTopic("house", "play-1"),
 			[]byte(`{"item":0,"position":"halfway","duration":"1:00:00"}`))

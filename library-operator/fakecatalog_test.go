@@ -1,24 +1,18 @@
 package main
 
-// fakeCatalog is a stateful stand-in for a Corrosion agent: it holds the
-// catalog tables in memory and answers both the write API and the query
-// API, so a test drives a whole mark-and-sweep against a real client with
-// no agent. It interprets only the statements the scanner sends, which is
+// fakeCatalog is a stateful stand-in for a store: it holds the
+// catalog tables in memory and answers writes and reads, so a test drives a
+// whole mark-and-sweep with no database. It interprets only the statements the scanner sends, which is
 // the whole set the reconciliation uses.
 
 import (
-	"bytes"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"maps"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // fakeRow is one catalog row, holding the columns the prune and the set
@@ -59,30 +53,28 @@ type fakeCatalog struct {
 	themes            map[string]fakeRow
 	// One row per trailer a provider named for a title, keyed by the title, the
 	// provider, and that provider's own key.
-	trailers   map[string]fakeRow
-	aliases    map[string]string
-	fileItems  map[string]bool
-	seen       map[string]int64
-	statements []capturedStatement
-	failStatus int
-	// seenLagReads models a real Corrosion agent right after CREATE
-	// TABLE seen: a query of seen can still miss the table for a short
-	// window. Each read of seen decrements it and answers "no such table"
-	// until it reaches zero.
-	seenLagReads int
+	trailers  map[string]fakeRow
+	aliases   map[string]string
+	fileItems map[string]bool
+	seen      map[string]int64
+	// refuse makes every write and every read fail.
+	refuse bool
+	// How many reads of the marks fail, so a test drives a prune that cannot
+	// read them.
+	seenRefusals int
 	// countErrorsAfter fails the item count read once this many have
 	// been served, so a test drives the second count read of a walk failing
 	// while the first succeeds. Zero serves every count read.
 	countErrorsAfter int
 	countReadsServed int
-	// movieBatches counts the transaction POSTs that carried a movie upsert,
+	// movieBatches counts the transactions that carried a movie upsert,
 	// so a test reads how many times the streaming full walk flushed.
 	movieBatches int
-	// personBatches counts the transaction POSTs that carried a contributor
+	// personBatches counts the transactions that carried a contributor
 	// upsert, so a test reads how many batches the walk of the store took.
 	personBatches int
 	// keepDeleted answers every delete with no rows affected and keeps
-	// the row, which models an agent whose delete lands on no row while
+	// the row, which models a store whose delete lands on no row while
 	// the query still reads it. A test drives the sweep's no-progress
 	// guard with it.
 	keepDeleted bool
@@ -111,52 +103,38 @@ func newFakeCatalog(t *testing.T) (*Catalog, *fakeCatalog) {
 		fileItems:          map[string]bool{},
 		seen:               map[string]int64{},
 	}
-	server := apiservertest.Start(t, fake)
-	return NewCatalog(apiservertest.Host, server.Client()), fake
+	return catalogOver(&stubCopy{write: fake.serveWrite, read: fake.serveRead}), fake
 }
 
-func (f *fakeCatalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *fakeCatalog) serveWrite(statements []statement) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.failStatus != 0 {
-		w.WriteHeader(f.failStatus)
-		return
+	if f.refuse {
+		return 0, errRefused
 	}
-	if strings.HasSuffix(r.URL.Path, queriesPath) {
-		f.serveQuery(w, r)
-		return
+	statements = asStored(statements)
+	starts := func(with string) bool {
+		return slices.ContainsFunc(statements, func(each statement) bool { return strings.HasPrefix(each.sql, with) })
 	}
-	f.serveTransactions(w, r)
-}
-
-func (f *fakeCatalog) serveTransactions(w http.ResponseWriter, r *http.Request) {
-	statements := parseStatements(readBody(r))
-	f.statements = append(f.statements, statements...)
-	movies, people := false, false
-	for _, s := range statements {
-		movies = movies || strings.HasPrefix(s.sql, "INSERT INTO movies")
-		people = people || strings.HasPrefix(s.sql, "INSERT INTO contributors ")
-	}
-	if movies {
+	if starts("INSERT INTO movies") {
 		f.movieBatches++
 	}
-	if people {
+	if starts("INSERT INTO contributors ") {
 		f.personBatches++
 	}
-	results := make([]map[string]any, len(statements))
-	for i, s := range statements {
-		if f.keepDeleted && strings.HasPrefix(s.sql, "DELETE") {
-			results[i] = map[string]any{"rows_affected": 0}
+	applied := 0
+	for _, each := range statements {
+		if f.keepDeleted && strings.HasPrefix(each.sql, "DELETE") {
 			continue
 		}
-		f.apply(s)
-		results[i] = map[string]any{"rows_affected": 1}
+		f.apply(each)
+		applied++
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+	return applied, nil
 }
 
 // apply mutates the in-memory tables the way one write statement would.
-func (f *fakeCatalog) apply(s capturedStatement) {
+func (f *fakeCatalog) apply(s statement) {
 	p := s.params
 	switch {
 	case strings.HasPrefix(s.sql, "INSERT INTO movies"):
@@ -255,36 +233,30 @@ func (f *fakeCatalog) cleanSeen(epoch int64) {
 	}
 }
 
-// serveQuery answers a read the way the agent streams it: a columns event,
-// one row event per result, then the end-of-query marker.
-func (f *fakeCatalog) serveQuery(w http.ResponseWriter, r *http.Request) {
-	sql, params := parseQuery(readBody(r))
-	// while the seen table is not yet visible, a read that names it
-	// answers the error a real agent streams, so a test drives the prune
-	// read that misses the freshly created seen table.
-	if f.seenLagReads > 0 && strings.Contains(sql, "seen") {
-		f.seenLagReads--
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": "no such table: seen"})
-		return
+func (f *fakeCatalog) serveRead(read statement) ([][]any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse {
+		return nil, errRefused
+	}
+	if f.seenRefusals > 0 && strings.Contains(read.sql, "seen") {
+		f.seenRefusals--
+		return nil, errors.New("reading seen: database is locked")
 	}
 	// after the configured number of count reads, the next one fails,
 	// so a test drives the walk's second count read failing. The prune's
 	// own read of the seen table is not one of the walk's counts.
-	if strings.Contains(sql, "count(*)") && !strings.Contains(sql, "FROM seen") {
+	if strings.Contains(read.sql, "count(*)") && !strings.Contains(read.sql, "FROM seen") {
 		f.countReadsServed++
 		if f.countErrorsAfter > 0 && f.countReadsServed > f.countErrorsAfter {
-			_ = json.NewEncoder(w).Encode(map[string]any{"error": "database is locked"})
-			return
+			return nil, errRefused
 		}
 	}
-	rows := f.evaluate(sql, params)
-
-	enc := json.NewEncoder(w)
-	_ = enc.Encode(map[string]any{"columns": []string{"c"}})
-	for i, value := range rows {
-		_ = enc.Encode(map[string]any{"row": []any{i + 1, []any{value}}})
+	var rows [][]any
+	for _, value := range f.evaluate(read.sql, asStored([]statement{read})[0].params) {
+		rows = append(rows, []any{value})
 	}
-	_ = enc.Encode(map[string]any{"eoq": map[string]any{"time": 0.0}})
+	return rows, nil
 }
 
 // evaluate runs the one read the SQL asks for and returns its cells.
@@ -653,7 +625,7 @@ func (f *fakeCatalog) failCountsAfter(served int) {
 	f.countErrorsAfter = served
 }
 
-// flushes reads how many transaction POSTs carried a movie upsert under the
+// flushes reads how many transactions carried a movie upsert under the
 // lock, so a test reads the flush count while no request is in flight.
 func (f *fakeCatalog) flushes() int {
 	f.mu.Lock()
@@ -692,52 +664,10 @@ func num(v any) int64 {
 	return int64(f)
 }
 
-func readBody(r *http.Request) []byte {
-	body, _ := io.ReadAll(r.Body)
-	return body
-}
-
-// parseQuery decodes a query body, which is a bare SQL string or a
-// [sql, [params]] pair.
-func parseQuery(body []byte) (string, []any) {
-	var simple string
-	if json.Unmarshal(body, &simple) == nil {
-		return simple, nil
-	}
-	var pair []json.RawMessage
-	if json.Unmarshal(body, &pair) != nil || len(pair) != 2 {
-		return "", nil
-	}
-	var sql string
-	_ = json.Unmarshal(pair[0], &sql)
-	return sql, parseParams(pair[1])
-}
-
-// parseParams reads a whole number as one, as the agent does. A float64 has
-// room for a time in nanoseconds only to the nearest 256.
-func parseParams(data []byte) []any {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var params []any
-	_ = decoder.Decode(&params)
-	for at, param := range params {
-		number, is := param.(json.Number)
-		if !is {
-			continue
-		}
-		if whole, err := number.Int64(); err == nil {
-			params[at] = whole
-		} else {
-			params[at], _ = number.Float64()
-		}
-	}
-	return params
-}
-
 // seenPrefix reads the key space a prune query concatenates onto its column,
 // the first quoted literal in the statement. The fake reads it out of the SQL
 // rather than assuming one, so a query that marks the wrong key space fails
-// here the way it would against a real agent.
+// here the way it would against a real store.
 func seenPrefix(sql string) string {
 	_, rest, found := strings.Cut(sql, "'")
 	if !found {

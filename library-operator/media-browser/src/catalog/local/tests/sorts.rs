@@ -53,7 +53,7 @@ fn a_library_wall_answers_its_title_and_release_orders() {
     let path = fixture(&dir);
     films(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let mut wall = |sort| {
         source.wall(&Query::Library {
             library: FILMS.into(),
@@ -72,7 +72,7 @@ fn a_series_library_answers_the_same_orders() {
     insert_show(&path, "one", "amber", "1999");
     insert_show(&path, "two", "brine", "1994");
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let mut wall = |sort| {
         source.wall(&Query::Library {
             library: SHOWS.into(),
@@ -101,7 +101,7 @@ fn a_genre_wall_answers_its_leading_title_and_release_orders() {
     let path = fixture(&dir);
     action(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let mut wall = |sort| {
         source.wall(&Query::Genre {
             name: "Action".into(),
@@ -121,7 +121,7 @@ fn a_genre_wall_is_headed_by_its_name_and_the_counts_by_kind() {
     let path = fixture(&dir);
     action(&path);
 
-    let mut source = LocalCatalog::new(&path, NO_AGENT);
+    let mut source = LocalCatalog::new(&path);
     let query = Query::Genre {
         name: "Action".into(),
         order: Order::Released,

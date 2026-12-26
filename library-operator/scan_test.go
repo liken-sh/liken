@@ -9,14 +9,11 @@ import (
 	"context"
 	"io"
 	"net"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // scanTestTimeout bounds every wait: long enough that a loaded machine
@@ -53,6 +50,7 @@ func scanEnvironment(t *testing.T) {
 	t.Setenv(libraryNameVariable, "movies")
 	t.Setenv(libraryKindVariable, "movies")
 	t.Setenv(libraryRootVariable, "/movies")
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 	t.Setenv(jobNameVariable, "scan-1")
 	t.Setenv(scanPathVariable, "")
 	t.Setenv(handoffTimeoutVariable, "")
@@ -98,7 +96,7 @@ func waitForTopic(t *testing.T, broker *fakeBroker, topic string) brokerPublish 
 }
 
 // The scanner reads the Job it runs, the folder it rescans, and
-// the wait it gives a confirmer out of the environment, because the pod
+// the wait for its hand-off out of the environment, because the pod
 // carries no credential to look one up with.
 func TestNewScannerReadsTheJobItRuns(t *testing.T) {
 	scanEnvironment(t)
@@ -419,6 +417,7 @@ func scanJob(t *testing.T, root, kind, scanPath string) (*scanner, *catalogRecor
 		catalog:        recording,
 		log:            io.Discard,
 		job:            "scan-1",
+		syncTimeout:    scanTestTimeout,
 		scanPaths:      scanPathsOf("", scanPath),
 		handoffTimeout: scanTestTimeout,
 	}, recorder, catalog
@@ -430,27 +429,24 @@ const webhookFolderPath = "/media/movies/The.Long.Survey.1982.1080p.BluRay.x264-
 	"The.Long.Survey.1982.1080p.BluRay.x264-GROUP.mkv"
 
 // Reads the runs the Job posted, in the order it posted them.
-func runsPosted(recorder *catalogRecorder) []capturedStatement {
-	var posted []capturedStatement
-	for _, statement := range recorder.all() {
-		if strings.HasPrefix(statement.sql, "INSERT INTO runs") {
-			posted = append(posted, statement)
+func runsPosted(recorder *catalogRecorder) []statement {
+	var posted []statement
+	for _, each := range recorder.all() {
+		if strings.HasPrefix(each.sql, "INSERT INTO runs") {
+			posted = append(posted, each)
 		}
 	}
 	return posted
 }
 
 // The Job writes its run before it walks and again when the walk
-// ends, and the writes that follow name the version a confirmer has to
-// hold, so the confirmation proves a standing pod holds everything the
-// walk wrote.
+// ends.
 func TestTheScanJobWritesItsRunFirstAndLast(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scan, recorder, catalog := scanJob(t, "testdata/movies", libraryKindMovies, "")
+		scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, "")
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, scan.worker(), scan.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -463,8 +459,8 @@ func TestTheScanJobWritesItsRunFirstAndLast(t *testing.T) {
 			t.Errorf("the last statement was %q, want the run", posted[len(posted)-1].sql)
 		}
 		runs := runsPosted(recorder)
-		if len(runs) != 3 {
-			t.Fatalf("the job posted %d runs, want the started one, the finished one, and the write it names", len(runs))
+		if len(runs) != 2 {
+			t.Fatalf("the job posted %d runs, want the started one and the finished one", len(runs))
 		}
 		if runs[0].params[4] != int64(0) {
 			t.Errorf("the first run finished at %v, want no finish time", runs[0].params[4])
@@ -475,10 +471,6 @@ func TestTheScanJobWritesItsRunFirstAndLast(t *testing.T) {
 		if runs[1].params[1] != workerScan || runs[1].params[2] != "scan-1" {
 			t.Errorf("the run names %v/%v, want the scan worker and this Job", runs[1].params[1], runs[1].params[2])
 		}
-		if runs[2].params[8] != sqliteAgentActor || runs[2].params[9] == int64(0) {
-			t.Errorf("the last run names %v at version %v, want the write the finished run made",
-				runs[2].params[8], runs[2].params[9])
-		}
 	})
 }
 
@@ -486,11 +478,10 @@ func TestTheScanJobWritesItsRunFirstAndLast(t *testing.T) {
 // the unidentified folders and the sweep off the Library's status.
 func TestTheFinishedRunCarriesWhatTheWalkRead(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scan, recorder, catalog := scanJob(t, "testdata/movies", libraryKindMovies, "")
+		scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, "")
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, scan.worker(), scan.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -521,18 +512,17 @@ func TestTheWorkerAJobWrites(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				scan, recorder, catalog := scanJob(t, "testdata/movies", libraryKindMovies, testCase.scanPath)
+				scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, testCase.scanPath)
 				done := make(chan error, 1)
 				go func() { done <- scan.runJob(t.Context()) }()
 
-				confirmTheRun(t, catalog, scan.worker(), scan.job)
 				if err := <-done; err != nil {
 					t.Fatalf("the job failed: %v", err)
 				}
 
 				runs := runsPosted(recorder)
-				if len(runs) != 3 {
-					t.Fatalf("the job posted %d runs, want the two writes of the walk and the write it names", len(runs))
+				if len(runs) != 2 {
+					t.Fatalf("the job posted %d runs, want the two writes of the walk", len(runs))
 				}
 				for _, run := range runs {
 					if run.params[1] != testCase.want {
@@ -548,11 +538,10 @@ func TestTheWorkerAJobWrites(t *testing.T) {
 // what a webhook drives, and it never walks the whole root.
 func TestTheScanJobRescansTheFolderItIsGiven(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scan, recorder, catalog := scanJob(t, "testdata/movies", libraryKindMovies, webhookFolderPath)
+		scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, webhookFolderPath)
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, scan.worker(), scan.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -570,11 +559,10 @@ func TestTheScanJobRescansTheFolderItIsGiven(t *testing.T) {
 // whole root, so a Job is never worse than a full walk.
 func TestTheScanJobFallsBackToTheWholeRoot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scan, _, catalog := scanJob(t, "testdata/movies", libraryKindMovies, "/nothing/on/this/volume")
+		scan, _, _ := scanJob(t, "testdata/movies", libraryKindMovies, "/nothing/on/this/volume")
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, scan.worker(), scan.job)
 		if err := <-done; err != nil {
 			t.Fatalf("the job failed: %v", err)
 		}
@@ -585,41 +573,24 @@ func TestTheScanJobFallsBackToTheWholeRoot(t *testing.T) {
 	})
 }
 
-// A confirmation that never arrives fails the Job, so its rows stay
-// on its own claim and Kubernetes retries it.
-func TestTheScanJobFailsWithNoConfirmation(t *testing.T) {
-	scan, _, _ := scanJob(t, "testdata/movies", libraryKindMovies, "")
-	scan.handoffTimeout = 20 * time.Millisecond
-
-	err := scan.runJob(t.Context())
-
-	if err == nil {
-		t.Fatal("the job returned no error, want the timeout")
-	}
-	if !strings.Contains(err.Error(), "scan-1") {
-		t.Errorf("error = %v, want the Job named", err)
-	}
-}
-
 // A walk that fails still writes its finished run and still waits
 // to be confirmed, so the failure is visible in the run, and the Job then
 // fails.
 func TestAFailedWalkStillWritesItsRunAndWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		scan, recorder, catalog := scanJob(t, "testdata/movies", libraryKindMovies, "")
+		scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, "")
 		scan.root = filepath.Join(t.TempDir(), "gone")
 		done := make(chan error, 1)
 		go func() { done <- scan.runJob(t.Context()) }()
 
-		confirmTheRun(t, catalog, scan.worker(), scan.job)
 		err := <-done
 
 		if err == nil {
 			t.Fatal("the job returned no error, want the failed walk")
 		}
 		runs := runsPosted(recorder)
-		if len(runs) != 3 {
-			t.Fatalf("the job posted %d runs, want the two writes of the walk and the write it names", len(runs))
+		if len(runs) != 2 {
+			t.Fatalf("the job posted %d runs, want the two writes of the walk", len(runs))
 		}
 		if runs[1].params[4] == int64(0) {
 			t.Error("the run of a failed walk carries no finish time")
@@ -631,11 +602,8 @@ func TestAFailedWalkStillWritesItsRunAndWaits(t *testing.T) {
 // walks, because a Job whose run never landed waits for a confirmation
 // that cannot come.
 func TestTheScanJobFailsWhenItCannotWriteItsRun(t *testing.T) {
-	unwell := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
 	scan, _, _ := scanJob(t, "testdata/movies", libraryKindMovies, "")
-	scan.catalog = NewCatalog(apiservertest.Host, unwell.Client())
+	scan.catalog = refusingEverything()
 
 	if err := scan.runJob(t.Context()); err == nil {
 		t.Error("the job returned no error, want the refused run")
@@ -649,8 +617,8 @@ func TestTheScanJobFailsWhenItCannotWriteItsFinishedRun(t *testing.T) {
 	catalog, _ := recordingCatalog(t)
 	writes := 0
 	scan, _, _ := scanJob(t, "testdata/movies", libraryKindMovies, "")
-	scan.catalog = proxyCatalog(t, catalog, func(path string, body []byte) bool {
-		if !bytes.Contains(body, []byte("INSERT INTO runs")) {
+	scan.catalog = proxyCatalog(t, catalog, func(call, said string) bool {
+		if !strings.Contains(said, "INSERT INTO runs") {
 			return false
 		}
 		writes++

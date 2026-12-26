@@ -66,17 +66,6 @@ func TestManyCatalogsMessageNamesTheConflict(t *testing.T) {
 	}
 }
 
-// The size an agent's volume takes is the Catalog's own value, or the
-// small default when it names none.
-func TestCatalogStorageSizeFallsBackToTheDefault(t *testing.T) {
-	if got := catalogStorageSize(&NamespaceCatalog{Spec: CatalogSpec{Storage: CatalogStorage{Size: "8Gi"}}}); got != "8Gi" {
-		t.Errorf("size = %q, want the Catalog's own", got)
-	}
-	if got := catalogStorageSize(&NamespaceCatalog{}); got != defaultCatalogSize {
-		t.Errorf("size = %q, want the default %q", got, defaultCatalogSize)
-	}
-}
-
 // The Catalogs group by namespace, each list sorted by name, so a pass
 // reads the same order every time.
 func TestCatalogsByNamespaceGroupAndSort(t *testing.T) {
@@ -106,7 +95,7 @@ func TestReplaceStatusWritesTheCatalogsStatusSubresource(t *testing.T) {
 	})
 	catalog := &NamespaceCatalog{
 		Metadata: ObjectMeta{Name: "house", Namespace: "house", ResourceVersion: "4"},
-		Status:   CatalogStatus{StorageSize: "1Gi"},
+		Status:   CatalogStatus{Catalog: &CatalogDatabase{Database: "house-catalog"}},
 	}
 
 	if err := apiclient.ReplaceStatus(client.WithContext(t.Context()), catalogPath("house", "house"), catalog); err != nil {

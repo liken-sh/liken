@@ -4,7 +4,7 @@ package main
 // reconcile loop; the operator subscribes to every Library's status
 // topic, the bus handler folds each message in here, and the reconcile
 // pass reads the newest report per Library and writes it into that
-// Library's status. The catalog pod holds no API credentials, so this
+// Library's status. The reporter holds no API credentials, so this
 // desk is the only path a report takes to the control plane.
 
 import (
@@ -21,6 +21,9 @@ import (
 // worker. The reporter publishes it retained, so the broker holds the
 // current counts for a subscriber that arrives later.
 type libraryReport struct {
+	// The Database that the report is of. The operator ignores a report with
+	// none, which is of the store of an earlier release.
+	Database     string    `json:"database"`
 	Titles       int       `json:"titles"`
 	Unidentified int       `json:"unidentified"`
 	LastWalk     time.Time `json:"lastWalk"`

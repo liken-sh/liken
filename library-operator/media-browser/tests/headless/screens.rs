@@ -12,15 +12,12 @@ fn a_catalog_run_draws_the_poster_the_volume_holds() {
     let frames = dir.join("frames");
     let (database, volume) = fixture(&dir);
 
-    // No agent answers on port 1, so this run reads the file alone
-    // and its update streams find nothing.
+    // A run with no socket reads the file alone.
     let run = headless(
         &dir,
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("drill/films={}", text(&volume)),
             "--script",
@@ -277,8 +274,6 @@ fn a_catalog_page_draws_the_backdrop_and_the_logo() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("drill/films={}", text(&volume)),
             "--script",
@@ -460,8 +455,6 @@ fn a_play_press_draws_the_loading_state() {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("drill/films={}", text(&volume)),
             "--script",
@@ -534,8 +527,6 @@ fn page_brightness(name: &str, status: Option<&str>) -> u8 {
         &[
             "--catalog",
             &text(&database),
-            "--updates",
-            "http://127.0.0.1:1",
             "--library-root",
             &format!("drill/films={}", text(&volume)),
             "--script",

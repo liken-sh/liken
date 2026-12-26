@@ -310,7 +310,7 @@ func TestAMergeGapOpensThePhaseThatRunsItsFact(t *testing.T) {
 // the work. The merge and the move both read one.
 func TestTheMergeAndTheMoveEndWhenTheCatalogFails(t *testing.T) {
 	work, _ := testEnricher(t, libraryKindMovies, t.TempDir(),
-		NewCatalog(unreachableAddress, refusedClient()))
+		refusingEverything())
 
 	if err := work.mergeContributors(t.Context()); err == nil {
 		t.Error("the merge reported no error, want one")

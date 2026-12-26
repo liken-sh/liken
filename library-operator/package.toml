@@ -85,8 +85,7 @@ exclude = ["examples/"]
 # Every image that builds from this module's go.mod takes the shared
 # kubernetes module, mqtt-operator, and sqlite-operator as build contexts,
 # because go.mod replaces them with the directories beside this one. The
-# media browser and Corrosion images build from their own directories
-# alone. Every image that builds a Rust binary takes toolchains as a build
+# media browser image builds from its own directory alone. Every image that builds a Rust binary takes toolchains as a build
 # context, for the cargo-auditable that toolchains/cargo-auditable/fetch.sh
 # pins.
 [[outputs.images]]
@@ -133,13 +132,6 @@ description = "The titles tool, OpenVINO, and two text models on the ffmpeg imag
 file = "Dockerfile.titles"
 contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", titles = "library-operator/titles", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
 smoke = "library-operator/smoke/library-operator-titles.sh"
-
-[[outputs.images]]
-name = "library-operator-corrosion"
-description = "Corrosion, from liken's fork, which replicates the catalog and the progress store to each scanner and media browser."
-context = "corrosion"
-file = "corrosion/Dockerfile"
-smoke = "library-operator/smoke/library-operator-corrosion.sh"
 
 # The CLI image carries the same version as the operator, so the base
 # binary pulls a CLI that never drifts from the operator it faces. It is

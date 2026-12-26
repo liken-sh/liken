@@ -33,7 +33,7 @@ func TestAnEnricherReadsItsWholeWiringOutOfTheEnvironment(t *testing.T) {
 	t.Setenv(libraryNameVariable, "movies")
 	t.Setenv(libraryKindVariable, libraryKindMovies)
 	t.Setenv(libraryRootVariable, "media")
-	t.Setenv(catalogAPIVariable, "http://127.0.0.1:9999")
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 	t.Setenv(jobNameVariable, "movies-enrich")
 	t.Setenv(scanPathVariable, "")
 	t.Setenv(syncTimeoutVariable, "90s")
@@ -60,11 +60,12 @@ func TestAnEnricherReadsItsWholeWiringOutOfTheEnvironment(t *testing.T) {
 
 func TestAnEnricherWithNoEnvironmentTakesTheDefaults(t *testing.T) {
 	for _, name := range []string{libraryNamespaceVariable, libraryNameVariable, libraryKindVariable,
-		libraryRootVariable, catalogAPIVariable, jobNameVariable, scanPathVariable,
+		libraryRootVariable, jobNameVariable, scanPathVariable,
 		syncTimeoutVariable} {
 		t.Setenv(name, "")
 	}
 	t.Setenv(libraryWorkerVariable, workerEnrich)
+	t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 
 	work, err := newEnricher(&bytes.Buffer{})
 
@@ -226,7 +227,7 @@ func TestTheLedgerFolderOfAFileIsTheOneTheWalkReads(t *testing.T) {
 
 func TestAnEnricherThatCannotReachItsSidecarFails(t *testing.T) {
 	work, _ := testEnricher(t, libraryKindMovies, t.TempDir(),
-		NewCatalog(unreachableAddress, refusedClient()))
+		refusingEverything())
 
 	if _, err := work.gaps(t.Context(), factProbe, ledgerTime); err == nil {
 		t.Error("the gap read reported no error, want one")
@@ -245,6 +246,7 @@ func TestAnEnricherReadsItsWorkerOutOfTheEnvironment(t *testing.T) {
 	}
 	for _, one := range cases {
 		t.Run(one.name, func(t *testing.T) {
+			t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
 			t.Setenv(libraryWorkerVariable, one.named)
 			t.Setenv(libraryContainerVariable, factProbe)
 

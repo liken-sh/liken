@@ -1,10 +1,9 @@
 // The progress store's changes, read for the works a screen draws. Every
-// writer of the store writes a row, and the screen pod's own progress agent
-// names each play whose rows changed on its update stream once the row is
-// in the file the browser reads. So a mark pressed on this screen, a mark
-// pressed on another, a `Play`'s position, and an outside play from
-// Jellyfin all reach every browser the same way, and a read that follows
-// the event reads the row.
+// writer of the store writes a row, and the file that the browser reads names
+// each play whose rows changed once the row is in it. So a mark pressed on
+// this screen, a mark pressed on another, a `Play`'s position, and an outside
+// play from Jellyfin all reach every browser the same way, and a read that
+// follows the change reads the row.
 //
 // A change is matched against the screen on top, and only that screen's
 // progress is read again. The statement that reads the plays runs on the
@@ -29,7 +28,7 @@ use crate::art::Art;
 use crate::catalog::{Change, Source, Touched, Work};
 
 impl<S: Source, A: Art> Browser<S, A> {
-    // Read the progress of the screen on top again, where a play the stream
+    // Read the progress of the screen on top again, where a play the store
     // named reaches it. A play that names everyone in the room marks the
     // continue-watching row behind, and the row is read once the home page
     // is on top. A hidden screen reads nothing and holds one read of its
@@ -115,7 +114,7 @@ impl<S: Source, A: Art> Browser<S, A> {
     }
 
     // Read every progress the screen on top draws, for a change no play
-    // names: a stream that dropped, or plays that changed while the screen
+    // names: another copy of the store, or plays that changed while the screen
     // was hidden. The continue-watching row is marked behind with it.
     pub(super) fn progress_again(&mut self) -> bool {
         self.row_stale = true;

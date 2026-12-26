@@ -1,5 +1,5 @@
-// The plays the progress stream named, resolved to the works and the
-// people they name. The stream carries each changed row's primary key and
+// The plays the progress store named, resolved to the works and the
+// people they name. A change carries its row's primary key and
 // nothing else, so the browser reads the play's aliases and people from
 // the progress file attached beside the catalog. Both reads go by the
 // play, which leads the primary key of each table, so each is one index

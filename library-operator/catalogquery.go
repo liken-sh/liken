@@ -10,10 +10,8 @@ import (
 	"strings"
 )
 
-// LibraryKeys reads the sorted set of libraries this agent's own
-// catalog holds rows for. It is the departure signal in plan 21: a
-// survivor whose set no longer names a departed library has applied
-// the deletes. The set needs no LIMIT, because it is bounded by the
+// LibraryKeys reads the sorted set of libraries this copy of the
+// catalog holds rows for. The set needs no LIMIT, because it is bounded by the
 // namespace's count of Libraries and not by its count of rows.
 //
 // A UNION rather than six reads, because UNION drops the duplicates,

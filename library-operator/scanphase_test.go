@@ -11,8 +11,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // A scan in a library Job writes its finished row and its mark, and makes no
@@ -59,31 +57,17 @@ func TestAFailedWalkWritesAFailedMark(t *testing.T) {
 // rows written over a part of the catalog can lose to the rows that arrive
 // later, and every video the copy lacks reads as added.
 func TestAScanWritesNothingToACopyThatDoesNotCatchUp(t *testing.T) {
-	cases := []struct {
-		name   string
-		path   string
-		target syncTarget
-		// buffers says that the agent has a version it did not apply.
-		buffers bool
-	}{
-		{name: "a full walk short of its target", target: syncTarget{actor: otherAgent, version: 9}},
-		{name: "a rescan short of its target", path: webhookFolderPath, target: syncTarget{actor: otherAgent, version: 9}},
-		{name: "a walk with no target on a copy that is filling", buffers: true},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
+	dir := testDatabase(t, catalogSchemaPath)
+	for name, path := range map[string]string{"a full walk": "", "a rescan": webhookFolderPath} {
+		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				scan, recorder, _ := scanJob(t, "testdata/movies", libraryKindMovies, one.path)
-				catalog, agent := newSQLiteCatalog(t)
-				agent.recordMember(t, aliveWriter, "Alive")
-				if one.buffers {
-					agent.buffer(t, otherAgent, 40, lastBuffered)
-				}
-				metrics := apiservertest.Start(t, &fakeAgent{handshakesRise: true})
-				scan.verdictAgent = agentReader{client: metrics.Client(), metrics: apiservertest.Host + "/metrics",
-					catalog: catalog, caughtUpAtStart: true}
+				scan, _, _ := scanJob(t, "testdata/movies", libraryKindMovies, path)
+				catalog, agent := databaseCatalog(t, dir)
+				agent.Hold()
+				var recorder *catalogRecorder
+				scan.catalog, recorder = recordingProxy(t, catalog)
 				scan.board = newPhaseBoard(t.TempDir())
-				scan.sync, scan.syncTimeout = one.target, time.Minute
+				scan.syncTimeout = time.Minute
 
 				if err := scan.runPhase(t.Context()); err == nil {
 					t.Error("runPhase = nil error, want a failure that fails the Job")
@@ -92,11 +76,8 @@ func TestAScanWritesNothingToACopyThatDoesNotCatchUp(t *testing.T) {
 				if end := scan.board.ended(scanPhase); !end.ended || end.failure == "" {
 					t.Errorf("mark = %+v, want a failed mark", end)
 				}
-				if runs := runsPosted(recorder); len(runs) != 0 {
-					t.Errorf("the scan posted %d runs, want none", len(runs))
-				}
-				if postedWith(recorder, "movie:path:some-film-1999") {
-					t.Error("the scan wrote a title")
+				if posted := recorder.all(); len(posted) != 0 {
+					t.Errorf("the scan wrote %d statements, want none", len(posted))
 				}
 			})
 		})

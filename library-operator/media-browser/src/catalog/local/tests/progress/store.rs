@@ -8,7 +8,7 @@ fn a_source_with_no_progress_store_reads_no_progress() {
     let dir = TempDir::new().unwrap();
     let catalog = fixture(&dir);
     a_film(&catalog);
-    let mut source = LocalCatalog::new(&catalog, NO_AGENT);
+    let mut source = LocalCatalog::new(&catalog);
 
     assert_eq!(watching(&mut source, &["first"]), []);
     assert_eq!(source.plays_of(FILMS, FILM, &names(&["first"])), []);
