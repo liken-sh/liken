@@ -24,5 +24,3 @@
 # meets or passes.
 override TZDATA_VERSION = 2026f
 override ZIC_VERSION = 2026f
-override UTIL_LINUX_VERSION = 2.42.4
-override UTIL_LINUX_VERSION_MAJOR = 2.42
