@@ -46,6 +46,10 @@ pub struct Line {
     /// Why the state is what it is, or a warning. It can come with any
     /// state.
     pub message: Option<String>,
+    /// The session saves only silence.
+    pub muted: bool,
+    /// Nobody can press the space bar.
+    pub no_keyboard: bool,
     /// Asks for a black screen. An older `control` never sends it, and the
     /// screen then stays lit.
     pub dark: bool,

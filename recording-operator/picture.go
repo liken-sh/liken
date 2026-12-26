@@ -40,6 +40,11 @@ type picture struct {
 	State   string  `json:"state"`
 	Studio  string  `json:"studio"`
 	Message string  `json:"message,omitempty"`
+	// Muted means that the session saves only silence, and NoKeyboard that
+	// nobody can press the space bar. The message can be about something
+	// else at the same time.
+	Muted      bool `json:"muted,omitempty"`
+	NoKeyboard bool `json:"no_keyboard,omitempty"`
 	// Dark asks for a black screen. The rest of the line is still the full
 	// picture, so a screen that doesn't know the field shows Ready.
 	Dark    bool             `json:"dark,omitempty"`
@@ -404,6 +409,8 @@ func draw(s sight, h hearing, m moment) picture {
 		p.Session = &picturedSession{Name: s.shown.Metadata.Name, Seconds: m.seconds, Gaps: m.gaps}
 		p.State, p.Message = sessionState(s.shown, h, m)
 		p.Tracks = tracksOf(s.shown, h, p.State, m.now)
+		reported, _ := conditions.Find(s.shown.Status.Conditions, conditionCapturing)
+		p.Muted = p.State == stateRecording && reported.Reason == reasonSourceMuted
 	} else {
 		p.State, p.Message = idleState(s, m)
 		if p.State == stateReady && !m.cantStart {
@@ -412,6 +419,7 @@ func draw(s sight, h hearing, m moment) picture {
 			}
 		}
 	}
+	p.NoKeyboard = m.keyboardLost
 	switch {
 	case m.complaint != "":
 		p.Message = m.complaint

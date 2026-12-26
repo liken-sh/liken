@@ -239,6 +239,8 @@ does. A fault of the whole session gets a label there:
 
 | Label | Meaning |
 | --- | --- |
+| `muted, only silence is saved` | The `Source` is muted, so the session has no sound. Set its `spec.mute` to `false`. |
+| `no keyboard` | No keyboard answers, so the space bar does nothing. |
 | `20 min of disk left` | The outbox has space for less than an hour of audio. |
 | `notes not saved` | The session doesn't save the notes of an instrument. The foot of the screen names it. The audio is saved. |
 | `0.4 s lost at 42:06` | The session lost audio, at this time of the session. After several losses, it is their total and the time of the last one. |
@@ -402,7 +404,8 @@ note for half a second.
 - **The trace** shows the last seconds. The line in the middle is the note in
   tune. Above it the pitch is sharp, and below it flat. The band around it is 5
   cents wide on each side. The thick line is the mean, and the thin one is the
-  pitch itself, where you see a vibrato.
+  pitch itself, where you see a vibrato. A wide vibrato stays one note, because
+  the note is the one nearest to the mean.
 - **The names above the trace** are the notes that you played. A finished note
   that lasted half a second or longer has its mean beside it, such as `E5 +7`.
   On a page with many inputs, the tuner is lower and leaves these names out.
@@ -418,7 +421,8 @@ shows where the note started and where it went.
 
 **When several people play, the loudest one has the tuner,** and the screen
 shows the name of that input. Another one gets it after being 3 dB louder for
-a second, or about a second and a half after the first one stops. On Ready, the screen knows who is louder only with
+a second. When the first player stops, another one gets it by holding a note
+for half a second. On Ready, the screen knows who is louder only with
 [`live.levels`](#show-what-somebody-plays). Without it, a player keeps the
 tuner until they stop.
 

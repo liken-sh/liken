@@ -166,19 +166,6 @@ fn unsaved_notes(line: &Line) -> Vec<&str> {
     live.map(|i| i.name.as_str()).collect()
 }
 
-/// The faults of the whole room that `control` tells only in its message.
-/// Another message has no tile, and is in the foot.
-fn told(line: &Line) -> Option<&'static str> {
-    let message = line.message.as_deref()?;
-    if message.starts_with("The Source") && message.contains("is muted") {
-        Some("muted, only silence is saved")
-    } else if message.starts_with("No keyboard") {
-        Some("no keyboard")
-    } else {
-        None
-    }
-}
-
 /// What is wrong with the whole room. Something that can still be helped is
 /// before something that is over.
 fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
@@ -194,7 +181,12 @@ fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
     }
     // A studio that isn't ready has the message as its largest sentence.
     if !(status == Status::Ready && blocked(line)) {
-        tiles.extend(told(line).map(|text| tile(text.into(), true)));
+        let faults = [
+            (line.muted, "muted, only silence is saved"),
+            (line.no_keyboard, "no keyboard"),
+        ];
+        let present = faults.into_iter().filter(|(is, _)| *is);
+        tiles.extend(present.map(|(_, text)| tile(text.into(), false)));
     }
     match status {
         Status::Ready => {
@@ -501,10 +493,8 @@ mod tests {
 
     #[test]
     fn a_fault_of_the_whole_room_is_before_one_of_the_notes() {
-        let muted =
-            "The Source mixer is muted, so its samples are silence. Set its spec.mute to false";
-        let lost = "No keyboard with a space bar answers, so the key has no effect";
-        for (state, message, want) in [
+        let (muted, lost) = (r#""muted":true"#, r#""no_keyboard":true"#);
+        for (state, fault, want) in [
             (
                 "recording",
                 muted,
@@ -513,19 +503,19 @@ mod tests {
             ("recording", lost, vec!["no keyboard", "notes not saved"]),
             ("interrupted", lost, vec!["no keyboard"]),
             ("ready", lost, vec!["no keyboard"]),
-            ("recording", "Something else", vec!["notes not saved"]),
+            ("recording", r#""muted":false"#, vec!["notes not saved"]),
         ] {
             let session = match state {
                 "ready" => "",
                 _ => r#""session":{"name":"a"},"#,
             };
             let words = after(&format!(
-                r#"{{"state":"{state}","message":"{message}",{session}"tracks":[{{"name":"voice"}}],
+                r#"{{"state":"{state}","message":"Something else",{fault},{session}"tracks":[{{"name":"voice"}}],
                 "instruments":[{{"name":"organ","saving":false}}]}}"#
             ));
             let tiles: Vec<_> = words.tiles.iter().map(|tile| &tile.text).collect();
-            assert_eq!(tiles, want, "{state}: {message}");
-            assert_eq!(texts(&words)[0], message);
+            assert_eq!(tiles, want, "{state}: {fault}");
+            assert_eq!(texts(&words)[0], "Something else");
         }
     }
 

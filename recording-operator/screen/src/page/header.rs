@@ -229,26 +229,26 @@ mod tests {
     /// The state wins, and a fault without room is at the start of the foot.
     #[test]
     fn a_fault_is_in_the_header_or_below_the_page() {
-        let studio = |state: &str, message: &str| {
+        let studio = |state: &str, muted: bool| {
             let line = format!(
                 r#"{{"state":"{state}","session":{{"name":"a","seconds":4300,"gaps":3,
-                "free_seconds":1200}},"message":"{message}",
+                "free_seconds":1200}},"message":"The cable is out","muted":{muted},
                 "instruments":[{{"name":"organ","saving":false}}]}}"#
             );
             let mut studio = Studio::default();
             studio.hear(&Heard::Line(line), 0.0);
             studio
         };
-        let (cable, muted) = ("The cable is out", "The Source mixer is muted");
-        for (width, height, state, message, header, foot) in [
-            (1920., 1080., "recording", cable, 3, cable),
-            (1920., 1080., "recording", muted, 3, "Audio lost 3 times"),
-            (1920., 1080., "interrupted", cable, 1, "Audio lost 3 times"),
-            (1366., 768., "interrupted", cable, 1, "Audio lost 3 times"),
-            (1080., 1920., "interrupted", cable, 0, "20 min of disk left"),
-            (1080., 1920., "stopping", cable, 1, "Audio lost 3 times"),
+        let cable = "The cable is out";
+        for (width, height, state, muted, header, foot) in [
+            (1920., 1080., "recording", false, 3, cable),
+            (1920., 1080., "recording", true, 3, "Audio lost 3 times"),
+            (1920., 1080., "interrupted", false, 1, "Audio lost 3 times"),
+            (1366., 768., "interrupted", false, 1, "Audio lost 3 times"),
+            (1080., 1920., "interrupted", false, 0, "20 min of disk left"),
+            (1080., 1920., "stopping", false, 1, "Audio lost 3 times"),
         ] {
-            let studio = studio(state, message);
+            let studio = studio(state, muted);
             let layout = Layout::new(Size::new(width, height));
             let mut words = Words::of(&studio, 0.5);
             let all = words.tiles.len();

@@ -179,9 +179,9 @@ draws only what it heard itself, so after a restart the traces begin at the
 right edge. It doesn't show `rms`, `means`, the markers, the pan and level of
 a part, or `tuner.reference`.
 
-`control` has no field for a muted `Source` or a missing keyboard, so the
-screen takes their tiles from the start of `message`: `The Source … is muted`
-and `No keyboard`.
+The tiles `muted, only silence is saved` and `no keyboard` come from the
+fields `muted` and `no_keyboard`, because `message` has room for one fault
+only.
 
 With an older `control` the screen uses arrival times and keeps the table on
 Ready.

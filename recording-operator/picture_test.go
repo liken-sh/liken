@@ -90,6 +90,37 @@ func TestTheStateOfASession(t *testing.T) {
 	}
 }
 
+// The screen puts these two in its header, whatever the message is about.
+func TestTheFaultsOfTheWholeRoom(t *testing.T) {
+	now := sessionStart.Add(time.Hour)
+	saves := hearing{state: &recorderState{Capturing: true}, stateAt: now}
+	stalls := hearing{state: &recorderState{Reason: "DiskStalled", Message: "The disk stalls"}, stateAt: now}
+	muted := activeSession(reports(conditions.False, reasonSourceMuted, "The Source is muted"))
+	cases := []struct {
+		name             string
+		session          *recording.Recording
+		heard            hearing
+		lost             bool
+		silent, noButton bool
+	}{
+		{"nothing is wrong", activeSession(), saves, false, false, false},
+		{"a muted Source", muted, saves, false, true, false},
+		{"a muted Source that saves nothing", muted, stalls, false, false, false},
+		{"no keyboard", activeSession(), saves, true, false, true},
+		{"no keyboard between sessions", nil, hearing{}, true, false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			recorder := practice()
+			got := draw(sight{recorder: &recorder, shown: c.session}, c.heard,
+				moment{now: now, reachable: true, since: now.Add(-time.Hour), keyboardLost: c.lost, complaint: "Something else"})
+			if got.Muted != c.silent || got.NoKeyboard != c.noButton {
+				t.Errorf("muted is %t and no_keyboard is %t, want %t and %t", got.Muted, got.NoKeyboard, c.silent, c.noButton)
+			}
+		})
+	}
+}
+
 // A warning is for what a person can still prevent.
 func TestTheWarningsDuringASession(t *testing.T) {
 	limit := func(r *recording.Recording) { r.Spec.MaxDuration = "2h" }
