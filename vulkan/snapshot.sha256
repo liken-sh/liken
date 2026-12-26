@@ -2,4 +2,4 @@
 # install from, by its name under /var/lib/apt/lists. snapshot.sh checks
 # them after apt-get update. A new snapshot date needs new lines here:
 # the names carry the date, so a date with no lines fails the build.
-e269e04091cce319c1524c7e91a4606d5bdb0fd2ada91152d12dbebf4375c012  snapshot.debian.org_archive_debian_20261217T000000Z_dists_sid_InRelease
+8e591e1e063996fb9adb4d777d66b8d4998d489213c0fec862dd5e8c2131122f  snapshot.debian.org_archive_debian_20261226T000000Z_dists_sid_InRelease

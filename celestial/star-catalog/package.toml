@@ -7,7 +7,7 @@ name = "star-catalog"
 # upstream uploaded the newest of the three files, as YYYYMMDD.
 # latest.sh --bump writes it here and in pin.toml.
 version = "gaia_dr4.20261209"
-revision = 1
+revision = 2
 # The license of the build files in this directory. The data has a
 # license of its own, which each image below names.
 license = "MIT"
