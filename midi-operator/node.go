@@ -144,6 +144,14 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		n.mu.Lock()
+		// The status names no cable of a pod, but the holds do.
+		for _, holds := range n.holds {
+			for _, h := range holds {
+				if h.Port.Status.Direction == source {
+					fed[h.link()] = true
+				}
+			}
+		}
 		n.fed = fed
 		n.mu.Unlock()
 	}
@@ -161,7 +169,8 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 	return len(n.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now.found, now.held)))
 }
 
-// publishedLinks returns the connections that the last pod reported.
+// publishedLinks returns the connections between ports that the last pod
+// reported.
 func (n *node) publishedLinks() (map[link]bool, error) {
 	published, err := n.published()
 	if err != nil {

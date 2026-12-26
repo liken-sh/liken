@@ -238,6 +238,22 @@ func TestAPodHearsTheSilenceOfAnUnpluggedKeyboard(t *testing.T) {
 	})
 }
 
+// The keyboard leaves while no operator runs, with a key down. The status of
+// a MidiPort doesn't have the connections to a pod.
+func TestAPodHearsTheSilenceOfAKeyboardThatLeftDuringARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.router.addCables(t, 5, 4)
+		stop := w.startNode(t, stage, w.router)
+		w.mustPrepare(t, w.allocate("softsynth", "midi="+keysDevice))
+		w.router.take()
+		stop()
+		w.router.unplug(t, 1)
+		w.startNode(t, stage, w.router)
+		w.expectDone(t, "silence 36:0")
+	})
+}
+
 // A claim gets all of its cables or none, and the message says what to
 // do.
 func TestAClaimWaitsForAFreeCable(t *testing.T) {
