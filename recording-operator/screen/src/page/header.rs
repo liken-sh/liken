@@ -229,6 +229,7 @@ mod tests {
     /// The state wins, and a fault without room is at the start of the foot.
     #[test]
     fn a_fault_is_in_the_header_or_below_the_page() {
+        liken_iced::font::load();
         let studio = |state: &str, muted: bool| {
             let line = format!(
                 r#"{{"state":"{state}","session":{{"name":"a","seconds":4300,"gaps":3,
