@@ -118,7 +118,7 @@ pub fn follow(url: String, heard: Sender<Event>, wake: Waker) {
 
 /// A new connection starts with no remembered session. A Starting line
 /// can precede the recorder, so try again at the first saved audio.
-type Revision = (String, u64, u64, bool);
+type Revision = (String, u64, bool);
 
 fn refresh(previous: &mut Option<Revision>, text: &str) -> bool {
     #[derive(serde::Deserialize)]
@@ -131,7 +131,7 @@ fn refresh(previous: &mut Option<Revision>, text: &str) -> bool {
     };
     let next = line
         .session
-        .map(|s| (s.name, s.gaps, s.markers, line.state == State::Starting));
+        .map(|s| (s.name, s.gaps, line.state == State::Starting));
     let changed = next.is_some() && next != *previous;
     *previous = next;
     changed
@@ -318,10 +318,6 @@ mod tests {
         assert!(refresh(
             &mut history,
             r#"{"state":"recording","session":{"name":"a","gaps":1}}"#
-        ));
-        assert!(refresh(
-            &mut history,
-            r#"{"state":"recording","session":{"name":"a","gaps":1,"markers":1}}"#
         ));
         assert!(refresh(
             &mut history,

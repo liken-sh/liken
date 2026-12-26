@@ -33,8 +33,10 @@ impl Studio {
             Some("wgpu"),
         ))
         .expect("a Vulkan device, such as lavapipe");
+        let mut client = Client::new(String::new());
+        client.resize(Size::new(surface.0 as f32, surface.1 as f32));
         Self {
-            client: Client::new(String::new()),
+            client,
             renderer,
             surface,
             now: 0.0,
@@ -45,9 +47,10 @@ impl Studio {
     /// `control` repeats it.
     pub fn hear_until(&mut self, line: &str, seconds: u32) {
         self.client.hear(&Heard::Line(line.into()), self.now);
-        for _ in 0..seconds {
+        for second in 1..=seconds {
             self.wait(1);
-            self.client.hear(&Heard::Line(line.into()), self.now);
+            let line = later(line, second);
+            self.client.hear(&Heard::Line(line), self.now);
         }
     }
 
@@ -108,6 +111,18 @@ impl Studio {
         }
         image::DynamicImage::from(picture).to_rgb8()
     }
+}
+
+/// The same line this many seconds later. An older `control` sends no clock.
+fn later(line: &str, seconds: u32) -> String {
+    let Ok(mut fields) = serde_json::from_str::<serde_json::Value>(line) else {
+        return line.into();
+    };
+    let Some(now) = fields["now"].as_f64() else {
+        return line.into();
+    };
+    fields["now"] = serde_json::json!(now + 1000.0 * f64::from(seconds));
+    fields.to_string()
 }
 
 fn testdata() -> std::path::PathBuf {

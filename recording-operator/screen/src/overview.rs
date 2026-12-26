@@ -1,4 +1,4 @@
-//! The recorder's past seconds from `GET /overview`, with markers from control.
+//! The recorder's past seconds from `GET /overview`.
 //! Unlike the stream's note timestamps, all times here are session offsets.
 
 use serde::Deserialize;
@@ -15,7 +15,6 @@ pub struct Overview {
     pub tracks: Vec<Track>,
     pub instruments: Vec<Instrument>,
     pub gaps: Vec<(f64, f64)>,
-    pub markers: Vec<Marker>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -39,11 +38,4 @@ pub struct Channel {
     pub channel: u8,
     /// Second of the session, with milliseconds down for each key.
     pub seconds: Box<[(u64, Keys)]>,
-}
-
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
-#[serde(default)]
-pub struct Marker {
-    pub seconds: f64,
-    pub label: String,
 }

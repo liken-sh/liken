@@ -7,7 +7,9 @@
 
 mod dark;
 mod live;
+mod melody;
 mod older;
+mod pitch;
 mod song;
 mod studio;
 
@@ -79,6 +81,10 @@ fn every_example_has_the_border_of_its_state() {
         ("stopping", (Kind::Red, Kind::Ground)),
         ("unknown-during-session", (Kind::Amber, Kind::Ground)),
         ("unknown-idle", (Kind::Amber, Kind::Ground)),
+        ("ready-tuner-starting", (Kind::Ground, Kind::Ground)),
+        ("ready-tuner-failed", (Kind::Ground, Kind::Ground)),
+        ("ready-tuner-pitch", (Kind::Ground, Kind::Ground)),
+        ("recording-tuner-pitch", (Kind::Red, Kind::Red)),
     ];
     let mut studio = Studio::new(LAPTOP);
     for (name, want) in cases {
@@ -220,16 +226,51 @@ fn many_tracks_and_other_surfaces_keep_the_border_and_every_meter() {
     }
 }
 
+/// The states of one session follow each other in one studio. Every other
+/// example has its own, so a new one changes no picture but its own.
 #[test]
 fn every_page_draws_on_a_rack_screen() {
-    let mut studio = Studio::new(RACK);
-    for name in studio::examples()
+    let session = ["recording", "recording-warning", "starting", "stopping"];
+    let alone: Vec<String> = studio::examples()
         .into_iter()
-        .filter(|name| name != "ready-dark")
-    {
-        studio.hear_until(&example(&name), 1);
-        let picture = studio.draw(&format!("rack-{name}"));
-        let ground = *picture.get_pixel(400, 200);
-        assert!(picture.pixels().any(|pixel| *pixel != ground), "{name}");
+        .filter(|name| name != "ready-dark" && !session.contains(&name.as_str()))
+        .collect();
+    let studios = alone.iter().map(|name| vec![name.as_str()]);
+    for names in studios.chain([session.to_vec()]) {
+        let mut studio = Studio::new(RACK);
+        for name in names {
+            studio.hear_until(&example(name), 1);
+            let picture = studio.draw(&format!("rack-{name}"));
+            let ground = *picture.get_pixel(400, 200);
+            assert!(picture.pixels().any(|pixel| *pixel != ground), "{name}");
+        }
+    }
+}
+
+/// A sentence at the foot that is one line on a wide surface can need two on
+/// a narrow one. Nothing may reach below the page.
+#[test]
+fn a_long_sentence_at_the_foot_stays_on_a_portrait_page() {
+    let why = "The tuner can't hear the mixer, because the audio service of the machine \
+               refused the connection twice and will try again in a while";
+    for (name, line) in [
+        (
+            "portrait-tuner-failed",
+            serde_json::json!({
+                "state": "ready", "tuner": {"state": "failed", "message": why},
+            }),
+        ),
+        (
+            "portrait-warning",
+            serde_json::json!({"state": "ready", "message": why}),
+        ),
+    ] {
+        let mut studio = Studio::new((800, 1280));
+        studio.hear_until(&line.to_string(), 1);
+        let picture = studio.draw(name);
+        let ground = *picture.get_pixel(400, 700);
+        let below = (20..780).flat_map(|x| (524..600).map(move |y| (x, y)));
+        let drawn = below.filter(|(x, y)| *picture.get_pixel(*x, *y) != ground);
+        assert_eq!(drawn.count(), 0, "{name}");
     }
 }

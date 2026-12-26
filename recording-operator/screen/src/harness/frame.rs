@@ -182,6 +182,7 @@ impl<S: Screen> Ready<S> {
             Size::new(width, height),
             self.graphics.window.scale_factor() as f32,
         );
+        self.screen.resize(self.viewport.logical_size());
         configure(
             &self.graphics.surface,
             &self.graphics.device,

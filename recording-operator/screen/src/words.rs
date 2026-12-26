@@ -26,6 +26,9 @@ pub struct Words {
     /// The fact in the corner of the page.
     pub fact: Option<Sentence>,
     pub tracks: Vec<Track>,
+    /// Why there is no pitch. A session doesn't depend on it, so it is
+    /// never a warning.
+    pub tuner: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -88,6 +91,11 @@ impl Words {
                     silent: reading.mark == Mark::NoSignal,
                 })
                 .collect(),
+            tuner: line
+                .tuner
+                .as_ref()
+                .filter(|tuner| tuner.state == "failed")
+                .and_then(|tuner| tuner.message.clone()),
         }
     }
 }

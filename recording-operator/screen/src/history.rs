@@ -2,7 +2,9 @@
 //! left edge. Detail uses seconds on control's clock. Both recordings of
 //! sound and summaries of keys use seconds since the first saved sample.
 
+mod pitch;
 mod sound;
+pub use pitch::{IN_TUNE, Note, Pitch, Reading};
 pub use sound::{Column, Sample, Sound};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::contract::{Line, State};
 use crate::elapsed::Elapsed;
 use crate::meter::FLOOR;
-use crate::overview::{Marker, Overview};
+use crate::overview::Overview;
 use crate::score::Score;
 
 pub(crate) const HOURS: u64 = 12 * 3600;
@@ -19,11 +21,14 @@ pub(crate) const HOURS: u64 = 12 * 3600;
 pub struct History {
     pub tracks: BTreeMap<String, Sound>,
     pub score: Score,
-    pub markers: Vec<Marker>,
     pub gaps: Vec<(f64, f64)>,
     pub start: Option<f64>,
     pub interrupted: Option<f64>,
+    /// From when until when nothing was saved since the start, as long as
+    /// the detail can still show it.
+    pub unsaved: Vec<(f64, Option<f64>)>,
     pub last_active: Option<f64>,
+    last_pitch: Option<f64>,
     pub take: Option<f64>,
     pub overview: bool,
     pub revision: u64,
@@ -42,10 +47,8 @@ impl History {
     }
 
     pub fn flowing(&self, at: f64) -> bool {
-        self.live
-            && self
-                .last_active
-                .is_some_and(|last| self.now(at) < last + 30.0)
+        let recent = |last: f64| self.now(at) < last + 30.0;
+        self.live && self.last_active.is_some_and(recent) || self.last_pitch.is_some_and(recent)
     }
 
     pub(crate) fn scrolling(&self, at: f64) -> bool {
@@ -109,6 +112,14 @@ impl History {
         }
 
         let saved = self.start.filter(|_| line.state == State::Recording);
+        self.unsaved
+            .retain(|(_, end)| end.is_none_or(|end| end > now - 60.));
+        match self.unsaved.last_mut() {
+            Some((_, end @ None)) if saved.is_some() => *end = Some(now),
+            Some((_, None)) => {}
+            _ if saved.is_none() && self.start.is_some() => self.unsaved.push((now, None)),
+            _ => {}
+        }
         self.score.hear(line, now, saved);
         if self.score.active()
             || line
@@ -132,6 +143,10 @@ impl History {
             // including unmeasured channels as on the old screen.
             sound.heard |= line.now.is_none() && self.start.is_some();
             sound.hear(track, now, saved);
+            if sound.pitch.sounds() && sound.pitch.since.is_some() {
+                self.last_pitch = Some(now);
+                self.last_detail = Some(now);
+            }
         }
         if let Some(start) = saved
             && line
@@ -151,7 +166,6 @@ impl History {
         self.overview = true;
         self.revision += 1;
         self.gaps.clone_from(&past.gaps);
-        self.markers.clone_from(&past.markers);
         self.score.merge(&past.instruments);
         let mut seconds = BTreeSet::new();
         for track in &past.tracks {

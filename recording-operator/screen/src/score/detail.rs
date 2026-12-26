@@ -27,11 +27,11 @@ pub struct Staff {
 }
 
 impl View {
-    fn point(self, x: f32, y: f32) -> Point {
+    pub(crate) fn point(self, x: f32, y: f32) -> Point {
         Point::new(x * self.unit, y * self.unit)
     }
 
-    fn x(self, t: f64) -> f32 {
+    pub(crate) fn x(self, t: f64) -> f32 {
         self.right - ((self.now - t) * 80.).round() as f32
     }
 
@@ -39,7 +39,7 @@ impl View {
         self.now - (self.right - self.left) as f64 / 80.
     }
 
-    pub(super) fn rect(
+    pub(crate) fn rect(
         self,
         frame: &mut Frame<Renderer>,
         x: f32,
@@ -67,7 +67,7 @@ impl View {
         0.15 + 0.85 * ((x - self.left) / (0.7 * (self.right - self.left))).clamp(0., 1.)
     }
 
-    fn fading(self, color: Color) -> Fill {
+    pub(crate) fn fading(self, color: Color) -> Fill {
         if self.start.is_some() {
             return color.into();
         }
@@ -89,7 +89,7 @@ impl View {
         ramp.into()
     }
 
-    fn paint(self, part: f32) -> Fill {
+    pub(crate) fn paint(self, part: f32) -> Fill {
         if let Some(start) = self.start
             && start > self.first()
         {
@@ -102,7 +102,7 @@ impl View {
         self.fading(self.ink(part))
     }
 
-    fn line(self, frame: &mut Frame<Renderer>, path: &Path, width: f32, part: f32) {
+    pub(crate) fn line(self, frame: &mut Frame<Renderer>, path: &Path, width: f32, part: f32) {
         frame.stroke(
             path,
             Stroke {

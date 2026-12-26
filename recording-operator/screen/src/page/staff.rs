@@ -2,7 +2,7 @@
 use super::{Canvas, Sheet, pen::Side::*, rows::Row};
 use crate::{
     look::{self, muted},
-    score::{Staff, View},
+    score::Staff,
 };
 
 impl Sheet<'_> {
@@ -100,16 +100,7 @@ impl Sheet<'_> {
     }
 
     pub fn music(&self, f: &mut Canvas, row: &Row, session: bool) {
-        let view = View {
-            unit: self.layout.unit,
-            left: self.left,
-            right: self.now,
-            fade: self.p.fade,
-            now: self.p.now,
-            span: self.p.fixed.span,
-            start: self.p.start,
-            background: self.ground,
-        };
+        let view = self.view();
         let score = &self.studio.history.score;
         let voices = score.parts(&row.input.name);
         for staff in &row.staves {

@@ -8,17 +8,17 @@ use crate::{
     studio::Status,
     words::{Tone, Words},
 };
-use iced_winit::core::{Point, Size};
+use iced_winit::core::{Color, Point, Size};
 
 #[derive(Clone, PartialEq)]
 pub struct Notice {
     text: String,
     size: f32,
-    warning: bool,
+    color: Color,
     pub lines: usize,
 }
 
-pub fn notices(words: &Words, table: bool) -> Vec<Notice> {
+pub fn notices(words: &Words, table: bool, width: f32) -> Vec<Notice> {
     if matches!(words.status, Status::Unknown(_)) {
         return vec![];
     }
@@ -32,10 +32,15 @@ pub fn notices(words: &Words, table: bool) -> Vec<Notice> {
         .filter(|s| s.names.is_empty())
         .chain(fact)
         .map(|s| {
-            let width = 1792.;
-            let size = pen::fit(&s.text, &[32., 30., 28., 26., 24.], Size::new(width, 44.));
-            let room = Size::new(width, 2. * look::line_box(size) + 0.1);
-            let text = pen::start(&s.text, size, room);
+            let warning = s.tone == Tone::Warning || words.status == Status::Interrupted;
+            let color = if warning { look::amber() } else { look::text() };
+            (&s.text, color, 2.)
+        })
+        .chain(words.tuner.iter().map(|why| (why, look::muted(), 1.)))
+        .map(|(text, color, most)| {
+            let size = pen::fit(text, &[32., 30., 28., 26., 24.], Size::new(width, 44.));
+            let room = Size::new(width, most * look::line_box(size) + 0.1);
+            let text = pen::start(text, size, room);
             let lines = if pen::measure(&text, size, width).height > 44. {
                 2
             } else {
@@ -45,7 +50,7 @@ pub fn notices(words: &Words, table: bool) -> Vec<Notice> {
                 text,
                 size,
                 lines,
-                warning: s.tone == Tone::Warning || words.status == Status::Interrupted,
+                color,
             }
         })
         .collect()
@@ -63,12 +68,8 @@ impl Sheet<'_> {
                 Point::new(64. * u, (base - n.size) * u),
                 Left,
                 n.size * u,
-                (self.right - 64.) * u,
-                if n.warning {
-                    look::amber()
-                } else {
-                    look::text()
-                },
+                self.layout.foot() * u,
+                n.color,
             );
             base -= 44.;
         }
@@ -117,7 +118,7 @@ mod tests {
         let line = serde_json::json!({"state":"ready","message":"Check the mixer. ".repeat(55)});
         studio.hear(&Heard::Line(line.to_string()), 0.);
         let words = Words::of(&studio, 0.);
-        let note = &notices(&words, true)[0];
+        let note = &notices(&words, true, 1792.)[0];
         assert_eq!(note.lines, 2);
         assert!(note.text.starts_with("Check the mixer."));
         assert!(note.text.ends_with('…'));

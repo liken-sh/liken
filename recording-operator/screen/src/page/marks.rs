@@ -1,4 +1,4 @@
-//! Markers and gaps span the rows but never bridge the two time scales.
+//! Gaps and the start of a session span the rows but never bridge the two time scales.
 use super::{
     Canvas, Sheet, divide,
     pen::{self, Side::*},
@@ -67,6 +67,18 @@ impl Sheet<'_> {
         }
         self.text(f, (self.now, axis), "now", 26., self.blend(text()), Center);
         self.text(f, (self.right, axis), "dB", 26., muted, Right);
+        if let Some(reference) = &self.p.fixed.reference {
+            self.text(f, (64., axis), reference, 26., muted, Left);
+        }
+    }
+
+    /// When each gap began, in seconds of the session, and how long it is.
+    pub fn gaps(&self, start: f64) -> impl Iterator<Item = (f64, f64)> {
+        let h = &self.studio.history;
+        let active = h
+            .interrupted
+            .map(|time| (time - start, (self.p.now - time).max(0.)));
+        active.into_iter().chain(h.gaps.iter().rev().copied())
     }
 
     pub fn across(&self, f: &mut Canvas) {
@@ -80,7 +92,6 @@ impl Sheet<'_> {
             self.blend(look::faded(text(), 0.9)),
         );
         let Some(start) = self.p.start else { return };
-        let h = &self.studio.history;
         let mut occupied = Vec::new();
         let cut = self.x(start);
         if cut >= self.left && cut < self.now {
@@ -105,10 +116,7 @@ impl Sheet<'_> {
             }
             false
         };
-        let active = h
-            .interrupted
-            .map(|time| (time - start, (self.p.now - time).max(0.)));
-        for (t, d) in active.into_iter().chain(h.gaps.iter().rev().copied()) {
+        for (t, d) in self.gaps(start) {
             if self.p.slide > 0. {
                 self.rect(f, self.sx(t) - 2., 182., 4., end - 182., amber());
             }
@@ -136,23 +144,6 @@ impl Sheet<'_> {
                 "not saved".into()
             };
             label(f, left, &words, amber(), self.left, self.now);
-        }
-        for m in h.markers.iter().rev() {
-            let x = self.x(start + m.seconds);
-            let near = x >= self.left && x <= self.now;
-            for (x, lo, hi, draw, title) in [
-                (x, self.left, self.now, near, true),
-                (self.sx(m.seconds), 64., 792., self.p.slide > 0., !near),
-            ] {
-                if draw && x <= hi {
-                    let top = if title && label(f, x, &m.label, text(), lo, hi) {
-                        166.
-                    } else {
-                        190.
-                    };
-                    self.rect(f, x, top, 2., end - top, look::faded(text(), 0.55));
-                }
-            }
         }
         if self.p.slide > 0. {
             self.rect(

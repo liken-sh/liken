@@ -15,7 +15,7 @@ of both.
 | State | The border | The page |
 | --- | --- | --- |
 | Ready, quiet | None | The mixer inputs, the instruments and their sounds, and what became of the last session |
-| Ready, playing | None | Live levels and notes, and the reminder that nothing is being saved |
+| Ready, playing | None | Live levels, notes and pitches, and the reminder that nothing is being saved |
 | Ready, and no session can start | None | The words Not ready, why, and what to do. There is no hint about the space bar |
 | Ready, and `control` asks for a dark screen | None | Nothing. Every pixel is black |
 | Starting | A thin pale line | That no audio has been saved yet |
@@ -74,6 +74,43 @@ crowded session the wheel and pedal lanes disappear first. If some parts
 have to share space, the title gives the count. A newly played part can
 replace one that has rested for 30 seconds.
 
+### Reading the pitch
+
+With a tuner, an input that holds one note for half a second gets a staff
+above its sound, on Ready and during a session. This alone also brings the
+live rows on Ready.
+
+- **The trace** runs along a middle line, which is the nearest note in tune.
+  Above it the pitch is sharp and below it flat. The faint band is 2 cents
+  wide on each side, and the other lines are at 10, 20 and 50 cents. The
+  scale is wider near the middle, where a player corrects the last cents.
+- **Each new note** starts again at its own middle line, with its name above
+  it when there is room. After a note of half a second or more, its mean
+  stands beside its name, without the attack.
+- **The large name** at the left is the note now, with the cents and the word
+  `flat`, `sharp` or `in tune`. The number is the mean of the last 0.4
+  seconds, so a vibrato is read at its middle. It changes at most four times
+  a second.
+- **In tune** means within 2 cents, and it lasts until the number would be 3.
+  The word then stands on a light plate. The bar at the end of the trace,
+  which is as long as the note is off, becomes a level line.
+
+When the note ends, the name dims. It goes after 8 seconds, and the trace
+moves on to the left. The session column has no pitch, because the recorder
+doesn't save it. All names have sharps and no flats.
+
+The end of the trace is dim where the sound wasn't saved, for example while a
+session stops. An amber band hides it like everything else in a gap.
+
+The staff takes what height the other rows can spare. At most three inputs
+have one. When there is no room, the name and the cents stand at the left end
+of the sound in the row, and no input loses its row. An input that gets a
+staff keeps it for the session, but another one can take its place after 30
+seconds without a note.
+
+`A4 = 440 Hz` at the foot is the pitch that the notes are measured against.
+When the tuner can't listen, a grey line at the foot says why.
+
 ## The stream
 
 The program reads `GET http://127.0.0.1:8081/screen`, which answers with one
@@ -91,7 +128,6 @@ example of every state, and the tests of both programs read those files.
 | `session.name` | The name of the active `Recording` |
 | `session.seconds` | The length of the session. The screen counts on between lines while the state is `recording` |
 | `session.gaps` | How many times audio was lost |
-| `session.markers` | How many markers are in the session |
 | `session.free_seconds` | How long the disk will last at this rate, available only during a session |
 | `tracks[].number` | Input number on the mixer |
 | `tracks[].name` | The name of a track, in the order of the session |
@@ -101,14 +137,12 @@ example of every state, and the tests of both programs read those files.
 | `instruments[].saving` | `true` while the recorder saves this instrument's notes. A missing field means `false` |
 | `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode |
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
-| `tuner.state` | `off`, `starting`, `listening`, or `failed`. The field `tuner` is absent when the `Recorder` has none, and it comes only with `ready` |
+| `tracks[].pitch.note` | The MIDI number of the nearest note, 69 for A4. `tracks[].pitch` is absent while the channel has no clear single pitch |
+| `tracks[].pitch.cents` | How far the pitch is above that note, from -50 to 50 |
+| `tracks[].pitch.hertz` | The pitch. The screen doesn't show it |
+| `tuner.state` | `starting`, `listening`, or `failed`. The field `tuner` is absent when the `Recorder` has none, and with the state `unknown` |
 | `tuner.reference` | The pitch of A4 in hertz |
 | `tuner.message` | Why the tuner can't listen. It comes only with `failed` |
-| `tuner.heard.channel` | The name of the channel that plays. `tuner.heard` is absent while no note sounds |
-| `tuner.heard.number` | Its input number on the mixer |
-| `tuner.heard.note` | The MIDI number of the nearest note, 69 for A4 |
-| `tuner.heard.cents` | How far the pitch is above that note, from -50 to 50 |
-| `tuner.heard.hertz` | The pitch |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |
 | `last.directory` | The directory of that session in the archive |
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
@@ -119,12 +153,13 @@ two returns of an instrument. It uses the parts supplied by control and
 assumes a pitch bend range of two semitones each way. Patch changes are
 visible only when the screen witnessed the change.
 
-On connection with a session, when its name changes, and when the gap or
-marker count changes, the screen requests `GET /overview` beside the
+On connection with a session, when its name changes, and when the gap
+count changes, the screen requests `GET /overview` beside the
 stream. It merges only a matching `session`. Track `peaks` and `means` start
 at second `from`. Each instrument channel lists `seconds` as a second
 number and pairs of key and milliseconds down. Gaps give the start and
-duration in seconds. Markers have `seconds` and a `label`.
+duration in seconds. `control` also sends the markers of a session, which
+the screen doesn't show.
 
 The lines fill in the time since the overview. The screen keeps up to
 12 hours of per-second history, with finer audio detail for the first
@@ -177,8 +212,9 @@ also ignores `dark` in a line with another state or with a `message`. A
 dark screen lights up for Unknown like any other, so it is never black
 because the stream ended.
 
-The screen ignores a field that it doesn't know. It shows Unknown in each of
-these cases, and never the state of an old line:
+The screen ignores a field that it doesn't know. It also ignores a `tuner`
+or a `pitch` that makes no sense, because no audio depends on them. It shows
+Unknown in each of these cases, and never the state of an old line:
 
 - The line has a `state` that it doesn't know, or it can't read the line.
 - The line contradicts itself: a `ready` line that has a `session`, or a
@@ -243,7 +279,8 @@ every example to `target/pictures/`. Look at them after a change to the page.
 The single lines in `testdata/` are also fixtures for control. The live
 examples in `tests/examples/testdata/` have several JSON lines each.
 `tests/examples/song.rs` fills in the intervening levels and notes and
-builds a matching overview. To replay another stream, pass its lines and
+builds a matching overview. `tests/examples/melody.rs` adds the pitches of a
+player from `melodies.json`. To replay another stream, pass its lines and
 an optional overview document to `Studio::replay` in the picture tests.
 The last line sets the clock. Use `Studio::wait` to advance it.
 

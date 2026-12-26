@@ -1,7 +1,7 @@
 //! One input on both time scales. Keep a second's mean as power until
 //! the last addition, since averaging values in dB would hide short hits.
 
-use super::HOURS;
+use super::{HOURS, Pitch};
 use crate::meter::{CLIP, FLOOR, SIGNAL};
 use crate::{contract, overview};
 use std::collections::{BTreeSet, VecDeque};
@@ -18,6 +18,7 @@ pub struct Sound {
     seconds: VecDeque<Column>,
     first: u64,
     fine: Vec<Sample>,
+    pub pitch: Pitch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -53,6 +54,7 @@ impl Sound {
     pub(crate) fn disconnect(&mut self) {
         self.quiet_since = None;
         self.recent.clear();
+        self.pitch.disconnect();
     }
 
     pub(crate) fn highest(&self, since: f64, saved: bool) -> Option<f64> {
@@ -78,6 +80,9 @@ impl Sound {
         } else {
             self.quiet_since = None;
         }
+        self.pitch.hear(track.pitch.as_ref(), now);
+        // The tuner also hears an input whose level nobody measures.
+        self.heard |= self.pitch.since.is_some();
         let Some(peak) = track.peak else {
             self.recent.clear();
             return;

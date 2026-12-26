@@ -4,7 +4,9 @@ mod divide;
 mod foot;
 mod marks;
 mod meters;
+mod note;
 pub mod pen;
+mod pitch;
 mod rows;
 mod staff;
 mod statement;
@@ -13,6 +15,7 @@ use crate::{
     contract::Instrument,
     dark, elapsed, look,
     meter::{Mark, Reading},
+    score::View,
     studio::{Status, Studio},
     words::Words,
 };
@@ -23,7 +26,7 @@ use rows::Rows;
 
 type Canvas = Frame<Renderer>;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Layout {
     pub size: Size,
     pub unit: f32,
@@ -40,6 +43,17 @@ impl Layout {
 
     pub fn of(&self, n: f32) -> f32 {
         self.unit * n
+    }
+
+    /// The right edge of the page.
+    fn right(&self) -> f32 {
+        self.size.width / self.unit - 64.
+    }
+
+    /// The width of a sentence at the foot. A line that is any longer is
+    /// hard to read.
+    fn foot(&self) -> f32 {
+        (self.right() - 64.).min(1792.)
     }
 }
 
@@ -64,7 +78,11 @@ struct Fixed {
     span: f64,
     overview: bool,
     notes: Vec<foot::Notice>,
+    /// The room that the notes have.
+    foot: f32,
     disk: Option<String>,
+    /// The pitch of A4, while a pitch is on the page.
+    reference: Option<String>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -88,7 +106,7 @@ impl Page {
         self.fixed.words.status
     }
 
-    pub fn of(studio: &Studio, at: f64, old: Option<&Self>) -> Self {
+    pub fn of(studio: &Studio, layout: Layout, at: f64, old: Option<&Self>) -> Self {
         let h = &studio.history;
         let line = studio.line();
         let words = Words::of(studio, at);
@@ -121,10 +139,11 @@ impl Page {
         let notes = if let Some(old) = old
             && old.fixed.words == words
             && old.fixed.table == table
+            && old.fixed.foot == layout.foot()
         {
             old.fixed.notes.clone()
         } else {
-            foot::notices(&words, table)
+            foot::notices(&words, table, layout.foot())
         };
         let count = notes.iter().map(|n| n.lines).sum();
         let rows = if visible {
@@ -143,6 +162,14 @@ impl Page {
             .filter(|_| start.is_some())
             .and_then(|s| s.free_seconds)
             .map(statement::disk);
+        let reference = line
+            .tuner
+            .as_ref()
+            .and_then(|tuner| tuner.reference)
+            .filter(|hertz| {
+                (1. ..10_000.).contains(hertz) && rows.list.iter().any(|row| row.pitch.is_some())
+            })
+            .map(|hertz| format!("A4 = {} Hz", (hertz * 10.).round() / 10.));
         let fixed = Fixed {
             words,
             instruments,
@@ -152,7 +179,9 @@ impl Page {
             span,
             overview,
             notes,
+            foot: layout.foot(),
             disk,
+            reference,
         };
         let mut readings = if visible { studio.readings(at) } else { vec![] };
         let mut peak_at = at;
@@ -280,6 +309,18 @@ impl Sheet<'_> {
             f.fill_rectangle(pt, size, color);
         }
     }
+    fn view(&self) -> View {
+        View {
+            unit: self.layout.unit,
+            left: self.left,
+            right: self.now,
+            fade: self.p.fade,
+            now: self.p.now,
+            span: self.p.fixed.span,
+            start: self.p.start,
+            background: self.ground,
+        }
+    }
     fn blend(&self, c: Color) -> Color {
         look::mix(c, self.ground, self.p.fade)
     }
@@ -301,7 +342,7 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
         }
         let size = bounds.size();
         let layout = Layout::new(size);
-        let right = size.width / layout.unit - 64.;
+        let right = layout.right();
         let s = Sheet {
             p,
             studio: self.studio,
@@ -331,6 +372,7 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
                 s.axes(f, true);
                 for row in &p.rows.list {
                     s.labels(f, row);
+                    s.pitch_scale(f, row);
                 }
             }
         });
@@ -361,8 +403,12 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
             for row in &p.rows.list {
                 s.music(f, row, false);
                 s.sound(f, row);
+                s.trace(f, row);
             }
             s.across(f);
+            for row in &p.rows.list {
+                s.pitch(f, row);
+            }
             // During a move the old rows can still reach the new foot.
             let foot = p.rows.axis - 36.;
             if p.rows.end > foot {

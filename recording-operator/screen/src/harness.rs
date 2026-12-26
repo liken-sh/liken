@@ -53,6 +53,9 @@ pub trait Screen {
     /// whether the view changed.
     fn pump(&mut self, at: f64) -> bool;
 
+    /// Sets the size of the next [`Screen::view`], in logical pixels.
+    fn resize(&mut self, size: Size);
+
     /// Sets the time of the next [`Screen::view`].
     fn tick(&mut self, at: f64);
 
@@ -233,13 +236,15 @@ impl<S: Screen> winit::application::ApplicationHandler for App<S> {
 }
 
 impl<S: Screen> Ready<S> {
-    fn new(screen: S, graphics: Graphics, options: Options, marks: Marks) -> Self {
+    fn new(mut screen: S, graphics: Graphics, options: Options, marks: Marks) -> Self {
+        let viewport = Viewport::with_physical_size(
+            Size::new(graphics.size.0, graphics.size.1),
+            graphics.window.scale_factor() as f32,
+        );
+        screen.resize(viewport.logical_size());
         Self {
             screen,
-            viewport: Viewport::with_physical_size(
-                Size::new(graphics.size.0, graphics.size.1),
-                graphics.window.scale_factor() as f32,
-            ),
+            viewport,
             graphics,
             cache: user_interface::Cache::new(),
             clipboard: Clipboard::unconnected(),

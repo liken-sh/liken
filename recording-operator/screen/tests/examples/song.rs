@@ -113,7 +113,10 @@ impl Music {
                 }
                 // An explicit chord can set the sound check's range
                 // before the part of the song still visible on screen.
-                if base["instruments"][0]["channels"].is_null() && line["state"] != "interrupted" {
+                if base["instruments"][0].is_object()
+                    && base["instruments"][0]["channels"].is_null()
+                    && line["state"] != "interrupted"
+                {
                     line["instruments"][0]["channels"] = self.channels(now);
                 }
                 stream.push_str(&line.to_string());
@@ -199,16 +202,6 @@ impl Music {
         } else {
             json!([])
         };
-        let chorus = 2559.0 - last["now"].as_f64().unwrap() / 1000.0;
-        let markers = match session {
-            "sparse" => json!([{"seconds":150,"label":"from the top"}]),
-            "rig" => json!([{"seconds":190,"label":"with keys"}]),
-            _ => json!([
-                {"seconds":742,"label":"the slow one"},
-                {"seconds":1975,"label":"new ending"},
-                {"seconds":chorus,"label":"second chorus"}
-            ]),
-        };
         let gaps = if trouble {
             json!([[1063, 1.8], [2524.4, 0.4]])
         } else {
@@ -216,7 +209,7 @@ impl Music {
         };
         json!({
             "session": session, "from": 0, "tracks": tracks,
-            "markers": markers, "gaps": gaps,
+            "gaps": gaps,
             "instruments":instruments
         })
         .to_string()

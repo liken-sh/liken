@@ -1,6 +1,11 @@
 //! Mixer inputs, instrument returns and the staves that belong to them.
 use super::divide::{self, Size};
-use crate::{contract::Line, score::Voice, studio::Studio};
+use crate::{
+    contract::{Line, State},
+    history::Pitch,
+    score::Voice,
+    studio::Studio,
+};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Input {
@@ -75,10 +80,20 @@ pub struct Staff {
     pub small: bool,
 }
 
+/// Where an input shows its pitch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Place {
+    /// A staff above the sound, with its top and its height.
+    Above(f32, f32),
+    /// Over the oldest sound of the row, because a staff has no room.
+    Within,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub input: Input,
     pub top: f32,
+    pub pitch: Option<Place>,
     pub staves: Vec<Staff>,
     pub played: usize,
     pub y: f32,
@@ -103,6 +118,23 @@ fn size(p: &Voice) -> Size {
     }
 }
 
+/// The pitch that a row shows. Both sides of a stereo pair hear the same
+/// player, and the row stays with the side that was the first.
+pub fn pitch<'a>(studio: &'a Studio, input: &Input) -> Option<&'a Pitch> {
+    let first = |pitch: &&Pitch| pitch.since.unwrap_or(f64::INFINITY);
+    let sounds = input.tracks.iter().filter_map(|&i| {
+        let track = studio.line().tracks.get(i)?;
+        studio.history.tracks.get(&track.name)
+    });
+    sounds
+        .map(|sound| &sound.pitch)
+        .filter(|pitch| pitch.since.is_some())
+        .min_by(|a, b| first(a).total_cmp(&first(b)))
+}
+
+/// `control` looks for a pitch in no more inputs at once.
+const PITCHES: usize = 3;
+
 impl Rows {
     pub fn new(studio: &Studio, now: f64, lines: usize, previous: &Self) -> Self {
         let h = &studio.history;
@@ -114,13 +146,17 @@ impl Rows {
                 &[]
             }
         };
-        let (active, silent): (Vec<_>, Vec<_>) = mixer(line).into_iter().partition(|input| {
+        let (active, mut silent): (Vec<_>, Vec<_>) = mixer(line).into_iter().partition(|input| {
             !parts(input).is_empty()
                 || input
                     .tracks
                     .iter()
                     .any(|&i| h.tracks.get(&line.tracks[i].name).is_some_and(|s| s.heard))
         });
+        // Without live levels, nobody knows which of the others are silent.
+        if line.state == State::Ready && !line.live {
+            silent.clear();
+        }
         let n = active.iter().take_while(|r| r.instrument.is_none()).count();
         let dimensions: Vec<Vec<_>> = active[n..]
             .iter()
@@ -128,11 +164,37 @@ impl Rows {
             .collect();
         let blocks: Vec<_> = dimensions.iter().map(Vec::as_slice).collect();
         let foot = (lines + usize::from(!silent.is_empty())) * 44;
-        let plan = divide::divide(800usize.saturating_sub(foot), n, &blocks);
+        let singing: Vec<(usize, f64)> = active[..n]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, input)| Some((i, pitch(studio, input)?.last())))
+            .collect();
+        let plan = divide::divide(
+            800usize.saturating_sub(foot),
+            n,
+            singing.len().min(PITCHES),
+            &blocks,
+        );
+        let above = |row: &Row| matches!(row.pitch, Some(Place::Above(..)));
+        let old: Vec<usize> = previous
+            .list
+            .iter()
+            .filter(|row| above(row))
+            .filter_map(|row| active.iter().position(|r| r.name == row.input.name))
+            .collect();
+        let raised = choose(&singing, plan.pitches, &old);
         let mut y = 190.;
         let mut list = Vec::new();
-        for input in active {
+        for (i, input) in active.into_iter().enumerate() {
             let top = y;
+            let mut place = None;
+            if raised.contains(&i) {
+                // Leave a gap to the rows above and below.
+                place = Some(Place::Above(y + 6., plan.pitch - 10.));
+                y += plan.pitch;
+            } else if singing.iter().any(|(j, _)| *j == i) {
+                place = Some(Place::Within);
+            }
             let mut staves = Vec::new();
             let mut inset = 4f32.min(plan.row * 0.2);
             let mut height = plan.row;
@@ -176,6 +238,7 @@ impl Rows {
             list.push(Row {
                 input,
                 top,
+                pitch: place,
                 played: voices.len(),
                 staves,
                 y: y + inset,
@@ -203,6 +266,14 @@ impl Rows {
                 row.top = mix(old.top, row.top);
                 row.y = mix(old.y, row.y);
                 row.height = mix(old.height, row.height);
+                if let Some(Place::Above(y, height)) = &mut row.pitch {
+                    // A new staff opens from the top of its row.
+                    let before = match old.pitch {
+                        Some(Place::Above(y, height)) => (y, height),
+                        _ => (old.top, 0.),
+                    };
+                    (*y, *height) = (mix(before.0, *y), mix(before.1, *height));
+                }
                 for p in &mut row.staves {
                     if let Some(before) = old.staves.iter().find(|q| q.channel == p.channel) {
                         p.y = mix(before.y, p.y);
@@ -219,11 +290,11 @@ impl Rows {
 }
 
 // A newly played part can displace a staff only after 30 seconds of rest.
-fn choose(playing: &[(u8, f64)], limit: usize, old: &[u8]) -> Vec<u8> {
+fn choose<T: Copy + Ord>(playing: &[(T, f64)], limit: usize, old: &[T]) -> Vec<T> {
     let mut recent = playing.to_vec();
     // Compare playing times, not the wall clock. A timeout by itself
     // must never move a part into view.
-    let priority = |c: &u8, t: f64| {
+    let priority = |c: &T, t: f64| {
         if old.len() == limit && old.contains(c) {
             t + 30.
         } else {
@@ -243,7 +314,59 @@ fn choose(playing: &[(u8, f64)], limit: usize, old: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract;
+    use crate::{contract, stream::Heard};
+
+    /// The rows after a second of these tracks, on a page with this room.
+    fn rows(state: &str, tracks: &str) -> Rows {
+        let mut studio = Studio::default();
+        for now in (0..=1000).step_by(50) {
+            let line = format!(r#"{{"state":"{state}","now":{now},"tracks":[{tracks}]}}"#);
+            studio.hear(&Heard::Line(line), f64::from(now) / 1000.);
+        }
+        Rows::new(&studio, 1., 0, &Rows::default())
+    }
+
+    #[test]
+    fn a_pitch_alone_brings_a_row_without_calling_the_others_silent() {
+        let rows = rows(
+            "ready",
+            r#"{"name":"kick"},{"name":"horn","pitch":{"note":70,"cents":3}}"#,
+        );
+        assert_eq!((rows.list.len(), rows.silent.len()), (1, 0));
+        assert_eq!(rows.list[0].pitch, Some(Place::Above(196., 550.)));
+        assert_eq!(rows.list[0].y, 754.);
+    }
+
+    #[test]
+    fn a_stereo_pair_has_one_pitch() {
+        let rows = rows(
+            "ready",
+            r#"{"name":"sax-left","pitch":{"note":70,"cents":3}},
+               {"name":"sax-right","pitch":{"note":70,"cents":4}}"#,
+        );
+        assert_eq!(rows.list.len(), 1);
+        assert!(matches!(rows.list[0].pitch, Some(Place::Above(..))));
+    }
+
+    #[test]
+    fn a_staff_opens_from_the_top_of_its_row() {
+        let sound = r#"{"name":"horn","peak":-10}"#;
+        let mut opened = rows(
+            "ready",
+            &sound.replace("-10", r#"-10,"pitch":{"note":70,"cents":3}"#),
+        );
+        let before = rows("ready", sound);
+        assert_eq!(before.list[0].pitch, None);
+        let end = opened.list[0].pitch;
+        opened.ease(&before, 0.);
+        assert_eq!(opened.list[0].pitch, Some(Place::Above(190., 0.)));
+        opened = rows(
+            "ready",
+            &sound.replace("-10", r#"-10,"pitch":{"note":70,"cents":3}"#),
+        );
+        opened.ease(&before, 1.);
+        assert_eq!(opened.list[0].pitch, end);
+    }
 
     #[test]
     fn only_neighbors_and_instrument_returns_are_paired() {

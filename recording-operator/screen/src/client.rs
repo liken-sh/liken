@@ -6,12 +6,12 @@ use std::time::Instant;
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas::Canvas;
-use iced_winit::core::{Color, Element, Length, Theme};
+use iced_winit::core::{Color, Element, Length, Size, Theme};
 
 use crate::dark;
 use crate::harness::{Screen, Waker};
 use crate::look;
-use crate::page::{Layers, Page, Picture};
+use crate::page::{Layers, Layout, Page, Picture};
 use crate::stream::{self, Event, Heard};
 use crate::studio::Studio;
 
@@ -20,6 +20,7 @@ pub struct Client {
     url: String,
     heard: Option<Receiver<Event>>,
     studio: Studio,
+    layout: Layout,
     page: Page,
     layers: Layers,
 }
@@ -27,11 +28,14 @@ pub struct Client {
 impl Client {
     pub fn new(url: String) -> Self {
         let studio = Studio::default();
+        // Until the window says its size.
+        let layout = Layout::new(Size::new(1920., 1080.));
         Self {
             url,
             heard: None,
-            page: Page::of(&studio, 0.0, None),
+            page: Page::of(&studio, layout, 0.0, None),
             studio,
+            layout,
             layers: Layers::default(),
         }
     }
@@ -50,7 +54,7 @@ impl Client {
     }
 
     fn turn(&mut self, at: f64) -> bool {
-        let mut page = Page::of(&self.studio, at, Some(&self.page));
+        let mut page = Page::of(&self.studio, self.layout, at, Some(&self.page));
         let changed = self.layers.update(&self.page, &mut page, at);
         self.page = page;
         changed
@@ -79,6 +83,10 @@ impl Screen for Client {
             self.studio.hear(&event.heard, at - age.as_secs_f64());
         }
         !events.is_empty() && self.turn(at)
+    }
+
+    fn resize(&mut self, size: Size) {
+        self.layout = Layout::new(size);
     }
 
     fn tick(&mut self, at: f64) {

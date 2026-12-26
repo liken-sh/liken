@@ -5,6 +5,7 @@
   "overhead-right": ["overhead-right",0,9,"d"],
   "bass": ["bass",0,6,"b"],
   "guitar": ["guitar",0,9,"g"],
+  "trumpet": ["vocal",0,8,"v"],
   "vocal": ["vocal",0,8,"v"],
   "synth-left": ["synth-left",0,7,"s"],
   "synth-right": ["synth-right",0,7,"s"],

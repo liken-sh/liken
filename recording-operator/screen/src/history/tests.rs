@@ -48,13 +48,12 @@ fn a_late_overview_adds_the_past_and_keeps_the_live_end() {
     play(&mut studio, 1.25, -12.0);
     overview(
         &mut studio,
-        r#"{"session":"a","tracks":[{"name":"voice","peaks":[-0.1,-20],"means":[-10,-30]}],"markers":[{"seconds":0.5,"label":"trio"}],"gaps":[[0.7,0.2]]}"#,
+        r#"{"session":"a","tracks":[{"name":"voice","peaks":[-0.1,-20],"means":[-10,-30]}],"gaps":[[0.7,0.2]]}"#,
     );
     let history = &studio.history;
     assert!(history.overview);
     assert_eq!(history.revision, 1);
     assert_eq!(history.gaps, [(0.7, 0.2)]);
-    assert_eq!(history.markers[0].label, "trio");
     let track = &history.tracks["voice"];
     let columns = track.columns(220.0);
     assert!(track.clipped);
@@ -459,4 +458,54 @@ fn stopping_with_audio_keeps_the_boundary_and_only_the_recorded_peaks() {
     );
     assert_eq!(studio.history.start, Some(6.));
     assert_eq!(studio.history.tracks["voice"].columns(220.)[2].peak, None);
+}
+
+/// The tuner works without the live view, and then no input has a level.
+#[test]
+fn a_held_pitch_alone_is_music_for_thirty_seconds() {
+    let mut studio = Studio::default();
+    let mut hear = |ms: u32, pitch: &str| {
+        let line = format!(r#"{{"state":"ready","now":{ms},"tracks":[{{"name":"horn"{pitch}}}]}}"#);
+        send(&mut studio, f64::from(ms) / 1000.0, &line);
+        studio.history.flowing(f64::from(ms) / 1000.0)
+    };
+    let note = r#","pitch":{"note":70,"cents":3}"#;
+    let held: Vec<bool> = (0..=10).map(|line| hear(line * 50, note)).collect();
+    assert_eq!(held.iter().position(|flows| *flows), Some(10));
+    assert!(hear(30_400, ""));
+    assert!(!hear(30_500, ""));
+}
+
+#[test]
+fn a_page_with_a_pitch_moves_until_the_trace_has_left() {
+    let mut studio = Studio::default();
+    let note = r#""pitch":{"note":70,"cents":3},"#;
+    let line = |ms: u32, pitch: &str| {
+        format!(r#"{{"state":"ready","now":{ms},"tracks":[{{{pitch}"name":"horn"}}]}}"#)
+    };
+    for second in 0..=2 {
+        send(&mut studio, f64::from(second), &line(second * 1000, note));
+    }
+    assert_eq!(studio.next_change(2.0), Some(2.0));
+    send(&mut studio, 18.0, &line(18_000, ""));
+    assert_eq!(studio.next_change(18.0), Some(18.0));
+    send(&mut studio, 20.0, &line(20_000, ""));
+    assert_eq!(studio.next_change(20.0), Some(25.0));
+}
+
+#[test]
+fn the_time_without_saved_sound_is_known_until_it_has_left() {
+    let mut studio = Studio::default();
+    let mut unsaved = |ms: u32, state: &str| {
+        let line = format!(
+            r#"{{"state":"{state}","now":{ms},"session":{{"name":"a","seconds":5}},"tracks":[]}}"#
+        );
+        send(&mut studio, f64::from(ms) / 1000.0, &line);
+        studio.history.unsaved.clone()
+    };
+    assert_eq!(unsaved(10_000, "recording"), []);
+    assert_eq!(unsaved(11_000, "interrupted"), [(11.0, None)]);
+    assert_eq!(unsaved(12_000, "interrupted"), [(11.0, None)]);
+    assert_eq!(unsaved(13_000, "recording"), [(11.0, Some(13.0))]);
+    assert_eq!(unsaved(73_500, "stopping"), [(73.5, None)]);
 }

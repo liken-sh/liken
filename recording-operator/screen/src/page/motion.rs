@@ -69,7 +69,14 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{stream::Heard, studio::Studio};
+    use crate::{page::Layout, stream::Heard, studio::Studio};
+    use iced_winit::core::Size;
+
+    const LAPTOP: Layout = Layout {
+        size: Size::new(1920., 1080.),
+        unit: 1.,
+    };
+
     #[test]
     fn a_warning_has_room_on_its_first_frame() {
         liken_iced::font::load();
@@ -78,12 +85,12 @@ mod tests {
             &Heard::Line(include_str!("../../testdata/recording.json").into()),
             0.,
         );
-        let old = Page::of(&s, 0., None);
+        let old = Page::of(&s, LAPTOP, 0., None);
         s.hear(
             &Heard::Line(include_str!("../../testdata/recording-warning.json").into()),
             1.,
         );
-        let mut page = Page::of(&s, 1., Some(&old));
+        let mut page = Page::of(&s, LAPTOP, 1., Some(&old));
         Motion::default().animate(&old, &mut page, 1.);
         assert_eq!(page.rows.axis, 982.);
     }
@@ -96,7 +103,7 @@ mod tests {
             &Heard::Line(r#"{"state":"ready","live":true,"now":0}"#.into()),
             0.,
         );
-        let mut page = Page::of(&s, 0., None);
+        let mut page = Page::of(&s, LAPTOP, 0., None);
         for (at, text, fade, slide) in [
             (
                 1.,
@@ -127,7 +134,7 @@ mod tests {
                     at,
                 );
             }
-            let mut next = Page::of(&s, at, Some(&page));
+            let mut next = Page::of(&s, LAPTOP, at, Some(&page));
             motion.animate(&page, &mut next, at);
             assert_eq!((next.fade, next.slide), (fade, slide));
             page = next;

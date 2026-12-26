@@ -57,6 +57,9 @@ pub struct Line {
     /// An older session that isn't in the archive because of a fault. An
     /// older `control` never sends it.
     pub unsaved: Option<Last>,
+    /// Only a `Recorder` with a tuner has it.
+    #[serde(deserialize_with = "known")]
+    pub tuner: Option<Tuner>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -68,7 +71,6 @@ pub struct Session {
     pub seconds: f64,
     /// How many times audio was lost.
     pub gaps: u64,
-    pub markers: u64,
     pub free_seconds: Option<f64>,
 }
 
@@ -82,6 +84,41 @@ pub struct Track {
     pub peak: Option<f64>,
     pub rms: Option<f64>,
     pub number: Option<u32>,
+    /// What somebody plays on the channel, while it is one clear note.
+    #[serde(deserialize_with = "pitch")]
+    pub pitch: Option<Pitch>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Pitch {
+    /// The MIDI number of the nearest note.
+    pub note: u8,
+    /// How far the pitch is above that note.
+    pub cents: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Tuner {
+    pub state: String,
+    /// The pitch of A4 in hertz.
+    pub reference: Option<f64>,
+    /// Why the tuner can't listen, when its state is `failed`.
+    pub message: Option<String>,
+}
+
+/// What of a line the program can understand. Nobody's audio depends on the
+/// tuner, so what is unreadable about it is absent and the line still counts.
+fn known<'de, T: serde::de::DeserializeOwned, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+fn pitch<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Pitch>, D::Error> {
+    let pitch: Option<Pitch> = known(from)?;
+    Ok(pitch.filter(|pitch| pitch.note < 128 && pitch.cents.abs() <= 100.))
 }
 
 // An explicit null is digital silence. Only a missing field
@@ -247,7 +284,7 @@ mod tests {
     #[test]
     fn a_line_has_the_mixer_and_the_instrument() {
         let read = line(
-            r#"{"state":"recording","now":1000,"session":{"markers":2,"free_seconds":135},
+            r#"{"state":"recording","now":1000,"session":{"free_seconds":135},
             "tracks":[{"name":"synth","number":8,"rms":-20}],
             "instruments":[{"name":"synth","playedFrom":["keys"],"parts":[{"channel":1,"pan":-15}],
             "channels":[{"channel":1,"notes":[[60,88,950,null]],"controllers":{"1":40}}]}]}"#,
@@ -265,7 +302,7 @@ mod tests {
     fn fields_of_a_newer_control_are_ignored() {
         let read = line(
             r#"{"state":"stopping","tempo":120,
-                "session":{"name":"a","seconds":7,"new_markers":[1]},
+                "session":{"name":"a","seconds":7,"new_field":[1]},
                 "tracks":[{"name":"kick","color":"blue"}],
                 "last":{"state":"saved","files":4}}"#,
         );
@@ -285,6 +322,35 @@ mod tests {
     fn a_state_of_the_last_session_that_is_not_known_is_other() {
         let read = line(r#"{"state":"ready","last":{"state":"mixing"}}"#);
         assert_eq!(read.last.unwrap().state, LastState::Other);
+    }
+
+    #[test]
+    fn a_tuner_that_makes_no_sense_is_absent_and_the_line_still_counts() {
+        for tuner in ["null", "5", r#"{"state":"failed","message":["No"]}"#] {
+            let read = line(&format!(r#"{{"state":"ready","tuner":{tuner}}}"#));
+            assert_eq!((read.state, read.tuner), (State::Ready, None), "{tuner}");
+        }
+    }
+
+    #[test]
+    fn a_pitch_that_makes_no_sense_is_absent() {
+        let read = |pitch: &str| {
+            let text = format!(r#"{{"state":"ready","tracks":[{{"name":"a","pitch":{pitch}}}]}}"#);
+            line(&text).tracks.remove(0).pitch
+        };
+        let pitch = |note, cents| Some(Pitch { note, cents });
+        assert_eq!(read(r#"{"note":70,"cents":-12.4}"#), pitch(70, -12.4));
+        for nonsense in [
+            "null",
+            r#""E2""#,
+            r#"{"note":70}"#,
+            r#"{"note":128,"cents":0}"#,
+            r#"{"note":-3,"cents":0}"#,
+            r#"{"note":1e300,"cents":0}"#,
+            r#"{"note":70,"cents":-1e300}"#,
+        ] {
+            assert_eq!(read(nonsense), None, "{nonsense}");
+        }
     }
 
     #[test]
