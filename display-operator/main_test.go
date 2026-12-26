@@ -225,6 +225,21 @@ func TestEventsEnded(t *testing.T) {
 	}
 }
 
+// The loop returns the error to operate, which stops the DRA plugin
+// before the process exits.
+func TestTheLoopReturnsAnErrorWhenTheUeventsEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		uevents := make(chan drmEvent)
+		close(uevents)
+
+		err := runOutputLoop(t.Context(), outputEvents{uevents: uevents}, outputEvents{}, func() {}, func() {})
+
+		if err == nil {
+			t.Error("the loop returned nil when the uevents ended, want an error so the kubelet restarts the container")
+		}
+	})
+}
+
 // scriptedProbe returns the compositor state that the test sets, in
 // place of a probe of a real socket, so the socket watch's ticker runs
 // on the bubble's fake clock. The tests of probeCompositor read real

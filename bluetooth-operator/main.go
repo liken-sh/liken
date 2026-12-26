@@ -276,15 +276,14 @@ func main() {
 	// The plugin registers with the kubelet only after bluetoothd is up
 	// and the relays are restored, so that the kubelet sends no prepare
 	// call that the driver cannot handle yet.
-	go func() {
-		if err := serveDRAPlugin(ctx, client, inputRelays); err != nil {
-			fatal("serving the DRA plugin: %v", err)
-		}
-	}()
+	waitForPlugin := startDRAPlugin(ctx, client, inputRelays)
 
 	pass()
 
-	switch err := loop(ctx, settled, attaches, blueZGone, pass, publish.attach); {
+	err = loop(ctx, settled, attaches, blueZGone, pass, publish.attach)
+	stop()
+	waitForPlugin()
+	switch {
 	case errors.Is(err, errShutdown):
 		// Leave the slice in place, because the pod also restarts for
 		// ordinary reasons while a consumer holds a prepared claim. The

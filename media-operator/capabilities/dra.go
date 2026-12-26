@@ -115,6 +115,9 @@ func serveDRA(ctx context.Context, ready chan<- struct{}) error {
 		pluginListener.Close()
 		return fmt.Errorf("listening on the registration socket: %w", err)
 	}
+	// A Stop that runs before Serve does not close the listener. Closing
+	// it here deletes the socket file on every return.
+	defer func() { _ = registrationListener.Close() }()
 	registrationServer := grpc.NewServer()
 	regv1.RegisterRegistrationServer(registrationServer, &draRegistrar{endpoint: pluginSocket})
 

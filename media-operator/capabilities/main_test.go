@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestTheAgentReadsItsNodeAndPodFromTheDownwardAPI(t *testing.T) {
@@ -92,6 +93,26 @@ func TestTheAgentReadsItsClaimAndPublishesTheSliceTheWatchDelivers(t *testing.T)
 		}
 		if !ok || len(slice.Spec.Devices) != 1 || slice.Metadata.OwnerReferences[0].UID != "uid-1" {
 			t.Errorf("slice = %+v, want the GPU's device, owned by the Node", slice)
+		}
+	})
+}
+
+func TestTheAgentWaitsForThePluginToStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _ := testAgent(t, &fakeQueries{})
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		stopped := false
+
+		err := operate(ctx, a, oneVersion(nil), func(ctx context.Context) error {
+			<-ctx.Done()
+			time.Sleep(time.Second)
+			stopped = true
+			return nil
+		})
+
+		if err != nil || !stopped {
+			t.Errorf("operate returned %v with the plugin stopped = %t, want nil after the plugin stopped", err, stopped)
 		}
 	})
 }

@@ -101,6 +101,25 @@ func (r *draRegistrar) NotifyRegistrationStatus(ctx context.Context, status *reg
 	return &regv1.RegistrationStatusResponse{}, nil
 }
 
+// startDRAPlugin serves the plugin until ctx ends, and exits the
+// process when the plugin fails. The function that it returns waits
+// until the plugin has stopped and its registration socket is deleted. Call
+// it before the process exits. The kubelet dials every registration
+// socket file that it finds when it starts, and retries one that does
+// not answer until the file is deleted. The next pod replaces the
+// file, but a node that no longer matches the DaemonSet gets no next
+// pod.
+func startDRAPlugin(ctx context.Context, client *apiclient.Client, endpoints *endpointInventory, claims *preparedClaims, feed *graphFeed, program hookProgram) (wait func()) {
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		if err := serveDRAPlugin(ctx, client, endpoints, claims, feed, program); err != nil {
+			fatal("serving the DRA plugin: %v", err)
+		}
+	}()
+	return func() { <-stopped }
+}
+
 // serveDRAPlugin runs the plugin and registration servers until the
 // context ends or a server fails. The plugin socket listens before the
 // registration socket exists, because the kubelet dials the plugin
@@ -126,6 +145,9 @@ func serveDRAPlugin(ctx context.Context, client *apiclient.Client, endpoints *en
 	if err != nil {
 		return fmt.Errorf("listening on the registration socket: %w", err)
 	}
+	// A Stop that runs before Serve does not close the listener. Closing
+	// it here deletes the socket file on every return.
+	defer func() { _ = registrationListener.Close() }()
 	registrationServer := grpc.NewServer()
 	regv1.RegisterRegistrationServer(registrationServer, &draRegistrar{endpoint: pluginSocket})
 

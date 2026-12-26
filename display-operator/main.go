@@ -425,11 +425,7 @@ func operate() {
 	// the kubelet calls the plugin from its own goroutine and a later
 	// assignment would race with it.
 	plugin.republish = publish
-	go func() {
-		if err := serveDRAPlugin(ctx, plugin); err != nil {
-			fatal("serving the DRA plugin: %v", err)
-		}
-	}()
+	waitForPlugin := startDRAPlugin(ctx, plugin)
 	// A placement that fails is logged and left for the next pass. Every
 	// wake source reaches the same pass, and the backstop tick
 	// guarantees that there is a next one.
@@ -444,10 +440,15 @@ func operate() {
 		sockets: watchSocket(ctx, socketPath, probeCompositor, plugin.killHungCompositor),
 	}
 	placement := outputEvents{reports: layout.reports, resources: resources}
-	runOutputLoop(ctx, hardware, placement, publish, place)
+	err = runOutputLoop(ctx, hardware, placement, publish, place)
+	stop()
+	waitForPlugin()
+	if err != nil {
+		fatal("%v", err)
+	}
 }
 
-func runOutputLoop(ctx context.Context, hardware, placement outputEvents, publish, place func()) {
+func runOutputLoop(ctx context.Context, hardware, placement outputEvents, publish, place func()) error {
 	// The hardware events, retries and ResourceSlice changes go through
 	// settle, because a flapping monitor produces a burst of uevents.
 	// Reports and placement watches wake the placement pass at once,
@@ -476,19 +477,16 @@ func runOutputLoop(ctx context.Context, hardware, placement outputEvents, publis
 			// inventory leaves the kubelet's prepare call retrying
 			// with no limit. The Node owns the slice, so the slice is
 			// deleted when the node leaves the cluster.
-			return
+			return nil
 		case _, ok := <-settled:
 			if !ok {
-				if err := eventsEnded(ctx); err != nil {
-					fatal("%v", err)
-				}
-				return
+				return eventsEnded(ctx)
 			}
 			publish()
 			place()
 		case _, ok := <-immediate:
 			if !ok {
-				return
+				return nil
 			}
 			place()
 		}

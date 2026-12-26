@@ -304,11 +304,7 @@ func operate() {
 	// The plugin registers with the kubelet only after PipeWire
 	// responds, so the kubelet sends no prepare call before the driver
 	// can serve it.
-	go func() {
-		if err := serveDRAPlugin(ctx, client, operator.endpoints, claims, feed, program); err != nil {
-			fatal("serving the DRA plugin: %v", err)
-		}
-	}()
+	waitForPlugin := startDRAPlugin(ctx, client, operator.endpoints, claims, feed, program)
 
 	settled := settle(ctx, wakes(ctx, bluez, operator.cards.Events(), wakeRequests, operator.monitors.countELDChange),
 		settleWindow, settleLimit)
@@ -316,10 +312,13 @@ func operate() {
 	// The first pass runs without waiting for an event, because the
 	// monitors are already connected and a restarted operator must
 	// publish the slice again.
-	if err := operator.pass(ctx); err != nil {
-		fatal("%v", err)
+	err = operator.pass(ctx)
+	if err == nil {
+		err = run(ctx, operator, settled)
 	}
-	if err := run(ctx, operator, settled); err != nil {
+	stop()
+	waitForPlugin()
+	if err != nil {
 		fatal("%v", err)
 	}
 }

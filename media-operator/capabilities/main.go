@@ -154,9 +154,13 @@ func operate(ctx context.Context, a *agent,
 		})
 	}()
 
+	// The plugin deletes its registration socket when it stops. When the
+	// process exits before that, the kubelet retries the socket until
+	// another pod replaces it.
 	var failed error
 	select {
 	case <-ctx.Done():
+		failed = <-plugin
 	case err := <-plugin:
 		failed = fmt.Errorf("serving the DRA plugin: %w", err)
 		stop()
