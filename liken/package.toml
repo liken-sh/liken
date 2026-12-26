@@ -34,6 +34,8 @@ reads = [
   "equipment-operator/deploy/cec.yaml",
   "equipment-operator/deploy/deviceclasses.yaml",
   "media-operator/deploy/capabilities.yaml",
+  "midi-operator/deploy/deviceclass.yaml",
+  "midi-operator/deploy/node.yaml",
 ]
 
 # The hooks in .pre-commit-config.yaml that no other job runs: gofmt

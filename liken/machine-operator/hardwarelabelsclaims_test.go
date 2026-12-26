@@ -38,6 +38,7 @@ var labelClaims = []struct {
 	{"liken.sh/cec", []string{"equipment-operator/deploy/cec.yaml", "equipment-operator/deploy/deviceclasses.yaml"}},
 	{"liken.sh/gpu", []string{"media-operator/deploy/capabilities.yaml"}},
 	{"liken.sh/display", []string{"display-operator/deploy/operator.yaml", "display-operator/deploy/deviceclasses.yaml"}},
+	{"liken.sh/midi", []string{"midi-operator/deploy/node.yaml", "midi-operator/deploy/deviceclass.yaml"}},
 }
 
 // sampleDevice is one device with the driver that publishes it.
@@ -208,37 +209,18 @@ func TestAMachineWithADisplaySatisfiesTheClaimOfDisplayCapture(t *testing.T) {
 	}
 }
 
-// unclaimedLabels names the component whose claim each label will
-// follow, for a label whose component does not exist yet. Nothing
-// compares such a label with a claim.
-var unclaimedLabels = map[string]string{"liken.sh/midi": "midi-operator"}
-
-// Every label must have a claim here or be in unclaimedLabels, so a new
-// label cannot skip the comparison.
+// Every label must have a claim here, so a new label cannot skip the
+// comparison.
 func TestEveryHardwareLabelHasAClaimToAgreeWith(t *testing.T) {
 	compared, defined := map[string]bool{}, map[string]bool{}
 	for _, c := range labelClaims {
 		compared[c.label] = true
 	}
-	for label := range unclaimedLabels {
-		compared[label] = true
-	}
 	for _, l := range hardwareLabels {
 		defined[l.key] = true
 	}
 	if !reflect.DeepEqual(compared, defined) {
-		t.Errorf("labels compared with a claim or in unclaimedLabels: %v, want %v", compared, defined)
-	}
-}
-
-// When the component exists, its claim belongs in labelClaims.
-func TestTheComponentOfAnUnclaimedLabelDoesNotExist(t *testing.T) {
-	for label, component := range unclaimedLabels {
-		t.Run(label, func(t *testing.T) {
-			if _, err := os.Stat(filepath.Join("..", "..", component)); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("looking for %s/: %v; move %s to labelClaims, and add the manifests to the go job's reads in package.toml", component, err, label)
-			}
-		})
+		t.Errorf("labels compared with a claim: %v, want %v", compared, defined)
 	}
 }
 
