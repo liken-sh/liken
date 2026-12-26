@@ -8,7 +8,10 @@ import (
 	"github.com/liken-sh/liken/sqlite-operator/replica"
 )
 
+// A cursor reads a few rows first and doubles that up to pageRows. A caller
+// that stops early then reads few rows of the tables that it takes none from.
 const (
+	firstRows = 4
 	pageRows  = 256
 	pageBytes = 1 << 20
 )
@@ -22,6 +25,7 @@ type cursor struct {
 	// unlike are the rows of the page for lookAgain.
 	unlike []replica.Change
 	done   bool
+	rows   int64 // of the next page
 }
 
 // Changes merges the tables in the order of the counter. It ends at the
@@ -33,7 +37,7 @@ func (tx *tx) Changes(after int64, f func(replica.Change) bool) error {
 	}
 	var cursors []*cursor
 	for _, t := range tx.tables {
-		cursors = append(cursors, &cursor{table: t, after: after})
+		cursors = append(cursors, &cursor{table: t, after: after, rows: firstRows})
 	}
 	for {
 		var next *cursor
@@ -80,7 +84,7 @@ func (c *cursor) fill(tx *tx, through int64) error {
 }
 
 func (c *cursor) read(stmt *sqlite3.Stmt, through int64) error {
-	for i, n := range []int64{c.after, through, pageRows} {
+	for i, n := range []int64{c.after, through, c.rows} {
 		if err := stmt.BindInt64(i+1, n); err != nil {
 			return err
 		}
@@ -104,7 +108,8 @@ func (c *cursor) read(stmt *sqlite3.Stmt, through int64) error {
 	if err := stmt.Err(); err != nil {
 		return err
 	}
-	c.done = len(c.page) < pageRows && size < pageBytes
+	c.done = int64(len(c.page)) < c.rows && size < pageBytes
+	c.rows = min(2*c.rows, pageRows)
 	return nil
 }
 
