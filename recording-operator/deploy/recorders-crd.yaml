@@ -224,13 +224,13 @@ spec:
                     microphones of the `Studio` all the time, also when nobody
                     records and the screen is dark. It saves none of the sound,
                     and only the pitch leaves its memory. The screen shows the
-                    note that somebody plays on a channel, how many cents it is
-                    off, and how it moved through the last seconds, on Ready and
-                    during a session. `tuner: {}` is enough to turn it on. If
+                    note of the loudest player, how many cents it is off, and
+                    how it moved through the last seconds, on Ready and during
+                    a session. `tuner: {}` is enough to turn it on. If
                     you leave it out, the pod has no access to any sound. The
                     sound comes from
                     [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
-                    and takes one of the taps of the machine for each `Source`.
+                    and each `Recorder` takes one of the taps of the machine.
                     `tuner` has no effect without `screen`. Adding or removing
                     it restarts the pod of the screen. See
                     [Show the pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).

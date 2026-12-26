@@ -446,34 +446,34 @@ Then the condition `TunerReady` says whether the screen may listen:
 | `ScreenStarting` | The screen has no `ServiceAccount` yet. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
 | `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
 
-If the tuner can't listen, a line at the foot of the screen says why. The
-tuner tries again by itself, at most a minute later. A session and the space
-bar don't depend on it. These are the causes:
+If the tuner can't listen, a grey line at the foot of the screen says "The
+tuner can't hear the mixer, because", and then the cause. For an interface that
+isn't a `Mixer`, it says "the audio interface". The tuner tries again by itself,
+first after a second and later every minute. A session and the space bar don't
+depend on it.
 
-- **`audio-api` doesn't answer.** Check that it runs, and that a
-  `NetworkPolicy` lets the screen's pod
-  [reach it](/docs/guides/install/#let-the-tuner-reach-audio-api):
+| The cause on the screen | What to do |
+| --- | --- |
+| audio-api doesn't answer | Check that it runs, with the command below, and that a `NetworkPolicy` lets the screen's pod [reach it](/docs/guides/install/#let-the-tuner-reach-audio-api). |
+| audio-api isn't there. Install audio-operator, or update it | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
+| audio-api has a certificate that this pod doesn't trust | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
+| recording-operator hasn't given it access to the sound yet | Wait. If it stays, `TunerReady` says what is missing. |
+| audio-api doesn't accept the token of the screen's pod, or the pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the screen, and read the log of `audio-api`. |
+| it is away. Turn it on and check its USB cable | Do that. If it doesn't help, read the `Ready` condition of the `Studio`. |
+| too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
+| no sound arrives from it | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
+| it has 2 channels, and the Studio names the channel 5 | Correct the channel numbers in the `Studio`. |
+| audio-api refused, with its answer | The [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists the causes. |
+| audio-api sent something that isn't its sound | Update `audio-operator` and `recording-operator`. If it stays, please report it. |
 
-  ```sh
-  kubectl -n liken-system rollout status deployment/audio-api
-  ```
+```sh
+kubectl -n liken-system rollout status deployment/audio-api
+kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
+```
 
-- **The cluster has no `audio-api`, or the screen has no certificate
-  authority for it.**
-  [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with
-  its whole base. The kubelet adds the certificate authority to the running
-  pod after a minute or two. This command has to show one:
-
-  ```sh
-  kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
-  ```
-
-- **`audio-api` refuses the screen.** `TunerReady` says what is missing.
-- **`audio-api` answers 503.** Often all taps of the machine are taken. The
-  tuner has one all the time, and 4 is the default. Raise `CAPTURE_TAPS` of
-  the `DaemonSet` `audio-capture`, or end another recording. The
-  [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists
-  the other causes.
+The line can also say that the tuner has nothing to follow, because every
+channel of the session carries an instrument of the `Studio`. Then add a
+microphone to `spec.channels` of the `Recorder`.
 
 The screen's container `control` listens, so its log can say more:
 
@@ -486,10 +486,12 @@ If the foot of the screen says nothing about the tuner:
 - **Does the channel have a level during a session?** If not, check the cable,
   the gain, and the mute. A `Source` that is
   [muted](#the-source-is-muted-or-scaled) gives silence.
-- **Is it a single note?** A chord has no single pitch. Play one string, and
-  let the others rest.
-- **Does a louder channel have the same note, or an octave of it?** Then only
-  the louder one shows it.
+- **Is it a single note, for at least half a second?** A chord has no single
+  pitch. Play one string, and let the others rest.
+- **Does another player have the tuner?** It shows one input at a time,
+  [the loudest](/docs/guides/start-and-stop-with-a-keyboard/#read-the-tuner). A
+  channel with the same note as a louder one, or an octave of it, never gets
+  it.
 - **Is it a channel that shows none?** The returns of an instrument that plays
   over MIDI have no pitch, and neither has a channel that the `Recorder`
   doesn't record.
@@ -520,11 +522,16 @@ kubectl -n music logs deployment/practice-screen -c screen
 
 - **Unknown, and the API server doesn't answer.** The machine has no
   connection to the API server. A session that is running goes on without
-  it. When the connection is back, the screen can take up to a minute.
+  it. While the recorder still answers, the screen shows Recording, and says
+  that the space bar can't end the session. When the connection is back, the
+  screen can take up to a minute.
 - **Unknown, and the recorder doesn't answer.** During a session, that is
   usually a `NetworkPolicy`.
   [Let the operator reach the recorders](/docs/guides/install/#3-let-the-operator-reach-the-recorders)
   has the rule for the screen.
+- **Unknown, and the message is about the control container.** The two
+  containers of the pod don't understand each other, or `control` doesn't run.
+  Look at its log.
 - **Dark, also with `darkAfter: 0s`.** Look at the log of `screen`, and
   check that the `ResourceClaimTemplate` selects the monitor that you mean.
 - **Dark, and `screen` ended with exit code 8.** The window showed an old
@@ -538,7 +545,9 @@ kubectl -n music logs deployment/practice-screen -c screen
 It stays lit while it has something to say. Read the screen: a message in
 amber, such as that the mixer is off, or a session that is still being
 saved, isn't saved yet, or needs help, keeps it lit until that is over. So
-does `darkAfter: 0s`.
+does `darkAfter: 0s`. With `spec.live` or `spec.tuner`,
+[sound in the room](/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark)
+starts the time again.
 
 ### The screen says that a session isn't saved
 
@@ -580,7 +589,7 @@ no `Recording`, so nothing starts by itself later.
 
 ### The screen stays on Starting
 
-Below the state, the screen shows what the session waits for, such as a
+At its foot, the screen shows what the session waits for, such as a
 `Source` that is [muted](#the-source-is-muted-or-scaled). The session starts by
 itself when that is over. To prevent that, press the space bar again.
 
@@ -594,7 +603,10 @@ kubectl -n liken-system logs deployment/recording-operator
 
 ### The space bar does nothing
 
-The screen says why when it knows. If it says nothing:
+The screen says why when it knows. After a press that failed, it says "The key
+press had no effect" and the cause for 30 seconds, and you can press again. "No
+keyboard with a space bar answers" means that the keyboard of the claim is
+unplugged or can't be read. If the screen says nothing:
 
 - **Is it the right keyboard?** Only the one in the claim works.
 - **Did you press twice?** The key does nothing for a second after a press.

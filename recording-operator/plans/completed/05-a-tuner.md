@@ -1,6 +1,8 @@
 # 05, A tuner
 
-Proposed on 2026-12-25. Nothing is built.
+Proposed on 2026-12-25. Built on 2026-12-26. We haven't yet tuned a real
+instrument with it, compared it with a pedal tuner, or recorded a session
+beside it.
 
 The live screen shows how loud somebody plays, and nothing about how well in
 tune. It will also show the pitch: the note, how many cents it is off, and
@@ -47,6 +49,18 @@ On 2026-12-25 a program outside the cluster read a mixer through
 `audio-api` while a pod played a synthesizer. The sound of a note arrived 61
 to 106 ms after the program asked for the note, and the request itself took
 about 25 ms of that. That is fast enough to follow a peg that turns.
+
+On 2026-12-26 we measured the detector that we built:
+
+- In the tests, a synthetic plucked string was at most 1.7 cents off while
+  another string rang.
+- A wider run had about 1,500 synthetic plucks. The largest error was 9 cents,
+  and 3 plucks got a wrong octave.
+- The tuner listened to a real mixer with 18 channels in a quiet room for 30
+  seconds and showed no pitch.
+
+The detector can't tell a steady sung vowel from an instrument, so a voice that
+holds one pitch for half a second lights a dark screen too.
 
 ## What we set aside
 

@@ -384,7 +384,8 @@ screen's pod to reach `audio-api` there on the same port.
 
 The recorder's state has no password. Anyone who can reach the port can
 read it: whether the session records, its length and its gaps, the free
-space of the outbox, and the level of each track. Nobody can hear the audio or change the
+space of the outbox, the level of each track, and the notes of the
+instruments. Nobody can hear the audio or change the
 session through it.
 
 Continue with [Record a session](/docs/guides/record-a-session/).

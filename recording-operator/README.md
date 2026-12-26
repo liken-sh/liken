@@ -20,9 +20,10 @@ audio interface as a device that a pod can
 the channels. It mixes nothing and plays nothing back.
 
 A [`Recorder`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/)
-can show the state of the studio on a monitor, with a level meter for each
-track. The space bar then starts and stops a session. The screen can also show
-the pitch of what somebody plays, to tune a guitar or to practice intonation.
+can show the state of the studio on a monitor, with the last seconds of sound
+of each input. A closed red frame means that audio is being saved. The space
+bar starts and stops a session. The screen can also be a tuner, for a guitar or
+to practice intonation.
 
 If the `Studio` names an instrument that plays over MIDI, a session also
 saves its notes, as a MIDI file that lines up with the audio. That needs
@@ -40,8 +41,8 @@ A `Recorder` has the settings that every session of a studio repeats, also
 namespaced. It can run a screen and a keyboard on any `liken` machine. The
 condition `ScreenReady` says whether its pod runs. With `spec.live`, the
 screen also shows the levels and the notes between sessions. No sound is
-captured for that. With `spec.tuner`, the screen shows the pitch of each
-player. Its pod then listens to the microphones all the time through
+captured for that. With `spec.tuner`, the screen shows the pitch of the
+loudest player. Its pod then listens to the microphones all the time through
 [`audio-api`](../audio-operator/), also when nobody records, and saves none of
 the sound. `TunerReady` says whether it may.
 

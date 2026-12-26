@@ -37,7 +37,9 @@ its own, the listener, reads the keyboards.
 
 With `spec.tuner`, `control` also streams the sound of the session's
 `Source` from `audio-api`, all the time, and finds the pitch of the loudest
-channels. It keeps the last quarter of a second in memory and nothing else.
+channels. That is one stream, and so one tap, for each `Recorder`. The screen
+gives its one tuner to one of these channels (`history/turn.rs`). `control`
+keeps the last quarter of a second in memory and nothing else.
 
 ## Rules that protect the audio
 

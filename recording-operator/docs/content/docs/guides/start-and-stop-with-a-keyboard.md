@@ -1,7 +1,7 @@
 ---
 title: Start and stop with a keyboard
 weight: 25
-description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, or when the space bar does nothing."
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show the levels and the recording state, when somebody asks what the frame, the colors, or a label of the screen mean, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, or when the space bar does nothing."
 ---
 
 # Start and stop with a keyboard
@@ -183,8 +183,8 @@ If `SCREEN` isn't `True`, see
 
 The monitor shows Ready and the names of the tracks, or it is dark because
 nothing has happened for a while. Press the space bar in both cases.
-The screen changes to Starting, and then to Recording with a thick red
-border. **Wait for the red border before you play.** Then press the space
+The screen changes to Starting, and then to Recording with a closed red
+frame. **Wait for the red frame before you play.** Then press the space
 bar again to stop.
 
 If the monitor shows Not ready, the space bar can't start a session. The
@@ -207,16 +207,20 @@ The screen shows any session of the `Studio`, whoever started it, and the
 space bar ends it. If you start one with `kubectl`, the people in the room
 see it too.
 
-| The screen shows | Meaning |
-| --- | --- |
-| Ready | No session is active, and nothing is saved. Without [`spec.tuner`](#show-the-pitch), nothing listens to the sound either. |
-| Not ready | The same, but the space bar can't start a session. The screen says why and what to do. |
-| Nothing, and the monitor is black | The same as Ready, for longer than `screen.darkAfter`. |
-| Starting | A session is active, and no audio has been saved yet. |
-| Recording | Audio is being saved. Each track has a level meter. |
-| Interrupted | The session goes on, but nothing is being saved now. The screen says why. |
-| Stopping | The session has ended, and the recorder finishes its files. The space bar does nothing until the screen shows Ready. |
-| Unknown | The screen can't find out whether a session is running, so act as if one is. |
+**A closed red frame means that audio is being saved.** No other state has
+one, so you can check it from across the room. The state is always written
+out too.
+
+| The screen shows | Frame | Meaning |
+| --- | --- | --- |
+| Ready | None | No session is active, and nothing is saved. Without [`spec.tuner`](#show-the-pitch), nothing listens to the sound either. |
+| Not ready | None | The same, but the space bar can't start a session. The screen says why and what to do. |
+| Nothing, and the monitor is black | None | The same as Ready, for longer than `screen.darkAfter`. |
+| Starting | None | A session is active, and no audio has been saved yet. |
+| Recording | Closed and red | Audio is being saved. |
+| Interrupted | None, and the header is amber | The session goes on, but nothing is being saved now. The screen says for how long, and why. |
+| Stopping | Dashed red | The session has ended, and the recorder finishes its files. The room may still be recorded. The space bar does nothing until the screen shows Ready. |
+| Unknown | Dashed amber | The screen can't find out whether a session is running, so act as if one is. |
 
 A press lights a dark screen at once. Apart from that, the screen changes
 when the cluster does, and not when you press the key. So if a press has no
@@ -227,12 +231,62 @@ After a press, the key does nothing for a second, and then until the
 screen has the result. So a double press doesn't start a session and end
 it.
 
-**Use the meters to check the microphones.** A track that shows no level
-while somebody plays has an unplugged cable or a muted input.
+### Read the header
+
+The header has the state, the length of the session, and what the space bar
+does. A fault of the whole session gets a label there:
+
+| Label | Meaning |
+| --- | --- |
+| `20 min of disk left` | The outbox has space for less than an hour of audio. |
+| `notes not saved` | The session doesn't save the notes of an instrument. The foot of the screen names it. The audio is saved. |
+| `0.4 s lost at 42:06` | The session lost audio, at this time of the session. After several losses, it is their total and the time of the last one. |
+| `session not saved` | On Ready, [an earlier session isn't in the archive](#what-became-of-the-last-session). |
+
+A label with an amber background is about something that you can still fix. A
+loss of audio is over, so its label is amber text on black. Longer
+explanations are at the foot of the screen.
+
+### Read the rows
+
+During a session, each input of the mixer has a row with its name, its level,
+and a wave of the last seconds. The right edge is now. No row moves when
+somebody starts to play. Between sessions, you see the rows only while somebody
+plays, and only with [`spec.live`](#show-what-somebody-plays) or
+[`spec.tuner`](#show-the-pitch). After 30 seconds without music, a list of the
+inputs with their numbers on the mixer takes their place.
+
+- **A filled green wave** is sound that is saved. **A grey outline** is sound
+  that nobody saves, which you see only with `live.levels`. During an
+  interruption the screen gets no levels, so the waves stop. The tuner goes on.
+- **The height** is the level. The part above -12 dBFS is pale, which means
+  that the input is near its limit.
+- **The number** is the highest peak in view, in dBFS. Below -40 dBFS there
+  is none.
+- **A bright name** means that the input had sound above -40 dBFS in the last 3
+  seconds.
+- **An amber box** through all rows is audio that the session lost.
+
+Two inputs next to each other named `X-left` and `X-right` share one row,
+which shows the louder side.
+
+Three labels can take over the name and the level of a row:
+
+| Label | Color | Meaning |
+| --- | --- | --- |
+| `clip` | Red | The input reached its limit, and the sound is distorted. Turn its gain down. The wave has a red mark at that moment. The label stays until the session ends, and for 10 seconds without a session. |
+| `left silent 0:14` | Amber | One side of a pair had sound earlier and has given nothing for this long, while the other side plays. Check its cable, its phantom power, and its mute. |
+| `no sound` | Amber | Somebody held a key of an instrument for two seconds, and no sound came from it. Check its volume and its cables. This needs `live.notes`. |
+
+**A single input without sound has only a dim name, and never a warning.** An
+unplugged cable, a muted input, and a microphone that nobody uses can all
+give the same silence, so the screen can't tell them apart. **To check the
+microphones, play or speak into each one and look for its name to light up.**
 
 ### What became of the last session
 
-Below Ready, the screen says what happened to the audio:
+On Ready, the screen says what happened to the audio, beside the state or at
+the foot:
 
 | The screen says | Meaning |
 | --- | --- |
@@ -245,8 +299,8 @@ Below Ready, the screen says what happened to the audio:
 The screen names a session that isn't saved by its directory in the archive,
 which has the date and the time. It stays on the screen until it is saved or
 you [delete it](/docs/guides/record-a-session/#delete-a-session), also after
-newer sessions were saved. The bottom right corner then says what became of
-the last session. When the last session isn't saved, the screen explains that
+newer sessions were saved. The screen then also says what became of the last
+session. When the last session isn't saved, the screen explains that
 one, and adds the line "An older session isn't saved either" with the
 directory of the older one. When several older ones aren't saved, you see one
 that needs help first. [A session isn't saved](/docs/guides/troubleshoot/#the-screen-says-that-a-session-isnt-saved)
@@ -273,11 +327,19 @@ is saved:
   `Studio`'s instruments, and which sounds the synthesizer has selected. This
   needs [`midi-operator`](https://liken.sh/midi/docs/guides/install/) and an
   [instrument](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi)
-  with `playedFrom`. The screen shows the notes during a session too. Notes
-  that the session doesn't save then look like the notes before a session.
-  An example is a keyboard that you plugged in after the session started.
+  with `playedFrom`. The screen shows the notes during a session too. When the
+  session doesn't save them, the header says `notes not saved`. An example is
+  a keyboard that you plugged in after the session started.
 
 During a session, the levels come from the recorder, also without `live`.
+
+The notes of an instrument are in rows of their own above its sound, one for
+each part. The height of a note is its key, and its thickness is how hard
+somebody struck it. The keys that are down now are bright. A thin tail is a
+note that the pedal holds, and the pitch wheel bends a note. Drums are short
+marks. A session keeps the number of rows that it started with. If you choose a
+sound with more parts, the last row takes the ones that are left, such as
+`3 more parts`.
 
 For the notes, the operator runs one more pod, the listener. It has a
 `ResourceClaim` for each keyboard's port all the time, and so takes one
@@ -323,23 +385,45 @@ kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{}}}'
 kubectl -n music wait recorder/practice --for=condition=TunerReady --timeout=2m
 ```
 
-Nobody has to press a key. When somebody plays one note at a time, the row of
-their channel shows it, on Ready and during a session:
+Nobody has to press a key. The tuner has its place at the top of the screen,
+on Ready and during a session. The place stays empty until somebody holds one
+note for half a second.
 
-- the name of the note now;
-- how many cents it is flat or sharp. A semitone has 100 cents;
-- a trace of the pitch through the last seconds, against the line of the
-  note. A vibrato and a slow drift are visible in it.
+#### Read the tuner
+
+- **The box** around the name of the note fills as the note gets closer. A
+  flat note fills it from the bottom, and a sharp one from the top. Within 5
+  cents, the whole box is bright and the screen says `in tune`. A semitone has
+  100 cents. The note has to hold for a quarter of a second first, and the box
+  stays bright until the note is more than 7 cents off.
+- **The number** is how many cents the note is sharp or flat. It is the mean of
+  the last 0.4 seconds, so a vibrato is measured at its middle.
+- **The trace** shows the last seconds. The line in the middle is the note in
+  tune. Above it the pitch is sharp, and below it flat. The band around it is 5
+  cents wide on each side. The thick line is the mean, and the thin one is the
+  pitch itself, where you see a vibrato.
+- **The names above the trace** are the notes that you played. A finished note
+  that lasted half a second or longer has its mean beside it, such as `E5 +7`.
+  On a page with many inputs, the tuner is lower and leaves these names out.
+- **`last`** means that the note is over. The reading stays for 3 seconds, so
+  you can look up after you played.
 
 **To tune a guitar,** play one string, let the others rest, and turn the peg
-until the trace is on the line.
+until the whole box is bright.
 
 **To practice the intonation of a trumpet or a violin,** play a long note
 with your eyes away from the screen, and listen. Then look at the trace, which
 shows where the note started and where it went.
 
+**When several people play, the loudest one has the tuner,** and the screen
+shows the name of that input. Another one gets it after being 3 dB louder for
+a second, or about a second and a half after the first one stops. On Ready, the screen knows who is louder only with
+[`live.levels`](#show-what-somebody-plays). Without it, a player keeps the
+tuner until they stop.
+
 The names of the notes are at concert pitch. A trumpet in B flat that plays a
-written C sounds a B flat, so the screen shows A♯, which is the same note.
+written C sounds a B flat, so the screen shows B♭. The notes between the
+natural ones are always C♯, E♭, F♯, A♭, and B♭, whatever key you play in.
 
 All notes follow the A above middle C, which is 440 Hz. For another pitch,
 set `referenceHertz`, which applies at once:
@@ -348,28 +432,31 @@ set `referenceHertz`, which applies at once:
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"referenceHertz":442}}}'
 ```
 
-Some channels show no pitch:
+The tuner shows nothing for these:
 
-- **A chord, most drums, and speech** have no single pitch.
+- **A chord, most drums, and speech** have no single pitch that holds.
+- **A note that is very quiet, very low, or very high.** The tuner hears notes
+  above -55 dBFS, from the low B of a five-string bass to the C three octaves
+  above middle C.
 - **A microphone that only hears the instrument next to it.** A channel with
-  the same note as a louder channel, or an octave of it, shows nothing.
+  the same note as a louder channel, or an octave of it, doesn't get the tuner.
 - **The returns of an instrument in the `Studio`** that plays over MIDI. The
   screen knows its notes, and shows them with [`live.notes`](#show-what-somebody-plays).
 - **A channel that the `Recorder` doesn't record.** `spec.channels` decides
   that.
-- **All but the three loudest channels,** when many people play.
+- **All but the three loudest channels,** when many people play at once.
 
-When the tuner can't listen, one line at the foot of the screen says why. The
+When the tuner can't listen, a grey line at the foot of the screen says why. The
 space bar and a session work as before.
 [The tuner shows no pitch](/docs/guides/troubleshoot/#the-tuner-shows-no-pitch)
 helps with that.
 
 #### Who listens
 
-The tuner takes one of the taps of the machine that has the audio interface,
-all the time. `audio-operator` allows 4
-for each machine, and others that listen through `audio-api` share them. If
-you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
+Each `Recorder` with a tuner takes one tap of the machine that has the audio
+interface, all the time. A tap is one program that listens. `audio-operator`
+allows 4 for each machine, and everybody who listens through `audio-api`
+shares them. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
 
 `audio-api` posts an `Event` with the reason `Captured` on the `Source` each
 time the tuner connects. It names the `ServiceAccount` of the screen, such as
@@ -425,10 +512,13 @@ have to touch the screen:
   passing truck in an open microphone doesn't light a dark one.
 
 With [`spec.tuner`](#show-the-pitch), a note that somebody holds for half a
-second does the same as a key of an instrument, on any channel that shows a
-pitch. Speech and noise don't.
+second does the same as a key of an instrument, on any channel that the tuner
+follows. **That includes a steady sung vowel,** so somebody who sings near an
+open microphone lights the screen. Speech and noise usually don't, because they
+don't hold one pitch.
 
-Sound counts from -45 dBFS on, until it falls below -55 dBFS.
+Sound counts from -45 dBFS on. On the levels of `spec.live`, it counts until it
+falls below -55 dBFS.
 
 A dark screen shows black pixels, and the monitor stays on. The backlight
 of a laptop's panel still gives some light.
