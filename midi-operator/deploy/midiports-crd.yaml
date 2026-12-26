@@ -1,0 +1,160 @@
+# A `MidiPort` is one direction of one port of a MIDI device that is
+# plugged into a machine. The Go types are in api.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: midiports.midi.liken.sh
+spec:
+  group: midi.liken.sh
+  names:
+    kind: MidiPort
+    listKind: MidiPortList
+    plural: midiports
+    singular: midiport
+  # A port belongs to a machine and not to a namespace.
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      # The operator's pod on each machine watches only the ports whose
+      # status.node is that machine. Without the selectable field, a
+      # change on one machine would wake the pod on every machine.
+      selectableFields:
+        - jsonPath: .status.node
+      additionalPrinterColumns:
+        - name: Node
+          type: string
+          jsonPath: .status.node
+        - name: Device
+          type: string
+          jsonPath: .status.deviceName
+        - name: Port
+          type: integer
+          jsonPath: .status.port
+        - name: Direction
+          type: string
+          jsonPath: .status.direction
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: Vendor
+          type: string
+          jsonPath: .status.vendor
+          priority: 1
+        - name: Product
+          type: string
+          jsonPath: .status.product
+          priority: 1
+        - name: Serial
+          type: string
+          jsonPath: .status.serial
+          priority: 1
+        - name: Location
+          type: string
+          jsonPath: .status.location
+          priority: 1
+        - name: Port Name
+          type: string
+          jsonPath: .status.portName
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            One direction of one port of a MIDI device, such as a keyboard, a
+            synthesizer, or an interface with several jacks. The operator
+            creates a `MidiPort` when you plug the device into a machine, and
+            deletes it when you unplug the device. You only read it. To
+            connect two ports, declare a `MidiConnection`, whose selectors
+            test the values in this `status`. The guide [Connect
+            instruments](/docs/guides/connect-instruments/) shows how.
+          properties:
+            status:
+              type: object
+              description: >-
+                What the machine reports about the port. An identity that the
+                device doesn't report is an empty string.
+              properties:
+                node:
+                  type: string
+                  description: >-
+                    The `Node` of the machine that the device is plugged into.
+                direction:
+                  type: string
+                  enum: [Source, Destination]
+                  description: >-
+                    Which way the notes go. A `Source` sends notes to the
+                    machine, as a keyboard does. A `Destination` receives notes
+                    from the machine, as a synthesizer does. A device that does
+                    both has a `MidiPort` for each. The labels IN and OUT on a
+                    device change meaning with the end of the cable that you
+                    stand at, so the operator doesn't use them.
+                port:
+                  type: integer
+                  minimum: 1
+                  description: >-
+                    The number of the port on its device. It counts from 1, like
+                    the labels on an interface with several jacks.
+                portName:
+                  type: string
+                  description: >-
+                    The name of the port in the kernel's MIDI router, the ALSA
+                    sequencer, such as `MPK mini 3 MIDI 1`.
+                deviceName:
+                  type: string
+                  description: >-
+                    The name that the device reports, such as `MPK mini 3`.
+                vendor:
+                  type: string
+                  description: >-
+                    The vendor ID of the USB or PCI device, as four hexadecimal
+                    digits in lowercase, such as `09e8`.
+                product:
+                  type: string
+                  description: >-
+                    The product ID that the vendor gave the model, as four
+                    hexadecimal digits in lowercase, such as `0049`.
+                serial:
+                  type: string
+                  description: >-
+                    The serial number of the USB device. Many keyboards report
+                    none, and some makers give every unit the same one.
+                location:
+                  type: string
+                  description: >-
+                    Where the device is plugged in. For a USB device, this is
+                    the path of its USB port, such as `3-9`, and it changes when
+                    you move the device to another port. For a PCI card, this
+                    is its PCI address.
+                connections:
+                  type: array
+                  description: >-
+                    The connections that start at this port. Only a `Source` has
+                    any. The matching `MidiConnection` has the same result in
+                    its `Connected` condition.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [port]
+                  items:
+                    type: object
+                    required: [port, connected]
+                    properties:
+                      port:
+                        type: string
+                        description: >-
+                          The name of the `MidiPort` that receives the notes.
+                      connected:
+                        type: boolean
+                        description: >-
+                          `true` when the kernel has the connection, and `false`
+                          when it refused to make it.
+                      error:
+                        type: string
+                        maxLength: 1024
+                        description: >-
+                          The kernel's reason when `connected` is `false`. A
+                          port that is in use usually means that a pod has the
+                          raw MIDI of the device open. The operator tries again
+                          until the port is free.

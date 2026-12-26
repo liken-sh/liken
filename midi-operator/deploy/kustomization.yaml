@@ -1,0 +1,41 @@
+# The kustomize base for midi-operator: the MidiPort and MidiConnection
+# resource definitions, the matcher, and the pod on each machine that has
+# MIDI.
+#
+# The cluster owner applies this base. `liken` does not apply or
+# reference it. Use it from your own GitOps repository with your own
+# patches, or read it and write your own manifests.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The top-level namespace field would overwrite every namespace. The
+# NamespaceTransformer with `unsetOnly` sets liken-system only on
+# objects that have none. It also sets one on the DeviceClass, because
+# kustomize doesn't know that the kind is cluster-scoped. The API server
+# ignores it there.
+transformers:
+  - |-
+    apiVersion: builtin
+    kind: NamespaceTransformer
+    metadata:
+      name: liken-system
+      namespace: liken-system
+    unsetOnly: true
+
+resources:
+  - midiports-crd.yaml
+  - midiconnections-crd.yaml
+  - deviceclass.yaml
+  - rbac.yaml
+  - operator.yaml
+  - node.yaml
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/name: midi-operator
+      app.kubernetes.io/part-of: liken
+
+images:
+  - name: ghcr.io/liken-sh/midi-operator
+    newTag: latest

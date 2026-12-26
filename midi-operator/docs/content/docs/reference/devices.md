@@ -1,0 +1,96 @@
+---
+title: Devices
+weight: 30
+toc: true
+---
+
+# Devices
+
+`midi-operator` is the
+[Dynamic Resource Allocation (DRA)](https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/)
+driver `midi.liken.sh`. The pod on each machine publishes one device for
+each [`MidiPort`](/docs/reference/midiports/) of that machine, in one
+`ResourceSlice` named `<node>-midi.liken.sh`. The device has the name of
+the `MidiPort` without the machine's name. Virtual cables are not
+devices.
+
+    kubectl get resourceslice <node>-midi.liken.sh -o yaml
+    spec:
+      driver: midi.liken.sh
+      nodeName: stage
+      devices:
+        - name: usb-09e8-0049-3-9-port-1-source
+          allowMultipleAllocations: true
+          attributes:
+            vendor: {string: "09e8"}
+            product: {string: "0049"}
+            serial: {string: ""}
+            location: {string: 3-9}
+            deviceName: {string: MPK mini 3}
+            portName: {string: MPK mini 3 MIDI 1}
+            direction: {string: Source}
+            node: {string: stage}
+            port: {int: 1}
+            device: {string: stage-usb-09e8-0049-3-9}
+
+## Attributes
+
+Every device has every attribute. A value that the hardware doesn't
+report is an empty string, so a selector never fails on a missing one.
+A string longer than 64 bytes is cut.
+
+| Attribute | Type | Value |
+| --- | --- | --- |
+| `vendor` | string | the vendor ID of the USB or PCI device |
+| `product` | string | the product ID |
+| `serial` | string | the USB serial number |
+| `location` | string | the path of the USB port, or the PCI address |
+| `deviceName` | string | the name that the device reports |
+| `portName` | string | the name of the port in the MIDI router |
+| `direction` | string | `Source` or `Destination` |
+| `node` | string | the `Node` that has the port |
+| `port` | int | the port's number on its device, from 1 |
+| `device` | string | the same for every port of one instrument, for `matchAttribute` |
+
+In a CEL expression, the attributes are in the domain `midi.liken.sh`,
+as in `device.attributes["midi.liken.sh"].vendor`. Your own
+[`DeviceClass`](/docs/guides/claim-a-port/#create-the-device-class)
+selects the driver.
+
+## Shared ports
+
+Every device allows multiple allocations, so several claims can hold one
+port at once. It has no capacity. This needs the Kubernetes feature gate
+`DRAConsumableCapacity`, which is on by default. A claim has a cable of
+its own for each port, and a machine has a
+[fixed number of them](/docs/guides/claim-a-port/#the-number-of-cables).
+
+## The taint
+
+| Taint | Effect | When |
+| --- | --- | --- |
+| `midi.liken.sh/disconnected` | `NoSchedule` | a claim holds the port and the instrument is unplugged |
+
+A port that is unplugged and that no claim holds leaves the slice. The
+taint evicts no pod.
+
+## What a claim gives a container
+
+The operator writes a
+[CDI](https://github.com/cncf-tags/container-device-interface) file for
+each claim, `/var/run/cdi/midi.liken.sh-<claim-uid>.json`. It gives the
+container, for each port of the claim:
+
+- the raw MIDI node of a virtual cable, `/dev/snd/midiC<card>D<device>`;
+- the control node of that card, `/dev/snd/controlC<card>`;
+- `MIDI_DEVICE_<REQUEST>`, the path of the raw MIDI node, and
+  `MIDI_DEVICE_<REQUEST>_1`. A request that got several devices has
+  `_2` and so on, in the order of the allocation, and the name with no
+  number is the first.
+
+The container gets each node with the owner and the mode that it has on
+the machine. On `liken`, only `root` can open it, so run the container
+that uses it as `root`.
+
+The file is also the operator's record of the claim, so a restart of the
+operator interrupts no pod.

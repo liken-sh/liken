@@ -1,0 +1,12 @@
+# The image build needs only the module files and the Go sources.
+# Everything else is documentation or manifests.
+deploy
+docs
+plans
+skills
+AGENTS.md
+README.md
+LICENSE
+Makefile
+coverage.out
+coverage.html

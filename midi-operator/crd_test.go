@@ -1,0 +1,170 @@
+package main
+
+// These tests run objects through the CRDs' own schemas, with the
+// validators and the pruning code of the API server. A schema edit that
+// rejects a valid object, accepts an invalid one, or prunes a field the
+// operator writes fails here.
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"testing/synctest"
+
+	"k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
+	"k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/install"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	crdvalidation "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation"
+	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	celschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+	celconfig "k8s.io/apiserver/pkg/apis/cel"
+	"sigs.k8s.io/yaml"
+
+	"github.com/liken-sh/liken/midi-operator/sequencer"
+)
+
+const (
+	portsCRD       = "deploy/midiports-crd.yaml"
+	connectionsCRD = "deploy/midiconnections-crd.yaml"
+)
+
+func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	crd := &apiextensionsv1.CustomResourceDefinition{}
+	if err := yaml.UnmarshalStrict(raw, crd); err != nil {
+		t.Fatalf("decoding %s: %v", path, err)
+	}
+	return crd
+}
+
+func crdScheme() *runtime.Scheme {
+	scheme := runtime.NewScheme()
+	install.Install(scheme)
+	return scheme
+}
+
+// The API server refuses a CRD that has a mistake in its own schema,
+// such as a CEL rule whose worst case costs too much.
+func TestTheAPIServerAcceptsTheCRDs(t *testing.T) {
+	cases := []struct{ path, kind, plural string }{
+		{portsCRD, portKind, portsResource.Resource},
+		{connectionsCRD, connectionKind, connectionsResource.Resource},
+	}
+	for _, c := range cases {
+		t.Run(c.kind, func(t *testing.T) {
+			crd := loadCRD(t, c.path)
+			names := crd.Spec.Names
+			if crd.Spec.Group != domain || names.Kind != c.kind || names.Plural != c.plural || crd.Spec.Scope != apiextensionsv1.ClusterScoped {
+				t.Errorf("the CRD is %s %s %s in %s, want %s %s in %s, for the whole cluster", crd.Spec.Scope, names.Kind, names.Plural, crd.Spec.Group, c.kind, c.plural, domain)
+			}
+			// The pod on each machine selects by this field.
+			if fields := crd.Spec.Versions[0].SelectableFields; len(fields) != 1 || fields[0].JSONPath != ".status.node" {
+				t.Errorf("the selectable fields are %+v, want .status.node", fields)
+			}
+			scheme := crdScheme()
+			scheme.Default(crd)
+			internal := &apiextensions.CustomResourceDefinition{}
+			if err := scheme.Convert(crd, internal, nil); err != nil {
+				t.Fatalf("converting the CRD: %v", err)
+			}
+			// The API server fills in storedVersions when it stores the CRD.
+			internal.Status.StoredVersions = []string{"v1alpha1"}
+			if errs := crdvalidation.ValidateCustomResourceDefinition(t.Context(), internal); len(errs) > 0 {
+				t.Errorf("the API server would refuse %s: %v", c.path, errs)
+			}
+		})
+	}
+}
+
+func internalSchema(t *testing.T, path string) *apiextensions.JSONSchemaProps {
+	t.Helper()
+	internal := &apiextensions.JSONSchemaProps{}
+	if err := crdScheme().Convert(loadCRD(t, path).Spec.Versions[0].Schema.OpenAPIV3Schema, internal, nil); err != nil {
+		t.Fatalf("converting the schema: %v", err)
+	}
+	return internal
+}
+
+func structuralSchema(t *testing.T, path string) *structuralschema.Structural {
+	t.Helper()
+	structural, err := structuralschema.NewStructural(internalSchema(t, path))
+	if err != nil {
+		t.Fatalf("building the structural schema of %s: %v", path, err)
+	}
+	return structural
+}
+
+func validateObject(t *testing.T, path string, object map[string]any) field.ErrorList {
+	t.Helper()
+	validator, _, err := validation.NewSchemaValidator(internalSchema(t, path))
+	if err != nil {
+		t.Fatalf("building the schema validator: %v", err)
+	}
+	errs := validation.ValidateCustomResource(field.NewPath(""), object, validator)
+	structural := structuralSchema(t, path)
+	if rules := celschema.NewValidator(structural, true, celconfig.PerCallLimit); rules != nil {
+		celErrs, _ := rules.Validate(t.Context(), field.NewPath(""), structural, object, nil, celconfig.RuntimeCELCostBudget)
+		errs = append(errs, celErrs...)
+	}
+	return errs
+}
+
+func TestTheMidiConnectionSchema(t *testing.T) {
+	const from, to = "from: {selector: 'true'}", "to: {selector: 'true'}"
+	cases := []struct{ name, spec, want string }{
+		{"both ends", "{" + from + ", " + to + "}", ""},
+		{"no from", "{" + to + "}", "from"},
+		{"no to", "{" + from + "}", "to"},
+		{"no selector", "{" + from + ", to: {}}", "selector"},
+		{"an empty selector", "{" + from + ", to: {selector: ''}}", "selector"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var spec map[string]any
+			must(t, yaml.Unmarshal([]byte(c.spec), &spec))
+			errs := validateObject(t, connectionsCRD, map[string]any{
+				"apiVersion": apiVersion, "kind": connectionKind, "metadata": map[string]any{"name": "example"}, "spec": spec,
+			})
+			got := ""
+			if len(errs) > 0 {
+				got = errs.ToAggregate().Error()
+			}
+			if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+				t.Errorf("the schema returned %q, want an error that contains %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The API server keeps every field that the operator writes, for a
+// connection that plays and for one that the kernel refused.
+func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := playing(t)
+		w.router.plug(t, 3, "3-4", eightJacks)
+		w.router.setBusy(sequencer.Address{Client: clientOf(3)}, true)
+		w.declare("busy", keysSelector, `device.attributes["midi.liken.sh"].vendor == "0763" && device.attributes["midi.liken.sh"].port == 1`)
+		settle()
+		written := map[string]map[string]any{
+			portsCRD:       clone(stored[midiPort](t, w.api, portsPath, keysPort)),
+			connectionsCRD: clone(w.connection(t, "busy")),
+		}
+		for path, object := range written {
+			if errs := validateObject(t, path, object); len(errs) > 0 {
+				t.Errorf("%s refuses the operator's object: %v", path, errs)
+			}
+			options := structuralschema.UnknownFieldPathOptions{TrackUnknownFieldPaths: true}
+			if pruned := pruning.PruneWithOptions(object, structuralSchema(t, path), true, options); len(pruned) > 0 {
+				t.Errorf("the API server prunes %v, which %s doesn't define", pruned, path)
+			}
+		}
+	})
+}

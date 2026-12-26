@@ -1,0 +1,200 @@
+# A `MidiConnection` declares that the notes of one MIDI port go to
+# another. The Go types are in api.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: midiconnections.midi.liken.sh
+spec:
+  group: midi.liken.sh
+  names:
+    kind: MidiConnection
+    listKind: MidiConnectionList
+    plural: midiconnections
+    singular: midiconnection
+  # The instruments that it joins are hardware of a machine, which no
+  # namespace owns.
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      # People write the spec, and only the operator writes status.
+      subresources:
+        status: {}
+      # The operator's pod on each machine watches only the connections
+      # that it has to make.
+      selectableFields:
+        - jsonPath: .status.node
+      additionalPrinterColumns:
+        - name: From
+          type: string
+          jsonPath: .status.from
+        - name: To
+          type: string
+          jsonPath: .status.to
+        - name: Connected
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Connected")].status
+        - name: Reason
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Connected")].reason
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: Node
+          type: string
+          jsonPath: .status.node
+          priority: 1
+        - name: Message
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Connected")].message
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            One MIDI port that feeds another: what you play on `from` sounds on
+            `to`. Both ports must be on one machine. One object joins one pair,
+            so a keyboard that plays two synthesizers needs two objects, and so
+            do two keyboards that play one. When you delete the object, the
+            operator disconnects the ports and ends the notes that still sound.
+            The guide [Connect instruments](/docs/guides/connect-instruments/)
+            shows how to declare one.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: >-
+                The two ports to connect.
+              required: [from, to]
+              properties:
+                from:
+                  type: object
+                  description: >-
+                    The port that sends the notes, such as a keyboard. Only a
+                    `MidiPort` whose `direction` is `Source` can match.
+                  required: [selector]
+                  properties:
+                    selector:
+                      type: string
+                      minLength: 1
+                      maxLength: 10240
+                      description: >-
+                        A CEL expression over the attributes of a port,
+                        written as in a `ResourceClaim`. It must match exactly
+                        one source that is plugged in. The attributes are in
+                        the domain `midi.liken.sh`: the strings `vendor`,
+                        `product`, `serial`, `location`, `deviceName`,
+                        `portName`, `direction`, `node`, and `device`, and the
+                        integer `port`. Each but `device` has the value of the
+                        same field in the `status` of the `MidiPort`, cut to
+                        64 bytes, and `device` is the same for every port of
+                        one instrument. Every port has all of them, so you
+                        don't need to test for a missing one. For example,
+                        `device.attributes["midi.liken.sh"].vendor == "09e8"`.
+                to:
+                  type: object
+                  description: >-
+                    The port that receives the notes, such as a synthesizer.
+                    Only a `MidiPort` whose `direction` is `Destination` can
+                    match.
+                  required: [selector]
+                  properties:
+                    selector:
+                      type: string
+                      minLength: 1
+                      maxLength: 10240
+                      description: >-
+                        A CEL expression that must match exactly one
+                        destination that is plugged in. It reads the same
+                        attributes as `spec.from.selector`. On an interface
+                        with several jacks, add the number of the jack:
+                        `device.attributes["midi.liken.sh"].vendor == "1397"
+                        && device.attributes["midi.liken.sh"].port == 3`.
+            status:
+              type: object
+              description: >-
+                The ports that the selectors found, and whether they're
+                connected.
+              properties:
+                from:
+                  type: string
+                  description: >-
+                    The name of the `MidiPort` that `spec.from` matched. The
+                    connection keeps this port while it's plugged in and still
+                    matches, even when you plug in another device that matches
+                    too. It's absent when no port or several ports match.
+                to:
+                  type: string
+                  description: >-
+                    The name of the `MidiPort` that `spec.to` matched. The
+                    connection keeps it in the same way as `from`.
+                node:
+                  type: string
+                  description: >-
+                    The `Node` of the machine that has both ports. It's absent
+                    while a port is missing or the two are on different
+                    machines.
+                conditions:
+                  type: array
+                  description: >-
+                    `Connected` is `True` with the reason `PortsConnected`
+                    when the kernel carries the notes from one port to the
+                    other. When it's `False`, the reason says why, and the
+                    message has the details.
+
+
+                    `InvalidSelector`: a selector isn't a valid CEL
+                    expression. `NoMatch`: a selector matches no port that is
+                    plugged in. `SeveralMatches`: a selector matches more than
+                    one port, and the message lists them. `DifferentMachines`:
+                    the two ports aren't on one machine. `NodeNotReady`: the
+                    only match is on a machine that isn't `Ready`.
+                    `ConnectFailed`: the kernel refused the connection, and
+                    the message has its error. `Connecting`: the operator's
+                    pod on the machine hasn't reported the connection yet.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        description: >-
+                          The condition's type, in CamelCase, such as
+                          Connected. It is the key of this list.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: >-
+                          The condition's status. True is the healthy status,
+                          and Unknown means the operator cannot tell yet.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: >-
+                          The metadata.generation that this condition
+                          reflects.
+                      reason:
+                        type: string
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        description: >-
+                          One CamelCase word for why the condition has this
+                          status, for a program to match on.
+                      message:
+                        type: string
+                        maxLength: 32768
+                        description: >-
+                          The same reason, as a sentence for a person to read.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the status last changed. A change of the reason
+                          or the message alone does not move it.

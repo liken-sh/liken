@@ -45,6 +45,11 @@ machine at a time. Each component's README links to its manual on
 - [`media-screen/`](media-screen/) is the Rust crate with the message
   bus code that the idle screen and the media browser share.
 
+## Music
+
+- [`midi-operator/`](midi-operator/) connects MIDI keyboards and
+  synthesizers that are plugged into a machine.
+
 ## Recording studio
 
 - [`studio-operator/`](studio-operator/) keeps the names of what is

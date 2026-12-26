@@ -152,7 +152,9 @@ The node then publishes the router as `sound-seq`, the virtual cables as
 `platform-snd-virmidi-0`, and the MIDI ports of each card. The label
 `liken.sh/midi` of the `Node` becomes `present`.
 [MIDI ports and the MIDI router](/docs/reference/devices/#midi-ports-and-the-midi-router)
-describes the devices.
+describes the devices. To connect one instrument to another, or to give
+a pod a single MIDI port, install
+[`midi-operator`](https://liken.sh/midi/), which claims the router.
 
 ### Attach a USB-CEC adapter
 

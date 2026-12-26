@@ -1,6 +1,11 @@
 # 105, MIDI instruments
 
-Proposed on 2026-12-25. Nothing is built.
+Proposed on 2026-12-25. On the same day we built the ports, the
+connections, the claims, and the silence, as
+[`midi-operator`](../midi-operator/plans/00-design.md), which answers the
+question about virtual cables. The exclusive hold for a transfer, the
+`Synthesizer`, the studio's instruments, and the MIDI file of a recording
+aren't built.
 [Plan 106](completed/106-hardware-labels.md) keeps `midi-operator` off
 the machines that have no MIDI, and [`liken` milestone
 115](../liken/plans/completed/115-a-sound-cards-midi-is-a-device-of-its-own.md)
@@ -89,9 +94,6 @@ Pass Thru on.
 
 ## Open questions
 
-- The kernel fixes the number of virtual cables when the module loads,
-  at up to 4 for each virtual card. How many should a machine have, and
-  how does the scheduler learn that none are free?
 - Where does a backup go, and what restores it?
 - Does Tx Edit Data stay on after the JV-2080 is switched off?
 

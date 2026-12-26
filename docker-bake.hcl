@@ -164,6 +164,7 @@ group "default" {
     "media-operator-api",
     "media-operator-capabilities",
     "media-operator-cli",
+    "midi-operator",
     "people-operator",
     "per-node-csi-driver",
     "studio-operator",
@@ -1422,6 +1423,24 @@ target "media-operator-cli" {
   tags       = ["ghcr.io/liken-sh/media-operator-cli:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-cli:buildcache"]
   cache-to   = CACHE_WRITE == "media-operator-cli" ? ["type=registry,ref=ghcr.io/liken-sh/media-operator-cli:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "midi-operator" {
+  description = "midi-operator, which connects MIDI instruments through the kernel's ALSA sequencer."
+  context    = "midi-operator"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c"
+    "kubernetes" = "kubernetes"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/midi-operator:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator:buildcache"]
+  cache-to   = CACHE_WRITE == "midi-operator" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "people-operator" {

@@ -1,0 +1,250 @@
+---
+name: claim-a-port
+description: "Give a pod a MIDI port with a ResourceClaim, to record what a keyboard plays or to play a synthesizer: the DeviceClass, claim templates for a Source, a Destination, and both directions of one instrument, amidi examples, and the number of virtual cables. Use when a pod needs to read or send MIDI, when a pod is stuck preparing a MIDI claim, when a recording is empty or misses its first note, or when a machine runs out of virtual cables."
+---
+
+This skill is the guide at https://liken.sh/midi/docs/guides/claim-a-port/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
+
+# Claim a port from a pod
+
+A pod that records what a keyboard plays, or that plays a
+synthesizer, claims the port with
+[Dynamic Resource Allocation](https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/),
+through the driver `midi.liken.sh`. You need the operator
+[installed](https://liken.sh/midi/docs/guides/install/), and the instrument plugged in.
+
+## What the pod gets
+
+Each port that a pod claims gives it a private *virtual cable*: a raw
+MIDI device such as `/dev/snd/midiC1D0`, which the operator connects to
+the port in the machine's MIDI router. The pod also gets the control
+node of the cables' card, `/dev/snd/controlC1`, which ALSA programs
+open first. It never gets the router, so it can't reach any other
+port.
+
+The environment variable `MIDI_DEVICE_<REQUEST>` names the raw MIDI
+node. `<REQUEST>` is the name of the request in the claim, in capitals,
+with `_` for each other character: a request `keys` gives
+`MIDI_DEVICE_KEYS`.
+
+Several pods can claim one port, so one can record a keyboard while a
+`MidiConnection` plays it through a synthesizer. Each gets its own
+cable. The port is on one machine, so the scheduler puts the pod on that
+machine.
+
+**Claim through `midi.liken.sh`, not through `liken`'s own devices.**
+`liken` also publishes each card's MIDI as a device with
+`supportsMidi`. A pod that claims that one gets the card's raw MIDI
+ports, and they have one reader and one writer at a time, so the
+operator can no longer use them.
+
+## Create the device class
+
+The operator's base doesn't ship a class for your workloads. Create
+one, once for the cluster:
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: midi-port
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == "midi.liken.sh"
+```
+
+## Record what a keyboard plays
+
+This claim takes the keyboard's `Source`. Replace the IDs with the
+`vendor` and `product` from `kubectl get midiports -o wide`. For an
+instrument with several ports, add
+`device.attributes["midi.liken.sh"].port == 1`.
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: keys
+spec:
+  spec:
+    devices:
+      requests:
+        - name: keys
+          exactly:
+            deviceClassName: midi-port
+            selectors:
+              - cel:
+                  expression: >-
+                    device.attributes["midi.liken.sh"].direction == "Source" &&
+                    device.attributes["midi.liken.sh"].vendor == "09e8" &&
+                    device.attributes["midi.liken.sh"].product == "0049"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: record-keys
+spec:
+  restartPolicy: Never
+  containers:
+    - name: record
+      image: docker.io/library/alpine
+      command:
+        - sh
+        - -c
+        - |
+          apk add --no-cache alsa-utils
+          # amidi names a port hw:<card>,<device>.
+          node=${MIDI_DEVICE_KEYS#/dev/snd/midiC}
+          echo "Play now"
+          amidi -p "hw:${node%D*},${node#*D}" -d -T monotonic
+      resources:
+        claims:
+          - name: keys
+  resourceClaims:
+    - name: keys
+      resourceClaimTemplateName: keys
+```
+
+Run `kubectl logs -f record-keys`, wait for `Play now`, and play. Each
+line is a message in hexadecimal. `90 3C 64` is a key going down: note
+60, at velocity 100, on channel 1. To write the raw bytes to a file,
+use `-r <file>` in place of `-d`.
+
+**Start reading before the first note.** A virtual cable delivers
+nothing until its reader reads for the first time, so a note that is
+played before that is lost. A recorder has to open the node and read
+from it before it says that it's ready.
+
+## Play a synthesizer
+
+This claim takes a synthesizer's `Destination`, and the pod plays one
+note on channel 1:
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: synth
+spec:
+  spec:
+    devices:
+      requests:
+        - name: synth
+          exactly:
+            deviceClassName: midi-port
+            selectors:
+              - cel:
+                  expression: >-
+                    device.attributes["midi.liken.sh"].direction == "Destination" &&
+                    device.attributes["midi.liken.sh"].vendor == "1397"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: play-note
+spec:
+  restartPolicy: Never
+  containers:
+    - name: play
+      image: docker.io/library/alpine
+      command:
+        - sh
+        - -c
+        - |
+          apk add --no-cache alsa-utils
+          node=${MIDI_DEVICE_SYNTH#/dev/snd/midiC}
+          port="hw:${node%D*},${node#*D}"
+          amidi -p "$port" -S '90 3C 64'
+          sleep 1
+          amidi -p "$port" -S '80 3C 00'
+      resources:
+        claims:
+          - name: synth
+  resourceClaims:
+    - name: synth
+      resourceClaimTemplateName: synth
+```
+
+For a synthesizer on a 5-pin DIN jack, claim the interface's port, as
+[Connect instruments](https://liken.sh/midi/docs/guides/connect-instruments/#plug-in-and-find-the-ports)
+explains.
+
+## Both directions of one instrument
+
+To record an instrument and send to it from one pod, make two requests
+and require the same `device` attribute, which every port of one
+instrument has:
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: instrument
+spec:
+  spec:
+    devices:
+      requests:
+        - name: from
+          exactly:
+            deviceClassName: midi-port
+            selectors:
+              - cel:
+                  expression: >-
+                    device.attributes["midi.liken.sh"].direction == "Source" &&
+                    device.attributes["midi.liken.sh"].vendor == "09e8"
+        - name: to
+          exactly:
+            deviceClassName: midi-port
+            selectors:
+              - cel:
+                  expression: >-
+                    device.attributes["midi.liken.sh"].direction == "Destination" &&
+                    device.attributes["midi.liken.sh"].vendor == "09e8"
+      constraints:
+        - matchAttribute: midi.liken.sh/device
+```
+
+The pod gets two cables, named by `MIDI_DEVICE_FROM` and
+`MIDI_DEVICE_TO`.
+
+## When notes are left on
+
+When a pod that claimed a `Destination` ends, the operator disconnects
+its cable and sends "sustain off" and "all notes off" on all 16
+channels to the instrument. So a note that the pod held stops. This
+also ends the notes that others hold on that instrument. A container
+that crashes and restarts in the same pod doesn't end the claim, so its
+note keeps sounding until the program sends a note off or the pod goes.
+
+When the keyboard that a pod records is unplugged, the pod's cable
+receives the same "sustain off" and "all notes off" messages, so they
+appear in the recording.
+
+## When the instrument is unplugged
+
+The pod keeps running and keeps its cable. The port stays in the
+[`ResourceSlice`](https://liken.sh/midi/docs/reference/devices/) with the taint
+`midi.liken.sh/disconnected`, which keeps new pods off it and evicts
+none. Plug the instrument in again, and the operator connects the cable
+again. An instrument with no serial number has to go back into the same
+USB port.
+
+## The number of cables
+
+`snd_virmidi` adds one card with 4 cables to a machine, and every claim
+on that machine takes one for each port. When none is free, the pod
+waits, and `kubectl describe pod` shows the reason in an `Event`. Delete
+a pod that claims a port, or add cards. For two cards, which is 8
+cables, set this parameter in the `Machine`, and restart the machine:
+
+```yaml
+spec:
+  moduleParameters:
+    snd_virmidi.enable: "1,1"
+```
+
+Add one `1` for each further card. The same message says so, with the
+value to set. When the machine has no cables at all, the message asks
+for `snd_virmidi` in `spec.modules`, as
+[Install](https://liken.sh/midi/docs/guides/install/#load-the-midi-modules) describes.

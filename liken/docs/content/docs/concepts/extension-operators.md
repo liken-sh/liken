@@ -35,6 +35,9 @@ directory of the [`liken` repository](https://github.com/liken-sh/liken).
   `observatory-operator` runs a telescope's mount, cameras, and other
   equipment through INDI. `astrophotography-operator` takes the
   frames of the targets you declare on that telescope.
+* [MIDI instruments](https://liken.sh/midi/): `midi-operator` connects
+  the keyboards and synthesizers that are plugged into a machine, so
+  one plays another.
 * [Recording studio](https://liken.sh/studio/): `studio-operator`
   keeps the names of what is plugged into each channel of your audio
   interfaces, and reads the input names from a mixer.

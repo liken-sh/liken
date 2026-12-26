@@ -1,0 +1,63 @@
+# The matcher finds the ports that each MidiConnection selects. It needs
+# no MIDI hardware, so a MidiConnection gets an answer even when no
+# machine has any, or when the machine with the instruments is off.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: midi-operator
+spec:
+  # One replica is enough, because the kubelet restarts a crashed one.
+  # With more, only the copy that holds the Lease named midi-operator
+  # acts.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: midi-operator
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: midi-operator
+    spec:
+      serviceAccountName: midi-operator
+      # On SIGTERM the matcher finishes the object it is working on,
+      # sends its last Events for up to 5 s, and releases the Lease, which
+      # takes up to 16 s. A status write that hits a conflict sends three
+      # requests of up to 15 s each, so the default 30 s could be too
+      # short.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: operator
+          image: ghcr.io/liken-sh/midi-operator:latest
+          env:
+            # The pod's name is its identity in the Lease, which it creates
+            # in its own namespace.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            # The CEL environment for the selectors takes most of this.
+            limits:
+              memory: 256Mi

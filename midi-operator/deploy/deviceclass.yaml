@@ -1,0 +1,14 @@
+# The class that the operator's own pods claim the MIDI router through.
+# It selects the device `sound-seq`, which `liken` publishes on a machine
+# while the module snd_seq is loaded. The router is exclusive: while the
+# operator's pod holds it, no other pod can connect ports there.
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: midi-router
+spec:
+  selectors:
+    - cel:
+        expression: |
+          device.driver == "liken.sh" &&
+          device.attributes["midi.liken.sh"].?router.orValue(false)

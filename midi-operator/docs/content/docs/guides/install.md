@@ -1,0 +1,140 @@
+---
+title: Install the operator
+weight: 10
+description: "Load the MIDI modules on a liken machine, install midi-operator and the MidiPort and MidiConnection resource definitions from its kustomize base, check that it runs, and upgrade or remove it. Use when a cluster needs to connect MIDI instruments, when kubectl reports no resource type midiports, or when no MidiPort appears."
+---
+
+# Install the operator
+
+You load two kernel modules on each machine that has instruments, and
+then install the operator from the kustomize base in its `deploy/`
+directory. The base puts the operator in the `liken-system` namespace.
+You need `kubectl` with cluster-admin rights.
+
+## Load the MIDI modules
+
+Add `snd_seq_midi` and `snd_virmidi` to
+[`spec.modules`](https://liken.sh/docs/reference/machine/) of the
+`Machine` of each machine that has instruments, beside the modules it
+already lists:
+
+```yaml
+spec:
+  modules:
+    - snd_usb_audio
+    - snd_seq_midi
+    - snd_virmidi
+```
+
+`snd_usb_audio` drives a USB keyboard or MIDI interface.
+`snd_seq_midi` adds its ports to the kernel's MIDI router, the ALSA
+sequencer. `snd_virmidi` adds virtual cables. The modules load
+without a reboot, and `liken` then labels the `Node`
+`liken.sh/midi: present`:
+
+```sh
+kubectl get nodes -L liken.sh/midi
+```
+
+The operator runs no pod on a machine that `liken` labels
+`liken.sh/midi: absent`.
+[Carry MIDI](https://liken.sh/docs/guides/hardware-modules/#carry-midi)
+says what each module does.
+
+## Apply the base
+
+Add the base to your own kustomization, and pin `<ref>` to a release
+tag so that every apply installs the same definitions and the same
+operator image:
+
+```yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - https://github.com/liken-sh/liken//midi-operator/deploy?ref=<ref>
+```
+
+Apply it with `kubectl apply -k` and the directory of your
+kustomization. The base contains:
+
+- the `MidiPort` and `MidiConnection` resource definitions, which are
+  both cluster-scoped;
+- the `DeviceClass` named `midi-router`, through which the operator
+  claims each machine's MIDI router;
+- the `midi-operator` `Deployment`, with one replica, which finds the
+  ports that each `MidiConnection` selects;
+- the `midi-operator-node` `DaemonSet`, which has one pod on each
+  machine with MIDI. It lists the machine's ports, makes its
+  connections, and is the DRA driver `midi.liken.sh`, which gives a port
+  to a pod that [claims it](/docs/guides/claim-a-port/). Its `ResourceClaimTemplate`, `midi-router`, gives each
+  pod the router of its machine, so no other pod can change the
+  connections there;
+- a `ServiceAccount` and a `ClusterRole` for each of the two, and a
+  `Role` for the `Lease` named `midi-operator`. The `Deployment` can
+  write the status of each `MidiConnection` and post `Event`s. The
+  `DaemonSet` can write `MidiPort`s and `ResourceSlice`s, and read
+  `ResourceClaim`s in every namespace.
+
+The `DaemonSet` pod runs as root, with no capabilities, and with the
+priority class `system-node-critical`. It mounts these directories of
+the machine:
+
+| Directory | What it's for |
+|---|---|
+| `/var/lib/kubelet/plugins/midi.liken.sh` | the socket that the kubelet calls to prepare a claim |
+| `/var/lib/kubelet/plugins_registry` | where the kubelet finds the driver |
+| `/var/run/cdi` | the files that tell the container runtime what a claim gives a container |
+
+## Check that it runs
+
+```sh
+kubectl -n liken-system rollout status deployment/midi-operator
+kubectl -n liken-system rollout status daemonset/midi-operator-node
+kubectl get midiports
+```
+
+The last command lists a `MidiPort` for each direction of each port
+of the instruments that are plugged in. A keyboard has a `Source`,
+which sends notes, and often a `Destination` too. Continue with
+[Connect instruments](/docs/guides/connect-instruments/).
+
+If the list is empty, check that the `Node` has the label
+`liken.sh/midi: present`, that the `midi-operator-node` pod on it is
+`Running` (`kubectl -n liken-system get pods -o wide`), and that the
+instrument is switched on and plugged into that machine.
+
+## Run a development build
+
+Every push to `main` publishes a development build of the image. Set
+`<ref>` in the base URL to the commit, and set the image tag to the
+build's tag with an `images` entry in your kustomization:
+
+```yaml
+images:
+  - name: ghcr.io/liken-sh/midi-operator
+    newTag: <tag>
+```
+
+## Remove the operator
+
+First delete the pods that claim a port, because the kubelet needs the
+operator to end their claims. Then delete the base:
+
+```sh
+kubectl delete -k <your-kustomization>
+```
+
+This deletes every `MidiConnection` and every `MidiPort` with their
+definitions. A connection lives in the kernel, so one that is still in
+place when the operator's pod stops stays until the instrument is
+unplugged or the machine restarts. To end them first, delete your
+`MidiConnection` objects while the operator is running:
+
+```sh
+kubectl delete midiconnections --all
+```
+
+The operator creates its `Lease` itself, so the base does not include
+it, and it stays after you delete the base. Delete it with
+`kubectl -n liken-system delete lease midi-operator`.

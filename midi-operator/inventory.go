@@ -1,0 +1,226 @@
+package main
+
+// The inventory is the ports of this machine as the router and sysfs
+// have them now: the hardware's, under the names of their MidiPorts, and
+// the virtual cables that claims use.
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/liken-sh/liken/midi-operator/sequencer"
+)
+
+// router is the kernel's MIDI router, which *sequencer.Sequencer
+// reaches. Tests give the node a fake.
+type router interface {
+	// Ports and Connections list what the router has now, without the
+	// ports of this program.
+	Ports(ctx context.Context) ([]sequencer.Port, error)
+	Connections(ctx context.Context) ([]sequencer.Connection, error)
+
+	Connect(from, to sequencer.Address) error
+	Disconnect(from, to sequencer.Address) error
+
+	// Silence ends every note of a destination.
+	Silence(ctx context.Context, destination sequencer.Address) error
+
+	// Changes receives a value after a port or a connection came or went.
+	// It closes when the router can no longer be read, and Err says why.
+	Changes() <-chan struct{}
+	Err() error
+}
+
+// jack is one direction of one port of the router.
+type jack struct {
+	address sequencer.Address
+	status  midiPortStatus
+}
+
+// cable is one virtual cable: a raw MIDI device of a snd_virmidi card.
+// What a program writes to the raw device comes out of the cable's port
+// in the router, and what the port receives, the program reads.
+type cable struct {
+	Card   int `json:"card"`
+	Device int `json:"device"`
+}
+
+// String is the cable's name as an end of a link. It has a space, which
+// the name of a MidiPort can't have.
+func (c cable) String() string { return fmt.Sprintf("cable %d-%d", c.Card, c.Device) }
+
+// node is the raw MIDI device of the cable, and control the control node
+// of its card.
+func (c cable) node() string    { return fmt.Sprintf("/dev/snd/midiC%dD%d", c.Card, c.Device) }
+func (c cable) control() string { return fmt.Sprintf("/dev/snd/controlC%d", c.Card) }
+
+// inventory has the jacks of the machine by the names of their
+// MidiPorts, and the cables.
+type inventory struct {
+	jacks  map[string]jack
+	cables map[cable]sequencer.Address
+
+	// ends has the address of each jack and each cable by its name. A
+	// jack is only in the map of its direction, and a cable is in both.
+	ends map[direction]map[string]sequencer.Address
+}
+
+// link is a connection by the names of its two ends.
+type link struct{ from, to string }
+
+func (l link) String() string { return l.from + " to " + l.to }
+
+// readInventory lists the ports of the machine's hardware and the
+// virtual cables, and leaves out the ports of programs. skipped says why
+// it left out any other card.
+func readInventory(ctx context.Context, r router, machine, sysfs string) (found inventory, skipped []string, err error) {
+	ports, err := r.Ports(ctx)
+	if err != nil {
+		return inventory{}, nil, err
+	}
+	// The kernel gives a new card the lowest free number, so of two
+	// devices with one serial, the one that was there first usually keeps
+	// the name with the serial.
+	slices.SortFunc(ports, func(a, b sequencer.Port) int {
+		return cmp.Or(cmp.Compare(a.Card, b.Card), cmp.Compare(a.Address.Client, b.Address.Client), cmp.Compare(a.Address.Port, b.Address.Port))
+	})
+	cards := map[int][]sequencer.Port{}
+	for _, port := range ports {
+		if port.ClientType == sequencer.KernelClient && port.Card != sequencer.NoCard {
+			cards[port.Card] = append(cards[port.Card], port)
+		}
+	}
+	taken := map[string]bool{}
+	found = inventory{
+		jacks: map[string]jack{}, cables: map[cable]sequencer.Address{},
+		ends: map[direction]map[string]sequencer.Address{source: {}, destination: {}},
+	}
+	for _, number := range slices.Sorted(maps.Keys(cards)) {
+		identity, err := readDevice(sysfs, number)
+		switch {
+		case errors.Is(err, errVirtualCable):
+			found.addCables(cards[number])
+			continue
+		case err != nil:
+			skipped = append(skipped, err.Error())
+			continue
+		}
+		name := nameDevice(machine, identity, taken)
+		taken[name] = true
+		skipped = append(skipped, found.addJacks(cards[number], machine, name, identity)...)
+	}
+	return found, skipped, nil
+}
+
+func (i inventory) addCables(ports []sequencer.Port) {
+	for _, port := range ports {
+		if port.Raw == nil {
+			continue
+		}
+		c := cable{port.Card, port.Raw.Device}
+		i.cables[c] = port.Address
+		i.ends[source][c.String()], i.ends[destination][c.String()] = port.Address, port.Address
+	}
+}
+
+// addJacks adds the ports of one card. It returns why it left any out.
+func (i inventory) addJacks(ports []sequencer.Port, machine, device string, identity hardware) (skipped []string) {
+	numbers := numberPorts(ports)
+	for at, port := range ports {
+		for way, serves := range map[direction]bool{source: port.IsSource(), destination: port.IsDestination()} {
+			if !serves {
+				continue
+			}
+			name := device + portSuffix(numbers[at], way)
+			if len(name) > longestName {
+				skipped = append(skipped, fmt.Sprintf("the name %s is %d characters, and a name has at most %d", name, len(name), longestName))
+				continue
+			}
+			i.jacks[name] = jack{address: port.Address, status: midiPortStatus{
+				Node: machine, Direction: way, Port: numbers[at], PortName: port.Name,
+				DeviceName: cmp.Or(identity.name, port.ClientName),
+				Vendor:     identity.vendor, Product: identity.product, Serial: identity.serial, Location: identity.location,
+			}}
+			i.ends[way][name] = port.Address
+		}
+	}
+	return skipped
+}
+
+// numberPorts numbers the ports of one card from 1, in their order. A
+// card can have several raw MIDI devices, whose port numbers in the
+// kernel are 32 apart, and the count goes on from one to the next.
+//
+// When a card goes, its ports go one at a time. A port's number comes from
+// its place on its raw device, so it doesn't change with each one that
+// goes before it.
+func numberPorts(ports []sequencer.Port) []int {
+	size := map[int]int{}
+	for _, port := range ports {
+		if port.Raw != nil {
+			size[port.Raw.Device] = max(size[port.Raw.Device], port.Raw.Subdevice+1)
+		}
+	}
+	numbers := make([]int, len(ports))
+	for at, port := range ports {
+		if port.Raw == nil {
+			// The groups of a MIDI 2.0 device have no raw device.
+			numbers[at] = at + 1
+			continue
+		}
+		numbers[at] = port.Raw.Subdevice + 1
+		for device, count := range size {
+			if device < port.Raw.Device {
+				numbers[at] += count
+			}
+		}
+	}
+	return numbers
+}
+
+// links returns the connections of the router whose two ends are in the
+// inventory. So a connection of this program or of another one is never
+// one of them.
+func (i inventory) links(ctx context.Context, r router) (map[link]bool, error) {
+	connections, err := r.Connections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[direction]map[sequencer.Address]string{source: {}, destination: {}}
+	for way, ends := range i.ends {
+		for name, address := range ends {
+			names[way][address] = name
+		}
+	}
+	links := map[link]bool{}
+	for _, connection := range connections {
+		from, hasFrom := names[source][connection.From]
+		to, hasTo := names[destination][connection.To]
+		if hasFrom && hasTo {
+			links[link{from, to}] = true
+		}
+	}
+	return links, nil
+}
+
+// has reports whether both ends of a link are there and go the right
+// way.
+func (i inventory) has(l link) bool {
+	_, from := i.ends[source][l.from]
+	_, to := i.ends[destination][l.to]
+	return from && to
+}
+
+// address returns the two ends of a link that the inventory has.
+func (i inventory) address(l link) (from, to sequencer.Address) {
+	return i.ends[source][l.from], i.ends[destination][l.to]
+}
+
+func (i inventory) hasCable(c cable) bool {
+	_, there := i.cables[c]
+	return there
+}

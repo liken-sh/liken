@@ -1,0 +1,130 @@
+# The two parts of the operator have an account each, so that each can
+# write only what is its own: the matcher the status of a
+# MidiConnection, and the pod on a machine the MidiPorts.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: midi-operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: midi-operator
+rules:
+  # list and watch fill the cache. get reads one object again after a
+  # status write fails with a conflict.
+  - apiGroups: [midi.liken.sh]
+    resources: [midiconnections]
+    verbs: [get, list, watch]
+  # The status is written with a PUT, which needs the update verb.
+  - apiGroups: [midi.liken.sh]
+    resources: [midiconnections/status]
+    verbs: [update]
+  - apiGroups: [midi.liken.sh]
+    resources: [midiports]
+    verbs: [list, watch]
+  # A port on a machine that isn't Ready doesn't count as plugged in.
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [list, watch]
+  # The API server accepts an Event about a cluster-scoped object only in
+  # the default or kube-system namespace, so the matcher posts in default.
+  # patch raises the count of an Event that repeats.
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: midi-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: midi-operator
+subjects:
+  - kind: ServiceAccount
+    name: midi-operator
+    namespace: liken-system
+---
+# The Lease that decides which matcher acts.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: midi-operator-lease
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [midi-operator]
+    verbs: [get, update]
+  # create has no resourceNames because RBAC cannot match a name on a
+  # create request.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: midi-operator-lease
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: midi-operator-lease
+subjects:
+  - kind: ServiceAccount
+    name: midi-operator
+    namespace: liken-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: midi-operator-node
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: midi-operator-node
+rules:
+  # The pod creates a MidiPort for each port of its machine, and deletes
+  # it when the device is unplugged.
+  - apiGroups: [midi.liken.sh]
+    resources: [midiports]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [midi.liken.sh]
+    resources: [midiports/status]
+    verbs: [update]
+  # The status of a MidiConnection says which ports to connect.
+  - apiGroups: [midi.liken.sh]
+    resources: [midiconnections]
+    verbs: [list, watch]
+  # The ports that a pod can claim. The name of a slice has the machine in
+  # it, so the role can't name one. Each pod writes only its machine's.
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceslices]
+    verbs: [get, list, watch, create, update, delete]
+  # The kubelet's call to prepare a claim has only its name, so the pod
+  # reads which ports the scheduler chose. A claim can be in any
+  # namespace.
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceclaims]
+    verbs: [get]
+  # The MidiPorts and the ResourceSlice have the Node as their owner, and
+  # an owner is named by UID.
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: midi-operator-node
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: midi-operator-node
+subjects:
+  - kind: ServiceAccount
+    name: midi-operator-node
+    namespace: liken-system

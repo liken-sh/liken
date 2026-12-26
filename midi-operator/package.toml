@@ -1,0 +1,47 @@
+# The MidiPort and MidiConnection resources, and the operator that
+# connects MIDI instruments through the kernel's ALSA sequencer.
+[package]
+name = "midi-operator"
+license = "MIT"
+
+[depends]
+components = ["kubernetes", "notices", "toolchains"]
+
+[docs]
+prefix = "midi"
+
+# gofmt, go vet, go mod tidy, the tests with the race detector, and the
+# coverage threshold in .testcoverage.yml.
+[[jobs]]
+name = "go"
+toolchain = "go"
+run = "make test-go"
+timeout = 15
+coverage = ["coverage.out"]
+
+# The links, the generated reference pages and skills, and the site
+# build.
+[[jobs]]
+name = "docs"
+toolchain = "hugo"
+module = "docs"
+run = "make test-docs"
+
+# The hooks in .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The go job already runs these three checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy"]
+
+[outputs]
+deploy = "deploy"
+
+# go.mod replaces the kubernetes module with ../kubernetes, so the
+# image build needs that directory as a build context. The notices
+# context holds the script that copies the license files.
+[[outputs.images]]
+name = "midi-operator"
+description = "midi-operator, which connects MIDI instruments through the kernel's ALSA sequencer."
+file = "Dockerfile"
+contexts = { kubernetes = "kubernetes", notices = "notices" }

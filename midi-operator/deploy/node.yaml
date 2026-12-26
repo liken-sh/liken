@@ -1,0 +1,123 @@
+# The part of the operator on each machine that has MIDI. It publishes
+# the machine's MidiPorts, makes its connections, and gives a port to a
+# pod that claims one.
+---
+# Each pod gets its own claim from this template, and so the router of
+# its own machine. The pod claims no keyboard and no interface, because
+# the router reaches them in the kernel. So a device that you plug in
+# later needs no new pod.
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: midi-router
+spec:
+  spec:
+    devices:
+      requests:
+        - name: router
+          exactly:
+            deviceClassName: midi-router
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: midi-operator-node
+spec:
+  selector:
+    matchLabels:
+      app: midi-operator-node
+  # One claim at a time can hold a router, so a new pod can start only
+  # after the old one stops. The connections stay in the kernel between
+  # the two, and the music goes on.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: midi-operator-node
+    spec:
+      serviceAccountName: midi-operator-node
+      # A pod that claims a port can't start or end without this one, so
+      # it's evicted last.
+      priorityClassName: system-node-critical
+      # `liken` labels each node `liken.sh/midi: absent` or `present`. A
+      # node without the router gets no pod, where the pod would stay
+      # Pending. `NotIn` also matches a node with no such label. A patch
+      # that sets its own node affinity replaces this list of terms,
+      # because the list is atomic.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: liken.sh/midi
+                    operator: NotIn
+                    values: ["absent"]
+      # Only the claim decides where the pod runs, whatever taints the
+      # machine with the instruments has.
+      tolerations:
+        - operator: Exists
+      # At the end, a pass can wait up to 10 s for a cable to send what it
+      # holds, once for a disconnection and once for a silence.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: node
+          image: ghcr.io/liken-sh/midi-operator:latest
+          args: [node]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          # The container runs as root because root owns /dev/snd/seq, and
+          # it needs no capability. It reads the identity of each device
+          # from /sys, which the container runtime mounts read-only in
+          # every container.
+          securityContext:
+            capabilities:
+              drop: ["ALL"]
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+            claims:
+              - name: router
+          volumeMounts:
+            - name: kubelet-plugin
+              mountPath: /var/lib/kubelet/plugins/midi.liken.sh
+            - name: kubelet-plugins-registry
+              mountPath: /var/lib/kubelet/plugins_registry
+            - name: cdi
+              mountPath: /var/run/cdi
+      resourceClaims:
+        - name: router
+          resourceClaimTemplateName: midi-router
+      volumes:
+        # The kubelet finds the driver through a socket in the registry, and
+        # calls it over the one in the plugin's directory. The pod makes
+        # both sockets.
+        - name: kubelet-plugin
+          hostPath:
+            path: /var/lib/kubelet/plugins/midi.liken.sh
+            type: DirectoryOrCreate
+        - name: kubelet-plugins-registry
+          hostPath:
+            path: /var/lib/kubelet/plugins_registry
+            type: DirectoryOrCreate
+        # The container runtime reads here what a claim gives a container.
+        # Other drivers have their files here too, and this one touches
+        # only midi.liken.sh-<uid>.json.
+        - name: cdi
+          hostPath:
+            path: /var/run/cdi
+            type: DirectoryOrCreate
