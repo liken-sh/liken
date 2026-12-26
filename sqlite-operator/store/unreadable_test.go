@@ -141,18 +141,18 @@ func TestSalvageInventsNoContents(t *testing.T) {
 		aside func(t *testing.T, page int64) string
 	}{
 		{"the disk does not give it", func(t *testing.T, page int64) string {
-			return setAsideFrom(t, dir, map[string][]int64{FileName: {page}})
+			return setAsideFrom(t, dir, map[string][]int64{FileName: {page * testPage / blockSize}})
 		}},
 		{"the file ends before it", func(t *testing.T, page int64) string {
 			aside := t.TempDir()
-			if err := os.WriteFile(filepath.Join(aside, FileName), []byte(file[:page*pageSize]), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(aside, FileName), []byte(file[:page*testPage]), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			return aside
 		}},
 		{"the file ends in it", func(t *testing.T, page int64) string {
 			aside := t.TempDir()
-			if err := os.WriteFile(filepath.Join(aside, FileName), []byte(file[:page*pageSize+2000]), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(aside, FileName), []byte(file[:page*testPage+testPage/2]), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			return aside
@@ -160,8 +160,8 @@ func TestSalvageInventsNoContents(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			pages := 0
-			for page := int64(1); page*pageSize < int64(len(file)); page++ {
-				if !strings.Contains(file[page*pageSize:(page+1)*pageSize], "yyyyyyyy") {
+			for page := int64(1); page*testPage < int64(len(file)); page++ {
+				if !strings.Contains(file[page*testPage:(page+1)*testPage], "yyyyyyyy") {
 					continue
 				}
 				pages++

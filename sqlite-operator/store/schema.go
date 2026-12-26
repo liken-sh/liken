@@ -75,6 +75,8 @@ type Index struct {
 	Name  string
 	Table string
 	sql   string
+	// columns has the names of its columns. An expression has none.
+	columns []string
 }
 
 func (s *Schema) table(name string) *Table {
@@ -160,10 +162,22 @@ func inspect(c *sqlite3.Conn) (*Schema, error) {
 			return nil, fmt.Errorf("table %q: %w", s.Tables[i].Name, err)
 		}
 	}
-	return s, each(c, func(row *sqlite3.Stmt) error {
+	if err := each(c, func(row *sqlite3.Stmt) error {
 		s.Indexes = append(s.Indexes, Index{Name: row.ColumnText(0), Table: row.ColumnText(1), sql: row.ColumnText(2)})
 		return nil
-	}, `SELECT name, tbl_name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid`)
+	}, `SELECT name, tbl_name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL ORDER BY rowid`); err != nil {
+		return nil, err
+	}
+	for i := range s.Indexes {
+		index := &s.Indexes[i]
+		if err := each(c, func(row *sqlite3.Stmt) error {
+			index.columns = append(index.columns, row.ColumnText(0))
+			return nil
+		}, `SELECT name FROM pragma_index_info(?) WHERE cid >= 0`, index.Name); err != nil {
+			return nil, fmt.Errorf("index %q: %w", index.Name, err)
+		}
+	}
+	return s, nil
 }
 
 func inspectTable(c *sqlite3.Conn, t *Table) error {

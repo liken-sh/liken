@@ -95,7 +95,7 @@ func checkFile(ctx context.Context, f files, memory int64) (err error) {
 	}
 	c := &conn{c: opened}
 	err = keepFiles(opened)
-	interruptWith(ctx, opened, func() int64 { return f.pages() * mostEntries })
+	interruptWith(ctx, opened, func() int64 { return f.blocks() * mostEntries })
 	// A merge can make a row that a CHECK refuses. That is no damage.
 	err = errors.Join(err, waitForLocks(opened, busyTimeout), damage(script(opened, `PRAGMA ignore_check_constraints = ON; PRAGMA cache_size = -2000`)))
 	if err == nil {

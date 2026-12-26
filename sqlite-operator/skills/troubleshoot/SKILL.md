@@ -241,7 +241,9 @@ machine still works, start the machine again, and the edits arrive.
 These `Event`s report normal work, and need nothing from you:
 `KeeperDeploymentCreated`, `KeeperBudgetCreated`,
 `KeeperDeploymentRepaired`, `KeeperBudgetRepaired`, `KeeperEvicted`,
-`KeepersMoved`, and `CopyRemoved`. `SpareKeeperAdded` says that another node got a
+`KeepersMoved`, `CopyRemoved`, and `PageSizeChanged`, which says that the file has the
+[size of the pages](https://liken.sh/sqlite/docs/guides/add-a-database/#choose-the-size-of-the-pages) that you
+chose. `SpareKeeperAdded` says that another node got a
 durable copy, because
 [a copy waits for you](https://liken.sh/sqlite/docs/guides/place-the-copies/#when-a-copy-waits-for-you).
 

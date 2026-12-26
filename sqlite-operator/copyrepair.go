@@ -249,13 +249,14 @@ func (d *database) setAside(ctx context.Context, last bool) (aside *store.Aside,
 	return aside, nil
 }
 
-// empty opens a new copy in the scratch directory, to refill another from.
+// empty opens a new copy in the scratch directory, to refill another from. A refill cannot
+// change the size of the pages.
 func (d *database) empty(ctx context.Context, schema *store.Schema) (*store.Store, func(), error) {
 	scratch := filepath.Join(d.agent.state.scratch(), d.uid.String())
 	if err := removeAll(scratch); err != nil {
 		return nil, nil, err
 	}
-	st, err := store.Open(ctx, store.Options{Dir: scratch, Schema: schema, BootID: d.agent.cfg.BootID})
+	st, err := store.Open(ctx, store.Options{Dir: scratch, Schema: schema, BootID: d.agent.cfg.BootID, PageSize: store.PageSizeOf(d.dir())})
 	if err != nil {
 		return nil, nil, errors.Join(err, removeAll(scratch))
 	}

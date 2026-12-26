@@ -229,7 +229,7 @@ func (d *dirFiles) keepLater(ctx context.Context, copies []string) (same string,
 	if err != nil {
 		return "", err
 	}
-	log, err := readLogFile(path, known, &unread{})
+	log, err := readLogFile(path, pageSizeIn(d.dir), known, &unread{})
 	if err != nil || log.hidden == 0 || log.stoppedByDisk {
 		// When the disk does not give the frame where SQLite ends, SQLite has an error.
 		return "", err
@@ -424,7 +424,7 @@ func salvageLater(ctx context.Context, dir, path string, into *Store) (Salvaged,
 		s.regains, s.failed.log = true, true
 		s.first, s.found.path = firstOpenOf(path), path
 		s.found.isBack, s.found.ownSealed = s.first.back, s.first.own
-		log, err := readLogFile(path, -1, &s.failed)
+		log, err := readLogFile(path, pageSizeIn(dir), -1, &s.failed)
 		if err != nil {
 			return err
 		}
@@ -448,7 +448,7 @@ func salvageLater(ctx context.Context, dir, path string, into *Store) (Salvaged,
 			// stay in the kept log for a person.
 			cut, unsure := false, false
 			if s.first.restarted {
-				if cut, unsure, err = isPowerCut(path, log.hiddenEnd); err != nil {
+				if cut, unsure, err = isPowerCut(path, log.page, log.hiddenEnd); err != nil {
 					return errors.Join(err, s.from.close())
 				}
 			}

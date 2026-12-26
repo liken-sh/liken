@@ -274,7 +274,11 @@ func (tx *tx) put(t *table, row replica.Row) error {
 				row.Version.Columns = append(row.Version.Columns, replica.Column{Name: t.Columns[i].Name, Value: *values[i]})
 			}
 		}
-		if err := tx.eachValues(nil, t.write, all); err != nil {
+		write, err := tx.writeChanged(t, row.Key.Values, values)
+		if err != nil {
+			return err
+		}
+		if err := tx.eachValues(nil, write, all); err != nil {
 			return err
 		}
 	}

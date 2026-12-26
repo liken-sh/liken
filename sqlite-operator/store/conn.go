@@ -60,7 +60,7 @@ func configure(ctx context.Context, c *sqlite3.Conn, f files, busy time.Duration
 	if err := keepFiles(c); err != nil {
 		return err
 	}
-	interruptWith(ctx, c, func() int64 { return f.pages() * mostEntries })
+	interruptWith(ctx, c, func() int64 { return f.blocks() * mostEntries })
 	for _, set := range []struct {
 		option sqlite3.DBConfig
 		on     bool

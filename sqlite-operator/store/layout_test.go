@@ -36,7 +36,7 @@ func TestAKeyNamedAfterTheRowID(t *testing.T) {
 			if err != nil || found.Rows != 3 || len(found.Problems) != 0 || len(changes(t, into, 0)) != 3 {
 				t.Errorf("Salvage gave %+v and the error %v", found, err)
 			}
-			d, err := openDamaged(t.Context(), readOnlyVFS{dir: aside, withLog: true, failed: &unread{}})
+			d, err := openDamaged(t.Context(), readOnlyVFS{dir: aside, page: testPage, withLog: true, failed: &unread{}})
 			if err != nil {
 				t.Fatal(err)
 			}

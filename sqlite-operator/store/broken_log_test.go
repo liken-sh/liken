@@ -19,7 +19,7 @@ var brokenLogSeeds = flag.Int("brokenlog.seeds", 16, "how many power cuts during
 
 // Without the rule for a broken log, four of the 16 files from the seed 6 give a
 // row that nobody wrote.
-var brokenLogFrom = flag.Uint64("brokenlog.from", 6, "the first seed of the power cuts with a broken log")
+var brokenLogFrom = flag.Uint64("brokenlog.from", firstBrokenLog, "the first seed of the power cuts with a broken log")
 
 // versionsOf are the checksums of what a copy has now, with the key of each.
 func versionsOf(t *testing.T, s *Store, all map[replica.Sum]string) {
@@ -344,7 +344,7 @@ func TestWhereTheLogEnds(t *testing.T) {
 		must(t, p, fmt.Sprintf(`UPDATE t SET a = 'x' WHERE k = '%d'`, i+1))
 	}
 	log := contents(t, dir)[FileName+"-wal"]
-	const header, stride = walHeader - frameHeader, frameHeader + pageSize
+	const header, stride = walHeader - frameHeader, frameHeader + testPage
 	present := 0
 	for log[header+present*stride+8:][:8] == log[16:24] {
 		present++
@@ -390,7 +390,7 @@ func TestWhereTheLogEnds(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, FileName+"-wal"), []byte(c.log), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			got, err := readLog(dir, &unread{})
+			got, err := readLogFile(filepath.Join(dir, FileName+"-wal"), testPage, -1, &unread{})
 			if got.unread != c.unread || len(got.later) > 0 != c.later || err != nil {
 				t.Errorf("got %+v and the error %v", got, err)
 			}

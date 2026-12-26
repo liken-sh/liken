@@ -67,6 +67,8 @@ type database struct {
 	doubted  time.Time            // when a second read found none of the damage that was reported
 	unread   bool                 // the saved facts could not be read, and no Event says so yet
 	isOpen   bool                 // what the other agents know. It needs the lock of the agent.
+	pages    pages                // see pagesize.go. It needs the lock of the agent.
+	own      ownLock
 }
 
 // shown is the state that others read.
@@ -102,6 +104,7 @@ type shown struct {
 	needSchema []string // those of them whose rows need another schema here
 	lost       int
 	measured   bool // whether the counts are there
+	pageSize   int  // of the file
 }
 
 // comparison is the last finished one with a peer.
@@ -226,7 +229,7 @@ func (d *database) run() {
 			d.found(err, "")
 		}
 		how := d.box.ending()
-		if errors.Is(err, errReadable) && how == goOn {
+		if (errors.Is(err, errReadable) || errors.Is(err, errOldPages)) && how == goOn {
 			retry = firstRetry
 			continue
 		}
@@ -472,9 +475,11 @@ func (d *database) openStore(ctx context.Context) (st *store.Store, back string,
 	if err != nil {
 		return nil, "", err
 	}
-	_, looked := store.Look(d.dir())
+	was, looked := store.Look(d.dir())
 	f := d.current()
-	o := store.Options{Dir: d.dir(), BootID: d.agent.cfg.BootID, Recorded: recorded}
+	alone, end := d.withoutPods(f.PageSize) // A mount fails until the end.
+	defer end()
+	o := store.Options{Dir: d.dir(), BootID: d.agent.cfg.BootID, Recorded: recorded, PageSize: f.PageSize, Alone: alone}
 	if f.Schema != "" {
 		// A new file needs a schema.
 		o.Schema, err = store.ReadSchema(ctx, f.Schema)
@@ -495,6 +500,12 @@ func (d *database) openStore(ctx context.Context) (st *store.Store, back string,
 	if err != nil {
 		return nil, "", err
 	}
+	// This is before the facts name the new file. An agent that ends in between takes it for
+	// a restored one, and compares it with the peers again.
+	if st.Converted() && f.Inode == was.Inode {
+		f.Inode = inodeOf(d.dir())
+	}
+	d.sawPages(st)
 	var state replica.State
 	known := false
 	if err := st.View(func(tx replica.Tx) (err error) {
@@ -554,7 +565,7 @@ func (d *database) openStore(ctx context.Context) (st *store.Store, back string,
 	if err != nil { // It does not say that the file is another one.
 		return nil, "", errors.Join(err, st.Close())
 	}
-	if inode := files.Inode; f.Site != state.Site || f.Inode != inode || back != "" {
+	if inode := files.Inode; f.Site != state.Site || f.Inode != inode || back != "" || st.Converted() {
 		// The directory of a new copy has to be on the disk before the copy confirms an
 		// edit of another node, and the site in the file before the facts name it.
 		if err := errors.Join(syncDir(d.agent.state.copies()), st.Sync()); err != nil {

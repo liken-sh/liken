@@ -19,7 +19,7 @@ func likeLeftovers(t *testing.T, files map[string]string) {
 	t.Helper()
 	log := []byte(files[FileName+"-wal"])
 	at := frameAt(endsAt(string(log))[0]+1) + frameHeader
-	for _, word := range []int64{0, 400, 2000} {
+	for _, word := range []int64{0, testPage / 10, testPage / 2} {
 		log[at+word] ^= 0x5a
 		log[at+word+1] ^= 0x33
 	}
@@ -181,7 +181,7 @@ func TestTheNextOpenSaysTheSameOfALog(t *testing.T) {
 		for _, recorded := range []int64{2, 6, 10, 14} {
 			l := laterCopy(t, false, insertEdit, `DELETE FROM t WHERE k = 'edit 3'`, `DELETE FROM t WHERE k = 'edit 4'`, `INSERT INTO t VALUES ('last', 'x')`)
 			log := []byte(l.files[FileName+"-wal"])
-			clear(log[frameAt(2)/blockSize*blockSize:][:2*blockSize])
+			clear(log[frameAt(hurt)/blockSize*blockSize:][:2*blockSize])
 			clear(log[(int64(len(log))/blockSize-block)*blockSize:][:blockSize])
 			l.files[FileName+"-wal"] = string(log)
 			dir := writeFiles(t, l.files)
@@ -236,7 +236,7 @@ func TestSeveralContentsAfterAPowerCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := []byte(files[FileName+"-wal"])
-	clear(log[frameAt(2)/blockSize*blockSize:][:blockSize])
+	clear(log[frameAt(hurt)/blockSize*blockSize:][:blockSize])
 	files[FileName+"-wal"] = string(log)
 	s = restarted(t, writeFiles(t, files), "boot-2")
 	if got := s.Regained(); got == nil || !got.PowerCut || got.Rows+got.Doubtful+got.Lost != 0 || got.LeftOut == 0 || got.LeftOut > 28 {
@@ -252,7 +252,7 @@ func TestALogWithoutNumbersCountsAsDamaged(t *testing.T) {
 	oneGoroutine(t)
 	l := laterCopy(t, false, insertEdit, `DELETE FROM t WHERE k = 'edit 3'`, `INSERT INTO t VALUES ('last', 'x')`)
 	log := []byte(l.files[FileName+"-wal"])
-	clear(log[frameAt(2)/blockSize*blockSize:][:2*blockSize])
+	clear(log[frameAt(hurt)/blockSize*blockSize:][:2*blockSize])
 	l.files[FileName+"-wal"] = string(log)
 	kept := func(files map[string]string) *Regained {
 		t.Helper()
@@ -381,7 +381,7 @@ func TestZerosInTheSameBootAreDamage(t *testing.T) {
 	for _, boot := range []string{testBoot, "boot-2"} {
 		l := laterCopy(t, false, insertEdit)
 		log := []byte(l.files[FileName+"-wal"])
-		clear(log[frameAt(2)/blockSize*blockSize:][:2*blockSize])
+		clear(log[frameAt(hurt)/blockSize*blockSize:][:2*blockSize])
 		l.files[FileName+"-wal"] = string(log)
 		dir := writeFiles(t, l.files)
 		for range 2 {
@@ -442,6 +442,11 @@ func TestNoPartOfATransactionAfterAPowerCut(t *testing.T) {
 			t.Fatal(err)
 		}
 		log := []byte(files[FileName+"-wal"])
+		// With small pages, the lost blocks have the contents and the versions of some rows.
+		lost := 0
+		if testPage < blockSize {
+			lost = 2 * blockSize / 200
+		}
 		clear(log[(frameAt(before[len(before)-1]+5)/blockSize+1)*blockSize:][:2*blockSize])
 		files[FileName+"-wal"] = string(log)
 		dir = writeFiles(t, files)
@@ -449,7 +454,7 @@ func TestNoPartOfATransactionAfterAPowerCut(t *testing.T) {
 		if n := count(t, program(t, dir), `SELECT count(*) FROM t`); n != 1 {
 			t.Errorf("sealed %t: %d rows are there, want 1", sealed, n)
 		}
-		if got := s.Regained(); got == nil || !got.PowerCut || got.Kept != nil || got.LeftOut != 301 || got.Lost != 0 {
+		if got := s.Regained(); got == nil || !got.PowerCut || got.Kept != nil || got.LeftOut > 301 || got.LeftOut < 301-lost || got.Lost != 0 {
 			t.Errorf("sealed %t: Open says %+v", sealed, got)
 		}
 	}

@@ -235,6 +235,39 @@ finds them by the text of the SQL. `cached_statements` of
 [The limits](/docs/concepts/promises-and-limits/#the-limits) say what a
 write costs.
 
+## Choose the size of the pages
+
+SQLite writes whole pages, and one edit changes several: one of the table, one
+of each index with a changed column, and a few of the tables that
+`sqlite-operator` adds. Each node with a copy writes them. For a program that
+saves a small row all the time, set `spec.pageSize` to 1024, and each edit writes
+less than half as much to each disk:
+
+```yaml
+spec:
+  pageSize: 1024
+```
+
+Leave it at the default of 4096 for a database with large rows, or with
+large tables that programs read whole.
+
+You can change the size later. SQLite cannot change the pages of a file that a
+program has open, so each agent writes its file again when no pod on its node
+mounts the database. The keepers mount it too. So on a node with a keeper or
+another pod that stays, this happens after the next restart of the node, or when
+these pods are deleted and no new one has mounted the copy yet. A pod that starts in
+the meantime waits a moment. The other nodes go on, and nodes with different sizes
+exchange edits as usual. This command shows which nodes are done:
+
+    kubectl -n example get databasecopies \
+      -o custom-columns=NODE:.spec.node,PAGES:.status.pageSize
+
+The agent needs room on the disk for a second file of the same size.
+
+**An earlier release of `sqlite-operator` without this field cannot repair a file
+with other pages than 4096.** Before you go back to one, remove `pageSize`, and
+wait until each copy has 4096 again.
+
 ## A new node starts with an empty copy
 
 When a pod starts on a node that never had a copy of the database, the

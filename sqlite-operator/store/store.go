@@ -1,9 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -42,6 +45,12 @@ type Options struct {
 	// Schema is the accepted schema. Nil keeps the one of the file, so a
 	// copy opens with no API server.
 	Schema *Schema
+	// PageSize is how many bytes each page of the file is to have: 1024, 2048, or 4096. Zero
+	// keeps the size of a file, and gives a new one the default of SQLite. Open replaces a
+	// file that has another size when Alone says that no program can have it open. When that
+	// fails, the copy opens with the old size, and Store.OldPages has the reason.
+	PageSize int
+	Alone    bool
 	// BootID is the ID of this boot of the machine, from BootID.
 	BootID string
 	// Recorded is the counter from Recorded.Read, or 0 when there is none.
@@ -82,6 +91,10 @@ type Store struct {
 	// regained is what Open took from after a damaged place of the log.
 	regained *Regained
 	found    int64 // the counter of FoundCounter
+
+	page      pageSize
+	converted bool
+	oldPages  error
 }
 
 var _ replica.Store = (*Store)(nil)
@@ -92,7 +105,15 @@ var _ replica.Store = (*Store)(nil)
 //
 // The end of ctx stops every operation of the store.
 func Open(ctx context.Context, o Options) (*Store, error) {
-	return open(ctx, o, &dirFiles{dir: o.Dir})
+	if err := os.RemoveAll(filepath.Join(o.Dir, convertedName)); err != nil {
+		return nil, fmt.Errorf("opening the copy in %s: %w", o.Dir, err)
+	}
+	s, err := open(ctx, o, &dirFiles{dir: o.Dir})
+	// The commits after a damaged place are in a log with pages of the old size.
+	if err != nil || o.PageSize == 0 || o.PageSize == s.PageSize() || s.regained != nil {
+		return s, err
+	}
+	return s.convert(ctx, o)
 }
 
 func open(ctx context.Context, o Options, f files) (_ *Store, err error) {
@@ -163,9 +184,16 @@ func (s *Store) setUp(ctx context.Context, o Options, logs []string) error {
 	if err != nil {
 		return err
 	}
+	// The size stays for good once the file has a page or a write-ahead log.
+	if err := setPageSize(s.writer.c, cmp.Or(pageSize(o.PageSize), unstatedPageSize)); err != nil {
+		return err
+	}
 	// Every program of the node needs the log and its shared memory. A
 	// program that changed the mode has to be undone too.
 	if err := script(s.writer.c, `PRAGMA journal_mode = WAL`); err != nil {
+		return err
+	}
+	if err := each(s.writer.c, func(row *sqlite3.Stmt) error { s.page = pageSize(row.ColumnInt64(0)); return nil }, `PRAGMA page_size`); err != nil {
 		return err
 	}
 	fresh, first, err := isFresh(s.writer, o.BootID, inode, o.Recorded)

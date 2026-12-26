@@ -27,7 +27,7 @@ func (m *machine) harm(name string, change func(page []byte)) {
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	check(t, err)
 	defer file.Close()
-	page := make([]byte, 4096)
+	page := make([]byte, pageBytes)
 	at := int64(root-1) * int64(len(page))
 	_, err = file.ReadAt(page, at)
 	check(t, err)

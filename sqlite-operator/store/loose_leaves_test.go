@@ -20,7 +20,7 @@ import (
 
 // inner lists the pages above the leaves of a tree.
 func inner(file []byte, number int64) (all []int64) {
-	page := file[(number-1)*pageSize : number*pageSize]
+	page := file[(number-1)*testPage : number*testPage]
 	if page[0] != indexInterior && page[0] != tableInterior {
 		return nil
 	}
@@ -76,10 +76,10 @@ func TestSalvageWithoutTheWayToTheLeaves(t *testing.T) {
 				w := copyOfWreck(t, rows)
 				onThem := 0 // The trees of w have rows on the pages above the leaves, too.
 				for _, page := range broken {
-					if file[(page-1)*pageSize] == indexInterior {
-						onThem += int(binary.BigEndian.Uint16(file[(page-1)*pageSize+3:]))
+					if file[(page-1)*testPage] == indexInterior {
+						onThem += int(binary.BigEndian.Uint16(file[(page-1)*testPage+3:]))
 					}
-					breakFile(t, w.dir, (page-1)*pageSize, 60)
+					breakFile(t, w.dir, (page-1)*testPage, 60)
 				}
 				found, got := salvageWreck(t, w)
 				missing, unsent := 0, 0
@@ -162,8 +162,8 @@ func TestSalvageOfARowThatNoIndexLeadsTo(t *testing.T) {
 			}
 			for _, index := range c.wrong {
 				for _, page := range leaves(file, int64(count(t, p, `SELECT rootpage FROM sqlite_schema WHERE name = '`+index+`'`))) {
-					if at := bytes.Index(file[(page-1)*pageSize:page*pageSize], []byte("shared-050-x")); at >= 0 {
-						file[(page-1)*pageSize+int64(at)+11] = 'y'
+					if at := bytes.Index(file[(page-1)*testPage:page*testPage], []byte("shared-050-x")); at >= 0 {
+						file[(page-1)*testPage+int64(at)+11] = 'y'
 					}
 				}
 			}
@@ -171,7 +171,7 @@ func TestSalvageOfARowThatNoIndexLeadsTo(t *testing.T) {
 				t.Fatal(err)
 			}
 			if c.log {
-				damaged := strings.Replace(log[len(log)-frameSize:], "shared", "?", 1)
+				damaged := strings.Replace(log[len(log)-testFrame:], "shared", "?", 1)
 				if err := os.WriteFile(path+"-wal", []byte(log+damaged), 0o600); err != nil {
 					t.Fatal(err)
 				}
@@ -229,7 +229,7 @@ func TestSalvageOfOldLeaves(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, root := range roots {
-				breakFile(t, aside, (root-1)*pageSize, 60)
+				breakFile(t, aside, (root-1)*testPage, 60)
 			}
 			into := openStore(t, t.TempDir(), twins)
 			found, err := Salvage(t.Context(), aside, into)
@@ -266,18 +266,18 @@ func TestSalvageOfRandomLeaves(t *testing.T) {
 				t.Fatal(err)
 			}
 			r := rand.New(rand.NewPCG(uint64(seed), 9))
-			size := int64(len(file)) / pageSize
+			size := int64(len(file)) / testPage
 			for _, name := range slices.Sorted(maps.Keys(w.roots)) {
 				if root := w.roots[name]; root > 1 {
-					clear(file[(root-1)*pageSize:][:60])
+					clear(file[(root-1)*testPage:][:60])
 				}
 			}
 			for range size / 2 {
-				page := file[(1+r.Int64N(size-1))*pageSize:][:pageSize]
-				from := 8 + r.IntN(pageSize-8)
-				length := min(pageSize-from, 1+r.IntN(200))
+				page := file[(1+r.Int64N(size-1))*testPage:][:testPage]
+				from := 8 + r.IntN(testPage-8)
+				length := min(testPage-from, 1+r.IntN(200))
 				if r.IntN(2) == 0 {
-					copy(page[from:from+length], file[(1+r.Int64N(size-1))*pageSize+int64(from):])
+					copy(page[from:from+length], file[(1+r.Int64N(size-1))*testPage+int64(from):])
 					continue
 				}
 				for i := range length {

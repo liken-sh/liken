@@ -140,7 +140,7 @@ func TestNoCommitIsLostDuringARepair(t *testing.T) {
 				t.Fatal(err)
 			}
 			if seed%2 == 0 {
-				breakFile(t, dir, 0, pageSize)
+				breakFile(t, dir, 0, testPage)
 			}
 			w.wait(int64(r.IntN(30)))
 			held, err := SetAside(t.Context(), dir, aside)
@@ -264,7 +264,7 @@ func TestTheKeptLogStaysDamaged(t *testing.T) {
 		t.Fatal(err)
 	}
 	hidden := first[frameAt(a.to.frames):]
-	if len(hidden) < 2*frameSize {
+	if len(hidden) < 2*testFrame {
 		t.Fatalf("only %d bytes are after the damage, so this tests nothing", len(hidden))
 	}
 	must(t, program(t, dir), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300) INSERT INTO t SELECT i, hex(randomblob(50)) FROM n`)

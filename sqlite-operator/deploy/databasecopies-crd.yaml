@@ -96,6 +96,13 @@ spec:
                   format: int64
                   minimum: 0
                   description: Lost edits still recorded on this copy. Records expire after 30 days. Absent until observed.
+                pageSize:
+                  type: integer
+                  format: int32
+                  description: >-
+                    Bytes in each page of the file now. It differs from
+                    `spec.pageSize` of the `Database` until the agent could write the
+                    file again. Absent until observed.
                 comparisons:
                   type: array
                   x-kubernetes-list-type: map

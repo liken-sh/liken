@@ -21,9 +21,9 @@ var errEndless = errors.New("a statement read more entries than the file can hav
 const (
 	// freeWork is what a statement can do before the size of the file counts.
 	freeWork = 10_000
-	// mostEntries is how many cells of 4 bytes, each with its pointer of 2,
-	// fit after the 8 bytes of a page's header.
-	mostEntries = (pageSize - 8) / 6
+	// mostEntries is how many entries a block of a file has at most. Smaller pages have
+	// fewer together, because each has a header.
+	mostEntries = (blockSize - 8) / 6
 	// freeLoad and loadShare are for the list of the tables. SQLite loads it
 	// before the first statement, and parses each entry, which takes much longer
 	// than to read one. An entry there has at least 30 bytes and needs 7

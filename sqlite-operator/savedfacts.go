@@ -25,6 +25,8 @@ type facts struct {
 	// Schema is the accepted one, which the copy might not have yet.
 	Schema string `json:"schema"`
 	Copies int    `json:"copies"`
+	// PageSize is what the Database asks for, and 0 when nobody knows that yet.
+	PageSize int `json:"pageSize,omitempty"`
 	// Durable is whether this node matches durable.nodeSelector.
 	Durable bool `json:"durable"`
 	// Peers has every other node with a copy, and whether it is durable.
@@ -54,7 +56,7 @@ type facts struct {
 // same leaves out the upkeep, which has a save of its own.
 func (f facts) same(o facts) bool {
 	return maps.Equal(f.Peers, o.Peers) && f.UID == o.UID && f.Namespace == o.Namespace && f.Name == o.Name &&
-		f.Schema == o.Schema && f.Copies == o.Copies && f.Durable == o.Durable && f.Registered == o.Registered && f.Boot == o.Boot && f.Inode == o.Inode && f.Site == o.Site && f.Filled == o.Filled && f.Whole == o.Whole && f.Unwanted == o.Unwanted
+		f.Schema == o.Schema && f.Copies == o.Copies && f.PageSize == o.PageSize && f.Durable == o.Durable && f.Registered == o.Registered && f.Boot == o.Boot && f.Inode == o.Inode && f.Site == o.Site && f.Filled == o.Filled && f.Whole == o.Whole && f.Unwanted == o.Unwanted
 }
 
 // otherDurable reports whether another node has a durable copy.

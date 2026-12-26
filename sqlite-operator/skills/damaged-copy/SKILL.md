@@ -466,6 +466,10 @@ instead, and open the copy.
   the agent had already seen, such as a file without its log. Edits that only the
   newer file had are lost. After a power cut or a crash of the node, the agent may not
   notice that the edits of the last 10 minutes before it are missing.
+* **`PageSizeNotChanged`**: the file kept the size of its pages, although
+  `spec.pageSize` of the `Database` is another one. The message has the reason, such as a
+  full disk. Nothing is lost, and the copy works as before. The agent tries again after the
+  next pod that mounts the copy, and when it restarts.
 * **`EditsPossiblyLost`**: the end of the log has edits that are not in the copy. It
   looks as if a program ended during a commit, and then nothing is lost, because that
   commit never finished. A damaged log can look the same. Then edits that no other

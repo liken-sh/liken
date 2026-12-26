@@ -122,7 +122,7 @@ func TestTheDamageBehindTheLackOfMemory(t *testing.T) {
 	aFile(t, dir, `CREATE TABLE a(k); INSERT INTO a VALUES (1); CREATE TABLE b(k TEXT NOT NULL PRIMARY KEY); INSERT INTO b VALUES (hex(randomblob(4000000)))`)
 	file, err := os.OpenFile(filepath.Join(dir, store.FileName), os.O_RDWR, 0)
 	check(t, err)
-	_, err = file.WriteAt([]byte{0xff}, 4096) // The table a begins on the second page.
+	_, err = file.WriteAt([]byte{0xff}, store.DefaultPageSize) // The table a begins on the second page.
 	check(t, errors.Join(err, file.Close()))
 	r := checkOldest(sqlite3.WithMaxMemory(t.Context(), 4<<20), dir, map[string]time.Time{"a": time.Now()}, readsAtOnce)
 	equal(t, r.table, "b")

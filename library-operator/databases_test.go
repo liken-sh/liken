@@ -120,6 +120,12 @@ func TestTheOperatorTakesOverADatabase(t *testing.T) {
 			t.Errorf("%s has the schema %q, want that of this release", name, got.Spec.Schema)
 		}
 	}
+	// A film saves its position every second, and small pages make that cheap.
+	for name, want := range map[string]int{"house-catalog": 0, "house-progress": 1024} {
+		if got := cluster.heldDatabase(name).Spec.PageSize; got != want {
+			t.Errorf("%s asks for pages of %d bytes, want %d", name, got, want)
+		}
+	}
 	if applied := cluster.countRequests(http.MethodPatch, "databases"); applied != 2 {
 		t.Errorf("two passes applied %d times, want once for each Database", applied)
 	}

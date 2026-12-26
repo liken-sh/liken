@@ -24,7 +24,7 @@ func TestDamageIsNoPowerCut(t *testing.T) {
 		}
 	}
 	damages := map[string]func(log []byte, contents int64){
-		"one bit":          func(log []byte, at int64) { log[at+r.Int64N(pageSize)] ^= 1 << r.IntN(8) },
+		"one bit":          func(log []byte, at int64) { log[at+r.Int64N(testPage)] ^= 1 << r.IntN(8) },
 		"a bit of a salt":  func(log []byte, at int64) { log[at-frameHeader+8+r.Int64N(8)] ^= 1 << r.IntN(8) },
 		"a sector":         func(log []byte, at int64) { noise(log[(at/512+1+r.Int64N(7))*512:][:512]) },
 		"a block":          func(log []byte, at int64) { noise(log[at/blockSize*blockSize:][:blockSize]) },
@@ -36,7 +36,7 @@ func TestDamageIsNoPowerCut(t *testing.T) {
 		if err := os.WriteFile(path, log, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		cut, _, err := isPowerCut(path, end)
+		cut, _, err := isPowerCut(path, testPage, end)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestDamageIsNoPowerCut(t *testing.T) {
 		if err := os.WriteFile(path, log, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		found, err := readLogFile(path, -1, &unread{})
+		found, err := readLogFile(path, testPage, -1, &unread{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,10 +61,10 @@ func TestDamageIsNoPowerCut(t *testing.T) {
 		salts := func(at int64) []byte { return log[at-frameHeader+8:][:8] }
 		for _, at := range found.later {
 			// A frame that begins in the last 32 bytes of a block can have a block without salts.
-			if (at-frameHeader)%blockSize >= blockSize-frameHeader-8 || at < 3*frameSize || at+frameSize >= found.hiddenEnd || !bytes.Equal(salts(at), salts(at-frameSize)) || !bytes.Equal(salts(at), salts(at+frameSize)) {
+			if (at-frameHeader)%blockSize >= blockSize-frameHeader-8 || at < 3*testFrame || at+testFrame >= found.hiddenEnd || !bytes.Equal(salts(at), salts(at-testFrame)) || !bytes.Equal(salts(at), salts(at+testFrame)) {
 				continue
 			}
-			if !isWhole(log, at-frameSize) {
+			if !isWhole(log, at-testFrame) {
 				afterGap++
 				continue // Nothing proves the first frame after a gap, see isPowerCut.
 			}
@@ -89,7 +89,7 @@ func TestDamageIsNoPowerCut(t *testing.T) {
 
 // isWhole is whether the frame with the contents at this place fits the one before it.
 func isWhole(log []byte, at int64) bool {
-	sum, frame := sumAt(log[at-frameSize-frameHeader+16:]), log[at-frameHeader:][:frameSize]
+	sum, frame := sumAt(log[at-testFrame-frameHeader+16:]), log[at-frameHeader:][:testFrame]
 	sum.frame(frame)
 	return sum.is(frame[16:])
 }
@@ -98,6 +98,9 @@ func isWhole(log []byte, at int64) bool {
 // whether somebody wrote one. The other gaps of the log decide.
 func TestAGapInABlockWithoutSalts(t *testing.T) {
 	t.Parallel()
+	if testFrame <= blockSize {
+		t.Skip("each block has the salts of a frame")
+	}
 	oneGoroutine(t)
 	dir := t.TempDir()
 	openStore(t, dir, small)
@@ -129,7 +132,7 @@ func TestAGapInABlockWithoutSalts(t *testing.T) {
 			if err := os.WriteFile(path, log, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if got, unsure, err := isPowerCut(path, int64(len(log))); err != nil || got != c.want || unsure == c.sure {
+			if got, unsure, err := isPowerCut(path, testPage, int64(len(log))); err != nil || got != c.want || unsure == c.sure {
 				t.Errorf("a power cut is %t, unsure %t, with the error %v, want %t and %t", got, unsure, err, c.want, !c.sure)
 			}
 		})
@@ -151,6 +154,9 @@ func hasNoSalts(block int64) bool {
 // agent had given the rows of the commit their checksums, but no part of a commit may come back.
 func TestAPowerCutThatLosesABlockWithoutSalts(t *testing.T) {
 	t.Parallel()
+	if testFrame <= blockSize {
+		t.Skip("each block has the salts of a frame")
+	}
 	oneGoroutine(t)
 	// The block is in another place of the commit with each part.
 	sizes, parts := []int{2, 5, 40}, []int{0, 2, 5}
@@ -195,7 +201,7 @@ func TestAPowerCutThatLosesABlockWithoutSalts(t *testing.T) {
 				// A commit of one row has 8 frames, and each other row has one more. The seal
 				// after them has 8 too.
 				before := int64(16 + part*(rows-2)/5)
-				for i := 0; i == 0 || log() < lost*blockSize-before*frameSize; i++ {
+				for i := 0; i == 0 || log() < lost*blockSize-before*testFrame; i++ {
 					insert(fmt.Sprint("before ", i), 1)
 				}
 				sealAll(t, s)

@@ -49,8 +49,8 @@ type files interface {
 	allMoved() string
 	// logSize is how many bytes the file of the log has.
 	logSize() (int64, error)
-	// pages is how many pages the database and the log have at most.
-	pages() int64
+	// blocks is how many blocks the database and the log have at most.
+	blocks() int64
 	close() error
 }
 
@@ -257,12 +257,12 @@ func (d *dirFiles) logSize() (int64, error) {
 	return info.Size(), nil
 }
 
-func (d *dirFiles) pages() (all int64) { return pagesIn(d.dir) }
+func (d *dirFiles) blocks() (all int64) { return blocksIn(d.dir) }
 
-func pagesIn(dir string) (all int64) {
+func blocksIn(dir string) (all int64) {
 	for _, name := range []string{FileName, FileName + "-wal"} {
 		if info, err := regular(filepath.Join(dir, name)); err == nil {
-			all += info.Size()/pageSize + 1
+			all += info.Size()/blockSize + 1
 		}
 	}
 	return all

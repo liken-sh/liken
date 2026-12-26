@@ -28,6 +28,7 @@ type brokenLog struct {
 	later map[int64]int64
 
 	path string
+	page pageSize
 	// end is where the last commit ends that SQLite reads. hidden is how many ends of a
 	// commit come later, and hiddenWhole is how many of those commits lack no frame.
 	end                 int64
@@ -46,13 +47,19 @@ type brokenLog struct {
 // it, so with the one of its neighbor it proves the frame. The first frame after a
 // damaged one has no such neighbor, and does not count.
 func readLog(dir string, failed *unread) (found brokenLog, err error) {
-	return readLogFile(filepath.Join(dir, FileName+"-wal"), -1, failed)
+	return readLogFile(filepath.Join(dir, FileName+"-wal"), pageSizeIn(dir), -1, failed)
 }
 
 // readLogFile reads the log as SQLite does when it starts. When known is not negative,
 // somebody has the file open, and SQLite shows that many frames, damaged ones too.
-func readLogFile(path string, known int64, failed *unread) (found brokenLog, err error) {
-	found = brokenLog{pages: map[int64]int64{}, later: map[int64]int64{}, path: path, end: max(0, frameAt(known))}
+//
+// page is the size of the pages of the database, which counts when the header of the log is damaged.
+func readLogFile(path string, page pageSize, known int64, failed *unread) (found brokenLog, err error) {
+	if size, ok := pageSizeOfLog(headerOf(path, walHeader-frameHeader)); ok {
+		page = size
+	}
+	frameAt := page.frameAt
+	found = brokenLog{pages: map[int64]int64{}, later: map[int64]int64{}, path: path, page: page, end: max(0, frameAt(known))}
 	if known < 0 {
 		found.end = 0
 	}
@@ -69,7 +76,7 @@ func readLogFile(path string, known int64, failed *unread) (found brokenLog, err
 		return found, err
 	}
 	log := bufio.NewReaderSize(io.NewSectionReader(blocksOf{keptFile{f}, info.Size(), failed}, 0, info.Size()), 1<<20)
-	header, frame := make([]byte, walHeader-frameHeader), make([]byte, frameSize)
+	header, frame := make([]byte, walHeader-frameHeader), make([]byte, page.frame())
 	_, err = io.ReadFull(log, header)
 	if errors.Is(err, io.EOF) {
 		return found, nil
@@ -82,7 +89,7 @@ func readLogFile(path string, known int64, failed *unread) (found brokenLog, err
 	sum.add(header[:24])
 	salts := bytes.Clone(header[16:24]) // An earlier log has other ones.
 	stopped, before := false, make([]byte, frameHeader)
-	if binary.BigEndian.Uint32(header) != littleEndianLog || binary.BigEndian.Uint32(header[8:]) != pageSize || !sum.is(header[24:]) {
+	if binary.BigEndian.Uint32(header) != littleEndianLog || int64(binary.BigEndian.Uint32(header[8:])) != int64(page) || !sum.is(header[24:]) {
 		found.unread, stopped, salts = true, true, nil
 		found.stoppedByDisk = bytes.Equal(header, unreadableBlock[:len(header)])
 	}
@@ -103,8 +110,9 @@ func readLogFile(path string, known int64, failed *unread) (found brokenLog, err
 		fits := sum
 		sum.frame(frame)
 		whole := sum.is(frame[16:])
-		if salts == nil && whole && bytes.Equal(before[8:16], frame[8:16]) {
-			salts = bytes.Clone(frame[8:16]) // The header is damaged.
+		if salts == nil && whole && bytes.Equal(before[8:16], frame[8:16]) && binary.BigEndian.Uint32(frame) != 0 {
+			// The header is damaged. Zeros fit each other too, but no page has the number 0.
+			salts = bytes.Clone(frame[8:16])
 		}
 		present := salts != nil && bytes.Equal(frame[8:16], salts)
 		copy(before, frame)
@@ -115,7 +123,7 @@ func readLogFile(path string, known int64, failed *unread) (found brokenLog, err
 			// A power cut can lose the contents of a frame and spare its header.
 			leftover = known < 0 && present && !noBlock && isLeftover(fits, frame)
 			if leftover {
-				lost, _ := roundOfLog{f, salts}.lacksPartOf(number, true)
+				lost, _ := roundOfLog{f, salts, page}.lacksPartOf(number, true)
 				leftover = !lost
 			}
 		} else if leftover {
@@ -220,7 +228,7 @@ func isLeftover(before logSum, frame []byte) bool {
 	// The sum is linear. A change of the word that is n words before the end changes the
 	// two numbers by that times two neighbors in the sequence of Fibonacci.
 	x, y := uint32(0), uint32(1)
-	for range (8 + pageSize) / 4 {
+	for range (8 + len(frame) - frameHeader) / 4 {
 		// One of the two is odd, and has an inverse.
 		var by uint32
 		if y%2 == 1 {

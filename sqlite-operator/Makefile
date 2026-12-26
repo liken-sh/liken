@@ -52,7 +52,8 @@ CORE_PACKAGES := '/(replica|store|sqlite)(/|$$)'
 # goroutines run a second time with it. In a test with one goroutine it finds
 # nothing, except in state that two tests share, and it makes the test several
 # times slower. Such a test calls oneGoroutine. Before a release, `make
-# deep-race` checks that call, and looks for a race between those tests.
+# deep-race` checks that call, and looks for a race between those tests. The
+# files have small pages in the second run, so a push covers those too.
 RACE := -race -gcflags=github.com/ncruces/go-sqlite3-wasm/v6=-race=false
 SHARD ?= 1
 
@@ -86,7 +87,7 @@ test-go-store:
 	go test $(SHARD_FLAGS) -coverprofile=coverage-store.out ./store
 
 test-go-store-race:
-	go test $(RACE) -vet=off -timeout $(TEST_TIMEOUT) ./store -several.goroutines
+	go test $(RACE) -tags smallpages -vet=off -timeout $(TEST_TIMEOUT) ./store -several.goroutines
 
 # CI's gate job downloads each shard's profile into
 # coverage-shards/<artifact>/coverage.out. This target sums the count
@@ -165,6 +166,12 @@ deep: deep-histories deep-sqlite deep-models deep-cuts deep-faults deep-bits dee
 
 NOW := $(shell date +%s)
 
+# With SMALL_PAGES=1, the files in the checks have pages of 1,024 bytes
+# instead of 4,096. A block of the disk then has several of them.
+SMALL_PAGES ?=
+STORE := $(if $(SMALL_PAGES),-tags smallpages )./store
+AGENT := $(if $(SMALL_PAGES),-tags smallpages ).
+
 HISTORIES_SECONDS ?= 3600
 HISTORIES_FIRST ?= $(NOW)000000
 WORKERS ?= 4
@@ -188,26 +195,26 @@ SQLITE_FIRST ?= $(NOW)
 
 .PHONY: deep-sqlite
 deep-sqlite:
-	go test -count=1 -timeout 30m -run '^TestTheSimulatorRunsOnSQLite$$' ./store -simulate.seeds $(SQLITE_HISTORIES) -simulate.from $(SQLITE_FIRST)
+	go test -count=1 -timeout 30m -run '^TestTheSimulatorRunsOnSQLite$$' $(STORE) -simulate.seeds $(SQLITE_HISTORIES) -simulate.from $(SQLITE_FIRST)
 
 MODELS ?= 300
 MODELS_FIRST ?= $(NOW)
 
 .PHONY: deep-models
 deep-models:
-	go test -count=1 -timeout 30m -run '^TestTriggersMatchTheModel$$' ./store -model.seeds $(MODELS) -model.from $(MODELS_FIRST)
+	go test -count=1 -timeout 30m -run '^TestTriggersMatchTheModel$$' $(STORE) -model.seeds $(MODELS) -model.from $(MODELS_FIRST)
 
 CUTS_FIRST ?= $(NOW)
 
 .PHONY: deep-cuts
 deep-cuts:
 	@echo "power cuts with the seed $(CUTS_FIRST)"
-	go test -count=1 -timeout 30m -run '^(TestPowerCuts|TestAPowerCutThatLosesABlockWithoutSalts)$$' -v ./store -cuts.every 1 -cuts.seed $(CUTS_FIRST)
+	go test -count=1 -timeout 30m -run '^(TestPowerCuts|TestAPowerCutThatLosesABlockWithoutSalts)$$' -v $(STORE) -cuts.every 1 -cuts.seed $(CUTS_FIRST)
 
 # This check has no seed, because it tries each fault there is.
 .PHONY: deep-faults
 deep-faults:
-	go test -count=1 -timeout 2h -run '^TestAFaultAtEachPlace$$' ./store -faults.every
+	go test -count=1 -timeout 2h -run '^TestAFaultAtEachPlace$$' $(STORE) -faults.every
 
 # BITS is how many bits of each value to flip, and 0 is all of them. All
 # of them need no seed.
@@ -215,14 +222,14 @@ BITS ?= 0
 
 .PHONY: deep-bits
 deep-bits:
-	go test -count=1 -timeout 4h -run '^TestABitOfEverySyncTableIsRepaired$$' ./store -bits $(BITS)
+	go test -count=1 -timeout 4h -run '^TestABitOfEverySyncTableIsRepaired$$' $(STORE) -bits $(BITS)
 
 PAGE_BITS ?= 1000
 PAGE_FIRST ?= $(NOW)
 
 .PHONY: deep-pages
 deep-pages:
-	go test -count=1 -timeout 4h -run '^TestABitOfEveryPageIsRepaired$$' ./store -page.bits $(PAGE_BITS) -page.seed $(PAGE_FIRST)
+	go test -count=1 -timeout 4h -run '^TestABitOfEveryPageIsRepaired$$' $(STORE) -page.bits $(PAGE_BITS) -page.seed $(PAGE_FIRST)
 
 # SALVAGE_ROWS is how many rows each table has in the files with the
 # known kinds of damage. A push uses fewer.
@@ -232,15 +239,15 @@ SALVAGES_FIRST ?= $(NOW)
 
 .PHONY: deep-salvage
 deep-salvage:
-	go test -count=1 -timeout 1h -run '^(TestSalvage|TestEveryReadOfAFoldedTreeEnds)$$' ./store -salvage.rows $(SALVAGE_ROWS)
-	go test -count=1 -timeout 1h -run '^TestSalvageOfRandomDamage$$' ./store -salvage.seeds $(SALVAGES) -salvage.from $(SALVAGES_FIRST)
+	go test -count=1 -timeout 1h -run '^(TestSalvage|TestEveryReadOfAFoldedTreeEnds)$$' $(STORE) -salvage.rows $(SALVAGE_ROWS)
+	go test -count=1 -timeout 1h -run '^TestSalvageOfRandomDamage$$' $(STORE) -salvage.seeds $(SALVAGES) -salvage.from $(SALVAGES_FIRST)
 
 KILLS ?= 10000
 KILLS_FIRST ?= $(NOW)
 
 .PHONY: deep-kills
 deep-kills:
-	go test -count=1 -timeout 2h -run '^TestKilled(Processes|WhileItEmptiesTheLog)$$' ./store -kills $(KILLS) -kills.seed $(KILLS_FIRST)
+	go test -count=1 -timeout 2h -run '^TestKilled(Processes|WhileItEmptiesTheLog)$$' $(STORE) -kills $(KILLS) -kills.seed $(KILLS_FIRST)
 
 # The agents of this check need many inotify instances. Next to another test run
 # on the same machine, it can end with "too many open files". A run that
@@ -250,19 +257,19 @@ REPAIR_FIRST ?= $(NOW)
 
 .PHONY: deep-repair
 deep-repair:
-	go test $(RACE) -count=1 -timeout 4h -run '^(TestARepairAtEachFault|TestWhatHappensDuringARepair|TestAnOlderFileDuringARepair)$$' . -repair.every -repair.pairs $(REPAIR_PAIRS) -repair.seed $(REPAIR_FIRST)
+	go test $(RACE) -count=1 -timeout 4h -run '^(TestARepairAtEachFault|TestWhatHappensDuringARepair|TestAnOlderFileDuringARepair)$$' $(AGENT) -repair.every -repair.pairs $(REPAIR_PAIRS) -repair.seed $(REPAIR_FIRST)
 
 AGENT_TIME ?= 10m
 AGENT_SEED ?= $(NOW)
 
 .PHONY: deep-agent
 deep-agent:
-	go test $(RACE) -count=1 -timeout 60m -v -run '^TestSoak$$' . -soak $(AGENT_TIME) -soak-seed $(AGENT_SEED)
+	go test $(RACE) -count=1 -timeout 60m -v -run '^TestSoak$$' $(AGENT) -soak $(AGENT_TIME) -soak-seed $(AGENT_SEED)
 
 # All tests of store/ side by side with the race detector, so it sees state that
 # two tests share. The second command runs them one after the other, and fails
 # when a test that calls oneGoroutine started another goroutine.
 .PHONY: deep-race
 deep-race:
-	go test $(RACE) -count=1 -timeout 60m ./store
-	go test -count=1 -timeout 60m ./store -run '^TestATestWithOneGoroutineStartsNoOther$$' -goroutines.check
+	go test $(RACE) -count=1 -timeout 60m $(STORE)
+	go test -count=1 -timeout 60m $(STORE) -run '^TestATestWithOneGoroutineStartsNoOther$$' -goroutines.check

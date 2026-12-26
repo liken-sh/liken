@@ -43,6 +43,21 @@ type lostBlock struct {
 	at  int64
 }
 
+const diskBlock = 4096
+
+// from is where the block begins. A page of the log can begin anywhere in one.
+func (l lostBlock) from() int64 {
+	if strings.HasSuffix(l.use.file, store.FileName) {
+		return l.at / diskBlock * diskBlock
+	}
+	return l.at
+}
+
+// sharesABlock is whether two small pages of a database go bad together.
+func sharesABlock(name string, a, b int64) bool {
+	return pageBytes < diskBlock && strings.HasSuffix(name, store.FileName) && a/diskBlock == b/diskBlock
+}
+
 // ofTheCopy is whether the disk did not give a block of the damaged file.
 func (l lostBlock) ofTheCopy() bool {
 	return l.use.op == "read" && strings.HasPrefix(l.use.file, "state/copies/")
@@ -160,7 +175,7 @@ func (b *badDisk) use(op, path, from string, at int64) error {
 		if f.kind == longError {
 			// The step can be another one in the next try. A disk that cannot read has
 			// one bad block, and one that cannot write or sync has more.
-			here = here && b.hits == 0 || b.hits > 0 && f.use.op == op && f.use.file == name && (op != "read" || at == b.block)
+			here = here && b.hits == 0 || b.hits > 0 && f.use.op == op && f.use.file == name && (op != "read" || at == b.block || sharesABlock(name, at, b.block))
 		}
 		if here && calledByTheTest() {
 			b.wrong = fmt.Sprintf("%s hit the test and not the agent", f)

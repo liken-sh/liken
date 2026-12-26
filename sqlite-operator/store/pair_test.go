@@ -38,7 +38,7 @@ type side struct {
 
 var digits = regexp.MustCompile(`[0-9]+`)
 
-const pairSchema = `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, a TEXT NOT NULL DEFAULT '');`
+var pairSchema = `CREATE TABLE t (k TEXT NOT NULL PRIMARY KEY, a TEXT NOT NULL DEFAULT '');`
 
 func newPair(t *testing.T, names ...string) *pair {
 	p := &pair{t: t, now: 1_800_000_000_000, names: names, n: map[string]*side{}, bad: map[string]int{}, failed: map[string]error{}}

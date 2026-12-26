@@ -105,6 +105,12 @@ a check starts at the time of the run, so each run covers new cases.
 | `deep-agent` | A durable edit that is lost, or a copy that does not catch up, while four whole agents restart, reboot, lose the network, and lose or damage their files. | `AGENT_TIME`, `AGENT_SEED` | `AGENT_TIME`, 10 minutes by default |
 | `deep-race` | A data race in a test of `store/` that a push runs only without the race detector, and a test that calls `oneGoroutine` although it starts another goroutine. | none | twice as long as all tests of `store/` with the race detector. It needs up to 3 GB of memory. |
 
+The files of these checks, except `deep-histories`, have pages of 4,096
+bytes. With `SMALL_PAGES=1`, they have 1,024 bytes, and one block of the disk
+has parts of several pages. After a change to code that reads the file or its
+log without SQLite, run them both ways. In a test of `store/`, take the size
+from `testPage` and `frameAt`, and run it with `-tags smallpages` too.
+
 Run `deep-histories` after each change to the core in `replica/` or to the
 simulator in `replica/simulate/`. Such a change can make a saved history
 miss its fault, or keep the search from finding it.

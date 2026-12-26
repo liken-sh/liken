@@ -111,7 +111,7 @@ func (w *wreck) claim(t *testing.T, table string, size uint64) {
 		t.Fatal(err)
 	}
 	leaves := w.pages[table]
-	page := file[(leaves[len(leaves)/2]-1)*pageSize:][:pageSize]
+	page := file[(leaves[len(leaves)/2]-1)*testPage:][:testPage]
 	// The key is 32 bytes of text. The first cell of the content area is the
 	// one with the most room after it.
 	const key, header = 32, 7

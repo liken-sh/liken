@@ -273,7 +273,7 @@ func TestSalvageMarksNothingFromAnotherTable(t *testing.T) {
 		}
 		// This starts the log again, without the first page.
 		must(t, p, `UPDATE b SET a = 'y' WHERE k = 1`)
-		breakFile(t, dir, 0, pageSize)
+		breakFile(t, dir, 0, testPage)
 		into := openStore(t, t.TempDir(), schema)
 		found, err := Salvage(t.Context(), dir, into)
 		if err != nil {
@@ -370,7 +370,7 @@ func TestASalvageWithAMarkerChangesTheSite(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	breakFile(t, dir, 0, pageSize)
+	breakFile(t, dir, 0, testPage)
 	if _, err := Open(t.Context(), Options{Dir: dir, BootID: testBoot}); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("opening the damaged file gave the error %v", err)
 	}

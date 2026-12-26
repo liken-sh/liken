@@ -112,8 +112,8 @@ func copyFile(ctx context.Context, from, to string) (unreadable int64, err error
 	return unreadable, errors.Join(err, keptFile{out}.Sync())
 }
 
-// blockSize is what the kernel reads at least, and the size of a page.
-const blockSize = pageSize
+// blockSize is what the kernel reads at least.
+const blockSize = 4096
 
 // unreadableBlock takes the place of a block that the disk did not give. Zeros
 // would look like the contents of a large value, and a row without a checksum

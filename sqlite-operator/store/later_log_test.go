@@ -50,7 +50,7 @@ func laterCopy(t *testing.T, sealed bool, edit string, more ...string) later {
 	}
 	first := dir
 	dir = writeFiles(t, files)
-	breakLog(t, dir, frameAt(2)+100)
+	breakLog(t, dir, frameAt(hurt)+100)
 	return later{dir, contents(t, dir), first}
 }
 
@@ -174,6 +174,21 @@ func TestLaterCommitsAlwaysGiveANewSite(t *testing.T) {
 	}
 }
 
+// The disk gives zeros for the start of the log, with the header and whole frames.
+func TestALogThatStartsWithZeros(t *testing.T) {
+	t.Parallel()
+	oneGoroutine(t)
+	for frames := range int64(6) {
+		l := laterCopy(t, false, insertEdit)
+		log := []byte(l.files[FileName+"-wal"])
+		clear(log[:frameAt(frames)])
+		l.files[FileName+"-wal"] = string(log)
+		if got := restarted(t, writeFiles(t, l.files), testBoot).Regained(); got == nil || got.LeftOut < 9 || len(got.Kept) != 1 {
+			t.Errorf("without %d frames, Open says %+v", frames, got)
+		}
+	}
+}
+
 // Each page of one tree is damaged in the later commits. An edit without its version comes
 // back as doubtful. One without its contents is counted, also when two tables have the
 // same form and nothing says which of them the version is of.
@@ -197,15 +212,16 @@ func TestLaterCommitsWithoutOneTree(t *testing.T) {
 			files := contents(t, dir)
 			delete(files, FileName+"-shm")
 			must(t, p, `PRAGMA wal_checkpoint(TRUNCATE)`)
-			pages := leaves([]byte(contents(t, dir)[FileName]), int64(count(t, p, `SELECT rootpage FROM sqlite_schema WHERE name = '`+c.tree+`'`)))
+			root := int64(count(t, p, `SELECT rootpage FROM sqlite_schema WHERE name = '`+c.tree+`'`))
+			pages := append(leaves([]byte(contents(t, dir)[FileName]), root), root) // It was a leaf at first.
 			if err := errors.Join(p.Close(), s.Close()); err != nil {
 				t.Fatal(err)
 			}
 			log := []byte(files[FileName+"-wal"])
-			end := int64(bytes.Index(log, []byte("edit 0"))) - pageSize
-			for at := frameAt(0); at < int64(len(log)); at += frameSize {
+			end := int64(bytes.Index(log, []byte("edit 0"))) - testPage
+			for at := frameAt(0); at < int64(len(log)); at += testFrame {
 				if at > end && slices.Contains(pages, int64(binary.BigEndian.Uint32(log[at:]))) {
-					log[at+frameHeader+3500] ^= 1
+					log[at+frameHeader+testPage*7/8] ^= 1
 				}
 			}
 			files[FileName+"-wal"] = string(log)
@@ -220,7 +236,11 @@ func TestLaterCommitsWithoutOneTree(t *testing.T) {
 				t.Fatal("Open says nothing")
 			}
 			back := int(count(t, program(t, dir), `SELECT count(*) FROM t WHERE k LIKE 'edit%'`))
-			if c.tree == "t" && got.LeftOut < 30-back || c.tree != "t" && (back < 30 || got.Doubtful < 25) {
+			uncounted := 0
+			if testPage < DefaultPageSize {
+				uncounted = 5 // LeftOut says at least how many there were.
+			}
+			if c.tree == "t" && got.LeftOut < 30-back-uncounted || c.tree != "t" && (back < 30 || got.Doubtful < 25) {
 				t.Errorf("%d of 30 edits are back, and Open says %+v", back, got)
 			}
 		})
@@ -234,8 +254,8 @@ func TestOpenTellsTheCounterThatTheFileHad(t *testing.T) {
 	t.Parallel()
 	oneGoroutine(t)
 	for name, place := range map[string]func(size int64) int64{
-		"damage in an early commit": func(int64) int64 { return frameAt(2) + 100 },
-		"damage in the last commit": func(size int64) int64 { return size - 2*frameSize + 100 },
+		"damage in an early commit": func(int64) int64 { return frameAt(hurt) + 100 },
+		"damage in the last commit": func(size int64) int64 { return size - 2*testFrame + 100 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -294,7 +314,7 @@ func TestOnlyUnsyncedEditsAreLostInAPowerCut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			l := laterCopy(t, false, `UPDATE t SET a = 'edit %d' WHERE k = 'old'`, fmt.Sprint(`UPDATE liken_state SET held_through = `, c.held))
 			log := []byte(l.files[FileName+"-wal"])
-			clear(log[frameAt(2)/blockSize*blockSize:][:2*blockSize]) // with the damage of laterCopy
+			clear(log[frameAt(hurt)/blockSize*blockSize:][:2*blockSize]) // with the damage of laterCopy
 			l.files[FileName+"-wal"] = string(log)
 			s, err := Open(t.Context(), Options{Dir: writeFiles(t, l.files), Schema: readSchema(t, small), BootID: "boot-2", Recorded: c.recorded})
 			if err != nil {
@@ -394,7 +414,7 @@ func TestDamageUnderAnOpenFile(t *testing.T) {
 	for i := range 10 {
 		must(t, p, fmt.Sprintf(insertEdit, i))
 	}
-	breakLog(t, dir, frameAt(2)+100)
+	breakLog(t, dir, frameAt(hurt)+100)
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -419,16 +439,16 @@ func TestOpenSaysNothingWithoutALaterCommit(t *testing.T) {
 		},
 		"a damaged frame in the last commit": func(t *testing.T, p *sqlite3.Conn, dir string, files map[string]string) {
 			log := []byte(files[FileName+"-wal"])
-			log[int64(len(log))-2*frameSize+100] ^= 1
+			log[int64(len(log))-2*testFrame+100] ^= 1
 			files[FileName+"-wal"] = string(log)
 		},
 		"a transaction without its end": func(t *testing.T, p *sqlite3.Conn, dir string, files map[string]string) {
 			must(t, p, `PRAGMA cache_size = 5; BEGIN; WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) INSERT INTO t SELECT 'unfinished' || i, hex(randomblob(100)) FROM n`)
 			log := []byte(contents(t, dir)[FileName+"-wal"])
-			if int64(len(log)) < int64(len(files[FileName+"-wal"]))+20*frameSize {
+			if int64(len(log)) < int64(len(files[FileName+"-wal"]))+20*testFrame {
 				t.Fatal("the log has no frame of the transaction")
 			}
-			log[int64(len(files[FileName+"-wal"]))+3*frameSize+100] ^= 1
+			log[int64(len(files[FileName+"-wal"]))+3*testFrame+100] ^= 1
 			files[FileName+"-wal"] = string(log)
 		},
 		"an earlier round of the log": func(t *testing.T, p *sqlite3.Conn, dir string, files map[string]string) {
@@ -638,6 +658,9 @@ func TestABadBlockAndADamagedFrame(t *testing.T) {
 		edits int64
 	}{{"after the damaged frame", 24, true, 10}, {"right after it", 4, true, 10}, {"before it", 1, false, 0}} {
 		t.Run(c.name, func(t *testing.T) {
+			if damaged := frameAt(hurt) / blockSize; !c.opens && c.block > damaged {
+				t.Skip("with small pages, the damaged frame is in the first block")
+			}
 			l := laterCopy(t, true, insertEdit)
 			written := false // The disk then has another sector.
 			end := FailIO(func(op, path string, at int64) bool {
@@ -691,7 +714,7 @@ func TestLaterCommitsOnANewLeaf(t *testing.T) {
 			for n := 0; split < 0; n++ {
 				must(t, p, fmt.Sprintf(`INSERT INTO t VALUES ('early%d', hex(randomblob(50)))`, n))
 				log := contents(t, dir)[FileName+"-wal"]
-				for at := frameAt(0); at < int64(len(log)); at += frameSize {
+				for at := frameAt(0); at < int64(len(log)); at += testFrame {
 					if binary.BigEndian.Uint32([]byte(log[at:])) == root {
 						split = at
 					}
@@ -780,7 +803,7 @@ func TestEveryWholeCommitIsAccountedFor(t *testing.T) {
 			dir = writeFiles(t, files)
 			var broken []int64
 			for range 1 + r.IntN(3) {
-				at := frameAt(r.Int64N(int64(len(files[FileName+"-wal"])) / frameSize))
+				at := frameAt(r.Int64N(int64(len(files[FileName+"-wal"])) / testFrame))
 				breakLog(t, dir, at+100)
 				broken = append(broken, at)
 			}

@@ -12,14 +12,14 @@ func TestOneChangedWordIsDamage(t *testing.T) {
 	oneGoroutine(t)
 	r := rand.New(rand.NewPCG(1, 2))
 	before := logSum{r.Uint32(), r.Uint32()}
-	frame := make([]byte, frameSize)
+	frame := make([]byte, testFrame)
 	for i := range frame {
 		frame[i] = byte(r.Uint32())
 	}
 	sum := before
 	sum.frame(frame)
 	sum.put(frame[16:])
-	for at := 0; at < frameSize; at += 4 {
+	for at := 0; at < testFrame; at += 4 {
 		if at >= 8 && at < frameHeader {
 			continue // the salts and the sum itself
 		}

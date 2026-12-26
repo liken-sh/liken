@@ -1,8 +1,13 @@
 package store
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/ncruces/go-sqlite3"
+
+	"github.com/liken-sh/liken/sqlite-operator/replica"
 )
 
 // ownSite says that this copy made the edit. The site of now counts even when
@@ -23,6 +28,12 @@ type table struct {
 	readAgain, hasVersion, hasRow    string
 	delete, write, writeShadow, seal string
 	edits, doubtful, doubtfulKeys    string
+	// indexed has the places of the Columns that an index of the schema has, and
+	// readIndexed reads them. See writeChanged.
+	indexed     []int
+	readIndexed string
+	insert      string // write without what it does to a row that is there
+	written     map[string]string
 	// firstKeys and nextKeys list the keys of the table, each with whether it
 	// has no version. readStray is the contents of one row.
 	firstKeys, nextKeys, readStray string
@@ -31,24 +42,26 @@ type table struct {
 func prepareTables(s *Schema) map[string]*table {
 	tables := map[string]*table{}
 	for i := range s.Tables {
-		tables[s.Tables[i].Name] = prepareTable(&s.Tables[i])
+		tables[s.Tables[i].Name] = prepareTable(&s.Tables[i], s.Indexes)
 	}
 	return tables
 }
 
-func prepareTable(t *Table) *table {
-	p := &table{Table: t}
-	for i := range t.Columns {
+func prepareTable(t *Table, indexes []Index) *table {
+	p := &table{Table: t, written: map[string]string{}}
+	for i, c := range t.Columns {
 		p.sorted = append(p.sorted, i)
+		if slices.ContainsFunc(indexes, func(x Index) bool { return x.Table == t.Name && slices.Contains(x.columns, c.Name) }) {
+			p.indexed = append(p.indexed, i)
+		}
 	}
 	slices.SortFunc(p.sorted, func(a, b int) int { return strings.Compare(t.Columns[a].Name, t.Columns[b].Name) })
 
 	name, shadow := quote(t.Name), quote(shadowName(t.Name))
 	key := keyList(t, "")
-	var all, update []string
+	var all []string
 	for _, c := range t.Columns {
 		all = append(all, quote(c.Name))
-		update = append(update, quote(c.Name)+" = excluded."+quote(c.Name))
 	}
 	isKey, plainKey := make([]string, len(t.Key)), make([]string, len(t.Key))
 	for i, k := range t.Key {
@@ -95,12 +108,15 @@ func prepareTable(t *Table) *table {
 
 	p.delete = "DELETE FROM " + name + " WHERE " + whereKey
 	// An upsert keeps the entries of the indexes that do not change.
-	p.write = "INSERT INTO " + name + "(" + strings.Join(append([]string{key}, all...), ", ") + ") VALUES (" +
+	p.insert = "INSERT INTO " + name + "(" + strings.Join(append([]string{key}, all...), ", ") + ") VALUES (" +
 		places(len(t.Key)+len(t.Columns)) + ") ON CONFLICT(" + key + ") DO "
-	if len(update) == 0 {
-		p.write += "NOTHING"
-	} else {
-		p.write += "UPDATE SET " + strings.Join(update, ", ")
+	p.write = p.insert + p.update(nil)
+	if len(p.indexed) > 0 {
+		var read []string
+		for _, i := range p.indexed {
+			read = append(read, quote(t.Columns[i].Name))
+		}
+		p.readIndexed = "SELECT " + strings.Join(read, ", ") + " FROM " + name + " WHERE " + whereKey
 	}
 	version := []string{"liken_seq", "liken_at", "liken_site", "liken_n", "liken_lo", "liken_past", "liken_dead", "liken_sum", "liken_leaf", "liken_sealed"}
 	var replaced []string
@@ -137,3 +153,50 @@ func (t *table) selection(local string) string {
 }
 
 func places(n int) string { return strings.TrimSuffix(strings.Repeat("?, ", n), ", ") }
+
+// update is what write does to a row that is there, for all columns but some.
+func (t *table) update(without []int) string {
+	var set []string
+	for i, c := range t.Columns {
+		if !slices.Contains(without, i) {
+			set = append(set, quote(c.Name)+" = excluded."+quote(c.Name))
+		}
+	}
+	if len(set) == 0 {
+		return "NOTHING"
+	}
+	return "UPDATE SET " + strings.Join(set, ", ")
+}
+
+// mostWritten bounds how many statements of writeChanged stay prepared.
+const mostWritten = 16
+
+// writeChanged is write without the indexed columns that keep their value. SQLite
+// writes the entry of an index again when a statement names a column of it, also with
+// the same value, and that is one more page of the log for each index.
+func (tx *tx) writeChanged(t *table, key []replica.Value, values []*replica.Value) (string, error) {
+	if len(t.indexed) == 0 {
+		return t.write, nil
+	}
+	var same []int
+	if err := tx.eachValues(func(row *sqlite3.Stmt) error {
+		for at, i := range t.indexed {
+			if columnValue(row, at).Equal(*values[i]) {
+				same = append(same, i)
+			}
+		}
+		return nil
+	}, t.readIndexed, key); err != nil || len(same) == 0 {
+		return t.write, err
+	}
+	name := fmt.Sprint(same)
+	sql, ok := t.written[name]
+	if !ok {
+		if len(t.written) == mostWritten {
+			return t.write, nil
+		}
+		sql = t.insert + t.update(same)
+		t.written[name] = sql
+	}
+	return sql, nil
+}

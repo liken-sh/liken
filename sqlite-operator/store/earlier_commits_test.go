@@ -23,7 +23,7 @@ const alikeWithIndex = `
 	CREATE TABLE w (k TEXT NOT NULL PRIMARY KEY, a TEXT) WITHOUT ROWID;
 	CREATE INDEX by_a ON w (a)`
 
-func framesIn(log string) int64 { return (int64(len(log)) - frameAt(0)) / frameSize }
+func framesIn(log string) int64 { return (int64(len(log)) - frameAt(0)) / testFrame }
 
 // endsAt is the number of the frame that ends each commit.
 func endsAt(log string) (ends []int64) {
@@ -162,9 +162,9 @@ func TestTwoTablesWithTheSameContents(t *testing.T) {
 		breakLog(t, aside, frameAt(frame)+100)
 		check(fmt.Sprint("frame ", frame), aside)
 	}
-	for page := 1; page < len(files[FileName])/pageSize; page++ {
+	for page := 1; page < len(files[FileName])/testPage; page++ {
 		data := []byte(files[FileName])
-		copy(data[page*pageSize:], make([]byte, 60))
+		copy(data[page*testPage:], make([]byte, 60))
 		check(fmt.Sprint("page ", page+1), writeFiles(t, map[string]string{FileName: string(data), FileName + "-wal": files[FileName+"-wal"]}))
 	}
 }
@@ -388,7 +388,7 @@ func TestAnAcknowledgedEditStays(t *testing.T) {
 			log := files[FileName+"-wal"]
 			if hidden {
 				must(t, p, `INSERT INTO t VALUES ('killed', 'x')`)
-				log = contents(t, dir)[FileName+"-wal"][:len(log)+2*frameSize]
+				log = contents(t, dir)[FileName+"-wal"][:len(log)+2*testFrame]
 			}
 			files[FileName+"-wal"] = log + behind[len(log):]
 			if err := errors.Join(p.Close(), lost.Close(), s.Close()); err != nil {

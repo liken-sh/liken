@@ -52,6 +52,7 @@ The proposed schema and the nodes that should keep durable copies.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="spec--schema"></span>`schema` | string | yes | SQLite statements that create the tables and indexes, up to 128 KiB in UTF-8. Each table needs a non-null primary key. An edit may add a table or a column with a constant default, or add or remove an index. |
+| <span id="spec--pagesize"></span>`pageSize` | integer | no | Bytes in each page of the file. SQLite writes whole pages, so a smaller page makes a small edit write less to the disk, and it makes a read of a large table slower. Choose 1024 for a small database that a program edits every second. After a change, the agent of each node writes the file again with the new size as soon as no pod of the node mounts the database. Until then, the copy works with the size that it has, which `status.pageSize` of its `DatabaseCopy` gives. Copies with different sizes replicate as usual. One of: `1024`, `2048`, `4096`. Default: `4096`. |
 | <span id="spec--durable"></span>`durable` | [object](#specdurable) | no | Placement of keepers. By default two keepers can run on any two nodes. |
 
 ### spec.durable

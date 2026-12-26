@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"maps"
@@ -17,6 +18,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/sqlite-operator/sqlite"
+	"github.com/liken-sh/liken/sqlite-operator/store"
 )
 
 // cluster is what the agent watches in the API server. While the API server
@@ -198,6 +200,7 @@ func (a *nodeAgent) learn(d *database, from *sqlite.Database) {
 	if f.Copies == 0 {
 		f.Copies = 2 // the default of the CRD
 	}
+	f.PageSize = cmp.Or(int(from.Spec.PageSize), store.DefaultPageSize)
 	d.name()
 	if durable, known := a.matches(from.Spec.Durable.NodeSelector); known {
 		f.Durable = durable

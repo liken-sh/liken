@@ -37,7 +37,7 @@ func TestSalvageScansFromBothEnds(t *testing.T) {
 			w.flip(t, name, 1)
 		}
 	}
-	d, err := openDamaged(t.Context(), readOnlyVFS{dir: w.dir, withLog: true, failed: &unread{}})
+	d, err := openDamaged(t.Context(), readOnlyVFS{dir: w.dir, page: testPage, withLog: true, failed: &unread{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestSalvageFindsTheNumbersBetweenDamagedPages(t *testing.T) {
 			broken := []int64{versions[0], versions[4], versions[8], versions[len(versions)-1]}
 			most := w.entries(t, broken)
 			for _, page := range slices.Concat(broken, w.pages["liken_seq_t"], w.pages["liken_leaf_t"]) {
-				breakFile(t, aside, (page-1)*pageSize, pageSize)
+				breakFile(t, aside, (page-1)*testPage, testPage)
 			}
 			found, err := Salvage(t.Context(), aside, openStore(t, t.TempDir(), integer))
 			if err != nil {
@@ -136,7 +136,7 @@ func TestSalvageInventsNoDeletion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			page := file[(root-1)*pageSize : root*pageSize]
+			page := file[(root-1)*testPage : root*testPage]
 			copy(page, bytes.ReplaceAll(page, []byte(c.key), []byte(c.other)))
 			if err := os.WriteFile(filepath.Join(aside, FileName), file, 0o600); err != nil {
 				t.Fatal(err)

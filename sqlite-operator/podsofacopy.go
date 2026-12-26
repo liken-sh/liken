@@ -55,6 +55,11 @@ func (d *database) heldByPlugin() bool {
 	}
 	if err == nil {
 		defer file.Close()
+		d.own.mu.Lock()
+		defer d.own.mu.Unlock()
+		if d.own.held {
+			return false // Nobody else can have it.
+		}
 		lock := lockOf(dir, exclusive)
 		err = unix.FcntlFlock(file.Fd(), unix.F_OFD_GETLK, &lock)
 		if err == nil {

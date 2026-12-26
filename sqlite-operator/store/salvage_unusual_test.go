@@ -44,7 +44,7 @@ func TestSalvageOfAnUnusualFile(t *testing.T) {
 		{"more rows than one merge takes", small, sixty + `INSERT INTO t SELECT i, zeroblob(250000) FROM n`, nil, "",
 			Salvaged{Rows: 60, Seen: 60, Sites: 1}},
 		{"a long schema on a damaged page", `CREATE TABLE t(k TEXT NOT NULL PRIMARY KEY, a TEXT` + columns.String() + `)`, `INSERT INTO t(k, a) VALUES ('one', 'x'), ('two', 'y')`,
-			func(t *testing.T, dir string) { breakFile(t, dir, 0, pageSize) }, "",
+			func(t *testing.T, dir string) { breakFile(t, dir, 0, testPage) }, "",
 			Salvaged{Rows: 2, Seen: 2, Sites: 1, GuessedSchema: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -104,8 +104,8 @@ func TestSalvageOfLostRecordsAroundADamagedPage(t *testing.T) {
 	}
 	pages := leaves(file, rootOf(t, dir, "liken_lost"))
 	broken := pages[len(pages)/2]
-	breakFile(t, aside, (broken-1)*pageSize, pageSize)
-	on := int(binary.BigEndian.Uint16(file[(broken-1)*pageSize+3:]))
+	breakFile(t, aside, (broken-1)*testPage, testPage)
+	on := int(binary.BigEndian.Uint16(file[(broken-1)*testPage+3:]))
 	fresh := t.TempDir()
 	found, err := Salvage(t.Context(), aside, openStore(t, fresh, small))
 	if err != nil {
@@ -126,7 +126,7 @@ func swapEntries(t *testing.T, dir string, page int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := file[(page-1)*pageSize : page*pageSize]
+	b := file[(page-1)*testPage : page*testPage]
 	const pointers = 8
 	last := pointers + 2*(int(binary.BigEndian.Uint16(b[3:]))-1)
 	first := slices.Clone(b[pointers : pointers+2])

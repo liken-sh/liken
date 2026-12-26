@@ -235,7 +235,7 @@ func TestTheCheckLeavesOutOnlyWhatSQLiteCannotRead(t *testing.T) {
 	if err := errors.Join(p.Close(), s.Close(), os.Remove(filepath.Join(dir, FileName+"-wal"))); err != nil {
 		t.Fatal(err)
 	}
-	breakFile(t, dir, (root-1)*pageSize, pageSize)
+	breakFile(t, dir, (root-1)*testPage, testPage)
 	if err := checkFile(t.Context(), prepared(t, dir), maxCheckMemory); !errors.Is(err, ErrDamaged) {
 		t.Errorf("after the damage: %v, want %v", err, ErrDamaged)
 	}

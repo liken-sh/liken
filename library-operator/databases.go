@@ -44,8 +44,9 @@ type Database struct {
 func (d *Database) GetObjectMeta() memo.Meta { return &d.Metadata }
 
 type DatabaseSpec struct {
-	Schema  string        `json:"schema"`
-	Durable DurableCopies `json:"durable,omitzero"`
+	Schema   string        `json:"schema"`
+	Durable  DurableCopies `json:"durable,omitzero"`
+	PageSize int           `json:"pageSize,omitempty"`
 }
 
 // DurableCopies is on how many machines a Database keeps a copy for good, and
@@ -163,10 +164,17 @@ func buildCatalogDatabase(catalog *NamespaceCatalog, live *Database) *Database {
 	return database
 }
 
+// progressPageSize is the smallest page of SQLite that sqlite-operator allows. A playing
+// film saves its position every second, which is a few bytes, and each copy of the history
+// writes whole pages for it.
+const progressPageSize = 1024
+
 // buildProgressDatabase names no owner, so the watch history stays when a
 // person deletes the Catalog.
 func buildProgressDatabase(catalog *NamespaceCatalog, live *Database) *Database {
-	return buildDatabase(catalog, progressDatabaseName(catalog.Metadata.Name), progressSchema, progressCopies(catalog), live)
+	database := buildDatabase(catalog, progressDatabaseName(catalog.Metadata.Name), progressSchema, progressCopies(catalog), live)
+	database.Spec.PageSize = progressPageSize
+	return database
 }
 
 // standDatabases makes and reads the Databases of each namespace with one
@@ -236,6 +244,9 @@ func databaseStands(desired, live *Database) bool {
 		if !slices.Contains(live.Metadata.OwnerReferences, owner) {
 			return false
 		}
+	}
+	if desired.Spec.PageSize != 0 && live.Spec.PageSize != desired.Spec.PageSize {
+		return false
 	}
 	return live.Spec.Schema == desired.Spec.Schema && reflect.DeepEqual(live.Spec.Durable, desired.Spec.Durable)
 }

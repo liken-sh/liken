@@ -295,5 +295,5 @@ func (f diskFiles) logSize() (int64, error) {
 	defer f.disk.mu.Unlock()
 	return int64(len(f.disk.files[diskDatabase+"-wal"])), nil
 }
-func (f diskFiles) pages() int64 { return pendingUnsure }
-func (f diskFiles) close() error { return nil }
+func (f diskFiles) blocks() int64 { return pendingUnsure }
+func (f diskFiles) close() error  { return nil }

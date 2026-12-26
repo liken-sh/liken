@@ -31,8 +31,8 @@ func TestSalvageEndsNextToADamagedRowID(t *testing.T) {
 	t.Parallel()
 	w := newWreck(t)
 	pages := w.pages["liken_sync_t"]
-	breakFile(t, w.dir, (pages[14]-1)*pageSize+293, 1615)
-	breakFile(t, w.dir, (pages[78]-1)*pageSize+1584, 1959)
+	breakFile(t, w.dir, (pages[14]-1)*testPage+293, 1615)
+	breakFile(t, w.dir, (pages[78]-1)*testPage+1584, 1959)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	found, err := Salvage(ctx, w.dir, openStore(t, t.TempDir(), salvageSchema))
@@ -50,7 +50,7 @@ func (w *wreck) fold(t *testing.T, name string, root int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := func(number int64) []byte { return file[(number-1)*pageSize:][:pageSize] }
+	page := func(number int64) []byte { return file[(number-1)*testPage:][:testPage] }
 	// The pages between the first and the last one can come from any tree.
 	others := w.pages["w"]
 	levels := slices.Concat([]int64{root}, others[len(others)-5:], w.pages[name][:1])
@@ -71,10 +71,10 @@ func (w *wreck) fold(t *testing.T, name string, root int64) {
 	}
 }
 
-// interior makes a page of a table with 200 entries for one child. The first page
+// interior makes a page of a table with many entries for one child. The first page
 // of a file keeps the header of the file.
 func interior(p []byte, number int64, child uint32) {
-	const entries, size = 200, 5
+	const entries, size = min(200, testPage/10), 5
 	at := 0
 	if number == 1 {
 		at = 100
@@ -82,10 +82,10 @@ func interior(p []byte, number int64, child uint32) {
 	clear(p[at:])
 	p[at] = 5
 	binary.BigEndian.PutUint16(p[at+3:], entries)
-	binary.BigEndian.PutUint16(p[at+5:], pageSize-entries*size)
+	binary.BigEndian.PutUint16(p[at+5:], testPage-entries*size)
 	binary.BigEndian.PutUint32(p[at+8:], child)
 	for i := range entries {
-		cell := pageSize - (i+1)*size
+		cell := testPage - (i+1)*size
 		binary.BigEndian.PutUint16(p[at+12+2*i:], uint16(cell))
 		binary.BigEndian.PutUint32(p[cell:], child)
 		p[cell+4] = 100 // the row ID

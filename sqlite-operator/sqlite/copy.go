@@ -133,7 +133,9 @@ type DatabaseCopyStatus struct {
 	OldestUnsentEdit *meta.Time   `json:"oldestUnsentEdit,omitempty"`
 	Comparisons      []Comparison `json:"comparisons,omitempty"`
 	LostEdits        int64        `json:"lostEdits"`
-	Conditions       []Condition  `json:"conditions,omitempty"`
+	// PageSize is that of the file now, which can differ from the one of the Database.
+	PageSize   int32       `json:"pageSize,omitempty"`
+	Conditions []Condition `json:"conditions,omitempty"`
 }
 
 type Comparison struct {

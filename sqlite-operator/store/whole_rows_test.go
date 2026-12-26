@@ -104,7 +104,7 @@ func wholeRowsAreLast(t *testing.T, r *rand.Rand) (proven, doubtful int) {
 		at := max(from, walHeader) + r.IntN(to-max(from, walHeader))
 		switch r.IntN(3) {
 		case 0:
-			clear(log[at:min(to, at+r.IntN(40)*frameSize)])
+			clear(log[at:min(to, at+r.IntN(40)*testFrame)])
 		case 1:
 			clear(log[at-at%blockSize : at-at%blockSize+blockSize])
 		default:

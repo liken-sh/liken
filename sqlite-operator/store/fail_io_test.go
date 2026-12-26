@@ -49,7 +49,7 @@ func TestRefillOnADiskThatFails(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		at, size int64
-	}{{"the first page is broken", 0, pageSize}, {"later pages are broken", 5 * pageSize, 10 * pageSize}} {
+	}{{"the first page is broken", 0, testPage}, {"later pages are broken", 5 * testPage, 10 * testPage}} {
 		t.Run(c.name, func(t *testing.T) {
 			// run fails the step with the number at of the files in dir.
 			run := func(dir string, at int, stays bool, f func() error) (steps int, err error) {

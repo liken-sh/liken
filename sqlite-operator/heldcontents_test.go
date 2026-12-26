@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,8 +72,18 @@ func (m *machine) breakOnlyTheIndex() {
 	name := filepath.Join(m.copyDir(), store.FileName)
 	data, err := os.ReadFile(name)
 	check(m.w.t, err)
-	index := data[(page-1)*4096 : page*4096]
-	copy(index, bytes.ReplaceAll(index, []byte("row-050-x"), []byte("row-050-y")))
+	var change func(number int)
+	change = func(number int) {
+		index := data[(number-1)*pageBytes : number*pageBytes]
+		if index[0] == 0x02 { // It is above others.
+			change(int(binary.BigEndian.Uint32(index[8:])))
+			for i := range int(binary.BigEndian.Uint16(index[3:])) {
+				change(int(binary.BigEndian.Uint32(index[binary.BigEndian.Uint16(index[12+2*i:]):])))
+			}
+		}
+		copy(index, bytes.ReplaceAll(index, []byte("row-050-x"), []byte("row-050-y")))
+	}
+	change(page)
 	check(m.w.t, os.WriteFile(name, data, 0o600))
 	if checkFile(m.w.t.Context(), m.copyDir(), "PRAGMA integrity_check") == nil {
 		m.w.t.Fatal("the index is not damaged")

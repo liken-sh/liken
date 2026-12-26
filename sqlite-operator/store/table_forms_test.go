@@ -47,7 +47,7 @@ func TestNoEditIsGoneInSilence(t *testing.T) {
 					for frame := words; frame <= ends[len(ends)-2]; frame += int64(*laterEvery) {
 						broken := []byte(log)
 						for word := range words {
-							broken[frameAt(frame)+100+word*800] ^= 0x15
+							broken[frameAt(frame)+100+word*testPage/5] ^= 0x15
 						}
 						files[FileName+"-wal"] = string(broken)
 						silent(t, writeFiles(t, files), schema, edits, frame)

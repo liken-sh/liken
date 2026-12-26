@@ -178,7 +178,7 @@ func newWreckOf(t *testing.T, seed uint64, old int) *wreck {
 
 // leaves lists the leaf pages of a table or an index.
 func leaves(file []byte, number int64) (all []int64) {
-	page := file[(number-1)*pageSize : number*pageSize]
+	page := file[(number-1)*testPage : number*testPage]
 	header := 0
 	if number == 1 {
 		header = 100
@@ -200,7 +200,7 @@ func (w *wreck) flip(t *testing.T, name string, count int) {
 		t.Fatalf("%s has %d leaf pages", name, len(pages))
 	}
 	for _, page := range w.spread(name, count) {
-		breakFile(t, w.dir, (page-1)*pageSize, pageSize)
+		breakFile(t, w.dir, (page-1)*testPage, testPage)
 	}
 }
 
@@ -222,7 +222,7 @@ func (w *wreck) entries(t *testing.T, pages []int64) (count int) {
 		t.Fatal(err)
 	}
 	for _, page := range pages {
-		header := file[(page-1)*pageSize:]
+		header := file[(page-1)*testPage:]
 		count += int(binary.BigEndian.Uint16(header[3:]))
 		if header[0] == 10 {
 			count++
@@ -262,15 +262,18 @@ func testSalvage(t *testing.T, rows int, only string) {
 	// also has its key.
 	deleted := whole.later
 	// The new pages of an edit are at the end of the file. No page above a
-	// leaf is there.
+	// leaf is there, except that a small page above some leaves can be, with rows of its own.
 	info, err := os.Stat(filepath.Join(whole.dir, FileName))
 	if err != nil {
 		t.Fatal(err)
 	}
 	end := info.Size() * 9 / 10
 	cut := deleted
+	if testPage < DefaultPageSize {
+		cut += 10
+	}
 	for _, name := range []string{"t", "liken_sync_t", "w", "liken_sync_w"} {
-		cut += whole.entries(t, slices.DeleteFunc(slices.Clone(whole.pages[name]), func(page int64) bool { return page*pageSize <= end }))
+		cut += whole.entries(t, slices.DeleteFunc(slices.Clone(whole.pages[name]), func(page int64) bool { return page*testPage <= end }))
 	}
 	for _, c := range []struct {
 		name string
@@ -294,7 +297,7 @@ func testSalvage(t *testing.T, rows int, only string) {
 		{"integer key, pages of the index on the leaf", flips("liken_leaf_w"), 0, false},
 		{"integer key, pages of each of them", flips("w", "liken_sync_w", "liken_seq_w", "liken_leaf_w"), on("w", 3) + on("liken_sync_w", 3) + deleted, false},
 		{"the sites", func(t *testing.T, w *wreck) { w.flip(t, "liken_sites", 1) }, 0, false},
-		{"the schema of the first page", func(t *testing.T, w *wreck) { breakFile(t, w.dir, 0, pageSize) }, 0, true},
+		{"the schema of the first page", func(t *testing.T, w *wreck) { breakFile(t, w.dir, 0, testPage) }, 0, true},
 		{"every page of the schema", func(t *testing.T, w *wreck) { w.flip(t, "sqlite_schema", len(w.pages["sqlite_schema"])) }, 0, true},
 		{"the end of the file", func(t *testing.T, w *wreck) {
 			if err := os.Truncate(filepath.Join(w.dir, FileName), end); err != nil {

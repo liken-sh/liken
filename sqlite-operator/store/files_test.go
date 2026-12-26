@@ -16,7 +16,21 @@ import (
 // locksOn returns the lines of /proc/locks for a file, each different one once. While other
 // tests take and drop locks, the kernel can give a line twice or leave one out of several
 // equal ones, so their number says nothing.
-func locksOn(t *testing.T, path string) (lines []string) {
+func locksOn(t *testing.T, path string) []string {
+	t.Helper()
+	// The kernel gives the list in parts, and a lock that another process takes or
+	// drops in between can hide one of these.
+	last := readLocks(t, path)
+	for {
+		again := readLocks(t, path)
+		if slices.Equal(again, last) {
+			return again
+		}
+		last = again
+	}
+}
+
+func readLocks(t *testing.T, path string) (lines []string) {
 	t.Helper()
 	info, err := os.Stat(path)
 	if err != nil {

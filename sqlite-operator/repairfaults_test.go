@@ -122,8 +122,8 @@ func (m *machine) breakIndex(id string) {
 	name := filepath.Join(m.copyDir(), store.FileName)
 	data, err := os.ReadFile(name)
 	check(m.w.t, err)
-	for page := range slices.Chunk(data, 4096) {
-		if page[0] == 0x0a {
+	for page := range slices.Chunk(data, pageBytes) {
+		if page[0] == 0x0a || pageBytes < store.DefaultPageSize && page[0] == 0x02 {
 			// Pages can have old keys too, in the part that is not in use.
 			copy(page, bytes.ReplaceAll(page, []byte(id+"-x"), []byte(id+"-y")))
 		}
@@ -138,18 +138,18 @@ func (m *machine) breakIndex(id string) {
 // breakPage damages the page of the table with a row. No other page of the file is
 // a leaf of a table with that text.
 func (m *machine) breakPage(id string) {
-	m.breakBlock(store.FileName, 0, 4096, func(page []byte) bool { return page[0] == 0x0d && bytes.Contains(page, []byte(id)) })
+	m.breakBlock(store.FileName, 0, pageBytes, func(page []byte) bool { return page[0] == 0x0d && bytes.Contains(page, []byte(id)) })
 }
 
 // breakRoot damages the first page of a table. A table with many rows has its leaves below it.
 func (m *machine) breakRoot(table string) {
-	at, root := 0, 4096*(m.number("SELECT rootpage FROM sqlite_schema WHERE name = ?", table)-1)
-	m.breakBlock(store.FileName, 0, 4096, func([]byte) bool { at += 4096; return at-4096 == root })
+	at, root := 0, pageBytes*(m.number("SELECT rootpage FROM sqlite_schema WHERE name = ?", table)-1)
+	m.breakBlock(store.FileName, 0, pageBytes, func([]byte) bool { at += pageBytes; return at-pageBytes == root })
 }
 
 // breakLog damages the first frame of the log with a row.
 func (m *machine) breakLog(id string) {
-	m.breakBlock(store.FileName+"-wal", 32, 24+4096, func(frame []byte) bool { return bytes.Contains(frame, []byte(id)) })
+	m.breakBlock(store.FileName+"-wal", 32, 24+pageBytes, func(frame []byte) bool { return bytes.Contains(frame, []byte(id)) })
 }
 
 func (m *machine) breakBlock(file string, first, size int, is func([]byte) bool) {
@@ -409,7 +409,7 @@ func (m *machine) neverGiven(id string) bool {
 		}
 		data, err := os.ReadFile(filepath.Join(m.disk.image, "state/copies", databaseUID, filepath.Base(l.use.file)))
 		check(m.w.t, err)
-		return l.at < int64(len(data)) && bytes.Contains(data[l.at:min(l.at+4096, int64(len(data)))], []byte(id))
+		return l.from() < int64(len(data)) && bytes.Contains(data[l.from():min(l.from()+diskBlock, int64(len(data)))], []byte(id))
 	})
 }
 
@@ -436,8 +436,8 @@ func (m *machine) keptFilesHave(id string) bool {
 // tablesHave reads the pages of a database, or those of its log, which have a header.
 func tablesHave(dir, file string, first, header int, id string) bool {
 	data, _ := os.ReadFile(filepath.Join(dir, file))
-	for at := first + header; at < len(data); at += header + 4096 {
-		page := data[at:min(at+4096, len(data))]
+	for at := first + header; at < len(data); at += header + pageBytes {
+		page := data[at:min(at+pageBytes, len(data))]
 		if page[0] != 0x0a && page[0] != 0x02 && bytes.Contains(page, []byte(id)) {
 			return true
 		}
@@ -460,7 +460,11 @@ func (m *machine) ofATable() bool {
 	return slices.ContainsFunc(m.disk.lost, func(l lostBlock) bool {
 		data, err := os.ReadFile(filepath.Join(m.disk.image, "state/copies", databaseUID, filepath.Base(l.use.file)))
 		check(m.w.t, err)
-		return !strings.HasSuffix(l.use.file, "-wal") && data[l.at] == 0x0d
+		if strings.HasSuffix(l.use.file, "-wal") {
+			return false
+		}
+		block := data[min(l.from(), int64(len(data))):min(l.from()+diskBlock, int64(len(data)))]
+		return slices.ContainsFunc(slices.Collect(slices.Chunk(block, pageBytes)), func(page []byte) bool { return page[0] == 0x0d })
 	})
 }
 
@@ -543,7 +547,7 @@ func framesOf(name string) (text string) {
 	if err != nil || len(data) < 32 {
 		return fmt.Sprint(len(data), " bytes, ", err)
 	}
-	for at := 32; at+24+4096 <= len(data); at += 24 + 4096 {
+	for at := 32; at+24+pageBytes <= len(data); at += 24 + pageBytes {
 		frame := data[at:]
 		switch {
 		case !bytes.Equal(frame[8:16], data[16:24]):

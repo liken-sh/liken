@@ -32,6 +32,8 @@ func (d *Database) GetObjectMeta() memo.Meta { return &d.ObjectMeta }
 type DatabaseSpec struct {
 	Schema  string  `json:"schema"`
 	Durable Durable `json:"durable,omitempty"`
+	// PageSize is how many bytes a page of each file has. The CRD gives it a default.
+	PageSize int32 `json:"pageSize,omitempty"`
 }
 
 type Durable struct {

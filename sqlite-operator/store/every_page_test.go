@@ -69,7 +69,7 @@ func flipPage(t *testing.T, name string, n int, r *rand.Rand) (at int, why strin
 	file, err := os.ReadFile(path)
 	p.must(err)
 	pages := leaves(file, root)
-	page := file[(pages[n%len(pages)]-1)*pageSize:][:pageSize]
+	page := file[(pages[n%len(pages)]-1)*testPage:][:testPage]
 	used := usedBytes(page)
 	at = used[r.IntN(len(used))]*8 + r.IntN(8)
 	page[at/8] ^= 1 << (at % 8)

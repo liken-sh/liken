@@ -297,7 +297,7 @@ func TestKilledWhileItEmptiesTheLog(t *testing.T) {
 		until, empty := commits+20+pick.Int64N(60), 0
 		for commits < until || empty == 0 {
 			must(t, p, `INSERT INTO writers VALUES ('p', 1) ON CONFLICT DO UPDATE SET commits = commits + 1`)
-			if commits++; logSize(t, dir) < 20*frameSize {
+			if commits++; logSize(t, dir) < 20*testFrame {
 				empty++
 			}
 			count(t, reader, `SELECT count(*) FROM t`)
@@ -339,7 +339,7 @@ func TestEmptyLogOnASlowDisk(t *testing.T) {
 		{"a disk that was too slow", limits(never, slow/2, time.Minute), 3, 5, 1, true, ""},
 		{"a disk that is too slow, and nobody writes", limits(never, slow/2, time.Minute), 100, 1, 0, true, "quiet"},
 		{"a disk that is too slow, and a log that is far too long", limits(1, slow/2, time.Minute), 100, 2, 1, true, ""},
-		{"a disk that is too slow until the log is far too long", limits(300_000, slow/2, time.Minute), 100, 4, 1, true, "fast"},
+		{"a disk that is too slow until the log is far too long", limits(280_000, slow/2, time.Minute), 100, 4, 1, true, "fast"},
 		{"a sync that does not end in time", limits(1, slow/2, slow/2), 2, 3, 1, true, ""},
 		{"syncs that do not end in time, and a log that grows", limits(1, slow/2, slow/2), 8, 9, 1, true, "fast"},
 		{"a sync that takes longer than a turn", limits(1, slow/2, time.Minute), 100, 1, 1, true, "turn"},

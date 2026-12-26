@@ -97,6 +97,7 @@ func (d *database) report(ctx context.Context) {
 		case <-again:
 		}
 		again = nil
+		d.convertWithoutPods()
 		exists, err := d.create()
 		if !exists {
 			said.forget()
@@ -259,6 +260,9 @@ func (d *database) write(said *lastWrite, early bool) (wrote bool, err error) {
 				o.Status.OldestUnsentEdit = &meta.Time{Time: millis(s.unsent.Oldest)}
 			}
 		}
+		if s.pageSize != 0 {
+			o.Status.PageSize = int32(s.pageSize)
+		}
 		o.Status.Comparisons = comparisons(o.Status.Comparisons, s, f)
 		return true
 	})
@@ -309,7 +313,7 @@ func class(s shown, list []sqlite.Condition) string {
 	for _, table := range slices.Sorted(maps.Keys(s.doubtful)) {
 		fmt.Fprintf(&b, "%q %d\n", table, digits(int(s.doubtful[table])))
 	}
-	fmt.Fprintln(&b, s.measured, digits(s.unsent.Count), digits(s.lost), s.catching, s.away, s.needSchema)
+	fmt.Fprintln(&b, s.pageSize, s.measured, digits(s.unsent.Count), digits(s.lost), s.catching, s.away, s.needSchema)
 	for _, peer := range slices.Sorted(maps.Keys(s.compared)) {
 		c := s.compared[peer]
 		fmt.Fprintln(&b, peer, c.complete, c.at.Truncate(time.Hour).Unix(), digits(c.rows))

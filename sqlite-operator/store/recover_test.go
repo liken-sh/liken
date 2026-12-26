@@ -38,7 +38,7 @@ func TestSalvageOfRandomDamage(t *testing.T) {
 				last = max(last, slices.Max(pages))
 			}
 			for range 1 + r.IntN(40) {
-				breakFile(t, w.dir, r.Int64N(last)*pageSize+r.Int64N(pageSize), 1+r.Int64N(pageSize))
+				breakFile(t, w.dir, r.Int64N(last)*testPage+r.Int64N(testPage), 1+r.Int64N(testPage))
 			}
 			s := openStore(t, t.TempDir(), salvageSchema)
 			found, err := Salvage(t.Context(), w.dir, s)
@@ -74,7 +74,7 @@ func TestSalvageWithNoSchemaAndNoChecksum(t *testing.T) {
 			if _, err := copyFile(t.Context(), filepath.Join(dir, FileName), filepath.Join(aside, FileName)); err != nil {
 				t.Fatal(err)
 			}
-			breakFile(t, aside, 0, pageSize)
+			breakFile(t, aside, 0, testPage)
 			if err := os.WriteFile(filepath.Join(aside, FileName+"-wal"), []byte(log), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -116,7 +116,7 @@ CREATE TABLE b (k TEXT NOT NULL PRIMARY KEY, x TEXT);`
 		t.Fatal(err)
 	}
 	was := every(t, s)
-	breakFile(t, aside, 0, pageSize)
+	breakFile(t, aside, 0, testPage)
 	into := openStore(t, t.TempDir(), second)
 	found, err := Salvage(t.Context(), aside, into)
 	if err != nil {
@@ -208,7 +208,7 @@ func TestADamagedCopyRecovers(t *testing.T) {
 	}
 	// The log must not get the first page, so the file must not grow.
 	must(t, holder, `UPDATE t SET a = 'in the log' WHERE k = '7'`)
-	breakFile(t, dir, 0, pageSize)
+	breakFile(t, dir, 0, testPage)
 	if _, err := Open(t.Context(), Options{Dir: dir, BootID: "boot-2"}); !errors.Is(err, ErrDamaged) {
 		t.Fatalf("opening the damaged file gave the error %v", err)
 	}
@@ -270,7 +270,7 @@ func TestSetAsideWaitsForACommit(t *testing.T) {
 	openStore(t, dir, small)
 	p := program(t, dir)
 	must(t, p, `BEGIN IMMEDIATE`)
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second) // A busy machine needs a part of it before the lock.
 	defer cancel()
 	if err := setAside(ctx, dir, t.TempDir()); !errors.Is(err, ErrBusy) {
 		t.Errorf("during a transaction, SetAside gave the error %v", err)

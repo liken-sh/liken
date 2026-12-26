@@ -197,8 +197,12 @@ func TestARestingCopyIsSmall(t *testing.T) {
 	resting := rssAnon(t)
 	debug.FreeOSMemory()
 	t.Logf("KiB for each copy: open %d, in a rest %d, and %d after a garbage collection", (open-first)/copies, (resting-first)/copies, (rssAnon(t)-first)/copies)
-	if saved := (open - resting) / copies; saved < 2048 {
-		t.Errorf("a rest saves %d KiB, want the 2 MiB of two connections", saved)
+	least := 2048
+	if testPage < DefaultPageSize {
+		least = 1024 // Each page that a connection keeps is smaller.
+	}
+	if saved := (open - resting) / copies; saved < least {
+		t.Errorf("a rest saves %d KiB, want the %d of two connections", saved, least)
 	}
 }
 

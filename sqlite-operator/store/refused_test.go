@@ -36,8 +36,8 @@ func refusedCopy(t *testing.T) (dir string) {
 		t.Fatal(err)
 	}
 	dir = writeFiles(t, files)
-	breakFile(t, dir, (pages[1]-1)*pageSize, 60)
-	breakLog(t, dir, int64(len(files[FileName+"-wal"]))/2/frameSize*frameSize+100)
+	breakFile(t, dir, (pages[1]-1)*testPage, 60)
+	breakLog(t, dir, int64(len(files[FileName+"-wal"]))/2/testFrame*testFrame+100)
 	return dir
 }
 

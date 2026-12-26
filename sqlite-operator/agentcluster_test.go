@@ -253,7 +253,7 @@ func aDatabase(schema string) sqlite.Database {
 	return sqlite.Database{
 		TypeMeta:   meta.TypeMeta{APIVersion: sqlite.APIVersion, Kind: "Database"},
 		ObjectMeta: meta.ObjectMeta{Name: "progress", Namespace: "test", UID: databaseUID, Generation: 1},
-		Spec: sqlite.DatabaseSpec{Schema: schema, Durable: sqlite.Durable{Copies: 2,
+		Spec: sqlite.DatabaseSpec{Schema: schema, PageSize: testPages, Durable: sqlite.Durable{Copies: 2,
 			NodeSelector: &meta.LabelSelector{MatchLabels: map[string]string{"example.com/durable": "true"}}}},
 		Status: sqlite.DatabaseStatus{Schema: schema},
 	}

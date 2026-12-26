@@ -21,7 +21,7 @@ func misnameInIndex(t *testing.T, dir, index, from, to string) {
 	}
 	changed := 0
 	for _, number := range leaves(file, int64(count(t, program(t, dir), `SELECT rootpage FROM sqlite_schema WHERE name = '`+index+`'`))) {
-		page := file[(number-1)*pageSize:][:pageSize]
+		page := file[(number-1)*testPage:][:testPage]
 		changed += bytes.Count(page, []byte(from))
 		copy(page, bytes.ReplaceAll(page, []byte(from), []byte(to)))
 	}

@@ -67,6 +67,15 @@ the `Database` yourself, after a backup:
 
     kubectl -n media delete databases.sqlite.liken.sh media-progress
 
+A film saves its position every second, on every copy of the watch history.
+So the operator sets `pageSize` of that `Database` to 1024, and each save
+writes less to the disks.
+[Choose the size of the pages](https://liken.sh/sqlite/docs/guides/add-a-database/#choose-the-size-of-the-pages)
+says when an existing copy changes. The catalog keeps the default.
+**Upgrade `sqlite-operator` before `library-operator`**, because an earlier
+`sqlite-operator` does not know the field, and the API server then refuses the
+`Database`.
+
 ## Copies
 
 Every node where a pod uses a database has a whole copy of it, and all

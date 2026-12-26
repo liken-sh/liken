@@ -47,7 +47,7 @@ func (s *salvage) looseLeaves(dir string, log brokenLog) error {
 	}
 	if s.found.GuessedSchema {
 		var err error
-		if pages, err = newSchemaPages(s.ctx, s.schema); err != nil {
+		if pages, err = newSchemaPages(s.ctx, s.schema, log.page); err != nil {
 			return err
 		}
 	}
@@ -64,33 +64,35 @@ func (s *salvage) looseLeaves(dir string, log brokenLog) error {
 
 // flatView shows SQLite the database with some pages of the log in their places, and
 // no log. Other pages can replace those, and file reads the same.
-func flatView(dir string, log brokenLog, pages map[int64][]byte, failed *unread) (view readOnlyVFS, file vfs.File, err error) {
-	view = readOnlyVFS{dir: dir, flat: true, moved: log.later, log: log.path, pages: map[int64][]byte{}, failed: failed}
+func flatView(dir string, log brokenLog, pages map[int64][]byte, failed *unread) (view readOnlyVFS, file *readOnlyFile, err error) {
+	view = readOnlyVFS{dir: dir, page: log.page, flat: true, moved: log.later, log: log.path, pages: map[int64][]byte{}, failed: failed}
 	maps.Copy(view.pages, pages)
-	if file, _, err = view.Open(FileName, vfs.OPEN_MAIN_DB); err != nil {
+	opened, _, err := view.Open(FileName, vfs.OPEN_MAIN_DB)
+	if err != nil {
 		return view, nil, err
 	}
-	view.pages[1] = withoutLog(readPage(file, 1))
+	file = opened.(*readOnlyFile)
+	view.pages[1] = withoutLog(readPage(file, 1), view.page)
 	return view, file, nil
 }
 
 // putter gives a function that puts another page in the place of a root, or its own for 0. A
 // connection drops the pages that it has when the counter in the first page changed.
-func (v readOnlyVFS) putter(file vfs.File) func(t *tree, page int64) {
+func (v readOnlyVFS) putter(file *readOnlyFile) func(t *tree, page int64) {
 	originals := maps.Clone(v.pages)
 	return func(t *tree, page int64) {
 		if delete(v.pages, t.root); originals[t.root] != nil {
 			v.pages[t.root] = originals[t.root]
 		}
 		if page > 0 { // It can be the root itself.
-			v.pages[t.root] = asLeaf(readPage(file, page))
+			v.pages[t.root] = asLeaf(readPage(file, page), v.page)
 		}
 		first := v.pages[1]
 		binary.BigEndian.PutUint32(first[24:], binary.BigEndian.Uint32(first[24:])+1)
 	}
 }
 
-func (s *salvage) readLoose(view readOnlyVFS, file vfs.File, log brokenLog) error {
+func (s *salvage) readLoose(view readOnlyVFS, file *readOnlyFile, log brokenLog) error {
 	trees, loose, err := s.trees(file)
 	if err != nil {
 		return err
@@ -185,7 +187,7 @@ func (s *salvage) readLoose(view readOnlyVFS, file vfs.File, log brokenLog) erro
 
 // laterLeaves are the pages of the later commits that belong to a tree, and those that no
 // tree reaches and that can be its own.
-func (s *salvage) laterLeaves(file vfs.File, log brokenLog, of *tree, loose []int64, hasRowID bool, least, most int) (leaves []int64) {
+func (s *salvage) laterLeaves(file *readOnlyFile, log brokenLog, of *tree, loose []int64, hasRowID bool, least, most int) (leaves []int64) {
 	for _, page := range slices.Concat(of.pages, loose) {
 		if _, isLater := log.later[page]; !isLater {
 			continue
@@ -199,7 +201,7 @@ func (s *salvage) laterLeaves(file vfs.File, log brokenLog, of *tree, loose []in
 
 // isOnlyForm is whether no other tree has pages like those of the rows of a table. Every
 // index has entries like the rows of a table WITHOUT ROWID.
-func isOnlyForm(file vfs.File, trees map[string]*tree, tables map[string]*table, t *table) bool {
+func isOnlyForm(file *readOnlyFile, trees map[string]*tree, tables map[string]*table, t *table) bool {
 	if t.WithoutRowID {
 		return false
 	}
@@ -221,7 +223,7 @@ func isOnlyForm(file vfs.File, trees map[string]*tree, tables map[string]*table,
 }
 
 // trees follows each root, and gives the pages with rows that none leads to.
-func (s *salvage) trees(file vfs.File) (map[string]*tree, []int64, error) {
+func (s *salvage) trees(file *readOnlyFile) (map[string]*tree, []int64, error) {
 	all := map[string]*tree{}
 	problem, err := s.from.attempt(s.ctx, func() (error, error) {
 		return each(s.from.c, func(row *sqlite3.Stmt) error {
@@ -238,7 +240,7 @@ func (s *salvage) trees(file vfs.File) (map[string]*tree, []int64, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	owners := make([]*tree, size/pageSize+1)
+	owners := make([]*tree, size/file.page+1)
 	for _, t := range all {
 		t.follow(file, owners)
 	}
@@ -253,7 +255,7 @@ func (s *salvage) trees(file vfs.File) (map[string]*tree, []int64, error) {
 
 // follow marks the pages of a tree. Two trees that lead to one page are both
 // broken, because nothing shows which one is wrong.
-func (t *tree) follow(file vfs.File, owners []*tree) {
+func (t *tree) follow(file *readOnlyFile, owners []*tree) {
 	for next := []int64{t.root}; len(next) > 0; {
 		number := next[len(next)-1]
 		next = next[:len(next)-1]
@@ -286,9 +288,9 @@ func (t *tree) follow(file vfs.File, owners []*tree) {
 }
 
 // readPage gives nil for a page that the file does not have.
-func readPage(file vfs.File, number int64) []byte {
-	page := make([]byte, pageSize)
-	if n, err := file.ReadAt(page, (number-1)*pageSize); err != nil || n < pageSize {
+func readPage(file *readOnlyFile, number int64) []byte {
+	page := make([]byte, file.page)
+	if n, err := file.ReadAt(page, (number-1)*file.page); err != nil || n < len(page) {
 		return nil
 	}
 	return page
@@ -308,11 +310,11 @@ func isPageOfTree(page []byte, header int) bool {
 		return false
 	}
 	cells := int(binary.BigEndian.Uint16(page[header+3:]))
-	if cells > mostEntries {
+	if cells > pageSize(len(page)).mostCells() {
 		return false
 	}
 	for i := range cells {
-		if at := int(binary.BigEndian.Uint16(page[pointers+2*i:])); at < pointers+2*cells || at > pageSize-4 {
+		if at := int(binary.BigEndian.Uint16(page[pointers+2*i:])); at < pointers+2*cells || at > len(page)-4 {
 			return false
 		}
 	}
@@ -325,7 +327,7 @@ func columnsIn(page []byte, hasRowID bool) (columns int) {
 	if page == nil || hasRowID != (page[0] == tableLeaf) || page[0] == tableInterior || binary.BigEndian.Uint16(page[3:]) == 0 {
 		return 0
 	}
-	page = asLeaf(page)
+	page = asLeaf(page, 0)
 	row := page[binary.BigEndian.Uint16(page[8:]):]
 	if len(row) < 32 {
 		row = append(slices.Clone(row), make([]byte, 32)...) // A number has 9 bytes at most.
@@ -355,9 +357,9 @@ func columnsIn(page []byte, hasRowID bool) (columns int) {
 
 // asLeaf makes a leaf of a page above the leaves of an index, whose entries begin
 // with the number of the page below.
-func asLeaf(page []byte) []byte {
+func asLeaf(page []byte, size pageSize) []byte {
 	if page == nil {
-		return make([]byte, pageSize) // The disk gave it earlier, and SQLite finds no page here.
+		return make([]byte, size) // The disk gave it earlier, and SQLite finds no page here.
 	}
 	if page[0] != indexInterior {
 		return page
@@ -373,9 +375,9 @@ func asLeaf(page []byte) []byte {
 // withoutLog makes the first page that of a file without a write-ahead log.
 // Otherwise, SQLite would not look for a change of the file. It takes the size of
 // the file when the two counters differ.
-func withoutLog(first []byte) []byte {
+func withoutLog(first []byte, size pageSize) []byte {
 	if first == nil {
-		first = make([]byte, pageSize)
+		first = make([]byte, size)
 	}
 	first[18], first[19] = 1, 1
 	binary.BigEndian.PutUint32(first[24:], binary.BigEndian.Uint32(first[92:])+1)

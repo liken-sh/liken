@@ -17,9 +17,6 @@ import (
 	"github.com/ncruces/go-sqlite3/vfs"
 )
 
-// pageSize is what SQLite gives a new file.
-const pageSize = 4096
-
 // damaged is a file that cannot be trusted, with two connections.
 type damaged struct {
 	// conn scans the tables. reads looks up a single row meanwhile. When such a
@@ -40,7 +37,7 @@ func openDamaged(ctx context.Context, files readOnlyVFS) (*damaged, error) {
 	if _, err := os.Stat(filepath.Join(files.dir, FileName)); err != nil {
 		return nil, err
 	}
-	d := &damaged{vfs: fmt.Sprint("liken-damaged-", damagedCount.Add(1)), most: entriesIn(files.path(FileName), files.logPath(), files.failed), flat: files.flat, failed: files.failed}
+	d := &damaged{vfs: fmt.Sprint("liken-damaged-", damagedCount.Add(1)), most: entriesIn(files.path(FileName), files.logPath(), files.page, files.failed), flat: files.flat, failed: files.failed}
 	vfs.Register(d.vfs, files)
 	if err := d.open(ctx); err != nil {
 		return nil, errors.Join(err, d.close())
@@ -111,14 +108,15 @@ func (d *damaged) close() error {
 // have. That is how much a scan of the whole file can find. The space for a few
 // restarts of a scan at each page comes on top. A page that the disk does not give
 // here can come later, so it counts as a full one.
-func entriesIn(database, log string, failed *unread) (all int64) {
+func entriesIn(database, log string, page pageSize, failed *unread) (all int64) {
 	const restarts = 200
+	mostEntries := int64(page.mostCells())
 	for name, first := range map[string]int64{database: 0, log: walHeader} {
 		f, err := openRegular(name, os.O_RDONLY)
 		if err != nil {
 			continue // An absent log has no entries, and openDamaged looked for the file.
 		}
-		stride := int64(pageSize)
+		stride := int64(page)
 		if first > 0 {
 			stride += frameHeader
 		}
@@ -150,6 +148,7 @@ const (
 // for reads only and takes no lock, so nobody else may write to them.
 type readOnlyVFS struct {
 	dir     string
+	page    pageSize
 	withLog bool
 	// pages, by their number from 1, replace those of the database.
 	pages map[int64][]byte
@@ -186,10 +185,10 @@ func (v readOnlyVFS) Open(name string, flags vfs.OpenFlag) (vfs.File, vfs.OpenFl
 	if err != nil {
 		return nil, flags, errors.Join(sqlite3.CANTOPEN, f.Close())
 	}
-	file := &readOnlyFile{file: &keptFile{f}, size: info.Size(), failed: v.failed}
+	file := &readOnlyFile{file: &keptFile{f}, page: int64(v.page), size: info.Size(), failed: v.failed}
 	if flags&vfs.OPEN_MAIN_DB != 0 {
 		file.database, file.pages = true, v.pages
-		file.size = max(file.size, sizeInHeader(file.file, v.failed))
+		file.size = max(file.size, sizeInHeader(file.file, v.page, v.failed))
 		if v.flat && len(v.moved) > 0 {
 			log, err := openRegular(v.logPath(), os.O_RDONLY)
 			if err != nil {
@@ -197,7 +196,7 @@ func (v readOnlyVFS) Open(name string, flags vfs.OpenFlag) (vfs.File, vfs.OpenFl
 			}
 			file.log, file.moved = &keptFile{log}, v.moved
 			for page := range v.moved {
-				file.size = max(file.size, page*pageSize)
+				file.size = max(file.size, page*int64(v.page))
 			}
 		}
 	}
@@ -207,7 +206,7 @@ func (v readOnlyVFS) Open(name string, flags vfs.OpenFlag) (vfs.File, vfs.OpenFl
 // sizeInHeader is the size that the first page gives. SQLite refuses a file
 // that is shorter, so the reader says that the rest is there, and gives an
 // error for each page of it.
-func sizeInHeader(f *keptFile, failed *unread) int64 {
+func sizeInHeader(f *keptFile, page pageSize, failed *unread) int64 {
 	header := make([]byte, 100)
 	_, err := f.ReadAt(header, 0)
 	if diskFailed(err) {
@@ -216,7 +215,7 @@ func sizeInHeader(f *keptFile, failed *unread) int64 {
 	if err != nil || string(header[:15]) != "SQLite format 3" {
 		return 0
 	}
-	return int64(binary.BigEndian.Uint32(header[28:])) * pageSize
+	return int64(binary.BigEndian.Uint32(header[28:])) * int64(page)
 }
 
 func (v readOnlyVFS) Delete(string, bool) error { return sqlite3.READONLY }
@@ -234,6 +233,7 @@ func (v readOnlyVFS) FullPathname(name string) (string, error) { return name, ni
 type readOnlyFile struct {
 	database bool // and not the log
 	file     *keptFile
+	page     int64 // the size of one
 	size     int64
 	pages    map[int64][]byte
 	log      *keptFile
@@ -245,14 +245,14 @@ func (f *readOnlyFile) ReadAt(p []byte, at int64) (n int, err error) {
 	if f.file == nil {
 		return 0, io.EOF
 	}
-	if page, ok := f.pages[at/pageSize+1]; ok {
-		if n = copy(p, page[at%pageSize:]); n < len(p) {
+	if page, ok := f.pages[at/f.page+1]; ok {
+		if n = copy(p, page[at%f.page:]); n < len(p) {
 			return n, io.EOF
 		}
 		return n, nil
 	}
-	if place, ok := f.moved[at/pageSize+1]; ok {
-		if n, err = f.log.ReadAt(p, place+at%pageSize); diskFailed(err) {
+	if place, ok := f.moved[at/f.page+1]; ok {
+		if n, err = f.log.ReadAt(p, place+at%f.page); diskFailed(err) {
 			f.failed.disk(err)
 			return 0, sqlite3.IOERR_READ
 		}
@@ -265,7 +265,7 @@ func (f *readOnlyFile) ReadAt(p []byte, at int64) (n int, err error) {
 	// SQLite takes a page of zeros for the contents of a large value, so a
 	// page that is gone has to be an error. Without the first page, SQLite
 	// says itself that this is no database, and Salvage gives it another one.
-	if f.database && at >= pageSize && (n < len(p) || isUnreadable(p, at)) {
+	if f.database && at >= f.page && (n < len(p) || isUnreadable(p, at)) {
 		return 0, sqlite3.CORRUPT
 	}
 	return n, err
@@ -277,11 +277,12 @@ func (f *readOnlyFile) ReadAt(p []byte, at int64) (n int, err error) {
 // is none, which Salvage replaces, or a frame at which the log ends.
 func (f *readOnlyFile) unread(p []byte, at int64, err error) (int, error) {
 	f.failed.disk(err)
-	const header, frame = walHeader - frameHeader, frameHeader + pageSize
-	if f.database && at < pageSize {
+	const header = walHeader - frameHeader
+	frame := frameHeader + f.page
+	if f.database && at < f.page {
 		return copy(p, unreadableBlock[at:]), nil
 	}
-	if !f.database && (at == 0 || len(p) == frame && (at-header)%frame == 0) {
+	if !f.database && (at == 0 || int64(len(p)) == frame && (at-header)%frame == 0) {
 		f.failed.log = true
 		clear(p)
 		return len(p), nil
@@ -313,10 +314,13 @@ func (f *readOnlyFile) DeviceCharacteristics() vfs.DeviceCharacteristic { return
 // its list of tables. They fit another file when the same release made it
 // with the same schema, because SQLite then put each table on the same
 // page. When they do not fit, no checksum matches and nothing is taken.
-func newSchemaPages(ctx context.Context, schema *Schema) (map[int64][]byte, error) {
+func newSchemaPages(ctx context.Context, schema *Schema, page pageSize) (map[int64][]byte, error) {
 	c, err := sqlite3.Open(":memory:")
 	if err != nil {
 		return nil, err
+	}
+	if err := setPageSize(c, page); err != nil {
+		return nil, errors.Join(err, c.Close())
 	}
 	fresh := &conn{c: c, stmts: map[string]*sqlite3.Stmt{}}
 	image, err := func() ([]byte, error) {
@@ -329,7 +333,7 @@ func newSchemaPages(ctx context.Context, schema *Schema) (map[int64][]byte, erro
 		return nil, fmt.Errorf("making a new copy in memory: %w", err)
 	}
 	pages := map[int64][]byte{}
-	collectTree(image, 1, pages)
+	collectTree(image, page, 1, pages)
 	first := pages[1]
 	first[18], first[19] = 2, 2 // The file has a write-ahead log.
 	// SQLite takes the size of the file when these two numbers differ.
@@ -340,8 +344,9 @@ func newSchemaPages(ctx context.Context, schema *Schema) (map[int64][]byte, erro
 
 // collectTree adds a table's pages, with the overflow pages of its rows.
 // The image comes from SQLite in this process, so it is well formed.
-func collectTree(image []byte, number int64, pages map[int64][]byte) {
-	page := image[(number-1)*pageSize : number*pageSize]
+func collectTree(image []byte, size pageSize, number int64, pages map[int64][]byte) {
+	at := func(number int64) []byte { return image[(number-1)*int64(size) : number*int64(size)] }
+	page := at(number)
 	pages[number] = page
 	header := 0
 	if number == 1 {
@@ -352,23 +357,23 @@ func collectTree(image []byte, number int64, pages map[int64][]byte) {
 	pointers := header + 8
 	if page[header] == interior {
 		pointers = header + 12
-		collectTree(image, int64(binary.BigEndian.Uint32(page[header+8:])), pages)
+		collectTree(image, size, int64(binary.BigEndian.Uint32(page[header+8:])), pages)
 	}
 	for i := range cells {
 		cell := page[binary.BigEndian.Uint16(page[pointers+2*i:]):]
 		if page[header] == interior {
-			collectTree(image, int64(binary.BigEndian.Uint32(cell)), pages)
+			collectTree(image, size, int64(binary.BigEndian.Uint32(cell)), pages)
 			continue
 		}
-		size, n := sqliteVarint(cell)
+		row, n := sqliteVarint(cell)
 		_, m := sqliteVarint(cell[n:])
-		local := localPayload(size)
-		if local == size {
+		local := localPayload(row, int(size))
+		if local == row {
 			continue
 		}
 		next := int64(binary.BigEndian.Uint32(cell[n+m+local:]))
 		for next != 0 {
-			pages[next] = image[(next-1)*pageSize : next*pageSize]
+			pages[next] = at(next)
 			next = int64(binary.BigEndian.Uint32(pages[next]))
 		}
 	}
@@ -376,12 +381,12 @@ func collectTree(image []byte, number int64, pages map[int64][]byte) {
 
 // localPayload is how much of a row is on the leaf page of a table. The
 // rule is in the section "B-tree Pages" of the file format of SQLite.
-func localPayload(size int) int {
-	const most, least = pageSize - 35, (pageSize-12)*32/255 - 23
+func localPayload(size, page int) int {
+	most, least := page-35, (page-12)*32/255-23
 	if size <= most {
 		return size
 	}
-	if k := least + (size-least)%(pageSize-4); k <= most {
+	if k := least + (size-least)%(page-4); k <= most {
 		return k
 	}
 	return least

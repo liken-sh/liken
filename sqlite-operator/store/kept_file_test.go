@@ -245,9 +245,16 @@ func TestALogThatFailsOnce(t *testing.T) {
 func TestABlockThatSetAsideDidNotGet(t *testing.T) {
 	oneGoroutine(t)
 	w := copyOfWreck(t, 1000)
-	page := w.spread("liken_leaf_t", 1)[0]
+	// A block with nothing but this index, because small pages share their block.
+	pages, bad := map[int64]int{}, int64(0)
+	for _, page := range w.pages["liken_leaf_t"] {
+		block := (page - 1) * testPage / blockSize
+		if pages[block]++; pages[block] == blockSize/testPage {
+			bad = block
+		}
+	}
 	aside := t.TempDir()
-	end := failReadsIn(t, w.dir, func(_ string, block int64) bool { return block == page-1 })
+	end := failReadsIn(t, w.dir, func(_ string, block int64) bool { return block == bad })
 	if a, err := SetAside(t.Context(), w.dir, aside); err != nil || a.Unreadable != (Unreadable{Database: blockSize}) || a.Close() != nil {
 		t.Fatalf("got %+v and the error %v", a, err)
 	}

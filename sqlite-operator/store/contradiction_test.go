@@ -75,7 +75,7 @@ func TestAContradictionInADamagedFileIsNotRepaired(t *testing.T) {
 	w := newWreck(t)
 	must(t, program(t, w.dir), `UPDATE liken_state SET seq = 0`)
 	for _, page := range w.pages["w"][3:6] {
-		breakFile(t, w.dir, (page-1)*pageSize, pageSize)
+		breakFile(t, w.dir, (page-1)*testPage, testPage)
 	}
 	_, err := Open(t.Context(), Options{Dir: w.dir, BootID: testBoot})
 	if !errors.Is(err, ErrDamaged) {

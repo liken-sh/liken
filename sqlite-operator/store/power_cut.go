@@ -14,11 +14,12 @@ import (
 // missing before whole commits. It then has what was there before: zeros, or a part of an
 // earlier round of the log. Damage changes a block that the disk has written.
 //
-// A frame has 24 bytes more than a block. So nearly each block has the salts of a frame,
-// which say in which round somebody wrote the block.
+// A page is as large as a block or smaller, and its frame has 24 bytes more. So nearly each
+// block has the salts of a frame, which say in which round somebody wrote the block.
 type roundOfLog struct {
 	file  *os.File
 	salts []byte
+	page  pageSize
 }
 
 // mostRounds is how much older the first salt of a block can be. SQLite adds one to it at
@@ -28,17 +29,17 @@ const mostRounds = 1 << 16
 // isPowerCut reports whether a power cut explains every gap of a log before end. One case it
 // gets wrong: damage that makes zeros of a whole block.
 //
-// Three blocks in 515 have no salts, because of the 24 bytes. A gap there is one of a cut
+// With pages as large as a block, three blocks in 515 have no salts, because of the 24 bytes. A gap there is one of a cut
 // when the log has another one that surely is. Otherwise unsure is true, and cut is false: it
 // can be a power cut or damage.
-func isPowerCut(path string, end int64) (cut, unsure bool, err error) {
+func isPowerCut(path string, page pageSize, end int64) (cut, unsure bool, err error) {
 	f, err := openRegular(path, os.O_RDONLY)
 	if err != nil {
 		return false, false, err
 	}
 	defer f.Close()
 	log := bufio.NewReaderSize(io.NewSectionReader(f, 0, end), 1<<20)
-	header, frame := make([]byte, walHeader-frameHeader), make([]byte, frameSize)
+	header, frame := make([]byte, walHeader-frameHeader), make([]byte, page.frame())
 	if _, err := io.ReadFull(log, header); err != nil {
 		return false, false, nil // The disk does not give a block, which is damage.
 	}
@@ -46,7 +47,7 @@ func isPowerCut(path string, end int64) (cut, unsure bool, err error) {
 	if sum.add(header[:24]); !sum.is(header[24:]) {
 		return false, false, nil // SQLite syncs the header before any frame.
 	}
-	round := roundOfLog{f, header[16:24]}
+	round := roundOfLog{f, header[16:24], page}
 	gap := false // Nothing proves the first frame after one.
 	sure, doubtful := false, false
 	for number := int64(0); ; number++ {
@@ -72,6 +73,7 @@ func isPowerCut(path string, end int64) (cut, unsure bool, err error) {
 // lacksPartOf reports whether a block of a frame was never written. When the salts are
 // wrong, it has to be the one that has them. known is whether each block could tell.
 func (r roundOfLog) lacksPartOf(number int64, present bool) (lacks, known bool) {
+	frameAt := r.page.frameAt
 	first, last := frameAt(number)/blockSize, (frameAt(number+1)-1)/blockSize
 	if !present {
 		first = (frameAt(number) + 8) / blockSize
@@ -79,22 +81,37 @@ func (r roundOfLog) lacksPartOf(number int64, present bool) (lacks, known bool) 
 	}
 	known = true
 	for block := first; block <= last; block++ {
-		one, tells := r.lacks(block)
+		one, tells := r.lacks(block, number)
 		lacks, known = lacks || one, known && tells
 	}
 	return lacks, known
 }
 
-func (r roundOfLog) lacks(block int64) (lacks, known bool) {
+// lacks looks at the salts of the frame in a block of it, or at those of the next frame that
+// has them there. Somebody can have written the frames before in an earlier commit.
+func (r roundOfLog) lacks(block, number int64) (lacks, known bool) {
 	data := make([]byte, blockSize)
 	n, err := r.file.ReadAt(data, block*blockSize)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return false, true
 	}
 	data = data[:n]
-	// The first salts that begin in this block. Both are whole in it, or not there.
-	at := (block*blockSize - frameAt(0) - 8 + frameSize - 1) / frameSize * frameSize
-	if at += frameAt(0) + 8 - block*blockSize; at+8 > int64(n) {
+	saltsAt := func(number int64) int64 { return r.page.frameAt(number) + 8 - block*blockSize }
+	older := func(at int64) bool {
+		by := binary.BigEndian.Uint32(r.salts) - binary.BigEndian.Uint32(data[at:])
+		return 0 < by && by <= mostRounds && !bytes.Equal(data[at+4:at+8], r.salts[4:])
+	}
+	// Both salts are whole in the block, or not there.
+	at := saltsAt(number)
+	for ; at < 0; at += r.page.frame() {
+	}
+	if at+8 > int64(n) {
+		// Only the first 8 bytes of the frame are in the block, or the end of its contents. When
+		// the frame before it is not there either, nobody wrote the block.
+		before := at - r.page.frame()
+		if before >= 0 && before+8 <= int64(n) && older(before) {
+			return true, true
+		}
 		return isZero(data), isZero(data) || n < blockSize
 	}
 	// The rest of the block need not be zeros. SQLite writes a header after its contents, and
@@ -102,8 +119,7 @@ func (r roundOfLog) lacks(block int64) (lacks, known bool) {
 	if isZero(data[max(0, at-8):min(int64(n), at+16)]) {
 		return true, true
 	}
-	older := binary.BigEndian.Uint32(r.salts) - binary.BigEndian.Uint32(data[at:])
-	return 0 < older && older <= mostRounds && !bytes.Equal(data[at+4:at+8], r.salts[4:]), true
+	return older(at), true
 }
 
 func isZero(p []byte) bool { return bytes.Count(p, []byte{0}) == len(p) }

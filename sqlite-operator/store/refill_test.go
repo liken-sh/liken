@@ -53,7 +53,7 @@ func brokenCopy(t *testing.T, schema string, log bool) (dir string, holder *sqli
 	if log {
 		breakLog(t, dir, frameAt(1)-100)
 	} else {
-		breakFile(t, dir, 0, pageSize)
+		breakFile(t, dir, 0, testPage)
 	}
 	return dir, holder
 }
@@ -159,7 +159,7 @@ func TestARefillWithAnotherSchema(t *testing.T) {
 		from := t.TempDir()
 		s := openStore(t, from, schema)
 		must(t, program(t, from), `INSERT INTO t(k, a) VALUES ('new', 'x')`)
-		breakFile(t, dir, 0, pageSize)
+		breakFile(t, dir, 0, testPage)
 		if err := Refill(t.Context(), dir, "boot", s, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +184,7 @@ func TestAFileThatChangedSinceItWasCopied(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			_, err = f.WriteAt([]byte("other"), 5*pageSize)
+			_, err = f.WriteAt([]byte("other"), 5*testPage)
 			return errors.Join(err, f.Close())
 		},
 	} {

@@ -8,10 +8,6 @@ import (
 	"slices"
 )
 
-const frameSize = frameHeader + pageSize
-
-func frameAt(number int64) int64 { return walHeader - frameHeader + number*frameSize }
-
 // follow adds the frames since the last call to the kept log. Call it with the write
 // lock of SQLite.
 //
@@ -40,7 +36,7 @@ func (a *Aside) follow() error {
 	}
 	defer f.Close()
 	log, kept, to := keptFile{f}, keptFile{a.kept}, a.to
-	header := make([]byte, frameAt(0))
+	header := make([]byte, walHeader-frameHeader)
 	if _, err := log.ReadAt(header, 0); err != nil {
 		return err
 	}
@@ -51,6 +47,11 @@ func (a *Aside) follow() error {
 	if !bytes.Equal(header[16:24], now.salts[:]) || at.frames > now.frames || binary.BigEndian.Uint32(header) != littleEndianLog {
 		return fmt.Errorf("%w: the log has another header", ErrChangedSince)
 	}
+	page, ok := pageSizeOfLog(header)
+	if !ok {
+		return fmt.Errorf("%w: the header of the log is damaged", ErrChangedSince)
+	}
+	frameAt, frameSize := page.frameAt, page.frame()
 	if to.frames == 0 {
 		if _, err := kept.WriteAt(header, 0); err != nil {
 			return err
@@ -71,7 +72,7 @@ func (a *Aside) follow() error {
 			return err
 		}
 		place := frameAt(to.frames)
-		for frame := range slices.Chunk(some, frameSize) {
+		for frame := range slices.Chunk(some, int(frameSize)) {
 			if at.sum.frame(frame); !at.sum.is(frame[16:]) {
 				return fmt.Errorf("%w: frame %d of the log is damaged", ErrChangedSince, at.frames+1)
 			}

@@ -443,6 +443,10 @@ const (
 	retryAfter       = 5_000 // between two starts of a comparison after a failure
 	mostDoubled      = 4     // how often that doubles while no comparison is complete
 	sealAfter        = 1_000 // how long a new row can wait for its checksum
+	// heldAfter is how long a new HeldThrough can wait when every row has its checksum.
+	// The next merge writes it too, so a copy that gets a row each second does not commit
+	// once more for each. A copy that ends before that only reads some rows again.
+	heldAfter = 10_000
 )
 
 // Tick runs at the time that Deadline gave, or at any other time.
@@ -688,8 +692,14 @@ func (c *Copy) settle() error {
 	}
 	if st.SealedThrough == st.Seq && st.HeldThrough == c.held {
 		c.sealAt = 0
-	} else if c.sealAt == 0 {
-		c.sealAt = c.now + sealAfter
+		return nil
+	}
+	at := c.now + sealAfter
+	if st.SealedThrough == st.Seq {
+		at = c.now + heldAfter
+	}
+	if c.sealAt == 0 || at < c.sealAt {
+		c.sealAt = at
 	}
 	return nil
 }

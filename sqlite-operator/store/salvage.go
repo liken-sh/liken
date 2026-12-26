@@ -224,7 +224,7 @@ func (s *salvage) readAll(dir string) error {
 
 // readCopy reads the database with a log that Open kept.
 func (s *salvage) readCopy(dir, path string) error {
-	log, err := readLogFile(path, -1, &s.failed)
+	log, err := readLogFile(path, pageSizeIn(dir), -1, &s.failed)
 	if err != nil {
 		return err
 	}
@@ -260,7 +260,8 @@ func (s *salvage) readLater(dir string, log brokenLog) error {
 
 // readFiles reads the database, with its log or without.
 func (s *salvage) readFiles(dir string, withLog bool) error {
-	d, err := openDamaged(s.ctx, readOnlyVFS{dir: dir, withLog: withLog, failed: &s.failed})
+	page := pageSizeIn(dir)
+	d, err := openDamaged(s.ctx, readOnlyVFS{dir: dir, page: page, withLog: withLog, failed: &s.failed})
 	if err != nil {
 		return err
 	}
@@ -273,11 +274,11 @@ func (s *salvage) readFiles(dir string, withLog bool) error {
 		return nil
 	}
 	// Without its schema, SQLite does not know where a table begins.
-	pages, err := newSchemaPages(s.ctx, s.schema)
+	pages, err := newSchemaPages(s.ctx, s.schema, page)
 	if err != nil {
 		return err
 	}
-	if d, err = openDamaged(s.ctx, readOnlyVFS{dir: dir, withLog: withLog, pages: pages, failed: &s.failed}); err != nil {
+	if d, err = openDamaged(s.ctx, readOnlyVFS{dir: dir, page: page, withLog: withLog, pages: pages, failed: &s.failed}); err != nil {
 		return err
 	}
 	s.found.GuessedSchema = true
