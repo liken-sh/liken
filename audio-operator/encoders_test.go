@@ -29,17 +29,21 @@ func TestASinkTapCarriesPipeWiresOwnCaptureProperty(t *testing.T) {
 	}
 }
 
-func TestASourceTapOmitsTheSinkProperty(t *testing.T) {
-	got := recordCommand("desk-mic", "audio-capture-0f1b2c3d", directionSource,
-		captureFormat{Rate: 44100, Channels: 1})
+// Channel 3 of the recording has to be input 3 of the interface. PipeWire
+// mixes and reorders the channels of a stream that has other positions than
+// the node, so the tap asks for the channels by number.
+func TestASourceTapKeepsEachInputInItsPlace(t *testing.T) {
+	got := recordCommand("desk-interface", "audio-capture-0f1b2c3d", directionSource,
+		captureFormat{Rate: 44100, Channels: 4})
 	want := []string{
 		"pw-record",
-		"-P", `{ node.name = "audio-capture-0f1b2c3d" }`,
-		"--target", "desk-mic",
+		"-P", `{ node.name = "audio-capture-0f1b2c3d", stream.dont-remix = true }`,
+		"--target", "desk-interface",
 		"--raw",
 		"--format", "s16",
 		"--rate", "44100",
-		"--channels", "1",
+		"--channels", "4",
+		"--channel-map", "AUX0,AUX1,AUX2,AUX3",
 		"-",
 	}
 	if !slices.Equal(got, want) {
@@ -49,6 +53,16 @@ func TestASourceTapOmitsTheSinkProperty(t *testing.T) {
 		if strings.Contains(entry, "stream.capture.sink") {
 			t.Errorf("a source tap passes %q, want no stream.capture.sink, which would link it to a monitor", entry)
 		}
+	}
+}
+
+// pw-record exits with "channels and channel-map incompatible" when it gets
+// a map for one channel.
+func TestATapOfAMicrophoneWithOneChannelHasNoMap(t *testing.T) {
+	got := recordCommand("desk-mic", "audio-capture-0f1b2c3d", directionSource,
+		captureFormat{Rate: 48000, Channels: 1})
+	if slices.Contains(got, "--channel-map") {
+		t.Errorf("the tap is %v, want no --channel-map", got)
 	}
 }
 

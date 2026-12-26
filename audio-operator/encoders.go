@@ -45,8 +45,16 @@ const flacMD5Warning = "WARNING, cannot write back MD5 sum when encoding to stdo
 // samples are 16-bit signed, which every player reads. The caller passes
 // the endpoint's own rate and channel count, so PipeWire does not
 // convert them.
+//
+// The channels of a Source are the inputs of an interface, so each one has
+// to stay in its place. Without a map, pw-record gives up to 8 channels the
+// positions of speakers. PipeWire then mixes or reorders them to match the
+// positions of the node, and drops inputs 3 and 4 of a node that has none.
+// So the tap names the channels by number (AUX0, AUX1), and
+// stream.dont-remix links them in order. The channels of a Sink are
+// speakers, and keep their positions.
 func recordCommand(node, stream string, direction pwDirection, format captureFormat) []string {
-	return []string{
+	command := []string{
 		"pw-record",
 		"-P", streamProperties(stream, direction),
 		"--target", node,
@@ -54,13 +62,21 @@ func recordCommand(node, stream string, direction pwDirection, format captureFor
 		"--format", "s16",
 		"--rate", strconv.Itoa(format.Rate),
 		"--channels", strconv.Itoa(format.Channels),
-		"-",
 	}
+	// pw-record rejects a map for one channel, which has only one place.
+	if direction == directionSource && format.Channels > 1 {
+		inputs := make([]string, format.Channels)
+		for index := range inputs {
+			inputs[index] = "AUX" + strconv.Itoa(index)
+		}
+		command = append(command, "--channel-map", strings.Join(inputs, ","))
+	}
+	return append(command, "-")
 }
 
 // streamProperties returns the SPA JSON object that -P passes to
-// pw-record: the node.name of the tap's stream, and stream.capture.sink
-// for a sink tap.
+// pw-record: the node.name of the tap's stream, stream.capture.sink for a
+// sink tap, and stream.dont-remix for a source tap.
 //
 // A sink's monitor ports carry the audio before spec.mute applies, so
 // the tap of a muted Sink still records what was sent to it. A source's
@@ -77,6 +93,8 @@ func streamProperties(stream string, direction pwDirection) string {
 	properties := `node.name = "` + stream + `"`
 	if direction == directionSink {
 		properties += `, stream.capture.sink = true`
+	} else {
+		properties += `, stream.dont-remix = true`
 	}
 	return "{ " + properties + " }"
 }

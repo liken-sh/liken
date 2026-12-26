@@ -368,6 +368,9 @@ information route of the endpoint reports:
       --cacert /ca/ca.crt --cert /client/tls.crt --key /client/tls.key \
       https://audio-api.liken-system.svc/v1/audio/sinks/kitchen-pci-0000-00-1f-3-hdmi-0
 
+In a recording of a `Source`, channel 1 is input 1 of the interface,
+channel 2 is input 2, and so on, for an interface of any size.
+
 A WAV or Opus file reports the `t=` range as its duration. A FLAC file
 reports no duration, because the encoder writes the header before the
 recording ends. To measure it, decode the file:
