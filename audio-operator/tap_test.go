@@ -35,7 +35,7 @@ func (c *countingReader) Close() error { return nil }
 func discarding(t *testing.T, until time.Time, release <-chan struct{}) (*discardPump, *io.PipeWriter, io.Reader) {
 	samples, writer := io.Pipe()
 	t.Cleanup(func() { _ = writer.Close() })
-	pump := &discardPump{from: samples, until: until, now: time.Now, release: release, limit: 1}
+	pump := &discardPump{from: samples, until: until, now: time.Now, release: release, limit: 1, frameBytes: 4}
 	return pump, writer, pump.start()
 }
 
@@ -90,6 +90,41 @@ func TestTheDiscardIsAClockAndNotAByteCount(t *testing.T) {
 	})
 }
 
+// A body that starts inside a frame moves every channel of the recording
+// to another number.
+func TestTheBodyStartsOnTheFirstChannel(t *testing.T) {
+	for _, channels := range []int{1, 2, 6, 8, 18} {
+		t.Run(fmt.Sprintf("%d channels", channels), func(t *testing.T) {
+			at := time.Unix(1789000000, 0)
+			release := make(chan struct{})
+			close(release)
+			early := 1
+			pump := &discardPump{
+				from:  &countingReader{},
+				until: at,
+				now: func() time.Time {
+					early--
+					return at.Add(-time.Duration(max(early+1, 0)))
+				},
+				release:    release,
+				limit:      1,
+				frameBytes: int64(channels * sampleBytes),
+			}
+			first, err := io.ReadAll(pump.start())
+			if err != nil {
+				t.Fatalf("reading the body: %v", err)
+			}
+			dropped := pump.discarded()
+			if dropped == 0 || dropped%pump.frameBytes != 0 {
+				t.Errorf("the pump dropped %d bytes, want whole frames of %d bytes", dropped, pump.frameBytes)
+			}
+			if first[0] != byte(dropped) {
+				t.Errorf("the body starts with byte %d of the samples, want byte %d", first[0], byte(dropped))
+			}
+		})
+	}
+}
+
 func TestASpanWithAnEndBoundsTheBody(t *testing.T) {
 	samples := &countingReader{}
 	at := time.Unix(1789000000, 0)
@@ -101,6 +136,8 @@ func TestASpanWithAnEndBoundsTheBody(t *testing.T) {
 		now:     func() time.Time { return at },
 		release: release,
 		limit:   48000,
+
+		frameBytes: 4,
 	}
 	delivered, err := io.ReadAll(pump.start())
 	if err != nil {
@@ -121,6 +158,8 @@ func TestAnOpenSpanDeliversUntilTheClientCloses(t *testing.T) {
 		until:   at,
 		now:     func() time.Time { return at },
 		release: release,
+
+		frameBytes: 4,
 	}
 	body := pump.start()
 	buffer := make([]byte, 1<<20)

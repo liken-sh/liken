@@ -261,6 +261,8 @@ func startTap(ctx context.Context, plan tapPlan) (*runningTap, error) {
 		now:     plan.Now,
 		release: plan.Release,
 		limit:   span.bodyBytes(plan.Format.Rate, plan.Format.Channels),
+
+		frameBytes: int64(plan.Format.Channels * sampleBytes),
 	}
 	tap.pump = pump
 	samples := pump.start()
@@ -384,6 +386,11 @@ type discardPump struct {
 	release <-chan struct{}
 	limit   int64
 
+	// frameBytes is the size of one sample of every channel. The body
+	// starts at a multiple of it, because the reader of the body takes the
+	// first sample for channel 1.
+	frameBytes int64
+
 	// dropped counts the bytes discarded. The pump's goroutine writes it
 	// and logTap reads it when the tap ends, so it is atomic.
 	dropped atomic.Int64
@@ -399,6 +406,16 @@ func (p *discardPump) start() io.Reader {
 		for !p.ready() {
 			read, err := p.from.Read(block)
 			p.dropped.Add(int64(read))
+			if err != nil {
+				_ = writer.CloseWithError(err)
+				return
+			}
+		}
+		// A read ends anywhere, also inside a frame. Drop the rest of that
+		// frame, or every channel of the body moves to another number.
+		if inside := p.dropped.Load() % p.frameBytes; inside != 0 {
+			rest, err := io.CopyN(io.Discard, p.from, p.frameBytes-inside)
+			p.dropped.Add(rest)
 			if err != nil {
 				_ = writer.CloseWithError(err)
 				return
