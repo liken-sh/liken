@@ -78,6 +78,24 @@ fn tracks(made: &Made) -> Vec<(String, Messages)> {
         .collect()
 }
 
+/// `midi-operator` releases all channels when somebody unplugs a keyboard.
+#[test]
+fn a_release_of_nothing_makes_no_track() {
+    let mut lines = vec![run(0), anchor(1), keys(1000, &[0x90, 60, 100])];
+    for channel in 0..16 {
+        lines.push(keys(2000, &[0xB0 + channel, 64, 0]));
+        lines.push(keys(2000, &[0xB0 + channel, 123, 0]));
+        lines.push(keys(2000, &[0x80 + channel, 61, 64]));
+    }
+    lines.push(keys(3000, &[0x93, 62, 100]));
+    lines.push(anchor(3));
+    let names: Vec<String> = tracks(&score(&lines))
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["keys 1: Warm Piano + Soft Strings", "keys 4"]);
+}
+
 #[test]
 fn each_port_and_channel_has_a_track_with_its_patches() {
     let made = score(&[

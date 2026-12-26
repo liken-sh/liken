@@ -5,7 +5,13 @@ PipeWire and with the kernel's virtual MIDI ports, and we killed it in the
 middle of a session. The MIDI file had all 46 notes, each within 0.05 ms of
 the time at which it was played, and every sample of the audio was right.
 On a JV-2080, the time from a note to its sound varied by about 1 ms over
-24 notes. We haven't yet recorded one through the operator on a cluster.
+24 notes.
+
+On the same day the recorder ran alone in a pod with claims for an XR18 and a
+keyboard's MIDI port, and recorded a JV-2080 for two minutes. The MIDI file
+had all 57 notes, spaced as they were played to within 0.12 ms, and the sound
+of a note began about 29 ms after it. The operator itself hasn't recorded an
+instrument on a cluster yet.
 
 A recording of a synthesizer has its sound and not its notes. With the
 notes, you can fix a wrong one, or play the take again with another patch.

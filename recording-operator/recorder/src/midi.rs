@@ -36,6 +36,17 @@ pub enum Action {
 }
 
 impl Action {
+    /// Whether it changes nothing on a channel that had no message before.
+    pub fn releases_only(self) -> bool {
+        match self {
+            Self::NoteOff { .. } => true,
+            Self::Controller { number, value } => {
+                self.ends_notes() || PEDALS.contains(&number) && value == 0
+            }
+            _ => false,
+        }
+    }
+
     /// Whether this is a channel mode message that releases every key: all
     /// sound off, all notes off, and the four after it, which imply it.
     pub fn ends_notes(self) -> bool {

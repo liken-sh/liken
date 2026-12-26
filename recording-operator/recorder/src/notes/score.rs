@@ -159,6 +159,11 @@ impl Pass<'_> {
                 };
                 self.score.count += u64::from(is_note);
                 let key = (port, action(&message).map_or(0, |(channel, _)| channel));
+                if !self.tracks.contains_key(&key)
+                    && action(&message).is_some_and(|(_, action)| action.releases_only())
+                {
+                    return;
+                }
                 self.track(key).message(frame, &message);
                 self.settle(key);
             }
