@@ -1,20 +1,15 @@
 package main
 
 // What a Recorder needs for its live screen: the listener, and the access
-// of the screen's pod to the Mixers and Synthesizers. Both kinds belong to
-// the cluster, so a RoleBinding in the Recorder's namespace can't give it.
+// of the screen's pod to the Mixers and Synthesizers (clusteraccess.go).
 
 import (
-	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -26,62 +21,18 @@ import (
 // and also the ClusterRoleBinding of it.
 const liveRole = "recorder-live"
 
-func (b *clusterRoleBinding) path() string {
-	return "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/" + liveRole
-}
-
 // settleLiveAccess lists the accounts of the screens that show something
-// live in the one ClusterRoleBinding. An object for each Recorder would
-// stay behind when somebody deletes the Recorder, because an object of a
-// namespace can't own one of the cluster.
-//
-// Only an account that belongs to its Recorder is in the list. Somebody else
-// can have made one with the same name, and ensureScreen refuses that one.
-// The watch of a new account starts the pass that adds it.
+// live in the one ClusterRoleBinding.
 func (o *operator) settleLiveAccess(recorders []recording.Recorder) error {
-	subjects := []rbacv1.Subject{}
-	for index := range recorders {
-		each := &recorders[index]
-		if each.Spec.Shows() != (recording.Live{}) && each.Metadata.DeletionTimestamp == nil && o.hasAccount(each) {
-			subjects = append(subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: screenName(each), Namespace: each.Metadata.Namespace})
-		}
-	}
-	slices.SortFunc(subjects, func(a, b rbacv1.Subject) int {
-		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
-	})
-	held := o.liveBinding()
-	if held == nil || slices.Equal(held.Subjects, subjects) {
-		return nil
-	}
-	held.APIVersion, held.Kind = rbacv1.SchemeGroupVersion.String(), "ClusterRoleBinding"
-	held.Subjects = subjects
-	body, err := json.Marshal(held)
-	if err != nil {
+	screens := o.screensThat(recorders, func(s recording.RecorderSpec) bool { return s.Shows() != (recording.Live{}) })
+	if err := o.bindScreens(o.liveBinding(), screens); !apiclient.Stale(err) {
 		return err
-	}
-	// After a conflict, the watch brings the new version and the next pass.
-	if err := o.client.RequestJSON(http.MethodPut, held.path(), body, nil); err != nil && !apiclient.Stale(err) {
-		return fmt.Errorf("writing the ClusterRoleBinding %s: %w", liveRole, err)
 	}
 	return nil
 }
 
-// hasAccount reports whether the account with the name of a Recorder's screen
-// is the one that the operator made for this Recorder.
-func (o *operator) hasAccount(r *recording.Recorder) bool {
-	return slices.ContainsFunc(informer.CachedList[serviceAccount](o.watched.serviceAccounts.View()), func(each serviceAccount) bool {
-		return each.Namespace == r.Metadata.Namespace && each.Name == screenName(r) && ownedBy(&each, r.Metadata.UID)
-	})
-}
-
-// liveBinding returns nil while the cluster has no such object, as after an
-// update of the operator without its other manifests.
 func (o *operator) liveBinding() *clusterRoleBinding {
-	held := informer.CachedList[clusterRoleBinding](o.watched.liveAccess.View())
-	if len(held) == 0 {
-		return nil
-	}
-	return &held[0]
+	return heldAlone[clusterRoleBinding](o.watched.liveAccess)
 }
 
 // settleLive takes the listener of a Recorder one step further.
@@ -160,7 +111,7 @@ func (o *operator) reportLive(r *recording.Recorder, shows recording.Live, addre
 	if shows == (recording.Live{}) {
 		return o.updateRecorder(r, func(s *recording.RecorderStatus) {
 			s.ListenerAddress = ""
-			s.Conditions = slices.DeleteFunc(s.Conditions, func(c conditions.Condition) bool { return c.Type == conditionLiveReady })
+			dropCondition(s, conditionLiveReady)
 		})
 	}
 	next := conditions.Condition{Type: conditionLiveReady, Status: conditions.True, Reason: reasonLiveReady, Message: "The screen can show what spec.live asks for"}
@@ -171,6 +122,10 @@ func (o *operator) reportLive(r *recording.Recorder, shows recording.Live, addre
 		next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
 	}
 	return o.updateRecorder(r, func(s *recording.RecorderStatus) { s.ListenerAddress = address }, next)
+}
+
+func dropCondition(s *recording.RecorderStatus, kind string) {
+	s.Conditions = slices.DeleteFunc(s.Conditions, func(c conditions.Condition) bool { return c.Type == kind })
 }
 
 // updateRecorder applies change to the status, sets the wanted conditions,

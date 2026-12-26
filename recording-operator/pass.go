@@ -138,12 +138,16 @@ func (o *operator) pass(ctx context.Context) error {
 	if err := o.settleLiveAccess(recorders); err != nil {
 		problems = append(problems, err)
 	}
+	tuners, err := o.settleTunerAccess(recorders, c)
+	if err != nil {
+		problems = append(problems, err)
+	}
 	for index := range recorders {
 		if ctx.Err() != nil {
 			break
 		}
 		each := &recorders[index]
-		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c)); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}

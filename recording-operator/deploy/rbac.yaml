@@ -52,17 +52,31 @@ rules:
     verbs: [get, list, watch, create, delete]
   # RBAC refuses a RoleBinding to a role with permissions that its creator
   # doesn't have, unless the creator may bind that role. This rule names
-  # two roles, so the operator can't grant anything else.
+  # three roles, so the operator can't bind any other.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [recorder-control, recorder-live]
+    resourceNames: [recorder-control, recorder-live, recorder-tuner]
     verbs: [bind]
-  # The operator lists the screens with a live view as the subjects of this
-  # one binding, whose role can't change.
+  # The operator writes the subjects of these two bindings: the screens with
+  # a live view, and the ones with a tuner.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterrolebindings]
-    resourceNames: [recorder-live]
+    resourceNames: [recorder-live, recorder-tuner]
     verbs: [list, watch, update]
+  # The operator writes the Sources that the tuners can hear into this role.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    resourceNames: [recorder-tuner]
+    verbs: [list, watch, update]
+  # Kubernetes refuses to write a permission into a role when the writer
+  # doesn't have it, so the operator has this one itself. It never uses it.
+  # Someone with the operator's token can therefore hear every Source through
+  # audio-api. They could already hear one without it, because the operator
+  # can create a pod that claims any audio interface. The verb escalate would
+  # do too, and would let them write any permission into that role.
+  - apiGroups: [audio.liken.sh]
+    resources: [sources/audio]
+    verbs: [get]
   # The names of the sounds, for the MIDI file of a session.
   - apiGroups: [midi.liken.sh]
     resources: [synthesizers]
@@ -166,6 +180,31 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: recorder-live
+---
+# What `control` can also do while its Recorder has spec.tuner: hear the
+# Sources of the Studio at any time through audio-api, which asks about the
+# whole cluster. The operator writes one rule with the names of the Sources,
+# and the subjects of the binding.
+#
+# The role has no `rules` here, also not an empty list. A field that is in
+# this file belongs to whoever applies it, and each apply would then take the
+# operator's rule away. The same goes for the `subjects` of both bindings.
+#
+# All tuners of the cluster share this role, so each one can hear the Sources
+# of the others.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recorder-tuner
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: recorder-tuner
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: recorder-tuner
 ---
 # Only the copy of the operator that holds this Lease acts. client-go's
 # leader election reads the Lease with get, and acquires, renews, and

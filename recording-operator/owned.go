@@ -52,6 +52,7 @@ type (
 	serviceAccount struct{ corev1.ServiceAccount }
 	roleBinding    struct{ rbacv1.RoleBinding }
 
+	clusterRole        struct{ rbacv1.ClusterRole }
 	clusterRoleBinding struct{ rbacv1.ClusterRoleBinding }
 )
 

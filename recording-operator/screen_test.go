@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -135,6 +136,50 @@ func TestTheScreensPodSplitsTheHardwareAndTheAccess(t *testing.T) {
 	}
 }
 
+// The token of the tuner lets its holder hear the room, so only control has
+// it. A Recorder without a tuner keeps the pod that it has, because another
+// one would restart its screen.
+func TestOnlyControlGetsTheAccessOfTheTuner(t *testing.T) {
+	plain := newScreenDeployment(new(practice()), testImages)
+	tuned := newScreenDeployment(new(practice(tuning)), testImages)
+	pod := &tuned.Spec.Template.Spec
+	if got := pod.Containers[1].VolumeMounts; len(got) != 0 {
+		t.Errorf("the container %s has the volumes %+v, want none", pod.Containers[1].Name, got)
+	}
+	mounts := pod.Containers[0].VolumeMounts
+	if len(mounts) != 2 || len(pod.Volumes) != 2 {
+		t.Fatalf("control has the mounts %+v of the volumes %+v, want two", mounts, pod.Volumes)
+	}
+	if mounts[1].Name != pod.Volumes[1].Name || mounts[1].MountPath != audioAccessDir || !mounts[1].ReadOnly {
+		t.Errorf("the mount is %+v, want %s, read-only", mounts[1], audioAccessDir)
+	}
+	sources := pod.Volumes[1].Projected.Sources
+	if token := sources[0].ServiceAccountToken; token.Audience != audioAudience || token.Path != audioTokenFile {
+		t.Errorf("the token is %+v, want one for %s", token, audioAudience)
+	}
+	bundle := sources[1].ClusterTrustBundle
+	if *bundle.SignerName != "audio.liken.sh/api" || bundle.LabelSelector.MatchLabels["audio.liken.sh/api-ca"] != "true" || bundle.Path != audioAuthorityFile {
+		t.Errorf("the authority is %+v, want the one of audio-api", bundle)
+	}
+	if bundle.Optional == nil || !*bundle.Optional {
+		t.Error("without audio-api, the pod would never start, and the space bar would do nothing")
+	}
+
+	if got := pod.Containers[0].Resources.Requests; got.Cpu().String() != tunerCPU || got.Memory().String() != tunerMemory {
+		t.Errorf("control requests %v, want %s and %s for the pitch", got, tunerCPU, tunerMemory)
+	}
+
+	pod.Volumes, pod.Containers[0].VolumeMounts = pod.Volumes[:1], mounts[:1]
+	pod.Containers[0].Resources = plain.Spec.Template.Spec.Containers[0].Resources
+	if !reflect.DeepEqual(tuned.Spec, plain.Spec) {
+		t.Error("a tuner changes something else of the pod")
+	}
+	lower := newScreenDeployment(new(practice(func(r *recording.Recorder) { r.Spec.Tuner = &recording.Tuner{ReferenceHertz: 415} })), testImages)
+	if lower.Annotations[annotationTemplate] != tuned.Annotations[annotationTemplate] {
+		t.Error("another reference pitch restarts the screen")
+	}
+}
+
 func TestScreenReady(t *testing.T) {
 	scheduled := object{"type": "PodScheduled", "status": "True"}
 	cases := []struct {
@@ -216,6 +261,7 @@ func TestWhatReplacesTheDeployment(t *testing.T) {
 		{"another time until the screen goes dark", func(r object) {
 			r["spec"].(object)["screen"].(object)["darkAfter"] = "1h"
 		}, 0},
+		{"a tuner", func(r object) { r["spec"].(object)["tuner"] = object{"referenceHertz": 440} }, 1},
 		{"other settings of the sessions", func(r object) { r["spec"].(object)["maxDuration"] = "1h" }, 0},
 	}
 	for _, c := range cases {

@@ -1,7 +1,7 @@
 ---
 title: Start and stop with a keyboard
 weight: 25
-description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, or when the space bar does nothing."
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, or when the space bar does nothing."
 ---
 
 # Start and stop with a keyboard
@@ -159,10 +159,10 @@ Choose more than your longest session. Without the field, the limit is
 and `0s` means never.
 
 You can edit every field but `studio`. An edit applies to the next
-session, and one of `screen.darkAfter` or `live` to the running screen at
-once. Only
-another `screen.resourceClaimTemplateName` restarts the pod. For another
-`Studio`, create another `Recorder`.
+session, and one of `screen.darkAfter`, `live`, or `tuner.referenceHertz` to
+the running screen at once. Only another
+`screen.resourceClaimTemplateName`, and adding or removing `tuner`, restart
+the pod. For another `Studio`, create another `Recorder`.
 
 Check that the screen runs:
 
@@ -209,7 +209,7 @@ see it too.
 
 | The screen shows | Meaning |
 | --- | --- |
-| Ready | No session is active, and no sound is captured. |
+| Ready | No session is active, and nothing is saved. Without [`spec.tuner`](#show-the-pitch), nothing listens to the sound either. |
 | Not ready | The same, but the space bar can't start a session. The screen says why and what to do. |
 | Nothing, and the monitor is black | The same as Ready, for longer than `screen.darkAfter`. |
 | Starting | A session is active, and no audio has been saved yet. |
@@ -261,8 +261,9 @@ for them. Set `spec.live`:
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"live":{"levels":true,"notes":true}}}'
 ```
 
-**No sound is captured between sessions, with or without `live`.** This is
-all that it reads, and none of it is saved:
+**`live` captures no sound.** Without [`spec.tuner`](#show-the-pitch),
+nothing does between sessions. This is all that `live` reads, and none of it
+is saved:
 
 - **`levels`** is a number for the loudness of each channel, about 20 times
   a second. The mixer measures its own inputs and sends the numbers over
@@ -299,6 +300,100 @@ mixer on UDP port 10024.
 Anyone who can reach the listener's port 8080 can read the notes that
 somebody plays now. To stop all of this, remove `spec.live`.
 
+### Show the pitch
+
+The screen can also show which note somebody plays and how well in tune it
+is.
+
+**With `spec.tuner`, the pod of the screen listens to the microphones of the
+`Studio` all the time, also when nobody records and the screen is dark.** It
+saves none of the sound, and only the pitch leaves the pod's memory. Tell the
+people who use the room. Without `spec.tuner`, the pod can't hear anything.
+
+You need
+[`audio-operator` with `audio-api`](https://liken.sh/audio/docs/guides/install/),
+which its base installs. If a `NetworkPolicy` in the namespace denies outgoing
+traffic, first
+[let the screen reach `audio-api`](/docs/guides/install/#let-the-tuner-reach-audio-api).
+Then turn the tuner on between two sessions. That restarts the pod of the
+screen, and the space bar doesn't work during the restart:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{}}}'
+kubectl -n music wait recorder/practice --for=condition=TunerReady --timeout=2m
+```
+
+Nobody has to press a key. When somebody plays one note at a time, the row of
+their channel shows it, on Ready and during a session:
+
+- the name of the note now;
+- how many cents it is flat or sharp. A semitone has 100 cents;
+- a trace of the pitch through the last seconds, against the line of the
+  note. A vibrato and a slow drift are visible in it.
+
+**To tune a guitar,** play one string, let the others rest, and turn the peg
+until the trace is on the line.
+
+**To practice the intonation of a trumpet or a violin,** play a long note
+with your eyes away from the screen, and listen. Then look at the trace, which
+shows where the note started and where it went.
+
+The names of the notes are at concert pitch. A trumpet in B flat that plays a
+written C sounds a B flat, so the screen shows A♯, which is the same note.
+
+All notes follow the A above middle C, which is 440 Hz. For another pitch,
+set `referenceHertz`, which applies at once:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"referenceHertz":442}}}'
+```
+
+Some channels show no pitch:
+
+- **A chord, most drums, and speech** have no single pitch.
+- **A microphone that only hears the instrument next to it.** A channel with
+  the same note as a louder channel, or an octave of it, shows nothing.
+- **The returns of an instrument in the `Studio`** that plays over MIDI. The
+  screen knows its notes, and shows them with [`live.notes`](#show-what-somebody-plays).
+- **A channel that the `Recorder` doesn't record.** `spec.channels` decides
+  that.
+- **All but the three loudest channels,** when many people play.
+
+When the tuner can't listen, one line at the foot of the screen says why. The
+space bar and a session work as before.
+[The tuner shows no pitch](/docs/guides/troubleshoot/#the-tuner-shows-no-pitch)
+helps with that.
+
+#### Who listens
+
+The tuner takes one of the taps of the machine that has the audio interface,
+all the time. `audio-operator` allows 4
+for each machine, and others that listen through `audio-api` share them. If
+you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
+
+`audio-api` posts an `Event` with the reason `Captured` on the `Source` each
+time the tuner connects. It names the `ServiceAccount` of the screen, such as
+`system:serviceaccount:music:practice-screen`. Kubernetes deletes an `Event`
+after an hour, so a tuner that has listened for longer has none. To find every
+screen that may listen, read the binding:
+
+```sh
+kubectl get clusterrolebinding recorder-tuner -o yaml
+```
+
+The operator lets the screen hear the `Source`s of its `Studio`. All screens
+with a tuner share one `ClusterRole`, so somebody who takes over the pod of
+one can hear the `Source`s of every `Recorder` with a tuner, and no others.
+
+#### Turn it off
+
+Remove `spec.tuner`. The pod of the screen starts again without the access to
+the sound:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":null}}'
+```
+
 ### When the screen goes dark
 
 After 10 minutes of Ready with nothing else to say, the whole screen
@@ -328,6 +423,10 @@ have to touch the screen:
   screen and starts the time again. It starts no recording.
 - Sound on any other channel only keeps a lit screen on. A voice or a
   passing truck in an open microphone doesn't light a dark one.
+
+With [`spec.tuner`](#show-the-pitch), a note that somebody holds for half a
+second does the same as a key of an instrument, on any channel that shows a
+pitch. Speech and noise don't.
 
 Sound counts from -45 dBFS on, until it falls below -55 dBFS.
 

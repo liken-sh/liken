@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -211,12 +212,19 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 func TestTheSchemaOfARecorder(t *testing.T) {
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
-		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}", ""},
+		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {referenceHertz: 442}", ""},
 		{"a screen that is never dark", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: 0s}", ""},
 		{"a dark time without a unit", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: "10"}`, "darkAfter"},
 		{"a negative dark time", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: -10m}", "darkAfter"},
 		{"an empty dark time", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: ""}`, "darkAfter"},
 		{"a screen without a claim template", minimalSpec + ", screen: {}", "resourceClaimTemplateName"},
+		{"a tuner with the usual pitch", minimalSpec + ", tuner: {}", ""},
+		{"a tuner without a screen", minimalSpec + ", tuner: {referenceHertz: 415}", ""},
+		{"the lowest pitch", minimalSpec + ", tuner: {referenceHertz: 380}", ""},
+		{"the highest pitch", minimalSpec + ", tuner: {referenceHertz: 480}", ""},
+		{"a pitch that is too low", minimalSpec + ", tuner: {referenceHertz: 379}", "referenceHertz"},
+		{"a pitch that is too high", minimalSpec + ", tuner: {referenceHertz: 481}", "referenceHertz"},
+		{"a pitch with a fraction", minimalSpec + ", tuner: {referenceHertz: 440.5}", "referenceHertz"},
 		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
 		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
 	}
@@ -267,6 +275,14 @@ func TestTheScreenGoesDarkUnlessSomebodyChoseNever(t *testing.T) {
 	}
 }
 
+func TestATunerUsesTheUsualPitchUnlessSomebodyChoseAnother(t *testing.T) {
+	next := withSpecYAML(t, "{"+minimalSpec+", tuner: {}}")
+	defaulting.Default(next, structuralSchema(t, recordersCRD))
+	if got := next["spec"].(map[string]any)["tuner"].(map[string]any)["referenceHertz"]; fmt.Sprint(got) != "440" {
+		t.Errorf("the default is %v, want 440", got)
+	}
+}
+
 // Go has to read every limit that the API server accepts. Otherwise the
 // session would have no limit, and nobody would know.
 func TestGoReadsTheLongestTimeLimit(t *testing.T) {
@@ -280,11 +296,16 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // A field of a Recorder's session that a Recording doesn't have would get
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
-	created := practice()
+	created := practice(showing(true, true), tuning)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	settings := clone(created)["spec"].(object)
-	delete(settings, "screen")
+	for _, field := range []string{"screen", "live", "tuner"} {
+		delete(settings, field)
+		if held, copied := next["spec"].(object)[field]; copied {
+			t.Errorf("the Recording has %s, %v", field, held)
+		}
+	}
 	for field, want := range settings {
 		if got := next["spec"].(object)[field]; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s is %v in the Recording, want %v", field, got, want)

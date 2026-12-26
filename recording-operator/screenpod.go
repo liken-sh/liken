@@ -47,6 +47,7 @@ const (
 
 	screenClaim = "devices"
 	tokenVolume = "api-access"
+	audioVolume = "audio-api-access"
 
 	// windowGraceVariable is how many seconds the screen goes on without a
 	// window, or with an old picture in it, before it starts again. A restart
@@ -59,9 +60,21 @@ const (
 	windowGraceVariable = "IDLE_WINDOW_GRACE_SECONDS"
 	windowGrace         = "15"
 
+	// tunerCPU and tunerMemory are what control requests while it reads every
+	// channel of the interface and looks for pitches. The container also reads
+	// the space bar, which must not wait on a busy machine. The memory limit
+	// stays, because the sound that control keeps is a few megabytes.
+	tunerCPU    = "100m"
+	tunerMemory = "64Mi"
+
 	// screenGrace is how long the pod has to end. Neither program has
 	// anything to save.
 	screenGrace = 5
+
+	// audio-api signs its own certificate, and publishes the authority as a
+	// ClusterTrustBundle of this signer with this label.
+	audioSigner         = audioDriver + "/api"
+	audioAuthorityLabel = audioDriver + "/api-ca"
 
 	// tokenLifetime is what the kubelet uses for the tokens that it mounts
 	// by itself. It renews the token long before that.
@@ -143,6 +156,14 @@ func screenPod(r *recording.Recorder, use images) corev1.PodSpec {
 		Containers:     []corev1.Container{controlFor(r, use.own), screenFor(use.screen)},
 		Volumes:        []corev1.Volume{{Name: tokenVolume, VolumeSource: corev1.VolumeSource{Projected: apiAccess()}}},
 	}
+	if r.Spec.Tunes() != nil {
+		// Whoever reads this token can hear the room.
+		control := &spec.Containers[0]
+		control.Resources.Requests[corev1.ResourceCPU] = resource.MustParse(tunerCPU)
+		control.Resources.Requests[corev1.ResourceMemory] = resource.MustParse(tunerMemory)
+		control.VolumeMounts = append(control.VolumeMounts, corev1.VolumeMount{Name: audioVolume, MountPath: audioAccessDir, ReadOnly: true})
+		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: audioVolume, VolumeSource: corev1.VolumeSource{Projected: audioAccessVolume()}})
+	}
 	for _, taint := range []string{corev1.TaintNodeNotReady, corev1.TaintNodeUnreachable} {
 		spec.Tolerations = append(spec.Tolerations, corev1.Toleration{Key: taint, Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoExecute})
 	}
@@ -200,6 +221,22 @@ func apiAccess() *corev1.ProjectedVolumeSource {
 		{ConfigMap: &corev1.ConfigMapProjection{
 			LocalObjectReference: corev1.LocalObjectReference{Name: "kube-root-ca.crt"},
 			Items:                []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}},
+		}},
+	}}
+}
+
+// audioAccessVolume returns the token for audio-api, and the authority that signs
+// audio-api's certificate. The authority is optional, because a cluster
+// without audio-api has none, and the key has to work there too. The kubelet
+// adds it to the running pod when somebody installs audio-api.
+func audioAccessVolume() *corev1.ProjectedVolumeSource {
+	lifetime, signer, yes := int64(tokenLifetime), audioSigner, true
+	return &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{
+		{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Audience: audioAudience, Path: audioTokenFile, ExpirationSeconds: &lifetime}},
+		{ClusterTrustBundle: &corev1.ClusterTrustBundleProjection{
+			SignerName:    &signer,
+			LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{audioAuthorityLabel: "true"}},
+			Path:          audioAuthorityFile, Optional: &yes,
 		}},
 	}}
 }

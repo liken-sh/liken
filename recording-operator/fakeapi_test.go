@@ -40,6 +40,7 @@ const (
 	synthesizersKind = "synthesizers"
 	mixersKind       = "mixers"
 	liveAccessKind   = "clusterrolebindings"
+	clusterRolesKind = "clusterroles"
 )
 
 // kinds has the apiVersion and kind of the objects of each resource.
@@ -61,6 +62,7 @@ var kinds = map[string][2]string{
 	synthesizersKind: {"midi.liken.sh/v1alpha1", "Synthesizer"},
 	mixersKind:       {studio.APIVersion, studio.MixerKind},
 	liveAccessKind:   {"rbac.authorization.k8s.io/v1", "ClusterRoleBinding"},
+	clusterRolesKind: {"rbac.authorization.k8s.io/v1", "ClusterRole"},
 }
 
 type object = map[string]any
@@ -99,6 +101,10 @@ type fakeAPI struct {
 	// overQuota has the resources of which a ResourceQuota allows no more.
 	overQuota map[string]bool
 
+	// protected has the resources whose replacements the API server refuses,
+	// as it does when the writer would grant what it doesn't have.
+	protected map[string]bool
+
 	// requests has each write that succeeded, such as "create pods
 	// music/tuesday-practice-recorder".
 	requests []string
@@ -129,7 +135,7 @@ type fakeAPI struct {
 func startFakeAPI(t *testing.T) *fakeAPI {
 	api := &fakeAPI{
 		objects: map[string]map[string]object{}, changed: make(chan struct{}),
-		missing: map[string]bool{}, forbidden: map[string]bool{}, unanswered: map[string]bool{}, terminating: map[string]bool{}, overQuota: map[string]bool{},
+		missing: map[string]bool{}, forbidden: map[string]bool{}, unanswered: map[string]bool{}, terminating: map[string]bool{}, overQuota: map[string]bool{}, protected: map[string]bool{},
 		recorded: &eventstest.Events{}, reacted: func(string, string, string) {},
 	}
 	for resource := range kinds {
@@ -261,7 +267,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimPrefix(namespace+"/"+name, "/")
-	matches := selects(r.URL.Query().Get("labelSelector"))
+	matches := selects(r.URL.Query().Get("labelSelector"), r.URL.Query().Get("fieldSelector"))
 	switch {
 	case name == "" && r.URL.Query().Get("watch") == "true":
 		a.watch(w, r, resource, matches)
@@ -327,9 +333,14 @@ func splitPath(path string) (resource, namespace, name string, status bool) {
 	return parts[0], namespace, name, status
 }
 
-// selects returns whether an object matches a selector of equal labels.
-func selects(selector string) func(object) bool {
+// selects returns whether an object matches a selector of equal labels, and
+// one of the object's name.
+func selects(selector, fields string) func(object) bool {
+	name, named := strings.CutPrefix(fields, "metadata.name=")
 	return func(o object) bool {
+		if named && meta(o)["name"] != name {
+			return false
+		}
 		labels, _ := meta(o)["labels"].(object)
 		for _, term := range strings.Split(selector, ",") {
 			key, value, equality := strings.Cut(term, "=")
@@ -484,6 +495,10 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		if a.afterStatusWrite != nil {
 			a.afterStatusWrite()
 		}
+	case r.Method == http.MethodPut && a.protected[resource]:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprintf(w, `{"kind":"Status","reason":"Forbidden","message":"%s is forbidden: attempting to grant RBAC permissions not currently held"}`, meta(sent)["name"])
+		return
 	case r.Method == http.MethodPut:
 		if version, given := meta(sent)["resourceVersion"]; given && version != meta(held)["resourceVersion"] {
 			w.WriteHeader(http.StatusConflict)
@@ -493,6 +508,9 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		next["spec"] = sent["spec"]
 		if resource == liveAccessKind {
 			next["subjects"] = sent["subjects"]
+		}
+		if resource == clusterRolesKind {
+			next["rules"] = sent["rules"]
 		}
 		merge(meta(next), object{"annotations": meta(sent)["annotations"], "labels": meta(sent)["labels"]})
 		held = a.store(resource, key, next, "MODIFIED")

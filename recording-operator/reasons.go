@@ -18,6 +18,9 @@ const (
 
 	// conditionLiveReady is only on a Recorder that has a live screen.
 	conditionLiveReady = "LiveReady"
+
+	// conditionTunerReady is only on a Recorder that has a tuner.
+	conditionTunerReady = "TunerReady"
 )
 
 // The reasons of Capturing. The recorder's own reasons, such as
@@ -109,6 +112,12 @@ const (
 	reasonAccessMissing    = "AccessMissing"
 )
 
+// The reasons of TunerReady, beside AccessMissing and ScreenStarting.
+const (
+	reasonTunerReady = "TunerReady"
+	reasonNoSource   = "NoSource"
+)
+
 // The reasons of Events that no condition's transition posts.
 const (
 	eventRecorderCreated = "RecorderCreated"
@@ -133,7 +142,7 @@ var ordinary = map[string]bool{
 	reasonDisarmed: true, reasonTimeLimitReached: true, reasonSourceHeldByRecording: true, reasonRecorderStarting: true,
 	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
 	"Connecting": true, "Stopped": true,
-	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true,
+	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true, reasonNoSource: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say

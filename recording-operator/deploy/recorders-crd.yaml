@@ -57,8 +57,8 @@ spec:
               type: object
               description: >-
                 What the next session records, and the screen. A new `Recording`
-                copies every field but `screen` and `live`, so an edit doesn't change a
-                session that has started.
+                copies every field but `screen`, `live`, and `tuner`, so an edit
+                doesn't change a session that has started.
               required: [studio, outbox, archive]
               # The screen shows the sessions of this Studio. With another
               # one, a session that is running would have no screen and no key.
@@ -183,17 +183,19 @@ spec:
                         as `10m` or `1h30m`. `0s` means never. The screen stays lit
                         while a session is active, while one is being saved or
                         needs help, and while there is a message. It
-                        lights up when one of these begins, or when somebody
-                        presses the space bar. An edit applies to the running
+                        lights up when one of these begins, when somebody
+                        presses the space bar, and, with `live` or `tuner`, when
+                        somebody plays. An edit applies to the running
                         screen at once. See
                         [When the screen goes dark](/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark).
                 live:
                   type: object
                   description: >-
                     What the screen shows of the music while no session runs. If
-                    you leave it out, the screen shows nothing of it, and
-                    nothing listens between sessions. No sound is captured
-                    between sessions, and nothing of what `live` shows is saved.
+                    you leave it out, the screen shows nothing of it. `live`
+                    captures no sound, and nothing of what it shows is saved.
+                    Without [`tuner`](#spec--tuner), nothing listens to the
+                    sound between sessions.
                     It has no effect without `screen`. An edit applies to the
                     running screen at once. See
                     [Show what somebody plays](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
@@ -215,6 +217,32 @@ spec:
                         that, the operator runs one more pod, the listener,
                         which reads the MIDI ports in `playedFrom` all the time
                         and takes one more virtual cable of each.
+                tuner:
+                  type: object
+                  description: >-
+                    With this field, the pod of the screen listens to the
+                    microphones of the `Studio` all the time, also when nobody
+                    records and the screen is dark. It saves none of the sound,
+                    and only the pitch leaves its memory. The screen shows the
+                    note that somebody plays on a channel, how many cents it is
+                    off, and how it moved through the last seconds, on Ready and
+                    during a session. `tuner: {}` is enough to turn it on. If
+                    you leave it out, the pod has no access to any sound. The
+                    sound comes from
+                    [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
+                    and takes one of the taps of the machine for each `Source`.
+                    `tuner` has no effect without `screen`. Adding or removing
+                    it restarts the pod of the screen. See
+                    [Show the pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
+                  properties:
+                    referenceHertz:
+                      type: integer
+                      minimum: 380
+                      maximum: 480
+                      default: 440
+                      description: >-
+                        The pitch of A4 in hertz, which every other note
+                        follows. An edit applies to the running screen at once.
             status:
               type: object
               description: "How the screen and the listener are doing. The operator writes it."
@@ -231,7 +259,9 @@ spec:
                   description: >-
                     `ScreenReady` is `True` while the pod of the screen is ready.
                     `LiveReady` is `True` while the screen can show everything
-                    in `live`, and absent without that field. The guide
+                    in `live`, and absent without that field. `TunerReady` is
+                    `True` while the screen may listen to a `Source` of the
+                    `Studio`, and absent without `tuner`. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready)
                     explains the reasons.
                   items:

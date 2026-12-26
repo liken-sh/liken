@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install recording-operator and the Recording and Recorder resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording or Recorder objects, when kubectl reports no resource type recordings or recorders, or when Capturing is Unknown with RecorderUnreachable on every session."
+description: "Install recording-operator and the Recording and Recorder resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders, and the tuner to reach audio-api, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording or Recorder objects, when kubectl reports no resource type recordings or recorders, or when Capturing is Unknown with RecorderUnreachable on every session."
 ---
 
 # Install the operator
@@ -72,7 +72,11 @@ kustomization. The base puts these in the cluster:
   and check whether a `PersistentVolumeClaim` exists, in every namespace.
   For the screen of a `Recorder`, it also lets the operator write the
   status of a `Recorder`, and create, read, replace, and delete
-  `Deployment`s, `ServiceAccount`s, and `RoleBinding`s;
+  `Deployment`s, `ServiceAccount`s, and `RoleBinding`s. For the tuner, it
+  allows `get` on `sources/audio`, the sound of every `Source`, because
+  Kubernetes lets the operator give the screens only what it has itself. The
+  operator never listens. It can also create pods that claim any audio
+  interface, so its token gives access to the sound in any case;
 - the `ClusterRole` `recorder-control`, which the operator binds to the
   `ServiceAccount` of a screen, in the namespace of its `Recorder`. It
   allows a screen to read the
@@ -82,8 +86,15 @@ kustomization. The base puts these in the cluster:
 - the `ClusterRole` `recorder-live` and a `ClusterRoleBinding` of the same
   name. It allows reading every `Mixer` and `Synthesizer` of the cluster. The
   operator adds the `ServiceAccount` of each screen whose `Recorder` has
-  `spec.live`, and nobody else. These two roles are the only ones that the
-  operator can bind;
+  `spec.live`, and nobody else;
+- the `ClusterRole` `recorder-tuner` and a `ClusterRoleBinding` of the same
+  name, which are both empty. When a `Recorder` has
+  [`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch),
+  the operator adds the `ServiceAccount` of its screen, and `get` on
+  `sources/audio` for the `Source`s of its `Studio`. Don't add `rules` or
+  `subjects` to these two in your kustomization, or each apply takes the
+  access away. `recorder-control`, `recorder-live`, and `recorder-tuner` are
+  the only roles that the operator can bind;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `recording-operator`.
 
@@ -318,6 +329,58 @@ server. Without the connection, a session still records, but
 `Capturing` is `Unknown` and the operator can't tell you about gaps
 until the session is archived. The screen shows Unknown during the
 session.
+
+### Let the tuner reach audio-api
+
+This matters only for a `Recorder` with
+[`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
+The screen's pod connects to `https://audio-api.liken-system.svc`. That
+`Service` has port 443, and the pod behind it listens on 8443, which is the
+port that a `NetworkPolicy` sees. The screen's pod also needs DNS to find the
+name. If a policy denies outgoing traffic from the namespace of your studio,
+allow both:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-screen-reads-audio-api
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: screen
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: liken-system
+          podSelector:
+            matchLabels:
+              app: audio-api
+      ports:
+        - { protocol: TCP, port: 8443 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+```
+
+**A pod that one egress policy selects can reach only what some policy
+allows.** So apply this one only where another policy already denies outgoing
+traffic and allows the API server, the recorder, and the rest of what the
+screen needs. If a policy denies incoming traffic in `liken-system`, allow the
+screen's pod to reach `audio-api` there on the same port.
+
+### Who can read the state
 
 The recorder's state has no password. Anyone who can reach the port can
 read it: whether the session records, its length and its gaps, the free

@@ -143,6 +143,8 @@ People play or stop playing because of what the screen says:
   when the screen goes black, and `keyboard.go` reads the space bar.
 - `midiclaim.go` has the MIDI ports of a recorder's pod, `instruments.go`
   says which ports exist, and `notescondition.go` writes `NotesCaptured`.
+- `clusteraccess.go` writes the subjects of the bindings that every screen
+  shares, and `tuneraccess.go` which `Source`s the tuners may hear.
 - `live.go` and `listener.go` create what `spec.live` needs. `liveview.go` is
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`

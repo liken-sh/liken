@@ -32,6 +32,7 @@ var (
 	synthesizersResource    = schema.GroupVersionResource{Group: "midi.liken.sh", Version: "v1alpha1", Resource: "synthesizers"}
 	mixersResource          = schema.GroupVersionResource{Group: studio.APIGroup, Version: "v1alpha1", Resource: "mixers"}
 	liveAccessResource      = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterrolebindings"}
+	clusterRolesResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterroles"}
 	roleBindingsResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}
 )
 
@@ -49,10 +50,14 @@ type watched struct {
 	recordings, studios, sources, pods, jobs, claims      *informer.Collection
 	recorders, deployments, serviceAccounts, roleBindings *informer.Collection
 
-	// A pass doesn't need these. They matter only for the live screen and the
-	// names of a synthesizer's sounds, and an operator without the permission
-	// to read them still has to record.
-	synthesizers, liveAccess *informer.Collection
+	// A pass doesn't need these. They matter only for the live screen, the
+	// tuner, and the names of a synthesizer's sounds, and an operator without
+	// the permission to read them still has to record.
+	synthesizers, liveAccess, tunerRole, tunerBinding *informer.Collection
+
+	// refusedTuner is true once the API server refused to list the role or
+	// the binding of the tuners.
+	refusedTuner *atomic.Bool
 
 	// askedSynthesizers is true from the first answer about the
 	// Synthesizers on, also when it was a refusal, and after
@@ -66,7 +71,7 @@ func (w watched) needed() []*informer.Collection {
 }
 
 func (w watched) all() []*informer.Collection {
-	return append(w.needed(), w.synthesizers, w.liveAccess)
+	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding)
 }
 
 // synced reports whether every store that a pass needs is complete. A pass
@@ -80,6 +85,12 @@ func (w watched) synced() bool {
 		return false
 	}
 	return !slices.ContainsFunc(w.needed(), func(c *informer.Collection) bool { return !c.Synced() })
+}
+
+// answeredTuner reports whether the API server has said if the role and the
+// binding of the tuners exist. A refusal is an answer too.
+func (w watched) answeredTuner() bool {
+	return w.refusedTuner.Load() || w.tunerRole.Synced() && w.tunerBinding.Synced()
 }
 
 // wakeups returns a channel and a function that puts one value in it.
@@ -121,6 +132,22 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		}
 	}
 	defer time.AfterFunc(soundNamesPatience, asked).Stop()
+	// Each of these watches selects one object by its name, and the
+	// operator's role allows no more.
+	named := func(resource schema.GroupVersionResource, name string) informer.Source {
+		return informer.Source{Resource: resource, FieldSelector: "metadata.name=" + name}
+	}
+	refusedTuner := &atomic.Bool{}
+	followTuner := func(resource schema.GroupVersionResource) *informer.Collection {
+		return informer.Start(ctx, watcher, named(resource, tunerRole), informer.Options{
+			Handler: anyChange(signal), Synced: signal, Recovered: signal,
+			ListFailed: func(err error) {
+				if apierrors.IsForbidden(err) && !refusedTuner.Swap(true) {
+					signal()
+				}
+			},
+		})
+	}
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
 		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
@@ -140,7 +167,9 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 
 		askedSynthesizers: askedSynthesizers,
 
-		liveAccess: follow(informer.Source{Resource: liveAccessResource, FieldSelector: "metadata.name=" + liveRole}, anyChange(signal), nil),
+		liveAccess: follow(named(liveAccessResource, liveRole), anyChange(signal), nil),
+
+		tunerRole: followTuner(clusterRolesResource), tunerBinding: followTuner(liveAccessResource), refusedTuner: refusedTuner,
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}

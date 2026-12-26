@@ -48,8 +48,8 @@ type RecorderSpec struct {
 	Tuner  *Tuner  `json:"tuner,omitempty"`
 }
 
-// Tuner lets a key of the screen's keyboard show the pitch of the channel
-// that plays, between sessions.
+// Tuner lets the screen show the pitch of the channels that somebody plays.
+// Its pod then listens to the microphones all the time, also between sessions.
 type Tuner struct {
 	// ReferenceHertz is the pitch of A4. Reference reads it. The API server
 	// fills in the default, 440.

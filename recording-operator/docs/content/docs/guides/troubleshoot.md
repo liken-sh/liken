@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 30
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, and NotesCaptured, and of ScreenReady and LiveReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a live screen shows no levels or no notes, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, and NotesCaptured, and of ScreenReady, LiveReady, and TunerReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -432,6 +432,70 @@ kubectl -n music describe pod -l app.kubernetes.io/component=listener
 
 If the monitor is dark and a key doesn't light it, the notes don't reach the
 screen for one of these reasons. The space bar still works.
+
+### The tuner shows no pitch
+
+The screen shows a pitch only if the `Recorder` has
+[`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
+Then the condition `TunerReady` says whether the screen may listen:
+
+| Reason | What to do |
+| --- | --- |
+| `TunerReady` | The screen has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the line at the foot of the screen. |
+| `NoSource` | The `Studio` has no `Source` now, or doesn't exist. Turn the mixer on and check its USB cable. If that isn't it, read the `Ready` condition of the `Studio`. |
+| `ScreenStarting` | The screen has no `ServiceAccount` yet. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
+| `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
+
+If the tuner can't listen, a line at the foot of the screen says why. The
+tuner tries again by itself, at most a minute later. A session and the space
+bar don't depend on it. These are the causes:
+
+- **`audio-api` doesn't answer.** Check that it runs, and that a
+  `NetworkPolicy` lets the screen's pod
+  [reach it](/docs/guides/install/#let-the-tuner-reach-audio-api):
+
+  ```sh
+  kubectl -n liken-system rollout status deployment/audio-api
+  ```
+
+- **The cluster has no `audio-api`, or the screen has no certificate
+  authority for it.**
+  [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with
+  its whole base. The kubelet adds the certificate authority to the running
+  pod after a minute or two. This command has to show one:
+
+  ```sh
+  kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
+  ```
+
+- **`audio-api` refuses the screen.** `TunerReady` says what is missing.
+- **`audio-api` answers 503.** Often all taps of the machine are taken. The
+  tuner has one all the time, and 4 is the default. Raise `CAPTURE_TAPS` of
+  the `DaemonSet` `audio-capture`, or end another recording. The
+  [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists
+  the other causes.
+
+The screen's container `control` listens, so its log can say more:
+
+```sh
+kubectl -n music logs deployment/practice-screen -c control
+```
+
+If the foot of the screen says nothing about the tuner:
+
+- **Does the channel have a level during a session?** If not, check the cable,
+  the gain, and the mute. A `Source` that is
+  [muted](#the-source-is-muted-or-scaled) gives silence.
+- **Is it a single note?** A chord has no single pitch. Play one string, and
+  let the others rest.
+- **Does a louder channel have the same note, or an octave of it?** Then only
+  the louder one shows it.
+- **Is it a channel that shows none?** The returns of an instrument that plays
+  over MIDI have no pitch, and neither has a channel that the `Recorder`
+  doesn't record.
+
+If the note seems to be the wrong one, compare it at
+[concert pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
 
 ### The screen is dark or shows Unknown
 
