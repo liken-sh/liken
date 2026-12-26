@@ -78,6 +78,42 @@ type network struct {
 	conns     []pipe
 	cut       map[[2]string]bool
 	stalled   map[string]chan struct{} // the nodes that read nothing
+	silent    map[string]chan struct{} // the nodes whose power is cut, until the channel closes
+}
+
+// powerCut takes nodes off the network, and nobody hears of it: no message and no end of
+// a link arrives. back gives them back, with everything that was on its way.
+func (n *network) powerCut(nodes ...string) (back func()) {
+	until := make(chan struct{})
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, node := range nodes {
+		n.silent[node] = until
+	}
+	return sync.OnceFunc(func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		for _, node := range nodes {
+			delete(n.silent, node)
+		}
+		close(until)
+	})
+}
+
+// power blocks while one of two nodes has none.
+func (n *network) power(a, b string) {
+	for {
+		n.mu.Lock()
+		until := n.silent[a]
+		if until == nil {
+			until = n.silent[b]
+		}
+		n.mu.Unlock()
+		if until == nil {
+			return
+		}
+		<-until
+	}
 }
 
 type pipe struct {
@@ -123,7 +159,7 @@ func (n *network) dial(ctx context.Context, from, address string) (net.Conn, err
 	stall := n.stalled[to.node]
 	n.mu.Unlock()
 	select {
-	case to.accept <- &reader{Conn: b, stall: stall}:
+	case to.accept <- &reader{Conn: b, stall: stall, power: func() { n.power(from, to.node) }}:
 		return a, nil
 	case <-to.closed:
 	case <-ctx.Done():
@@ -136,6 +172,7 @@ func (n *network) dial(ctx context.Context, from, address string) (net.Conn, err
 type reader struct {
 	net.Conn
 	stall chan struct{}
+	power func()
 	bytes int
 }
 
@@ -145,6 +182,7 @@ func (r *reader) Read(b []byte) (int, error) {
 		<-r.stall
 	}
 	n, err := r.Conn.Read(b)
+	r.power()
 	r.bytes += n
 	return n, err
 }
@@ -246,7 +284,7 @@ func (w *world) play(scenarios []scenario) {
 // copies are durable.
 func newWorld(t *testing.T, names ...string) *world {
 	w := &world{t: t, root: t, api: newControlPlane(t), ca: podcertificatestest.NewCA(t, podcertificates.ECDSAP384), pace: quick,
-		net:   &network{listeners: map[string]*pipes{}, cut: map[[2]string]bool{}, stalled: map[string]chan struct{}{}},
+		net:   &network{listeners: map[string]*pipes{}, cut: map[[2]string]bool{}, stalled: map[string]chan struct{}{}, silent: map[string]chan struct{}{}},
 		nodes: map[string]*machine{}}
 	t.Cleanup(func() { endedAgents.Delete(t.Name()) })
 	w.api.put("databases", aDatabase(firstSchema))

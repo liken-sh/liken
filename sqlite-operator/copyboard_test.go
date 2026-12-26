@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/sqlite-operator/sqlite"
@@ -49,4 +50,30 @@ func TestAMessageWithManyNodes(t *testing.T) {
 	names := strings.Split("a b c d e f g h i j k l", " ")
 	equal(t, short(names[:2]), "a, b")
 	equal(t, short(names), "a, b, c, d, e, f, g, h, i, j, and 2 more")
+}
+
+// TestALinkThatEndsLeavesNoGrace has a copy that needs both durable nodes. Pace.Evictable
+// hides the moments between an edit and its confirmation, and the end of a link is none.
+func TestALinkThatEndsLeavesNoGrace(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, "a", "b-keeper", "c-keeper")
+	w.pace.Evictable = time.Hour
+	for _, m := range w.nodes {
+		m.start().use()
+	}
+	for _, m := range w.nodes {
+		m.becomesWhole()
+	}
+	a := w.nodes["a"]
+	for _, away := range []string{"b-keeper", "c-keeper"} {
+		a.hasCondition(sqlite.SafeToEvict, "True", "")
+		// After a slow count, the next one is due much later.
+		counted := make(chan struct{})
+		a.ask(func(l *live) error { l.measureAt = time.Now().Add(time.Hour); close(counted); return nil })
+		<-counted
+		w.net.split([]string{"a"}, []string{away}, true)
+		a.hasCondition(sqlite.SafeToEvict, "False", "NotHeldElsewhere")
+		a.ask(func(l *live) error { l.measureAt = time.Time{}; return nil })
+		w.net.split([]string{"a"}, []string{away}, false)
+	}
 }

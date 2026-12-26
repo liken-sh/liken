@@ -36,6 +36,8 @@ durable copy, this is true for the moment at which the agent looked. While progr
 write on other nodes, their edits can rely on this copy a moment later. So
 [stop the programs that write](/docs/guides/place-the-copies/#before-you-erase-or-remove-a-disk)
 before you take its disk away.
+When another durable node loses its power, the condition can still
+[count that node for about 30 seconds](/docs/guides/place-the-copies/#does-the-disk-come-back).
 The condition `SafeToEvict` promises less, and
 [is for a node that keeps its disk](/docs/guides/place-the-copies/#does-the-disk-come-back).
 

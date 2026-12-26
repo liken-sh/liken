@@ -73,6 +73,9 @@ func (l *live) measure(s *shown) (err error) {
 	}
 	// The next write of a pod could make it wrong before a person reads it.
 	s.safe, s.safeAt = elsewhere && !l.wants.mounted, began
+	if s.answers, err = l.removalAnswers(); err != nil {
+		return err
+	}
 	if l.d.undecided() {
 		nudge(l.d.agent.cluster.wake)
 	}

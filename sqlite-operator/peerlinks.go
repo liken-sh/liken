@@ -26,9 +26,10 @@ type otherAgent struct {
 
 // link is what a copy knows about the way to a peer.
 type link struct {
-	id    uint64
-	up    bool
-	whole bool
+	id      uint64
+	up      bool
+	durable bool
+	whole   bool
 	// closed is whether the agent is there and its copy is closed.
 	closed bool
 	// schema is the checksum of the one that the copy of the peer uses.
@@ -205,13 +206,13 @@ func (a *nodeAgent) tellAll() {
 // tell gives a copy the present facts. It needs the lock.
 func (a *nodeAgent) tell(d *database) {
 	w := &wants{facts: d.facts.clone(), links: map[string]link{}, mounted: a.mounted[d.uid], gone: d.gone, unlinked: !a.linked || !a.mesh.Known()}
-	for name := range d.facts.Peers {
+	for name, durable := range d.facts.Peers {
 		n := a.others[name]
 		if n == nil {
 			continue
 		}
 		h, has := n.holds[d.uid]
-		w.links[name] = link{id: max(n.link, n.since[d.uid]), up: n.up && n.told && has && !h.Closed && d.facts.Registered, whole: h.Whole, closed: has && h.Closed, schema: h.Schema}
+		w.links[name] = link{id: max(n.link, n.since[d.uid]), up: n.up && n.told && has && !h.Closed && d.facts.Registered, durable: durable, whole: h.Whole, closed: has && h.Closed, schema: h.Schema}
 	}
 	a.strange(d, w)
 	d.box.want(w)

@@ -291,7 +291,7 @@ func (c *Copy) finishCompare(p *peer) {
 		c.credit(p)
 	}
 	p.unknown = cmp.unknown
-	c.out.Compared = append(c.out.Compared, Compared{Peer: p.name, Begun: cmp.begun, Complete: !cmp.incomplete && cmp.unknown == 0, Whole: !cmp.doubted, Rows: cmp.rows, Unknown: cmp.unknown})
+	c.out.Compared = append(c.out.Compared, Compared{Peer: p.name, Begun: cmp.begun, Complete: !cmp.incomplete && cmp.unknown == 0, Given: !cmp.incomplete, Whole: !cmp.doubted, Rows: cmp.rows, Unknown: cmp.unknown})
 }
 
 // compareLeaf finds which rows of a part of a leaf to send and to ask for.

@@ -76,25 +76,30 @@ func (d *database) note(reason, message string) {
 }
 
 // report writes the DatabaseCopy when something that a person acts on has
-// changed. The metrics have the exact numbers.
+// changed. The metrics have the exact numbers. See reportpace.go for the pauses.
 func (d *database) report(ctx context.Context) {
-	var last time.Time
-	said, retry := "", firstRetry
+	var last, refused time.Time // when the last write was, and until when none follows one that failed
+	var said lastWrite
+	retry, pause := firstRetry, firstRetry
 	var again <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case done := <-d.safety.takeBack:
-			said = "" // The rest of the status can be old.
-			done <- d.writeNotSafe()
+			said.class = "" // The rest of the status can be old.
+			err := d.writeNotSafe()
+			if err == nil {
+				said.took(sqlite.SafeToRemove)
+			}
+			done <- err
 		case <-d.publish:
 		case <-again:
 		}
 		again = nil
 		exists, err := d.create()
 		if !exists {
-			said = ""
+			said.forget()
 			if err != nil {
 				d.log.Error("Creating the DatabaseCopy", "after", retry, "error", err)
 				again = time.After(retry)
@@ -106,18 +111,25 @@ func (d *database) report(ctx context.Context) {
 		if why := d.takeKept(); why.reason != "" {
 			d.warn(why.reason, why.message)
 		}
-		if pause := time.Until(last.Add(d.agent.cfg.Pace.Status)); !last.IsZero() && pause > 0 {
-			again = time.After(pause)
+		if left := time.Until(refused); left > 0 {
+			again = time.After(left)
 			continue
 		}
-		wrote, err := d.write(&said)
+		early := !last.IsZero() && time.Until(last.Add(d.agent.cfg.Pace.Status)) > 0
+		wrote, err := d.write(&said, early)
 		if err != nil {
-			d.log.Error("Writing the DatabaseCopy", "error", err)
+			d.log.Error("Writing the DatabaseCopy", "after", pause, "error", err)
 			// A refused write can leave no watch event that starts another.
-			again = time.After(10 * time.Second)
+			again, refused = time.After(pause), time.Now().Add(pause)
+			pause = min(2*pause, refusedLongest)
+		} else {
+			pause = firstRetry
 		}
 		if wrote || err != nil {
 			last = time.Now()
+		}
+		if err == nil && early {
+			again = time.After(time.Until(last.Add(d.agent.cfg.Pace.Status)))
 		}
 	}
 }
@@ -192,28 +204,38 @@ func copiesPath(namespace string) string {
 	return "/apis/" + sqlite.APIVersion + "/namespaces/" + namespace + "/databasecopies"
 }
 
-func (d *database) write(said *string) (wrote bool, err error) {
+// write brings the object up to date. An early one comes in the pause after another, and
+// only takes back what is not true any more.
+func (d *database) write(said *lastWrite, early bool) (wrote bool, err error) {
 	c := d.agent.cluster
 	f := d.current()
 	held := d.object(f)
-	if held == nil {
+	if held == nil || early && !said.anything(held) {
 		return false, nil
 	}
 	d.recallDiskError(held)
 	s := d.board.read()
 	uid := held.UID
 	d.forgetMounts()
-	s.unwanted = f.Unwanted && !f.Durable
+	s.unwanted, s.asksAgain = f.Unwanted && !f.Durable, d.asksAgainAt()
 	d.checkSafe(&s)
 	list, bad := d.conditions(s)
+	if early {
+		if !said.takesBack(held, list) {
+			return false, nil
+		}
+		list = said.without(held, list)
+	}
 	now := class(s, list)
-	if now == *said {
+	if now == said.class {
 		return false, nil
 	}
 	if slices.ContainsFunc(list, func(c sqlite.Condition) bool {
 		return c.Type == sqlite.SafeToRemove && c.Status == conditions.True
 	}) && !d.maySaySafe(&s) {
-		list, bad = d.conditions(s)
+		if list, bad = d.conditions(s); early {
+			list = said.without(held, list)
+		}
 		now = class(s, list)
 	}
 	var transitions []sqlite.Condition
@@ -241,9 +263,10 @@ func (d *database) write(said *string) (wrote bool, err error) {
 		return true
 	})
 	if err != nil {
+		said.forget() // The API server can have taken it.
 		return false, err
 	}
-	*said = now
+	said.wrote(held, now, list)
 	for _, t := range transitions {
 		if t.Type == sqlite.SafeToRemove && t.Status == conditions.False {
 			// The object changed, so a True that is still on its way is too old.
@@ -278,8 +301,8 @@ func class(s shown, list []sqlite.Condition) string {
 	var b strings.Builder
 	for _, c := range list {
 		fmt.Fprintln(&b, c.Type, c.Status, c.Reason)
-		if c.Reason == damagedFileNotRead || c.Type == sqlite.Damaged && s.waits != "" || c.Type == sqlite.DiskFull {
-			fmt.Fprintln(&b, c.Message) // It names the files or the room that a person looks for.
+		if c.Reason == damagedFileNotRead || c.Reason == waitingForAnswers || c.Type == sqlite.Damaged && s.waits != "" || c.Type == sqlite.DiskFull {
+			fmt.Fprintln(&b, c.Message) // It names what a person looks for.
 		}
 	}
 	digits := func(n int) int { return int(math.Ceil(math.Log10(float64(n) + 1))) }
@@ -349,16 +372,20 @@ func (d *database) conditions(s shown) (list []sqlite.Condition, bad map[string]
 		case len(needed) > 0:
 			set(sqlite.SafeToRemove, false, damagedFileNotRead, "These damaged files can have edits that did not come back. The agent reads a file whose name ends in unread again, after an hour or later and after a reboot. "+
 				"When nobody needs the edits, delete these: "+short(needed))
-		case s.safe && s.unwanted:
+		case s.safe && s.unwanted && s.answers.held && s.asksAgain.IsZero():
 			set(sqlite.SafeToRemove, true, sqlite.DeletedBefore, "This DatabaseCopy was deleted before, when the copy could have the only edits. Now enough durable copies on other nodes have everything, so the operator deletes it, and the agent removes the copy")
-		case s.safe:
+		case s.safe && !s.unwanted:
 			set(sqlite.SafeToRemove, true, "HeldElsewhere", "Enough durable copies on other nodes have everything that this copy has")
 		case s.hidden:
 			set(sqlite.SafeToRemove, false, sqlite.Mounted, hiddenMessage)
 		case s.mounted:
 			set(sqlite.SafeToRemove, false, sqlite.Mounted, mountedMessage)
+		case s.unwanted && !s.answers.enough && len(s.answers.waits) > 0:
+			set(sqlite.SafeToRemove, false, waitingForAnswers, fmt.Sprintf("This DatabaseCopy was deleted before. The copy goes when %d other durable nodes have compared with it since then and have everything. These have not: %s", s.answers.copies, short(s.answers.waits)))
+		case s.unwanted && s.answers.held && !s.asksAgain.IsZero():
+			set(sqlite.SafeToRemove, false, waitingForAnswers, "This DatabaseCopy was deleted before, and too few durable nodes answered in time. The operator deletes it again when a link to a durable node changes, or after "+s.asksAgain.UTC().Format(time.RFC3339))
 		default:
-			set(sqlite.SafeToRemove, false, "NotHeldElsewhere", "This copy can have rows that too few other durable copies have")
+			set(sqlite.SafeToRemove, false, "NotHeldElsewhere", "Too few connected durable copies are known to have every row that this copy has")
 		}
 		if s.evictable {
 			set(sqlite.SafeToEvict, true, "HeldElsewhere", "Enough durable copies on other nodes have every edit that this copy has, or the node that wrote it is connected and sends it")

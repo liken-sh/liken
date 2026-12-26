@@ -158,6 +158,11 @@ also does not count the [lost edit records](https://liken.sh/sqlite/docs/guides/
 that other nodes made. A record that only this copy has is gone with the disk.
 `SafeToRemove` counts those records.
 
+A node that loses its power cannot tell the others. Their agents count it for
+up to about 30 seconds more, and both conditions can stay `True` for that long
+although they are not true any more. It takes longer when the agent cannot reach
+the API server to change them.
+
 The column `Safe` of a `DatabaseCopy` is `SafeToRemove`.
 
 When `SafeToRemove` is `True` and a pod wants to mount the copy, the agent
@@ -262,15 +267,24 @@ reinstall a machine, replace its disk, or remove the node:
    agent found that the copy is not needed. Without the disk, that edit has one copy
    less than the program was told, and can be lost with the next disk. This is only for
    a disk that is erased or taken away for good, and not for a drain, a restart, or an
-   update of the node. Then wait one minute, because the agent does not write its
-   conditions at every moment.
-4. Read the condition `SafeToRemove` of each copy on the node, in the
+   update of the node.
+4. Wait one minute, for every node, durable or not. The agent does not write its
+   conditions at every moment, and it can still
+   [count a node that just lost its power](#does-the-disk-come-back).
+5. Look whether this node and the other durable nodes are `Ready`:
+
+       kubectl get nodes
+
+   When this node is not, its conditions are old, and they prove nothing. When
+   another durable node is not, wait one more minute before the next step.
+6. Read the condition `SafeToRemove` of each copy on the node, in the
    column `Safe`:
 
        kubectl get databasecopies -A --field-selector spec.node=node-1
 
-5. When it is `True` for every copy, power the machine off or erase the disk. Start
-   the programs again after that.
+7. When it is `True` for every copy, power the machine off or erase the disk. If
+   another durable node fails before that, go back to step 4. Start the programs
+   again at the end.
 
 It can take a moment after the drain until it is `True`. When it stays `False`, the message of the
 condition says why:
@@ -331,9 +345,9 @@ The agent of that node then moves the files away, and posts the `Event`
 and then the agent deletes them. When a pod mounts the database there
 later, the node gets a new copy from the others.
 
-The agent does this only when nothing is lost by it. When the copy just
-opened, for example because you deleted the object while the machine was off,
-the agent first compares the copy with the other durable nodes, for at most a
+The agent does this only when nothing is lost by it. So it first compares the
+copy with the other durable nodes, until `spec.durable.copies` of them have
+answered and have everything. This normally takes a moment, and at most a
 minute. When the copy has to stay, the agent makes the `DatabaseCopy` again,
 and an `Event` on the new object says why:
 
@@ -341,12 +355,15 @@ and an `Event` on the new object says why:
 |---|---|---|
 | `NodeIsDurable` | The node matches `spec.durable.nodeSelector`. | Remove the label of the node first. |
 | `CopyIsMounted` | A pod on the node mounts it, or was about to in the last 5 minutes. | Move the pod, and delete the object again. |
-| `EditsNotHeldElsewhere` | Too few durable copies are known to have everything that this one has. | Nothing. When they have it, the copy goes by itself. |
+| `EditsNotHeldElsewhere` | Too few durable copies are known to have everything that this one has, or too few durable nodes answered within a minute. | Nothing. When enough of them are known to have it, the copy goes by itself. |
 
 After `EditsNotHeldElsewhere`, `SafeToRemove` becomes `True` with the reason
-`DeletedBefore` when enough other durable copies have everything. The operator
-then deletes the object, and the agent moves the files away. When a pod mounts
-the copy before that, the copy stays, and you have to delete the object again.
+`DeletedBefore` when enough other durable copies have answered since then and
+have everything. The operator then deletes the object, and the agent compares
+once more and moves the files away. While too few have answered, the reason is
+[`WaitingForAnswers`](https://liken.sh/sqlite/docs/guides/troubleshoot/#a-copy-is-not-safe-to-remove),
+and the message names the nodes. When a pod mounts the copy before it goes, the
+copy stays, and you have to delete the object again.
 
 To prevent new copies, limit the
 pods that use the database to a few nodes.

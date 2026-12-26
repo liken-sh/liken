@@ -58,6 +58,13 @@ func (c *Copy) SafeToRemove(mounted bool) (bool, error) {
 	return held, err
 }
 
+// HeldBy is HeldElsewhere, and counts only the peers for which counts is true. A link
+// can look up after its peer lost the power, and the caller can know who answered.
+func (c *Copy) HeldBy(counts func(peer string) bool) (bool, error) {
+	_, held, err := c.heldBy(counts, (*foreign).none)
+	return held, err
+}
+
 // Contents names what a copy has at a moment. Each local edit and each row of
 // a peer raises Seq. A record of a loss does not, so Lost is there too. Rows counts a
 // local edit only after its seal, about a second later. A file whose last edits are

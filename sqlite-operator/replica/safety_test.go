@@ -1,6 +1,7 @@
 package replica_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/liken-sh/liken/sqlite-operator/replica"
@@ -296,6 +297,31 @@ func TestOnlyDurablePeersCountForARemoval(t *testing.T) {
 					t.Errorf("got %v and error %v, want %v", safe, err, tt.want)
 				}
 			})
+		}
+	}
+}
+
+// Two durable peers are enough, and the caller can leave out one that does not answer.
+func TestOnlyTheNamedPeersCount(t *testing.T) {
+	l := newLab(t, "a", "b", "c", "d")
+	l.write("a", 1, value(1))
+	l.connectAll()
+	l.wake("a")
+	l.deliver()
+	l.nodes["a"].copy.Disconnected(l.now, "d")
+	for _, tt := range []struct {
+		named []string
+		want  bool
+	}{
+		{[]string{"b", "c", "d"}, true},
+		{[]string{"b", "c"}, true},
+		{[]string{"b", "d"}, false}, // d is not linked
+		{[]string{"b"}, false},
+		{nil, false},
+	} {
+		held, err := l.nodes["a"].copy.HeldBy(func(peer string) bool { return slices.Contains(tt.named, peer) })
+		if err != nil || held != tt.want {
+			t.Errorf("%v: got %v and error %v, want %v", tt.named, held, err, tt.want)
 		}
 	}
 }

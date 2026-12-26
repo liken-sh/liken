@@ -157,6 +157,10 @@ type Compared struct {
 	Peer     string
 	Begun    int64
 	Complete bool
+	// Given is whether the peer has every row and every lost record that this copy had at
+	// Begun. It is true without Complete when rows of the peer wait here for a schema, and
+	// nothing else was left out.
+	Given bool
 	// Whole is whether the peer still has every edit that it ever confirmed. Only
 	// then does the comparison count for a program that catches up.
 	Whole bool

@@ -228,6 +228,10 @@ func (c *Copy) has(p *peer, st State, foreign func(*foreign) bool) bool {
 // heldElsewhere reports whether Config.Copies durable peers have everything, as
 // has says, and nothing here is damaged.
 func (c *Copy) heldElsewhere(foreign func(*foreign) bool) (Contents, bool, error) {
+	return c.heldBy(func(string) bool { return true }, foreign)
+}
+
+func (c *Copy) heldBy(counts func(peer string) bool, foreign func(*foreign) bool) (Contents, bool, error) {
 	if len(c.suspects) > 0 {
 		return Contents{}, false, nil
 	}
@@ -235,6 +239,6 @@ func (c *Copy) heldElsewhere(foreign func(*foreign) bool) (Contents, bool, error
 	if err := c.store.View(func(tx Tx) (err error) { st, err = c.state(tx); return err }); err != nil {
 		return Contents{}, false, err
 	}
-	holders := slices.DeleteFunc(slices.Clone(c.peers), func(p *peer) bool { return !c.has(p, st, foreign) })
+	holders := slices.DeleteFunc(slices.Clone(c.peers), func(p *peer) bool { return !counts(p.name) || !c.has(p, st, foreign) })
 	return Contents{st.Site, st.Seq, c.tree.root, c.lost.all()}, len(holders) >= c.config.Copies, nil
 }

@@ -33,6 +33,7 @@ type database struct {
 	leaving    bool // the copy was asked whether it can go
 	kept       keptCopy
 	deleted    time.Time            // since when the copy decides whether it can go
+	inVain     inVain               // see removalanswers.go
 	mountAsked map[string]time.Time // when the agent answered a mount, by the UID of the pod
 	hadPod     time.Time            // the last moment at which a pod could write. See podsofacopy.go.
 	hidden     bool                 // the agent could not rule out a pod at its last look
@@ -87,6 +88,8 @@ type shown struct {
 	safe       bool      // the disk of the copy can go
 	safeAt     time.Time // when the count for that began
 	unwanted   bool      // its DatabaseCopy was deleted before
+	answers    answers   // of the durable peers since then
+	asksAgain  time.Time // when the pause after too few answers ends, or zero
 	evictable  bool      // the copy can be away, or it could moments ago
 	unsent     replica.Unsent
 	unknown    int
@@ -104,8 +107,10 @@ type shown struct {
 // comparison is the last finished one with a peer.
 type comparison struct {
 	at       time.Time
+	begun    int64 // on the clock of the copy
 	rows     int
 	complete bool
+	given    bool // the peer has everything that this copy had then
 }
 
 func newDatabase(ctx context.Context, a *nodeAgent, f facts) *database {

@@ -54,6 +54,8 @@ type live struct {
 	heldAt, heldSince                     time.Time // when upkeep.Held and Reached go to the disk
 	restAt                                time.Time // zero while the copy rests
 
+	removalAsked int64 // when the copy began to ask whether it can go. See copyremoval.go.
+
 	check   *indexCheck // nil when none runs
 	checkAt time.Time
 
@@ -478,7 +480,7 @@ func (l *live) event(out replica.Output, err error) error {
 	l.sends = append(l.sends, out.Sends...)
 	l.answers = append(l.answers, out.Answers...)
 	for _, c := range out.Compared {
-		l.compared[c.Peer] = comparison{at: time.Now(), rows: c.Rows, complete: c.Complete}
+		l.compared[c.Peer] = comparison{at: time.Now(), begun: c.Begun, rows: c.Rows, complete: c.Complete, given: c.Given}
 		if c.Complete {
 			l.complete[c.Peer] = time.Now()
 		}
@@ -495,6 +497,9 @@ func (l *live) event(out replica.Output, err error) error {
 		if err := l.lost(); err != nil {
 			return err
 		}
+	}
+	if len(out.Compared) > 0 && l.d.undecided() {
+		nudge(l.d.agent.cluster.wake) // The copy can go now, and the next count can be far off.
 	}
 	if len(out.Compared) > 0 || out.Changed != nil || len(out.Alerts) > 0 || len(out.Lost) > 0 {
 		l.dirty = true
@@ -753,9 +758,14 @@ func (l *live) logic(config replica.Config) (err error) {
 }
 
 func (l *live) link(links map[string]link) error {
-	for peer := range l.linked {
+	for peer, had := range l.linked {
 		if !links[peer].up {
 			delete(l.linked, peer)
+			if had.durable {
+				// SafeToEvict can end with it, and this is no moment between an edit and its
+				// confirmation. So the next count comes at once, and nothing hides its answer.
+				l.evictableAt, l.measureAt = time.Time{}, time.Time{}
+			}
 			if err := l.event(l.copy.Disconnected(l.clock.now(), peer)); err != nil {
 				return err
 			}

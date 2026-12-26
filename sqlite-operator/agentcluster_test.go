@@ -26,6 +26,7 @@ import (
 // controlPlane is the API server of a test: the objects, their watches with
 // one field selector, and the status subresource.
 type controlPlane struct {
+	late time.Duration // how long a change takes to a watch
 	*apiservertest.Server
 	events eventstest.Events
 
@@ -215,9 +216,16 @@ func (c *controlPlane) watch(w http.ResponseWriter, r *http.Request, resource st
 	c.mu.Unlock()
 	for {
 		c.mu.Lock()
-		wake, changes := c.wake, c.history[from:]
+		wake, changes, late := c.wake, c.history[from:], c.late
 		from = len(c.history)
 		c.mu.Unlock()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-left:
+			return
+		case <-time.After(late):
+		}
 		for _, change := range changes {
 			if change.resource == resource && selected(change.object) {
 				send(change.action, change.object)

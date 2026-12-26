@@ -19,6 +19,8 @@ import (
 // object that came back for this reason goes when the edits are elsewhere. The
 // agent then gives SafeToRemove the reason DeletedBefore, and the operator deletes
 // the object, unless a mount changed it first.
+//
+// See removalanswers.go for what the other durable nodes have to answer first.
 
 // The reasons for a new DatabaseCopy in the place of a deleted one.
 const (
@@ -28,7 +30,7 @@ const (
 	copyRemoved   = "CopyRemoved"
 	keptByMounted = "The DatabaseCopy was deleted, and the copy stays, because a pod mounts it. Delete it again when no pod does"
 	keptByDurable = "The DatabaseCopy was deleted, and the copy stays, because spec.durable.nodeSelector of the Database matches this node"
-	keptByEdits   = "The DatabaseCopy was deleted, and the copy stays, because too few other durable copies are known to have all of its rows. When they have them, the copy goes by itself, unless a pod mounts it before that"
+	keptByEdits   = "The DatabaseCopy was deleted, and the copy stays, because too few other durable copies are known to have all of its rows now. When they have them, the copy goes by itself, unless a pod mounts it before that"
 )
 
 // keptCopy is why a copy stays, for the Event on the next DatabaseCopy.
@@ -56,12 +58,22 @@ func (a *nodeAgent) objectDeleted(d *database) {
 		// asks again.
 	default:
 		d.leaving = true
+		first := d.deleted.IsZero()
 		d.box.do(func(l *live) error {
+			if first || l.removalAsked == 0 {
+				if err := l.askRemoval(); err != nil {
+					return err
+				}
+			}
 			began := time.Now()
-			safe, err := l.copy.SafeToRemove(l.wants.mounted)
+			answers, err := l.removalAnswers()
+			safe := answers.held && !l.wants.mounted
 			// The board can be older than a file that was just set aside.
 			needed, failed := a.state.needed(d.uid)
 			safe = safe && failed == nil && len(needed) == 0
+			if err == nil && safe && time.Since(answers.last) > answersFresh {
+				safe, err = false, l.askRemoval()
+			}
 			now, _, last := d.lastPod()
 			if err != nil || !now && !began.After(last) {
 				// The copy opens again, or a pod was here during the count. Ask again then.
@@ -71,7 +83,7 @@ func (a *nodeAgent) objectDeleted(d *database) {
 				nudge(a.cluster.wake)
 				return err
 			}
-			a.leave(d, safe, l.comparedWithAll())
+			a.leave(d, safe)
 			return nil
 		})
 	}
@@ -94,26 +106,18 @@ func (d *database) undecided() bool {
 	return !d.deleted.IsZero()
 }
 
-// comparedWithAll is whether an answer of SafeToRemove is final: every other durable
-// copy has compared since this one opened.
-func (l *live) comparedWithAll() bool {
-	for peer, durable := range l.wants.facts.Peers {
-		if _, done := l.compared[peer]; durable && !done {
-			return false
-		}
-	}
-	return true
-}
-
 func (a *nodeAgent) keep(d *database, why keptCopy) {
 	d.log.Warn("Keeping a copy whose DatabaseCopy was deleted", "reason", why.reason)
 	d.leaving, d.kept, d.deleted = false, why, time.Time{}
+	if why.reason == copyNotSafe {
+		a.askedInVain(d)
+	}
 	d.facts.Registered = false
 	d.facts.Unwanted = why.reason == copyNotSafe
 }
 
 // leave takes the answer of the copy.
-func (a *nodeAgent) leave(d *database, safe, final bool) {
+func (a *nodeAgent) leave(d *database, safe bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	d.leaving = false
@@ -126,8 +130,10 @@ func (a *nodeAgent) leave(d *database, safe, final bool) {
 	switch {
 	case d.facts.Durable:
 		a.keep(d, keptCopy{copyDurable, keptByDurable})
-	case !safe && !final && !a.waited(d):
-		return // Each comparison asks again, and so does the end of the time.
+	case !safe && !a.waited(d):
+		// Each comparison asks again, and so do each count and the end of the time. A row
+		// that comes meanwhile can make the answer false for a moment.
+		return
 	case !safe:
 		a.keep(d, keptCopy{copyNotSafe, keptByEdits})
 	case !a.claim(d):

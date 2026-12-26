@@ -389,11 +389,28 @@ so [erase one disk at a time](https://liken.sh/sqlite/docs/guides/place-the-copi
   `Could not read the record of a mount`, whose field `file` names the record. Then
   check the disk of the node.
 - **`NotHeldElsewhere`**: no pod mounts the copy, and fewer than `copies`
-  *other* durable nodes are known to have everything. When exactly
+  *other* durable nodes are connected and known to have everything. When exactly
   `copies` nodes have the label and this is one of them, label another
   node. Otherwise wait until the other copies are `Ready` and connected.
   After damage to a row of this copy, it also takes until the others have what
   the agent [made of that row](https://liken.sh/sqlite/docs/guides/damaged-copy/#what-happens-to-a-damaged-row).
+- **`WaitingForAnswers`**: somebody deleted this `DatabaseCopy`, and it came back
+  with the `Event` `EditsNotHeldElsewhere`. The copy
+  [goes by itself](https://liken.sh/sqlite/docs/guides/place-the-copies/#remove-a-copy-from-a-node-that-stays)
+  when enough other durable nodes have compared with it since then.
+
+  When the message names nodes, these have not answered, and too few others
+  have. Start enough of them, or find out why
+  [the nodes do not reach each other](#the-nodes-do-not-reach-each-other). For a
+  machine that does not return, see
+  [A machine that is gone for good](https://liken.sh/sqlite/docs/guides/place-the-copies/#a-machine-that-is-gone-for-good).
+  The number of answers stays the same without it, so when too few durable nodes
+  are left, label another one.
+
+  When the message has a time, enough nodes answer now, but too few did at the
+  last try. You need to do nothing. The next try is at that time, or earlier when
+  a link to a durable node changes. The pause between two tries begins with one
+  minute and doubles each time, up to an hour.
 - **`Repairing`**: the file is damaged, and the agent repairs it. Wait. When it
   takes longer than about 10 minutes, the condition
   [`Damaged`](https://liken.sh/sqlite/docs/guides/damaged-copy/#the-condition-damaged) says why.
