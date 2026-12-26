@@ -8,16 +8,17 @@ and this program draws what `control` serves. It has no input, no Kubernetes
 access, and no audio.
 
 [Plan 01](../plans/completed/01-a-screen-with-a-space-bar.md) has the design
-of both, and [plan 06](../plans/completed/06-a-calmer-page.md) the reasons for
-the look of the page.
+of both. [Plan 06](../plans/completed/06-a-calmer-page.md) and
+[plan 07](../plans/completed/07-a-quieter-tuner.md) have the reasons for the
+look of the page.
 
 ## What it shows
 
 | State | The frame | The page |
 | --- | --- | --- |
-| Ready, quiet | None | The mixer inputs, the instruments and their sounds, and what became of the last session |
+| Ready, quiet | None | The tuner and the rows without sound, and what became of the last session |
 | Ready, playing | None | The tuner and live rows, and that nothing is saved |
-| Ready, and no session can start | None | The words Not ready, why, and what to do. The space bar isn't offered |
+| Ready, and no session can start | None | The words Not ready, why, and what to do. There are no rows, and the space bar isn't offered |
 | Ready, and `control` asks for a dark screen | None | Nothing. Every pixel is black |
 | Starting | None | The tuner and live rows, and that nothing is saved yet |
 | Recording | Closed and red, with the header in it | The session clock, the tuner and live rows |
@@ -33,20 +34,24 @@ does. A fault of the whole room gets a tile there. The tile is amber when
 somebody can still act, as with `muted, only silence is saved`, `no keyboard`,
 `20 min of disk left`, `notes not saved` or `session not saved`. It has amber
 text on black when it is over, as with `0.4 s lost at 42:06` or `audio lost 3
-times`. The line at the foot has the longer sentences. When the header has no
+times`. The foot has the longer sentences. When the header has no
 room for a tile, its words are in amber at the foot instead.
 
-When a session starts or stops, the rows and their traces stay as they are.
+When the rows fill the page, the foot has only one line, which can be too short
+for all of the sentences. As long as nobody plays on Ready, they are then in the
+place of the chart, larger and whole. They go to the foot when somebody plays.
+Under a low tuner, the last of them can still be at the foot.
+
+Ready, Starting, Recording, Interrupted and Stopping have one layout. When
+somebody starts to play, and when a session starts or stops, the rows and their
+traces stay where they are.
 Until `control` names the tracks of the session, the rows are those of the
 page before.
 
 ### Reading the rows
 
-During a sound check, play a note or bring an input above -60 dBFS. When
-`control` sends live readings, the table gives way to the rows. It comes back
-after 30 seconds without music.
-
-Each row has a name, a level and a trace. All traces and the tuner share one
+Each row has a name, a level and a trace. During a sound check, play a note or
+bring an input above -60 dBFS, and it moves in its row. All traces and the tuner share one
 time axis. It ends at now, at the right edge, and has the last 13 seconds on a
 1920 × 1080 panel.
 
@@ -57,6 +62,15 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   the highest peak in view, and there is none below -40 dBFS.
 - **The name** is bright while the input has sound above -40 dBFS, and for 3
   seconds after that.
+- **The small print after the name** says where the sound comes from. An input
+  has its number on the mixer, or both numbers of a pair, such as `17·18`. The
+  sound of a synthesizer that plays several parts also has the name of the whole
+  set, as in `8·9 · Harbor Set`. A part has its MIDI channel and the place of its
+  sound in the synthesizer, as in `ch 1 · PR-A 12`. In Patch mode there is only
+  the place, because the stream has no channel then. The small print is the same
+  in every state. When it doesn't fit between the name and the widest level, the
+  last piece is left out, and then the one before it, also while there is no
+  level.
 - **An amber hole** through all rows is audio that the session lost, as the
   recorder reports it. Where the screen heard nothing from `control`, the rows
   have no trace. The session may have all of that sound.
@@ -85,7 +99,9 @@ A fault takes over the whole label of a row:
   earlier and has been below -80 dBFS for 10 seconds, while the other side
   plays. Check its cable, its phantom power and its mute.
 - **`no sound`** on amber means that a key was down for two seconds and the
-  instrument gave no sound above -60 dBFS.
+  instrument gave no sound above -60 dBFS. During a session it stays until the
+  sound comes, and without one for 10 seconds after the key was let go. An
+  instrument whose levels the stream doesn't have gets no such warning.
 
 A single input that gives no sound is only dim. Its numbers are the same when
 nobody uses it and when its cable is broken, so look at the names while
@@ -99,30 +115,40 @@ takes it over when it is 3 dB louder for a second. When the first one stops,
 another input takes it over once it has held a note for half a second in that
 silence, or at once when the reading of the first one is gone.
 
-- **The box** around the letter shows how close the note is. A flat note fills
-  it from the floor and a sharp one from the ceiling, and it is fuller when the
-  note is closer. Within 5 cents it is solid and the words are `in tune`. It
-  stays solid until the note is 7 cents off. A note has to hold for a quarter
-  of a second first, so a fast run doesn't flash.
+- **The letter** has one size, whoever else plays. Its color shows the error,
+  as the light of a star that moves shifts with its frequency: red for flat,
+  blue for sharp and white in tune. It is white within 4 cents, and has the
+  full color from 22 cents on. The color of another note comes between 0.2
+  and 0.7 seconds after its start, so a fast run doesn't flash. A note that is
+  played again keeps the color, as it keeps the number.
 - **The number** is the mean of the last 0.4 seconds, so a vibrato is read at
-  its middle.
-- **The letter** is smaller when more than one input sounds.
+  its middle. It changes 4 times a second.
+- **The words** are `in tune` within 5 cents. They stay until the note is more
+  than 7 cents off, and the letter is white for as long. When the pitch crosses
+  one of these edges, the number and the words change at once, so they never
+  contradict the color.
 - **The trace** runs along a middle line, which is the nearest note in tune.
-  Above it the pitch is sharp and below it flat. The thick line is the mean and
-  the thin one the pitch itself. The grey area between the mean and the middle
-  line is the error. The band is 5 cents wide on each side, and the lines are
-  at 20 cents. Beyond 25 cents the scale gets narrower, so a vibrato of a half
-  step is still on the page.
+  Above it the pitch is sharp and below it flat. It is the mean of the pitch,
+  and each place of it has the color of its error. The band is 5 cents wide on
+  each side. Beyond 25 cents the scale gets narrower, so a glide of a half step
+  is still on the page. Only the note that sounds has a full trace. An older one
+  fades within 1.5 seconds, and lets the band behind it through.
 - **The note** is the one nearest to the mean, so a wide vibrato stays one
   note, also when it reaches past the middle to the next one. A new note is
   there after a tenth of a second.
-- **Each note** has its name above it when there is room. After half a second
-  or more it also keeps its mean in cents.
+- **The bar** under the letter is the level of the input that has the tuner, on
+  the scale of the rows. It is green while that sound is saved and grey
+  otherwise. It falls by 30 dB in a second. The light tick stays at the highest
+  level for 1.2 seconds and then falls by 12 dB in a second. The bar has no
+  other color for a high level, because the row has that.
 
-When a note ends, its reading stays for 3 seconds, dimmer and marked `last`.
+When a note ends, its reading stays for 3 seconds, dimmer and marked `last`. A
+dropout of less than 0.15 seconds doesn't end a note.
 The names are C♯, E♭, F♯, A♭ and B♭, as most players write them.
 
-When the tuner can't listen, a grey line at the foot says why.
+When the tuner can't listen, a grey sentence says why. The page of a
+`Recorder` without a tuner has the rows in the same place, and nothing above
+them.
 
 ## The stream
 
@@ -134,7 +160,7 @@ example of every state, and the tests of both programs read those files.
 | --- | --- |
 | `state` | `ready`, `starting`, `recording`, `interrupted`, `stopping`, or `unknown` |
 | `now` | Milliseconds on control’s monotonic clock, also used for the start and end of notes |
-| `live` | Enables the live rows between sessions |
+| `live` | Enables levels and notes in the rows between sessions |
 | `studio` | The name of the `Studio` |
 | `message` | Why the state is what it is, or a warning. It can come with any state |
 | `dark` | `true` asks for a black screen. It comes only with `ready`, and never with a `message` |
@@ -177,14 +203,14 @@ From the overview the screen takes the gaps, the inputs that clipped or had
 sound, since when an input is silent, and the range of keys of each part. It
 draws only what it heard itself, so after a restart the traces begin at the
 right edge. It doesn't show `rms`, `means`, the markers, the pan and level of
-a part, or `tuner.reference`.
+a part, `playedFrom`, or `tuner.reference`.
 
 The tiles `muted, only silence is saved` and `no keyboard` come from the
 fields `muted` and `no_keyboard`, because `message` has room for one fault
 only.
 
-With an older `control` the screen uses arrival times and keeps the table on
-Ready.
+With an older `control` the screen uses arrival times, and the rows on Ready
+have no levels.
 
 An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. An explicit null peak means silence.
@@ -285,7 +311,9 @@ covered, or whose monitor is off, still draws and stays.
 ## How often it draws
 
 The page draws only when something on it changes. While the traces move, it
-draws at most 20 times a second. A dark screen is one picture, and the
+draws at most 20 times a second. On Ready they stop when the last sound above
+-60 dBFS, note or pitch has left the page, so the noise of a quiet room draws
+nothing. A dark screen is one picture, and the
 program goes on to check that its window is up to date.
 
 ## Checks

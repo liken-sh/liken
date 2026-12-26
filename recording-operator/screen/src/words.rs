@@ -12,7 +12,7 @@ use crate::studio::{Doubt, Status, Studio};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Words {
     pub status: Status,
-    /// Nothing happens in the room, so the page is what the studio has.
+    /// Nobody plays, so the header has room for the last session.
     pub quiet: bool,
     pub state: &'static str,
     /// What the state means, beside it.
@@ -85,6 +85,11 @@ impl Words {
             action: action(status, line),
             sentences: sentences(status, studio, quiet, at),
         }
+    }
+
+    /// The page says Not ready.
+    pub fn blocked(&self) -> bool {
+        self.status == Status::Ready && self.action.is_none()
     }
 }
 

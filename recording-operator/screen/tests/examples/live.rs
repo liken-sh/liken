@@ -132,6 +132,69 @@ fn a_row_changes_where_the_saving_stopped() {
     }
 }
 
+/// The first and the last line, and the right edge, of the ink in each label
+/// without its level.
+fn labels(picture: &image::RgbImage) -> Vec<[u32; 3]> {
+    let ground = i32::from(picture.get_pixel(50, 440).0[1]);
+    let mut labels: Vec<[u32; 3]> = Vec::new();
+    for y in 452..970 {
+        let ink = |x: &u32| i32::from(picture.get_pixel(*x, y).0[1]) - ground > 40;
+        let Some(right) = (50..410).filter(ink).max() else {
+            continue;
+        };
+        match labels.last_mut() {
+            Some([_, last, edge]) if *last + 1 == y => (*last, *edge) = (y, right.max(*edge)),
+            _ => labels.push([y, y, right]),
+        }
+    }
+    labels
+}
+
+/// A quiet Ready page, somebody who plays, and a session have the same rows,
+/// and the number or the place in the synthesizer after each name.
+#[test]
+fn a_label_keeps_its_place_and_its_small_print_in_every_state() {
+    let (quiet, _) = song::example("ready-quiet");
+    let quiet = quiet.lines().next().unwrap();
+    let picture = |state: &str, peak: Option<f64>, numbers: bool| {
+        let mut studio = Studio::new(LAPTOP);
+        for now in 1..5 {
+            let mut line: serde_json::Value = serde_json::from_str(quiet).unwrap();
+            line["now"] = serde_json::json!(now * 1000);
+            line["state"] = state.into();
+            if state != "ready" {
+                line["session"] = serde_json::json!({"name": "a", "seconds": now});
+            }
+            for track in line["tracks"].as_array_mut().unwrap() {
+                let track = track.as_object_mut().unwrap();
+                track.extend(peak.map(|peak| ("peak".into(), peak.into())));
+                track.retain(|field, _| numbers || field != "number");
+            }
+            studio.replay(&line.to_string(), None);
+        }
+        labels(&studio.draw(&format!("labels-{state}-{}", peak.is_some())))
+    };
+    let want = picture("ready", None, true);
+    assert_eq!(want.len(), 12, "{want:?}");
+    for (state, peak) in [
+        ("ready", Some(-20.)),
+        ("starting", None),
+        ("starting", Some(-20.)),
+        ("recording", Some(-9.)),
+        ("stopping", None),
+    ] {
+        let got = picture(state, peak, true);
+        assert_eq!(got.len(), want.len(), "{state} at {peak:?}");
+        let pairs = got.as_flattened().iter().zip(want.as_flattened());
+        for (got, want) in pairs {
+            // A brighter name has a wider edge.
+            assert!(got.abs_diff(*want) < 2, "{state} at {peak:?}: {got} {want}");
+        }
+    }
+    let without = picture("ready", None, false);
+    assert!(without[0][2] + 10 < want[0][2], "the number of the kick");
+}
+
 /// A row has its place before anybody plays, and keeps it.
 #[test]
 fn no_row_moves_when_somebody_plays() {
@@ -164,5 +227,67 @@ fn no_row_moves_when_somebody_plays() {
         let mut want = silent.clone();
         want.remove(playing);
         assert_eq!(rules(&picture(peaks)), want, "row {playing}");
+    }
+}
+
+/// Every row has its place, so with the full rig only the place of the chart
+/// has room for a long story.
+#[test]
+fn a_full_page_tells_its_faults_in_the_place_of_the_chart() {
+    let (lines, _) = song::example("recording-rig");
+    let rig: serde_json::Value = serde_json::from_str(lines.lines().next().unwrap()).unwrap();
+    let full = "The next try is at 19:35. The file server of the archive has no space left";
+    let failed = |directory: &str, message: &str| {
+        let directory = format!("2031-04-{directory}");
+        serde_json::json!({"state": "failed", "directory": directory, "message": message})
+    };
+    let sessions = [
+        ("last", failed("05T19-20-evening", full)),
+        ("unsaved", failed("02T18-05-morning", full)),
+    ];
+    let press = "The key press started nothing. The mixer didn't answer within 5 seconds";
+    let tuner = "The tuner can't listen. Its pod has no access to the microphone";
+    let tuner = serde_json::json!({"state": "failed", "message": tuner});
+    let mut all = sessions.to_vec();
+    all.extend([("message", press.into()), ("tuner", tuner)]);
+    let long = [(
+        "last",
+        failed("05T19-20-evening", &format!("{full}. ").repeat(4)),
+    )];
+    let draw = |name: &str, faults: &[(&str, serde_json::Value)], peak: Option<f64>| {
+        let mut line = rig.clone();
+        line["state"] = "ready".into();
+        line.as_object_mut().unwrap().remove("session");
+        let organ = line["instruments"][0].as_object_mut().unwrap();
+        organ.remove("channels");
+        for track in line["tracks"].as_array_mut().unwrap() {
+            track["peak"] = peak.unwrap_or(-90.).into();
+        }
+        for (field, value) in faults {
+            line[*field] = value.clone();
+        }
+        let mut studio = Studio::new(LAPTOP);
+        studio.replay(&line.to_string(), None);
+        studio.draw(name)
+    };
+    let without = draw("fault-none", &[], None);
+    let area = |picture: &image::RgbImage, [x, y, width, height]: [u32; 4]| {
+        image::imageops::crop_imm(picture, x, y, width, height).to_image()
+    };
+    let (chart, foot) = ([520, 110, 1340, 340], [0, 1010, 1920, 70]);
+    let (rows, bar) = ([0, 452, 1920, 560], [46, 410, 440, 20]);
+    for (name, faults) in [
+        ("fault-two-sessions", &sessions[..]),
+        ("fault-all-at-once", &all[..]),
+        ("fault-long-message", &long[..]),
+    ] {
+        let quiet = draw(name, faults, None);
+        assert!(area(&quiet, chart) != area(&without, chart), "{name}");
+        for place in [foot, rows, bar] {
+            assert!(area(&quiet, place) == area(&without, place), "{name}");
+        }
+        let playing = draw(&format!("{name}-playing"), faults, Some(-20.));
+        assert!(area(&playing, chart) == area(&without, chart), "{name}");
+        assert!(area(&playing, foot) != area(&without, foot), "{name}");
     }
 }

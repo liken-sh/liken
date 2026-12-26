@@ -8,16 +8,18 @@ mod lane;
 mod note;
 pub mod pen;
 mod rows;
+mod sentences;
 mod sound;
-mod table;
+#[cfg(test)]
+mod tests;
 mod tuner;
 
 use crate::{
-    contract::Instrument,
     dark, elapsed, look,
     studio::{Status, Studio},
     words::Words,
 };
+use foot::Written;
 use grid::Grid;
 use iced_wgpu::Renderer;
 use iced_widget::canvas::{self, Cache, Frame};
@@ -70,9 +72,45 @@ struct Fixed {
     /// The size of the tiles in the header.
     tile: f32,
     clock: Option<String>,
-    instruments: Vec<Instrument>,
+    /// The studio has a tuner. Without one, its place at the top is empty.
+    tuner: bool,
     grid: Grid,
     rows: Vec<Row>,
+    /// The sentences are in the place of the tuner, because the foot has no
+    /// room for all of them.
+    raised: bool,
+}
+
+impl Fixed {
+    /// The sentences of a page with rows.
+    fn written(&self, layout: &Layout) -> Vec<Written> {
+        let sentences = &self.words.sentences;
+        let foot = self.grid.bottom + 44.;
+        if !self.raised {
+            return foot::lay(sentences, layout, foot);
+        }
+        let (top, height) = self.grid.tuner;
+        let above = if self.grid.dense { 4. } else { 32. };
+        let lane = Lane::whole(layout, 0.);
+        let place = Rectangle {
+            x: lane.from,
+            y: top + above,
+            width: lane.to - lane.from,
+            height: height - above - 8.,
+        };
+        // A low tuner has room for four lines, so the last sentence can still
+        // need the foot.
+        let split = |count: usize| {
+            let (first, rest) = sentences.split_at(count);
+            let mut written = sentences::fill(first, place);
+            written.extend(foot::lay(rest, layout, foot));
+            written
+        };
+        let all = sentences.len();
+        let mut splits = (1..=all).rev().map(split);
+        let whole = splits.find(|written| foot::whole(written, sentences));
+        whole.unwrap_or_else(|| split(all))
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -80,6 +118,9 @@ pub struct Page {
     fixed: Fixed,
     slots: Slots,
     pub dark: bool,
+    /// Nothing on the page moves. Ready can be on for days, so it is then one
+    /// picture until something else on it changes.
+    still: bool,
     now: f64,
     revision: u64,
 }
@@ -89,9 +130,11 @@ impl Page {
         self.fixed.words.status
     }
 
-    /// Whether the page has the tuner and the rows.
+    /// Whether the page has the tuner and the rows. It has them also when the
+    /// room is quiet, so that nothing moves when somebody starts to play.
     fn live(&self) -> bool {
-        !self.dark && !self.fixed.words.quiet && !matches!(self.status(), Status::Unknown(_))
+        let unknown = matches!(self.status(), Status::Unknown(_));
+        !self.dark && !unknown && !self.fixed.words.blocked()
     }
 
     pub fn of(studio: &Studio, layout: Layout, at: f64, old: Option<&Self>) -> Self {
@@ -103,30 +146,33 @@ impl Page {
         let slots = Slots::of(studio.line(), old.map(|page| &page.slots));
         let clock = studio.elapsed(at).filter(|_| session).map(elapsed::text);
         let tile = header::arrange(&mut words, clock.as_deref(), &layout);
+        let still = words.status == Status::Ready && !studio.history.moves(at);
         let mut page = Self {
             fixed: Fixed {
                 clock,
                 tile,
-                instruments: Vec::new(),
+                tuner: studio.line().tuner.is_some() || studio.history.turn.holder.is_some(),
                 grid: slots.lay(layout.height()),
                 rows: Vec::new(),
+                raised: false,
                 words,
             },
             slots,
             dark: dark::covers(studio, at),
+            still,
             now: 0.,
             revision: studio.history.revision,
         };
         if page.live() {
-            page.now = studio.history.now(at);
-            page.fixed.rows = rows::rows(studio, &page.slots, &page.fixed.grid, page.now);
-        } else {
-            let instruments = studio.line().instruments.iter();
-            let still = |instrument: &Instrument| Instrument {
-                channels: Vec::new(),
-                ..instrument.clone()
-            };
-            page.fixed.instruments = instruments.map(still).collect();
+            let now = studio.history.now(at);
+            page.fixed.rows = rows::rows(studio, &page.slots, &page.fixed.grid, now);
+            if still {
+                // Nobody looks at the pitch of a quiet room.
+                let foot = page.fixed.written(&layout);
+                page.fixed.raised = !foot::whole(&foot, &page.fixed.words.sentences);
+            } else {
+                page.now = now;
+            }
         }
         page
     }
@@ -157,11 +203,49 @@ pub struct Picture<'a> {
     pub layers: &'a Layers,
 }
 
+/// A part of the page that has a time axis.
+struct Pane {
+    lane: Lane,
+    top: f32,
+    bottom: f32,
+    /// The axis has its numbers under it.
+    numbered: bool,
+}
+
 struct Sheet<'a> {
     p: &'a Page,
     studio: &'a Studio,
     layout: Layout,
     ground: Color,
+}
+
+/// The space between a name, its small print and the level.
+const GAP: f32 = 10.;
+
+/// The widest level that a row can have.
+const WIDEST: &str = "−40";
+
+/// Where the small print of a row begins and as many of its pieces as have
+/// room beside the whole name. The room for a level counts also when there is
+/// none, so that nothing comes or goes when somebody plays. A fault needs all
+/// of the label.
+fn small_print(row: &Row, grid: &Grid, room: f32) -> Option<(f32, String)> {
+    // The value of a row of notes is a fault too.
+    let fault = row.alarm.is_some() || row.notes.is_some() && !row.value.is_empty();
+    if row.name.is_empty() || fault {
+        return None;
+    }
+    let level = match row.notes {
+        None => GAP + pen::width(WIDEST, grid.text),
+        Some(_) => 0.,
+    };
+    let x = pen::width(&row.name, grid.text) + GAP;
+    let room = room - x - level;
+    let mut pieces = (1..=row.small.len()).rev();
+    pieces.find_map(|count| {
+        let small = row.small[..count].join(" · ");
+        (pen::width(&small, grid.small) <= room).then_some((x, small))
+    })
 }
 
 impl Sheet<'_> {
@@ -187,36 +271,46 @@ impl Sheet<'_> {
         )
     }
 
-    /// The parts of the page that have a time axis, from their top to their
-    /// bottom. The rows below the tuner continue its axis when they are in
-    /// one column.
-    fn panes(&self) -> Vec<(Lane, f32, f32)> {
-        let grid = &self.p.fixed.grid;
-        let whole = Lane::whole(&self.layout, self.p.now);
+    /// The tuner and the columns of rows. When the rows are in one column, they
+    /// continue the axis of the tuner.
+    fn panes(&self) -> Vec<Pane> {
+        let Fixed { grid, raised, .. } = &self.p.fixed;
+        // The sentences have the place of the chart then.
+        let tuner = self.p.fixed.tuner && !raised;
+        let below = grid.tuner.0 + grid.tuner.1;
         let top = grid.tuner.0 + if grid.dense { 8. } else { 40. };
+        let pane = |lane, top, bottom, numbered| Pane {
+            lane,
+            top,
+            bottom,
+            numbered,
+        };
+        let whole = Lane::whole(&self.layout, self.p.now);
         if grid.columns < 2 {
-            return vec![(whole, top, grid.bottom)];
+            if grid.rows.is_empty() && !tuner {
+                return Vec::new();
+            }
+            let top = if tuner { top } else { below };
+            return vec![pane(whole, top, grid.bottom, true)];
         }
-        let rows = grid.tuner.0 + grid.tuner.1 + 8.;
-        let column = |i| Lane::of(&self.layout, grid, i, self.p.now);
-        vec![
-            (whole, top, rows - 16.),
-            (column(0), rows, grid.bottom),
-            (column(1), rows, grid.bottom),
-        ]
+        let column = |i| {
+            let lane = Lane::of(&self.layout, grid, i, self.p.now);
+            pane(lane, below + 8., grid.bottom, true)
+        };
+        let tuner = tuner.then(|| pane(whole, top, below - 8., false));
+        tuner.into_iter().chain([column(0), column(1)]).collect()
     }
 
     /// The time axis, with its numbers under the rows.
     fn axis(&self, f: &mut Canvas) {
-        let panes = self.panes();
         let base = self.p.fixed.grid.bottom + 36.;
-        for (i, (lane, top, bottom)) in panes.iter().enumerate() {
+        for pane in self.panes() {
+            let lane = pane.lane;
             for back in [5., 10.] {
                 let x = lane.x(lane.now - back);
-                self.rect(f, x, *top, 1., bottom - top, look::RULE);
+                self.rect(f, x, pane.top, 1., pane.bottom - pane.top, look::RULE);
             }
-            // With two columns, the first pane is the tuner alone.
-            if panes.len() > 1 && i == 0 {
+            if !pane.numbered {
                 continue;
             }
             let c = look::muted();
@@ -259,6 +353,10 @@ impl Sheet<'_> {
         let gap = if row.value.is_empty() { 0. } else { 14. };
         let room = lane.number - lane.left - value - gap;
         self.name(f, (lane.left, base), &row.name, grid.text, color, room);
+        if let Some((x, small)) = small_print(row, grid, lane.number - lane.left) {
+            let at = (lane.left + x, base);
+            self.text(f, at, small, grid.small, look::muted(), pen::Side::Left);
+        }
         let right = (lane.number, base);
         self.text(f, right, &row.value, grid.text, color, pen::Side::Right);
         if row.notes.is_none() {
@@ -269,7 +367,10 @@ impl Sheet<'_> {
 
     /// A loss of audio is a hole through everything that happened then.
     fn lost(&self, f: &mut Canvas) {
-        for (lane, top, bottom) in self.panes() {
+        for Pane {
+            lane, top, bottom, ..
+        } in self.panes()
+        {
             for (from, until) in self.studio.history.lost(lane.first()) {
                 let left = lane.within(from);
                 let right = lane.within(until).max(left + 10.).min(lane.to);
@@ -319,17 +420,21 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
                 for row in &p.fixed.rows {
                     s.label(f, row);
                 }
-                s.foot(f, p.fixed.grid.bottom + 44.);
+                s.written(f);
             } else {
-                let bottom = s.notices(f);
-                s.table(f, bottom);
+                s.blocked(f);
             }
         });
         if !p.live() {
             return vec![still];
         }
         let moving = self.layers.moving.draw(renderer, size, |f| {
-            s.tuner(f);
+            if p.fixed.tuner {
+                s.tuner(f);
+            }
+            if p.still {
+                return;
+            }
             for row in &p.fixed.rows {
                 s.sound(f, row);
                 s.keys(f, row);

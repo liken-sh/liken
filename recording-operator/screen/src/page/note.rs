@@ -1,9 +1,9 @@
-//! The name of a note, such as F♯4. The brand's font has neither a sharp nor
+//! The parts of the name of a note, such as F♯4. The brand's font has neither a sharp nor
 //! a flat, and the image has no other font, so this draws both.
 use iced_widget::canvas::{Path, path::Builder};
 use iced_winit::core::{Color, Point};
 
-use super::{Canvas, Sheet, pen, pen::Side::Left};
+use super::{Canvas, Sheet};
 
 /// The names that players use most.
 const NAMES: [(&str, Accidental); 12] = {
@@ -54,39 +54,7 @@ pub fn ink(letter: &str) -> (f32, f32) {
 /// Finds the point at this place on the baseline, for a size of 1.
 type At<'a> = &'a dyn Fn(f32, f32) -> Point;
 
-/// The room of an accidental in a line of text.
-fn room(accidental: Accidental, size: f32) -> f32 {
-    match accidental {
-        Accidental::None => 0.,
-        Accidental::Sharp => 0.42 * size,
-        Accidental::Flat => 0.34 * size,
-    }
-}
-
-pub fn width(key: u8, size: f32) -> f32 {
-    let (letter, accidental, octave) = parts(key);
-    pen::width(letter, size) + room(accidental, size) + pen::width(&octave, size)
-}
-
 impl Sheet<'_> {
-    /// Writes the name in one line, and gives the place after it.
-    pub fn note(
-        &self,
-        f: &mut Canvas,
-        (x, base): (f32, f32),
-        key: u8,
-        size: f32,
-        color: Color,
-    ) -> f32 {
-        let (letter, accidental, octave) = parts(key);
-        self.text(f, (x, base), letter, size, color, Left);
-        let after = x + pen::width(letter, size);
-        self.accidental(f, (after + 0.03 * size, base), accidental, size, color);
-        let x = after + room(accidental, size);
-        self.text(f, (x, base), &octave, size, color, Left);
-        x + pen::width(&octave, size)
-    }
-
     /// Draws an accidental on the baseline of text of this size.
     pub fn accidental(
         &self,

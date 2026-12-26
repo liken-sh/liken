@@ -247,16 +247,16 @@ does. A fault of the whole session gets a label there:
 
 A label with an amber background is about something that you can still fix. A
 loss of audio is over, so its label is amber text on black. Longer
-explanations are at the foot of the screen.
+explanations are at the foot of the screen. When they don't fit there, they are
+in the place of the tuner's chart on Ready until somebody plays.
 
 ### Read the rows
 
-During a session, each input of the mixer has a row with its name, its level,
-and a wave of the last seconds. The right edge is now. No row moves when
-somebody starts to play. Between sessions, you see the rows only while somebody
-plays, and only with [`spec.live`](#show-what-somebody-plays) or
-[`spec.tuner`](#show-the-pitch). After 30 seconds without music, a list of the
-inputs with their numbers on the mixer takes their place.
+Each input of the mixer has a row with its name, its level, and a wave of the
+last seconds. The right edge is now. The rows are there on Ready and during a
+session, and none of them moves when somebody starts to play or when a session
+starts. Between sessions, they show levels only with
+[`spec.live`](#show-what-somebody-plays).
 
 - **A filled green wave** is sound that is saved. **A grey outline** is sound
   that nobody saves, which you see only with `live.levels`. During an
@@ -267,6 +267,11 @@ inputs with their numbers on the mixer takes their place.
   is none.
 - **A bright name** means that the input had sound above -40 dBFS in the last 3
   seconds.
+- **The small print after a name** is the number of the input on the mixer, such
+  as `7`, or `17·18` for a pair. Use it to find the cable of a row. When a
+  synthesizer plays several parts, the name of the whole set is beside the
+  number, as in `8·9 · Harbor Set`. A long name leaves room for less of it, or
+  for none.
 - **An amber box** through all rows is audio that the session lost.
 
 Two inputs next to each other named `X-left` and `X-right` share one row,
@@ -278,7 +283,7 @@ Three labels can take over the name and the level of a row:
 | --- | --- | --- |
 | `clip` | Red | The input reached its limit, and the sound is distorted. Turn its gain down. The wave has a red mark at that moment. The label stays until the session ends, and for 10 seconds without a session. |
 | `left silent 0:14` | Amber | One side of a pair had sound earlier and has given nothing for this long, while the other side plays. Check its cable, its phantom power, and its mute. |
-| `no sound` | Amber | Somebody held a key of an instrument for two seconds, and no sound came from it. Check its volume and its cables. This needs `live.notes`. |
+| `no sound` | Amber | Somebody held a key of an instrument for two seconds, and no sound came from it. Check its volume and its cables. During a session the label stays until the sound comes, and without a session for 10 seconds after the key. This needs `live.notes`, and between sessions `live.levels` too. |
 
 **A single input without sound has only a dim name, and never a warning.** An
 unplugged cable, a muted input, and a microphone that nobody uses can all
@@ -339,9 +344,14 @@ The notes of an instrument are in rows of their own above its sound, one for
 each part. The height of a note is its key, and its thickness is how hard
 somebody struck it. The keys that are down now are bright. A thin tail is a
 note that the pedal holds, and the pitch wheel bends a note. Drums are short
-marks. A session keeps the number of rows that it started with. If you choose a
-sound with more parts, the last row takes the ones that are left, such as
-`3 more parts`.
+marks. The small print after the name of a sound is the MIDI channel of the part
+and the place of the sound in the synthesizer, as in `ch 1 · PR-A 12`. A
+synthesizer that plays a single patch has only the place there. With a long
+name, the place is left out first.
+
+A session keeps the number of rows that it started with. If you choose a sound
+with more parts, the last row takes the ones that are left, such as `3 more
+parts`.
 
 For the notes, the operator runs one more pod, the listener. It has a
 `ResourceClaim` for each keyboard's port all the time, and so takes one
@@ -388,35 +398,37 @@ kubectl -n music wait recorder/practice --for=condition=TunerReady --timeout=2m
 ```
 
 Nobody has to press a key. The tuner has its place at the top of the screen,
-on Ready and during a session. The place stays empty until somebody holds one
-note for half a second.
+on Ready and during a session. It shows no note until somebody holds one for
+half a second.
 
 #### Read the tuner
 
-- **The box** around the name of the note fills as the note gets closer. A
-  flat note fills it from the bottom, and a sharp one from the top. Within 5
-  cents, the whole box is bright and the screen says `in tune`. A semitone has
-  100 cents. The note has to hold for a quarter of a second first, and the box
-  stays bright until the note is more than 7 cents off.
+- **The color** of the note's letter shows how far off the note is. A flat note
+  is red, a sharp one is blue, and a note in tune is white. The further off it
+  is, the deeper the color. A semitone has 100 cents, and from 22 cents on the
+  color is full. It takes a moment to come, so a run of fast notes stays white.
 - **The number** is how many cents the note is sharp or flat. It is the mean of
-  the last 0.4 seconds, so a vibrato is measured at its middle.
-- **The trace** shows the last seconds. The line in the middle is the note in
-  tune. Above it the pitch is sharp, and below it flat. The band around it is 5
-  cents wide on each side. The thick line is the mean, and the thin one is the
-  pitch itself, where you see a vibrato. A wide vibrato stays one note, because
-  the note is the one nearest to the mean.
-- **The names above the trace** are the notes that you played. A finished note
-  that lasted half a second or longer has its mean beside it, such as `E5 +7`.
-  On a page with many inputs, the tuner is lower and leaves these names out.
+  the last 0.4 seconds, so a vibrato is measured at its middle. Within 5 cents
+  the screen says `in tune`, and it says so until the note is more than 7 cents
+  off.
+- **The bar** under the letter is how loud you play. It is green while your
+  sound is being saved, and grey when nobody saves it. The light mark is the
+  highest level of the last moments. On Ready, the bar needs
+  [`live.levels`](#show-what-somebody-plays).
+- **The line** shows how the pitch of your note moved in the last seconds. The
+  middle of the band is the note in tune. Above it the pitch is sharp, and below
+  it flat, and each place of the line has the color of its error. The band is 5
+  cents wide on each side. The line is a mean, so it runs through the middle of
+  a vibrato. When the note is over, its line fades within 1.5 seconds.
 - **`last`** means that the note is over. The reading stays for 3 seconds, so
   you can look up after you played.
 
 **To tune a guitar,** play one string, let the others rest, and turn the peg
-until the whole box is bright.
+until the letter is white and the screen says `in tune`.
 
 **To practice the intonation of a trumpet or a violin,** play a long note
-with your eyes away from the screen, and listen. Then look at the trace, which
-shows where the note started and where it went.
+with your eyes away from the screen, and listen. Then look at the line before
+you stop. It shows where the note started and where it went.
 
 **When several people play, the loudest one has the tuner,** and the screen
 shows the name of that input. Another one gets it after being 3 dB louder for
@@ -455,7 +467,7 @@ The tuner shows nothing for these:
   that.
 - **All but the three loudest channels,** when many people play at once.
 
-When the tuner can't listen, a grey line at the foot of the screen says why. The
+When the tuner can't listen, a grey sentence on the screen says why. The
 space bar and a session work as before.
 [The tuner shows no pitch](/docs/guides/troubleshoot/#the-tuner-shows-no-pitch)
 helps with that.

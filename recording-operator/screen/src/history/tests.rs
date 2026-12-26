@@ -165,7 +165,9 @@ fn ready_counts_notes_only_while_live_and_wakes_no_frames_for_a_dark_page() {
     assert_eq!(studio.next_change(1.0), Some(6.0));
     send(&mut studio, 2.0, r#"{"state":"ready","now":3200}"#);
     assert!(!studio.history.flowing(2.0));
-    assert_eq!(studio.next_change(2.0), Some(7.0));
+    assert_eq!(studio.next_change(2.0), Some(2.0), "the note is in view");
+    send(&mut studio, 17.0, r#"{"state":"ready","now":18200}"#);
+    assert_eq!(studio.next_change(17.0), Some(22.0));
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! parts of an instrument above its return.
 use super::grid::{self, Grid, Kind};
 use crate::{
-    contract::{Instrument, Line},
+    contract::{self, Instrument, Line},
     elapsed,
     history::Sound,
     meter::PLAYED,
@@ -82,6 +82,10 @@ pub enum Alarm {
 pub struct Row {
     pub place: grid::Row,
     pub name: String,
+    /// Where the sound comes from, with the most useful piece first: the
+    /// numbers of the inputs on the mixer and the name of what a synthesizer
+    /// plays, or the MIDI channel of a part and the place of its sound.
+    pub small: Vec<String>,
     /// The level, or what is wrong.
     pub value: String,
     pub bright: bool,
@@ -144,29 +148,67 @@ impl Slots {
     }
 }
 
-/// The name of the row of notes at `slot`, and the channels in it.
-fn part(instrument: &Instrument, slot: usize, slots: usize) -> (String, Channels) {
+/// The pieces of a small print that there are.
+fn pieces<const N: usize>(all: [&str; N]) -> Vec<String> {
+    let there = all.into_iter().filter(|piece| !piece.is_empty());
+    there.map(Into::into).collect()
+}
+
+/// What a row of notes has at its place.
+#[derive(Debug)]
+struct Part {
+    name: String,
+    small: Vec<String>,
+    channels: Channels,
+}
+
+/// The parts in the row of notes at `slot`.
+fn part(instrument: &Instrument, slot: usize, slots: usize) -> Part {
     let parts = &instrument.parts;
+    let row = |name: &str, [channel, bank]: [&str; 2], channels| Part {
+        name: name.into(),
+        small: pieces([channel, bank]),
+        channels,
+    };
+    let channel = |part: &contract::Part| match part.channel {
+        0 => String::new(),
+        channel => format!("ch {channel}"),
+    };
+    let empty = row("", ["", ""], Channels::Some(Vec::new()));
     if parts.is_empty() || slots == 1 {
-        let first = parts.first().map(|part| part.patch.clone());
-        let name = instrument.selection.clone().or(first);
-        return match slot {
-            0 => (name.unwrap_or_else(|| "notes".into()), Channels::All),
-            _ => (String::new(), Channels::Some(Vec::new())),
+        let bank = instrument.bank.as_deref().unwrap_or_default();
+        // Several parts have no channel in common.
+        let one = match &parts[..] {
+            [part] => channel(part),
+            _ => String::new(),
+        };
+        return match (slot, &instrument.selection, parts.first()) {
+            (1.., ..) => empty,
+            (_, Some(selection), _) => row(selection, [&one, bank], Channels::All),
+            (_, None, Some(part)) => row(&part.patch, [&one, &part.bank], Channels::All),
+            (_, None, None) => row("notes", ["", ""], Channels::All),
         };
     }
-    let rest = parts.get(slot..).unwrap_or_default();
-    if slot + 1 == slots && rest.len() > 1 {
-        let channels = rest.iter().map(|part| part.channel).collect();
-        return (
-            format!("{} more parts", rest.len()),
-            Channels::Some(channels),
-        );
+    match parts.get(slot..).unwrap_or_default() {
+        [] => empty,
+        rest @ [_, _, ..] if slot + 1 == slots => {
+            let channels = rest.iter().map(|part| part.channel).collect();
+            let name = format!("{} more parts", rest.len());
+            row(&name, ["", ""], Channels::Some(channels))
+        }
+        [part, ..] => {
+            let small = [&*channel(part), &part.bank];
+            row(&part.patch, small, Channels::Some(vec![part.channel]))
+        }
     }
-    rest.first().map_or_else(
-        || (String::new(), Channels::Some(Vec::new())),
-        |part| (part.patch.clone(), Channels::Some(vec![part.channel])),
-    )
+}
+
+/// The name of the parts of an instrument together. A row of notes that has it
+/// already says it first.
+fn set(instrument: &Instrument, slots: Option<usize>) -> &str {
+    let alone = instrument.parts.is_empty() || slots == Some(1);
+    let name = instrument.selection.as_deref().filter(|_| !alone);
+    name.unwrap_or_default()
 }
 
 /// A level with its sign. Nobody plays into an input without one.
@@ -212,9 +254,12 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 .iter()
                 .filter_map(|s| s.in_view(now))
                 .reduce(f64::max);
-            let mute = input.instrument.is_some() && history.score.no_sound(&input.name, now);
-            let fault = dead_side(&sounds, now).or(mute.then(|| "no sound".into()));
+            let instrument = input.instrument.map(|i| &line.instruments[i]);
+            let set = instrument.map_or("", |it| set(it, slots.inputs[i].1));
             let session = history.start.is_some();
+            let mute =
+                input.instrument.is_some() && history.score.no_sound(&input.name, session, now);
+            let fault = dead_side(&sounds, now).or(mute.then(|| "no sound".into()));
             let clips = sounds.iter().any(|sound| sound.clips(session, now));
             let (value, alarm) = match fault {
                 Some(fault) => (fault, Some(Alarm::Fault)),
@@ -224,6 +269,7 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
             Row {
                 place: place.clone(),
                 name: input.name.clone(),
+                small: pieces([&input.numbers, set]),
                 value,
                 bright: sounds.iter().any(|sound| sound.plays(now)),
                 alarm,
@@ -235,7 +281,11 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
             let input = &inputs[i];
             let instrument = &line.instruments[input.instrument.unwrap_or_default()];
             let slots = slots.inputs[i].1.unwrap_or(1);
-            let (name, channels) = part(instrument, slot, slots);
+            let Part {
+                name,
+                small,
+                channels,
+            } = part(instrument, slot, slots);
             let away = instrument.connected == Some(false) && slot == 0;
             let bright = history
                 .score
@@ -246,6 +296,7 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
             Row {
                 place: place.clone(),
                 name,
+                small,
                 value: if away { "disconnected" } else { "" }.into(),
                 bright,
                 alarm: None,
@@ -263,7 +314,7 @@ mod tests {
 
     /// Some seconds, and the peak of each track in them.
     type Span<'a> = (u32, &'a [f64]);
-    use crate::{contract, stream::Heard};
+    use crate::stream::Heard;
 
     #[test]
     fn only_neighbors_and_instrument_returns_are_paired() {
@@ -294,6 +345,10 @@ mod tests {
     }
 
     fn synthesizer(session: bool, patches: &[&str]) -> Line {
+        contract::read(&line_text(session, patches)).unwrap()
+    }
+
+    fn line_text(session: bool, patches: &[&str]) -> String {
         let parts: Vec<_> = patches
             .iter()
             .zip(1..)
@@ -307,13 +362,13 @@ mod tests {
             line["state"] = "recording".into();
             line["session"] = serde_json::json!({"name": "a", "seconds": 5});
         }
-        contract::read(&line.to_string()).unwrap()
+        line.to_string()
     }
 
     fn names(line: &Line, slots: &Slots) -> Vec<String> {
         let count = slots.inputs[1].1.unwrap();
         (0..count)
-            .map(|slot| part(&line.instruments[0], slot, count).0)
+            .map(|slot| part(&line.instruments[0], slot, count).name)
             .collect()
     }
 
@@ -341,9 +396,10 @@ mod tests {
         let mut slots = None;
         let organ = |saving: bool| {
             format!(
-                r#","tracks":[{{"name":"voice"}},{{"name":"organ"}}],
-                "instruments":[{{"name":"organ","tracks":["organ"],"saving":{saving},
-                "parts":[{{"channel":1,"patch":"Reed"}},{{"channel":2,"patch":"Flute"}}]}}]"#
+                r#","tracks":[{{"name":"voice","number":7}},{{"name":"organ","number":12}}],
+                "instruments":[{{"name":"organ","tracks":["organ"],"saving":{saving},"selection":"Evening",
+                "parts":[{{"channel":1,"patch":"Reed","bank":"PR-A 4"}},
+                {{"channel":2,"patch":"Flute","bank":"USER 9"}}]}}]"#
             )
         };
         let (idle, saving) = (organ(false), organ(true));
@@ -365,16 +421,67 @@ mod tests {
             studio.hear(&Heard::Line(line), at);
             let now = Slots::of(studio.line(), slots.as_ref());
             let rows = rows(&studio, &now, &now.lay(1080.), at);
-            let names: Vec<_> = rows.iter().map(|row| row.name.as_str()).collect();
-            assert_eq!(
-                names,
-                ["voice", "Reed", "Flute", "organ"],
-                "{state} at {at}"
-            );
+            let names: Vec<_> = rows
+                .iter()
+                .map(|row| (row.name.as_str(), row.small.join(" · ")))
+                .collect();
+            let want = [
+                ("voice", "7"),
+                ("Reed", "ch 1 · PR-A 4"),
+                ("Flute", "ch 2 · USER 9"),
+                ("organ", "12 · Evening"),
+            ]
+            .map(|(name, small)| (name, small.to_owned()));
+            assert_eq!(names, want, "{state} at {at}");
             let tiles = crate::words::Words::of(&studio, at).tiles;
             assert_eq!(tiles, [], "{state} at {at}");
             slots = Some(now);
         }
+    }
+
+    #[test]
+    fn a_sound_says_where_the_synthesizer_has_it() {
+        let place = |instrument: serde_json::Value, slot: usize, slots: usize| {
+            let part = part(&serde_json::from_value(instrument).unwrap(), slot, slots);
+            (part.name, part.small.join(" · "))
+        };
+        let harbor = serde_json::json!({"patch": "Glass Harbor", "channel": 1, "bank": "PR-A 12"});
+        let tide = serde_json::json!({"patch": "Low Tide", "channel": 12, "bank": "PR-B 31"});
+        let one = serde_json::json!({"selection": "Glass Harbor", "bank": "PR-A 12"});
+        let set = serde_json::json!({"selection": "Evening", "parts": [harbor]});
+        let three = serde_json::json!({"selection": "Evening", "parts": [harbor, tide, tide]});
+        let reed = serde_json::json!({"patch": "Reed", "bank": "PR-A 4"});
+        let older = serde_json::json!({"parts": [reed, reed]});
+        for (instrument, slot, slots, name, bank) in [
+            (&one, 0, 1, "Glass Harbor", "PR-A 12"),
+            (&one, 0, 3, "Glass Harbor", "PR-A 12"),
+            (&one, 1, 3, "", ""),
+            // A set of sounds has no place of its own.
+            (&set, 0, 1, "Evening", "ch 1"),
+            (&three, 0, 1, "Evening", ""),
+            (&three, 0, 3, "Glass Harbor", "ch 1 · PR-A 12"),
+            (&three, 1, 3, "Low Tide", "ch 12 · PR-B 31"),
+            (&older, 0, 2, "Reed", "PR-A 4"),
+            (&three, 1, 2, "2 more parts", ""),
+        ] {
+            let got = place(instrument.clone(), slot, slots);
+            assert_eq!(got, (name.into(), bank.into()), "{slot} of {slots}");
+        }
+    }
+
+    /// Its row of notes has the name of a single sound already.
+    #[test]
+    fn the_sound_of_a_synthesizer_names_a_set_of_sounds() {
+        let small = |patches: &[&str]| {
+            let mut studio = Studio::default();
+            studio.hear(&Heard::Line(line_text(false, patches)), 1.);
+            let slots = Slots::of(studio.line(), None);
+            let rows = rows(&studio, &slots, &slots.lay(1080.), 1.);
+            rows.last().unwrap().small.join(" · ")
+        };
+        assert_eq!(small(&["Reed", "Choir"]), "Evening");
+        assert_eq!(small(&["Reed"]), "");
+        assert_eq!(small(&[]), "");
     }
 
     #[test]

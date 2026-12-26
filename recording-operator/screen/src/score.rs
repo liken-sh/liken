@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use crate::{
     contract::{Channel, Line},
     history::KEPT,
-    meter::FLOOR,
+    meter::{CLIP_SHOWN, FLOOR},
     overview,
 };
 
@@ -25,8 +25,13 @@ pub struct Score {
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Instrument {
     voices: BTreeMap<u8, Voice>,
+    /// When it had sound last.
     sound: Option<f64>,
-    silent_key: bool,
+    /// Since when the level of its sound is known. Before that, a key can have
+    /// had sound that nobody saw.
+    measured: Option<f64>,
+    /// When a key was last down for too long without any sound.
+    silent: Option<f64>,
 }
 
 impl Instrument {
@@ -38,14 +43,18 @@ impl Instrument {
         })
     }
 
-    fn silent(&self, now: f64) -> bool {
+    /// When a key was last down for too long without any sound, up to `now`.
+    fn silent(&self, now: f64) -> Option<f64> {
         let unheard = |start: f64| self.sound.is_none_or(|sound| sound < start);
-        self.silent_key
-            || self
-                .voices
-                .values()
-                .flat_map(|v| &v.notes)
-                .any(|note| unheard(note.start) && note.end.unwrap_or(now) - note.start >= PATIENCE)
+        let since = self.measured.unwrap_or(f64::INFINITY);
+        let notes = self.voices.values().flat_map(|voice| &voice.notes);
+        notes
+            .filter(|note| unheard(note.start))
+            .map(|note| (note.start.max(since), note.end.unwrap_or(now)))
+            .filter(|(start, end)| end - start >= PATIENCE)
+            .map(|(_, end)| end)
+            .chain(self.silent)
+            .reduce(f64::max)
     }
 }
 
@@ -59,12 +68,14 @@ impl Score {
         self.active
     }
 
-    /// Whether somebody plays an instrument that gives no sound.
-    pub fn no_sound(&self, name: &str, now: f64) -> bool {
-        self.instruments.get(name).is_some_and(|it| it.silent(now))
+    /// Whether somebody played an instrument that gave no sound. As with a
+    /// clip, a session says it until its end, unless the sound comes.
+    pub fn no_sound(&self, name: &str, session: bool, now: f64) -> bool {
+        let silent = self.instruments.get(name).and_then(|it| it.silent(now));
+        silent.is_some_and(|at| session || now < at + CLIP_SHOWN)
     }
 
-    pub fn hear(&mut self, line: &Line, now: f64) {
+    pub fn hear(&mut self, line: &Line, session: bool, now: f64) {
         self.active = false;
         for (name, it) in &mut self.instruments {
             if !line.instruments.iter().any(|i| i.name == *name) {
@@ -91,15 +102,19 @@ impl Score {
                 let channel = channels.iter().find(|c| c.channel == voice.channel);
                 voice.hear(channel, now);
             }
-            if line
-                .tracks
-                .iter()
-                .any(|t| source.tracks.contains(&t.name) && t.peak.is_some_and(|db| db > FLOOR))
-            {
+            let returns = line.tracks.iter();
+            let peak = returns
+                .filter(|track| source.tracks.contains(&track.name))
+                .filter_map(|track| track.peak)
+                .reduce(f64::max);
+            it.measured = peak.and(it.measured.or(Some(now)));
+            if peak.is_some_and(|peak| peak > FLOOR) {
                 it.sound = Some(now);
-                it.silent_key = false;
+                it.silent = None;
             } else {
-                it.silent_key = it.silent(now);
+                // A session doesn't begin with an old warning.
+                let shown = |at: &f64| session || now < at + CLIP_SHOWN;
+                it.silent = it.silent(now).filter(shown);
             }
         }
     }

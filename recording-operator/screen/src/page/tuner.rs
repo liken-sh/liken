@@ -1,28 +1,34 @@
-//! The tuner: the note of one player with its error, and beside it the notes
-//! of the last seconds on the time axis of the page.
-mod closeness;
+//! The tuner: the note of one player with its error and its level, and beside
+//! it the way that the pitch took on the time axis of the page.
+mod lean;
+mod level;
 
-use iced_widget::canvas::Path;
 use iced_winit::core::Color;
 
 use super::{
     Canvas, Sheet,
     lane::{LEFT, Lane},
     note::{self, Accidental},
-    pen::{self, Side::*},
+    pen::Side::*,
     sound::stroke,
 };
 use crate::{
-    history::{ATTACK, Note, Pitch, Reading},
-    look::{self, mix, muted, text},
+    history::{ATTACK, DROPOUT, Note, Pitch, Reading, Tuned},
+    look::{mix, muted, text},
 };
-use closeness::{Closeness, closeness};
 
-/// How far from the middle the lines with a number are, in cents.
-const LINE: f64 = 20.;
+/// How far the band around the middle reaches, in cents.
+const BAND: f64 = 5.;
 
 /// Up to here all cents have the same height. Beyond it they are lower.
 const EVEN: f64 = 25.;
+
+/// How long the line of a note that is over takes to fade, in seconds.
+const FADES: f64 = 1.5;
+
+/// A shorter note has no line, in seconds. A run of fast notes would only
+/// flicker.
+const SHORT: f64 = 0.25;
 
 /// The part of the page that the tuner has.
 struct Place {
@@ -34,6 +40,8 @@ struct Place {
     most: f64,
     /// The baseline of the reading.
     base: f32,
+    /// The top of the bar with the level.
+    bar: f32,
 }
 
 impl Place {
@@ -44,13 +52,16 @@ impl Place {
             (14., 24., 30.)
         };
         let middle = top + height / 2. + below;
+        // The words of a low tuner are below the letter and not beside it.
+        let (base, bar) = if dense { (8., 62.) } else { (90., 118.) };
         Self {
             top,
             dense,
             middle,
             cent: (height / 2. - edge) / most,
             most: f64::from(most),
-            base: middle + if dense { 8. } else { 90. },
+            base: middle + base,
+            bar: middle + bar,
         }
     }
 
@@ -66,11 +77,10 @@ impl Place {
 struct Said {
     who: String,
     reading: Reading,
-    closeness: Closeness,
+    /// The color of the letter while the note sounds.
+    letter: Color,
     /// The note is over.
     last: bool,
-    /// Nobody else plays.
-    alone: bool,
 }
 
 /// A number of cents with its sign.
@@ -82,13 +92,22 @@ fn signed(cents: f64) -> String {
     }
 }
 
-/// The word under the number. It is never at odds with the box.
-fn word(cents: Option<f64>, closeness: &Closeness) -> &'static str {
-    match cents.map(f64::round) {
-        Some(_) if closeness.solid => "in tune",
-        Some(cents) if cents > 0. => "cents sharp",
-        Some(cents) if cents < 0. => "cents flat",
-        _ => "",
+/// The words under the number.
+fn words(tuned: Option<Tuned>) -> &'static str {
+    match tuned {
+        Some(Tuned::In) => "in tune",
+        Some(Tuned::Sharp) => "cents sharp",
+        Some(Tuned::Flat) => "cents flat",
+        None => "",
+    }
+}
+
+/// How much of its color the line of a note has, this many seconds after its
+/// end. A line that sounds has all of it, and a dropout of a moment is no end.
+fn strength(over: Option<f64>) -> f32 {
+    match over.filter(|ago| *ago >= DROPOUT) {
+        None => 1.,
+        Some(ago) => 0.5 * (1. - ago / FADES).clamp(0., 1.) as f32,
     }
 }
 
@@ -104,158 +123,103 @@ impl Sheet<'_> {
         Some((name, &history.tracks.get(name)?.pitch))
     }
 
-    fn said(&self) -> Option<Said> {
-        let (name, pitch) = self.player()?;
+    fn said(&self, name: &str, pitch: &Pitch) -> Option<Said> {
         let reading = pitch.reading(self.p.now)?;
-        let rows = &self.p.fixed.rows;
         let track = |row: &&super::rows::Row| {
             let tracks = &self.studio.line().tracks;
             let mut names = row.tracks.iter().filter_map(|i| tracks.get(*i));
             names.any(|track| track.name == name)
         };
-        let playing = |row: &&super::rows::Row| row.notes.is_none() && row.bright;
+        let row = self.p.fixed.rows.iter().find(track);
         Some(Said {
-            who: rows.iter().find(track).map_or(name, |row| &row.name).into(),
+            who: row.map_or(name, |row| &row.name).into(),
             reading,
-            closeness: closeness(pitch.notes.back()?),
-            last: !pitch.sounds(),
-            alone: rows.iter().filter(playing).count() < 2,
+            letter: lean::letter(pitch.notes.back()?, &reading),
+            last: pitch.over(self.p.now),
         })
     }
 
-    /// The parts of the tuner that move.
+    /// Draws the chart and the track of the level at all times, and the player
+    /// in them. Nothing of it moves to another place.
     pub fn tuner(&self, f: &mut Canvas) {
         let place = self.tuner_place();
         let lane = Lane::whole(&self.layout, self.p.now);
-        let Some((_, pitch)) = self.player() else {
-            return self.level(f, &place, &lane, look::RULE);
+        if !self.p.fixed.raised {
+            self.chart(f, &place, &lane);
+        }
+        let player = self.player().filter(|_| !self.p.still);
+        self.level(f, &place, &lane, player.map(|(name, _)| name));
+        let Some((name, pitch)) = player else {
+            return;
         };
-        let shown = |note: &&Note| note.last() > lane.first();
-        if !pitch.notes.iter().any(|note| shown(&note)) {
-            return self.level(f, &place, &lane, look::RULE);
-        }
-        let faint = mix(muted(), self.ground, 0.17);
-        let (above, below) = (place.y(5.), place.y(-5.));
-        self.rect(
-            f,
-            lane.from,
-            above,
-            lane.to - lane.from,
-            below - above,
-            faint,
-        );
-        for cents in [LINE, -LINE] {
-            let y = place.y(cents);
-            self.rect(f, lane.from, y, lane.to - lane.from, 1., look::RULE);
-            if !place.dense {
-                self.text(f, (lane.from, y - 7.), signed(cents), 26., muted(), Left);
-            }
-        }
-        for note in pitch.notes.iter().filter(shown) {
+        for note in &pitch.notes {
             self.trace(f, &place, &lane, note);
         }
-        self.level(f, &place, &lane, mix(muted(), self.ground, 0.8));
-        if !place.dense {
-            self.names(f, &place, &lane, pitch);
-        }
-        if let Some(said) = self.said() {
+        if let Some(said) = self.said(name, pitch) {
             self.reading(f, &place, &lane, &said);
         }
     }
 
-    /// The line of a note that is in tune.
-    fn level(&self, f: &mut Canvas, place: &Place, lane: &Lane, color: Color) {
-        self.rect(
-            f,
-            lane.from,
-            place.middle - 0.75,
-            lane.to - lane.from,
-            1.5,
-            color,
-        );
+    /// The line of a note that is in tune, and the band around it.
+    fn chart(&self, f: &mut Canvas, place: &Place, lane: &Lane) {
+        let width = lane.to - lane.from;
+        let (above, below) = (place.y(BAND), place.y(-BAND));
+        let faint = |amount: f32| mix(muted(), self.ground, amount);
+        self.rect(f, lane.from, above, width, below - above, faint(0.17));
+        self.rect(f, lane.from, place.middle - 0.75, width, 1.5, faint(0.4));
     }
 
+    /// The middle of the pitch of one note, in the color of its error at each
+    /// place.
     fn trace(&self, f: &mut Canvas, place: &Place, lane: &Lane, note: &Note) {
-        let sounds = note.end.is_none();
-        let from = note.points.partition_point(|(at, _)| *at <= lane.first());
-        let mut points: Vec<(f64, f64)> = note.points[from.saturating_sub(1)..].to_vec();
-        if sounds && let Some((_, cents)) = points.last().copied() {
-            points.push((self.p.now, cents));
-        }
-        let point = |at: f64, cents: f64| lane.point(lane.within(at), place.y(cents));
-        let middle: Vec<_> = points
-            .iter()
-            .filter_map(|(at, _)| Some(point(*at, note.middle(*at)?)))
-            .collect();
-        let [first, .., last] = middle.as_slice() else {
+        let ink = strength(note.end.map(|end| self.p.now - end));
+        if ink == 0. || note.last() - note.start() < SHORT {
             return;
-        };
-        let u = self.layout.unit;
-        let area = Path::new(|path| {
-            path.move_to(iced_winit::core::Point::new(first.x, place.middle * u));
-            for point in &middle {
-                path.line_to(*point);
-            }
-            path.line_to(iced_winit::core::Point::new(last.x, place.middle * u));
-            path.close();
-        });
-        let error = if sounds { 0.5 } else { 0.3 };
-        f.fill(&area, mix(muted(), self.ground, error));
-        // The attack slides far, and nobody hears it as a pitch.
-        let held = points.iter().filter(|(at, _)| *at > note.start() + ATTACK);
-        let pitch: Vec<_> = held.map(|(at, cents)| point(*at, *cents)).collect();
-        if !pitch.is_empty() {
-            stroke(f, &pitch, 1.5 * u, mix(text(), self.ground, 0.75));
         }
-        let width = if place.dense { 3.5 } else { 5. };
-        let ink = if sounds { 1. } else { 0.6 };
-        stroke(f, &middle, width * u, mix(text(), self.ground, ink));
-    }
-
-    /// Names every note that has room for its name, the newest first.
-    fn names(&self, f: &mut Canvas, place: &Place, lane: &Lane, pitch: &Pitch) {
-        let base = place.top + 22.;
-        let mut end = lane.to;
-        for note in pitch.notes.iter().rev().filter(|n| n.last() > lane.first()) {
-            let sounds = note.end.is_none();
-            if note.last() - note.start() < 0.45 {
-                continue;
-            }
-            let cents = note.result().map(|cents| format!(" {}", signed(cents)));
-            let cents = cents.unwrap_or_default();
-            let width = note::width(note.key, 26.) + pen::width(&cents, 26.);
-            let x = lane.within(note.start()).min(lane.to - width);
-            if x + width > end {
-                continue;
-            }
-            end = x - 14.;
-            let color = if sounds { text() } else { muted() };
-            let after = self.note(f, (x, base), note.key, 26., color);
-            self.text(f, (after, base), cents, 26., color, Left);
+        // The attack slides far, and nobody hears it as a pitch.
+        let from = lane.first().max(note.start() + ATTACK);
+        let from = note.points.partition_point(|(at, _)| *at <= from);
+        let points = &note.points[from.saturating_sub(1)..];
+        let mut middle: Vec<(f64, f64)> = points
+            .iter()
+            .filter_map(|(at, _)| Some((*at, note.middle(*at)?)))
+            .collect();
+        if note.end.is_none()
+            && let Some((_, cents)) = middle.last().copied()
+        {
+            middle.push((self.p.now, cents));
+        }
+        let point = |(at, cents): &(f64, f64)| lane.point(lane.within(*at), place.y(*cents));
+        let line: Vec<_> = middle.iter().map(point).collect();
+        let cents: Vec<f64> = middle.iter().map(|(_, cents)| *cents).collect();
+        let width = if place.dense { 3.5 } else { 4. } * self.layout.unit;
+        for (color, part) in lean::shades(&cents) {
+            // It lets the band through, and so is never darker than the band.
+            stroke(f, &line[part], width, Color { a: ink, ..color });
         }
     }
 
     fn reading(&self, f: &mut Canvas, place: &Place, lane: &Lane, said: &Said) {
-        let color = match said {
-            Said { last: true, .. } => mix(muted(), self.ground, 0.75),
-            Said { alone: true, .. } => text(),
-            _ => muted(),
+        let (letter, color) = if said.last {
+            let dim = mix(muted(), self.ground, 0.75);
+            (dim, dim)
+        } else {
+            (said.letter, text())
         };
-        self.letter(f, place, said, color);
-        let cents = said.reading.cents;
-        let number = cents.map(signed).unwrap_or_default();
-        let word = word(cents, &said.closeness);
+        self.letter(f, place, said.reading.key, letter);
+        let number = said.reading.cents.map(signed).unwrap_or_default();
+        let words = words(said.reading.tuned);
         let (top, base) = (place.top + 22., place.base);
         if place.dense {
             self.text(f, (lane.number, base), number, 64., color, Right);
-            self.text(f, (lane.number, base + 40.), word, 26., color, Right);
+            self.text(f, (lane.number, base + 40.), words, 26., color, Right);
             self.name(f, (LEFT, base + 40.), &said.who, 26., color, 200.);
             if said.last {
                 self.text(f, (lane.number, base - 60.), "last", 26., text(), Right);
             }
         } else {
             self.text(f, (lane.number, base - 52.), number, 64., color, Right);
-            self.text(f, (lane.number, base), word, 36., color, Right);
+            self.text(f, (lane.number, base), words, 36., color, Right);
             self.name(f, (LEFT, top), &said.who, 36., color, 320.);
             if said.last {
                 self.text(f, (lane.number, top), "last", 36., text(), Right);
@@ -263,109 +227,70 @@ impl Sheet<'_> {
         }
     }
 
-    /// The letter and the octave in the box that shows how close the note is.
-    fn letter(&self, f: &mut Canvas, place: &Place, said: &Said, color: Color) {
-        // In company the letter is smaller, and nothing else moves.
-        let k = if said.alone { 1. } else { 0.6 };
-        let (size, small, over, under, width) = if place.dense {
-            (64., 36., 54., 12., 110.)
+    /// The letter with its accidental and its octave. It has the same size
+    /// whoever else plays.
+    fn letter(&self, f: &mut Canvas, place: &Place, key: u8, color: Color) {
+        let (size, small, gap) = if place.dense {
+            (64., 36., 6.)
         } else {
-            let small = if said.alone { 64. } else { 36. };
-            (
-                272. * k,
-                small,
-                196. * k,
-                16. * k,
-                216f32.min(216. * k + 14.),
-            )
+            (218., 51., 10.)
         };
-        let (left, top) = (LEFT - 14., place.base - over);
-        let height = over + under;
-        let closeness = &said.closeness;
-        let ink = if closeness.solid {
-            self.rect(f, left, top, width, height, color);
-            self.ground
-        } else {
-            let filled = (height * closeness.fill).round();
-            let from = if closeness.sharp {
-                top
-            } else {
-                top + height - filled
-            };
-            let grey = match said {
-                Said { last: true, .. } => 0.3,
-                Said { alone: true, .. } => 0.5,
-                _ => 0.38,
-            };
-            let outline = mix(muted(), self.ground, if said.last { 0.45 } else { 0.75 });
-            self.rect(
-                f,
-                left,
-                from,
-                width,
-                filled,
-                mix(muted(), self.ground, grey),
-            );
-            for (x, y, w, h) in [
-                (left, top, width, 2.),
-                (left, top + height - 2., width, 2.),
-                (left, top, 2., height),
-                (left + width - 2., top, 2., height),
-            ] {
-                self.rect(f, x, y, w, h, outline);
-            }
-            if said.last { color } else { text() }
-        };
-        let (letter, accidental, octave) = note::parts(said.reading.key);
+        let base = place.base;
+        let (letter, accidental, octave) = note::parts(key);
         let (begins, ends) = note::ink(letter);
-        self.text(
-            f,
-            (LEFT - begins * size, place.base),
-            letter,
-            size,
-            ink,
-            Left,
-        );
-        let gap = if place.dense { 6. } else { 12. * k };
+        let left = LEFT - begins * size;
+        self.text(f, (left, base), letter, size, color, Left);
         let mut x = LEFT + (ends - begins) * size + gap;
         if place.dense {
-            self.accidental(f, (x, place.base), accidental, size * 0.8, ink);
+            self.accidental(f, (x, base), accidental, size * 0.8, color);
             if accidental != Accidental::None {
                 x += 0.37 * size * 0.8 + 5.;
             }
         } else {
             // The accidental is above the octave, so both are near the letter.
-            self.accidental(
-                f,
-                (x, place.base - 0.42 * size),
-                accidental,
-                1.3 * small,
-                ink,
-            );
+            let above = base - 0.42 * size;
+            self.accidental(f, (x, above), accidental, 1.3 * small, color);
         }
-        self.text(f, (x, place.base), octave, small, ink, Left);
+        self.text(f, (x, base), octave, small, color, Left);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::grid, *};
 
     #[test]
-    fn the_word_agrees_with_the_box() {
-        let solid = Closeness {
-            solid: true,
-            ..Closeness::default()
-        };
-        let open = Closeness::default();
-        for (cents, closeness, want) in [
-            (Some(6.4), &solid, "in tune"),
-            (Some(6.4), &open, "cents sharp"),
-            (Some(-3.), &open, "cents flat"),
-            (Some(0.2), &open, ""),
-            (None, &open, ""),
-        ] {
-            assert_eq!(word(cents, closeness), want, "{cents:?}");
+    fn a_line_is_gone_a_second_and_a_half_after_its_note() {
+        assert_eq!(strength(None), 1.);
+        assert_eq!(strength(Some(0.1)), 1., "a dropout");
+        let fading = [0.2, 0.5, 1., 1.4].map(|ago| strength(Some(ago)));
+        assert!(fading.is_sorted_by(|a, b| a > b), "{fading:?}");
+        assert!(fading[0] < 1. && fading[3] > 0., "{fading:?}");
+        assert_eq!(strength(Some(1.5)), 0.);
+        assert_eq!(strength(Some(9.)), 0.);
+    }
+
+    #[test]
+    fn the_bar_is_between_the_words_and_the_first_row() {
+        let studios = [
+            (vec![None; 3], 1080.),
+            (vec![None; 18], 1080.),
+            (vec![None; 32], 1080.),
+            (
+                vec![None; 30].into_iter().chain([Some(16)]).collect(),
+                1080.,
+            ),
+            (vec![None; 3], 2560.),
+            (vec![None; 80], 2560.),
+        ];
+        for (studio, height) in studios {
+            let grid = grid::lay(&studio, height);
+            let place = Place::of(grid.tuner, grid.dense);
+            let words = place.base + if grid.dense { 40. } else { 0. };
+            let descent = if grid.dense { 8. } else { 11. };
+            let name = format!("{} inputs on {height}", studio.len());
+            assert!(words + descent < place.bar, "{name}");
+            assert!(place.bar + level::HEIGHT + 6. < grid.rows[0].top, "{name}");
         }
     }
 

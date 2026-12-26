@@ -27,8 +27,9 @@ pub struct Grid {
     pub dense: bool,
     /// The top and the height of the tuner.
     pub tuner: (f32, f32),
-    /// The size of the text in the rows.
+    /// The size of the text in the rows, and of the small print after a name.
     pub text: f32,
+    pub small: f32,
     pub bottom: f32,
 }
 
@@ -88,11 +89,13 @@ pub fn lay(inputs: &[Option<usize>], height: f32) -> Grid {
     };
     let (left, right) = list.split_at(split);
     let unit = fit(left, top).min(fit(right, top)).min(HIGHEST);
+    let (text, small) = if unit >= TALL { (36., 20.) } else { (26., 16.) };
     let mut grid = Grid {
         columns: if right.is_empty() { 1 } else { 2 },
         dense: tuner == LOW_TUNER,
         tuner,
-        text: if unit >= TALL { 36. } else { 26. },
+        text,
+        small,
         bottom: top,
         rows: Vec::new(),
     };

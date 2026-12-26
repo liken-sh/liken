@@ -200,7 +200,7 @@ impl Studio {
                 self.line.state,
                 State::Recording | State::Interrupted | State::Starting | State::Stopping
             ) || self.line.state == State::Ready
-                && self.history.flowing(at)
+                && self.history.moves(at)
                 && (!self.line.dark || self.line.message.is_some()))
         {
             return Some(at);

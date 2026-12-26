@@ -7,8 +7,9 @@ mod sound;
 mod tuned;
 mod turn;
 pub use note::{ATTACK, Note};
-pub use pitch::{Pitch, Reading};
+pub use pitch::{DROPOUT, Pitch, Reading};
 pub use sound::{Sample, Sound};
+pub use tuned::Tuned;
 pub use turn::Turn;
 
 use std::collections::BTreeMap;
@@ -61,6 +62,16 @@ impl History {
     pub fn flowing(&self, at: f64) -> bool {
         let recent = |last: f64| self.now(at) < last + 30.0;
         self.live && self.last_active.is_some_and(recent) || self.last_pitch.is_some_and(recent)
+    }
+
+    /// Whether the page has something that moves along its time axis: sound, a
+    /// note, a pitch, or a loss. The noise of a quiet room is too low to see.
+    pub fn moves(&self, at: f64) -> bool {
+        let left = self.now(at) - KEPT;
+        let seen = |last: f64| last > left;
+        !self.lost(left).is_empty()
+            || self.last_active.is_some_and(seen)
+            || self.last_pitch.is_some_and(seen)
     }
 
     pub(crate) fn scrolling(&self, at: f64) -> bool {
@@ -163,7 +174,7 @@ impl History {
             _ if self.start.is_none() => None,
             _ => self.unsaved_since.or(Some(now)),
         };
-        self.score.hear(line, now);
+        self.score.hear(line, self.start.is_some(), now);
         if self.score.active()
             || line
                 .tracks

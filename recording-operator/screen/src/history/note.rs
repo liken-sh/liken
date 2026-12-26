@@ -1,6 +1,6 @@
 //! One note of a voice or an instrument: its attack, drift and vibrato.
 
-use super::{KEPT, tuned::Tuned};
+use super::KEPT;
 
 /// How long a note has to hold to count as played, in seconds. It is what
 /// `control` takes for somebody who plays. A drum or a cough doesn't hold
@@ -22,10 +22,7 @@ pub struct Note {
     /// here, because somebody can hold a drone for an hour.
     pub points: Vec<(f64, f64)>,
     pub end: Option<f64>,
-    pub tuned: Tuned,
     began: f64,
-    /// The sum and the number of all values after the attack.
-    held: (f64, f64),
 }
 
 /// The mean of the last moments before `at`.
@@ -53,9 +50,7 @@ impl Note {
             key,
             points: Vec::new(),
             end: None,
-            tuned: Tuned::default(),
             began: at,
-            held: (0.0, 0.0),
         };
         note.push(at, cents);
         note
@@ -66,16 +61,6 @@ impl Note {
         self.points.drain(..old);
         self.points.push((at, cents));
         self.end = None;
-        self.count(at, cents, 1.0);
-        let mean = self.mean(at);
-        self.tuned.hear(mean, at);
-    }
-
-    fn count(&mut self, at: f64, cents: f64, times: f64) {
-        if at > self.held_from() {
-            self.held.0 += times * cents;
-            self.held.1 += times;
-        }
     }
 
     fn held_from(&self) -> f64 {
@@ -86,9 +71,6 @@ impl Note {
     /// where they start.
     pub fn cut(&mut self, count: usize) -> Vec<(f64, f64)> {
         let cut = self.points.split_off(self.points.len() - count);
-        for (at, cents) in &cut {
-            self.count(*at, *cents, -1.0);
-        }
         self.end = cut.first().map(|(at, _)| *at);
         cut
     }
@@ -130,12 +112,5 @@ impl Note {
     pub fn middle(&self, at: f64) -> Option<f64> {
         let first = self.start() + ATTACK + MEAN;
         self.mean((at + MEAN / 2.0).max(first).min(self.last()))
-    }
-
-    /// How far a note that is over was off, when it held long enough to hear
-    /// that.
-    pub fn result(&self) -> Option<f64> {
-        let held = self.end? - self.began >= HOLDS && self.held.1 > 0.0;
-        held.then(|| self.held.0 / self.held.1)
     }
 }

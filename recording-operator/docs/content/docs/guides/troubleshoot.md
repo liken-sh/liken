@@ -441,12 +441,12 @@ Then the condition `TunerReady` says whether the screen may listen:
 
 | Reason | What to do |
 | --- | --- |
-| `TunerReady` | The screen has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the line at the foot of the screen. |
+| `TunerReady` | The screen has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the grey sentence on the screen. |
 | `NoSource` | The `Studio` has no `Source` now, or doesn't exist. Turn the mixer on and check its USB cable. If that isn't it, read the `Ready` condition of the `Studio`. |
 | `ScreenStarting` | The screen has no `ServiceAccount` yet. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
 | `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
 
-If the tuner can't listen, a grey line at the foot of the screen says "The
+If the tuner can't listen, a grey sentence on the screen says "The
 tuner can't hear the mixer, because", and then the cause. For an interface that
 isn't a `Mixer`, it says "the audio interface". The tuner tries again by itself,
 first after a second and later every minute. A session and the space bar don't

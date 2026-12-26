@@ -1,0 +1,266 @@
+use super::*;
+use crate::stream::Heard;
+use serde_json::json;
+
+fn row(name: &str, small: &[&str], value: &str) -> Row {
+    Row {
+        place: grid::lay(&[None], 1080.).rows.remove(0),
+        name: name.into(),
+        small: small.iter().map(ToString::to_string).collect(),
+        value: value.into(),
+        bright: false,
+        alarm: None,
+        tracks: Vec::new(),
+        notes: None,
+    }
+}
+
+/// The widths of the label with one column of rows and with two.
+const LABELS: [(usize, f32); 2] = [(3, 416.), (32, 290.)];
+
+#[test]
+fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
+    liken_iced::font::load();
+    for (inputs, room) in LABELS {
+        let grid = grid::lay(&vec![None; inputs], 1080.);
+        for name in ["bass", "overhead", "backing-vocal", "a-longer-name-of-one"] {
+            let quiet = small_print(&row(name, &["17·18"], ""), &grid, room);
+            for level in 0..40 {
+                let level = format!("−{level}");
+                let row = row(name, &["17·18"], &level);
+                let at = small_print(&row, &grid, room);
+                assert_eq!(at, quiet, "{name} at {level}");
+                let Some((at, _)) = at else { continue };
+                let end = at + pen::width("17·18", grid.small);
+                let name = pen::width(name, grid.text);
+                assert!(at > name + 4., "{at} is in the name");
+                let level = room - pen::width(&level, grid.text);
+                assert!(end + 4. < level, "{end} is in the level");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_long_name_or_a_fault_has_no_small_print() {
+    liken_iced::font::load();
+    let grid = grid::lay(&[None; 32], 1080.);
+    let shown = |row: &Row| small_print(row, &grid, LABELS[1].1).is_some();
+    assert!(shown(&row("vocal", &["17·18"], "−7")));
+    assert!(!shown(&row("vocal", &[], "−7")));
+    assert!(!shown(&row("second-guitar-amplifier", &["17·18"], "")));
+    for alarm in [Alarm::Clip, Alarm::Fault] {
+        let fault = Row {
+            alarm: Some(alarm),
+            ..row("vocal", &["17·18"], "clip")
+        };
+        assert!(!shown(&fault), "{alarm:?}");
+    }
+    let away = Row {
+        notes: Some(("organ".into(), rows::Channels::All)),
+        ..row("Low Tide", &["ch 2", "PR-B 31"], "disconnected")
+    };
+    assert!(!shown(&away));
+}
+
+/// The last pieces go first, by the widest level and not by the one of the
+/// moment.
+#[test]
+fn small_print_without_room_loses_its_least_useful_pieces() {
+    liken_iced::font::load();
+    let grid = grid::lay(&[None; 32], 1080.);
+    let shown = |name: &str, small: &[&str], value: &str| {
+        small_print(&row(name, small, value), &grid, LABELS[1].1).map(|(_, small)| small)
+    };
+    let sound = ["17·18", "Harbor Set"];
+    let part = ["ch 12", "PR-A 12"];
+    for (name, small, want) in [
+        ("keys", sound, Some("17·18 · Harbor Set")),
+        ("overhead", sound, Some("17·18")),
+        ("second-guitar-amplifier", sound, None),
+        ("Reed", part, Some("ch 12 · PR-A 12")),
+    ] {
+        assert_eq!(shown(name, &small, "").as_deref(), want, "{name}");
+        assert_eq!(shown(name, &small, "−7").as_deref(), want, "{name}");
+    }
+    let notes = |name: &str| {
+        let row = Row {
+            notes: Some(("organ".into(), rows::Channels::All)),
+            ..row(name, &part, "")
+        };
+        small_print(&row, &grid, LABELS[1].1).map(|(_, small)| small)
+    };
+    assert_eq!(notes("Low Tide").as_deref(), Some("ch 12 · PR-A 12"));
+    assert_eq!(notes("Glass Harbor").as_deref(), Some("ch 12"));
+}
+
+fn page(studio: &Studio, at: f64) -> Page {
+    Page::of(studio, Layout::new(Size::new(1920., 1080.)), at, None)
+}
+
+/// The rows of a quiet Ready page are those of the page of a player.
+#[test]
+fn no_row_moves_when_somebody_starts_to_play_on_ready() {
+    let line = |now: u32, peak: f64| {
+        let line = format!(
+            r#"{{"state":"ready","live":true,"now":{now}000,"tracks":[
+            {{"name":"kick","number":1,"peak":-90}},{{"name":"voice","number":2,"peak":{peak}}}],
+            "instruments":[{{"name":"organ","parts":[{{"patch":"Reed","bank":"PR-A 4"}}]}}]}}"#
+        );
+        Heard::Line(line)
+    };
+    let mut studio = Studio::default();
+    studio.hear(&line(1, -90.), 1.);
+    let quiet = page(&studio, 1.);
+    studio.hear(&line(2, -12.), 2.);
+    let playing = page(&studio, 2.);
+    assert_eq!((quiet.still, playing.still), (true, false));
+    assert!(quiet.fixed.grid == playing.fixed.grid);
+    let labels = |page: &Page| -> Vec<_> {
+        let rows = page.fixed.rows.iter();
+        rows.map(|row| (row.name.clone(), row.small.clone()))
+            .collect()
+    };
+    assert_eq!(labels(&quiet), labels(&playing));
+    assert_eq!(quiet.fixed.rows.len(), 4);
+}
+
+/// Ready can be on for days, and a quiet room still has some noise.
+#[test]
+fn a_quiet_ready_page_is_one_picture() {
+    let mut studio = Studio::default();
+    let mut hear = |now: u32, peak: f64| {
+        let line = format!(
+            r#"{{"state":"ready","live":true,"now":{now}000,
+            "tracks":[{{"name":"voice","number":2,"peak":{peak}}}]}}"#
+        );
+        studio.hear(&Heard::Line(line), f64::from(now));
+        (
+            page(&studio, f64::from(now)),
+            studio.next_change(f64::from(now)),
+        )
+    };
+    let (playing, next) = hear(1, -12.);
+    assert_eq!(next, Some(1.));
+    assert!(playing != hear(2, -64.).0);
+    let (still, next) = hear(18, -64.);
+    // The header says for 30 seconds that nothing is saved.
+    assert!(still == hear(19, -66.).0);
+    assert_eq!(next, Some(23.), "only the end of the stream");
+}
+
+const FULL: &str = "The next try is at 19:35. The file server of the archive has no space left";
+
+/// A Ready line with this many inputs, a synthesizer with five parts and a
+/// tuner, and with these faults.
+fn rig(now: u32, inputs: usize, peak: f64, faults: &serde_json::Value) -> Heard {
+    let names = ["kick", "snare", "bass", "guitar", "piano", "vocal", "phone"];
+    let track = |(i, name)| json!({"name": format!("{name}-{i}"), "peak": peak});
+    let tracks: Vec<_> = (0..inputs)
+        .zip(names.into_iter().cycle())
+        .map(track)
+        .collect();
+    let part = |channel| json!({"channel": channel, "patch": "Reed", "bank": "PR-A 4"});
+    let parts: Vec<_> = (1..=5).map(part).collect();
+    let mut line = json!({
+        "state": "ready", "live": true, "now": now * 1000, "tracks": tracks,
+        "instruments": [{"name": "organ", "selection": "Harbor Set", "parts": parts}],
+        "tuner": {"state": "listening", "reference": 440},
+    });
+    let line = line.as_object_mut().unwrap();
+    line.extend(faults.as_object().unwrap().clone());
+    Heard::Line(serde_json::Value::from(line.clone()).to_string())
+}
+
+fn unsaved(message: &str) -> serde_json::Value {
+    json!({
+        "last": {"state": "failed", "directory": "2031-04-05T19-20-evening", "message": message},
+        "unsaved": {"state": "failed", "directory": "2031-04-02T18-05-morning", "message": "No"},
+    })
+}
+
+/// Ready stays on for days, and its sentences are how somebody learns what
+/// is wrong.
+#[test]
+fn a_quiet_ready_page_has_every_sentence_whole() {
+    liken_iced::font::load();
+    let mut untuned = unsaved(FULL);
+    untuned["tuner"] = serde_json::Value::Null;
+    let failed = json!({"state": "failed", "message":
+        "The tuner can't listen, because the pod of its microphone has no access to it"});
+    let mut all = unsaved(FULL);
+    all["tuner"] = failed;
+    all["message"] = "The key press did nothing. The mixer didn't answer within 5 seconds".into();
+    let long = json!({"last": {"state": "failed", "directory": "2031-04-05T19-20-evening",
+        "message": format!("{FULL}. ").repeat(3).trim_end()}});
+    for (name, faults, count) in [
+        ("two sessions", unsaved(FULL), 2),
+        ("no tuner", untuned, 2),
+        ("all at once", all, 4),
+        ("a long message", long, 1),
+    ] {
+        for (inputs, size) in [
+            (7, Size::new(1920., 1080.)),
+            (30, Size::new(1920., 1080.)),
+            (7, Size::new(1280., 400.)),
+        ] {
+            let mut studio = Studio::default();
+            studio.hear(&rig(1, inputs, -90., &faults), 1.);
+            let layout = Layout::new(size);
+            let page = Page::of(&studio, layout, 1., None);
+            let sentences = &page.fixed.words.sentences;
+            assert_eq!(sentences.len(), count, "{name}");
+            let written = page.fixed.written(&layout);
+            assert!(
+                foot::whole(&written, sentences),
+                "{name}, {inputs}: {written:#?}"
+            );
+            // Only a very wide foot has room for them.
+            assert!(page.fixed.raised || size.height < 1080., "{name}, {inputs}");
+            let grid = &page.fixed.grid;
+            let (top, height) = grid.tuner;
+            for one in written {
+                let end = one.at.y + pen::measure(&one.text, one.size, one.width).height;
+                let chart = one.at.y >= top && end <= top + height;
+                let foot = one.at.y >= grid.bottom + 44. && end <= layout.height();
+                // Four lines are all that a low tuner has room for.
+                let place = if grid.dense { chart || foot } else { chart };
+                let place = if page.fixed.raised { place } else { foot };
+                assert!(place, "{name}, {inputs}: {one:?}");
+            }
+        }
+    }
+}
+
+/// The chart is for the player, and nothing else of the page moves.
+#[test]
+fn the_sentences_go_to_the_foot_when_somebody_plays() {
+    liken_iced::font::load();
+    let layout = Layout::new(Size::new(1920., 1080.));
+    let mut studio = Studio::default();
+    studio.hear(&rig(1, 7, -90., &unsaved(FULL)), 1.);
+    let quiet = page(&studio, 1.);
+    studio.hear(&rig(2, 7, -12., &unsaved(FULL)), 2.);
+    let playing = page(&studio, 2.);
+    assert_eq!((quiet.fixed.raised, playing.fixed.raised), (true, false));
+    assert!(quiet.fixed.grid == playing.fixed.grid);
+    let foot = playing.fixed.written(&layout);
+    assert!(foot.iter().all(|one| one.at.y > playing.fixed.grid.bottom));
+
+    // With few inputs, the foot has room for all of them.
+    let mut studio = Studio::default();
+    let line = r#"{"state":"ready","tracks":[{"name":"vocal"}],
+        "last":{"state":"failed","directory":"a/b","message":"The archive is full"}}"#;
+    studio.hear(&Heard::Line(line.replace('\n', "")), 1.);
+    assert!(!page(&studio, 1.).fixed.raised);
+}
+
+#[test]
+fn a_studio_that_is_not_ready_has_no_rows() {
+    let mut studio = Studio::default();
+    let line = r#"{"state":"ready","message":"The mixer is off","tuner":{"state":"failed"}}"#;
+    studio.hear(&Heard::Line(line.into()), 1.);
+    let page = page(&studio, 1.);
+    assert!(!page.live());
+    assert_eq!(page.fixed.words.sentences[0].text, "The mixer is off");
+}

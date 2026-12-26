@@ -137,11 +137,7 @@ impl Sheet<'_> {
             f.fill(&look::rounded(dot, 15. * u), ink);
             left += 44.;
         }
-        let state = if words.status == Status::Ready && words.action.is_none() {
-            amber()
-        } else {
-            ink
-        };
+        let state = if words.blocked() { amber() } else { ink };
         self.text(f, (left, base), words.state, 64., state, Left);
 
         let right = match words.action {

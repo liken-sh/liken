@@ -1,7 +1,8 @@
 # 06, A calmer page
 
-Proposed and built on 2026-12-26. We haven't yet run it on a panel in a
-studio.
+Proposed and built on 2026-12-26. We hadn't yet run it on a panel in a studio
+when we wrote this. [Plan 07](07-a-quieter-tuner.md) replaced the box around the
+letter and the quiet Ready page.
 
 The screen had grown with each plan. It had a border, a heading, two time
 axes, a clock for the session and one for the take, meters with held peaks at

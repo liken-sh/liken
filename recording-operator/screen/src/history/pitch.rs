@@ -9,10 +9,11 @@ use std::collections::VecDeque;
 use super::{
     KEPT,
     note::{MEAN, Note, mean},
+    tuned::Tuned,
 };
 
 /// The detector can lose a note for a line or two, in seconds.
-const DROPOUT: f64 = 0.15;
+pub const DROPOUT: f64 = 0.15;
 
 /// How often the reading changes, in seconds. Nobody can read a number that
 /// changes 20 times a second, and the trace shows each value.
@@ -54,6 +55,23 @@ pub struct Reading {
     pub key: u8,
     /// There is none in the attack of a note.
     pub cents: Option<f64>,
+    /// When this note began, or the first of several notes of one key in a
+    /// row. The color of the letter comes from then on.
+    pub since: f64,
+    /// How the words call these cents.
+    pub tuned: Option<Tuned>,
+}
+
+impl Reading {
+    /// The first reading of a note, in its attack.
+    fn new(key: u8, since: f64) -> Self {
+        Self {
+            key,
+            since,
+            cents: None,
+            tuned: None,
+        }
+    }
 }
 
 fn average(values: &[(f64, f64)]) -> f64 {
@@ -78,7 +96,10 @@ impl Pitch {
             return;
         };
         let quiet = self.quiet(now);
-        self.played &= quiet.is_some_and(|quiet| quiet < STAYS);
+        if quiet.is_none_or(|quiet| quiet >= STAYS) {
+            self.played = false;
+            self.reading = None;
+        }
         if quiet.is_none_or(|quiet| quiet >= DROPOUT) {
             self.recent.clear();
             self.begin(nearest(cents), &[(now, cents)]);
@@ -89,9 +110,18 @@ impl Pitch {
         self.recent.push((now, cents));
         self.follow(now);
         self.played |= self.notes.back().is_some_and(Note::holds);
-        if now - self.read_at >= PACE - 0.001 {
+        if now - self.read_at >= PACE - 0.001 || self.turned(now) {
             self.read(now);
         }
+    }
+
+    /// Whether the words of the reading are wrong by now. The color of the
+    /// letter changes with every value, and the two may never disagree.
+    fn turned(&self, now: f64) -> bool {
+        let mean = self.notes.back().and_then(|note| note.mean(now));
+        let tuned = self.reading.and_then(|reading| reading.tuned);
+        mean.zip(tuned)
+            .is_some_and(|(cents, tuned)| Tuned::of(cents, Some(tuned)) != tuned)
     }
 
     /// Finds out whether the sound has gone on to another note.
@@ -155,7 +185,7 @@ impl Pitch {
     fn rename(&mut self, key: u8) {
         if let Some(note) = self.notes.back_mut().filter(|note| note.key != key) {
             note.rename(key);
-            self.reading = Some(Reading { key, cents: None });
+            self.reading = Some(Reading::new(key, note.start()));
         }
     }
 
@@ -173,7 +203,7 @@ impl Pitch {
         // A string that is plucked again keeps its number until there is a
         // new one.
         if self.reading.is_none_or(|old| old.key != key) {
-            self.reading = Some(Reading { key, cents: None });
+            self.reading = Some(Reading::new(key, *start));
         }
     }
 
@@ -185,6 +215,7 @@ impl Pitch {
             return;
         };
         reading.cents = Some(cents);
+        reading.tuned = Some(Tuned::of(cents, reading.tuned));
         self.read_at = now;
     }
 
@@ -197,6 +228,12 @@ impl Pitch {
 
     pub fn sounds(&self) -> bool {
         self.notes.back().is_some_and(|note| note.end.is_none())
+    }
+
+    /// Whether the last note is over. A dropout of a moment is still a part of
+    /// it.
+    pub fn over(&self, now: f64) -> bool {
+        self.quiet(now).is_some_and(|quiet| quiet >= DROPOUT)
     }
 
     /// For how long the last note has been over.
@@ -277,6 +314,25 @@ mod tests {
     }
 
     #[test]
+    fn the_color_starts_again_with_another_note_or_after_a_long_rest() {
+        let since = |rest: usize, key: u8| {
+            let note = |key| (20, Some((key, -18.0)));
+            reading(&[note(45), (rest, None), note(key)]).since
+        };
+        assert_eq!(since(6, 45), 0.0, "the same note");
+        assert_eq!(since(6, 47), 1.3, "another note");
+        assert_eq!(since(70, 45), 4.5, "after a rest");
+    }
+
+    #[test]
+    fn a_note_is_over_only_after_a_dropout_could_end() {
+        let (pitch, now) = heard(&[(20, Some((60, 0.0))), (1, None)]);
+        let over = [0.0, 0.05, 0.14, 0.16, 2.0].map(|later| pitch.over(now + later));
+        assert_eq!(over, [false, false, false, true, true]);
+        assert!(!Pitch::default().over(0.0));
+    }
+
+    #[test]
     fn the_middle_of_a_vibrato_ends_at_the_reading() {
         let turns: Vec<_> = (0..40)
             .map(|line| (line as f64 / 20.0 * 5.5 * std::f64::consts::TAU).sin())
@@ -307,15 +363,24 @@ mod tests {
         assert_eq!((hole(2), hole(6)), (1, 2));
     }
 
+    /// The number is at most a quarter of a second old, and the words are
+    /// never older than the pitch.
     #[test]
-    fn a_note_that_is_over_says_how_it_was() {
-        let result = |lines| {
-            let notes = [(2, Some((60, -30.0))), (lines, Some((60, 8.0))), (1, None)];
-            heard(&notes).0.notes[0].result()
-        };
-        assert_eq!(result(5), None);
-        assert_eq!(result(20), Some(8.0));
-        assert_eq!(heard(&[(30, Some((60, 8.0)))]).0.notes[0].result(), None);
+    fn the_words_change_as_soon_as_the_pitch_crosses_the_middle() {
+        let slide = (0..40).map(|line| (1, Some((60, f64::from(line - 20) * 1.5))));
+        let slide: Vec<_> = [(20, Some((60, -30.0)))].into_iter().chain(slide).collect();
+        let mut seen = Vec::new();
+        for lines in 12..=slide.len() {
+            let (pitch, now) = heard(&slide[..lines]);
+            let reading = pitch.reading(now).unwrap();
+            let cents = pitch.notes[0].mean(now).unwrap();
+            let tuned = reading.tuned.unwrap();
+            assert_eq!(Tuned::of(cents, Some(tuned)), tuned, "{cents}");
+            assert_eq!(Tuned::of(reading.cents.unwrap(), Some(tuned)), tuned);
+            seen.push(tuned);
+        }
+        seen.dedup();
+        assert_eq!(seen, [Tuned::Flat, Tuned::In, Tuned::Sharp]);
     }
 
     #[test]

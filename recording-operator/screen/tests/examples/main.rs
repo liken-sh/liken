@@ -183,7 +183,8 @@ fn a_page_leaves_nothing_behind_on_the_next_one() {
         used.hear_until(&example(name), 1);
         used.draw("behind");
     }
-    used.hear_until(&example("ready"), 1);
+    // The traces of the session leave with the time.
+    used.hear_until(&example("ready"), 16);
 
     let mut fresh = Studio::new(LAPTOP);
     fresh.hear_until(&example("ready"), 1);
