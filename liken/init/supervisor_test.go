@@ -282,7 +282,8 @@ func openFiles(t *testing.T) int {
 // init runs until the machine stops, so a command that leaks a
 // descriptor eventually exhausts them. The garbage collector is off
 // because a finalizer would close an unreachable pipe and hide the
-// leak.
+// leak. A collection that began before the test can still close the files
+// of an earlier test, so the count can go down.
 func TestRunLeavesNoDescriptorOpen(t *testing.T) {
 	reapForTest(t)
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
@@ -292,7 +293,7 @@ func TestRunLeavesNoDescriptorOpen(t *testing.T) {
 		run("echo", "iptables v1.8.11 (legacy)")
 	}
 
-	if after := openFiles(t); after != before {
-		t.Errorf("the open descriptors went from %d to %d after five runs, want no change", before, after)
+	if after := openFiles(t); after > before {
+		t.Errorf("the open descriptors went from %d to %d after five runs, want no more than before", before, after)
 	}
 }
