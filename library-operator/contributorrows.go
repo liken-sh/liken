@@ -200,9 +200,8 @@ func (c *Catalog) UpsertContributors(ctx context.Context, rows []contributorRow)
 		statements[i] = statement{
 			sql: `INSERT INTO contributors (library, path, name, born, died, biography, headshot, died_found) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, path) DO UPDATE SET ` +
-				`name = excluded.name, born = excluded.born, died = excluded.died, ` +
-				`biography = excluded.biography, headshot = excluded.headshot, died_found = excluded.died_found`,
+				`ON CONFLICT (library, path) ` +
+				updateChanged("contributors", "name", "born", "died", "biography", "headshot", "died_found"),
 			params: []any{row.Library, row.Path, row.Name, row.Born, row.Died,
 				presentValue(row.Biography), presentValue(row.Headshot), row.DiedFound},
 		}
@@ -234,7 +233,8 @@ func (c *Catalog) UpsertContributorIDs(ctx context.Context, rows []contributorAl
 	for _, row := range rows {
 		statements = append(statements, statement{
 			sql: `INSERT INTO contributor_ids (library, path, scheme, id) VALUES (?, ?, ?, ?) ` +
-				`ON CONFLICT (library, path, scheme) DO UPDATE SET id = excluded.id`,
+				`ON CONFLICT (library, path, scheme) ` +
+				updateChanged("contributor_ids", "id"),
 			params: []any{row.Library, row.Path, row.Scheme, row.ID},
 		})
 	}

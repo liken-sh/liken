@@ -39,9 +39,8 @@ func (c *Catalog) UpsertMarks(ctx context.Context, files []fileRow, rows []markR
 		statements = append(statements, statement{
 			sql: `INSERT INTO marks (library, path, ordinal, kind, start_ms, end_ms, source, confidence) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, path, ordinal) DO UPDATE SET ` +
-				`kind = excluded.kind, start_ms = excluded.start_ms, end_ms = excluded.end_ms, ` +
-				`source = excluded.source, confidence = excluded.confidence`,
+				`ON CONFLICT (library, path, ordinal) ` +
+				updateChanged("marks", "kind", "start_ms", "end_ms", "source", "confidence"),
 			params: []any{row.Library, row.Path, row.Ordinal, row.Kind,
 				markEnd(row.Start), markEnd(row.End), row.Source, markConfidence(row.Confidence)},
 		})

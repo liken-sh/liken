@@ -56,8 +56,8 @@ func (c *Catalog) UpsertAttempts(ctx context.Context, rows []attemptRow) (int, e
 		statements[i] = statement{
 			sql: `INSERT INTO attempts (library, item, ` + attemptFactColumn + `, at, result, provider, dataset_modified) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, item, ` + attemptFactColumn + `) DO UPDATE SET at = excluded.at, ` +
-				`result = excluded.result, provider = excluded.provider, dataset_modified = excluded.dataset_modified`,
+				`ON CONFLICT (library, item, ` + attemptFactColumn + `) ` +
+				updateChanged("attempts", "at", "result", "provider", "dataset_modified"),
 			params: []any{row.Library, row.Item, row.Fact, row.At, row.Result, row.Provider, row.DatasetModified},
 		}
 	}

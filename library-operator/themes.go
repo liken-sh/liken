@@ -51,8 +51,8 @@ func themeUpsert(row themeRow) (statement, error) {
 	return statement{
 		sql: `INSERT INTO themes (library, item, theme, kind, name, season, score, evidence) ` +
 			`VALUES (?, ?, ?, ?, ?, ?, ?, ?) ` +
-			`ON CONFLICT (library, item, theme) DO UPDATE SET kind = excluded.kind, name = excluded.name, ` +
-			`season = excluded.season, score = excluded.score, evidence = excluded.evidence`,
+			`ON CONFLICT (library, item, theme) ` +
+			updateChanged("themes", "kind", "name", "season", "score", "evidence"),
 		params: []any{row.Library, row.Item, row.Theme, row.Kind, row.Name, flag(row.Season), row.Score, string(evidence)},
 	}, nil
 }

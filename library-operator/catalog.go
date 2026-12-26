@@ -67,6 +67,21 @@ func inBatches(ctx context.Context, into markStore, statements []statement) (wri
 	return made, nil
 }
 
+// updateChanged is the end of an upsert, which writes the columns only where
+// one of them differs. A walk writes every row that it read, and nearly all of
+// them are in the catalog already. SQLite writes the pages of a row again also
+// when the values are the same. The names are constants of this package, and
+// never input.
+func updateChanged(table string, columns ...string) string {
+	sets := make([]string, len(columns))
+	for i, column := range columns {
+		sets[i] = column + ` = excluded.` + column
+	}
+	return `DO UPDATE SET ` + strings.Join(sets, `, `) +
+		` WHERE (` + table + `.` + strings.Join(columns, `, `+table+`.`) + `)` +
+		` IS NOT (excluded.` + strings.Join(columns, `, excluded.`) + `)`
+}
+
 // plainItemUpsert is the upsert for an item table that carries only the shared
 // header and the slug, which series and sets do. Movies and episodes each
 // carry a column beyond the header and have an upsert of their own. table is
@@ -80,10 +95,9 @@ func plainItemUpsert(table string, params []any) statement {
 	return statement{
 		sql: `INSERT INTO ` + table + ` (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug) ` +
 			`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-			`ON CONFLICT (library, id) DO UPDATE SET ` +
-			`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
-			`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, art = excluded.art, ` +
-			`duration = excluded.duration, body = excluded.body, slug = excluded.slug`,
+			`ON CONFLICT (library, id) ` +
+			updateChanged(table, "kind", "path", "title", "sort_key", "released", "added", "art", "duration", "body",
+				"slug"),
 		params: params,
 	}
 }
@@ -131,12 +145,9 @@ func (c *Catalog) UpsertMovies(ctx context.Context, rows []movieRow) (int, error
 		statements[i] = statement{
 			sql: `INSERT INTO movies (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, set_id, nfo_facts, arts, content_rating, tagline, rating) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, id) DO UPDATE SET ` +
-				`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
-				`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, art = excluded.art, ` +
-				`duration = excluded.duration, body = excluded.body, slug = excluded.slug, ` +
-				`set_id = excluded.set_id, nfo_facts = excluded.nfo_facts, arts = excluded.arts, ` +
-				`content_rating = excluded.content_rating, tagline = excluded.tagline, rating = excluded.rating`,
+				`ON CONFLICT (library, id) ` +
+				updateChanged("movies", "kind", "path", "title", "sort_key", "released", "added", "art", "duration", "body",
+					"slug", "set_id", "nfo_facts", "arts", "content_rating", "tagline", "rating"),
 			params: append(params, row.SetID, row.NFOFacts, artsParam(row.Arts), certificate, tagline, wallRating(row.Body.Ratings)),
 		}
 	}
@@ -165,12 +176,9 @@ func (c *Catalog) UpsertSeries(ctx context.Context, rows []seriesRow) (int, erro
 		statements[i] = statement{
 			sql: `INSERT INTO series (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, nfo_facts, arts, content_rating, tagline, rating) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, id) DO UPDATE SET ` +
-				`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
-				`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, art = excluded.art, ` +
-				`duration = excluded.duration, body = excluded.body, slug = excluded.slug, ` +
-				`nfo_facts = excluded.nfo_facts, arts = excluded.arts, ` +
-				`content_rating = excluded.content_rating, tagline = excluded.tagline, rating = excluded.rating`,
+				`ON CONFLICT (library, id) ` +
+				updateChanged("series", "kind", "path", "title", "sort_key", "released", "added", "art", "duration", "body",
+					"slug", "nfo_facts", "arts", "content_rating", "tagline", "rating"),
 			params: append(params, row.NFOFacts, artsParam(row.Arts), certificate, tagline, wallRating(row.Body.Ratings)),
 		}
 	}
@@ -187,12 +195,9 @@ func (c *Catalog) UpsertEpisodes(ctx context.Context, rows []episodeRow) (int, e
 		statements[i] = statement{
 			sql: `INSERT INTO episodes (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, series, season, episode, arts, nfo_facts, content_rating, tagline) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, id) DO UPDATE SET ` +
-				`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
-				`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, art = excluded.art, ` +
-				`duration = excluded.duration, body = excluded.body, slug = excluded.slug, ` +
-				`series = excluded.series, season = excluded.season, episode = excluded.episode, arts = excluded.arts, ` +
-				`nfo_facts = excluded.nfo_facts, content_rating = excluded.content_rating, tagline = excluded.tagline`,
+				`ON CONFLICT (library, id) ` +
+				updateChanged("episodes", "kind", "path", "title", "sort_key", "released", "added", "art", "duration", "body",
+					"slug", "series", "season", "episode", "arts", "nfo_facts", "content_rating", "tagline"),
 			params: []any{row.Library, row.Id, row.Kind, row.Path, row.Title, row.SortKey, row.Released, row.Added, row.Art, row.Duration, string(payload), row.Slug, row.Series, row.Season, row.Episode, artsParam(row.Arts), row.NFOFacts, rating, tagline},
 		}
 	}
@@ -212,16 +217,11 @@ func (c *Catalog) UpsertFiles(ctx context.Context, rows []fileRow) (int, error) 
 			sql: `INSERT INTO files (library, path, container, video_codec, audio_codec, width, height, size_bytes, duration_ms, bitrate, probed, trickplay, present, type, role, language, modified, arrived, ` +
 				`credits_chapter_ms, intro_chapter_start_ms, intro_chapter_end_ms, dialogue, events, faceless_tail_ms) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, path) DO UPDATE SET ` +
-				`container = excluded.container, video_codec = excluded.video_codec, ` +
-				`audio_codec = excluded.audio_codec, width = excluded.width, height = excluded.height, ` +
-				`size_bytes = excluded.size_bytes, duration_ms = excluded.duration_ms, ` +
-				`bitrate = excluded.bitrate, probed = excluded.probed, ` +
-				`trickplay = excluded.trickplay, present = excluded.present, ` +
-				`type = excluded.type, role = excluded.role, language = excluded.language, modified = excluded.modified, arrived = excluded.arrived, ` +
-				`credits_chapter_ms = excluded.credits_chapter_ms, intro_chapter_start_ms = excluded.intro_chapter_start_ms, ` +
-				`intro_chapter_end_ms = excluded.intro_chapter_end_ms, dialogue = excluded.dialogue, events = excluded.events, ` +
-				`faceless_tail_ms = excluded.faceless_tail_ms`,
+				`ON CONFLICT (library, path) ` +
+				updateChanged("files", "container", "video_codec", "audio_codec", "width", "height", "size_bytes",
+					"duration_ms", "bitrate", "probed", "trickplay", "present", "type", "role", "language",
+					"modified", "arrived", "credits_chapter_ms", "intro_chapter_start_ms",
+					"intro_chapter_end_ms", "dialogue", "events", "faceless_tail_ms"),
 			params: []any{row.Library, row.Path, row.Container, row.VideoCodec, row.AudioCodec, row.Width, row.Height, row.SizeBytes, row.DurationMs, row.Bitrate, row.Probed, row.Trickplay, present, row.Type, row.Role, row.Language, row.Modified, row.Arrived,
 				row.CreditsChapterMs, row.IntroChapterStartMs, row.IntroChapterEndMs, row.Dialogue, row.Events,
 				row.FacelessTailMs},
@@ -322,7 +322,8 @@ func (c *Catalog) UpsertAliases(ctx context.Context, rows []aliasRow) (int, erro
 	statements := make([]statement, len(rows))
 	for i, row := range rows {
 		statements[i] = statement{
-			sql:    `INSERT INTO aliases (library, alias, item, source) VALUES (?, ?, ?, ?) ON CONFLICT (library, alias) DO UPDATE SET item = excluded.item, source = excluded.source`,
+			sql: `INSERT INTO aliases (library, alias, item, source) VALUES (?, ?, ?, ?) ON CONFLICT (library, alias) ` +
+				updateChanged("aliases", "item", "source"),
 			params: []any{row.Library, row.Alias, row.Item, row.Source},
 		}
 	}

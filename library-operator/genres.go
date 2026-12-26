@@ -55,7 +55,8 @@ func genreUpserts(rows []genreRow) []statement {
 	for i, row := range rows {
 		statements[i] = statement{
 			sql: `INSERT INTO genres (library, item, rank, genre) VALUES (?, ?, ?, ?) ` +
-				`ON CONFLICT (library, item, rank) DO UPDATE SET genre = excluded.genre`,
+				`ON CONFLICT (library, item, rank) ` +
+				updateChanged("genres", "genre"),
 			params: []any{row.Library, row.Item, row.Rank, row.Genre},
 		}
 	}

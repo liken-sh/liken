@@ -6,6 +6,7 @@ package main
 // changed out of the database, from triggers on the shipped schemas.
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"maps"
@@ -338,6 +339,84 @@ func TestAnOutsidePlayWritesOnlyWhatDiffers(t *testing.T) {
 			}
 			if held := heldPeople(t, db, "outside-1"); len(held) != len(test.second.People) {
 				t.Errorf("people = %v, want %q", held, test.second.People)
+			}
+		})
+	}
+}
+
+// A walk writes every row that it read, and nearly all of them are in the
+// catalog already.
+func TestARowThatDidNotChangeIsNotWritten(t *testing.T) {
+	const library = "house/movies"
+	start := int64(1950)
+	type upsert func(ctx context.Context, c *Catalog, title string) (int, error)
+	cases := []struct {
+		table string
+		write upsert
+	}{
+		{"movies", func(ctx context.Context, c *Catalog, title string) (int, error) {
+			return c.UpsertMovies(ctx, []movieRow{{Library: library, Id: "a", Title: title, Arts: []string{"poster.jpg"}}})
+		}},
+		{"sets", func(ctx context.Context, c *Catalog, title string) (int, error) {
+			return c.UpsertSets(ctx, []setRow{{Library: library, Id: "a", Title: title}})
+		}},
+		{"series", func(ctx context.Context, c *Catalog, title string) (int, error) {
+			return c.UpsertSeries(ctx, []seriesRow{{Library: library, Id: "a", Title: title}})
+		}},
+		{"episodes", func(ctx context.Context, c *Catalog, title string) (int, error) {
+			return c.UpsertEpisodes(ctx, []episodeRow{{Library: library, Id: "a", Title: title}})
+		}},
+		{"files", func(ctx context.Context, c *Catalog, codec string) (int, error) {
+			return c.UpsertFiles(ctx, []fileRow{{Library: library, Path: "a", VideoCodec: codec}})
+		}},
+		{"aliases", func(ctx context.Context, c *Catalog, item string) (int, error) {
+			return c.UpsertAliases(ctx, []aliasRow{{Library: library, Alias: "a", Item: item}})
+		}},
+		{"attempts", func(ctx context.Context, c *Catalog, result string) (int, error) {
+			return c.UpsertAttempts(ctx, []attemptRow{{Library: library, Item: "a", Fact: "f", Result: result}})
+		}},
+		{"genres", func(ctx context.Context, c *Catalog, genre string) (int, error) {
+			return c.UpsertGenres(ctx, []genreRow{{Library: library, Item: "a", Genre: genre}})
+		}},
+		{"themes", func(ctx context.Context, c *Catalog, name string) (int, error) {
+			return c.UpsertThemes(ctx, []themeRow{{Library: library, Item: "a", Theme: "t", Name: name}})
+		}},
+		{"contributors", func(ctx context.Context, c *Catalog, name string) (int, error) {
+			return c.UpsertContributors(ctx, []contributorRow{{Library: library, Path: "a", Name: name}})
+		}},
+		{"contributor_ids", func(ctx context.Context, c *Catalog, id string) (int, error) {
+			return c.UpsertContributorIDs(ctx, []contributorAliasRow{{Library: library, Path: "a", Scheme: "imdb", ID: id}})
+		}},
+		{"contributor_merges", func(ctx context.Context, c *Catalog, into string) (int, error) {
+			return c.UpsertContributorMerges(ctx, []contributorMergeRow{{Library: library, Path: "a", MergedInto: into}})
+		}},
+		{"franchises", func(ctx context.Context, c *Catalog, title string) (int, error) {
+			return c.UpsertFranchises(ctx, []franchiseRow{{Library: library, Id: "a", Title: title}})
+		}},
+		{"franchise_members", func(ctx context.Context, c *Catalog, title string) (int, error) {
+			return c.UpsertFranchiseMembers(ctx, []franchiseMemberRow{{Library: library, Franchise: "a", Title: title}})
+		}},
+		{"streams", func(ctx context.Context, c *Catalog, codec string) (int, error) {
+			return c.UpsertStreams(ctx, []streamRow{{Library: library, Path: "a", Codec: codec}})
+		}},
+		{"marks", func(ctx context.Context, c *Catalog, source string) (int, error) {
+			return c.UpsertMarks(ctx, []fileRow{{Library: library, Path: "a", Type: fileTypeVideo}}, []markRow{{Library: library, Path: "a", Start: &start, Source: source}})
+		}},
+	}
+	for _, test := range cases {
+		t.Run(test.table, func(t *testing.T) {
+			catalog, agent := newSQLiteCatalog(t)
+			changed := watchRows(t, agent.db, [][2]string{{test.table, "'row'"}})
+			steps := []struct{ value, want string }{
+				{"first", "insert " + test.table + " row"}, {"first", ""}, {"second", "update " + test.table + " row"},
+			}
+			for _, step := range steps {
+				if _, err := test.write(t.Context(), catalog, step.value); err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Join(changed(), ", "); got != step.want {
+					t.Errorf("a write of %q changed %q, want %q", step.value, got, step.want)
+				}
 			}
 		})
 	}

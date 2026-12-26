@@ -26,7 +26,8 @@ func (c *Catalog) UpsertContributorMerges(ctx context.Context, rows []contributo
 	for i, row := range rows {
 		statements[i] = statement{
 			sql: `INSERT INTO contributor_merges (library, path, merged_into) VALUES (?, ?, ?) ` +
-				`ON CONFLICT (library, path) DO UPDATE SET merged_into = excluded.merged_into`,
+				`ON CONFLICT (library, path) ` +
+				updateChanged("contributor_merges", "merged_into"),
 			params: []any{row.Library, row.Path, row.MergedInto},
 		}
 	}

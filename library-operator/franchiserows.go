@@ -33,11 +33,9 @@ func (c *Catalog) UpsertFranchises(ctx context.Context, rows []franchiseRow) (in
 		statements[i] = statement{
 			sql: `INSERT INTO franchises (library, id, kind, path, title, sort_key, released, added, art, duration, body, slug, arts) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, id) DO UPDATE SET ` +
-				`kind = excluded.kind, path = excluded.path, title = excluded.title, ` +
-				`sort_key = excluded.sort_key, released = excluded.released, added = excluded.added, ` +
-				`art = excluded.art, duration = excluded.duration, body = excluded.body, ` +
-				`slug = excluded.slug, arts = excluded.arts`,
+				`ON CONFLICT (library, id) ` +
+				updateChanged("franchises", "kind", "path", "title", "sort_key", "released", "added", "art", "duration", "body",
+					"slug", "arts"),
 			params: append(params, artsParam(row.Arts)),
 		}
 	}
@@ -52,11 +50,9 @@ func (c *Catalog) UpsertFranchiseMembers(ctx context.Context, rows []franchiseMe
 		statements[i] = statement{
 			sql: `INSERT INTO franchise_members (library, franchise, position, kind, alias, title, released, release_year, timed, time_from, time_to, universes) ` +
 				`VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ` +
-				`ON CONFLICT (library, franchise, position) DO UPDATE SET ` +
-				`kind = excluded.kind, alias = excluded.alias, title = excluded.title, ` +
-				`released = excluded.released, release_year = excluded.release_year, ` +
-				`timed = excluded.timed, time_from = excluded.time_from, time_to = excluded.time_to, ` +
-				`universes = excluded.universes`,
+				`ON CONFLICT (library, franchise, position) ` +
+				updateChanged("franchise_members", "kind", "alias", "title", "released", "release_year", "timed", "time_from", "time_to",
+					"universes"),
 			params: []any{row.Library, row.Franchise, row.Position, row.Kind, row.Alias, row.Title,
 				row.Released, row.ReleaseYear, row.Timed, row.TimeFrom, row.TimeTo, row.Universes},
 		}
