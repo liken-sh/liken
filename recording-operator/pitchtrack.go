@@ -8,9 +8,14 @@ package main
 import "math"
 
 const (
-	// oneNote is how many cents two pitches of the same note are apart at
-	// most, from one block to the next and while somebody holds the note.
+	// oneNote is how many cents a pitch is away at most from the start of a
+	// note that somebody holds, and from a doubted pitch that it confirms.
 	oneNote = 100.0
+
+	// oneStep is how many cents a pitch can move from one block to the next
+	// without a doubt. A vibrato of a half step up and down at 7 Hz moves by
+	// 180. A mistake of the detector is an octave or a fifth.
+	oneStep = 200.0
 
 	// smoothBelow is the change in cents below which a pitch is smoothed, and
 	// smoothest is how much of a very small one counts.
@@ -41,7 +46,7 @@ type pitchTrack struct {
 // hear takes the pitch of the next block, or zero when it has none.
 func (t *pitchTrack) hear(hertz float64) {
 	switch {
-	case hertz > 0 && t.hertz > 0 && apart(hertz, t.hertz) <= oneNote:
+	case hertz > 0 && t.hertz > 0 && apart(hertz, t.hertz) <= oneStep:
 		share := max(smoothest, min(1, apart(hertz, t.hertz)/smoothBelow))
 		t.hertz *= math.Pow(hertz/t.hertz, share)
 		t.doubted, t.missed = 0, 0
