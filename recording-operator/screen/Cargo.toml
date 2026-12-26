@@ -53,7 +53,7 @@ image = { version = "=0.25.10", default-features = false, features = [
     "png",
 ], optional = true }
 # harness/respawn.rs forwards the kubelet's stop signal to a child process.
-libc = "=0.2.191"
+libc = "=0.2.192"
 # The brand's fonts and palette. The image build copies brand/ to /brand,
 # so this path also resolves there.
 liken-iced = { path = "../../brand/iced" }

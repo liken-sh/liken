@@ -77,7 +77,7 @@ wayland-client = "=0.31.15"
 wayland-scanner = "=0.31.11"
 # tokio runs the connection to mpv's JSON IPC socket, which the display dials
 # again when it closes.
-tokio = { version = "=1.54.2", default-features = false, features = [
+tokio = { version = "=1.55.0", default-features = false, features = [
     "io-util",
     "macros",
     "net",
@@ -114,4 +114,4 @@ tiny-skia = { version = "=0.11.4", default-features = false, features = [
 [dev-dependencies]
 # Pause the runtime clock for the playback deadline and the delay
 # between connections to mpv.
-tokio = { version = "=1.54.2", default-features = false, features = ["test-util"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["test-util"] }

@@ -38,7 +38,7 @@ measure = ["dep:image"]
 [dependencies]
 # harness/respawn.rs calls sigaction and kill to forward the kubelet's stop
 # signal to the client, which it runs as a child process.
-libc = "=0.2.191"
+libc = "=0.2.192"
 iced_winit = { version = "=0.14.1", default-features = false, features = [
     "wayland",
 ] }
@@ -93,5 +93,5 @@ metrics-process = "=2.4.3"
 
 [dev-dependencies]
 # The test broker waits for a client with a deadline.
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "event"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["std", "event"] }
 metrics-util = { version = "=0.20.4", default-features = false, features = ["debugging"] }
