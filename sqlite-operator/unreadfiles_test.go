@@ -97,6 +97,13 @@ func failReads(t *testing.T, dir string) *atomic.Bool {
 	return bad
 }
 
+// changes is how many changes the API server has had, for wasSafe.
+func (c *controlPlane) changes() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.history)
+}
+
 // wasSafe reports whether a DatabaseCopy ever said SafeToRemove after a time in the
 // history of the API server.
 func (c *controlPlane) wasSafe(t *testing.T, name string, since int) bool {
@@ -134,7 +141,7 @@ func TestADamagedFileOnABadDisk(t *testing.T) {
 	b.stop()
 	b.breakHeader()
 	bad := failReads(t, b.path("state/kept"))
-	since := len(w.api.history)
+	since := w.api.changes()
 	b.start()
 	eventually(t, "the file could not be read", func() bool { return len(b.saved().Rereads) == 1 })
 	b.hasCondition(sqlite.DiskFailed, "True", "")
