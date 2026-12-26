@@ -1,6 +1,6 @@
 # 16, Small changes write less
 
-Proposed and built on 2026-12-26. The measurement during a film on a cluster is still to come.
+Proposed and built on 2026-12-26.
 
 ## The problem
 
@@ -126,3 +126,10 @@ The tests with small pages found two faults of the repair. A log that starts
 with zeros gave salts of zero, so the repair ignored the commits after it. This one
 was there before, and needed two lost blocks with 4096 bytes. The other was new: in a
 file with neither header and mostly large values, the pages seemed to have 4096 bytes.
+
+On a home cluster with seven copies, a film ran for five minutes on 2026-12-26. Each of
+the six followers wrote 10.9 to 11.6 KiB a second, where 36.4 were measured before. On
+the node of the recorder, the agent and the recorder wrote 12.0 together. A reader on
+another node saw a new position in 143 of 149 reads, one second apart. Every row of the
+history was the same before and after the change of the pages. Five copies changed when
+the new release replaced their pods, and two when nobody had them mounted for a moment.
