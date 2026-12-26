@@ -16,13 +16,13 @@
 # revision. systemd-boot/latest.sh --bump writes the cpe with the
 # version.
 [systemd-boot-efi]
-version = "262.1-1ubuntu1"
-url = "https://launchpad.net/ubuntu/+archive/primary/+files/systemd-boot-efi_262.1-1ubuntu1_amd64.deb"
-sha256 = "f943f1738a31fb6c3b94e9acc31d268d0dc7cf0c07ecf04a8b4dc8ccedf003c6"
-purl = "pkg:deb/ubuntu/systemd-boot-efi@262.1-1ubuntu1?arch=amd64"
+version = "263-1ubuntu1"
+url = "https://launchpad.net/ubuntu/+archive/primary/+files/systemd-boot-efi_263-1ubuntu1_amd64.deb"
+sha256 = "8663cf1d71fe225ee686b94e73295c704c58d289b2dc452497ab0aa9bf6ddd71"
+purl = "pkg:deb/ubuntu/systemd-boot-efi@263-1ubuntu1?arch=amd64"
 license = "LGPL-2.1-or-later AND BSD-3-Clause AND LicenseRef-alg-sha1-public-domain"
 type = "application"
-cpe = "cpe:2.3:a:systemd_project:systemd:262.1:*:*:*:*:*:*:*"
+cpe = "cpe:2.3:a:systemd_project:systemd:263:*:*:*:*:*:*:*"
 
 # The next three are the corresponding source: the files of the systemd
 # source package that built the package above. They are the upstream
@@ -34,25 +34,25 @@ cpe = "cpe:2.3:a:systemd_project:systemd:262.1:*:*:*:*:*:*:*"
 # the udev programs the GPL version 2 or later, and it names the other
 # licenses of single files.
 [systemd-source-orig]
-version = "262.1-1ubuntu1"
-url = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/systemd/262.1-1ubuntu1/systemd_262.1.orig.tar.gz"
-sha256 = "100fc873b848b9b0297d8a705e8e2ed326256c8483d9960ee1ffe264c8a5c3e3"
-purl = "pkg:deb/ubuntu/systemd@262.1-1ubuntu1?arch=source"
+version = "263-1ubuntu1"
+url = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/systemd/263-1ubuntu1/systemd_263.orig.tar.gz"
+sha256 = "0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851"
+purl = "pkg:deb/ubuntu/systemd@263-1ubuntu1?arch=source"
 license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
 scope = "excluded"
 
 [systemd-source-debian]
-version = "262.1-1ubuntu1"
-url = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/systemd/262.1-1ubuntu1/systemd_262.1-1ubuntu1.debian.tar.xz"
-sha256 = "644b0a0505f910580aefa87713286aea5c7910298d7e144ed790ae69ae1cdc0f"
-purl = "pkg:deb/ubuntu/systemd@262.1-1ubuntu1?arch=source"
+version = "263-1ubuntu1"
+url = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/systemd/263-1ubuntu1/systemd_263-1ubuntu1.debian.tar.xz"
+sha256 = "f30c9d6bdbb59d6c02a729bc5b0f901d58f8e2e94cfc210a473fff4a61138f9e"
+purl = "pkg:deb/ubuntu/systemd@263-1ubuntu1?arch=source"
 license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
 scope = "excluded"
 
 [systemd-source-dsc]
-version = "262.1-1ubuntu1"
-url = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/systemd/262.1-1ubuntu1/systemd_262.1-1ubuntu1.dsc"
-sha256 = "a368ef53742eb3a6a40d1206ea80461c3254330e5f72830fa5833816bfed72a3"
-purl = "pkg:deb/ubuntu/systemd@262.1-1ubuntu1?arch=source"
+version = "263-1ubuntu1"
+url = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/systemd/263-1ubuntu1/systemd_263-1ubuntu1.dsc"
+sha256 = "3fcdb96152f6ad3a21213b5190187fc3d8176a70a3dbc6011bcc3909b927a8f8"
+purl = "pkg:deb/ubuntu/systemd@263-1ubuntu1?arch=source"
 license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
 scope = "excluded"
