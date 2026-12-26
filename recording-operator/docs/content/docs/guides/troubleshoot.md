@@ -457,7 +457,7 @@ depend on it.
 | audio-api doesn't answer | Check that it runs, with the command below, and that a `NetworkPolicy` lets the screen's pod [reach it](/docs/guides/install/#let-the-tuner-reach-audio-api). |
 | audio-api isn't there. Install audio-operator, or update it | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
 | audio-api has a certificate that this pod doesn't trust | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
-| recording-operator hasn't given it access to the sound yet | Wait. If it stays, `TunerReady` says what is missing. |
+| recording-operator hasn't given it access to the sound yet | The access has been missing for 10 seconds or longer. `TunerReady` says what is missing. |
 | audio-api doesn't accept the token of the screen's pod, or the pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the screen, and read the log of `audio-api`. |
 | it is away. Turn it on and check its USB cable | Do that. If it doesn't help, read the `Ready` condition of the `Studio`. |
 | too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
@@ -470,6 +470,10 @@ depend on it.
 kubectl -n liken-system rollout status deployment/audio-api
 kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
 ```
+
+If the `Studio` isn't ready for 10 seconds, the line says "The tuner can't
+listen" and why, such as that the mixer is off. The tuner starts by itself when
+the `Studio` is ready.
 
 The line can also say that the tuner has nothing to follow, because every
 channel of the session carries an instrument of the `Studio`. Then add a

@@ -99,7 +99,7 @@ func (f *tunerFeed) change(act func(*tuned)) {
 
 // follow connects again whenever the stream ends.
 func (f *tunerFeed) follow(ctx context.Context) {
-	delay, logged := firstTunerWait, ""
+	wished, delay, logged := time.Now(), firstTunerWait, ""
 	for {
 		began := time.Now()
 		err := f.listen(ctx)
@@ -112,8 +112,9 @@ func (f *tunerFeed) follow(ctx context.Context) {
 		}
 		f.change(func(last *tuned) {
 			last.pitches = nil
-			if last.state == tunerListening {
-				// Most streams that end can be opened again at once.
+			if last.state == tunerListening || errors.Is(err, errNoAccess) && time.Since(wished) < tunerPatience {
+				// Most streams that end can be opened again at once, and the
+				// operator needs a moment to give access to a new Source.
 				last.state, last.message = tunerStarting, ""
 				return
 			}

@@ -317,8 +317,10 @@ func TestATunerWhileTheStudioIsntReady(t *testing.T) {
 		wait(second)
 		r.expectTuner(t, tunerListening)
 		r.audio.server.SetDown(true)
-		wait(10 * time.Minute)
+		wait(5 * second)
 		r.expectTuner(t, tunerStarting)
+		wait(10 * time.Minute)
+		r.expectTuner(t, tunerFailed, "The tuner can't listen. ", "Turn the mixer on")
 		if _, asked := r.audio.streams(); asked != 1 {
 			t.Errorf("the tuner asked %d times for a mixer that is off, want only the first time", asked)
 		}
@@ -326,6 +328,78 @@ func TestATunerWhileTheStudioIsntReady(t *testing.T) {
 		r.api.put(studiosKind, practiceRoom())
 		wait(second / 2)
 		r.expectTuner(t, tunerListening)
+	})
+}
+
+// Somebody who turns the laptop on first sees why the tuner doesn't start.
+func TestATunerThatStartsWithoutAReadyStudio(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(*studio.Studio)
+		want   []string
+	}{
+		{"the mixer is off", mixerOff, []string{"The tuner can't listen. The audio interface of practice-room isn't available", "Turn the mixer on"}},
+		{"another reason", func(s *studio.Studio) {
+			s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "False", "SeveralMatches", "Two Sources match rack"
+		}, []string{"The tuner can't listen. ", "SeveralMatches: Two Sources match rack"}},
+		{"no condition yet", func(s *studio.Studio) { s.Status = studio.StudioStatus{} }, []string{"The tuner can't listen. ", "hasn't written its Ready condition yet"}},
+		{"a channel that isn't there", func(s *studio.Studio) { s.Spec.Groups = nil }, []string{"The tuner can't listen. ", "drums"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newTunedRoom(t, nil, darkAfter("0s"), func(w *world) { w.api.put(studiosKind, practiceRoom(c.change)) })
+				r.expectTuner(t, tunerStarting)
+				wait(11 * second)
+				r.expectTuner(t, tunerFailed, c.want...)
+				r.api.put(studiosKind, practiceRoom())
+				wait(second / 2)
+				r.expectTuner(t, tunerListening)
+			})
+		})
+	}
+}
+
+// The operator writes the role when the Source appears, and control can be
+// faster.
+func TestARefusalRightAfterTheMixerCameOn(t *testing.T) {
+	refused := func(f *fakeAudio) { f.refuse = http.StatusForbidden }
+	mixerComesOn := func(t *testing.T) *tunedRoom {
+		r := newTunedRoom(t, refused, func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
+		r.api.put(studiosKind, practiceRoom())
+		return r
+	}
+	t.Run("and then access", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := mixerComesOn(t)
+			for range 13 {
+				wait(second / 2)
+				r.expectTuner(t, tunerStarting)
+			}
+			r.audio.change(func(f *fakeAudio) { f.refuse = 0 })
+			wait(second)
+			r.expectTuner(t, tunerListening)
+			var waits []time.Duration
+			for index, at := range r.audio.asked[1:] {
+				waits = append(waits, at.Sub(r.audio.asked[index]))
+			}
+			if want := []time.Duration{second, 2 * second, 4 * second}; !slices.Equal(waits, want) {
+				t.Errorf("the waits were %s, want %s", waits, want)
+			}
+		})
+	})
+	t.Run("and no access", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := mixerComesOn(t)
+			wait(16 * second)
+			r.expectTuner(t, tunerFailed, "recording-operator hasn't given it access")
+		})
+	})
+	t.Run("another failure shows at once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newTunedRoom(t, func(f *fakeAudio) { f.refuse = http.StatusUnauthorized })
+			r.expectTuner(t, tunerFailed, "doesn't accept the token")
+		})
 	})
 }
 
@@ -492,7 +566,8 @@ func TestWhatAFailedTunerSays(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				r := newTunedRoom(t, func(f *fakeAudio) { c.sound(t, f) })
-				wait(2 * second)
+				// A refusal shows only when it stays.
+				wait(16 * second)
 				if got := r.picture(t).Tuner; got.State != tunerFailed || got.Message != start+c.want {
 					t.Errorf("the tuner is %+v, want the message %q", got, start+c.want)
 				}

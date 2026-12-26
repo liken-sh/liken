@@ -61,6 +61,10 @@ func reasonOf(err error) string {
 	return "audio-api doesn't answer"
 }
 
+// errNoAccess is a refusal that ends when the operator has written the role of
+// the screen.
+var errNoAccess = errors.New("the ServiceAccount has no access")
+
 // problem is an RFC 9457 document.
 type problem struct {
 	Type   string `json:"type"`
@@ -114,16 +118,18 @@ func refusedSound(source string, response *http.Response) error {
 	if detail == "" {
 		detail = response.Status
 	}
+	err := fmt.Errorf("audio-api answered the request for the Source %s with %s: %s", source, response.Status, detail)
 	because := "audio-api refused: " + detail
 	switch status := response.StatusCode; {
 	case status == http.StatusUnauthorized:
 		because = "audio-api doesn't accept the token of the screen's pod"
 	case status == http.StatusForbidden:
 		because = "recording-operator hasn't given it access to the sound yet"
+		err = fmt.Errorf("%w: %w", errNoAccess, err)
 	case status == http.StatusNotFound || status == http.StatusConflict:
 		because = "it is away. Turn it on and check its USB cable"
 	case strings.HasSuffix(told.Type, "/capture-busy"):
 		because = "too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator"
 	}
-	return unheard{because, fmt.Errorf("audio-api answered the request for the Source %s with %s: %s", source, response.Status, detail)}
+	return unheard{because, err}
 }

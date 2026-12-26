@@ -128,6 +128,10 @@ type control struct {
 	tuner   *tunerFeed
 	noted   map[string]int
 	tunedAt time.Time
+	// unheardWhy is why there is no tuner although there is something to hear,
+	// and unheardSince is when that began.
+	unheardWhy   string
+	unheardSince time.Time
 
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and

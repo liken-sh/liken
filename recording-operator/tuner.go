@@ -24,6 +24,12 @@ const (
 	// two notes before the next one gets its name.
 	noteMargin = 5.0
 
+	// tunerPatience is how long the tuner says that it starts when the Studio
+	// isn't ready or the access isn't there. Both take a moment after somebody
+	// turned the mixer on.
+	tunerPatience = 10 * time.Second
+
+	messageCantListen    = "The tuner can't listen. "
 	messageNothingToTune = "The tuner has nothing to follow, because every channel of the session carries an instrument of the Studio"
 )
 
@@ -45,7 +51,13 @@ type picturedPitch struct {
 
 // lookTuner starts and stops the tuner.
 func (c *control) lookTuner(ctx context.Context) {
-	wish, keep := c.wishedSound()
+	wish, why, keep := c.wishedSound()
+	if why == "" {
+		c.unheardSince = time.Time{}
+	} else if c.unheardSince.IsZero() {
+		c.unheardSince = time.Now()
+	}
+	c.unheardWhy = why
 	if keep || c.tuner != nil && c.tuner.wish.equal(wish) {
 		return
 	}
@@ -59,15 +71,22 @@ func (c *control) lookTuner(ctx context.Context) {
 }
 
 // wishedSound returns what the tuner has to hear now, or that it goes on as
-// it is.
-func (c *control) wishedSound() (wish tunerWish, keep bool) {
+// it is. why says what is missing when there is something to hear and no way
+// to get it.
+func (c *control) wishedSound() (wish tunerWish, why string, keep bool) {
+	if c.seen.recorder == nil || c.seen.recorder.Spec.Tunes() == nil {
+		return tunerWish{}, "", false
+	}
 	from := c.wired()
-	if from == nil || c.seen.recorder.Spec.Tunes() == nil {
-		return tunerWish{}, false
+	if from == nil {
+		return tunerWish{}, c.seen.blocked, false
 	}
 	channels, err := tunedChannels(from, c.seen.recorder)
-	if err != nil || len(channels) == 0 {
-		return tunerWish{}, false
+	if err != nil {
+		return tunerWish{}, sentence(err.Error()), false
+	}
+	if len(channels) == 0 {
+		return tunerWish{}, "", false
 	}
 	source, err := from.ReadySource(channels[0].Source)
 	if err != nil {
@@ -75,13 +94,16 @@ func (c *control) wishedSound() (wish tunerWish, keep bool) {
 		// a Studio also isn't ready when another interface of it is away.
 		var fault *studio.NotReadyError
 		unread := errors.As(err, &fault) && fault.Reason == ""
-		return tunerWish{}, c.tuner != nil && (unread || c.tuner.take().state == tunerListening)
+		if c.tuner != nil && (unread || c.tuner.take().state == tunerListening) {
+			return tunerWish{}, "", true
+		}
+		return tunerWish{}, notReady(*from, err), false
 	}
 	wish = tunerWish{source: source.Source, from: "the audio interface", channels: channels}
 	if slices.ContainsFunc(from.Spec.Sources, func(e studio.SourceEntry) bool { return e.Mixer == channels[0].Source }) {
 		wish.from = "the mixer"
 	}
-	return wish, false
+	return wish, "", false
 }
 
 // tunedChannels returns the channels of a session that can have a pitch, or
@@ -123,6 +145,9 @@ func (c *control) drawTuner(p *picture, now time.Time) {
 			if channels, err := tunedChannels(from, c.seen.recorder); err == nil && len(channels) == 0 {
 				p.Tuner.State, p.Tuner.Message = tunerFailed, messageNothingToTune
 			}
+		}
+		if c.unheardWhy != "" && now.Sub(c.unheardSince) >= tunerPatience {
+			p.Tuner.State, p.Tuner.Message = tunerFailed, messageCantListen+c.unheardWhy
 		}
 		return
 	}

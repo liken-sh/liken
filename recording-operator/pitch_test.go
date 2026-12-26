@@ -210,6 +210,13 @@ func TestWhatHasNoPitch(t *testing.T) {
 		{"the hum of a pickup in Europe", []tone{sine(50, -46), sine(150, -60), noise(-70, chance)}},
 		{"the hum of a pickup in America", []tone{sine(60, -46), sine(180, -60), noise(-70, chance)}},
 		{"hum of twice the frequency", []tone{sine(120, -46), noise(-70, chance)}},
+		{"the loud hum of an amplifier in Europe", []tone{sine(50, -36), sine(150, -44), noise(-60, chance)}},
+		{"the loud hum of an amplifier in America", []tone{sine(60, -36), sine(180, -44), noise(-60, chance)}},
+		{"very loud hum of twice the frequency", []tone{sine(100.1, -20), sine(200.2, -30), noise(-60, chance)}},
+		{"hum that is mostly 150 Hz", []tone{sine(150, -50), sine(50, -64), noise(-75, chance)}},
+		{"hum that is mostly 180 Hz", []tone{sine(180, -50), sine(60, -64), noise(-75, chance)}},
+		{"loud hum of only 150 Hz", []tone{sine(149.8, -30), noise(-60, chance)}},
+		{"loud hum of only 180 Hz", []tone{sine(180.2, -30), noise(-60, chance)}},
 		{"a note that is hardly there", []tone{sine(220, quietestNote-3)}},
 		{"a bass drum", []tone{drum(52, -8, 0.3), noise(-60, chance)}},
 		{"a snare drum", []tone{snare, noise(-60, chance)}},
@@ -245,5 +252,55 @@ func BenchmarkDetect(b *testing.B) {
 				d.detect(samples)
 			}
 		})
+	}
+}
+
+// The mains hide a few pitches, and no note that somebody tunes to may be one
+// of them.
+func TestTheMainsHideNoStringInTune(t *testing.T) {
+	d := newPitchDetector(testRate)
+	strings := []struct {
+		name string
+		note int
+	}{{"E1", 28}, {"G1", 31}, {"A1", 33}, {"B1", 35}, {"D2", 38}, {"E2", 40}, {"G2", 43}, {"A2", 45}, {"B2", 47}, {"D3", 50}, {"G3", 55}}
+	for _, reference := range []float64{415, 432, 440, 442} {
+		for _, each := range strings {
+			for _, off := range []float64{-5, 0, 5} {
+				hertz := reference * math.Pow(2, (float64(each.note-69)+off/100)/12)
+				if got, found := d.detect(render(d.window(), 0, sine(hertz, -20))); !found || apart(got, hertz) > 0.1 {
+					t.Errorf("%s at A4 = %.0f Hz and %+.0f cents is %.2f Hz and gives %.2f, %v", each.name, reference, off, hertz, got, found)
+				}
+			}
+		}
+	}
+}
+
+// Somebody who tightens a string slowly passes 120 Hz.
+func TestAStringOnItsWayThroughTheMains(t *testing.T) {
+	const from, speed = 117.0, 20.0 // in hertz, and in cents each second
+	rising := func(seconds float64) float64 {
+		turns := from * (math.Pow(2, speed*seconds/1200) - 1) * 1200 / (speed * math.Ln2)
+		sum := 0.0
+		for number := 1.0; number <= 5; number++ {
+			sum += 0.1 / number * math.Sin(2*math.Pi*number*turns)
+		}
+		return sum
+	}
+	d := newPitchDetector(testRate)
+	samples := render(4*testRate, 0, rising)
+	var track pitchTrack
+	missing, longest := 0, 0
+	for end := d.window() + 2*testRate/blocksPerSecond; end < len(samples); end += testRate / blocksPerSecond {
+		hertz, _ := d.detect(samples[:end])
+		if track.hear(hertz); track.hertz > 0 {
+			missing = 0
+			continue
+		}
+		missing++
+		longest = max(longest, missing)
+	}
+	t.Logf("the pitch was away for %d ms", longest*1000/blocksPerSecond)
+	if longest > 12 {
+		t.Errorf("the pitch was away for %d blocks, want at most 12, which are 0.6 seconds", longest)
 	}
 }

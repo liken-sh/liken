@@ -438,6 +438,11 @@ The tuner shows nothing for these:
 - **A note that is very quiet, very low, or very high.** The tuner hears notes
   above -55 dBFS, from the low B of a five-string bass to the C three octaves
   above middle C.
+- **The hum of the mains.** The tuner leaves out everything within 0.3 Hz of
+  50, 60, 100, 120, 150, and 180 Hz, so the pitch goes away for a moment while
+  you tune a string through one of them. No note in tune is that close when
+  `referenceHertz` is 415, 432, 440, or 442. At some others one is, such as B1
+  and B2 at 428.
 - **A microphone that only hears the instrument next to it.** A channel with
   the same note as a louder channel, or an octave of it, doesn't get the tuner.
 - **The returns of an instrument in the `Studio`** that plays over MIDI. The
@@ -467,6 +472,14 @@ screen that may listen, read the binding:
 ```sh
 kubectl get clusterrolebinding recorder-tuner -o yaml
 ```
+
+The tuner also keeps the audio of its machine in use. `audio-operator` changes
+the [layout or the headroom of a `Sink`](https://liken.sh/audio/docs/guides/rest/)
+only when no stream runs on the machine, because the change ends every stream.
+If the tuner listens on the same machine, the change waits, and the condition
+`LayoutApplied` of the `Sink` stays `False` with the reason `AwaitingIdle`. Then
+[turn the tuner off](#turn-it-off) between two sessions, wait until
+`LayoutApplied` is `True`, and [turn it on again](#show-the-pitch).
 
 The operator lets the screen hear the `Source`s of its `Studio`. All screens
 with a tuner share one `ClusterRole`, so somebody who takes over the pod of

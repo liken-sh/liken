@@ -12,6 +12,7 @@ package main
 import (
 	"math"
 	"math/cmplx"
+	"slices"
 	"time"
 )
 
@@ -129,7 +130,7 @@ func (d *pitchDetector) detect(samples []int16) (float64, bool) {
 		return 0, false
 	}
 	hertz, found := d.refine(d.octave(candidates))
-	if !found || hertz < lowestPitch || hertz > highestPitch || isMains(hertz, level) {
+	if !found || hertz < lowestPitch || hertz > highestPitch || isMains(hertz) {
 		return 0, false
 	}
 	return hertz, true
@@ -285,11 +286,12 @@ func (d *pitchDetector) partial(hertz float64, l look) partial {
 	return partial{hertz: hertz + fine*d.rate/(2*math.Pi), strength: cmplx.Abs(first) + cmplx.Abs(far)}
 }
 
-// isMains reports whether a quiet pitch is the hum of the mains. A pickup
-// hears it whenever nobody plays, and its frequency is far more exact than a
-// string that somebody tuned.
-func isMains(hertz, level float64) bool {
-	return level < -40 && (nearMains(hertz, 0.2) || nearMains(hertz/2, 0.2))
+// isMains reports whether a pitch is the hum of the mains or of one of its
+// two next harmonics. An amplifier that is left on can hum as loud as somebody
+// plays, so the level says nothing. At the usual pitches of A4, no note in tune
+// is this close to one of them.
+func isMains(hertz float64) bool {
+	return slices.ContainsFunc([]float64{50, 60, 100, 120, 150, 180}, func(hum float64) bool { return math.Abs(hertz-hum) <= 0.3 })
 }
 
 func nearMains(hertz, distance float64) bool {
