@@ -66,6 +66,10 @@ type fakeAPI struct {
 	// missing has the collections that no CRD defines.
 	missing map[string]bool
 
+	// forbidden has the collections that RBAC doesn't let the operator
+	// read. Set it with forbid.
+	forbidden map[string]bool
+
 	// slow has the collections whose list and watch wait this long.
 	slow map[string]time.Duration
 
@@ -89,6 +93,8 @@ func startFakeAPI(t *testing.T) *fakeAPI {
 		missing:  map[string]bool{},
 		slow:     map[string]time.Duration{},
 		recorded: &eventstest.Events{},
+
+		forbidden: map[string]bool{},
 	}
 	for collection := range kinds {
 		api.objects[collection] = map[string]map[string]any{}
@@ -106,6 +112,19 @@ func (a *fakeAPI) change(act func(a *fakeAPI)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	act(a)
+}
+
+// forbid refuses every list and watch of the collections, or allows them
+// again. It closes their open watches, as the API server does when one
+// reaches its time limit.
+func (a *fakeAPI) forbid(refuse bool, collections ...string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, collection := range collections {
+		a.forbidden[collection] = refuse
+	}
+	close(a.changed)
+	a.changed = make(chan struct{})
 }
 
 // store saves an object at the next resource version and wakes every
@@ -178,10 +197,12 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if _, collection := kinds[r.URL.Path]; collection {
 		a.mu.Lock()
-		missing, delay := a.missing[r.URL.Path], a.slow[r.URL.Path]
+		missing, forbidden, delay := a.missing[r.URL.Path], a.forbidden[r.URL.Path], a.slow[r.URL.Path]
 		a.mu.Unlock()
 		time.Sleep(delay)
 		switch {
+		case forbidden:
+			http.Error(w, "forbidden", http.StatusForbidden)
 		case missing:
 			http.NotFound(w, r)
 		case r.URL.Query().Get("watch") == "true":
@@ -252,7 +273,7 @@ func (a *fakeAPI) watch(w http.ResponseWriter, r *http.Request, collection strin
 	w.(http.Flusher).Flush()
 	for {
 		a.mu.Lock()
-		changed := a.changed
+		changed, forbidden := a.changed, a.forbidden[collection]
 		for _, event := range a.events {
 			if event.collection == collection && event.version > from {
 				writeEvent(w, event.kind, event.object)
@@ -261,6 +282,9 @@ func (a *fakeAPI) watch(w http.ResponseWriter, r *http.Request, collection strin
 		}
 		a.mu.Unlock()
 		w.(http.Flusher).Flush()
+		if forbidden {
+			return
+		}
 		select {
 		case <-changed:
 		case <-r.Context().Done():

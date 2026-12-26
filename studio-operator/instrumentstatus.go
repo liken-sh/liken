@@ -21,7 +21,7 @@ func composeInstruments(ctx context.Context, wanted []studio.Instrument, wiring 
 		next = append(next, status)
 		problems = append(problems, found...)
 	}
-	return next, instrumentsReady(next, wiring != nil, sources, problems, find.midi.kindMissing)
+	return next, instrumentsReady(next, wiring != nil, sources, problems, find.midi)
 }
 
 // composeInstrument returns the status of one instrument, and a problem
@@ -38,7 +38,7 @@ func composeInstrument(ctx context.Context, wanted studio.Instrument, wiring *st
 	}
 	add := func(name string, role studio.PortRole, want studio.SourceSelector) string {
 		port := studio.InstrumentPort{Name: name, Role: role, Class: want.Class, Selector: want.Selector}
-		if role == studio.RolePlayedFrom {
+		if role == studio.RolePlayedFrom && len(find.midi.unread) == 0 {
 			port.Connected = new(bool)
 		}
 		found, missing := find.findPort(ctx, want)
@@ -47,15 +47,19 @@ func composeInstrument(ctx context.Context, wanted studio.Instrument, wiring *st
 		next.Ports = append(next.Ports, port)
 		return port.MidiPort
 	}
-	// addNamed adds a port that a Synthesizer names.
-	addNamed := func(name string, role studio.PortRole, port string) string {
-		want, missing := find.selectorOf(port)
+	// addJack adds a port that a Synthesizer names.
+	addJack := func(from jack) string {
+		missing := from.problem
+		var want studio.SourceSelector
+		if missing == nil {
+			want, missing = find.selectorOf(from.port)
+		}
 		if missing != nil {
-			trouble(wanted.Name+": "+name, missing)
-			next.Ports = append(next.Ports, studio.InstrumentPort{Name: name, Role: role})
+			trouble(wanted.Name+": "+from.name, missing)
+			next.Ports = append(next.Ports, studio.InstrumentPort{Name: from.name, Role: from.role})
 			return ""
 		}
-		return add(name, role, want)
+		return add(from.name, from.role, want)
 	}
 
 	for _, from := range wanted.PlayedFrom {
@@ -65,17 +69,16 @@ func composeInstrument(ctx context.Context, wanted studio.Instrument, wiring *st
 	if wanted.Port != nil {
 		into = add("in", studio.RoleIn, directed(*wanted.Port, midiDestination))
 	} else {
-		in, out, missing := find.midi.synthesizers.ports(wanted.Synthesizer)
+		jacks, missing := find.midi.synthesizers.jacks(wanted.Synthesizer)
 		trouble(wanted.Name, missing)
-		if missing == nil {
-			into = addNamed("in", studio.RoleIn, in)
-		}
-		if out != "" {
-			addNamed("out", studio.RoleOut, out)
+		for _, each := range jacks {
+			if port := addJack(each); each.role == studio.RoleIn {
+				into = port
+			}
 		}
 	}
 	for index := range next.Ports {
-		if port := &next.Ports[index]; port.Role == studio.RolePlayedFrom {
+		if port := &next.Ports[index]; port.Connected != nil {
 			*port.Connected = into != "" && find.midi.joined(port.MidiPort, into)
 		}
 	}
@@ -92,15 +95,20 @@ func composeInstrument(ctx context.Context, wanted studio.Instrument, wiring *st
 // instrumentsReady reports whether a program can use every port and every
 // return. A port that no MidiConnection joins to its instrument is
 // usable. The message names it, because it's also why nothing sounds.
-func instrumentsReady(instruments []studio.InstrumentStatus, wiringValid bool, sources []studio.SourceStatus, problems []problem, kindMissing bool) conditions.Condition {
+func instrumentsReady(instruments []studio.InstrumentStatus, wiringValid bool, sources []studio.SourceStatus, problems []problem, midi midiView) conditions.Condition {
 	next := conditions.Condition{Type: studio.ConditionInstrumentsReady, Status: conditions.False}
 	switch {
 	case !wiringValid:
 		next.Reason, next.Message = reasonWiringInvalid, wiringInvalid
 		return next
-	case kindMissing:
+	case midi.kindMissing:
 		next.Reason = reasonMidiPortKindMissing
 		next.Message = fmt.Sprintf("The cluster has no MidiPort kind (%s), so install midi-operator: https://liken.sh/midi/docs/guides/install/", portsResource.GroupResource())
+		return next
+	case len(midi.unread) > 0:
+		next.Status, next.Reason = conditions.Unknown, reasonMidiKindsUnread
+		next.Message = fmt.Sprintf("The operator can't tell whether the ports are there, because it hasn't read these kinds from the API server: %s. "+
+			"The audio isn't affected. If this lasts, the operator's log says why", strings.Join(midi.unread, ", "))
 		return next
 	case len(problems) > 0:
 		next.Status, next.Reason, next.Message = worst(problems)

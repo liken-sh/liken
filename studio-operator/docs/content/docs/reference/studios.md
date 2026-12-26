@@ -98,7 +98,7 @@ What the operator found. Only `studio-operator` writes it.
 | <span id="status--sources"></span>`sources` | [\[\]object](#statussources) | no | The interface behind each entry of `spec.sources`, in the same order. |
 | <span id="status--groups"></span>`groups` | [\[\]object](#statusgroups) | no | The channels of each group, after the operator resolved the groups inside it. It is absent while `WiringValid` is `False`. |
 | <span id="status--instruments"></span>`instruments` | [\[\]object](#statusinstruments) | no | The ports and the channels behind each entry of `spec.instruments`, in the same order. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. Only a studio with instruments has it, and it has no effect on `Ready`. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. It is `Unknown` while the operator hasn't read the kinds of `midi-operator`. Only a studio with instruments has it, and it has no effect on `Ready`. |
 
 ### status.sources[]
 
@@ -142,12 +142,12 @@ The ports and the channels behind each entry of `spec.instruments`, in the same 
 | --- | --- | --- | --- |
 | <span id="statusinstruments--name"></span>`name` | string | yes | The name of the instrument. |
 | <span id="statusinstruments--synthesizer"></span>`synthesizer` | string | no | The name of its `Synthesizer`, whose status has the parts and patches. |
-| <span id="statusinstruments--ports"></span>`ports` | [\[\]object](#statusinstrumentsports) | no | The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when its `Synthesizer` has one. |
+| <span id="statusinstruments--ports"></span>`ports` | [\[\]object](#statusinstrumentsports) | no | The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when its `Synthesizer` has `midiOut`. One that is unplugged stays in the list without a `midiPort`. |
 | <span id="statusinstruments--returns"></span>`returns` | [\[\]object](#statusinstrumentsreturns) | no | The channels that carry the sound of the instrument, each once, in the order of `spec.sources`. |
 
 #### status.instruments[].ports[]
 
-The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when its `Synthesizer` has one.
+The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when its `Synthesizer` has `midiOut`. One that is unplugged stays in the list without a `midiPort`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -157,7 +157,7 @@ The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when i
 | <span id="statusinstrumentsports--selector"></span>`selector` | string | no | The CEL expression that the operator evaluated. It is yours with the direction of the port added, because a claim could otherwise get the other direction of the same keyboard. |
 | <span id="statusinstrumentsports--midiport"></span>`midiPort` | string | no | The name of the `MidiPort`. It is absent while the port isn't found, as when the keyboard is unplugged. A pod that claims it then stays `Pending`. |
 | <span id="statusinstrumentsports--node"></span>`node` | string | no | The name of the node that the port is plugged into. |
-| <span id="statusinstrumentsports--connected"></span>`connected` | boolean | no | Whether a `MidiConnection` carries the notes of this port to the instrument. Only a `PlayedFrom` port has it. |
+| <span id="statusinstrumentsports--connected"></span>`connected` | boolean | no | Whether a `MidiConnection` carries the notes of this port to the instrument. Only a `PlayedFrom` port has it, and it is absent while the operator can't read the `MidiConnection` objects. |
 
 #### status.instruments[].returns[]
 
@@ -171,7 +171,7 @@ The channels that carry the sound of the instrument, each once, in the order of 
 
 ### status.conditions[]
 
-`WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. Only a studio with instruments has it, and it has no effect on `Ready`.
+`WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. It is `Unknown` while the operator hasn't read the kinds of `midi-operator`. Only a studio with instruments has it, and it has no effect on `Ready`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

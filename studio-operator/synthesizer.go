@@ -5,27 +5,47 @@ package main
 
 import (
 	"fmt"
+	"slices"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/studio-operator/studio"
 )
+
+// conditionPortsFound is False on a Synthesizer when one of the jacks that
+// its spec declares has no MidiPort.
+const conditionPortsFound = "PortsFound"
 
 var synthesizersResource = schema.GroupVersionResource{Group: midiDriver, Version: "v1alpha1", Resource: "synthesizers"}
 
 // synthesizer is an instrument that midi-operator reads settings from.
-// Its status names the MidiPorts that it receives and sends on. One that
-// sends nothing has no Out.
+// Its status names the MidiPorts that it receives and sends on, each one
+// also while the other is unplugged. MidiOut is nil for one that sends
+// nothing.
 type synthesizer struct {
 	Metadata midiMetadata `json:"metadata"`
-	Status   struct {
+	Spec     struct {
+		MidiOut *struct{} `json:"midiOut,omitempty"`
+	} `json:"spec,omitzero"`
+	Status struct {
 		Ports struct {
 			In  string `json:"in,omitempty"`
 			Out string `json:"out,omitempty"`
 		} `json:"ports,omitzero"`
+		Conditions []conditions.Condition `json:"conditions,omitempty"`
 	} `json:"status,omitzero"`
 }
 
+// searched reports whether midi-operator looked for the ports of the
+// current spec.
+func (s synthesizer) searched() bool {
+	found, exists := conditions.Find(s.Status.Conditions, conditionPortsFound)
+	return exists && found.ObservedGeneration == s.Metadata.Generation
+}
+
 func synthesizerMark(s synthesizer) string {
-	return fmt.Sprintf("%s %q %q", s.Metadata.UID, s.Status.Ports.In, s.Status.Ports.Out)
+	return fmt.Sprintf("%s %q %q %v %v", s.Metadata.UID, s.Status.Ports.In, s.Status.Ports.Out, s.Spec.MidiOut != nil, s.searched())
 }
 
 type synthesizers struct {
@@ -34,21 +54,41 @@ type synthesizers struct {
 	items       []synthesizer
 }
 
-// ports returns the names of the MidiPorts of a Synthesizer. out is empty
-// for one that has none.
-func (s synthesizers) ports(name string) (in, out string, trouble *problem) {
+// jack is MIDI IN or MIDI OUT of a Synthesizer. It has either the name of
+// its MidiPort or a problem.
+type jack struct {
+	name    string
+	role    studio.PortRole
+	port    string
+	problem *problem
+}
+
+// jacks returns MIDI IN of a Synthesizer, and MIDI OUT when it has one.
+// Either cable can be unplugged alone, so each jack has its own problem.
+func (s synthesizers) jacks(name string) ([]jack, *problem) {
 	if s.kindMissing {
-		return "", "", failed(reasonSynthesizerKindMissing,
+		return nil, failed(reasonSynthesizerKindMissing,
 			"The cluster has no Synthesizer kind (%s), so upgrade midi-operator, or select the instrument with port", synthesizersResource.GroupResource())
 	}
-	for _, item := range s.items {
-		if item.Metadata.Name != name {
-			continue
-		}
-		if item.Status.Ports.In == "" {
-			return "", "", failed(reasonSynthesizerPortsUnknown, "The Synthesizer %q hasn't reported the MidiPort that plays it", name)
-		}
-		return item.Status.Ports.In, item.Status.Ports.Out, nil
+	at := slices.IndexFunc(s.items, func(item synthesizer) bool { return item.Metadata.Name == name })
+	if at < 0 {
+		return nil, failed(reasonSynthesizerNotFound, "The Synthesizer %q doesn't exist", name)
 	}
-	return "", "", failed(reasonSynthesizerNotFound, "The Synthesizer %q doesn't exist", name)
+	item := s.items[at]
+	found := func(short string, role studio.PortRole, label, port string) jack {
+		next := jack{name: short, role: role, port: port}
+		switch {
+		case port != "":
+		case !item.searched():
+			next.problem = failed(reasonSynthesizerPortsUnknown, "The Synthesizer %q hasn't reported the MidiPort of its %s", name, label)
+		default:
+			next.problem = failed(reasonMidiPortNotFound, "The Synthesizer %q has no MidiPort for its %s, and its %s condition says why", name, label, conditionPortsFound)
+		}
+		return next
+	}
+	jacks := []jack{found("in", studio.RoleIn, "MIDI IN", item.Status.Ports.In)}
+	if item.Spec.MidiOut != nil || item.Status.Ports.Out != "" {
+		jacks = append(jacks, found("out", studio.RoleOut, "MIDI OUT", item.Status.Ports.Out))
+	}
+	return jacks, nil
 }

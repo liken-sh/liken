@@ -35,30 +35,47 @@ var watchedKinds = []string{
 // No event follows such a failure.
 const retryDelay = 30 * time.Second
 
-// watched has the watch of each kind that a pass reads.
+// watched has the watch of each kind that a pass reads. A pass needs the
+// kinds of the audio. It runs without the MIDI kinds, because a recording
+// of the audio doesn't need them.
 type watched struct {
 	studios, mixers, sources, classes, slices *informer.Collection
 	ports, connections, synthesizers          *informer.Collection
 }
 
+func (w watched) audio() []*informer.Collection {
+	return []*informer.Collection{w.studios, w.mixers, w.sources, w.classes, w.slices}
+}
+
 func (w watched) all() []*informer.Collection {
-	return []*informer.Collection{w.studios, w.mixers, w.sources, w.classes, w.slices, w.ports, w.connections, w.synthesizers}
+	return append(w.audio(), w.ports, w.connections, w.synthesizers)
 }
 
 func (w watched) midi() midiView {
+	// Look for the unread stores first. A store that completes after that
+	// starts another pass.
+	var unread []string
+	for _, kind := range []struct {
+		name  string
+		store *informer.Collection
+	}{{"MidiPorts", w.ports}, {"MidiConnections", w.connections}, {"Synthesizers", w.synthesizers}} {
+		if !kind.store.Synced() {
+			unread = append(unread, kind.name)
+		}
+	}
 	ports, held := w.ports.View(), w.synthesizers.View()
 	return midiView{
-		kindMissing: ports.Absent, ports: informer.CachedList[midiPort](ports),
+		unread: unread, kindMissing: ports.Absent, ports: informer.CachedList[midiPort](ports),
 		connections:  informer.CachedList[midiConnection](w.connections.View()),
 		synthesizers: synthesizers{kindMissing: held.Absent, items: informer.CachedList[synthesizer](held)},
 	}
 }
 
-// synced reports whether every store is complete. A pass before that
-// would report that a Source is missing when the operator hasn't read
-// the Sources yet.
+// synced reports whether every store of the audio is complete. A pass
+// before that would report that a Source is missing when the operator
+// hasn't read the Sources yet.
 func (w watched) synced() bool {
-	for _, collection := range w.all() {
+	for _, collection := range w.audio() {
 		if !collection.Synced() {
 			return false
 		}
@@ -79,10 +96,17 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		}
 	}
 	// A watch that recovers starts a pass, because passes stop while the
-	// API server forbids a watch.
+	// API server forbids a watch of the audio's kinds. A list that it
+	// forbids starts one too, which reports a MIDI kind that the operator
+	// can no longer read.
+	forbidden := func(err error) {
+		if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+			signal()
+		}
+	}
 	follow := func(kind string, resource schema.GroupVersionResource, handler cache.ResourceEventHandler, absent func(error) bool) *informer.Collection {
 		return informer.Start(ctx, watcher, informer.Source{Resource: resource}, informer.Options{
-			Handler: handler, Synced: signal, Recovered: signal, Absent: absent,
+			Handler: handler, Synced: signal, Recovered: signal, ListFailed: forbidden, Absent: absent,
 			Reopened: o.metrics.watchRestarts.WithLabelValues(kind).Inc,
 		})
 	}

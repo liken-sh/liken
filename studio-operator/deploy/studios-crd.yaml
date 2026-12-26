@@ -425,7 +425,9 @@ spec:
                         type: array
                         description: >-
                           The ports of `playedFrom`, and then the instrument's
-                          own: `in`, and `out` when its `Synthesizer` has one.
+                          own: `in`, and `out` when its `Synthesizer` has
+                          `midiOut`. One that is unplugged stays in the list
+                          without a `midiPort`.
                         items:
                           type: object
                           required: [name, role]
@@ -473,7 +475,9 @@ spec:
                               description: >-
                                 Whether a `MidiConnection` carries the notes of
                                 this port to the instrument. Only a
-                                `PlayedFrom` port has it.
+                                `PlayedFrom` port has it, and it is absent
+                                while the operator can't read the
+                                `MidiConnection` objects.
                       returns:
                         type: array
                         description: >-
@@ -516,8 +520,10 @@ spec:
 
                     `InstrumentsReady` is `True` when every port of every
                     instrument is found, on the same node as the audio, and
-                    every return is a channel or a group. Only a studio with
-                    instruments has it, and it has no effect on `Ready`.
+                    every return is a channel or a group. It is `Unknown`
+                    while the operator hasn't read the kinds of
+                    `midi-operator`. Only a studio with instruments has it,
+                    and it has no effect on `Ready`.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

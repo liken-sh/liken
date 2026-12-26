@@ -79,8 +79,26 @@ func (w *world) connect(from, to plug, status conditions.Status) {
 	})
 }
 
+// putSynthesizer stores a Synthesizer with both jacks. midi-operator found
+// these ports for them.
 func (w *world) putSynthesizer(ports map[string]any) {
-	w.api.put(synthesizersPath, map[string]any{"metadata": map[string]any{"name": "jv-2080"}, "status": map[string]any{"ports": ports}})
+	found := conditions.Condition{Type: conditionPortsFound, Status: conditions.True, ObservedGeneration: 1, Reason: "PortsFound"}
+	if len(ports) < 2 {
+		found.Status, found.Reason = conditions.False, "NoMatch"
+	}
+	w.api.put(synthesizersPath, synthesizerWith(bothJacks(), ports, found))
+}
+
+func bothJacks() map[string]any {
+	selector := map[string]any{"selector": `device.attributes["midi.liken.sh"].vendor == "1397"`}
+	return map[string]any{"midiIn": selector, "midiOut": selector, "roland": map[string]any{}}
+}
+
+func synthesizerWith(spec, ports map[string]any, held ...conditions.Condition) map[string]any {
+	return map[string]any{
+		"metadata": map[string]any{"name": "jv-2080"}, "spec": spec,
+		"status": map[string]any{"ports": ports, "conditions": held},
+	}
 }
 
 // withSynth adds a keyboard that plays a synthesizer to the practice
@@ -235,8 +253,10 @@ func TestAnInstrumentThatIsNotReadySaysWhy(t *testing.T) {
 			conditions.False, reasonMidiPortNotFound, []string{keysOut.deviceName()}},
 		{"no Synthesizer", func(w *world) { w.api.remove(synthesizersPath, "jv-2080") },
 			conditions.False, reasonSynthesizerNotFound, []string{`"jv-2080"`}},
+		{"a Synthesizer that midi-operator hasn't seen", func(w *world) { w.api.put(synthesizersPath, synthesizerWith(bothJacks(), nil)) },
+			conditions.False, reasonSynthesizerPortsUnknown, []string{`"jv-2080"`, "MIDI IN", "MIDI OUT"}},
 		{"a Synthesizer with no ports", func(w *world) { w.putSynthesizer(nil) },
-			conditions.False, reasonSynthesizerPortsUnknown, []string{`"jv-2080"`}},
+			conditions.False, reasonMidiPortNotFound, []string{`"jv-2080"`, "MIDI IN", "MIDI OUT", conditionPortsFound}},
 		{"a Synthesizer that is unplugged", func(w *world) { w.plugIn(keysOut, keysIn) },
 			conditions.False, reasonMidiPortNotFound, []string{"synth: in:", synthIn.port()}},
 		{"an unknown return", func(w *world) {

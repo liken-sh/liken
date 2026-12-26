@@ -261,9 +261,9 @@ func TestASourceKindThatAppearsWithNoSource(t *testing.T) {
 	})
 }
 
-// The first pass waits for every watch. An early one would report that
+// The first pass waits for every watch of the audio. An early one would report that
 // the class or the device is missing and post a Warning about it.
-func TestTheFirstPassWaitsForEveryWatch(t *testing.T) {
+func TestTheFirstPassWaitsForEveryWatchOfTheAudio(t *testing.T) {
 	for _, path := range []string{sourcesPath, classesPath, slicesPath, studio.MixersPath} {
 		t.Run(kinds[path][1], func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

@@ -129,6 +129,15 @@ func (o *operator) settleStudio(ctx context.Context, item *studio.Studio, mixers
 	var posts []conditions.Condition
 	written, err := informer.SettleStatus[studio.Studio](o.client, o.studios, path, item, func(held *studio.Studio) bool {
 		next, wanted := composeStudioStatus(ctx, held.Spec, mixers, find)
+		if len(find.midi.unread) > 0 && !find.midi.kindMissing {
+			// A recorder claims the ports in the status, so keep the ones
+			// that were found last. Otherwise each restart of the operator
+			// would take them away for a moment.
+			last, _ := conditions.Find(held.Status.Conditions, studio.ConditionInstrumentsReady)
+			if last.ObservedGeneration == held.Metadata.Generation {
+				next.Instruments = held.Status.Instruments
+			}
+		}
 		next.Conditions, posts = setConditions(held.Status.Conditions, wanted, held.Metadata.Generation)
 		if len(held.Spec.Instruments) == 0 {
 			next.Conditions = slices.DeleteFunc(next.Conditions, func(c conditions.Condition) bool { return c.Type == studio.ConditionInstrumentsReady })

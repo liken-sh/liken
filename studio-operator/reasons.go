@@ -45,6 +45,7 @@ const (
 const (
 	reasonInstrumentsFound        = "InstrumentsFound"
 	reasonMidiPortKindMissing     = "MidiPortKindMissing"
+	reasonMidiKindsUnread         = "MidiKindsUnread"
 	reasonMidiPortNotFound        = "MidiPortNotFound"
 	reasonSynthesizerKindMissing  = "SynthesizerKindMissing"
 	reasonSynthesizerNotFound     = "SynthesizerNotFound"

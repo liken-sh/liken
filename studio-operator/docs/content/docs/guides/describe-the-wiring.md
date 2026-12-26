@@ -265,10 +265,11 @@ is at fault. It uses the reasons above for a selector, and these:
 | --- | --- |
 | `NoMatch` | No port matches. Check that the instrument is plugged in and turned on. |
 | `MidiPortKindMissing` | The cluster doesn't have `midi-operator`. [Install it](https://liken.sh/midi/docs/guides/install/). The operator notices within about 5 minutes. |
-| `MidiPortNotFound` | The port has no `MidiPort`, or the `Synthesizer` names one that is unplugged. |
+| `MidiKindsUnread` | The operator hasn't read the kinds of `midi-operator` yet, so it can't tell whether the ports are there. The status is `Unknown`, and `status.instruments` keeps the ports that it found last. This lasts a moment after the operator starts. If it stays that way, check that the `ClusterRole` `studio-operator` lets it list and watch the kinds that the message names, and read the operator's log. |
+| `MidiPortNotFound` | The port has no `MidiPort`, or a jack of the `Synthesizer` has none. The message names the jack, `MIDI IN` or `MIDI OUT`, and the other one stays in `status.instruments`. Check its cable, and then the `PortsFound` condition of the `Synthesizer`. A `Synthesizer` without `midiOut` needs no `MIDI OUT`. |
 | `SynthesizerKindMissing` | Your version of `midi-operator` has no `Synthesizer` kind. Upgrade it, or use `port`. |
 | `SynthesizerNotFound` | No `Synthesizer` has the name in `synthesizer`. |
-| `SynthesizerPortsUnknown` | The `Synthesizer` hasn't reported the port that plays it. Look at its own status. |
+| `SynthesizerPortsUnknown` | `midi-operator` hasn't looked for the ports of the `Synthesizer` since you created or changed it. Check that `midi-operator` runs. |
 | `ReturnNotFound` | `returns` has a name that is neither a channel nor a group. |
 | `PortsOnSeveralNodes` | The ports and the audio interface are plugged into different machines, and one pod can't reach them all. |
 

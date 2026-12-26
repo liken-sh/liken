@@ -10,7 +10,9 @@ leader election. It watches every `Studio`, `Mixer`, `Source`,
 `DeviceClass`, and `ResourceSlice`, and the `MidiPort`,
 `MidiConnection`, and `Synthesizer` of `midi-operator`. A pass reads all of them from the
 watches' stores, evaluates the selectors, and writes the status of
-each `Mixer` and `Studio` that changed.
+each `Mixer` and `Studio` that changed. A pass waits for the stores of
+the audio, and never for the MIDI ones, because the audio must stay
+usable without MIDI.
 
 Each `Mixer` has one driver, which runs in its own goroutine and holds
 the only connection to that mixer. A driver keeps its last state in

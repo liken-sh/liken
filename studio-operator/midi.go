@@ -31,8 +31,9 @@ var (
 )
 
 type midiMetadata struct {
-	Name string `json:"name"`
-	UID  string `json:"uid,omitempty"`
+	Name       string `json:"name"`
+	UID        string `json:"uid,omitempty"`
+	Generation int64  `json:"generation,omitempty"`
 }
 
 type midiPort struct {
@@ -60,6 +61,10 @@ func (c midiConnection) connected() bool {
 
 // midiView is what a pass knows of the MIDI in the cluster.
 type midiView struct {
+	// unread has the plural of each MIDI kind whose store isn't complete,
+	// because its first read hasn't finished or the API server forbids
+	// it.
+	unread []string
 	// kindMissing is true when the cluster has no MidiPort kind.
 	kindMissing  bool
 	ports        []midiPort

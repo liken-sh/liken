@@ -99,7 +99,7 @@ type InstrumentPort struct {
 
 	// Connected says whether a MidiConnection carries the notes of a
 	// PlayedFrom port to the instrument's In port. It is nil for the
-	// other roles.
+	// other roles, and while the operator can't read the MidiConnections.
 	Connected *bool `json:"connected,omitempty"`
 }
 
