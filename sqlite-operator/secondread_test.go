@@ -99,7 +99,7 @@ func TestARepairWithoutMemory(t *testing.T) {
 	}
 	b.sees("kept", 4)
 	b.becomesWhole()
-	equal(t, w.api.posted("CopyDamaged"), 1)
+	eventually(t, "the Event of the repair arrived", func() bool { return w.api.posted("CopyDamaged") == 1 })
 }
 
 func TestAReadWithLittleMemory(t *testing.T) {
