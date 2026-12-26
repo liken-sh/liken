@@ -110,7 +110,8 @@ impl Sheet<'_> {
             start: self.p.start,
             background: self.ground,
         };
-        let voices = self.studio.history.score.parts(&row.input.name);
+        let score = &self.studio.history.score;
+        let voices = score.parts(&row.input.name);
         for staff in &row.staves {
             let Some(voice) = voices.iter().find(|p| p.channel == staff.channel) else {
                 continue;
@@ -126,6 +127,25 @@ impl Sheet<'_> {
                 voice.session(f, view, staff);
             } else {
                 voice.detail(f, view, staff);
+            }
+        }
+        if !session
+            && let Some(start) = self.p.start
+            && let Some(first) = row.staves.first()
+        {
+            // The staff is already dim before the first sample. Use that
+            // same tone for later intervals heard only by the listener.
+            for &(from, to) in score.live(&row.input.name) {
+                let left = self.x(from.max(start)).max(self.left);
+                let right = self.x(to.unwrap_or(self.p.now));
+                self.rect(
+                    f,
+                    left,
+                    first.y,
+                    right - left,
+                    row.y - first.y,
+                    look::faded(self.ground, 0.55),
+                );
             }
         }
     }

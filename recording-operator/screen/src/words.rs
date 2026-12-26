@@ -140,7 +140,21 @@ fn sentences(status: Status, line: &Line, stood_at: Option<&str>) -> Vec<Sentenc
         .into_iter()
         .flatten()
         .collect(),
-        Status::Recording => warning.into_iter().collect(),
+        Status::Recording => {
+            let live: Vec<_> = line
+                .instruments
+                .iter()
+                .filter(|i| !i.saving)
+                .map(|i| i.name.as_str())
+                .collect();
+            let notes = (!live.is_empty()).then(|| {
+                Tone::Warning.say(format!(
+                    "Recording audio. Notes from {} are not being saved.",
+                    live.join(", ")
+                ))
+            });
+            notes.into_iter().chain(warning).collect()
+        }
         Status::Interrupted => [
             line.message.as_ref().map(|text| Tone::Plain.say(text)),
             // The message can be about something else, such as a key press, so
@@ -345,6 +359,19 @@ mod tests {
         assert_eq!(
             texts(&words),
             ["No audio is being saved now. Recording continues when the audio returns"]
+        );
+    }
+
+    #[test]
+    fn recording_names_only_the_instruments_whose_notes_are_not_saved() {
+        let words = after(&in_state(
+            "recording",
+            r#","instruments":[
+            {"name":"organ","saving":true},{"name":"piano","saving":false}]"#,
+        ));
+        assert_eq!(
+            texts(&words),
+            ["Recording audio. Notes from piano are not being saved."]
         );
     }
 

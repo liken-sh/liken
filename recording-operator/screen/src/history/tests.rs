@@ -394,3 +394,69 @@ fn missing_beats_cannot_prove_ten_seconds_of_silence() {
     play(&mut studio, 4., -90.);
     assert_eq!(studio.history.tracks["voice"].quiet_since, Some(14.));
 }
+
+#[test]
+fn stopping_before_the_first_sample_leaves_the_sound_check_unsaved() {
+    let mut studio = Studio::default();
+    send(
+        &mut studio,
+        6.,
+        r#"{"now":6000,"state":"starting","session":{"name":"a","seconds":0}}"#,
+    );
+    send(
+        &mut studio,
+        8.,
+        r#"{"now":8000,"state":"stopping","session":{"name":"a","seconds":0},"live":true,"tracks":[{"name":"vocal","number":11,"peak":-20}]}"#,
+    );
+    assert_eq!(studio.history.start, None);
+}
+
+#[test]
+fn the_first_fresh_length_aligns_the_plot_with_the_clock() {
+    let mut studio = Studio::default();
+    // Join on a meter update 900 ms after the preceding /state.
+    send(
+        &mut studio,
+        0.,
+        r#"{"state":"recording","now":30900,"session":{"name":"a","seconds":20}}"#,
+    );
+    send(
+        &mut studio,
+        0.1,
+        r#"{"state":"recording","now":31000,"session":{"name":"a","seconds":21}}"#,
+    );
+    send(
+        &mut studio,
+        0.3,
+        r#"{"state":"recording","now":31200,"session":{"name":"a","seconds":21},"tracks":[{"name":"voice","peak":-3}]}"#,
+    );
+    assert_eq!(studio.elapsed(0.3), Some(21.2));
+    let columns = studio.history.tracks["voice"].columns(220.);
+    assert_eq!(columns[21].peak, Some(-3.));
+}
+
+#[test]
+fn a_mixer_peak_does_not_carry_into_the_recording_meter() {
+    let mut studio = Studio::default();
+    send(
+        &mut studio,
+        0.,
+        r#"{"now":10000,"state":"starting","session":{"name":"a"},"tracks":[{"name":"voice","peak":0}]}"#,
+    );
+    play(&mut studio, 0.05, -30.);
+    let bar = studio.readings(0.05)[0];
+    assert_eq!(bar.level, crate::meter::along(-30.));
+    assert_eq!(bar.mark, crate::meter::Mark::Peak(-30));
+}
+
+#[test]
+fn stopping_with_audio_keeps_the_boundary_and_only_the_recorded_peaks() {
+    let mut studio = Studio::default();
+    send(
+        &mut studio,
+        8.,
+        r#"{"now":8000,"state":"stopping","session":{"name":"a","seconds":2},"tracks":[{"name":"voice","peak":-20}]}"#,
+    );
+    assert_eq!(studio.history.start, Some(6.));
+    assert_eq!(studio.history.tracks["voice"].columns(220.)[2].peak, None);
+}

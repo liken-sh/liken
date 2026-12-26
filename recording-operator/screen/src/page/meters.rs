@@ -7,6 +7,7 @@ use super::{
 use crate::{
     look::{self, amber, muted, text},
     meter::{self, Mark},
+    studio::Status,
 };
 use iced_winit::core::Color;
 
@@ -193,7 +194,11 @@ impl Sheet<'_> {
                         (level * tall).round()
                     }
             };
-            let bar = self.blend(if saved { look::fill() } else { muted() });
+            let bar = self.blend(if self.p.status() == Status::Recording {
+                look::fill()
+            } else {
+                muted()
+            });
             self.rect(
                 f,
                 self.now + 6.,

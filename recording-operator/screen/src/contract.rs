@@ -101,6 +101,9 @@ pub struct Instrument {
     pub bank: Option<String>,
     pub played_from: Vec<String>,
     pub connected: Option<bool>,
+    /// The recorder is saving this instrument's notes now. Older versions
+    /// of control give no assurance, so a missing field means false.
+    pub saving: bool,
     pub parts: Vec<Part>,
     pub channels: Vec<Channel>,
 }

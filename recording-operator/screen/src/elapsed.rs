@@ -52,6 +52,12 @@ impl Elapsed {
         self.heard_at = at;
     }
 
+    /// The first sample on the screen's clock, independent of when the
+    /// digits stop advancing while we wait for another report.
+    pub fn start(&self) -> f64 {
+        -self.offset
+    }
+
     /// The length of the session at second `at`.
     pub fn at(&self, at: f64) -> f64 {
         self.offset + at.min(self.heard_at + PATIENCE)

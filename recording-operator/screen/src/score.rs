@@ -28,9 +28,44 @@ struct Instrument {
     voices: Vec<Voice>,
     sound: Option<f64>,
     silent_key: bool,
+    // Intervals heard only by the listener in the moving detail.
+    live: Vec<(f64, Option<f64>)>,
+    previous: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Capture {
+    session_start: f64,
+    saving_since: f64,
 }
 
 impl Instrument {
+    // Each line covers the time since the previous one. Keep that boundary
+    // for all channels, even one whose first note arrives late.
+    fn capture(&mut self, now: f64, start: Option<f64>) -> Option<Capture> {
+        let previous = std::mem::replace(&mut self.previous, now);
+        // Keep the last end even after it has scrolled out of view.
+        // A key can have been held longer than the visible minute.
+        let expired = self
+            .live
+            .partition_point(|(_, end)| end.is_some_and(|t| t < now - 60.));
+        self.live.drain(..expired.saturating_sub(1));
+        let Some(session_start) = start else {
+            if self.live.last().is_none_or(|(_, end)| end.is_some()) {
+                self.live.push((previous, None));
+            }
+            return None;
+        };
+        let saving_since = self
+            .live
+            .last_mut()
+            .map_or(session_start, |(_, end)| *end.get_or_insert(previous));
+        Some(Capture {
+            session_start,
+            saving_since,
+        })
+    }
+
     fn voice(&mut self, channel: u8) -> &mut Voice {
         let i = self
             .voices
@@ -74,6 +109,10 @@ impl Score {
         &it.voices[..it.voices.partition_point(|p| p.keys != 0)]
     }
 
+    pub(crate) fn live(&self, name: &str) -> &[(f64, Option<f64>)] {
+        self.instruments.get(name).map_or(&[], |it| &it.live)
+    }
+
     pub fn active(&self) -> bool {
         self.active
     }
@@ -90,6 +129,7 @@ impl Score {
         }
         for (name, it) in &mut self.instruments {
             if !line.instruments.iter().any(|i| i.name == *name) {
+                it.capture(now, None);
                 for p in &mut it.voices {
                     p.hear(None, now, None);
                     p.saved.trim(self.oldest);
@@ -98,6 +138,7 @@ impl Score {
         }
         for source in &line.instruments {
             let it = self.instruments.entry(source.name.clone()).or_default();
+            let capture = it.capture(now, start.filter(|_| source.saving));
             for part in &source.parts {
                 it.voice(part.channel);
             }
@@ -118,19 +159,19 @@ impl Score {
                     && p.patch.as_ref() != Some(name)
                 {
                     if p.patch.is_some() {
-                        p.changes.push((now, name.clone()));
+                        p.changes.push((now, name.clone(), capture.is_some()));
                     }
                     p.patch = Some(name.clone());
                 }
                 let channel = channels.iter().find(|ch| ch.channel == p.channel);
-                p.hear(channel, now, start);
+                p.hear(channel, now, capture);
                 p.saved.trim(self.oldest);
                 let keep = if line.session.is_some() {
                     HOURS as f64
                 } else {
                     60.
                 };
-                let expired = p.changes.partition_point(|(t, _)| *t < now - keep);
+                let expired = p.changes.partition_point(|(t, ..)| *t < now - keep);
                 p.changes.drain(..expired);
             }
             it.order();
@@ -180,7 +221,7 @@ pub struct Voice {
     wheels: Vec<(f64, f32)>,
     bends: Vec<(f64, f32)>,
     patch: Option<String>,
-    changes: Vec<(f64, String)>,
+    changes: Vec<(f64, String, bool)>,
     saved: session::Saved,
     previous: f64,
 }
@@ -207,7 +248,7 @@ impl Voice {
         ((128. - self.keys.leading_zeros() as f32) / 6.).ceil() * 6. - self.low()
     }
 
-    fn hear(&mut self, ch: Option<&Channel>, now: f64, start: Option<f64>) {
+    fn hear(&mut self, ch: Option<&Channel>, now: f64, capture: Option<Capture>) {
         let cutoff = now - 60.;
         // The detail can extend across a wide monitor. Keep a minute
         // and the controller positions in force at its left edge.
@@ -275,8 +316,13 @@ impl Voice {
                     velocity,
                 });
             }
-            if let Some(t) = start {
-                self.saved.add(key, from - t, off - t);
+            if let Some(capture) = capture {
+                let from = from.max(capture.saving_since);
+                self.saved.add(
+                    key,
+                    from - capture.session_start,
+                    off - capture.session_start,
+                );
             }
         }
         self.previous = now;

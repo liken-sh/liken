@@ -55,11 +55,11 @@ impl Sound {
         self.recent.clear();
     }
 
-    pub(crate) fn highest(&self, since: f64) -> Option<f64> {
+    pub(crate) fn highest(&self, since: f64, saved: bool) -> Option<f64> {
         self.detail
             .iter()
             .rev()
-            .take_while(|s| s.at >= since)
+            .take_while(|s| s.at >= since && s.saved == saved)
             .map(|s| s.peak)
             .reduce(f64::max)
     }

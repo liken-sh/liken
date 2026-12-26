@@ -179,8 +179,8 @@ impl Voice {
                 );
             }
         }
-        for &(t, _) in &self.changes {
-            if t > start && t <= view.now {
+        for &(t, _, saved) in &self.changes {
+            if saved && t > start && t <= view.now {
                 view.rect(
                     frame,
                     x(t).round(),

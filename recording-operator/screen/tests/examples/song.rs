@@ -192,7 +192,13 @@ impl Music {
             }
             tracks.push(json!({"name":input,"peaks":peaks,"means":means}));
         }
-        let channels = self.past(takes, length);
+        // These takes precede the first line. The last one can already
+        // be interrupted or stopping.
+        let instruments = if lines[0]["instruments"][0]["saving"] == true {
+            json!([{"name":synth["name"],"channels":self.past(takes, length)}])
+        } else {
+            json!([])
+        };
         let chorus = 2559.0 - last["now"].as_f64().unwrap() / 1000.0;
         let markers = match session {
             "sparse" => json!([{"seconds":150,"label":"from the top"}]),
@@ -211,7 +217,7 @@ impl Music {
         json!({
             "session": session, "from": 0, "tracks": tracks,
             "markers": markers, "gaps": gaps,
-            "instruments":[{"name":synth["name"],"channels":channels}]
+            "instruments":instruments
         })
         .to_string()
     }

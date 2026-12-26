@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 fn line(channels: Value) -> Line {
     serde_json::from_value(json!({
-        "instruments": [{"name": "keys", "tracks": ["left","right"], "channels": channels}]
+        "instruments": [{"name": "keys", "saving": true, "tracks": ["left","right"], "channels": channels}]
     }))
     .unwrap()
 }
@@ -147,7 +147,10 @@ fn an_idle_part_can_change_its_patch_before_the_next_note() {
     });
     score.hear(&music, 2., None);
     score.hear(&music, 3., None);
-    assert_eq!(score.parts("keys")[0].changes, [(2., "Harp".to_owned())]);
+    assert_eq!(
+        score.parts("keys")[0].changes,
+        [(2., "Harp".to_owned(), false)]
+    );
 }
 
 #[test]
@@ -204,4 +207,47 @@ fn a_long_session_groups_whole_minutes_without_losing_chords() {
     let cells = p.cells(13200.);
     assert!((cells[5][60] - 0.50).abs() < 1e-6);
     assert!((cells[5][72] - 0.25).abs() < 1e-6);
+}
+
+#[test]
+fn listener_notes_without_a_saving_flag_stay_out_of_the_session() {
+    use crate::{stream::Heard, studio::Studio};
+    let mut studio = Studio::default();
+    let line = json!({
+        "state":"recording","now":7500,"session":{"name":"a","seconds":7.5},"live":true,
+        "instruments":[{"name":"keys","connected":true,
+            "channels":[{"channel":1,"notes":[[60,96,7100,7300]]}]}]
+    });
+    studio.hear(&Heard::Line(line.to_string()), 7.5);
+    let overview = serde_json::from_str(r#"{"session":"a","instruments":[]}"#).unwrap();
+    studio.hear(&Heard::Overview(Box::new(overview)), 7.6);
+    let part = &studio.history.score.parts("keys")[0];
+    assert_eq!(part.notes.len(), 1);
+    assert_eq!(part.cells(110.)[7][60], 0.);
+}
+
+#[test]
+fn a_held_key_counts_only_the_intervals_its_instrument_saves() {
+    let mut score = Score::default();
+    let mut music = line(json!([{"channel":1,"notes":[[60,100,500,null]]}]));
+    score.hear(&music, 1., Some(0.));
+    music.instruments[0].saving = false;
+    score.hear(&music, 2., Some(0.));
+    music.instruments[0].saving = true;
+    music.instruments[0].channels[0].notes[0].3 = Some(2500.);
+    score.hear(&music, 2.5, Some(0.));
+    let cells = score.parts("keys")[0].cells(110.);
+    assert_eq!([cells[0][60], cells[1][60], cells[2][60]], [0.5, 0., 0.5]);
+}
+
+#[test]
+fn a_late_first_note_cannot_fill_time_when_the_instrument_was_not_saved() {
+    let mut score = Score::default();
+    let mut live = line(json!([]));
+    live.instruments[0].saving = false;
+    score.hear(&live, 2., Some(0.));
+    let saved = line(json!([{"channel":1,"notes":[[60,100,1500,2500]]}]));
+    score.hear(&saved, 2.5, Some(0.));
+    let cells = score.parts("keys")[0].cells(110.);
+    assert_eq!([cells[1][60], cells[2][60]], [0., 0.5]);
 }

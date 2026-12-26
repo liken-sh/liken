@@ -8,6 +8,7 @@ pub use sound::{Column, Sample, Sound};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::contract::{Line, State};
+use crate::elapsed::Elapsed;
 use crate::meter::FLOOR;
 use crate::overview::{Marker, Overview};
 use crate::score::Score;
@@ -27,7 +28,6 @@ pub struct History {
     pub overview: bool,
     pub revision: u64,
     session: Option<String>,
-    joined_interrupted: bool,
     live: bool,
     last_detail: Option<f64>,
     offset: f64,
@@ -55,7 +55,7 @@ impl History {
             || self.last_detail.is_some_and(|t| t > left)
     }
 
-    pub(crate) fn hear(&mut self, line: &Line, at: f64) {
+    pub(crate) fn hear(&mut self, line: &Line, at: f64, elapsed: Option<Elapsed>) {
         let now = line.now.map_or(at, |ms| ms / 1000.0);
         let name = line.session.as_ref().map(|s| &s.name);
         if self.last_time.is_some_and(|last| now < last)
@@ -86,20 +86,20 @@ impl History {
         self.live = line.live;
         if let Some(session) = &line.session {
             self.session = Some(session.name.clone());
-            if matches!(
-                line.state,
-                State::Recording | State::Interrupted | State::Stopping
-            ) {
-                // On joining a gap we only know the frozen clock. The
-                // first running clock tells us how far back it began.
-                if self.start.is_none() {
-                    self.joined_interrupted = line.state == State::Interrupted;
-                    self.start = Some(now - session.seconds);
-                } else if self.joined_interrupted && line.state == State::Recording {
-                    self.start = Some(now - session.seconds);
-                    self.joined_interrupted = false;
+            if let Some(clock) = elapsed {
+                // A meter line can repeat an old length. Use the same
+                // estimate as the digits, translated to control's clock.
+                let start = self.now(clock.start());
+                if self.start.is_some_and(|old| (start - old).abs() > 1e-6) {
                     self.revision += 1;
                 }
+                self.start = Some(start);
+            } else if self.start.is_none()
+                && session.seconds > 0.
+                && matches!(line.state, State::Interrupted | State::Stopping)
+            {
+                // Joining a frozen clock only gives us an estimate.
+                self.start = Some(now - session.seconds);
             }
         }
         if line.state == State::Interrupted {

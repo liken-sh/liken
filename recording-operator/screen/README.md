@@ -31,11 +31,16 @@ written out too, so nobody has to tell the colors apart.
 
 During a sound check, play a note or bring an input above -60 dBFS. When
 `control` sends live readings, the table gives way to grey rows. It comes
-back after 30 seconds without music. Grey audio is unsaved. Once the red
-border appears, a line separates the sound check from the saved audio in
-green. The session clock counts recorded time. The take clock counts from
-the first peak above -50 dBFS, pauses in silence and starts a new take
-after eight quiet seconds. It doesn't split the recording.
+back after 30 seconds without music. Grey audio is unsaved. Levels from the
+mixer stay grey, even while stopping. Once recording begins, a line
+separates the sound check from the saved audio in green. Stopping before
+the first sample leaves the sound check alone.
+
+The session clock counts recorded time. When you join a running session,
+the next report from the recorder can correct both the clock and the
+start of the time axis. The take clock counts from the first peak above
+-50 dBFS, pauses in silence and starts a new take after eight quiet
+seconds. It doesn't split the recording.
 
 The left column shows the session so far. The right one shows the last
 11 seconds on a 1920 × 1080 panel. Both use wall time. A labelled amber
@@ -58,12 +63,16 @@ becomes `–`.
 - **keys, but no sound** means a key was down for two seconds without
   sound above -60 dBFS from its instrument.
 
-A bracket groups an instrument's notes with its sound. Each part gets a
-staff when it first plays. Bright notes are held, thin tails show sustain,
-and the ticks at the right show pan and level. In a crowded session the
-wheel and pedal lanes disappear first. If some parts have to share space,
-the title gives the count. A newly played part can replace one that has
-rested for 30 seconds.
+A bracket groups an instrument's notes with its sound. The recorder can
+save the sound even when it can't save the notes. An amber message names
+each affected instrument. Its live notes stay grey like the sound check
+and the session column keeps only the notes that were saved.
+
+Each part gets a staff when it first plays. Bright notes are held, thin
+tails show sustain, and the ticks at the right show pan and level. In a
+crowded session the wheel and pedal lanes disappear first. If some parts
+have to share space, the title gives the count. A newly played part can
+replace one that has rested for 30 seconds.
 
 ## The stream
 
@@ -89,6 +98,7 @@ example of every state, and the tests of both programs read those files.
 | `tracks[].peak` | The highest level since the line before, in dBFS |
 | `tracks[].rms` | Mean power since the previous line in dBFS |
 | `instruments[]` | Each instrument's `name`, return `tracks`, `connected` flag, `playedFrom` ports, `selection` and patch `bank` |
+| `instruments[].saving` | `true` while the recorder saves this instrument's notes. A missing field means `false` |
 | `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode |
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |

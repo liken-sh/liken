@@ -118,7 +118,7 @@ impl Voice {
     pub fn detail(&self, frame: &mut Frame<Renderer>, view: View, staff: Staff) {
         let bottom = staff.y + staff.height;
         let first = view.first();
-        for (t, name) in self.changes.iter().rev().take_while(|(t, _)| *t >= first) {
+        for (t, name, _) in self.changes.iter().rev().take_while(|(t, ..)| *t >= first) {
             let x = view.x(*t);
             let top = staff.title - 21.;
             view.rect(frame, x, top, 2., bottom - top, view.paint(0.55));

@@ -104,12 +104,15 @@ impl Studio {
                 meter.hear(None, at);
             }
         }
-        self.history.hear(&line, at);
         let name = |line: &Line| line.session.as_ref().map(|session| session.name.clone());
         let names = |line: &Line| -> Vec<String> {
             line.tracks.iter().map(|track| track.name.clone()).collect()
         };
-        if name(&line) != name(&self.line) || names(&line) != names(&self.line) {
+        // The fall of a mixer peak must never become a recorded level.
+        if name(&line) != name(&self.line)
+            || names(&line) != names(&self.line)
+            || (line.state == State::Recording) != (self.line.state == State::Recording)
+        {
             self.meters = vec![Meter::default(); line.tracks.len()];
         }
         for (meter, track) in self.meters.iter_mut().zip(&line.tracks) {
@@ -127,6 +130,7 @@ impl Studio {
             _ => None,
         };
 
+        self.history.hear(&line, at, self.elapsed);
         self.line = line;
         self.heard_at = at;
         self.doubt = None;
@@ -184,7 +188,7 @@ impl Studio {
                         .start
                         .unwrap_or(f64::NEG_INFINITY)
                         .max(now - crate::meter::HOLD);
-                    reading.peak(sound.highest(since));
+                    reading.peak(sound.highest(since, self.line.state == State::Recording));
                 }
                 if let Some(start) = self.history.start
                     && let Some(second) = sound.last_clip
