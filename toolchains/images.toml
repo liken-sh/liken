@@ -33,7 +33,7 @@ oras = "ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a640010713443341
 # component runs it to sign each image it pushes. Both read this line,
 # so cosign is pinned by digest like the builders; grep for cosign
 # under liken/ and ci/ to list the users.
-cosign = "ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769"
+cosign = "ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
 # The SBOM generator that buildx runs on each image that a publish
 # pushes. No Dockerfile builds from it. Without this line, buildx pulls
 # its default generator by the moving tag stable-1, so the scanner
@@ -62,7 +62,7 @@ syft = "anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a01
 # component by its CPE, which is the only name that NVD has for the
 # kernel, the bootloaders, and the other files that the OS takes from
 # an upstream release.
-grype = "anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
+grype = "anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
 
 # The images that a manifest, a guide, a skill, or a test names by
 # tag. A check in ci/ fails when one of those files names an image
