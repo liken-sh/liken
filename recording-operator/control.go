@@ -374,7 +374,12 @@ func (p picture) at(now float64) picture {
 
 // steady returns the picture without what moves all the time.
 func (p picture) steady() picture {
+	instruments := p.Instruments
 	p.Now, p.Instruments, p.Tracks = 0, nil, slices.Clone(p.Tracks)
+	for _, each := range instruments {
+		// Whether the notes are saved is as important as the state.
+		p.Instruments = append(p.Instruments, picturedInstrument{Name: each.Name, Saving: each.Saving})
+	}
 	for index := range p.Tracks {
 		p.Tracks[index].Peak, p.Tracks[index].RMS = nil, nil
 	}

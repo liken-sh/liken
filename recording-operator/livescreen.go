@@ -156,12 +156,37 @@ func (c *control) drawLive(p *picture, now time.Time) {
 		return
 	}
 	for _, each := range c.view.instruments {
+		var drawn picturedInstrument
 		if c.notes == nil {
-			p.Instruments = append(p.Instruments, each.draw(nil))
-			continue
+			drawn = each.draw(nil)
+		} else {
+			c.notes.read(func(book *notebook) { drawn = each.draw(book) })
 		}
-		c.notes.read(func(book *notebook) { p.Instruments = append(p.Instruments, each.draw(book)) })
+		drawn.Saving = savesNotes(c.seen.shown, c.heard.current(now), each)
+		p.Instruments = append(p.Instruments, drawn)
 	}
+}
+
+// savesNotes reports whether the recorder of a session saves what somebody
+// plays on an instrument. The listener hears a keyboard that the recorder
+// doesn't have, such as one that was plugged in after the session started.
+//
+// The recorder reports only on the ports that it has. So every port that
+// plays the instrument has to be one of them, also after an edit of the
+// Studio.
+func savesNotes(r *recording.Recording, heard *recorderState, i viewedInstrument) bool {
+	if r == nil || r.Status.Snapshot == nil || heard == nil || !heard.Capturing || !heard.Notes[i.name].Capturing {
+		return false
+	}
+	at := slices.IndexFunc(r.Status.Snapshot.Instruments, func(held recording.Instrument) bool { return held.Name == i.name })
+	if at < 0 {
+		return false
+	}
+	return !slices.ContainsFunc(i.devices, func(wanted device) bool {
+		return !slices.ContainsFunc(r.Status.Snapshot.Instruments[at].Ports, func(p recording.Port) bool {
+			return wanted == device{p.Class, p.Selector} && slices.Contains(r.Status.RecorderPorts, p.Request)
+		})
+	})
 }
 
 // peakOf returns the level of a channel from its mixer.

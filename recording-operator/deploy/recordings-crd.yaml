@@ -420,6 +420,16 @@ spec:
                   description: >-
                     Where the recorder serves its state and its levels, such as
                     `10.42.0.17:8080`. Absent while no pod of the recorder runs.
+                recorderPorts:
+                  type: array
+                  description: >-
+                    The MIDI ports that this recorder has. Each entry is the
+                    `request` of a port in `snapshot.instruments`. A port that
+                    wasn't there when the recorder started isn't in the list,
+                    and its notes aren't saved. Absent when the recorder has
+                    no MIDI port, and while no pod of the recorder runs.
+                  items:
+                    type: string
                 archive:
                   type: object
                   description: "The progress of the archive."

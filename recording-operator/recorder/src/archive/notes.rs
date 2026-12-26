@@ -9,16 +9,19 @@
 //! - A log with broken lines makes a file of all the others. The archive gets
 //!   the log too, because a later release or a person may read more of it.
 
-use std::fs::{self, File};
-use std::io;
+use std::io::{self, BufWriter};
 
 use super::Archiver;
-use crate::copy::{self, Sha};
-use crate::notes::{FILE_NAME, score};
+use crate::copy::{self, Output};
+use crate::notes::FILE_NAME;
+use crate::notes::score::{self, Fault};
 use crate::report::{Notes, Reason};
 use crate::session::Instrument;
 use crate::summary::{Audio, NotesSum, NotesSums, Sum};
 use crate::volume::sync_directory;
+
+/// How much of a MIDI file goes to the archive with one write.
+const OUTPUT_BYTES: usize = 256 * 1024;
 
 /// Why an instrument's file isn't in the archive as it should be.
 enum Trouble {
@@ -115,7 +118,7 @@ impl Archiver<'_> {
                 Trouble::Archive(Reason::CopyFailed, format!("{doing}: {error}"))
             }
         };
-        // The file is small, so this reads all of it, unlike a track.
+        // The file is smaller than a track, so this reads all of it.
         let archived = match copy::hash_from_storage(&target) {
             Ok(sha) => Some(sha),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -143,25 +146,47 @@ impl Archiver<'_> {
                 return Err(Trouble::Notes(reason, message));
             }
         };
-        let path = self.source.join(FILE_NAME);
-        let score = score::write(&path, instrument, audio.sample_rate, audio.frames);
-        let score = score.map_err(|error| match error.kind() {
-            io::ErrorKind::Unsupported => Trouble::Format(error.to_string()),
-            _ => Trouble::Archive(
-                Reason::OutboxFailed,
-                format!("reading {FILE_NAME}: {error}"),
-            ),
-        })?;
-        let want = copy::hash_bytes(&score.file);
-        match archived {
+        let make = |out: io::Result<Output>| {
+            let mut out = BufWriter::with_capacity(OUTPUT_BYTES, out.map_err(failed("writing"))?);
+            let path = self.source.join(FILE_NAME);
+            let (rate, frames) = (audio.sample_rate, audio.frames);
+            let score = score::write(&path, instrument, rate, frames, &mut out).map_err(
+                |fault| match fault {
+                    Fault::Log(error) => {
+                        let message = format!("reading {FILE_NAME}: {error}");
+                        Trouble::Archive(Reason::OutboxFailed, message)
+                    }
+                    Fault::Output(error) => failed("writing")(error),
+                    Fault::Format(message) => Trouble::Format(message),
+                },
+            )?;
+            let out = out.into_inner().map_err(|error| error.into_error());
+            let (sha, bytes) = out.and_then(Output::finish).map_err(failed("writing"))?;
+            Ok((score, sha, bytes))
+        };
+        let partial = self.target.join(format!(".{name}.partial"));
+        let (score, sha, bytes) = match archived {
             // An earlier run ended before it wrote the summary.
-            Some(archived) if archived == want => {
-                let partial = self.target.join(format!(".{name}.partial"));
+            Some(archived) => {
+                let made = make(Ok(Output::nowhere()))?;
+                if made.1 != archived {
+                    return Err(Trouble::Archive(Reason::NameConflict, self.conflict(&name)));
+                }
                 copy::remove_if_exists(&partial).map_err(failed("cleaning up after"))?;
+                made
             }
-            Some(_) => return Err(Trouble::Archive(Reason::NameConflict, self.conflict(&name))),
-            None => self.write_file(&name, &score.file, want)?,
-        }
+            None => make(Output::create(&partial))
+                .and_then(|made| {
+                    self.place(made.1, &partial, &target, &name)
+                        .map_err(|(reason, message)| Trouble::Archive(reason, message))?;
+                    Ok(made)
+                })
+                .inspect_err(|_| {
+                    // A part of a file would keep space that the next run
+                    // needs.
+                    let _ = copy::remove_if_exists(&partial);
+                })?,
+        };
         (self.step)();
         sync_directory(&self.target).map_err(failed("syncing the directory of"))?;
         (self.step)();
@@ -170,25 +195,11 @@ impl Archiver<'_> {
             // Nobody knows whose a broken line was, so each instrument has it.
             lost: score.lost + broken,
             sum: Sum {
-                bytes: score.file.len() as u64,
-                sha256: copy::to_hex(&want),
+                bytes,
+                sha256: copy::to_hex(&sha),
             },
         };
         Ok((sum, warning(score.outside, log)))
-    }
-
-    fn write_file(&mut self, name: &str, bytes: &[u8], want: Sha) -> Result<(), Trouble> {
-        let partial = self.target.join(format!(".{name}.partial"));
-        let target = self.target.join(name);
-        let written = fs::write(&partial, bytes)
-            .and_then(|()| File::open(&partial)?.sync_all())
-            .map_err(|error| (Reason::CopyFailed, format!("writing {name}: {error}")))
-            .and_then(|()| self.place(want, &partial, &target, name));
-        written.map(|_| ()).map_err(|(reason, message)| {
-            // A part of a copy would keep space that the next run needs.
-            let _ = copy::remove_if_exists(&partial);
-            Trouble::Archive(reason, message)
-        })
     }
 }
 

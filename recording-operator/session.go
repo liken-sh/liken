@@ -100,9 +100,10 @@ func (s sessionFile) with(instruments []recording.Instrument, ports []recording.
 			}
 		}
 		for _, port := range instrument.Ports {
-			repeated := slices.ContainsFunc(held.Ports, func(p sessionPort) bool { return p.Name == port.Name })
+			device := deviceVariable(port.Request)
+			repeated := slices.ContainsFunc(held.Ports, func(p sessionPort) bool { return p.Name == port.Name || p.Device == device })
 			if slices.Contains(ports, port) && dnsLabel.MatchString(port.Name) && !repeated && sessionRoles[port.Role] != "" {
-				held.Ports = append(held.Ports, sessionPort{Name: port.Name, Role: sessionRoles[port.Role], Device: deviceVariable(port.Request)})
+				held.Ports = append(held.Ports, sessionPort{Name: port.Name, Role: sessionRoles[port.Role], Device: device})
 			}
 		}
 		if len(held.Ports) > 0 {

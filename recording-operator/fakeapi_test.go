@@ -90,6 +90,9 @@ type fakeAPI struct {
 	// forbidden has the resources that the client has no permission for.
 	forbidden map[string]bool
 
+	// unanswered has the resources whose lists and watches never answer.
+	unanswered map[string]bool
+
 	// terminating has the namespaces that are being deleted.
 	terminating map[string]bool
 
@@ -126,7 +129,7 @@ type fakeAPI struct {
 func startFakeAPI(t *testing.T) *fakeAPI {
 	api := &fakeAPI{
 		objects: map[string]map[string]object{}, changed: make(chan struct{}),
-		missing: map[string]bool{}, forbidden: map[string]bool{}, terminating: map[string]bool{}, overQuota: map[string]bool{},
+		missing: map[string]bool{}, forbidden: map[string]bool{}, unanswered: map[string]bool{}, terminating: map[string]bool{}, overQuota: map[string]bool{},
 		recorded: &eventstest.Events{}, reacted: func(string, string, string) {},
 	}
 	for resource := range kinds {
@@ -248,6 +251,10 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if a.isUnanswered(resource) {
+		<-r.Context().Done()
+		return
+	}
 	if a.isForbidden(resource) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = fmt.Fprint(w, `{"kind":"Status","reason":"Forbidden","code":403}`)
@@ -288,6 +295,12 @@ func (a *fakeAPI) isMissing(resource string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.missing[resource]
+}
+
+func (a *fakeAPI) isUnanswered(resource string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.unanswered[resource]
 }
 
 func (a *fakeAPI) isForbidden(resource string) bool {

@@ -50,7 +50,8 @@ impl Rig {
         let wake = Wake::new().unwrap();
         let beside = Beside::new(4, Levels::new(4), wake.clone());
         beside.begin(frames, Some(48_000), &[]);
-        let names = vec!["synth".to_owned()];
+        let instruments = self.session.instruments.iter();
+        let names = instruments.map(|i| i.name.clone()).collect();
         let overview = Arc::new(Mutex::new(overview::Notes::new(names)));
         let keeper = Keeper::new(
             &self.session_directory(),
@@ -325,4 +326,68 @@ fn the_thread_saves_the_last_notes_and_ends() {
     rig.keys.play(1, &[0x90, 60, 100]);
     handle.finish(Duration::from_secs(10));
     assert_eq!(rig.lines(), [Line::Run { frame: 0 }, note(1, "903c64")]);
+}
+
+#[test]
+fn many_messages_without_audio_lose_no_note() {
+    let mut rig = Rig::new();
+    let mut recorder = rig.recorder(0);
+    recorder.audio_until(SECOND, 4800);
+    recorder.keeper.turn();
+    // An expression pedal moves for 90 seconds while the interface is away.
+    for tick in 1..=900 {
+        let moves = [0xB0, 11, 80].repeat(100);
+        rig.keys.play(SECOND + tick * SECOND / 10, &moves);
+        recorder.keeper.turn();
+    }
+    let frames = 91 * 48_000 + 4800;
+    rig.keys.play(92 * SECOND - SECOND / 20, &[0x90, 60, 100]);
+    recorder.audio_until(92 * SECOND, frames);
+    recorder.beside.close();
+    recorder.keeper.turn();
+    assert_eq!((rig.state().count, rig.state().lost), (1, 0));
+    let lines = rig.lines();
+    let messages = lines
+        .iter()
+        .filter(|line| matches!(line, Line::Message { .. }));
+    assert_eq!(messages.count(), 90_001);
+}
+
+#[test]
+fn a_keyboard_that_plays_two_instruments_is_open_once_and_heard_by_both() {
+    let mut rig = Rig::new();
+    let mut second = rig.session.instruments[0].clone();
+    second.name = "sampler".into();
+    second.ports.truncate(1);
+    second.ports[0].name = "pads".into();
+    rig.session.instruments.push(second);
+    let mut recorder = rig.recorder(0);
+    // Two readers of one cable would each get a part of the messages.
+    for at in 0..20 {
+        rig.keys.play(SECOND + at, &[0x90, 40 + at as u8, 100]);
+        recorder.keeper.turn();
+    }
+    recorder.audio_until(2 * SECOND, 48_000);
+    recorder.keeper.turn();
+    let states = rig.board.current().notes.unwrap();
+    assert_eq!(
+        [&states["synth"], &states["sampler"]].map(|s| s.count),
+        [20; 2]
+    );
+    let overview = lock(&recorder.overview);
+    assert_eq!(overview.copy(0, 1), overview.copy(1, 1));
+    assert_eq!(overview.copy(1, 1)[0].1.len(), 20);
+    let lines = rig.lines();
+    for port in ["synth/keys", "sampler/pads"] {
+        let count = lines
+            .iter()
+            .filter(|line| matches!(line, Line::Message { port: of, .. } if of == port))
+            .count();
+        assert_eq!(count, 20, "of {port}");
+    }
+    let log = rig.session_directory().join(notes::FILE_NAME);
+    for instrument in &rig.session.instruments {
+        let score = notes::score::write(&log, instrument, 48_000, 48_000, &mut io::sink());
+        assert_eq!(score.unwrap().count, 20, "of {}", instrument.name);
+    }
 }

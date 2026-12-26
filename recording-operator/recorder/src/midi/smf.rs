@@ -37,7 +37,9 @@ fn division(sample_rate: u32) -> Option<(u16, u32)> {
 /// The events of one track.
 #[derive(Debug, Default)]
 pub struct Track {
-    bytes: Vec<u8>,
+    /// The caller can take these at any time, and the next event still
+    /// follows the last one.
+    pub bytes: Vec<u8>,
     /// The frame of the last event.
     at: u64,
 }
@@ -68,6 +70,12 @@ impl Track {
             // begins a meta event.
             _ => self.block(0xF7, message),
         }
+    }
+
+    /// Ends the track at a frame, after its last event. When each one ends
+    /// with the audio, the file is as long as that.
+    pub fn end(&mut self, frame: u64) {
+        self.meta(frame, END_OF_TRACK, &[]);
     }
 
     fn wait_until(&mut self, frame: u64) {
@@ -104,24 +112,32 @@ impl Track {
     }
 }
 
-/// Writes a file of these tracks. Every track ends at the frame `end`, so the
-/// file is as long as the audio. Returns `None` when the format can't have
-/// the sample rate, or that much of a track.
-pub fn file(name: &str, sample_rate: u32, end: u64, tracks: Vec<Track>) -> Option<Vec<u8>> {
+/// Returns what comes before the first of these tracks in the file: the
+/// header, and a track with the name and the tempo. `lengths` has the bytes
+/// of each track. Returns `None` when the format can't have the sample rate,
+/// or that much of a track.
+pub fn header(name: &str, sample_rate: u32, end: u64, lengths: &[u64]) -> Option<Vec<u8>> {
     let (division, quarter) = division(sample_rate)?;
     let mut first = Track::new(name);
     first.meta(0, TEMPO, &quarter.to_be_bytes()[1..]);
-    let count = u16::try_from(tracks.len() + 1).ok()?;
-    let mut file = b"MThd\0\0\0\x06\0\x01".to_vec();
-    file.extend(count.to_be_bytes());
-    file.extend(division.to_be_bytes());
-    for mut track in [first].into_iter().chain(tracks) {
-        track.meta(end, END_OF_TRACK, &[]);
-        file.extend(b"MTrk");
-        file.extend(u32::try_from(track.bytes.len()).ok()?.to_be_bytes());
-        file.extend(track.bytes);
+    first.end(end);
+    let count = u16::try_from(lengths.len() + 1).ok()?;
+    if lengths.iter().any(|length| u32::try_from(*length).is_err()) {
+        return None;
     }
-    Some(file)
+    let mut header = b"MThd\0\0\0\x06\0\x01".to_vec();
+    header.extend(count.to_be_bytes());
+    header.extend(division.to_be_bytes());
+    header.extend(track_header(first.bytes.len() as u64));
+    header.extend(first.bytes);
+    Some(header)
+}
+
+/// Returns what comes before the bytes of a track.
+pub fn track_header(length: u64) -> [u8; 8] {
+    let mut header = *b"MTrk\0\0\0\0";
+    header[4..].copy_from_slice(&(length as u32).to_be_bytes());
+    header
 }
 
 #[cfg(test)]
@@ -153,7 +169,10 @@ mod tests {
         track.message(150, &[0xF0, 1, 0xF7]);
         track.message(200, &[0xFA]);
         track.instrument("Piano");
-        let file = file("synth", 48_000, 328, vec![track]).unwrap();
+        track.end(328);
+        let length = track.bytes.len() as u64;
+        let header = header("synth", 48_000, 328, &[length]).unwrap();
+        let file = [&header, &track_header(length)[..], &track.bytes].concat();
         let want = [
             &b"MThd\0\0\0\x06\0\x01\0\x02\x5D\xC0"[..],
             b"MTrk\0\0\0\x15",
@@ -164,6 +183,14 @@ mod tests {
         ]
         .concat();
         assert_eq!(file, want);
+    }
+
+    #[test]
+    fn a_track_that_the_format_cannot_hold_is_refused() {
+        let most = u64::from(u32::MAX);
+        assert!(header("synth", 48_000, 0, &[most]).is_some());
+        assert!(header("synth", 48_000, 0, &[most + 1]).is_none());
+        assert!(header("synth", 44_101, 0, &[]).is_none());
     }
 
     #[test]

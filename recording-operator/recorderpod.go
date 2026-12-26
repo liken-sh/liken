@@ -71,7 +71,7 @@ func newRecorderPod(r *recording.Recording, image, session, midiClaim string, po
 	}
 	if midiClaim != "" {
 		object.Spec.ResourceClaims = append(object.Spec.ResourceClaims, corev1.PodResourceClaim{Name: midiVolume, ResourceClaimName: &midiClaim})
-		for _, port := range ports {
+		for _, port := range distinct(ports) {
 			container.Resources.Claims = append(container.Resources.Claims, corev1.ResourceClaim{Name: midiVolume, Request: port.Request})
 		}
 	}

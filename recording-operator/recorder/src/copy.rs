@@ -77,6 +77,68 @@ fn copy_in_parts(
     Ok(hash.finalize().into())
 }
 
+/// A file that is written from its start to its end, and hashed on the way.
+pub struct Output {
+    /// `None` for an output that only counts and hashes.
+    file: Option<File>,
+    hash: Sha256,
+    length: u64,
+    unsynced: usize,
+}
+
+impl Output {
+    pub fn create(path: &Path) -> io::Result<Self> {
+        // An earlier run can have left part of a file.
+        remove_if_exists(path)?;
+        let file = OpenOptions::new().write(true).create_new(true).open(path)?;
+        Ok(Self {
+            file: Some(file),
+            ..Self::nowhere()
+        })
+    }
+
+    /// Saves nothing.
+    pub fn nowhere() -> Self {
+        Self {
+            file: None,
+            hash: Sha256::new(),
+            length: 0,
+            unsynced: 0,
+        }
+    }
+
+    /// Returns the hash and the length when the storage has the file.
+    pub fn finish(self) -> io::Result<(Sha, u64)> {
+        if let Some(file) = &self.file {
+            file.sync_all()?;
+        }
+        Ok((self.hash.finalize().into(), self.length))
+    }
+}
+
+impl Write for Output {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let written = match &mut self.file {
+            Some(file) => file.write(bytes)?,
+            None => bytes.len(),
+        };
+        self.hash.update(&bytes[..written]);
+        self.length += written as u64;
+        self.unsynced += written;
+        if self.unsynced >= UNSYNCED_BYTES {
+            if let Some(file) = &self.file {
+                file.sync_data()?;
+            }
+            self.unsynced = 0;
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 pub fn remove_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),

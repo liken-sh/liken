@@ -105,6 +105,37 @@ func TestTheListenerReadsTheKeyboards(t *testing.T) {
 	})
 }
 
+// The access reaches every Synthesizer and Mixer of the cluster, so an account
+// that somebody else made under the screen's name must not have it.
+func TestOnlyTheScreensOwnAccountGetsTheLiveAccess(t *testing.T) {
+	subjects := func(w *world) []rbacv1.Subject {
+		return stored[clusterRoleBinding](t, w.api, liveAccessKind, liveRole).Subjects
+	}
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-screen", "namespace": namespace}})
+		w.offerLive(t, showing(true, false))
+		expectScreen(t, w.recorder(t), conditions.False, reasonNameTaken)
+		if got := subjects(w); len(got) != 0 {
+			t.Errorf("the binding has the subjects %+v, want none for somebody else's account", got)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.offerLive(t, showing(true, false))
+		if got := subjects(w); len(got) != 1 {
+			t.Fatalf("the binding has the subjects %+v, want the screen's own account", got)
+		}
+		w.api.edit(accountsKind, practiceKey+"-screen", func(a object) {
+			a["metadata"].(object)["ownerReferences"].([]any)[0].(object)["uid"] = "the-one-before"
+		})
+		w.wait(second)
+		if got := subjects(w); len(got) != 0 {
+			t.Errorf("the binding has the subjects %+v, want none for the account of an earlier Recorder", got)
+		}
+	})
+}
+
 func TestLiveReady(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -190,7 +221,7 @@ func TestTwoInstrumentsShareAPort(t *testing.T) {
 	if len(here) != 1 || here[0].request != "keys" || strings.Join(here[0].plays, " ") != "synth organ" {
 		t.Errorf("the listener claims %+v, want one port for both", here)
 	}
-	if !slices.Equal(away, []string{"keys-2"}) {
+	if !slices.Equal(away, []string{"keys2"}) {
 		t.Errorf("the ports %q are away, want the one on the other machine", away)
 	}
 }

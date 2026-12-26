@@ -34,11 +34,15 @@ func (b *clusterRoleBinding) path() string {
 // live in the one ClusterRoleBinding. An object for each Recorder would
 // stay behind when somebody deletes the Recorder, because an object of a
 // namespace can't own one of the cluster.
+//
+// Only an account that belongs to its Recorder is in the list. Somebody else
+// can have made one with the same name, and ensureScreen refuses that one.
+// The watch of a new account starts the pass that adds it.
 func (o *operator) settleLiveAccess(recorders []recording.Recorder) error {
 	subjects := []rbacv1.Subject{}
 	for index := range recorders {
 		each := &recorders[index]
-		if each.Spec.Shows() != (recording.Live{}) && each.Metadata.DeletionTimestamp == nil {
+		if each.Spec.Shows() != (recording.Live{}) && each.Metadata.DeletionTimestamp == nil && o.hasAccount(each) {
 			subjects = append(subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: screenName(each), Namespace: each.Metadata.Namespace})
 		}
 	}
@@ -60,6 +64,14 @@ func (o *operator) settleLiveAccess(recorders []recording.Recorder) error {
 		return fmt.Errorf("writing the ClusterRoleBinding %s: %w", liveRole, err)
 	}
 	return nil
+}
+
+// hasAccount reports whether the account with the name of a Recorder's screen
+// is the one that the operator made for this Recorder.
+func (o *operator) hasAccount(r *recording.Recorder) bool {
+	return slices.ContainsFunc(informer.CachedList[serviceAccount](o.watched.serviceAccounts.View()), func(each serviceAccount) bool {
+		return each.Namespace == r.Metadata.Namespace && each.Name == screenName(r) && ownedBy(&each, r.Metadata.UID)
+	})
 }
 
 // liveBinding returns nil while the cluster has no such object, as after an

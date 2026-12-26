@@ -165,6 +165,11 @@ type Status struct {
 	// levels, as ip:port. It is empty while no recorder's pod runs.
 	RecorderAddress string `json:"recorderAddress,omitempty"`
 
+	// RecorderPorts has the requests of the MIDI ports that this recorder
+	// has. Each one is the Request of ports in the snapshot. A recorder
+	// that starts while a keyboard is unplugged doesn't have its port.
+	RecorderPorts []string `json:"recorderPorts,omitempty"`
+
 	Archive Archive `json:"archive,omitzero"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`

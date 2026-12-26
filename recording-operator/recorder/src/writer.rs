@@ -317,7 +317,12 @@ impl<V: Volume> Writer<V> {
             return true;
         }
         match self.outbox.sync(saved_until) {
-            Ok(()) => self.synced = self.outbox.frames(),
+            Ok(()) => {
+                self.synced = self.outbox.frames();
+                if let Some(beside) = &self.beside {
+                    beside.synced();
+                }
+            }
             Err(error) => {
                 self.fail(&error, now);
                 self.lose_unsynced(cause_of(&error));
@@ -348,6 +353,9 @@ impl<V: Volume> Writer<V> {
             );
         }
         self.outbox.cut(self.synced);
+        if let Some(beside) = &self.beside {
+            beside.cut();
+        }
     }
 
     /// Finishes the files. `dropped` is the number of frames that arrived

@@ -2,7 +2,8 @@
 //! the audio.
 //!
 //! The lines since the last sync stay in memory. So after a full disk, or a
-//! sync that failed, the next one has them again.
+//! sync that failed, the next one has them again. When many are waiting, the
+//! journal syncs by itself.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader};
@@ -28,6 +29,8 @@ pub struct Journal {
     /// How much of `waiting` the file has.
     written: usize,
     most_waiting: usize,
+    /// The last sync failed.
+    is_failing: bool,
 }
 
 impl Journal {
@@ -40,6 +43,7 @@ impl Journal {
             waiting: Vec::new(),
             written: 0,
             most_waiting: MOST_WAITING_BYTES,
+            is_failing: false,
         }
     }
 
@@ -48,12 +52,23 @@ impl Journal {
         self.most_waiting = bytes;
     }
 
+    /// Whether the last sync failed. The caller decides when to try again.
+    pub fn is_failing(&self) -> bool {
+        self.is_failing
+    }
+
     /// Adds a line. Returns false when too much is waiting already, and the
-    /// line is then lost.
+    /// line is then lost. That happens only while the storage takes nothing,
+    /// because half of the space is enough for a sync.
     pub fn push(&mut self, line: &impl Serialize) -> bool {
         let Ok(line) = serde_json::to_vec(line) else {
             return false;
         };
+        let is_filling = |waiting: usize| waiting + line.len() >= self.most_waiting / 2;
+        if is_filling(self.waiting.len()) && !self.waiting.is_empty() && !self.is_failing {
+            // The error stays in `is_failing`.
+            let _ = self.sync();
+        }
         if self.waiting.len() + line.len() >= self.most_waiting {
             return false;
         }
@@ -89,6 +104,12 @@ impl Journal {
 
     /// Returns when the storage has every line.
     pub fn sync(&mut self) -> io::Result<()> {
+        let synced = self.sync_waiting();
+        self.is_failing = synced.is_err();
+        synced
+    }
+
+    fn sync_waiting(&mut self) -> io::Result<()> {
         self.write()?;
         let Some(file) = self.file.as_ref().filter(|_| self.written > 0) else {
             return Ok(());

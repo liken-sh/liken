@@ -256,7 +256,7 @@ impl Keeper {
             }
             self.save_overview();
         }
-        let saved = if due.anchor || self.fault.is_some() {
+        let saved = if due.anchor || self.fault.is_some() || self.log.is_failing() {
             self.log.sync()
         } else {
             self.log.write()

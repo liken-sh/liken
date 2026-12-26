@@ -55,7 +55,7 @@ func portRequest(name, class, selector string) resourceapi.DeviceRequest {
 func newMIDIClaim(r *recording.Recording, ports []recording.Port) *resourceClaim {
 	claim := &resourceClaim{}
 	claim.APIVersion, claim.Kind = "resource.k8s.io/v1", "ResourceClaim"
-	for _, port := range ports {
+	for _, port := range distinct(ports) {
 		claim.Spec.Devices.Requests = append(claim.Spec.Devices.Requests, portRequest(port.Request, port.Class, port.Selector))
 	}
 	claim.ObjectMeta = childMeta(r, midiSuffix+"-"+hashOf(claim.Spec), componentRecorder)

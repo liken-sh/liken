@@ -84,7 +84,7 @@ impl Wake {
 }
 
 struct Port {
-    source: Source,
+    path: Result<PathBuf, String>,
     device: Option<Device>,
     status: Status,
     parser: Parser,
@@ -92,28 +92,39 @@ struct Port {
 }
 
 pub struct Ports {
+    /// One for each device.
     ports: Vec<Port>,
+    /// The index in `ports` of each source.
+    sources: Vec<usize>,
     devices: Devices,
     retry: Duration,
 }
 
 impl Ports {
-    /// Opens every port that there is.
+    /// Opens every device that there is. Sources can name the same device,
+    /// such as a keyboard that plays two instruments. It's then open once,
+    /// because a hardware port refuses a second reader, and each of the
+    /// sources gets all of its messages.
     pub fn new(sources: Vec<Source>, devices: Devices) -> Self {
         let mut ports = Self {
-            ports: sources
-                .into_iter()
-                .map(|source| Port {
-                    status: Status::Missing(source.path.clone().err().unwrap_or_default()),
-                    retry_at: source.path.is_ok().then(Instant::now),
-                    source,
-                    device: None,
-                    parser: Parser::default(),
-                })
-                .collect(),
+            ports: Vec::new(),
+            sources: Vec::new(),
             devices,
             retry: RETRY,
         };
+        for Source { path, .. } in sources {
+            let known = ports.ports.iter().position(|port| port.path == path);
+            ports.sources.push(known.unwrap_or(ports.ports.len()));
+            if known.is_none() {
+                ports.ports.push(Port {
+                    status: Status::Missing(path.clone().err().unwrap_or_default()),
+                    retry_at: path.is_ok().then(Instant::now),
+                    path,
+                    device: None,
+                    parser: Parser::default(),
+                });
+            }
+        }
         ports.open_again();
         ports
     }
@@ -127,14 +138,15 @@ impl Ports {
         self
     }
 
+    /// The status of each source.
     pub fn statuses(&self) -> impl Iterator<Item = &Status> {
-        self.ports.iter().map(|port| &port.status)
+        self.sources.iter().map(|port| &self.ports[*port].status)
     }
 
     fn open_again(&mut self) {
         let now = Instant::now();
         for port in &mut self.ports {
-            if let (Some(at), Ok(path)) = (port.retry_at, &port.source.path)
+            if let (Some(at), Ok(path)) = (port.retry_at, &port.path)
                 && at <= now
             {
                 match (self.devices.open)(path) {
@@ -190,11 +202,16 @@ impl Ports {
     }
 
     /// Reads what every port has, and opens the ones that are due again.
-    /// `heard` gets the number of the port, the time, and the message or
+    /// `heard` gets the number of the source, the time, and the message or
     /// the loss. A port that leaves is a loss, too.
     pub fn read(&mut self, mut heard: impl FnMut(usize, u64, Heard)) {
         for (index, port) in self.ports.iter_mut().enumerate() {
-            port.read(self.retry, &mut |at, what| heard(index, at, what));
+            let sources = || (0..).zip(&self.sources).filter(|(_, port)| **port == index);
+            port.read(self.retry, &mut |at, what| {
+                for (source, _) in sources() {
+                    heard(source, at, what);
+                }
+            });
         }
         self.open_again();
     }
@@ -231,7 +248,7 @@ impl Port {
             Err(error) => error,
         };
         self.device = None;
-        if let Ok(path) = &self.source.path {
+        if let Ok(path) = &self.path {
             self.status = status_of(&error, path);
         }
         self.retry_at = Some(Instant::now() + retry);
@@ -314,6 +331,25 @@ pub mod tests {
                 (1, 2, vec![0xF0, 1, 2, 0xF7]),
             ]
         );
+    }
+
+    #[test]
+    fn sources_of_one_device_each_get_every_message() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut keys = Cable::new(directory.path(), "keys");
+        let sources = ["piano", "strings"].map(|name| source(name, keys.path.clone()));
+        let mut ports = Ports::new(sources.to_vec(), FRAMED);
+        keys.play(1, &[0xC0, 1]);
+        keys.play(2, &[0xC0, 2]);
+        let first = |port| [(port, 1, vec![0xC0, 1]), (port, 2, vec![0xC0, 2])];
+        let mut all = heard(&mut ports);
+        all.sort();
+        assert_eq!(all, [first(0), first(1)].concat());
+        keys.player = None;
+        ports.wait(&Wake::new().unwrap(), None);
+        assert_eq!(heard(&mut ports), [(0, 0, vec![]), (1, 0, vec![])]);
+        assert!(ports.statuses().all(|s| matches!(s, Status::Failed(_))));
+        assert_eq!(ports.statuses().count(), 2);
     }
 
     #[test]

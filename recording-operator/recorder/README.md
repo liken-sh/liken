@@ -112,6 +112,10 @@ has an instrument too:
 | `ports[].device` | The environment variable with the path of the device |
 | `parts[]` | Optional. `number`, and optionally `channel` from 1 to 16 and `patch`, as they were at the start |
 
+Two instruments can name the same `device`, because one keyboard can play
+both. The recorder opens it once, and each instrument gets every message: in
+the log, in `GET /state`, in `GET /overview`, and in its own MIDI file.
+
 A recorder's pod can have fewer ports than the session. `archive` needs
 every port that any pod of the session had, because it reads only the
 ports that its session file names.
@@ -233,7 +237,8 @@ Linux 5.14, the message gets the time at which the recorder read it, and
 
 A thread of its own reads the ports and writes this log and the overview. It
 writes each message at once, and an anchor with a sync every 2 seconds of
-audio, like the audio's sync. **The audio never waits for it.** The thread
+audio, like the audio's sync. While no audio arrives, it syncs after every
+2 MiB of the log. **The audio never waits for it.** The thread
 that writes the audio only copies numbers into memory for it. When the disk
 stalls, the kernel keeps up to 1 MiB for each port. When the outbox refuses
 the log, up to 4 MiB wait in memory. What doesn't fit is a `lost` line later.
@@ -382,7 +387,8 @@ two means. A key that a pedal holds isn't down. A key that was struck counts
 for at least 1 ms. The newest second isn't complete yet.
 
 The seconds count from the first frame, with the gaps. A gap at the end shows
-once there is audio after it.
+once there is audio after it. When a sync of the outbox fails, the files lose
+the audio since the last sync, and the overview loses it too.
 
 The overview has space for 36 hours of 32 tracks, or 12 days of 4, and for a
 million notes, where a note counts once for each second. Ten notes at a time
@@ -451,7 +457,8 @@ same length, compare the file with its `sha256` in `session.yaml`.
 After the tracks, `archive` writes `<instrument>.mid` for each instrument. It
 makes the file from the log of the notes, reads it back from the archive, and
 renames it, as it does with a track. An instrument that nobody played has a
-file without notes.
+file without notes. The file goes to the archive while it's made, so the memory
+doesn't grow with the session. For that, `archive` reads the log several times.
 
 - The format is 1, and one tick is one frame of the audio. At 48 kHz, a
   quarter note has 24000 ticks at 120 beats per minute. At higher rates the

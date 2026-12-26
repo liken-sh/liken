@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/behringer"
 	"github.com/liken-sh/liken/studio-operator/behringer/behringertest"
@@ -171,6 +172,69 @@ func TestEveryNoteReachesTheScreen(t *testing.T) {
 			if held.end == nil || *held.end-held.start != length {
 				t.Errorf("the note %d is %+v, want one of %v ms", number, held, length)
 			}
+		}
+	})
+}
+
+// A note that isn't saved must not look like a part of the session.
+func TestTheScreenKnowsWhichNotesAreSaved(t *testing.T) {
+	elsewhere := func(s *studio.Studio) { s.Status.Instruments[0].Ports[0].Node = "node-2" }
+	silent := strings.Replace(notesSaved, `"capturing":true,"count"`, `"capturing":false,"reason":"PortMissing","message":"The port keys is gone","count"`, 1)
+	cases := []struct {
+		name    string
+		studio  []func(*studio.Studio)
+		says    string
+		saving  bool
+		because string
+	}{
+		{"the recorder has the keyboard", nil, notesSaved, true, reasonSavingNotes},
+		{"the recorder has no port", []func(*studio.Studio){elsewhere, without("out")}, `{"capturing":true,"startedAt":"2026-12-22T00:15:02.12Z","frames":48128,"sampleRate":48000,"gaps":0,"gapFrames":0}`, false, reasonNoPorts},
+		{"the recorder has only the output of the synthesizer", []func(*studio.Studio){elsewhere}, notesSaved, false, reasonPortsMissing},
+		{"the recorder lost the port", nil, silent, false, "PortMissing"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newLiveRoom(t, recording.Live{Notes: true}, "0s", c.studio...)
+				if got := r.picture(t).Instruments[0]; got.Saving || !strings.Contains(r.line(t), `"saving":false`) {
+					t.Errorf("before the session, the line is %s, want saving to be false", r.line(t))
+				}
+				r.startSession()
+				r.recorders.sayText(c.says)
+				wait(second)
+				r.plays(keysLine(8000, "[60,96,7990,null]"))
+				wait(100 * time.Millisecond)
+				got := r.picture(t)
+				if got.State != stateRecording || len(got.Instruments[0].Channels) != 1 || got.Instruments[0].Saving != c.saving {
+					t.Errorf("the line is %s, want a recording with a note and saving to be %v", r.line(t), c.saving)
+				}
+				held, _ := conditions.Find(stored[recording.Recording](t, r.api, recordingsKind, namespace+"/"+got.Session.Name).Status.Conditions, conditionNotesCaptured)
+				if held.Reason != c.because {
+					t.Errorf("NotesCaptured has the reason %s, want %s", held.Reason, c.because)
+				}
+				r.recorders.setDown(true)
+				synctest.Wait()
+				if r.picture(t).Instruments[0].Saving {
+					t.Errorf("without the recorder, the line is %s, want saving to be false", r.line(t))
+				}
+			})
+		})
+	}
+}
+
+// The Studio can get another keyboard while a session lasts.
+func TestAKeyboardThatTheSessionDoesntKnowIsntSaved(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newLiveRoom(t, recording.Live{Notes: true}, "0s")
+		r.startSession()
+		r.recorders.sayText(notesSaved)
+		wait(second)
+		r.api.edit(studiosKind, namespace+"/"+studioName, func(s object) {
+			s["status"].(object)["instruments"].([]any)[0].(object)["ports"].([]any)[0].(object)["selector"] = "another"
+		})
+		wait(second)
+		if r.picture(t).Instruments[0].Saving {
+			t.Errorf("the line is %s, want saving to be false", r.line(t))
 		}
 	})
 }

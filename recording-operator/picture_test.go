@@ -327,6 +327,25 @@ func TestASessionWithoutLevelsIsStillRecording(t *testing.T) {
 	})
 }
 
+// A recorder that ends without a word may have saved nothing for seconds,
+// and nobody would play that take again if the screen said Recording.
+func TestTheScreenStopsSayingRecordingWhenTheRecorderDies(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.startSession()
+		r.expectPicture(t, stateRecording)
+		r.recorders.setDown(true)
+		synctest.Wait()
+		r.expectPicture(t, stateUnknown, messageNoRecorder)
+		if got := r.picture(t).Session.Seconds; got != 83.4 {
+			t.Errorf("the length is %v seconds, want the last known 83.4", got)
+		}
+		r.recorders.setDown(false)
+		wait(second)
+		r.expectPicture(t, stateRecording)
+	})
+}
+
 // The length doesn't fall back to zero when the recorder starts again.
 func TestTheLengthSurvivesTheRecorder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

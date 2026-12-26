@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
@@ -68,17 +69,20 @@ func recorderAddress(p *pod) string {
 	return net.JoinHostPort(p.Status.PodIP, strconv.Itoa(statePort))
 }
 
-// noteAddress writes the address of the recorder's pod, or removes it when
-// the pod is gone.
+// noteAddress writes the address of the recorder's pod and the MIDI ports
+// that it has, or removes them when the pod is gone.
 func (o *operator) noteAddress(r *recording.Recording, p *pod) error {
-	address := ""
+	address, ports := "", []string(nil)
 	if p != nil && belongs(p.ObjectMeta, r) {
 		address = recorderAddress(p)
 	}
-	if r.Status.RecorderAddress == address {
+	if address != "" {
+		ports = claimedRequests(p)
+	}
+	if r.Status.RecorderAddress == address && slices.Equal(r.Status.RecorderPorts, ports) {
 		return nil
 	}
-	return o.update(r, func(s *recording.Status) { s.RecorderAddress = address })
+	return o.update(r, func(s *recording.Status) { s.RecorderAddress, s.RecorderPorts = address, ports })
 }
 
 // ran reports whether the recorder's container has started in a pod.

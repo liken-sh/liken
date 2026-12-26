@@ -15,7 +15,7 @@ const SYSEX_END: u8 = 0xF7;
 const CLOCK: u8 = 0xF8;
 const ACTIVE_SENSING: u8 = 0xFE;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Heard<'a> {
     /// A whole message, with its status byte.
     Message(&'a [u8]),

@@ -40,7 +40,7 @@ func startFeed(ctx context.Context, transport http.RoundTripper, address string,
 	ctx, cancel := context.WithCancel(ctx)
 	f := &recorderFeed{address: address, tracks: tracks, changed: changed, cancel: cancel, heard: hearing{since: time.Now()}}
 	f.running.Go(func() {
-		keepFollowing(ctx, lineStream{transport: transport, address: address, path: "/state", silence: idleContact}, f.hearState)
+		keepFollowing(ctx, lineStream{transport: transport, address: address, path: "/state", silence: idleContact, ended: f.loseState}, f.hearState)
 	})
 	f.running.Go(func() {
 		keepFollowing(ctx, lineStream{transport: transport, address: address, path: "/levels", silence: levelsSilence}, f.hearLevels)
@@ -89,11 +89,24 @@ func (f *recorderFeed) hearState(line []byte) error {
 		return err
 	}
 	f.mu.Lock()
-	f.heard.state, f.heard.stateAt = &state, time.Now()
+	f.heard.state, f.heard.stateAt, f.heard.lost = &state, time.Now(), false
 	f.heard.warnings = f.heard.warnings.after(state, f.tracks, time.Now())
 	f.mu.Unlock()
 	f.changed()
 	return nil
+}
+
+// loseState forgets what the recorder said, because its connection ended. A
+// recorder that was killed can't say that it stopped saving. The state's
+// time limit is only for a connection that stays open and goes silent.
+func (f *recorderFeed) loseState() {
+	f.mu.Lock()
+	had := f.heard.state != nil
+	f.heard.state, f.heard.lost = nil, f.heard.lost || had
+	f.mu.Unlock()
+	if had {
+		f.changed()
+	}
 }
 
 func (f *recorderFeed) hearLevels(line []byte) error {

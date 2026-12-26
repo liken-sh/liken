@@ -273,7 +273,9 @@ all that it reads, and none of it is saved:
   `Studio`'s instruments, and which sounds the synthesizer has selected. This
   needs [`midi-operator`](https://liken.sh/midi/docs/guides/install/) and an
   [instrument](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi)
-  with `playedFrom`. The screen shows the notes during a session too.
+  with `playedFrom`. The screen shows the notes during a session too. Notes
+  that the session doesn't save then look like the notes before a session.
+  An example is a keyboard that you plugged in after the session started.
 
 During a session, the levels come from the recorder, also without `live`.
 

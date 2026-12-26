@@ -1,5 +1,7 @@
 //! How loud each track was in each second.
 
+use std::iter;
+
 use serde::ser::{Serialize, Serializer};
 
 use super::Line;
@@ -59,6 +61,18 @@ struct Track {
     squares: f64,
 }
 
+/// The state at the last sync of the files, to which a failed one goes back.
+#[derive(Debug, Default)]
+struct Mark {
+    running: usize,
+    heard: u64,
+    /// The peak and the squares of each track in the running second.
+    levels: Vec<(f32, f64)>,
+    end: u64,
+    gaps: usize,
+    last_gap: Option<(u64, u64)>,
+}
+
 /// The writer's thread adds each block that it saved.
 #[derive(Debug)]
 pub struct Tracks {
@@ -66,11 +80,18 @@ pub struct Tracks {
     /// The second that is running, and how many of its frames were heard.
     running: usize,
     heard: u64,
-    /// What an earlier recorder saved of the running second. Its frames
-    /// aren't known, so the louder of the two means counts.
+    /// What an earlier recorder saved of the second in which it ended. Its
+    /// frames aren't known, so the louder of the two means counts.
     earlier: Vec<(usize, Vec<Loudness>)>,
     /// The first second that the journal doesn't have in full.
     unsaved: usize,
+    /// The seconds for which the journal can have a line, also an outdated
+    /// one.
+    written: usize,
+    /// The seconds of the files that this recorder found. An earlier one can
+    /// have saved the levels of more, which its files then lost.
+    found: usize,
+    mark: Mark,
     /// The end of the audio, in frames.
     end: u64,
     /// Where audio is missing: the first second, and how many seconds the
@@ -89,6 +110,9 @@ impl Tracks {
             heard: 0,
             earlier: Vec::new(),
             unsaved: 0,
+            written: 0,
+            found: usize::MAX,
+            mark: Mark::default(),
             end: 0,
             gaps: Vec::new(),
             until: None,
@@ -110,7 +134,47 @@ impl Tracks {
             self.miss(gap.offset, gap.end(), sample_rate);
         }
         self.end = frames;
-        self.unsaved = (frames / u64::from(sample_rate.max(1))) as usize;
+        let rate = u64::from(sample_rate.max(1));
+        self.running = (frames / rate) as usize;
+        self.unsaved = self.running;
+        self.found = frames.div_ceil(rate) as usize;
+        self.mark();
+    }
+
+    /// Notes that the storage has all the audio so far.
+    pub fn mark(&mut self) {
+        self.mark = Mark {
+            running: self.running,
+            heard: self.heard,
+            levels: self.tracks.iter().map(|t| (t.peak, t.squares)).collect(),
+            end: self.end,
+            gaps: self.gaps.len(),
+            last_gap: self.gaps.last().copied(),
+        };
+    }
+
+    /// Forgets the audio since the last mark, because the files lost it. The
+    /// next block then makes a gap of it.
+    pub fn cut(&mut self) {
+        let mark = std::mem::take(&mut self.mark);
+        (self.running, self.heard, self.end) = (mark.running, mark.heard, mark.end);
+        self.gaps.truncate(mark.gaps);
+        if let (Some(last), Some(was)) = (self.gaps.last_mut(), mark.last_gap) {
+            *last = was;
+        }
+        let levels = mark.levels.iter().copied().chain(iter::repeat((0.0, 0.0)));
+        for (track, level) in self.tracks.iter_mut().zip(levels) {
+            (track.peak, track.squares) = level;
+            track.seconds.truncate(self.running);
+        }
+        self.unsaved = self.unsaved.min(self.running);
+        let earlier = self.earlier.iter().find(|(at, _)| *at == self.running);
+        if self.heard > 0 {
+            self.settle();
+        } else if let Some((second, values)) = earlier.cloned() {
+            self.put(second, &values);
+        }
+        self.mark();
     }
 
     fn miss(&mut self, start: u64, end: u64, sample_rate: u32) {
@@ -224,9 +288,14 @@ impl Tracks {
             .map(|(peak, mean)| [Tenths::read(*peak), Tenths::read(*mean)])
             .collect();
         let second = *second as usize;
+        self.written = self.written.max(second + 1);
+        if second >= self.found {
+            return;
+        }
         // The writer can be ahead of the thread that restores, so only the
         // second in which the earlier recorder ended can have both.
-        self.earlier.retain(|(at, _)| *at + 1 >= second);
+        self.earlier
+            .retain(|(at, _)| *at + 1 >= second && *at != second);
         self.earlier.push((second, values.clone()));
         if second == self.running && self.heard > 0 {
             self.settle();
@@ -239,14 +308,15 @@ impl Tracks {
     /// running one comes again when it has ended.
     pub fn unsaved(&mut self) -> Vec<Line> {
         let level = |value: Loudness| (value[0].decibels(), value[1].decibels());
-        let end = self.tracks.iter().map(|t| t.seconds.len()).max();
-        let lines = (self.unsaved..end.unwrap_or(0))
+        let end = self.seconds();
+        let lines = (self.unsaved..end.max(self.written))
             .filter_map(|second| {
                 let value = |track: &Track| track.seconds.get(second).copied();
                 let values = self.tracks.iter().map(|t| value(t).unwrap_or(SILENT));
                 let values: Vec<Loudness> = values.collect();
-                // A gap can have a day of these.
-                if values.iter().all(|value| *value == SILENT) {
+                // A gap can have a day of these. They only have to replace
+                // what the journal said before the files lost it.
+                if second >= self.written && values.iter().all(|value| *value == SILENT) {
                     return None;
                 }
                 let (peaks, means) = values.into_iter().map(level).unzip();
@@ -258,6 +328,7 @@ impl Tracks {
             })
             .collect();
         self.unsaved = self.unsaved.max(self.running);
+        self.written = end;
         lines
     }
 
@@ -344,6 +415,62 @@ mod tests {
         assert_eq!(seconds(5), [0]);
         // The second between them has no audio.
         assert_eq!(seconds(20), [0, 2]);
+    }
+
+    #[test]
+    fn a_cut_brings_back_the_second_and_the_gaps_of_the_last_mark() {
+        let mut tracks = Tracks::new(1);
+        tracks.hear(0, 10, 10, &[1.0; 10]);
+        tracks.hear(15, 10, 1, &[0.1]);
+        tracks.mark();
+        let (levels, gaps) = (copy(&tracks, 0), tracks.gaps().to_vec());
+        let mut journal = tracks.unsaved();
+        for _ in 0..2 {
+            tracks.hear(18, 10, 22, &[1.0; 22]);
+            assert_eq!(tracks.gaps(), [(1, 1)]);
+            tracks.hear(55, 10, 5, &[1.0; 5]);
+            journal.extend(tracks.unsaved());
+            tracks.cut();
+            assert_eq!(
+                (copy(&tracks, 0), tracks.gaps()),
+                (levels.clone(), &gaps[..])
+            );
+        }
+        tracks.hear(80, 10, 10, &[1.0; 10]);
+        assert_eq!(tracks.gaps(), [(1, 7)]);
+        journal.extend(tracks.unsaved());
+
+        // A later recorder finds the same in the journal.
+        let mut later = Tracks::new(1);
+        later.begin(90, 10, &[]);
+        journal.iter().for_each(|line| later.restore(line));
+        assert_eq!(copy(&later, 0), copy(&tracks, 0));
+    }
+
+    #[test]
+    fn audio_that_the_files_do_not_have_is_not_restored() {
+        let line = |second| Line::Tracks {
+            second,
+            peaks: vec![Some(0.0)],
+            means: vec![Some(0.0)],
+        };
+        let journal = [line(0), line(1), line(2)];
+        let mut tracks = Tracks::new(1);
+        // The recorder before this one lost its last two seconds.
+        tracks.begin(10, 10, &[]);
+        journal.iter().for_each(|line| tracks.restore(line));
+        assert_eq!(tracks.seconds(), 1);
+        tracks.hear(40, 10, 10, &[1.0; 10]);
+        let more = tracks.unsaved();
+
+        let mut later = Tracks::new(1);
+        later.begin(50, 10, &[]);
+        journal
+            .iter()
+            .chain(&more)
+            .for_each(|line| later.restore(line));
+        let want = [Some(0.0), None, None, None, Some(0.0)];
+        assert_eq!(copy(&later, 0)[0], want);
     }
 
     #[test]

@@ -830,3 +830,32 @@ fn the_rest_of_the_recorder_hears_where_each_saved_block_ended() {
     studio.play();
     assert_eq!(beside.due().newest, Some(want));
 }
+
+#[test]
+fn audio_that_a_failed_sync_lost_leaves_the_overview_too() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    let beside = Beside::new(2, Levels::new(2), Wake::new().unwrap());
+    studio.writer = studio.writer.telling(beside.clone());
+    studio.play_blocks(10);
+    studio.sync();
+    studio.play_blocks(20);
+    let failure = rustix::io::Errno::IO.raw_os_error();
+    studio.disk.sync_error.set(Some(failure));
+    studio.sync();
+    studio.disk.sync_error.set(None);
+    studio.play_blocks(20);
+    studio.finish();
+    studio.assert_files_match_the_log();
+    let gap = studio.gaps()[0];
+    let resumed = gap.end().div_ceil(RATE.into()) as usize;
+    assert_eq!(gap.offset, 1000);
+    let tracks = lock(beside.tracks());
+    assert_eq!(tracks.gaps()[0].0, 1);
+    let (peaks, _) = tracks.copy(0, tracks.seconds());
+    let silent = |second: usize| serde_json::to_string(&peaks[second]).unwrap() == "null";
+    assert!(
+        !silent(0) && (1..resumed - 1).all(silent) && !silent(4),
+        "{peaks:?}"
+    );
+}

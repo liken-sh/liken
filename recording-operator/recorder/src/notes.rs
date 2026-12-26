@@ -41,15 +41,13 @@ pub fn to_hex(bytes: &[u8]) -> String {
 
 /// Returns `None` for text that isn't a MIDI message in hexadecimal.
 pub fn from_hex(text: &str) -> Option<Vec<u8>> {
-    let digits: Option<Vec<u8>> = text
-        .chars()
-        .map(|digit| digit.to_digit(16).map(|value| value as u8))
+    let digit = |digit: u8| char::from(digit).to_digit(16).map(|value| value as u8);
+    let (pairs, rest) = text.as_bytes().as_chunks();
+    let bytes: Option<Vec<u8>> = pairs
+        .iter()
+        .map(|[high, low]| Some(digit(*high)? << 4 | digit(*low)?))
         .collect();
-    let digits = digits.filter(|digits| !digits.is_empty() && digits.len() % 2 == 0)?;
-    let bytes: Vec<u8> = digits
-        .chunks(2)
-        .map(|pair| pair[0] << 4 | pair[1])
-        .collect();
+    let bytes = bytes.filter(|bytes| !bytes.is_empty() && rest.is_empty())?;
     let ends = usize::from(bytes[0] == 0xF0 && bytes.last() == Some(&0xF7));
     let data = &bytes[1..bytes.len() - ends.min(bytes.len() - 1)];
     (bytes[0] >= 0x80 && data.iter().all(|byte| *byte < 0x80)).then_some(bytes)

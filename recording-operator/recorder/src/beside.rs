@@ -104,6 +104,16 @@ impl Beside {
         }
     }
 
+    /// Hears that the storage has every block so far.
+    pub fn synced(&self) {
+        lock(&self.0.tracks).mark();
+    }
+
+    /// Hears that every block since then is lost.
+    pub fn cut(&self) {
+        lock(&self.0.tracks).cut();
+    }
+
     /// Tells the keeper to save what it has, and to end.
     pub fn close(&self) {
         lock(&self.0.moment).closing = true;

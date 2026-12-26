@@ -116,6 +116,8 @@ recorder claims the MIDI ports of the instrument:
 Each port takes one virtual cable of its machine for as long as the
 session lasts. A machine has 4 of them unless you
 [add more](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables).
+Two instruments that are played from the same keyboard share one cable for
+it.
 A keyboard that a [live screen](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays)
 shows takes one more.
 

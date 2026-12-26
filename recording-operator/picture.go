@@ -346,6 +346,9 @@ type hearing struct {
 	since   time.Time
 	state   *recorderState
 	stateAt time.Time
+	// lost is true from the end of a connection that had a state until the
+	// next state.
+	lost bool
 	// peaks and rms have the levels of the tracks since the last line.
 	peaks    []float64
 	rms      []float64
@@ -449,7 +452,7 @@ func sessionState(r *recording.Recording, h hearing, m moment) (state, message s
 	case saves:
 		return stateRecording, warningOf(r, h, m.now)
 	case r.Status.RecorderAddress != "" && heard == nil:
-		if r.Status.StartedAt == nil && h.state == nil && m.now.Sub(h.since) < firstContact {
+		if r.Status.StartedAt == nil && h.state == nil && !h.lost && m.now.Sub(h.since) < firstContact {
 			return stateStarting, ""
 		}
 		return stateUnknown, messageNoRecorder

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,8 @@ import (
 const (
 	keysSelector = `device.attributes["midi.liken.sh"].vendor == "09e8" && device.attributes["midi.liken.sh"].direction == "Source"`
 	outSelector  = `device.attributes["midi.liken.sh"].vendor == "1397" && device.attributes["midi.liken.sh"].direction == "Source"`
+
+	secondOutSelector = `device.attributes["midi.liken.sh"].vendor == "4321" && device.attributes["midi.liken.sh"].direction == "Source"`
 
 	notesSaved = `{"capturing":true,"startedAt":"2026-12-22T00:15:02.12Z","frames":48128,"sampleRate":48000,"gaps":0,"gapFrames":0,"notes":{"synth":{"capturing":true,"count":12,"lost":0}}}`
 )
@@ -125,6 +128,63 @@ func TestTheRecorderGetsThePortsOfAnInstrument(t *testing.T) {
 	})
 }
 
+// addSecondSynth adds a rack that the same keyboard plays, with an output
+// of its own.
+func addSecondSynth(s *studio.Studio) {
+	spec, status := s.Spec.Instruments[0], s.Status.Instruments[0]
+	spec.Name, spec.Synthesizer = "organ", "rack-two"
+	status.Name, status.Synthesizer = spec.Name, spec.Synthesizer
+	status.Ports = slices.Clone(status.Ports)
+	status.Ports[2].MidiPort, status.Ports[2].Selector = "node-1-out-2", secondOutSelector
+	s.Spec.Instruments = append(s.Spec.Instruments, spec)
+	s.Status.Instruments = append(s.Status.Instruments, status)
+}
+
+// A machine has four virtual cables. A second one for the same keyboard
+// could be the one that is missing, and then the session has no notes.
+func TestTwoInstrumentsOfASessionShareTheirKeyboard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.addSynth(addSecondSynth)
+		w.api.change(func(*fakeAPI) { w.cluster.ports[secondOutSelector] = true })
+		w.arm(t)
+		w.recorders.sayText(strings.Replace(notesSaved, `"notes":{`, `"notes":{"organ":{"capturing":true,"count":12,"lost":0},`, 1))
+		w.wait(second)
+		if got := w.midiRequests(t); !slices.Equal(got, []string{"keys", "out", "out2"}) {
+			t.Errorf("the pod has the MIDI requests %q, want one for the keyboard and one for each output", got)
+		}
+		var file sessionFile
+		if err := json.Unmarshal([]byte(w.recorderFile(t)), &file); err != nil {
+			t.Fatal(err)
+		}
+		var devices []string
+		for _, instrument := range file.Instruments {
+			for _, port := range instrument.Ports {
+				devices = append(devices, instrument.Name+" "+port.Device)
+			}
+		}
+		if want := []string{"synth MIDI_DEVICE_KEYS", "synth MIDI_DEVICE_OUT", "organ MIDI_DEVICE_KEYS", "organ MIDI_DEVICE_OUT2"}; !slices.Equal(devices, want) {
+			t.Errorf("the session file has the devices %q, want %q", devices, want)
+		}
+		expect(t, w.recording(t), conditionNotesCaptured, conditions.True, reasonSavingNotes, "keys of organ, keys of synth, out of organ, out of synth")
+	})
+}
+
+// Without the keyboard, both instruments miss it.
+func TestTwoInstrumentsMissTheirKeyboard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.addSynth(addSecondSynth, without("keys"), func(s *studio.Studio) {
+			s.Status.Instruments[1].Ports[0].MidiPort, s.Status.Instruments[1].Ports[0].Node = "", ""
+		})
+		w.api.change(func(*fakeAPI) { w.cluster.ports[secondOutSelector] = true })
+		w.recorders.sayText(notesSaved)
+		w.arm(t)
+		w.wait(second)
+		expect(t, w.recording(t), conditionNotesCaptured, conditions.False, reasonPortsMissing, "started: keys of organ, keys of synth")
+	})
+}
+
 // The report says what became of the notes, and the audio is archived in
 // every case.
 func TestWhatTheArchiveSaysAboutTheNotes(t *testing.T) {
@@ -212,6 +272,10 @@ func TestTheAudioNeverWaitsForMIDI(t *testing.T) {
 			w.addSynth()
 			w.api.forbidden[synthesizersKind] = true
 		}, 0, []string{"keys", "out"}, reasonSavingNotes, ""},
+		{"the API server doesn't answer about Synthesizers", func(w *world) {
+			w.addSynth()
+			w.api.unanswered[synthesizersKind] = true
+		}, soundNamesPatience, []string{"keys", "out"}, reasonSavingNotes, ""},
 		{"somebody else has a claim of that name", func(w *world) {
 			w.addSynth()
 			ports := practicePorts()
@@ -373,12 +437,32 @@ func TestEachPortHasARequestOfItsOwn(t *testing.T) {
 	for _, port := range []string{"keys", "keys", "Keys", "keys-2", "Grand Piano (left)", "", strings.Repeat("k", 80)} {
 		got = append(got, names.next(port))
 	}
-	want := []string{"keys", "keys-2", "keys-3", "keys-2-2", "grand-piano-left", "port"}
+	want := []string{"keys", "keys2", "keys3", "keys22", "grand-piano-left", "port"}
 	if !slices.Equal(got[:6], want) || len(got[6]) > 50 {
 		t.Errorf("the requests are %q, want %q", got, want)
 	}
 	if got := deviceVariable("grand-piano-left"); got != "MIDI_DEVICE_GRAND_PIANO_LEFT" {
 		t.Errorf("the variable is %s, want MIDI_DEVICE_GRAND_PIANO_LEFT", got)
+	}
+}
+
+// midi-operator's driver also sets <variable>_1, _2 and so on for the devices
+// of a request. A request whose own variable is one of these would get the
+// device of another port, or give its own away.
+func TestNoRequestHasTheVariableOfAnother(t *testing.T) {
+	numbered := regexp.MustCompile(`_[0-9]+$`)
+	for _, ports := range [][]string{
+		{"keys-1", "keys"}, {"keys", "keys-1"}, {"keys", "keys", "keys-2"}, {"keys-1-2", "keys-1", "keys 1"}, {"1", "2"}, {"-1", "keys-1-"},
+	} {
+		names, seen := requestNames{}, map[string]bool{}
+		for _, port := range ports {
+			request := names.next(port)
+			variable := deviceVariable(request)
+			if numbered.MatchString(strings.TrimPrefix(variable, "MIDI_DEVICE_")) || seen[variable] || !dnsLabel.MatchString(request) {
+				t.Errorf("of the ports %q, %q has the variable %s, want one that no other request can have", ports, port, variable)
+			}
+			seen[variable] = true
+		}
 	}
 }
 

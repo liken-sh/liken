@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -39,15 +40,24 @@ var (
 // event follows such a failure.
 const retryAfterError = 30 * time.Second
 
+// soundNamesPatience is how long the first pass waits for an answer about the
+// Synthesizers. An API server that answers does so in much less.
+const soundNamesPatience = 3 * time.Second
+
 // watched has the watch of each kind that a pass reads.
 type watched struct {
 	recordings, studios, sources, pods, jobs, claims      *informer.Collection
 	recorders, deployments, serviceAccounts, roleBindings *informer.Collection
 
-	// A pass doesn't wait for these. They matter only for the live screen
-	// and the names of a synthesizer's sounds, and an operator without the
-	// permission to read them still has to record.
+	// A pass doesn't need these. They matter only for the live screen and the
+	// names of a synthesizer's sounds, and an operator without the permission
+	// to read them still has to record.
 	synthesizers, liveAccess *informer.Collection
+
+	// askedSynthesizers is true from the first answer about the
+	// Synthesizers on, also when it was a refusal, and after
+	// soundNamesPatience in any case.
+	askedSynthesizers *atomic.Bool
 }
 
 // needed has the watches that a pass can't do without.
@@ -59,9 +69,16 @@ func (w watched) all() []*informer.Collection {
 	return append(w.needed(), w.synthesizers, w.liveAccess)
 }
 
-// synced reports whether every store that a pass needs is complete. A pass before that would
-// miss a recorder's pod that is already running.
+// synced reports whether every store that a pass needs is complete. A pass
+// before that would miss a recorder's pod that is already running.
+//
+// The first pass also waits for the first answer about the Synthesizers. It
+// can be the one that takes the snapshot of a session, and the names of the
+// sounds would be missing from that session for good.
 func (w watched) synced() bool {
+	if !w.askedSynthesizers.Load() {
+		return false
+	}
 	return !slices.ContainsFunc(w.needed(), func(c *informer.Collection) bool { return !c.Synced() })
 }
 
@@ -97,6 +114,13 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	// operator before the CRDs, and sessions go on without it. Their
 	// informers then list again every few minutes, because the API server
 	// sends no event to these watches when a CRD appears.
+	askedSynthesizers := &atomic.Bool{}
+	asked := func() {
+		if !askedSynthesizers.Swap(true) {
+			signal()
+		}
+	}
+	defer time.AfterFunc(soundNamesPatience, asked).Stop()
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
 		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
@@ -112,8 +136,11 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 
 		// Only a snapshot reads the Synthesizers, so a knob that somebody
 		// turns starts no pass.
-		synthesizers: follow(all(synthesizersResource), nil, apierrors.IsNotFound),
-		liveAccess:   follow(informer.Source{Resource: liveAccessResource, FieldSelector: "metadata.name=" + liveRole}, anyChange(signal), nil),
+		synthesizers: informer.Start(ctx, watcher, all(synthesizersResource), informer.Options{Synced: asked, Absent: apierrors.IsNotFound, ListFailed: func(error) { asked() }}),
+
+		askedSynthesizers: askedSynthesizers,
+
+		liveAccess: follow(informer.Source{Resource: liveAccessResource, FieldSelector: "metadata.name=" + liveRole}, anyChange(signal), nil),
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}

@@ -1,7 +1,7 @@
 //! Makes a MIDI file of the log of the notes.
 
 use std::collections::BTreeMap;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 use super::timing::Timing;
@@ -10,10 +10,12 @@ use crate::journal;
 use crate::midi::{Action, PEDALS, action, smf};
 use crate::session::{Instrument, Role};
 
-/// The finished file of one instrument.
-#[derive(Debug, PartialEq)]
+/// The most bytes of tracks that wait in memory for their place in the file.
+const MOST_KEPT_BYTES: u64 = 4 * 1024 * 1024;
+
+/// What the finished file of one instrument has.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Score {
-    pub file: Vec<u8>,
     /// The notes in the file.
     pub count: u64,
     /// How many times the recorder lost something.
@@ -39,11 +41,24 @@ pub fn broken_lines(log: &Path) -> io::Result<Option<u64>> {
     Ok(Some(unreadable + wrong))
 }
 
+/// Why there is no file.
+#[derive(Debug)]
+pub enum Fault {
+    /// Reading the log failed.
+    Log(io::Error),
+    /// Writing the file failed.
+    Output(io::Error),
+    /// The format can't have this session.
+    Format(String),
+}
+
 /// A port, and a channel from 1, or 0 for the messages that have none.
 type Key = (usize, u8);
 
 struct Track {
     events: smf::Track,
+    /// The bytes that `events` had and doesn't have any more.
+    gone: u64,
     /// How many times each note was struck and not released.
     held: BTreeMap<u8, u32>,
     pedals: BTreeMap<u8, u8>,
@@ -99,18 +114,25 @@ impl Track {
     }
 }
 
-struct Writer<'a> {
+/// One pass over the log. The tracks come out of the log all at once, and the
+/// file has one after another. So each pass gives `out` a single track, and
+/// keeps those after it that are small.
+struct Pass<'a> {
     instrument: &'a Instrument,
     timing: &'a Timing,
     /// The run that wrote the lines that come now.
     run: Option<usize>,
     tracks: BTreeMap<Key, Track>,
-    count: u64,
-    lost: u64,
-    outside: u64,
+    score: Score,
+    /// The track that goes to `out`.
+    streamed: Option<Key>,
+    /// The tracks that stay in memory. Of all others, only the length does.
+    kept: &'a [(Key, u64)],
+    out: &'a mut dyn Write,
+    written: io::Result<()>,
 }
 
-impl Writer<'_> {
+impl Pass<'_> {
     fn port(&self, id: &str) -> Option<usize> {
         let ports = &self.instrument.ports;
         ports
@@ -132,20 +154,23 @@ impl Writer<'_> {
                 let is_note = matches!(action(&message), Some((_, Action::NoteOn { .. })));
                 let frame = self.run.and_then(|run| self.timing.frame_at(run, at));
                 let Some(frame) = frame else {
-                    self.outside += u64::from(is_note);
+                    self.score.outside += u64::from(is_note);
                     return;
                 };
-                self.count += u64::from(is_note);
-                self.track(port, &message).message(frame, &message);
+                self.score.count += u64::from(is_note);
+                let key = (port, action(&message).map_or(0, |(channel, _)| channel));
+                self.track(key).message(frame, &message);
+                self.settle(key);
             }
             Line::Lost { at, port } => {
                 let Some(port) = self.port(&port) else {
                     return;
                 };
-                self.lost += 1;
+                self.score.lost += 1;
                 if let Some(frame) = self.run.and_then(|run| self.timing.frame_at(run, at)) {
                     let tracks = self.tracks.range_mut((port, 0)..=(port, 16));
                     tracks.for_each(|((_, channel), track)| track.release(frame, *channel));
+                    self.settle_all();
                 }
             }
         }
@@ -157,11 +182,39 @@ impl Writer<'_> {
             for ((_, channel), track) in &mut self.tracks {
                 track.release(end, *channel);
             }
+            self.settle_all();
         }
     }
 
-    fn track(&mut self, port: usize, message: &[u8]) -> &mut Track {
-        let channel = action(message).map_or(0, |(channel, _)| channel);
+    /// Ends every track with the audio.
+    fn finish(&mut self, frames: u64) {
+        self.end_run();
+        for track in self.tracks.values_mut() {
+            track.events.end(frames);
+        }
+        self.settle_all();
+    }
+
+    fn settle_all(&mut self) {
+        let keys: Vec<Key> = self.tracks.keys().copied().collect();
+        keys.into_iter().for_each(|key| self.settle(key));
+    }
+
+    /// Takes the new bytes of a track out of memory.
+    fn settle(&mut self, key: Key) {
+        let is_kept = self.kept.iter().any(|(kept, _)| *kept == key);
+        let Some(track) = self.tracks.get_mut(&key).filter(|_| !is_kept) else {
+            return;
+        };
+        let bytes = &mut track.events.bytes;
+        if self.streamed == Some(key) && self.written.is_ok() {
+            self.written = self.out.write_all(bytes);
+        }
+        track.gone += bytes.len() as u64;
+        bytes.clear();
+    }
+
+    fn track(&mut self, (port, channel): Key) -> &mut Track {
         let instrument = self.instrument;
         self.tracks.entry((port, channel)).or_insert_with(|| {
             let port = &instrument.ports[port];
@@ -185,6 +238,7 @@ impl Writer<'_> {
             }
             Track {
                 events,
+                gone: 0,
                 held: BTreeMap::new(),
                 pedals: BTreeMap::new(),
             }
@@ -195,40 +249,82 @@ impl Writer<'_> {
 /// Reads the log and writes the file of one instrument. The audio has this
 /// rate and this length. The same log always makes the same file.
 ///
-/// It reads the log twice, because the frame of a message follows from an
-/// anchor after it. So the memory holds the anchors and the finished file, and
-/// never the whole log.
+/// The memory has the anchors and a few small tracks, however long the
+/// session is. So this reads the log several times: for the anchors, because
+/// the frame of a message follows from the one after it, for the lengths,
+/// which come before each track in the file, and for the tracks.
 pub fn write(
     log: &Path,
     instrument: &Instrument,
     sample_rate: u32,
     frames: u64,
-) -> io::Result<Score> {
+    out: &mut impl Write,
+) -> Result<Score, Fault> {
+    write_with_space(log, instrument, sample_rate, frames, out, MOST_KEPT_BYTES)
+}
+
+fn write_with_space(
+    log: &Path,
+    instrument: &Instrument,
+    sample_rate: u32,
+    frames: u64,
+    out: &mut impl Write,
+    most_kept: u64,
+) -> Result<Score, Fault> {
     let mut timing = Timing::new(sample_rate, frames);
-    journal::read(log, |line| timing.read(&line))?;
-    let mut writer = Writer {
-        instrument,
-        timing: &timing,
-        run: None,
-        tracks: BTreeMap::new(),
-        count: 0,
-        lost: 0,
-        outside: 0,
+    journal::read(log, |line| timing.read(&line)).map_err(Fault::Log)?;
+    let pass = |streamed, kept: &[(Key, u64)], out: &mut dyn Write| {
+        let mut pass = Pass {
+            instrument,
+            timing: &timing,
+            run: None,
+            tracks: BTreeMap::new(),
+            score: Score::default(),
+            streamed,
+            kept,
+            out,
+            written: Ok(()),
+        };
+        journal::read(log, |line| pass.read(line)).map_err(Fault::Log)?;
+        pass.finish(frames);
+        pass.written.map_err(Fault::Output)?;
+        Ok((pass.score, pass.tracks))
     };
-    journal::read(log, |line| writer.read(line))?;
-    writer.end_run();
-    let tracks = writer.tracks.into_values().map(|track| track.events);
-    let file = smf::file(&instrument.name, sample_rate, frames, tracks.collect());
-    let file = file.ok_or_else(|| {
-        let message = format!("a MIDI file can't have {sample_rate} ticks in each second");
-        io::Error::new(io::ErrorKind::Unsupported, message)
+
+    let (score, tracks) = pass(None, &[], &mut io::sink())?;
+    let lengths: Vec<(Key, u64)> = tracks.iter().map(|(key, t)| (*key, t.gone)).collect();
+    let bytes: Vec<u64> = lengths.iter().map(|(_, length)| *length).collect();
+    let header = smf::header(&instrument.name, sample_rate, frames, &bytes).ok_or_else(|| {
+        Fault::Format(format!(
+            "a MIDI file can't have {sample_rate} ticks in each second, or a track of more than 4 GiB"
+        ))
     })?;
-    Ok(Score {
-        file,
-        count: writer.count,
-        lost: writer.lost,
-        outside: writer.outside,
-    })
+    out.write_all(&header).map_err(Fault::Output)?;
+    let mut left = &lengths[..];
+    while let Some(((streamed, length), rest)) = left.split_first() {
+        let mut space = most_kept;
+        let small = rest.iter().take_while(|(_, length)| {
+            let left = space.checked_sub(*length);
+            space = left.unwrap_or(0);
+            left.is_some()
+        });
+        let (kept, rest) = rest.split_at(small.count());
+        out.write_all(&smf::track_header(*length))
+            .map_err(Fault::Output)?;
+        let (again, tracks) = pass(Some(*streamed), kept, out)?;
+        if again != score || tracks.get(streamed).map(|t| t.gone) != Some(*length) {
+            let message = "the log changed while the archive read it";
+            return Err(Fault::Log(io::Error::other(message)));
+        }
+        for (key, length) in kept {
+            let bytes = tracks.get(key).map_or(&[][..], |t| &t.events.bytes);
+            out.write_all(&smf::track_header(*length))
+                .and_then(|()| out.write_all(bytes))
+                .map_err(Fault::Output)?;
+        }
+        left = rest;
+    }
+    Ok(score)
 }
 
 #[cfg(test)]

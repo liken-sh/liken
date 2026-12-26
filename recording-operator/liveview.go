@@ -30,9 +30,11 @@ type viewedInstrument struct {
 	name string
 	// tracks are the channels that carry the instrument's sound.
 	tracks []string
-	// playedFrom has the names of the ports in the Studio, and requests has
-	// the names that the listener has for them.
+	// playedFrom has the names of the ports in the Studio, requests has the
+	// names that the listener has for them, and devices has what selects
+	// them, because the recorder has names of its own.
 	playedFrom, requests []string
+	devices              []device
 	// unplugged is true when no port that plays it has a device.
 	unplugged   bool
 	synthesizer *synthesizer
@@ -65,6 +67,7 @@ func seeLive(shows recording.Live, from *studio.Studio, mixers []studio.Mixer, s
 				if plays == each.Name {
 					held.playedFrom = append(held.playedFrom, port.names[index])
 					held.requests = append(held.requests, port.request)
+					held.devices = append(held.devices, device{port.class, port.selector})
 					held.unplugged = held.unplugged && port.node == ""
 				}
 			}
@@ -118,6 +121,9 @@ type picturedInstrument struct {
 	PlayedFrom []string `json:"playedFrom,omitempty"`
 	// Connected is absent while nobody knows.
 	Connected *bool `json:"connected,omitempty"`
+	// Saving is whether the recorder of the shown session saves the notes of
+	// this instrument now.
+	Saving bool `json:"saving"`
 	// Selection is the sound or the set of sounds that the instrument plays.
 	// It is absent while the synthesizer doesn't answer.
 	Selection string `json:"selection,omitempty"`

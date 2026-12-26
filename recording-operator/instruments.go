@@ -18,7 +18,7 @@ import (
 // MIDI can keep a session from starting.
 func (c *cluster) instrumentsOf(from studio.Studio, tracks []studio.WiredChannel) []recording.Instrument {
 	current, _ := from.CurrentInstruments()
-	names := requestNames{}
+	requests := sessionRequests{requestNames{}, map[device]string{}}
 	var instruments []recording.Instrument
 	for _, wired := range from.Spec.Instruments {
 		held := recording.Instrument{Name: wired.Name, Synthesizer: wired.Synthesizer}
@@ -30,7 +30,7 @@ func (c *cluster) instrumentsOf(from studio.Studio, tracks []studio.WiredChannel
 			for _, port := range current[at].Ports {
 				if port.Role != studio.RoleIn && port.Class != "" && port.Selector != "" {
 					held.Ports = append(held.Ports, recording.Port{
-						Name: port.Name, Role: string(port.Role), Request: names.next(port.Name), Class: port.Class, Selector: port.Selector,
+						Name: port.Name, Role: string(port.Role), Request: requests.of(port), Class: port.Class, Selector: port.Selector,
 					})
 				}
 			}
@@ -51,22 +51,60 @@ func returnsIn(instrument studio.InstrumentStatus, tracks []studio.WiredChannel)
 	return names
 }
 
-// requestNames gives each port of a claim a request with a name of its own.
+// sessionRequests gives the ports of a session their requests. Two
+// instruments that are played from one keyboard name the same port, and it
+// has one request, because each request takes a virtual cable.
+type sessionRequests struct {
+	names  requestNames
+	byPort map[device]string
+}
+
+// device is what selects a port in a claim.
+type device struct{ class, selector string }
+
+func (s sessionRequests) of(port studio.InstrumentPort) string {
+	wanted := device{port.Class, port.Selector}
+	if _, found := s.byPort[wanted]; !found {
+		s.byPort[wanted] = s.names.next(port.Name)
+	}
+	return s.byPort[wanted]
+}
+
+// distinct returns the first port of each request.
+func distinct(ports []recording.Port) []recording.Port {
+	var first []recording.Port
+	for _, port := range ports {
+		if !slices.ContainsFunc(first, func(p recording.Port) bool { return p.Request == port.Request }) {
+			first = append(first, port)
+		}
+	}
+	return first
+}
+
+// requestNames gives each request of a claim a name of its own.
 type requestNames map[string]bool
 
-var notInRequest = regexp.MustCompile(`[^a-z0-9]+`)
+var (
+	notInRequest    = regexp.MustCompile(`[^a-z0-9]+`)
+	numbersAtTheEnd = regexp.MustCompile(`(-[0-9]+)+$`)
+)
 
 // next returns a DNS label for a port, and adds a number when an earlier
 // port has it. No two names differ only in what deviceVariable replaces.
+//
+// No name ends with a hyphen and a number. midi-operator's driver also sets
+// MIDI_DEVICE_KEYS_1 for the first device of the request keys, and the
+// request keys-1 would have the same variable. So the port keys-1 gets the
+// request keys1.
 func (n requestNames) next(port string) string {
 	name := strings.Trim(notInRequest.ReplaceAllString(strings.ToLower(port), "-"), "-")
 	if name == "" {
 		name = "port"
 	}
-	name = shorten(name, 50)
+	name = numbersAtTheEnd.ReplaceAllStringFunc(shorten(name, 50), func(numbers string) string { return strings.ReplaceAll(numbers, "-", "") })
 	wanted := name
 	for count := 2; n[name]; count++ {
-		name = fmt.Sprintf("%s-%d", wanted, count)
+		name = fmt.Sprintf("%s%d", wanted, count)
 	}
 	n[name] = true
 	return name
