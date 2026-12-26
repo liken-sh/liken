@@ -3,7 +3,8 @@
 
 use crate::contract::{self, Line, State};
 use crate::elapsed::Elapsed;
-use crate::meter::{Meter, Reading};
+use crate::history::History;
+use crate::meter::{CLIP_SHOWN, Mark, Meter, Reading};
 use crate::stream::Heard;
 
 /// How long the last line counts, in seconds. `control` repeats its line
@@ -49,6 +50,7 @@ pub struct Studio {
     /// so the time stands still in every other state.
     elapsed: Option<Elapsed>,
     meters: Vec<Meter>,
+    pub history: History,
 }
 
 impl Default for Studio {
@@ -59,6 +61,7 @@ impl Default for Studio {
             doubt: Some(Doubt::NothingYet),
             elapsed: None,
             meters: Vec::new(),
+            history: History::default(),
         }
     }
 }
@@ -67,6 +70,7 @@ impl Studio {
     /// Takes what the stream did at second `at`.
     pub fn hear(&mut self, heard: &Heard, at: f64) {
         match heard {
+            Heard::Overview(past) => self.history.merge(past),
             Heard::Line(text) => match contract::read(text) {
                 Ok(line) => self.take(line, at),
                 Err(error) => {
@@ -90,6 +94,17 @@ impl Studio {
     }
 
     fn take(&mut self, line: Line, at: f64) {
+        if self.doubt.is_some() || at >= self.heard_at + SILENCE {
+            // The input could have had a signal while nobody was
+            // listening. The overview can restore continuous silence.
+            for sound in self.history.tracks.values_mut() {
+                sound.disconnect();
+            }
+            for meter in &mut self.meters {
+                meter.hear(None, at);
+            }
+        }
+        self.history.hear(&line, at);
         let name = |line: &Line| line.session.as_ref().map(|session| session.name.clone());
         let names = |line: &Line| -> Vec<String> {
             line.tracks.iter().map(|track| track.name.clone()).collect()
@@ -156,7 +171,32 @@ impl Studio {
 
     /// One reading for each track of the line.
     pub fn readings(&self, at: f64) -> Vec<Reading> {
-        self.meters.iter().map(|meter| meter.read(at)).collect()
+        let now = self.history.now(at);
+        self.meters
+            .iter()
+            .zip(&self.line.tracks)
+            .map(|(meter, track)| {
+                let mut reading = meter.read(at);
+                let sound = &self.history.tracks[&track.name];
+                if self.line.now.is_some() {
+                    let since = self
+                        .history
+                        .start
+                        .unwrap_or(f64::NEG_INFINITY)
+                        .max(now - crate::meter::HOLD);
+                    reading.peak(sound.highest(since));
+                }
+                if let Some(start) = self.history.start
+                    && let Some(second) = sound.last_clip
+                {
+                    reading.clipped = true;
+                    if now < start + second as f64 + CLIP_SHOWN {
+                        reading.mark = Mark::Clipping;
+                    }
+                }
+                reading
+            })
+            .collect()
     }
 
     /// The next second at which the picture changes if the stream stays
@@ -166,6 +206,19 @@ impl Studio {
             && doubt != Doubt::Told
         {
             return None;
+        }
+        // A live detail scrolls at the harness frame rate. The old
+        // stream only needs a frame when the clock or bars change.
+        if self.line.now.is_some()
+            && self.history.scrolling(at)
+            && (matches!(
+                self.line.state,
+                State::Recording | State::Interrupted | State::Starting | State::Stopping
+            ) || self.line.state == State::Ready
+                && self.history.flowing(at)
+                && (!self.line.dark || self.line.message.is_some()))
+        {
+            return Some(at);
         }
         let silence = Some(self.heard_at + SILENCE);
         let moving = self.elapsed.into_iter().flat_map(|elapsed| {
@@ -179,7 +232,6 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::meter::Mark;
 
     const READY: &str = r#"{"state":"ready"}"#;
 

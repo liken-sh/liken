@@ -127,8 +127,19 @@ fn control(examples: &[(&str, usize)]) -> String {
         .collect();
     std::thread::spawn(move || {
         for (line, times) in lines {
-            let (client, _) = listener.accept().expect("accepting the screen");
-            serve(client, &line, times);
+            loop {
+                let (mut client, _) = listener.accept().expect("accepting the screen");
+                let mut bytes = [0; 1024];
+                let n = client.read(&mut bytes).expect("reading the request");
+                // Model an older control that serves only the stream.
+                if bytes[..n].starts_with(b"GET /overview ") {
+                    let _ =
+                        client.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                    continue;
+                }
+                serve(client, &line, times);
+                break;
+            }
         }
     });
     url
@@ -140,7 +151,6 @@ fn example(name: &str) -> String {
 }
 
 fn serve(mut client: TcpStream, line: &str, times: usize) {
-    let _ = client.read(&mut [0; 1024]).expect("reading the request");
     let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
     let chunk = format!("{:x}\r\n{line}\r\n", line.len());
     client.write_all(head.as_bytes()).expect("answering");

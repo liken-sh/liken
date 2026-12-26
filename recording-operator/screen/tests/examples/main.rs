@@ -6,7 +6,9 @@
 //! enough.
 
 mod dark;
+mod live;
 mod older;
+mod song;
 mod studio;
 
 use image::Rgb;
@@ -81,7 +83,11 @@ fn every_example_has_the_border_of_its_state() {
     let mut studio = Studio::new(LAPTOP);
     for (name, want) in cases {
         studio.hear_until(&example(name), 12);
-        assert_eq!(border(&studio.draw(name)), want, "{name}");
+        let output = match name {
+            "recording" | "interrupted" | "starting" | "stopping" => format!("old-{name}"),
+            _ => name.into(),
+        };
+        assert_eq!(border(&studio.draw(&output)), want, "{name}");
     }
 }
 

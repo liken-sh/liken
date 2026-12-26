@@ -15,6 +15,7 @@ build:
 # point under the total in the report, so that a new platform's small
 # differences don't fail the build.
 COVERAGE_FLOOR ?= 95
+COVERAGE_REPORT ?= ../coverage-screen.xml
 
 test:
 	cargo fmt --check
@@ -24,7 +25,7 @@ test:
 	cargo clippy --no-default-features --all-targets --locked -- -D warnings
 	cargo test --no-default-features --locked
 	cargo llvm-cov --all-targets --locked --fail-under-lines $(COVERAGE_FLOOR)
-	cargo llvm-cov report --cobertura --output-path ../coverage-screen.xml
+	cargo llvm-cov report --cobertura --output-path $(COVERAGE_REPORT)
 
 # Writes a PNG file of every example, and of other surfaces and numbers of
 # tracks, to look at after a change to the page.

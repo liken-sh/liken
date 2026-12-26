@@ -8,10 +8,7 @@
 
 use iced_winit::core::Color;
 use liken_iced::palette;
-pub use liken_iced::screen::{
-    CANVAS_HEIGHT, DIM, LABEL, MARGIN_X, MARGIN_Y, SMALL, TINY, TRACK_OPACITY, canvas_width, faded,
-    fill, line_box, muted, rounded, text, track,
-};
+pub use liken_iced::screen::{TRACK_OPACITY, faded, fill, line_box, muted, rounded, text, track};
 
 use crate::studio::Status;
 
@@ -21,13 +18,15 @@ use crate::studio::Status;
 pub fn background(status: Status) -> Color {
     let page = palette::dark().page;
     match status {
-        Status::Ready => Color::from_rgb(page.r * 0.6, page.g * 0.6, page.b * 0.6),
+        Status::Ready | Status::Starting => {
+            Color::from_rgb(page.r * 0.6, page.g * 0.6, page.b * 0.6)
+        }
         _ => page,
     }
 }
 
 /// The text of the Ready screen, for someone who looks for it. It is
-/// brighter than [`DIM`] would make it, because it has the hint about the
+/// bright enough for the hint about the
 /// space bar.
 pub fn quiet() -> Color {
     faded(muted(), TRACK_OPACITY)
@@ -50,25 +49,13 @@ pub fn amber() -> Color {
 /// an eye.
 pub const BORDER: f32 = 36.0;
 
-/// The font size of the running time.
-pub const TIME: f32 = 300.0;
-/// The word on a page without a time.
-pub const WORD: f32 = 170.0;
-/// The state over the time.
-pub const TITLE: f32 = 66.0;
-/// What a person has to know now.
-pub const SENTENCE: f32 = 46.0;
+pub const RULE: Color = Color::from_rgb8(0x33, 0x39, 0x40);
+pub const LIGHT: Color = Color::from_rgb8(0x93, 0xa8, 0x77);
 
-/// The height of the capitals and digits of Source Sans 3, and the space
-/// above them in their line box, as multiples of the font size.
-pub const CAPITAL: f32 = 0.66;
-pub const ABOVE: f32 = 0.34;
-
-/// The space that the face leaves on the left of most letters and digits,
-/// as a multiple of the font size. Large type moves left by it, so its edge
-/// lines up with the small type below it.
-pub const BEARING: f32 = 0.045;
-
+pub fn mix(a: Color, b: Color, amount: f32) -> Color {
+    let channel = |x: f32, y: f32| y + (x - y) * amount * a.a;
+    Color::from_rgb(channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b))
+}
 #[cfg(test)]
 mod tests {
     use super::*;

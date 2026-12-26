@@ -5,7 +5,10 @@ use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
+use crate::contract::{Session, State};
 use crate::harness::Waker;
+use crate::overview::Overview;
+use std::sync::{Arc, Mutex};
 
 /// Where `control` serves the stream, on the loopback address of the pod.
 pub const ADDRESS: &str = "http://127.0.0.1:8081/screen";
@@ -27,9 +30,10 @@ const PAUSE: Duration = Duration::from_millis(500);
 const LONGEST: usize = 1024 * 1024;
 
 /// What the stream did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
     Line(String),
+    Overview(Box<Overview>),
     /// The stream ended, or a connection didn't open.
     End,
     /// The server had nothing to say for [`TIMEOUT`], so this side ended the
@@ -59,18 +63,44 @@ pub fn follow(url: String, heard: Sender<Event>, wake: Waker) {
             .timeout_per_read(Some(TIMEOUT))
             .build()
             .into();
-        let pass = |event| {
+        let wake = Arc::new(Mutex::new(wake));
+        let pass = move |event| {
             let at = Instant::now();
             let received = heard.send(Event { at, heard: event }).is_ok();
-            wake();
+            wake.lock().unwrap()();
             received
         };
 
+        // Only one outstanding request and one pending refresh. A slow
+        // recorder cannot block the stream or queue a pile of old reads.
+        let (request, pending) = std::sync::mpsc::sync_channel(1);
+        let report = pass.clone();
+        let overview_url = url.trim_end_matches("/screen").to_owned() + "/overview";
+        std::thread::spawn(move || {
+            let agent: ureq::Agent = ureq::Agent::config_builder()
+                .proxy(None)
+                .timeout_global(Some(TIMEOUT))
+                .build()
+                .into();
+            for () in pending {
+                if let Some(past) = overview(&agent, &overview_url)
+                    && !report(Heard::Overview(past))
+                {
+                    return;
+                }
+            }
+        });
         let mut told = String::new();
         loop {
+            let mut history = None;
             let (event, ended) = read(&agent, &url, |line| {
                 told.clear();
-                pass(Heard::Line(line))
+                let changed = refresh(&mut history, &line);
+                let listening = pass(Heard::Line(line));
+                if changed && listening {
+                    let _ = request.try_send(());
+                }
+                listening
             });
             // `control` can be away for minutes, so the log has each reason
             // once and not twice a second.
@@ -84,6 +114,49 @@ pub fn follow(url: String, heard: Sender<Event>, wake: Waker) {
             std::thread::sleep(PAUSE);
         }
     });
+}
+
+/// A new connection starts with no remembered session. A Starting line
+/// can precede the recorder, so try again at the first saved audio.
+type Revision = (String, u64, u64, bool);
+
+fn refresh(previous: &mut Option<Revision>, text: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Picture {
+        state: State,
+        session: Option<Session>,
+    }
+    let Ok(line) = serde_json::from_str::<Picture>(text) else {
+        return false;
+    };
+    let next = line
+        .session
+        .map(|s| (s.name, s.gaps, s.markers, line.state == State::Starting));
+    let changed = next.is_some() && next != *previous;
+    *previous = next;
+    changed
+}
+
+/// Older control has no overview. An unavailable or incomplete history
+/// leaves the live rows intact. Limit the document to room for 12 hours
+/// of 32 tracks of peaks and means, plus notes.
+fn overview(agent: &ureq::Agent, url: &str) -> Option<Box<Overview>> {
+    let mut response = match agent.get(url).call() {
+        Ok(response) => response,
+        Err(ureq::Error::StatusCode(404)) => return None,
+        Err(_) => {
+            // A replaced recorder can take a moment to answer. Try
+            // once more, then wait for the next change in the stream.
+            std::thread::sleep(PAUSE);
+            agent.get(url).call().ok()?
+        }
+    };
+    let reader = response
+        .body_mut()
+        .with_config()
+        .limit(64 * 1024 * 1024)
+        .reader();
+    serde_json::from_reader(BufReader::new(reader)).ok()
 }
 
 /// Opens the stream once and passes on each line until the stream ends or
@@ -140,7 +213,7 @@ fn ending(error: &ureq::Error) -> Heard {
 mod tests {
     use super::*;
     use std::io::Write;
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
     use std::sync::mpsc::{Receiver, channel};
 
     /// The limit on a wait for the thread under test, so a broken one fails
@@ -180,6 +253,80 @@ mod tests {
 
     fn line(text: &str) -> Heard {
         Heard::Line(text.into())
+    }
+
+    fn connection(listener: &TcpListener) -> TcpStream {
+        let listener = listener.try_clone().unwrap();
+        let (sender, receiver) = channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(listener.accept().unwrap().0);
+        });
+        let client = receiver
+            .recv_timeout(LIMIT)
+            .expect("the client did not connect");
+        client.set_read_timeout(Some(LIMIT)).unwrap();
+        client
+    }
+
+    #[test]
+    fn a_slow_overview_never_holds_up_the_stream() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/screen", listener.local_addr().unwrap());
+        let (sender, receiver) = channel();
+        follow(url, sender, Box::new(|| {}));
+        let mut stream = connection(&listener);
+        let _ = stream.read(&mut [0; 1024]).unwrap();
+        let text = r#"{"state":"recording","session":{"name":"a"}}"#;
+        stream
+            .write_all(body(&format!("{text}\n")).as_bytes())
+            .unwrap();
+        assert_eq!(hear(&receiver, 1), [line(text)]);
+        let mut request = connection(&listener);
+        let mut bytes = [0; 1024];
+        let n = request.read(&mut bytes).unwrap();
+        assert!(bytes[..n].starts_with(b"GET /overview "));
+        writeln!(stream, "{text}").unwrap();
+        assert_eq!(hear(&receiver, 1), [line(text)]);
+        let past = r#"{"session":"a"}"#;
+        request.write_all(body(past).as_bytes()).unwrap();
+        drop(request);
+        assert_eq!(
+            hear(&receiver, 1),
+            [Heard::Overview(Box::new(
+                serde_json::from_str(past).unwrap()
+            ))]
+        );
+    }
+
+    #[test]
+    fn only_a_change_in_the_history_calls_for_a_new_overview() {
+        let mut history = None;
+        assert!(!refresh(&mut history, "not JSON"));
+        assert!(!refresh(&mut history, r#"{"state":"ready"}"#));
+        assert!(refresh(
+            &mut history,
+            r#"{"state":"starting","session":{"name":"a"}}"#
+        ));
+        assert!(refresh(
+            &mut history,
+            r#"{"state":"recording","session":{"name":"a"}}"#
+        ));
+        assert!(!refresh(
+            &mut history,
+            r#"{"state":"recording","session":{"name":"a","seconds":3}}"#
+        ));
+        assert!(refresh(
+            &mut history,
+            r#"{"state":"recording","session":{"name":"a","gaps":1}}"#
+        ));
+        assert!(refresh(
+            &mut history,
+            r#"{"state":"recording","session":{"name":"a","gaps":1,"markers":1}}"#
+        ));
+        assert!(refresh(
+            &mut history,
+            r#"{"state":"recording","session":{"name":"b"}}"#
+        ));
     }
 
     #[test]
@@ -247,5 +394,27 @@ mod tests {
             }),
         );
         wakes.recv_timeout(LIMIT).expect("the end woke nobody");
+    }
+
+    #[test]
+    fn an_unavailable_recorder_gets_another_chance_to_send_history() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/overview", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for response in [
+                "HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\n\r\n".to_owned(),
+                body(r#"{"session":"a"}"#),
+            ] {
+                let (mut client, _) = listener.accept().unwrap();
+                let _ = client.read(&mut [0; 1024]).unwrap();
+                client.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .timeout_global(Some(TIMEOUT))
+            .build()
+            .into();
+        assert_eq!(overview(&agent, &url).unwrap().session, "a");
     }
 }

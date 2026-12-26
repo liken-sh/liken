@@ -1,222 +1,376 @@
-//! The picture: which page a status gets, how large everything is, and what
-//! is drawn again when something moves.
-
+//! One fixed set of labels, a slowly growing overview and a moving detail.
 pub mod border;
-pub mod foot;
-pub mod meters;
+mod divide;
+mod foot;
+mod marks;
+mod meters;
 pub mod pen;
-pub mod statement;
+mod rows;
+mod staff;
+mod statement;
 
+use crate::{
+    contract::Instrument,
+    dark, elapsed, look,
+    meter::{Mark, Reading},
+    studio::{Status, Studio},
+    words::Words,
+};
 use iced_wgpu::Renderer;
 use iced_widget::canvas::{self, Cache, Frame};
-use iced_winit::core::{Point, Rectangle, Size, Theme, mouse};
+use iced_winit::core::{Color, Point, Rectangle, Size, Theme, mouse};
+use rows::Rows;
 
-use self::meters::Meters;
-use crate::dark;
-use crate::elapsed;
-use crate::look;
-use crate::meter::Reading;
-use crate::studio::{Status, Studio};
-use crate::words::Words;
+type Canvas = Frame<Renderer>;
 
-/// A surface that is wider than this, in heights, puts its parts side by
-/// side. Stacked, they would be too small to read across a room.
-const WIDE: f32 = 2.4;
-
-/// How much larger text is on a wide surface.
-const WIDE_TEXT: f32 = 1.5;
-
-/// How the canvas fits a surface.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub struct Layout {
     pub size: Size,
-    /// The length in pixels of one canvas pixel.
     pub unit: f32,
-    pub wide: bool,
 }
 
 impl Layout {
     pub fn new(size: Size) -> Self {
-        let surface = (size.width as u32, size.height as u32);
         Self {
             size,
-            unit: size.height.max(1.0) / look::CANVAS_HEIGHT,
-            wide: look::canvas_width(surface) > look::CANVAS_HEIGHT * WIDE,
+            // Keep the name and meter columns apart even on a portrait surface.
+            unit: (size.height / 1080.).min(size.width / 1600.).max(0.001),
         }
     }
 
-    /// The length on the surface of a length on the canvas. The drawing code
-    /// scales each length by this and doesn't scale the frame, because a
-    /// scaled frame of `iced_wgpu` doesn't scale the width at which a text
-    /// breaks.
-    pub fn of(&self, length: f32) -> f32 {
-        length * self.unit
-    }
-
-    /// The length on the surface of a size of text, or of something that has
-    /// to fit around text. A wide surface has few rows for its size, so the
-    /// type that is right on a 16:9 monitor would be too small on it.
-    pub fn text(&self, size: f32) -> f32 {
-        self.of(size) * if self.wide { WIDE_TEXT } else { 1.0 }
-    }
-
-    /// The part of the surface inside the margins, where all text is.
-    pub fn inside(&self) -> Rectangle {
-        let across = self.of(look::MARGIN_X);
-        let down = self.of(look::MARGIN_Y);
-        Rectangle {
-            x: across,
-            y: down,
-            width: (self.size.width - 2.0 * across).max(1.0),
-            height: (self.size.height - 2.0 * down).max(1.0),
-        }
+    pub fn of(&self, n: f32) -> f32 {
+        self.unit * n
     }
 }
 
-/// Moves the edges of a rectangle to whole pixels, so they are sharp.
-pub fn snapped(shape: Rectangle) -> (Point, Size) {
-    let (left, top) = (shape.x.round(), shape.y.round());
-    let right = (shape.x + shape.width).round();
-    let bottom = (shape.y + shape.height).round();
-    (Point::new(left, top), Size::new(right - left, bottom - top))
+pub fn snapped(r: Rectangle) -> (Point, Size) {
+    let at = Point::new(r.x.round(), r.y.round());
+    (
+        at,
+        Size::new(
+            (r.x + r.width).round() - at.x,
+            (r.y + r.height).round() - at.y,
+        ),
+    )
 }
 
-/// The parts that move while a session is being recorded.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Moving {
-    pub elapsed: String,
-    pub readings: Vec<Reading>,
+#[derive(Clone, PartialEq)]
+struct Fixed {
+    words: Words,
+    instruments: Vec<Instrument>,
+    rows: Rows,
+    table: bool,
+    early: bool,
+    span: f64,
+    overview: bool,
+    notes: Vec<foot::Notice>,
+    disk: Option<String>,
 }
 
-/// Everything that one picture depends on. Two equal pages draw the same
-/// pixels, so the screen draws only when this changes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Page {
-    pub words: Words,
-    /// The screen is black, and nothing of the words is on it.
+    fixed: Fixed,
     pub dark: bool,
-    /// `None` outside Recording, when nothing on the page moves.
-    pub moving: Option<Moving>,
+    now: f64,
+    start: Option<f64>,
+    elapsed: Option<String>,
+    take: Option<String>,
+    readings: Vec<Reading>,
+    revision: u64,
+    peak_at: f64,
+    rows: Rows,
+    fade: f32,
+    slide: f32,
 }
 
 impl Page {
-    pub fn of(studio: &Studio, at: f64) -> Self {
+    pub fn status(&self) -> Status {
+        self.fixed.words.status
+    }
+
+    pub fn of(studio: &Studio, at: f64, old: Option<&Self>) -> Self {
+        let h = &studio.history;
+        let line = studio.line();
         let words = Words::of(studio, at);
-        let moving = (words.status == Status::Recording).then(|| Moving {
-            elapsed: elapsed::text(studio.elapsed(at).unwrap_or_default()),
-            readings: studio.readings(at),
+        let status = words.status;
+        let dark = dark::covers(studio, at);
+        let table = status == Status::Ready && (!h.flowing(at) || words.action.is_none());
+        let visible = !dark && !matches!(status, Status::Unknown(_));
+        let now = if visible && (!table || old.is_some_and(|p| p.fade > 0.)) {
+            h.now(at)
+        } else {
+            0.
+        };
+        let start = h.start.filter(|_| {
+            matches!(
+                status,
+                Status::Recording | Status::Interrupted | Status::Stopping
+            )
         });
-        Self {
+        let length = start.map_or(0., |s| now - s);
+        let span = divide::scale(length).0;
+        let overview = start.is_some() && h.overview;
+        let instruments = line
+            .instruments
+            .iter()
+            .map(|i| Instrument {
+                channels: Vec::new(),
+                ..i.clone()
+            })
+            .collect::<Vec<_>>();
+        let notes = if let Some(old) = old
+            && old.fixed.words == words
+            && old.fixed.table == table
+        {
+            old.fixed.notes.clone()
+        } else {
+            foot::notices(&words, table)
+        };
+        let count = notes.iter().map(|n| n.lines).sum();
+        let rows = if visible {
+            Rows::new(
+                studio,
+                now,
+                count,
+                old.map(|p| &p.fixed.rows).unwrap_or(&Rows::default()),
+            )
+        } else {
+            Rows::default()
+        };
+        let disk = line
+            .session
+            .as_ref()
+            .filter(|_| start.is_some())
+            .and_then(|s| s.free_seconds)
+            .map(statement::disk);
+        let fixed = Fixed {
             words,
-            dark: dark::covers(studio, at),
-            moving,
+            instruments,
+            rows: rows.clone(),
+            table,
+            early: start.is_some() && length < 30.,
+            span,
+            overview,
+            notes,
+            disk,
+        };
+        let mut readings = if visible { studio.readings(at) } else { vec![] };
+        let mut peak_at = at;
+        if let Some(old) = old
+            && at - old.peak_at < 0.25
+            && old.fixed.words.tracks == fixed.words.tracks
+            && old.status() == status
+        {
+            peak_at = old.peak_at;
+            for (r, before) in readings.iter_mut().zip(&old.readings) {
+                if matches!(r.mark, Mark::Peak(_) | Mark::BelowScale)
+                    && matches!(before.mark, Mark::Peak(_) | Mark::BelowScale)
+                {
+                    r.mark = before.mark;
+                }
+            }
         }
+        Self {
+            fixed,
+            dark,
+            now,
+            start,
+            elapsed: studio.elapsed(at).map(elapsed::text),
+            take: h.take.map(minutes),
+            readings,
+            revision: h.revision,
+            peak_at,
+            rows,
+            fade: if table { 0. } else { 1. },
+            slide: if overview { 1. } else { 0. },
+        }
+    }
+
+    fn length(&self) -> f64 {
+        self.start.map_or(0., |s| (self.now - s).max(0.))
+    }
+    fn column(&self) -> usize {
+        (self.length() * 220. / self.fixed.span) as usize
     }
 }
 
-/// Draws a page on a canvas. `still` keeps the geometry of everything that
-/// doesn't move, and whoever owns it clears it when the words change. Most
-/// of the text is in it, so a frame of the meters shapes little text.
+fn minutes(t: f64) -> String {
+    let t = (t + 1e-6) as u64;
+    format!("{}:{:02}", t / 60, t % 60)
+}
+
+#[derive(Default)]
+pub struct Layers {
+    names: Cache<Renderer>,
+    session: Cache<Renderer>,
+    detail: Cache<Renderer>,
+    motion: motion::Motion,
+}
+
+mod motion;
+
+impl Layers {
+    pub fn update(&mut self, old: &Page, page: &mut Page, at: f64) -> bool {
+        self.motion.animate(old, page, at);
+        let still = old.fixed != page.fixed
+            || old.rows != page.rows
+            || old.fade != page.fade
+            || old.slide != page.slide;
+        if still {
+            self.names.clear();
+        }
+        if still || old.column() != page.column() || old.revision != page.revision {
+            self.session.clear();
+        }
+        if !still && page.fade == 0. && old.dark == page.dark {
+            return false;
+        }
+        if still
+            || old.now != page.now
+            || old.revision != page.revision
+            || old.readings != page.readings
+            || old.elapsed != page.elapsed
+            || old.take != page.take
+            || old.start != page.start
+        {
+            self.detail.clear();
+            return true;
+        }
+        old.dark != page.dark
+    }
+
+    pub fn moving(&self) -> bool {
+        self.motion.active()
+    }
+}
+
 pub struct Picture<'a> {
     pub page: &'a Page,
-    pub still: &'a Cache<Renderer>,
+    pub studio: &'a Studio,
+    pub layers: &'a Layers,
+}
+
+struct Sheet<'a> {
+    p: &'a Page,
+    studio: &'a Studio,
+    layout: Layout,
+    left: f32,
+    now: f32,
+    right: f32,
+    ground: Color,
+    ink: Color,
+}
+
+impl Sheet<'_> {
+    fn x(&self, t: f64) -> f32 {
+        self.now - ((self.p.now - t) * 80.).round() as f32
+    }
+    fn sx(&self, t: f64) -> f32 {
+        352. + (440. * t / self.p.fixed.span).round() as f32
+    }
+    fn rect(&self, f: &mut Canvas, x: f32, y: f32, w: f32, h: f32, color: Color) {
+        let u = self.layout.unit;
+        let (pt, size) = snapped(Rectangle {
+            x: x * u,
+            y: y * u,
+            width: w * u,
+            height: h * u,
+        });
+        if size.width > 0. && size.height > 0. {
+            f.fill_rectangle(pt, size, color);
+        }
+    }
+    fn blend(&self, c: Color) -> Color {
+        look::mix(c, self.ground, self.p.fade)
+    }
 }
 
 impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
     type State = ();
-
     fn draw(
         &self,
-        _state: &Self::State,
+        _: &(),
         renderer: &Renderer,
-        _theme: &Theme,
+        _: &Theme,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        _: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
-        if self.page.dark {
-            return Vec::new();
+        let p = self.page;
+        if p.dark {
+            return vec![];
         }
-        let layout = Layout::new(bounds.size());
-        let words = &self.page.words;
-
-        let still = self.still.draw(renderer, bounds.size(), |frame| {
-            border::draw(frame, &layout, words.status);
-            foot::draw(frame, &layout, words);
-            let below = statement::draw(frame, &layout, words);
-            if words.status == Status::Recording {
-                Meters::new(&layout, &words.tracks, below).still(frame);
+        let size = bounds.size();
+        let layout = Layout::new(size);
+        let right = size.width / layout.unit - 64.;
+        let s = Sheet {
+            p,
+            studio: self.studio,
+            layout,
+            left: 356. + 480. * p.slide,
+            now: right - 140.,
+            right,
+            ground: look::background(p.status()),
+            ink: if p.start.is_some() {
+                look::text()
+            } else {
+                look::muted()
+            },
+        };
+        let still = self.layers.names.draw(renderer, size, |f| {
+            border::draw(f, &layout, p.status());
+            s.header(f);
+            if matches!(p.status(), Status::Unknown(_)) {
+                s.unknown(f);
+                return;
+            }
+            if p.fade < 1. {
+                s.table(f);
+            }
+            s.foot(f);
+            if p.fade > 0. {
+                s.axes(f, true);
+                for row in &p.rows.list {
+                    s.labels(f, row);
+                }
             }
         });
-        let Some(moving) = &self.page.moving else {
-            return vec![still];
-        };
-        let mut frame = Frame::new(renderer, bounds.size());
-        statement::time(&mut frame, &layout, words, &moving.elapsed);
-        let below = statement::below(&layout, words);
-        Meters::new(&layout, &words.tracks, below).moving(&mut frame, &moving.readings);
-        vec![still, frame.into_geometry()]
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn layout(width: f32, height: f32) -> Layout {
-        Layout::new(Size::new(width, height))
-    }
-
-    #[test]
-    fn the_canvas_is_1080_rows_tall() {
-        assert_eq!(layout(1920.0, 1080.0).unit, 1.0);
-        assert_eq!(layout(3840.0, 2160.0).unit, 2.0);
-    }
-
-    #[test]
-    fn only_a_very_wide_surface_puts_the_parts_side_by_side() {
-        let cases = [
-            ((1920.0, 1080.0), false),
-            ((2560.0, 1080.0), false),
-            ((1280.0, 400.0), true),
-            ((800.0, 1280.0), false),
-        ];
-        for ((width, height), want) in cases {
-            assert_eq!(layout(width, height).wide, want, "{width}x{height}");
+        let mut layers = vec![still];
+        if matches!(p.status(), Status::Unknown(_)) || p.fade == 0. {
+            return layers;
         }
-    }
-
-    #[test]
-    fn a_wide_surface_has_larger_text() {
-        assert_eq!(layout(1920.0, 1080.0).text(26.0), 26.0);
-        assert_eq!(layout(4000.0, 1080.0).text(26.0), 39.0);
-    }
-
-    #[test]
-    fn every_surface_has_room_inside_the_border() {
-        for (width, height) in [
-            (1920.0, 1080.0),
-            (1280.0, 400.0),
-            (800.0, 1280.0),
-            (1.0, 1.0),
-        ] {
-            let layout = layout(width, height);
-            let inside = layout.inside();
-            assert!(layout.unit > 0.0, "{width}x{height}");
-            assert!(inside.width >= 1.0 && inside.height >= 1.0);
+        if p.slide > 0. {
+            layers.push(self.layers.session.draw(renderer, size, |f| {
+                for row in &p.rows.list {
+                    s.past(f, row);
+                    s.music(f, row, true);
+                }
+                if p.slide < 1. {
+                    s.rect(
+                        f,
+                        352.,
+                        182.,
+                        442.,
+                        p.rows.end - 182.,
+                        look::faded(s.ground, 1. - p.slide),
+                    );
+                }
+            }));
         }
-    }
-
-    #[test]
-    fn a_shape_snaps_to_whole_pixels_without_a_gap_to_its_neighbor() {
-        let shape = |x: f32| Rectangle {
-            x,
-            y: 0.4,
-            width: 10.3,
-            height: 2.0,
-        };
-        let (first, size) = snapped(shape(0.0));
-        let (second, _) = snapped(shape(10.3));
-        assert_eq!((first, size), (Point::ORIGIN, Size::new(10.0, 2.0)));
-        assert_eq!(first.x + size.width, second.x);
+        layers.push(self.layers.detail.draw(renderer, size, |f| {
+            s.clock(f);
+            for row in &p.rows.list {
+                s.music(f, row, false);
+                s.sound(f, row);
+            }
+            s.across(f);
+            // During a move the old rows can still reach the new foot.
+            let foot = p.rows.axis - 36.;
+            if p.rows.end > foot {
+                s.rect(f, 40., foot, right - 16., 1044. - foot, s.ground);
+                s.axes(f, false);
+                s.foot(f);
+            }
+        }));
+        layers
     }
 }

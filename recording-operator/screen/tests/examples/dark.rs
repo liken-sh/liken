@@ -18,7 +18,7 @@ fn dark() -> Studio {
 
 #[test]
 fn every_pixel_of_a_dark_screen_is_black() {
-    assert!(is_black(&dark().draw("dark")));
+    assert!(is_black(&dark().draw("old-dark")));
     for surface in [RACK, (800, 1280)] {
         let mut studio = Studio::new(surface);
         studio.hear_until(&example("ready-dark"), 1);
@@ -46,7 +46,7 @@ fn the_first_picture_after_dark_is_the_whole_page() {
         "unknown-idle",
     ] {
         let mut lit = dark();
-        assert!(is_black(&lit.draw("dark")));
+        assert!(is_black(&lit.draw("old-dark")));
         lit.hear_until(&example(name), 0);
         let mut fresh = Studio::new(LAPTOP);
         fresh.hear_until(&example(name), 0);

@@ -47,11 +47,11 @@ fn both_sessions_are_on_the_page() {
     for (surface, prefix) in [(LAPTOP, ""), (RACK, "rack-")] {
         let mut studio = Studio::new(surface);
         let (width, height) = surface;
-        let corner = Rectangle {
-            x: width / 2,
-            y: height - height / 6,
+        let heading = Rectangle {
+            x: height * 4 / 10,
+            y: 0,
             width: width / 2,
-            height: height / 6,
+            height: height * 14 / 100,
         };
         for (last, last_fields) in LAST {
             studio.hear_until(&line(last_fields, None), 1);
@@ -65,23 +65,23 @@ fn both_sessions_are_on_the_page() {
                     "{name}"
                 );
                 let in_sentences = matches!(last, "retrying" | "failed");
-                assert_eq!(ink(&both, corner) == 0, in_sentences, "{name}");
+                assert_eq!(ink(&both, heading) == 0, in_sentences, "{name}");
             }
         }
     }
 }
 
-/// A take without audio is lost, so its line in the corner isn't as quiet as
+/// A take without audio is lost, so its line in the heading isn't as quiet as
 /// the one of a take that is saved.
 #[test]
-fn a_last_session_without_audio_is_amber_in_the_corner() {
+fn a_last_session_without_audio_is_amber_in_the_heading() {
     let mut studio = Studio::new(LAPTOP);
     let mut amber = |last: &str| {
         studio.hear_until(&line(last, Some(FAILED)), 1);
-        let picture = studio.draw("corner");
+        let picture = studio.draw("heading");
         let (width, height) = LAPTOP;
-        (width / 2..width)
-            .flat_map(|x| (height - height / 6..height).map(move |y| (x, y)))
+        (height * 4 / 10..width / 2)
+            .flat_map(|x| (0..height * 14 / 100).map(move |y| (x, y)))
             .filter(|(x, y)| kind(*picture.get_pixel(*x, *y)) == Kind::Amber)
             .count()
     };

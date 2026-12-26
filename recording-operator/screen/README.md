@@ -14,11 +14,12 @@ of both.
 
 | State | The border | The page |
 | --- | --- | --- |
-| Ready | None | The tracks that a session records, and what became of the last one |
+| Ready, quiet | None | The mixer inputs, the instruments and their sounds, and what became of the last session |
+| Ready, playing | None | Live levels and notes, and the reminder that nothing is being saved |
 | Ready, and no session can start | None | The words Not ready, why, and what to do. There is no hint about the space bar |
 | Ready, and `control` asks for a dark screen | None | Nothing. Every pixel is black |
 | Starting | A thin pale line | That no audio has been saved yet |
-| Recording | Solid red | The length of the session, and a level meter for each track |
+| Recording | Solid red | The session clock, the take, gaps and live rows |
 | Interrupted | Solid amber | The reason, and the length so far |
 | Stopping | Dashed red | That the room may still be recorded |
 | Unknown | Dashed amber | Whether a session may be running, and why the screen can't tell |
@@ -26,14 +27,43 @@ of both.
 A solid border is certain and a dashed one isn't. The state is always
 written out too, so nobody has to tell the colors apart.
 
-A meter runs from -60 to 0 dBFS. It rises at once and falls 20 dB in 1.5
-seconds, and a mark and a number hold the highest peak for 2 seconds. A
-track whose peak is below the scale shows `–` in place of the number.
+### Reading the rows
 
-- **`no signal`** in amber means that a track has stayed below -80 dBFS for
-  10 seconds. Check its cable, its phantom power, and its mute button.
-- **`CLIP`** on red means that a track reached full scale in the last 10
-  seconds. The end of its bar then stays red until the session ends.
+During a sound check, play a note or bring an input above -60 dBFS. When
+`control` sends live readings, the table gives way to grey rows. It comes
+back after 30 seconds without music. Grey audio is unsaved. Once the red
+border appears, a line separates the sound check from the saved audio in
+green. The session clock counts recorded time. The take clock counts from
+the first peak above -50 dBFS, pauses in silence and starts a new take
+after eight quiet seconds. It doesn't split the recording.
+
+The left column shows the session so far. The right one shows the last
+11 seconds on a 1920 × 1080 panel. Both use wall time. A labelled amber
+band marks a gap in the recording. A break in the stream leaves blank
+space where the screen has no readings. A stereo pair has its left channel
+above the line and its right below. The darker trace shows the peak, the
+lighter one the mean power over 150 ms. With peaks alone there is one trace.
+
+The meter rises at once and falls 20 dB in 1.5 seconds. A mark and a
+number hold the highest peak for two seconds. Below -60 dBFS the number
+becomes `–`.
+
+- **Silent** lists inputs never heard since the last session ended. Check
+  this list during sound check and again when it lights up for the first
+  30 seconds of recording. An unplugged microphone can be on this list.
+- **no signal** in amber means a previously heard input stayed below
+  -80 dBFS for ten seconds. Check its cable, phantom power and mute.
+- **CLIP** on red means a peak reached -0.1 dBFS in the last ten seconds.
+  Red marks remain on the saved sound and beside the meter.
+- **keys, but no sound** means a key was down for two seconds without
+  sound above -60 dBFS from its instrument.
+
+A bracket groups an instrument's notes with its sound. Each part gets a
+staff when it first plays. Bright notes are held, thin tails show sustain,
+and the ticks at the right show pan and level. In a crowded session the
+wheel and pedal lanes disappear first. If some parts have to share space,
+the title gives the count. A newly played part can replace one that has
+rested for 30 seconds.
 
 ## The stream
 
@@ -44,21 +74,50 @@ example of every state, and the tests of both programs read those files.
 | Field | Meaning |
 | --- | --- |
 | `state` | `ready`, `starting`, `recording`, `interrupted`, `stopping`, or `unknown` |
+| `now` | Milliseconds on control’s monotonic clock, also used for the start and end of notes |
+| `live` | Enables the live rows between sessions |
 | `studio` | The name of the `Studio` |
 | `message` | Why the state is what it is, or a warning. It can come with any state |
 | `dark` | `true` asks for a black screen. It comes only with `ready`, and never with a `message` |
 | `session.name` | The name of the active `Recording` |
 | `session.seconds` | The length of the session. The screen counts on between lines while the state is `recording` |
 | `session.gaps` | How many times audio was lost |
+| `session.markers` | How many markers are in the session |
+| `session.free_seconds` | How long the disk will last at this rate, available only during a session |
+| `tracks[].number` | Input number on the mixer |
 | `tracks[].name` | The name of a track, in the order of the session |
 | `tracks[].peak` | The highest level since the line before, in dBFS |
+| `tracks[].rms` | Mean power since the previous line in dBFS |
+| `instruments[]` | Each instrument's `name`, return `tracks`, `connected` flag, `playedFrom` ports, `selection` and patch `bank` |
+| `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode |
+| `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |
 | `last.directory` | The directory of that session in the archive |
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
 | `unsaved` | An older session, with the same fields as `last`. Its `state` is `failed`, or `saving` with a `message` |
 
+The screen pairs adjacent inputs named `X-left` and `X-right` and the
+two returns of an instrument. It uses the parts supplied by control and
+assumes a pitch bend range of two semitones each way. Patch changes are
+visible only when the screen witnessed the change.
+
+On connection with a session, when its name changes, and when the gap or
+marker count changes, the screen requests `GET /overview` beside the
+stream. It merges only a matching `session`. Track `peaks` and `means` start
+at second `from`. Each instrument channel lists `seconds` as a second
+number and pairs of key and milliseconds down. Gaps give the start and
+duration in seconds. Markers have `seconds` and a `label`.
+
+The lines fill in the time since the overview. The screen keeps up to
+12 hours of per-second history, with finer audio detail for the first
+five minutes it observes from the start. After a restart those minutes
+can look coarser. Without an overview the live rows take the whole width.
+With older control the screen uses arrival times, shows all recording
+inputs and keeps the table on Ready.
+
 An absent field means that there is nothing to say. A track has no `peak`
-when nothing is being measured. A `ready` line that has a `message` and no
+when nothing is being measured. An explicit null peak means silence.
+A `ready` line that has a `message` and no
 `tracks` is from a studio that can't start a session, for example because the
 mixer is off. The screen then says Not ready and leaves out the hint about
 the space bar.
@@ -71,14 +130,14 @@ the newest of those.
 | `last.state` | The screen says |
 | --- | --- |
 | `saving` | That the session is being saved. With a `message`, that it isn't saved yet, and the message, which starts with the time of the next try when there is one |
-| `saved` | The directory, in the corner |
+| `saved` | The directory beside Ready |
 | `failed` | That the session needs help, and the message |
 | `empty` | That the session has no audio |
 
 With `unsaved`, both sessions are on the page:
 
 - When nothing is wrong with `last`, the sentence is about `unsaved`. The
-  corner says what became of `last`: that it is saved, that it is being saved,
+  heading says what became of `last`: that it is saved, that it is being saved,
   or that it has no audio.
 - When `last` has a fault too, the sentence is about `last`. A short one after
   it says that an older session isn't saved either, and names its directory.
@@ -90,7 +149,7 @@ A screen that doesn't know a `last.state` says nothing about the session, so
 an older one shows only Ready for `empty`. It also ignores the `message` of
 `saving`.
 
-A text that is too long for the page gets smaller, and then loses its end.
+Long messages get smaller, wrap to a second line and then lose their end.
 
 `control` decides when the screen is dark, and the rest of a dark line is
 still the full picture. During an update, the two programs can be of
@@ -162,3 +221,19 @@ program goes on to check that its window is up to date.
 `make test` runs what CI runs. It needs `cage`, `wlr-randr`, and a Vulkan
 device, and Mesa's lavapipe is enough. `make pictures` writes a PNG file of
 every example to `target/pictures/`. Look at them after a change to the page.
+
+The single lines in `testdata/` are also fixtures for control. The live
+examples in `tests/examples/testdata/` have several JSON lines each.
+`tests/examples/song.rs` fills in the intervening levels and notes and
+builds a matching overview. To replay another stream, pass its lines and
+an optional overview document to `Studio::replay` in the picture tests.
+The last line sets the clock. Use `Studio::wait` to advance it.
+
+To measure the CPU time to build a frame after the caches are warm, run
+
+```sh
+cargo test --release --locked --test examples crowded_frame -- --nocapture
+```
+
+This averages 20 frames with 18 tracks and 16 parts. It includes layout
+and canvas drawing and leaves out GPU readback and PNG encoding.

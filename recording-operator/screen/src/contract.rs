@@ -38,6 +38,10 @@ impl<'de> Deserialize<'de> for State {
 #[serde(default)]
 pub struct Line {
     pub state: State,
+    /// Milliseconds on the monotonic clock that also dates the notes.
+    pub now: Option<f64>,
+    pub live: bool,
+    pub instruments: Vec<Instrument>,
     pub studio: String,
     /// Why the state is what it is, or a warning. It can come with any
     /// state.
@@ -64,6 +68,8 @@ pub struct Session {
     pub seconds: f64,
     /// How many times audio was lost.
     pub gaps: u64,
+    pub markers: u64,
+    pub free_seconds: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -72,7 +78,53 @@ pub struct Track {
     pub name: String,
     /// The highest level since the line before, in dBFS. A track has none
     /// when nothing is being measured.
+    #[serde(default, deserialize_with = "peak")]
     pub peak: Option<f64>,
+    pub rms: Option<f64>,
+    pub number: Option<u32>,
+}
+
+// An explicit null is digital silence. Only a missing field
+// means nobody measured the input.
+fn peak<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
+    Ok(Some(
+        Option::<f64>::deserialize(from)?.unwrap_or(f64::NEG_INFINITY),
+    ))
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Instrument {
+    pub name: String,
+    pub tracks: Vec<String>,
+    pub selection: Option<String>,
+    pub bank: Option<String>,
+    pub played_from: Vec<String>,
+    pub connected: Option<bool>,
+    pub parts: Vec<Part>,
+    pub channels: Vec<Channel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Part {
+    pub number: u8,
+    pub channel: u8,
+    pub patch: String,
+    pub bank: String,
+    pub level: u8,
+    pub pan: i8,
+    pub drums: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Channel {
+    pub channel: u8,
+    /// Key, velocity, press and release in milliseconds. A held key has no release.
+    pub notes: Vec<(u8, u8, f64, Option<f64>)>,
+    pub controllers: std::collections::BTreeMap<u8, u8>,
+    pub bend: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -181,7 +233,8 @@ mod tests {
             Some(Session {
                 name: "practice-1".into(),
                 seconds: 83.4,
-                gaps: 2
+                gaps: 2,
+                ..Session::default()
             })
         );
         assert_eq!(read.tracks[0].peak, Some(-12.5));
@@ -189,10 +242,27 @@ mod tests {
     }
 
     #[test]
+    fn a_line_has_the_mixer_and_the_instrument() {
+        let read = line(
+            r#"{"state":"recording","now":1000,"session":{"markers":2,"free_seconds":135},
+            "tracks":[{"name":"synth","number":8,"rms":-20}],
+            "instruments":[{"name":"synth","playedFrom":["keys"],"parts":[{"channel":1,"pan":-15}],
+            "channels":[{"channel":1,"notes":[[60,88,950,null]],"controllers":{"1":40}}]}]}"#,
+        );
+        assert_eq!(read.session.unwrap().free_seconds, Some(135.0));
+        assert_eq!(read.tracks[0].number, Some(8));
+        let synth = &read.instruments[0];
+        assert_eq!(synth.played_from, ["keys"]);
+        assert_eq!(synth.parts[0].pan, -15);
+        assert_eq!(synth.channels[0].notes[0], (60, 88, 950.0, None));
+        assert_eq!(synth.channels[0].controllers[&1], 40);
+    }
+
+    #[test]
     fn fields_of_a_newer_control_are_ignored() {
         let read = line(
             r#"{"state":"stopping","tempo":120,
-                "session":{"name":"a","seconds":7,"markers":[1]},
+                "session":{"name":"a","seconds":7,"new_markers":[1]},
                 "tracks":[{"name":"kick","color":"blue"}],
                 "last":{"state":"saved","files":4}}"#,
         );

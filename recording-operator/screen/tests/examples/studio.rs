@@ -56,8 +56,27 @@ impl Studio {
         self.now += f64::from(seconds);
     }
 
-    /// Draws the screen as it is now.
-    pub fn draw(&mut self, name: &str) -> image::RgbImage {
+    /// The lines carry control's monotonic time in milliseconds. Give
+    /// the first line of a session its history before playing on.
+    pub fn replay(&mut self, lines: &str, mut overview: Option<&str>) {
+        let mut lines = lines.lines().peekable();
+        while let Some(line) = lines.next() {
+            let fields: serde_json::Value = serde_json::from_str(line).unwrap();
+            self.now = fields["now"].as_f64().unwrap() / 1000.0;
+            self.client.hear(&Heard::Line(line.to_owned()), self.now);
+            if fields["session"].is_object()
+                && let Some(text) = overview.take()
+            {
+                self.client.overview(text);
+            }
+            if lines.peek().is_some() {
+                self.client.tick(self.now);
+            }
+        }
+    }
+
+    /// Build the same geometry for the benchmark and for the pictures.
+    pub fn frame(&mut self) {
         let (width, height) = self.surface;
         let size = Size::new(width as f32, height as f32);
         self.client.tick(self.now);
@@ -70,7 +89,12 @@ impl Studio {
             &renderer::Style::default(),
             mouse::Cursor::Unavailable,
         );
-        drop(interface);
+    }
+
+    /// Draws the screen as it is now.
+    pub fn draw(&mut self, name: &str) -> image::RgbImage {
+        self.frame();
+        let (width, height) = self.surface;
         let pixels = Headless::screenshot(
             &mut self.renderer,
             Size::new(width, height),

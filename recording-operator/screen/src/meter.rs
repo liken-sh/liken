@@ -1,10 +1,10 @@
 //! The behavior of one level meter, in dBFS and seconds.
 //!
 //! A meter rises to a new peak at once and falls at a fixed rate, so a
-//! short drum hit stays visible. The stream has only the peaks. The screen
+//! short drum hit stays visible. The screen
 //! computes the fall, and draws it at its own rate.
 
-/// The lowest level that a meter draws.
+/// The lowest level shown as a number.
 pub const FLOOR: f64 = -60.0;
 
 /// How fast a meter falls, in dB per second. It is the return time of a
@@ -13,19 +13,19 @@ pub const FLOOR: f64 = -60.0;
 const FALL: f64 = 20.0 / 1.5;
 
 /// How long the mark of the highest peak stays before it falls, in seconds.
-const HOLD: f64 = 2.0;
+pub(crate) const HOLD: f64 = 2.0;
 
 /// The level at which a track clips. A converter that runs out of range
 /// repeats its highest value, which is 0 dBFS or a hair below it.
-const CLIP: f64 = -0.1;
+pub const CLIP: f64 = -0.1;
 
 /// How long a clip is shown as happening now, in seconds. It is long enough
 /// to see for someone who looks up from an instrument.
-const CLIP_SHOWN: f64 = 10.0;
+pub(crate) const CLIP_SHOWN: f64 = 10.0;
 
 /// A track whose level stays below this is noise and no signal. A working
 /// microphone in a quiet room is above it.
-const SIGNAL: f64 = -80.0;
+pub const SIGNAL: f64 = -80.0;
 
 /// How long a track has to be below [`SIGNAL`] before the screen says so,
 /// in seconds.
@@ -50,7 +50,7 @@ pub enum Mark {
 /// What a meter shows at one instant.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Reading {
-    /// The bar and the peak mark, from 0 at [`FLOOR`] to 1 at 0 dBFS.
+    /// The bar and the peak mark, from 0 at -70 dBFS to 1 at 0 dBFS.
     pub level: f32,
     pub hold: f32,
     pub mark: Mark,
@@ -123,6 +123,25 @@ impl Heard {
     }
 }
 
+impl Reading {
+    /// The timestamped stream has every peak. Its mark is a sliding
+    /// maximum, independent of the return speed of the bar.
+    pub(crate) fn peak(&mut self, peak: Option<f64>) {
+        if self.mark == Mark::Unmeasured {
+            return;
+        }
+        let db = peak.unwrap_or(f64::NEG_INFINITY);
+        self.hold = along(db);
+        if matches!(self.mark, Mark::Peak(_) | Mark::BelowScale) {
+            self.mark = if db < FLOOR {
+                Mark::BelowScale
+            } else {
+                Mark::Peak(db.round() as i32)
+            };
+        }
+    }
+}
+
 impl Meter {
     /// Takes the peak from a line that arrived at second `at`. A line with
     /// no peak empties the meter and keeps the memory of a clip.
@@ -171,7 +190,7 @@ impl Meter {
     /// `at` while something falls, and otherwise the end of a wait.
     pub fn next_change(&self, at: f64) -> Option<f64> {
         let heard = self.heard.as_ref()?;
-        let visible = |level: f64, rest: f64| level > rest.max(FLOOR);
+        let visible = |level: f64, rest: f64| level > rest.max(-70.0);
 
         let bar = visible(heard.level(at), heard.peak).then_some(at);
         let hold = visible(heard.hold(at), heard.peak).then_some((heard.held_at + HOLD).max(at));
@@ -186,9 +205,23 @@ impl Meter {
     }
 }
 
-/// The place of a level on the scale, from 0 at [`FLOOR`] to 1 at 0 dBFS.
+/// The place of a level on the scale, from 0 at -70 dBFS to 1 at 0 dBFS.
 pub fn along(level: f64) -> f32 {
-    ((level - FLOOR) / -FLOOR).clamp(0.0, 1.0) as f32
+    let points = [
+        (-70.0, 0.0),
+        (-60.0, 0.025),
+        (-50.0, 0.075),
+        (-40.0, 0.15),
+        (-30.0, 0.30),
+        (-20.0, 0.50),
+        (0.0, 1.0),
+    ];
+    for [(low, bottom), (high, top)] in points.array_windows() {
+        if level <= *high {
+            return (bottom + (top - bottom) * (level - low).max(0.0) / (high - low)) as f32;
+        }
+    }
+    1.0
 }
 
 #[cfg(test)]
@@ -207,8 +240,10 @@ mod tests {
     fn the_scale_runs_from_the_floor_to_full_scale() {
         let cases = [
             (-144.5, 0.0),
-            (-60.0, 0.0),
-            (-30.0, 0.5),
+            (-70.0, 0.0),
+            (-60.0, 0.025),
+            (-30.0, 0.3),
+            (-25.0, 0.4),
             (0.0, 1.0),
             (3.0, 1.0),
         ];

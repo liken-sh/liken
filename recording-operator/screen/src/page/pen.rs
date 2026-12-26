@@ -45,7 +45,7 @@ fn fits(content: &str, size: f32, room: Size) -> bool {
 /// As much of the start of `content` as fits into `room`, with an ellipsis
 /// in place of the rest. A sentence has its most important part first.
 pub fn start(content: &str, size: f32, room: Size) -> String {
-    if fits(content, size, room) {
+    if content.is_empty() || fits(content, size, room) {
         return content.into();
     }
     let short = |end: usize| format!("{}…", content[..end].trim_end());
@@ -63,15 +63,26 @@ pub fn cut(content: &str, size: f32, width: f32) -> String {
         return content.into();
     }
     let letters: Vec<char> = content.chars().collect();
-    (1..letters.len())
-        .rev()
-        .map(|kept| {
-            let start: String = letters[..kept.div_ceil(2)].iter().collect();
-            let end: String = letters[letters.len() - kept / 2..].iter().collect();
-            format!("{start}…{end}")
-        })
-        .find(|text| fits(text))
-        .unwrap_or_default()
+    let shortened = |kept: usize| {
+        let start: String = letters[..kept.div_ceil(2)].iter().collect();
+        let end: String = letters[letters.len() - kept / 2..].iter().collect();
+        format!("{start}…{end}")
+    };
+    let mut low = 0;
+    let mut high = letters.len();
+    while low + 1 < high {
+        let mid = (low + high) / 2;
+        if fits(&shortened(mid)) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    if low == 0 {
+        String::new()
+    } else {
+        shortened(low)
+    }
 }
 
 /// The edge of the text that its position gives.
@@ -79,6 +90,7 @@ pub fn cut(content: &str, size: f32, width: f32) -> String {
 pub enum Side {
     Left,
     Right,
+    Center,
 }
 
 /// Draws text with its top at `at.y`, broken into lines of at most `width`.
@@ -91,7 +103,7 @@ pub fn write(
     width: f32,
     color: Color,
 ) {
-    frame.fill_text(Text {
+    let text = Text {
         content: content.into(),
         position: at,
         max_width: width,
@@ -102,12 +114,68 @@ pub fn write(
         align_x: match side {
             Side::Left => Alignment::Left,
             Side::Right => Alignment::Right,
+            Side::Center => Alignment::Center,
         },
         align_y: Vertical::Top,
         shaping: Shaping::Advanced,
-    });
+    };
+    // Repeat the mask to strengthen thin strokes at a distance.
+    // Leave translucent text alone during fades.
+    if color.a == 1. {
+        frame.fill_text(text.clone());
+    }
+    frame.fill_text(text);
 }
 
+pub fn width(text: &str, size: f32) -> f32 {
+    measure(text, size, f32::INFINITY).width
+}
+
+impl super::Sheet<'_> {
+    pub fn text(
+        &self,
+        frame: &mut super::Canvas,
+        position: (f32, f32),
+        content: impl Into<String>,
+        size: f32,
+        color: Color,
+        side: Side,
+    ) {
+        let u = self.layout.unit;
+        write(
+            frame,
+            content,
+            Point::new(position.0 * u, (position.1 - size) * u),
+            side,
+            size * u,
+            f32::INFINITY,
+            color,
+        );
+    }
+
+    pub fn name(
+        &self,
+        frame: &mut super::Canvas,
+        position: (f32, f32),
+        text: &str,
+        size: f32,
+        color: Color,
+        room: f32,
+    ) {
+        let wide = width(text, size);
+        let size = if wide > room {
+            (size * room / wide).floor().max(24.).min(size)
+        } else {
+            size
+        };
+        let text = if wide > room {
+            cut(text, size, room)
+        } else {
+            text.into()
+        };
+        self.text(frame, position, text, size, color, Side::Left);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

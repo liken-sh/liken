@@ -5,13 +5,13 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
 use iced_wgpu::Renderer;
-use iced_widget::canvas::{Cache, Canvas};
+use iced_widget::canvas::Canvas;
 use iced_winit::core::{Color, Element, Length, Theme};
 
 use crate::dark;
 use crate::harness::{Screen, Waker};
 use crate::look;
-use crate::page::{Page, Picture};
+use crate::page::{Layers, Page, Picture};
 use crate::stream::{self, Event, Heard};
 use crate::studio::Studio;
 
@@ -21,7 +21,7 @@ pub struct Client {
     heard: Option<Receiver<Event>>,
     studio: Studio,
     page: Page,
-    still: Cache<Renderer>,
+    layers: Layers,
 }
 
 impl Client {
@@ -30,9 +30,9 @@ impl Client {
         Self {
             url,
             heard: None,
-            page: Page::of(&studio, 0.0),
+            page: Page::of(&studio, 0.0, None),
             studio,
-            still: Cache::new(),
+            layers: Layers::default(),
         }
     }
 
@@ -42,17 +42,18 @@ impl Client {
         self.studio.hear(heard, at);
     }
 
-    /// Brings the page up to second `at`, and returns whether it changed.
+    /// Replay an overview at the same point in the stream as a network reply.
+    pub fn overview(&mut self, text: &str) {
+        if let Ok(doc) = serde_json::from_str(text) {
+            self.hear(&Heard::Overview(Box::new(doc)), 0.);
+        }
+    }
+
     fn turn(&mut self, at: f64) -> bool {
-        let page = Page::of(&self.studio, at);
-        if page == self.page {
-            return false;
-        }
-        if page.words != self.page.words {
-            self.still.clear();
-        }
+        let mut page = Page::of(&self.studio, at, Some(&self.page));
+        let changed = self.layers.update(&self.page, &mut page, at);
         self.page = page;
-        true
+        changed
     }
 }
 
@@ -61,7 +62,7 @@ impl Screen for Client {
         if self.page.dark {
             return dark::BLACK;
         }
-        look::background(self.page.words.status)
+        look::background(self.page.status())
     }
 
     fn wake_by(&mut self, wake: Waker) {
@@ -87,7 +88,8 @@ impl Screen for Client {
     fn view(&self) -> Element<'_, (), Theme, Renderer> {
         Canvas::new(Picture {
             page: &self.page,
-            still: &self.still,
+            layers: &self.layers,
+            studio: &self.studio,
         })
         .width(Length::Fill)
         .height(Length::Fill)
@@ -95,7 +97,11 @@ impl Screen for Client {
     }
 
     fn next_frame(&self, at: f64) -> Option<f64> {
-        self.studio.next_change(at)
+        if self.layers.moving() {
+            Some(at)
+        } else {
+            self.studio.next_change(at)
+        }
     }
 }
 

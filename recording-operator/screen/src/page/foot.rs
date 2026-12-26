@@ -1,96 +1,125 @@
-//! The bottom line of the page: what the space bar does, and one fact.
+//! Reserve room for warnings before dividing up the staves.
+use super::{
+    Canvas, Sheet,
+    pen::{self, Side::Left},
+};
+use crate::{
+    look,
+    studio::Status,
+    words::{Tone, Words},
+};
+use iced_winit::core::{Point, Size};
 
-use iced_wgpu::Renderer;
-use iced_widget::canvas::Frame;
-use iced_winit::core::{Point, Rectangle};
+#[derive(Clone, PartialEq)]
+pub struct Notice {
+    text: String,
+    size: f32,
+    warning: bool,
+    pub lines: usize,
+}
 
-use super::pen::{self, Side};
-use super::{Layout, snapped};
-use crate::look;
-use crate::studio::Status;
-use crate::words::{Tone, Words};
-
-/// The height of the line.
-pub const HEIGHT: f32 = 48.0;
-
-const KEY: &str = "space";
-
-pub fn draw(frame: &mut Frame<Renderer>, layout: &Layout, words: &Words) {
-    let inside = layout.inside();
-    let height = layout.text(HEIGHT);
-    let room = Rectangle {
-        y: inside.y + inside.height - height,
-        height,
-        ..inside
-    };
-    let size = layout.text(look::SMALL);
-    let quiet = match words.status {
-        Status::Ready => look::quiet(),
-        _ => look::muted(),
-    };
-    let y = room.y + (height - look::line_box(size)) / 2.0;
-
-    let mut left = room.x;
-    if let Some(action) = words.action {
-        left += key(frame, layout, words.status, room) + layout.text(14.0);
-        pen::write(
-            frame,
-            action,
-            Point::new(left, y),
-            Side::Left,
-            size,
-            f32::INFINITY,
-            quiet,
-        );
-        left += pen::measure(action, size, f32::INFINITY).width + layout.of(40.0);
+pub fn notices(words: &Words, table: bool) -> Vec<Notice> {
+    if matches!(words.status, Status::Unknown(_)) {
+        return vec![];
     }
-    if let Some(fact) = &words.fact {
-        let right = room.x + room.width;
-        pen::write(
-            frame,
-            pen::cut(&fact.text, size, right - left),
-            Point::new(right, y),
-            Side::Right,
-            size,
-            f32::INFINITY,
-            match fact.tone {
-                Tone::Warning => look::amber(),
-                _ => quiet,
-            },
-        );
+    let fact = words
+        .fact
+        .as_ref()
+        .filter(|_| !table && words.status == Status::Ready);
+    words
+        .sentences
+        .iter()
+        .filter(|s| s.names.is_empty())
+        .chain(fact)
+        .map(|s| {
+            let width = 1792.;
+            let size = pen::fit(&s.text, &[32., 30., 28., 26., 24.], Size::new(width, 44.));
+            let room = Size::new(width, 2. * look::line_box(size) + 0.1);
+            let text = pen::start(&s.text, size, room);
+            let lines = if pen::measure(&text, size, width).height > 44. {
+                2
+            } else {
+                1
+            };
+            Notice {
+                text,
+                size,
+                lines,
+                warning: s.tone == Tone::Warning || words.status == Status::Interrupted,
+            }
+        })
+        .collect()
+}
+
+impl Sheet<'_> {
+    pub fn foot(&self, f: &mut Canvas) {
+        let u = self.layout.unit;
+        let mut base = 1026.;
+        for n in self.p.fixed.notes.iter().rev() {
+            base -= 44. * (n.lines - 1) as f32;
+            pen::write(
+                f,
+                &n.text,
+                Point::new(64. * u, (base - n.size) * u),
+                Left,
+                n.size * u,
+                (self.right - 64.) * u,
+                if n.warning {
+                    look::amber()
+                } else {
+                    look::text()
+                },
+            );
+            base -= 44.;
+        }
+        let silent = &self.p.rows.silent;
+        if silent.is_empty() || self.p.fade == 0. {
+            return;
+        }
+        let c = self.blend(if self.p.fixed.early {
+            look::text()
+        } else {
+            look::muted()
+        });
+        self.text(f, (64., base), "Silent", 28., c, Left);
+        let mut x = 174.;
+        for (i, r) in silent.iter().enumerate() {
+            let remaining = self.right - x;
+            let room = (remaining / (silent.len() - i) as f32).max(98.);
+            if remaining < 200. && silent.len() - i > 1 {
+                self.text(
+                    f,
+                    (x, base),
+                    format!("{} more", silent.len() - i),
+                    28.,
+                    c,
+                    Left,
+                );
+                break;
+            }
+            let w = pen::width(&r.numbers, 24.);
+            self.text(f, (x, base), &r.numbers, 24., c, Left);
+            self.name(f, (x + w + 9., base), &r.name, 28., c, room - w - 16.);
+            x += (w + 43. + pen::width(&r.name, 28.)).min(room);
+        }
     }
 }
 
-/// The key cap. Returns its width.
-fn key(frame: &mut Frame<Renderer>, layout: &Layout, status: Status, room: Rectangle) -> f32 {
-    let size = layout.text(look::SMALL);
-    let around = layout.text(20.0);
-    let width = pen::measure(KEY, size, f32::INFINITY).width + 2.0 * around;
-    let cap = Rectangle { width, ..room };
-    let line = layout.of(2.0).max(1.0).round();
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{stream::Heard, studio::Studio};
 
-    // The outline is a filled shape with the background on top of it,
-    // because a stroke lies half on each side of its path and blurs.
-    let (at, whole) = snapped(cap);
-    let radius = layout.of(8.0);
-    let outer = Rectangle::new(at, whole);
-    let color = look::faded(look::muted(), look::DIM);
-    frame.fill(&look::rounded(outer, radius), color);
-    frame.fill(
-        &look::rounded(outer.shrink(line), radius - line),
-        look::background(status),
-    );
-    pen::write(
-        frame,
-        KEY,
-        Point::new(
-            cap.x + around,
-            cap.y + (cap.height - look::line_box(size)) / 2.0,
-        ),
-        Side::Left,
-        size,
-        f32::INFINITY,
-        look::text(),
-    );
-    width
+    #[test]
+    fn a_long_warning_keeps_two_lines_and_its_opening_words() {
+        liken_iced::font::load();
+        let mut studio = Studio::default();
+        let line = serde_json::json!({"state":"ready","message":"Check the mixer. ".repeat(55)});
+        studio.hear(&Heard::Line(line.to_string()), 0.);
+        let words = Words::of(&studio, 0.);
+        let note = &notices(&words, true)[0];
+        assert_eq!(note.lines, 2);
+        assert!(note.text.starts_with("Check the mixer."));
+        assert!(note.text.ends_with('…'));
+    }
 }
