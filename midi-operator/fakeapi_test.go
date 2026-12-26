@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	jsonpatch "gopkg.in/evanphx/json-patch.v4"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events/eventstest"
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
@@ -22,10 +26,11 @@ import (
 
 // kinds has the apiVersion and kind of the objects of each collection.
 var kinds = map[string][2]string{
-	portsPath:       {apiVersion, portKind},
-	connectionsPath: {apiVersion, connectionKind},
-	nodesPath:       {"v1", "Node"},
-	claimsPath:      {"resource.k8s.io/v1", "ResourceClaim"},
+	portsPath:        {apiVersion, portKind},
+	connectionsPath:  {apiVersion, connectionKind},
+	synthesizersPath: {apiVersion, synthesizerKind},
+	nodesPath:        {"v1", "Node"},
+	claimsPath:       {"resource.k8s.io/v1", "ResourceClaim"},
 
 	resourceslice.Path: {"resource.k8s.io/v1", "ResourceSlice"},
 }
@@ -71,6 +76,10 @@ func startFakeAPI(t *testing.T) *fakeAPI {
 	// context. The bubble can't end before that sleep does.
 	t.Cleanup(func() { time.Sleep(time.Minute) })
 	return api
+}
+
+func synthClient(w *world) *apiclient.Client {
+	return apiclient.New(apiservertest.Host, w.api.server.Client(), "")
 }
 
 func clone(object any) map[string]any {
@@ -160,7 +169,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !exists:
 		w.WriteHeader(http.StatusNotFound)
-	case status && r.Method == http.MethodPut:
+	case status && (r.Method == http.MethodPut || r.Method == http.MethodPatch):
 		a.writeStatus(w, r, collection, object)
 	case r.Method == http.MethodPut:
 		a.replace(w, r, collection, object)
@@ -291,13 +300,27 @@ func (a *fakeAPI) replace(w http.ResponseWriter, r *http.Request, collection str
 // writeStatus replaces an object's status, and returns 409 when the
 // request has an old resourceVersion. The caller holds mu.
 func (a *fakeAPI) writeStatus(w http.ResponseWriter, r *http.Request, collection string, current map[string]any) {
-	var written map[string]any
-	_ = json.NewDecoder(r.Body).Decode(&written)
 	if a.refuseStatus > 0 {
 		a.refuseStatus--
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	body, _ := io.ReadAll(r.Body)
+	if r.Method == http.MethodPatch {
+		if r.Header.Get("Content-Type") != "application/merge-patch+json" {
+			w.WriteHeader(http.StatusUnsupportedMediaType)
+			return
+		}
+		before, _ := json.Marshal(current)
+		merged, err := jsonpatch.MergePatch(before, body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		body = merged
+	}
+	var written map[string]any
+	_ = json.Unmarshal(body, &written)
 	if meta(written)["resourceVersion"] != meta(current)["resourceVersion"] {
 		w.WriteHeader(http.StatusConflict)
 		return
@@ -305,7 +328,7 @@ func (a *fakeAPI) writeStatus(w http.ResponseWriter, r *http.Request, collection
 	next := clone(current)
 	next["status"] = written["status"]
 	name := meta(current)["name"].(string)
-	a.writes = append(a.writes, "PUT "+name)
+	a.writes = append(a.writes, r.Method+" "+name)
 	_ = json.NewEncoder(w).Encode(a.store(collection, name, next))
 }
 

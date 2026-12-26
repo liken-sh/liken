@@ -1,0 +1,457 @@
+# A Synthesizer names the instrument at the far end of a MIDI cable.
+# The Go types are in synthesizer.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: synthesizers.midi.liken.sh
+spec:
+  group: midi.liken.sh
+  names:
+    kind: Synthesizer
+    listKind: SynthesizerList
+    plural: synthesizers
+    singular: synthesizer
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      selectableFields:
+        - jsonPath: .status.node
+      additionalPrinterColumns:
+        - name: Model
+          type: string
+          jsonPath: .status.model
+        - name: Mode
+          type: string
+          jsonPath: .status.mode
+        - name: Selection
+          type: string
+          jsonPath: .status.selection.name
+        - name: Reachable
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Reachable")].status
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: PortsFound
+          type: string
+          jsonPath: .status.conditions[?(@.type=="PortsFound")].status
+          priority: 1
+        - name: Manufacturer
+          type: string
+          jsonPath: .status.manufacturer
+          priority: 1
+        - name: Node
+          type: string
+          jsonPath: .status.node
+          priority: 1
+        - name: In
+          type: string
+          jsonPath: .status.ports.in
+          priority: 1
+        - name: Out
+          type: string
+          jsonPath: .status.ports.out
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            The instrument at the far end of a MIDI cable. The operator
+            reads its current sound and can select a sound on request.
+            To play notes through it, declare a `MidiConnection` or claim
+            a `MidiPort`.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: >-
+                Name the jacks as on the instrument's rear panel. Include
+                exactly one driver block for its MIDI System Exclusive
+                protocol. The available driver is `roland`.
+              required: [midiIn]
+              x-kubernetes-validations:
+                - rule: "[has(self.roland)].exists_one(block, block)"
+                  message: "a Synthesizer has exactly one driver block, such as roland"
+              properties:
+                midiIn:
+                  type: object
+                  description: >-
+                    The port that sends requests and commands to the
+                    instrument's MIDI IN jack.
+                  required: [selector]
+                  properties:
+                    selector:
+                      type: string
+                      minLength: 1
+                      maxLength: 10240
+                      description: >-
+                        A CEL expression that selects one `Destination`.
+                        Use the same port attributes as in a `MidiConnection`,
+                        for example `device.attributes["midi.liken.sh"].vendor
+                        == "1397"`. If a second port starts matching, the
+                        operator keeps the current port while it still matches.
+                midiOut:
+                  type: object
+                  description: >-
+                    The port that receives replies from the instrument's
+                    MIDI OUT jack. Omit this field for a one-way cable.
+                    The operator can then send commands but cannot read
+                    the instrument or confirm a selection.
+                  required: [selector]
+                  properties:
+                    selector:
+                      type: string
+                      minLength: 1
+                      maxLength: 10240
+                      description: >-
+                        A CEL expression that selects one `Source` on
+                        the same machine as `midiIn`. For a pair of jacks
+                        on one interface, both selectors can be identical.
+                roland:
+                  type: object
+                  description: >-
+                    Use the Roland JV-2080 driver. Set `roland: {}` to
+                    learn the device ID from the instrument when it
+                    can answer.
+                  properties:
+                    deviceID:
+                      type: integer
+                      minimum: 17
+                      maximum: 32
+                      description: >-
+                        The Device ID on the front panel, from 17 to 32.
+                        Omit it to learn the ID from the MIDI Identity
+                        reply. Without a return cable the default is 17.
+            status:
+              type: object
+              description: >-
+                The matched ports, what the instrument reports, and
+                the latest selection request and its result.
+              properties:
+                node:
+                  type: string
+                  description: >-
+                    The `Node` whose pod talks to the instrument.
+                    Absent unless `PortsFound` is `True`.
+                ports:
+                  type: object
+                  description: >-
+                    The jacks that matched. A jack can still match
+                    when its partner is unplugged.
+                  properties:
+                    in:
+                      type: string
+                      description: "The `MidiPort` that `spec.midiIn` selected, if any."
+                    out:
+                      type: string
+                      description: "The `MidiPort` that `spec.midiOut` selected, if any."
+                manufacturer:
+                  type: string
+                  description: "The manufacturer from the instrument's Identity reply."
+                model:
+                  type: string
+                  description: "The model from the Identity reply, such as `JV-2080`."
+                mode:
+                  type: string
+                  enum: [Performance, Patch, GM]
+                  description: >-
+                    `Patch` plays one patch. `Performance` can play
+                    several parts together. In `GM` (General MIDI) mode
+                    the JV-2080 does not answer requests for sound data.
+                selection:
+                  type: object
+                  description: >-
+                    The current patch or Performance. Absent when the
+                    instrument hasn't reported a sound.
+                  required: [group, number, name]
+                  properties:
+                    group:
+                      type: string
+                      description: "The bank on the display, such as `USER` or `PR-A`."
+                    number:
+                      type: integer
+                      minimum: 1
+                      description: "The sound's number in its bank, counting from 1."
+                    name:
+                      type: string
+                      description: "The current name, including any unsaved edits."
+                    channel:
+                      type: integer
+                      minimum: 1
+                      maximum: 16
+                      description: "The receive channel in `Patch` mode. Absent in `Performance` mode."
+                parts:
+                  type: array
+                  description: >-
+                    The parts that receive MIDI in `Performance` mode.
+                    Absent in other modes or when no part receives.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [number]
+                  maxItems: 16
+                  items:
+                    type: object
+                    required: [number, channel, level, pan, output]
+                    properties:
+                      number:
+                        type: integer
+                        minimum: 1
+                        maximum: 16
+                        description: "The part's number on the front panel, from 1 to 16."
+                      channel:
+                        type: integer
+                        minimum: 1
+                        maximum: 16
+                        description: "The MIDI channel the part receives, from 1 to 16. Parts can share a channel."
+                      patch:
+                        type: object
+                        description: "The part's current patch. Part 10 uses `rhythmSet` instead."
+                        required: [group, number, name]
+                        properties:
+                          group:
+                            type: string
+                            description: "The patch bank, including the board number for an expansion board."
+                          number:
+                            type: integer
+                            minimum: 1
+                            description: "The patch's number in its bank, counting from 1."
+                          name:
+                            type: string
+                            description: "The name read from the part, including unsaved edits."
+                      rhythmSet:
+                        type: object
+                        description: "The rhythm set on part 10. Absent on the other parts."
+                        required: [group, number, name]
+                        properties:
+                          group:
+                            type: string
+                            description: "The rhythm set's bank."
+                          number:
+                            type: integer
+                            minimum: 1
+                            description: "The rhythm set's number in its bank, counting from 1."
+                          name:
+                            type: string
+                            description: "The name read from the part, including unsaved edits."
+                      level:
+                        type: integer
+                        minimum: 0
+                        maximum: 127
+                        description: "The part's MIDI level, from 0 to 127."
+                      pan:
+                        type: integer
+                        minimum: -64
+                        maximum: 63
+                        description: "The part's pan position, from -64 (left) through 0 (center) to 63 (right)."
+                      output:
+                        type: string
+                        enum: [Mix, Effects, Direct1, Direct2, Patch]
+                        description: >-
+                          The part's output assignment. `Patch` leaves
+                          the choice to the patch. In a rhythm set the
+                          individual drums can have different outputs.
+                roland:
+                  type: object
+                  description: "The system settings that the JV-2080 reported, when available."
+                  properties:
+                    deviceID:
+                      type: integer
+                      minimum: 17
+                      maximum: 32
+                      description: "The Device ID on the front panel, from 17 to 32."
+                    effects:
+                      type: boolean
+                      description: "Whether the effects processor is on."
+                    chorus:
+                      type: boolean
+                      description: "Whether chorus is on."
+                    reverb:
+                      type: boolean
+                      description: "Whether reverb is on."
+                    controlChannel:
+                      type: integer
+                      minimum: 1
+                      maximum: 16
+                      description: >-
+                        The MIDI channel that accepts program changes
+                        for the whole Performance. Absent when that
+                        control is off.
+                    clockSource:
+                      type: string
+                      enum: [Internal, MIDI]
+                      description: "Whether the instrument uses its own clock or follows MIDI clock."
+                    tempo:
+                      type: integer
+                      description: "The system tempo in beats per minute."
+                commands:
+                  type: object
+                  description: >-
+                    Clients request a change by patching the status
+                    subresource with the current `metadata.resourceVersion`.
+                  properties:
+                    select:
+                      type: object
+                      required: [id, at]
+                      description: >-
+                        Select a sound once. Changing sounds discards
+                        unsaved edits, just as the front panel does.
+                        A new command replaces the previous one. In a
+                        merge patch set every omitted target, including
+                        `part`, to `null` to clear any previous value.
+                      x-kubernetes-validations:
+                        - rule: "has(self.performance) != has(self.patch)"
+                          message: "select requires either performance or patch, never both"
+                        - rule: "!has(self.part) || has(self.patch)"
+                          message: "part requires a patch"
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                          description: >-
+                            A unique identifier for this request. The
+                            operator skips a request present at startup.
+                        at:
+                          type: string
+                          format: date-time
+                          description: >-
+                            When the client issued the command, in RFC 3339
+                            format. A request from the future or at least
+                            five seconds old has expired.
+                        performance:
+                          type: object
+                          required: [group, number]
+                          description: "Switch to `Performance` mode and select a Performance."
+                          properties:
+                            group:
+                              type: string
+                              minLength: 1
+                              description: "The bank, one of `USER`, `CARD`, `PR-A` or `PR-B`."
+                            number:
+                              type: integer
+                              minimum: 1
+                              maximum: 32
+                              description: "The Performance's number in its bank, from 1 to 32."
+                        patch:
+                          type: object
+                          required: [group, number]
+                          description: "Select a patch for one part or switch to `Patch` mode."
+                          properties:
+                            group:
+                              type: string
+                              minLength: 1
+                              description: >-
+                                The bank, one of `USER`, `CARD`, `PR-A`,
+                                `PR-B`, `PR-C`, `GM`, `PR-E` or the name of
+                                an expansion board such as `SR-JV80-11`.
+                            number:
+                              type: integer
+                              minimum: 1
+                              maximum: 255
+                              description: >-
+                                The number in the bank, starting at 1.
+                                Internal banks hold up to 128 patches or
+                                two rhythm sets. An expansion board can
+                                have up to 255 sounds.
+                        part:
+                          type: integer
+                          minimum: 1
+                          maximum: 16
+                          description: >-
+                            The part to change in the current Performance,
+                            from 1 to 16. Part 10 selects a rhythm set.
+                            Omit `part` to select a patch for the whole
+                            instrument.
+                results:
+                  type: object
+                  description: "The latest outcome. The instrument's current sound can change after a command."
+                  properties:
+                    select:
+                      type: object
+                      required: [id, result]
+                      description: >-
+                        The result of a selection. A command can take effect
+                        even if a newer command replaces it before the
+                        operator writes its result.
+                      properties:
+                        id:
+                          type: string
+                          minLength: 1
+                          description: "The `id` of the request that produced this result."
+                        result:
+                          type: string
+                          enum: [Confirmed, Sent, Unchanged, Rejected, Failed]
+                          description: >-
+                            `Confirmed` means the instrument reported the
+                            requested sound. `Sent` means there was no
+                            return cable to confirm it. `Unchanged` means
+                            that sound was already selected. The operator
+                            declined a `Rejected` request. A `Failed` request
+                            may have changed the instrument.
+                        reason:
+                          type: string
+                          description: "Why the operator reported this result."
+                conditions:
+                  type: array
+                  description: >-
+                    `PortsFound` is `True` when all the declared ports
+                    match on one ready machine. Otherwise the reason is
+                    `InvalidSelector`, `NoMatch`, `SeveralMatches`,
+                    `DifferentMachines` or `NodeNotReady`.
+
+
+                    `Reachable` says whether the instrument answers.
+                    `Answered` means it reported its sound. `NoAnswer`
+                    means a request timed out. `DataRefused` means the
+                    instrument answered Identity but did not return
+                    sound data. `UnsupportedModel` means the driver cannot
+                    read this model. `ConnectFailed` means the router
+                    could not open a port. With no `midiOut`, `Reachable`
+                    is `Unknown` with the reason `NoReturnPort`.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        description: >-
+                          The condition's type, in CamelCase, such as
+                          PortsFound. It is the key of this list.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: >-
+                          The condition's status. True is the healthy status,
+                          and Unknown means the operator cannot tell yet.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: >-
+                          The metadata.generation that this condition
+                          reflects.
+                      reason:
+                        type: string
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        description: >-
+                          One CamelCase word for why the condition has this
+                          status, for a program to match on.
+                      message:
+                        type: string
+                        maxLength: 32768
+                        description: >-
+                          The same reason, as a sentence for a person to read.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the status last changed. A change of the reason
+                          or the message alone does not move it.

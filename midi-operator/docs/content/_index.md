@@ -30,9 +30,11 @@ Start here:
 * [Install](/docs/guides/install/) the operator.
 * [Connect instruments](/docs/guides/connect-instruments/), and find
   out why a connection isn't working.
+* [Read and select sounds on a JV-2080](/docs/guides/connect-a-synthesizer/).
 * [Claim a port](/docs/guides/claim-a-port/) from a pod.
-* Reference: every field of a [`MidiPort`](/docs/reference/midiports/)
-  and of a [`MidiConnection`](/docs/reference/midiconnections/), and
+* See the fields of [`MidiPort`](/docs/reference/midiports/),
+  [`MidiConnection`](/docs/reference/midiconnections/) and
+  [`Synthesizer`](/docs/reference/synthesizers/), and
   the [devices](/docs/reference/devices/) that a pod can claim.
 
 * [The source](https://github.com/liken-sh/liken/tree/main/midi-operator)

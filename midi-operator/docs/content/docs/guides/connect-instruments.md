@@ -9,6 +9,9 @@ description: "Plug in a MIDI keyboard, synthesizer, or interface, find its ports
 A `MidiConnection` says that one port feeds another: the notes that
 come out of `from` go into `to`. Both ports must be on one machine.
 
+For a Roland JV-2080, you can also
+[read and select sounds](/docs/guides/connect-a-synthesizer/).
+
 ## Plug in and find the ports
 
 Plug each instrument into the machine over USB, or plug a MIDI

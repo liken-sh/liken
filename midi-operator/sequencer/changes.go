@@ -1,6 +1,7 @@
 package sequencer
 
 import (
+	"encoding/binary"
 	"errors"
 	"os"
 
@@ -30,8 +31,12 @@ func (s *Sequencer) Err() error {
 func (s *Sequencer) listen() {
 	// Err must know the reason by the time that Changes closes.
 	defer close(s.changes)
+	defer close(s.messages)
 	defer close(s.stopped)
-	buffer := make([]byte, 64*eventSize)
+	// A read must fit an entire event or the kernel puts it back.
+	// SNDRV_SEQ_MAX_EVENTS bounds the number of 28-byte cells in the FIFO.
+	buffer := make([]byte, 2000*eventSize)
+	partial := make(map[Address][]byte)
 	for {
 		n, err := s.device.read(buffer)
 		switch {
@@ -39,14 +44,14 @@ func (s *Sequencer) listen() {
 			// The kernel ran out of room for events and dropped some. It
 			// empties the queue and reports this once (snd_seq_read), and
 			// then goes on.
-			s.changed()
+			s.lost(partial)
 		case err != nil:
 			if !errors.Is(err, os.ErrClosed) {
 				s.failure = err
 			}
 			return
-		case s.announced(buffer[:n]):
-			s.changed()
+		default:
+			s.receive(buffer[:n], partial)
 		}
 	}
 }
@@ -58,22 +63,56 @@ func (s *Sequencer) changed() {
 	}
 }
 
-// announced reports whether events has an announcement about others.
-// Silence connects this client's own port for a moment. If that counted,
-// a caller that silences after a change would wake itself again.
-func (s *Sequencer) announced(events []byte) bool {
-	for ; len(events) >= eventSize; events = events[eventSize:] {
+// lost signals a gap on both streams. Even an announcement can have
+// gone missing, so the caller needs to list the ports again.
+func (s *Sequencer) lost(partial map[Address][]byte) {
+	clear(partial)
+	s.publish(Message{})
+	s.changed()
+}
+
+// receive visits every event. An announcement and a reply can arrive
+// in either order in the same read.
+func (s *Sequencer) receive(events []byte, partial map[Address][]byte) {
+	for len(events) >= eventSize {
 		e := decodeEvent(events)
+		events = events[eventSize:]
+		if e.flags&lengthMask == lengthVariable {
+			// snd_seq_read pads each payload to a whole number of events.
+			size := int(binary.NativeEndian.Uint32(e.data[:]))
+			padded := (size + eventSize - 1) / eventSize * eventSize
+			if padded > len(events) {
+				s.lost(partial)
+				return
+			}
+			if e.kind == eventSysEx && e.destination == s.sysex {
+				s.fragment(partial, e.source, events[:size])
+			}
+			events = events[padded:]
+			continue
+		}
 		if !e.isAnnouncement() {
 			continue
 		}
-		if e.kind == eventPortSubscribed || e.kind == eventPortUnsubscribed {
+		switch e.kind {
+		case eventClientExit:
+			for from := range partial {
+				if from.Client == e.data[0] {
+					delete(partial, from)
+				}
+			}
+		case eventPortExit:
+			delete(partial, Address{e.data[0], e.data[1]})
+		case eventPortSubscribed, eventPortUnsubscribed:
 			c := e.connection()
+			if c.To == s.sysex && e.kind == eventPortUnsubscribed {
+				delete(partial, c.From)
+			}
+			// Neither Silence nor a SysEx subscription should wake its caller.
 			if c.From.Client == s.own.Client || c.To.Client == s.own.Client {
 				continue
 			}
 		}
-		return true
+		s.changed()
 	}
-	return false
 }

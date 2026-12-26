@@ -1,6 +1,5 @@
-# The two parts of the operator have an account each, so that each can
-# write only what is its own: the matcher the status of a
-# MidiConnection, and the pod on a machine the MidiPorts.
+# The matcher writes MidiConnection status. Each node publishes MidiPorts.
+# Both patch the part of Synthesizer status that they report.
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -24,6 +23,12 @@ rules:
   - apiGroups: [midi.liken.sh]
     resources: [midiports]
     verbs: [list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [synthesizers]
+    verbs: [get, list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [synthesizers/status]
+    verbs: [patch]
   # A port on a machine that isn't Ready doesn't count as plugged in.
   - apiGroups: [""]
     resources: [nodes]
@@ -99,6 +104,16 @@ rules:
   - apiGroups: [midi.liken.sh]
     resources: [midiconnections]
     verbs: [list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [synthesizers]
+    verbs: [get, list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [synthesizers/status]
+    verbs: [patch]
+  # A change in reachability or a sound selection posts an Event.
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
   # The ports that a pod can claim. The name of a slice has the machine in
   # it, so the role can't name one. Each pod writes only its machine's.
   - apiGroups: [resource.k8s.io]

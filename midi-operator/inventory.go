@@ -29,6 +29,12 @@ type router interface {
 	// Silence ends every note of a destination.
 	Silence(ctx context.Context, destination sequencer.Address) error
 
+	// The private port takes only System Exclusive messages. Its
+	// subscriptions are outside the inventory of jacks and cables.
+	SysExPort() sequencer.Address
+	SendSysEx(to sequencer.Address, data []byte) error
+	Messages() <-chan sequencer.Message
+
 	// Changes receives a value after a port or a connection came or went.
 	// It closes when the router can no longer be read, and Err says why.
 	Changes() <-chan struct{}

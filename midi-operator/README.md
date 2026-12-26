@@ -7,27 +7,29 @@ A pod can also claim a port, to record it or to play it.
 
 The notes stay in the kernel, in the ALSA sequencer. The operator
 makes and removes its connections, so no note passes through it, and a
-restart of the operator interrupts nothing. It records nothing and it
-doesn't change a setting of an instrument. A pod that claims a port
-gets a private virtual cable to it, never the router. It removes any connection
-in the router that no object asks for.
+restart leaves the music playing. A pod that claims a port gets a
+private virtual cable to it. The operator removes any connection in
+the router that no object asks for.
 
 It needs `snd_seq_midi` and `snd_virmidi` in a machine's
 `spec.modules`, and it works without the other operators. It
 [claims](https://liken.sh/docs/concepts/claiming-hardware/) the MIDI
-router that `liken` publishes on each machine, so nothing else can
-connect ports there. It is also the DRA driver `midi.liken.sh`, which
+router and the virtual cable cards on each machine. It resets each
+cable to plain MIDI bytes before giving it to a new claim. It is also the DRA driver `midi.liken.sh`, which
 publishes a device for each port.
 
 ## The kinds
 
-Both are cluster-scoped, like the hardware.
+All three are cluster-scoped, like the hardware.
 
 - A `MidiPort` is one direction of one port of an instrument or a MIDI
   interface. The operator creates it and you only read it.
 - A `MidiConnection` says that one port feeds another. Each end is a
   CEL selector, so it survives a move to another USB port. The
   condition `Connected` says whether the connection is made.
+- A [`Synthesizer`](https://liken.sh/midi/docs/guides/connect-a-synthesizer/)
+  reports the sound a Roland JV-2080 plays on each channel. You can
+  also select a patch or a Performance.
 
 ## A connection
 

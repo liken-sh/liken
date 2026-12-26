@@ -3,9 +3,10 @@
 Proposed on 2026-12-25. On the same day we built the ports, the
 connections, the claims, and the silence, as
 [`midi-operator`](../midi-operator/plans/00-design.md), which answers the
-question about virtual cables. The exclusive hold for a transfer, the
-`Synthesizer`, the studio's instruments, and the MIDI file of a recording
-aren't built.
+question about virtual cables. We also built
+[`Synthesizer`](../midi-operator/plans/completed/01-synthesizers.md)
+for the Roland JV-2080. The exclusive hold for a transfer, the studio's
+instruments and the MIDI file of a recording aren't built.
 [Plan 106](completed/106-hardware-labels.md) keeps `midi-operator` off
 the machines that have no MIDI, and [`liken` milestone
 115](../liken/plans/completed/115-a-sound-cards-midi-is-a-device-of-its-own.md)

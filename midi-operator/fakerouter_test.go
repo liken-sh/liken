@@ -40,8 +40,10 @@ var (
 )
 
 type fakeRouter struct {
-	sysfs   string
-	changes chan struct{}
+	sysfs      string
+	changes    chan struct{}
+	messages   chan sequencer.Message
+	instrument *jv2080
 
 	mu          sync.Mutex
 	ports       map[sequencer.Address]sequencer.Port
@@ -57,7 +59,7 @@ type fakeRouter struct {
 
 func newFakeRouter(t *testing.T) *fakeRouter {
 	return &fakeRouter{
-		sysfs: t.TempDir(), changes: make(chan struct{}, 1),
+		messages: make(chan sequencer.Message, 64), sysfs: t.TempDir(), changes: make(chan struct{}, 1),
 		ports: map[sequencer.Address]sequencer.Port{}, connections: map[sequencer.Connection]bool{}, busy: map[sequencer.Address]bool{},
 	}
 }
@@ -214,7 +216,13 @@ func (r *fakeRouter) Ports(context.Context) ([]sequencer.Port, error) {
 func (r *fakeRouter) Connections(context.Context) ([]sequencer.Connection, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return slices.Collect(maps.Keys(r.connections)), nil
+	var public []sequencer.Connection
+	for c := range r.connections {
+		if c.From != r.SysExPort() && c.To != r.SysExPort() {
+			public = append(public, c)
+		}
+	}
+	return public, nil
 }
 
 func (r *fakeRouter) Connect(from, to sequencer.Address) error {
@@ -224,6 +232,9 @@ func (r *fakeRouter) Connect(from, to sequencer.Address) error {
 		return fmt.Errorf("connecting MIDI port %s to %s: %w: %w", from, to, sequencer.ErrBusy, unix.EAGAIN)
 	}
 	r.connections[sequencer.Connection{From: from, To: to}] = true
+	if from == r.SysExPort() || to == r.SysExPort() {
+		return nil
+	}
 	r.done = append(r.done, "connect "+link2(from, to))
 	r.announce()
 	return nil
@@ -233,6 +244,9 @@ func (r *fakeRouter) Disconnect(from, to sequencer.Address) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.connections, sequencer.Connection{From: from, To: to})
+	if from == r.SysExPort() || to == r.SysExPort() {
+		return nil
+	}
 	r.done = append(r.done, "disconnect "+link2(from, to))
 	r.announce()
 	return nil
@@ -259,7 +273,9 @@ func (r *fakeRouter) connected() []string {
 	defer r.mu.Unlock()
 	all := []string{}
 	for c := range r.connections {
-		all = append(all, link2(c.From, c.To))
+		if c.From != r.SysExPort() && c.To != r.SysExPort() {
+			all = append(all, link2(c.From, c.To))
+		}
 	}
 	slices.SortFunc(all, cmp.Compare[string])
 	return all
@@ -272,4 +288,23 @@ func (r *fakeRouter) take() []string {
 	done := r.done
 	r.done = nil
 	return done
+}
+
+func (r *fakeRouter) SysExPort() sequencer.Address       { return sequencer.Address{Client: 128, Port: 1} }
+func (r *fakeRouter) Messages() <-chan sequencer.Message { return r.messages }
+func (r *fakeRouter) SendSysEx(to sequencer.Address, data []byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.connections[sequencer.Connection{From: r.SysExPort(), To: to}] {
+		return unix.ENODEV
+	}
+	if j := r.instrument; j != nil && to == rackAddress {
+		if data[1] != 0x41 || data[4] != 0x12 {
+			if !r.connections[sequencer.Connection{From: rackAddress, To: r.SysExPort()}] {
+				return unix.ENODEV
+			}
+		}
+		j.answer(data)
+	}
+	return nil
 }

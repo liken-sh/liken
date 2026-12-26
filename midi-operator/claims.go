@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -58,25 +59,47 @@ func (n *node) prepare(ctx context.Context, claim string, devices []allocatedDev
 	// A card can have another number after the machine restarts. A file
 	// from before that can name a cable that isn't there.
 	held := n.holds[claim]
-	missing := func(h hold) bool { return !found.hasCable(h.Cable) }
-	if len(held) > 0 && !slices.ContainsFunc(held, missing) {
+	kept := 0
+	for _, h := range held {
+		if found.hasCable(h.Cable) {
+			kept++
+		}
+	}
+	if kept == len(devices) {
 		return held, nil
 	}
-
-	free := found.freeCables(n.holds, claim)
-	if len(free) < len(devices) {
-		return nil, noCable(found, len(devices), len(free))
+	free := found.freeCables(n.holds)
+	if available := len(free) + kept; available < len(devices) {
+		return nil, noCable(found, len(devices), available)
 	}
-	var holds []hold
+	var holds, fresh []hold
 	for index, device := range devices {
+		// An allocation is immutable. Keep the cable of each device that
+		// still has one, even if another card changed its number.
+		if index < len(held) && found.hasCable(held[index].Cable) {
+			holds = append(holds, held[index])
+			continue
+		}
 		port, known := n.portOf(device.Device, found, held)
 		if !known {
 			return nil, fmt.Errorf("the MIDI port %s isn't plugged in", device.Device)
 		}
-		holds = append(holds, hold{
+		h := hold{
 			Request: device.Request, Pool: device.Pool, Device: device.Device, ShareID: device.ShareID,
-			Cable: free[index], Port: port,
-		})
+			Cable: free[len(fresh)], Port: port,
+		}
+		holds = append(holds, h)
+		fresh = append(fresh, h)
+	}
+	// Before making any connection, clear timestamp framing that a
+	// program in an earlier claim may have left on an input.
+	for _, h := range fresh {
+		if err := n.reset(h.Cable); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("resetting %s: if the card was added after the pod started, replace the midi-operator-node pod on %s to claim it: %w", h.Cable.node(), n.machine, err)
+			}
+			return nil, fmt.Errorf("resetting %s: %w", h.Cable.node(), err)
+		}
 	}
 
 	var made []link
@@ -87,7 +110,7 @@ func (n *node) prepare(ctx context.Context, claim string, devices []allocatedDev
 			}
 		}
 	}
-	for _, h := range holds {
+	for _, h := range fresh {
 		l := h.link()
 		if !found.has(l) {
 			continue
@@ -166,14 +189,12 @@ func (n *node) release(ctx context.Context, claim string) error {
 	return nil
 }
 
-// freeCables returns the cables that no other claim has.
-func (i inventory) freeCables(holds map[string][]hold, claim string) []cable {
+// freeCables returns the cables that no claim has.
+func (i inventory) freeCables(holds map[string][]hold) []cable {
 	free := maps.Clone(i.cables)
-	for other, held := range holds {
+	for _, held := range holds {
 		for _, h := range held {
-			if other != claim {
-				delete(free, h.Cable)
-			}
+			delete(free, h.Cable)
 		}
 	}
 	return slices.SortedFunc(maps.Keys(free), func(a, b cable) int {

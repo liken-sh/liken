@@ -48,9 +48,11 @@ type node struct {
 	machine string
 	sysfs   string
 	// cdi is the directory of the CDI files.
-	cdi    string
-	report func(string)
-	wake   waker
+	cdi         string
+	report      func(string)
+	wake        waker
+	reset       func(cable) error
+	inventories chan inventory
 
 	ports, connections *informer.Collection
 	slice              *resourceslice.Watch
@@ -97,7 +99,7 @@ func newNode(client *apiclient.Client, r router, machine, sysfs, cdi string, rep
 	}
 	return &node{
 		client: client, router: r, machine: machine, sysfs: sysfs, cdi: cdi, report: report, wake: newWaker(),
-		written: memo.New(), ringing: map[string]bool{}, holds: holds,
+		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), ringing: map[string]bool{}, holds: holds,
 	}, nil
 }
 
@@ -113,7 +115,12 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 	n.slice = resourceslice.Start(ctx, watcher, sliceName(n.machine), n.wake.signal, nil)
 	watched := []*informer.Collection{n.ports, n.connections}
 	defer waitForEnd(watched)
-	defer stop()
+	instruments := make(chan struct{})
+	go func() {
+		defer close(instruments)
+		n.followSynthesizers(ctx, watcher)
+	}()
+	defer func() { stop(); <-instruments }()
 	if closed := (loop{watched: watched, changes: n.router.Changes(), retry: nodeRetry, report: n.report, pass: n.pass}).run(ctx, n.wake); closed {
 		return fmt.Errorf("the MIDI router can no longer be read: %w", cmp.Or(n.router.Err(), errors.New("it closed")))
 	}
@@ -144,6 +151,13 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 	if now == nil || ctx.Err() != nil {
 		return false, err
 	}
+	// A slow instrument must never delay a disconnection or silence.
+	// Only the latest inventory matters to the instrument loop.
+	select {
+	case <-n.inventories:
+	default:
+	}
+	n.inventories <- now.found
 	return len(n.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now.found, now.held)))
 }
 

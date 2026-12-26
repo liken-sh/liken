@@ -8,9 +8,9 @@ is for and describes its kinds.
 One binary runs two parts in `liken-system`, and each has its own
 `ServiceAccount`. With no argument it is
 the matcher, a `Deployment` with leader election. It watches every
-`MidiPort`, `MidiConnection`, and `Node`, finds the two ports that
-each connection selects, and writes them and their machine to the
-connection's status.
+`MidiPort`, `MidiConnection`, `Synthesizer` and `Node`. It finds the
+ports that each connection or instrument selects and writes them
+and their machine to its status.
 
 With the argument `node` it is a `DaemonSet` on each machine that has
 the router. It reads the router and sysfs, publishes the machine's
@@ -29,18 +29,26 @@ and `/var/lib/kubelet/plugins_registry`. Its account can write
 
 ## Design
 
-Each object has one writer: the matcher writes `MidiConnection`
+The matcher writes `MidiConnection`
 status, and the pod on a machine writes the `MidiPort`s of that
 machine. The matcher needs no MIDI hardware, so a connection gets an
 answer even when its machine is off.
+
+On a `Synthesizer` the matcher writes the assignment and `PortsFound`.
+It clears stale readings with the assignment, even if the old machine
+is down. The node pod writes readings, `Reachable` and results. Clients
+write commands. Each writer patches only changes against the version
+it read. The node watches its own assignments. It treats an existing
+command as a baseline so a restart can't select a sound again.
 
 The kernel keeps a connection after the program that made it ends, so
 a restart interrupts no music and the operator keeps no record of its
 own. It owns every connection in the router, so it removes any that no
 object asks for, and it changes nothing until it has read every
-`MidiConnection`. The pod claims only the router, because the router
-reaches every port in the kernel. The full reasons are in
-[`plans/00-design.md`](plans/00-design.md).
+`MidiConnection`. The pod claims the router and virtual cable cards.
+It resets all inputs of a new cable to plain bytes before connecting
+it. See [the design](plans/00-design.md) and
+[plan 01](plans/completed/01-synthesizers.md).
 
 A claim gets a cable and never the router, because the router shows
 every port to whoever opens it. The CDI files are the only record of
@@ -55,11 +63,13 @@ claim on a missing device without limit.
   Kubernetes code. `silence.go` sends the note-off messages.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.
+- `instruments.go` holds private SysEx subscriptions outside the list
+  of connections. `instrument.go` and `select.go` pace requests and
+  commands. `roland/` speaks the JV-2080 protocol.
 - `identity.go` reads a card's vendor, product, serial, and USB port
   from sysfs, and `names.go` builds a `MidiPort`'s name from them.
 - `slice.go`, `driver.go`, `claims.go`, and `cdi.go` are the DRA
   driver: the published devices, the kubelet's calls, the cables, and
   the CDI files that record each claim.
-- `reasons.go` has the reasons of the condition. The guide
-  `connect-instruments.md` explains each one, so a new reason needs an
-  entry there.
+- `reasons.go` lists condition and Event reasons. Explain a new reason
+  in `connect-instruments.md` or `connect-a-synthesizer.md`.

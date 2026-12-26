@@ -2,21 +2,21 @@
 # the machine's MidiPorts, makes its connections, and gives a port to a
 # pod that claims one.
 ---
-# Each pod gets its own claim from this template, and so the router of
-# its own machine. The pod claims no keyboard and no interface, because
-# the router reaches them in the kernel. So a device that you plug in
-# later needs no new pod.
+# Each pod gets the router and all virtual cable cards on its machine.
+# The router alone satisfies this request on a machine without cables.
+# The template has a new name because a template's spec is immutable.
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
-  name: midi-router
+  name: midi-router-and-cables
 spec:
   spec:
     devices:
       requests:
         - name: router
           exactly:
-            deviceClassName: midi-router
+            deviceClassName: midi-router-and-cables
+            allocationMode: All
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -101,7 +101,7 @@ spec:
               mountPath: /var/run/cdi
       resourceClaims:
         - name: router
-          resourceClaimTemplateName: midi-router
+          resourceClaimTemplateName: midi-router-and-cables
       volumes:
         # The kubelet finds the driver through a socket in the registry, and
         # calls it over the one in the plugin's directory. The pod makes

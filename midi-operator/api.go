@@ -39,7 +39,7 @@ type ownerReference struct {
 	UID        string `json:"uid"`
 }
 
-// Both kinds are cluster-scoped, so they have no namespace.
+// All kinds are cluster-scoped, so they have no namespace.
 func (m *metadata) GetNamespace() string       { return "" }
 func (m *metadata) GetName() string            { return m.Name }
 func (m *metadata) GetResourceVersion() string { return m.ResourceVersion }

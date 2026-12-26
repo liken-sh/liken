@@ -18,5 +18,5 @@ exclude:
     - ^main\.go$
 
 threshold:
-  # Just under the 86.9% that the tests reach.
-  total: 86
+  # Just under the 92.0% that the tests reach.
+  total: 91

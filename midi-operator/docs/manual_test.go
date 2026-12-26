@@ -15,6 +15,7 @@ var exceptions = []string{
 	"/deploy/kustomization.yaml",
 	"/deploy/midiconnections-crd.yaml",
 	"/deploy/midiports-crd.yaml",
+	"/deploy/synthesizers-crd.yaml",
 }
 
 func TestManualInternalLinks(t *testing.T) {

@@ -1,7 +1,8 @@
 // Package sequencer talks to the ALSA sequencer, the kernel's MIDI
 // router, through /dev/snd/seq. It lists the ports, makes and removes
-// connections between them, says when any of that changed, and silences
-// an instrument. No note passes through it.
+// connections between them, says when any of that changed, silences
+// an instrument, and exchanges System Exclusive messages with it.
+// No note passes through it.
 //
 // Statements about the kernel are from Linux 7.3.9, under
 // sound/core/seq unless a comment names another place.
@@ -22,9 +23,11 @@ const clientName = "liken midi-operator"
 type Sequencer struct {
 	device device
 
-	// own is this client's only port. It hears the announcements, and
-	// Silence sends from it.
-	own Address
+	// Silence makes a temporary connection from own. It must never
+	// take down a subscription that SysEx still needs.
+	own      Address
+	sysex    Address
+	messages chan Message
 
 	silencing sync.Mutex
 
@@ -69,30 +72,29 @@ func join(device device) (*Sequencer, error) {
 	info.name = [nameLength]byte{}
 	copy(info.name[:], clientName)
 	// Any program can send events to any port that takes them. The filter
-	// has the kernel drop what isn't an announcement.
+	// keeps notes and other traffic out of the client's queue.
 	info.filter |= filterUseEvent
-	info.eventFilter = announcementFilter()
+	info.eventFilter = eventFilter()
 	if err := device.ioctl(ioctlSetClientInfo, unsafe.Pointer(&info)); err != nil {
 		return nil, fmt.Errorf("naming client %d: %w", client, err)
 	}
 
-	// The announcements arrive only at a port with CapWrite. Without the
-	// two subscription bits, no other program can connect this port.
-	port := portInfo{
-		address:    Address{Client: uint8(client)},
-		capability: uint32(CapRead | CapWrite | CapDuplex | CapNoExport),
-		kind:       uint32(TypeApplication),
+	own, err := privatePort(device, uint8(client), clientName)
+	if err != nil {
+		return nil, err
 	}
-	copy(port.name[:], clientName)
-	if err := device.ioctl(ioctlCreatePort, unsafe.Pointer(&port)); err != nil {
-		return nil, fmt.Errorf("creating a port: %w", err)
+	sysex, err := privatePort(device, uint8(client), clientName+" SysEx")
+	if err != nil {
+		return nil, err
 	}
 
 	s := &Sequencer{
-		device:  device,
-		own:     port.address,
-		changes: make(chan struct{}, 1),
-		stopped: make(chan struct{}),
+		device:   device,
+		own:      own,
+		sysex:    sysex,
+		messages: make(chan Message, 65),
+		changes:  make(chan struct{}, 1),
+		stopped:  make(chan struct{}),
 	}
 	announce := Address{Client: systemClient, Port: systemAnnouncePort}
 	if err := s.subscribe(announce, s.own); err != nil {
@@ -100,6 +102,21 @@ func join(device device) (*Sequencer, error) {
 	}
 	go s.listen()
 	return s, nil
+}
+
+// The kernel delivers events only to a port with CapWrite. Without the
+// two subscription bits, no other program can connect this port.
+func privatePort(device device, client uint8, name string) (Address, error) {
+	port := portInfo{
+		address:    Address{Client: client},
+		capability: uint32(CapRead | CapWrite | CapDuplex | CapNoExport),
+		kind:       uint32(TypeApplication),
+	}
+	copy(port.name[:], name)
+	if err := device.ioctl(ioctlCreatePort, unsafe.Pointer(&port)); err != nil {
+		return Address{}, fmt.Errorf("creating MIDI port %q: %w", name, err)
+	}
+	return port.address, nil
 }
 
 // checkVersion applies the kernel's own rule, SNDRV_PROTOCOL_INCOMPATIBLE:
@@ -113,7 +130,7 @@ func checkVersion(version int32) error {
 }
 
 // Close leaves the router and waits for the end of the goroutine that
-// reads the announcements. The connections between other ports stay.
+// reads the events. The connections between other ports stay.
 func (s *Sequencer) Close() error {
 	err := s.device.close()
 	<-s.stopped

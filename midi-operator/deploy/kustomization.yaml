@@ -1,6 +1,5 @@
-# The kustomize base for midi-operator: the MidiPort and MidiConnection
-# resource definitions, the matcher, and the pod on each machine that has
-# MIDI.
+# The kustomize base for midi-operator has its resource definitions,
+# the matcher, and the pod on each machine that has MIDI.
 #
 # The cluster owner applies this base. `liken` does not apply or
 # reference it. Use it from your own GitOps repository with your own
@@ -25,6 +24,7 @@ transformers:
 resources:
   - midiports-crd.yaml
   - midiconnections-crd.yaml
+  - synthesizers-crd.yaml
   - deviceclass.yaml
   - rbac.yaml
   - operator.yaml

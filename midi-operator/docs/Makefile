@@ -18,7 +18,7 @@ CRDREF_SOURCES := go.mod $(BRAND)/go.mod \
 
 REFERENCE := content/docs/reference
 
-GENERATED := $(REFERENCE)/midiports.md $(REFERENCE)/midiconnections.md
+GENERATED := $(REFERENCE)/midiports.md $(REFERENCE)/midiconnections.md $(REFERENCE)/synthesizers.md
 
 SKILLS := go tool skills
 BASE := https://liken.sh/midi/
@@ -44,6 +44,9 @@ $(REFERENCE)/midiports.md: ../deploy/midiports-crd.yaml $(CRDREF_SOURCES)
 
 $(REFERENCE)/midiconnections.md: ../deploy/midiconnections-crd.yaml $(CRDREF_SOURCES)
 	$(CRDREF) -title MidiConnection -weight 20 $< $@
+
+$(REFERENCE)/synthesizers.md: ../deploy/synthesizers-crd.yaml $(CRDREF_SOURCES)
+	$(CRDREF) -title Synthesizer -weight 25 $< $@
 
 # skills writes each guide as an Agent Skill, one SKILL.md per guide,
 # into ../skills. The generator is in brand/skills, and its main.go

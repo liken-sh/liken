@@ -1,6 +1,7 @@
 package sequencer
 
 import (
+	"encoding/binary"
 	"os"
 	"slices"
 	"sync"
@@ -27,13 +28,15 @@ type fakeRouter struct {
 	// deliver, when set, answers each event in place of the router.
 	deliver func(event) error
 
-	sent  []event
-	reads chan read
-	once  sync.Once
+	sent   []event
+	writes [][]byte
+	reads  chan read
+	once   sync.Once
 }
 
 type read struct {
 	events []event
+	raw    []byte
 	err    error
 }
 
@@ -95,7 +98,11 @@ func (r *fakeRouter) ioctl(request uint32, argument unsafe.Pointer) error {
 	case ioctlSetClientInfo:
 		*r.client(ownClient) = *(*clientInfo)(argument)
 	case ioctlCreatePort:
-		r.ports = append(r.ports, *(*portInfo)(argument))
+		p := (*portInfo)(argument)
+		for r.port(p.address) != nil {
+			p.address.Port++
+		}
+		r.ports = append(r.ports, *p)
 	case ioctlQueryNextClient:
 		return r.nextClient((*clientInfo)(argument))
 	case ioctlQueryNextPort:
@@ -192,15 +199,24 @@ func (r *fakeRouter) disconnect(p *portSubscribe) error {
 func (r *fakeRouter) write(buffer []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.writes = append(r.writes, slices.Clone(buffer))
 	written := 0
-	for ; len(buffer) >= eventSize; buffer = buffer[eventSize:] {
+	for len(buffer) >= eventSize {
+		size := eventSize
+		if buffer[1]&12 == 4 {
+			size += int(binary.NativeEndian.Uint32(buffer[16:]))
+			if size > len(buffer) {
+				return written, unix.EINVAL
+			}
+		}
 		if err := r.accept(decodeEvent(buffer)); err != nil {
 			if written > 0 {
 				return written, nil
 			}
 			return 0, err
 		}
-		written += eventSize
+		written += size
+		buffer = buffer[size:]
 	}
 	return written, nil
 }
@@ -213,7 +229,7 @@ func (r *fakeRouter) accept(e event) error {
 			return err
 		}
 	}
-	if !slices.Contains(r.connections, Connection{e.source, e.destination}) {
+	if !slices.ContainsFunc(r.connections, func(c Connection) bool { return c.To == e.destination }) {
 		return unix.ENODEV
 	}
 	r.sent = append(r.sent, e)
@@ -225,7 +241,7 @@ func (r *fakeRouter) read(buffer []byte) (int, error) {
 	if !open {
 		return 0, os.ErrClosed
 	}
-	var bytes []byte
+	bytes := next.raw
 	for _, e := range next.events {
 		bytes = e.append(bytes)
 	}

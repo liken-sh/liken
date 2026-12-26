@@ -112,6 +112,7 @@ func (w *world) startNode(t *testing.T, machine string, r *fakeRouter) (stop fun
 			t.Errorf("starting the node: %v", err)
 			return
 		}
+		n.reset = func(cable) error { return nil }
 		w.driver = &driver{node: n}
 		if err := n.run(ctx, watcher); err != nil {
 			t.Errorf("the node returned %v", err)

@@ -17,9 +17,10 @@ import (
 )
 
 var (
-	portsResource       = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiports"}
-	connectionsResource = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiconnections"}
-	nodesResource       = schema.GroupVersionResource{Version: "v1", Resource: "nodes"}
+	portsResource        = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiports"}
+	connectionsResource  = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiconnections"}
+	synthesizersResource = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "synthesizers"}
+	nodesResource        = schema.GroupVersionResource{Version: "v1", Resource: "nodes"}
 )
 
 // waker starts a pass. Several signals that arrive during one pass start

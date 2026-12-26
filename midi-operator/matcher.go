@@ -3,8 +3,8 @@ package main
 // The matcher finds the two ports of each MidiConnection and writes them
 // to its status. The pod on their machine reads them there, makes the
 // connection, and reports it in the MidiPort of the source. The matcher
-// turns that report into the condition Connected. So each object has one
-// writer.
+// turns that report into the condition Connected. The same pass assigns
+// the ports of each Synthesizer.
 
 import (
 	"context"
@@ -43,16 +43,16 @@ type matcher struct {
 	recorder *events.Recorder
 	report   func(string)
 
-	ports, connections, nodes *informer.Collection
+	ports, connections, synthesizers, nodes *informer.Collection
 
 	// written has the version of each MidiConnection that the matcher
 	// wrote, because the watch can deliver it after the next pass starts.
-	written   *memo.Versions
-	selectors *selectors
+	written, synthWritten *memo.Versions
+	selectors             *selectors
 }
 
 func newMatcher(client *apiclient.Client, recorder *events.Recorder, report func(string)) *matcher {
-	return &matcher{client: client, recorder: recorder, report: report, written: memo.New(), selectors: newSelectors()}
+	return &matcher{client: client, recorder: recorder, report: report, written: memo.New(), synthWritten: memo.New(), selectors: newSelectors()}
 }
 
 // run matches until ctx ends. When it returns, no pass is running, so
@@ -61,10 +61,11 @@ func (m *matcher) run(ctx context.Context, watcher dynamic.Interface) {
 	wake := newWaker()
 	m.ports = wake.follow(ctx, watcher, informer.Source{Resource: portsResource}, informer.Options{Handler: markHandler(wake.signal, portMark)})
 	m.connections = wake.follow(ctx, watcher, informer.Source{Resource: connectionsResource}, informer.Options{Handler: markHandler(wake.signal, specMark)})
+	m.synthesizers = wake.follow(ctx, watcher, informer.Source{Resource: synthesizersResource}, informer.Options{Handler: markHandler(wake.signal, synthSpecMark)})
 	m.nodes = wake.follow(ctx, watcher, informer.Source{Resource: nodesResource}, informer.Options{
 		Handler: markHandler(wake.signal, nodeMark), Transform: keepReadiness,
 	})
-	watched := []*informer.Collection{m.ports, m.connections, m.nodes}
+	watched := []*informer.Collection{m.ports, m.connections, m.synthesizers, m.nodes}
 	defer waitForEnd(watched)
 	loop{watched: watched, quiet: matcherQuiet, retry: matcherRetry, report: m.report, pass: m.pass}.run(ctx, wake)
 }
@@ -74,6 +75,9 @@ func (m *matcher) run(ctx context.Context, watcher dynamic.Interface) {
 func portMark(port midiPort) string { return fmt.Sprintf("%s %+v", port.Metadata.UID, port.Status) }
 func specMark(c midiConnection) string {
 	return fmt.Sprint(c.Metadata.UID, c.Metadata.Generation)
+}
+func synthSpecMark(s synthesizerObject) string {
+	return fmt.Sprint(s.Metadata.UID, s.Metadata.Generation)
 }
 func nodeMark(node corev1.Node) string { return fmt.Sprint(node.UID, isReady(node)) }
 
@@ -119,7 +123,7 @@ func (m *matcher) pass(ctx context.Context) (bool, error) {
 		}
 	}
 	m.written.ForgetGone(view.Store, listed)
-	return false, errors.Join(problems...)
+	return false, errors.Join(errors.Join(problems...), m.matchSynthesizers(ctx, find))
 }
 
 func (m *matcher) settle(ctx context.Context, item *midiConnection, find *finder) error {
@@ -190,7 +194,7 @@ func alsoMatching(field string, end choice) string {
 	if len(end.others) == 0 {
 		return ""
 	}
-	return fmt.Sprintf(". spec.%s.selector also matches %s, and the connection keeps the port that it has", field, list(end.others))
+	return fmt.Sprintf(". spec.%s.selector also matches %s, and the operator keeps the current port", field, list(end.others))
 }
 
 // severity orders the reasons, so that when both ends have a problem,
@@ -208,7 +212,7 @@ func worst(from, to choice) *problem {
 	}
 	if from.port != nil && to.port != nil && from.port.Status.Node != to.port.Status.Node {
 		problems = append(problems, problem{reasonDifferentMachines, fmt.Sprintf(
-			"The MidiPort %s is on the machine %s and %s is on %s, and a connection needs both on one machine",
+			"The MidiPort %s is on the machine %s and %s is on %s, and both ports must be on one machine",
 			from.port.Metadata.Name, from.port.Status.Node, to.port.Metadata.Name, to.port.Status.Node)})
 	}
 	if len(problems) == 0 {

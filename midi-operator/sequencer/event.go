@@ -6,8 +6,14 @@ import "encoding/binary"
 const (
 	eventController       = 10
 	eventClientStart      = 60
+	eventClientExit       = 61
+	eventPortExit         = 64
 	eventPortSubscribed   = 66
 	eventPortUnsubscribed = 67
+	eventSysEx            = 130
+
+	lengthVariable = 1 << 2
+	lengthMask     = 3 << 2
 )
 
 // eventSize is the size of struct snd_seq_event.
@@ -17,6 +23,7 @@ const eventSize = 28
 // kernel fills in the sending client itself.
 type event struct {
 	kind        uint8
+	flags       uint8
 	queue       uint8
 	source      Address
 	destination Address
@@ -24,7 +31,7 @@ type event struct {
 }
 
 func (e event) append(buffer []byte) []byte {
-	buffer = append(buffer, e.kind, 0, 0, e.queue)
+	buffer = append(buffer, e.kind, e.flags, 0, e.queue)
 	buffer = append(buffer, make([]byte, 8)...) // the time, which a direct event has no use for
 	buffer = append(buffer, e.source.Client, e.source.Port, e.destination.Client, e.destination.Port)
 	return append(buffer, e.data[:]...)
@@ -35,6 +42,7 @@ func (e event) append(buffer []byte) []byte {
 func decodeEvent(buffer []byte) event {
 	return event{
 		kind:        buffer[0],
+		flags:       buffer[1],
 		queue:       buffer[3],
 		source:      Address{Client: buffer[12], Port: buffer[13]},
 		destination: Address{Client: buffer[14], Port: buffer[15]},
@@ -63,12 +71,13 @@ func (e event) isAnnouncement() bool {
 	return e.kind >= eventClientStart && e.kind <= eventPortUnsubscribed
 }
 
-// announcementFilter has one bit for each event type, set for the
-// announcements.
-func announcementFilter() [32]byte {
+// eventFilter has one bit for each event type, set for the
+// announcements and System Exclusive messages.
+func eventFilter() [32]byte {
 	var filter [32]byte
 	for kind := eventClientStart; kind <= eventPortUnsubscribed; kind++ {
 		filter[kind/8] |= 1 << (kind % 8)
 	}
+	filter[eventSysEx/8] |= 1 << (eventSysEx % 8)
 	return filter
 }

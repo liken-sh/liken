@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Load the MIDI modules on a liken machine, install midi-operator and the MidiPort and MidiConnection resource definitions from its kustomize base, check that it runs, and upgrade or remove it. Use when a cluster needs to connect MIDI instruments, when kubectl reports no resource type midiports, or when no MidiPort appears."
+description: "Load the MIDI modules on a liken machine, install midi-operator and the MidiPort, MidiConnection and Synthesizer resource definitions from its kustomize base, check that it runs, and upgrade or remove it. Use when a cluster needs to connect MIDI instruments, when kubectl reports no resource type midiports, or when no MidiPort appears."
 ---
 
 # Install the operator
@@ -58,23 +58,25 @@ resources:
 Apply it with `kubectl apply -k` and the directory of your
 kustomization. The base contains:
 
-- the `MidiPort` and `MidiConnection` resource definitions, which are
-  both cluster-scoped;
-- the `DeviceClass` named `midi-router`, through which the operator
-  claims each machine's MIDI router;
+- the cluster-scoped `MidiPort`, `MidiConnection` and `Synthesizer`
+  resource definitions
+- the `midi-router-and-cables` device class and the original
+  `midi-router` class for claims of the router alone
 - the `midi-operator` `Deployment`, with one replica, which finds the
-  ports that each `MidiConnection` selects;
+  ports that each `MidiConnection` and `Synthesizer` selects
 - the `midi-operator-node` `DaemonSet`, which has one pod on each
   machine with MIDI. It lists the machine's ports, makes its
   connections, and is the DRA driver `midi.liken.sh`, which gives a port
-  to a pod that [claims it](/docs/guides/claim-a-port/). Its `ResourceClaimTemplate`, `midi-router`, gives each
-  pod the router of its machine, so no other pod can change the
-  connections there;
+  to a pod that [claims it](/docs/guides/claim-a-port/). Its template
+  `midi-router-and-cables` gives each pod the machine's router and
+  all its virtual MIDI cards. It can reset cables between claims
+  without access to physical cards' raw MIDI nodes.
 - a `ServiceAccount` and a `ClusterRole` for each of the two, and a
   `Role` for the `Lease` named `midi-operator`. The `Deployment` can
   write the status of each `MidiConnection` and post `Event`s. The
   `DaemonSet` can write `MidiPort`s and `ResourceSlice`s, and read
-  `ResourceClaim`s in every namespace.
+  `ResourceClaim`s in every namespace. Both can update `Synthesizer`
+  status and post Events.
 
 The `DaemonSet` pod runs as root, with no capabilities, and with the
 priority class `system-node-critical`. It mounts these directories of
@@ -104,6 +106,16 @@ If the list is empty, check that the `Node` has the label
 `Running` (`kubectl -n liken-system get pods -o wide`), and that the
 instrument is switched on and plugged into that machine.
 
+## Upgrade
+
+Apply the new base and check both rollouts. If a pod holds a virtual
+MIDI card directly, release that claim first or the node pod can stay
+Pending. Ordinary claims through `midi.liken.sh` keep their cables.
+After the rollout, if you used the old base and your installer doesn't
+prune, remove the old template with
+`kubectl -n liken-system delete resourceclaimtemplate midi-router`.
+The template changed names because its specification is immutable.
+
 ## Run a development build
 
 Every push to `main` publishes a development build of the image. Set
@@ -125,8 +137,8 @@ operator to end their claims. Then delete the base:
 kubectl delete -k <your-kustomization>
 ```
 
-This deletes every `MidiConnection` and every `MidiPort` with their
-definitions. A connection lives in the kernel, so one that is still in
+This deletes all `Synthesizer`, `MidiConnection` and `MidiPort`
+objects with their definitions. A connection lives in the kernel, so one that is still in
 place when the operator's pod stops stays until the instrument is
 unplugged or the machine restarts. To end them first, delete your
 `MidiConnection` objects while the operator is running:

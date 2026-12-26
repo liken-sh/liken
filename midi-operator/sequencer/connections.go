@@ -23,8 +23,7 @@ func (c Connection) String() string {
 }
 
 // Connections lists every connection between the ports that Ports lists.
-// So it leaves out the subscriptions to the System client's
-// announcements and the one that Silence makes for a moment.
+// It leaves out this client's announcements, Silence, and SysEx.
 //
 // The kernel has no snapshot of them. A connection that comes or goes
 // during the listing can be missed or still be there, and it's then a
@@ -49,6 +48,9 @@ func (s *Sequencer) Connections(ctx context.Context) ([]Connection, error) {
 			}
 			if err != nil {
 				return nil, fmt.Errorf("listing the MIDI connections from %s: %w", port.Address, err)
+			}
+			if query.address.Client == s.own.Client {
+				continue
 			}
 			connections = append(connections, Connection{From: port.Address, To: query.address})
 		}

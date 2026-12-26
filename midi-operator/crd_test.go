@@ -28,8 +28,9 @@ import (
 )
 
 const (
-	portsCRD       = "deploy/midiports-crd.yaml"
-	connectionsCRD = "deploy/midiconnections-crd.yaml"
+	portsCRD        = "deploy/midiports-crd.yaml"
+	connectionsCRD  = "deploy/midiconnections-crd.yaml"
+	synthesizersCRD = "deploy/synthesizers-crd.yaml"
 )
 
 func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
@@ -57,6 +58,7 @@ func TestTheAPIServerAcceptsTheCRDs(t *testing.T) {
 	cases := []struct{ path, kind, plural string }{
 		{portsCRD, portKind, portsResource.Resource},
 		{connectionsCRD, connectionKind, connectionsResource.Resource},
+		{synthesizersCRD, synthesizerKind, synthesizersResource.Resource},
 	}
 	for _, c := range cases {
 		t.Run(c.kind, func(t *testing.T) {
@@ -145,7 +147,7 @@ func TestTheMidiConnectionSchema(t *testing.T) {
 }
 
 // The API server keeps every field that the operator writes, for a
-// connection that plays and for one that the kernel refused.
+// connection that plays, one that the kernel refused, and a Synthesizer.
 func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := playing(t)
@@ -153,9 +155,15 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 		w.router.setBusy(sequencer.Address{Client: clientOf(3)}, true)
 		w.declare("busy", keysSelector, `device.attributes["midi.liken.sh"].vendor == "0763" && device.attributes["midi.liken.sh"].port == 1`)
 		settle()
+		m := synthMatcher(t)
+		instrument := reportSound(t, m, m.matchInstrument(t, onInterface()))
+		instrument.Status.Commands.Select = &selectCommand{
+			ID: "second", At: "2026-12-25T12:00:00Z", Part: 3, Patch: &soundChoice{Group: "PR-C", Number: 7},
+		}
 		written := map[string]map[string]any{
-			portsCRD:       clone(stored[midiPort](t, w.api, portsPath, keysPort)),
-			connectionsCRD: clone(w.connection(t, "busy")),
+			synthesizersCRD: clone(instrument),
+			portsCRD:        clone(stored[midiPort](t, w.api, portsPath, keysPort)),
+			connectionsCRD:  clone(w.connection(t, "busy")),
 		}
 		for path, object := range written {
 			if errs := validateObject(t, path, object); len(errs) > 0 {
@@ -166,5 +174,76 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 				t.Errorf("the API server prunes %v, which %s doesn't define", pruned, path)
 			}
 		}
+	})
+}
+
+func TestTheSynthesizerSchema(t *testing.T) {
+	const in = "midiIn: {selector: 'true'}"
+	cases := []struct{ name, spec, want string }{
+		{"both ports", "{" + in + ", midiOut: {selector: 'true'}, roland: {deviceID: 32}}", ""},
+		{"no return port", "{" + in + ", roland: {}}", ""},
+		{"no driver", "{" + in + "}", "one driver"},
+		{"no input", "{roland: {}}", "midiIn"},
+		{"no selector", "{" + in + ", midiOut: {}, roland: {}}", "selector"},
+		{"empty selector", "{midiIn: {selector: ''}, roland: {}}", "selector"},
+		{"wire address", "{" + in + ", roland: {deviceID: 16}}", "deviceID"},
+		{"device ID too high", "{" + in + ", roland: {deviceID: 33}}", "deviceID"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var spec map[string]any
+			must(t, yaml.Unmarshal([]byte(c.spec), &spec))
+			expectSynthSchema(t, map[string]any{"spec": spec}, c.want)
+		})
+	}
+}
+
+func expectSynthSchema(t *testing.T, object map[string]any, want string) {
+	t.Helper()
+	got := ""
+	if errs := validateObject(t, synthesizersCRD, object); len(errs) > 0 {
+		got = errs.ToAggregate().Error()
+	}
+	if (got == "") != (want == "") || !strings.Contains(got, want) {
+		t.Errorf("the schema returned %q, want an error that contains %q", got, want)
+	}
+}
+
+func TestTheSelectCommandSchema(t *testing.T) {
+	const performance = "performance: {group: USER, number: 1}"
+	const patch = "patch: {group: PR-C, number: 12}"
+	cases := []struct{ name, targets, want string }{
+		{"performance", performance, ""},
+		{"patch", patch, ""},
+		{"part", patch + ", part: 16", ""},
+		{"neither", "", "performance"},
+		{"both", performance + ", " + patch, "performance"},
+		{"part of a performance", performance + ", part: 2", "part"},
+		{"part too high", patch + ", part: 17", "part"},
+		{"no group", "patch: {number: 3}", "group"},
+		{"zero number", "patch: {group: PR-C, number: 0}", "number"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			object := clone(synthesizerObject{Metadata: metadata{Name: "rack"}, Spec: onInterface()})
+			var status map[string]any
+			must(t, yaml.Unmarshal([]byte("{commands: {select: {id: example, at: '2026-12-25T12:00:00Z', "+c.targets+"}}}"), &status))
+			object["status"] = status
+			expectSynthSchema(t, object, c.want)
+		})
+	}
+}
+
+func TestTheSynthesizerPrinterColumns(t *testing.T) {
+	var columns []string
+	for _, col := range loadCRD(t, synthesizersCRD).Spec.Versions[0].AdditionalPrinterColumns {
+		if col.Priority == 0 {
+			columns = append(columns, col.Name+" "+col.JSONPath)
+		}
+	}
+	expectSame(t, "kubectl get synthesizers", columns, []string{
+		"Model .status.model", "Mode .status.mode", "Selection .status.selection.name",
+		`Reachable .status.conditions[?(@.type=="Reachable")].status`,
+		"Age .metadata.creationTimestamp",
 	})
 }

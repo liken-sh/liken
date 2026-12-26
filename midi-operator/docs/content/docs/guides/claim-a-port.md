@@ -37,6 +37,22 @@ machine.
 ports, and they have one reader and one writer at a time, so the
 operator can no longer use them.
 
+## Plain bytes and timestamps
+
+Before handing a cable to a new claim, the operator resets its inputs
+to plain MIDI bytes. A program such as `amidi -T monotonic` can switch
+an input to timestamped frames. Closing it can leave that setting in
+place. When you reopen a cable within the same claim, set the mode you
+want. A container restart or a retry of the same claim keeps the cable.
+
+If preparation fails while resetting a cable, check the pod's Events.
+Close any other reader holding the cable. If you added a virtual card
+after the node pod started, replace the `midi-operator-node` pod on that
+machine so it claims the new card too.
+
+A recording of a [synthesizer's MIDI OUT](/docs/guides/connect-a-synthesizer/)
+can include SysEx replies to the operator.
+
 ## Create the device class
 
 The operator's base doesn't ship a class for your workloads. Create
