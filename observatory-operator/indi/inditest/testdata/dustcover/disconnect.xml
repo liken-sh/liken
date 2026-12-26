@@ -1,4 +1,4 @@
-<setSwitchVector device="Dust Cover Simulator" name="CONNECTION" state="Idle" timeout="60" timestamp="2026-12-22T13:18:44">
+<setSwitchVector device="Dust Cover Simulator" name="CONNECTION" state="Idle" timeout="60" timestamp="2026-12-26T16:58:27">
     <oneSwitch name="CONNECT">
 Off
     </oneSwitch>
@@ -6,5 +6,5 @@ Off
 On
     </oneSwitch>
 </setSwitchVector>
-<delProperty device="Dust Cover Simulator" name="OPERATION_DURATION" timestamp="2026-12-22T13:18:44"/>
-<delProperty device="Dust Cover Simulator" name="CAP_PARK" timestamp="2026-12-22T13:18:44"/>
+<delProperty device="Dust Cover Simulator" name="OPERATION_DURATION" timestamp="2026-12-26T16:58:27"/>
+<delProperty device="Dust Cover Simulator" name="CAP_PARK" timestamp="2026-12-26T16:58:27"/>

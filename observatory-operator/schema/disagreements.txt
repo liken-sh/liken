@@ -7,7 +7,7 @@
 # none of the page, so no line here changes the schema. A person
 # decides what each line means.
 #
-# indilib/docs commit: 15c921b368470aa49d4d7bfe9f52d8cd8dd20706
+# indilib/docs commit: 0e2e0da6d100af64f4c2dbaba97680bfbd76c32f
 CCD_ABORT_EXPOSURE: the standard properties page gives the type "Number", and the capture of ccd gives "Switch"
 CCD_FILE_PATH: the standard properties page lists it for ccd, and no source defines it
 CCD_ROTATION: the standard properties page lists it for ccd, and no source defines it

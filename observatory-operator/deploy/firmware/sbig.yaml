@@ -12,7 +12,7 @@ spec:
     device.attributes["liken.sh"].vendor == "0d97" &&
     device.attributes["liken.sh"].product == "0001"
   upload:
-    image: ghcr.io/liken-sh/indi-sbig:20261222-2
+    image: ghcr.io/liken-sh/indi-sbig:20261226-1
     command: [fxload, -I, /usr/lib/firmware/sbigucam.hex, -D, $(LIKEN_DEVICE)]
 ---
 apiVersion: firmware.liken.sh/v1alpha1
@@ -24,7 +24,7 @@ spec:
     device.attributes["liken.sh"].vendor == "0d97" &&
     device.attributes["liken.sh"].product == "0002"
   upload:
-    image: ghcr.io/liken-sh/indi-sbig:20261222-2
+    image: ghcr.io/liken-sh/indi-sbig:20261226-1
     command: [fxload, -I, /usr/lib/firmware/sbiglcam.hex, -D, $(LIKEN_DEVICE)]
 ---
 apiVersion: firmware.liken.sh/v1alpha1
@@ -36,5 +36,5 @@ spec:
     device.attributes["liken.sh"].vendor == "0d97" &&
     device.attributes["liken.sh"].product == "0003"
   upload:
-    image: ghcr.io/liken-sh/indi-sbig:20261222-2
+    image: ghcr.io/liken-sh/indi-sbig:20261226-1
     command: [fxload, -t, fx2, -I, /usr/lib/firmware/sbigfcam.hex, -D, $(LIKEN_DEVICE)]
