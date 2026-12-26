@@ -31,7 +31,7 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen and Live, so an edit applies to the next session.
+// field but Screen, Live, and Tuner, so an edit applies to the next session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
 	Channels Channels `json:"channels,omitzero"`
@@ -45,6 +45,35 @@ type RecorderSpec struct {
 
 	Screen *Screen `json:"screen,omitempty"`
 	Live   *Live   `json:"live,omitempty"`
+	Tuner  *Tuner  `json:"tuner,omitempty"`
+}
+
+// Tuner lets a key of the screen's keyboard show the pitch of the channel
+// that plays, between sessions.
+type Tuner struct {
+	// ReferenceHertz is the pitch of A4. Reference reads it. The API server
+	// fills in the default, 440.
+	ReferenceHertz int `json:"referenceHertz,omitempty"`
+}
+
+// defaultReference is the pitch of A4 in ISO 16.
+const defaultReference = 440
+
+// Reference returns the pitch of A4 in hertz.
+func (t Tuner) Reference() int {
+	if t.ReferenceHertz <= 0 {
+		return defaultReference
+	}
+	return t.ReferenceHertz
+}
+
+// Tunes returns the tuner of a Recorder, and nil when it has none or has no
+// screen to show it on.
+func (s RecorderSpec) Tunes() *Tuner {
+	if s.Screen == nil {
+		return nil
+	}
+	return s.Tuner
 }
 
 // Live is what the screen shows of the music between sessions. Notes are

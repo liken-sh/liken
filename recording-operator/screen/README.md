@@ -101,6 +101,14 @@ example of every state, and the tests of both programs read those files.
 | `instruments[].saving` | `true` while the recorder saves this instrument's notes. A missing field means `false` |
 | `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode |
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
+| `tuner.state` | `off`, `starting`, `listening`, or `failed`. The field `tuner` is absent when the `Recorder` has none, and it comes only with `ready` |
+| `tuner.reference` | The pitch of A4 in hertz |
+| `tuner.message` | Why the tuner can't listen. It comes only with `failed` |
+| `tuner.heard.channel` | The name of the channel that plays. `tuner.heard` is absent while no note sounds |
+| `tuner.heard.number` | Its input number on the mixer |
+| `tuner.heard.note` | The MIDI number of the nearest note, 69 for A4 |
+| `tuner.heard.cents` | How far the pitch is above that note, from -50 to 50 |
+| `tuner.heard.hertz` | The pitch |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |
 | `last.directory` | The directory of that session in the archive |
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
