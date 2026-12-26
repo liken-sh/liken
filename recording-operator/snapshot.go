@@ -26,6 +26,8 @@ type cluster struct {
 	recordings []recording.Recording
 	studios    map[string]studio.Studio
 	sources    map[string]audioSource
+	// synthesizers is empty while midi-operator isn't installed.
+	synthesizers map[string]synthesizer
 	// studioKindMissing is true when the cluster has no Studio kind.
 	studioKindMissing bool
 }
@@ -66,8 +68,14 @@ func (c *cluster) takeSnapshot(r *recording.Recording) (*recording.Snapshot, *wa
 		TakenAt: c.nextSnapshotTime(), Source: resolved.Source, Class: resolved.Class, Selector: resolved.Selector,
 	}
 	for _, track := range tracks {
-		taken.Tracks = append(taken.Tracks, recording.Channel{Number: track.Number, Name: track.Name})
+		at := slices.IndexFunc(resolved.Channels, func(s studio.ChannelStatus) bool { return s.Name == track.Name })
+		held := recording.Track{Number: track.Number, Name: track.Name}
+		if at >= 0 {
+			held.Tap = resolved.Channels[at].Tap
+		}
+		taken.Tracks = append(taken.Tracks, held)
 	}
+	taken.Instruments = c.instrumentsOf(from, tracks)
 	wired := from.Spec.Sources[slices.IndexFunc(from.Spec.Sources, func(e studio.SourceEntry) bool { return e.EntryName() == entry })]
 	taken.Mixer = wired.Mixer
 	for _, channel := range wired.Channels {

@@ -69,7 +69,7 @@ func (o *operator) stopRecorder(r *recording.Recording) (bool, error) {
 			return false, fmt.Errorf("deleting the ResourceClaim: %w", err)
 		}
 	}
-	return true, nil
+	return true, o.removeMIDIClaims(r)
 }
 
 // noteEnd writes the end of the session to the status, once. It comes
@@ -173,8 +173,10 @@ func (o *operator) recordArchived(r *recording.Recording, done *job, report *arc
 	if empty {
 		return o.update(r, change, nothingRecorded(r)...)
 	}
-	wanted := []conditions.Condition{ended(r), archived(conditions.True, waiting{reasonFilesVerified, fmt.Sprintf(
-		"%s and session.yaml are in %s in the claim %s", count(len(r.Status.Snapshot.Tracks), "track"), r.Status.Archive.Directory, r.Spec.Archive.ClaimName)})}
+	wanted := []conditions.Condition{ended(r)}
+	wanted = append(wanted, notesAfter(r, report.Notes)...)
+	wanted = append(wanted, archived(conditions.True, waiting{reasonFilesVerified, fmt.Sprintf(
+		"%s and session.yaml are in %s in the claim %s", count(len(r.Status.Snapshot.Tracks), "track"), r.Status.Archive.Directory, r.Spec.Archive.ClaimName)}))
 	return o.update(r, change, append(wanted, lasting(r, continuous(report.Gaps, report.GapFrames, report.SampleRate, upTo(r, report))))...)
 }
 

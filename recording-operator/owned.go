@@ -38,6 +38,7 @@ const (
 	componentArchive  = "archive"
 	componentSession  = "session"
 	componentScreen   = "screen"
+	componentListener = "listener"
 )
 
 // pod, job, and resourceClaim are the types of the Kubernetes API with
@@ -50,6 +51,8 @@ type (
 	deployment     struct{ appsv1.Deployment }
 	serviceAccount struct{ corev1.ServiceAccount }
 	roleBinding    struct{ rbacv1.RoleBinding }
+
+	clusterRoleBinding struct{ rbacv1.ClusterRoleBinding }
 )
 
 func (d *deployment) GetObjectMeta() memo.Meta     { return &d.ObjectMeta }
@@ -184,12 +187,23 @@ func (c children[T, P]) removeUnchanged(meta metav1.ObjectMeta) (bool, error) {
 	return c.removeIf(meta, metav1.Preconditions{UID: &meta.UID, ResourceVersion: &meta.ResourceVersion}, metav1.DeletePropagationBackground)
 }
 
-func (c children[T, P]) removeIf(meta metav1.ObjectMeta, required metav1.Preconditions, propagation metav1.DeletionPropagation) (bool, error) {
-	body, err := json.Marshal(metav1.DeleteOptions{
-		TypeMeta:          metav1.TypeMeta{APIVersion: "v1", Kind: "DeleteOptions"},
-		Preconditions:     &required,
-		PropagationPolicy: &propagation,
+// removeNow does the same for a pod, and doesn't wait for its kubelet.
+func (c children[T, P]) removeNow(meta metav1.ObjectMeta) (bool, error) {
+	now, background := int64(0), metav1.DeletePropagationBackground
+	return c.send(meta, metav1.DeleteOptions{
+		Preconditions: &metav1.Preconditions{UID: &meta.UID, ResourceVersion: &meta.ResourceVersion}, PropagationPolicy: &background, GracePeriodSeconds: &now,
 	})
+}
+
+func (c children[T, P]) removeIf(meta metav1.ObjectMeta, required metav1.Preconditions, propagation metav1.DeletionPropagation) (bool, error) {
+	return c.send(meta, metav1.DeleteOptions{Preconditions: &required, PropagationPolicy: &propagation})
+}
+
+// send deletes the object with these options. It returns false when the
+// object is gone or no longer meets the preconditions.
+func (c children[T, P]) send(meta metav1.ObjectMeta, options metav1.DeleteOptions) (bool, error) {
+	options.TypeMeta = metav1.TypeMeta{APIVersion: "v1", Kind: "DeleteOptions"}
+	body, err := json.Marshal(options)
 	if err != nil {
 		return false, err
 	}
@@ -216,6 +230,12 @@ func roleBindingsPath(namespace string) string {
 }
 func configMapsPath(namespace string) string {
 	return "/api/v1/namespaces/" + namespace + "/configmaps"
+}
+
+// hashOf returns a short name for the content of an object.
+func hashOf(content any) string {
+	body, _ := json.Marshal(content)
+	return digest(body)[:10]
 }
 
 // ensureSession creates the ConfigMap of a session file unless it exists.

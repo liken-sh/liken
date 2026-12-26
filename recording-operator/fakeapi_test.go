@@ -36,6 +36,10 @@ const (
 	deploymentsKind  = "deployments"
 	accountsKind     = "serviceaccounts"
 	roleBindingsKind = "rolebindings"
+
+	synthesizersKind = "synthesizers"
+	mixersKind       = "mixers"
+	liveAccessKind   = "clusterrolebindings"
 )
 
 // kinds has the apiVersion and kind of the objects of each resource.
@@ -53,6 +57,10 @@ var kinds = map[string][2]string{
 	deploymentsKind:  {"apps/v1", "Deployment"},
 	accountsKind:     {"v1", "ServiceAccount"},
 	roleBindingsKind: {"rbac.authorization.k8s.io/v1", "RoleBinding"},
+
+	synthesizersKind: {"midi.liken.sh/v1alpha1", "Synthesizer"},
+	mixersKind:       {studio.APIVersion, studio.MixerKind},
+	liveAccessKind:   {"rbac.authorization.k8s.io/v1", "ClusterRoleBinding"},
 }
 
 type object = map[string]any
@@ -78,6 +86,9 @@ type fakeAPI struct {
 
 	// missing has the resources that no CRD defines.
 	missing map[string]bool
+
+	// forbidden has the resources that the client has no permission for.
+	forbidden map[string]bool
 
 	// terminating has the namespaces that are being deleted.
 	terminating map[string]bool
@@ -115,7 +126,7 @@ type fakeAPI struct {
 func startFakeAPI(t *testing.T) *fakeAPI {
 	api := &fakeAPI{
 		objects: map[string]map[string]object{}, changed: make(chan struct{}),
-		missing: map[string]bool{}, terminating: map[string]bool{}, overQuota: map[string]bool{},
+		missing: map[string]bool{}, forbidden: map[string]bool{}, terminating: map[string]bool{}, overQuota: map[string]bool{},
 		recorded: &eventstest.Events{}, reacted: func(string, string, string) {},
 	}
 	for resource := range kinds {
@@ -237,7 +248,12 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	key := namespace + "/" + name
+	if a.isForbidden(resource) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprint(w, `{"kind":"Status","reason":"Forbidden","code":403}`)
+		return
+	}
+	key := strings.TrimPrefix(namespace+"/"+name, "/")
 	matches := selects(r.URL.Query().Get("labelSelector"))
 	switch {
 	case name == "" && r.URL.Query().Get("watch") == "true":
@@ -272,6 +288,12 @@ func (a *fakeAPI) isMissing(resource string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.missing[resource]
+}
+
+func (a *fakeAPI) isForbidden(resource string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.forbidden[resource]
 }
 
 // splitPath splits the path of a collection, an object, or a status
@@ -431,6 +453,11 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 			return
 		}
 		a.requests = append(a.requests, "delete "+resource+" "+key)
+		if sent["gracePeriodSeconds"] == 0.0 {
+			// The kubelet isn't asked.
+			a.store(resource, key, held, "DELETED")
+			break
+		}
 		a.requestDelete(resource, key)
 	case status:
 		if meta(sent)["resourceVersion"] != meta(held)["resourceVersion"] {
@@ -451,6 +478,9 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		}
 		next := clone(held)
 		next["spec"] = sent["spec"]
+		if resource == liveAccessKind {
+			next["subjects"] = sent["subjects"]
+		}
 		merge(meta(next), object{"annotations": meta(sent)["annotations"], "labels": meta(sent)["labels"]})
 		held = a.store(resource, key, next, "MODIFIED")
 		a.requests = append(a.requests, "replace "+resource+" "+key)

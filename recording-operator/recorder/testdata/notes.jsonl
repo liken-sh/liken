@@ -1,0 +1,6 @@
+{"run":{"frame":0}}
+{"anchor":{"at":81234021333333,"frame":1024}}
+{"message":{"at":81234512345678,"port":"synth/keys","bytes":"903c64"}}
+{"message":{"at":81234530000000,"port":"synth/panel","bytes":"f041106a12030000020c6ff7"}}
+{"lost":{"at":81235000000000,"port":"synth/keys"}}
+{"anchor":{"at":81236021333333,"frame":97024}}

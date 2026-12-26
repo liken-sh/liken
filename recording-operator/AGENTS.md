@@ -30,6 +30,11 @@ serves `GET /screen` on the pod's loopback address. `screen` only draws
 what `control` serves. It has no token for the API server, because it
 needs none.
 
+The notes of a session's instruments come from a second `ResourceClaim` of
+the recorder's pod. With `spec.live`, `control` also shows music between
+sessions. It reads the mixer's meters itself (`livefeeds.go`), and a pod of
+its own, the listener, reads the keyboards.
+
 ## Rules that protect the audio
 
 A session can't be repeated, so check a change against these:
@@ -64,6 +69,15 @@ A session can't be repeated, so check a change against these:
   the claim doesn't protect the interface while a pod is replaced. The
   operator does (`interfaceholder.go`).
 
+- **The audio never waits for MIDI.** The operator claims only the ports
+  that exist when it creates the pod, and starts without the ones that the API
+  server refuses. A pod that can't start with its MIDI claim in `midiPatience`
+  is replaced by one without it, once for each session. A running recorder is
+  never replaced for MIDI (`midiclaim.go`). A pass doesn't wait for the
+  watches of the `Synthesizer`s and the `ClusterRoleBinding`
+  (`watched.needed`). The recorder refuses a whole session file for one wrong
+  field, so `session.go` leaves out what it would refuse about an instrument.
+
 ## Rules for the screen and the key
 
 People play or stop playing because of what the screen says:
@@ -95,6 +109,15 @@ People play or stop playing because of what the screen says:
   session would wait for the first one and then start by itself
   (`keypress.go`).
 
+- **A state never waits for the meters.** Levels and notes go out at most
+  every 50 ms, and a new state at once (`show` in `control.go`). Nothing in
+  the loop waits for the mixer or the listener.
+- **A level from the mixer is never on the screen of a session that records
+  or is interrupted.** It would say that audio is being saved
+  (`drawLive` in `livescreen.go`).
+- **Without `spec.live`, nothing listens between sessions.** With it, no
+  sound is captured either, only levels and notes, and the manual says so.
+
 ## Finding things
 
 - `snapshot.go` decides when a session can start, and what it records.
@@ -105,6 +128,14 @@ People play or stop playing because of what the screen says:
 - `control.go` is the loop of `control`, `picture.go` turns the objects
   and the recorder's state into a line for the screen, `dark.go` decides
   when the screen goes black, and `keyboard.go` reads the space bar.
+- `midiclaim.go` has the MIDI ports of a recorder's pod, `instruments.go`
+  says which ports exist, and `notescondition.go` writes `NotesCaptured`.
+- `live.go` and `listener.go` create what `spec.live` needs. `liveview.go` is
+  what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
+  `notebook.go` keeps the notes until a line had them, `remoteclock.go`
+  translates the listener's times, and `overview.go` is `GET /overview`.
+- `synthesizer.go` has the fields of `midi-operator`'s `Synthesizer` that
+  this program reads. Its Go types are in a `package main`.
 - `images.go` chooses the images of the recorder and the screen.
 - `reasons.go` has the reasons of the conditions. The recorder's own
   reasons pass through. The guide `troubleshoot.md` explains all of them,

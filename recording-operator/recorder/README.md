@@ -1,8 +1,9 @@
 # `recorder`
 
-`recorder` records the tracks of a session from PipeWire and archives
-them. `recording-operator` runs it in two places: the pod that records,
-and the `Job` that moves or deletes the finished files. The files in `testdata/`
+`recorder` records the tracks of a session from PipeWire, with the notes of
+its instruments, and archives them. `recording-operator` runs it in three
+places: the pod that records, the `Job` that moves or deletes the finished
+files, and the pod that serves notes between sessions. The files in `testdata/`
 are complete examples of everything that passes between the operator and
 this program. The tests here check that the program reads and writes
 exactly those files, and the operator's tests can use the same ones.
@@ -11,21 +12,24 @@ exactly those files, and the operator's tests can use the same ones.
 
 | Command | What it does |
 | --- | --- |
-| `recorder record` | Records until `SIGTERM`, and serves `GET /state` and `GET /levels` |
+| `recorder record` | Records until `SIGTERM`, and serves `GET /state`, `GET /levels`, and `GET /overview` |
 | `recorder archive` | Moves a finished session to the archive and reports each file |
 | `recorder discard` | Deletes a session from the outbox, and never touches the archive |
+| `recorder listen` | Serves `GET /notes` until `SIGTERM`, and saves nothing |
 
 | Flag | Command | Default |
 | --- | --- | --- |
-| `--session PATH` | all | `/etc/recorder/session.json` |
-| `--outbox PATH` | all | `/outbox` |
+| `--session PATH` | all but `listen` | `/etc/recorder/session.json` |
+| `--outbox PATH` | all but `listen` | `/outbox` |
 | `--archive PATH` | `archive` | `/archive` |
-| `--port NUMBER` | `record` | `8080` |
+| `--port NUMBER` | `record`, `listen` | `8080` |
 | `--report PATH` | all | `/dev/termination-log` |
 
 `record` reads the name of the source's node from `PIPEWIRE_NODE`, and
 the path of PipeWire's socket from `PIPEWIRE_REMOTE`. The claim for the
-`Source` sets both.
+`Source` sets both. The claim for a MIDI port sets one more variable, with
+the path of the port's raw MIDI device. The session file names it for
+`record`, and `LISTEN_PORTS` for `listen`.
 
 The image runs the program as user and group 1000. Connecting to a
 socket needs write access, and `audio-operator` configures PipeWire to
@@ -36,7 +40,7 @@ claim can connect.
 
 | Status | Meaning | For the `Job` |
 | --- | --- | --- |
-| 0 | The recording was saved, everything is archived, or the session is deleted | Done |
+| 0 | The recording was saved, everything is archived, the session is deleted, or `listen` was stopped | Done |
 | 1 | A failure that another run can fix | Retry |
 | 2 | The command line, the environment, or the session file is wrong | Fail |
 | 3 | A failure of the archive that only a person can fix | Fail |
@@ -94,9 +98,26 @@ below ends the program with status 2.
 | `wiring.channels[]` | `number` and `name` of every wired channel |
 | `groups[]` | `name` and `members` |
 | `markers[]` | `time` in RFC 3339, and `label` |
+| `instruments[]` | Optional. The instruments whose notes to save |
 
-`record` uses only `uid` and `tracks`, and `discard` only `uid` and
-`directory`. `archive` writes the rest into `session.yaml`, so new markers
+[`testdata/session-instruments.json`](testdata/session-instruments.json)
+has an instrument too:
+
+| Field | Rule |
+| --- | --- |
+| `name` | A DNS label, unique. The file is `<name>.mid` |
+| `returns` | The names of the tracks that have its sound. Text for `session.yaml` |
+| `ports[].name` | A DNS label, unique for the instrument |
+| `ports[].role` | `playedFrom`, or `out` for the port on which the instrument sends its own changes |
+| `ports[].device` | The environment variable with the path of the device |
+| `parts[]` | Optional. `number`, and optionally `channel` from 1 to 16 and `patch`, as they were at the start |
+
+A recorder's pod can have fewer ports than the session. `archive` needs
+every port that any pod of the session had, because it reads only the
+ports that its session file names.
+
+`record` uses only `uid`, `tracks`, and `instruments`, and `discard` only
+`uid` and `directory`. `archive` writes the rest into `session.yaml`, so new markers
 need only another run of `archive`.
 
 ## The outbox
@@ -111,6 +132,9 @@ starts, so a session that recorded nothing has one too:
   at which that audio ended. A recorder that starts later uses it to
   find how long nothing was recording. A recorder that ends writes it
   before its last sync.
+- **`notes.jsonl`**: the log of the notes, when the session has instruments.
+- **`overview.jsonl`**: what `GET /overview` has, for a recorder that starts
+  later.
 - **`lock`**: a file that the running program has locked with `flock`.
 
 Every command refuses a session's directory that is a symbolic link or
@@ -190,6 +214,33 @@ A lost signal is measured when the audio returns. If it never returns,
 the files end with the last audio, and the log has no gap for the time
 after it.
 
+### The log of the notes
+
+[`testdata/notes.jsonl`](testdata/notes.jsonl) has one JSON object on each
+line. Each time is `CLOCK_MONOTONIC` in nanoseconds:
+
+| Line | Meaning |
+| --- | --- |
+| `run` | A recorder started, and found files with this many frames |
+| `anchor` | The audio in the files ended with this frame at this time |
+| `message` | A MIDI message in hexadecimal, from the port `<instrument>/<port>` |
+| `lost` | Something is missing on this port, so what it held is released |
+
+The clock starts again at a reboot, so a time belongs only to the run before
+it. The kernel gives each message its time. When a kernel can't, before
+Linux 5.14, the message gets the time at which the recorder read it, and
+`GET /state` says so. MIDI clock and active sensing aren't saved.
+
+A thread of its own reads the ports and writes this log and the overview. It
+writes each message at once, and an anchor with a sync every 2 seconds of
+audio, like the audio's sync. **The audio never waits for it.** The thread
+that writes the audio only copies numbers into memory for it. When the disk
+stalls, the kernel keeps up to 1 MiB for each port. When the outbox refuses
+the log, up to 4 MiB wait in memory. What doesn't fit is a `lost` line later.
+
+A device that leaves is opened again every 5 seconds. A line that a power
+loss broke is skipped, and `archive` counts it as lost.
+
 ## `GET /state`
 
 The answer is a stream of JSON lines (`application/x-ndjson`). Each line
@@ -208,6 +259,7 @@ every 10 seconds, so that it finds out about a client that left.
 | `sampleRate` | Absent until there is audio |
 | `gaps`, `gapFrames` | The number of gaps, and their total length |
 | `outboxFreeBytes` | Absent when the outbox can't be read |
+| `notes` | Each instrument by its name. Absent when the session has none |
 
 | Reason | Meaning |
 | --- | --- |
@@ -240,11 +292,39 @@ stream with an empty chunk. A stream that ends without one was cut off.
 At most 16 clients can read the state at one time. Another one gets the
 status 503.
 
+### The notes in the state
+
+Nothing in `notes` says anything about the audio, and it changes no other
+field. Each line of
+[`testdata/state-notes.jsonl`](testdata/state-notes.jsonl) is an example.
+
+| Field | Meaning |
+| --- | --- |
+| `capturing` | Whether the notes of every port of the instrument are being saved |
+| `reason` | Why not. Absent while `capturing` is true |
+| `message` | The same for a person. While `capturing` is true, a warning that the kernel gives no times |
+| `count` | The notes that were struck since the session began |
+| `lost` | How many times something was lost: a port left, a buffer was full, or a byte was missing |
+
+| Reason | Meaning |
+| --- | --- |
+| `Starting` | The recorder hasn't opened the ports yet |
+| `PortMissing` | A port has no claim, or its device isn't there. The other ports are saved |
+| `PortFailed` | A device refused to open, or failed a read. The other ports are saved |
+| `OutboxFull` | The outbox has no space for the log |
+| `OutboxFailed` | The outbox refused the log for another reason |
+| `Failed` | A fault of the recorder ended the part that saves notes |
+| `Stopped` | The recorder is ending |
+
+A new `count` alone sends no line. The next line has it.
+
 ## `GET /levels`
 
 The answer is a stream of JSON lines like that of `GET /state`, with a
 line every 50 ms. Each line of
 [`testdata/levels.jsonl`](testdata/levels.jsonl) is an example of one.
+
+`at` is the time of the line, as `CLOCK_MONOTONIC` in milliseconds.
 
 `peaks` has the highest absolute sample of each track since the previous
 line, so a short drum hit between two lines still shows. The tracks are in
@@ -258,7 +338,12 @@ While no audio arrives, `peaks` is empty. That starts 250 ms after the last
 audio, because PipeWire's longest cycles leave a few lines without any new
 audio. Until then, a line repeats the last peaks.
 
-The levels come from PipeWire's callback, before the audio goes to memory
+`rms` has the mean of the squares of each track since the previous line, in
+dBFS too. A sine at full scale has -3.0. It comes from the thread that writes
+the files, a cycle or two later than the peak. So it's empty while no audio
+is being saved, and while that thread is more than a second behind.
+
+The peaks come from PipeWire's callback, before the audio goes to memory
 and to the outbox. So they keep moving while the outbox is slow, and even
 while audio is being lost. Only `GET /state` says whether the audio is being
 saved. Without a client, the callback measures nothing.
@@ -275,6 +360,69 @@ limit, so they can't keep the operator from reading the state. The server
 closes the connection of a client that stopped reading 10 seconds after the
 buffers are full. That can take minutes, and the client keeps its place until
 then. The stream ends with an empty chunk when the recorder stops capturing.
+
+## `GET /overview`
+
+The answer is one JSON document about the whole session until now, with one
+value for each second. [`testdata/overview.json`](testdata/overview.json) is
+an example.
+
+| Field | Meaning |
+| --- | --- |
+| `from` | The first second, which is always 0 |
+| `tracks[]` | `name`, and `peaks` and `means` with a value for each second |
+| `instruments[]` | `name`, and `channels[]` with each MIDI `channel` that had a note |
+| `channels[].seconds` | `[second, [[note, milliseconds], ...]]` for each second in which a key was down, with the time that it was down |
+| `gaps` | `[second, seconds]` for each stretch in which a second misses some audio |
+| `until` | Absent, unless the overview has no space for this second and the ones after it |
+
+A level is `null` for digital silence, and for a second without audio. A
+second in which one recorder ended and another began has the louder of their
+two means. A key that a pedal holds isn't down. A key that was struck counts
+for at least 1 ms. The newest second isn't complete yet.
+
+The seconds count from the first frame, with the gaps. A gap at the end shows
+once there is audio after it.
+
+The overview has space for 36 hours of 32 tracks, or 12 days of 4, and for a
+million notes, where a note counts once for each second. Ten notes at a time
+for 12 hours are 432,000, and about 4 MB of the document. `until` says when
+that was too little, and the archive has everything.
+
+At most 16 clients can read the overview at one time. A recorder that starts
+again restores it from the outbox. A crash loses at most the last 2 seconds.
+
+## `GET /notes`
+
+`listen` serves only this. `LISTEN_PORTS` names the ports, and the
+variables with their devices, as in `keys=MIDI_DEVICE_KEYS,pads=MIDI_DEVICE_PADS`.
+When a variable isn't set, the program ends with status 2.
+
+The answer is a stream of JSON lines. Each line of
+[`testdata/listen.jsonl`](testdata/listen.jsonl) is an example. A line comes
+when something changes, at most 50 times a second, and at least once a
+second. Every time is `CLOCK_MONOTONIC` in milliseconds.
+
+| Field | Meaning |
+| --- | --- |
+| `now` | The time of the line |
+| `ports[].connected` | Whether the device is open. A virtual cable stays open when the keyboard at its other end leaves |
+| `channels[].channel` | A MIDI channel that had a message, from 1 |
+| `channels[].notes` | `[note, velocity, start, end]` for every note that sounded since the line before. `end` is `null` while it sounds |
+| `channels[].controllers` | The last value of each controller that was heard |
+| `channels[].bend` | From -1 to 1 |
+| `channels[].program` | The last program change, or `null` |
+
+A note that sounds is in every line, so a line that a client skips loses no
+note off. While the damper pedal (controller 64) is down, a released note
+goes on, and it ends with the pedal. "All notes off" releases every key, and
+"all sound off" ends every note at once. A port that leaves or loses a byte
+ends its notes, and its controllers are unknown again.
+
+Each client gets every note, however fast it reads. The listener keeps up to
+8192 ended notes of a channel for the slowest client, which then misses the
+oldest. The server closes the connection of a client that takes nothing for
+10 seconds. At most 16 clients can read at one time.
 
 ## The archive
 
@@ -297,6 +445,53 @@ checks that the file has the length and the header that follow from
 edited since then fails with `NameConflict`, and the run leaves it as it
 is. The check doesn't read the audio. To find changed audio in a file of the
 same length, compare the file with its `sha256` in `session.yaml`.
+
+### The MIDI files
+
+After the tracks, `archive` writes `<instrument>.mid` for each instrument. It
+makes the file from the log of the notes, reads it back from the archive, and
+renames it, as it does with a track. An instrument that nobody played has a
+file without notes.
+
+- The format is 1, and one tick is one frame of the audio. At 48 kHz, a
+  quarter note has 24000 ticks at 120 beats per minute. At higher rates the
+  tempo is higher, because the format has no more ticks. The tempo is
+  constant, so the notes line up with the tracks without a tempo map.
+- There is a track for each port and MIDI channel, such as
+  `keys 1: Warm Piano`, and one for the messages of a port that have no
+  channel. Each track ends with the audio.
+- The frame of a message is between the two anchors around it. So it follows
+  the drift between the interface's clock and the machine's.
+- A note or a pedal that is held ends where its run of the recorder ended, or
+  where something was lost.
+- A note that came while no audio was saved isn't in the file. The report has
+  their number.
+
+**A fault of the notes never holds up the audio.** The tracks come first. What
+happens then depends on whether another run can save more:
+
+| Fault | `complete` | What the run does |
+| --- | --- | --- |
+| There is no log | true | Makes no MIDI file. `notes` in the report has the reason `Missing` |
+| The outbox can't read the log, as after an I/O error | false | Leaves the log in the outbox, and has `notes.jsonl` in `failed` with `OutboxFailed` |
+| The archive doesn't take a file | false | Leaves the log in the outbox, and has the file in `failed`, like a track |
+| The log has broken lines | true | Makes the MIDI file of every other line, and copies `notes.jsonl` to the archive beside it |
+
+When `complete` is false, a later run can finish. By then the tracks are in the
+archive and gone from the outbox. The log goes only after `session.yaml` has
+the hash of each MIDI file.
+
+A broken line counts in `lost` for every instrument, because nobody knows whose
+it was, and `message` has the number of them. The archive also gets the log
+when the format can't have the audio's sample rate, and `reason` is then
+`CopyFailed`.
+
+A later run compares the whole file with that hash. When somebody edited or
+deleted it, the report says so in `notes`, and `complete` stays true, because
+no run can bring it back.
+
+A `notes.jsonl` in a session whose session file has no instruments is an
+`UnknownFile`, because deleting it would lose the notes.
 
 ### `session.yaml`
 
@@ -357,6 +552,12 @@ output of `sha256sum`. A later run copies both values from the existing
 `session.yaml`, and never makes them from the archived file. A track that
 isn't archived yet has neither.
 
+A session with instruments has `instruments` after its tracks, as in
+[`testdata/session-instruments.yaml`](testdata/session-instruments.yaml).
+`notes` is the number of notes in the MIDI file, and `lost` is how many times
+the recorder lost something. An instrument without a MIDI file has no `file`,
+and none of the numbers.
+
 ### The report
 
 The report is one JSON object in the termination message and on standard
@@ -377,8 +578,8 @@ in [`testdata/report-empty.json`](testdata/report-empty.json). It creates no
 directory in the archive.
 
 The kubelet keeps 4096 bytes. A longer report gets `"shortened": true`:
-its messages are cut first, and then `archived` and `failed`. The other
-fields never change. So take the outcome from `complete`, and not from the
+its messages are cut first, and then `archived`, `notes`, and `failed`. The
+other fields never change. So take the outcome from `complete`, and not from the
 length of `archived`.
 
 | Reason | Meaning | Retry |
@@ -392,6 +593,17 @@ length of `archived`.
 | `UnknownFile` | The outbox has a file that isn't a track of the session | no |
 
 A failure of the whole session has no `file`.
+
+A session with instruments has `notes` too, as in
+[`testdata/report-notes.json`](testdata/report-notes.json), with one entry
+for each `instrument`:
+
+| Field | Meaning |
+| --- | --- |
+| `count` | The notes in the MIDI file |
+| `lost` | How many times the recorder lost something |
+| `reason` | One of the reasons above, when the archive has no MIDI file, or not the one that a run put there |
+| `message` | The same for a person. Without a `reason`, what the file doesn't have |
 
 ## Discarding a session
 
@@ -409,7 +621,8 @@ only with `OutboxLocked` or `OutboxFailed`, and exits with status 1.
 libclang, but no daemon. `src/capture.rs` is the only module that calls
 PipeWire, and no test covers it, so run `smoke/run.sh` after changing it.
 The script records a known signal through a real PipeWire in containers,
-and compares every sample. From the repository's root:
+and compares every sample. No test opens a real MIDI device: a FIFO stands in
+for it, with the frames that the kernel makes. From the repository's root:
 
 ```sh
 docker buildx bake audio-operator recording-operator-recorder --load

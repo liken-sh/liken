@@ -57,7 +57,7 @@ spec:
               type: object
               description: >-
                 What the next session records, and the screen. A new `Recording`
-                copies every field but `screen`, so an edit doesn't change a
+                copies every field but `screen` and `live`, so an edit doesn't change a
                 session that has started.
               required: [studio, outbox, archive]
               # The screen shows the sessions of this Studio. With another
@@ -187,17 +187,51 @@ spec:
                         presses the space bar. An edit applies to the running
                         screen at once. See
                         [When the screen goes dark](/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark).
+                live:
+                  type: object
+                  description: >-
+                    What the screen shows of the music while no session runs. If
+                    you leave it out, the screen shows nothing of it, and
+                    nothing listens between sessions. No sound is captured
+                    between sessions, and nothing of what `live` shows is saved.
+                    It has no effect without `screen`. An edit applies to the
+                    running screen at once. See
+                    [Show what somebody plays](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
+                  properties:
+                    levels:
+                      type: boolean
+                      default: false
+                      description: >-
+                        Shows the level of each channel. The numbers come from
+                        the mixer over the network, about 20 times a second, and
+                        aren't sound. It needs a `Studio` whose interface is a
+                        `Mixer`.
+                    notes:
+                      type: boolean
+                      default: false
+                      description: >-
+                        Shows the notes, the pedals, and the sounds of each
+                        instrument in the `Studio`, also during a session. For
+                        that, the operator runs one more pod, the listener,
+                        which reads the MIDI ports in `playedFrom` all the time
+                        and takes one more virtual cable of each.
             status:
               type: object
-              description: "How the screen is doing. The operator writes it."
+              description: "How the screen and the listener are doing. The operator writes it."
               properties:
+                listenerAddress:
+                  type: string
+                  description: >-
+                    Where the listener serves the notes, such as
+                    `10.42.0.18:8080`. Absent while no listener runs.
                 conditions:
                   type: array
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   description: >-
                     `ScreenReady` is `True` while the pod of the screen is ready.
-                    The guide
+                    `LiveReady` is `True` while the screen can show everything
+                    in `live`, and absent without that field. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready)
                     explains the reasons.
                   items:

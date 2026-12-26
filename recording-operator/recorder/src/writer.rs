@@ -9,6 +9,7 @@ use std::io;
 
 use jiff::Timestamp;
 
+use crate::beside::{Anchor, Beside, Saved};
 use crate::clock::{Arrival, Detector, Loss};
 use crate::gaps::{self, Cause, Gap, Start, uncovered};
 use crate::outbox::{Outbox, later};
@@ -83,6 +84,8 @@ pub struct Writer<V: Volume> {
     resuming: bool,
     fault: Option<Fault>,
     encoded: Vec<Vec<u8>>,
+    /// Who hears of each block that was saved. It never blocks or fails.
+    beside: Option<Beside>,
 }
 
 impl<V: Volume> Writer<V> {
@@ -100,7 +103,15 @@ impl<V: Volume> Writer<V> {
             fault: None,
             encoded: vec![Vec::new(); tracks],
             outbox,
+            beside: None,
         })
+    }
+
+    /// Tells `beside` of the files as they are, and of each block after that.
+    pub fn telling(mut self, beside: Beside) -> Self {
+        beside.begin(self.end, self.sample_rate(), self.outbox.log().gaps());
+        self.beside = Some(beside);
+        self
     }
 
     /// The sample rate of the session's files, once it has any.
@@ -128,6 +139,17 @@ impl<V: Volume> Writer<V> {
             match self.save(arrival.frames, sample_rate, samples, block_start) {
                 Ok(()) => {
                     self.saved_until = self.ends_at;
+                    if let Some(beside) = &self.beside {
+                        beside.saved(Saved {
+                            anchor: Anchor {
+                                at: arrival.reading.nanoseconds,
+                                frame: self.end,
+                                sample_rate,
+                            },
+                            frames: arrival.frames as usize,
+                            samples,
+                        });
+                    }
                     // A write only reaches the kernel's memory, and a disk
                     // that fails every sync still accepts it. So after an
                     // error, one block has to reach the storage before the
@@ -442,6 +464,7 @@ impl<V: Volume> Writer<V> {
             gaps: gaps().count() as u64,
             gap_frames: gaps().map(|gap| gap.frames).sum(),
             outbox_free_bytes: free,
+            notes: None,
         }
     }
 }

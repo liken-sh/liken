@@ -3,6 +3,10 @@ package main
 // When the screen goes black. A Ready screen lights a room where people do
 // other things, so it goes black after the darkAfter of the Recorder. Any
 // other picture has something that a person needs to see.
+//
+// With spec.live, somebody who plays an instrument lights the screen too.
+// Other sound restarts the time of a lit screen, and leaves a dark one
+// dark.
 
 import (
 	"time"
@@ -25,16 +29,17 @@ func (d *darkness) lightUp() { d.since = time.Time{} }
 
 // covers reports whether the screen is black instead of showing p. waits
 // means that the result of a press is still to come.
-func (d *darkness) covers(p picture, r *recording.Recorder, waits bool, now time.Time) bool {
+func (d *darkness) covers(p picture, r *recording.Recorder, waits bool, does activity, now time.Time) bool {
 	d.due = nil
 	if r == nil || waits || !p.idle() {
 		d.lightUp()
 		return false
 	}
-	if d.since.IsZero() {
+	after, set := r.Spec.DarkTime()
+	isLit := d.since.IsZero() || !set || now.Before(d.since.Add(after))
+	if d.since.IsZero() || does.plays || does.sounds && isLit {
 		d.since = now
 	}
-	after, set := r.Spec.DarkTime()
 	if !set {
 		return false
 	}

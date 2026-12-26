@@ -51,13 +51,15 @@ type recorderState struct {
 	Gaps            int        `json:"gaps"`
 	GapFrames       int64      `json:"gapFrames"`
 	OutboxFreeBytes *int64     `json:"outboxFreeBytes,omitempty"`
+	// Notes has the instruments of the session file by their names.
+	Notes map[string]noteState `json:"notes,omitempty"`
 }
 
 // differs reports whether a person would care about the change from one
 // state to the next, apart from the number of gaps. A message can have a
 // value that changes all the time, such as the free space.
 func (s recorderState) differs(next recorderState) bool {
-	return s.Capturing != next.Capturing || s.Reason != next.Reason || !sameTime(s.StartedAt, next.StartedAt) || s.hasAudio() != next.hasAudio()
+	return s.Capturing != next.Capturing || s.Reason != next.Reason || !sameTime(s.StartedAt, next.StartedAt) || s.hasAudio() != next.hasAudio() || notesDiffer(s.Notes, next.Notes)
 }
 
 func sameTime(a, b *time.Time) bool {
@@ -78,6 +80,8 @@ type reading struct {
 	// missing is how much audio the recorder lost after it had saved it, or
 	// 0. The first loss stays.
 	missing time.Duration
+	// claimed has the requests for MIDI ports of the recorder's pod.
+	claimed []string
 }
 
 // stateReader follows the state of one pod.

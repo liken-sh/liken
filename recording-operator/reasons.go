@@ -9,8 +9,15 @@ const (
 	conditionContinuous = "Continuous"
 	conditionArchived   = "Archived"
 
+	// conditionNotesCaptured is only on a Recording whose Studio has
+	// instruments.
+	conditionNotesCaptured = "NotesCaptured"
+
 	// conditionScreenReady is the condition of a Recorder.
 	conditionScreenReady = "ScreenReady"
+
+	// conditionLiveReady is only on a Recorder that has a live screen.
+	conditionLiveReady = "LiveReady"
 )
 
 // The reasons of Capturing. The recorder's own reasons, such as
@@ -55,6 +62,16 @@ const (
 	reasonNothingRecorded = "NothingRecorded"
 )
 
+// The reasons of NotesCaptured, beside the recorder's own.
+const (
+	reasonNotesPending  = "NotesPending"
+	reasonSavingNotes   = "SavingNotes"
+	reasonNoPorts       = "NoPorts"
+	reasonPortsMissing  = "PortsMissing"
+	reasonPortsNotReady = "PortsNotReady"
+	reasonNotesLost     = "NotesLost"
+)
+
 // The reasons of Archived, beside the ones that it shares with the other
 // two. The reasons in the report of an archive Job, such as CopyFailed,
 // pass through unchanged.
@@ -84,6 +101,14 @@ const (
 	reasonScreenImageUnknown = "ScreenImageUnknown"
 )
 
+// The reasons of LiveReady, beside NoPorts, PortsMissing, and the ones that
+// it shares with ScreenReady.
+const (
+	reasonLiveReady        = "LiveReady"
+	reasonListenerStarting = "ListenerStarting"
+	reasonAccessMissing    = "AccessMissing"
+)
+
 // The reasons of Events that no condition's transition posts.
 const (
 	eventRecorderCreated = "RecorderCreated"
@@ -108,9 +133,9 @@ var ordinary = map[string]bool{
 	reasonDisarmed: true, reasonTimeLimitReached: true, reasonSourceHeldByRecording: true, reasonRecorderStarting: true,
 	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
 	"Connecting": true, "Stopped": true,
-	reasonNoScreen: true, reasonScreenStarting: true,
+	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say
 // that nothing has happened, so they post no Event.
-var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true}
+var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true, reasonNotesPending: true}

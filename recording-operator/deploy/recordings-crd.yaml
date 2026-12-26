@@ -304,6 +304,12 @@ spec:
                           name:
                             type: string
                             description: "The name of the channel."
+                          tap:
+                            type: string
+                            description: >-
+                              Where the mixer takes the signal, in the mixer's
+                              own notation. Absent for an interface that isn't
+                              a `Mixer`.
                     channels:
                       type: array
                       description: "Every named channel of the interface, also the ones that the session leaves out."
@@ -332,6 +338,74 @@ spec:
                             description: "The channels and groups in it."
                             items:
                               type: string
+                    instruments:
+                      type: array
+                      description: >-
+                        The instruments of the `Studio`, whose notes the session
+                        saves as MIDI files beside the audio. Absent when the
+                        `Studio` has none.
+                      items:
+                        type: object
+                        required: [name]
+                        properties:
+                          name:
+                            type: string
+                            description: "The name of the instrument. Its notes become `<name>.mid`."
+                          synthesizer:
+                            type: string
+                            description: "The [`Synthesizer`](https://liken.sh/midi/docs/reference/synthesizers/) of the instrument, if the `Studio` names one."
+                          returns:
+                            type: array
+                            description: "The tracks of the session that have the instrument's sound."
+                            items:
+                              type: string
+                          ports:
+                            type: array
+                            description: >-
+                              The MIDI ports whose notes the session saves. The
+                              condition `NotesCaptured` says which of them the
+                              recorder has.
+                            items:
+                              type: object
+                              required: [name, role, request, class, selector]
+                              properties:
+                                name:
+                                  type: string
+                                  description: "The name of the port in the `Studio`."
+                                role:
+                                  type: string
+                                  description: >-
+                                    `PlayedFrom` for a keyboard that plays the
+                                    instrument, or `Out` for what the instrument
+                                    itself sends.
+                                request:
+                                  type: string
+                                  description: "The name of the port's request in the `ResourceClaim`."
+                                class:
+                                  type: string
+                                  description: "The `DeviceClass` that the request names."
+                                selector:
+                                  type: string
+                                  description: "The CEL selector of the port."
+                          parts:
+                            type: array
+                            description: >-
+                              What each MIDI channel played when the session
+                              started, for the names of the tracks in the MIDI
+                              file. Absent when the `Synthesizer` didn't answer.
+                            items:
+                              type: object
+                              required: [number, channel, patch]
+                              properties:
+                                number:
+                                  type: integer
+                                  description: "The part, counted from 1."
+                                channel:
+                                  type: integer
+                                  description: "The MIDI channel, from 1 to 16."
+                                patch:
+                                  type: string
+                                  description: "The name of the patch or the rhythm set."
                 recorder:
                   type: string
                   enum: [Created, Started]

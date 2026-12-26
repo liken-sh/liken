@@ -1,6 +1,6 @@
 ---
 name: start-and-stop-with-a-keyboard
-description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, when the monitor should go dark between sessions, or when the space bar does nothing."
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show level meters and the recording state, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, or when the space bar does nothing."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -160,7 +160,8 @@ Choose more than your longest session. Without the field, the limit is
 and `0s` means never.
 
 You can edit every field but `studio`. An edit applies to the next
-session, and one of `screen.darkAfter` to the running screen at once. Only
+session, and one of `screen.darkAfter` or `live` to the running screen at
+once. Only
 another `screen.resourceClaimTemplateName` restarts the pod. For another
 `Studio`, create another `Recorder`.
 
@@ -209,7 +210,7 @@ see it too.
 
 | The screen shows | Meaning |
 | --- | --- |
-| Ready | No session is active, and nothing listens. |
+| Ready | No session is active, and no sound is captured. |
 | Not ready | The same, but the space bar can't start a session. The screen says why and what to do. |
 | Nothing, and the monitor is black | The same as Ready, for longer than `screen.darkAfter`. |
 | Starting | A session is active, and no audio has been saved yet. |
@@ -252,6 +253,51 @@ directory of the older one. When several older ones aren't saved, you see one
 that needs help first. [A session isn't saved](https://liken.sh/recording/docs/guides/troubleshoot/#the-screen-says-that-a-session-isnt-saved)
 shows how to find its `Recording`.
 
+### Show what somebody plays
+
+Between sessions, the screen shows no levels and no notes unless you ask
+for them. Set `spec.live`:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"live":{"levels":true,"notes":true}}}'
+```
+
+**No sound is captured between sessions, with or without `live`.** This is
+all that it reads, and none of it is saved:
+
+- **`levels`** is a number for the loudness of each channel, about 20 times
+  a second. The mixer measures its own inputs and sends the numbers over
+  the network. Nobody can hear anything in them. This needs a `Studio` whose
+  interface is a [`Mixer`](https://liken.sh/studio/docs/guides/connect-a-mixer/).
+- **`notes`** is which keys and pedals somebody plays on the keyboards of the
+  `Studio`'s instruments, and which sounds the synthesizer has selected. This
+  needs [`midi-operator`](https://liken.sh/midi/docs/guides/install/) and an
+  [instrument](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi)
+  with `playedFrom`. The screen shows the notes during a session too.
+
+During a session, the levels come from the recorder, also without `live`.
+
+For the notes, the operator runs one more pod, the listener. It has a
+`ResourceClaim` for each keyboard's port all the time, and so takes one
+[virtual cable](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables)
+for each. The recorder takes another one during a session. When you unplug
+the keyboard, the listener ends, and it comes back with the keyboard.
+Neither has an effect on the space bar or a session.
+
+The condition `LiveReady` says whether the screen can show all of it:
+
+```sh
+kubectl -n music wait recorder/practice --for=condition=LiveReady --timeout=2m
+```
+
+If a `NetworkPolicy` in the namespace denies incoming traffic,
+[let the screen reach the listener](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders).
+One that denies outgoing traffic has to let the screen's pod reach the
+mixer on UDP port 10024.
+
+Anyone who can reach the listener's port 8080 can read the notes that
+somebody plays now. To stop all of this, remove `spec.live`.
+
 ### When the screen goes dark
 
 After 10 minutes of Ready with nothing else to say, the whole screen
@@ -274,11 +320,22 @@ a dark screen lights up, whoever started the session. The time starts again
 from the beginning when the last of them is over, and also when the pod
 starts again.
 
+With [`spec.live`](#show-what-somebody-plays), somebody who plays doesn't
+have to touch the screen:
+
+- A key of an instrument, or sound on one of its channels, lights a dark
+  screen and starts the time again. It starts no recording.
+- Sound on any other channel only keeps a lit screen on. A voice or a
+  passing truck in an open microphone doesn't light a dark one.
+
+Sound counts from -45 dBFS on, until it falls below -55 dBFS.
+
 A dark screen shows black pixels, and the monitor stays on. The backlight
 of a laptop's panel still gives some light.
 
 ## Remove the screen
 
-Delete `spec.screen` to keep the settings without a pod, or delete the
+Delete `spec.screen` to keep the settings without a pod, which also ends the
+listener, or delete the
 `Recorder`. Neither one ends a session. The `Recording`s and their files
 stay.

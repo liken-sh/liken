@@ -23,16 +23,23 @@ A [`Recorder`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyb
 can show the state of the studio on a monitor, with a level meter for each
 track. The space bar then starts and stops a session.
 
+If the `Studio` names an instrument that plays over MIDI, a session also
+saves its notes, as a MIDI file that lines up with the audio. That needs
+[`midi-operator`](../midi-operator/). A fault of the notes never costs audio.
+
 ## The kinds
 
 A `Recording` is one session, namespaced. It names a `Studio`, the
 channels to record, and two volume claims. The condition `Capturing` says
 whether audio is being saved now, `Continuous` whether any was lost, and
-`Archived` whether the archive has every file.
+`Archived` whether the archive has every file. `NotesCaptured` is there only
+for a `Studio` with instruments.
 
 A `Recorder` has the settings that every session of a studio repeats, also
 namespaced. It can run a screen and a keyboard on any `liken` machine. The
-condition `ScreenReady` says whether its pod runs.
+condition `ScreenReady` says whether its pod runs. With `spec.live`, the
+screen also shows the levels and the notes between sessions. No sound is
+captured for that.
 
 ## A session
 

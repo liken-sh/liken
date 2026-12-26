@@ -28,6 +28,9 @@ var (
 
 	deploymentsResource     = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
 	serviceAccountsResource = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
+	synthesizersResource    = schema.GroupVersionResource{Group: "midi.liken.sh", Version: "v1alpha1", Resource: "synthesizers"}
+	mixersResource          = schema.GroupVersionResource{Group: studio.APIGroup, Version: "v1alpha1", Resource: "mixers"}
+	liveAccessResource      = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterrolebindings"}
 	roleBindingsResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}
 )
 
@@ -40,16 +43,26 @@ const retryAfterError = 30 * time.Second
 type watched struct {
 	recordings, studios, sources, pods, jobs, claims      *informer.Collection
 	recorders, deployments, serviceAccounts, roleBindings *informer.Collection
+
+	// A pass doesn't wait for these. They matter only for the live screen
+	// and the names of a synthesizer's sounds, and an operator without the
+	// permission to read them still has to record.
+	synthesizers, liveAccess *informer.Collection
 }
 
-func (w watched) all() []*informer.Collection {
+// needed has the watches that a pass can't do without.
+func (w watched) needed() []*informer.Collection {
 	return []*informer.Collection{w.recordings, w.studios, w.sources, w.pods, w.jobs, w.claims, w.recorders, w.deployments, w.serviceAccounts, w.roleBindings}
 }
 
-// synced reports whether every store is complete. A pass before that would
+func (w watched) all() []*informer.Collection {
+	return append(w.needed(), w.synthesizers, w.liveAccess)
+}
+
+// synced reports whether every store that a pass needs is complete. A pass before that would
 // miss a recorder's pod that is already running.
 func (w watched) synced() bool {
-	return !slices.ContainsFunc(w.all(), func(c *informer.Collection) bool { return !c.Synced() })
+	return !slices.ContainsFunc(w.needed(), func(c *informer.Collection) bool { return !c.Synced() })
 }
 
 // wakeups returns a channel and a function that puts one value in it.
@@ -96,6 +109,11 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		deployments:     follow(own(deploymentsResource), anyChange(signal), nil),
 		serviceAccounts: follow(own(serviceAccountsResource), anyChange(signal), nil),
 		roleBindings:    follow(own(roleBindingsResource), anyChange(signal), nil),
+
+		// Only a snapshot reads the Synthesizers, so a knob that somebody
+		// turns starts no pass.
+		synthesizers: follow(all(synthesizersResource), nil, apierrors.IsNotFound),
+		liveAccess:   follow(informer.Source{Resource: liveAccessResource, FieldSelector: "metadata.name=" + liveRole}, anyChange(signal), nil),
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}

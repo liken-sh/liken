@@ -1,13 +1,15 @@
 //! The program as the kubelet runs it: its arguments, signals, exit
 //! status, and termination message.
 
-use std::fs;
-use std::io::{BufRead, BufReader};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use recorder::lock::Lock;
 use recorder::report::Report;
+use rustix::fs::{CWD, FileType, Mode, mknodat};
 use rustix::process::{Pid, Signal, kill_process};
 use tempfile::TempDir;
 
@@ -103,4 +105,92 @@ fn a_recorder_waits_for_a_locked_session_and_ends_well_when_it_is_stopped() {
     kill_process(Pid::from_child(&recorder), Signal::TERM).unwrap();
     assert_eq!(recorder.wait().unwrap().code(), Some(0));
     assert!(!pod.path("outbox").join(UID).join("kick.wav").exists());
+}
+
+/// A FIFO in place of a MIDI device, open at the end that plays.
+fn cable(path: &Path) -> File {
+    mknodat(CWD, path, FileType::Fifo, Mode::from_raw_mode(0o600), 0).unwrap();
+    // Opening a FIFO for both directions doesn't wait for a reader.
+    let mut both = File::options();
+    both.read(true).write(true).open(path).unwrap()
+}
+
+/// Reads the program's log up to a line with this text.
+fn wait_for(log: &mut impl Iterator<Item = std::io::Result<String>>, text: &str) {
+    let found = log.map(Result::unwrap).find(|line| line.contains(text));
+    assert!(found.is_some(), "the log never had {text:?}");
+}
+
+#[test]
+fn a_recorder_saves_notes_while_it_waits_for_audio() {
+    let pod = Pod::new();
+    let mut keys = cable(&pod.path("keys"));
+    let session = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/session-instruments.json");
+    let mut recorder = pod
+        .command("record", &session)
+        .env("PIPEWIRE_REMOTE", pod.path("no-pipewire"))
+        .env("MIDI_DEVICE_KEYS", pod.path("keys"))
+        .env_remove("MIDI_DEVICE_PANEL")
+        .spawn()
+        .unwrap();
+    let mut log = BufReader::new(recorder.stderr.take().unwrap()).lines();
+    wait_for(
+        &mut log,
+        "synth: The port panel: MIDI_DEVICE_PANEL is not set",
+    );
+    keys.write_all(&[0x90, 60, 100]).unwrap();
+    kill_process(Pid::from_child(&recorder), Signal::TERM).unwrap();
+    assert_eq!(recorder.wait().unwrap().code(), Some(0));
+    let notes = pod.path("outbox").join(UID).join("notes.jsonl");
+    let notes = fs::read_to_string(notes).unwrap();
+    assert!(
+        notes.starts_with("{\"run\":{\"frame\":0}}\n"),
+        "got {notes}"
+    );
+    assert!(
+        notes.ends_with("\"port\":\"synth/keys\",\"bytes\":\"903c64\"}}\n"),
+        "got {notes}"
+    );
+}
+
+#[test]
+fn a_listener_serves_the_notes_of_its_ports_until_it_is_stopped() {
+    let pod = Pod::new();
+    let mut keys = cable(&pod.path("keys"));
+    let free = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let mut listener = Command::new(env!("CARGO_BIN_EXE_recorder"))
+        .args(["listen", &format!("--port={port}")])
+        .env("LISTEN_PORTS", "keys=MIDI_DEVICE_KEYS")
+        .env("MIDI_DEVICE_KEYS", pod.path("keys"))
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = BufReader::new(listener.stderr.take().unwrap()).lines();
+    wait_for(&mut log, "keys: listening");
+    let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client.write_all(b"GET /notes HTTP/1.1\r\n\r\n").unwrap();
+    keys.write_all(&[0x90, 60, 100]).unwrap();
+    let mut lines = BufReader::new(client).lines().map(Result::unwrap);
+    assert!(lines.any(|line| line.contains("\"notes\":[[60,100,")));
+    kill_process(Pid::from_child(&listener), Signal::TERM).unwrap();
+    assert_eq!(listener.wait().unwrap().code(), Some(0));
+    assert_eq!(lines.last().unwrap(), "");
+}
+
+#[test]
+fn a_listener_without_a_claim_ends_with_status_2_and_the_reason() {
+    let pod = Pod::new();
+    let mut listener = pod.command("listen", &example());
+    let output = listener
+        .env("LISTEN_PORTS", "keys=NO_CLAIM_SETS_THIS")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let message = fs::read_to_string(pod.path("report")).unwrap();
+    assert!(
+        message.contains("NO_CLAIM_SETS_THIS is not set"),
+        "got {message:?}"
+    );
 }

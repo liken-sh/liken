@@ -1,0 +1,1 @@
+{"from":0,"tracks":[{"name":"kick","peaks":[-6.0,-20.0,0.0],"means":[-9.0,-20.0,0.0]},{"name":"vocal","peaks":[null,null,-12.0],"means":[null,null,-12.0]}],"instruments":[{"name":"synth","channels":[{"channel":1,"seconds":[[0,[[60,500],[64,250]]],[1,[[60,200],[64,1000]]],[2,[[64,100]]]]},{"channel":10,"seconds":[[2,[[36,1]]]]}]},{"name":"pads","channels":[]}],"gaps":[[1,1]]}

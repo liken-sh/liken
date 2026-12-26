@@ -34,14 +34,21 @@ const (
 )
 
 type picture struct {
-	State   string `json:"state"`
-	Studio  string `json:"studio"`
-	Message string `json:"message,omitempty"`
+	// Now is the time of the line in milliseconds since control started.
+	// Every other time in the line is on the same clock.
+	Now     float64 `json:"now"`
+	State   string  `json:"state"`
+	Studio  string  `json:"studio"`
+	Message string  `json:"message,omitempty"`
 	// Dark asks for a black screen. The rest of the line is still the full
 	// picture, so a screen that doesn't know the field shows Ready.
 	Dark    bool             `json:"dark,omitempty"`
 	Session *picturedSession `json:"session,omitempty"`
-	Tracks  []picturedTrack  `json:"tracks,omitempty"`
+	// Live means that the Recorder asks for levels or notes between
+	// sessions.
+	Live        bool                 `json:"live,omitempty"`
+	Tracks      []picturedTrack      `json:"tracks,omitempty"`
+	Instruments []picturedInstrument `json:"instruments,omitempty"`
 	// Last is the newest session that is over.
 	Last *picturedLast `json:"last,omitempty"`
 	// Unsaved is an older session that isn't archived because of a fault.
@@ -52,12 +59,20 @@ type picturedSession struct {
 	Name    string  `json:"name"`
 	Seconds float64 `json:"seconds"`
 	Gaps    int     `json:"gaps"`
+	Markers int     `json:"markers,omitempty"`
+	// FreeSeconds is how long the outbox has room at the rate of the
+	// session, in whole minutes.
+	FreeSeconds *int64 `json:"free_seconds,omitempty"`
 }
 
 // picturedTrack has no peak when nothing is being measured.
 type picturedTrack struct {
-	Name string   `json:"name"`
+	Name   string `json:"name"`
+	Number int    `json:"number,omitempty"`
+	// Peak is the highest level since the line before, in dBFS, and RMS is
+	// the mean of the power since then.
 	Peak *float64 `json:"peak,omitempty"`
+	RMS  *float64 `json:"rms,omitempty"`
 }
 
 type picturedLast struct {
@@ -100,7 +115,7 @@ type sight struct {
 	recorder *recording.Recorder
 	// tracks is what the next session would record. When none can start
 	// now, there are no tracks, and blocked says why.
-	tracks  []string
+	tracks  []recording.Track
 	blocked string
 
 	// shown is the session that the screen is about, and nil when there is
@@ -144,7 +159,7 @@ func see(namespace, name string, held objects) sight {
 		return s
 	}
 	for _, track := range tracks {
-		s.tracks = append(s.tracks, track.Name)
+		s.tracks = append(s.tracks, recording.Track{Number: track.Number, Name: track.Name})
 	}
 	return s
 }
@@ -328,10 +343,12 @@ func (s sight) active() *recording.Recording {
 // hearing is what the recorder of the shown session said, and when.
 type hearing struct {
 	// since is when control started to listen to this recorder.
-	since    time.Time
-	state    *recorderState
-	stateAt  time.Time
+	since   time.Time
+	state   *recorderState
+	stateAt time.Time
+	// peaks and rms have the levels of the tracks since the last line.
 	peaks    []float64
+	rms      []float64
 	peaksAt  time.Time
 	warnings outboxWarnings
 }
@@ -383,8 +400,8 @@ func draw(s sight, h hearing, m moment) picture {
 	} else {
 		p.State, p.Message = idleState(s, m)
 		if p.State == stateReady && !m.cantStart {
-			for _, name := range s.tracks {
-				p.Tracks = append(p.Tracks, picturedTrack{Name: name})
+			for _, track := range s.tracks {
+				p.Tracks = append(p.Tracks, picturedTrack{Name: track.Name, Number: track.Number})
 			}
 		}
 	}
@@ -482,11 +499,14 @@ func tracksOf(r *recording.Recording, h hearing, state string, now time.Time) []
 	}
 	var tracks []picturedTrack
 	for _, track := range r.Status.Snapshot.Tracks {
-		tracks = append(tracks, picturedTrack{Name: track.Name})
+		tracks = append(tracks, picturedTrack{Name: track.Name, Number: track.Number})
 	}
 	if state == stateRecording && len(h.peaks) == len(tracks) && now.Sub(h.peaksAt) <= levelsContact {
 		for index := range tracks {
 			tracks[index].Peak = &h.peaks[index]
+			if len(h.rms) == len(tracks) {
+				tracks[index].RMS = &h.rms[index]
+			}
 		}
 	}
 	return tracks

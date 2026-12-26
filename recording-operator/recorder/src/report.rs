@@ -46,6 +46,24 @@ pub struct Failure {
     pub message: String,
 }
 
+/// What became of the notes of one instrument.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Notes {
+    pub instrument: String,
+    /// The notes in the MIDI file.
+    pub count: u64,
+    /// How many times the recorder lost something.
+    pub lost: u64,
+    /// Why the archive has no MIDI file, or not the one that a run put there.
+    /// Absent when it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Reason>,
+    /// The same for a person, or what the file doesn't have.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Report {
@@ -68,6 +86,9 @@ pub struct Report {
     /// run or an earlier one.
     pub archived: Vec<String>,
     pub failed: Vec<Failure>,
+    /// One entry for each instrument. Absent when the session has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<Notes>,
     /// True when the report leaves out some files or part of a message,
     /// because it would be too long.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -89,7 +110,7 @@ impl Report {
 
     /// The report as JSON that fits in a termination message. The
     /// failures matter most, so the names of the archived files go first.
-    /// Only the two lists get shorter. The operator needs every other
+    /// Only the lists get shorter. The operator needs every other
     /// field, whatever the length of the lists.
     pub fn to_termination_message(&self) -> String {
         let mut report = self.clone();
@@ -101,8 +122,14 @@ impl Report {
                 for failure in &mut report.failed {
                     shorten(&mut failure.message, longest);
                 }
+                for message in report.notes.iter_mut().filter_map(|n| n.message.as_mut()) {
+                    shorten(message, longest);
+                }
                 longest /= 2;
-            } else if report.archived.pop().is_none() && report.failed.pop().is_none() {
+            } else if report.archived.pop().is_none()
+                && report.notes.pop().is_none()
+                && report.failed.pop().is_none()
+            {
                 break;
             }
             json = to_json(&report);
@@ -138,6 +165,7 @@ mod tests {
             (include_str!("../testdata/report.json"), 0),
             (include_str!("../testdata/report-failed.json"), 3),
             (include_str!("../testdata/report-empty.json"), 0),
+            (include_str!("../testdata/report-notes.json"), 0),
             (include_str!("../testdata/report-discard.json"), 0),
         ] {
             let report: Report = serde_json::from_str(example).unwrap();
@@ -174,6 +202,13 @@ mod tests {
                 archived: (0..tracks).map(|n| format!("{n:060}.wav")).collect(),
                 failed: (0..tracks)
                     .map(|n| failure(n, Reason::CopyFailed))
+                    .collect(),
+                notes: (0..tracks)
+                    .map(|n| Notes {
+                        instrument: format!("{n:060}"),
+                        message: Some("x".repeat(500)),
+                        ..Notes::default()
+                    })
                     .collect(),
                 ..Report::default()
             };

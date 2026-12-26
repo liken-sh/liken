@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::gaps::{Cause, Gap};
-use crate::session::{Group, Session, Wiring};
+use crate::session::{Group, Part, Role, Session, Wiring};
 use crate::timeline::Timeline;
 
 /// The name of the summary in the archive directory.
@@ -37,12 +37,24 @@ pub struct Sum {
 /// The sums of a session's tracks, by the names of the files.
 pub type Sums = BTreeMap<String, Sum>;
 
+/// The MIDI file of an instrument, as the run that archived it made it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NotesSum {
+    pub count: u64,
+    pub lost: u64,
+    pub sum: Sum,
+}
+
+/// The MIDI files of a session, by their names.
+pub type NotesSums = BTreeMap<String, NotesSum>;
+
 /// What an existing summary says.
 #[derive(Debug, PartialEq)]
 pub struct Earlier {
     pub uid: String,
     pub audio: Audio,
     pub sums: Sums,
+    pub notes: NotesSums,
 }
 
 /// The part of an existing summary that a new one keeps. The first
@@ -58,6 +70,18 @@ struct Existing {
     frames: u64,
     tracks: Vec<ExistingTrack>,
     gaps: Vec<ExistingGap>,
+    #[serde(default)]
+    instruments: Vec<ExistingInstrument>,
+}
+
+/// Every field is absent when the archive has no MIDI file.
+#[derive(Deserialize)]
+struct ExistingInstrument {
+    file: Option<String>,
+    notes: Option<u64>,
+    lost: Option<u64>,
+    bytes: Option<u64>,
+    sha256: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,10 +133,26 @@ pub fn parse(yaml: &[u8]) -> io::Result<Earlier> {
             Some((track.file, sum))
         })
         .collect();
+    let notes = existing
+        .instruments
+        .into_iter()
+        .filter_map(|instrument| {
+            let sum = NotesSum {
+                count: instrument.notes?,
+                lost: instrument.lost?,
+                sum: Sum {
+                    bytes: instrument.bytes?,
+                    sha256: instrument.sha256?,
+                },
+            };
+            Some((instrument.file?, sum))
+        })
+        .collect();
     Ok(Earlier {
         uid: existing.uid,
         audio,
         sums,
+        notes,
     })
 }
 
@@ -130,6 +170,8 @@ struct Summary<'a> {
     sample_rate: u32,
     bit_depth: u32,
     tracks: Vec<TrackEntry<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    instruments: Vec<InstrumentEntry<'a>>,
     groups: &'a [Group],
     markers: Vec<MarkerEntry<'a>>,
     gaps: Vec<GapEntry>,
@@ -146,6 +188,32 @@ struct TrackEntry<'a> {
     bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sha256: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct InstrumentEntry<'a> {
+    /// This and the numbers are absent when the archive has no MIDI file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    name: &'a str,
+    returns: &'a [String],
+    ports: Vec<PortEntry<'a>>,
+    #[serde(skip_serializing_if = "<[Part]>::is_empty")]
+    parts: &'a [Part],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lost: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha256: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct PortEntry<'a> {
+    name: &'a str,
+    role: Role,
 }
 
 #[derive(Serialize)]
@@ -177,8 +245,18 @@ const EXPLANATION: &str = "\
 # silence on every track, where audio is missing.
 ";
 
+/// What a summary with MIDI files says too.
+const NOTES_EXPLANATION: &str = "\
+# A MIDI file starts with the tracks, and each of its ticks is one frame.
+";
+
 /// Writes the summary of a session.
-pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8>> {
+pub fn write(
+    session: &Session,
+    audio: &Audio,
+    sums: &Sums,
+    notes: &NotesSums,
+) -> io::Result<Vec<u8>> {
     let timeline = Timeline::new(audio);
     let time = |frames| hours_minutes_seconds(frames, audio.sample_rate);
     let mut gaps = audio.gaps.clone();
@@ -222,6 +300,31 @@ pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8
                 }
             })
             .collect(),
+        instruments: session
+            .instruments
+            .iter()
+            .map(|instrument| {
+                let file = instrument.file_name();
+                let notes = notes.get(&file);
+                let ports = instrument.ports.iter();
+                InstrumentEntry {
+                    file: notes.map(|_| file),
+                    name: &instrument.name,
+                    returns: &instrument.returns,
+                    ports: ports
+                        .map(|port| PortEntry {
+                            name: &port.name,
+                            role: port.role,
+                        })
+                        .collect(),
+                    parts: &instrument.parts,
+                    notes: notes.map(|notes| notes.count),
+                    lost: notes.map(|notes| notes.lost),
+                    bytes: notes.map(|notes| notes.sum.bytes),
+                    sha256: notes.map(|notes| notes.sum.sha256.as_str()),
+                }
+            })
+            .collect(),
         groups: &session.groups,
         markers,
         gaps: gaps
@@ -238,7 +341,12 @@ pub fn write(session: &Session, audio: &Audio, sums: &Sums) -> io::Result<Vec<u8
         wiring: &session.wiring,
     };
     let yaml = serde_yaml_ng::to_string(&summary).map_err(io::Error::other)?;
-    Ok(format!("{EXPLANATION}{yaml}").into_bytes())
+    let more = if session.instruments.is_empty() {
+        ""
+    } else {
+        NOTES_EXPLANATION
+    };
+    Ok(format!("{EXPLANATION}{more}{yaml}").into_bytes())
 }
 
 /// The form in which an audio editor shows a time, such as `1:02:03.456`.
@@ -260,7 +368,7 @@ mod tests {
     use crate::copy;
     use crate::gaps::Line;
     use crate::session::Marker;
-    use crate::session::tests::EXAMPLE;
+    use crate::session::tests::{EXAMPLE, WITH_INSTRUMENTS};
     use crate::wav;
 
     /// The audio that testdata/gaps.jsonl describes, from a sound card that
@@ -304,20 +412,50 @@ mod tests {
     #[test]
     fn the_example_summary_is_what_the_other_examples_produce() {
         let session = Session::parse(EXAMPLE).unwrap();
-        let written = String::from_utf8(write(&session, &audio(), &sums()).unwrap()).unwrap();
+        let written =
+            String::from_utf8(write(&session, &audio(), &sums(), &NotesSums::new()).unwrap())
+                .unwrap();
         assert_eq!(written, include_str!("../testdata/session.yaml"));
     }
 
     #[test]
     fn a_summary_gives_back_the_audio_that_it_describes() {
         let session = Session::parse(EXAMPLE).unwrap();
-        let written = write(&session, &audio(), &sums()).unwrap();
+        let written = write(&session, &audio(), &sums(), &NotesSums::new()).unwrap();
         let want = Earlier {
             uid: session.uid,
             audio: audio(),
             sums: sums(),
+            notes: NotesSums::new(),
         };
         assert_eq!(parse(&written).unwrap(), want);
+    }
+
+    #[test]
+    fn a_summary_with_instruments_lists_their_files_and_gives_them_back() {
+        let session = Session::parse(WITH_INSTRUMENTS).unwrap();
+        let synth = NotesSum {
+            count: 5210,
+            lost: 1,
+            sum: Sum {
+                bytes: 48_211,
+                sha256: copy::to_hex(&copy::hash_bytes(b"synth")),
+            },
+        };
+        let notes = NotesSums::from([("synth.mid".to_owned(), synth)]);
+        let written = write(&session, &audio(), &sums(), &notes).unwrap();
+        assert_eq!(
+            String::from_utf8(written.clone()).unwrap(),
+            include_str!("../testdata/session-instruments.yaml")
+        );
+        assert_eq!(parse(&written).unwrap().notes, notes);
+
+        // Without a file, the instrument is still there.
+        let written = write(&session, &audio(), &sums(), &NotesSums::new()).unwrap();
+        assert_eq!(parse(&written).unwrap().notes, NotesSums::new());
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&written).unwrap();
+        assert_eq!(yaml["instruments"][0]["name"], "synth");
+        assert_eq!(yaml["instruments"][0].get("file"), None);
     }
 
     #[test]
@@ -341,8 +479,10 @@ mod tests {
             marker("2026-12-22T00:15:02.119Z", "before"),
             marker("2026-12-22T00:15:02.12Z", "at the start"),
         ];
-        let yaml: serde_yaml_ng::Value =
-            serde_yaml_ng::from_slice(&write(&session, &audio, &sums()).unwrap()).unwrap();
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(
+            &write(&session, &audio, &sums(), &NotesSums::new()).unwrap(),
+        )
+        .unwrap();
         let offsets: Vec<(Option<&str>, Option<u64>)> = yaml["markers"]
             .as_sequence()
             .unwrap()

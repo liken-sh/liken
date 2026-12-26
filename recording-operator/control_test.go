@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/behringer/behringertest"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
@@ -42,6 +45,10 @@ type room struct {
 	*fakeKeyboard
 	// network carries what control sends to the API server.
 	network *fakeNetwork
+	// mixers carries what control asks a mixer.
+	mixers *behringertest.Network
+	// screen sends a request to control as the other container does.
+	screen *http.Client
 
 	mu    sync.Mutex
 	lines []string
@@ -52,7 +59,7 @@ type room struct {
 func newRoom(t *testing.T, changes ...func(*world)) *room {
 	t.Helper()
 	time.Sleep(time.Until(sessionStart.Add(-5 * second)))
-	r := &room{world: newWorld(t), fakeKeyboard: &fakeKeyboard{}}
+	r := &room{world: newWorld(t), fakeKeyboard: &fakeKeyboard{}, mixers: &behringertest.Network{}}
 	r.network = &fakeNetwork{server: r.api.server}
 	r.api.put(recordersKind, practice(func(p *recording.Recorder) { p.Spec.Screen = nil }))
 	for _, change := range changes {
@@ -74,11 +81,13 @@ func (r *room) startControl(t *testing.T) {
 		t.Fatalf("building the watch client: %v", err)
 	}
 	c := newControl(apiclient.New(apiservertest.Host, &http.Client{Transport: r.network}, ""), r.recorders, r.open, namespace, recorderName, func(string) {})
+	c.dial = r.mixers.Dial
 	listener := newPipeListener()
 	var running sync.WaitGroup
 	running.Go(func() { c.run(ctx, watcher) })
 	running.Go(func() { _ = c.serve(ctx, listener) })
 	client := &http.Client{Transport: &http.Transport{DialContext: listener.dial, DisableKeepAlives: true}}
+	r.screen = client
 	running.Go(func() { r.watchScreen(ctx, client) })
 	t.Cleanup(func() {
 		cancel()
@@ -722,25 +731,55 @@ func TestTheExamplesOfTheScreen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listing the examples: %v", err)
 	}
-	if len(files) != len(cases) {
-		t.Errorf("there are %d examples and %d cases", len(files), len(cases))
+	// An example without a case here has something from a live view, and at
+	// least its fields must be ones that control sends.
+	for _, file := range files {
+		readExample(t, file.Name())
 	}
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {
-			want, err := os.ReadFile("screen/testdata/" + c.file + ".json")
-			if err != nil {
-				t.Fatalf("reading the example: %v", err)
-			}
+			want := readExample(t, c.file+".json")
 			synctest.Test(t, func(t *testing.T) {
 				r := newRoom(t, c.before)
 				c.act(r)
 				wait(second / 4)
-				if got := r.line(t); got != strings.TrimSpace(string(want)) {
-					t.Errorf("the line is\n%s\nwant\n%s", got, want)
+				if got := clone(like(r.picture(t), want)); !reflect.DeepEqual(got, clone(want)) {
+					t.Errorf("the line is\n%s\nwant\n%v", r.line(t), clone(want))
 				}
 			})
 		})
 	}
+}
+
+func readExample(t *testing.T, name string) picture {
+	t.Helper()
+	body, err := os.ReadFile("screen/testdata/" + name)
+	if err != nil {
+		t.Fatalf("reading the example: %v", err)
+	}
+	var p picture
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&p); err != nil {
+		t.Errorf("the example %s isn't a line of control: %v", name, err)
+	}
+	return p
+}
+
+// like returns a picture without what the example leaves out. The time of a
+// line depends on when control started. An example of an earlier release has
+// no number and no free space, and the screen still has to take it.
+func like(got, example picture) picture {
+	got.Now = example.Now
+	for index := range min(len(got.Tracks), len(example.Tracks)) {
+		if example.Tracks[index].Number == 0 {
+			got.Tracks[index].Number = 0
+		}
+	}
+	if got.Session != nil && example.Session != nil && example.Session.FreeSeconds == nil {
+		got.Session.FreeSeconds = nil
+	}
+	return got
 }
 
 // addEnded stores a Recording that ended an hour before the session.
@@ -751,7 +790,7 @@ func (w *world) addEnded(state, directory string, changes ...func(*recording.Rec
 		off := false
 		r.Metadata.Name, r.Metadata.UID, r.Spec.Armed = "earlier-practice", "", &off
 		r.Status = recording.Status{
-			StartedAt: &taken, EndedAt: &ended, Snapshot: &recording.Snapshot{TakenAt: taken, Source: sourceName, Tracks: []recording.Channel{}, Channels: []recording.Channel{}},
+			StartedAt: &taken, EndedAt: &ended, Snapshot: &recording.Snapshot{TakenAt: taken, Source: sourceName, Tracks: []recording.Track{}, Channels: []recording.Channel{}},
 			Recorder: recording.RecorderStarted, Archive: recording.Archive{Directory: directory},
 		}
 	})

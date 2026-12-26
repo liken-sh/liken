@@ -38,6 +38,10 @@ type archiveReport struct {
 	Archived   []string     `json:"archived"`
 	Failed     []failedFile `json:"failed"`
 
+	// Notes has the instruments of the session. A fault of the notes leaves
+	// Complete true, because the audio is what a session is about.
+	Notes []archivedNotes `json:"notes,omitempty"`
+
 	// Complete is true when the run verified every file of the session in
 	// the archive.
 	Complete bool `json:"complete"`

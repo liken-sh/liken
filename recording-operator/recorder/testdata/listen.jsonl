@@ -1,0 +1,3 @@
+{"now":81234000,"ports":[{"name":"keys","connected":true,"channels":[]}]}
+{"now":81234020,"ports":[{"name":"keys","connected":true,"channels":[{"channel":1,"notes":[[60,96,81233500,81234010],[64,90,81234005,null]],"controllers":{"1":40,"64":127},"bend":0.0,"program":null}]}]}
+{"now":81235020,"ports":[{"name":"keys","connected":false,"channels":[{"channel":1,"notes":[],"controllers":{},"bend":0.0,"program":null}]}]}

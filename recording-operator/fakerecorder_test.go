@@ -37,7 +37,11 @@ type fakeRecorders struct {
 	mu      sync.Mutex
 	current string
 	// levels is the last line of GET /levels.
-	levels  string
+	levels string
+	// notes is the last line of the listener's GET /notes, and history is
+	// the answer to GET /overview.
+	notes   string
+	history string
 	changed chan struct{}
 	// down refuses every connection, silent keeps an open one without any
 	// line, and opened counts the requests that got an answer.
@@ -66,8 +70,21 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/levels" {
-		f.serveLevels(w, r)
+	switch r.URL.Path {
+	case "/levels":
+		f.serveEachSecond(w, r, func() string { return f.levels })
+		return
+	case "/notes":
+		f.serveEachSecond(w, r, func() string { return f.notes })
+		return
+	case "/overview":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.history == "" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = fmt.Fprint(w, f.history)
 		return
 	}
 	if r.URL.Path != "/state" {
@@ -100,12 +117,13 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serveLevels repeats the line each second and not every 50 ms, so that a
-// test of a long session doesn't take long.
-func (f *fakeRecorders) serveLevels(w http.ResponseWriter, r *http.Request) {
+// serveEachSecond repeats a line each second, as the listener does. The
+// recorder sends its levels every 50 ms, and a test of a long session would
+// take long with that.
+func (f *fakeRecorders) serveEachSecond(w http.ResponseWriter, r *http.Request, of func() string) {
 	for {
 		f.mu.Lock()
-		line, changed, down, silent := f.levels, f.changed, f.down, f.silent
+		line, changed, down, silent := of(), f.changed, f.down, f.silent
 		f.mu.Unlock()
 		if down {
 			panic(http.ErrAbortHandler)

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"sync"
 	"time"
 )
@@ -33,6 +32,8 @@ type recorderFeed struct {
 
 	mu    sync.Mutex
 	heard hearing
+	// levels has what arrived since the last call of take.
+	levels loudness
 }
 
 func startFeed(ctx context.Context, transport http.RoundTripper, address string, tracks int, changed func()) *recorderFeed {
@@ -53,10 +54,14 @@ func (f *recorderFeed) stop() {
 	f.running.Wait()
 }
 
-func (f *recorderFeed) hearing() hearing {
+// take returns what the recorder said last, without its peaks, and the
+// levels since the last call.
+func (f *recorderFeed) take() (hearing, loudness) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.heard
+	levels := f.levels
+	f.levels = loudness{}
+	return f.heard, levels
 }
 
 // keepFollowing connects again whenever a stream ends.
@@ -67,6 +72,9 @@ func keepFollowing(ctx context.Context, stream lineStream, receive func(line []b
 			delay = firstRelisten
 			return receive(line)
 		})
+		if stream.ended != nil {
+			stream.ended()
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(delay):
@@ -91,16 +99,15 @@ func (f *recorderFeed) hearState(line []byte) error {
 func (f *recorderFeed) hearLevels(line []byte) error {
 	var levels struct {
 		Peaks []float64 `json:"peaks"`
+		RMS   []float64 `json:"rms"`
 	}
 	if err := json.Unmarshal(line, &levels); err != nil {
 		return err
 	}
 	f.mu.Lock()
-	news := !slices.Equal(f.heard.peaks, levels.Peaks)
-	f.heard.peaks, f.heard.peaksAt = levels.Peaks, time.Now()
+	f.levels.add(measured(levels.Peaks, levels.RMS))
+	f.heard.peaksAt = time.Now()
 	f.mu.Unlock()
-	if news {
-		f.changed()
-	}
+	f.changed()
 	return nil
 }

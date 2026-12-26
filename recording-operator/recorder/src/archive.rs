@@ -9,6 +9,10 @@
 //! The local files go only after the summary is in the archive. The summary
 //! has their hashes, and a hash of the archived file would prove nothing,
 //! because that file could have changed by then.
+//!
+//! The MIDI files come after the tracks, in [`notes`].
+
+mod notes;
 
 use std::fs;
 use std::io::{self, Read};
@@ -18,9 +22,10 @@ use crate::copy::{self, Naming, Sha};
 use crate::gaps;
 use crate::lock::{self, Lock};
 use crate::outbox::{Outbox, POSITION_FILE_NAME};
+use crate::overview;
 use crate::report::{Failure, Reason, Report};
 use crate::session::Session;
-use crate::summary::{self, Audio, Earlier, Sum, Sums};
+use crate::summary::{self, Audio, Earlier, NotesSums, Sum, Sums};
 use crate::volume::{Disk, sync_directory};
 use crate::wav;
 
@@ -117,7 +122,7 @@ impl Archiver<'_> {
         };
         if lock.is_none() {
             return match earlier {
-                Some(earlier) => self.archive(&earlier.audio, earlier.sums),
+                Some(earlier) => self.archive(&earlier.audio, earlier.sums, earlier.notes),
                 None => {
                     let message = format!(
                         "the outbox has no {}, and the archive has no {} of this session",
@@ -128,9 +133,10 @@ impl Archiver<'_> {
                 }
             };
         }
-        let (earlier, sums) = earlier.map_or((None, Sums::new()), |earlier| {
-            (Some(earlier.audio), earlier.sums)
-        });
+        let (earlier, sums, notes) = match earlier {
+            Some(earlier) => (Some(earlier.audio), earlier.sums, earlier.notes),
+            None => (None, Sums::new(), NotesSums::new()),
+        };
         let audio = match self.repair() {
             // The first summary decides the end of the audio, also when it
             // has none. The offsets of its markers depend on that end, and
@@ -145,7 +151,7 @@ impl Archiver<'_> {
         };
         // Without any audio there are no tracks, and nothing to describe.
         if let Some(audio) = audio {
-            self.archive(&audio, sums);
+            self.archive(&audio, sums, notes);
         }
         if let Err(error) = self.find_unknown_files() {
             return self.fail(None, Reason::OutboxFailed, error.to_string());
@@ -236,8 +242,9 @@ impl Archiver<'_> {
         }))
     }
 
-    /// `sums` has the sizes and the hashes that an earlier run recorded.
-    fn archive(&mut self, audio: &Audio, mut sums: Sums) {
+    /// `sums` and `notes` have the sizes and the hashes that an earlier run
+    /// recorded.
+    fn archive(&mut self, audio: &Audio, mut sums: Sums, mut notes: NotesSums) {
         self.report.started_at = Some(audio.started_at);
         self.report.sample_rate = Some(audio.sample_rate);
         self.report.frames = audio.frames;
@@ -262,8 +269,9 @@ impl Archiver<'_> {
                 Err((reason, message)) => self.fail(Some(name), reason, message),
             }
         }
+        self.archive_notes(audio, &mut notes);
         let name = summary::FILE_NAME.to_owned();
-        match self.write_summary(audio, &sums) {
+        match self.write_summary(audio, &sums, &notes) {
             Ok(()) => self.report.archived.push(name),
             Err((reason, message)) => return self.fail(Some(name), reason, message),
         }
@@ -357,6 +365,18 @@ impl Archiver<'_> {
     ) -> Result<Sha, (Reason, String)> {
         let copying = |error: io::Error| (Reason::CopyFailed, format!("copying {name}: {error}"));
         let want = copy::copy(local, partial).map_err(copying)?;
+        self.place(want, partial, target, name)
+    }
+
+    /// Reads a synced copy back, and gives it its name.
+    fn place(
+        &mut self,
+        want: Sha,
+        partial: &Path,
+        target: &Path,
+        name: &str,
+    ) -> Result<Sha, (Reason, String)> {
+        let copying = |error: io::Error| (Reason::CopyFailed, format!("copying {name}: {error}"));
         (self.step)();
         let got = copy::hash_from_storage(partial).map_err(copying)?;
         if got != want {
@@ -390,11 +410,16 @@ impl Archiver<'_> {
     /// Replaces the summary in one step, so a reader finds the old one or
     /// the new one. The tracks and the gap log are deleted after this, so
     /// the summary is read back first, like a track.
-    fn write_summary(&mut self, audio: &Audio, sums: &Sums) -> Result<(), (Reason, String)> {
+    fn write_summary(
+        &mut self,
+        audio: &Audio,
+        sums: &Sums,
+        notes: &NotesSums,
+    ) -> Result<(), (Reason, String)> {
         let name = summary::FILE_NAME;
         let writing = |error: io::Error| (Reason::CopyFailed, format!("writing {name}: {error}"));
         let partial = self.target.join(format!(".{name}.partial"));
-        let yaml = summary::write(self.session, audio, sums).map_err(writing)?;
+        let yaml = summary::write(self.session, audio, sums, notes).map_err(writing)?;
         fs::write(&partial, &yaml).map_err(writing)?;
         fs::File::open(&partial)
             .and_then(|file| file.sync_all())
@@ -421,8 +446,16 @@ impl Archiver<'_> {
         names.sort();
         let tracks: Vec<String> = self.session.tracks.iter().map(|t| t.file_name()).collect();
         for name in names {
-            let own = [gaps::FILE_NAME, POSITION_FILE_NAME, lock::FILE_NAME];
-            if !own.contains(&name.as_str()) && !tracks.contains(&name) {
+            let own = [
+                gaps::FILE_NAME,
+                POSITION_FILE_NAME,
+                overview::FILE_NAME,
+                lock::FILE_NAME,
+            ];
+            // Without instruments, nothing read the notes, and the archive
+            // doesn't have them.
+            let is_read = name == crate::notes::FILE_NAME && !self.session.instruments.is_empty();
+            if !own.contains(&name.as_str()) && !is_read && !tracks.contains(&name) {
                 let message = format!("the outbox has {name}, which isn't a track of the session");
                 self.fail(Some(name), Reason::UnknownFile, message);
             }
@@ -431,9 +464,16 @@ impl Archiver<'_> {
     }
 
     /// Deletes what the outbox still has of the session. The summary has
-    /// everything that the log said.
+    /// everything that the gap log said, and the MIDI files what the log of
+    /// the notes said.
     fn remove_outbox(&mut self) -> io::Result<()> {
-        for name in [POSITION_FILE_NAME, gaps::FILE_NAME, lock::FILE_NAME] {
+        for name in [
+            POSITION_FILE_NAME,
+            crate::notes::FILE_NAME,
+            overview::FILE_NAME,
+            gaps::FILE_NAME,
+            lock::FILE_NAME,
+        ] {
             copy::remove_if_exists(&self.source.join(name))?;
             (self.step)();
         }

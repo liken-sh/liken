@@ -1,6 +1,7 @@
 package main
 
-// GET /screen, the stream of pictures for the other container of the pod.
+// GET /screen, the stream of pictures for the other container of the pod,
+// and GET /overview (overview.go).
 // It listens only on the pod's loopback address.
 
 import (
@@ -24,9 +25,13 @@ type screenServer struct {
 	mu      sync.Mutex
 	line    []byte
 	changed chan struct{}
+
+	overview *overview
 }
 
-func newScreenServer() *screenServer { return &screenServer{changed: make(chan struct{})} }
+func newScreenServer(o *overview) *screenServer {
+	return &screenServer{changed: make(chan struct{}), overview: o}
+}
 
 func (s *screenServer) publish(line []byte) {
 	s.mu.Lock()
@@ -37,13 +42,17 @@ func (s *screenServer) publish(line []byte) {
 }
 
 func (s *screenServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/screen" {
+	if r.URL.Path != "/screen" && r.URL.Path != "/overview" {
 		http.NotFound(w, r)
 		return
 	}
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.Path == "/overview" {
+		s.overview.ServeHTTP(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")

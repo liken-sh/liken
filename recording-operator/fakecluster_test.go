@@ -38,6 +38,12 @@ type fakeCluster struct {
 	// a test sets it to another one than source.
 	allocates string
 
+	// ports has the selector of each MIDI port that a claim can have, and
+	// unprepared keeps the kubelet from preparing a claim for one, as when
+	// no virtual cable is free.
+	ports      map[string]bool
+	unprepared bool
+
 	// lingers keeps a deleted pod or Job until the test removes it.
 	lingers map[string]bool
 
@@ -61,7 +67,7 @@ type ranJob struct {
 }
 
 func newFakeCluster(api *fakeAPI) *fakeCluster {
-	c := &fakeCluster{api: api, source: sourceName, lingers: map[string]bool{}}
+	c := &fakeCluster{api: api, source: sourceName, lingers: map[string]bool{}, ports: map[string]bool{}}
 	api.reacted = c.react
 	return c
 }
@@ -87,18 +93,22 @@ func (c *fakeCluster) react(kind, resource, key string) {
 	}
 }
 
-// claimOf returns the key of the claim that a pod uses, or an empty
-// string.
-func claimOf(pod object) string {
+// claimsOf returns the keys of the claims that a pod uses.
+func claimsOf(pod object) []string {
 	claims, _ := pod["spec"].(object)["resourceClaims"].([]any)
-	if len(claims) == 0 {
-		return ""
+	var keys []string
+	for _, claim := range claims {
+		if name, given := claim.(object)["resourceClaimName"].(string); given {
+			keys = append(keys, meta(pod)["namespace"].(string)+"/"+name)
+		}
 	}
-	name, given := claims[0].(object)["resourceClaimName"].(string)
-	if !given {
-		return ""
-	}
-	return meta(pod)["namespace"].(string) + "/" + name
+	return keys
+}
+
+// requestsOf returns the requests of a claim, and whether it is for MIDI.
+func requestsOf(claim object) ([]any, bool) {
+	requests := claim["spec"].(object)["devices"].(object)["requests"].([]any)
+	return requests, requests[0].(object)["name"] != claimRequest
 }
 
 // release takes the device from each claim that no pod uses.
@@ -106,7 +116,7 @@ func (c *fakeCluster) release() {
 	for key, claim := range c.api.objects[claimsKind] {
 		used := false
 		for _, pod := range c.api.objects[podsKind] {
-			used = used || claimOf(pod) == key
+			used = used || slices.Contains(claimsOf(pod), key)
 		}
 		if !used && allocationOf(claim) != nil {
 			next := clone(claim)
@@ -126,11 +136,11 @@ func (c *fakeCluster) schedule() {
 	slices.Sort(keys)
 	for _, key := range keys {
 		held := c.api.objects[podsKind][key]
-		if held == nil || claimOf(held) == "" || held["spec"].(object)["nodeName"] != nil {
+		if held == nil || len(claimsOf(held)) == 0 || held["spec"].(object)["nodeName"] != nil {
 			continue
 		}
 		next := clone(held)
-		if !c.allocate(claimOf(held)) {
+		if !c.allocate(claimsOf(held)) {
 			if status, _ := held["status"].(object); status["conditions"] == nil {
 				next["status"] = object{"phase": "Pending", "conditions": []any{
 					object{"type": "PodScheduled", "status": "False", "reason": "Unschedulable", "message": "0/3 nodes are available: 3 cannot allocate all claims."},
@@ -141,6 +151,9 @@ func (c *fakeCluster) schedule() {
 		}
 		next["spec"].(object)["nodeName"] = "node-1"
 		next["status"] = running(addressOf(key))
+		if c.unprepared && slices.ContainsFunc(claimsOf(held), func(key string) bool { _, midi := requestsOf(c.api.objects[claimsKind][key]); return midi }) {
+			next["status"] = unprepared()
+		}
 		c.api.store(podsKind, key, next, "MODIFIED")
 	}
 }
@@ -153,6 +166,18 @@ func running(address string) object {
 	}
 }
 
+// unprepared is the status of a pod whose claims the kubelet can't prepare.
+func unprepared() object {
+	return object{
+		"phase": "Pending",
+		"conditions": []any{
+			object{"type": "PodScheduled", "status": "True", "lastTransitionTime": time.Now().UTC().Format(time.RFC3339)},
+			object{"type": "PodReadyToStartContainers", "status": "False"},
+		},
+		"containerStatuses": []any{object{"name": recorderContainer, "state": object{"waiting": object{"reason": "ContainerCreating"}}}},
+	}
+}
+
 // addressOf returns the fake IP address of a pod, which is its name.
 func addressOf(key string) string { return strings.ReplaceAll(key, "/", ".") }
 
@@ -161,30 +186,47 @@ func allocationOf(claim object) any {
 	return status["allocation"]
 }
 
-// allocate gives a claim the device, and returns false when it can't.
-func (c *fakeCluster) allocate(key string) bool {
-	claim := c.api.objects[claimsKind][key]
-	if claim == nil || c.unplugged {
-		return false
-	}
-	if allocationOf(claim) != nil {
-		return true
-	}
-	for _, other := range c.api.objects[claimsKind] {
-		if allocationOf(other) != nil {
+// allocate gives every claim of a pod its devices, or none of them when one
+// can't have them.
+func (c *fakeCluster) allocate(keys []string) bool {
+	for _, key := range keys {
+		if claim := c.api.objects[claimsKind][key]; claim == nil || allocationOf(claim) == nil && !c.available(claim) {
 			return false
 		}
 	}
-	device := c.source
-	if c.allocates != "" {
-		device = c.allocates
+	for _, key := range keys {
+		claim := c.api.objects[claimsKind][key]
+		if allocationOf(claim) != nil {
+			continue
+		}
+		result := object{"request": claimRequest, "driver": audioDriver, "pool": "node-1", "device": c.source}
+		if c.allocates != "" {
+			result["device"] = c.allocates
+		}
+		if _, midi := requestsOf(claim); midi {
+			result = object{"driver": "midi.liken.sh", "pool": "node-1", "device": "port"}
+		}
+		next := clone(claim)
+		next["status"] = object{"allocation": object{"devices": object{"results": []any{result}}}}
+		c.api.store(claimsKind, key, next, "MODIFIED")
 	}
-	next := clone(claim)
-	next["status"] = object{"allocation": object{"devices": object{"results": []any{
-		object{"request": claimRequest, "driver": audioDriver, "pool": "node-1", "device": device},
-	}}}}
-	c.api.store(claimsKind, key, next, "MODIFIED")
 	return true
+}
+
+func (c *fakeCluster) available(claim object) bool {
+	requests, midi := requestsOf(claim)
+	if midi {
+		return !slices.ContainsFunc(requests, func(request any) bool {
+			selector := request.(object)["exactly"].(object)["selectors"].([]any)[0].(object)["cel"].(object)["expression"].(string)
+			return !c.ports[selector]
+		})
+	}
+	for _, other := range c.api.objects[claimsKind] {
+		if _, midi := requestsOf(other); !midi && allocationOf(other) != nil {
+			return false
+		}
+	}
+	return !c.unplugged
 }
 
 // startJob creates the pod of a new Job, and ends it with the next result.

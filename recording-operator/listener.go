@@ -1,0 +1,205 @@
+package main
+
+// The listener of a Recorder, a pod that reads the MIDI ports of the
+// Studio's keyboards, so that the screen can show the notes. It writes
+// nothing. It is a pod of its own, because a pod that claims an unplugged
+// keyboard can't start, and the screen and the space bar must not depend on
+// one.
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	resourceapi "k8s.io/api/resource/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
+)
+
+const (
+	listenCommand = "listen"
+
+	// listenPortsVariable has a comma between the ports. Each one is the
+	// name of a request, an equals sign, and the variable with its device.
+	listenPortsVariable = "LISTEN_PORTS"
+
+	listenerGrace = 5
+)
+
+// heardPort is a port that the listener reads. Two instruments that are
+// played from one keyboard share it.
+type heardPort struct {
+	request, class, selector, node string
+	// plays has the names of the instruments, and names what each of them
+	// calls the port.
+	plays, names []string
+}
+
+// heardPorts returns the ports whose notes play the instruments of a
+// Studio. A port that isn't there has no node. The names of the requests
+// don't depend on which ports are there, and control derives them from the
+// Studio too.
+func heardPorts(instruments []studio.InstrumentStatus) []heardPort {
+	names := requestNames{}
+	var ports []heardPort
+	for _, instrument := range instruments {
+		for _, port := range instrument.Ports {
+			if port.Role != studio.RolePlayedFrom {
+				continue
+			}
+			at := slices.IndexFunc(ports, func(p heardPort) bool { return p.class == port.Class && p.selector == port.Selector })
+			if at < 0 {
+				at = len(ports)
+				ports = append(ports, heardPort{request: names.next(port.Name), class: port.Class, selector: port.Selector})
+				if port.MidiPort != "" {
+					ports[at].node = port.Node
+				}
+			}
+			ports[at].plays = append(ports[at].plays, instrument.Name)
+			ports[at].names = append(ports[at].names, port.Name)
+		}
+	}
+	return ports
+}
+
+// claimable returns the ports that one pod can have now. A claim gets
+// devices of one machine, so the first port that is there decides it. away
+// has the names of the others.
+func claimable(ports []heardPort) (here []heardPort, away []string) {
+	node := ""
+	for _, port := range ports {
+		if node == "" {
+			node = port.node
+		}
+		if port.node == "" || port.node != node {
+			away = append(away, port.request)
+			continue
+		}
+		here = append(here, port)
+	}
+	return here, away
+}
+
+func listenerName(r *recording.Recorder) string {
+	return shorten(r.Metadata.Name, maxChildName-len(componentListener)-1) + "-" + componentListener
+}
+
+func listenerMeta(r *recording.Recorder, name string) metav1.ObjectMeta {
+	meta := screenMeta(r)
+	meta.Name, meta.Labels = name, listenerLabels(r)
+	return meta
+}
+
+func listenerLabels(r *recording.Recorder) map[string]string {
+	return map[string]string{labelManagedBy: componentName, labelComponent: componentListener, labelInstance: listenerName(r)}
+}
+
+// newListenerClaim requests the ports. Its name has a hash of them, because
+// a claim can't change.
+func newListenerClaim(r *recording.Recorder, ports []heardPort) *resourceClaim {
+	claim := &resourceClaim{}
+	claim.APIVersion, claim.Kind = "resource.k8s.io/v1", "ResourceClaim"
+	for _, port := range ports {
+		claim.Spec.Devices.Requests = append(claim.Spec.Devices.Requests, portRequest(port.request, port.class, port.selector))
+	}
+	hash := hashOf(claim.Spec)
+	claim.ObjectMeta = listenerMeta(r, shorten(r.Metadata.Name, maxChildName-len(componentListener)-len(hash)-2)+"-"+componentListener+"-"+hash)
+	return claim
+}
+
+// newListenerDeployment returns the Deployment of the listener. An update
+// stops the old pod first, so that two pods never hold a virtual cable
+// each. A machine has four of them by default.
+func newListenerDeployment(r *recording.Recorder, image string, claim *resourceClaim) *deployment {
+	one, none := int32(1), int32(0)
+	object := &deployment{}
+	object.APIVersion, object.Kind, object.ObjectMeta = appsv1.SchemeGroupVersion.String(), "Deployment", listenerMeta(r, listenerName(r))
+	object.Spec = appsv1.DeploymentSpec{
+		Replicas:             &one,
+		RevisionHistoryLimit: &none,
+		Strategy:             appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType},
+		Selector:             &metav1.LabelSelector{MatchLabels: listenerLabels(r)},
+		Template: corev1.PodTemplateSpec{
+			ObjectMeta: metav1.ObjectMeta{Labels: listenerLabels(r)},
+			Spec:       listenerPod(image, claim.Name, claim.Spec.Devices.Requests),
+		},
+	}
+	body, _ := json.Marshal(object.Spec)
+	object.Annotations = map[string]string{annotationTemplate: digest(body)[:16]}
+	return object
+}
+
+// listenerPod has no token, no volume, and no privileges. The ports are on
+// one machine, so it tolerates an unreachable node as the screen does.
+func listenerPod(image, claim string, requests []resourceapi.DeviceRequest) corev1.PodSpec {
+	yes, no, user, grace := true, false, int64(recorderUser), int64(listenerGrace)
+	container := corev1.Container{
+		Name: recorderContainer, Image: image, ImagePullPolicy: corev1.PullIfNotPresent, Args: []string{listenCommand},
+		Ports: []corev1.ContainerPort{{Name: "notes", ContainerPort: statePort, Protocol: corev1.ProtocolTCP}},
+		SecurityContext: &corev1.SecurityContext{
+			AllowPrivilegeEscalation: &no, ReadOnlyRootFilesystem: &yes,
+			Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+		},
+		Resources: screenResources("10m", "8Mi", "32Mi"),
+	}
+	var listens []string
+	for _, request := range requests {
+		listens = append(listens, request.Name+"="+deviceVariable(request.Name))
+		container.Resources.Claims = append(container.Resources.Claims, corev1.ResourceClaim{Name: midiVolume, Request: request.Name})
+	}
+	container.Env = []corev1.EnvVar{{Name: listenPortsVariable, Value: strings.Join(listens, ",")}}
+	spec := corev1.PodSpec{
+		AutomountServiceAccountToken: &no, EnableServiceLinks: &no, TerminationGracePeriodSeconds: &grace,
+		SecurityContext: &corev1.PodSecurityContext{
+			RunAsUser: &user, RunAsGroup: &user, RunAsNonRoot: &yes,
+			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+		},
+		ResourceClaims: []corev1.PodResourceClaim{{Name: midiVolume, ResourceClaimName: &claim}},
+		Containers:     []corev1.Container{container},
+	}
+	for _, taint := range []string{corev1.TaintNodeNotReady, corev1.TaintNodeUnreachable} {
+		spec.Tolerations = append(spec.Tolerations, corev1.Toleration{Key: taint, Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoExecute})
+	}
+	return spec
+}
+
+// ensureListener creates the claim and the Deployment for these ports, and
+// removes the claims for earlier ones.
+func (o *operator) ensureListener(r *recording.Recorder, ports []heardPort) (*waiting, error) {
+	claim := newListenerClaim(r, ports)
+	if taken, err := ensureOwned(o.claims, r, claim); taken != nil || err != nil {
+		return taken, err
+	}
+	if taken, err := o.ensureDeployment(r, newListenerDeployment(r, o.images.recorder, claim)); taken != nil || err != nil {
+		return taken, err
+	}
+	return nil, o.removeListenerClaims(r, claim.Name)
+}
+
+func (o *operator) removeListener(r *recording.Recorder) error {
+	if err := removeOwned(o.deployments, r, listenerName(r)); err != nil {
+		return fmt.Errorf("removing the listener: %w", err)
+	}
+	return o.removeListenerClaims(r, "")
+}
+
+// removeListenerClaims deletes the claims of a listener but one. Kubernetes
+// keeps a claim until no pod uses it.
+func (o *operator) removeListenerClaims(r *recording.Recorder, but string) error {
+	for _, each := range informer.CachedList[resourceClaim](o.watched.claims.View()) {
+		if each.Name == but || !ownedBy(&each, r.Metadata.UID) || each.DeletionTimestamp != nil {
+			continue
+		}
+		if err := o.claims.remove(each.ObjectMeta, metav1.DeletePropagationBackground); err != nil && !apiclient.Stale(err) {
+			return fmt.Errorf("deleting the ResourceClaim %s of the listener: %w", each.Name, err)
+		}
+	}
+	return nil
+}

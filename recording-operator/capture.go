@@ -83,6 +83,7 @@ func (o *operator) waitToCapture(r *recording.Recording, why *waiting) error {
 // the recorder said last, or empty when it said nothing.
 func (o *operator) reportSession(r *recording.Recording, now conditions.Condition, heard reading) error {
 	wanted := []conditions.Condition{now, archived(conditions.False, waiting{reasonSessionActive, "The session hasn't ended"})}
+	wanted = append(wanted, notesNow(r, now, heard)...)
 	state := heard.state
 	if state == nil || !state.hasAudio() {
 		// A new recorder reports no audio until it has read the outbox, so a
@@ -132,11 +133,15 @@ func (o *operator) startRecorder(r *recording.Recording, c *cluster) error {
 	if wait != nil {
 		return o.waitToCapture(r, wait)
 	}
-	session, err := o.ensureSession(r, recorderSession(r))
+	midiClaim, ports, err := o.claimPorts(r, c)
+	if err != nil {
+		o.log("the Recording %s/%s starts without notes: %v", r.Metadata.Namespace, r.Metadata.Name, err)
+	}
+	session, err := o.ensureSession(r, recorderSession(r, ports))
 	if err != nil {
 		return fmt.Errorf("creating the ConfigMap of the session: %w", err)
 	}
-	wanted := newRecorderPod(r, o.images.recorder, session)
+	wanted := newRecorderPod(r, o.images.recorder, session, midiClaim, ports)
 	if last.tries > 0 {
 		wanted.Annotations = map[string]string{}
 		endedpods.SetTries(wanted.Annotations, annotationTries, last.tries)
@@ -213,6 +218,12 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 		}
 		return o.waitToCapture(r, why)
 	}
+	if why := o.stuckOnMIDI(r, c, running); why != "" {
+		if err := o.dropMIDI(r, running, why); err != nil {
+			return err
+		}
+		return o.waitToCapture(r, &waiting{reasonRecorderStarting, fmt.Sprintf("The pod %s couldn't start with its MIDI ports, and a new one starts without them", running.Name)})
+	}
 	if message := unscheduled(running); message != "" {
 		return o.waitToCapture(r, &waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place the pod %s: %s", running.Name, message) + c.sourceHint(source)})
 	}
@@ -222,6 +233,7 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 		return o.waitToCapture(r, o.notRunning(running, status))
 	}
 	heard := o.readers.read(r.Metadata.UID, string(running.UID), recorderAddress(running), len(r.Status.Snapshot.Tracks))
+	heard.claimed = claimedRequests(running)
 	switch {
 	case heard.failure != nil:
 		why := waiting{reasonRecorderUnreachable, fmt.Sprintf("The operator can't read the state of the recorder in the pod %s: %v. The recorder may still be recording", running.Name, heard.failure)}

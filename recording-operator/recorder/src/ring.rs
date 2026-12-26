@@ -200,7 +200,7 @@ mod tests {
     use super::*;
     use crate::clock::Reading;
     use crate::gaps::Cause;
-    use crate::levels::{Levels, Line};
+    use crate::levels::Levels;
     use std::time::Instant;
 
     fn arrival(position: u64) -> Arrival {
@@ -275,10 +275,7 @@ mod tests {
             move || levels.run()
         });
         // Twice the full scale is 6 dB above it.
-        let want = Line {
-            peaks: vec![6.0, 6.0],
-        };
-        assert_eq!(reader.next(), Some(want));
+        assert_eq!(reader.next().unwrap().peaks, [6.0, 6.0]);
         levels.close();
         running.join().unwrap();
     }

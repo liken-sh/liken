@@ -1,7 +1,8 @@
-//! `GET /state` and `GET /levels`: the state of the session, and how loud
-//! its tracks are, as streams of JSON lines.
+//! What the program serves. `record` has `GET /state` and `GET /levels`, as
+//! streams of JSON lines, and `GET /overview`, as one document. `listen` has
+//! `GET /notes`, which is a stream too.
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
@@ -10,7 +11,11 @@ use std::time::{Duration, Instant};
 use rustix::net::sockopt::set_socket_send_buffer_size;
 use serde::Serialize;
 
+use crate::beside::Beside;
 use crate::levels::Levels;
+use crate::listen::Listener;
+use crate::notes::keeper;
+use crate::overview;
 use crate::state::{Board, Reason, Seen};
 
 /// The readers that each stream has at one time. The operator is one, and
@@ -76,33 +81,65 @@ impl Drop for Reader {
     }
 }
 
-enum Stream {
-    State,
-    Levels,
+/// The parts of the overview.
+#[derive(Clone)]
+pub struct Overview {
+    /// The names of the tracks.
+    pub names: Arc<[String]>,
+    pub beside: Beside,
+    pub notes: keeper::Overview,
+}
+
+/// What a path serves.
+#[derive(Clone)]
+enum Content {
+    State(Board),
+    Levels(Levels),
+    Overview(Overview),
+    Notes(Listener),
+}
+
+/// Each path has its own limit. The operator depends on the state, so
+/// readers of the levels can't take a connection away from it.
+#[derive(Clone)]
+struct Route {
+    path: &'static str,
+    content: Content,
+    readers: Readers,
 }
 
 /// What the server needs for every connection.
-///
-/// Each stream has its own limit. The operator depends on the state, so
-/// readers of the levels can't take a connection away from it.
 #[derive(Clone)]
 pub struct Server {
-    board: Board,
-    levels: Levels,
+    routes: Vec<Route>,
     /// The clients that haven't sent their whole request yet.
     arriving: Readers,
-    state_readers: Readers,
-    level_readers: Readers,
 }
 
 impl Server {
-    pub fn new(board: Board, levels: Levels) -> Self {
+    /// The server of `record`.
+    pub fn of_session(board: Board, levels: Levels, overview: Overview) -> Self {
+        Self::new(vec![
+            ("/state", Content::State(board)),
+            ("/levels", Content::Levels(levels)),
+            ("/overview", Content::Overview(overview)),
+        ])
+    }
+
+    /// The server of `listen`.
+    pub fn of_notes(listener: Listener) -> Self {
+        Self::new(vec![("/notes", Content::Notes(listener))])
+    }
+
+    fn new(contents: Vec<(&'static str, Content)>) -> Self {
+        let route = |(path, content)| Route {
+            path,
+            content,
+            readers: Readers::default(),
+        };
         Self {
-            board,
-            levels,
+            routes: contents.into_iter().map(route).collect(),
             arriving: Readers::default(),
-            state_readers: Readers::default(),
-            level_readers: Readers::default(),
         }
     }
 
@@ -126,10 +163,13 @@ impl Server {
         }
     }
 
-    /// Waits until the readers of the state have the last one, for at most
-    /// `limit`. The process would otherwise end before that.
+    /// Waits until the readers of the first path, which is the state or the
+    /// notes, have the end of the stream, for at most `limit`. The process
+    /// would otherwise end before that.
     pub fn wait(&self, limit: Duration) {
-        self.state_readers.wait(limit);
+        if let Some(route) = self.routes.first() {
+            route.readers.wait(limit);
+        }
     }
 
     fn respond(&self, connection: &TcpStream, arriving: Reader) -> io::Result<()> {
@@ -137,24 +177,28 @@ impl Server {
         let request = read_request(&mut timed)?;
         let mut words = request.split(' ');
         let (method, target) = (words.next(), words.next().unwrap_or_default());
-        let (stream, readers) = match target.split('?').next() {
-            Some("/state") => (Stream::State, &self.state_readers),
-            Some("/levels") => (Stream::Levels, &self.level_readers),
-            _ => return refuse(&mut timed, "404 Not Found"),
+        let path = target.split('?').next();
+        let Some(route) = self.routes.iter().find(|route| Some(route.path) == path) else {
+            return refuse(&mut timed, "404 Not Found");
         };
         if method != Some("GET") {
             return refuse(&mut timed, "405 Method Not Allowed\r\nAllow: GET");
         }
-        let Some(_reader) = readers.enter() else {
+        let Some(_reader) = route.readers.enter() else {
             return refuse(&mut timed, BUSY);
         };
         drop(arriving);
         let connect = || Timed::new(connection);
-        match stream {
-            Stream::State => stream_state(connect, &self.board),
-            Stream::Levels => {
+        match &route.content {
+            Content::State(board) => stream_state(connect, board),
+            Content::Levels(levels) => {
                 set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
-                stream_levels(connect, &self.levels)
+                stream_levels(connect, levels)
+            }
+            Content::Overview(overview) => send_overview(connect, overview),
+            Content::Notes(listener) => {
+                set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
+                stream_notes(connect, listener)
             }
         }
     }
@@ -224,19 +268,27 @@ fn refuse(connection: &mut impl Write, status: &str) -> io::Result<()> {
     )
 }
 
-fn send_head(connection: &mut impl Write) -> io::Result<()> {
-    connection.write_all(
-        b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nCache-Control: no-store\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
-    )
+const JSON_LINES: &str = "application/x-ndjson";
+
+fn send_head(connection: &mut impl Write, content_type: &str) -> io::Result<()> {
+    // One write, so the head isn't split into packets.
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nCache-Control: no-store\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+    );
+    connection.write_all(head.as_bytes())
 }
 
 /// Sends one line in a chunk of its own.
 fn send_line(connection: &mut impl Write, line: &impl Serialize) -> io::Result<()> {
     let mut line = serde_json::to_vec(line)?;
     line.push(b'\n');
+    send_chunk(connection, &line)
+}
+
+fn send_chunk(connection: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
     // One write for each line, so a line isn't split into packets.
-    let mut chunk = format!("{:x}\r\n", line.len()).into_bytes();
-    chunk.extend_from_slice(&line);
+    let mut chunk = format!("{:x}\r\n", bytes.len()).into_bytes();
+    chunk.extend_from_slice(bytes);
     chunk.extend_from_slice(b"\r\n");
     connection.write_all(&chunk)
 }
@@ -250,7 +302,7 @@ fn send_end(connection: &mut impl Write) -> io::Result<()> {
 
 /// Sends each state. `connection` gives a writer for each line.
 fn stream_state<W: Write>(connection: impl Fn() -> W, board: &Board) -> io::Result<()> {
-    send_head(&mut connection())?;
+    send_head(&mut connection(), JSON_LINES)?;
     let mut seen = Seen::default();
     loop {
         let Some((number, state)) = board.next(seen, PATIENCE) else {
@@ -270,16 +322,62 @@ fn stream_state<W: Write>(connection: impl Fn() -> W, board: &Board) -> io::Resu
 /// Sends the levels until the recorder stops capturing.
 fn stream_levels<W: Write>(connection: impl Fn() -> W, levels: &Levels) -> io::Result<()> {
     let reader = levels.join();
-    send_head(&mut connection())?;
+    send_head(&mut connection(), JSON_LINES)?;
     while let Some(line) = reader.next() {
         send_line(&mut connection(), &line)?;
     }
     send_end(&mut connection())
 }
 
+/// Sends the notes until the listener ends.
+fn stream_notes<W: Write>(connection: impl Fn() -> W, listener: &Listener) -> io::Result<()> {
+    let reader = listener.join();
+    send_head(&mut connection(), JSON_LINES)?;
+    for line in reader {
+        send_line(&mut connection(), &line)?;
+    }
+    send_end(&mut connection())
+}
+
+/// Makes a chunk of every write, and gives each one its own time.
+struct Chunks<C>(C);
+
+impl<W: Write, C: Fn() -> W> Write for Chunks<C> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        // An empty chunk would end the document.
+        if !bytes.is_empty() {
+            send_chunk(&mut (self.0)(), bytes)?;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// How much of the overview goes into one chunk.
+const OVERVIEW_CHUNK_BYTES: usize = 16 * 1024;
+
+fn send_overview<W: Write>(connection: impl Fn() -> W, overview: &Overview) -> io::Result<()> {
+    send_head(&mut connection(), "application/json")?;
+    let mut document = BufWriter::with_capacity(OVERVIEW_CHUNK_BYTES, Chunks(&connection));
+    let Overview {
+        names,
+        beside,
+        notes,
+    } = overview;
+    overview::write(&mut document, names, beside.tracks(), notes)?;
+    document.flush()?;
+    drop(document);
+    send_end(&mut connection())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::beside::{Anchor, Saved};
+    use crate::midi::ports::Wake;
     use crate::state::State;
     use std::os::unix::net::UnixStream;
 
@@ -287,8 +385,28 @@ mod tests {
         State::not_capturing(Reason::Stopped, "Done")
     }
 
-    fn server(state: State) -> Server {
-        Server::new(Board::new(state), Levels::new(1))
+    /// A server of a session, and what a test changes behind it.
+    struct Rig {
+        server: Server,
+        board: Board,
+        levels: Levels,
+        beside: Beside,
+    }
+
+    fn rig(state: State) -> Rig {
+        let (board, levels) = (Board::new(state), Levels::new(1));
+        let beside = Beside::new(1, levels.clone(), Wake::new().unwrap());
+        let overview = Overview {
+            names: ["kick".to_owned()].into(),
+            beside: beside.clone(),
+            notes: Arc::new(Mutex::new(overview::Notes::new(Vec::new()))),
+        };
+        Rig {
+            server: Server::of_session(board.clone(), levels.clone(), overview),
+            board,
+            levels,
+            beside,
+        }
     }
 
     /// Serves on the loopback interface, and sends one request.
@@ -306,7 +424,7 @@ mod tests {
     #[test]
     fn a_reader_gets_the_full_state_first_and_then_each_change_until_the_end() {
         let first = State::not_capturing(Reason::Connecting, "Waiting");
-        let server = server(first.clone());
+        let Rig { server, board, .. } = rig(first.clone());
         let client = request("GET /state HTTP/1.1\r\nHost: recorder\r\n\r\n", &server);
         let mut lines = BufReader::new(client).lines().map(Result::unwrap);
 
@@ -328,14 +446,14 @@ mod tests {
             Some(serde_json::from_str::<State>(&line).unwrap())
         };
         assert_eq!(next(), Some(first));
-        server.board.publish(stopped());
+        board.publish(stopped());
         assert_eq!(next(), Some(stopped()));
         assert_eq!(next(), None);
     }
 
     #[test]
     fn another_path_or_method_is_refused() {
-        let server = server(stopped());
+        let server = rig(stopped()).server;
         for (text, status) in [
             ("GET /status HTTP/1.1\r\n\r\n", "HTTP/1.1 404 Not Found"),
             (
@@ -346,6 +464,7 @@ mod tests {
                 "POST /levels HTTP/1.1\r\n\r\n",
                 "HTTP/1.1 405 Method Not Allowed",
             ),
+            ("GET /notes HTTP/1.1\r\n\r\n", "HTTP/1.1 404 Not Found"),
             ("\r\n\r\n", "HTTP/1.1 404 Not Found"),
         ] {
             let mut response = String::new();
@@ -366,9 +485,9 @@ mod tests {
 
     #[test]
     fn the_levels_are_a_stream_that_ends_with_the_capture() {
-        let server = server(stopped());
+        let Rig { server, levels, .. } = rig(stopped());
         thread::spawn({
-            let levels = server.levels.clone();
+            let levels = levels.clone();
             move || levels.run()
         });
         let client = request("GET /levels HTTP/1.1\r\n\r\n", &server);
@@ -376,19 +495,22 @@ mod tests {
         let head: Vec<String> = lines.by_ref().take_while(|line| !line.is_empty()).collect();
         assert_eq!(head[0], "HTTP/1.1 200 OK");
         // The reader joined before it sent the head.
-        server.levels.meter().measure(|_| &[0.5]);
-        let line: Vec<String> = lines.by_ref().take(3).collect();
-        assert_eq!(line, ["11", "{\"peaks\":[-6.0]}", ""]);
-        server.levels.close();
+        levels.meter().measure(|_| &[0.5]);
+        let line = lines.by_ref().nth(1).unwrap();
+        assert!(
+            line.ends_with(",\"peaks\":[-6.0],\"rms\":[]}"),
+            "got {line}"
+        );
+        levels.close();
         assert_eq!(lines.last().unwrap(), "");
     }
 
     #[test]
     fn readers_of_the_levels_do_not_take_connections_from_the_state() {
-        let server = server(stopped());
-        server.levels.close();
+        let Rig { server, levels, .. } = rig(stopped());
+        levels.close();
         let open: Vec<_> = (0..MOST_READERS)
-            .map(|_| server.level_readers.enter().unwrap())
+            .map(|_| server.routes[1].readers.enter().unwrap())
             .collect();
         let (levels, state) = (
             "GET /levels HTTP/1.1\r\n\r\n",
@@ -402,6 +524,59 @@ mod tests {
         drop(open);
         let ended = ("HTTP/1.1 200 OK".to_owned(), "0\r\n\r\n".to_owned());
         assert_eq!(answer(levels, &server), ended);
+    }
+
+    /// Puts the chunks of a body together.
+    fn joined(mut body: &str) -> String {
+        let mut whole = String::new();
+        while let Some((length, rest)) = body.split_once("\r\n") {
+            let length = usize::from_str_radix(length, 16).unwrap();
+            whole.push_str(&rest[..length]);
+            body = &rest[length + 2..];
+        }
+        whole
+    }
+
+    #[test]
+    fn the_overview_is_one_document_in_chunks() {
+        let Rig { server, beside, .. } = rig(stopped());
+        // More than one chunk has space for.
+        for second in 1..=2000 {
+            beside.saved(Saved {
+                anchor: Anchor {
+                    at: 1,
+                    frame: second * 10,
+                    sample_rate: 10,
+                },
+                frames: 10,
+                samples: &[0.5; 10],
+            });
+        }
+        let (status, body) = answer("GET /overview HTTP/1.1\r\n\r\n", &server);
+        assert_eq!(status, "HTTP/1.1 200 OK");
+        assert!(body.ends_with("\r\n0\r\n\r\n"));
+        let document: serde_json::Value = serde_json::from_str(&joined(&body)).unwrap();
+        let track = &document["tracks"][0];
+        assert_eq!(
+            (&track["name"], &track["means"][1999]),
+            (&"kick".into(), &(-6.0).into())
+        );
+        assert_eq!(track["peaks"].as_array().unwrap().len(), 2000);
+    }
+
+    #[test]
+    fn a_listener_serves_only_notes_until_it_ends() {
+        let listener = Listener::new(vec!["keys".into()], Wake::new().unwrap());
+        let server = Server::of_notes(listener.clone());
+        let state = "GET /state HTTP/1.1\r\n\r\n";
+        assert_eq!(answer(state, &server).0, "HTTP/1.1 404 Not Found");
+        let client = request("GET /notes HTTP/1.1\r\n\r\n", &server);
+        let mut lines = BufReader::new(client).lines().map(Result::unwrap);
+        let line = lines.find(|line| line.starts_with("{\"now\":")).unwrap();
+        let ports = ",\"ports\":[{\"name\":\"keys\",\"connected\":false,\"channels\":[]}]}";
+        assert!(line.ends_with(ports), "got {line}");
+        listener.close();
+        assert_eq!(lines.last().unwrap(), "");
     }
 
     #[test]

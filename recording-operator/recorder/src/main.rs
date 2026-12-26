@@ -3,41 +3,52 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{env, fs, io, mem, ptr, thread};
 
 use jiff::Timestamp;
-use rustix::time::{ClockId, clock_gettime};
 
+use recorder::beside::Beside;
 use recorder::capture::{Capture, Link, Status, Target};
 use recorder::http::{self, Server};
 use recorder::levels::Levels;
+use recorder::listen::{self, Listener};
 use recorder::lock::Lock;
+use recorder::midi::ports::{Devices, Ports, Wake};
+use recorder::notes::keeper;
 use recorder::outbox::Outbox;
 use recorder::record::{Recording, Stop};
 use recorder::report::Report;
 use recorder::ring::{self, Consumer};
 use recorder::session::Session;
 use recorder::state::{Board, Reason, State};
+use recorder::time::monotonic;
 use recorder::volume::Disk;
 use recorder::writer::{Now, Writer};
-use recorder::{archive, discard};
+use recorder::{archive, discard, overview};
 
 const USAGE: &str = "\
 Records the tracks of a session from PipeWire, and archives or discards them.
+Also serves the notes of MIDI ports without a session.
 
 Usage:
   recorder record [flags]   Record until SIGTERM. The source is the node that
                             PIPEWIRE_NODE names.
   recorder archive [flags]  Move a finished session to the archive.
   recorder discard [flags]  Delete a session from the outbox.
+  recorder listen [flags]   Serve the notes of the ports in LISTEN_PORTS until
+                            SIGTERM, and save nothing. An example is
+                            keys=MIDI_DEVICE_KEYS, where the variable
+                            MIDI_DEVICE_KEYS has the path of the device.
 
 Flags:
   --session PATH  The session file (default /etc/recorder/session.json)
   --outbox PATH   The directory with a directory for each session
                   (default /outbox)
   --archive PATH  archive: the root of the archive (default /archive)
-  --port NUMBER   record: the port of GET /state and GET /levels
+  --port NUMBER   record: the port of GET /state, GET /levels, and
+                  GET /overview. listen: the port of GET /notes
                   (default 8080)
   --report PATH   Where the report of archive or discard, or the reason of a failure,
                   goes (default /dev/termination-log)
@@ -54,6 +65,9 @@ Exit status:
 /// How long to wait before opening the outbox again. Neither a lock that
 /// is released nor a volume that gets space again sends an event.
 const OUTBOX_RETRY: Duration = Duration::from_secs(1);
+
+/// How long the end waits for the last notes, after the audio is finished.
+const LAST_NOTES_LIMIT: Duration = Duration::from_secs(2);
 
 /// How long the end waits for the readers of the state to get it.
 const LAST_STATE_LIMIT: Duration = Duration::from_secs(1);
@@ -111,8 +125,10 @@ fn main() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    if !["record", "archive", "discard"].contains(&command.as_str()) {
-        eprintln!("recorder: got command {command:?}, want record, archive, or discard\n\n{USAGE}");
+    if !["record", "archive", "discard", "listen"].contains(&command.as_str()) {
+        eprintln!(
+            "recorder: got command {command:?}, want record, archive, discard, or listen\n\n{USAGE}"
+        );
         return ExitCode::from(2);
     }
     let flags = match parse_flags(rest.into_iter()) {
@@ -122,14 +138,18 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let result = read_session(&flags.session).and_then(|session| match command.as_str() {
-        "record" => record(&flags, session).map(|()| 0),
-        "archive" => {
-            let report = archive::run(&session, &flags.outbox, &flags.archive);
-            Ok(finish_job(&flags, &report))
-        }
-        _ => Ok(finish_job(&flags, &discard::run(&session, &flags.outbox))),
-    });
+    let result = if command == "listen" {
+        listen(&flags).map(|()| 0)
+    } else {
+        read_session(&flags.session).and_then(|session| match command.as_str() {
+            "record" => record(&flags, session).map(|()| 0),
+            "archive" => {
+                let report = archive::run(&session, &flags.outbox, &flags.archive);
+                Ok(finish_job(&flags, &report))
+            }
+            _ => Ok(finish_job(&flags, &discard::run(&session, &flags.outbox))),
+        })
+    };
     match result {
         Ok(status) => ExitCode::from(status),
         Err(Failure(status, message)) => {
@@ -190,7 +210,7 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         let (stop, waker) = (stop.clone(), consumer.waker());
         move || {
             wait_for_signal(&signals);
-            stop.request(now().monotonic);
+            stop.request(monotonic());
             waker.wake();
         }
     });
@@ -200,8 +220,18 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         Reason::Connecting,
         "The recorder is starting",
     ));
+    keeper::announce(&board, &session.instruments);
+    let wake = Wake::new().map_err(failed("creating an eventfd"))?;
+    let beside = Beside::new(session.tracks.len(), levels.clone(), wake.clone());
+    let instruments = session.instruments.iter().map(|i| i.name.clone());
+    let notes = Arc::new(Mutex::new(overview::Notes::new(instruments.collect())));
     let listener = http::listen(flags.port).map_err(failed("listening for HTTP requests"))?;
-    let server = Server::new(board.clone(), levels.clone());
+    let overview = http::Overview {
+        names: session.tracks.iter().map(|t| t.name.clone()).collect(),
+        beside: beside.clone(),
+        notes: Arc::clone(&notes),
+    };
+    let server = Server::of_session(board.clone(), levels.clone(), overview);
     thread::spawn({
         let server = server.clone();
         move || server.serve(&listener)
@@ -215,6 +245,16 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
     let Some((_lock, writer)) = open(&directory, &session, &consumer, &board, is_stopped) else {
         return Ok(());
     };
+    let writer = writer.telling(beside.clone());
+    let keeper = keeper::Handle::start(
+        &directory,
+        &session,
+        notes,
+        beside,
+        wake,
+        board.clone(),
+        Devices::CLAIMED,
+    );
     let status = Status::new(consumer.waker());
     let target = Target {
         node: node.clone(),
@@ -236,14 +276,43 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
     };
     capture.stop();
     levels.close();
-    recording
-        .finish(missing.as_deref().unwrap_or("The recorder was stopped"))
-        .map_err(failed("finishing the files"))?;
+    let finished = recording.finish(missing.as_deref().unwrap_or("The recorder was stopped"));
+    keeper.finish(LAST_NOTES_LIMIT);
+    finished.map_err(failed("finishing the files"))?;
     server.wait(LAST_STATE_LIMIT);
     match missing {
         Some(message) => Err(Failure(1, message)),
         None => Ok(()),
     }
+}
+
+/// Serves the notes of the ports until the process is told to stop.
+fn listen(flags: &Flags) -> Result<(), Failure> {
+    let ports = env::var("LISTEN_PORTS").unwrap_or_default();
+    let sources =
+        listen::parse_ports(&ports, Devices::CLAIMED).map_err(|message| Failure(2, message))?;
+    let failed =
+        |doing: &'static str| move |error: io::Error| Failure(1, format!("{doing}: {error}"));
+    let signals = block_signals();
+    let wake = Wake::new().map_err(failed("creating an eventfd"))?;
+    let names = sources.iter().map(|source| source.name.clone()).collect();
+    let listener = Listener::new(names, wake);
+    let socket = http::listen(flags.port).map_err(failed("listening for HTTP requests"))?;
+    let server = Server::of_notes(listener.clone());
+    thread::spawn({
+        let server = server.clone();
+        move || server.serve(&socket)
+    });
+    thread::spawn({
+        let listener = listener.clone();
+        move || {
+            wait_for_signal(&signals);
+            listener.close();
+        }
+    });
+    listener.run(Ports::new(sources, Devices::CLAIMED));
+    server.wait(LAST_STATE_LIMIT);
+    Ok(())
 }
 
 /// Opens the session's directory, and tries again until that succeeds or
@@ -294,11 +363,9 @@ fn open(
 }
 
 fn now() -> Now {
-    let monotonic = clock_gettime(ClockId::Monotonic);
     Now {
         wall: Timestamp::now(),
-        // The monotonic clock is never negative.
-        monotonic: monotonic.tv_sec as u64 * 1_000_000_000 + monotonic.tv_nsec as u64,
+        monotonic: monotonic(),
     }
 }
 

@@ -126,7 +126,7 @@ func (o *operator) discard(r *recording.Recording) error {
 		o.log("the outbox claim %s/%s doesn't exist, so the Recording %s has no audio left to discard", r.Metadata.Namespace, r.Spec.Outbox.ClaimName, r.Metadata.Name)
 		return o.removeFinalizer(r)
 	}
-	result, err := o.runJob(r, commandDiscard, recorderSession(r))
+	result, err := o.runJob(r, commandDiscard, recorderSession(r, nil))
 	if err != nil || result == nil {
 		return err
 	}

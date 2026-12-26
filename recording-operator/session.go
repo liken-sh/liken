@@ -10,10 +10,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 type sessionFile struct {
@@ -25,6 +28,25 @@ type sessionFile struct {
 	Wiring    sessionWiring      `json:"wiring"`
 	Groups    []recording.Group  `json:"groups"`
 	Markers   []recording.Marker `json:"markers"`
+
+	// Instruments is absent when there are none, because a recorder of an
+	// earlier release refuses the field.
+	Instruments []sessionInstrument `json:"instruments,omitempty"`
+}
+
+type sessionInstrument struct {
+	Name    string           `json:"name"`
+	Returns []string         `json:"returns"`
+	Ports   []sessionPort    `json:"ports"`
+	Parts   []recording.Part `json:"parts"`
+}
+
+type sessionPort struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+	// Device is the environment variable that has the path of the raw MIDI
+	// device.
+	Device string `json:"device"`
 }
 
 type sessionTrack struct {
@@ -55,6 +77,41 @@ func sessionFor(r *recording.Recording, directory string, markers []recording.Ma
 	return file
 }
 
+// sessionRoles has the recorder's words for the roles of a port.
+var sessionRoles = map[string]string{string(studio.RolePlayedFrom): "playedFrom", string(studio.RoleOut): "out"}
+
+// dnsLabel is what the recorder accepts as the name of an instrument or a
+// port.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// with returns the file with each instrument that has one of the ports. The
+// recorder refuses a whole file for one wrong field, and then no audio
+// starts. So this leaves out what the recorder would refuse, although the
+// kinds of the Studio and the Synthesizer already exclude it.
+func (s sessionFile) with(instruments []recording.Instrument, ports []recording.Port) sessionFile {
+	for _, instrument := range instruments {
+		held := sessionInstrument{Name: instrument.Name, Returns: list(instrument.Returns), Parts: []recording.Part{}}
+		if !dnsLabel.MatchString(instrument.Name) || slices.ContainsFunc(s.Instruments, func(i sessionInstrument) bool { return i.Name == instrument.Name }) {
+			continue
+		}
+		for _, part := range instrument.Parts {
+			if part.Channel >= 1 && part.Channel <= 16 && part.Number >= 0 {
+				held.Parts = append(held.Parts, part)
+			}
+		}
+		for _, port := range instrument.Ports {
+			repeated := slices.ContainsFunc(held.Ports, func(p sessionPort) bool { return p.Name == port.Name })
+			if slices.Contains(ports, port) && dnsLabel.MatchString(port.Name) && !repeated && sessionRoles[port.Role] != "" {
+				held.Ports = append(held.Ports, sessionPort{Name: port.Name, Role: sessionRoles[port.Role], Device: deviceVariable(port.Request)})
+			}
+		}
+		if len(held.Ports) > 0 {
+			s.Instruments = append(s.Instruments, held)
+		}
+	}
+	return s
+}
+
 // list returns an empty list for a nil one. encoding/json writes a nil
 // slice as null, and the recorder refuses the whole file for that.
 func list[T any](items []T) []T {
@@ -67,14 +124,21 @@ func list[T any](items []T) []T {
 // recorderSession returns the file for the recorder's pod. The recorder
 // uses only the uid and the tracks. The directory isn't chosen while the
 // session lasts, but the program refuses a file without one, so this one
-// names the Recording.
-func recorderSession(r *recording.Recording) sessionFile {
-	return sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil)
+// names the Recording. The instruments have only the ports that the pod
+// claims.
+func recorderSession(r *recording.Recording, ports []recording.Port) sessionFile {
+	return sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil).with(r.Status.Snapshot.Instruments, ports)
 }
 
-// archiveSession returns the file for the archive Job.
+// archiveSession returns the file for the archive Job. It has every port
+// of the snapshot, because each pod of the session can have had other
+// ones.
 func archiveSession(r *recording.Recording) sessionFile {
-	return sessionFor(r, r.Status.Archive.Directory, r.Spec.Markers)
+	var ports []recording.Port
+	for _, instrument := range r.Status.Snapshot.Instruments {
+		ports = append(ports, instrument.Ports...)
+	}
+	return sessionFor(r, r.Status.Archive.Directory, r.Spec.Markers).with(r.Status.Snapshot.Instruments, ports)
 }
 
 // sessionKey is the key of the session file in its ConfigMap. The volume

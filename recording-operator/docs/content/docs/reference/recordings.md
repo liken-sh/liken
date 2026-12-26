@@ -90,6 +90,7 @@ The wiring of the `Studio` when the operator chose the session's audio interface
 | <span id="statussnapshot--tracks"></span>`tracks` | [\[\]object](#statussnapshottracks) | yes | The channels that the session records. Each one becomes `<name>.wav`. |
 | <span id="statussnapshot--channels"></span>`channels` | [\[\]object](#statussnapshotchannels) | yes | Every named channel of the interface, also the ones that the session leaves out. |
 | <span id="statussnapshot--groups"></span>`groups` | [\[\]object](#statussnapshotgroups) | no | The groups of the `Studio`. |
+| <span id="statussnapshot--instruments"></span>`instruments` | [\[\]object](#statussnapshotinstruments) | no | The instruments of the `Studio`, whose notes the session saves as MIDI files beside the audio. Absent when the `Studio` has none. |
 
 #### status.snapshot.tracks[]
 
@@ -99,6 +100,7 @@ The channels that the session records. Each one becomes `<name>.wav`.
 | --- | --- | --- | --- |
 | <span id="statussnapshottracks--number"></span>`number` | integer | yes | The channel of the interface, counted from 1. |
 | <span id="statussnapshottracks--name"></span>`name` | string | yes | The name of the channel. |
+| <span id="statussnapshottracks--tap"></span>`tap` | string | no | Where the mixer takes the signal, in the mixer's own notation. Absent for an interface that isn't a `Mixer`. |
 
 #### status.snapshot.channels[]
 
@@ -117,6 +119,40 @@ The groups of the `Studio`.
 | --- | --- | --- | --- |
 | <span id="statussnapshotgroups--name"></span>`name` | string | yes | The name of the group. |
 | <span id="statussnapshotgroups--members"></span>`members` | []string | yes | The channels and groups in it. |
+
+#### status.snapshot.instruments[]
+
+The instruments of the `Studio`, whose notes the session saves as MIDI files beside the audio. Absent when the `Studio` has none.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshotinstruments--name"></span>`name` | string | yes | The name of the instrument. Its notes become `<name>.mid`. |
+| <span id="statussnapshotinstruments--synthesizer"></span>`synthesizer` | string | no | The [`Synthesizer`](https://liken.sh/midi/docs/reference/synthesizers/) of the instrument, if the `Studio` names one. |
+| <span id="statussnapshotinstruments--returns"></span>`returns` | []string | no | The tracks of the session that have the instrument's sound. |
+| <span id="statussnapshotinstruments--ports"></span>`ports` | [\[\]object](#statussnapshotinstrumentsports) | no | The MIDI ports whose notes the session saves. The condition `NotesCaptured` says which of them the recorder has. |
+| <span id="statussnapshotinstruments--parts"></span>`parts` | [\[\]object](#statussnapshotinstrumentsparts) | no | What each MIDI channel played when the session started, for the names of the tracks in the MIDI file. Absent when the `Synthesizer` didn't answer. |
+
+#### status.snapshot.instruments[].ports[]
+
+The MIDI ports whose notes the session saves. The condition `NotesCaptured` says which of them the recorder has.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshotinstrumentsports--name"></span>`name` | string | yes | The name of the port in the `Studio`. |
+| <span id="statussnapshotinstrumentsports--role"></span>`role` | string | yes | `PlayedFrom` for a keyboard that plays the instrument, or `Out` for what the instrument itself sends. |
+| <span id="statussnapshotinstrumentsports--request"></span>`request` | string | yes | The name of the port's request in the `ResourceClaim`. |
+| <span id="statussnapshotinstrumentsports--class"></span>`class` | string | yes | The `DeviceClass` that the request names. |
+| <span id="statussnapshotinstrumentsports--selector"></span>`selector` | string | yes | The CEL selector of the port. |
+
+#### status.snapshot.instruments[].parts[]
+
+What each MIDI channel played when the session started, for the names of the tracks in the MIDI file. Absent when the `Synthesizer` didn't answer.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshotinstrumentsparts--number"></span>`number` | integer | yes | The part, counted from 1. |
+| <span id="statussnapshotinstrumentsparts--channel"></span>`channel` | integer | yes | The MIDI channel, from 1 to 16. |
+| <span id="statussnapshotinstrumentsparts--patch"></span>`patch` | string | yes | The name of the patch or the rhythm set. |
 
 ### status.archive
 

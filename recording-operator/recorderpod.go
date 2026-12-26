@@ -35,7 +35,10 @@ const (
 // The restart policy is Always, because only spec.armed ends a session.
 // The tolerations have no time limit. The interface exists on one node,
 // so an eviction could only end the recording.
-func newRecorderPod(r *recording.Recording, image, session string) *pod {
+//
+// midiClaim is the name of the claim for the ports, or empty for a pod
+// without MIDI.
+func newRecorderPod(r *recording.Recording, image, session, midiClaim string, ports []recording.Port) *pod {
 	object := &pod{}
 	object.APIVersion, object.Kind = "v1", "Pod"
 	object.ObjectMeta = childMeta(r, componentRecorder, componentRecorder)
@@ -65,6 +68,12 @@ func newRecorderPod(r *recording.Recording, image, session string) *pod {
 		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("128Mi")},
 		Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
 		Claims:   []corev1.ResourceClaim{{Name: claimVolume}},
+	}
+	if midiClaim != "" {
+		object.Spec.ResourceClaims = append(object.Spec.ResourceClaims, corev1.PodResourceClaim{Name: midiVolume, ResourceClaimName: &midiClaim})
+		for _, port := range ports {
+			container.Resources.Claims = append(container.Resources.Claims, corev1.ResourceClaim{Name: midiVolume, Request: port.Request})
+		}
 	}
 	return object
 }

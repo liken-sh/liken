@@ -1,7 +1,7 @@
 ---
 title: Record a session
 weight: 20
-description: "Write a Recording for a Studio, check that it captures, mark moments, disarm it, find the WAV files and session.yaml in the archive, change markers afterward, and delete a session with or without its audio. Use when recording a practice, rehearsal, or concert to one track per instrument, when choosing channels or groups to record, or when a session has to end."
+description: "Write a Recording for a Studio, check that it captures, mark moments, disarm it, find the WAV files and session.yaml in the archive, change markers afterward, and delete a session with or without its audio. Use when recording a practice, rehearsal, or concert to one track per instrument, when the notes of a keyboard or a synthesizer should be saved as MIDI beside the audio, when choosing channels or groups to record, or when a session has to end."
 ---
 
 # Record a session
@@ -100,6 +100,45 @@ kubectl -n music patch recording tuesday-practice --type=json -p '[
 The first operation replaces the whole list, so leave it out when you
 add the next marker.
 
+## Save the notes too
+
+If the `Studio` names an
+[instrument that plays over MIDI](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi),
+every session also saves what somebody plays on it. You don't set
+anything in the `Recording`. You need
+[`midi-operator`](https://liken.sh/midi/docs/guides/install/), because the
+recorder claims the MIDI ports of the instrument:
+
+- each keyboard in `playedFrom`;
+- the output of the instrument itself, which has what somebody changes on
+  its front panel.
+
+Each port takes one virtual cable of its machine for as long as the
+session lasts. A machine has 4 of them unless you
+[add more](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables).
+A keyboard that a [live screen](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays)
+shows takes one more.
+
+Check it with `NotesCaptured`, a condition that only a `Recording` with an
+instrument has:
+
+```sh
+kubectl -n music get recording tuesday-practice -o jsonpath='{.status.conditions[?(@.type=="NotesCaptured")].message}{"\n"}'
+```
+
+```
+The recorder saves the notes of keys of synth, out of synth
+```
+
+**The audio never waits for the notes.** The recorder claims only the
+ports that are there when it starts. If a keyboard is unplugged then, or no
+virtual cable is free, the session records without that port, and
+`NotesCaptured` is `False` and says why. A keyboard that you plug in later
+is part of the next session. One that you unplug during the session and
+plug in again goes on.
+[The notes aren't saved](/docs/guides/troubleshoot/#the-notes-arent-saved)
+explains each reason.
+
 ## 4. Disarm
 
 ```sh
@@ -133,6 +172,7 @@ practice-room/2026-12-21-1915/
   overhead-left.wav
   overhead-right.wav
   vocal.wav
+  synth.mid
   session.yaml
 ```
 
@@ -146,6 +186,12 @@ later that a file is still the one that was recorded, compare its hash:
 ```sh
 sha256sum kick.wav
 ```
+
+`synth.mid` has the notes of the instrument `synth`, with a track for each
+port and MIDI channel. The track has the name of the sound that the channel
+played at the start, if a `Synthesizer` told it. The file begins with the
+audio and has a constant tempo of 120 beats per minute, so import it at the
+start of the tracks. A note then lines up with its sound.
 
 `startedAt` and `endedAt` are the times at which the first and the last
 sample were played, by the clock of the machine. No sound card runs at

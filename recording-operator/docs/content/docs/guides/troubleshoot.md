@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 30
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, and Archived, and of ScreenReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, and NotesCaptured, and of ScreenReady and LiveReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a live screen shows no levels or no notes, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -16,6 +16,9 @@ kubectl -n music describe recording tuesday-practice
 - **`Capturing`** is about this moment. Is audio being saved?
 - **`Continuous`** is about the whole session. Was any audio lost?
 - **`Archived`** is about the files. Does the archive have all of them?
+
+A `Recording` whose `Studio` has instruments has a fourth one,
+[`NotesCaptured`](#the-notes-arent-saved). It says nothing about the audio.
 
 A session that goes well has `Capturing=True` with the reason
 `SavingAudio`. For any other reason, look in the sections below. The recorder's own log is in its
@@ -312,6 +315,28 @@ has. Set the annotation `recording.liken.sh/discard-audio` and
 That deletes what is left of the session in the outbox, which includes
 the first part if its disk is mounted. It doesn't touch the archive.
 
+## The notes aren't saved
+
+`NotesCaptured` is about the MIDI files of a session. **When it is `False`,
+the audio is still recorded.** You can go on, or end the session, fix the
+cause, and start another one. A recorder that runs is never restarted for a
+MIDI port, because that would cost audio.
+
+| Reason | What to do |
+| --- | --- |
+| `SavingNotes` | Nothing. The notes of every instrument are being saved, or they are in the archive. |
+| `NotesPending` | Wait. No recorder has said yet whether it saves notes, or the operator can't reach it. |
+| `NoPorts` | No MIDI port was there when the recorder started, so the session has no notes. Look at the `InstrumentsReady` condition of the `Studio`. Usually the keyboard is off or unplugged, or [`midi-operator`](https://liken.sh/midi/docs/guides/install/) isn't installed. |
+| `PortsMissing` | The recorder has some of the ports, and the message names the others. Plug the keyboard in before you start the next session. |
+| `PortsNotReady` | A pod with the MIDI ports couldn't start in 10 seconds, so the operator replaced it with one without them. The session has no notes. The message has the cause that is known. Often no virtual cable was free: each port of a session takes one, and so does each keyboard of a [live screen](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays). [Add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables), or delete a pod that has one. |
+| `Starting` | Wait. The recorder is opening the ports. |
+| `PortMissing` | The device of a port left during the session. The recorder opens it again when it is back, and the other ports go on. |
+| `PortFailed` | A device refused to open, or failed a read, and the message has the error. The recorder tries again by itself. |
+| `OutboxFull`, `OutboxFailed` | The outbox didn't take the notes, as in [The audio stopped](#the-audio-stopped). |
+| `Failed` | A fault of the recorder ended the part that saves notes. Please report this with the log of the pod. |
+| `NotesLost` | The notes are saved, but some messages are missing, because a cable was pulled or its buffer was full. A note that was held then ends there. |
+| `Missing` and other reasons of an archive | After the session, the archive has no MIDI file of an instrument, or somebody changed it. The message says which. The tracks are complete. |
+
 ## A deleted `Recording` doesn't go away
 
 The operator holds it until its audio is archived. Fix what `Archived`
@@ -384,6 +409,29 @@ the name that is missing:
 ```sh
 kubectl -n music describe pod -l app.kubernetes.io/component=screen
 ```
+
+### The screen shows no levels or no notes
+
+A screen shows them between sessions only if the `Recorder` has
+[`spec.live`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
+Then the condition `LiveReady` says what is missing:
+
+| Reason | What to do |
+| --- | --- |
+| `LiveReady` | Everything that the operator provides is there. If the levels are missing, check that the `Reachable` condition of the `Mixer` is `True`, and that a `NetworkPolicy` lets the screen's pod reach it on UDP port 10024. If the notes are missing, check that one lets the screen reach the listener. |
+| `NoPorts` | No keyboard in `playedFrom` is there now. The listener starts when you plug one in. |
+| `PortsMissing` | The screen shows notes, but not of the ports in the message. They are unplugged, or on another machine than the first one. One listener reads the ports of one machine. |
+| `ListenerStarting` | Wait. If the pod of the listener stays in `ContainerCreating`, the reason becomes `ContainerWaiting`. |
+| `Unschedulable`, `ContainerWaiting` | The listener's pod can't start. The message or an `Event` of the pod has the cause. Often [no virtual cable is free](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). |
+| `CreateRefused`, `NameTaken` | As for the screen, above. |
+| `AccessMissing` | The cluster has no `ClusterRoleBinding` named `recorder-live`. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
+
+```sh
+kubectl -n music describe pod -l app.kubernetes.io/component=listener
+```
+
+If the monitor is dark and a key doesn't light it, the notes don't reach the
+screen for one of these reasons. The space bar still works.
 
 ### The screen is dark or shows Unknown
 

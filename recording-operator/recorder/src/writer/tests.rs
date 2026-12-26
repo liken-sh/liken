@@ -3,6 +3,9 @@ use std::path::PathBuf;
 use super::*;
 use crate::archive;
 use crate::clock::Reading;
+use crate::levels::Levels;
+use crate::midi::ports::Wake;
+use crate::overview::lock;
 use crate::report::Report;
 use crate::session::Session;
 use crate::session::tests::EXAMPLE;
@@ -799,4 +802,31 @@ fn a_marker_finds_its_audio_after_every_kind_of_gap() {
         errors.iter().all(|error| error.abs() <= 3),
         "the markers are {errors:?} frames from their audio, with the gaps {gaps:?}"
     );
+}
+
+#[test]
+fn the_rest_of_the_recorder_hears_where_each_saved_block_ended() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    studio.play_blocks(9);
+    studio.finish();
+    studio.restart();
+    let beside = Beside::new(2, Levels::new(2), Wake::new().unwrap());
+    let writer = Studio::start_process(&studio.disk, &studio.directory);
+    studio.writer = writer.telling(beside.clone());
+    assert_eq!((beside.begun_at(), beside.due().newest), (900, None));
+    studio.miss(300);
+    studio.play_blocks(9);
+    let want = Anchor {
+        at: studio.now().monotonic,
+        frame: 2100,
+        sample_rate: RATE,
+    };
+    assert_eq!(beside.due().newest, Some(want));
+    assert_eq!(lock(beside.tracks()).gaps(), [(0, 2)]);
+
+    // A block that the outbox refuses isn't in the files, so nobody hears it.
+    studio.disk.free.set(0);
+    studio.play();
+    assert_eq!(beside.due().newest, Some(want));
 }

@@ -52,11 +52,21 @@ rules:
     verbs: [get, list, watch, create, delete]
   # RBAC refuses a RoleBinding to a role with permissions that its creator
   # doesn't have, unless the creator may bind that role. This rule names
-  # one role, so the operator can't grant anything else.
+  # two roles, so the operator can't grant anything else.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [recorder-control]
+    resourceNames: [recorder-control, recorder-live]
     verbs: [bind]
+  # The operator lists the screens with a live view as the subjects of this
+  # one binding, whose role can't change.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings]
+    resourceNames: [recorder-live]
+    verbs: [list, watch, update]
+  # The names of the sounds, for the MIDI file of a session.
+  - apiGroups: [midi.liken.sh]
+    resources: [synthesizers]
+    verbs: [list, watch]
   # The wiring of a session comes from its Studio.
   - apiGroups: [studio.liken.sh]
     resources: [studios]
@@ -76,7 +86,8 @@ rules:
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [get, list, watch, create, delete]
-  # The claim for a session's audio interface.
+  # The claims for a session's audio interface and its MIDI ports, and the
+  # one of a Recorder's listener.
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
     verbs: [get, list, watch, create, delete]
@@ -130,6 +141,31 @@ rules:
   - apiGroups: [studio.liken.sh]
     resources: [studios]
     verbs: [list, watch]
+---
+# What `control` can also do while its Recorder has spec.live. Mixers and
+# Synthesizers belong to the cluster, so a RoleBinding can't give it. The
+# operator writes the subjects of the ClusterRoleBinding, one for each such
+# Recorder. Without this role, only the live view is missing.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recorder-live
+rules:
+  - apiGroups: [studio.liken.sh]
+    resources: [mixers]
+    verbs: [list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [synthesizers]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: recorder-live
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: recorder-live
 ---
 # Only the copy of the operator that holds this Lease acts. client-go's
 # leader election reads the Lease with get, and acquires, renews, and

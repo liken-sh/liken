@@ -95,7 +95,7 @@ func (o *operator) pass(ctx context.Context) error {
 	}
 	// The readable ones come first, and settle changes them in place.
 	recordings := append(readable, unreadable...)
-	c := &cluster{recordings: recordings, studios: map[string]studio.Studio{}, sources: map[string]audioSource{}}
+	c := &cluster{recordings: recordings, studios: map[string]studio.Studio{}, sources: map[string]audioSource{}, synthesizers: map[string]synthesizer{}}
 	studios := o.watched.studios.View()
 	c.studioKindMissing = studios.Absent
 	for _, each := range informer.CachedList[studio.Studio](studios) {
@@ -103,6 +103,9 @@ func (o *operator) pass(ctx context.Context) error {
 	}
 	for _, each := range informer.CachedList[audioSource](o.watched.sources.View()) {
 		c.sources[each.Metadata.Name] = each
+	}
+	for _, each := range informer.CachedList[synthesizer](o.watched.synthesizers.View()) {
+		c.synthesizers[each.Metadata.Name] = each
 	}
 
 	existing := map[string]bool{}
@@ -132,12 +135,15 @@ func (o *operator) pass(ctx context.Context) error {
 			problems = append(problems, fmt.Errorf("the Recording %s/%s: %w", recordings[index].Metadata.Namespace, recordings[index].Metadata.Name, err))
 		}
 	}
+	if err := o.settleLiveAccess(recorders); err != nil {
+		problems = append(problems, err)
+	}
 	for index := range recorders {
 		if ctx.Err() != nil {
 			break
 		}
 		each := &recorders[index]
-		if err := o.settleScreen(each); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}

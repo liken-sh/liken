@@ -22,6 +22,9 @@ pub struct Session {
     pub groups: Vec<Group>,
     #[serde(default)]
     pub markers: Vec<Marker>,
+    /// Whose notes to save.
+    #[serde(default)]
+    pub instruments: Vec<Instrument>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -66,6 +69,59 @@ pub struct Group {
 pub struct Marker {
     pub time: Timestamp,
     pub label: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Instrument {
+    pub name: String,
+    /// The tracks that have its sound.
+    pub returns: Vec<String>,
+    pub ports: Vec<Port>,
+    /// What each channel played at the start of the session. Absent when
+    /// nobody knows.
+    #[serde(default)]
+    pub parts: Vec<Part>,
+}
+
+impl Instrument {
+    pub fn file_name(&self) -> String {
+        format!("{}.mid", self.name)
+    }
+
+    /// The name of one of its ports in the log of the notes.
+    pub fn port_id(&self, port: &Port) -> String {
+        format!("{}/{}", self.name, port.name)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Port {
+    pub name: String,
+    pub role: Role,
+    /// The environment variable with the path of the port's device.
+    pub device: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Role {
+    /// Somebody plays the instrument from here.
+    PlayedFrom,
+    /// The instrument sends its own changes here.
+    Out,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Part {
+    pub number: u32,
+    /// The MIDI channel, from 1. Absent when the part receives nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
 }
 
 /// Why a session file can't be used. No retry can fix it.
@@ -128,6 +184,35 @@ impl Session {
                 )));
             }
         }
+        self.validate_instruments()
+    }
+
+    fn validate_instruments(&self) -> Result<(), Invalid> {
+        let mut names = BTreeSet::new();
+        for (index, instrument) in self.instruments.iter().enumerate() {
+            let field = format!("instruments[{index}]");
+            if !is_label(&instrument.name) || !names.insert(&instrument.name) {
+                return Err(Invalid(format!(
+                    "{field}.name: got {:?}, want a DNS label that no other instrument has",
+                    instrument.name
+                )));
+            }
+            let mut ports = BTreeSet::new();
+            for port in &instrument.ports {
+                if !is_label(&port.name) || !ports.insert(&port.name) {
+                    return Err(Invalid(format!(
+                        "{field}.ports: got the name {:?}, want a DNS label that no other port of the instrument has",
+                        port.name
+                    )));
+                }
+            }
+            let channels = instrument.parts.iter().filter_map(|part| part.channel);
+            if let Some(channel) = channels.into_iter().find(|c| !(1..=16).contains(c)) {
+                return Err(Invalid(format!(
+                    "{field}.parts: got the channel {channel}, want 1 to 16"
+                )));
+            }
+        }
         Ok(())
     }
 }
@@ -148,6 +233,7 @@ pub mod tests {
     use serde_json::{Value, json};
 
     pub const EXAMPLE: &[u8] = include_bytes!("../testdata/session.json");
+    pub const WITH_INSTRUMENTS: &[u8] = include_bytes!("../testdata/session-instruments.json");
 
     /// The example with one value replaced. The path is a JSON pointer.
     fn with(pointer: &str, value: Value) -> Result<Session, Invalid> {
@@ -169,6 +255,39 @@ pub mod tests {
                 "vocal.wav"
             ]
         );
+    }
+
+    #[test]
+    fn the_example_with_instruments_is_the_other_one_with_more() {
+        let session = Session::parse(WITH_INSTRUMENTS).unwrap();
+        let synth = &session.instruments[0];
+        assert_eq!(synth.file_name(), "synth.mid");
+        assert_eq!(synth.port_id(&synth.ports[0]), "synth/keys");
+        assert_eq!(synth.ports[1].role, Role::Out);
+        let without = Session {
+            instruments: Vec::new(),
+            ..session
+        };
+        assert_eq!(without, Session::parse(EXAMPLE).unwrap());
+    }
+
+    #[test]
+    fn a_wrong_instrument_is_refused() {
+        for (pointer, value) in [
+            ("/instruments/0/name", json!("../synth")),
+            ("/instruments/0/ports/0/name", json!("a/b")),
+            ("/instruments/0/ports/0/name", json!("panel")),
+            ("/instruments/0/parts/0/channel", json!(0)),
+            ("/instruments/0/parts/0/channel", json!(17)),
+        ] {
+            let mut session: Value = serde_json::from_slice(WITH_INSTRUMENTS).unwrap();
+            *session.pointer_mut(pointer).unwrap() = value.clone();
+            let error = Session::parse(&serde_json::to_vec(&session).unwrap()).unwrap_err();
+            assert!(
+                error.to_string().starts_with("instruments[0]."),
+                "{pointer} = {value}: got {error}"
+            );
+        }
     }
 
     #[test]

@@ -197,9 +197,60 @@ type Snapshot struct {
 	// Mixer is empty for an interface that isn't a Mixer.
 	Mixer string `json:"mixer,omitempty"`
 
-	Tracks   []Channel `json:"tracks"`
+	Tracks   []Track   `json:"tracks"`
 	Channels []Channel `json:"channels"`
 	Groups   []Group   `json:"groups,omitempty"`
+
+	// Instruments has every instrument of the Studio, also the ones whose
+	// ports weren't there.
+	Instruments []Instrument `json:"instruments,omitempty"`
+}
+
+// Track is a channel that the session records.
+type Track struct {
+	Number int    `json:"number"`
+	Name   string `json:"name"`
+
+	// Tap is where the mixer takes the signal of the channel, in the
+	// mixer's own notation. It is empty for an interface that isn't a
+	// Mixer.
+	Tap string `json:"tap,omitempty"`
+}
+
+// Instrument is an instrument of the Studio whose notes a session can save
+// beside its sound.
+type Instrument struct {
+	Name        string `json:"name"`
+	Synthesizer string `json:"synthesizer,omitempty"`
+
+	// Returns has the tracks that carry the instrument's sound.
+	Returns []string `json:"returns,omitempty"`
+
+	Ports []Port `json:"ports,omitempty"`
+	Parts []Part `json:"parts,omitempty"`
+}
+
+// Port is a MidiPort whose messages the recorder saves.
+type Port struct {
+	Name string `json:"name"`
+
+	// Role is PlayedFrom or Out, as in the Studio.
+	Role string `json:"role"`
+
+	// Request is the name of the port's request in the session's claim for
+	// MIDI. It is unique in the session, and a port's name is unique only
+	// in its instrument.
+	Request string `json:"request"`
+
+	Class    string `json:"class"`
+	Selector string `json:"selector"`
+}
+
+// Part is the sound that a MIDI channel of an instrument plays.
+type Part struct {
+	Number  int    `json:"number"`
+	Channel int    `json:"channel"`
+	Patch   string `json:"patch"`
 }
 
 // Channel is one channel of the Source, counted from 1.

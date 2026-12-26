@@ -25,6 +25,8 @@ type lineStream struct {
 	// repeats its last line when nothing changes, so a silent connection is
 	// one whose other end is gone.
 	silence time.Duration
+	// ended is called whenever a connection ends, and can be nil.
+	ended func()
 }
 
 // follow reads one connection's lines until it ends, and returns why it

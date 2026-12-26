@@ -12,7 +12,7 @@ The settings that every session of a studio repeats, with a screen that shows wh
 
 ## spec
 
-What the next session records, and the screen. A new `Recording` copies every field but `screen`, so an edit doesn't change a session that has started.
+What the next session records, and the screen. A new `Recording` copies every field but `screen` and `live`, so an edit doesn't change a session that has started.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ What the next session records, and the screen. A new `Recording` copies every fi
 | <span id="spec--timezone"></span>`timeZone` | string | no | The IANA name of the time zone for the date and time in the names of the `Recording`s and in the archive, such as `America/New_York`. If you leave it out, the operator uses UTC. |
 | <span id="spec--maxduration"></span>`maxDuration` | string | no | How long a session can last if nobody presses the key again, such as `12h` or `1h30m`. It counts from the first sample. Choose more time than your longest session needs. `0s` means no limit. Default: `12h`. Pattern: `^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$`. |
 | <span id="spec--screen"></span>`screen` | [object](#specscreen) | no | The screen that shows the state of the studio, and the keyboard whose space bar starts and stops a session. The operator runs one pod for both. If you leave it out, no pod runs. |
+| <span id="spec--live"></span>`live` | [object](#speclive) | no | What the screen shows of the music while no session runs. If you leave it out, the screen shows nothing of it, and nothing listens between sessions. No sound is captured between sessions, and nothing of what `live` shows is saved. It has no effect without `screen`. An edit applies to the running screen at once. See [Show what somebody plays](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays). |
 
 ### spec.channels
 
@@ -58,17 +59,27 @@ The screen that shows the state of the studio, and the keyboard whose space bar 
 | <span id="specscreen--resourceclaimtemplatename"></span>`resourceClaimTemplateName` | string | yes | The name of a `ResourceClaimTemplate` in the same namespace, with three requests: `display` for the monitor, `render` for the GPU, and `keyboard`. All three have to be on one machine. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
 | <span id="specscreen--darkafter"></span>`darkAfter` | string | no | How long the screen shows Ready before it goes black, such as `10m` or `1h30m`. `0s` means never. The screen stays lit while a session is active, while one is being saved or needs help, and while there is a message. It lights up when one of these begins, or when somebody presses the space bar. An edit applies to the running screen at once. See [When the screen goes dark](/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark). Default: `10m`. Pattern: `^([0-9]{1,5}h)?([0-9]{1,5}m)?([0-9]{1,5}s)?$`. |
 
-## status
+### spec.live
 
-How the screen is doing. The operator writes it.
+What the screen shows of the music while no session runs. If you leave it out, the screen shows nothing of it, and nothing listens between sessions. No sound is captured between sessions, and nothing of what `live` shows is saved. It has no effect without `screen`. An edit applies to the running screen at once. See [Show what somebody plays](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+| <span id="speclive--levels"></span>`levels` | boolean | no | Shows the level of each channel. The numbers come from the mixer over the network, about 20 times a second, and aren't sound. It needs a `Studio` whose interface is a `Mixer`. Default: `false`. |
+| <span id="speclive--notes"></span>`notes` | boolean | no | Shows the notes, the pedals, and the sounds of each instrument in the `Studio`, also during a session. For that, the operator runs one more pod, the listener, which reads the MIDI ports in `playedFrom` all the time and takes one more virtual cable of each. Default: `false`. |
+
+## status
+
+How the screen and the listener are doing. The operator writes it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--listeneraddress"></span>`listenerAddress` | string | no | Where the listener serves the notes, such as `10.42.0.18:8080`. Absent while no listener runs. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
 
 ### status.conditions[]
 
-`ScreenReady` is `True` while the pod of the screen is ready. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
+`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

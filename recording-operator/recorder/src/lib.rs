@@ -6,9 +6,14 @@
 //! between them, and keeps the files of the [`outbox`]. [`archive`] moves
 //! the finished files, and [`discard`] deletes them. [`timeline`] finds the
 //! frame of each marker.
+//!
+//! [`beside`] is all that the writer tells anyone else. From there, a thread
+//! of its own keeps the [`notes`] of the [`midi`] ports and the [`overview`]
+//! of the session. [`listen`] is a command that only serves notes.
 
 pub mod archive;
 pub mod backlog;
+pub mod beside;
 pub mod capture;
 pub mod clock;
 pub mod copy;
@@ -16,10 +21,15 @@ pub mod discard;
 pub mod gaps;
 pub mod graph;
 pub mod http;
+pub mod journal;
 pub mod levels;
 pub mod links;
+pub mod listen;
 pub mod lock;
+pub mod midi;
+pub mod notes;
 pub mod outbox;
+pub mod overview;
 pub mod record;
 pub mod report;
 pub mod ring;
@@ -27,6 +37,7 @@ pub mod samples;
 pub mod session;
 pub mod state;
 pub mod summary;
+pub mod time;
 pub mod timeline;
 pub mod volume;
 pub mod wav;

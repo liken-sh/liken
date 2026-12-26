@@ -30,6 +30,10 @@ volume claims in the namespace of your studio. You need:
   priority. The recorder claims the audio interface through the class that
   the `Studio` or its `Mixer` names in `class`, so name that class there.
 
+To save the notes of a keyboard or a synthesizer beside the audio, you also
+need [`midi-operator`](https://liken.sh/midi/docs/guides/install/). Without it,
+sessions record the audio alone.
+
 ## 1. Apply the base
 
 Add the base to your own kustomization, and pin the manifests and the
@@ -49,7 +53,7 @@ images:
     newTag: <version>
 ```
 
-The recorder and the screen run at the same version as the operator, so
+The recorder, the listener, and the screen run at the same version as the operator, so
 this entry pins all three images. Don't leave it out. The base names the tag `:latest`, and a
 machine that already has a `:latest` of the recorder's image keeps using
 that one. After an upgrade, an old recorder could then get a session file
@@ -63,7 +67,7 @@ kustomization. The base puts these in the cluster:
 - the `recording-operator` `Deployment`, with one replica, and its
   `ServiceAccount` in `liken-system`;
 - a `ClusterRole` that lets the operator read every `Recording`,
-  `Studio`, and `Source`, write the status, the annotations, and the
+  `Studio`, `Source`, and `Synthesizer`, write the status, the annotations, and the
   finalizer of a `Recording`, post `Event`s, create, read, and delete
   `Pod`s, `Job`s, and `ResourceClaim`s, create and delete `ConfigMap`s,
   and check whether a `PersistentVolumeClaim` exists, in every namespace.
@@ -71,11 +75,16 @@ kustomization. The base puts these in the cluster:
   status of a `Recorder`, and create, read, replace, and delete
   `Deployment`s, `ServiceAccount`s, and `RoleBinding`s;
 - the `ClusterRole` `recorder-control`, which the operator binds to the
-  `ServiceAccount` of a screen, in the namespace of its `Recorder`. It is
-  the only role that the operator can bind. It allows a screen to read the
+  `ServiceAccount` of a screen, in the namespace of its `Recorder`. It
+  allows a screen to read the
   `Recorder`s, `Studio`s, and `Recording`s there, and to create and change
   `Recording`s. Whoever takes over a screen's token can therefore also
   destroy audio that isn't archived yet;
+- the `ClusterRole` `recorder-live` and a `ClusterRoleBinding` of the same
+  name. It allows reading every `Mixer` and `Synthesizer` of the cluster. The
+  operator adds the `ServiceAccount` of each screen whose `Recorder` has
+  `spec.live`, and nobody else. These two roles are the only ones that the
+  operator can bind;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `recording-operator`.
 
@@ -296,6 +305,12 @@ spec:
       ports:
         - { protocol: TCP, port: 8080 }
 ```
+
+If the `Recorder` has
+[`spec.live.notes`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays),
+add a third policy that is like the second one, but with
+`app.kubernetes.io/component: listener` in its `podSelector`. The operator
+itself doesn't connect to the listener.
 
 A policy that denies outgoing traffic from `liken-system` needs a rule
 for the same port. One that denies outgoing traffic from the namespace of

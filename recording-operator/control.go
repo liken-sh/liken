@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,6 +36,10 @@ const (
 	// The loop also has to look at the time and at the watches then: a watch
 	// that fails calls no handler.
 	heartbeat = time.Second
+
+	// lineGap is the shortest time between two lines that differ only in
+	// what moves all the time, such as the levels. A new state never waits.
+	lineGap = 50 * time.Millisecond
 )
 
 // objects are the objects of one namespace that the screen depends on.
@@ -80,11 +85,21 @@ type control struct {
 	keyboard  func() []io.ReadCloser
 	screen    *screenServer
 	log       func(string)
+	// dial connects to a mixer. It is nil outside of tests.
+	dial dialer
 
 	keys         chan struct{}
 	answers      chan answer
 	keyboardLost atomic.Bool
 	requests     sync.WaitGroup
+	overview     *overview
+
+	// live has what runs for the live view. began is the zero of every time
+	// in a line.
+	live         sync.WaitGroup
+	began        time.Time
+	watcher      dynamic.Interface
+	signal, tell func()
 
 	// The rest is what the picture is made of.
 	recorders, recordings, studios *informer.Collection
@@ -94,6 +109,15 @@ type control struct {
 	reachable bool
 	feed      *recorderFeed
 	heard     hearing
+	loud      loudness
+
+	watches  *liveWatches
+	view     liveView
+	meters   map[string]*meterFeed
+	metered  map[string]*mixerLevels
+	notes    *noteFeed
+	sounding map[string]bool
+	playedAt time.Time
 
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and
@@ -110,18 +134,28 @@ type control struct {
 	complaintUntil time.Time
 	cantStart      bool
 	dark           darkness
-	published      []byte
+
+	// published is the last line and when it went out, and steady is that
+	// line without what moves all the time. due wakes the loop when a change
+	// has waited for lineGap.
+	published   []byte
+	publishedAt time.Time
+	steady      []byte
+	due         <-chan time.Time
 }
 
 func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard func() []io.ReadCloser, namespace, recorder string, log func(string)) *control {
+	history := &overview{transport: transport}
 	return &control{
 		namespace: namespace, recorder: recorder, transport: transport, keyboard: keyboard, log: log,
 		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
-		screen:  newScreenServer(), keys: make(chan struct{}), answers: make(chan answer, 1),
+		screen:  newScreenServer(history), overview: history, began: time.Now(),
+		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{},
+		keys: make(chan struct{}), answers: make(chan answer, 1),
 	}
 }
 
-// serve answers GET /screen until ctx ends.
+// serve answers the screen until ctx ends.
 func (c *control) serve(ctx context.Context, listener net.Listener) error {
 	server := &http.Server{Handler: c.screen, ReadHeaderTimeout: stuckReader}
 	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
@@ -136,6 +170,8 @@ func (c *control) serve(ctx context.Context, listener net.Listener) error {
 func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 	wake, signal := wakeups()
 	news, tell := wakeups()
+	c.watcher, c.signal, c.tell = watcher, signal, tell
+	ctx, cancel := context.WithCancel(ctx)
 	// A press must not act on a watch that has fallen behind, so a watch
 	// that fails is not ready until it works again.
 	follow := func(resource schema.GroupVersionResource, absent func(error) bool) *informer.Collection {
@@ -163,6 +199,11 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		}.run(ctx)
 	})
 	defer func() {
+		cancel()
+		if c.watches != nil {
+			c.watches.done()
+		}
+		c.live.Wait()
 		if c.feed != nil {
 			c.feed.stop()
 		}
@@ -184,10 +225,12 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 			c.look(ctx, tell)
 		case <-news:
 			c.hear()
+			c.hearLive()
 		case <-beat.C:
 			c.look(ctx, tell)
 			repeat = true
 		case <-c.dark.due:
+		case <-c.due:
 		case <-c.keys:
 			c.press(ctx)
 		case result := <-c.answers:
@@ -218,6 +261,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	}
 	c.settlePress()
 	c.listen(ctx, news)
+	c.lookLive(ctx)
 }
 
 // listen follows the recorder of the shown session.
@@ -244,7 +288,7 @@ func (c *control) listen(ctx context.Context, news func()) {
 	}
 	if c.feed != nil && c.feed.address != address {
 		c.feed.stop()
-		c.feed = nil
+		c.feed, c.loud = nil, loudness{}
 	}
 	if c.feed == nil && address != "" {
 		c.feed = startFeed(ctx, c.transport, address, tracks, news)
@@ -255,15 +299,29 @@ func (c *control) listen(ctx context.Context, news func()) {
 // hear takes what the recorder said last.
 func (c *control) hear() {
 	c.heard = hearing{}
-	if c.feed != nil {
-		c.heard = c.feed.hearing()
+	if c.feed == nil {
+		c.loud = loudness{}
+	} else {
+		var levels loudness
+		c.heard, levels = c.feed.take()
+		c.loud.add(levels)
+		for track, peak := range c.loud.peaks {
+			c.heard.peaks = append(c.heard.peaks, tenth(peak))
+			if rms, known := c.loud.rms(track); known {
+				c.heard.rms = append(c.heard.rms, rms)
+			}
+		}
 	}
+	c.overview.show(c.seen.shown, c.heard.state)
 	if state := c.heard.state; state != nil {
 		c.seconds, c.gaps = lengthOf(*state), state.Gaps
 	}
 }
 
-// show sends the picture when it is a new one, and when repeat is true.
+// show sends the picture when it is a new one, and when repeat is true. A
+// change of the levels or the notes waits for lineGap after the last line,
+// and on a dark screen for the next repeat. Every other change goes out at
+// once.
 func (c *control) show(repeat bool) {
 	now := time.Now()
 	if now.After(c.complaintUntil) {
@@ -273,16 +331,58 @@ func (c *control) show(repeat bool) {
 		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
 		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(),
 	})
-	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), now)
-	line, err := json.Marshal(next)
-	if err != nil {
-		c.log("encoding the picture: " + err.Error())
+	c.drawLive(&next, now)
+	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), c.activity(now), now)
+
+	c.due = nil
+	steady, line := c.encode(next.steady()), c.encode(next.at(0))
+	if line == nil {
+		// The screen shows Unknown after a silence.
 		return
 	}
-	if repeat || !bytes.Equal(line, c.published) {
-		c.published = line
-		c.screen.publish(bytes.Clone(line))
+	wait := c.publishedAt.Add(lineGap).Sub(now)
+	switch {
+	case !bytes.Equal(steady, c.steady):
+	case wait > 0:
+		if !next.Dark && !bytes.Equal(line, c.published) {
+			c.due = time.After(wait)
+		}
+		return
+	case repeat:
+	case next.Dark || bytes.Equal(line, c.published):
+		return
 	}
+	c.steady, c.published, c.publishedAt = steady, line, now
+	c.screen.publish(c.encode(next))
+	c.sentLive(now)
+}
+
+func (c *control) encode(p picture) []byte {
+	line, err := json.Marshal(p)
+	if err != nil {
+		c.log("encoding the picture: " + err.Error())
+		return nil
+	}
+	return line
+}
+
+// at returns the picture for another time.
+func (p picture) at(now float64) picture {
+	p.Now = now
+	return p
+}
+
+// steady returns the picture without what moves all the time.
+func (p picture) steady() picture {
+	p.Now, p.Instruments, p.Tracks = 0, nil, slices.Clone(p.Tracks)
+	for index := range p.Tracks {
+		p.Tracks[index].Peak, p.Tracks[index].RMS = nil, nil
+	}
+	if p.Session != nil {
+		p.Session = new(*p.Session)
+		p.Session.Seconds, p.Session.FreeSeconds = 0, nil
+	}
+	return p
 }
 
 // press starts the requests of a press, unless it comes right after another

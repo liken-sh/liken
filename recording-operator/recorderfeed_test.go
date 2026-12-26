@@ -11,9 +11,10 @@ import (
 )
 
 // Lines that nobody read would wait in the connection, and the meters would
-// then show old levels. The test's connection holds no bytes, so the
+// then show old levels. The screen has to show the highest peak of all the
+// lines that it didn't get, or it hides a clip. The test's connection holds no bytes, so the
 // recorder can send its last line only when the feed read all the others.
-func TestTheFeedKeepsTheNewestLevelsWhileTheLoopHangs(t *testing.T) {
+func TestTheFeedReadsEveryLevelWhileTheLoopHangs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const lines = 500
 		recorder := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,8 +35,8 @@ func TestTheFeedKeepsTheNewestLevelsWhileTheLoopHangs(t *testing.T) {
 		defer feed.stop()
 		synctest.Wait()
 
-		if got := feed.hearing().peaks; !slices.Equal(got, []float64{-lines}) {
-			t.Errorf("the feed has the levels %v, want the ones of the last line, %v", got, []float64{-lines})
+		if _, got := feed.take(); !slices.Equal(got.peaks, []float64{-1}) || got.count != lines {
+			t.Errorf("the feed has the levels %v of %d lines, want the highest of all %d", got.peaks, got.count, lines)
 		}
 	})
 }

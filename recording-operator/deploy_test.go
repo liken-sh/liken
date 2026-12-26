@@ -79,9 +79,9 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{recording.APIGroup, "recordings/status", "update"},
 		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders/status", "update"},
 		{"apps", "deployments", "update"},
-		{"rbac.authorization.k8s.io", "clusterroles", "bind"},
+		{"rbac.authorization.k8s.io", "clusterroles", "bind"}, {"rbac.authorization.k8s.io", "clusterrolebindings", "update"},
 	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource} {
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, synthesizersResource, liveAccessResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
 	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource} {
@@ -100,15 +100,31 @@ func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
 		{recording.APIGroup, "recordings", "create"}, {recording.APIGroup, "recordings", "patch"},
 		{studio.APIGroup, "studios", "list"}, {studio.APIGroup, "studios", "watch"},
 	})
+	expectGrants(t, liveRole, [][3]string{
+		{studio.APIGroup, "mixers", "list"}, {studio.APIGroup, "mixers", "watch"},
+		{"midi.liken.sh", "synthesizers", "list"}, {"midi.liken.sh", "synthesizers", "watch"},
+	})
+}
+
+// The operator writes the subjects. If the manifest had any, each apply
+// would take them back.
+func TestTheLiveBindingComesWithoutSubjects(t *testing.T) {
+	binding := readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+liveRole+"\n")
+	if binding.RoleRef.Name != liveRole || binding.Subjects != nil {
+		t.Errorf("the binding is for %s with the subjects %v, want %s and none", binding.RoleRef.Name, binding.Subjects, liveRole)
+	}
 }
 
 // The bind verb without a name would let the operator grant any role,
-// and so cluster-admin.
-func TestTheOperatorCanBindOneRole(t *testing.T) {
+// and so cluster-admin. The same goes for a change of any binding.
+func TestTheOperatorCanBindTwoRoles(t *testing.T) {
 	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: recording-operator\n")
 	for _, rule := range role.Rules {
-		if slices.Contains(rule.Verbs, "bind") && !slices.Equal(rule.ResourceNames, []string{controlRole}) {
-			t.Errorf("the operator can bind %q, want only %s", rule.ResourceNames, controlRole)
+		if slices.Contains(rule.Verbs, "bind") && !slices.Equal(rule.ResourceNames, []string{controlRole, liveRole}) {
+			t.Errorf("the operator can bind %q, want only %s and %s", rule.ResourceNames, controlRole, liveRole)
+		}
+		if slices.Contains(rule.Resources, "clusterrolebindings") && !slices.Equal(rule.ResourceNames, []string{liveRole}) {
+			t.Errorf("the operator can change the ClusterRoleBindings %q, want only %s", rule.ResourceNames, liveRole)
 		}
 	}
 }

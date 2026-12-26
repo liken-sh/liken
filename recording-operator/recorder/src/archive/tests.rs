@@ -12,9 +12,9 @@ const RATE: u32 = 48_000;
 const FRAMES: u64 = 1000;
 
 /// A finished session in the outbox, and an empty archive.
-struct Fixture {
+pub struct Fixture {
     root: TempDir,
-    session: Session,
+    pub session: Session,
 }
 
 /// The time of the last frame, by a clock that is 700 ppm slower than the
@@ -28,7 +28,7 @@ impl Fixture {
         Self::of(session)
     }
 
-    fn of(session: Session) -> Self {
+    pub fn of(session: Session) -> Self {
         let fixture = Self {
             root: tempfile::tempdir().unwrap(),
             session,
@@ -64,20 +64,20 @@ impl Fixture {
         self.root.path().join("outbox")
     }
 
-    fn source(&self) -> PathBuf {
+    pub fn source(&self) -> PathBuf {
         self.outbox().join(&self.session.uid)
     }
 
-    fn archive(&self) -> PathBuf {
+    pub fn archive(&self) -> PathBuf {
         self.root.path().join("archive")
     }
 
-    fn target(&self) -> PathBuf {
+    pub fn target(&self) -> PathBuf {
         self.archive().join(&self.session.directory)
     }
 
     /// What session.yaml says.
-    fn summary(&self) -> serde_yaml_ng::Value {
+    pub fn summary(&self) -> serde_yaml_ng::Value {
         let yaml = fs::read(self.target().join("session.yaml")).unwrap();
         serde_yaml_ng::from_slice(&yaml).unwrap()
     }
@@ -99,13 +99,13 @@ impl Fixture {
         self.session.tracks.iter().map(|t| t.file_name()).collect()
     }
 
-    fn run(&self) -> Report {
+    pub fn run(&self) -> Report {
         run(&self.session, &self.outbox(), &self.archive())
     }
 
     /// Runs the archive, and stops it at a step as a crash would. Returns
     /// whether the run got that far.
-    fn crash_at(&self, step: usize, naming: Naming) -> bool {
+    pub fn crash_at(&self, step: usize, naming: Naming) -> bool {
         let mut steps = 0;
         let mut archiver = Archiver {
             session: &self.session,
@@ -124,7 +124,7 @@ impl Fixture {
     }
 }
 
-fn marker(label: &str, time: &str) -> Marker {
+pub fn marker(label: &str, time: &str) -> Marker {
     Marker {
         time: time.parse().unwrap(),
         label: label.into(),
@@ -132,7 +132,7 @@ fn marker(label: &str, time: &str) -> Marker {
 }
 
 /// The names and contents of a directory's files.
-fn files(directory: &Path) -> BTreeMap<String, Vec<u8>> {
+pub fn files(directory: &Path) -> BTreeMap<String, Vec<u8>> {
     let Ok(entries) = fs::read_dir(directory) else {
         return BTreeMap::new();
     };
@@ -261,7 +261,7 @@ fn the_directory_of_another_session_gets_no_files() {
         gaps: Vec::new(),
     };
     fs::create_dir_all(fixture.target()).unwrap();
-    let yaml = summary::write(&other, &audio, &Sums::new()).unwrap();
+    let yaml = summary::write(&other, &audio, &Sums::new(), &NotesSums::new()).unwrap();
     fs::write(fixture.target().join("session.yaml"), &yaml).unwrap();
     let report = fixture.run();
     assert_eq!(report.failed[0].reason, Reason::NameConflict);

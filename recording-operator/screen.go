@@ -53,7 +53,9 @@ func (o *operator) settleScreen(r *recording.Recorder) error {
 	if err != nil {
 		return err
 	}
-	delete(o.refusals, r.Metadata.UID)
+	if o.refusals[r.Metadata.UID].condition == conditionScreenReady {
+		delete(o.refusals, r.Metadata.UID)
+	}
 	if taken != nil {
 		return o.reportScreen(r, conditions.False, *taken)
 	}
@@ -77,10 +79,15 @@ func (o *operator) ensureScreen(r *recording.Recorder) (*waiting, error) {
 	if taken, err := ensureOwned(o.roleBindings, r, binding); taken != nil || err != nil {
 		return taken, err
 	}
-	wanted := newScreenDeployment(r, o.images)
+	return o.ensureDeployment(r, newScreenDeployment(r, o.images))
+}
+
+// ensureDeployment creates a Deployment of a Recorder, or replaces one that
+// is for other settings.
+func (o *operator) ensureDeployment(r *recording.Recorder, wanted *deployment) (*waiting, error) {
 	held, err := o.deployments.get(wanted.Namespace, wanted.Name)
 	if err != nil {
-		return nil, fmt.Errorf("reading the Deployment of the screen: %w", err)
+		return nil, fmt.Errorf("reading the Deployment %s: %w", wanted.Name, err)
 	}
 	if held == nil {
 		return ensureOwned(o.deployments, r, wanted)
@@ -95,12 +102,12 @@ func (o *operator) ensureScreen(r *recording.Recorder) (*waiting, error) {
 	// After a conflict or a deletion, the watch brings the new version and
 	// the next pass.
 	if err := o.deployments.replace(wanted); err != nil && !apiclient.Stale(err) {
-		return nil, fmt.Errorf("replacing the Deployment of the screen: %w", err)
+		return nil, fmt.Errorf("replacing the Deployment %s: %w", wanted.Name, err)
 	}
 	return nil, nil
 }
 
-// screenObject is one of the kinds that make up a screen.
+// screenObject is one of the kinds that a Recorder owns.
 type screenObject[T any] interface {
 	informer.Object[T]
 	metav1.Object
@@ -110,7 +117,7 @@ type screenObject[T any] interface {
 func ensureOwned[T any, P screenObject[T]](kind children[T, P], r *recording.Recorder, wanted P) (*waiting, error) {
 	held, err := kind.get(wanted.GetNamespace(), wanted.GetName())
 	if err != nil {
-		return nil, fmt.Errorf("reading the %s of the screen: %w", kind.kind, err)
+		return nil, fmt.Errorf("reading the %s %s: %w", kind.kind, wanted.GetName(), err)
 	}
 	if held != nil {
 		if !ownedBy(P(held), r.Metadata.UID) {
@@ -120,7 +127,7 @@ func ensureOwned[T any, P screenObject[T]](kind children[T, P], r *recording.Rec
 	}
 	created, err := kind.create(wanted)
 	if err != nil {
-		return nil, fmt.Errorf("creating the %s of the screen: %w", kind.kind, err)
+		return nil, fmt.Errorf("creating the %s %s: %w", kind.kind, wanted.GetName(), err)
 	}
 	if !created {
 		return nameTaken(kind.kind, wanted.GetName()), nil
@@ -131,15 +138,15 @@ func ensureOwned[T any, P screenObject[T]](kind children[T, P], r *recording.Rec
 // removeScreen deletes the objects of a Recorder that has no screen any
 // more.
 func (o *operator) removeScreen(r *recording.Recorder) error {
-	err := errors.Join(removeOwned(o.deployments, r), removeOwned(o.roleBindings, r), removeOwned(o.serviceAccounts, r))
+	err := errors.Join(removeOwned(o.deployments, r, screenName(r)), removeOwned(o.roleBindings, r, screenName(r)), removeOwned(o.serviceAccounts, r, screenName(r)))
 	if err != nil {
 		return fmt.Errorf("removing the screen: %w", err)
 	}
 	return nil
 }
 
-func removeOwned[T any, P screenObject[T]](kind children[T, P], r *recording.Recorder) error {
-	found, err := kind.get(r.Metadata.Namespace, screenName(r))
+func removeOwned[T any, P screenObject[T]](kind children[T, P], r *recording.Recorder, name string) error {
+	found, err := kind.get(r.Metadata.Namespace, name)
 	if err != nil || found == nil {
 		return err
 	}
@@ -165,7 +172,7 @@ func (o *operator) screenState(r *recording.Recorder) (conditions.Status, waitin
 			}
 		}
 	}
-	p := o.newestScreenPod(r)
+	p := o.newestPod(r.Metadata.Namespace, componentScreen, name)
 	if p == nil {
 		return conditions.False, waiting{reasonScreenStarting, fmt.Sprintf("The Deployment %s has no pod yet", name)}, nil
 	}
@@ -191,12 +198,12 @@ func (o *operator) screenState(r *recording.Recorder) (conditions.Status, waitin
 	return conditions.False, waiting{reasonScreenStarting, fmt.Sprintf("The pod %s is starting", p.Name)}, nil
 }
 
-// newestScreenPod leaves out a pod that is ending or that the kubelet
-// ended, because the Deployment replaces it.
-func (o *operator) newestScreenPod(r *recording.Recorder) *pod {
+// newestPod returns the pod of a Deployment. It leaves out a pod that is
+// ending or that the kubelet ended, because the Deployment replaces it.
+func (o *operator) newestPod(namespace, component, instance string) *pod {
 	var newest *pod
 	for _, each := range informer.CachedList[pod](o.watched.pods.View()) {
-		if each.Namespace != r.Metadata.Namespace || each.Labels[labelComponent] != componentScreen || each.Labels[labelInstance] != screenName(r) ||
+		if each.Namespace != namespace || each.Labels[labelComponent] != component || each.Labels[labelInstance] != instance ||
 			each.DeletionTimestamp != nil || endedpods.Ended(string(each.Status.Phase)) {
 			continue
 		}
@@ -217,32 +224,12 @@ func containerStatus(p *pod, name string) corev1.ContainerStatus {
 
 // reportScreen writes ScreenReady unless nothing changed.
 func (o *operator) reportScreen(r *recording.Recorder, status conditions.Status, why waiting) error {
-	next := conditions.Condition{Type: conditionScreenReady, Status: status, Reason: why.reason, Message: why.message}
-	generation := r.Metadata.Generation
-	var posts []conditions.Condition
-	path := recording.RecorderPath(r.Metadata.Namespace, r.Metadata.Name)
-	written, err := informer.SettleStatus[recording.Recorder](o.client, o.recorders, path, r, func(held *recording.Recorder) bool {
-		list := slices.Clone(held.Status.Conditions)
-		posts = setConditions(&list, []conditions.Condition{next}, generation)
-		if slices.Equal(list, held.Status.Conditions) {
-			return false
-		}
-		held.APIVersion, held.Kind, held.Status.Conditions = recording.APIVersion, recording.RecorderKind, list
-		return true
-	})
-	if errors.Is(err, apiclient.ErrNotFound) {
-		return nil
+	return o.updateRecorder(r, nil, conditions.Condition{Type: conditionScreenReady, Status: status, Reason: why.reason, Message: why.message})
+}
+
+func recorderReference(r *recording.Recorder) events.ObjectReference {
+	return events.ObjectReference{
+		APIVersion: recording.APIVersion, Kind: recording.RecorderKind,
+		Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, UID: r.Metadata.UID,
 	}
-	if err != nil {
-		return fmt.Errorf("writing the status: %w", err)
-	}
-	if written {
-		for _, transition := range posts {
-			o.announceTo(events.ObjectReference{
-				APIVersion: recording.APIVersion, Kind: recording.RecorderKind,
-				Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, UID: r.Metadata.UID,
-			}, transition)
-		}
-	}
-	return nil
 }

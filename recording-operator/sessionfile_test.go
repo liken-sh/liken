@@ -15,7 +15,7 @@ func TestAnEmptyListInTheSessionFileIsNotNull(t *testing.T) {
 	})
 	bare := tuesdayPractice(func(r *recording.Recording) { r.Status.Snapshot = &recording.Snapshot{Source: sourceName} })
 	for name, file := range map[string]sessionFile{
-		"the recorder's": recorderSession(&bare), "the archive's": archiveSession(&bare), "a group without members": archiveSession(&r),
+		"the recorder's": recorderSession(&bare, nil), "the archive's": archiveSession(&bare), "a group without members": archiveSession(&r),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if text := file.configMap(&r).Data[sessionKey]; strings.Contains(text, "null") {

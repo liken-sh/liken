@@ -31,7 +31,7 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen, so an edit applies to the next session.
+// field but Screen and Live, so an edit applies to the next session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
 	Channels Channels `json:"channels,omitzero"`
@@ -44,6 +44,25 @@ type RecorderSpec struct {
 	MaxDuration string `json:"maxDuration,omitempty"`
 
 	Screen *Screen `json:"screen,omitempty"`
+	Live   *Live   `json:"live,omitempty"`
+}
+
+// Live is what the screen shows of the music between sessions. Notes are
+// also shown during one.
+type Live struct {
+	// Levels come from the mixer, which measures its own inputs.
+	Levels bool `json:"levels,omitempty"`
+	// Notes come from the listener, a pod that claims MIDI ports.
+	Notes bool `json:"notes,omitempty"`
+}
+
+// Shows returns what the screen of a Recorder shows live. Without a screen,
+// that is nothing.
+func (s RecorderSpec) Shows() Live {
+	if s.Screen == nil || s.Live == nil {
+		return Live{}
+	}
+	return *s.Live
 }
 
 // Screen is the pod that shows the state of the studio and reads a
@@ -69,8 +88,13 @@ func (s RecorderSpec) DarkTime() (time.Duration, bool) {
 	return after, err == nil && after > 0
 }
 
-// RecorderStatus is what the operator knows about the screen.
+// RecorderStatus is what the operator knows about the screen and the
+// listener.
 type RecorderStatus struct {
+	// ListenerAddress is where the listener serves the notes, as ip:port.
+	// It is empty while no listener runs.
+	ListenerAddress string `json:"listenerAddress,omitempty"`
+
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
 

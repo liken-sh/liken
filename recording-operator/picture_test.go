@@ -18,7 +18,7 @@ func activeSession(changes ...func(*recording.Recording)) *recording.Recording {
 	r := tuesdayPractice(func(r *recording.Recording) {
 		r.Status = recording.Status{
 			StartedAt: &started, RecorderAddress: "10.0.0.1:8080",
-			Snapshot:   &recording.Snapshot{TakenAt: started, Tracks: []recording.Channel{{Number: 1, Name: "kick"}}},
+			Snapshot:   &recording.Snapshot{TakenAt: started, Tracks: []recording.Track{{Number: 1, Name: "kick"}}},
 			Conditions: []conditions.Condition{capturing(conditions.True, waiting{reasonSavingAudio, "The recorder saves 1 channel"})},
 		}
 	})
