@@ -212,8 +212,8 @@ func (c *control) sentLive(now time.Time) {
 
 // activity is what somebody in the room does without the space bar.
 type activity struct {
-	// plays is about an instrument: a key that moved, or sound on one of its
-	// returns.
+	// plays is about an instrument: a key that moved, sound on one of its
+	// returns, or a note that the tuner heard for half a second.
 	plays bool
 	// sounds is about every other channel.
 	sounds bool
@@ -247,6 +247,11 @@ func (c *control) activity(now time.Time) activity {
 				c.playedAt, found.plays = book.playedAt, true
 			}
 		})
+	}
+	if c.tuner != nil {
+		if at := c.tuner.take().playedAt; at.After(c.tunedAt) {
+			c.tunedAt, found.plays = at, true
+		}
 	}
 	return found
 }

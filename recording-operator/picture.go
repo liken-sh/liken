@@ -53,6 +53,8 @@ type picture struct {
 	Last *picturedLast `json:"last,omitempty"`
 	// Unsaved is an older session that isn't archived because of a fault.
 	Unsaved *picturedLast `json:"unsaved,omitempty"`
+	// Tuner comes with every state but unknown.
+	Tuner *picturedTuner `json:"tuner,omitempty"`
 }
 
 type picturedSession struct {
@@ -73,6 +75,8 @@ type picturedTrack struct {
 	// the mean of the power since then.
 	Peak *float64 `json:"peak,omitempty"`
 	RMS  *float64 `json:"rms,omitempty"`
+	// Pitch is what the tuner hears, while the channel has a single one.
+	Pitch *picturedPitch `json:"pitch,omitempty"`
 }
 
 type picturedLast struct {

@@ -6,7 +6,8 @@ package main
 //
 // With spec.live, somebody who plays an instrument lights the screen too.
 // Other sound restarts the time of a lit screen, and leaves a dark one
-// dark.
+// dark. With spec.tuner, a note that somebody holds for half a second also
+// lights it. The state of the tuner itself, also a failed one, does neither.
 
 import (
 	"time"

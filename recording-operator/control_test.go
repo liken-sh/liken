@@ -81,7 +81,7 @@ func (r *room) startControl(t *testing.T) {
 		t.Fatalf("building the watch client: %v", err)
 	}
 	c := newControl(apiclient.New(apiservertest.Host, &http.Client{Transport: r.network}, ""), r.recorders, r.open, namespace, recorderName, func(string) {})
-	c.dial = r.mixers.Dial
+	c.dial, c.audio = r.mixers.Dial, r.audio
 	listener := newPipeListener()
 	var running sync.WaitGroup
 	running.Go(func() { c.run(ctx, watcher) })

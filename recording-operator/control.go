@@ -1,8 +1,9 @@
 package main
 
 // recording-operator control is the part of a Recorder's screen that reads
-// the keyboard and the cluster. It runs in the container control of the
-// screen's pod (screenpod.go) and serves what the other container draws.
+// the keyboard and the cluster, and that listens for the tuner. It runs in
+// the container control of the screen's pod (screenpod.go) and serves what
+// the other container draws.
 
 import (
 	"bytes"
@@ -87,6 +88,8 @@ type control struct {
 	log       func(string)
 	// dial connects to a mixer. It is nil outside of tests.
 	dial dialer
+	// audio is where the tuner gets its sound.
+	audio audioAccess
 
 	keys         chan struct{}
 	answers      chan answer
@@ -119,6 +122,13 @@ type control struct {
 	sounding map[string]bool
 	playedAt time.Time
 
+	// tuner is nil while there is nothing to hear. noted has the last note of
+	// each channel that has a pitch, and tunedAt is when somebody last held
+	// one.
+	tuner   *tunerFeed
+	noted   map[string]int
+	tunedAt time.Time
+
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and
 	// gaps.
@@ -148,6 +158,7 @@ func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard 
 	history := &overview{transport: transport}
 	return &control{
 		namespace: namespace, recorder: recorder, transport: transport, keyboard: keyboard, log: log,
+		audio:   clusterAudio(),
 		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
 		screen:  newScreenServer(history), overview: history, began: time.Now(),
 		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{},
@@ -262,6 +273,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.settlePress()
 	c.listen(ctx, news)
 	c.lookLive(ctx)
+	c.lookTuner(ctx)
 }
 
 // listen follows the recorder of the shown session.
@@ -332,6 +344,7 @@ func (c *control) show(repeat bool) {
 		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(),
 	})
 	c.drawLive(&next, now)
+	c.drawTuner(&next, now)
 	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), c.activity(now), now)
 
 	c.due = nil
@@ -381,7 +394,7 @@ func (p picture) steady() picture {
 		p.Instruments = append(p.Instruments, picturedInstrument{Name: each.Name, Saving: each.Saving})
 	}
 	for index := range p.Tracks {
-		p.Tracks[index].Peak, p.Tracks[index].RMS = nil, nil
+		p.Tracks[index].Peak, p.Tracks[index].RMS, p.Tracks[index].Pitch = nil, nil, nil
 	}
 	if p.Session != nil {
 		p.Session = new(*p.Session)

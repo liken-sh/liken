@@ -55,7 +55,9 @@ type world struct {
 	cluster   *fakeCluster
 	recorders *fakeRecorders
 	images    images
-	stop      func()
+	// audio is where a tuner gets its sound. Its zero value has none.
+	audio audioAccess
+	stop  func()
 }
 
 // newWorld returns a cluster with a Studio that is Ready and its Source.

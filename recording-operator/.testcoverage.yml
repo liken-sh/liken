@@ -20,4 +20,4 @@ exclude:
 threshold:
   # The uncovered code is error paths that a test can't reach without
   # breaking the fake network between two writes.
-  total: 91
+  total: 92

@@ -35,6 +35,10 @@ the recorder's pod. With `spec.live`, `control` also shows music between
 sessions. It reads the mixer's meters itself (`livefeeds.go`), and a pod of
 its own, the listener, reads the keyboards.
 
+With `spec.tuner`, `control` also streams the sound of the session's
+`Source` from `audio-api`, all the time, and finds the pitch of the loudest
+channels. It keeps the last quarter of a second in memory and nothing else.
+
 ## Rules that protect the audio
 
 A session can't be repeated, so check a change against these:
@@ -115,8 +119,17 @@ People play or stop playing because of what the screen says:
 - **A level from the mixer is never on the screen of a session that records
   or is interrupted.** It would say that audio is being saved
   (`drawLive` in `livescreen.go`).
-- **Without `spec.live`, nothing listens between sessions.** With it, no
-  sound is captured either, only levels and notes, and the manual says so.
+- **Without `spec.live` and `spec.tuner`, nothing listens between
+  sessions.** With `spec.live`, no sound is captured either, only levels and
+  notes, and the manual says so. The tuner does receive the sound, and nothing
+  in `control` may write it anywhere or keep more than the detector needs.
+- **The tuner never gets in the way of a session.** The loop takes the last
+  result of `tunerfeed.go` and never waits for it. A stream that ends, is
+  silent, or sends too much changes `tuner` in the line and nothing else: no
+  state, no complaint, no light on a dark screen.
+- **The tuner shows no pitch when it has a doubt.** A wrong note is worse than
+  none for somebody who turns a peg. The tests of `pitch.go` say how exact it
+  is, so run them with `-v` after a change and compare the numbers.
 
 ## Finding things
 
@@ -134,6 +147,12 @@ People play or stop playing because of what the screen says:
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`
   translates the listener's times, and `overview.go` is `GET /overview`.
+- `tuner.go` chooses the sound that the tuner needs and adds the pitches to a
+  line, `tunerfeed.go` keeps the stream open, `audioaccess.go` is the request
+  and the messages of its failures, and `wave.go` reads the header.
+- `tunerear.go` chooses the loudest channels and leaves out what a microphone
+  hears of its neighbor, `pitchtrack.go` follows one note, and `pitch.go` and
+  `period.go` find the pitch of one window. `BenchmarkEar` says what it costs.
 - `synthesizer.go` has the fields of `midi-operator`'s `Synthesizer` that
   this program reads. Its Go types are in a `package main`.
 - `images.go` chooses the images of the recorder and the screen.
@@ -143,5 +162,6 @@ People play or stop playing because of what the screen says:
 - `session.go` writes the session file. The recorder refuses a field that
   it doesn't know, so add it there first.
 - `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
-  controller, and `fakerecorder_test.go` as the recorders. The tests of the
+  controller, `fakerecorder_test.go` as the recorders, and
+  `fakeaudio_test.go` as `audio-api`. The tests of the
   key write the kernel's records to a pipe.
