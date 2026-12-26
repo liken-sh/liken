@@ -155,6 +155,12 @@ alone. The node pod claims the virtual MIDI cards along with the router
 so it can do this without access to physical raw ports. Adding a card
 later takes a new pod.
 
+On 2026-12-25 the driver ran alone in a pod, against a real JV-2080. It read
+a patch in 3 requests and 142 ms, and a Performance with its 16 parts in 5
+requests and 801 ms. It selected a Performance and then the first patch
+again, and confirmed both. The unit's edit buffer was the same before and
+after.
+
 No real machine has yet run this operator against the JV-2080. Check
 the subscription and pacing while playing, turn the dial, switch off
 the instrument, try GM and confirm selections of a patch, Performance
