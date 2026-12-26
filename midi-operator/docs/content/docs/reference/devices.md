@@ -88,9 +88,11 @@ container, for each port of the claim:
   `_2` and so on, in the order of the allocation, and the name with no
   number is the first.
 
-The container gets each node with the owner and the mode that it has on
-the machine. On `liken`, only `root` can open it, so run the container
-that uses it as `root`.
+Only the owner of a node can open it. On `liken`, that's the user in the
+container's `securityContext.runAsUser`, so a pod needs no privileges. On
+another system, containerd does the same when its
+`device_ownership_from_security_context` is on, and otherwise `root` owns
+the node.
 
 The file is also the operator's record of the claim, so a restart of the
 operator interrupts no pod.

@@ -116,6 +116,13 @@ nothing until its reader reads for the first time, so a note that is
 played before that is lost. A recorder has to open the node and read
 from it before it says that it's ready.
 
+**To line the notes up with audio, use the kernel's timestamps.** A
+program can ask the raw MIDI node for frames that have the time of each
+message, with the mode `SNDRV_RAWMIDI_MODE_FRAMING_TSTAMP` and the clock
+`SNDRV_RAWMIDI_MODE_CLOCK_MONOTONIC` of `SNDRV_RAWMIDI_IOCTL_PARAMS`.
+[PipeWire](https://pipewire.org/) gives the time of each audio cycle on
+the same clock.
+
 ## Play a synthesizer
 
 This claim takes a synthesizer's `Destination`, and the pod plays one
