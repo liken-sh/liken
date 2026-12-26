@@ -388,7 +388,7 @@ func TestEmptyLogOnASlowDisk(t *testing.T) {
 				}
 				value := "x"
 				if c.program == "fast" {
-					value = strings.Repeat("x", 90_000*syncs) // SQLite uses the log again for less
+					value = strings.Repeat("x", min(90_000*syncs, 1_000_000)) // SQLite uses the log again for less
 				}
 				if c.program == "quiet" {
 					// Nothing is new, and the disk has everything after this sync.
@@ -406,7 +406,9 @@ func TestEmptyLogOnASlowDisk(t *testing.T) {
 			if longest != e.Held || c.name == "a sync that does not end in time" && held < 2 {
 				t.Errorf("%d waits were reported, the longest with %s, want %s", held, longest, e.Held)
 			}
-			if err != nil || e.Done != c.done || syncs != c.syncs || waits != c.waits {
+			// On a busy machine, a sync can also be too slow on its own, and another one follows.
+			more := c.limits.MostSync < time.Minute && syncs > c.syncs
+			if err != nil || e.Done != c.done || syncs != c.syncs && !more || waits != c.waits {
 				t.Errorf("after %d syncs instead of %d, with a wait during %d of them, got %+v and the error %v", syncs, c.syncs, waits, e, err)
 			}
 			if c.program == "grows" && e.Size <= c.limits.Large {

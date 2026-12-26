@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -12,7 +13,9 @@ import (
 	"github.com/liken-sh/liken/sqlite-operator/replica"
 )
 
-// locksOn returns the lines of /proc/locks for a file.
+// locksOn returns the lines of /proc/locks for a file, each different one once. While other
+// tests take and drop locks, the kernel can give a line twice or leave one out of several
+// equal ones, so their number says nothing.
 func locksOn(t *testing.T, path string) (lines []string) {
 	t.Helper()
 	info, err := os.Stat(path)
@@ -29,7 +32,8 @@ func locksOn(t *testing.T, path string) (lines []string) {
 			lines = append(lines, line[strings.Index(line, " ")+1:])
 		}
 	}
-	return lines
+	slices.Sort(lines)
+	return slices.Compact(lines)
 }
 
 // prepared is the files of a copy for a function that needs no Store.
@@ -62,7 +66,7 @@ func TestAClosedDescriptorDropsNoLock(t *testing.T) {
 				return err
 			}
 			f.Close()
-			if after := locksOn(t, path); len(after) != len(before) {
+			if after := locksOn(t, path); !slices.Equal(after, before) {
 				t.Errorf("%s had the locks %q, and has %q", filepath.Base(path), before, after)
 			}
 		}
