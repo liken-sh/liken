@@ -301,7 +301,7 @@ has the seasons, such as Christmas, and the days of each.
 `spec.subgenres` has the subgenres, such as Heists, and the rule that puts
 a title in each: its tags, its pictures, or its length. A new `Catalog`
 has four seasons and no subgenre, so the home page has no strip of a
-subgenre until you list some.
+subgenre, and no row of all of them, until you list some.
 [Seasons and subgenres](/docs/guides/seasons-and-subgenres/) describes
 both, and has a file of examples for each.
 

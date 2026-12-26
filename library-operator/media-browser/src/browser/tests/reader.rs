@@ -71,6 +71,7 @@ fn a_page_read_on_the_thread_lands_on_a_later_pump() {
             "Recently added",
             "Libraries",
             "Genres",
+            "Subgenres",
             "Franchises · 2"
         ]
     );

@@ -255,19 +255,22 @@ fn the_anniversaries_read_searches_the_shipped_release_index() {
     );
 }
 
-// A season's strips are read on every read of the home page. The process
-// puts the answer in order, so the reads only have to find the rows.
+// A season's strips and the posters of the subgenres are read on every read of
+// the home page. The process puts the answer in order, so the reads only have
+// to find the rows. The posters are numbered in a subquery, which SQLite then
+// scans.
 #[test]
 fn the_reads_of_a_theme_search_the_shipped_index() {
     let plan = themes::plans(&shipped_schema()).unwrap();
     assert!(
-        plan.iter().all(|line| !line.starts_with("SCAN")),
+        plan.iter()
+            .all(|line| !line.starts_with("SCAN") || line.contains("subquery")),
         "{plan:#?}"
     );
     let searches = plan
         .iter()
         .filter(|line| line.contains("USING INDEX themes_library_theme_score"));
-    assert_eq!(searches.count(), 2, "{plan:#?}");
+    assert_eq!(searches.count(), 3, "{plan:#?}");
 }
 
 // The studios read runs once on every title page that opens, and no

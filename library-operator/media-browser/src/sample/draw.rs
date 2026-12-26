@@ -102,7 +102,7 @@ pub fn genres() -> Vec<GenreEntry> {
             }
         })
         .collect();
-    unrepeated(&mut entries);
+    unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
     entries
 }
 

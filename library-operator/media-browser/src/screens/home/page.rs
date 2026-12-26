@@ -198,6 +198,7 @@ fn titles(blocks: &[Block], source: &mut dyn Source) -> Vec<Title> {
                 Row::Continue
                     | Row::Libraries
                     | Row::Genres
+                    | Row::Subgenres
                     | Row::Franchises
                     | Row::Query(
                         Query::SeasonEpisodes { .. }

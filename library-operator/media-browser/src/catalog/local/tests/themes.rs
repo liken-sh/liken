@@ -7,8 +7,9 @@ use crate::catalog::draw::Date;
 use crate::catalog::pool::Kind;
 use crate::catalog::season::{self, Season};
 use crate::catalog::theme::Theme;
-use crate::catalog::{Answer, GenreSort, Order, SeasonSort};
-use crate::screens::home::{self, Block, Row};
+use crate::catalog::{Answer, GenreSort, Order, SeasonSort, SubgenreEntry};
+use crate::screens::home::{self, Block, Home, Row, Strip};
+use crate::screens::{Screen, Step};
 
 const FILMS: &str = "default/films";
 const SHOWS: &str = "default/shows";
@@ -317,6 +318,160 @@ fn the_strip_of_a_subgenre_and_its_wall_are_in_one_order() {
     assert_eq!(items, ["c", "a", "d", "b"]);
     assert_eq!(items, ids(&source.wall(&query.all_titles())));
     assert_eq!(query.sort_word(), Some("Newest"));
+}
+
+// One film of a subgenre.
+fn insert_member(path: &Path, id: &str, released: &str, theme: (&str, &str)) {
+    insert_added_movie(path, FILMS, id, released, 0);
+    insert_theme(path, (FILMS, id, "movies"), (theme.0, theme.1, 0), 4);
+}
+
+fn posters(entry: &SubgenreEntry) -> Vec<(&str, &str)> {
+    entry
+        .art
+        .iter()
+        .map(|(library, art)| (library.as_str(), art.as_str()))
+        .collect()
+}
+
+#[test]
+fn every_subgenre_has_its_count_and_its_newest_posters_in_name_order() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_december(&path);
+    insert_member(&path, "old", "1950", ("zz-first", "Alibis"));
+    insert_member(&path, "new", "2001", ("zz-first", "Alibis"));
+    insert_member(&path, "one", "1960", ("aa-last", "Vaults"));
+    insert_series(&path, SHOWS, "caper", "The Caper", "caper");
+    insert_theme(
+        &path,
+        (SHOWS, "caper", "series"),
+        ("zz-first", "Alibis", 0),
+        4,
+    );
+
+    let entries = source(&path).subgenres();
+
+    let shown: Vec<(&str, &str, u64)> = entries
+        .iter()
+        .map(|entry| (&*entry.theme.slug, &*entry.theme.name, entry.titles))
+        .collect();
+    assert_eq!(shown, [("zz-first", "Alibis", 3), ("aa-last", "Vaults", 1)]);
+    assert_eq!(
+        posters(&entries[0]),
+        [(SHOWS, "caper.jpg"), (FILMS, "new.jpg"), (FILMS, "old.jpg")]
+    );
+    assert_eq!(posters(&entries[1]), [(FILMS, "one.jpg")]);
+}
+
+// The scan can write the row of a theme before the title that it names.
+#[test]
+fn a_subgenre_with_no_title_yet_is_not_in_the_row() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    insert_theme(&path, (FILMS, "late", "movies"), ("heists", "Heists", 0), 4);
+
+    assert!(source(&path).subgenres().is_empty());
+}
+
+#[test]
+fn a_poster_is_on_the_tile_of_one_subgenre_only() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    insert_member(&path, "both", "2001", ("alibis", "Alibis"));
+    insert_theme(&path, (FILMS, "both", "movies"), ("vaults", "Vaults", 0), 4);
+    insert_member(&path, "one", "1960", ("vaults", "Vaults"));
+
+    let entries = source(&path).subgenres();
+
+    assert_eq!(posters(&entries[0]), [(FILMS, "both.jpg")]);
+    assert_eq!(posters(&entries[1]), [(FILMS, "one.jpg")]);
+}
+
+#[test]
+fn a_tile_has_the_four_newest_posters_and_counts_a_film_without_one() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    for year in 1980..2000 {
+        insert_member(
+            &path,
+            &format!("of-{year}"),
+            &year.to_string(),
+            ("vaults", "Vaults"),
+        );
+    }
+    insert_member(&path, "bare", "2020", ("vaults", "Vaults"));
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE movies SET art = '' WHERE id = 'bare'", ())
+        .unwrap();
+
+    let entries = source(&path).subgenres();
+
+    assert_eq!(entries[0].titles, 21);
+    assert_eq!(
+        posters(&entries[0]),
+        [
+            (FILMS, "of-1999.jpg"),
+            (FILMS, "of-1998.jpg"),
+            (FILMS, "of-1997.jpg"),
+            (FILMS, "of-1996.jpg"),
+        ]
+    );
+}
+
+// A subgenre of one film is too small for a strip of the day.
+#[test]
+fn the_page_has_every_subgenre_between_the_genres_and_the_franchises() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_subgenre_and_a_genre(&path);
+    insert_member(&path, "one", "1960", ("vaults", "Vaults"));
+    let mut source = source(&path);
+
+    let page = home::read(&mut source, TODAY, &[], &[]);
+
+    let strips: Vec<&Strip> = page.blocks.iter().filter_map(Block::strip).collect();
+    let [.., genres, strip, franchises] = &strips[..] else {
+        panic!("the page ends with three rows");
+    };
+    assert_eq!(
+        (&genres.row, &strip.row, &franchises.row),
+        (&Row::Genres, &Row::Subgenres, &Row::Franchises)
+    );
+    let items: Vec<(&str, &str)> = strip
+        .items
+        .iter()
+        .map(|item| (item.caption.as_str(), item.under.as_str()))
+        .collect();
+    assert_eq!(strip.heading, "Subgenres");
+    assert_eq!(items, [("Heists", "4 titles"), ("Vaults", "1 title")]);
+    assert!(strip.last.is_none());
+}
+
+#[test]
+fn a_select_on_a_subgenre_opens_its_wall() {
+    let dir = TempDir::new().unwrap();
+    let path = fixture(&dir);
+    a_subgenre_and_a_genre(&path);
+    let mut source = source(&path);
+    let mut home = Home::open(&mut source, &[], &[]);
+    home.focus = home
+        .blocks
+        .iter()
+        .position(|block| {
+            block
+                .strip()
+                .is_some_and(|strip| strip.row == Row::Subgenres)
+        })
+        .unwrap();
+
+    assert!(!home.prefetches());
+    let Step::Open(Screen::Wall(wall)) = home.key("enter", &mut source) else {
+        panic!("a subgenre opens a wall");
+    };
+    assert_eq!(wall.slots.query, heists(Sort::Newest));
+    assert_eq!(wall.heading, "Heists · 4 movies");
 }
 
 // The kinds of the strips a day has, down the page, with the empty ones left

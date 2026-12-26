@@ -1,7 +1,7 @@
 // The reads over the themes table: how much of each theme the catalog
-// holds, the films and series of one theme, and its episodes. The scan
-// writes a row only for a member, so no read here looks at the points to
-// decide what belongs.
+// holds, the posters of the subgenres, the films and series of one theme, and
+// its episodes. The scan writes a row only for a member, so no read here looks
+// at the points to decide what belongs.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,7 @@ use rusqlite::Connection;
 
 use super::{collect, item, item_table, order, recent};
 use crate::catalog::theme::{Held, Member, Theme};
-use crate::catalog::{Slot, Sort};
+use crate::catalog::{Slot, Sort, SubgenreEntry, TILE_CANDIDATES, unrepeated};
 
 /// How much of each theme the catalog holds, in the order of the keys. It
 /// counts the titles and not the rows, because a theme's rows can come in
@@ -45,6 +45,98 @@ pub fn held(connection: &Connection) -> rusqlite::Result<Vec<Held>> {
             episodes: row.get::<_, i64>(4)?.max(0) as u64,
         })
     })
+}
+
+/// Every subgenre that has a title, in name order, each with its count and
+/// the posters of its newest titles. The counts are the ones [`held`] read.
+pub fn subgenres(
+    connection: &Connection,
+    held: &[Held],
+    kinds: &HashMap<String, String>,
+) -> rusqlite::Result<Vec<SubgenreEntry>> {
+    let mut entries: Vec<SubgenreEntry> = held
+        .iter()
+        .filter(|held| !held.seasonal && held.titles > 0)
+        .map(|held| SubgenreEntry {
+            theme: held.theme.clone(),
+            titles: held.titles,
+            art: Vec::new(),
+        })
+        .collect();
+    if entries.is_empty() {
+        return Ok(entries);
+    }
+    let mut posters = posters(connection, kinds)?;
+    for entry in &mut entries {
+        entry.art = posters
+            .remove(&*entry.theme.slug)
+            .map_or_else(Vec::new, newest);
+    }
+    entries.sort_by(|one, other| {
+        (&one.theme.name, &one.theme.slug).cmp(&(&other.theme.name, &other.theme.slug))
+    });
+    unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
+    Ok(entries)
+}
+
+// One poster that a subgenre's tile may draw: when its title came out, the
+// library, the title's id, and the art.
+type Poster = (String, String, String, String);
+
+// The newest posters of each subgenre in each library, by the key of the
+// subgenre. The window numbers the rows of each subgenre, so one read of a
+// library answers all of them and none has more rows than a tile can use.
+fn posters(
+    connection: &Connection,
+    kinds: &HashMap<String, String>,
+) -> rusqlite::Result<HashMap<String, Vec<Poster>>> {
+    let mut found: HashMap<String, Vec<Poster>> = HashMap::new();
+    for (library, kind) in kinds {
+        let Some(table) = item_table(kind) else {
+            continue;
+        };
+        let rows = collect(connection, &posters_sql(table), &[&library, &kind], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                (row.get(1)?, library.clone(), row.get(2)?, row.get(3)?),
+            ))
+        })?;
+        for (theme, poster) in rows {
+            found.entry(theme).or_default().push(poster);
+        }
+    }
+    Ok(found)
+}
+
+fn posters_sql(table: &str) -> String {
+    format!(
+        "SELECT theme, released, item, art FROM (\
+           SELECT themes.theme, {table}.released, themes.item, {table}.art, \
+                  ROW_NUMBER() OVER (PARTITION BY themes.theme \
+                    ORDER BY {table}.released DESC, themes.item) AS place \
+           FROM themes JOIN {table} ON {table}.library = themes.library \
+           AND {table}.id = themes.item \
+           WHERE themes.library = ?1 AND themes.kind = ?2 AND themes.season = 0 \
+           AND {table}.art != ''\
+         ) WHERE place <= {TILE_CANDIDATES}"
+    )
+}
+
+// The candidates of one tile across every library, in the order of the wall
+// behind it: the newest release first, then the library and the id.
+fn newest(mut posters: Vec<Poster>) -> Vec<(String, String)> {
+    posters.sort_by(
+        |(released, library, item, _), (other_released, other_library, other, _)| {
+            other_released
+                .cmp(released)
+                .then_with(|| (library, item).cmp(&(other_library, other)))
+        },
+    );
+    posters
+        .into_iter()
+        .take(TILE_CANDIDATES)
+        .map(|(_, library, _, art)| (library, art))
+        .collect()
 }
 
 /// The films and the series of one theme across every library, in no order.
@@ -153,8 +245,8 @@ fn episodes_sql() -> String {
     )
 }
 
-/// The plan SQLite takes for the two reads of one theme, one line per step,
-/// which the plan test reads.
+/// The plan SQLite takes for the two reads of one theme and the read of the
+/// posters, one line per step, which the plan test reads.
 #[cfg(test)]
 pub fn plans(connection: &Connection) -> rusqlite::Result<Vec<String>> {
     let explain = |sql: String| format!("EXPLAIN QUERY PLAN {sql}");
@@ -168,6 +260,12 @@ pub fn plans(connection: &Connection) -> rusqlite::Result<Vec<String>> {
         connection,
         &explain(episodes_sql()),
         &[&"", &""],
+        |row| row.get(3),
+    )?);
+    lines.extend(collect(
+        connection,
+        &explain(posters_sql("movies")),
+        &[&"", &"movies"],
         |row| row.get(3),
     )?);
     Ok(lines)

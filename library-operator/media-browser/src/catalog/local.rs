@@ -28,8 +28,8 @@ use crate::catalog::{
     Alike, Answer, Change, Credits, Episode, FileFacts, Franchise, FranchiseEntry, GenreEntry, Got,
     Identity, LibraryEntry, Membership, MovieDetails, MovieSet, Order, Person, Place, PlayItem,
     Progress, Query, Reach, Recommendations, Resume, Room, SeasonSort, Seen, Selection,
-    SeriesDetails, SeriesReaches, Slot, Sort, Source, Studio, TILES, Touched, Work, library_name,
-    recency,
+    SeriesDetails, SeriesReaches, Slot, Sort, Source, Studio, SubgenreEntry, TILES, Touched, Work,
+    library_name, recency,
 };
 use crate::harness::Waker;
 use crate::tracks::Preferences;
@@ -609,6 +609,14 @@ impl Source for LocalCatalog {
         self.read(|connection| genres::entries(connection, &kinds))
     }
 
+    fn subgenres(&mut self) -> Vec<SubgenreEntry> {
+        let held = self.themes();
+        let Some(kinds) = self.library_kinds() else {
+            return Vec::new();
+        };
+        self.read(|connection| themes::subgenres(connection, &held, &kinds))
+    }
+
     fn franchises(&mut self) -> Vec<FranchiseEntry> {
         self.read(franchises::all)
     }
@@ -760,7 +768,8 @@ impl Source for LocalCatalog {
         remembered
     }
 
-    // A page asks twice, for its season and for its subgenres.
+    // A page asks three times: for its season, for the subgenres of the day,
+    // and for the row of all of them.
     fn themes(&mut self) -> Arc<Vec<Held>> {
         if let Some(themes) = self
             .page_reads

@@ -27,7 +27,7 @@ pub(super) fn arrange(blocks: Vec<Block>) -> Vec<Block> {
             Row::Query(Query::Released { .. }) => &mut released,
             Row::Query(Query::Added { .. }) => &mut added,
             Row::Query(_) => &mut chosen,
-            Row::Libraries | Row::Genres | Row::Franchises => &mut below,
+            Row::Libraries | Row::Genres | Row::Subgenres | Row::Franchises => &mut below,
         };
         group.push(block);
     }

@@ -216,12 +216,12 @@ The home page is the bottom of the stack. It draws a banner, a
 continue-watching row, what [somebody recommended](#recommending-a-title)
 to the people at the screen, the strips of the season, what was recently
 released and recently added, up to eight strips chosen for the day, the
-libraries row, and every genre.
+libraries row, every genre, every subgenre, and every franchise.
 The banner shows one title at a time. Left and right change it, and the
 banner loops: right on the last title shows the first, and left on the
 first shows the last. Every other row stops at its ends.
-Selecting a library or a genre opens a wall of posters under a heading
-with its count. A wall longer than eight rows draws the rail.
+Selecting a library, a genre, or a subgenre opens a wall of posters under a
+heading with its count. A wall longer than eight rows draws the rail.
 
 ### The size of the screen
 
@@ -315,6 +315,13 @@ has a list to start from. The subgenres take turns, four each day, and
 [each has its turn before one comes back](https://liken.sh/library/docs/guides/seasons-and-subgenres/#when-a-subgenre-has-its-turn).
 A subgenre's strip lists its titles newest first, and "See all" opens the
 wall in the same order.
+
+The subgenres row, between the genres and the franchises, has all of them
+every day, in name order. Each tile shows up to four posters, from the
+subgenre's newest titles, and how many movies and series it has. A poster
+that is on one tile is left out of the later ones, unless a tile would have
+none. A subgenre needs only
+one title to be in this row. A `Catalog` with no subgenres has no such row.
 
 The strips of the day alternate: a subgenre, one of the others, a
 subgenre, and so on. Two strips of one kind, such as two subgenres, are

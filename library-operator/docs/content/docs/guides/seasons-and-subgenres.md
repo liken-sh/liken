@@ -8,7 +8,8 @@ description: "Choose the strips of films and series that the home page offers: t
 
 The home page has strips that depend on the day. A season's strip, such
 as Christmas, shows on the days that you choose. A subgenre's strip, such
-as Heists or Time travel, has its turn every few days. Both are lists in the
+as Heists or Time travel, has its turn every few days, and a row near the end
+of the page has every subgenre on every day. Both are lists in the
 namespace's `Catalog`:
 
 * `spec.seasons` says which seasons there are, and the first and last day
@@ -191,9 +192,12 @@ titles, so every screen shows the same ones. When a subgenre joins or leaves,
 all the turns change. A subgenre that was on the page yesterday
 can then be there again today, and another can wait longer than usual. The
 longest wait is a little less than two rounds of turns, or 17 days with 34
-subgenres. To check a new strip sooner, use
-[a query](#see-what-each-strip-holds). A subgenre with fewer than 4 movies and
-series has no turn.
+subgenres. A subgenre with fewer than 4 movies and series has no turn.
+
+You don't have to wait for a turn to see a subgenre. The subgenres row,
+between the genres and the franchises, has every subgenre with at least one
+movie or series, and Enter on one opens all of its titles. To see why a title
+is there, use [a query](#see-what-each-strip-holds).
 
 A strip lists its titles by release date, newest first, as a genre's strip
 does. A title with no release date is last. The wall that "See all" opens has
@@ -544,7 +548,8 @@ Every few months, or after the library has grown:
 |---|---|
 | No subgenre ever appears | `spec.subgenres` of the `Catalog` is empty. The operator has no list of its own |
 | A new entry has no rows | A full scan must start after the change. Then compare the keywords with the tags of the library, letter for letter |
-| A strip has rows but isn't on the home page | It needs 4 movies and series. After that it waits for [its turn](#when-a-subgenre-has-its-turn), which comes about every nine days with 34 subgenres |
+| A subgenre is in the subgenres row but has no strip of its own | It needs 4 movies and series. After that it waits for [its turn](#when-a-subgenre-has-its-turn), which comes about every nine days with 34 subgenres |
+| A subgenre has rows but isn't in the subgenres row | The row leaves out a subgenre until the catalog has one of its movies or series. Rows for episodes alone don't count |
 | Every strip lost its new titles | The `keywords` fact may have no provider. Read the message of the `Library`'s `Sources` condition |
 | A strip has the wrong titles | Read the evidence. Take out the keyword that is too wide, or [keep one title out](#put-one-title-in-a-strip-or-keep-it-out) |
 | In Black and White is empty | The movies have no trickplay images, or `spec.color.enabled` of the `Library` is `false` and no other cluster measures them |

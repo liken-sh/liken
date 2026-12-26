@@ -147,7 +147,7 @@ pub fn entries(
             art: chosen(found.candidates),
         })
         .collect();
-    unrepeated(&mut entries);
+    unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
     Ok(entries)
 }
 

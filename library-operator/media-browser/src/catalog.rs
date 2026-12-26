@@ -131,8 +131,8 @@ pub use video::{ActiveArea, Video};
 /// How many posters the tile of a library or a genre draws, as a 2x2.
 pub const TILES: usize = 4;
 
-/// How many posters a genre offers [`unrepeated`], so a genre whose
-/// newest posters an earlier genre took has more to fall back on.
+/// How many posters a genre or a subgenre offers [`unrepeated`], so one whose
+/// newest posters an earlier tile took has more to fall back on.
 pub const TILE_CANDIDATES: usize = 3 * TILES;
 
 /// One library as the home page's libraries strip draws it: the name,
@@ -173,15 +173,18 @@ pub struct GenreEntry {
     pub art: Vec<(String, String)>,
 }
 
-/// The posters each genre's tile draws, in the strip's order: the first
-/// [`TILES`] candidates of the entry that no earlier entry took, so one
-/// poster never stands on two tiles of the row. An entry whose candidates
-/// run out draws fewer.
-pub fn unrepeated(entries: &mut [GenreEntry]) {
+/// The posters each tile of the genres strip or of the subgenres strip draws,
+/// in the strip's order: the first [`TILES`] candidates of the tile that no
+/// earlier tile took, so one poster does not stand on two tiles of the row. A
+/// tile whose candidates run out draws fewer. Where earlier tiles took all of
+/// them, the tile draws its first one again, because a tile with no poster
+/// looks as if its titles have none.
+pub fn unrepeated<'a>(tiles: impl Iterator<Item = &'a mut Vec<(String, String)>>) {
     let mut taken: Vec<(String, String)> = Vec::new();
-    for entry in entries {
+    for tile in tiles {
         let mut drawn: Vec<(String, String)> = Vec::with_capacity(TILES);
-        for poster in std::mem::take(&mut entry.art) {
+        let first = tile.first().cloned();
+        for poster in std::mem::take(tile) {
             if drawn.len() == TILES {
                 break;
             }
@@ -191,8 +194,24 @@ pub fn unrepeated(entries: &mut [GenreEntry]) {
             taken.push(poster.clone());
             drawn.push(poster);
         }
-        entry.art = drawn;
+        if drawn.is_empty() {
+            drawn.extend(first);
+        }
+        *tile = drawn;
     }
+}
+
+/// One subgenre as the home page's subgenres strip draws it, the way
+/// [`GenreEntry`] is a genre. The wall behind it opens newest first, so its
+/// posters are those of its newest titles.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SubgenreEntry {
+    pub theme: theme::Theme,
+    /// How many movies and series the subgenre has, across every library.
+    pub titles: u64,
+    /// The posters its tile draws, each with the library it resolves
+    /// against.
+    pub art: Vec<(String, String)>,
 }
 
 /// One franchise as the home page's franchises strip draws it. `library` and
@@ -547,6 +566,14 @@ pub trait Source {
     /// of titles and the art the strip draws it as. One read, because the
     /// genres strip is a row of every home page.
     fn genres(&mut self) -> Vec<GenreEntry>;
+
+    /// Every subgenre that has a title, in name order, the way [`genres`]
+    /// answers the genres. A source that knows no themes has none.
+    ///
+    /// [`genres`]: Source::genres
+    fn subgenres(&mut self) -> Vec<SubgenreEntry> {
+        Vec::new()
+    }
 
     /// Every franchise the catalog holds, across every library of the
     /// namespace, in the sort order a wall of them draws. The franchises strip
@@ -1023,7 +1050,7 @@ mod tests {
             entry("Crime", &["a", "b", "c", "d", "e", "f"]),
             entry("Drama", &["a", "b", "e", "g", "h", "i"]),
         ];
-        unrepeated(&mut entries);
+        unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
         assert_eq!(posters(&entries[0]), ["a", "b", "c", "d"]);
         assert_eq!(posters(&entries[1]), ["e", "g", "h", "i"]);
     }
@@ -1035,10 +1062,18 @@ mod tests {
             entry("Drama", &["a", "b", "c"]),
             entry("Silent", &[]),
         ];
-        unrepeated(&mut entries);
+        unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
         assert_eq!(posters(&entries[0]), ["a", "b"]);
         assert_eq!(posters(&entries[1]), ["c"]);
         assert!(entries[2].art.is_empty());
+    }
+
+    #[test]
+    fn a_genre_whose_every_poster_is_taken_draws_its_first_one_again() {
+        let mut entries = [entry("Crime", &["a", "b"]), entry("Drama", &["b", "a"])];
+        unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
+        assert_eq!(posters(&entries[0]), ["a", "b"]);
+        assert_eq!(posters(&entries[1]), ["b"]);
     }
 
     #[test]
@@ -1050,7 +1085,7 @@ mod tests {
                 ..entry("Drama", &[])
             },
         ];
-        unrepeated(&mut entries);
+        unrepeated(entries.iter_mut().map(|entry| &mut entry.art));
         assert_eq!(entries[0].art, [("screening/films".into(), "a".into())]);
         assert_eq!(entries[1].art, [("screening/serials".into(), "a".into())]);
     }

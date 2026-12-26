@@ -1,8 +1,8 @@
 // The rows of the home page and the strip that reads one. A row names
-// what a strip reads: the slots of one query, the libraries, or the
-// genres. The strip holds the read's items, the focus, and what a select
-// opens. The page's order is fixed here, and the home page and its read
-// both take it from here.
+// what a strip reads: the slots of one query, the libraries, the genres, the
+// subgenres, or the franchises. The strip holds the read's items, the focus,
+// and what a select opens. The page's order is fixed here, and the home page
+// and its read both take it from here.
 
 use super::resume;
 use crate::audience::Viewer;
@@ -11,9 +11,10 @@ use crate::catalog::draw::Date;
 use crate::catalog::memoriam;
 use crate::catalog::pool::Kind;
 use crate::catalog::recency::{FLOOR, SHOWN};
+use crate::catalog::theme::Theme;
 use crate::catalog::{
     Fold, FranchiseEntry, GenreEntry, GenreSort, LibraryEntry, Order, Person, Query, Room, Slot,
-    Sort, Source, library_name,
+    Sort, Source, SubgenreEntry, library_name,
 };
 use crate::focus;
 use crate::screens;
@@ -29,6 +30,11 @@ pub(super) const LIBRARY: &str = "library";
 // the genre's page and never a title's.
 pub(super) const GENRE: &str = "genre";
 
+// The kind an item of the subgenres strip carries, so a select on it opens
+// the subgenre's wall. The item's id is the key of the theme, and its name is
+// the theme's name.
+pub(super) const SUBGENRE: &str = "subgenre";
+
 // The kind an item of the franchises strip carries. It is the slots
 // module's word because a search hit on a franchise carries the same
 // one, and both open the franchise's page.
@@ -36,7 +42,7 @@ pub(super) use slots::FRANCHISE;
 
 /// One row of the page as a read: the banner, what the audience is in the
 /// middle of, the slots of one query, the libraries themselves, the genres
-/// themselves, or the franchises themselves.
+/// themselves, the subgenres themselves, or the franchises themselves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Row {
     Banner,
@@ -44,6 +50,7 @@ pub enum Row {
     Query(Query),
     Libraries,
     Genres,
+    Subgenres,
     Franchises,
 }
 
@@ -104,8 +111,8 @@ impl Row {
 // the middle of, what somebody recommended to them, the strips for the people who died lately, the strips of the
 // season the day falls in, the two recency strips under the `Shows` fold on
 // `today` in seconds, so a show takes one slot however many episodes it
-// holds, the strips the day chose, the libraries, the genres, and the
-// franchises to close the page. The strips for the people who died and the
+// holds, the strips the day chose, the libraries, the genres, the subgenres,
+// and the franchises to close the page. The strips for the people who died and the
 // strips the day chose take their places once they are read, in `spread.rs`.
 // The continue-watching row is the first of the strips, because a person
 // who left a film part way through wants it back before anything the
@@ -126,6 +133,7 @@ pub(super) fn rows(
     rows.extend(chosen.into_iter().map(Row::Query));
     rows.push(Row::Libraries);
     rows.push(Row::Genres);
+    rows.push(Row::Subgenres);
     rows.push(Row::Franchises);
     rows
 }
@@ -313,6 +321,13 @@ impl Strip {
                 self.heading = "Genres".to_string();
                 self.items = source.genres().into_iter().map(genre_item).collect();
             }
+            // The subgenres row has every subgenre, and the strips of the day
+            // only the few whose turn it is. It has one of a single title too,
+            // which is too small for a turn, as the genres row does.
+            Row::Subgenres => {
+                self.heading = "Subgenres".to_string();
+                self.items = source.subgenres().into_iter().map(subgenre_item).collect();
+            }
             // The franchises row reads every franchise of the namespace, in
             // sort order, and has no "see all" for the reason the genres row
             // has none. The heading carries the count, as a library band does,
@@ -401,6 +416,16 @@ impl Strip {
             };
             return slots::see_all(&query, source);
         }
+        if item.kind == SUBGENRE {
+            let query = Query::Subgenre {
+                theme: Theme {
+                    slug: item.id.as_str().into(),
+                    name: item.name.as_str().into(),
+                },
+                sort: Sort::Newest,
+            };
+            return slots::see_all(&query, source);
+        }
         if item.kind == FRANCHISE {
             return match franchise::Franchise::open(&item.library, &item.id, source) {
                 Some(page) => Step::Open(Screen::Franchise(Box::new(page))),
@@ -478,6 +503,20 @@ fn genre_item(entry: GenreEntry) -> Item {
         aside: false,
         by: Vec::new(),
         said: None,
+    }
+}
+
+// One subgenre as a slot of the subgenres strip, which draws as a genre's
+// does.
+fn subgenre_item(entry: SubgenreEntry) -> Item {
+    Item {
+        id: entry.theme.slug.into(),
+        kind: SUBGENRE.to_string(),
+        ..genre_item(GenreEntry {
+            name: entry.theme.name.into(),
+            titles: entry.titles,
+            art: entry.art,
+        })
     }
 }
 
@@ -811,7 +850,7 @@ mod tests {
     }
 
     #[test]
-    fn the_page_reads_the_banner_the_resumes_the_recommended_the_recency_rows_the_draw_the_libraries_the_genres_then_the_franchises()
+    fn the_page_reads_the_banner_the_resumes_the_recommended_the_recency_rows_the_draw_the_libraries_the_genres_the_subgenres_then_the_franchises()
      {
         let western = Query::Genre {
             name: "Western".into(),
@@ -836,12 +875,13 @@ mod tests {
                 Row::Query(western),
                 Row::Libraries,
                 Row::Genres,
+                Row::Subgenres,
                 Row::Franchises,
             ]
         );
         assert_eq!(
             rows(0, &Room::default(), Vec::new(), Vec::new(), Vec::new()).len(),
-            8
+            9
         );
     }
 

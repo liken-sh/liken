@@ -1,9 +1,9 @@
 // The home page: the screen the shade lifts to, and the bottom of the
 // stack. It draws the band across the top, then the rows top to bottom:
 // the banner, what was released, what arrived, the strips the day drew
-// from the pool, the libraries as the floor the page never loses, and
-// every genre to close the page. A row that holds nothing draws nothing,
-// and focus skips it.
+// from the pool, the libraries as the floor the page never loses, then every
+// genre, every subgenre, and every franchise to close the page. A row that
+// holds nothing draws nothing, and focus skips it.
 
 pub mod banner;
 mod layers;
@@ -29,7 +29,7 @@ use self::banner::Banner;
 use self::layers::{Ground, Program};
 use self::layout::Layout;
 pub use self::page::{Page, RowRead, read, read_rows};
-use self::rows::{GENRE, LIBRARY, rows};
+use self::rows::{GENRE, LIBRARY, SUBGENRE, rows};
 pub use self::rows::{Last, Row, Strip};
 use super::{Screen, Step, slots};
 use crate::art::Art;
@@ -349,7 +349,7 @@ impl Home {
             Some(Block::Banner(banner)) => !banner.is_empty(),
             Some(Block::Strip(strip)) => strip
                 .focused()
-                .is_some_and(|item| item.kind != LIBRARY && item.kind != GENRE),
+                .is_some_and(|item| ![LIBRARY, GENRE, SUBGENRE].contains(&item.kind.as_str())),
             None => false,
         }
     }

@@ -57,6 +57,7 @@ fn the_page_holds_the_two_recency_strips_over_the_libraries() {
             "Recently added",
             "Libraries",
             "Genres",
+            "Subgenres",
             "Franchises · 2"
         ]
     );
@@ -94,10 +95,11 @@ fn up_and_down_move_between_the_strips_and_each_remembers_its_focus() {
     assert_eq!(at(&browser), (3, 0));
     browser.key("down");
     assert_eq!(at(&browser), (4, 0));
+    // The subgenres row is empty here, so the focus skips it.
     browser.key("down");
-    assert_eq!(at(&browser), (5, 0));
+    assert_eq!(at(&browser), (6, 0));
     browser.key("down");
-    assert_eq!(at(&browser), (5, 0));
+    assert_eq!(at(&browser), (6, 0));
 
     browser.key("up");
     assert_eq!(at(&browser), (4, 0));
@@ -422,12 +424,13 @@ fn headings(browser: &Browser<Fake, NoArt>) -> Vec<&str> {
 fn the_drawn_strips_sit_between_the_recency_strips_and_the_libraries() {
     let browser = with_draw();
     let headings = headings(&browser);
-    assert_eq!(headings.len(), 9);
+    assert_eq!(headings.len(), 10);
     assert_eq!(headings[0], "Recently released");
     assert_eq!(headings[1], "Recently added");
     assert_eq!(headings[6], "Libraries");
     assert_eq!(headings[7], "Genres");
-    assert_eq!(headings[8], "Franchises · 2");
+    assert_eq!(headings[8], "Subgenres");
+    assert_eq!(headings[9], "Franchises · 2");
     let mut drawn: Vec<&str> = headings[2..6].to_vec();
     drawn.sort_unstable();
     assert_eq!(drawn, [PLAYER_STRIP, "Drama", "The Entries", "Western"]);
@@ -575,6 +578,7 @@ fn a_pool_that_empties_takes_its_strips_with_it() {
             "Recently added",
             "Libraries",
             "Genres",
+            "Subgenres",
             "Franchises · 2"
         ]
     );
@@ -740,7 +744,7 @@ fn the_franchises_strip_ends_the_page_and_holds_every_franchise() {
     let (row, slot) = at(&browser);
     let strips = strips(&browser);
     let franchises = strips.last().expect("the page ends with the franchises");
-    assert_eq!((row, slot), (5, 0));
+    assert_eq!((row, slot), (6, 0));
     assert_eq!(franchises.heading, "Franchises · 2");
     assert!(franchises.last.is_none());
     let names: Vec<&str> = franchises
