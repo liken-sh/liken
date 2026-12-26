@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -115,6 +116,24 @@ import	edits left out because 200 others waited	100
 	})
 }
 
+// lockedText is read while answers still arrive.
+type lockedText struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *lockedText) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *lockedText) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
+}
+
 // A connection that breaks, or a guest that ends, takes no number with it that
 // was there before.
 func TestTrickleWritesEachNumberWhenItIsThere(t *testing.T) {
@@ -122,7 +141,8 @@ func TestTrickleWritesEachNumberWhenItIsThere(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		phases := make(chan string, 1)
 		phases <- "import"
-		var lines, out strings.Builder
+		var lines lockedText
+		var out strings.Builder
 		done := make(chan error)
 		go func() {
 			done <- trickle(ctx, &lines, fixture(t), slowAgent(t, 500*time.Millisecond), 200*time.Millisecond, phases)
