@@ -153,6 +153,10 @@ func prepareHost(settled settledBoot) *preparedHost {
 	// /var/log and sets the mount propagation that the bind mount
 	// inherits, and before kubelet opens its first log file (podlogs.go).
 	bindPodLogs(storage)
+	// The kubelet dials every socket that it finds in plugins_registry
+	// when it starts, so the ones from an earlier boot are deleted
+	// before k3s starts (pluginsockets.go).
+	sweepPluginSockets()
 	// rotateBootLogs moves the previous boot's k3s and containerd logs
 	// aside. It runs in the boot sequence and not in the machine plane,
 	// because the rename is safe only before k3s opens the files
