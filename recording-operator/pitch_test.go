@@ -188,34 +188,34 @@ func TestTheDetectorFollowsAWindPlayer(t *testing.T) {
 	}
 }
 
-// The screen shows the mean of a vibrato, so the track must not cut off a part
-// of a wide one.
-func TestAWideVibratoIsReadAtItsMiddle(t *testing.T) {
-	for _, depth := range []float64{40, 70, 100} {
+// The screen shows the mean of the last moments, which is wrong when the track
+// holds an old pitch during a part of a wide vibrato.
+func TestTheTrackFollowsAWideVibrato(t *testing.T) {
+	for _, depth := range []float64{15, 40, 70, 100} {
 		t.Run(fmt.Sprintf("%v cents", depth), func(t *testing.T) {
 			var track pitchTrack
-			var heard []float64
-			d := newPitchDetector(testRate)
-			samples := render(3*testRate, 0, wind(440, -20, vibrato(depth)))
-			for end := d.window(); end < len(samples); end += testRate / blocksPerSecond {
-				hertz, _ := d.detect(samples[:end])
-				track.hear(hertz)
-				if track.hertz > 0 {
-					heard = append(heard, 1200*math.Log2(track.hertz/440))
-				}
-			}
-			// Two seconds have 11 whole turns of the vibrato.
-			const whole = 2 * blocksPerSecond
-			for from := 0; from+whole <= len(heard); from++ {
-				mean := 0.0
-				for _, cents := range heard[from : from+whole] {
-					mean += cents / whole
-				}
-				if math.Abs(mean) > 2 {
-					t.Fatalf("the mean of whole turns is %.1f cents off, want at most 2", mean)
+			track.hear(440)
+			for block := range 5 * blocksPerSecond {
+				want := 440 * math.Pow(2, vibrato(depth)(float64(block)/blocksPerSecond)/1200)
+				track.hear(want)
+				if off := apart(track.hertz, want); block > 0 && off > smoothBelow {
+					t.Fatalf("in block %d the track is %.1f cents off, want at most %v", block, off, smoothBelow)
 				}
 			}
 		})
+	}
+}
+
+// A mistake of the detector is an octave or a fifth, and comes once.
+func TestTheTrackDoubtsALeap(t *testing.T) {
+	for _, factor := range []float64{0.5, 1.5, 2} {
+		track := pitchTrack{hertz: 440}
+		if track.hear(440 * factor); track.hertz != 440 {
+			t.Errorf("after one leap to %v the track is at %.1f, want 440", 440*factor, track.hertz)
+		}
+		if track.hear(440 * factor); track.hertz != 440*factor {
+			t.Errorf("after two readings of %v the track is at %.1f", 440*factor, track.hertz)
+		}
 	}
 }
 
