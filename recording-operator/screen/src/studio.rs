@@ -4,7 +4,6 @@
 use crate::contract::{self, Line, State};
 use crate::elapsed::Elapsed;
 use crate::history::History;
-use crate::meter::{CLIP_SHOWN, Mark, Meter, Reading};
 use crate::stream::Heard;
 
 /// How long the last line counts, in seconds. `control` repeats its line
@@ -49,7 +48,6 @@ pub struct Studio {
     /// The count of the active session. It exists only during Recording,
     /// so the time stands still in every other state.
     elapsed: Option<Elapsed>,
-    meters: Vec<Meter>,
     pub history: History,
 }
 
@@ -60,7 +58,6 @@ impl Default for Studio {
             heard_at: 0.0,
             doubt: Some(Doubt::NothingYet),
             elapsed: None,
-            meters: Vec::new(),
             history: History::default(),
         }
     }
@@ -100,25 +97,8 @@ impl Studio {
             for sound in self.history.tracks.values_mut() {
                 sound.disconnect();
             }
-            for meter in &mut self.meters {
-                meter.hear(None, at);
-            }
         }
         let name = |line: &Line| line.session.as_ref().map(|session| session.name.clone());
-        let names = |line: &Line| -> Vec<String> {
-            line.tracks.iter().map(|track| track.name.clone()).collect()
-        };
-        // The fall of a mixer peak must never become a recorded level.
-        if name(&line) != name(&self.line)
-            || names(&line) != names(&self.line)
-            || (line.state == State::Recording) != (self.line.state == State::Recording)
-        {
-            self.meters = vec![Meter::default(); line.tracks.len()];
-        }
-        for (meter, track) in self.meters.iter_mut().zip(&line.tracks) {
-            meter.hear(track.peak, at);
-        }
-
         self.elapsed = match (line.state, &line.session, self.elapsed) {
             (State::Recording, Some(session), Some(mut elapsed))
                 if name(&line) == name(&self.line) =>
@@ -173,36 +153,6 @@ impl Studio {
         )
     }
 
-    /// One reading for each track of the line.
-    pub fn readings(&self, at: f64) -> Vec<Reading> {
-        let now = self.history.now(at);
-        self.meters
-            .iter()
-            .zip(&self.line.tracks)
-            .map(|(meter, track)| {
-                let mut reading = meter.read(at);
-                let sound = &self.history.tracks[&track.name];
-                if self.line.now.is_some() {
-                    let since = self
-                        .history
-                        .start
-                        .unwrap_or(f64::NEG_INFINITY)
-                        .max(now - crate::meter::HOLD);
-                    reading.peak(sound.highest(since, self.line.state == State::Recording));
-                }
-                if let Some(start) = self.history.start
-                    && let Some(second) = sound.last_clip
-                {
-                    reading.clipped = true;
-                    if now < start + second as f64 + CLIP_SHOWN {
-                        reading.mark = Mark::Clipping;
-                    }
-                }
-                reading
-            })
-            .collect()
-    }
-
     /// The next second at which the picture changes if the stream stays
     /// quiet.
     pub fn next_change(&self, at: f64) -> Option<f64> {
@@ -211,10 +161,8 @@ impl Studio {
         {
             return None;
         }
-        // A live detail scrolls at the harness frame rate. The old
-        // stream only needs a frame when the clock or bars change.
-        if self.line.now.is_some()
-            && self.history.scrolling(at)
+        // The traces scroll at the harness frame rate.
+        if self.history.scrolling(at)
             && (matches!(
                 self.line.state,
                 State::Recording | State::Interrupted | State::Starting | State::Stopping
@@ -225,11 +173,8 @@ impl Studio {
             return Some(at);
         }
         let silence = Some(self.heard_at + SILENCE);
-        let moving = self.elapsed.into_iter().flat_map(|elapsed| {
-            let meters = self.meters.iter().filter_map(|meter| meter.next_change(at));
-            meters.chain(elapsed.next_change(at))
-        });
-        moving.chain(silence).min_by(f64::total_cmp)
+        let clock = self.elapsed.and_then(|elapsed| elapsed.next_change(at));
+        clock.into_iter().chain(silence).min_by(f64::total_cmp)
     }
 }
 
@@ -361,25 +306,19 @@ mod tests {
     }
 
     #[test]
-    fn a_new_session_starts_its_time_and_its_meters_again() {
+    fn a_new_session_starts_its_time_and_forgets_a_clip() {
         let next = recording(0.5, -30.0).replace(r#""a""#, r#""b""#);
         let studio = studio(&[(0.0, &recording(83.0, 0.0)), (0.5, &next)]);
 
         assert_eq!(studio.elapsed(0.5), Some(0.5));
-        let reading = studio.readings(0.5)[0];
-        assert_eq!((reading.mark, reading.clipped), (Mark::Peak(-30), false));
+        let kick = &studio.history.tracks["kick"];
+        assert!(!kick.clips(true, 0.5));
+        assert_eq!(kick.in_view(0.5), Some(-30.0));
     }
 
     #[test]
-    fn the_meters_go_on_across_lines() {
-        let studio = studio(&[(0.0, &recording(1.0, -10.0)), (0.5, &recording(1.5, -60.0))]);
-        assert_eq!(studio.readings(0.5)[0].mark, Mark::Peak(-10));
-        assert_eq!(studio.next_change(0.5), Some(0.5), "the bar falls");
-    }
-
-    #[test]
-    fn a_steady_recording_changes_with_the_digits() {
-        let studio = studio(&[(0.0, &recording(83.25, -10.0))]);
+    fn a_silent_recording_changes_with_the_digits() {
+        let studio = studio(&[(0.0, &recording(83.25, -90.0))]);
         assert_eq!(studio.next_change(0.0), Some(0.75));
     }
 }

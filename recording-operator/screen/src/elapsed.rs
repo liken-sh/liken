@@ -72,12 +72,17 @@ impl Elapsed {
     }
 }
 
-/// A length as `H:MM:SS`.
+/// A length as `M:SS`, or as `H:MM:SS` from an hour on.
 pub fn text(seconds: f64) -> String {
     // A float that rounds down to just under a whole second would show the
     // second before it, on the frame that was scheduled for the change.
     let whole = (seconds + 1e-6).max(0.0) as u64;
-    format!("{}:{:02}:{:02}", whole / 3600, whole / 60 % 60, whole % 60)
+    let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
+    if hours == 0 {
+        format!("{minutes}:{seconds:02}")
+    } else {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    }
 }
 
 #[cfg(test)]
@@ -85,13 +90,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_length_has_hours_minutes_and_seconds() {
+    fn a_length_has_hours_only_when_it_needs_them() {
         let cases = [
-            (0.0, "0:00:00"),
-            (83.4, "0:01:23"),
+            (0.0, "0:00"),
+            (83.4, "1:23"),
+            (3599.9, "59:59"),
+            (3600.0, "1:00:00"),
             (7261.5, "2:01:01"),
             (36_000.0, "10:00:00"),
-            (-1.0, "0:00:00"),
+            (-1.0, "0:00"),
         ];
         for (seconds, want) in cases {
             assert_eq!(text(seconds), want);
@@ -101,8 +108,8 @@ mod tests {
     #[test]
     fn the_count_goes_on_between_lines() {
         let elapsed = Elapsed::new(83.4, 10.0);
-        assert_eq!(text(elapsed.at(10.5)), "0:01:23");
-        assert_eq!(text(elapsed.at(10.7)), "0:01:24");
+        assert_eq!(text(elapsed.at(10.5)), "1:23");
+        assert_eq!(text(elapsed.at(10.7)), "1:24");
     }
 
     #[test]
@@ -137,7 +144,7 @@ mod tests {
     fn the_next_change_is_the_next_whole_second() {
         let elapsed = Elapsed::new(83.25, 10.0);
         assert_eq!(elapsed.next_change(10.0), Some(10.75));
-        assert_eq!(text(elapsed.at(10.75)), "0:01:24");
+        assert_eq!(text(elapsed.at(10.75)), "1:24");
         assert_eq!(elapsed.next_change(10.75), Some(11.75));
     }
 

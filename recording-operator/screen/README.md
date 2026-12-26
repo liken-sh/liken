@@ -8,107 +8,108 @@ and this program draws what `control` serves. It has no input, no Kubernetes
 access, and no audio.
 
 [Plan 01](../plans/completed/01-a-screen-with-a-space-bar.md) has the design
-of both.
+of both, and [plan 06](../plans/completed/06-a-calmer-page.md) the reasons for
+the look of the page.
 
 ## What it shows
 
-| State | The border | The page |
+| State | The frame | The page |
 | --- | --- | --- |
 | Ready, quiet | None | The mixer inputs, the instruments and their sounds, and what became of the last session |
-| Ready, playing | None | Live levels, notes and pitches, and the reminder that nothing is being saved |
-| Ready, and no session can start | None | The words Not ready, why, and what to do. There is no hint about the space bar |
+| Ready, playing | None | The tuner and live rows, and that nothing is saved |
+| Ready, and no session can start | None | The words Not ready, why, and what to do. The space bar isn't offered |
 | Ready, and `control` asks for a dark screen | None | Nothing. Every pixel is black |
-| Starting | A thin pale line | That no audio has been saved yet |
-| Recording | Solid red | The session clock, the take, gaps and live rows |
-| Interrupted | Solid amber | The reason, and the length so far |
+| Starting | None | The tuner and live rows, and that nothing is saved yet |
+| Recording | Closed and red, with the header in it | The session clock, the tuner and live rows |
+| Interrupted | None. The header is amber | For how long nothing has been saved |
 | Stopping | Dashed red | That the room may still be recorded |
 | Unknown | Dashed amber | Whether a session may be running, and why the screen can't tell |
 
-A solid border is certain and a dashed one isn't. The state is always
+Only sound that is being saved has a closed frame. The state is always
 written out too, so nobody has to tell the colors apart.
+
+The header has the state, the clock of the session and what the space bar
+does. A fault of the whole room gets a tile there. The tile is amber when
+somebody can still act, as with `20 min of disk left`, `notes not saved` or
+`session not saved`. It has amber text on black when it is over, as with
+`0.4 s lost at 42:06`. The line at the foot has the longer sentences.
 
 ### Reading the rows
 
 During a sound check, play a note or bring an input above -60 dBFS. When
-`control` sends live readings, the table gives way to grey rows. It comes
-back after 30 seconds without music. Grey audio is unsaved. Levels from the
-mixer stay grey, even while stopping. Once recording begins, a line
-separates the sound check from the saved audio in green. Stopping before
-the first sample leaves the sound check alone.
+`control` sends live readings, the table gives way to the rows. It comes back
+after 30 seconds without music.
 
-The session clock counts recorded time. When you join a running session,
-the next report from the recorder can correct both the clock and the
-start of the time axis. The take clock counts from the first peak above
--50 dBFS, pauses in silence and starts a new take after eight quiet
-seconds. It doesn't split the recording.
+Each row has a name, a level and a trace. All traces and the tuner share one
+time axis. It ends at now, at the right edge, and has the last 13 seconds on a
+1920 × 1080 panel.
 
-The left column shows the session so far. The right one shows the last
-11 seconds on a 1920 × 1080 panel. Both use wall time. A labelled amber
-band marks a gap in the recording. A break in the stream leaves blank
-space where the screen has no readings. A stereo pair has its left channel
-above the line and its right below. The darker trace shows the peak, the
-lighter one the mean power over 150 ms. With peaks alone there is one trace.
+- **A filled green wave** is saved sound, and **a grey outline** is sound that
+  nobody saves. A row changes from one to the other at the moment when the
+  saving started or stopped.
+- **The height** is the peak. The part above -12 dBFS is pale. The number is
+  the highest peak in view, and there is none below -40 dBFS.
+- **The name** is bright while the input has sound above -40 dBFS, and for 3
+  seconds after that.
+- **An amber hole** through all rows is audio that the session lost. A break
+  in the stream leaves the rows empty.
+- **A stereo pair** has one row, with the louder side at each instant.
+- **The parts of a synthesizer** stand above its sound. The height of a note
+  is its key and its thickness how hard it was struck. The notes that sound
+  now are bright, a thin tail is what the pedal holds, and a bend bends the
+  note. Drums are short marks.
 
-The meter rises at once and falls 20 dB in 1.5 seconds. A mark and a
-number hold the highest peak for two seconds. Below -60 dBFS the number
-becomes `–`.
+Every input has its row from the start, and no row moves during a session.
+When a sound with more parts is chosen during a session, the last row takes
+the ones that are left, such as `3 more parts`. A sound with fewer parts
+leaves empty rows.
 
-- **Silent** lists inputs never heard since the last session ended. Check
-  this list during sound check and again when it lights up for the first
-  30 seconds of recording. An unplugged microphone can be on this list.
-- **no signal** in amber means a previously heard input stayed below
-  -80 dBFS for ten seconds. Check its cable, phantom power and mute.
-- **CLIP** on red means a peak reached -0.1 dBFS in the last ten seconds.
-  Red marks remain on the saved sound and beside the meter.
-- **keys, but no sound** means a key was down for two seconds without
-  sound above -60 dBFS from its instrument.
+With more inputs, the rows get lower. On a page 1080 pixels high, the tuner
+gets lower too when a row would have less than 36 pixels. When it would then
+have less than 26, the rows stand in two columns, each with its own time axis.
+32 inputs and 16 parts fit in that way.
 
-A bracket groups an instrument's notes with its sound. The recorder can
-save the sound even when it can't save the notes. An amber message names
-each affected instrument. Its live notes stay grey like the sound check
-and the session column keeps only the notes that were saved.
+A fault takes over the whole label of a row:
 
-Each part gets a staff when it first plays. Bright notes are held, thin
-tails show sustain, and the ticks at the right show pan and level. In a
-crowded session the wheel and pedal lanes disappear first. If some parts
-have to share space, the title gives the count. A newly played part can
-replace one that has rested for 30 seconds.
+- **`clip`** on red means that a peak reached -0.1 dBFS. It stays until the
+  session ends, and for 10 seconds when there is no session. The trace has a
+  red mark at the clip.
+- **`left silent 0:14`** on amber means that one side of a pair had sound
+  earlier and has been below -80 dBFS for 10 seconds, while the other side
+  plays. Check its cable, its phantom power and its mute.
+- **`no sound`** on amber means that a key was down for two seconds and the
+  instrument gave no sound above -60 dBFS.
 
-### Reading the pitch
+A single input that gives no sound is only dim. Its numbers are the same when
+nobody uses it and when its cable is broken, so look at the names while
+everyone plays.
 
-With a tuner, an input that holds one note for half a second gets a staff
-above its sound, on Ready and during a session. This alone also brings the
-live rows on Ready.
+### Reading the tuner
 
+The tuner has its place at the top on Ready and during a session, with or
+without a note. The loudest input with one clear note has it. Another input
+takes it over when it is 3 dB louder for a second, or when the first one has
+stopped for half a second.
+
+- **The box** around the letter shows how close the note is. A flat note fills
+  it from the floor and a sharp one from the ceiling, and it is fuller when the
+  note is closer. Within 5 cents it is solid and the words are `in tune`. It
+  stays solid until the note is 7 cents off. A note has to hold for a quarter
+  of a second first, so a fast run doesn't flash.
+- **The number** is the mean of the last 0.4 seconds, so a vibrato is read at
+  its middle.
+- **The letter** is smaller when more than one input sounds.
 - **The trace** runs along a middle line, which is the nearest note in tune.
-  Above it the pitch is sharp and below it flat. The faint band is 2 cents
-  wide on each side, and the other lines are at 10, 20 and 50 cents. The
-  scale is wider near the middle, where a player corrects the last cents.
-- **Each new note** starts again at its own middle line, with its name above
-  it when there is room. After a note of half a second or more, its mean
-  stands beside its name, without the attack.
-- **The large name** at the left is the note now, with the cents and the word
-  `flat`, `sharp` or `in tune`. The number is the mean of the last 0.4
-  seconds, so a vibrato is read at its middle. It changes at most four times
-  a second.
-- **In tune** means within 2 cents, and it lasts until the number would be 3.
-  The word then stands on a light plate. The bar at the end of the trace,
-  which is as long as the note is off, becomes a level line.
+  Above it the pitch is sharp and below it flat. The thick line is the mean and
+  the thin one the pitch itself. The grey area between the mean and the middle
+  line is the error. The band is 5 cents wide on each side, and the lines are
+  at 20 cents.
+- **Each note** has its name above it when there is room. After half a second
+  or more it also keeps its mean in cents.
 
-When the note ends, the name dims. It goes after 8 seconds, and the trace
-moves on to the left. The session column has no pitch, because the recorder
-doesn't save it. All names have sharps and no flats.
+When a note ends, its reading stays for 3 seconds, dimmer and marked `last`.
+The names are C♯, E♭, F♯, A♭ and B♭, as most players write them.
 
-The end of the trace is dim where the sound wasn't saved, for example while a
-session stops. An amber band hides it like everything else in a gap.
-
-The staff takes what height the other rows can spare. At most three inputs
-have one. When there is no room, the name and the cents stand at the left end
-of the sound in the row, and no input loses its row. An input that gets a
-staff keeps it for the session, but another one can take its place after 30
-seconds without a note.
-
-`A4 = 440 Hz` at the foot is the pitch that the notes are measured against.
 When the tuner can't listen, a grey line at the foot says why.
 
 ## The stream
@@ -158,22 +159,22 @@ count changes, the screen requests `GET /overview` beside the
 stream. It merges only a matching `session`. Track `peaks` and `means` start
 at second `from`. Each instrument channel lists `seconds` as a second
 number and pairs of key and milliseconds down. Gaps give the start and
-duration in seconds. `control` also sends the markers of a session, which
-the screen doesn't show.
+duration in seconds. `control` also sends the markers of a session.
 
-The lines fill in the time since the overview. The screen keeps up to
-12 hours of per-second history, with finer audio detail for the first
-five minutes it observes from the start. After a restart those minutes
-can look coarser. Without an overview the live rows take the whole width.
-With older control the screen uses arrival times, shows all recording
-inputs and keeps the table on Ready.
+From the overview the screen takes the gaps, the inputs that clipped or had
+sound, since when an input is silent, and the range of keys of each part. It
+draws only what it heard itself, so after a restart the traces begin at the
+right edge. It doesn't show `rms`, `means`, the markers, the pan and level of
+a part, or `tuner.reference`.
+
+With an older `control` the screen uses arrival times and keeps the table on
+Ready.
 
 An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. An explicit null peak means silence.
 A `ready` line that has a `message` and no
 `tracks` is from a studio that can't start a session, for example because the
-mixer is off. The screen then says Not ready and leaves out the hint about
-the space bar.
+mixer is off. The screen then says Not ready and doesn't offer the space bar.
 
 `last` is always the newest session that is over. `unsaved` is there when an
 older one isn't in the archive because of a fault. When there are several,
@@ -183,14 +184,14 @@ the newest of those.
 | `last.state` | The screen says |
 | --- | --- |
 | `saving` | That the session is being saved. With a `message`, that it isn't saved yet, and the message, which starts with the time of the next try when there is one |
-| `saved` | The directory beside Ready |
+| `saved` | The directory, beside Ready or at the foot while somebody plays |
 | `failed` | That the session needs help, and the message |
 | `empty` | That the session has no audio |
 
 With `unsaved`, both sessions are on the page:
 
 - When nothing is wrong with `last`, the sentence is about `unsaved`. The
-  heading says what became of `last`: that it is saved, that it is being saved,
+  header, or the foot while somebody plays, says what became of `last`: that it is saved, that it is being saved,
   or that it has no audio.
 - When `last` has a fault too, the sentence is about `last`. A short one after
   it says that an older session isn't saved either, and names its directory.
@@ -203,6 +204,7 @@ an older one shows only Ready for `empty`. It also ignores the `message` of
 `saving`.
 
 Long messages get smaller, wrap to a second line and then lose their end.
+Under the rows of a full page they have one line.
 
 `control` decides when the screen is dark, and the rest of a dark line is
 still the full picture. During an update, the two programs can be of
@@ -266,7 +268,7 @@ covered, or whose monitor is off, still draws and stays.
 
 ## How often it draws
 
-The page draws only when something on it changes. While meters move, it
+The page draws only when something on it changes. While the traces move, it
 draws at most 20 times a second. A dark screen is one picture, and the
 program goes on to check that its window is up to date.
 

@@ -46,11 +46,11 @@ fn ink(picture: &image::RgbImage, part: Rectangle<u32>) -> usize {
 fn both_sessions_are_on_the_page() {
     for (surface, prefix) in [(LAPTOP, ""), (RACK, "rack-")] {
         let mut studio = Studio::new(surface);
-        let (width, height) = surface;
+        let (_, height) = surface;
         let heading = Rectangle {
             x: height * 4 / 10,
             y: 0,
-            width: width / 2,
+            width: height * 6 / 10,
             height: height * 14 / 100,
         };
         for (last, last_fields) in LAST {

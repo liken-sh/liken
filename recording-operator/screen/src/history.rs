@@ -1,13 +1,14 @@
-//! History of this session, including the sound check still visible at its
-//! left edge. Detail uses seconds on control's clock. Both recordings of
-//! sound and summaries of keys use seconds since the first saved sample.
+//! The last seconds of every input, and what is still true of the session
+//! before them. Times are seconds on control's clock.
 
 mod pitch;
 mod sound;
-pub use pitch::{IN_TUNE, Note, Pitch, Reading};
-pub use sound::{Column, Sample, Sound};
+mod turn;
+pub use pitch::{ATTACK, Note, Pitch, Reading};
+pub use sound::{Sample, Sound};
+pub use turn::Turn;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::contract::{Line, State};
 use crate::elapsed::Elapsed;
@@ -15,29 +16,33 @@ use crate::meter::FLOOR;
 use crate::overview::Overview;
 use crate::score::Score;
 
-pub(crate) const HOURS: u64 = 12 * 3600;
+/// The length of the page's time axis, in seconds.
+pub const SHOWN: f64 = 13.4;
+
+/// How long a detail is kept, in seconds. It is a little more than the page
+/// shows, because the line at the left edge starts outside of it.
+pub(crate) const KEPT: f64 = SHOWN + 2.0;
 
 #[derive(Default, Debug)]
 pub struct History {
     pub tracks: BTreeMap<String, Sound>,
     pub score: Score,
+    pub turn: Turn,
+    /// The start and the length of each loss, in seconds of the session.
     pub gaps: Vec<(f64, f64)>,
     pub start: Option<f64>,
     pub interrupted: Option<f64>,
     /// From when until when nothing was saved since the start, as long as
-    /// the detail can still show it.
+    /// the page can still show it.
     pub unsaved: Vec<(f64, Option<f64>)>,
     pub last_active: Option<f64>,
     last_pitch: Option<f64>,
-    pub take: Option<f64>,
-    pub overview: bool,
     pub revision: u64,
     session: Option<String>,
     live: bool,
     last_detail: Option<f64>,
     offset: f64,
     last_time: Option<f64>,
-    music: Music,
 }
 
 impl History {
@@ -52,10 +57,30 @@ impl History {
     }
 
     pub(crate) fn scrolling(&self, at: f64) -> bool {
-        let left = self.now(at) - 17.;
+        let left = self.now(at) - KEPT;
         self.interrupted.is_some()
-            || self.start.is_some_and(|t| t > left)
+            || !self.lost(left).is_empty()
             || self.last_detail.is_some_and(|t| t > left)
+    }
+
+    /// From when until when the session lost audio, after this second. The
+    /// recorder knows it best, and this program sees it first.
+    pub fn lost(&self, after: f64) -> Vec<(f64, f64)> {
+        let start = self.start.unwrap_or_default();
+        let mut lost: Vec<_> = self
+            .gaps
+            .iter()
+            .map(|(at, length)| (start + at, start + at + length))
+            .collect();
+        for (from, until) in &self.unsaved {
+            if let Some(until) = until
+                && !lost.iter().any(|(a, b)| a < until && from < b)
+            {
+                lost.push((*from, *until));
+            }
+        }
+        lost.retain(|(_, until)| *until > after);
+        lost
     }
 
     pub(crate) fn hear(&mut self, line: &Line, at: f64, elapsed: Option<Elapsed>) {
@@ -113,14 +138,14 @@ impl History {
 
         let saved = self.start.filter(|_| line.state == State::Recording);
         self.unsaved
-            .retain(|(_, end)| end.is_none_or(|end| end > now - 60.));
+            .retain(|(_, end)| end.is_none_or(|end| end > now - KEPT));
         match self.unsaved.last_mut() {
             Some((_, end @ None)) if saved.is_some() => *end = Some(now),
             Some((_, None)) => {}
             _ if saved.is_none() && self.start.is_some() => self.unsaved.push((now, None)),
             _ => {}
         }
-        self.score.hear(line, now, saved);
+        self.score.hear(line, now);
         if self.score.active()
             || line
                 .tracks
@@ -139,77 +164,32 @@ impl History {
         }
         for track in &line.tracks {
             let sound = self.tracks.entry(track.name.clone()).or_default();
-            // Old control has no live sound check. Keep every active row
-            // including unmeasured channels as on the old screen.
-            sound.heard |= line.now.is_none() && self.start.is_some();
-            sound.hear(track, now, saved);
+            sound.hear(track, now, saved.is_some());
             if sound.pitch.sounds() && sound.pitch.since.is_some() {
                 self.last_pitch = Some(now);
                 self.last_detail = Some(now);
             }
         }
-        if let Some(start) = saved
-            && line
-                .tracks
-                .iter()
-                .any(|track| track.peak.is_some_and(|peak| peak > -50.0))
-        {
-            self.music.play(now - start);
-            self.take = self.music.duration();
-        }
+        self.turn.hear(&self.tracks, now);
+    }
+
+    /// Since when nothing is saved, in a session that saved something.
+    pub fn unsaved_since(&self) -> Option<f64> {
+        let (from, until) = self.unsaved.last()?;
+        until.is_none().then_some(*from)
     }
 
     pub(crate) fn merge(&mut self, past: &Overview) {
         if past.session.is_empty() || self.session.as_ref() != Some(&past.session) {
             return;
         }
-        self.overview = true;
         self.revision += 1;
         self.gaps.clone_from(&past.gaps);
         self.score.merge(&past.instruments);
-        let mut seconds = BTreeSet::new();
         for track in &past.tracks {
-            self.tracks.entry(track.name.clone()).or_default().merge(
-                self.start,
-                past.from,
-                track,
-                &mut seconds,
-            );
+            let sound = self.tracks.entry(track.name.clone()).or_default();
+            sound.merge(self.start, past.from, track);
         }
-        let mut music = Music::default();
-        for second in seconds {
-            music.play(second as f64);
-        }
-        // The overview can arrive after several lines. Preserve their
-        // fractional times when they continue the last take on disk.
-        if let Some(first) = self.music.first {
-            if music.last.is_none_or(|last| last + 8.0 <= first) {
-                return;
-            }
-            if self.music.last > music.last {
-                music.last = self.music.last;
-            }
-        }
-        self.music = music;
-        self.take = self.music.duration();
-    }
-}
-
-#[derive(Default, Debug)]
-struct Music {
-    first: Option<f64>,
-    last: Option<f64>,
-}
-
-impl Music {
-    fn play(&mut self, second: f64) {
-        if self.last.is_none_or(|last| second - last >= 8.0) {
-            self.first = Some(second);
-        }
-        self.last = Some(second);
-    }
-    fn duration(&self) -> Option<f64> {
-        Some(self.last? - self.first?)
     }
 }
 

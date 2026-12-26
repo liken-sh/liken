@@ -1,14 +1,14 @@
 //! The colors, sizes, and margins of the screen.
 //!
 //! `liken-iced` has the values that `liken`'s full-screen programs share.
-//! The rest belong to this screen: the colors of the states, the border, and
+//! The rest belong to this screen: the colors of the states and of sound, and
 //! type that has to be read across a room by someone holding an instrument.
 //!
 //! Every length is in canvas pixels.
 
 use iced_winit::core::Color;
 use liken_iced::palette;
-pub use liken_iced::screen::{TRACK_OPACITY, faded, fill, line_box, muted, rounded, text, track};
+pub use liken_iced::screen::{line_box, muted, rounded, text};
 
 use crate::studio::Status;
 
@@ -25,14 +25,7 @@ pub fn background(status: Status) -> Color {
     }
 }
 
-/// The text of the Ready screen, for someone who looks for it. It is
-/// bright enough for the hint about the
-/// space bar.
-pub fn quiet() -> Color {
-    faded(muted(), TRACK_OPACITY)
-}
-
-/// The border of Recording. The brand has no red, and people expect a red
+/// The frame of Recording. The brand has no red, and people expect a red
 /// light in a studio. White text on it has a contrast above 4.5 to 1.
 pub const RED: Color = Color::from_rgb8(0xc6, 0x2f, 0x2b);
 
@@ -45,17 +38,21 @@ pub fn amber() -> Color {
     palette::dark().warm
 }
 
-/// The width of the border, which is what someone sees from the corner of
-/// an eye.
-pub const BORDER: f32 = 36.0;
-
 pub const RULE: Color = Color::from_rgb8(0x33, 0x39, 0x40);
-pub const LIGHT: Color = Color::from_rgb8(0x93, 0xa8, 0x77);
+
+/// Saved sound, and the part of it that is near the end of the range.
+pub const SAVED: Color = Color::from_rgb8(0x6f, 0x86, 0x56);
+pub const SAVED_HOT: Color = Color::from_rgb8(0xd3, 0xe3, 0xb8);
+
+/// The outline of sound that nobody saves.
+pub const UNSAVED: Color = Color::from_rgb8(0x73, 0x7a, 0x82);
+pub const UNSAVED_HOT: Color = Color::from_rgb8(0xc4, 0xc9, 0xcf);
 
 pub fn mix(a: Color, b: Color, amount: f32) -> Color {
     let channel = |x: f32, y: f32| y + (x - y) * amount * a.a;
     Color::from_rgb(channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b))
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,8 +82,8 @@ mod tests {
             ("red text", RED_TEXT, page, 4.5),
             ("amber text", amber(), page, 4.5),
             ("muted text", muted(), page, 4.5),
-            // The quiet text is large, for which WCAG asks for 3 to 1.
-            ("quiet text", quiet(), ready, 3.0),
+            ("muted text on Ready", muted(), ready, 4.5),
+            ("dark on amber", page, amber(), 4.5),
         ];
         for (name, text, ground, want) in cases {
             let got = contrast(text, ground);

@@ -192,7 +192,9 @@ fn the_window_shows_the_stream_and_comes_back_after_it_ends() {
     let recording = workspace.picture("001.00.png");
     assert_eq!(recording.dimensions(), (1920, 1080));
     assert_eq!(recording.get_pixel(5, 500).0, RED);
-    assert_eq!(workspace.picture("005.00.png").get_pixel(5, 500).0, AMBER);
+    let interrupted = workspace.picture("005.00.png");
+    assert_eq!(interrupted.get_pixel(5, 50).0, AMBER);
+    assert_ne!(interrupted.get_pixel(5, 500).0, RED);
 }
 
 /// Ready is on the screen for days, so it must cost almost nothing. The

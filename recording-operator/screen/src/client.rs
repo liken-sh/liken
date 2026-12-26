@@ -54,8 +54,8 @@ impl Client {
     }
 
     fn turn(&mut self, at: f64) -> bool {
-        let mut page = Page::of(&self.studio, self.layout, at, Some(&self.page));
-        let changed = self.layers.update(&self.page, &mut page, at);
+        let page = Page::of(&self.studio, self.layout, at, Some(&self.page));
+        let changed = self.layers.update(&self.page, &page);
         self.page = page;
         changed
     }
@@ -105,11 +105,7 @@ impl Screen for Client {
     }
 
     fn next_frame(&self, at: f64) -> Option<f64> {
-        if self.layers.moving() {
-            Some(at)
-        } else {
-            self.studio.next_change(at)
-        }
+        self.studio.next_change(at)
     }
 }
 

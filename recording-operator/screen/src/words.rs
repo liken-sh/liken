@@ -5,39 +5,38 @@
 
 use crate::contract::{Last, LastState, Line};
 use crate::elapsed;
-use crate::meter::Mark;
 use crate::studio::{Doubt, Status, Studio};
 
 /// The text of one picture. Two equal values draw the same, apart from the
-/// time and the meters of a session that is being recorded.
+/// clock and the rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Words {
     pub status: Status,
-    pub studio: String,
-    /// The state, in the brand's symbols and a word or two.
+    /// Nothing happens in the room, so the page is what the studio has.
+    pub quiet: bool,
     pub state: &'static str,
-    /// The length of a session that isn't being recorded now. During
-    /// Recording the time moves, so it isn't part of the words.
-    pub stood_at: Option<String>,
-    /// What the state means, the most important sentence first.
-    pub sentences: Vec<Sentence>,
+    /// What the state means, beside it.
+    pub fact: Option<Sentence>,
+    /// What is wrong with the whole room, the most important first.
+    pub tiles: Vec<Tile>,
     /// What the space bar does.
     pub action: Option<&'static str>,
-    /// The fact in the corner of the page.
-    pub fact: Option<Sentence>,
-    pub tracks: Vec<Track>,
-    /// Why there is no pitch. A session doesn't depend on it, so it is
-    /// never a warning.
-    pub tuner: Option<String>,
+    /// Everything else, the most important first.
+    pub sentences: Vec<Sentence>,
+}
+
+/// A fault of the whole room, in a few words for the header.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tile {
+    pub text: String,
+    /// It is over, so nobody has to act now.
+    pub over: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sentence {
     pub text: String,
     pub tone: Tone,
-    /// The names in a sentence that lists the tracks. The page shortens it
-    /// with [`records`] when it is long.
-    pub names: Vec<String>,
 }
 
 /// How much a sentence matters to a person in the room.
@@ -56,46 +55,23 @@ impl Tone {
         Sentence {
             text: text.into(),
             tone: self,
-            names: Vec::new(),
         }
     }
-}
-
-/// The name of a track beside its meter.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Track {
-    pub name: String,
-    /// Only noise has come from the track for a while.
-    pub silent: bool,
 }
 
 impl Words {
     pub fn of(studio: &Studio, at: f64) -> Self {
         let status = studio.status(at);
         let line = studio.line();
-        let stood_at = studio.elapsed(at).map(elapsed::text);
+        let quiet = status == Status::Ready && (blocked(line) || !studio.history.flowing(at));
         Self {
             status,
-            studio: line.studio.clone(),
+            quiet,
             state: state(status, line),
-            sentences: sentences(status, line, stood_at.as_deref()),
-            stood_at: stood_at.filter(|_| matches!(status, Status::Interrupted | Status::Stopping)),
+            fact: fact(status, studio, quiet, at),
+            tiles: tiles(status, studio),
             action: action(status, line),
-            fact: fact(status, line),
-            tracks: line
-                .tracks
-                .iter()
-                .zip(studio.readings(at))
-                .map(|(track, reading)| Track {
-                    name: track.name.clone(),
-                    silent: reading.mark == Mark::NoSignal,
-                })
-                .collect(),
-            tuner: line
-                .tuner
-                .as_ref()
-                .filter(|tuner| tuner.state == "failed")
-                .and_then(|tuner| tuner.message.clone()),
+            sentences: sentences(status, studio, quiet, at),
         }
     }
 }
@@ -114,10 +90,10 @@ fn state(status: Status, line: &Line) -> &'static str {
         Status::Ready if blocked(line) => "Not ready",
         Status::Ready => "Ready",
         Status::Starting => "Starting",
-        Status::Recording => "● Recording",
-        Status::Interrupted => "▲ Recording interrupted",
-        Status::Stopping => "■ Stopping",
-        Status::Unknown(_) => "? Unknown",
+        Status::Recording => "Recording",
+        Status::Interrupted => "Interrupted",
+        Status::Stopping => "Stopping",
+        Status::Unknown(_) => "Unknown",
     }
 }
 
@@ -126,64 +102,103 @@ fn state(status: Status, line: &Line) -> &'static str {
 fn action(status: Status, line: &Line) -> Option<&'static str> {
     match status {
         Status::Ready if blocked(line) => None,
-        Status::Ready => Some("start recording"),
+        Status::Ready => Some("record"),
         Status::Starting | Status::Recording | Status::Interrupted => Some("stop"),
         Status::Stopping | Status::Unknown(_) => None,
     }
 }
 
-fn sentences(status: Status, line: &Line, stood_at: Option<&str>) -> Vec<Sentence> {
+fn sentences(status: Status, studio: &Studio, quiet: bool, at: f64) -> Vec<Sentence> {
+    let line = studio.line();
     let warning = line.message.as_ref().map(|text| Tone::Warning.say(text));
-    match status {
-        Status::Ready => [warning, tracks(line)]
-            .into_iter()
-            .chain(over(line))
-            .flatten()
-            .collect(),
-        Status::Starting => [
-            warning,
-            Some(Tone::Plain.say("No audio has been saved yet. Wait for the red border")),
-            tracks(line),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+    let mut sentences: Vec<Sentence> = match status {
+        Status::Unknown(doubt) => {
+            let stood_at = studio.elapsed(at).map(elapsed::text);
+            return unknown(doubt, line, stood_at.as_deref());
+        }
+        Status::Ready => {
+            // The header of a quiet page has room for the last session.
+            let last = last(line).filter(|_| !quiet);
+            let over = over(line).into_iter().flatten();
+            warning.into_iter().chain(over).chain(last).collect()
+        }
+        Status::Starting => warning.into_iter().collect(),
         Status::Recording => {
-            let live: Vec<_> = line
-                .instruments
-                .iter()
-                .filter(|i| !i.saving)
-                .map(|i| i.name.as_str())
-                .collect();
+            let live = unsaved_notes(line);
             let notes = (!live.is_empty()).then(|| {
-                Tone::Warning.say(format!(
-                    "Recording audio. Notes from {} are not being saved.",
-                    live.join(", ")
-                ))
+                let names = live.join(", ");
+                Tone::Warning.say(format!("Notes from {names} are not being saved"))
             });
             notes.into_iter().chain(warning).collect()
         }
-        Status::Interrupted => [
-            line.message.as_ref().map(|text| Tone::Plain.say(text)),
-            // The message can be about something else, such as a key press, so
-            // this doesn't point at it.
-            Some(
-                Tone::Quiet
-                    .say("No audio is being saved now. Recording continues when the audio returns"),
-            ),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-        Status::Stopping => [
-            Some(Tone::Plain.say("This room may still be recorded until this screen says Ready")),
-            warning,
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-        Status::Unknown(doubt) => unknown(doubt, line, stood_at),
+        Status::Interrupted => {
+            let ends = Tone::Quiet.say("Recording continues when the audio returns");
+            warning.into_iter().chain([ends]).collect()
+        }
+        Status::Stopping => {
+            let ends =
+                Tone::Quiet.say("This room may still be recorded until this screen says Ready");
+            warning.into_iter().chain([ends]).collect()
+        }
+    };
+    // A session doesn't depend on the tuner, so this is never a warning.
+    let tuner = line.tuner.as_ref().filter(|tuner| tuner.state == "failed");
+    let why = tuner.and_then(|tuner| tuner.message.as_ref());
+    sentences.extend(why.map(|text| Tone::Quiet.say(text)));
+    sentences
+}
+
+fn unsaved_notes(line: &Line) -> Vec<&str> {
+    let live = line.instruments.iter().filter(|i| !i.saving);
+    live.map(|i| i.name.as_str()).collect()
+}
+
+/// What is wrong with the whole room. Something that can still be helped is
+/// before something that is over.
+fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
+    let line = studio.line();
+    let now = |text: String| Tile { text, over: false };
+    let mut tiles = Vec::new();
+    match status {
+        Status::Ready => {
+            let trouble = [&line.last, &line.unsaved].into_iter().flatten();
+            if trouble.into_iter().any(Last::in_trouble) {
+                tiles.push(now("session not saved".into()));
+            }
+        }
+        Status::Recording | Status::Interrupted | Status::Stopping => {
+            let session = line.session.as_ref();
+            if let Some(free) = session.and_then(|s| s.free_seconds)
+                && free < 3600.0
+            {
+                let minutes = (free / 60.0).max(0.0) as u64;
+                tiles.push(now(format!("{minutes} min of disk left")));
+            }
+            if status == Status::Recording && !unsaved_notes(line).is_empty() {
+                tiles.push(now("notes not saved".into()));
+            }
+            tiles.extend(lost(studio).map(|text| Tile { text, over: true }));
+        }
+        Status::Starting | Status::Unknown(_) => {}
     }
+    tiles
+}
+
+/// How much audio the session lost, and when it last lost some.
+fn lost(studio: &Studio) -> Option<String> {
+    let count = studio.line().session.as_ref()?.gaps;
+    let gaps = &studio.history.gaps;
+    let Some((at, _)) = gaps.last() else {
+        // The recorder counts a loss before it says when it was.
+        return match count {
+            0 => None,
+            1 => Some("audio lost once".into()),
+            _ => Some(format!("audio lost {count} times")),
+        };
+    };
+    let seconds: f64 = gaps.iter().map(|(_, length)| length).sum();
+    let last = if gaps.len() > 1 { ", last at" } else { " at" };
+    Some(format!("{seconds:.1} s lost{last} {}", elapsed::text(*at)))
 }
 
 /// An old message can't explain a doubt that the screen has by itself, so
@@ -211,30 +226,6 @@ fn unknown(doubt: Doubt, line: &Line, stood_at: Option<&str>) -> Vec<Sentence> {
     .into_iter()
     .flatten()
     .collect()
-}
-
-/// The names of the tracks that a session records.
-fn tracks(line: &Line) -> Option<Sentence> {
-    let names: Vec<String> = line.tracks.iter().map(|track| track.name.clone()).collect();
-    (!names.is_empty()).then(|| Sentence {
-        text: records(&names, names.len()),
-        tone: Tone::Quiet,
-        names,
-    })
-}
-
-/// The sentence with the first `shown` names, and the number of the others.
-pub fn records(names: &[String], shown: usize) -> String {
-    let mut parts = names[..shown].to_vec();
-    if shown < names.len() {
-        parts.push(format!("{} more", names.len() - shown));
-    }
-    let list = match parts.as_slice() {
-        [one, two] => format!("{one} and {two}"),
-        [most @ .., last] if !most.is_empty() => format!("{}, and {last}", most.join(", ")),
-        _ => parts.concat(),
-    };
-    format!("Records {list}")
 }
 
 /// What a person has to know about the sessions that are over.
@@ -292,40 +283,48 @@ fn open(last: &Last) -> Option<Sentence> {
     }
 }
 
-fn fact(status: Status, line: &Line) -> Option<Sentence> {
+/// What the state means for somebody who plays. A quiet Ready page says what
+/// became of the last session instead.
+fn fact(status: Status, studio: &Studio, quiet: bool, at: f64) -> Option<Sentence> {
     match status {
-        Status::Ready => {
-            let last = line.last.as_ref()?;
-            let named = |what: &str| match &last.directory {
-                Some(directory) => format!("{what}: {directory}"),
-                None => what.into(),
+        Status::Ready if quiet => last(studio.line()),
+        Status::Ready => Some(Tone::Plain.say("nothing is saved")),
+        Status::Starting => Some(Tone::Plain.say("nothing is saved yet")),
+        Status::Interrupted => {
+            let since = studio.history.interrupted?;
+            let seconds = (studio.history.now(at) - since).max(0.0);
+            let time = match seconds {
+                ..60.0 => format!("{} s", seconds as u64),
+                _ => elapsed::text(seconds),
             };
-            match last.state {
-                // The sentence about it has the directory already.
-                _ if last.in_trouble() => None,
-                LastState::Saved => Some(Tone::Quiet.say(named("Last session saved"))),
-                // The sentence is about the older session, so the corner has
-                // all that the page says about this one.
-                LastState::Saving if older(line).is_some() => {
-                    Some(Tone::Quiet.say(named("Saving the last session")))
-                }
-                LastState::Empty if older(line).is_some() => {
-                    Some(Tone::Warning.say("The last session has no audio"))
-                }
-                LastState::Saving => last.directory.as_ref().map(|name| Tone::Quiet.say(name)),
-                LastState::Failed | LastState::Empty | LastState::Other => None,
-            }
+            Some(Tone::Plain.say(format!("nothing is saved for {time}")))
         }
-        // Nothing is recorded yet, and the line's count is from before the
-        // doubt.
-        Status::Starting | Status::Unknown(_) => None,
-        Status::Recording | Status::Interrupted | Status::Stopping => {
-            Some(match line.session.as_ref()?.gaps {
-                0 => Tone::Quiet.say("No gaps"),
-                1 => Tone::Warning.say("1 gap"),
-                gaps => Tone::Warning.say(format!("{gaps} gaps")),
-            })
+        Status::Stopping => Some(Tone::Plain.say("wait, it may still be recording")),
+        Status::Recording | Status::Unknown(_) => None,
+    }
+}
+
+/// What became of the last session, when no sentence says it.
+fn last(line: &Line) -> Option<Sentence> {
+    let last = line.last.as_ref()?;
+    let named = |what: &str| match &last.directory {
+        Some(directory) => format!("{what}: {directory}"),
+        None => what.into(),
+    };
+    match last.state {
+        // The sentence about it has the directory already.
+        _ if last.in_trouble() => None,
+        LastState::Saved => Some(Tone::Quiet.say(named("Last session saved"))),
+        // The sentence is about the older session, so this is all that the
+        // page says about this one.
+        LastState::Saving if older(line).is_some() => {
+            Some(Tone::Quiet.say(named("Saving the last session")))
         }
+        LastState::Empty if older(line).is_some() => {
+            Some(Tone::Warning.say("The last session has no audio"))
+        }
+        LastState::Saving => last.directory.as_ref().map(|name| Tone::Quiet.say(name)),
+        LastState::Failed | LastState::Empty | LastState::Other => None,
     }
 }
 
@@ -361,38 +360,139 @@ mod tests {
         format!(r#"{{"state":"{state}"{session}{rest}}}"#)
     }
 
+    /// The facts and the tiles of a line, two seconds after it arrived.
+    fn header(line: &str) -> (Option<String>, Vec<String>) {
+        let words = after(line);
+        let tiles = words.tiles.into_iter().map(|tile| tile.text).collect();
+        (words.fact.map(|fact| fact.text), tiles)
+    }
+
     #[test]
-    fn an_interruption_says_what_ends_it_without_the_message() {
-        let words = after(&in_state("interrupted", ""));
+    fn a_state_says_what_it_means_for_a_player() {
+        for (state, want) in [
+            ("ready", None),
+            ("starting", Some("nothing is saved yet")),
+            ("recording", None),
+            ("interrupted", Some("nothing is saved for 2 s")),
+            ("stopping", Some("wait, it may still be recording")),
+            ("unknown", None),
+        ] {
+            assert_eq!(header(&in_state(state, "")).0.as_deref(), want, "{state}");
+        }
+    }
+
+    #[test]
+    fn a_long_interruption_counts_minutes() {
+        let mut studio = Studio::default();
+        for at in 0..75 {
+            studio.hear(
+                &Heard::Line(r#"{"state":"interrupted"}"#.into()),
+                f64::from(at),
+            );
+        }
+        let fact = Words::of(&studio, 74.5).fact.unwrap().text;
+        assert_eq!(fact, "nothing is saved for 1:14");
+    }
+
+    #[test]
+    fn a_healthy_session_has_no_tiles() {
+        let healthy = r#"{"state":"recording","session":{"name":"a","free_seconds":3600}}"#;
+        assert_eq!(header(healthy), (None, vec![]));
+    }
+
+    #[test]
+    fn what_can_still_be_helped_is_before_what_is_over() {
+        let line = r#"{"state":"recording","session":{"name":"a","gaps":2,"free_seconds":1230},
+            "instruments":[{"name":"organ","saving":true},{"name":"piano","saving":false}]}"#;
         assert_eq!(
-            texts(&words),
-            ["No audio is being saved now. Recording continues when the audio returns"]
+            header(line).1,
+            [
+                "20 min of disk left",
+                "notes not saved",
+                "audio lost 2 times"
+            ]
+        );
+        assert_eq!(
+            texts(&after(line)),
+            ["Notes from piano are not being saved"]
         );
     }
 
     #[test]
-    fn recording_names_only_the_instruments_whose_notes_are_not_saved() {
-        let words = after(&in_state(
-            "recording",
-            r#","instruments":[
-            {"name":"organ","saving":true},{"name":"piano","saving":false}]"#,
-        ));
+    fn a_loss_says_how_much_and_when() {
+        let lost = |gaps: &str| {
+            let mut studio = Studio::default();
+            let line = r#"{"state":"recording","session":{"name":"a","seconds":2600,"gaps":1}}"#;
+            studio.hear(&Heard::Line(line.into()), 0.0);
+            let past = format!(r#"{{"session":"a","gaps":{gaps}}}"#);
+            let past = serde_json::from_str(&past).unwrap();
+            studio.hear(&Heard::Overview(Box::new(past)), 0.0);
+            Words::of(&studio, 0.0).tiles
+        };
+        let over = |text: &str| Tile {
+            text: text.into(),
+            over: true,
+        };
+        assert_eq!(lost("[]"), [over("audio lost once")]);
+        assert_eq!(lost("[[2526.2,0.4]]"), [over("0.4 s lost at 42:06")]);
         assert_eq!(
-            texts(&words),
-            ["Recording audio. Notes from piano are not being saved."]
+            lost("[[1063,1.8],[2526.2,0.4]]"),
+            [over("2.2 s lost, last at 42:06")]
         );
+    }
+
+    #[test]
+    fn a_session_with_a_fault_has_a_tile_on_ready() {
+        for (last, want) in [
+            (r#"{"state":"saved"}"#, vec![]),
+            (r#"{"state":"saving"}"#, vec![]),
+            (r#"{"state":"failed"}"#, vec!["session not saved"]),
+            (
+                r#"{"state":"saving","message":"No"}"#,
+                vec!["session not saved"],
+            ),
+        ] {
+            let tiles = |field: &str| header(&format!(r#"{{"state":"ready","{field}":{last}}}"#)).1;
+            assert_eq!(tiles("last"), want, "{last}");
+            assert_eq!(tiles("unsaved"), want, "{last}");
+        }
+    }
+
+    /// The page says what became of the newest session, also when somebody
+    /// plays already.
+    #[test]
+    fn a_page_with_music_keeps_the_last_session_and_says_that_nothing_is_saved() {
+        let words = after(
+            r#"{"state":"ready","live":true,"tracks":[{"name":"kick","peak":-9}],
+                "last":{"state":"saved","directory":"a/b"}}"#,
+        );
+        assert!(!words.quiet);
+        assert_eq!(words.fact, Some(Tone::Plain.say("nothing is saved")));
+        assert_eq!(texts(&words), ["Last session saved: a/b"]);
+    }
+
+    #[test]
+    fn a_tuner_that_failed_says_why_and_is_no_warning() {
+        let tuner = |state: &str| {
+            let line = format!(
+                r#"{{"state":"ready","tuner":{{"state":"{state}","message":"No access"}}}}"#
+            );
+            after(&line).sentences
+        };
+        assert_eq!(tuner("failed"), [Tone::Quiet.say("No access")]);
+        assert_eq!(tuner("starting"), []);
     }
 
     #[test]
     fn every_state_is_named() {
         let cases = [
-            ("ready", "Ready", Some("start recording")),
+            ("ready", "Ready", Some("record")),
             ("starting", "Starting", Some("stop")),
-            ("recording", "● Recording", Some("stop")),
-            ("interrupted", "▲ Recording interrupted", Some("stop")),
-            ("stopping", "■ Stopping", None),
-            ("unknown", "? Unknown", None),
-            ("rehearsing", "? Unknown", None),
+            ("recording", "Recording", Some("stop")),
+            ("interrupted", "Interrupted", Some("stop")),
+            ("stopping", "Stopping", None),
+            ("unknown", "Unknown", None),
+            ("rehearsing", "Unknown", None),
         ];
         for (state, name, action) in cases {
             let words = after(&in_state(state, ""));
@@ -406,7 +506,7 @@ mod tests {
             let words = after(&format!(r#"{{"state":"ready"{rest}}}"#));
             (words.state, words.action)
         };
-        let ready = ("Ready", Some("start recording"));
+        let ready = ("Ready", Some("record"));
         let tracks = r#","tracks":[{"name":"kick"}]"#;
         let message = r#","message":"The mixer is off""#;
         assert_eq!(words(message), ("Not ready", None));
@@ -421,7 +521,7 @@ mod tests {
             texts(&during),
             [
                 "A session may be running",
-                "The session's length was 0:01:23 at the last report"
+                "The session's length was 1:23 at the last report"
             ]
         );
 
@@ -479,57 +579,6 @@ mod tests {
             let words = after(&in_state(state, r#","message":"Hello""#));
             assert!(texts(&words).contains(&"Hello"), "{state}: {words:?}");
         }
-    }
-
-    #[test]
-    fn only_a_session_that_stands_still_has_its_length_in_the_words() {
-        let length = |state: &str| after(&format!(r#"{{"state":"{state}",{SESSION}}}"#)).stood_at;
-        assert_eq!(length("interrupted").as_deref(), Some("0:01:23"));
-        assert_eq!(length("stopping").as_deref(), Some("0:01:23"));
-        assert_eq!(length("starting"), None);
-        assert_eq!(length("recording"), None);
-    }
-
-    #[test]
-    fn the_gaps_of_a_session_are_in_the_corner() {
-        let gaps = |gaps: u64| {
-            after(&format!(
-                r#"{{"state":"recording","session":{{"name":"a","gaps":{gaps}}}}}"#
-            ))
-            .fact
-        };
-        assert_eq!(gaps(0), Some(Tone::Quiet.say("No gaps")));
-        assert_eq!(gaps(1), Some(Tone::Warning.say("1 gap")));
-        assert_eq!(gaps(3), Some(Tone::Warning.say("3 gaps")));
-    }
-
-    #[test]
-    fn the_tracks_of_the_next_session_are_a_sentence() {
-        let sentence = |names: &[&str]| {
-            let tracks: Vec<String> = names
-                .iter()
-                .map(|name| format!(r#"{{"name":"{name}"}}"#))
-                .collect();
-            let words = after(&format!(
-                r#"{{"state":"ready","tracks":[{}]}}"#,
-                tracks.join(",")
-            ));
-            texts(&words).join("")
-        };
-        assert_eq!(sentence(&[]), "");
-        assert_eq!(sentence(&["kick"]), "Records kick");
-        assert_eq!(sentence(&["kick", "vocal"]), "Records kick and vocal");
-        assert_eq!(
-            sentence(&["kick", "bass", "vocal"]),
-            "Records kick, bass, and vocal"
-        );
-    }
-
-    #[test]
-    fn a_shortened_list_counts_the_names_that_it_leaves_out() {
-        let names = ["kick", "bass", "vocal"].map(String::from);
-        assert_eq!(records(&names, 2), "Records kick, bass, and 1 more");
-        assert_eq!(records(&names, 1), "Records kick and 2 more");
     }
 
     #[test]
@@ -663,21 +712,5 @@ mod tests {
                 "{state}"
             );
         }
-    }
-
-    #[test]
-    fn a_track_with_only_noise_is_marked() {
-        let mut studio = Studio::default();
-        let line = r#"{"state":"recording","session":{"name":"a"},
-            "tracks":[{"name":"kick","peak":-9},{"name":"vocal","peak":-144.5}]}"#;
-        for at in [0.0, 4.0, 8.0, 12.0] {
-            studio.hear(&Heard::Line(line.into()), at);
-        }
-        let silent: Vec<bool> = Words::of(&studio, 12.0)
-            .tracks
-            .iter()
-            .map(|track| track.silent)
-            .collect();
-        assert_eq!(silent, [false, true]);
     }
 }

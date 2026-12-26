@@ -17,20 +17,34 @@ use image::Rgb;
 use studio::{LAPTOP, RACK, Studio, example, tracks};
 use studio_screen::look;
 
-/// The colors at the corner of the surface and in the middle of the space
-/// after the first dash of the top border, which together identify the
-/// border.
-fn border(picture: &image::RgbImage) -> (Kind, Kind) {
-    (
-        kind(*picture.get_pixel(2, 2)),
-        kind(*picture.get_pixel(134, 2)),
-    )
+/// What the edge of the surface looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    None,
+    Closed(Kind),
+    Dashed(Kind),
+    /// Only the top has a color, which is no frame.
+    Top(Kind),
+}
+
+fn edge(picture: &image::RgbImage) -> Edge {
+    let (width, height) = picture.dimensions();
+    let color = kind(*picture.get_pixel(1, 1));
+    let has = |(x, y): (u32, u32)| kind(*picture.get_pixel(x, y)) == color;
+    let top = (0..width).all(|x| has((x, 1)));
+    let bottom = (0..width).all(|x| has((x, height - 2)));
+    let sides = (0..height).all(|y| has((1, y)) && has((width - 2, y)));
+    match (top, bottom && sides) {
+        _ if color == Kind::Ground => Edge::None,
+        (true, true) => Edge::Closed(color),
+        (true, false) => Edge::Top(color),
+        (false, _) => Edge::Dashed(color),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Ground,
-    Pale,
     Red,
     Amber,
 }
@@ -47,7 +61,6 @@ fn kind(pixel: Rgb<u8>) -> Kind {
     match () {
         () if near(look::RED) => Kind::Red,
         () if near(look::amber()) => Kind::Amber,
-        () if near(look::muted()) => Kind::Pale,
         () => Kind::Ground,
     }
 }
@@ -60,40 +73,40 @@ fn count(picture: &image::RgbImage, want: Kind) -> usize {
 }
 
 #[test]
-fn every_example_has_the_border_of_its_state() {
+fn only_a_session_that_is_saved_has_a_closed_frame() {
     let cases = [
-        ("ready", (Kind::Ground, Kind::Ground)),
-        ("ready-first-use", (Kind::Ground, Kind::Ground)),
-        ("ready-saving", (Kind::Ground, Kind::Ground)),
-        ("ready-failed", (Kind::Ground, Kind::Ground)),
-        ("ready-key-failed", (Kind::Ground, Kind::Ground)),
-        ("ready-no-studio", (Kind::Ground, Kind::Ground)),
-        ("ready-mixer-off", (Kind::Ground, Kind::Ground)),
-        ("ready-retrying", (Kind::Ground, Kind::Ground)),
-        ("ready-empty", (Kind::Ground, Kind::Ground)),
-        ("ready-older-failed", (Kind::Ground, Kind::Ground)),
-        ("ready-both-unsaved", (Kind::Ground, Kind::Ground)),
-        ("ready-dark", (Kind::Ground, Kind::Ground)),
-        ("starting", (Kind::Pale, Kind::Pale)),
-        ("recording", (Kind::Red, Kind::Red)),
-        ("recording-warning", (Kind::Red, Kind::Red)),
-        ("interrupted", (Kind::Amber, Kind::Amber)),
-        ("stopping", (Kind::Red, Kind::Ground)),
-        ("unknown-during-session", (Kind::Amber, Kind::Ground)),
-        ("unknown-idle", (Kind::Amber, Kind::Ground)),
-        ("ready-tuner-starting", (Kind::Ground, Kind::Ground)),
-        ("ready-tuner-failed", (Kind::Ground, Kind::Ground)),
-        ("ready-tuner-pitch", (Kind::Ground, Kind::Ground)),
-        ("recording-tuner-pitch", (Kind::Red, Kind::Red)),
+        ("ready", Edge::None),
+        ("ready-first-use", Edge::None),
+        ("ready-saving", Edge::None),
+        ("ready-failed", Edge::None),
+        ("ready-key-failed", Edge::None),
+        ("ready-no-studio", Edge::None),
+        ("ready-mixer-off", Edge::None),
+        ("ready-retrying", Edge::None),
+        ("ready-empty", Edge::None),
+        ("ready-older-failed", Edge::None),
+        ("ready-both-unsaved", Edge::None),
+        ("ready-dark", Edge::None),
+        ("starting", Edge::None),
+        ("recording", Edge::Closed(Kind::Red)),
+        ("recording-warning", Edge::Closed(Kind::Red)),
+        ("interrupted", Edge::Top(Kind::Amber)),
+        ("stopping", Edge::Dashed(Kind::Red)),
+        ("unknown-during-session", Edge::Dashed(Kind::Amber)),
+        ("unknown-idle", Edge::Dashed(Kind::Amber)),
+        ("ready-tuner-starting", Edge::None),
+        ("ready-tuner-failed", Edge::None),
+        ("ready-tuner-pitch", Edge::None),
+        ("recording-tuner-pitch", Edge::Closed(Kind::Red)),
     ];
-    let mut studio = Studio::new(LAPTOP);
     for (name, want) in cases {
+        let mut studio = Studio::new(LAPTOP);
         studio.hear_until(&example(name), 12);
         let output = match name {
             "recording" | "interrupted" | "starting" | "stopping" => format!("old-{name}"),
             _ => name.into(),
         };
-        assert_eq!(border(&studio.draw(&output)), want, "{name}");
+        assert_eq!(edge(&studio.draw(&output)), want, "{name}");
     }
 }
 
@@ -104,7 +117,7 @@ fn every_example_is_tested() {
     for name in studio::examples() {
         assert!(
             source.contains(&format!("(\"{name}\", ")),
-            "{name}.json has no case in every_example_has_the_border_of_its_state"
+            "{name}.json has no case in only_a_session_that_is_saved_has_a_closed_frame"
         );
     }
 }
@@ -124,34 +137,41 @@ fn a_warning_on_the_ready_screen_is_drawn_in_amber() {
 }
 
 #[test]
-fn a_louder_track_has_a_longer_bar_and_a_clip_is_red() {
-    let mut studio = Studio::new(LAPTOP);
-    let mut picture = |peak: f64| {
-        studio.hear_until(&tracks("recording", 1, |_| peak), 1);
-        studio.draw("bar")
-    };
-    let bar = |picture: &image::RgbImage| {
-        let fill = look::fill().into_rgba8();
-        picture
-            .pixels()
-            .filter(|pixel| pixel.0[..] == fill[..3])
-            .count()
+fn a_louder_track_has_a_higher_wave_and_a_clip_is_red() {
+    let picture = |peak: f64| {
+        let mut studio = Studio::new(LAPTOP);
+        studio.hear_until(&tracks("recording", 1, |_| peak), 5);
+        studio.draw("wave")
     };
     let (quiet, loud, clipping) = (picture(-40.0), picture(-10.0), picture(0.0));
 
-    assert!(bar(&quiet) > 0);
-    assert!(bar(&loud) > bar(&quiet) * 2);
-    assert!(count(&clipping, Kind::Red) > count(&loud, Kind::Red) + 500);
+    assert!(pixels(&quiet, look::SAVED) > 1000);
+    assert!(pixels(&loud, look::SAVED) > 4 * pixels(&quiet, look::SAVED));
+    assert_eq!(pixels(&quiet, look::SAVED_HOT), 0);
+    assert!(pixels(&loud, look::SAVED_HOT) > 500);
+    assert!(count(&clipping, Kind::Red) > count(&loud, Kind::Red) + 5000);
+}
+
+fn pixels(picture: &image::RgbImage, color: iced_winit::core::Color) -> usize {
+    let [r, g, b, _] = color.into_rgba8();
+    let near = |pixel: &&Rgb<u8>| {
+        let channels = pixel.0.iter().zip([r, g, b]);
+        channels
+            .into_iter()
+            .all(|(one, other)| one.abs_diff(other) < 8)
+    };
+    picture.pixels().filter(near).count()
 }
 
 #[test]
-fn a_dead_track_turns_amber_after_ten_seconds() {
-    let mut studio = Studio::new(LAPTOP);
-    let dead = tracks("recording", 2, |track| [-12.0, -144.5][track]);
-    studio.hear_until(&dead, 9);
-    assert_eq!(count(&studio.draw("dead"), Kind::Amber), 0);
-    studio.hear_until(&dead, 1);
-    assert!(count(&studio.draw("dead"), Kind::Amber) > 200);
+fn sound_is_filled_only_while_it_is_saved() {
+    for state in ["starting", "stopping", "interrupted"] {
+        let mut studio = Studio::new(LAPTOP);
+        studio.hear_until(&tracks(state, 1, |_| -20.0), 5);
+        let picture = studio.draw(&format!("outline-{state}"));
+        assert_eq!(pixels(&picture, look::SAVED), 0, "{state}");
+        assert!(pixels(&picture, look::UNSAVED) > 200, "{state}");
+    }
 }
 
 /// The parts that don't move are kept between frames, so a picture must not
@@ -176,8 +196,8 @@ fn a_silent_stream_does_not_look_ready() {
     studio.hear_until(&example("ready"), 1);
     studio.wait(6);
     assert_eq!(
-        border(&studio.draw("silent-after-ready")),
-        (Kind::Amber, Kind::Ground)
+        edge(&studio.draw("silent-after-ready")),
+        Edge::Dashed(Kind::Amber)
     );
 }
 
@@ -190,11 +210,11 @@ fn a_studio_without_a_name_is_still_unknown() {
     assert!(line.contains(r#""studio":"""#));
     studio.hear_until(&line, 1);
     let picture = studio.draw("unknown-without-a-name");
-    assert_eq!(border(&picture), (Kind::Amber, Kind::Ground));
+    assert_eq!(edge(&picture), Edge::Dashed(Kind::Amber));
 }
 
 #[test]
-fn many_tracks_and_other_surfaces_keep_the_border_and_every_meter() {
+fn many_tracks_and_other_surfaces_keep_the_frame() {
     let cases = [
         ("recording-18-tracks", LAPTOP, 18),
         ("recording-32-tracks", LAPTOP, 32),
@@ -213,16 +233,7 @@ fn many_tracks_and_other_surfaces_keep_the_border_and_every_meter() {
         studio.hear_until(&line.replace("\"peak\":0.0", "\"peak\":-14.0"), 2);
         let picture = studio.draw(name);
 
-        let (width, height) = surface;
-        let edges = [
-            (1, height / 2),
-            (width - 2, height / 2),
-            (width / 2, 1),
-            (width / 2, height - 2),
-        ];
-        for (x, y) in edges {
-            assert_eq!(kind(*picture.get_pixel(x, y)), Kind::Red, "{name}");
-        }
+        assert_eq!(edge(&picture), Edge::Closed(Kind::Red), "{name}");
     }
 }
 
@@ -269,7 +280,7 @@ fn a_long_sentence_at_the_foot_stays_on_a_portrait_page() {
         studio.hear_until(&line.to_string(), 1);
         let picture = studio.draw(name);
         let ground = *picture.get_pixel(400, 700);
-        let below = (20..780).flat_map(|x| (524..600).map(move |y| (x, y)));
+        let below = (0..800).flat_map(|x| (1268..1280).map(move |y| (x, y)));
         let drawn = below.filter(|(x, y)| *picture.get_pixel(*x, *y) != ground);
         assert_eq!(drawn.count(), 0, "{name}");
     }

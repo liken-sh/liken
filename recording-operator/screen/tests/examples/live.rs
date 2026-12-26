@@ -3,58 +3,47 @@
 
 use crate::song;
 use crate::studio::{LAPTOP, Studio};
-use crate::{Kind, border};
+use crate::{Edge, Kind, edge, pixels};
 use studio_screen::look;
 
 #[test]
-fn the_border_follows_the_last_line() {
+fn the_frame_and_the_color_of_the_sound_follow_the_last_line() {
     use Kind::*;
     for (name, want) in [
-        ("recording", (Red, Red)),
-        ("recording-10", (Red, Red)),
-        ("recording-start", (Red, Red)),
-        ("recording-rig", (Red, Red)),
-        ("recording-sparse", (Red, Red)),
-        ("recording-live-keys", (Red, Red)),
-        ("recording-sparse-start", (Red, Red)),
-        ("recording-trouble", (Red, Red)),
-        ("recording-parts-16", (Red, Red)),
-        ("recording-crowded", (Red, Red)),
-        ("patch-mode", (Red, Red)),
-        ("flowing", (Ground, Ground)),
-        ("flowing-sparse", (Ground, Ground)),
-        ("ready-quiet", (Ground, Ground)),
-        ("starting", (Pale, Pale)),
-        ("stopping", (Red, Ground)),
-        ("interrupted", (Amber, Amber)),
-        ("unknown", (Amber, Ground)),
-        ("dark", (Ground, Ground)),
+        ("recording", Edge::Closed(Red)),
+        ("recording-10", Edge::Closed(Red)),
+        ("recording-start", Edge::Closed(Red)),
+        ("recording-rig", Edge::Closed(Red)),
+        ("recording-sparse", Edge::Closed(Red)),
+        ("recording-live-keys", Edge::Closed(Red)),
+        ("recording-sparse-start", Edge::Closed(Red)),
+        ("recording-trouble", Edge::Closed(Red)),
+        ("recording-parts-16", Edge::Closed(Red)),
+        ("recording-crowded", Edge::Closed(Red)),
+        ("patch-mode", Edge::Closed(Red)),
+        ("flowing", Edge::None),
+        ("flowing-sparse", Edge::None),
+        ("ready-quiet", Edge::None),
+        ("starting", Edge::None),
+        ("stopping", Edge::Dashed(Red)),
+        ("interrupted", Edge::Top(Amber)),
+        ("unknown", Edge::Dashed(Amber)),
+        ("dark", Edge::None),
     ] {
         let (lines, overview) = song::example(name);
         let mut studio = Studio::new(LAPTOP);
         studio.replay(&lines, overview.as_deref());
         let picture = studio.draw(name);
-        assert_eq!(border(&picture), want, "{name}");
-        // Both columns of the recording must contain saved sound. A
-        // sound check before the key press must never get its color.
-        let sound = |left, right| {
-            let [r, g, b, _] = look::LIGHT.into_rgba8();
-            (left..right).any(|x| (190..990).any(|y| picture.get_pixel(x, y).0 == [r, g, b]))
-        };
-        let bright_silent_label =
-            || (64..152).any(|x| (998..1034).any(|y| picture.get_pixel(x, y).0[0] > 215));
+        assert_eq!(edge(&picture), want, "{name}");
+        let saved = pixels(&picture, look::SAVED) > 1000;
+        let unsaved = pixels(&picture, look::UNSAVED) > 1000;
         match name {
-            "recording-sparse-start" => assert!(bright_silent_label()),
-            "recording-sparse" => assert!(!bright_silent_label()),
             "recording" | "recording-crowded" | "recording-live-keys" => {
-                assert!(sound(352, 792), "{name}: overview");
-                assert!(sound(836, 1716), "{name}: detail");
+                assert_eq!((saved, unsaved), (true, false), "{name}");
             }
-            "recording-start" => {
-                assert!(!sound(836, 1060));
-                assert!(sound(1080, 1716));
-            }
-            "flowing" | "flowing-sparse" => assert!(!sound(356, 1716)),
+            // The sound check is still in view.
+            "recording-start" => assert_eq!((saved, unsaved), (true, true)),
+            "flowing" | "flowing-sparse" => assert_eq!((saved, unsaved), (false, true)),
             "dark" => assert!(picture.pixels().all(|p| p.0 == [0; 3])),
             _ => {}
         }
@@ -94,56 +83,86 @@ fn crowded_frame() {
     );
 }
 
-#[test]
-fn the_clock_does_not_turn_unsaved_audio_green() {
+const MIC: &str = r#"[{"name":"mic","peak":-10}]"#;
+
+/// A studio that was in each state for this many seconds, with one loud
+/// input.
+fn through(states: &[(&str, u32)]) -> Studio {
     let mut studio = Studio::new(LAPTOP);
-    studio.replay(r#"{"state":"recording","now":10000,"session":{"name":"a","seconds":30},"tracks":[{"name":"mic","peak":-10}]}
-{"state":"interrupted","now":11000,"session":{"name":"a","seconds":30},"tracks":[{"name":"mic","peak":-10}]}
-{"state":"recording","now":12000,"session":{"name":"a","seconds":31},"tracks":[{"name":"mic","peak":-10}]}"#, None);
-    let image = studio.draw("recovery");
-    let [r, g, b, _] = look::LIGHT.into_rgba8();
-    assert_eq!(image.get_pixel(1554, 310).0, [r, g, b]);
-    assert_ne!(image.get_pixel(1634, 310).0, [r, g, b]);
+    let (mut now, mut seconds) = (10, 30);
+    for (state, length) in states {
+        for _ in 0..*length {
+            now += 1;
+            seconds += u32::from(*state == "recording");
+            let session = format!(r#","session":{{"name":"a","seconds":{seconds}}}"#);
+            let session = if *state == "ready" { "" } else { &session };
+            let line = format!(
+                r#"{{"state":"{state}","live":true,"now":{now}000{session},"tracks":{MIC}}}"#
+            );
+            studio.replay(&line, None);
+        }
+    }
+    studio
+}
+
+/// The color of the sound this many seconds ago, just above the ground of the
+/// only row.
+fn sound(picture: &image::RgbImage, ago: f64) -> [u8; 3] {
+    picture.get_pixel((1860. - ago * 100.) as u32, 490).0
 }
 
 #[test]
-fn a_mixer_level_while_stopping_is_grey_even_after_recording() {
-    let mut studio = Studio::new(LAPTOP);
-    studio.replay(r#"{"state":"recording","now":10000,"session":{"name":"a","seconds":30},"tracks":[{"name":"mic","peak":-10}]}
-{"state":"stopping","now":11000,"session":{"name":"a","seconds":30},"tracks":[{"name":"mic","peak":-10}]}"#, None);
-    let image = studio.draw("stopping-mixer");
-    let [r, g, b, _] = look::muted().into_rgba8();
-    assert_eq!(image.get_pixel(1730, 310).0, [r, g, b]);
+fn a_loss_is_a_hole_and_not_green() {
+    let picture =
+        through(&[("recording", 8), ("interrupted", 3), ("recording", 3)]).draw("recovery");
+    let [r, g, b, _] = look::SAVED.into_rgba8();
+    assert_eq!(sound(&picture, 1.), [r, g, b]);
+    assert_ne!(sound(&picture, 3.5), [r, g, b]);
+    assert_eq!(sound(&picture, 8.), [r, g, b]);
+    assert!(pixels(&picture, look::amber()) > 1000);
 }
 
 #[test]
-fn a_cancelled_start_has_no_saved_region() {
-    let mut studio = Studio::new(LAPTOP);
-    studio.replay(r#"{"state":"starting","now":6000,"session":{"name":"a","seconds":0},"tracks":[{"name":"mic","peak":-10}]}
-{"state":"stopping","now":8000,"session":{"name":"a","seconds":0},"tracks":[{"name":"mic","peak":-10}]}
-{"state":"stopping","now":9000,"session":{"name":"a","seconds":0},"tracks":[{"name":"mic","peak":-10}]}"#, None);
-    let image = studio.draw("stopping-empty");
-    let [r, g, b, _] = look::RED_TEXT.into_rgba8();
-    assert_ne!(image.get_pixel(1636, 250).0, [r, g, b]);
+fn a_row_changes_where_the_saving_stopped() {
+    let [r, g, b, _] = look::SAVED.into_rgba8();
+    for state in ["stopping", "interrupted"] {
+        let picture = through(&[("recording", 9), (state, 4)]).draw(&format!("{state}-row"));
+        assert_ne!(sound(&picture, 2.), [r, g, b], "{state}");
+        assert_eq!(sound(&picture, 6.), [r, g, b], "{state}");
+    }
 }
 
+/// A row has its place before anybody plays, and keeps it.
 #[test]
-fn a_held_note_is_as_dim_as_sound_check_only_while_unsaved() {
-    let mut studio = Studio::new(LAPTOP);
-    studio.replay(r#"{"state":"ready","now":1000,"live":true,"instruments":[{"name":"keys","channels":[{"channel":1,"notes":[[60,90,100,null]]}]}]}
-{"state":"recording","now":2000,"session":{"name":"a","seconds":1},"instruments":[{"name":"keys","saving":true,"channels":[{"channel":1,"notes":[[60,90,100,null]]}]}]}
-{"state":"recording","now":3000,"session":{"name":"a","seconds":2},"instruments":[{"name":"keys","saving":false,"channels":[{"channel":1,"notes":[[60,90,100,null]]}]}]}
-{"state":"recording","now":4000,"session":{"name":"a","seconds":3},"instruments":[{"name":"keys","saving":true,"channels":[{"channel":1,"notes":[[60,90,100,null]]}]}]}"#, None);
-    let image = studio.draw("recording-keys-resumed");
-    // Measure the middle of each second, clear of the session boundary.
-    let note = |x| {
-        (230..335)
-            .map(|y| image.get_pixel(x, y).0[0])
-            .max()
-            .unwrap()
+fn no_row_moves_when_somebody_plays() {
+    let line = |now: u32, peaks: [f64; 3]| {
+        let [kick, voice, keys] = peaks;
+        format!(
+            r#"{{"state":"recording","now":{now}000,"session":{{"name":"a","seconds":{now}}},
+            "tracks":[{{"name":"kick","peak":{kick}}},{{"name":"voice","peak":{voice}}},{{"name":"keys-1","peak":{keys}}}],
+            "instruments":[{{"name":"organ","tracks":["keys-1"],"saving":true,"selection":"Reed"}}]}}"#
+        )
+        .replace('\n', "")
     };
-    assert!(note(1436).abs_diff(note(1596)) <= 2);
-    assert!(note(1596) > look::RULE.into_rgba8()[0]);
-    assert!(note(1516) > note(1596));
-    assert_eq!(note(1516), note(1676));
+    let picture = |peaks: [f64; 3]| {
+        let mut studio = Studio::new(LAPTOP);
+        for now in 1..20 {
+            studio.replay(&line(now, peaks), None);
+        }
+        studio.draw("fixed-rows")
+    };
+    let rules = |picture: &image::RgbImage| -> Vec<u32> {
+        let [r, g, b, _] = look::RULE.into_rgba8();
+        let quiet = |y: &u32| (530..850).all(|x| picture.get_pixel(x, *y).0 == [r, g, b]);
+        (450..1000).filter(quiet).collect()
+    };
+    let silent = rules(&picture([-90., -90., -90.]));
+    assert_eq!(silent.len(), 3);
+    for playing in 0..3 {
+        let mut peaks = [-90.; 3];
+        peaks[playing] = -12.;
+        let mut want = silent.clone();
+        want.remove(playing);
+        assert_eq!(rules(&picture(peaks)), want, "row {playing}");
+    }
 }

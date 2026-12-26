@@ -1,28 +1,29 @@
-//! One fixed set of labels, a slowly growing overview and a moving detail.
-pub mod border;
-mod divide;
+//! One page: a header, the tuner, and a row for everything that a studio
+//! has. All of it has its place from the start and keeps it.
 mod foot;
-mod marks;
-mod meters;
+mod grid;
+mod header;
+mod keys;
+mod lane;
 mod note;
 pub mod pen;
-mod pitch;
 mod rows;
-mod staff;
-mod statement;
+mod sound;
+mod table;
+mod tuner;
 
 use crate::{
     contract::Instrument,
     dark, elapsed, look,
-    meter::{Mark, Reading},
-    score::View,
     studio::{Status, Studio},
     words::Words,
 };
+use grid::Grid;
 use iced_wgpu::Renderer;
 use iced_widget::canvas::{self, Cache, Frame};
 use iced_winit::core::{Color, Point, Rectangle, Size, Theme, mouse};
-use rows::Rows;
+use lane::Lane;
+use rows::{Alarm, Row, Slots};
 
 type Canvas = Frame<Renderer>;
 
@@ -41,19 +42,13 @@ impl Layout {
         }
     }
 
-    pub fn of(&self, n: f32) -> f32 {
-        self.unit * n
+    fn height(&self) -> f32 {
+        self.size.height / self.unit
     }
 
     /// The right edge of the page.
     fn right(&self) -> f32 {
-        self.size.width / self.unit - 64.
-    }
-
-    /// The width of a sentence at the foot. A line that is any longer is
-    /// hard to read.
-    fn foot(&self) -> f32 {
-        (self.right() - 64.).min(1792.)
+        self.size.width / self.unit - 60.
     }
 }
 
@@ -68,37 +63,23 @@ pub fn snapped(r: Rectangle) -> (Point, Size) {
     )
 }
 
+/// The part of the page that changes only now and then.
 #[derive(Clone, PartialEq)]
 struct Fixed {
     words: Words,
+    clock: Option<String>,
     instruments: Vec<Instrument>,
-    rows: Rows,
-    table: bool,
-    early: bool,
-    span: f64,
-    overview: bool,
-    notes: Vec<foot::Notice>,
-    /// The room that the notes have.
-    foot: f32,
-    disk: Option<String>,
-    /// The pitch of A4, while a pitch is on the page.
-    reference: Option<String>,
+    grid: Grid,
+    rows: Vec<Row>,
 }
 
 #[derive(Clone, PartialEq)]
 pub struct Page {
     fixed: Fixed,
+    slots: Slots,
     pub dark: bool,
     now: f64,
-    start: Option<f64>,
-    elapsed: Option<String>,
-    take: Option<String>,
-    readings: Vec<Reading>,
     revision: u64,
-    peak_at: f64,
-    rows: Rows,
-    fade: f32,
-    slide: f32,
 }
 
 impl Page {
@@ -106,170 +87,62 @@ impl Page {
         self.fixed.words.status
     }
 
+    /// Whether the page has the tuner and the rows.
+    fn live(&self) -> bool {
+        !self.dark && !self.fixed.words.quiet && !matches!(self.status(), Status::Unknown(_))
+    }
+
     pub fn of(studio: &Studio, layout: Layout, at: f64, old: Option<&Self>) -> Self {
-        let h = &studio.history;
-        let line = studio.line();
         let words = Words::of(studio, at);
-        let status = words.status;
-        let dark = dark::covers(studio, at);
-        let table = status == Status::Ready && (!h.flowing(at) || words.action.is_none());
-        let visible = !dark && !matches!(status, Status::Unknown(_));
-        let now = if visible && (!table || old.is_some_and(|p| p.fade > 0.)) {
-            h.now(at)
-        } else {
-            0.
+        let session = matches!(
+            words.status,
+            Status::Recording | Status::Interrupted | Status::Stopping
+        );
+        let slots = Slots::of(studio.line(), old.map(|page| &page.slots));
+        let mut page = Self {
+            fixed: Fixed {
+                clock: studio.elapsed(at).filter(|_| session).map(elapsed::text),
+                instruments: Vec::new(),
+                grid: slots.lay(layout.height()),
+                rows: Vec::new(),
+                words,
+            },
+            slots,
+            dark: dark::covers(studio, at),
+            now: 0.,
+            revision: studio.history.revision,
         };
-        let start = h.start.filter(|_| {
-            matches!(
-                status,
-                Status::Recording | Status::Interrupted | Status::Stopping
-            )
-        });
-        let length = start.map_or(0., |s| now - s);
-        let span = divide::scale(length).0;
-        let overview = start.is_some() && h.overview;
-        let instruments = line
-            .instruments
-            .iter()
-            .map(|i| Instrument {
+        if page.live() {
+            page.now = studio.history.now(at);
+            page.fixed.rows = rows::rows(studio, &page.slots, &page.fixed.grid, page.now);
+        } else {
+            let instruments = studio.line().instruments.iter();
+            let still = |instrument: &Instrument| Instrument {
                 channels: Vec::new(),
-                ..i.clone()
-            })
-            .collect::<Vec<_>>();
-        let notes = if let Some(old) = old
-            && old.fixed.words == words
-            && old.fixed.table == table
-            && old.fixed.foot == layout.foot()
-        {
-            old.fixed.notes.clone()
-        } else {
-            foot::notices(&words, table, layout.foot())
-        };
-        let count = notes.iter().map(|n| n.lines).sum();
-        let rows = if visible {
-            Rows::new(
-                studio,
-                now,
-                count,
-                old.map(|p| &p.fixed.rows).unwrap_or(&Rows::default()),
-            )
-        } else {
-            Rows::default()
-        };
-        let disk = line
-            .session
-            .as_ref()
-            .filter(|_| start.is_some())
-            .and_then(|s| s.free_seconds)
-            .map(statement::disk);
-        let reference = line
-            .tuner
-            .as_ref()
-            .and_then(|tuner| tuner.reference)
-            .filter(|hertz| {
-                (1. ..10_000.).contains(hertz) && rows.list.iter().any(|row| row.pitch.is_some())
-            })
-            .map(|hertz| format!("A4 = {} Hz", (hertz * 10.).round() / 10.));
-        let fixed = Fixed {
-            words,
-            instruments,
-            rows: rows.clone(),
-            table,
-            early: start.is_some() && length < 30.,
-            span,
-            overview,
-            notes,
-            foot: layout.foot(),
-            disk,
-            reference,
-        };
-        let mut readings = if visible { studio.readings(at) } else { vec![] };
-        let mut peak_at = at;
-        if let Some(old) = old
-            && at - old.peak_at < 0.25
-            && old.fixed.words.tracks == fixed.words.tracks
-            && old.status() == status
-        {
-            peak_at = old.peak_at;
-            for (r, before) in readings.iter_mut().zip(&old.readings) {
-                if matches!(r.mark, Mark::Peak(_) | Mark::BelowScale)
-                    && matches!(before.mark, Mark::Peak(_) | Mark::BelowScale)
-                {
-                    r.mark = before.mark;
-                }
-            }
+                ..instrument.clone()
+            };
+            page.fixed.instruments = instruments.map(still).collect();
         }
-        Self {
-            fixed,
-            dark,
-            now,
-            start,
-            elapsed: studio.elapsed(at).map(elapsed::text),
-            take: h.take.map(minutes),
-            readings,
-            revision: h.revision,
-            peak_at,
-            rows,
-            fade: if table { 0. } else { 1. },
-            slide: if overview { 1. } else { 0. },
-        }
+        page
     }
-
-    fn length(&self) -> f64 {
-        self.start.map_or(0., |s| (self.now - s).max(0.))
-    }
-    fn column(&self) -> usize {
-        (self.length() * 220. / self.fixed.span) as usize
-    }
-}
-
-fn minutes(t: f64) -> String {
-    let t = (t + 1e-6) as u64;
-    format!("{}:{:02}", t / 60, t % 60)
 }
 
 #[derive(Default)]
 pub struct Layers {
-    names: Cache<Renderer>,
-    session: Cache<Renderer>,
-    detail: Cache<Renderer>,
-    motion: motion::Motion,
+    still: Cache<Renderer>,
+    moving: Cache<Renderer>,
 }
 
-mod motion;
-
 impl Layers {
-    pub fn update(&mut self, old: &Page, page: &mut Page, at: f64) -> bool {
-        self.motion.animate(old, page, at);
-        let still = old.fixed != page.fixed
-            || old.rows != page.rows
-            || old.fade != page.fade
-            || old.slide != page.slide;
-        if still {
-            self.names.clear();
+    /// Forgets what is out of date, and says whether the picture changes.
+    pub fn update(&mut self, old: &Page, page: &Page) -> bool {
+        if old.fixed != page.fixed {
+            self.still.clear();
         }
-        if still || old.column() != page.column() || old.revision != page.revision {
-            self.session.clear();
+        if old != page {
+            self.moving.clear();
         }
-        if !still && page.fade == 0. && old.dark == page.dark {
-            return false;
-        }
-        if still
-            || old.now != page.now
-            || old.revision != page.revision
-            || old.readings != page.readings
-            || old.elapsed != page.elapsed
-            || old.take != page.take
-            || old.start != page.start
-        {
-            self.detail.clear();
-            return true;
-        }
-        old.dark != page.dark
-    }
-
-    pub fn moving(&self) -> bool {
-        self.motion.active()
+        old != page
     }
 }
 
@@ -283,20 +156,10 @@ struct Sheet<'a> {
     p: &'a Page,
     studio: &'a Studio,
     layout: Layout,
-    left: f32,
-    now: f32,
-    right: f32,
     ground: Color,
-    ink: Color,
 }
 
 impl Sheet<'_> {
-    fn x(&self, t: f64) -> f32 {
-        self.now - ((self.p.now - t) * 80.).round() as f32
-    }
-    fn sx(&self, t: f64) -> f32 {
-        352. + (440. * t / self.p.fixed.span).round() as f32
-    }
     fn rect(&self, f: &mut Canvas, x: f32, y: f32, w: f32, h: f32, color: Color) {
         let u = self.layout.unit;
         let (pt, size) = snapped(Rectangle {
@@ -309,20 +172,114 @@ impl Sheet<'_> {
             f.fill_rectangle(pt, size, color);
         }
     }
-    fn view(&self) -> View {
-        View {
-            unit: self.layout.unit,
-            left: self.left,
-            right: self.now,
-            fade: self.p.fade,
-            now: self.p.now,
-            span: self.p.fixed.span,
-            start: self.p.start,
-            background: self.ground,
+
+    fn lane(&self, row: &Row) -> Lane {
+        Lane::of(
+            &self.layout,
+            &self.p.fixed.grid,
+            row.place.column,
+            self.p.now,
+        )
+    }
+
+    /// The parts of the page that have a time axis, from their top to their
+    /// bottom. The rows below the tuner continue its axis when they are in
+    /// one column.
+    fn panes(&self) -> Vec<(Lane, f32, f32)> {
+        let grid = &self.p.fixed.grid;
+        let whole = Lane::whole(&self.layout, self.p.now);
+        let top = grid.tuner.0 + if grid.dense { 8. } else { 40. };
+        if grid.columns < 2 {
+            return vec![(whole, top, grid.bottom)];
+        }
+        let rows = grid.tuner.0 + grid.tuner.1 + 8.;
+        let column = |i| Lane::of(&self.layout, grid, i, self.p.now);
+        vec![
+            (whole, top, rows - 16.),
+            (column(0), rows, grid.bottom),
+            (column(1), rows, grid.bottom),
+        ]
+    }
+
+    /// The time axis, with its numbers under the rows.
+    fn axis(&self, f: &mut Canvas) {
+        let panes = self.panes();
+        let base = self.p.fixed.grid.bottom + 36.;
+        for (i, (lane, top, bottom)) in panes.iter().enumerate() {
+            for back in [5., 10.] {
+                let x = lane.x(lane.now - back);
+                self.rect(f, x, *top, 1., bottom - top, look::RULE);
+            }
+            // With two columns, the first pane is the tuner alone.
+            if panes.len() > 1 && i == 0 {
+                continue;
+            }
+            let c = look::muted();
+            use pen::Side::*;
+            self.text(f, (lane.number, base), "dB", 26., c, Right);
+            for (back, label) in [(5., "5 s ago"), (10., "10")] {
+                self.text(f, (lane.x(lane.now - back), base), label, 26., c, Center);
+            }
+            self.text(f, (lane.to, base), "now", 26., c, Right);
         }
     }
-    fn blend(&self, c: Color) -> Color {
-        look::mix(c, self.ground, self.p.fade)
+
+    fn label(&self, f: &mut Canvas, row: &Row) {
+        let lane = self.lane(row);
+        let grid = &self.p.fixed.grid;
+        let (top, height) = (row.place.top, row.place.height);
+        let bottom = top + height;
+        let color = match row.alarm {
+            Some(alarm) => {
+                let (ground, ink) = match alarm {
+                    Alarm::Fault => (look::amber(), look::background(Status::Recording)),
+                    Alarm::Clip => (look::RED, Color::WHITE),
+                };
+                let u = self.layout.unit;
+                let left = lane.left - 14.;
+                let shape = Rectangle {
+                    x: left * u,
+                    y: (top + 3.) * u,
+                    width: (lane.number + 14. - left) * u,
+                    height: (height - 4.) * u,
+                };
+                f.fill(&look::rounded(shape, 4. * u), ground);
+                ink
+            }
+            None if row.bright => look::text(),
+            None => look::muted(),
+        };
+        let base = top + height / 2. + 0.33 * grid.text;
+        let value = pen::width(&row.value, grid.text);
+        let gap = if row.value.is_empty() { 0. } else { 14. };
+        let room = lane.number - lane.left - value - gap;
+        self.name(f, (lane.left, base), &row.name, grid.text, color, room);
+        let right = (lane.number, base);
+        self.text(f, right, &row.value, grid.text, color, pen::Side::Right);
+        if row.notes.is_none() {
+            let width = lane.to - lane.from;
+            self.rect(f, lane.from, bottom - 1., width, 1., look::RULE);
+        }
+    }
+
+    /// A loss of audio is a hole through everything that happened then.
+    fn lost(&self, f: &mut Canvas) {
+        for (lane, top, bottom) in self.panes() {
+            for (from, until) in self.studio.history.lost(lane.first()) {
+                let left = lane.within(from);
+                let right = lane.within(until).max(left + 10.).min(lane.to);
+                let (width, height) = (right - left, bottom - top);
+                self.rect(f, left, top, width, height, look::amber());
+                self.rect(
+                    f,
+                    left + 4.,
+                    top + 10.,
+                    width - 8.,
+                    height - 20.,
+                    self.ground,
+                );
+            }
+        }
     }
 }
 
@@ -341,82 +298,39 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
             return vec![];
         }
         let size = bounds.size();
-        let layout = Layout::new(size);
-        let right = layout.right();
         let s = Sheet {
             p,
             studio: self.studio,
-            layout,
-            left: 356. + 480. * p.slide,
-            now: right - 140.,
-            right,
+            layout: Layout::new(size),
             ground: look::background(p.status()),
-            ink: if p.start.is_some() {
-                look::text()
-            } else {
-                look::muted()
-            },
         };
-        let still = self.layers.names.draw(renderer, size, |f| {
-            border::draw(f, &layout, p.status());
+        let still = self.layers.still.draw(renderer, size, |f| {
+            s.frame(f);
             s.header(f);
             if matches!(p.status(), Status::Unknown(_)) {
                 s.unknown(f);
-                return;
-            }
-            if p.fade < 1. {
-                s.table(f);
-            }
-            s.foot(f);
-            if p.fade > 0. {
-                s.axes(f, true);
-                for row in &p.rows.list {
-                    s.labels(f, row);
-                    s.pitch_scale(f, row);
+            } else if p.live() {
+                s.axis(f);
+                for row in &p.fixed.rows {
+                    s.label(f, row);
                 }
+                s.foot(f, p.fixed.grid.bottom + 44.);
+            } else {
+                let bottom = s.notices(f);
+                s.table(f, bottom);
             }
         });
-        let mut layers = vec![still];
-        if matches!(p.status(), Status::Unknown(_)) || p.fade == 0. {
-            return layers;
+        if !p.live() {
+            return vec![still];
         }
-        if p.slide > 0. {
-            layers.push(self.layers.session.draw(renderer, size, |f| {
-                for row in &p.rows.list {
-                    s.past(f, row);
-                    s.music(f, row, true);
-                }
-                if p.slide < 1. {
-                    s.rect(
-                        f,
-                        352.,
-                        182.,
-                        442.,
-                        p.rows.end - 182.,
-                        look::faded(s.ground, 1. - p.slide),
-                    );
-                }
-            }));
-        }
-        layers.push(self.layers.detail.draw(renderer, size, |f| {
-            s.clock(f);
-            for row in &p.rows.list {
-                s.music(f, row, false);
+        let moving = self.layers.moving.draw(renderer, size, |f| {
+            s.tuner(f);
+            for row in &p.fixed.rows {
                 s.sound(f, row);
-                s.trace(f, row);
+                s.keys(f, row);
             }
-            s.across(f);
-            for row in &p.rows.list {
-                s.pitch(f, row);
-            }
-            // During a move the old rows can still reach the new foot.
-            let foot = p.rows.axis - 36.;
-            if p.rows.end > foot {
-                s.rect(f, 40., foot, right - 16., 1044. - foot, s.ground);
-                s.axes(f, false);
-                s.foot(f);
-            }
-        }));
-        layers
+            s.lost(f);
+        });
+        vec![still, moving]
     }
 }

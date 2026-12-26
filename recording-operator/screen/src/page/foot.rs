@@ -1,126 +1,81 @@
-//! Reserve room for warnings before dividing up the staves.
-use super::{
-    Canvas, Sheet,
-    pen::{self, Side::Left},
-};
-use crate::{
-    look,
-    studio::Status,
-    words::{Tone, Words},
-};
+//! Sentences under the page. A session and its sound don't wait for them, so
+//! they have the smallest place, and never push a row away.
 use iced_winit::core::{Color, Point, Size};
 
-#[derive(Clone, PartialEq)]
-pub struct Notice {
-    text: String,
-    size: f32,
-    color: Color,
-    pub lines: usize,
-}
+use super::{
+    Canvas, Sheet,
+    lane::LEFT,
+    pen::{self, Side::Left},
+};
+use crate::{look, words::Tone};
 
-pub fn notices(words: &Words, table: bool, width: f32) -> Vec<Notice> {
-    if matches!(words.status, Status::Unknown(_)) {
-        return vec![];
+const SIZE: f32 = 26.;
+
+/// The color of a sentence of this tone.
+fn color(tone: Tone) -> Color {
+    match tone {
+        Tone::Warning => look::amber(),
+        Tone::Quiet => look::muted(),
+        _ => look::text(),
     }
-    let fact = words
-        .fact
-        .as_ref()
-        .filter(|_| !table && words.status == Status::Ready);
-    words
-        .sentences
-        .iter()
-        .filter(|s| s.names.is_empty())
-        .chain(fact)
-        .map(|s| {
-            let warning = s.tone == Tone::Warning || words.status == Status::Interrupted;
-            let color = if warning { look::amber() } else { look::text() };
-            (&s.text, color, 2.)
-        })
-        .chain(words.tuner.iter().map(|why| (why, look::muted(), 1.)))
-        .map(|(text, color, most)| {
-            let size = pen::fit(text, &[32., 30., 28., 26., 24.], Size::new(width, 44.));
-            let room = Size::new(width, most * look::line_box(size) + 0.1);
-            let text = pen::start(text, size, room);
-            let lines = if pen::measure(&text, size, width).height > 44. {
-                2
-            } else {
-                1
-            };
-            Notice {
-                text,
-                size,
-                lines,
-                color,
-            }
-        })
-        .collect()
 }
 
 impl Sheet<'_> {
-    pub fn foot(&self, f: &mut Canvas) {
+    /// Writes the sentences below this line. With room for only one line
+    /// they follow each other in it, and the most important one is first.
+    pub fn foot(&self, f: &mut Canvas, top: f32) {
         let u = self.layout.unit;
-        let mut base = 1026.;
-        for n in self.p.fixed.notes.iter().rev() {
-            base -= 44. * (n.lines - 1) as f32;
-            pen::write(
-                f,
-                &n.text,
-                Point::new(64. * u, (base - n.size) * u),
-                Left,
-                n.size * u,
-                self.layout.foot() * u,
-                n.color,
-            );
-            base -= 44.;
-        }
-        let silent = &self.p.rows.silent;
-        if silent.is_empty() || self.p.fade == 0. {
-            return;
-        }
-        let c = self.blend(if self.p.fixed.early {
-            look::text()
-        } else {
-            look::muted()
-        });
-        self.text(f, (64., base), "Silent", 28., c, Left);
-        let mut x = 174.;
-        for (i, r) in silent.iter().enumerate() {
-            let remaining = self.right - x;
-            let room = (remaining / (silent.len() - i) as f32).max(98.);
-            if remaining < 200. && silent.len() - i > 1 {
-                self.text(
-                    f,
-                    (x, base),
-                    format!("{} more", silent.len() - i),
-                    28.,
-                    c,
-                    Left,
-                );
+        let bottom = self.layout.size.height / u - 32.;
+        let line = look::line_box(SIZE);
+        let lines = ((bottom - top + 0.1) / line) as usize;
+        let sentences = &self.p.fixed.words.sentences;
+        let (mut x, mut y) = (LEFT, bottom - lines as f32 * line);
+        for sentence in sentences {
+            let room = Size::new(self.layout.right() - x, bottom - y + 0.1);
+            if room.width < 200. || room.height < line {
                 break;
             }
-            let w = pen::width(&r.numbers, 24.);
-            self.text(f, (x, base), &r.numbers, 24., c, Left);
-            self.name(f, (x + w + 9., base), &r.name, 28., c, room - w - 16.);
-            x += (w + 43. + pen::width(&r.name, 28.)).min(room);
+            let text = pen::start(&sentence.text, SIZE, room);
+            let size = pen::measure(&text, SIZE, room.width);
+            pen::write(
+                f,
+                text,
+                Point::new(x * u, y * u),
+                Left,
+                SIZE * u,
+                (room.width + 1.) * u,
+                color(sentence.tone),
+            );
+            if lines < sentences.len() {
+                x += size.width + 40.;
+            } else {
+                y += (size.height / line).ceil() * line;
+            }
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{stream::Heard, studio::Studio};
-
-    #[test]
-    fn a_long_warning_keeps_two_lines_and_its_opening_words() {
-        liken_iced::font::load();
-        let mut studio = Studio::default();
-        let line = serde_json::json!({"state":"ready","message":"Check the mixer. ".repeat(55)});
-        studio.hear(&Heard::Line(line.to_string()), 0.);
-        let words = Words::of(&studio, 0.);
-        let note = &notices(&words, true, 1792.)[0];
-        assert_eq!(note.lines, 2);
-        assert!(note.text.starts_with("Check the mixer."));
-        assert!(note.text.ends_with('…'));
+    /// The sentences of the quiet page, which are larger. Gives the edge
+    /// above them.
+    pub fn notices(&self, f: &mut Canvas) -> f32 {
+        let u = self.layout.unit;
+        let mut bottom = self.layout.size.height / u - 36.;
+        let width = (self.layout.right() - LEFT).min(1792.);
+        for sentence in self.p.fixed.words.sentences.iter().rev() {
+            let one = Size::new(width, 44.);
+            let size = pen::fit(&sentence.text, &[32., 30., 28., 26.], one);
+            let room = Size::new(width, 2. * look::line_box(size) + 0.1);
+            let text = pen::start(&sentence.text, size, room);
+            bottom -= pen::measure(&text, size, width).height + 6.;
+            pen::write(
+                f,
+                text,
+                Point::new(LEFT * u, bottom * u),
+                Left,
+                size * u,
+                (width + 1.) * u,
+                color(sentence.tone),
+            );
+        }
+        bottom
     }
 }

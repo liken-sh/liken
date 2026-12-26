@@ -1,9 +1,11 @@
-//! Mixer inputs, instrument returns and the staves that belong to them.
-use super::divide::{self, Size};
+//! What stands in each row: an input, the return of an instrument, or the
+//! parts of an instrument above its return.
+use super::grid::{self, Grid, Kind};
 use crate::{
-    contract::{Line, State},
-    history::Pitch,
-    score::Voice,
+    contract::{Instrument, Line},
+    elapsed,
+    history::Sound,
+    meter::PLAYED,
     studio::Studio,
 };
 
@@ -69,304 +71,199 @@ pub fn mixer(line: &Line) -> Vec<Input> {
     channels
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Staff {
-    pub channel: u8,
-    pub range: f32,
-    pub y: f32,
-    pub height: f32,
-    pub pedal: bool,
-    pub wheel: bool,
-    pub small: bool,
-}
-
-/// Where an input shows its pitch.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Place {
-    /// A staff above the sound, with its top and its height.
-    Above(f32, f32),
-    /// Over the oldest sound of the row, because a staff has no room.
-    Within,
+/// What takes over the label of a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alarm {
+    Fault,
+    Clip,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
-    pub input: Input,
-    pub top: f32,
-    pub pitch: Option<Place>,
-    pub staves: Vec<Staff>,
-    pub played: usize,
-    pub y: f32,
-    pub height: f32,
-    pub fault: bool,
+    pub place: grid::Row,
+    pub name: String,
+    /// The level, or what is wrong.
+    pub value: String,
+    pub bright: bool,
+    pub alarm: Option<Alarm>,
+    /// The tracks of a row of sound.
+    pub tracks: Vec<usize>,
+    /// The instrument and the MIDI channels of a row of notes.
+    pub notes: Option<(String, Channels)>,
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
-pub struct Rows {
-    pub list: Vec<Row>,
-    pub silent: Vec<Input>,
-    pub end: f32,
-    pub axis: f32,
+#[derive(Debug, Clone, PartialEq)]
+pub enum Channels {
+    All,
+    Some(Vec<u8>),
 }
 
-fn size(p: &Voice) -> Size {
-    Size {
-        range: p.range(),
-        pedal: p.pedal,
-        wheel: p.wheel,
-        drums: p.drums,
+impl Channels {
+    pub fn contains(&self, channel: u8) -> bool {
+        match self {
+            Self::All => true,
+            Self::Some(channels) => channels.contains(&channel),
+        }
     }
 }
 
-/// The pitch that a row shows. Both sides of a stereo pair hear the same
-/// player, and the row stays with the side that was the first.
-pub fn pitch<'a>(studio: &'a Studio, input: &Input) -> Option<&'a Pitch> {
-    let first = |pitch: &&Pitch| pitch.since.unwrap_or(f64::INFINITY);
-    let sounds = input.tracks.iter().filter_map(|&i| {
-        let track = studio.line().tracks.get(i)?;
-        studio.history.tracks.get(&track.name)
-    });
-    sounds
-        .map(|sound| &sound.pitch)
-        .filter(|pitch| pitch.since.is_some())
-        .min_by(|a, b| first(a).total_cmp(&first(b)))
+/// The rows for notes that each instrument has.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Slots {
+    session: bool,
+    inputs: Vec<(String, Option<usize>)>,
 }
 
-/// `control` looks for a pitch in no more inputs at once.
-const PITCHES: usize = 3;
-
-impl Rows {
-    pub fn new(studio: &Studio, now: f64, lines: usize, previous: &Self) -> Self {
-        let h = &studio.history;
-        let line = studio.line();
-        let parts = |input: &Input| {
-            if input.instrument.is_some() {
-                h.score.parts(&input.name)
-            } else {
-                &[]
-            }
+impl Slots {
+    /// A session keeps the rows that it began with, also when somebody
+    /// chooses another sound with more parts or fewer.
+    pub fn of(line: &Line, old: Option<&Self>) -> Self {
+        let slots = |input: Input| {
+            let parts = |i: usize| line.instruments[i].parts.len().max(1);
+            (input.name, input.instrument.map(parts))
         };
-        let (active, mut silent): (Vec<_>, Vec<_>) = mixer(line).into_iter().partition(|input| {
-            !parts(input).is_empty()
-                || input
-                    .tracks
-                    .iter()
-                    .any(|&i| h.tracks.get(&line.tracks[i].name).is_some_and(|s| s.heard))
-        });
-        // Without live levels, nobody knows which of the others are silent.
-        if line.state == State::Ready && !line.live {
-            silent.clear();
-        }
-        let n = active.iter().take_while(|r| r.instrument.is_none()).count();
-        let dimensions: Vec<Vec<_>> = active[n..]
-            .iter()
-            .map(|r| parts(r).iter().map(size).collect())
-            .collect();
-        let blocks: Vec<_> = dimensions.iter().map(Vec::as_slice).collect();
-        let foot = (lines + usize::from(!silent.is_empty())) * 44;
-        let singing: Vec<(usize, f64)> = active[..n]
-            .iter()
-            .enumerate()
-            .filter_map(|(i, input)| Some((i, pitch(studio, input)?.last())))
-            .collect();
-        let plan = divide::divide(
-            800usize.saturating_sub(foot),
-            n,
-            singing.len().min(PITCHES),
-            &blocks,
-        );
-        let above = |row: &Row| matches!(row.pitch, Some(Place::Above(..)));
-        let old: Vec<usize> = previous
-            .list
-            .iter()
-            .filter(|row| above(row))
-            .filter_map(|row| active.iter().position(|r| r.name == row.input.name))
-            .collect();
-        let raised = choose(&singing, plan.pitches, &old);
-        let mut y = 190.;
-        let mut list = Vec::new();
-        for (i, input) in active.into_iter().enumerate() {
-            let top = y;
-            let mut place = None;
-            if raised.contains(&i) {
-                // Leave a gap to the rows above and below.
-                place = Some(Place::Above(y + 6., plan.pitch - 10.));
-                y += plan.pitch;
-            } else if singing.iter().any(|(j, _)| *j == i) {
-                place = Some(Place::Within);
-            }
-            let mut staves = Vec::new();
-            let mut inset = 4f32.min(plan.row * 0.2);
-            let mut height = plan.row;
-            let voices = parts(&input);
-            if input.instrument.is_some() {
-                y += 40.;
-                let previous = previous.list.iter().find(|r| r.input.name == input.name);
-                let old: Vec<_> = previous
-                    .into_iter()
-                    .flat_map(|r| r.staves.iter().map(|s| s.channel))
-                    .collect();
-                let playing: Vec<_> = voices.iter().map(|v| (v.channel, v.last)).collect();
-                let shown = choose(&playing, plan.limit, &old);
-                for voice in voices.iter().filter(|v| shown.contains(&v.channel)) {
-                    let height = plan.staff(&size(voice));
-                    let pedal = plan.lanes > 0 && voice.pedal;
-                    let wheel = plan.lanes > 1 && voice.wheel;
-                    staves.push(Staff {
-                        channel: voice.channel,
-                        range: voice.range(),
-                        y,
-                        height,
-                        pedal,
-                        wheel,
-                        small: voices.len() > 8 || height < 32.,
-                    });
-                    y += height + 5. + 24. * (u8::from(pedal) + u8::from(wheel)) as f32;
-                }
-                height = plan.sound;
-                inset = 0.;
-            }
-            let fault = (input.instrument.is_some() && h.score.no_sound(&input.name, now))
-                || (!input.tracks.is_empty()
-                    && input.tracks.iter().all(|&i| {
-                        h.tracks
-                            .get(&line.tracks[i].name)
-                            .and_then(|s| s.quiet_since)
-                            .is_some_and(|t| now - t >= 10.)
-                    }));
-            let pad = if input.instrument.is_some() { 6. } else { 0. };
-            list.push(Row {
-                input,
-                top,
-                pitch: place,
-                played: voices.len(),
-                staves,
-                y: y + inset,
-                height: height - 2. * inset,
-                fault,
-            });
-            y += height + pad;
-        }
-        Rows {
-            list,
-            silent,
-            end: y,
-            axis: 1026. - foot as f32,
+        let new = Self {
+            session: line.session.is_some(),
+            inputs: mixer(line).into_iter().map(slots).collect(),
+        };
+        let names = |slots: &Self| -> Vec<_> {
+            let inputs = slots.inputs.iter();
+            inputs
+                .map(|(name, parts)| (name.clone(), parts.is_some()))
+                .collect()
+        };
+        match old {
+            Some(old) if old.session && new.session && names(old) == names(&new) => old.clone(),
+            _ => new,
         }
     }
 
-    pub fn ease(&mut self, previous: &Self, f: f32) {
-        let mix = |a: f32, b: f32| a + (b - a) * f;
-        for row in &mut self.list {
-            if let Some(old) = previous
-                .list
-                .iter()
-                .find(|r| r.input.name == row.input.name)
-            {
-                row.top = mix(old.top, row.top);
-                row.y = mix(old.y, row.y);
-                row.height = mix(old.height, row.height);
-                if let Some(Place::Above(y, height)) = &mut row.pitch {
-                    // A new staff opens from the top of its row.
-                    let before = match old.pitch {
-                        Some(Place::Above(y, height)) => (y, height),
-                        _ => (old.top, 0.),
-                    };
-                    (*y, *height) = (mix(before.0, *y), mix(before.1, *height));
-                }
-                for p in &mut row.staves {
-                    if let Some(before) = old.staves.iter().find(|q| q.channel == p.channel) {
-                        p.y = mix(before.y, p.y);
-                        p.height = mix(before.height, p.height);
-                    }
-                }
-            }
-        }
-        self.end = mix(previous.end, self.end);
-        // Make room for a new message immediately. Ease back down
-        // with the rows once the message clears.
-        self.axis = self.axis.min(mix(previous.axis, self.axis));
+    pub fn lay(&self, height: f32) -> Grid {
+        let parts: Vec<_> = self.inputs.iter().map(|(_, parts)| *parts).collect();
+        grid::lay(&parts, height)
     }
 }
 
-// A newly played part can displace a staff only after 30 seconds of rest.
-fn choose<T: Copy + Ord>(playing: &[(T, f64)], limit: usize, old: &[T]) -> Vec<T> {
-    let mut recent = playing.to_vec();
-    // Compare playing times, not the wall clock. A timeout by itself
-    // must never move a part into view.
-    let priority = |c: &T, t: f64| {
-        if old.len() == limit && old.contains(c) {
-            t + 30.
-        } else {
-            t
+/// The name of the row of notes at `slot`, and the channels in it.
+fn part(instrument: &Instrument, slot: usize, slots: usize) -> (String, Channels) {
+    let parts = &instrument.parts;
+    if parts.is_empty() || slots == 1 {
+        let first = parts.first().map(|part| part.patch.clone());
+        let name = instrument.selection.clone().or(first);
+        return match slot {
+            0 => (name.unwrap_or_else(|| "notes".into()), Channels::All),
+            _ => (String::new(), Channels::Some(Vec::new())),
+        };
+    }
+    let rest = parts.get(slot..).unwrap_or_default();
+    if slot + 1 == slots && rest.len() > 1 {
+        let channels = rest.iter().map(|part| part.channel).collect();
+        return (
+            format!("{} more parts", rest.len()),
+            Channels::Some(channels),
+        );
+    }
+    rest.first().map_or_else(
+        || (String::new(), Channels::Some(Vec::new())),
+        |part| (part.patch.clone(), Channels::Some(vec![part.channel])),
+    )
+}
+
+/// A level with its sign. Nobody plays into an input without one.
+fn level(peak: Option<f64>) -> String {
+    match peak.filter(|peak| *peak > PLAYED) {
+        Some(peak) if peak.round() < 0. => format!("−{}", -peak.round()),
+        Some(peak) => peak.round().abs().to_string(),
+        None => String::new(),
+    }
+}
+
+/// The side of a pair that gives nothing while the other one sounds. A side
+/// that never sounded can belong to a player that uses only the other one.
+fn dead_side(sides: &[&Sound], now: f64) -> Option<String> {
+    let &[left, right] = sides else {
+        return None;
+    };
+    [("left", left, right), ("right", right, left)]
+        .into_iter()
+        .find_map(|(name, side, other)| {
+            let since = side.dead_since(now).filter(|_| other.plays(now))?;
+            Some(format!("{name} silent {}", elapsed::text(now - since)))
+        })
+}
+
+pub fn sounds<'a>(studio: &'a Studio, tracks: &[usize]) -> Vec<&'a Sound> {
+    let line = studio.line();
+    tracks
+        .iter()
+        .filter_map(|i| studio.history.tracks.get(&line.tracks.get(*i)?.name))
+        .collect()
+}
+
+pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
+    let history = &studio.history;
+    let line = studio.line();
+    let inputs = mixer(line);
+    let row = |place: &grid::Row| match place.kind {
+        Kind::Sound(i) => {
+            let input = &inputs[i];
+            let sounds = sounds(studio, &input.tracks);
+            let peak = sounds
+                .iter()
+                .filter_map(|s| s.in_view(now))
+                .reduce(f64::max);
+            let mute = input.instrument.is_some() && history.score.no_sound(&input.name, now);
+            let fault = dead_side(&sounds, now).or(mute.then(|| "no sound".into()));
+            let session = history.start.is_some();
+            let clips = sounds.iter().any(|sound| sound.clips(session, now));
+            let (value, alarm) = match fault {
+                Some(fault) => (fault, Some(Alarm::Fault)),
+                None if clips => ("clip".into(), Some(Alarm::Clip)),
+                None => (level(peak), None),
+            };
+            Row {
+                place: place.clone(),
+                name: input.name.clone(),
+                value,
+                bright: sounds.iter().any(|sound| sound.plays(now)),
+                alarm,
+                tracks: input.tracks.clone(),
+                notes: None,
+            }
+        }
+        Kind::Notes(i, slot) => {
+            let input = &inputs[i];
+            let instrument = &line.instruments[input.instrument.unwrap_or_default()];
+            let slots = slots.inputs[i].1.unwrap_or(1);
+            let (name, channels) = part(instrument, slot, slots);
+            let away = instrument.connected == Some(false) && slot == 0;
+            let bright = history
+                .score
+                .voices(&input.name)
+                .filter(|voice| channels.contains(voice.channel))
+                .flat_map(|voice| &voice.notes)
+                .any(|note| note.end.is_none_or(|end| end > now - 3.0));
+            Row {
+                place: place.clone(),
+                name,
+                value: if away { "disconnected" } else { "" }.into(),
+                bright,
+                alarm: None,
+                tracks: Vec::new(),
+                notes: Some((input.name.clone(), channels)),
+            }
         }
     };
-    recent.sort_by(|(a, x), (b, y)| {
-        priority(b, *y)
-            .total_cmp(&priority(a, *x))
-            .then_with(|| y.total_cmp(x))
-    });
-    recent.truncate(limit);
-    recent.sort_by_key(|p| p.0);
-    recent.into_iter().map(|p| p.0).collect()
+    grid.rows.iter().map(row).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Some seconds, and the peak of each track in them.
+    type Span<'a> = (u32, &'a [f64]);
     use crate::{contract, stream::Heard};
-
-    /// The rows after a second of these tracks, on a page with this room.
-    fn rows(state: &str, tracks: &str) -> Rows {
-        let mut studio = Studio::default();
-        for now in (0..=1000).step_by(50) {
-            let line = format!(r#"{{"state":"{state}","now":{now},"tracks":[{tracks}]}}"#);
-            studio.hear(&Heard::Line(line), f64::from(now) / 1000.);
-        }
-        Rows::new(&studio, 1., 0, &Rows::default())
-    }
-
-    #[test]
-    fn a_pitch_alone_brings_a_row_without_calling_the_others_silent() {
-        let rows = rows(
-            "ready",
-            r#"{"name":"kick"},{"name":"horn","pitch":{"note":70,"cents":3}}"#,
-        );
-        assert_eq!((rows.list.len(), rows.silent.len()), (1, 0));
-        assert_eq!(rows.list[0].pitch, Some(Place::Above(196., 550.)));
-        assert_eq!(rows.list[0].y, 754.);
-    }
-
-    #[test]
-    fn a_stereo_pair_has_one_pitch() {
-        let rows = rows(
-            "ready",
-            r#"{"name":"sax-left","pitch":{"note":70,"cents":3}},
-               {"name":"sax-right","pitch":{"note":70,"cents":4}}"#,
-        );
-        assert_eq!(rows.list.len(), 1);
-        assert!(matches!(rows.list[0].pitch, Some(Place::Above(..))));
-    }
-
-    #[test]
-    fn a_staff_opens_from_the_top_of_its_row() {
-        let sound = r#"{"name":"horn","peak":-10}"#;
-        let mut opened = rows(
-            "ready",
-            &sound.replace("-10", r#"-10,"pitch":{"note":70,"cents":3}"#),
-        );
-        let before = rows("ready", sound);
-        assert_eq!(before.list[0].pitch, None);
-        let end = opened.list[0].pitch;
-        opened.ease(&before, 0.);
-        assert_eq!(opened.list[0].pitch, Some(Place::Above(190., 0.)));
-        opened = rows(
-            "ready",
-            &sound.replace("-10", r#"-10,"pitch":{"note":70,"cents":3}"#),
-        );
-        opened.ease(&before, 1.);
-        assert_eq!(opened.list[0].pitch, end);
-    }
 
     #[test]
     fn only_neighbors_and_instrument_returns_are_paired() {
@@ -396,12 +293,132 @@ mod tests {
         assert!(rows.iter().all(|r| r.tracks.len() == 1));
     }
 
+    fn synthesizer(session: bool, patches: &[&str]) -> Line {
+        let parts: Vec<_> = patches
+            .iter()
+            .zip(1..)
+            .map(|(patch, channel)| serde_json::json!({"patch": patch, "channel": channel}))
+            .collect();
+        let mut line = serde_json::json!({
+            "state": "ready", "tracks": [{"name": "voice"}],
+            "instruments": [{"name": "keys", "parts": parts, "selection": "Evening"}],
+        });
+        if session {
+            line["state"] = "recording".into();
+            line["session"] = serde_json::json!({"name": "a", "seconds": 5});
+        }
+        contract::read(&line.to_string()).unwrap()
+    }
+
+    fn names(line: &Line, slots: &Slots) -> Vec<String> {
+        let count = slots.inputs[1].1.unwrap();
+        (0..count)
+            .map(|slot| part(&line.instruments[0], slot, count).0)
+            .collect()
+    }
+
     #[test]
-    fn a_new_part_waits_for_a_quiet_staff() {
-        let playing = [(1, 90.), (2, 95.), (3, 100.)];
-        assert_eq!(choose(&playing, 2, &[]), [2, 3]);
-        assert_eq!(choose(&playing, 2, &[1, 2]), [1, 2]);
-        assert_eq!(choose(&[(1, 70.), (2, 95.), (3, 99.)], 2, &[1, 2]), [1, 2]);
-        assert_eq!(choose(&[(1, 70.), (2, 95.), (3, 100.)], 2, &[1, 2]), [2, 3]);
+    fn a_session_keeps_its_rows_when_the_parts_change() {
+        let began = Slots::of(&synthesizer(true, &["Reed", "Choir", "Felt"]), None);
+        let cases = [
+            (vec!["Reed", "Choir", "Felt"], ["Reed", "Choir", "Felt"]),
+            (vec!["Harp"], ["Harp", "", ""]),
+            (vec![], ["Evening", "", ""]),
+            (vec!["A", "B", "C", "D"], ["A", "B", "2 more parts"]),
+        ];
+        for (patches, want) in cases {
+            let line = synthesizer(true, &patches);
+            let slots = Slots::of(&line, Some(&began));
+            assert_eq!(slots, began);
+            assert_eq!(names(&line, &slots), want);
+        }
+    }
+
+    #[test]
+    fn a_new_choice_between_sessions_gets_its_own_rows() {
+        let old = Slots::of(&synthesizer(false, &["Reed"]), None);
+        let line = synthesizer(false, &["A", "B"]);
+        assert_eq!(names(&line, &Slots::of(&line, Some(&old))), ["A", "B"]);
+        let line = synthesizer(true, &["A", "B"]);
+        assert_eq!(names(&line, &Slots::of(&line, Some(&old))), ["A", "B"]);
+    }
+
+    /// The rows after these spans, each with its seconds and the peaks of its
+    /// tracks.
+    fn heard(state: &str, names: &[&str], spans: &[Span]) -> Vec<Row> {
+        let mut studio = Studio::default();
+        let mut now = 0;
+        for (seconds, peaks) in spans {
+            for _ in 0..*seconds {
+                let tracks: Vec<_> = names
+                    .iter()
+                    .zip(*peaks)
+                    .map(|(name, peak)| serde_json::json!({"name": name, "peak": peak}))
+                    .collect();
+                let mut line = serde_json::json!({
+                    "state": state, "live": true, "now": now * 1000, "tracks": tracks,
+                });
+                if state == "recording" {
+                    line["session"] = serde_json::json!({"name": "a", "seconds": now});
+                }
+                studio.hear(&Heard::Line(line.to_string()), f64::from(now));
+                now += 1;
+            }
+        }
+        let slots = Slots::of(studio.line(), None);
+        let grid = slots.lay(1080.);
+        rows(&studio, &slots, &grid, f64::from(now - 1))
+    }
+
+    #[test]
+    fn a_side_that_dies_beside_a_living_one_is_a_fault() {
+        let pair = ["room-left", "room-right"];
+        let cases: [(&str, &[Span], &str); 5] = [
+            (
+                "dead",
+                &[(2, &[-20., -20.]), (15, &[-120., -20.])],
+                "left silent 0:14",
+            ),
+            ("not yet", &[(2, &[-20., -20.]), (8, &[-120., -20.])], "−20"),
+            ("never heard", &[(17, &[-120., -20.])], "−20"),
+            ("both", &[(2, &[-20., -20.]), (15, &[-120., -120.])], ""),
+            (
+                "the other one rests",
+                &[(2, &[-20., -20.]), (15, &[-120., -55.])],
+                "",
+            ),
+        ];
+        for (name, spans, want) in cases {
+            assert_eq!(heard("recording", &pair, spans)[0].value, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn an_input_that_goes_quiet_is_dim_and_no_fault() {
+        let rows = heard("recording", &["phone"], &[(5, &[-12.]), (30, &[-150.])]);
+        assert_eq!((rows[0].bright, rows[0].alarm), (false, None));
+        assert_eq!(rows[0].value, "");
+    }
+
+    #[test]
+    fn a_clip_stays_for_the_session_and_ten_seconds_without_one() {
+        for (state, quiet, want) in [
+            ("recording", 60, "clip"),
+            ("ready", 9, "clip"),
+            ("ready", 10, "0"),
+        ] {
+            let rows = heard(state, &["voice"], &[(1, &[0.]), (quiet, &[-20.])]);
+            assert_eq!(rows[0].value, want, "{state} after {quiet} s");
+        }
+    }
+
+    #[test]
+    fn a_level_is_the_highest_in_view() {
+        let peaks: &[Span] = &[(1, &[-6.4]), (5, &[-30.])];
+        assert_eq!(heard("ready", &["voice"], peaks)[0].value, "−6");
+        let later: &[Span] = &[(1, &[-6.4]), (14, &[-30.])];
+        assert_eq!(heard("ready", &["voice"], later)[0].value, "−30");
+        assert_eq!(level(Some(0.)), "0");
+        assert_eq!(level(Some(-40.)), "");
     }
 }

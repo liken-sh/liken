@@ -51,17 +51,12 @@ fn a_late_overview_adds_the_past_and_keeps_the_live_end() {
         r#"{"session":"a","tracks":[{"name":"voice","peaks":[-0.1,-20],"means":[-10,-30]}],"gaps":[[0.7,0.2]]}"#,
     );
     let history = &studio.history;
-    assert!(history.overview);
     assert_eq!(history.revision, 1);
     assert_eq!(history.gaps, [(0.7, 0.2)]);
     let track = &history.tracks["voice"];
-    let columns = track.columns(220.0);
-    assert!(track.clipped);
-    assert_eq!(columns[0].peak, Some(-0.1));
-    assert_eq!(columns[0].rms(), Some(-10.0));
-    assert_eq!(columns[1].peak, Some(-12.0));
-    assert_eq!(columns[2].peak, None);
-    assert_eq!(columns[2].rms(), None);
+    assert!(track.clips(true, history.now(1.25)));
+    assert!(!track.clips(false, history.now(1.25)));
+    assert_eq!(track.in_view(history.now(1.25)), Some(-12.0));
 }
 
 #[test]
@@ -77,22 +72,7 @@ fn a_new_session_does_not_show_an_old_reply() {
         &mut studio,
         r#"{"session":"a","tracks":[{"name":"voice","peaks":[0]}]}"#,
     );
-    assert!(!studio.history.overview);
     assert!(studio.history.tracks.is_empty());
-}
-
-#[test]
-fn the_overview_alone_can_bring_a_track_and_a_take_back() {
-    let mut studio = Studio::default();
-    play(&mut studio, 303.0, -90.0);
-    overview(
-        &mut studio,
-        r#"{"session":"a","from":300,"tracks":[{"name":"voice","peaks":[-12,-24,null]}]}"#,
-    );
-    let sound = &studio.history.tracks["voice"];
-    assert!(sound.heard);
-    assert_eq!(sound.columns(660.0)[100].peak, Some(-12.0));
-    assert_eq!(studio.history.take, Some(1.0));
 }
 
 #[test]
@@ -115,10 +95,10 @@ fn a_sound_check_counts_until_the_session_ends() {
     play(&mut studio, 1.0, -90.0);
     let sound = &studio.history.tracks["voice"];
     assert!(sound.heard);
-    assert!(!sound.clipped);
+    assert!(!sound.clips(true, 19.0));
     assert_eq!(sound.quiet_since, Some(11.0));
     assert_eq!(sound.detail.front().unwrap().at, 9.0);
-    assert_eq!(sound.columns(60.0)[0].peak, None);
+    assert!(!sound.detail.front().unwrap().saved);
     send(
         &mut studio,
         2.0,
@@ -126,71 +106,6 @@ fn a_sound_check_counts_until_the_session_ends() {
     );
     assert!(!studio.history.tracks["voice"].heard);
     assert!(!studio.history.flowing(2.0));
-}
-
-#[test]
-fn a_take_pauses_then_starts_again_after_eight_quiet_seconds() {
-    let mut studio = Studio::default();
-    play(&mut studio, 1.0, -50.0);
-    assert_eq!(studio.history.take, None);
-    play(&mut studio, 2.0, -49.0);
-    play(&mut studio, 3.0, -30.0);
-    play(&mut studio, 7.0, -75.0);
-    assert_eq!(studio.history.take, Some(1.0));
-    play(&mut studio, 11.0, -30.0);
-    assert_eq!(studio.history.take, Some(0.0));
-}
-
-#[test]
-fn detail_averages_power_and_session_keeps_subsecond_peaks() {
-    let mut studio = Studio::default();
-    play(&mut studio, 0.05, -20.0);
-    play(&mut studio, 0.10, -10.0);
-    play(&mut studio, 0.45, -30.0);
-    let sound = &studio.history.tracks["voice"];
-    assert!((sound.detail[1].rms.unwrap() + 12.596).abs() < 0.001);
-    assert_eq!(sound.detail[2].rms, Some(-30.0));
-    let columns = sound.columns(60.0);
-    assert_eq!(columns[0].peak, Some(-10.0));
-    assert!((columns[0].rms().unwrap() + 12.596).abs() < 0.001);
-    assert_eq!(columns[1].peak, Some(-30.0));
-    assert_eq!(sound.columns(900.0)[0].peak, Some(-10.0));
-}
-
-#[test]
-fn detail_expires_and_a_long_recording_keeps_its_latest_hours() {
-    let mut studio = Studio::default();
-    play(&mut studio, 1.0, -30.0);
-    play(&mut studio, 43210.0, -10.0);
-    let sound = &studio.history.tracks["voice"];
-    assert_eq!(sound.detail.len(), 1);
-    let columns = sound.columns(57600.0);
-    assert_eq!(columns[0].peak, None);
-    assert_eq!(columns[165].peak, Some(-10.0));
-}
-
-#[test]
-fn a_mixer_can_send_peaks_without_an_average() {
-    let mut studio = Studio::default();
-    send(
-        &mut studio,
-        0.0,
-        r#"{"state":"ready","live":true,"now":1000,"tracks":[{"name":"voice","peak":-60}]}"#,
-    );
-    assert!(!studio.history.tracks["voice"].heard);
-    send(
-        &mut studio,
-        1.0,
-        r#"{"state":"ready","live":true,"now":2000,"tracks":[{"name":"voice","peak":-59}]}"#,
-    );
-    assert!(studio.history.tracks["voice"].heard);
-    assert_eq!(studio.history.tracks["voice"].detail[1].rms, None);
-    send(
-        &mut studio,
-        2.0,
-        r#"{"state":"ready","live":true,"now":3000,"tracks":[{"name":"voice"}]}"#,
-    );
-    assert_eq!(studio.history.tracks["voice"].quiet_since, None);
 }
 
 #[test]
@@ -229,61 +144,6 @@ fn reconnect_keeps_a_continuous_silence_but_never_counts_a_missing_second() {
         r#"{"session":"a","from":2528,"tracks":[{"name":"voice","peaks":[-90,null,-90,-90]}]}"#,
     );
     assert_eq!(studio.history.tracks["voice"].quiet_since, Some(2540.0));
-}
-
-#[test]
-fn a_clip_earlier_in_the_current_second_remains_visible_after_reconnect() {
-    let mut studio = Studio::default();
-    play(&mut studio, 1.25, -12.0);
-    overview(
-        &mut studio,
-        r#"{"session":"a","tracks":[{"name":"voice","peaks":[-30,0]}]}"#,
-    );
-    assert_eq!(
-        studio.history.tracks["voice"].columns(220.0)[1].peak,
-        Some(0.0)
-    );
-    assert_eq!(studio.readings(1.25)[0].mark, crate::meter::Mark::Clipping);
-}
-
-#[test]
-fn an_overview_on_a_long_session_keeps_the_live_end_and_discards_stale_seconds() {
-    let mut studio = Studio::default();
-    play(&mut studio, 43211.0, -15.0);
-    overview(
-        &mut studio,
-        r#"{"session":"a","from":10,"tracks":[{"name":"voice","peaks":[-10,-20]}]}"#,
-    );
-    let columns = studio.history.tracks["voice"].columns(57600.0);
-    assert_eq!(columns[0].peak, Some(-20.0));
-    assert_eq!(columns[165].peak, Some(-15.0));
-}
-
-#[test]
-fn a_long_session_averages_the_power_of_whole_seconds() {
-    let mut studio = Studio::default();
-    play(&mut studio, 450.0, -90.0);
-    overview(
-        &mut studio,
-        r#"{"session":"a","tracks":[{"name":"voice","peaks":[-5,-10],"means":[-10,-20]}]}"#,
-    );
-    let columns = studio.history.tracks["voice"].columns(900.0);
-    assert_eq!(columns[0].peak, Some(-5.0));
-    assert!((columns[0].rms().unwrap() + 12.596).abs() < 0.001);
-}
-
-#[test]
-fn the_first_five_minutes_do_not_outlive_the_recording_window() {
-    let mut studio = Studio::default();
-    play(&mut studio, 0.05, -10.0);
-    play(&mut studio, 32768.0, -20.0);
-    play(&mut studio, 32769.0, -30.0);
-    play(&mut studio, 44000.0, -40.0);
-    let sound = &studio.history.tracks["voice"];
-    assert_eq!(sound.columns(60.0)[0].peak, None);
-    let wide = sound.columns(57600.0);
-    assert_eq!(wide[125].peak, Some(-20.0));
-    assert_eq!(wide[168].peak, Some(-40.0));
 }
 
 #[test]
@@ -328,30 +188,9 @@ fn stream_loss_breaks_silence_but_keeps_an_overview_until_the_session_changes() 
     studio.hear(&Heard::End, 0.2);
     play(&mut studio, 14.0, -95.0);
     assert_eq!(studio.history.tracks["voice"].quiet_since, Some(24.0));
-    assert!(studio.history.overview);
-    assert_eq!(
-        studio.readings(14.0)[0].mark,
-        crate::meter::Mark::BelowScale
-    );
-}
-
-#[test]
-fn an_unnamed_document_cannot_open_the_session_column() {
-    let mut studio = Studio::default();
-    send(&mut studio, 1.0, r#"{"state":"recording","session":{}}"#);
-    overview(&mut studio, r#"{}"#);
-    assert!(!studio.history.overview);
-}
-
-#[test]
-fn live_peak_mark_expires_at_two_seconds_even_while_the_bar_is_falling() {
-    let mut studio = Studio::default();
-    play(&mut studio, 0.0, -3.0);
-    play(&mut studio, 1.0, -40.0);
-    play(&mut studio, 2.0, -52.0);
-    assert_eq!(studio.readings(2.0)[0].mark, crate::meter::Mark::Peak(-3));
-    assert_eq!(studio.readings(2.01)[0].mark, crate::meter::Mark::Peak(-40));
-    assert_eq!(studio.readings(2.01)[0].hold, crate::meter::along(-40.0));
+    let sound = &studio.history.tracks["voice"];
+    assert_eq!(sound.dead_since(33.9), None);
+    assert_eq!(sound.dead_since(34.0), Some(24.0));
 }
 
 #[test]
@@ -430,37 +269,9 @@ fn the_first_fresh_length_aligns_the_plot_with_the_clock() {
         r#"{"state":"recording","now":31200,"session":{"name":"a","seconds":21},"tracks":[{"name":"voice","peak":-3}]}"#,
     );
     assert_eq!(studio.elapsed(0.3), Some(21.2));
-    let columns = studio.history.tracks["voice"].columns(220.);
-    assert_eq!(columns[21].peak, Some(-3.));
+    assert_eq!(studio.history.start, Some(10.));
 }
 
-#[test]
-fn a_mixer_peak_does_not_carry_into_the_recording_meter() {
-    let mut studio = Studio::default();
-    send(
-        &mut studio,
-        0.,
-        r#"{"now":10000,"state":"starting","session":{"name":"a"},"tracks":[{"name":"voice","peak":0}]}"#,
-    );
-    play(&mut studio, 0.05, -30.);
-    let bar = studio.readings(0.05)[0];
-    assert_eq!(bar.level, crate::meter::along(-30.));
-    assert_eq!(bar.mark, crate::meter::Mark::Peak(-30));
-}
-
-#[test]
-fn stopping_with_audio_keeps_the_boundary_and_only_the_recorded_peaks() {
-    let mut studio = Studio::default();
-    send(
-        &mut studio,
-        8.,
-        r#"{"now":8000,"state":"stopping","session":{"name":"a","seconds":2},"tracks":[{"name":"voice","peak":-20}]}"#,
-    );
-    assert_eq!(studio.history.start, Some(6.));
-    assert_eq!(studio.history.tracks["voice"].columns(220.)[2].peak, None);
-}
-
-/// The tuner works without the live view, and then no input has a level.
 #[test]
 fn a_held_pitch_alone_is_music_for_thirty_seconds() {
     let mut studio = Studio::default();
@@ -487,10 +298,10 @@ fn a_page_with_a_pitch_moves_until_the_trace_has_left() {
         send(&mut studio, f64::from(second), &line(second * 1000, note));
     }
     assert_eq!(studio.next_change(2.0), Some(2.0));
+    send(&mut studio, 17.0, &line(17_000, ""));
+    assert_eq!(studio.next_change(17.0), Some(17.0));
     send(&mut studio, 18.0, &line(18_000, ""));
-    assert_eq!(studio.next_change(18.0), Some(18.0));
-    send(&mut studio, 20.0, &line(20_000, ""));
-    assert_eq!(studio.next_change(20.0), Some(25.0));
+    assert_eq!(studio.next_change(18.0), Some(23.0));
 }
 
 #[test]
@@ -507,5 +318,32 @@ fn the_time_without_saved_sound_is_known_until_it_has_left() {
     assert_eq!(unsaved(11_000, "interrupted"), [(11.0, None)]);
     assert_eq!(unsaved(12_000, "interrupted"), [(11.0, None)]);
     assert_eq!(unsaved(13_000, "recording"), [(11.0, Some(13.0))]);
-    assert_eq!(unsaved(73_500, "stopping"), [(73.5, None)]);
+    assert_eq!(unsaved(29_000, "stopping"), [(29.0, None)]);
+}
+
+#[test]
+fn a_loss_is_known_before_the_recorder_says_when_it_was() {
+    let mut studio = Studio::default();
+    play(&mut studio, 1.0, -20.0);
+    send(
+        &mut studio,
+        1.5,
+        r#"{"state":"interrupted","now":11500,"session":{"name":"a","seconds":1.5}}"#,
+    );
+    assert_eq!(studio.history.lost(0.0), []);
+    play(&mut studio, 3.0, -20.0);
+    assert_eq!(studio.history.lost(0.0), [(11.5, 13.0)]);
+    overview(&mut studio, r#"{"session":"a","gaps":[[1.4,1.5]]}"#);
+    assert_eq!(studio.history.lost(0.0), [(11.4, 12.9)]);
+    assert_eq!(studio.history.lost(13.0), []);
+}
+
+#[test]
+fn levels_leave_after_the_time_axis() {
+    let mut studio = Studio::default();
+    play(&mut studio, 1.0, -3.0);
+    play(&mut studio, 14.0, -30.0);
+    let sound = &studio.history.tracks["voice"];
+    assert_eq!(sound.in_view(24.0), Some(-3.0));
+    assert_eq!(sound.in_view(24.5), Some(-30.0));
 }
