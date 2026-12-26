@@ -4,8 +4,10 @@ Proposed and built on 2026-12-25. Tests prove the design against a fake
 sysfs with the layout of a real mixer and a real keyboard. On the same
 day a real machine published the router and the virtual cables, and a pod
 that claimed both passed a note from one cable to another. The pod had no
-PCM node, and `audio-operator` didn't claim the cables. No mixer or
-keyboard was attached to that machine.
+PCM node, and `audio-operator` didn't claim the cables. On another
+machine, a real USB mixer became an audio device and a MIDI device, and a
+real keyboard became a MIDI device alone. The audio pod there held the
+keyboard until it was replaced.
 
 A USB keyboard and the MIDI jacks of an audio interface are sound cards
 to the kernel, so `liken` publishes them as sound cards.
