@@ -15,6 +15,8 @@ pub struct Sound {
     clipped_at: Option<f64>,
     pub quiet_since: Option<f64>,
     pub detail: VecDeque<Sample>,
+    /// The last line had a level.
+    pub measured: bool,
     pub pitch: Pitch,
 }
 
@@ -23,6 +25,8 @@ pub struct Sample {
     pub at: f64,
     pub saved: bool,
     pub peak: f64,
+    /// Nothing was measured just before it.
+    pub begins: bool,
 }
 
 impl Sound {
@@ -59,16 +63,30 @@ impl Sound {
             .filter(|since| self.heard && now - since >= SILENCE)
     }
 
-    pub(super) fn hear(&mut self, track: &contract::Track, now: f64, saved: bool) {
+    /// The session is over, and its faults with it. What the page still shows
+    /// of it stays.
+    pub(super) fn end_session(&mut self) {
+        self.heard = false;
+        self.clipped = false;
+    }
+
+    pub(super) fn hear(
+        &mut self,
+        track: &contract::Track,
+        pitch: Option<f64>,
+        now: f64,
+        saved: bool,
+    ) {
         while self.detail.front().is_some_and(|s| s.at < now - KEPT) {
             self.detail.pop_front();
         }
-        self.pitch.hear(track.pitch.as_ref(), now);
+        self.pitch.hear(pitch, now);
         if track.peak.is_some_and(|peak| peak < SIGNAL) {
             self.quiet_since.get_or_insert(now);
         } else {
             self.quiet_since = None;
         }
+        let begins = !std::mem::replace(&mut self.measured, track.peak.is_some());
         let Some(peak) = track.peak else {
             return;
         };
@@ -81,6 +99,7 @@ impl Sound {
             at: now,
             peak,
             saved,
+            begins,
         });
     }
 

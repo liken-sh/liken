@@ -148,7 +148,20 @@ impl Voice {
         let left = |t: f64| t < cutoff;
         let gone = |v: &Self, n: &Note| n.end.is_some_and(left) && v.tail(n, now).is_none_or(left);
         let notes = std::mem::take(&mut self.notes);
-        self.notes = notes.into_iter().filter(|n| !gone(self, n)).collect();
+        let mut kept = Vec::new();
+        // The next note of a key takes the place of the tail before it.
+        let mut struck = 0u128;
+        for note in notes.into_iter().rev().filter(|n| !gone(self, n)) {
+            let covered = struck >> note.key & 1 == 1;
+            if note.start < cutoff {
+                struck |= 1 << note.key;
+            }
+            if !covered || !note.end.is_some_and(left) {
+                kept.push(note);
+            }
+        }
+        kept.reverse();
+        self.notes = kept;
         let old = self.bends.partition_point(|&(t, _)| t < cutoff);
         // The one before the left edge is still in force there.
         self.bends.drain(..old.saturating_sub(1));

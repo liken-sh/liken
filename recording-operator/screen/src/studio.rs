@@ -1,7 +1,7 @@
 //! What the screen knows about the studio: the last line, when it arrived,
 //! and what the lines before it said.
 
-use crate::contract::{self, Line, State};
+use crate::contract::{self, Instrument, Line, State, Track};
 use crate::elapsed::Elapsed;
 use crate::history::History;
 use crate::stream::Heard;
@@ -48,6 +48,8 @@ pub struct Studio {
     /// The count of the active session. It exists only during Recording,
     /// so the time stands still in every other state.
     elapsed: Option<Elapsed>,
+    /// The last inputs and instruments that `control` named.
+    inputs: (Vec<Track>, Vec<Instrument>),
     pub history: History,
 }
 
@@ -58,6 +60,7 @@ impl Default for Studio {
             heard_at: 0.0,
             doubt: Some(Doubt::NothingYet),
             elapsed: None,
+            inputs: Default::default(),
             history: History::default(),
         }
     }
@@ -90,7 +93,37 @@ impl Studio {
         }
     }
 
-    fn take(&mut self, line: Line, at: f64) {
+    /// A session has no tracks until the recorder says what it saves, and
+    /// maybe none when it stops. Nothing in the room changed, so the inputs
+    /// of the line before stay, without their levels.
+    fn keep_inputs(&mut self, line: &mut Line) {
+        if !line.tracks.is_empty() {
+            self.inputs = (line.tracks.clone(), line.instruments.clone());
+            return;
+        }
+        if matches!(line.state, State::Ready | State::Unknown) {
+            return;
+        }
+        let (tracks, instruments) = self.inputs.clone();
+        let quiet = |track: Track| Track {
+            name: track.name,
+            number: track.number,
+            ..Track::default()
+        };
+        line.tracks = tracks.into_iter().map(quiet).collect();
+        if line.instruments.is_empty() {
+            // Nobody said yet that the notes of the session aren't saved.
+            let quiet = |instrument: Instrument| Instrument {
+                saving: true,
+                channels: Vec::new(),
+                ..instrument
+            };
+            line.instruments = instruments.into_iter().map(quiet).collect();
+        }
+    }
+
+    fn take(&mut self, mut line: Line, at: f64) {
+        self.keep_inputs(&mut line);
         if self.doubt.is_some() || at >= self.heard_at + SILENCE {
             // The input could have had a signal while nobody was
             // listening. The overview can restore continuous silence.
@@ -312,8 +345,9 @@ mod tests {
 
         assert_eq!(studio.elapsed(0.5), Some(0.5));
         let kick = &studio.history.tracks["kick"];
-        assert!(!kick.clips(true, 0.5));
-        assert_eq!(kick.in_view(0.5), Some(-30.0));
+        assert!(kick.clips(true, 9.9), "the page still shows it");
+        assert!(!kick.clips(true, 10.0));
+        assert_eq!(kick.in_view(13.5), Some(-30.0));
     }
 
     #[test]

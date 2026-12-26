@@ -35,7 +35,7 @@ fn the_server_clock_counts_between_lines() {
         3.0,
         r#"{"state":"interrupted","session":{"name":"a","seconds":2},"now":13000}"#,
     );
-    assert_eq!(studio.history.interrupted, Some(13.0));
+    assert_eq!(studio.history.interrupted, Some((13.0, 13.0)));
     assert_eq!(studio.history.start, Some(10.0));
     assert_eq!(studio.elapsed(4.0), Some(2.0));
     play(&mut studio, 4.0, -20.0);
@@ -72,7 +72,8 @@ fn a_new_session_does_not_show_an_old_reply() {
         &mut studio,
         r#"{"session":"a","tracks":[{"name":"voice","peaks":[0]}]}"#,
     );
-    assert!(studio.history.tracks.is_empty());
+    let voice = &studio.history.tracks["voice"];
+    assert!(!voice.clips(true, 15.0) && !voice.clips(false, 15.0));
 }
 
 #[test]
@@ -105,7 +106,7 @@ fn a_sound_check_counts_until_the_session_ends() {
         r#"{"state":"ready","live":true,"now":12000,"tracks":[{"name":"voice","peak":-70}]}"#,
     );
     assert!(!studio.history.tracks["voice"].heard);
-    assert!(!studio.history.flowing(2.0));
+    assert!(studio.history.flowing(2.0), "the rows stay for a while");
 }
 
 #[test]
@@ -305,20 +306,21 @@ fn a_page_with_a_pitch_moves_until_the_trace_has_left() {
 }
 
 #[test]
-fn the_time_without_saved_sound_is_known_until_it_has_left() {
+fn the_time_without_saved_sound_is_known_until_it_is_saved_again() {
     let mut studio = Studio::default();
     let mut unsaved = |ms: u32, state: &str| {
         let line = format!(
             r#"{{"state":"{state}","now":{ms},"session":{{"name":"a","seconds":5}},"tracks":[]}}"#
         );
         send(&mut studio, f64::from(ms) / 1000.0, &line);
-        studio.history.unsaved.clone()
+        studio.history.unsaved_since
     };
-    assert_eq!(unsaved(10_000, "recording"), []);
-    assert_eq!(unsaved(11_000, "interrupted"), [(11.0, None)]);
-    assert_eq!(unsaved(12_000, "interrupted"), [(11.0, None)]);
-    assert_eq!(unsaved(13_000, "recording"), [(11.0, Some(13.0))]);
-    assert_eq!(unsaved(29_000, "stopping"), [(29.0, None)]);
+    assert_eq!(unsaved(10_000, "recording"), None);
+    assert_eq!(unsaved(11_000, "interrupted"), Some(11.0));
+    assert_eq!(unsaved(12_000, "unknown"), Some(11.0));
+    assert_eq!(unsaved(13_000, "recording"), None);
+    assert_eq!(unsaved(14_000, "unknown"), None);
+    assert_eq!(unsaved(29_000, "stopping"), Some(29.0));
 }
 
 #[test]
@@ -346,4 +348,87 @@ fn levels_leave_after_the_time_axis() {
     let sound = &studio.history.tracks["voice"];
     assert_eq!(sound.in_view(24.0), Some(-3.0));
     assert_eq!(sound.in_view(24.5), Some(-30.0));
+}
+
+fn line(studio: &mut Studio, now: f64, state: &str, rest: &str) {
+    let ms = now * 1000.0;
+    let text = format!(r#"{{"state":"{state}","live":true,"now":{ms}{rest}}}"#);
+    send(studio, now, &text);
+}
+
+const VOICE: &str = r#","tracks":[{"name":"voice","peak":-10}]"#;
+
+fn session(seconds: f64) -> String {
+    format!(r#","session":{{"name":"a","seconds":{seconds},"gaps":0}}"#)
+}
+
+/// A player who sees a loss throws the take away, so a stream that broke
+/// must not look like one.
+#[test]
+fn only_a_loss_that_control_reports_is_a_loss() {
+    for (state, want) in [
+        ("interrupted", vec![(102.0, 104.0)]),
+        ("unknown", vec![]),
+        ("rehearsing", vec![]),
+    ] {
+        let mut studio = Studio::default();
+        for step in 0..8 {
+            let now = 100.0 + f64::from(step) / 2.0;
+            line(
+                &mut studio,
+                now,
+                "recording",
+                &(session(now - 90.0) + VOICE),
+            );
+        }
+        for now in [102.0 + 2.0, 105.0] {
+            line(&mut studio, now, state, &session(14.0));
+        }
+        line(&mut studio, 106.0, "recording", &(session(16.0) + VOICE));
+        let lost = studio.history.lost(0.0);
+        assert_eq!(lost.is_empty(), want.is_empty(), "{state}: {lost:?}");
+        let sound = &studio.history.tracks["voice"];
+        let heard = |from: f64, to: f64| sound.detail.iter().any(|s| s.at > from && s.at < to);
+        assert!(heard(100.0, 104.0) && !heard(104.0, 106.0), "{state}");
+    }
+}
+
+/// The page stays as it was when a session starts and when it ends.
+#[test]
+fn a_session_begins_and_ends_with_the_sound_before_it() {
+    let mut studio = Studio::default();
+    let song: [(&str, Option<f64>, &str); 6] = [
+        ("ready", None, VOICE),
+        ("starting", Some(0.0), ""),
+        ("starting", Some(0.0), VOICE),
+        ("recording", Some(0.5), VOICE),
+        ("stopping", Some(1.0), ""),
+        ("ready", None, VOICE),
+    ];
+    for (step, (state, seconds, rest)) in song.into_iter().enumerate() {
+        let now = 100.0 + step as f64 / 2.0;
+        let rest = seconds.map(session).unwrap_or_default() + rest;
+        line(&mut studio, now, state, &rest);
+        let names: Vec<_> = studio.line().tracks.iter().map(|t| &t.name).collect();
+        assert_eq!(names, ["voice"], "{state}");
+        let detail = &studio.history.tracks["voice"].detail;
+        assert_eq!(detail[0].at, 100.0, "{state}");
+    }
+    let detail = &studio.history.tracks["voice"].detail;
+    let saved: Vec<_> = detail.iter().filter(|s| s.saved).map(|s| s.at).collect();
+    assert_eq!(saved, [101.5]);
+    assert_eq!(studio.history.start, None);
+}
+
+#[test]
+fn a_studio_that_cannot_record_keeps_no_old_rows() {
+    let mut studio = Studio::default();
+    line(&mut studio, 100.0, "ready", VOICE);
+    line(
+        &mut studio,
+        101.0,
+        "ready",
+        r#","message":"The mixer is off""#,
+    );
+    assert!(studio.line().tracks.is_empty());
 }

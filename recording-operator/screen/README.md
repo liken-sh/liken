@@ -30,9 +30,15 @@ written out too, so nobody has to tell the colors apart.
 
 The header has the state, the clock of the session and what the space bar
 does. A fault of the whole room gets a tile there. The tile is amber when
-somebody can still act, as with `20 min of disk left`, `notes not saved` or
-`session not saved`. It has amber text on black when it is over, as with
-`0.4 s lost at 42:06`. The line at the foot has the longer sentences.
+somebody can still act, as with `muted, only silence is saved`, `no keyboard`,
+`20 min of disk left`, `notes not saved` or `session not saved`. It has amber
+text on black when it is over, as with `0.4 s lost at 42:06` or `audio lost 3
+times`. The line at the foot has the longer sentences. When the header has no
+room for a tile, its words are in amber at the foot instead.
+
+When a session starts or stops, the rows and their traces stay as they are.
+Until `control` names the tracks of the session, the rows are those of the
+page before.
 
 ### Reading the rows
 
@@ -51,8 +57,9 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   the highest peak in view, and there is none below -40 dBFS.
 - **The name** is bright while the input has sound above -40 dBFS, and for 3
   seconds after that.
-- **An amber hole** through all rows is audio that the session lost. A break
-  in the stream leaves the rows empty.
+- **An amber hole** through all rows is audio that the session lost, as the
+  recorder reports it. Where the screen heard nothing from `control`, the rows
+  have no trace. The session may have all of that sound.
 - **A stereo pair** has one row, with the louder side at each instant.
 - **The parts of a synthesizer** stand above its sound. The height of a note
   is its key and its thickness how hard it was struck. The notes that sound
@@ -88,8 +95,9 @@ everyone plays.
 
 The tuner has its place at the top on Ready and during a session, with or
 without a note. The loudest input with one clear note has it. Another input
-takes it over when it is 3 dB louder for a second, or when the first one has
-stopped for half a second.
+takes it over when it is 3 dB louder for a second. When the first one stops,
+another input takes it over once it has held a note for half a second in that
+silence, or at once when the reading of the first one is gone.
 
 - **The box** around the letter shows how close the note is. A flat note fills
   it from the floor and a sharp one from the ceiling, and it is fuller when the
@@ -103,7 +111,11 @@ stopped for half a second.
   Above it the pitch is sharp and below it flat. The thick line is the mean and
   the thin one the pitch itself. The grey area between the mean and the middle
   line is the error. The band is 5 cents wide on each side, and the lines are
-  at 20 cents.
+  at 20 cents. Beyond 25 cents the scale gets narrower, so a vibrato of a half
+  step is still on the page.
+- **The note** is the one nearest to the mean, so a wide vibrato stays one
+  note, also when it reaches past the middle to the next one. A new note is
+  there after a tenth of a second.
 - **Each note** has its name above it when there is room. After half a second
   or more it also keeps its mean in cents.
 
@@ -140,7 +152,7 @@ example of every state, and the tests of both programs read those files.
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
 | `tracks[].pitch.note` | The MIDI number of the nearest note, 69 for A4. `tracks[].pitch` is absent while the channel has no clear single pitch |
 | `tracks[].pitch.cents` | How far the pitch is above that note, from -50 to 50 |
-| `tracks[].pitch.hertz` | The pitch. The screen doesn't show it |
+| `tracks[].pitch.hertz` | The pitch. With `tuner.reference` it gives the exact distance from a note, also beyond 50 cents. Without them the screen uses `note` and `cents` |
 | `tuner.state` | `starting`, `listening`, or `failed`. The field `tuner` is absent when the `Recorder` has none, and with the state `unknown` |
 | `tuner.reference` | The pitch of A4 in hertz |
 | `tuner.message` | Why the tuner can't listen. It comes only with `failed` |
@@ -166,6 +178,10 @@ sound, since when an input is silent, and the range of keys of each part. It
 draws only what it heard itself, so after a restart the traces begin at the
 right edge. It doesn't show `rms`, `means`, the markers, the pan and level of
 a part, or `tuner.reference`.
+
+`control` has no field for a muted `Source` or a missing keyboard, so the
+screen takes their tiles from the start of `message`: `The Source … is muted`
+and `No keyboard`.
 
 With an older `control` the screen uses arrival times and keeps the table on
 Ready.

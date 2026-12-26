@@ -1,10 +1,13 @@
 //! The last seconds of every input, and what is still true of the session
 //! before them. Times are seconds on control's clock.
 
+mod note;
 mod pitch;
 mod sound;
+mod tuned;
 mod turn;
-pub use pitch::{ATTACK, Note, Pitch, Reading};
+pub use note::{ATTACK, Note};
+pub use pitch::{Pitch, Reading};
 pub use sound::{Sample, Sound};
 pub use turn::Turn;
 
@@ -31,14 +34,18 @@ pub struct History {
     /// The start and the length of each loss, in seconds of the session.
     pub gaps: Vec<(f64, f64)>,
     pub start: Option<f64>,
-    pub interrupted: Option<f64>,
-    /// From when until when nothing was saved since the start, as long as
-    /// the page can still show it.
-    pub unsaved: Vec<(f64, Option<f64>)>,
+    /// Since when `control` says that nothing is saved, and when it said so
+    /// last.
+    pub interrupted: Option<(f64, f64)>,
+    /// From when until when the last interruptions were, on control's clock.
+    losses: Vec<(f64, f64)>,
+    /// Since when nothing is saved, in a session that saved something.
+    pub unsaved_since: Option<f64>,
     pub last_active: Option<f64>,
     last_pitch: Option<f64>,
     pub revision: u64,
     session: Option<String>,
+    state: State,
     live: bool,
     last_detail: Option<f64>,
     offset: f64,
@@ -64,7 +71,8 @@ impl History {
     }
 
     /// From when until when the session lost audio, after this second. The
-    /// recorder knows it best, and this program sees it first.
+    /// recorder knows it best, and this program sees it first. A time that
+    /// this program didn't hear is no loss.
     pub fn lost(&self, after: f64) -> Vec<(f64, f64)> {
         let start = self.start.unwrap_or_default();
         let mut lost: Vec<_> = self
@@ -72,10 +80,8 @@ impl History {
             .iter()
             .map(|(at, length)| (start + at, start + at + length))
             .collect();
-        for (from, until) in &self.unsaved {
-            if let Some(until) = until
-                && !lost.iter().any(|(a, b)| a < until && from < b)
-            {
+        for (from, until) in &self.losses {
+            if !lost.iter().any(|(a, b)| a < until && from < b) {
                 lost.push((*from, *until));
             }
         }
@@ -86,15 +92,17 @@ impl History {
     pub(crate) fn hear(&mut self, line: &Line, at: f64, elapsed: Option<Elapsed>) {
         let now = line.now.map_or(at, |ms| ms / 1000.0);
         let name = line.session.as_ref().map(|s| &s.name);
-        if self.last_time.is_some_and(|last| now < last)
-            || (self.session.is_some()
-                && name != self.session.as_ref()
-                && (name.is_some() || line.state == State::Ready))
-        {
+        if self.last_time.is_some_and(|last| now < last) {
+            // Another `control` has another clock.
             *self = Self {
                 revision: self.revision + 1,
                 ..Self::default()
             };
+        } else if self.session.is_some()
+            && name != self.session.as_ref()
+            && (name.is_some() || line.state == State::Ready)
+        {
+            self.end_session(now);
         }
         // The least delayed line gives the best estimate of control's
         // clock. A later line can advance it, never roll it back.
@@ -130,21 +138,31 @@ impl History {
                 self.start = Some(now - session.seconds);
             }
         }
-        if line.state == State::Interrupted {
-            self.interrupted.get_or_insert(now);
-        } else {
-            self.interrupted = None;
+        self.losses.retain(|(_, until)| *until > now - KEPT);
+        let state = std::mem::replace(&mut self.state, line.state);
+        match (line.state, self.interrupted) {
+            (State::Interrupted, since) => {
+                self.interrupted = Some((since.map_or(now, |(since, _)| since), now));
+            }
+            (State::Unknown, _) => {}
+            (State::Recording, Some((since, last))) => {
+                let until = if state == State::Interrupted {
+                    now
+                } else {
+                    last
+                };
+                self.losses.push((since, until));
+                self.interrupted = None;
+            }
+            _ => self.interrupted = None,
         }
-
-        let saved = self.start.filter(|_| line.state == State::Recording);
-        self.unsaved
-            .retain(|(_, end)| end.is_none_or(|end| end > now - KEPT));
-        match self.unsaved.last_mut() {
-            Some((_, end @ None)) if saved.is_some() => *end = Some(now),
-            Some((_, None)) => {}
-            _ if saved.is_none() && self.start.is_some() => self.unsaved.push((now, None)),
-            _ => {}
-        }
+        let saves = self.start.is_some() && line.state == State::Recording;
+        self.unsaved_since = match line.state {
+            State::Recording => None,
+            State::Unknown => self.unsaved_since,
+            _ if self.start.is_none() => None,
+            _ => self.unsaved_since.or(Some(now)),
+        };
         self.score.hear(line, now);
         if self.score.active()
             || line
@@ -164,8 +182,10 @@ impl History {
         }
         for track in &line.tracks {
             let sound = self.tracks.entry(track.name.clone()).or_default();
-            sound.hear(track, now, saved.is_some());
-            if sound.pitch.sounds() && sound.pitch.since.is_some() {
+            let pitch = track.pitch.as_ref();
+            let pitch = pitch.map(|pitch| pitch.above_zero(line.tuner.as_ref()));
+            sound.hear(track, pitch, now, saves);
+            if sound.pitch.sounds() && sound.pitch.played {
                 self.last_pitch = Some(now);
                 self.last_detail = Some(now);
             }
@@ -173,10 +193,16 @@ impl History {
         self.turn.hear(&self.tracks, now);
     }
 
-    /// Since when nothing is saved, in a session that saved something.
-    pub fn unsaved_since(&self) -> Option<f64> {
-        let (from, until) = self.unsaved.last()?;
-        until.is_none().then_some(*from)
+    /// Forgets the session, and keeps what the page still shows of it.
+    fn end_session(&mut self, now: f64) {
+        self.losses = self.lost(now - KEPT);
+        self.gaps.clear();
+        self.start = None;
+        self.interrupted = None;
+        self.unsaved_since = None;
+        self.session = None;
+        self.revision += 1;
+        self.tracks.values_mut().for_each(Sound::end_session);
     }
 
     pub(crate) fn merge(&mut self, past: &Overview) {

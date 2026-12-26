@@ -60,6 +60,25 @@ fn the_pedal_holds_a_note_whose_key_is_up() {
     assert!(voice(&score, 1).notes.is_empty());
 }
 
+/// A pedal can stay down for an hour, under a book or in a stuck contact.
+#[test]
+fn a_pedal_that_stays_down_keeps_one_tail_for_each_key() {
+    let mut score = Score::default();
+    for second in 0..3600 {
+        let start = f64::from(second) * 1000.0;
+        let key = 60 + second % 12;
+        score.hear(
+            &line(json!([{"channel":2, "controllers":{"64":127},
+                "notes":[[key, 80, start, start + 500.0]]}])),
+            f64::from(second) + 0.6,
+        );
+    }
+    let voice = voice(&score, 2);
+    assert!(voice.notes.len() <= 12 + 16, "{}", voice.notes.len());
+    let sounds = |key: u8| voice.notes.iter().any(|note| note.key == key);
+    assert!((60..72).all(sounds));
+}
+
 #[test]
 fn the_keys_of_the_session_so_far_come_from_the_overview() {
     let mut score = Score::default();

@@ -67,6 +67,8 @@ pub fn snapped(r: Rectangle) -> (Point, Size) {
 #[derive(Clone, PartialEq)]
 struct Fixed {
     words: Words,
+    /// The size of the tiles in the header.
+    tile: f32,
     clock: Option<String>,
     instruments: Vec<Instrument>,
     grid: Grid,
@@ -93,15 +95,18 @@ impl Page {
     }
 
     pub fn of(studio: &Studio, layout: Layout, at: f64, old: Option<&Self>) -> Self {
-        let words = Words::of(studio, at);
+        let mut words = Words::of(studio, at);
         let session = matches!(
             words.status,
             Status::Recording | Status::Interrupted | Status::Stopping
         );
         let slots = Slots::of(studio.line(), old.map(|page| &page.slots));
+        let clock = studio.elapsed(at).filter(|_| session).map(elapsed::text);
+        let tile = header::arrange(&mut words, clock.as_deref(), &layout);
         let mut page = Self {
             fixed: Fixed {
-                clock: studio.elapsed(at).filter(|_| session).map(elapsed::text),
+                clock,
+                tile,
                 instruments: Vec::new(),
                 grid: slots.lay(layout.height()),
                 rows: Vec::new(),

@@ -2,17 +2,17 @@
 //!
 //! A closed solid frame means that sound is being saved. No other state has
 //! one, so the frame alone answers that from across the room.
-use iced_winit::core::{Color, Rectangle};
+use iced_winit::core::{Color, Rectangle, Size};
 
 use super::{
-    Canvas, Sheet,
+    Canvas, Layout, Sheet,
     lane::LEFT,
     pen::{self, Side::*},
 };
 use crate::{
     look::{self, amber, muted, text},
     studio::Status,
-    words::{Tile, Tone},
+    words::{Tile, Tone, Words},
 };
 
 /// The height of the header, and the width of the frame's other sides.
@@ -34,6 +34,53 @@ fn dashes(length: f32) -> Vec<(f32, f32)> {
     (0..count as usize)
         .map(|i| (i as f32 * step, step * FILLED))
         .collect()
+}
+
+/// The sizes of the sentence beside the state, and of the tiles.
+const FACT: [f32; 3] = [36., 30., 26.];
+const TILES: [f32; 2] = [36., 26.];
+
+/// The width of a tile with the gap beside it.
+fn tile(tile: &Tile, size: f32) -> f32 {
+    pen::width(&tile.text, size) + 56.
+}
+
+/// The left edges of the label and of the space bar.
+fn key(right: f32, action: &str) -> (f32, f32) {
+    let label = right - pen::width(action, 36.);
+    (label, label - pen::width("space", 36.) - 48.)
+}
+
+/// Moves the tiles that the header has no room for into the sentences below
+/// the page, and gives the size of the others. The state and what it means
+/// always have their room.
+pub fn arrange(words: &mut Words, clock: Option<&str>, layout: &Layout) -> f32 {
+    let right = match words.action {
+        Some(action) => key(layout.right(), action).1 - 40.,
+        None => layout.right(),
+    };
+    let clock = clock.map_or(0., |clock| pen::width(clock, 64.) + 40.);
+    // What became of the last session can lose its middle.
+    let fact = words.fact.as_ref().filter(|fact| fact.tone != Tone::Quiet);
+    let fact = fact.map_or(0., |fact| pen::width(&fact.text, FACT[0]) + 40.);
+    let room = right - CLOCK - clock - fact;
+    let fits = |size: f32| {
+        let mut width = 0.;
+        let fits = |shown: &&Tile| {
+            width += tile(shown, size);
+            width <= room
+        };
+        words.tiles.iter().take_while(fits).count()
+    };
+    let sizes = TILES.map(|size| (size, fits(size)));
+    let (size, count) = match sizes {
+        [large, small] if small.1 > large.1 => small,
+        [large, _] => large,
+    };
+    let below = words.tiles.split_off(count);
+    let below = below.iter().filter_map(Tile::sentence);
+    words.sentences.splice(..0, below.collect::<Vec<_>>());
+    size
 }
 
 impl Sheet<'_> {
@@ -106,14 +153,16 @@ impl Sheet<'_> {
             self.text(f, (x, base), clock, 64., ink, Left);
             x += pen::width(clock, 64.) + 40.;
         }
-        let end = self.tiles(f, (x, right), &words.tiles);
+        let end = self.tiles(f, right, base - 24.);
         if let Some(fact) = &words.fact {
             let color = match fact.tone {
                 Tone::Warning => amber(),
                 Tone::Quiet => soft,
                 _ => ink,
             };
-            self.name(f, (x, base), &fact.text, 36., color, end - x);
+            let room = Size::new(end - x, f32::INFINITY);
+            let size = pen::fit(&fact.text, &FACT, room);
+            self.name(f, (x, base), &fact.text, size, color, end - x);
         }
     }
 
@@ -126,14 +175,12 @@ impl Sheet<'_> {
         (ground, ink, soft): (Color, Color, Color),
     ) -> f32 {
         let u = self.layout.unit;
-        let label = self.layout.right() - pen::width(action, 36.);
+        let (label, x) = key(self.layout.right(), action);
         self.text(f, (label, base), action, 36., soft, Left);
-        let width = pen::width("space", 36.) + 32.;
-        let x = label - width - 16.;
         let cap = Rectangle {
             x: x * u,
             y: (base - 37.) * u,
-            width: width * u,
+            width: (label - 16. - x) * u,
             height: 52. * u,
         };
         let line = (2.5 * u).max(1.);
@@ -143,38 +190,31 @@ impl Sheet<'_> {
         x
     }
 
-    /// Draws as many tiles as fit before the key, and gives the left edge of
-    /// the first. The most important one is at the right.
-    fn tiles(&self, f: &mut Canvas, (left, right): (f32, f32), tiles: &[Tile]) -> f32 {
-        let width = |tile: &Tile, size: f32| pen::width(&tile.text, size) + 40.;
-        let all = |size: f32| {
-            tiles
-                .iter()
-                .map(|tile| width(tile, size) + 16.)
-                .sum::<f32>()
-        };
-        let size = if all(36.) <= right - left { 36. } else { 26. };
+    /// Draws the tiles before the key, and gives the left edge of the last.
+    /// The most important one is at the right.
+    fn tiles(&self, f: &mut Canvas, right: f32, middle: f32) -> f32 {
+        let size = self.p.fixed.tile;
+        let dark = look::background(Status::Recording);
         let mut x = right;
-        for tile in tiles {
-            let width = width(tile, size);
-            if x - width < left {
-                break;
-            }
+        for shown in &self.p.fixed.words.tiles {
+            let width = tile(shown, size) - 16.;
             let u = self.layout.unit;
             let shape = Rectangle {
                 x: (x - width) * u,
-                y: 16. * u,
+                y: (middle - 32.) * u,
                 width: width * u,
-                height: (BAND - 32.) * u,
+                height: 64. * u,
             };
-            let (ground, ink) = if tile.over {
-                (look::background(Status::Recording), amber())
-            } else {
-                (amber(), look::background(Status::Recording))
+            let (ground, ink) = match shown.over {
+                true => (dark, amber()),
+                false => (amber(), dark),
             };
-            f.fill(&look::rounded(shape, 6. * u), ground);
-            let base = 48. + size / 3.;
-            self.text(f, (x - width / 2., base), &tile.text, size, ink, Center);
+            // An amber tile needs an edge in an amber header.
+            f.fill(&look::rounded(shape, 6. * u), dark);
+            let line = (4. * u).max(1.);
+            f.fill(&look::rounded(shape.shrink(line), 3. * u), ground);
+            let base = middle + size / 3.;
+            self.text(f, (x - width / 2., base), &shown.text, size, ink, Center);
             x -= width + 16.;
         }
         x
@@ -184,6 +224,42 @@ impl Sheet<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{stream::Heard, studio::Studio};
+
+    /// The state wins, and a fault without room is at the start of the foot.
+    #[test]
+    fn a_fault_is_in_the_header_or_below_the_page() {
+        let studio = |state: &str, message: &str| {
+            let line = format!(
+                r#"{{"state":"{state}","session":{{"name":"a","seconds":4300,"gaps":3,
+                "free_seconds":1200}},"message":"{message}",
+                "instruments":[{{"name":"organ","saving":false}}]}}"#
+            );
+            let mut studio = Studio::default();
+            studio.hear(&Heard::Line(line), 0.0);
+            studio
+        };
+        let (cable, muted) = ("The cable is out", "The Source mixer is muted");
+        for (width, height, state, message, header, foot) in [
+            (1920., 1080., "recording", cable, 3, cable),
+            (1920., 1080., "recording", muted, 3, "Audio lost 3 times"),
+            (1920., 1080., "interrupted", cable, 1, "Audio lost 3 times"),
+            (1366., 768., "interrupted", cable, 1, "Audio lost 3 times"),
+            (1080., 1920., "interrupted", cable, 0, "20 min of disk left"),
+            (1080., 1920., "stopping", cable, 1, "Audio lost 3 times"),
+        ] {
+            let studio = studio(state, message);
+            let layout = Layout::new(Size::new(width, height));
+            let mut words = Words::of(&studio, 0.5);
+            let all = words.tiles.len();
+            arrange(&mut words, Some("1:11:40"), &layout);
+            let name = format!("{state} at {width}: {words:?}");
+            assert_eq!(words.tiles.len(), header, "{name}");
+            assert_eq!(words.sentences[0].text, foot, "{name}");
+            let said = words.sentences.iter().filter(|s| s.tone == Tone::Warning);
+            assert!(said.count() + header >= all, "{name}");
+        }
+    }
 
     #[test]
     fn a_dashed_side_reaches_both_of_its_ends() {

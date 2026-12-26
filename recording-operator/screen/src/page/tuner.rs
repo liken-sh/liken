@@ -18,12 +18,18 @@ use crate::{
 };
 use closeness::{Closeness, closeness};
 
+/// How far from the middle the lines with a number are, in cents.
+const LINE: f64 = 20.;
+
+/// Up to here all cents have the same height. Beyond it they are lower.
+const EVEN: f64 = 25.;
+
 /// The part of the page that the tuner has.
 struct Place {
     top: f32,
     dense: bool,
     middle: f32,
-    /// The height of a cent, and how many of them fit.
+    /// The height of a cent, and how many of them fit at that height.
     cent: f32,
     most: f64,
     /// The baseline of the reading.
@@ -48,8 +54,11 @@ impl Place {
         }
     }
 
+    /// The page has room for a whole half step and a wide vibrato.
     fn y(&self, cents: f64) -> f32 {
-        self.middle - cents.clamp(-self.most, self.most) as f32 * self.cent
+        let beyond = (cents.abs() - EVEN).clamp(0., 100. - EVEN);
+        let near = cents.abs().min(EVEN) + beyond * (self.most - EVEN) / (100. - EVEN);
+        self.middle - (near * cents.signum()) as f32 * self.cent
     }
 }
 
@@ -97,7 +106,7 @@ impl Sheet<'_> {
 
     fn said(&self) -> Option<Said> {
         let (name, pitch) = self.player()?;
-        let (reading, _) = pitch.reading(self.p.now)?;
+        let reading = pitch.reading(self.p.now)?;
         let rows = &self.p.fixed.rows;
         let track = |row: &&super::rows::Row| {
             let tracks = &self.studio.line().tracks;
@@ -108,7 +117,7 @@ impl Sheet<'_> {
         Some(Said {
             who: rows.iter().find(track).map_or(name, |row| &row.name).into(),
             reading,
-            closeness: closeness(pitch.notes.back()?, self.p.now),
+            closeness: closeness(pitch.notes.back()?),
             last: !pitch.sounds(),
             alone: rows.iter().filter(playing).count() < 2,
         })
@@ -135,7 +144,7 @@ impl Sheet<'_> {
             below - above,
             faint,
         );
-        for cents in [20., -20.] {
+        for cents in [LINE, -LINE] {
             let y = place.y(cents);
             self.rect(f, lane.from, y, lane.to - lane.from, 1., look::RULE);
             if !place.dense {
@@ -357,6 +366,18 @@ mod tests {
             (None, &open, ""),
         ] {
             assert_eq!(word(cents, closeness), want, "{cents:?}");
+        }
+    }
+
+    #[test]
+    fn a_wide_vibrato_stays_on_the_page_and_keeps_its_shape() {
+        for dense in [false, true] {
+            let place = Place::of((100., 240.), dense);
+            let cents = [-100., -70., -50., -20., 0., 20., 50., 70., 100.];
+            let y = cents.map(|cents| place.y(cents));
+            assert!(y.array_windows().all(|[low, high]| low - high > 3.));
+            assert!(y[8] > 100. && y[0] < 340.);
+            assert_eq!(place.y(300.), y[8]);
         }
     }
 

@@ -28,6 +28,14 @@ The look is in `screen/README.md`. This plan has the reasons.
   plays. The tuner has its place whether or not there is a note.
 - **The tuner is the largest thing on the page.** One player has it at a time,
   the loudest one, and it changes hands with a delay.
+- **The screen finds the notes by itself.** `control` names the nearest note
+  of each instant, and a singer's vibrato passes the middle between two notes
+  many times a second. The screen takes the note from the mean of the last 0.4
+  seconds, and starts a new one when the pitch jumps or comes to rest
+  somewhere else.
+- **A hole is only a loss that the recorder reports.** A player who sees a hole
+  throws the take away. When the screen itself heard nothing for a while, the
+  recorder may have saved everything, so the rows are only empty there.
 - **A box around the letter** fills as the note gets closer, from the floor for
   a flat note and from the ceiling for a sharp one. In tune it is solid. It can
   be read at a glance, and it doesn't need the color.

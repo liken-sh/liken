@@ -22,6 +22,7 @@ fn louder(sides: &[&Sound], first: f64) -> Vec<Sample> {
         let same = next.at == kept.at;
         if same {
             kept.peak = kept.peak.max(next.peak);
+            kept.begins &= next.begins;
         }
         same
     });
@@ -35,20 +36,24 @@ fn extend(samples: &mut Vec<Sample>, now: f64, unsaved_since: Option<f64>) {
         return;
     };
     let stop = unsaved_since.filter(|_| last.saved);
+    let last = Sample {
+        begins: false,
+        ..last
+    };
     samples.extend(stop.map(|at| Sample { at, ..last }));
     let saved = last.saved && stop.is_none();
     let at = now;
     samples.push(Sample { at, saved, ..last });
 }
 
-/// The spans of sound that was all saved or all lost. A hole in the stream
+/// The spans of sound that was all saved or all lost. A time without levels
 /// ends a span. Two spans that touch share their edge.
 fn spans(samples: &[Sample]) -> Vec<(bool, Vec<(f64, f64)>)> {
     let mut spans: Vec<(bool, Vec<(f64, f64)>)> = Vec::new();
     let mut previous: Option<&Sample> = None;
     for sample in samples {
         let point = (sample.at, sample.peak);
-        let edge = previous.filter(|old| sample.at - old.at < 1.1);
+        let edge = previous.filter(|old| !sample.begins && sample.at - old.at < 1.1);
         match (spans.last_mut(), edge) {
             (Some((saved, points)), Some(_)) if *saved == sample.saved => points.push(point),
             (_, Some(old)) => spans.push((sample.saved, vec![(old.at, old.peak), point])),
@@ -123,11 +128,9 @@ impl Sheet<'_> {
         let height = 0.88 * row.place.height;
         let sides = super::rows::sounds(self.studio, &row.tracks);
         let mut samples = louder(&sides, lane.first() - 1.1);
-        extend(
-            &mut samples,
-            self.p.now,
-            self.studio.history.unsaved_since(),
-        );
+        if sides.iter().any(|sound| sound.measured) {
+            extend(&mut samples, self.p.now, self.studio.history.unsaved_since);
+        }
         let u = self.layout.unit;
         let hot = (base - height * along(HOT)) * u;
         for (saved, span) in spans(&samples) {
@@ -181,6 +184,7 @@ fn curve(lane: &Lane, span: &[(f64, f64)], base: f32, height: f32) -> Vec<Point>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{stream::Heard, studio::Studio};
 
     #[test]
     fn the_last_level_is_unsaved_from_the_moment_that_the_session_stops() {
@@ -197,7 +201,36 @@ mod tests {
     }
 
     fn sample(at: f64, peak: f64, saved: bool) -> Sample {
-        Sample { at, saved, peak }
+        Sample {
+            at,
+            saved,
+            peak,
+            begins: false,
+        }
+    }
+
+    /// The first line of a session has no levels yet.
+    #[test]
+    fn no_level_is_made_up_where_none_came() {
+        let mut studio = Studio::default();
+        let mut hear = |now: f64, track: &str| {
+            let ms = now * 1000.0;
+            let line =
+                format!(r#"{{"state":"ready","now":{ms},"tracks":[{{"name":"voice"{track}}}]}}"#);
+            studio.hear(&Heard::Line(line), now);
+            let voice = &studio.history.tracks["voice"];
+            let mut samples = louder(&[voice], 0.0);
+            if voice.measured {
+                extend(&mut samples, now + 0.1, None);
+            }
+            let spans = spans(&samples).into_iter();
+            let ends = spans.map(|(_, span)| (span[0].0, span[span.len() - 1].0));
+            ends.collect::<Vec<_>>()
+        };
+        assert_eq!(hear(1.0, r#","peak":-20"#), [(1.0, 1.1)]);
+        assert_eq!(hear(1.5, r#","peak":-20"#), [(1.0, 1.6)]);
+        assert_eq!(hear(2.0, ""), [(1.0, 1.5)]);
+        assert_eq!(hear(2.5, r#","peak":-20"#), [(1.0, 1.5), (2.5, 2.6)]);
     }
 
     #[test]

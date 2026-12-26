@@ -1,6 +1,7 @@
 //! A studio whose screen is drawn into a picture.
 
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use iced_wgpu::Renderer;
 use iced_winit::core::renderer::{self, Headless};
@@ -17,9 +18,40 @@ pub const LAPTOP: (u32, u32) = (1920, 1080);
 /// A long, low touchscreen, such as one in a rack.
 pub const RACK: (u32, u32) = (1280, 400);
 
+/// The Vulkan loader isn't safe while one test opens a device and another one
+/// opens or closes its own. It looks through a list of all of them without a
+/// lock, and crashed in `vkGetDeviceProcAddr`. The program has one device.
+static LOADER: Mutex<()> = Mutex::new(());
+
+fn loader() -> MutexGuard<'static, ()> {
+    LOADER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A renderer that is made and dropped while no other one is.
+struct Graphics(Option<Renderer>);
+
+impl Graphics {
+    fn new() -> Self {
+        let _alone = loader();
+        let made = <Renderer as Headless>::new(Font::default(), Pixels(16.0), Some("wgpu"));
+        Self(block_on(made))
+    }
+
+    fn renderer(&mut self) -> &mut Renderer {
+        self.0.as_mut().expect("a Vulkan device, such as lavapipe")
+    }
+}
+
+impl Drop for Graphics {
+    fn drop(&mut self) {
+        let _alone = loader();
+        self.0 = None;
+    }
+}
+
 pub struct Studio {
     client: Client,
-    renderer: Renderer,
+    graphics: Graphics,
     surface: (u32, u32),
     now: f64,
 }
@@ -27,17 +59,12 @@ pub struct Studio {
 impl Studio {
     pub fn new(surface: (u32, u32)) -> Self {
         liken_iced::font::load();
-        let renderer = block_on(<Renderer as Headless>::new(
-            Font::default(),
-            Pixels(16.0),
-            Some("wgpu"),
-        ))
-        .expect("a Vulkan device, such as lavapipe");
+        let graphics = Graphics::new();
         let mut client = Client::new(String::new());
         client.resize(Size::new(surface.0 as f32, surface.1 as f32));
         Self {
             client,
-            renderer,
+            graphics,
             surface,
             now: 0.0,
         }
@@ -83,11 +110,15 @@ impl Studio {
         let (width, height) = self.surface;
         let size = Size::new(width as f32, height as f32);
         self.client.tick(self.now);
-        renderer::Renderer::reset(&mut self.renderer, Rectangle::with_size(size));
-        let mut interface =
-            UserInterface::build(self.client.view(), size, Cache::new(), &mut self.renderer);
+        renderer::Renderer::reset(self.graphics.renderer(), Rectangle::with_size(size));
+        let mut interface = UserInterface::build(
+            self.client.view(),
+            size,
+            Cache::new(),
+            self.graphics.renderer(),
+        );
         interface.draw(
-            &mut self.renderer,
+            self.graphics.renderer(),
             &Theme::Dark,
             &renderer::Style::default(),
             mouse::Cursor::Unavailable,
@@ -99,7 +130,7 @@ impl Studio {
         self.frame();
         let (width, height) = self.surface;
         let pixels = Headless::screenshot(
-            &mut self.renderer,
+            self.graphics.renderer(),
             Size::new(width, height),
             1.0,
             self.client.background(),

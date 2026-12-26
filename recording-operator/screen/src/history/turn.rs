@@ -12,9 +12,9 @@ const PATIENCE: f64 = 1.0;
 /// How much louder it has to be, in dB.
 const MARGIN: f64 = 3.0;
 
-/// A note counts as sounding for this long after its end, in seconds, so
-/// that the gaps in a melody don't give the place away.
-const BREATH: f64 = 0.5;
+/// How long another input has to hold a note while the first one is silent,
+/// in seconds. The gaps in a melody are shorter.
+const REST: f64 = 0.5;
 
 #[derive(Debug, Default)]
 pub struct Turn {
@@ -24,7 +24,7 @@ pub struct Turn {
 
 /// How loud an input is whose pitch sounds now.
 fn loudness(sound: &Sound, now: f64) -> Option<f64> {
-    let sounds = sound.pitch.since.is_some() && now - sound.pitch.last() < BREATH;
+    let sounds = sound.pitch.played && sound.pitch.sounds();
     let peak = sound.highest(now - 1.0);
     sounds.then(|| peak.unwrap_or(f64::NEG_INFINITY))
 }
@@ -33,28 +33,38 @@ impl Turn {
     pub(super) fn hear(&mut self, tracks: &BTreeMap<String, Sound>, now: f64) {
         let loudest = tracks
             .iter()
-            .filter_map(|(name, sound)| Some((name, loudness(sound, now)?)))
-            .max_by(|(_, a), (_, b)| a.total_cmp(b));
+            .filter_map(|(name, sound)| {
+                let began = sound.pitch.notes.back()?.start();
+                Some((name, loudness(sound, now)?, began))
+            })
+            .max_by(|(_, a, _), (_, b, _)| a.total_cmp(b));
         let holder = self.holder.as_ref().and_then(|name| tracks.get(name));
-        let Some((name, loud)) = loudest else {
+        let Some((name, loud, began)) = loudest else {
             self.challenger = None;
             return;
         };
-        if holder.is_none_or(|sound| sound.pitch.reading(now).is_none()) {
-            self.holder = Some(name.clone());
-            self.challenger = None;
-            return;
-        }
-        let own = holder.and_then(|sound| loudness(sound, now));
-        if own.is_some_and(|own| loud <= own + MARGIN) {
-            self.challenger = None;
-            return;
-        }
+        let patience = match holder {
+            Some(sound) if sound.pitch.reading(now).is_none() => 0.0,
+            None => 0.0,
+            Some(sound) => match loudness(sound, now) {
+                Some(own) if loud <= own + MARGIN => {
+                    self.challenger = None;
+                    return;
+                }
+                Some(_) => PATIENCE,
+                None => REST,
+            },
+        };
         let since = match &self.challenger {
             Some((old, since)) if old == name => *since,
             _ => now,
         };
-        if now - since >= PATIENCE - 0.001 {
+        let since = match holder.and_then(|sound| sound.pitch.quiet(now)) {
+            // The other one can have begun first, or while this one played.
+            Some(quiet) if patience == REST => since.min(began).max(now - quiet),
+            _ => since,
+        };
+        if now - since >= patience - 0.001 {
             self.holder = Some(name.clone());
             self.challenger = None;
         } else {
@@ -124,12 +134,29 @@ mod tests {
     #[test]
     fn a_player_who_stops_gives_the_tuner_to_the_one_who_goes_on() {
         let both = [Some(-10.0), Some(-20.0)];
-        let voice = [None, Some(-20.0)];
-        assert_eq!(holder(&[(20, both), (15, voice)]).as_deref(), Some("horn"));
-        assert_eq!(holder(&[(20, both), (40, voice)]).as_deref(), Some("voice"));
-        assert_eq!(
-            holder(&[(20, both), (90, [None, None])]).as_deref(),
-            Some("horn")
-        );
+        let (horn, voice) = ([Some(-10.0), None], [None, Some(-20.0)]);
+        let nobody = [None, None];
+        for (name, spans, want) in [
+            ("a gap in a melody", vec![(20, both), (9, voice)], "horn"),
+            ("half a second", vec![(20, both), (12, voice)], "voice"),
+            (
+                "the other one has just begun",
+                vec![(20, horn), (12, nobody), (8, voice)],
+                "horn",
+            ),
+            (
+                "and holds a note",
+                vec![(20, horn), (12, nobody), (12, voice)],
+                "voice",
+            ),
+            (
+                "the reading of the first is gone",
+                vec![(20, both), (62, nobody), (12, voice)],
+                "voice",
+            ),
+            ("nobody goes on", vec![(20, both), (90, nobody)], "horn"),
+        ] {
+            assert_eq!(holder(&spans).as_deref(), Some(want), "{name}");
+        }
     }
 }

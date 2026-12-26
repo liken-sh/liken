@@ -334,6 +334,49 @@ mod tests {
         }
     }
 
+    /// `control` names the tracks of a session a moment after its start.
+    #[test]
+    fn the_rows_stay_when_a_session_starts_and_ends() {
+        let mut studio = Studio::default();
+        let mut slots = None;
+        let organ = |saving: bool| {
+            format!(
+                r#","tracks":[{{"name":"voice"}},{{"name":"organ"}}],
+                "instruments":[{{"name":"organ","tracks":["organ"],"saving":{saving},
+                "parts":[{{"channel":1,"patch":"Reed"}},{{"channel":2,"patch":"Flute"}}]}}]"#
+            )
+        };
+        let (idle, saving) = (organ(false), organ(true));
+        let song = [
+            ("ready", "", &*idle),
+            ("starting", "a", ""),
+            ("recording", "a", ""),
+            ("recording", "a", &*saving),
+            ("stopping", "a", ""),
+            ("ready", "", &*idle),
+        ];
+        for ((state, name, rest), at) in song.into_iter().zip(0..) {
+            let at = f64::from(at);
+            let session = match name {
+                "" => String::new(),
+                name => format!(r#","session":{{"name":"{name}"}}"#),
+            };
+            let line = format!(r#"{{"state":"{state}"{session}{rest}}}"#);
+            studio.hear(&Heard::Line(line), at);
+            let now = Slots::of(studio.line(), slots.as_ref());
+            let rows = rows(&studio, &now, &now.lay(1080.), at);
+            let names: Vec<_> = rows.iter().map(|row| row.name.as_str()).collect();
+            assert_eq!(
+                names,
+                ["voice", "Reed", "Flute", "organ"],
+                "{state} at {at}"
+            );
+            let tiles = crate::words::Words::of(&studio, at).tiles;
+            assert_eq!(tiles, [], "{state} at {at}");
+            slots = Some(now);
+        }
+    }
+
     #[test]
     fn a_new_choice_between_sessions_gets_its_own_rows() {
         let old = Slots::of(&synthesizer(false, &["Reed"]), None);

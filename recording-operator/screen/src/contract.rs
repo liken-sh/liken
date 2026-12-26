@@ -95,6 +95,20 @@ pub struct Pitch {
     pub note: u8,
     /// How far the pitch is above that note.
     pub cents: f64,
+    pub hertz: Option<f64>,
+}
+
+impl Pitch {
+    /// The pitch in cents above the MIDI note 0. The cents of a line go only
+    /// to the middle between two notes, so the hertz are better.
+    pub fn above_zero(&self, tuner: Option<&Tuner>) -> f64 {
+        let hertz = self.hertz.zip(tuner.and_then(|tuner| tuner.reference));
+        let exact = hertz.map(|(hertz, a4)| 6900.0 + 1200.0 * (hertz / a4).log2());
+        let named = f64::from(self.note) * 100.0 + self.cents;
+        exact
+            .filter(|exact| (exact - named).abs() < 100.0)
+            .unwrap_or(named)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -338,7 +352,10 @@ mod tests {
             let text = format!(r#"{{"state":"ready","tracks":[{{"name":"a","pitch":{pitch}}}]}}"#);
             line(&text).tracks.remove(0).pitch
         };
-        let pitch = |note, cents| Some(Pitch { note, cents });
+        let pitch = |note, cents| {
+            let hertz = None;
+            Some(Pitch { note, cents, hertz })
+        };
         assert_eq!(read(r#"{"note":70,"cents":-12.4}"#), pitch(70, -12.4));
         for nonsense in [
             "null",
@@ -350,6 +367,27 @@ mod tests {
             r#"{"note":70,"cents":-1e300}"#,
         ] {
             assert_eq!(read(nonsense), None, "{nonsense}");
+        }
+    }
+
+    #[test]
+    fn the_hertz_are_better_than_the_cents_when_they_make_sense() {
+        let tuner = |reference| Tuner {
+            reference,
+            ..Tuner::default()
+        };
+        for (hertz, reference, want) in [
+            (None, Some(440.0), 6950.0),
+            (Some(455.0), None, 6950.0),
+            (Some(455.0), Some(440.0), 6958.0),
+            (Some(455.0), Some(442.0), 6950.0),
+            (Some(0.0), Some(440.0), 6950.0),
+            (Some(-3.0), Some(440.0), 6950.0),
+        ] {
+            let (note, cents) = (69, 50.0);
+            let pitch = Pitch { note, cents, hertz };
+            let got = pitch.above_zero(Some(&tuner(reference))).round();
+            assert_eq!(got, want, "{hertz:?} at {reference:?}");
         }
     }
 

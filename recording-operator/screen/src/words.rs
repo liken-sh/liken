@@ -31,6 +31,18 @@ pub struct Tile {
     pub text: String,
     /// It is over, so nobody has to act now.
     pub over: bool,
+    /// A sentence says it too, and says more.
+    pub said: bool,
+}
+
+impl Tile {
+    /// The same words for the foot, when the header has no room.
+    pub fn sentence(&self) -> Option<Sentence> {
+        let mut letters = self.text.chars();
+        let first = letters.next().filter(|_| !self.said)?;
+        let text: String = first.to_uppercase().chain(letters).collect();
+        Some(Tone::Warning.say(text))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -129,7 +141,8 @@ fn sentences(status: Status, studio: &Studio, quiet: bool, at: f64) -> Vec<Sente
                 let names = live.join(", ");
                 Tone::Warning.say(format!("Notes from {names} are not being saved"))
             });
-            notes.into_iter().chain(warning).collect()
+            // The message is about the whole session.
+            warning.into_iter().chain(notes).collect()
         }
         Status::Interrupted => {
             let ends = Tone::Quiet.say("Recording continues when the audio returns");
@@ -153,17 +166,41 @@ fn unsaved_notes(line: &Line) -> Vec<&str> {
     live.map(|i| i.name.as_str()).collect()
 }
 
+/// The faults of the whole room that `control` tells only in its message.
+/// Another message has no tile, and is in the foot.
+fn told(line: &Line) -> Option<&'static str> {
+    let message = line.message.as_deref()?;
+    if message.starts_with("The Source") && message.contains("is muted") {
+        Some("muted, only silence is saved")
+    } else if message.starts_with("No keyboard") {
+        Some("no keyboard")
+    } else {
+        None
+    }
+}
+
 /// What is wrong with the whole room. Something that can still be helped is
 /// before something that is over.
 fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
     let line = studio.line();
-    let now = |text: String| Tile { text, over: false };
+    let tile = |text: String, said| Tile {
+        text,
+        over: false,
+        said,
+    };
     let mut tiles = Vec::new();
+    if matches!(status, Status::Unknown(_)) {
+        return tiles;
+    }
+    // A studio that isn't ready has the message as its largest sentence.
+    if !(status == Status::Ready && blocked(line)) {
+        tiles.extend(told(line).map(|text| tile(text.into(), true)));
+    }
     match status {
         Status::Ready => {
             let trouble = [&line.last, &line.unsaved].into_iter().flatten();
             if trouble.into_iter().any(Last::in_trouble) {
-                tiles.push(now("session not saved".into()));
+                tiles.push(tile("session not saved".into(), true));
             }
         }
         Status::Recording | Status::Interrupted | Status::Stopping => {
@@ -172,12 +209,15 @@ fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
                 && free < 3600.0
             {
                 let minutes = (free / 60.0).max(0.0) as u64;
-                tiles.push(now(format!("{minutes} min of disk left")));
+                tiles.push(tile(format!("{minutes} min of disk left"), false));
             }
             if status == Status::Recording && !unsaved_notes(line).is_empty() {
-                tiles.push(now("notes not saved".into()));
+                tiles.push(tile("notes not saved".into(), true));
             }
-            tiles.extend(lost(studio).map(|text| Tile { text, over: true }));
+            tiles.extend(lost(studio).map(|text| Tile {
+                over: true,
+                ..tile(text, false)
+            }));
         }
         Status::Starting | Status::Unknown(_) => {}
     }
@@ -188,7 +228,8 @@ fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
 fn lost(studio: &Studio) -> Option<String> {
     let count = studio.line().session.as_ref()?.gaps;
     let gaps = &studio.history.gaps;
-    let Some((at, _)) = gaps.last() else {
+    let known = gaps.last().filter(|_| gaps.len() as u64 >= count);
+    let Some((at, _)) = known else {
         // The recorder counts a loss before it says when it was.
         return match count {
             0 => None,
@@ -291,7 +332,7 @@ fn fact(status: Status, studio: &Studio, quiet: bool, at: f64) -> Option<Sentenc
         Status::Ready => Some(Tone::Plain.say("nothing is saved")),
         Status::Starting => Some(Tone::Plain.say("nothing is saved yet")),
         Status::Interrupted => {
-            let since = studio.history.interrupted?;
+            let (since, _) = studio.history.interrupted?;
             let seconds = (studio.history.now(at) - since).max(0.0);
             let time = match seconds {
                 ..60.0 => format!("{} s", seconds as u64),
@@ -432,6 +473,7 @@ mod tests {
         let over = |text: &str| Tile {
             text: text.into(),
             over: true,
+            said: false,
         };
         assert_eq!(lost("[]"), [over("audio lost once")]);
         assert_eq!(lost("[[2526.2,0.4]]"), [over("0.4 s lost at 42:06")]);
@@ -439,6 +481,52 @@ mod tests {
             lost("[[1063,1.8],[2526.2,0.4]]"),
             [over("2.2 s lost, last at 42:06")]
         );
+    }
+
+    /// The overview can be late or never come, and the count is there at once.
+    #[test]
+    fn a_later_loss_is_not_hidden_by_an_earlier_one() {
+        let mut studio = Studio::default();
+        let line = |gaps: u32| {
+            let session = format!(r#"{{"name":"a","seconds":2600,"gaps":{gaps}}}"#);
+            Heard::Line(format!(r#"{{"state":"recording","session":{session}}}"#))
+        };
+        studio.hear(&line(1), 0.0);
+        let past = serde_json::from_str(r#"{"session":"a","gaps":[[1063,0.4]]}"#).unwrap();
+        studio.hear(&Heard::Overview(Box::new(past)), 0.0);
+        assert_eq!(Words::of(&studio, 0.0).tiles[0].text, "0.4 s lost at 17:43");
+        studio.hear(&line(3), 1.0);
+        assert_eq!(Words::of(&studio, 1.0).tiles[0].text, "audio lost 3 times");
+    }
+
+    #[test]
+    fn a_fault_of_the_whole_room_is_before_one_of_the_notes() {
+        let muted =
+            "The Source mixer is muted, so its samples are silence. Set its spec.mute to false";
+        let lost = "No keyboard with a space bar answers, so the key has no effect";
+        for (state, message, want) in [
+            (
+                "recording",
+                muted,
+                vec!["muted, only silence is saved", "notes not saved"],
+            ),
+            ("recording", lost, vec!["no keyboard", "notes not saved"]),
+            ("interrupted", lost, vec!["no keyboard"]),
+            ("ready", lost, vec!["no keyboard"]),
+            ("recording", "Something else", vec!["notes not saved"]),
+        ] {
+            let session = match state {
+                "ready" => "",
+                _ => r#""session":{"name":"a"},"#,
+            };
+            let words = after(&format!(
+                r#"{{"state":"{state}","message":"{message}",{session}"tracks":[{{"name":"voice"}}],
+                "instruments":[{{"name":"organ","saving":false}}]}}"#
+            ));
+            let tiles: Vec<_> = words.tiles.iter().map(|tile| &tile.text).collect();
+            assert_eq!(tiles, want, "{state}: {message}");
+            assert_eq!(texts(&words)[0], message);
+        }
     }
 
     #[test]

@@ -2,19 +2,8 @@
 
 use crate::history::{ATTACK, Note};
 
-/// The box is solid from this many cents on.
-const IN: f64 = 5.0;
-
-/// A solid box lets go at this many cents, so that it doesn't flicker at the
-/// edge.
-const OUT: f64 = 7.0;
-
 /// The box is empty at this many cents.
 const EMPTY: f64 = 50.0;
-
-/// How long a note has to be close before the box is solid, in seconds, so
-/// that a run of fast notes doesn't flash.
-const STEADY: f64 = 0.25;
 
 /// How long the box of a new note takes to fill, in seconds.
 const FILLS: f64 = 0.3;
@@ -29,14 +18,14 @@ pub struct Closeness {
     pub solid: bool,
 }
 
-/// How close `note` is at second `now`, or was at its end. It follows the
-/// mean, because a vibrato is in tune when its middle is.
-pub fn closeness(note: &Note, now: f64) -> Closeness {
-    let now = now.min(note.last());
+/// How close `note` is now, or was at its end. It follows the mean, because
+/// a vibrato is in tune when its middle is.
+pub fn closeness(note: &Note) -> Closeness {
+    let now = note.last();
     let Some(cents) = note.mean(now) else {
         return Closeness::default();
     };
-    let solid = solid(note, now);
+    let solid = note.tuned.yes;
     let near = 1.0 - cents.abs().min(EMPTY) / EMPTY;
     let filled = ((now - note.start() - ATTACK) / FILLS).clamp(0.0, 1.0);
     Closeness {
@@ -46,41 +35,18 @@ pub fn closeness(note: &Note, now: f64) -> Closeness {
     }
 }
 
-/// Looks back for what decided last: a mean that was close for long enough,
-/// or one that was too far off.
-fn solid(note: &Note, now: f64) -> bool {
-    let mut close_until = None;
-    for (at, _) in note.points.iter().rev().filter(|(at, _)| *at <= now) {
-        let Some(cents) = note.mean(*at) else {
-            return false;
-        };
-        if cents.abs() > OUT {
-            return false;
-        }
-        if cents.abs() > IN {
-            close_until = None;
-        } else if *close_until.get_or_insert(*at) - at >= STEADY - 0.001 {
-            return true;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// A note at 20 Hz whose cents are this function of its seconds.
     fn note(seconds: f64, cents: impl Fn(f64) -> f64) -> Note {
-        let points = (0..=(seconds * 20.0).round() as u32)
-            .map(|line| f64::from(line) / 20.0)
-            .map(|at| (at, cents(at)))
-            .collect();
-        Note {
-            key: 69,
-            points,
-            end: None,
+        let mut note = Note::new(69, 0.0, cents(0.0));
+        for line in 1..=(seconds * 20.0).round() as u32 {
+            let at = f64::from(line) / 20.0;
+            note.push(at, cents(at));
         }
+        note
     }
 
     /// From one value to another within a second, and then on.
@@ -100,24 +66,25 @@ mod tests {
             ("from 0 to 8", note(4.0, drift(0.0, 8.0)), false),
             ("from 8 to 6", note(4.0, drift(8.0, 6.0)), false),
             ("from -30 to -3", note(4.0, drift(-30.0, -3.0)), true),
+            ("from 0 to 6 for long", note(60.0, drift(0.0, 6.0)), true),
         ];
         for (name, note, want) in cases {
-            assert_eq!(closeness(&note, 9.0).solid, want, "{name}");
+            assert_eq!(closeness(&note).solid, want, "{name}");
         }
     }
 
     #[test]
     fn a_fast_note_never_turns_solid() {
         let fast = note(0.3, |_| 0.0);
-        assert!(!closeness(&fast, 9.0).solid);
-        let held = note(1.0, |_| 0.0);
-        let since = (0..20).find(|line| closeness(&held, f64::from(*line) / 20.0).solid);
+        assert!(!closeness(&fast).solid);
+        let held = |line: &u32| note(f64::from(*line) / 20.0, |_| 0.0);
+        let since = (0..20).find(|line| closeness(&held(line)).solid);
         assert_eq!(since, Some(7), "a tenth of attack and a quarter of rest");
     }
 
     #[test]
     fn a_closer_note_has_a_fuller_box() {
-        let fill = |cents: f64| closeness(&note(2.0, |_| cents), 2.0);
+        let fill = |cents: f64| closeness(&note(2.0, |_| cents));
         for (cents, want, sharp) in [
             (-60.0, 0.0, false),
             (-50.0, 0.0, false),
@@ -133,9 +100,8 @@ mod tests {
 
     #[test]
     fn a_new_note_starts_empty_and_glides() {
-        let note = note(1.0, |_| 10.0);
         let fills: Vec<f32> = (0..=20)
-            .map(|line| closeness(&note, f64::from(line) / 20.0).fill)
+            .map(|line| closeness(&note(f64::from(line) / 20.0, |_| 10.0)).fill)
             .collect();
         assert_eq!(fills[0], 0.0);
         assert!(
