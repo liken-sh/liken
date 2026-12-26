@@ -49,7 +49,8 @@ type Settings struct {
 
 // groups are the key exchange groups that the settings accept, by
 // their names in the IANA TLS Supported Groups registry. A name is
-// compared without case.
+// compared without case, so the values that library-operator accepts
+// for GOSSIP_KEY_EXCHANGE_GROUPS are valid here too.
 var groups = []namedGroup{
 	{"X25519MLKEM768", tls.X25519MLKEM768, true},
 	{"SecP256r1MLKEM768", tls.SecP256r1MLKEM768, true},
