@@ -9,10 +9,10 @@
 # the text of each one. No one SPDX expression names those terms, so
 # the SBOM names them with a LicenseRef.
 [linux-firmware]
-version = "20261124"
-url = "https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz"
-sha256 = "2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54"
-purl = "pkg:generic/linux-firmware@20261124?download_url=https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz&checksum=sha256:2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54"
+version = "20261224"
+url = "https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261224.tar.xz"
+sha256 = "c87e3991a53c78308c1eaa96d2ccf546980593eb09831fdba0a100acde37500c"
+purl = "pkg:generic/linux-firmware@20261224?download_url=https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261224.tar.xz&checksum=sha256:c87e3991a53c78308c1eaa96d2ccf546980593eb09831fdba0a100acde37500c"
 license = "LicenseRef-linux-firmware"
 type = "firmware"
 
