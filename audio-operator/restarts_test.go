@@ -69,9 +69,10 @@ func TestANewDeclarationRestartsPipeWireInPlace(t *testing.T) {
 	second := awaitDaemon(t, started)
 	stale = false
 
-	// A crash of the new PipeWire ends the container.
-	_ = second.Process.Signal(syscall.SIGSEGV)
-	if got, want := awaitDaemon(t, status), 128+int(syscall.SIGSEGV); got != want {
+	// A crash of the new PipeWire ends the container. Some versions of cat
+	// catch SIGSEGV while they start, and none catches SIGABRT.
+	_ = second.Process.Signal(syscall.SIGABRT)
+	if got, want := awaitDaemon(t, status), 128+int(syscall.SIGABRT); got != want {
 		t.Errorf("the container exited with %d, want %d", got, want)
 	}
 	if len(started) != 0 {
