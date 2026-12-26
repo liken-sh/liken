@@ -9,12 +9,13 @@ use super::collect;
 use crate::catalog::Place;
 
 // The main file is the one `play.rs` resolves an episode to: the least path
-// of its `primary` `video` files, found through the item index.
+// of its `primary` `video` files, found through the item index. The CROSS
+// JOINs hold that order.
 const MAIN: &str = "SELECT main.part, main.parts, files.duration_ms, main.path \
                     FROM episodes item \
-                    JOIN file_items main INDEXED BY file_items_library_item \
+                    CROSS JOIN file_items main INDEXED BY file_items_library_item \
                       ON main.library = item.library AND main.item = item.id \
-                    JOIN files ON files.library = main.library AND files.path = main.path \
+                    CROSS JOIN files ON files.library = main.library AND files.path = main.path \
                      AND files.type = 'video' AND files.role = 'primary' \
                     WHERE item.library = ? AND item.series = ? \
                       AND item.season = ? AND item.episode = ? \
@@ -64,4 +65,13 @@ pub fn place(
         place.last = last.into_iter().next().unwrap_or(numbers);
     }
     Ok(place)
+}
+
+/// The plan SQLite takes for the read, one line per step, which the plan
+/// test reads.
+#[cfg(test)]
+pub fn plan(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {MAIN}"))?;
+    let steps = statement.raw_query().mapped(|row| row.get(3));
+    steps.collect()
 }

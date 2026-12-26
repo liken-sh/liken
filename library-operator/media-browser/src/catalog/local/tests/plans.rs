@@ -1,8 +1,8 @@
 use rusqlite::Connection;
 
 use super::super::{
-    alike, anniversaries, details, files, held, item, library_plan, people, place, progress,
-    series, studios, themes,
+    alike, anniversaries, details, files, held, item, library_plan, people, place, play, progress,
+    series, studios, subtitles, themes,
 };
 use super::SCHEMA;
 use super::progress::PROGRESS_SCHEMA;
@@ -216,9 +216,13 @@ fn the_alike_read_walks_no_table() {
                 .any(|own| line.starts_with(own))),
         "{plan:#?}"
     );
+    // Searched by the library alone, this index is a walk of every credit
+    // the library holds.
     assert!(
-        plan.iter()
-            .any(|line| line.contains("credits_library_contributor_item")),
+        plan.iter().any(|line| line.starts_with(
+            "SEARCH other USING INDEX credits_library_contributor_item \
+             (library=? AND contributor=?)"
+        )),
         "{plan:#?}"
     );
 }
@@ -343,4 +347,23 @@ fn the_people_pool_has_a_covering_credit_index() {
         .unwrap();
 
     assert_eq!(columns, ["library", "contributor", "item"]);
+}
+
+// A page reads these when it opens, and a press on Play reads them again.
+// A step that searches by the library alone walks every row the library
+// holds in that table.
+#[test]
+fn the_play_reads_walk_no_library() {
+    let connection = shipped_schema();
+    let mut plans = play::plans(&connection).unwrap();
+    plans.push(place::plan(&connection).unwrap());
+    plans.push(subtitles::plan(&connection).unwrap());
+    for plan in plans {
+        assert!(
+            !plan.iter().any(|line| line.ends_with("(library=?)")
+                || line.contains("(library=? AND path>?)")
+                || line.starts_with("SCAN")),
+            "{plan:#?}"
+        );
+    }
 }

@@ -11,9 +11,9 @@
 // walks indexes alone: this film's credits through the primary key, each
 // of its people's other credits through `(library, contributor, item)`,
 // and each candidate's row and leading genre through their primary keys.
-// The hints hold that plan. Without them SQLite walks the whole library's
-// credits for the film's own, and every movie of the library for the
-// candidates' rows.
+// The hints and the CROSS JOINs hold that plan. Without them SQLite walks
+// the whole library's credits, for the film's own and for its people's
+// others, and every movie of the library for the candidates' rows.
 
 use rusqlite::Connection;
 
@@ -36,7 +36,7 @@ shared AS (
     SELECT DISTINCT other.item AS item, seeds.contributor, seeds.part, seeds.name,
            seeds.billing,
            CASE seeds.part WHEN 'director' THEN 3 ELSE 2 END AS points
-    FROM seeds JOIN credits AS other INDEXED BY credits_library_contributor_item
+    FROM seeds CROSS JOIN credits AS other INDEXED BY credits_library_contributor_item
       ON other.library = ?1 AND other.contributor = seeds.contributor
      AND other.part = seeds.part
     WHERE other.item != ?2 AND (other.part = 'director' OR other.billing < 4)

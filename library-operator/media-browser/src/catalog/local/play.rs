@@ -13,12 +13,17 @@ use crate::catalog::{Mark, PlayItem, Presentation, art};
 // one, and the bare trickplay column comes from that same row, which
 // is SQLite's rule for a bare column beside a single min or max.
 //
+// The hint and the CROSS JOINs hold the order of the loops: the item, its
+// files through the item index, and each file's row by its key. The Database has no statistics, and SQLite
+// then walks every file of the library first.
+//
 // The role is a literal in this file and never a caller's word, so no
 // string from outside reaches the query text.
 fn video(role: &'static str) -> String {
     format!(
-        "JOIN file_items ON file_items.library = item.library AND file_items.item = item.id \
-         JOIN files ON files.library = file_items.library AND files.path = file_items.path \
+        "CROSS JOIN file_items INDEXED BY file_items_library_item ON file_items.library = item.library \
+         AND file_items.item = item.id \
+         CROSS JOIN files ON files.library = file_items.library AND files.path = file_items.path \
          AND files.type = 'video' AND files.role = '{role}'"
     )
 }
@@ -134,17 +139,20 @@ fn marked(
     Ok(items)
 }
 
-/// One movie's play list: the one item it resolves to, or nothing when
-/// the movie holds no main file.
-pub fn movie(connection: &Connection, library: &str, id: &str) -> rusqlite::Result<Vec<PlayItem>> {
-    let sql = format!(
+fn movie_sql() -> String {
+    format!(
         "SELECT item.title, item.released, item.art, MIN(files.path), files.trickplay, \
                 item.slug \
          FROM movies item {} \
          WHERE item.library = ? AND item.id = ? GROUP BY item.id",
         video("primary")
-    );
-    let items = collect(connection, &sql, &[&library, &id], |row| {
+    )
+}
+
+/// One movie's play list: the one item it resolves to, or nothing when
+/// the movie holds no main file.
+pub fn movie(connection: &Connection, library: &str, id: &str) -> rusqlite::Result<Vec<PlayItem>> {
+    let items = collect(connection, &movie_sql(), &[&library, &id], |row| {
         let released: String = row.get(1)?;
         Ok(PlayItem {
             path: row.get(3)?,
@@ -165,6 +173,16 @@ pub fn movie(connection: &Connection, library: &str, id: &str) -> rusqlite::Resu
     marked(connection, library, items)
 }
 
+// The table is a literal of `trailer`, never a word from outside.
+fn trailer_sql(table: &str) -> String {
+    format!(
+        "SELECT item.title, item.released, item.art, MIN(files.path), item.slug \
+         FROM {table} item {} \
+         WHERE item.library = ? AND item.id = ? GROUP BY item.id",
+        video("trailer")
+    )
+}
+
 /// One title's trailer: the trailer file's path, the title's own
 /// presentation, and no trickplay, because a trailer has none. The
 /// film's display then shows the title the person was looking at.
@@ -181,13 +199,7 @@ pub fn trailer(
         true => ("series", "series"),
         false => ("movies", "movie"),
     };
-    let sql = format!(
-        "SELECT item.title, item.released, item.art, MIN(files.path), item.slug \
-         FROM {table} item {} \
-         WHERE item.library = ? AND item.id = ? GROUP BY item.id",
-        video("trailer")
-    );
-    let items = collect(connection, &sql, &[&library, &id], |row| {
+    let items = collect(connection, &trailer_sql(table), &[&library, &id], |row| {
         let released: String = row.get(1)?;
         Ok(PlayItem {
             path: row.get(3)?,
@@ -207,6 +219,19 @@ pub fn trailer(
     logoed(connection, library, id, items)
 }
 
+fn episodes_sql() -> String {
+    format!(
+        "SELECT item.episode, item.title, item.released, item.art, IFNULL(parent.title, ''), \
+                MIN(files.path), files.trickplay, item.slug, \
+                IFNULL(parent.art, ''), IFNULL(parent.arts, '[]') \
+         FROM episodes item INDEXED BY episodes_library_series_season_episode {} \
+         LEFT JOIN series parent ON parent.library = item.library AND parent.id = item.series \
+         WHERE item.library = ? AND item.series = ? AND item.season = ? AND item.episode = ? \
+         GROUP BY item.id",
+        video("primary")
+    )
+}
+
 /// The chosen episode alone. What follows it is the `Play`'s own next
 /// block, so the list holds one work, and a list of several files is left
 /// for an album. The item starts at the episode's part of its file, so a
@@ -221,19 +246,9 @@ pub fn episodes(
     season: i64,
     chosen: i64,
 ) -> rusqlite::Result<Vec<PlayItem>> {
-    let sql = format!(
-        "SELECT item.episode, item.title, item.released, item.art, IFNULL(parent.title, ''), \
-                MIN(files.path), files.trickplay, item.slug, \
-                IFNULL(parent.art, ''), IFNULL(parent.arts, '[]') \
-         FROM episodes item {} \
-         LEFT JOIN series parent ON parent.library = item.library AND parent.id = item.series \
-         WHERE item.library = ? AND item.series = ? AND item.season = ? AND item.episode = ? \
-         GROUP BY item.id",
-        video("primary")
-    );
     let items = collect(
         connection,
-        &sql,
+        &episodes_sql(),
         &[&library, &series, &season, &chosen],
         |row| {
             let released: String = row.get(2)?;
@@ -300,4 +315,24 @@ fn is_date(released: &str) -> bool {
         (Some(year), Some(month), Some(day), None)
             if year.len() == 4 && month.len() == 2 && day.len() == 2
     )
+}
+
+/// The plan SQLite takes for each read of a play list, one line per step,
+/// which the plan test reads.
+#[cfg(test)]
+pub fn plans(connection: &Connection) -> rusqlite::Result<Vec<Vec<String>>> {
+    [
+        movie_sql(),
+        trailer_sql("movies"),
+        trailer_sql("series"),
+        episodes_sql(),
+    ]
+    .iter()
+    .map(|sql| {
+        let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+        // The parameters stay unbound, because the plan does not read them.
+        let steps = statement.raw_query().mapped(|row| row.get(3));
+        steps.collect()
+    })
+    .collect()
 }

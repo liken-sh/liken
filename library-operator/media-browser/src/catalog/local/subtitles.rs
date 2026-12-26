@@ -56,6 +56,11 @@ fn measurement(
     })
 }
 
+const BESIDE: &str = "SELECT path, events FROM files \
+                      WHERE library = ? AND type = 'subtitle' AND path >= ? \
+                        AND path < ? \
+                      ORDER BY path";
+
 // The text subtitle files in the video's folder that mpv loads for it. The
 // read is a range of the primary key, every path under the folder, and the
 // files of a deeper folder are left out after it, because mpv reads only the
@@ -73,16 +78,12 @@ pub(super) fn beside(
     // folder sorts below the folder with its slash replaced by it.
     let past = match folder.strip_suffix('/') {
         Some(name) => format!("{name}0"),
-        None => String::new(),
+        // A video in the root of its library: every path sorts below this.
+        None => char::MAX.to_string(),
     };
-    let files = collect(
-        connection,
-        "SELECT path, events FROM files \
-         WHERE library = ? AND type = 'subtitle' AND path >= ? AND (? = '' OR path < ?) \
-         ORDER BY path",
-        &[&library, &folder, &past, &past],
-        |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?)),
-    )?;
+    let files = collect(connection, BESIDE, &[&library, &folder, &past], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
+    })?;
     Ok(files
         .into_iter()
         .filter_map(|(file, events)| {
@@ -189,6 +190,15 @@ fn language_start(name: &[u8]) -> Option<usize> {
         return None;
     }
     Some(i as usize)
+}
+
+/// The plan SQLite takes for the read, one line per step, which the plan
+/// test reads.
+#[cfg(test)]
+pub fn plan(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {BESIDE}"))?;
+    let steps = statement.raw_query().mapped(|row| row.get(3));
+    steps.collect()
 }
 
 #[cfg(test)]
