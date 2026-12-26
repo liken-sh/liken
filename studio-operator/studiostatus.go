@@ -39,7 +39,13 @@ func composeStudioStatus(ctx context.Context, spec studio.StudioSpec, mixers map
 		}
 	}
 	problems = append(repeatedSources(next.Sources), problems...)
-	return next, []conditions.Condition{valid, studioReady(err == nil, next.Sources, problems)}
+	wanted := []conditions.Condition{valid, studioReady(err == nil, next.Sources, problems)}
+	if len(spec.Instruments) > 0 {
+		var ready conditions.Condition
+		next.Instruments, ready = composeInstruments(ctx, spec.Instruments, wiring, next.Sources, find)
+		wanted = append(wanted, ready)
+	}
+	return next, wanted
 }
 
 // composeSource returns the status of one entry of spec.sources.
@@ -92,18 +98,11 @@ func repeatedSources(sources []studio.SourceStatus) []problem {
 func studioReady(wiringValid bool, sources []studio.SourceStatus, problems []problem) conditions.Condition {
 	next := conditions.Condition{Type: conditionReady, Status: conditions.False}
 	if !wiringValid {
-		next.Reason, next.Message = reasonWiringInvalid, "The wiring has a fault, which the WiringValid condition describes"
+		next.Reason, next.Message = reasonWiringInvalid, wiringInvalid
 		return next
 	}
 	if len(problems) > 0 {
-		// A problem that is certain decides the condition before one
-		// that the operator can't judge yet.
-		slices.SortStableFunc(problems, func(a, b problem) int { return strings.Compare(string(a.status), string(b.status)) })
-		var messages []string
-		for _, trouble := range problems {
-			messages = append(messages, trouble.message)
-		}
-		next.Status, next.Reason, next.Message = problems[0].status, problems[0].reason, strings.Join(messages, ". ")
+		next.Status, next.Reason, next.Message = worst(problems)
 		return next
 	}
 	var places, nodes []string
@@ -118,8 +117,49 @@ func studioReady(wiringValid bool, sources []studio.SourceStatus, problems []pro
 		next.Message = "One pod can't reach every Source, because they are on different nodes: " + strings.Join(places, ", ")
 		return next
 	}
-	next.Status, next.Reason, next.Message = conditions.True, reasonSourcesReady, strings.Join(places, ", ")
+	next.Status, next.Reason, next.Message = conditions.True, reasonSourcesReady, strings.Join(places, ", ")+tapWarning(sources)
 	return next
+}
+
+// tapWarning returns a sentence for the message of Ready when someone at
+// the mixer can change a recording, and an empty string otherwise. It
+// isn't a fault, because a person can want to record the mix.
+func tapWarning(sources []studio.SourceStatus) string {
+	var faded, muted, effects []string
+	for _, source := range sources {
+		for _, channel := range source.Channels {
+			switch {
+			case channel.FollowsFader():
+				faded = append(faded, channel.Name)
+			case channel.FollowsMute():
+				muted = append(muted, channel.Name)
+			}
+		}
+	}
+	if len(faded) > 0 {
+		effects = append(effects, "a mute or the fader changes "+list(faded))
+	}
+	if len(muted) > 0 {
+		effects = append(effects, "a mute silences "+list(muted))
+	}
+	if len(effects) == 0 {
+		return ""
+	}
+	return ". At the USB taps of the mixer, the mix changes what you record: " + strings.Join(effects, ", and ")
+}
+
+const wiringInvalid = "The wiring has a fault, which the WiringValid condition describes"
+
+// worst returns the status and the reason of the first problem, and the
+// messages of them all. A problem that is certain comes before one that
+// the operator can't judge yet.
+func worst(problems []problem) (status conditions.Status, reason, message string) {
+	slices.SortStableFunc(problems, func(a, b problem) int { return strings.Compare(string(a.status), string(b.status)) })
+	var messages []string
+	for _, trouble := range problems {
+		messages = append(messages, trouble.message)
+	}
+	return problems[0].status, problems[0].reason, strings.Join(messages, ". ")
 }
 
 // sentence capitalizes the first letter of an error's text for a

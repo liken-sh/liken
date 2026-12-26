@@ -39,6 +39,12 @@ starts. Each `Studio` and `Mixer` then has `Ready=False` with the
 reason `SourceKindMissing`. After you install `audio-operator`, it can
 take 5 minutes until `studio-operator` notices.
 
+If you play synthesizers over MIDI, you can also install
+[`midi-operator`](https://liken.sh/midi/docs/guides/install/), and join
+their notes to their sound [in the
+`Studio`](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi).
+A studio without them doesn't need it.
+
 ## Apply the base
 
 Add the base to your own kustomization, and pin `<ref>` to a release
@@ -60,8 +66,9 @@ kustomization. The base contains:
   `Mixer` resource definition, which is cluster-scoped;
 - the `studio-operator` `ServiceAccount` and its `ClusterRole`, which
   let the operator read every `Studio`, `Mixer`, `Source`,
-  `DeviceClass`, and `ResourceSlice`, write the status of each
-  `Studio` and `Mixer`, and post `Event`s;
+  `DeviceClass`, and `ResourceSlice`, and every `MidiPort`,
+  `MidiConnection`, and `Synthesizer` of `midi-operator`, write the
+  status of each `Studio` and `Mixer`, and post `Event`s;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `studio-operator`;
 - the `studio-operator` `Deployment`, with one replica.
@@ -87,6 +94,19 @@ You can run more than one replica. Only the copy that holds the
 `Lease` connects to the mixers and writes status, and the others wait
 to take it over. To see which pod leads, run
 `kubectl -n liken-system get lease studio-operator`.
+
+## Collect metrics
+
+The operator serves Prometheus metrics on port `9200`. If you run the
+prometheus-operator, add the component `deploy/monitoring` to your
+kustomization, for a `PodMonitor` and a Grafana dashboard:
+
+```yaml
+components:
+  - https://github.com/liken-sh/liken//studio-operator/deploy/monitoring?ref=<ref>
+```
+
+[Metrics](https://liken.sh/studio/docs/reference/metrics/) lists every series.
 
 ## Run a development build
 

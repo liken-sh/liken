@@ -71,6 +71,7 @@ type finder struct {
 	// sourceKindMissing is true when the cluster has no Source kind.
 	sourceKindMissing bool
 	sources           map[string]audioSource
+	midi              midiView
 	classes           map[string]resourceapi.DeviceClass
 	devices           []device
 	// incomplete has each pool that lacks some of its slices.
@@ -159,33 +160,14 @@ func (f *finder) resolve(ctx context.Context, want studio.SourceSelector) (audio
 		return audioSource{}, failed(reasonSourceKindMissing,
 			"The cluster has no Source kind (%s), so install audio-operator: https://liken.sh/audio/docs/guides/install/", sourcesResource.GroupResource())
 	}
-	class, exists := f.classes[want.Class]
-	if !exists {
-		return audioSource{}, failed(reasonDeviceClassNotFound,
-			"The DeviceClass %q doesn't exist, and the cluster's owner creates the classes that claims use: https://liken.sh/audio/docs/guides/install/", want.Class)
+	match, trouble := f.findDevice(ctx, want, audioDriver)
+	if trouble != nil {
+		return audioSource{}, trouble
 	}
-	matches, err := f.matches(ctx, class, want.Selector)
-	if err != nil {
-		return audioSource{}, failed(reasonSelectorError,
-			"The scheduler can't allocate a device for the class %q and its selector: %v", want.Class, err)
-	}
-	if len(matches) > 1 {
-		return audioSource{}, failed(reasonSeveralMatches,
-			"The class %q and the selector match %d devices and must match one: %s", want.Class, len(matches), describe(matches))
-	}
-	if missing := f.incompleteFor(matches); len(missing) > 0 {
-		// A slice that is missing can have another match, so neither one
-		// match nor none is certain.
-		return audioSource{}, &problem{status: conditions.Unknown, reason: reasonPoolIncomplete, message: fmt.Sprintf(
-			"The operator can't tell which devices match until every pool is complete, and %s", list(missing))}
-	}
-	if len(matches) == 0 {
-		return audioSource{}, failed(reasonNoMatch, "The class %q and the selector match no device", want.Class)
-	}
-	name := matches[0].sourceName()
+	name := match.sourceName()
 	if name == "" {
 		return audioSource{}, failed(reasonNotASource,
-			"The class %q and the selector match %s, which isn't a Source", want.Class, describe(matches))
+			"The class %q and the selector match %s, which isn't a Source", want.Class, describe([]device{match}))
 	}
 	source, exists := f.sources[name]
 	if !exists {
@@ -197,16 +179,59 @@ func (f *finder) resolve(ctx context.Context, want studio.SourceSelector) (audio
 	return source, nil
 }
 
+// classGuides has the guide that creates a class for the devices of each
+// driver.
+var classGuides = map[string]string{
+	audioDriver: "https://liken.sh/audio/docs/guides/install/",
+	midiDriver:  "https://liken.sh/midi/docs/guides/claim-a-port/#create-the-device-class",
+}
+
+// findDevice returns the one device that a class and a selector describe.
+// driver is the one that publishes the devices of this kind.
+func (f *finder) findDevice(ctx context.Context, want studio.SourceSelector, driver string) (device, *problem) {
+	class, exists := f.classes[want.Class]
+	if !exists {
+		return device{}, failed(reasonDeviceClassNotFound,
+			"The DeviceClass %q doesn't exist, and the cluster's owner creates the classes that claims use: %s", want.Class, classGuides[driver])
+	}
+	matches, err := f.matches(ctx, class, want.Selector)
+	if err != nil {
+		return device{}, failed(reasonSelectorError,
+			"The scheduler can't allocate a device for the class %q and its selector: %v", want.Class, err)
+	}
+	// An unplugged MIDI port stays in the slice only for the claim that
+	// holds it, also after the instrument moved to another USB port.
+	matches = slices.DeleteFunc(matches, device.disconnected)
+	if len(matches) > 1 {
+		return device{}, failed(reasonSeveralMatches,
+			"The class %q and the selector match %d devices and must match one: %s", want.Class, len(matches), describe(matches))
+	}
+	if missing := f.incompleteFor(matches, driver); len(missing) > 0 {
+		// A slice that is missing can have another match, so neither one
+		// match nor none is certain.
+		return device{}, incomplete(missing)
+	}
+	if len(matches) == 0 {
+		return device{}, failed(reasonNoMatch, "The class %q and the selector match no device", want.Class)
+	}
+	return matches[0], nil
+}
+
+func incomplete(missing []string) *problem {
+	return &problem{status: conditions.Unknown, reason: reasonPoolIncomplete, message: fmt.Sprintf(
+		"The operator can't tell which devices match until every pool is complete, and %s", list(missing))}
+}
+
 // incompleteFor describes the incomplete pools that can have another
-// match for a selector that has these matches. A Source comes only from
-// audio-operator, and a selector that matches a device of another driver
-// can match more of that driver's. A pool of any other driver doesn't
-// matter, and one that stays incomplete would otherwise keep every Studio
-// from being ready.
-func (f *finder) incompleteFor(matches []device) []string {
+// match for a selector that has these matches. A device of the wanted
+// kind comes only from its driver, and a selector that matches a device
+// of another driver can match more of that driver's. A pool of any other
+// driver doesn't matter, and one that stays incomplete would otherwise
+// keep every Studio from being ready.
+func (f *finder) incompleteFor(matches []device, driver string) []string {
 	var descriptions []string
 	for _, pool := range f.incomplete {
-		if pool.driver == audioDriver || slices.ContainsFunc(matches, func(d device) bool { return d.driver == pool.driver }) {
+		if pool.driver == driver || slices.ContainsFunc(matches, func(d device) bool { return d.driver == pool.driver }) {
 			descriptions = append(descriptions, pool.description)
 		}
 	}

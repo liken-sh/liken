@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net"
+	"reflect"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -26,11 +27,26 @@ func TestAMixerReportsWhatItRead(t *testing.T) {
 		if got.Model != "XR18" || got.Firmware != "1.17" || got.Address != mixerAddress {
 			t.Errorf("the status is %+v, want an XR18 with firmware 1.17 at %s", got, mixerAddress)
 		}
-		if len(got.Inputs) != 16 || got.Inputs[0] != (studio.MixerInput{Number: 1, Name: "Kick In"}) {
-			t.Errorf("the inputs are %+v, want 16 that start with Kick In", got.Inputs)
+		no := false
+		want := studio.MixerInput{Number: 1, Name: "Kick In", Muted: &no, Preamp: &studio.Preamp{Number: 1, GainDecibels: "6", PhantomPower: &no}}
+		if len(got.Inputs) != 16 || !reflect.DeepEqual(got.Inputs[0], want) {
+			t.Errorf("the inputs are %+v, want 16 that start with Kick In, unmuted, on a preamp at 6 dB", got.Inputs)
 		}
 		if want := (studio.USBChannel{Channel: 1, Signal: "Ch01", Input: 1, Tap: "PREEQ"}); len(got.Behringer.USB) != 18 || got.Behringer.USB[0] != want {
 			t.Errorf("the USB routing is %+v, want 18 channels that start with %+v", got.Behringer.USB, want)
+		}
+	})
+}
+
+func TestAMuteOnTheMixerReachesItsStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.api.put(studio.MixersPath, rackMixer())
+		w.run(t)
+		w.mixer.Set("/ch/02/mix/on", 0)
+		w.waitForIdle()
+		if got := w.api.mixer(t, "rack").Status.Inputs[1]; !*got.Muted {
+			t.Errorf("input 2 is %+v, want it muted", got)
 		}
 	})
 }

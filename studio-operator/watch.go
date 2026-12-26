@@ -24,6 +24,12 @@ var (
 	slicesResource  = schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceslices"}
 )
 
+// watchedKinds are the values of the kind label of
+// studio_watch_restarts_total.
+var watchedKinds = []string{
+	studio.StudioKind, studio.MixerKind, "Source", "DeviceClass", "ResourceSlice", "MidiPort", "MidiConnection", "Synthesizer",
+}
+
 // retryDelay is the wait before the pass that follows a failed one, such
 // as one whose status write the API server refused while it restarted.
 // No event follows such a failure.
@@ -32,10 +38,20 @@ const retryDelay = 30 * time.Second
 // watched has the watch of each kind that a pass reads.
 type watched struct {
 	studios, mixers, sources, classes, slices *informer.Collection
+	ports, connections, synthesizers          *informer.Collection
 }
 
 func (w watched) all() []*informer.Collection {
-	return []*informer.Collection{w.studios, w.mixers, w.sources, w.classes, w.slices}
+	return []*informer.Collection{w.studios, w.mixers, w.sources, w.classes, w.slices, w.ports, w.connections, w.synthesizers}
+}
+
+func (w watched) midi() midiView {
+	ports, held := w.ports.View(), w.synthesizers.View()
+	return midiView{
+		kindMissing: ports.Absent, ports: informer.CachedList[midiPort](ports),
+		connections:  informer.CachedList[midiConnection](w.connections.View()),
+		synthesizers: synthesizers{kindMissing: held.Absent, items: informer.CachedList[synthesizer](held)},
+	}
 }
 
 // synced reports whether every store is complete. A pass before that
@@ -64,21 +80,27 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	}
 	// A watch that recovers starts a pass, because passes stop while the
 	// API server forbids a watch.
-	follow := func(resource schema.GroupVersionResource, handler cache.ResourceEventHandler, absent func(error) bool) *informer.Collection {
+	follow := func(kind string, resource schema.GroupVersionResource, handler cache.ResourceEventHandler, absent func(error) bool) *informer.Collection {
 		return informer.Start(ctx, watcher, informer.Source{Resource: resource}, informer.Options{
 			Handler: handler, Synced: signal, Recovered: signal, Absent: absent,
+			Reopened: o.metrics.watchRestarts.WithLabelValues(kind).Inc,
 		})
 	}
-	// The Source kind is absent until someone installs audio-operator. Its
-	// informer then lists again every few minutes, because the API server
+	// The Source kind is absent until someone installs audio-operator, and
+	// the MIDI kinds until someone installs midi-operator. The informer of
+	// an absent kind lists again every few minutes, because the API server
 	// sends no event to this watch when a CRD appears.
 	o.units = newMixerUnits(o.dial, signal)
 	o.watched = watched{
-		studios: follow(studiosResource, markHandler(signal, studioMark), nil),
-		mixers:  follow(mixersResource, markHandler(signal, mixerMark), nil),
-		sources: follow(sourcesResource, markHandler(signal, sourceMark), apierrors.IsNotFound),
-		classes: follow(classesResource, markHandler(signal, classMark), nil),
-		slices:  follow(slicesResource, markHandler(signal, sliceMark), nil),
+		studios: follow(studio.StudioKind, studiosResource, markHandler(signal, studioMark), nil),
+		mixers:  follow(studio.MixerKind, mixersResource, markHandler(signal, mixerMark), nil),
+		sources: follow("Source", sourcesResource, markHandler(signal, sourceMark), apierrors.IsNotFound),
+		classes: follow("DeviceClass", classesResource, markHandler(signal, classMark), nil),
+		slices:  follow("ResourceSlice", slicesResource, markHandler(signal, sliceMark), nil),
+
+		ports:        follow("MidiPort", portsResource, markHandler(signal, portMark), apierrors.IsNotFound),
+		connections:  follow("MidiConnection", connectionsResource, markHandler(signal, connectionMark), apierrors.IsNotFound),
+		synthesizers: follow("Synthesizer", synthesizersResource, markHandler(signal, synthesizerMark), apierrors.IsNotFound),
 	}
 	defer func() {
 		o.units.stopAll()
@@ -121,6 +143,12 @@ func mixerMark(m studio.Mixer) string   { return fmt.Sprint(m.Metadata.UID, m.Me
 func sourceMark(s audioSource) string {
 	ready := s.ready()
 	return fmt.Sprintf("%s %q %s %q", s.Metadata.UID, s.Status.Node, ready.Status, ready.Message)
+}
+
+func portMark(p midiPort) string { return fmt.Sprintf("%s %q", p.Metadata.UID, p.Status.Node) }
+
+func connectionMark(c midiConnection) string {
+	return fmt.Sprintf("%s %q %q %v", c.Metadata.UID, c.Status.From, c.Status.To, c.connected())
 }
 
 func classMark(c resourceapi.DeviceClass) string { return fmt.Sprint(c.UID, c.ResourceVersion) }

@@ -37,6 +37,10 @@ spec:
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
+        - name: Instruments
+          type: string
+          jsonPath: .status.conditions[?(@.type=="InstrumentsReady")].status
+          priority: 1
         - name: Message
           type: string
           jsonPath: .status.conditions[?(@.type=="Ready")].message
@@ -184,6 +188,120 @@ spec:
                           type: string
                           minLength: 1
                           maxLength: 63
+                instruments:
+                  type: array
+                  maxItems: 32
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  description: >-
+                    The instruments that play notes over MIDI, so that a
+                    recorder can put the notes beside the sound. Leave it out
+                    if you record only audio. Without it, the studio has no
+                    `InstrumentsReady` condition.
+                  items:
+                    type: object
+                    required: [name]
+                    x-kubernetes-validations:
+                      - rule: "has(self.synthesizer) != has(self.port)"
+                        message: "an instrument has either synthesizer or port"
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 63
+                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                        description: >-
+                          Your name for the instrument, such as `synth`.
+                      synthesizer:
+                        type: string
+                        minLength: 1
+                        maxLength: 253
+                        description: >-
+                          The name of a `Synthesizer` of `midi-operator`. Its
+                          status names the ports that the instrument receives
+                          and sends on. The operator uses the class
+                          `midi-port` for them.
+                      port:
+                        type: object
+                        description: >-
+                          The `MidiPort` that plays the instrument, for one
+                          that has no `Synthesizer`. The operator considers
+                          only a `Destination`.
+                        required: [selector]
+                        properties:
+                          class:
+                            type: string
+                            minLength: 1
+                            maxLength: 253
+                            default: midi-port
+                            description: >-
+                              The name of a `DeviceClass` for the ports of
+                              `midi-operator`. [Its
+                              manual](https://liken.sh/midi/docs/guides/claim-a-port/#create-the-device-class)
+                              creates the default, `midi-port`.
+                          selector:
+                            type: string
+                            minLength: 1
+                            maxLength: 10000
+                            description: >-
+                              A CEL expression over the attributes of a port, as in
+                              a `ResourceClaim`, such as
+                              `device.attributes["midi.liken.sh"].vendor == "1397"`.
+                              It must match exactly one `Destination`.
+                      playedFrom:
+                        type: array
+                        maxItems: 8
+                        x-kubernetes-list-type: map
+                        x-kubernetes-list-map-keys: [name]
+                        description: >-
+                          The ports whose notes play the instrument, such as
+                          the one of a keyboard. The operator considers only a
+                          `Source`. It connects nothing, so declare a
+                          `MidiConnection` to hear the notes.
+                        items:
+                          type: object
+                          required: [name, selector]
+                          properties:
+                            name:
+                              type: string
+                              maxLength: 63
+                              pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                              description: >-
+                                Your name for the port, such as `keys`. It
+                                can't be `in` or `out`, which the status uses
+                                for the instrument's own ports.
+                              x-kubernetes-validations:
+                                - rule: "self != 'in' && self != 'out'"
+                                  message: "in and out are the instrument's own ports"
+                            class:
+                              type: string
+                              minLength: 1
+                              maxLength: 253
+                              default: midi-port
+                              description: >-
+                                The name of a `DeviceClass` for the ports of
+                                `midi-operator`. [Its
+                                manual](https://liken.sh/midi/docs/guides/claim-a-port/#create-the-device-class)
+                                creates the default, `midi-port`.
+                            selector:
+                              type: string
+                              minLength: 1
+                              maxLength: 10000
+                              description: >-
+                                A CEL expression over the attributes of a port, as in
+                                a `ResourceClaim`, such as
+                                `device.attributes["midi.liken.sh"].vendor == "09e8"`.
+                                It must match exactly one `Source`.
+                      returns:
+                        type: array
+                        maxItems: 128
+                        description: >-
+                          The names of the channels and groups that carry the
+                          sound of the instrument. Leave it out for one that
+                          you don't record.
+                        items:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
             status:
               type: object
               description: >-
@@ -286,6 +404,96 @@ spec:
                           of `spec.sources`.
                         items:
                           type: string
+                instruments:
+                  type: array
+                  description: >-
+                    The ports and the channels behind each entry of
+                    `spec.instruments`, in the same order.
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name:
+                        type: string
+                        description: "The name of the instrument."
+                      synthesizer:
+                        type: string
+                        description: >-
+                          The name of its `Synthesizer`, whose status has the
+                          parts and patches.
+                      ports:
+                        type: array
+                        description: >-
+                          The ports of `playedFrom`, and then the instrument's
+                          own: `in`, and `out` when its `Synthesizer` has one.
+                        items:
+                          type: object
+                          required: [name, role]
+                          properties:
+                            name:
+                              type: string
+                              description: >-
+                                The name of the port: yours from `playedFrom`,
+                                or `in` or `out`.
+                            role:
+                              type: string
+                              enum: [PlayedFrom, In, Out]
+                              description: >-
+                                `PlayedFrom` for a port whose notes play the
+                                instrument, `In` for the one that the
+                                instrument receives on, and `Out` for the one
+                                that it sends on.
+                            class:
+                              type: string
+                              description: >-
+                                The `DeviceClass` that the operator evaluated.
+                                A `ResourceClaim` with this class and
+                                `selector` requests the same port.
+                            selector:
+                              type: string
+                              description: >-
+                                The CEL expression that the operator
+                                evaluated. It is yours with the direction of
+                                the port added, because a claim could otherwise
+                                get the other direction of the same keyboard.
+                            midiPort:
+                              type: string
+                              description: >-
+                                The name of the `MidiPort`. It is absent while
+                                the port isn't found, as when the keyboard is
+                                unplugged. A pod that claims it then stays
+                                `Pending`.
+                            node:
+                              type: string
+                              description: >-
+                                The name of the node that the port is plugged
+                                into.
+                            connected:
+                              type: boolean
+                              description: >-
+                                Whether a `MidiConnection` carries the notes of
+                                this port to the instrument. Only a
+                                `PlayedFrom` port has it.
+                      returns:
+                        type: array
+                        description: >-
+                          The channels that carry the sound of the instrument,
+                          each once, in the order of `spec.sources`.
+                        items:
+                          type: object
+                          required: [channel, source, number]
+                          properties:
+                            channel:
+                              type: string
+                              description: "Your name for the channel."
+                            source:
+                              type: string
+                              description: >-
+                                The name of the entry of `spec.sources` that
+                                has the channel.
+                            number:
+                              type: integer
+                              description: "The number of the channel."
                 conditions:
                   type: array
                   description: >-
@@ -301,7 +509,15 @@ spec:
                     the same node. The guide [Describe the
                     wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready)
                     explains each reason. A mixer that doesn't answer has no
-                    effect on it, because the audio arrives over USB.
+                    effect on it, because the audio arrives over USB. The
+                    message names each channel that the mixer takes after a
+                    mute or a fader, because the mix then changes a recording.
+
+
+                    `InstrumentsReady` is `True` when every port of every
+                    instrument is found, on the same node as the audio, and
+                    every return is a channel or a group. Only a studio with
+                    instruments has it, and it has no effect on `Ready`.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

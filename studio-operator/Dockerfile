@@ -25,8 +25,10 @@ COPY behringer ./behringer
 COPY mixer ./mixer
 COPY studio ./studio
 # CGO_ENABLED=0 builds a static binary, which runs on scratch without a
-# dynamic loader.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /studio-operator .
+# dynamic loader. The version goes into the binary for the metric
+# liken_build_info.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /studio-operator .
 # notices/go.sh copies the license files of the Go standard library
 # and of each module that the binary links.
 COPY --from=notices go.sh /

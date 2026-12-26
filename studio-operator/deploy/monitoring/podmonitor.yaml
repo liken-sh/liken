@@ -1,0 +1,17 @@
+# The operator's pod serves its metrics on the container port named
+# metrics. The relabeling adds the pod's node as the label node, as every
+# PodMonitor of liken does.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: studio-operator
+  namespace: liken-system
+spec:
+  selector:
+    matchLabels:
+      app: studio-operator
+  podMetricsEndpoints:
+    - port: metrics
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node

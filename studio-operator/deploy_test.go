@@ -78,7 +78,7 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{studio.APIGroup, "studios", "get"}, {studio.APIGroup, "mixers", "get"},
 		{studio.APIGroup, "studios/status", "update"}, {studio.APIGroup, "mixers/status", "update"},
 	}
-	for _, watched := range []schema.GroupVersionResource{studiosResource, mixersResource, sourcesResource, classesResource, slicesResource} {
+	for _, watched := range []schema.GroupVersionResource{studiosResource, mixersResource, sourcesResource, classesResource, slicesResource, portsResource, connectionsResource, synthesizersResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
 	for _, need := range needs {

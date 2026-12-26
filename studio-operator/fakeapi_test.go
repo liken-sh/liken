@@ -25,6 +25,10 @@ const (
 	classesPath = "/apis/resource.k8s.io/v1/deviceclasses"
 	slicesPath  = "/apis/resource.k8s.io/v1/resourceslices"
 
+	portsPath        = "/apis/midi.liken.sh/v1alpha1/midiports"
+	connectionsPath  = "/apis/midi.liken.sh/v1alpha1/midiconnections"
+	synthesizersPath = "/apis/midi.liken.sh/v1alpha1/synthesizers"
+
 	studioNamespace = "music"
 )
 
@@ -35,6 +39,9 @@ var kinds = map[string][2]string{
 	sourcesPath:        {"audio.liken.sh/v1alpha1", "Source"},
 	classesPath:        {"resource.k8s.io/v1", "DeviceClass"},
 	slicesPath:         {"resource.k8s.io/v1", "ResourceSlice"},
+	portsPath:          {"midi.liken.sh/v1alpha1", "MidiPort"},
+	connectionsPath:    {"midi.liken.sh/v1alpha1", "MidiConnection"},
+	synthesizersPath:   {"midi.liken.sh/v1alpha1", "Synthesizer"},
 }
 
 type fakeEvent struct {

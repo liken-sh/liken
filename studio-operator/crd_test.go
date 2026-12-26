@@ -138,10 +138,17 @@ func expectSpec(t *testing.T, path, kind, spec, want string) {
 
 func TestTheStudioSchema(t *testing.T) {
 	const channels = "channels: [{number: 1, name: kick}]"
+	const instrument = "{sources: [{mixer: rack, " + channels + "}], instruments: ["
 	cases := []struct{ name, spec, want string }{
 		{"a mixer", "sources: [{mixer: rack, " + channels + "}]", ""},
 		{"a named source", "sources: [{name: desk, source: {class: audio-source, selector: 'true'}, " + channels + "}]", ""},
 		{"groups", "{sources: [{mixer: rack, " + channels + "}], groups: [{name: drums, members: [kick]}]}", ""},
+		{"an instrument with a synthesizer", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: keys, selector: 'true'}], returns: [kick]}]}", ""},
+		{"an instrument with a port", instrument + "{name: synth, port: {class: midi-port, selector: 'true'}}]}", ""},
+		{"an instrument with neither", instrument + "{name: synth, returns: [kick]}]}", "either synthesizer or port"},
+		{"an instrument with both", instrument + "{name: synth, synthesizer: jv-2080, port: {selector: 'true'}}]}", "either synthesizer or port"},
+		{"a keyboard with the name of the instrument's port", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: in, selector: 'true'}]}]}", "own ports"},
+		{"a keyboard with no selector", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: keys}]}]}", "selector"},
 		{"no sources", "sources: []", "sources"},
 		{"a mixer and a source", "sources: [{mixer: rack, name: desk, source: {class: a, selector: b}, " + channels + "}]", "either mixer or source"},
 		{"neither", "sources: [{" + channels + "}]", "either mixer or source"},
@@ -176,10 +183,10 @@ func TestTheMixerSchema(t *testing.T) {
 // for a Studio that uses it, has every field that the types have.
 func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := newWorld(t)
+		w := newMidiWorld(t)
 		w.mixer.Preset("/ch/01/config/name", "Kick In")
-		w.api.put(studio.MixersPath, rackMixer())
-		w.api.put(studio.StudiosPath, withDesk(practiceRoom()))
+		w.mixer.Preset("/routing/usb/01/pos", 10)
+		w.api.put(studio.StudiosPath, withSynth(withDesk(practiceRoom())))
 		w.run(t)
 		written := map[string]map[string]any{
 			mixersCRD:  clone(w.api.mixer(t, "rack")),
@@ -195,6 +202,20 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A claim needs a class, and most people use the one that the manual of
+// midi-operator creates.
+func TestTheClassOfAPortHasADefault(t *testing.T) {
+	spec := structuralSchema(t, studiosCRD).Properties["spec"]
+	instrument := spec.Properties["instruments"].Items.Properties
+	for where, class := range map[string]structuralschema.Structural{
+		"port": instrument["port"].Properties["class"], "playedFrom": instrument["playedFrom"].Items.Properties["class"],
+	} {
+		if class.Default.Object != studio.DefaultPortClass {
+			t.Errorf("the default class of %s is %v, want %s", where, class.Default.Object, studio.DefaultPortClass)
+		}
+	}
 }
 
 // kubectl takes a word such as studio for a category before it looks for

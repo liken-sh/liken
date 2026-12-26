@@ -1,14 +1,14 @@
 # The operator reads every Studio and Mixer and writes their status. It
-# reads the Sources and the devices of the cluster to find the interface
-# that a selector describes, and it posts Events.
+# reads the Sources, the MidiPorts, and the devices of the cluster to
+# find what a selector describes, and it posts Events.
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: studio-operator
 ---
-# This is a ClusterRole because Mixers, Sources, DeviceClasses, and
-# ResourceSlices are cluster-scoped, and a Studio can be in any
+# This is a ClusterRole because Mixers, Sources, the kinds of
+# midi-operator, DeviceClasses, and ResourceSlices are cluster-scoped, and a Studio can be in any
 # namespace.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -29,6 +29,11 @@ rules:
   # is ready and which node it is on.
   - apiGroups: [audio.liken.sh]
     resources: [sources]
+    verbs: [list, watch]
+  # midi-operator owns these. The operator finds the ports of an
+  # instrument, and whether a connection joins them. It connects nothing.
+  - apiGroups: [midi.liken.sh]
+    resources: [midiports, midiconnections, synthesizers]
     verbs: [list, watch]
   # The operator evaluates a selector against the same objects that the
   # scheduler does. It allocates nothing and claims nothing.

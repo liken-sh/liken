@@ -1,6 +1,6 @@
 ---
 name: connect-a-mixer
-description: "Declare a Behringer X18 or XR18 as a Mixer, with a CEL selector for its USB audio interface and its network address, then read its input names, USB routing, and tap points, and find out why it is not Reachable or not Ready. Use when a mixer is the audio interface of a studio, when a Mixer shows Unreachable, ModelUnsupported, or SettingsUnread, or when a recording changes level with a fader."
+description: "Declare a Behringer X18 or XR18 as a Mixer, with a CEL selector for its USB audio interface and its network address, then read its input names, preamp gain, phantom power, mutes, USB routing, and tap points, and find out why it is not Reachable or not Ready. Use when a mixer is the audio interface of a studio, when a Mixer shows Unreachable, ModelUnsupported, or SettingsUnread, when a recording changes level with a fader, or when a microphone is silent because of a mute or missing phantom power."
 ---
 
 This skill is the guide at https://liken.sh/studio/docs/guides/connect-a-mixer/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -10,8 +10,8 @@ This skill is the guide at https://liken.sh/studio/docs/guides/connect-a-mixer/,
 A `Mixer` joins the two connections of one mixer: the USB cable that
 carries its audio to a machine, and the network connection that the
 operator reads its settings over. When you finish this guide, the
-status of your `Mixer` shows the name of each input and which signal
-is on each USB channel.
+status of your `Mixer` shows the name and the settings of each input, and
+which signal is on each USB channel.
 
 You need the operator [installed](https://liken.sh/studio/docs/guides/install/), a Behringer
 X18 or XR18 that is plugged into a machine of your cluster over USB,
@@ -84,7 +84,7 @@ USB when the network connection is down. A mixer that is off is
 for as long as its `Source` is ready. After you turn the mixer on, the
 operator finds it within about a minute.
 
-Read the names of the inputs, and what is on each USB channel:
+Read the settings of the inputs, and what is on each USB channel:
 
 ```sh
 kubectl get mixer rack -o yaml
@@ -96,6 +96,11 @@ status:
   inputs:
     - number: 1
       name: Kick In
+      muted: false
+      preamp:
+        number: 1
+        gainDecibels: "32.5"
+        phantomPower: true
   behringer:
     usb:
       - channel: 1
@@ -104,7 +109,13 @@ status:
         tap: PREEQ
 ```
 
-A new name or a new routing on the mixer appears here within seconds.
+`preamp` is the jack that the input takes its signal from, and its
+`number` differs from the input's when someone patched it to another
+jack. An input that takes a line input or nothing has no `preamp`.
+
+A new name, a mute, or a new routing on the mixer appears here within
+seconds. A gain appears when it has rested for a second, so that turning
+it doesn't write the status many times.
 If the network loses the message about a change, it appears within
 about 10 minutes, when the operator reads every setting again.
 
@@ -113,9 +124,13 @@ about 10 minutes, when the operator reads every setting again.
 `tap` is the point in the signal path where the mixer takes the signal
 for USB. It changes what you record. With `POST`, the mixer takes the
 signal after the fader, so if someone moves a fader while you record,
-the level of the recording changes with it.
+the level of the recording changes with it. The status then also has
+`faderDecibels` for that input.
 
-The other values are `AIN`, `IN`, `PREEQ`, `POSTEQ`, and `PRE`. They
+The other values are `AIN`, `IN`, `PREEQ`, `POSTEQ`, and `PRE`, and each
+of them can end in `+M`. The operator takes `+M` to mean that a mute
+silences the signal too. A `Studio` that uses a channel with `POST` or
+`+M` has a warning in the message of its `Ready` condition. The values
 come from a [community wiki](https://web.archive.org/web/2024/https://behringer.world/wiki/doku.php?id=x-air_osc),
 which lists them and doesn't say what each one means. Behringer's own
 protocol document doesn't mention them. To find out what a tap point

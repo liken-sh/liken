@@ -54,6 +54,7 @@ func startProcess(t *testing.T, pod, holder string) *processWorld {
 		watcher:   watcher,
 		lease:     w.lease.Config(t),
 		dial:      w.network.Dial,
+		metrics:   w.metrics,
 		pod:       pod,
 		namespace: operatorNS,
 		report:    func(line string) { t.Log(line) },

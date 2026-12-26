@@ -18,6 +18,7 @@ The audio interfaces of the studio, the channels that have something plugged in,
 | --- | --- | --- | --- |
 | <span id="spec--sources"></span>`sources` | [\[\]object](#specsources) | yes | The audio interfaces of the studio, in the order that you want their channels listed. Each entry has either a `mixer`, or a `name` and a `source` for an interface that isn't a `Mixer`. The studio is ready only when every interface is on the same node, because one pod must reach them all. |
 | <span id="spec--groups"></span>`groups` | [\[\]object](#specgroups) | no | Names for sets of channels, so that a recorder can take `drums` instead of a list. |
+| <span id="spec--instruments"></span>`instruments` | [\[\]object](#specinstruments) | no | The instruments that play notes over MIDI, so that a recorder can put the notes beside the sound. Leave it out if you record only audio. Without it, the studio has no `InstrumentsReady` condition. |
 
 ### spec.sources[]
 
@@ -57,6 +58,37 @@ Names for sets of channels, so that a recorder can take `drums` instead of a lis
 | <span id="specgroups--name"></span>`name` | string | yes | The name of the group, such as `drums`. Groups and channels share one set of names. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
 | <span id="specgroups--members"></span>`members` | []string | yes | The names of channels and of other groups. A group can't contain itself, also not through another group. The order doesn't matter, because a group always lists its channels in the order of `spec.sources`. |
 
+### spec.instruments[]
+
+The instruments that play notes over MIDI, so that a recorder can put the notes beside the sound. Leave it out if you record only audio. Without it, the studio has no `InstrumentsReady` condition.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specinstruments--name"></span>`name` | string | yes | Your name for the instrument, such as `synth`. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="specinstruments--synthesizer"></span>`synthesizer` | string | no | The name of a `Synthesizer` of `midi-operator`. Its status names the ports that the instrument receives and sends on. The operator uses the class `midi-port` for them. |
+| <span id="specinstruments--port"></span>`port` | [object](#specinstrumentsport) | no | The `MidiPort` that plays the instrument, for one that has no `Synthesizer`. The operator considers only a `Destination`. |
+| <span id="specinstruments--playedfrom"></span>`playedFrom` | [\[\]object](#specinstrumentsplayedfrom) | no | The ports whose notes play the instrument, such as the one of a keyboard. The operator considers only a `Source`. It connects nothing, so declare a `MidiConnection` to hear the notes. |
+| <span id="specinstruments--returns"></span>`returns` | []string | no | The names of the channels and groups that carry the sound of the instrument. Leave it out for one that you don't record. |
+
+#### spec.instruments[].port
+
+The `MidiPort` that plays the instrument, for one that has no `Synthesizer`. The operator considers only a `Destination`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specinstrumentsport--class"></span>`class` | string | no | The name of a `DeviceClass` for the ports of `midi-operator`. [Its manual](https://liken.sh/midi/docs/guides/claim-a-port/#create-the-device-class) creates the default, `midi-port`. Default: `midi-port`. |
+| <span id="specinstrumentsport--selector"></span>`selector` | string | yes | A CEL expression over the attributes of a port, as in a `ResourceClaim`, such as `device.attributes["midi.liken.sh"].vendor == "1397"`. It must match exactly one `Destination`. |
+
+#### spec.instruments[].playedFrom[]
+
+The ports whose notes play the instrument, such as the one of a keyboard. The operator considers only a `Source`. It connects nothing, so declare a `MidiConnection` to hear the notes.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specinstrumentsplayedfrom--name"></span>`name` | string | yes | Your name for the port, such as `keys`. It can't be `in` or `out`, which the status uses for the instrument's own ports. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="specinstrumentsplayedfrom--class"></span>`class` | string | no | The name of a `DeviceClass` for the ports of `midi-operator`. [Its manual](https://liken.sh/midi/docs/guides/claim-a-port/#create-the-device-class) creates the default, `midi-port`. Default: `midi-port`. |
+| <span id="specinstrumentsplayedfrom--selector"></span>`selector` | string | yes | A CEL expression over the attributes of a port, as in a `ResourceClaim`, such as `device.attributes["midi.liken.sh"].vendor == "09e8"`. It must match exactly one `Source`. |
+
 ## status
 
 What the operator found. Only `studio-operator` writes it.
@@ -65,7 +97,8 @@ What the operator found. Only `studio-operator` writes it.
 | --- | --- | --- | --- |
 | <span id="status--sources"></span>`sources` | [\[\]object](#statussources) | no | The interface behind each entry of `spec.sources`, in the same order. |
 | <span id="status--groups"></span>`groups` | [\[\]object](#statusgroups) | no | The channels of each group, after the operator resolved the groups inside it. It is absent while `WiringValid` is `False`. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. |
+| <span id="status--instruments"></span>`instruments` | [\[\]object](#statusinstruments) | no | The ports and the channels behind each entry of `spec.instruments`, in the same order. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. Only a studio with instruments has it, and it has no effect on `Ready`. |
 
 ### status.sources[]
 
@@ -101,9 +134,44 @@ The channels of each group, after the operator resolved the groups inside it. It
 | <span id="statusgroups--name"></span>`name` | string | yes | The name of the group. |
 | <span id="statusgroups--channels"></span>`channels` | []string | yes | The names of its channels, each once, in the order of `spec.sources`. |
 
+### status.instruments[]
+
+The ports and the channels behind each entry of `spec.instruments`, in the same order.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusinstruments--name"></span>`name` | string | yes | The name of the instrument. |
+| <span id="statusinstruments--synthesizer"></span>`synthesizer` | string | no | The name of its `Synthesizer`, whose status has the parts and patches. |
+| <span id="statusinstruments--ports"></span>`ports` | [\[\]object](#statusinstrumentsports) | no | The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when its `Synthesizer` has one. |
+| <span id="statusinstruments--returns"></span>`returns` | [\[\]object](#statusinstrumentsreturns) | no | The channels that carry the sound of the instrument, each once, in the order of `spec.sources`. |
+
+#### status.instruments[].ports[]
+
+The ports of `playedFrom`, and then the instrument's own: `in`, and `out` when its `Synthesizer` has one.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusinstrumentsports--name"></span>`name` | string | yes | The name of the port: yours from `playedFrom`, or `in` or `out`. |
+| <span id="statusinstrumentsports--role"></span>`role` | string | yes | `PlayedFrom` for a port whose notes play the instrument, `In` for the one that the instrument receives on, and `Out` for the one that it sends on. One of: `PlayedFrom`, `In`, `Out`. |
+| <span id="statusinstrumentsports--class"></span>`class` | string | no | The `DeviceClass` that the operator evaluated. A `ResourceClaim` with this class and `selector` requests the same port. |
+| <span id="statusinstrumentsports--selector"></span>`selector` | string | no | The CEL expression that the operator evaluated. It is yours with the direction of the port added, because a claim could otherwise get the other direction of the same keyboard. |
+| <span id="statusinstrumentsports--midiport"></span>`midiPort` | string | no | The name of the `MidiPort`. It is absent while the port isn't found, as when the keyboard is unplugged. A pod that claims it then stays `Pending`. |
+| <span id="statusinstrumentsports--node"></span>`node` | string | no | The name of the node that the port is plugged into. |
+| <span id="statusinstrumentsports--connected"></span>`connected` | boolean | no | Whether a `MidiConnection` carries the notes of this port to the instrument. Only a `PlayedFrom` port has it. |
+
+#### status.instruments[].returns[]
+
+The channels that carry the sound of the instrument, each once, in the order of `spec.sources`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusinstrumentsreturns--channel"></span>`channel` | string | yes | Your name for the channel. |
+| <span id="statusinstrumentsreturns--source"></span>`source` | string | yes | The name of the entry of `spec.sources` that has the channel. |
+| <span id="statusinstrumentsreturns--number"></span>`number` | integer | yes | The number of the channel. |
+
 ### status.conditions[]
 
-`WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB.
+`WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. Only a studio with instruments has it, and it has no effect on `Ready`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

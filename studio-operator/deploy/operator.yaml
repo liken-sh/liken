@@ -54,6 +54,13 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            # The address of the Prometheus listener, on the port that
+            # liken's components share. An empty value turns it off.
+            - name: METRICS_ADDRESS
+              value: ":9200"
+          ports:
+            - name: metrics
+              containerPort: 9200
           securityContext:
             runAsNonRoot: true
             runAsUser: 65534

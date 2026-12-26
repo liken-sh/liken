@@ -1,7 +1,8 @@
 // Package behringer reads the mixers of Behringer's X Air series over
-// OSC on UDP port 10024. It asks for the mixer's model, the names of its
-// inputs, and the routing of its USB interface, and it subscribes to
-// changes. It changes no setting.
+// OSC on UDP port 10024. It asks for the mixer's model, the settings of
+// its inputs, and the routing of its USB interface, and it subscribes to
+// changes. For a program that shows levels, FollowLevels subscribes to
+// those. The package changes no setting.
 //
 // The queries and their replies are in Behringer's "X AIR Mixer Series
 // Remote Control Protocol", which names /info, /xinfo, /xremote, and the
@@ -13,17 +14,25 @@
 // number, are from a community wiki:
 // https://web.archive.org/web/2024/https://behringer.world/wiki/doku.php?id=x-air_osc
 //
-// An XR18 with firmware 1.19 answered every query that this package
-// sends, and each value parsed. Its USB channels had the labels Ch01 to
-// Ch16, AuxL, and AuxR, in that order, and the tap AIN. The other labels
-// have not been checked against a mixer, and neither has a change of the
-// routing or of an input's name while the driver is subscribed.
+// The wiki is wrong or unclear about two settings, so their values come
+// from the catalog of a simulator, whose authors compared it with an XR18:
+// https://github.com/placidorevilla/xair-simulator
+//
+// An XR18 with firmware 1.19 answered the queries of the names, the
+// routing, the preamps' gain, the mutes, and the faders. Its USB channels
+// had the labels Ch01 to Ch16, AuxL, and AuxR, in that order, and the tap
+// AIN. It also sent the bank of levels. These have not been checked
+// against a mixer: the other labels, phantom power, the jack of an input,
+// the decibels of a gain or a fader, and the order of the levels after
+// the inputs.
 package behringer
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 )
 
@@ -64,11 +73,23 @@ const (
 	subscribe query = "/xremote"
 )
 
-func inputName(input int) query   { return query(fmt.Sprintf("/ch/%02d/config/name", input)) }
-func usbSignal(channel int) query { return query(fmt.Sprintf("/routing/usb/%02d/src", channel)) }
-func usbTap(channel int) query    { return query(fmt.Sprintf("/routing/usb/%02d/pos", channel)) }
+func inputName(input int) query      { return query(fmt.Sprintf("/ch/%02d/config/name", input)) }
+func inputJack(input int) query      { return query(fmt.Sprintf("/ch/%02d/config/insrc", input)) }
+func inputOn(input int) query        { return query(fmt.Sprintf("/ch/%02d/mix/on", input)) }
+func fader(input int) query          { return query(fmt.Sprintf("/ch/%02d/mix/fader", input)) }
+func preampGain(preamp int) query    { return query(fmt.Sprintf("/headamp/%02d/gain", preamp)) }
+func preampPhantom(preamp int) query { return query(fmt.Sprintf("/headamp/%02d/phantom", preamp)) }
+func usbSignal(channel int) query    { return query(fmt.Sprintf("/routing/usb/%02d/src", channel)) }
+func usbTap(channel int) query       { return query(fmt.Sprintf("/routing/usb/%02d/pos", channel)) }
 
-// model is what the driver needs to know about a mixer to read it.
+// isMoved reports whether the setting is a control that a person moves
+// through many values, and not one that has a few.
+func (q query) isMoved() bool {
+	return strings.HasSuffix(string(q), "/fader") || strings.HasSuffix(string(q), "/gain")
+}
+
+// model is what the driver needs to know about a mixer to read it. Each
+// input has a jack with a preamp of the same number.
 type model struct {
 	inputs      int
 	usbChannels int
@@ -89,7 +110,7 @@ var models = map[string]model{
 func (m model) settings() []query {
 	var all []query
 	for input := 1; input <= m.inputs; input++ {
-		all = append(all, inputName(input))
+		all = append(all, inputName(input), inputJack(input), inputOn(input), fader(input), preampGain(input), preampPhantom(input))
 	}
 	for channel := 1; channel <= m.usbChannels; channel++ {
 		all = append(all, usbSignal(channel), usbTap(channel))
@@ -97,11 +118,15 @@ func (m model) settings() []query {
 	return all
 }
 
-// signals has the label of each value of /routing/usb/NN/src, and taps
-// the label of each value of /routing/usb/NN/pos. A value is an index.
+// signals has the label of each value of /routing/usb/NN/src, taps of
+// /routing/usb/NN/pos, jacks of /ch/NN/config/insrc, and switched of a
+// setting that is off or on. A value is an index. The wiki lists the jacks
+// with OFF first, and an XR18 has it last.
 var (
-	signals = signalLabels()
-	taps    = []string{"AIN", "AIN+M", "IN", "IN+M", "PREEQ", "PREEQ+M", "POSTEQ", "POSTEQ+M", "PRE", "PRE+M", "POST"}
+	signals  = signalLabels()
+	jacks    = jackLabels()
+	switched = []string{"OFF", "ON"}
+	taps     = []string{"AIN", "AIN+M", "IN", "IN+M", "PREEQ", "PREEQ+M", "POSTEQ", "POSTEQ+M", "PRE", "PRE+M", "POST"}
 )
 
 // inputSignals is how many of the first signals are the inputs, in the
@@ -126,8 +151,16 @@ func signalLabels() []string {
 	return append(labels, "L", "R")
 }
 
-// value is the parsed argument of one setting. text is the name or the
-// label, and index is the number that the label stands for.
+func jackLabels() []string {
+	var labels []string
+	for jack := 1; jack <= inputSignals; jack++ {
+		labels = append(labels, fmt.Sprintf("In%02d", jack))
+	}
+	return append(labels, "AuxL", "AuxR", "OFF")
+}
+
+// value is the parsed argument of one setting. text is the name, the
+// label, or the decibels, and index is the number that a label stands for.
 type value struct {
 	text  string
 	index int
@@ -144,6 +177,14 @@ func parse(q query, arguments []any) (value, error) {
 		return labelled(signals, arguments[0])
 	case strings.HasSuffix(string(q), "/pos"):
 		return labelled(taps, arguments[0])
+	case strings.HasSuffix(string(q), "/insrc"):
+		return labelled(jacks, arguments[0])
+	case strings.HasSuffix(string(q), "/on"), strings.HasSuffix(string(q), "/phantom"):
+		return labelled(switched, arguments[0])
+	case strings.HasSuffix(string(q), "/gain"):
+		return level(arguments[0], gainDecibels)
+	case strings.HasSuffix(string(q), "/fader"):
+		return level(arguments[0], faderDecibels)
 	}
 	name, isText := arguments[0].(string)
 	if !isText {
@@ -161,6 +202,42 @@ func labelled(labels []string, argument any) (value, error) {
 		return value{}, fmt.Errorf("came with the value %d, want 0 to %d", index, len(labels)-1)
 	}
 	return value{text: labels[index], index: int(index)}, nil
+}
+
+// level parses a control whose position is from 0 to 1.
+func level(argument any, decibels func(position float64) float64) (value, error) {
+	position, isFloat := argument.(float32)
+	if !isFloat {
+		return value{}, fmt.Errorf("came with the value %q, want a float", fmt.Sprint(argument))
+	}
+	if !(position >= 0 && position <= 1) {
+		return value{}, fmt.Errorf("came with the value %v, want 0 to 1", position)
+	}
+	// Adding zero turns the -0 of a value just below unity into 0.
+	rounded := math.Round(decibels(float64(position))*10)/10 + 0
+	return value{text: strings.ToLower(strconv.FormatFloat(rounded, 'f', -1, 64))}, nil
+}
+
+// gainDecibels returns the gain of a preamp, which has 145 positions
+// from -12 to 60 dB. The wiki says -12 to 20, which is the range of the
+// line inputs 17 and 18.
+func gainDecibels(position float64) float64 { return -12 + 72*position }
+
+// faderDecibels returns the level of a fader. It is a line of another
+// slope in each of four ranges, as on Behringer's X32, and it is minus
+// infinity at the bottom.
+func faderDecibels(position float64) float64 {
+	switch {
+	case position >= 0.5:
+		return 40*position - 30
+	case position >= 0.25:
+		return 80*position - 50
+	case position >= 0.0625:
+		return 160*position - 70
+	case position > 0:
+		return 480*position - 90
+	}
+	return math.Inf(-1)
 }
 
 // identity is the mixer's reply to identify.

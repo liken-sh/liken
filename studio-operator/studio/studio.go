@@ -14,6 +14,10 @@
 // Studio, and the devices of a cluster change between the operator's
 // evaluation and the scheduler's.
 //
+// To record the notes of an instrument too, take the instruments from
+// Studio.CurrentInstruments, and claim the ports of
+// InstrumentStatus.NotePorts the same way.
+//
 // The package imports only the standard library and
 // kubernetes/conditions, so a program that links it links no client.
 package studio
@@ -87,8 +91,9 @@ type Studio struct {
 func (s *Studio) GetObjectMeta() objectMeta { return &s.Metadata }
 
 type StudioSpec struct {
-	Sources []SourceEntry `json:"sources"`
-	Groups  []Group       `json:"groups,omitempty"`
+	Sources     []SourceEntry `json:"sources"`
+	Groups      []Group       `json:"groups,omitempty"`
+	Instruments []Instrument  `json:"instruments,omitempty"`
 }
 
 // SourceEntry is one audio interface of the studio and the channels of
@@ -145,6 +150,10 @@ type StudioStatus struct {
 	// Groups has the channels of each group after expansion. It is
 	// empty while WiringValid is False.
 	Groups []GroupChannels `json:"groups,omitempty"`
+
+	// Instruments has one entry for each entry of spec.instruments, in
+	// the same order. Read it through Studio.CurrentInstruments.
+	Instruments []InstrumentStatus `json:"instruments,omitempty"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }

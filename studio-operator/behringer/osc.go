@@ -17,7 +17,8 @@ import (
 // encode returns the packet of a query: its address and an empty type
 // tag string. The mixer changes a setting when a message has an
 // argument, and answers with the setting's value when it has none. So
-// encode takes no arguments, and nothing in this package can write one.
+// encode takes no arguments. The one packet of this package that has an
+// argument is the constant levelRequest.
 func encode(q query) []byte {
 	return append(padded(string(q)), padded(",")...)
 }

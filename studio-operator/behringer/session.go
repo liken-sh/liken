@@ -8,7 +8,6 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/studio-operator/mixer"
-	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 // The mixer sends changes for 10 seconds after each subscribe and
@@ -64,6 +63,10 @@ type session struct {
 	values map[query]value
 	faults map[query]error
 
+	// moving has the newest value of each control that somebody is
+	// moving, and values still has the one from before.
+	moving *moving
+
 	// attempts counts how often the current read has sent its unread
 	// queries, and retry fires when it is time for the next.
 	attempts int
@@ -74,20 +77,14 @@ type session struct {
 // run reads the mixer and then follows its changes. It returns the
 // reason when the mixer stops answering, and closes the connection.
 func (s *session) run(ctx context.Context) error {
-	packets, failed := make(chan []byte), make(chan error, 1)
-	stopped := make(chan struct{})
-	go s.receive(packets, failed, stopped)
-	defer func() {
-		_ = s.conn.Close()
-		// The receiver is blocked in a read, which the close ends, or in
-		// a send to packets, which the close of stopped ends.
-		close(stopped)
-		<-failed
-	}()
+	incoming := receive(s.conn)
+	defer incoming.stop()
 
 	s.retry = time.NewTimer(maxRetry)
 	s.retry.Stop()
 	defer s.retry.Stop()
+	s.moving = newMoving()
+	defer s.moving.clear()
 	renew := time.NewTicker(renewInterval)
 	defer renew.Stop()
 
@@ -99,11 +96,9 @@ func (s *session) run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case packet := <-packets:
+		case packet := <-incoming.packets:
 			err = s.handle(packet)
-		case err = <-failed:
-			// Put the error back for the deferred receive.
-			failed <- err
+		case err = <-incoming.failed:
 			err = fmt.Errorf("reading from %s: %w", s.client.address, cause(err))
 		case <-renew.C:
 			err = s.renew()
@@ -111,30 +106,14 @@ func (s *session) run(ctx context.Context) error {
 			err = s.readAgain()
 		case <-s.retry.C:
 			err = s.askAgain()
+		case <-s.moving.timer.C:
+			for q, rested := range s.moving.rested() {
+				s.values[q] = rested
+			}
+			s.publish()
 		}
 	}
 	return err
-}
-
-// receive passes each packet to run until a read fails. It always ends
-// with one error on failed, so run can wait for it.
-func (s *session) receive(packets chan<- []byte, failed chan<- error, stopped <-chan struct{}) {
-	// A UDP read returns one datagram and drops what doesn't fit. Every
-	// reply that the session asks for is far smaller than this.
-	buffer := make([]byte, 8192)
-	for {
-		n, err := s.conn.Read(buffer)
-		if err != nil {
-			failed <- err
-			return
-		}
-		select {
-		case packets <- append([]byte(nil), buffer[:n]...):
-		case <-stopped:
-			failed <- net.ErrClosed
-			return
-		}
-	}
 }
 
 // send writes one query. It is the only write to the connection.
@@ -175,23 +154,28 @@ func (s *session) handle(packet []byte) error {
 	}
 	if !s.reads(q) {
 		// The mixer sends a subscriber every setting that changes, such
-		// as each fader.
+		// as each pan and each equalizer.
 		return nil
 	}
 	// The mixer sends a change in the same form as the reply to a query,
 	// so the newest message for a setting is always the current one.
-	delete(s.unread, q)
-	delete(s.values, q)
-	delete(s.faults, q)
 	parsed := value{}
 	if err != nil {
 		err = fmt.Errorf("came in a packet that doesn't parse: %w", err)
 	} else {
 		parsed, err = parse(q, m.arguments)
 	}
-	if err != nil {
+	last, known := s.values[q]
+	delete(s.unread, q)
+	delete(s.faults, q)
+	s.moving.forget(q)
+	switch {
+	case err != nil:
+		delete(s.values, q)
 		s.faults[q] = err
-	} else {
+	case q.isMoved() && known && parsed != last:
+		s.moving.set(q, parsed)
+	default:
 		s.values[q] = parsed
 	}
 	if len(s.unread) == 0 {
@@ -240,6 +224,7 @@ func (s *session) identified(m message, err error) error {
 
 func (s *session) stopReading() {
 	s.retry.Stop()
+	s.moving.clear()
 	s.wanted, s.unread, s.values, s.faults = nil, nil, nil, nil
 }
 
@@ -248,6 +233,7 @@ func (s *session) stopReading() {
 func (s *session) startReading() error {
 	s.wanted = s.model.settings()
 	s.unread, s.values, s.faults = map[query]bool{}, map[query]value{}, map[query]error{}
+	s.moving.clear()
 	s.complete = false
 	if err := s.send(subscribe); err != nil {
 		return err
@@ -300,40 +286,9 @@ func (s *session) askAgain() error {
 // the client keeps the reading of an earlier read, so a read after a
 // missed reply doesn't empty the status for a moment.
 func (s *session) publish() {
-	if !s.complete {
-		return
+	if s.complete {
+		s.report(s.compose())
 	}
-	reading := &mixer.Reading{
-		Model: s.identity.model, Firmware: s.identity.firmware, Supported: true,
-		Behringer: &studio.BehringerStatus{},
-	}
-	for input := 1; input <= s.model.inputs; input++ {
-		if name, known := s.values[inputName(input)]; known {
-			reading.Inputs = append(reading.Inputs, studio.MixerInput{Number: input, Name: name.text})
-		}
-	}
-	for channel := 1; channel <= s.model.usbChannels; channel++ {
-		signal, hasSignal := s.values[usbSignal(channel)]
-		tap, hasTap := s.values[usbTap(channel)]
-		if !hasSignal && !hasTap {
-			continue
-		}
-		usb := studio.USBChannel{Channel: channel, Signal: signal.text, Tap: tap.text}
-		if hasSignal && signal.index < inputSignals {
-			usb.Input = signal.index + 1
-		}
-		reading.Behringer.USB = append(reading.Behringer.USB, usb)
-	}
-	for _, q := range s.wanted {
-		_, known := s.values[q]
-		switch {
-		case s.faults[q] != nil:
-			reading.Problems = append(reading.Problems, fmt.Sprintf("%s %v", q, s.faults[q]))
-		case !known:
-			reading.Problems = append(reading.Problems, fmt.Sprintf("%s wasn't answered", q))
-		}
-	}
-	s.report(reading)
 }
 
 func (s *session) report(reading *mixer.Reading) {

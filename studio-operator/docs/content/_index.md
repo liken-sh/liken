@@ -12,9 +12,12 @@ channel 1. You write that down once in a `Studio`, and every program
 that uses the interface can ask for `kick`, or for `drums`.
 
 If your interface is a mixer, you can also declare it as a `Mixer`.
-The operator then reads the names of its inputs and its USB routing
-over your network, and shows them beside your own names. It never
-changes a setting of the mixer.
+The operator then reads the names and the settings of its inputs and its
+USB routing over your network, and shows the names beside your own. It
+never changes a setting of the mixer.
+
+A `Studio` can also join the MIDI ports of a synthesizer to the channels
+that carry its sound, so that a recorder can keep the notes too.
 
 The operator doesn't record anything, so you can use it with a
 recorder of your own.
@@ -27,7 +30,8 @@ Start here:
 * [Describe the wiring](/docs/guides/describe-the-wiring/) of your
   studio, and find out why it isn't ready.
 * Reference: every field of a [`Studio`](/docs/reference/studios/) and
-  of a [`Mixer`](/docs/reference/mixers/).
+  of a [`Mixer`](/docs/reference/mixers/), and the operator's
+  [metrics](/docs/reference/metrics/).
 
 The audio itself comes from
 [`audio-operator`](https://liken.sh/audio/), which you install first.

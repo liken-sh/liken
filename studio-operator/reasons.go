@@ -17,8 +17,8 @@ const (
 // The reason of WiringValid=True.
 const reasonNamesResolved = "NamesResolved"
 
-// The reasons of a Ready condition that come from the selection of a
-// Source. A Studio and a Mixer share them.
+// The reasons that come from the selection of a device. The Ready
+// condition of a Studio and of a Mixer share them.
 const (
 	reasonSourceKindMissing   = "SourceKindMissing"
 	reasonDeviceClassNotFound = "DeviceClassNotFound"
@@ -38,6 +38,19 @@ const (
 	reasonMixerNotFound         = "MixerNotFound"
 	reasonSourceRepeated        = "SourceRepeated"
 	reasonSourcesOnSeveralNodes = "SourcesOnSeveralNodes"
+)
+
+// The reasons of a Studio's InstrumentsReady condition. It also has the
+// ones of a selection, and WiringInvalid.
+const (
+	reasonInstrumentsFound        = "InstrumentsFound"
+	reasonMidiPortKindMissing     = "MidiPortKindMissing"
+	reasonMidiPortNotFound        = "MidiPortNotFound"
+	reasonSynthesizerKindMissing  = "SynthesizerKindMissing"
+	reasonSynthesizerNotFound     = "SynthesizerNotFound"
+	reasonSynthesizerPortsUnknown = "SynthesizerPortsUnknown"
+	reasonReturnNotFound          = "ReturnNotFound"
+	reasonPortsOnSeveralNodes     = "PortsOnSeveralNodes"
 )
 
 // The other reasons of a Mixer's Ready condition.

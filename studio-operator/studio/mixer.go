@@ -1,6 +1,10 @@
 package studio
 
-import "github.com/liken-sh/liken/kubernetes/conditions"
+import (
+	"strings"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+)
 
 // Mixer is a mixer that the operator reads over the network, and whose
 // audio reaches a machine as a Source.
@@ -60,6 +64,32 @@ type MixerStatus struct {
 type MixerInput struct {
 	Number int    `json:"number"`
 	Name   string `json:"name,omitempty"`
+
+	// Muted is nil when the mixer hasn't reported it.
+	Muted *bool `json:"muted,omitempty"`
+
+	// FaderDecibels is a decimal number, or -inf for a fader that is all
+	// the way down. It is empty unless the audio interface takes the
+	// input after its fader.
+	FaderDecibels string `json:"faderDecibels,omitempty"`
+
+	// Preamp is nil for an input that takes its signal from somewhere
+	// else.
+	Preamp *Preamp `json:"preamp,omitempty"`
+}
+
+// Preamp is the microphone preamp that an input takes its signal from.
+// Its number is also the number of the jack, and it can differ from the
+// input's.
+type Preamp struct {
+	Number int `json:"number"`
+
+	// GainDecibels is a decimal number, and is empty when the mixer
+	// hasn't reported it.
+	GainDecibels string `json:"gainDecibels,omitempty"`
+
+	// PhantomPower is nil when the mixer hasn't reported it.
+	PhantomPower *bool `json:"phantomPower,omitempty"`
 }
 
 // BehringerStatus is what only a Behringer mixer reports.
@@ -96,6 +126,15 @@ func (s MixerStatus) Capture(number int) Capture {
 	}
 	return Capture{}
 }
+
+// FollowsFader reports whether the mixer takes the signal after its
+// fader, so that a fader that moves changes a recording. A tap is in the
+// notation of the X Air series, the only one that a driver reports.
+func (c Capture) FollowsFader() bool { return c.Tap == "POST" }
+
+// FollowsMute reports whether a mute on the mixer silences the signal.
+// +M is a tap whose signal the mute also applies to.
+func (c Capture) FollowsMute() bool { return c.FollowsFader() || strings.HasSuffix(c.Tap, "+M") }
 
 func (s MixerStatus) inputName(number int) string {
 	for _, input := range s.Inputs {

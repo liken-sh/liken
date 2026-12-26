@@ -45,6 +45,9 @@ type process struct {
 	lease *rest.Config
 	// dial opens the connection to a mixer.
 	dial dialFunc
+	// metrics has what a scrape reads. A copy that waits for the Lease
+	// serves its own too, with no state of an object.
+	metrics *metrics
 
 	// pod and namespace are the name and namespace of the operator's own
 	// pod. The election writes the pod name, with a random suffix, as
@@ -90,7 +93,7 @@ func (p process) operate(stop context.Context) error {
 	}
 	client := p.client.WithWriteGuard(lead.MayWrite)
 	recorder := events.New(context.Background(), client, component, events.Options{Instance: p.pod, Log: p.eventLog})
-	newOperator(client, p.dial, recorder).run(stop, p.watcher)
+	newOperator(client, p.dial, recorder, p.metrics).run(stop, p.watcher)
 	ctx, cancel := context.WithTimeout(context.Background(), events.ShutdownTimeout)
 	defer cancel()
 	if err := recorder.Shutdown(ctx); err != nil {

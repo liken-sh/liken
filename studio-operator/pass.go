@@ -32,6 +32,7 @@ type operator struct {
 	dial   dialFunc
 	// recorder posts the Events. When nil, none are posted.
 	recorder *events.Recorder
+	metrics  *metrics
 
 	watched   watched
 	studios   *memo.Versions
@@ -40,9 +41,9 @@ type operator struct {
 	units     *mixerUnits
 }
 
-func newOperator(client *apiclient.Client, dial dialFunc, recorder *events.Recorder) *operator {
+func newOperator(client *apiclient.Client, dial dialFunc, recorder *events.Recorder, m *metrics) *operator {
 	return &operator{
-		client: client, dial: dial, recorder: recorder,
+		client: client, dial: dial, recorder: recorder, metrics: m,
 		studios: memo.New(), mixers: memo.New(), selectors: newSelectors(),
 	}
 }
@@ -61,6 +62,7 @@ func (o *operator) pass(ctx context.Context) error {
 		informer.CachedList[resourceapi.ResourceSlice](o.watched.slices.View()),
 		informer.CachedList[resourceapi.DeviceClass](o.watched.classes.View()),
 		informer.CachedList[audioSource](sources), sources.Absent)
+	find.midi = o.watched.midi()
 	defer o.selectors.forgetUnused()
 
 	owned := connectionOwners(mixers)
@@ -72,7 +74,10 @@ func (o *operator) pass(ctx context.Context) error {
 			return errors.Join(problems...)
 		}
 		item := &mixers[index]
-		if err := o.settleMixer(ctx, item, owned, find); err != nil {
+		start := time.Now()
+		err := o.settleMixer(ctx, item, owned, find)
+		o.metrics.settled(studio.MixerKind, start, err)
+		if err != nil {
 			problems = append(problems, fmt.Errorf("writing the status of the Mixer %s: %w", item.Metadata.Name, err))
 		}
 		byName[item.Metadata.Name] = item
@@ -82,10 +87,14 @@ func (o *operator) pass(ctx context.Context) error {
 			return errors.Join(problems...)
 		}
 		item := &studios[index]
-		if err := o.settleStudio(ctx, item, byName, find); err != nil {
+		start := time.Now()
+		err := o.settleStudio(ctx, item, byName, find)
+		o.metrics.settled(studio.StudioKind, start, err)
+		if err != nil {
 			problems = append(problems, fmt.Errorf("writing the status of the Studio %s/%s: %w", item.Metadata.Namespace, item.Metadata.Name, err))
 		}
 	}
+	o.metrics.states.replace(mixers, studios)
 	return errors.Join(problems...)
 }
 
@@ -121,6 +130,9 @@ func (o *operator) settleStudio(ctx context.Context, item *studio.Studio, mixers
 	written, err := informer.SettleStatus[studio.Studio](o.client, o.studios, path, item, func(held *studio.Studio) bool {
 		next, wanted := composeStudioStatus(ctx, held.Spec, mixers, find)
 		next.Conditions, posts = setConditions(held.Status.Conditions, wanted, held.Metadata.Generation)
+		if len(held.Spec.Instruments) == 0 {
+			next.Conditions = slices.DeleteFunc(next.Conditions, func(c conditions.Condition) bool { return c.Type == studio.ConditionInstrumentsReady })
+		}
 		if reflect.DeepEqual(held.Status, next) {
 			return false
 		}

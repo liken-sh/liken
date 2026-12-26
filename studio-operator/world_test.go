@@ -45,12 +45,13 @@ type world struct {
 	api     *fakeAPI
 	network *behringertest.Network
 	mixer   *behringertest.Mixer
+	metrics *metrics
 }
 
 // newWorld returns a cluster with the class audio-source and one Source,
 // rack-usb, on node-1, and a network with one mixer.
 func newWorld(t *testing.T) *world {
-	w := &world{api: startFakeAPI(t), network: &behringertest.Network{}, mixer: behringertest.New(t)}
+	w := &world{api: startFakeAPI(t), network: &behringertest.Network{}, mixer: behringertest.New(t), metrics: newMetrics("dev")}
 	w.network.Connect(mixerAddress+":10024", w.mixer)
 	w.api.put(classesPath, deviceClass(sourceClass, `device.driver == "audio.liken.sh"`))
 	w.api.put(slicesPath, slice("node-1", rackDevice()))
@@ -67,7 +68,7 @@ func (w *world) run(t *testing.T) {
 		t.Fatalf("building the dynamic client: %v", err)
 	}
 	recorder := events.New(t.Context(), client, component, events.Options{Instance: operatorPodName, Log: io.Discard})
-	operator := newOperator(client, w.network.Dial, recorder)
+	operator := newOperator(client, w.network.Dial, recorder, w.metrics)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

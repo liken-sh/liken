@@ -86,11 +86,9 @@ func (c *Client) Run(ctx context.Context) {
 // error says why it ended, and answered is true when the mixer answered
 // at least once.
 func (c *Client) connect(ctx context.Context) (answered bool, err error) {
-	dialing, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
-	conn, err := c.Dial(dialing, "udp", c.address)
+	conn, err := open(ctx, c.Dial, c.address)
 	if err != nil {
-		return false, fmt.Errorf("opening a connection to %s: %w", c.address, cause(err))
+		return false, err
 	}
 	s := &session{client: c, conn: conn}
 	err = s.run(ctx)

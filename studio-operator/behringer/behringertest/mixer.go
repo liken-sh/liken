@@ -5,8 +5,9 @@
 // synctest bubble.
 //
 // The fake fails the test when it receives any packet that isn't a query
-// on its allowlist. So each test that connects the driver to it also
-// checks that the driver changes no setting.
+// on its allowlist or the one request for levels. So each test that
+// connects the driver to it also checks that the driver changes no
+// setting.
 package behringertest
 
 import (
@@ -27,16 +28,28 @@ import (
 	"time"
 )
 
-// subscription is how long a mixer sends changes after an /xremote.
+// subscription is how long a mixer sends changes after an /xremote, and
+// levels after a request for them.
 const subscription = 10 * time.Second
 
 // allowed matches the address of each query that a driver may send.
-var allowed = regexp.MustCompile(`^(/xinfo|/xremote|/ch/(0[1-9]|1[0-6])/config/name|/routing/usb/(0[1-9]|1[0-8])/(src|pos))$`)
+var allowed = regexp.MustCompile(`^(/xinfo|/xremote|/ch/(0[1-9]|1[0-6])/(config/name|config/insrc|mix/on|mix/fader)|/headamp/(0[1-9]|1[0-6])/(gain|phantom)|/routing/usb/(0[1-9]|1[0-8])/(src|pos))$`)
+
+// levelRequest is the only packet with an argument that a program may
+// send. It subscribes to the levels of the bank /meters/1.
+const levelRequest = "/meters\x00,s\x00\x00/meters/1\x00\x00\x00"
+
+// bankSize is how many levels the bank /meters/1 has.
+const bankSize = 40
 
 // Violation says what is wrong with a packet that a driver must not
 // send, and returns an empty string for an allowed one. An allowed packet
-// is exactly an address on the allowlist and an empty type tag string.
+// is exactly an address on the allowlist and an empty type tag string, or
+// the request for levels.
 func Violation(packet []byte) string {
+	if string(packet) == levelRequest {
+		return ""
+	}
 	address, rest, terminated := bytes.Cut(packet, []byte{0})
 	if !terminated {
 		return fmt.Sprintf("%q has no terminated address", packet)
@@ -51,7 +64,8 @@ func Violation(packet []byte) string {
 }
 
 // Mixer is one fake mixer. Its zero settings are an XR18 with no input
-// names, whose USB channel N carries input N before the EQ.
+// names, whose USB channel N carries input N before the EQ. Input N takes
+// the preamp N, is on, and has its fader at 0 dB.
 type Mixer struct {
 	t testing.TB
 
@@ -60,7 +74,9 @@ type Mixer struct {
 	settings map[string]any
 	identity []any
 	// expires has the end of each connection's subscription.
-	expires  map[*conn]time.Time
+	expires map[*conn]time.Time
+	// metered has the end of each connection's subscription to levels.
+	metered  map[*conn]time.Time
 	open     map[*conn]bool
 	dials    int
 	received []string
@@ -76,6 +92,7 @@ func New(t testing.TB) *Mixer {
 		t:        t,
 		settings: map[string]any{},
 		expires:  map[*conn]time.Time{},
+		metered:  map[*conn]time.Time{},
 		open:     map[*conn]bool{},
 		times:    map[string][]time.Time{},
 		silent:   map[string]int{},
@@ -84,6 +101,11 @@ func New(t testing.TB) *Mixer {
 	m.Identify("XR18", "1.17")
 	for input := 1; input <= 16; input++ {
 		m.settings[fmt.Sprintf("/ch/%02d/config/name", input)] = ""
+		m.settings[fmt.Sprintf("/ch/%02d/config/insrc", input)] = input - 1
+		m.settings[fmt.Sprintf("/ch/%02d/mix/on", input)] = 1
+		m.settings[fmt.Sprintf("/ch/%02d/mix/fader", input)] = 0.75
+		m.settings[fmt.Sprintf("/headamp/%02d/gain", input)] = 0.25
+		m.settings[fmt.Sprintf("/headamp/%02d/phantom", input)] = 0
 	}
 	for channel := 1; channel <= 18; channel++ {
 		m.settings[fmt.Sprintf("/routing/usb/%02d/src", channel)] = channel - 1
@@ -128,6 +150,34 @@ func (m *Mixer) Set(address string, value any) {
 	}
 }
 
+// SendLevels sends the bank /meters/1 once to each connection that asked
+// for it, as the mixer does about 20 times a second. levels has the dBFS
+// of a place in the bank, and every other place is at -128, which is
+// silence.
+func (m *Mixer) SendLevels(levels map[int]float64) {
+	blob := binary.LittleEndian.AppendUint32(nil, bankSize)
+	for place := range bankSize {
+		level, given := levels[place]
+		if !given {
+			level = -128
+		}
+		blob = binary.LittleEndian.AppendUint16(blob, uint16(int16(level*256)))
+	}
+	packet := binary.BigEndian.AppendUint32(slices.Concat(terminated("/meters/1"), terminated(",b")), uint32(len(blob)))
+	packet = append(packet, blob...)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.off {
+		return
+	}
+	for subscriber, end := range m.metered {
+		if time.Now().Before(end) {
+			subscriber.deliver(packet)
+		}
+	}
+}
+
 // Send sends raw bytes to every open connection.
 func (m *Mixer) Send(packet []byte) {
 	m.mu.Lock()
@@ -144,6 +194,7 @@ func (m *Mixer) Off() {
 	defer m.mu.Unlock()
 	m.off = true
 	clear(m.expires)
+	clear(m.metered)
 }
 
 // On turns the mixer on again.
@@ -239,6 +290,8 @@ func (m *Mixer) receive(from *conn, packet []byte) {
 		from.deliver(encode(address, m.identity...))
 	case "/xremote":
 		m.expires[from] = time.Now().Add(subscription)
+	case "/meters":
+		m.metered[from] = time.Now().Add(subscription)
 	default:
 		if value, known := m.settings[address]; known {
 			from.deliver(encode(address, value))
@@ -336,6 +389,7 @@ func (c *conn) Close() error {
 		defer c.mixer.mu.Unlock()
 		delete(c.mixer.open, c)
 		delete(c.mixer.expires, c)
+		delete(c.mixer.metered, c)
 	})
 	return nil
 }

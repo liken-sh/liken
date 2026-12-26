@@ -28,10 +28,10 @@ type WiringError struct {
 
 func (e *WiringError) Error() string { return e.message }
 
-// UnknownNameError is a name in an include or exclude list that is
-// neither a channel nor a group of the Studio.
+// UnknownNameError is a name in a list that is neither a channel nor a
+// group of the Studio.
 type UnknownNameError struct {
-	// List is "include" or "exclude".
+	// List is "include" or "exclude", or "returns" for an instrument.
 	List string
 	Name string
 }

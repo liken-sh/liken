@@ -8,7 +8,7 @@ toc: true
 
 # `Mixer`
 
-A mixing console that is plugged into a machine over USB and connected to your network. The operator reads the names of its inputs and its USB routing, and never changes a setting. The guide [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to declare one.
+A mixing console that is plugged into a machine over USB and connected to your network. The operator reads the settings of its inputs and its USB routing, and never changes one. The guide [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to declare one.
 
 ## spec
 
@@ -58,6 +58,19 @@ The inputs of the mixer. An input whose name the operator couldn't read is missi
 | --- | --- | --- | --- |
 | <span id="statusinputs--number"></span>`number` | integer | yes | The number of the input on the mixer. |
 | <span id="statusinputs--name"></span>`name` | string | no | The name that someone gave the input on the mixer. It is absent when the input has none. |
+| <span id="statusinputs--muted"></span>`muted` | boolean | no | Whether the input is muted on the mixer. A mute changes a recording only where `tap` is `POST` or ends in `+M`. |
+| <span id="statusinputs--faderdecibels"></span>`faderDecibels` | string | no | The level of the input's fader in decibels, as a decimal string from `-89.5` to `10`, or `-inf` when the fader is all the way down. It is present only when a USB channel takes this input after the fader, with the `tap` `POST`. A fader that moves is reported when it has rested for a second. |
+| <span id="statusinputs--preamp"></span>`preamp` | [object](#statusinputspreamp) | no | The microphone preamp that feeds the input. It is absent for an input that takes a line input or nothing. |
+
+#### status.inputs[].preamp
+
+The microphone preamp that feeds the input. It is absent for an input that takes a line input or nothing.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusinputspreamp--number"></span>`number` | integer | yes | The number of the preamp, which is also the number of its jack. It differs from the input's number when someone patched the input to another jack. |
+| <span id="statusinputspreamp--gaindecibels"></span>`gainDecibels` | string | no | The gain of the preamp in decibels, as a decimal string from `-12` to `60`. A gain that somebody turns is reported when it has rested for a second. |
+| <span id="statusinputspreamp--phantompower"></span>`phantomPower` | boolean | no | Whether the preamp puts 48 V on its jack, which a condenser microphone needs. |
 
 ### status.source
 

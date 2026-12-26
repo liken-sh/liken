@@ -1,8 +1,8 @@
 // studio-operator keeps the wiring of a recording studio: which channel
 // of which audio interface each instrument is plugged into. It finds
-// the interface behind each entry of a Studio, and reads the input names
-// and the USB routing of each Mixer over the network. It never changes a
-// setting of a mixer.
+// the interface behind each entry of a Studio and the MIDI ports of its
+// instruments, and reads the settings of the inputs and the USB routing of
+// each Mixer over the network. It never changes a setting of a mixer.
 package main
 
 import (
@@ -58,11 +58,20 @@ func operate() error {
 	if err != nil {
 		return fmt.Errorf("reading the in-cluster configuration for the Lease: %w", err)
 	}
+	readings := newMetrics(version)
+	if address := os.Getenv(metricsAddressVariable); address != "" {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			return fmt.Errorf("listening for scrapes of the metrics: %w", err)
+		}
+		go readings.serve(ctx, listener)
+	}
 	return process{
 		client:    client.WithWaitContext(ctx),
 		watcher:   watcher,
 		lease:     lease,
 		dial:      (&net.Dialer{}).DialContext,
+		metrics:   readings,
 		pod:       name,
 		namespace: namespace,
 		report:    func(line string) { fmt.Fprintf(os.Stderr, "studio-operator: %s\n", line) },

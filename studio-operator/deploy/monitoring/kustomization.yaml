@@ -1,0 +1,22 @@
+# Optional monitoring for the operator: a PodMonitor and a Grafana
+# dashboard, with no change to the base. A cluster that runs the
+# prometheus-operator adds it beside the base in deploy/.
+#
+# This Component sets no top-level namespace, because that would move the
+# dashboard ConfigMap into liken-system, where the kube-prometheus-stack
+# sidecar doesn't look for dashboards. The PodMonitor names its own.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - podmonitor.yaml
+
+configMapGenerator:
+  - name: studio-operator-dashboard
+    namespace: monitoring
+    files:
+      - dashboards/studio-operator.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
