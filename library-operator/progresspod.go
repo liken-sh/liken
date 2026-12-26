@@ -272,6 +272,7 @@ func (o *operator) standProgressPods(ctx context.Context, catalog *NamespaceCata
 	for index := range wanted {
 		desired[index] = buildProgressPod(catalog, index, wanted, o.scannerImage, o.corrosionImage,
 			o.broker.address, o.topicBase, o.mediaTopicBase)
+		recordInDatabase(desired[index], catalog.progressDatabase())
 		applyGossip(catalog.Metadata.Namespace, &desired[index].Spec, o.gossip)
 	}
 	pods, err := o.standStoreCopies(ctx, catalog, store, desired, now)

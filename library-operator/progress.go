@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -63,6 +64,12 @@ type progress struct {
 	// The rows of every table of this copy, which the screens compare their
 	// own copies with.
 	totals *copyTotals
+
+	// The Database that has the store, and nil for the store in Corrosion
+	// (progressdatabase.go). recording is false while the recorder waits for the
+	// rows, and it then takes no message and is not online.
+	database  *progressDatabase
+	recording atomic.Bool
 }
 
 // progressCopiesVariable names how many durable copies the progress store
@@ -77,6 +84,10 @@ func runProgress() {
 	defer stop()
 
 	role := newProgress(os.Stdout)
+	if role.database != nil {
+		role.serveDatabase(stopped)
+		return
+	}
 	role.subscribe()
 	role.serve(stopped)
 }
@@ -90,10 +101,7 @@ func newProgress(log io.Writer) *progress {
 	if base == "" {
 		base = defaultTopicBase
 	}
-	api := os.Getenv(progressAPIVariable)
-	if api == "" {
-		api = defaultProgressAPI
-	}
+	api := progressAPIOf(os.Getenv(progressAPIVariable))
 
 	role := newProgressOn(namespace, base, mediaTopicBaseOf(os.Getenv(mediaTopicBaseVariable)),
 		// No client timeout, because every request bounds itself with a
@@ -102,7 +110,12 @@ func newProgress(log io.Writer) *progress {
 	// A missing or unreadable count is a store of one copy, which clears
 	// each mark when its retention runs out.
 	role.copies, _ = strconv.Atoi(os.Getenv(progressCopiesVariable))
-	fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to %s\n", namespace, api)
+	if role.database = newProgressDatabase(); role.database != nil {
+		role.recording.Store(false)
+		fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to the Database %s\n", namespace, role.database.name)
+	} else {
+		fmt.Fprintf(log, "library.liken.sh: recording the progress of %s to %s\n", namespace, api)
+	}
 
 	role.totals.verdict = os.Getenv(catchupReadyVariable)
 
@@ -125,6 +138,7 @@ func newProgressOn(namespace, base, mediaBase string, store *progressStore, log 
 		log:               log,
 		heldMessages:      map[string]bool{},
 	}
+	role.recording.Store(true)
 	role.totals = &copyTotals{
 		topic:         progressTotalsTopic(base, namespace),
 		tables:        progressTables,
@@ -164,12 +178,29 @@ func (p *progress) subscribe() {
 // offline and returns. The bus runs on a context of its own, so the
 // closing publish has a live connection to go out on.
 func (p *progress) serve(stopped context.Context) {
+	defer p.runBus()()
+	p.record(stopped)
+}
+
+// runBus answers the function that closes the bus.
+func (p *progress) runBus() func() {
 	running, stopBus := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		p.bus.Run(running)
 	}()
+	return func() {
+		p.bus.Publish(p.availabilityTopic, []byte(availabilityOffline), true)
+		time.Sleep(progressFlushGrace)
+		stopBus()
+		<-done
+	}
+}
+
+// record counts the rows of the store until the context ends, while the bus
+// brings the messages.
+func (p *progress) record(stopped context.Context) {
 	var totals sync.WaitGroup
 	for _, table := range progressTables {
 		totals.Go(func() {
@@ -180,11 +211,6 @@ func (p *progress) serve(stopped context.Context) {
 
 	<-stopped.Done()
 	totals.Wait()
-
-	p.bus.Publish(p.availabilityTopic, []byte(availabilityOffline), true)
-	time.Sleep(progressFlushGrace)
-	stopBus()
-	<-done
 }
 
 // onConnect marks the role online the moment a session connects,
@@ -193,6 +219,12 @@ func (p *progress) serve(stopped context.Context) {
 // message the role publishes is derived from a message the broker holds
 // retained, and the resubscribe delivers those back.
 func (p *progress) onConnect(bus *Bus) {
+	if p.database != nil {
+		p.database.republish(bus, progressStoreTopic(p.topicBase, p.namespace))
+	}
+	if !p.recording.Load() {
+		return
+	}
 	bus.Publish(p.availabilityTopic, []byte(availabilityOnline), true)
 	p.totals.republish(bus)
 }

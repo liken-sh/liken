@@ -149,6 +149,31 @@ fn the_catalog_flags_land_in_the_options() {
 }
 
 #[test]
+fn a_progress_store_has_one_agent() {
+    let Ok(Invocation::Run(options)) = Options::parse(args(
+        "--progress /progress/database.sqlite --progress-socket /progress/notify.sock",
+    )) else {
+        panic!("the flags parse");
+    };
+    assert_eq!(
+        options.progress_socket,
+        Some(PathBuf::from("/progress/notify.sock"))
+    );
+
+    assert_eq!(
+        Options::parse(args("--progress-socket /progress/notify.sock")),
+        Err("--progress-socket needs --progress".to_string())
+    );
+    assert_eq!(
+        Options::parse(args(
+            "--progress /progress/database.sqlite --progress-socket /progress/notify.sock \
+             --progress-updates http://127.0.0.1:20091",
+        )),
+        Err("--progress-socket and --progress-updates exclude each other".to_string())
+    );
+}
+
+#[test]
 fn a_catalog_has_one_agent() {
     let Ok(Invocation::Run(options)) = Options::parse(args(
         "--catalog /state/database.sqlite --catalog-socket /state/notify.sock",

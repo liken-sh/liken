@@ -230,26 +230,44 @@ impl LocalCatalog {
     /// [`Source::recommendations_touched`] does the same for each press on
     /// the Recommend mark. A file that is not there yet leaves the progress
     /// reads empty.
-    pub fn with_progress(mut self, path: PathBuf, updates: &str) -> Self {
+    pub fn with_progress(self, path: PathBuf, updates: &str) -> Self {
+        let shared = self.shared.clone();
+        self.over_progress(path, |_| {
+            for table in [
+                "plays",
+                "play_people",
+                "play_aliases",
+                "recommendations",
+                "recommendation_people",
+            ] {
+                updates::follow(
+                    shared.clone(),
+                    updates.to_string(),
+                    table,
+                    Change::Progress,
+                    Monotonic,
+                );
+            }
+        })
+    }
+
+    /// The same source with a progress store that is a Database of
+    /// sqlite-operator. `socket` is in the same volume as the file, and its
+    /// agent says when the file changed. It names plays and presses as
+    /// [`Self::with_progress`] does.
+    pub fn with_progress_beside(self, path: PathBuf, socket: PathBuf) -> Self {
+        let shared = self.shared.clone();
+        self.over_progress(path, |path| {
+            updates::socket::progress::follow(shared, path.clone(), socket, Monotonic);
+        })
+    }
+
+    fn over_progress(mut self, path: PathBuf, follow: impl FnOnce(&PathBuf)) -> Self {
         if !path.exists() {
             eprintln!("media-browser: no progress store at {}", path.display());
             return self;
         }
-        for table in [
-            "plays",
-            "play_people",
-            "play_aliases",
-            "recommendations",
-            "recommendation_people",
-        ] {
-            updates::follow(
-                self.shared.clone(),
-                updates.to_string(),
-                table,
-                Change::Progress,
-                Monotonic,
-            );
-        }
+        follow(&path);
         self.store = Some(path);
         self
     }

@@ -77,3 +77,23 @@ func (s progressShape) keyText(from string) string {
 	}
 	return strings.Join(parts, " || char(31) || ")
 }
+
+// put is SQL that writes one row whole. The text of the row has its compared
+// columns through quote(), as a comparison reads them (progressCopyRow).
+func (s progressShape) put(text string) string {
+	var names, keys, sets []string
+	for _, column := range s.compared() {
+		names = append(names, column.name)
+		if column.key {
+			keys = append(keys, column.name)
+			continue
+		}
+		sets = append(sets, column.name+" = excluded."+column.name)
+	}
+	conflict := `DO NOTHING`
+	if len(sets) > 0 {
+		conflict = `DO UPDATE SET ` + strings.Join(sets, ", ")
+	}
+	return `INSERT INTO ` + s.table + ` (` + strings.Join(names, ", ") + `) VALUES (` +
+		strings.ReplaceAll(text, "\x1f", ", ") + `) ON CONFLICT (` + strings.Join(keys, ", ") + `) ` + conflict
+}

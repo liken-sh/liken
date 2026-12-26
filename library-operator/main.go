@@ -70,6 +70,9 @@ func main() {
 		case catchupMode:
 			runCatchup()
 			return
+		case progressImportMode:
+			runProgressImport()
+			return
 		case progressCompareMode:
 			runProgressCompare()
 			return

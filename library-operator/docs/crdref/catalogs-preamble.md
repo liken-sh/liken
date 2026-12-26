@@ -44,6 +44,21 @@ certificate, and the `GOSSIP` column shows its reason. The
 [catalog guide](/docs/guides/catalog/#how-gossip-is-secured) explains
 how the certificates are issued.
 
+## The progress store in a Database
+
+The annotation `library.liken.sh/progress-database` has the name of a
+`Database` of sqlite-operator in the namespace of the `Catalog`. The
+progress store is then there, and no longer in Corrosion. Follow the guide
+[Move the watch history to a Database](/docs/guides/progress-database/),
+because nothing is recorded until its rows are imported. The condition
+`ProgressInDatabase` is on a `Catalog` with this annotation alone:
+
+| Status | Reason | Meaning |
+|---|---|---|
+| `Unknown` | `RecorderNotReady` | The recorder has not opened the `Database`. Look at the pod `<catalog>-progress-0`. |
+| `False` | `ImportNeeded` | The `Database` has no play. The message has the command for the import. |
+| `True` | `Imported` | The recorder and the screens use the `Database`. |
+
 ## Copies that have caught up
 
 When a store has two or more copies, each copy runs a `catchup`

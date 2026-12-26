@@ -164,6 +164,7 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 				o.wakeBy(due)
 				status.Conditions = SetCondition(status.Conditions, gossip, now)
 			}
+			status.Conditions = o.withProgressStore(held, status.Conditions, now)
 			return status
 		}
 		if err := o.writeCatalogStatus(ctx, catalog, compose); err != nil {

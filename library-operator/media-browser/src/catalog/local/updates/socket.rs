@@ -1,7 +1,8 @@
-// The changes of a catalog that is a Database of sqlite-operator. Its agent
-// says on one socket that the file has a new change, and the file says which
-// tables have it. So one thread serves every table, where a Corrosion agent has
-// a stream for each.
+// The changes of a store that is a Database of sqlite-operator. Its agent says
+// on one socket that the file has a new change, and the file says which tables
+// and rows have it. So one thread serves every table, where a Corrosion agent
+// has a stream for each. This file has the thread and the catalog, and
+// `progress.rs` has the progress store.
 
 use std::io::{BufRead, BufReader, ErrorKind};
 use std::os::unix::net::UnixStream;
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, Transaction};
 
 use super::{BACKOFF_CEILING, BACKOFF_FLOOR, READ_TIMEOUT, Shared, indexed, pause};
 use crate::catalog::Change;
@@ -35,38 +36,43 @@ pub(in crate::catalog::local) fn follow(
     shared: Arc<Shared>,
     database: PathBuf,
     socket: PathBuf,
-    mut clock: impl Clock,
+    clock: impl Clock,
 ) -> Feed {
     let dialogue = Arc::new(OnceLock::new());
-    let mut file = File {
-        database,
-        connection: None,
-        seen: None,
-    };
+    let mut file = File::new(database);
     let _ = file.changes();
     let marks = dialogue.clone();
+    let changed = shared.clone();
+    run(shared, socket, clock, move || {
+        mark(&file.changes(), &changed, &marks);
+    });
+    Feed { dialogue }
+}
+
+// Call `changed` each time the agent says that the file changed, until the
+// source halts.
+fn run(
+    shared: Arc<Shared>,
+    socket: PathBuf,
+    mut clock: impl Clock,
+    mut changed: impl FnMut() + Send + 'static,
+) {
     thread::spawn(move || {
         let mut backoff = BACKOFF_FLOOR;
         while !shared.stopping() {
-            if listen(&socket, &shared, &marks, &mut file) {
+            if listen(&socket, &shared, &mut changed) {
                 backoff = BACKOFF_FLOOR;
             }
             pause(&shared, backoff, &mut clock);
             backoff = (backoff * 2).min(BACKOFF_CEILING);
         }
     });
-    Feed { dialogue }
 }
 
 // Read one connection to its end, and answer whether the agent said anything.
 // The agent says `changed` first on each connection, so a change from the time
 // between two connections is not lost, and the end of one marks nothing.
-fn listen(
-    socket: &Path,
-    shared: &Shared,
-    dialogue: &OnceLock<Arc<Shared>>,
-    file: &mut File,
-) -> bool {
+fn listen(socket: &Path, shared: &Shared, changed: &mut impl FnMut()) -> bool {
     let Ok(stream) = UnixStream::connect(socket) else {
         return false;
     };
@@ -82,7 +88,7 @@ fn listen(
             Ok(_) => {
                 if says_changed(&line) {
                     heard = true;
-                    mark(&file.changes(), shared, dialogue);
+                    changed();
                 }
                 line.clear();
             }
@@ -135,21 +141,22 @@ struct File {
 }
 
 impl File {
-    // The tables with a change since the last call. A file that cannot be read
-    // can have a change in each, so the browser reads it again and logs why it
-    // cannot.
-    fn changes(&mut self) -> Changes {
-        self.read().unwrap_or_else(|_| {
-            self.connection = None;
-            self.seen = None;
-            Changes {
-                pages: PAGE_TABLES.to_vec(),
-                dialogue: true,
-            }
-        })
+    fn new(database: PathBuf) -> Self {
+        Self {
+            database,
+            connection: None,
+            seen: None,
+        }
     }
 
-    fn read(&mut self) -> rusqlite::Result<Changes> {
+    // Read what is new since the last call. `news` gets the number after which a
+    // change is new, and nothing when any row can be new: at the first call, in
+    // another copy, and after an error.
+    fn read<T>(
+        &mut self,
+        news: impl FnOnce(&Transaction, Option<i64>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        let seen = self.seen.take();
         let connection = match self.connection.take() {
             Some(connection) => connection,
             None => Connection::open_with_flags(
@@ -165,33 +172,49 @@ impl File {
                 seq: row.get(1)?,
             })
         })?;
-        let after = self
-            .seen
-            .filter(|seen| seen.site == now.site)
-            .map(|seen| seen.seq);
-        let changed = |table: &str| -> rusqlite::Result<bool> {
-            let Some(after) = after else {
-                return Ok(true);
-            };
-            snapshot
-                .prepare_cached(&format!(
-                    "SELECT EXISTS (SELECT 1 FROM liken_sync_{table} WHERE liken_seq > ?1)"
-                ))?
-                .query_row([after], |row| row.get(0))
-        };
-        let mut pages = Vec::new();
-        for table in PAGE_TABLES {
-            if changed(table)? {
-                pages.push(table);
-            }
-        }
-        let dialogue = changed("dialogue")?;
+        let after = seen.filter(|seen| seen.site == now.site);
+        let found = news(&snapshot, after.map(|seen| seen.seq))?;
         drop(snapshot);
         self.seen = Some(now);
         self.connection = Some(connection);
-        Ok(Changes { pages, dialogue })
+        Ok(found)
+    }
+
+    // The tables of the catalog with a change since the last call. A file that
+    // cannot be read can have a change in each, so the browser reads it again
+    // and logs why it cannot.
+    fn changes(&mut self) -> Changes {
+        self.read(|snapshot, after| {
+            let mut changes = Changes {
+                pages: Vec::new(),
+                dialogue: changed(snapshot, "dialogue", after)?,
+            };
+            for table in PAGE_TABLES {
+                if changed(snapshot, table, after)? {
+                    changes.pages.push(table);
+                }
+            }
+            Ok(changes)
+        })
+        .unwrap_or_else(|_| Changes {
+            pages: PAGE_TABLES.to_vec(),
+            dialogue: true,
+        })
     }
 }
+
+fn changed(snapshot: &Transaction, table: &str, after: Option<i64>) -> rusqlite::Result<bool> {
+    let Some(after) = after else {
+        return Ok(true);
+    };
+    snapshot
+        .prepare_cached(&format!(
+            "SELECT EXISTS (SELECT 1 FROM liken_sync_{table} WHERE liken_seq > ?1)"
+        ))?
+        .query_row([after], |row| row.get(0))
+}
+
+pub(in crate::catalog::local) mod progress;
 
 #[cfg(test)]
 mod tests;

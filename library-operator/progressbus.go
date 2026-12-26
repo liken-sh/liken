@@ -353,6 +353,23 @@ func progressTotalsTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + storeTotalsKind
 }
 
+// Carries whether the Database of a progress role has the rows
+// (progressStoreReport). Retained.
+func progressStoreTopic(base, namespace string) string {
+	return base + "/progress/" + namespace + "/" + progressStoreKind
+}
+
+const progressStoreKind = "store"
+
+func parseProgressStoreTopic(base, topic string) (namespace string, ok bool) {
+	rest, found := strings.CutPrefix(topic, base+"/progress/")
+	if !found {
+		return "", false
+	}
+	namespace, found = strings.CutSuffix(rest, "/"+progressStoreKind)
+	return namespace, found && namespace != "" && !strings.Contains(namespace, "/")
+}
+
 // The subscription that reaches every namespace's progress role.
 func progressAvailabilityFilter(base string) string {
 	return base + "/progress/+/" + libraryAvailabilityKind

@@ -159,6 +159,9 @@ type operator struct {
 
 	// The catalogs that are in a Database of sqlite-operator for a trial.
 	trials *databaseTrials
+	// The recorders on a Database, and whether it has the rows
+	// (progressdatabasepod.go).
+	progressStores *progressStoreDesk
 
 	// The webhook paths the server holds for the next pass, one
 	// set per Library. A path becomes a scan Job on the pass that finds
@@ -309,6 +312,7 @@ func newOperator(client *apiclient.Client, stamped images,
 		reports:          newReports(wake),
 		reporters:        newReporters(wake),
 		trials:           newDatabaseTrials(topicBase, wake),
+		progressStores:   newProgressStoreDesk(wake),
 		paths:            newHeldPaths(wake),
 		plays:            newPlayRequests(wake),
 		marks:            newStoreMarks(wake),
@@ -351,6 +355,7 @@ func newOperator(client *apiclient.Client, stamped images,
 	// on the pass that reads these.
 	library.bus.Subscribe(playRecordedFilter(topicBase))
 	library.bus.Subscribe(personForgottenFilter(topicBase))
+	library.bus.Subscribe(progressStoreTopic(topicBase, "+"))
 	// The count of every work list, which says a library Job has published
 	// a heavy fact's gap for its worker.
 	library.bus.Subscribe(workCountFilter(topicBase))
@@ -642,7 +647,7 @@ func (o *operator) handleBusMessage(topic string, payload []byte) {
 		o.workLists.fold(list, payload)
 		return
 	}
-	if o.foldTrialMessage(topic, payload) {
+	if o.foldProgressStore(topic, payload) || o.foldTrialMessage(topic, payload) {
 		return
 	}
 	namespace, name, kind, ok := parseLibraryTopic(o.topicBase, topic)

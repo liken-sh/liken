@@ -164,6 +164,7 @@ answer is meant to outlive the process that wrote it.
 | `people/{person}/forgotten/{namespace}` | the progress role | the operator | yes | [the forgotten answer](#the-forgotten-answer) |
 | `progress/{namespace}/availability` | the progress role | the jellyfin role | yes | `online` or `offline` |
 | `progress/{namespace}/totals` | the progress role | the media browser | yes | [the totals of a store](#the-totals-of-a-store) |
+| `progress/{namespace}/store` | the progress role on a `Database` | the operator | yes | [the store of the progress role](#the-store-of-the-progress-role) |
 
 The writers are the roles of this operator's pods. The reporter is
 the container beside the standing catalog agent in the namespace's
@@ -401,6 +402,18 @@ the catalog, and they hold until the next report replaces them.
 
 One reporter serves every `Library` of its namespace, so there is one
 availability topic per namespace and none per `Library`.
+
+## The store of the progress role
+
+`progress/{namespace}/store`
+
+    {"database": "media-progress", "imported": true}
+
+A progress role on a `Database` publishes this once its copy has caught
+up. `imported` is false until the `Database` has a play. Until then, the
+role takes no message and is not `online`, and the broker keeps the
+retained ones. The operator makes the condition `ProgressInDatabase` of it,
+and moves the screens when it is true.
 
 ## The totals of a store
 

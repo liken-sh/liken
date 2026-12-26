@@ -131,8 +131,13 @@ fn run(options: Options, wiring: &Wiring) -> Result<(), String> {
         .with_preferences(options.preferences.clone())
         .with_seasons(options.seasons.clone());
     if let Some(progress_file) = options.progress.clone() {
-        let stream = options.progress_updates.clone().unwrap_or_default();
-        source = source.with_progress(progress_file, &stream);
+        source = match &options.progress_socket {
+            Some(socket) => source.with_progress_beside(progress_file, socket.clone()),
+            None => {
+                let stream = options.progress_updates.clone().unwrap_or_default();
+                source.with_progress(progress_file, &stream)
+            }
+        };
     }
 
     // The print is a drill's read of the store, so it runs before the

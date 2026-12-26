@@ -129,6 +129,13 @@ impl Shared {
 }
 
 impl Shared {
+    fn name(&self, row: Row) {
+        match row {
+            Row::Play { play, removed } => self.touch(play, removed),
+            Row::Press { press, people } => self.touch_press(press, people),
+        }
+    }
+
     // Keep one play a progress stream named, and the person a delete took
     // off it, then wake the loop.
     pub(super) fn touch(&self, play: String, removed: Option<String>) {
@@ -201,22 +208,27 @@ fn named(table: &str, line: &str) -> Option<Row> {
     let notify = event.get("notify")?.as_array()?;
     let kind = notify.first()?.as_str()?;
     let key = notify.get(1)?.as_array()?;
-    let name = key.first()?.as_str()?.to_string();
-    if table.starts_with("recommendation") {
-        let people = key.iter().skip(1).filter_map(|person| person.as_str());
-        return Some(Row::Press {
-            press: name,
-            people: people.map(str::to_string).collect(),
-        });
+    key.first()?.as_str()?;
+    let key = key.iter().filter_map(|column| column.as_str());
+    Row::of(table, kind == "delete", key.map(str::to_string).collect())
+}
+
+impl Row {
+    // The row of one key, which begins with the play or the press.
+    fn of(table: &str, deleted: bool, key: Vec<String>) -> Option<Self> {
+        let mut key = key.into_iter();
+        let name = key.next()?;
+        if table.starts_with("recommendation") {
+            return Some(Row::Press {
+                press: name,
+                people: key.collect(),
+            });
+        }
+        Some(Row::Play {
+            play: name,
+            removed: key.next().filter(|_| deleted && table == "play_people"),
+        })
     }
-    let removed = match (table, kind) {
-        ("play_people", "delete") => key.get(1).and_then(|person| person.as_str()),
-        _ => None,
-    };
-    Some(Row::Play {
-        play: name,
-        removed: removed.map(str::to_string),
-    })
 }
 
 // The thread runs for the life of the source. The backoff resets once
@@ -318,8 +330,7 @@ fn fold(shared: &Shared, table: &str, change: Change, event: &str) {
         return;
     }
     match named(table, event) {
-        Some(Row::Play { play, removed }) => shared.touch(play, removed),
-        Some(Row::Press { press, people }) => shared.touch_press(press, people),
+        Some(row) => shared.name(row),
         None => shared.mark(change),
     }
 }

@@ -60,6 +60,8 @@ media-browser [FLAGS]
                            sqlite-operator, in place of --updates
   --progress PATH          the progress store's SQLite file
   --progress-updates URL   the progress agent's HTTP API base
+  --progress-socket PATH   the socket beside a progress store that is a
+                           Database, in place of --progress-updates
   --people FILE            the Person list, as JSON
   --audience NAMES         who is watching, comma separated
   --library-root NAME=PATH where a library's volume is read; repeatable
@@ -116,6 +118,8 @@ pub struct Options {
     /// The base of the progress agent's HTTP API. The progress agent is a
     /// second agent with an API of its own, not the catalog agent's.
     pub progress_updates: Option<String>,
+    /// The socket of the agent beside a progress store that is a Database.
+    pub progress_socket: Option<PathBuf>,
     /// Every `Person` the cluster holds. An empty list means no name is
     /// checked against it.
     pub people: Vec<audience::Person>,
@@ -196,6 +200,7 @@ impl Default for Options {
             catalog_socket: None,
             progress: None,
             progress_updates: None,
+            progress_socket: None,
             people: Vec::new(),
             people_file: None,
             audience: Vec::new(),
@@ -252,6 +257,7 @@ impl Options {
                 "--catalog-socket" => options.catalog_socket = Some(PathBuf::from(value()?)),
                 "--progress" => options.progress = Some(PathBuf::from(value()?)),
                 "--progress-updates" => options.progress_updates = Some(value()?),
+                "--progress-socket" => options.progress_socket = Some(PathBuf::from(value()?)),
                 "--people" => {
                     let path = value()?;
                     options.people = read_people(&path)?;
@@ -317,6 +323,12 @@ impl Options {
         // without that file has nothing to wake.
         if options.progress.is_none() && options.progress_updates.is_some() {
             return Err("--progress-updates needs --progress".to_string());
+        }
+        if options.progress.is_none() && options.progress_socket.is_some() {
+            return Err("--progress-socket needs --progress".to_string());
+        }
+        if options.progress_updates.is_some() && options.progress_socket.is_some() {
+            return Err("--progress-socket and --progress-updates exclude each other".to_string());
         }
 
         // The people list is the closed set of names an audience may hold,
