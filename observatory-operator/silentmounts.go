@@ -98,6 +98,10 @@ type mountReport struct {
 // runs of the mount's procedures can't take its place: another INDI
 // client can unpark a mount after its park ended Done.
 type parkReports struct {
+	// reading serializes readParks, which several goroutines call. Without
+	// it, a slow call could replace a newer report with an older one.
+	reading sync.Mutex
+
 	mu   sync.Mutex
 	last map[string]mountReport
 }
@@ -144,6 +148,8 @@ func (o *operator) readParks(t *tree) {
 	if !o.loaded.Load() {
 		return
 	}
+	o.parks.reading.Lock()
+	defer o.parks.reading.Unlock()
 	for _, d := range t.devices {
 		if d.kind != observatory.MountKind {
 			continue
@@ -247,20 +253,21 @@ func (t *tree) startedAt(d *device, on serverRef, before string) string {
 }
 
 // storeParks waits until the API server has the last park state of each
-// mount among the handles. The mounts disconnect next, and an operator
-// that starts after that can read the state only from the status. The
-// wait has a limit, because a state that is not stored only keeps the
-// dome open.
+// mount among the handles. The mounts disconnect next, or their drivers
+// stop, and an operator that starts after that can read the state only from
+// the status. Another client can move a mount during the wait, so each look
+// reads the mounts again. The wait has a limit, because a state that is not
+// stored only keeps the dome open.
 func (o *operator) storeParks(ctx context.Context, report func(string), handles []handle) {
-	o.readParks(o.snapshot())
 	ctx, cancel := context.WithTimeout(ctx, settleWait)
 	defer cancel()
 	for _, h := range handles {
 		if h.d.kind != observatory.MountKind {
 			continue
 		}
-		last := o.parks.get(recordKey(h.d.kind, h.d.object.Metadata))
 		err := o.waitFor(ctx, report, func(t *tree) (bool, string, error) {
+			o.readParks(t)
+			last := o.parks.get(recordKey(h.d.kind, h.d.object.Metadata))
 			d, ok := t.device(h.d.kind, h.d.name())
 			stored := ok && d.object.Status.LastPark == last.state && d.object.Status.LastObservatory == last.observatory
 			return !ok || stored, "waiting for the status of " + h.String() + " to say " + string(last.state), nil

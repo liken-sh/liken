@@ -59,6 +59,18 @@ func leavers(t *tree, ref serverRef, pods []string) []resource {
 	return out
 }
 
+// leavingMounts returns the mounts among the devices of pods that left the
+// server ref.
+func leavingMounts(t *tree, ref serverRef, pods []string) []*device {
+	var out []*device
+	for _, r := range leavers(t, ref, pods) {
+		if d, ok := t.device(r.kind, r.name()); ok && r.kind == observatory.MountKind {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // leaver returns the device as a resource that belongs to the server it
 // left, so that references in its actions resolve against that parent.
 func leaver(t *tree, d *device, ref serverRef) resource {

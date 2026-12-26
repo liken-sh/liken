@@ -83,9 +83,10 @@ func (m *driversMemo) wrote(p *pod, list string) {
 // devices.
 //
 // A leaving device runs its deactivation before its driver stops
-// (leaves.go). setDrivers returns after the server reports each leaving
-// driver stopped, or after driverStopLimit, so the caller can then
-// delete those pods (see stopping).
+// (leaves.go), and the park state that a leaving mount reports is stored
+// before that too (storeParks). setDrivers returns after the server
+// reports each leaving driver stopped, or after driverStopLimit, so the
+// caller can then delete those pods (see stopping).
 func (o *operator) setDrivers(ctx context.Context, report func(string), ref serverRef, devices []*device) (left []string, err error) {
 	want, err := driverList(devices)
 	if err != nil {
@@ -108,6 +109,10 @@ func (o *operator) setDrivers(ctx context.Context, report func(string), ref serv
 		}
 	}
 	o.deactivateLeavers(ctx, t, ref, left)
+	// The park can have ended a moment ago, and once the driver stops, no
+	// other reader of the mount's report finds it. The mount would then
+	// count as unparked, and its Mount would keep its finalizer.
+	o.storeParks(ctx, report, o.handlesOf(t, ref, leavingMounts(t, ref, left)))
 	if ctx.Err() != nil {
 		// The reservation ended during a deactivation. The driver must
 		// run on, because the device can still be moving. The
@@ -170,6 +175,11 @@ func (o *operator) stopping(ctx context.Context, t *tree, ref serverRef, left []
 				return nil
 			case e.Kind == indi.Deleted && e.Property == "":
 				delete(gone, e.Device)
+			case e.Kind == indi.Updated && e.Property == "TELESCOPE_PARK":
+				// Another client can unpark a leaving mount until its
+				// driver stops, and keepLocks can be waiting for a
+				// server that doesn't read.
+				o.readParks(o.snapshot())
 			}
 			if len(gone) == 0 {
 				return nil

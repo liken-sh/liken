@@ -154,6 +154,92 @@ func TestADeletedMountThatParkedLeavesTheDomeFree(t *testing.T) {
 	})
 }
 
+// parksWhileTheLocksWait deletes the Mount east, and returns once the mount
+// has reported that it parked. The keeper of the locks reads that report too,
+// but it waits to write to west's server, which reads nothing until the
+// returned function runs. A write gives up after 10 seconds.
+func (w *world) parksWhileTheLocksWait() (resume func()) {
+	w.t.Helper()
+	w.indi.move(scope, mountPark)
+	w.api.deleteNamed(kindCollection(observatory.MountKind), "east")
+	w.until(time.Minute, "the mount does not begin to park", func() bool {
+		return w.indi.state("east-telescope", scope, mountPark) == "Busy"
+	})
+	stall := make(chan struct{})
+	w.indi.mu.Lock()
+	w.indi.stalls = map[string]chan struct{}{"west-telescope": stall}
+	w.indi.mu.Unlock()
+	// The server reads the relay of the first change and then stalls, so
+	// the relay of the second one waits.
+	for _, state := range []string{"Busy", "Ok"} {
+		w.indi.reports(site, dome, domePark, "UNPARK", state)
+		synctest.Wait()
+	}
+	w.indi.reports("east-telescope", scope, mountPark, "PARK", "Ok")
+	synctest.Wait()
+	return func() { close(stall) }
+}
+
+func (w *world) eastsDriverStops(limit time.Duration) {
+	w.t.Helper()
+	w.until(limit, "the mount's pod is still there", func() bool {
+		_, exists := w.api.object(podsCollection, "east-mount")
+		return !exists
+	})
+}
+
+// The driver stops right after the park, and nothing can read the report
+// after that.
+func TestADeletedMountsParkIsReadBeforeItsDriverStops(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := bothReady(t)
+		resume := w.parksWhileTheLocksWait()
+		w.eastsDriverStops(8 * time.Second)
+		resume()
+		w.gone(observatory.MountKind, "east", time.Minute)
+	})
+}
+
+// Another client unparks the deleted mount after its park and before its
+// driver stops.
+func TestADeletedMountThatIsUnparkedAgainKeepsTheDomeOpen(t *testing.T) {
+	t.Parallel()
+	const stops = 5 * time.Second
+	for _, c := range []struct {
+		name string
+		wait func(w *world)
+	}{
+		{"before its park is stored", func(*world) {}},
+		{"just before its driver stops", func(w *world) {
+			w.until(3*time.Second, "the server still lists the mount's driver", func() bool {
+				p, _ := decode[pod](w.t, w.api, podsCollection, "east-telescope")
+				return !strings.Contains(p.Metadata.Annotations[annotationDrivers], "east-mount")
+			})
+			// The status writer also reads the reports, a second after a
+			// change.
+			time.Sleep(stops - 100*time.Millisecond)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := bothReady(t)
+				w.indi.slowShim(stops)
+				resume := w.parksWhileTheLocksWait()
+				c.wait(w)
+				w.indi.reports("east-telescope", scope, mountPark, "UNPARK", "Ok")
+				w.eastsDriverStops(8 * time.Second)
+				resume()
+				w.settle()
+				if _, exists := w.api.object(kindCollection(observatory.MountKind), "east"); !exists {
+					t.Error("the Mount east is gone, want it kept by its finalizer, because it was unparked when its driver stopped")
+				}
+			})
+		})
+	}
+}
+
 // A mount whose deactivation never asks for a park stays where it is on
 // purpose, so it holds the dome only until its deactivation has ended.
 func TestAMountThatIsNeverAskedToParkLeavesTheDomeFreeAtTheEnd(t *testing.T) {
