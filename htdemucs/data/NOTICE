@@ -1,0 +1,79 @@
+htdemucs_6s, a model that splits a song into six parts, in ONNX form
+
+This image has the weights of the model, its description, and no
+program. This file says where the weights come from. The facts in it
+were read on 2026-12-27.
+
+The original model
+
+  Name:     htdemucs_6s, the six-source version of htdemucs (Hybrid
+            Transformer Demucs, version 4 of Demucs)
+  Project:  Demucs, by Meta
+            https://github.com/facebookresearch/demucs
+  Paper:    Simon Rouard, Francisco Massa, and Alexandre Défossez,
+            "Hybrid Transformers for Music Source Separation",
+            ICASSP 2023
+            https://arxiv.org/abs/2211.08553
+  Parts:    drums, bass, other, vocals, guitar, piano
+
+What the model was trained on
+
+  Demucs's README says that htdemucs was trained on MUSDB18-HQ and on
+  800 more songs, and that htdemucs_6s is the version of htdemucs with
+  piano and guitar added as sources:
+  https://github.com/facebookresearch/demucs/blob/e976d93ecc3865e5757426930257e200846a520a/README.md
+
+  MUSDB18-HQ is the uncompressed form of the MUSDB18 dataset. MUSDB18
+  has terms of its own for its data. Its page says that the tracks can
+  only be used for academic purposes, and that some of them are under
+  Creative Commons licenses that do not allow commercial use (CC
+  BY-NC-SA 4.0 and CC BY-NC-SA 3.0):
+  https://sigsep.github.io/datasets/musdb.html
+
+Who converted it to ONNX
+
+  StemSplitio (StemSplit, https://stemsplit.io), in the repository
+  https://huggingface.co/StemSplitio/htdemucs-6s-onnx
+  with the code of https://github.com/StemSplit/demucs-onnx
+  The converter changed parts of the PyTorch model so that it could be
+  exported, and states that its output agrees with the PyTorch model.
+
+The published file
+
+  Name:    htdemucs_6s.onnx
+  Source:  https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s.onnx
+  Commit:  49df9b6989cf2150840ea65b0bef77a2e471b678
+  Date:    2026-05-21
+  Size:    258159781 bytes
+  SHA-256: 48f8e84945579f8ab340e083339e9221e03785dbe733a52c388200b6d3ca779a
+
+What the build did to it
+
+  The file in this image is not the published file. The liken project
+  (https://github.com/liken-sh/liken) built it from the published file
+  with ONNX Runtime 1.32.0, at the graph optimization level
+  ORT_ENABLE_BASIC. That computed the nodes of the graph whose inputs
+  are constant and removed redundant nodes. The weights were not
+  trained or quantized further. The program that does this is
+  htdemucs/fold.py in the liken repository.
+
+The file in this image
+
+  Name:          htdemucs_6s.onnx
+  Image size:    284793949 bytes
+  Image SHA-256: 13c0ab3cc058bd76047992be2cbed34c316ae6ee02d079599b7083a62d8b3424
+
+License statements
+
+  Meta: the README of Demucs says "Demucs is released under the MIT
+  license as found in the LICENSE file."
+  https://github.com/facebookresearch/demucs/blob/e976d93ecc3865e5757426930257e200846a520a/README.md#license
+
+  StemSplitio: the page of its repository says "This repo is
+  MIT-licensed, matching the original HT-Demucs." The repository has no
+  LICENSE file.
+  https://huggingface.co/StemSplitio/htdemucs-6s-onnx/blob/49df9b6989cf2150840ea65b0bef77a2e471b678/README.md
+
+  The file LICENSE beside this one is the LICENSE of Demucs, with
+  Meta's copyright line:
+  https://github.com/facebookresearch/demucs/blob/e976d93ecc3865e5757426930257e200846a520a/LICENSE

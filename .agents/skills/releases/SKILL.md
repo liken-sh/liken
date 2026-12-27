@@ -232,7 +232,9 @@ A base installs from a dated snapshot of Debian sid. `indi` installs
 from dated snapshots of Ubuntu, the INDI PPA, and the PHD2 PPA. CI
 builds the images of `indi` only when its tag is new. `star-catalog` is
 the star catalogs of `celestial-solver`, and its version names the Gaia
-release and the date of upstream's files. `trust` pins the
+release and the date of upstream's files. `htdemucs` is the
+weights of a model that splits a song into parts, and its version
+names the model's form and the date of the file. `trust` pins the
 CA bundle that the OS build uses, and that every image that verifies
 TLS uses, so one bump updates all of them. A change to a base's recipe
 needs a new revision, and so does each pinned component that builds

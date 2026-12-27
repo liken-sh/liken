@@ -149,7 +149,7 @@ spec:
             fsGroup: 10001
           containers:
             - name: backup
-              image: python:3-slim
+              image: python:3.14.11-slim-trixie
               command: [python, /app/backup.py]
               volumeMounts:
                 - name: data

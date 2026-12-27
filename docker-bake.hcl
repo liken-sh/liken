@@ -96,6 +96,7 @@ target "toolchains" {
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "grype" = "docker-image://anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
+    "python" = "docker-image://python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "syft" = "docker-image://anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03"
     "ubuntu" = "docker-image://ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
@@ -145,6 +146,7 @@ group "default" {
     "firmware-operator",
     "firmware-operator-scan",
     "git-csi-driver",
+    "htdemucs-6s",
     "mqtt-operator",
     "sqlite-operator",
     "sqlite-operator-cli",
@@ -1028,6 +1030,27 @@ target "git-csi-driver" {
   tags       = ["ghcr.io/liken-sh/git-csi-driver:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/git-csi-driver:buildcache"]
   cache-to   = CACHE_WRITE == "git-csi-driver" ? ["type=registry,ref=ghcr.io/liken-sh/git-csi-driver:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "htdemucs-6s" {
+  description = "The weights of htdemucs_6s in ONNX form, which split a song into drums, bass, vocals, guitar, piano, and the rest. Data only. Model by Meta's Demucs project, converted by StemSplitio."
+  context    = "htdemucs"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "manifest" = "toolchains/manifest"
+    "python" = "docker-image://python:3.14.11-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
+  }
+  args = {
+    VERSION = "6s.20260521"
+  }
+  tags       = ["ghcr.io/liken-sh/htdemucs-6s:6s.20260521-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/htdemucs-6s:buildcache", "type=registry,ref=ghcr.io/liken-sh/htdemucs-6s:buildcache-6s.20260521-1"]
+  cache-to = concat(
+    CACHE_WRITE == "htdemucs-6s" ? ["type=registry,ref=ghcr.io/liken-sh/htdemucs-6s:buildcache,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "htdemucs-6s" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/htdemucs-6s:buildcache-6s.20260521-1,mode=max,ignore-error=true"] : [],
+  )
 }
 
 target "mqtt-operator" {

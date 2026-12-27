@@ -119,7 +119,7 @@ spec:
                   app: visits
       containers:
         - name: visits
-          image: python:3-slim
+          image: python:3.14.11-slim-trixie
           command: [python, /app/visits.py]
           env:
             - name: NODE_NAME

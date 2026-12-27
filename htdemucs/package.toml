@@ -1,0 +1,44 @@
+# The weights of htdemucs_6s, a model that splits a song into six parts,
+# as an image that contains the weights, their description, and no
+# program. The build folds the published ONNX file's constants. A pod mounts it as an image volume.
+[package]
+name = "htdemucs"
+# The model's six-source form, and the UTC date of the converter's last
+# commit to the file, as YYYYMMDD. latest.sh --bump writes it here and
+# in pin.toml.
+version = "6s.20260521"
+revision = 1
+# The license of the build files in this directory. The weights have
+# their own entry in the image's license below.
+license = "MIT"
+
+# Each one is a label of the image, sh.liken.upstream.<name>. They name
+# where the weights come from, so a person who has only the image can
+# find out. latest.sh --bump writes onnx-commit, onnx-source, and
+# onnxruntime.
+[package.upstream]
+model = "htdemucs_6s"
+demucs = "https://github.com/facebookresearch/demucs"
+onnx-repository = "https://huggingface.co/StemSplitio/htdemucs-6s-onnx"
+onnx-commit = "49df9b6989cf2150840ea65b0bef77a2e471b678"
+onnx-source = "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s.onnx"
+# The ONNX Runtime that folded the published file into the one in the
+# image.
+onnxruntime = "1.32.0"
+
+# The image's SBOM record comes from image-sbom, which builds from
+# toolchains/manifest on the Go image of toolchains.
+[depends]
+components = ["toolchains"]
+
+# shellcheck and the whitespace checks, from .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+
+[[outputs.images]]
+name = "htdemucs-6s"
+description = "The weights of htdemucs_6s in ONNX form, which split a song into drums, bass, vocals, guitar, piano, and the rest. Data only. Model by Meta's Demucs project, converted by StemSplitio."
+license = "MIT"
+contexts = { manifest = "toolchains/manifest" }
+smoke = "htdemucs/smoke/htdemucs.sh"

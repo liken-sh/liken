@@ -1,0 +1,73 @@
+# The weights of htdemucs_6s in ONNX form, which StemSplitio converted
+# from Demucs's PyTorch weights and publishes on Hugging Face:
+# https://huggingface.co/StemSplitio/htdemucs-6s-onnx
+#
+# The url names a commit, so it serves the same bytes for as long as the
+# repository exists. The sha256 is the one that Hugging Face lists for
+# the file.
+#
+# The image does not ship this file. It ships a copy that the build
+# folded with ONNX Runtime, and data/NOTICE has the digest of the copy.
+# The other entries are ONNX Runtime and the packages it imports, as
+# wheels from PyPI. Only the folding stage reads them, so their scope is
+# excluded.
+#
+# The Dockerfile fetches each file by the same checksum, and `ci pins`
+# fails when the two differ. The first entry becomes the SBOM record of the
+# image. The type is machine-learning-model, because syft drops a
+# component of the type file or data from an image's SBOM. The license
+# is the one that Meta and the converter state, and data/NOTICE has both
+# statements.
+
+[htdemucs_6s]
+version = "6s.20260521"
+url = "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s.onnx"
+sha256 = "48f8e84945579f8ab340e083339e9221e03785dbe733a52c388200b6d3ca779a"
+purl = "pkg:generic/htdemucs_6s@6s.20260521?download_url=https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/49df9b6989cf2150840ea65b0bef77a2e471b678/htdemucs_6s.onnx&checksum=sha256:48f8e84945579f8ab340e083339e9221e03785dbe733a52c388200b6d3ca779a"
+license = "MIT"
+type = "machine-learning-model"
+
+[onnxruntime]
+version = "1.32.0"
+url = "https://files.pythonhosted.org/packages/94/b5/cd55e7f1dfcf2e5fbf3a6915a8c6b4cf81df091e81de2db40e58357ffba4/onnxruntime-1.32.0-cp314-cp314-manylinux_2_28_x86_64.whl"
+sha256 = "48b878f9551d465aa79ee94ecaf49a1f6b5d27f2975efa775ded374db14d0af1"
+purl = "pkg:pypi/onnxruntime@1.32.0"
+license = "MIT"
+type = "library"
+scope = "excluded"
+
+[numpy]
+version = "2.5.5"
+url = "https://files.pythonhosted.org/packages/a4/1f/fcdce1061fba2bfb2e9bfda01fbd8132d5f7522a4f7c8e2b2f629d54ee38/numpy-2.5.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+sha256 = "c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe"
+purl = "pkg:pypi/numpy@2.5.5"
+license = "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+type = "library"
+scope = "excluded"
+
+[protobuf]
+version = "7.37.1"
+url = "https://files.pythonhosted.org/packages/f3/bc/b6e53029e29a62f5c1d0390027f4e05232454fa94a4dc888e99aaa7d78ae/protobuf-7.37.1-py3-none-any.whl"
+sha256 = "4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d"
+purl = "pkg:pypi/protobuf@7.37.1"
+license = "BSD-3-Clause"
+type = "library"
+scope = "excluded"
+
+[flatbuffers]
+version = "26.12.11"
+url = "https://files.pythonhosted.org/packages/e6/7f/bcc7654037a71c703a330be75a85a76b0b548c8d0edbfe092a662d268724/flatbuffers-26.12.11-py3-none-any.whl"
+sha256 = "d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3"
+purl = "pkg:pypi/flatbuffers@26.12.11"
+license = "Apache-2.0"
+type = "library"
+scope = "excluded"
+
+[packaging]
+version = "26.4"
+url = "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+sha256 = "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+purl = "pkg:pypi/packaging@26.4"
+license = "Apache-2.0 OR BSD-2-Clause"
+type = "library"
+scope = "excluded"

@@ -32,7 +32,7 @@
 # today. A registry rebuilds a tag for a fix in its packages, so a
 # moved digest is a new build of the same release.
 #
-# A module or a crate that must stay on an older release has a case
+# A module, a crate, or an image that must stay behind has a case
 # in hold_of, which names the dependency that holds it back. The row's
 # hold column then gives that dependency's version, read from the lock
 # file or the module graph, and the hold lapses when it moves.
@@ -171,6 +171,20 @@ latest_image() {
         [[ -n "$version" && -n "$variant" ]] && latest_tag="$version-$variant"
         note="the newest $([[ "$key" == golang ]] && echo Go || echo Rust) release, in the newest Debian that the image publishes"
         ;;
+    python)
+        local codename
+        variant=""
+        while read -r codename; do
+            if tags "$repo" | grep -x "3-slim-$codename" >/dev/null; then
+                variant="$codename"
+                break
+            fi
+        done < <(debian_codenames | tac)
+        channel="slim-${tag##*-}" newest_channel="slim-${variant:-?}"
+        [[ -n "$variant" ]] &&
+            latest_tag="$(tags "$repo" | newest_matching "^3\.[0-9]+\.[0-9]+-slim-$variant\$")"
+        note="the newest Python, in the newest Debian that the image publishes"
+        ;;
     ubuntu)
         series="$(ubuntu_series)" || series=""
         channel="$(awk -v v="$tag" '$1 == v { print $2 }' <<<"$series")"
@@ -251,7 +265,8 @@ report_image() {
         return
         ;;
     esac
-    row "$key" "$tag" "${latest_tag:-?}" "$channel" "$newest_channel" - "${note:-the newest release}"
+    row "$key" "$tag" "${latest_tag:-?}" "$channel" "$newest_channel" \
+        "$(hold_of "$key" "$tag")" "${note:-the newest release}"
     if [[ -n "$pinned_digest" ]]; then
         now="$(registry_digest "$repo" "$tag")" || now=""
         row '  digest' "$(short "$pinned_digest")" "$(short "$now")" - - - \
@@ -406,6 +421,22 @@ hold_of() {
             "requires github.com/google/cel-go v0.29.2" \
             "the CEL library's options only unify on that module path"
         ;;
+    python)
+        # htdemucs folds its model with ONNX Runtime on this image, and
+        # a new Python has no wheel of it until a release adds one. The
+        # hold lapses when the pinned release has one.
+        local ort minor
+        ort="$(sed -n '/^\[onnxruntime\]/,/^version/ s/^version = "\(.*\)"/\1/p' "$root/htdemucs/pin.toml")"
+        minor="$(cut -d. -f1,2 <<<"${latest_tag:-$pinned}")"
+        if [[ "$minor" != "$(cut -d. -f1,2 <<<"$pinned")" ]] &&
+            ! fetch_text "https://pypi.org/pypi/onnxruntime/$ort/json" --max-time 20 |
+            jq -e --arg tag "-cp${minor/./}-" 'any(.urls[]; .filename | contains($tag))' >/dev/null; then
+            hold_text "onnxruntime $ort" "publishes no wheel for Python $minor" \
+                "htdemucs folds its model with it on this image"
+        else
+            echo -
+        fi
+        ;;
     *) echo - ;;
     esac
 }
@@ -530,6 +561,10 @@ bump_image() {
         echo "latest.sh: the upstream of $key did not answer" >&2
         exit 1
     }
+    # A held Python still takes the patch releases of its own line.
+    if [[ "$key" == python && "$(hold_of python "$tag")" != - ]]; then
+        latest_tag="$(tags "$repo" | newest_matching "^$(cut -d. -f1,2 <<<"$tag" | sed 's/\./\\./')\.[0-9]+-${tag#*-}\$")"
+    fi
     new="$repo:$latest_tag"
     if [[ "$(section_of "$key")" == build ]]; then
         digest="$(registry_digest "$repo" "$latest_tag")" || digest=""

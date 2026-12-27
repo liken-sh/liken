@@ -1,0 +1,9 @@
+# The build reads the Dockerfile, the manifest that the SBOM record
+# comes from, fold.py, and the files of data/. The checks and the documentation
+# stay out of the build context, so a change to one of them needs no new
+# revision.
+*
+!Dockerfile
+!pin.toml
+!fold.py
+!data

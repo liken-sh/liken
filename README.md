@@ -58,6 +58,9 @@ machine at a time. Each component's README links to its manual on
 - [`recording-operator/`](recording-operator/) records a session of a
   studio to one file for each instrument, and moves the files to an
   archive.
+- [`htdemucs/`](htdemucs/) builds the image of a model that splits a
+  song into six parts, for a program that lets a player take one out. It
+  contains data only.
 
 ## Astronomy
 
