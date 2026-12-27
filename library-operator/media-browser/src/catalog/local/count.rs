@@ -9,7 +9,12 @@
 // the store (`updates/socket.rs`) looks only at the tables that a page draws,
 // and a source over a plain file has none. A copy that lacks nothing is not
 // watched, and its thread sleeps until new totals arrive.
+//
+// The agent writes the log, waits for the disk, and only then shows the rows
+// to a reader, and no event says when. So a count that came soon after a write
+// can miss its rows, and the thread counts once more after its wait.
 
+use std::cell::Cell;
 use std::ffi::{OsStr, OsString};
 use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
@@ -37,12 +42,15 @@ pub(super) struct Pace {
     /// The longest wait: of a copy that stopped filling, and of any copy
     /// while a film runs.
     pub longest: Duration,
+    /// How long after a write a reader may still not see its rows.
+    pub settle: Duration,
 }
 
 pub(super) const PACE: Pace = Pace {
     filling: Duration::from_secs(2),
     whole: Duration::from_secs(60),
     longest: Duration::from_secs(600),
+    settle: Duration::from_secs(10),
 };
 
 impl Pace {
@@ -236,7 +244,8 @@ impl Thread {
     // A copy that needs the watch and has none counts when the wait is over,
     // changed or not. That covers one failure: inotify refused the watch,
     // because the machine is out of watches or the directory is not there
-    // yet. No event would then say that rows arrived.
+    // yet. No event would then say that rows arrived. A copy whose last count
+    // came within `settle` of a write counts once more too.
     fn due(
         &self,
         last: Option<Instant>,
@@ -244,7 +253,10 @@ impl Thread {
         writes: Option<&Writes>,
         follows: bool,
     ) -> Option<Rows> {
-        let mut wrote = follows && writes.is_none();
+        let mut wrote = follows
+            && writes.is_none_or(|writes| {
+                last.is_some_and(|last| last.duration_since(writes.last.get()) < self.pace.settle)
+            });
         loop {
             self.shared.heard();
             let busy = {
@@ -308,6 +320,8 @@ impl Thread {
 
 // The agent's writes to one database, as inotify reports them.
 struct Writes {
+    // When the last write was heard, or the watch opened.
+    last: Cell<Instant>,
     events: OwnedFd,
     log: OsString,
     database: OsString,
@@ -331,6 +345,7 @@ impl Writes {
         let mut log = database.clone().into_vec();
         log.extend_from_slice(b"-wal");
         Ok(Self {
+            last: Cell::new(Instant::now()),
             events,
             log: OsString::from_vec(log),
             database,
@@ -361,7 +376,12 @@ impl Writes {
                 }
                 Err(Errno::INTR) => {}
                 // Nothing waits any more.
-                Err(_) => return wrote,
+                Err(_) => {
+                    if wrote {
+                        self.last.set(Instant::now());
+                    }
+                    return wrote;
+                }
             }
         }
     }

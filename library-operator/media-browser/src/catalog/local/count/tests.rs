@@ -10,7 +10,7 @@ use super::*;
 
 // The longest a case waits for one count, and how long a case watches for
 // a count that must not come.
-const PATIENCE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(20);
 const QUIET: Duration = Duration::from_millis(200);
 
 // A pace that a test can wait out, with a last step it never reaches.
@@ -18,6 +18,7 @@ const QUICK: Pace = Pace {
     filling: Duration::from_millis(5),
     whole: Duration::from_millis(5),
     longest: Duration::from_secs(3_600),
+    settle: PATIENCE,
 };
 
 fn rows(tables: &[(&str, u64)]) -> Rows {
@@ -140,6 +141,30 @@ fn a_file_that_arrives_later_is_counted_when_it_does() {
     add(&agent, "films", 1);
 
     counting.missing(3);
+}
+
+// The agent writes its log, waits for the disk, and only then shows the rows
+// to a reader, and no event says when. A write through a link in another
+// directory makes no event here either, so it plays that last step.
+#[test]
+fn rows_that_show_after_their_write_was_heard_are_counted() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("state.db");
+    let elsewhere = TempDir::new_in(dir.path()).unwrap();
+    let link = elsewhere.path().join("state.db");
+    std::fs::write(&path, "").unwrap();
+    std::fs::hard_link(&path, &link).unwrap();
+    let agent = Connection::open(&link).unwrap();
+    agent
+        .execute_batch("CREATE TABLE films (id INTEGER PRIMARY KEY)")
+        .unwrap();
+    let counting = counting(&path, QUICK);
+    counting.counter.expect(Some(rows(&[("films", 2)])));
+    counting.missing(2);
+
+    add(&agent, "films", 1);
+
+    counting.missing(1);
 }
 
 // A directory that is not there yet cannot be watched, so no write starts
