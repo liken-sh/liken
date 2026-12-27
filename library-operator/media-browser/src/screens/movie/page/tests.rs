@@ -312,6 +312,16 @@ fn the_page_shows_from_the_top_at_rest_and_from_under_the_strip_once_scrolled() 
     }
 }
 
+// The marks under the bar have plates, so a page that cuts through them
+// leaves a dark line over the row.
+#[test]
+fn nothing_of_the_marks_shows_over_the_first_row_once_it_rests() {
+    let movie = crowded(Focus::Stripe(0, 0));
+    let blocks = blocks(&movie);
+    let offset = blocks.scroll(&movie, HEIGHT);
+    assert!(blocks.buttons.bottom() - offset < VIEWPORT_TOP);
+}
+
 #[test]
 fn the_line_a_scrolled_page_shows_under_clears_the_strip() {
     use crate::views::clock;

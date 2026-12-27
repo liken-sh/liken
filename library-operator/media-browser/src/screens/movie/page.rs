@@ -86,8 +86,10 @@ const STRIPE_LEAD: f32 = 32.0;
 const FILES_LEAD: f32 = 56.0;
 
 /// The top of the part of the frame a scrolled page shows, in logical
-/// pixels: no block draws under the browser's strip.
-pub const VIEWPORT_TOP: f32 = 138.0;
+/// pixels: no block draws under the browser's strip. It leaves a row at rest
+/// the room for its focus outline and no more, so no edge of a mark's plate
+/// shows over the first row.
+pub const VIEWPORT_TOP: f32 = REST - crate::views::REACH;
 
 /// Where the top of a row comes to rest once the page has scrolled to it.
 /// It is where the rows of every wall start. Every row stops at this one
