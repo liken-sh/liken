@@ -45,8 +45,8 @@ fn has_title(frame: &Frame) -> bool {
     frame.has_text(40, 40, 400, 60)
 }
 
-async fn with_a_panel_open(keys: &[&str]) -> Overlay {
-    let mut overlay = Overlay::new().await;
+fn with_a_panel_open(keys: &[&str]) -> Overlay {
+    let mut overlay = Overlay::new();
     overlay.send(present(r#"{"title":"The Harbor Bell","year":1926}"#));
     overlay.send(property("pause", json!(false)));
     overlay.send(property("pause", json!(true)));
@@ -58,7 +58,7 @@ async fn with_a_panel_open(keys: &[&str]) -> Overlay {
 /// The words come back with the band they read over, not before it.
 #[tokio::test]
 async fn the_words_return_with_their_band_when_a_panel_closes() {
-    let mut overlay = with_a_panel_open(&["down", "down", "select"]).await;
+    let mut overlay = with_a_panel_open(&["down", "down", "select"]);
     let _ = overlay.display.update(message("back"));
     for tick in 0..15 {
         let frame = overlay.frame();
@@ -77,7 +77,7 @@ async fn the_words_return_with_their_band_when_a_panel_closes() {
 /// nothing else.
 #[tokio::test]
 async fn a_resume_with_a_panel_open_shows_no_words() {
-    let mut overlay = with_a_panel_open(&["down", "down", "select"]).await;
+    let mut overlay = with_a_panel_open(&["down", "down", "select"]);
     let _ = overlay.display.update(property("pause", json!(false)));
     for tick in 0..40 {
         assert!(!has_title(&overlay.frame()), "words at tick {tick}");
@@ -100,7 +100,7 @@ async fn what_cannot_be_read_is_asked_for_once() {
         ("no directory", "/nowhere", 1500, 0),
         ("one broken sheet", broken.path(), 1320, 3),
     ] {
-        let mut overlay = Overlay::new().await;
+        let mut overlay = Overlay::new();
         overlay.send(present(&format!(
             r#"{{"title":"The Harbor Bell","trickplay":"{path}"}}"#
         )));
@@ -123,7 +123,7 @@ async fn what_cannot_be_read_is_asked_for_once() {
 async fn the_sheet_after_a_broken_one_is_read() {
     let dir = full(255, "after-broken");
     dir.spoil(33);
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.play(&dir);
     for second in [1330.0, 1370.0] {
         overlay.at(second);
@@ -139,7 +139,7 @@ async fn the_sheet_after_a_broken_one_is_read() {
 #[tokio::test]
 async fn a_read_that_hangs_holds_up_only_its_own_film() {
     let dir = full(0, "after-a-hang");
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(present(
         r#"{"title":"The Harbor Bell","trickplay":"/hung/a.trickplay"}"#,
     ));
@@ -165,7 +165,7 @@ async fn a_read_that_hangs_holds_up_only_its_own_film() {
 #[tokio::test]
 async fn a_late_sheet_of_the_last_film_is_dropped() {
     let (bright, dark) = (full(255, "late"), full(0, "after-the-late-one"));
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.play(&bright);
     let late = overlay
         .display
@@ -185,7 +185,7 @@ async fn a_late_sheet_of_the_last_film_is_dropped() {
 #[tokio::test]
 async fn the_next_film_does_not_keep_the_last_ones_strength() {
     let (bright, dark) = (full(255, "first-film"), full(0, "second-film"));
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.play(&bright);
     overlay.answer();
     overlay.press(&["summon"]);
@@ -201,7 +201,7 @@ async fn the_next_film_does_not_keep_the_last_ones_strength() {
 #[tokio::test]
 async fn a_scene_that_is_read_replaces_the_guess() {
     let dir = full(0, "after-a-guess");
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.at(1500.0);
     overlay.play(&dir);
     overlay.answer();
@@ -218,7 +218,7 @@ async fn a_scene_that_is_read_replaces_the_guess() {
 #[tokio::test]
 async fn the_end_of_the_film_has_its_last_thumbnail() {
     let dir = full(255, "the-end");
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(property("duration", json!(1440.0)));
     overlay.at(1438.0);
     overlay.play(&dir);
@@ -231,7 +231,7 @@ async fn the_end_of_the_film_has_its_last_thumbnail() {
 /// The column of the next work waits until an open panel closes.
 #[tokio::test]
 async fn the_next_works_column_stays_off_an_open_panel() {
-    let mut overlay = with_a_panel_open(&["down", "down", "select"]).await;
+    let mut overlay = with_a_panel_open(&["down", "down", "select"]);
     overlay.send(block("next", OFFER));
     let panel = overlay.frame();
     overlay.display.upnext.step_back();
@@ -248,7 +248,7 @@ async fn the_next_works_column_stays_off_an_open_panel() {
 #[tokio::test]
 async fn the_bands_fit_a_window_that_changes_size() {
     let wide = Size::new(2560.0, 1080.0);
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.output = wide;
     overlay.send(Message::Resized(wide));
     overlay.press(&["summon"]);
@@ -267,7 +267,7 @@ async fn the_bands_fit_a_window_that_changes_size() {
 /// output row, and not one row drawn twice.
 #[tokio::test]
 async fn the_bands_are_as_fine_as_the_output() {
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.density = 2.0;
     overlay.send(Message::Rescaled(2.0));
     overlay.press(&["summon"]);

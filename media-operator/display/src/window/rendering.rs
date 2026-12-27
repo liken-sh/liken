@@ -7,6 +7,7 @@ use iced::advanced::renderer::Headless;
 use iced::advanced::{Layout, Renderer as _, layout, renderer, widget};
 use iced::mouse::Cursor;
 use serde_json::json;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 mod bands;
 mod cards;
@@ -16,29 +17,82 @@ const WIDTH: u32 = 960;
 const HEIGHT: u32 = 540;
 const OUTPUT: Size = Size::new(WIDTH as f32, HEIGHT as f32);
 
+/// The Vulkan loader isn't safe while one test opens a device and another one
+/// opens or closes its own. It looks through a list of all of them without a
+/// lock, and it crashed the tests of recording-operator's screen. The display
+/// has one device.
+static LOADER: Mutex<()> = Mutex::new(());
+
+fn loader() -> MutexGuard<'static, ()> {
+    LOADER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A renderer that is made and dropped while no other one is.
+struct Graphics(Option<Renderer>);
+
+impl Graphics {
+    fn new() -> Self {
+        let _alone = loader();
+        let made =
+            <Renderer as Headless>::new(iced::Font::default(), iced::Pixels(16.0), Some("wgpu"));
+        Self(block_on(made))
+    }
+
+    fn renderer(&mut self) -> &mut Renderer {
+        self.0
+            .as_mut()
+            .expect("a headless wgpu adapter, such as lavapipe")
+    }
+}
+
+/// Runs a future on this thread. Only the setup of wgpu is asynchronous.
+fn block_on<F: Future>(future: F) -> F::Output {
+    struct Unpark(std::thread::Thread);
+
+    impl std::task::Wake for Unpark {
+        fn wake(self: std::sync::Arc<Self>) {
+            self.0.unpark();
+        }
+    }
+
+    let waker = std::sync::Arc::new(Unpark(std::thread::current())).into();
+    let mut context = std::task::Context::from_waker(&waker);
+    let mut future = std::pin::pin!(future);
+    loop {
+        match future.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(output) => return output,
+            std::task::Poll::Pending => std::thread::park(),
+        }
+    }
+}
+
+impl Drop for Graphics {
+    fn drop(&mut self) {
+        let _alone = loader();
+        self.0 = None;
+    }
+}
+
 struct Overlay {
     display: Display,
-    renderer: Renderer,
+    graphics: Graphics,
     output: Size,
     /// The output pixels in one logical pixel.
     density: f32,
 }
 
 impl Overlay {
-    async fn new() -> Self {
-        Self::on(OUTPUT).await
+    fn new() -> Self {
+        Self::on(OUTPUT)
     }
 
-    async fn on(output: Size) -> Self {
-        let renderer =
-            <Renderer as Headless>::new(iced::Font::default(), iced::Pixels(16.0), Some("wgpu"))
-                .await
-                .expect("a headless wgpu adapter, such as lavapipe");
+    fn on(output: Size) -> Self {
+        let graphics = Graphics::new();
         let (mut display, _) = display();
         let _ = display.update(Message::Resized(output));
         Self {
             display,
-            renderer,
+            graphics,
             output,
             density: 1.0,
         }
@@ -59,17 +113,18 @@ impl Overlay {
         let pixels = self.output * self.density;
         let (width, height) = (pixels.width as u32, pixels.height as u32);
         let bounds = Rectangle::with_size(self.output);
-        self.renderer.reset(bounds);
+        let renderer = self.graphics.renderer();
+        renderer.reset(bounds);
         let mut view = self.display.view();
         let mut tree = widget::Tree::new(view.as_widget());
         let node = view.as_widget_mut().layout(
             &mut tree,
-            &self.renderer,
+            renderer,
             &layout::Limits::new(self.output, self.output),
         );
         view.as_widget().draw(
             &tree,
-            &mut self.renderer,
+            renderer,
             &Theme::Dark,
             &renderer::Style::default(),
             Layout::new(&node),
@@ -77,7 +132,7 @@ impl Overlay {
             &bounds,
         );
         let pixels = Headless::screenshot(
-            &mut self.renderer,
+            renderer,
             Size::new(width, height),
             self.density,
             Color::TRANSPARENT,
@@ -119,7 +174,7 @@ impl Frame {
 #[tokio::test]
 async fn text_never_wraps_whatever_the_output() {
     for (width, height) in [(960, 540), (1920, 1080), (3840, 2160)] {
-        let mut overlay = Overlay::on(Size::new(width as f32, height as f32)).await;
+        let mut overlay = Overlay::on(Size::new(width as f32, height as f32));
         overlay.press(&["summon"]);
         let frame = overlay.frame();
         let at = |x: u32, y: u32| (x * width / 1920, y * width / 1920);
@@ -131,7 +186,7 @@ async fn text_never_wraps_whatever_the_output() {
 
 #[tokio::test]
 async fn the_receiver_can_draw_its_own_indicator_without_a_second_bar() {
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(words(&["volume-changed", "0.25", "no", "no"]));
     assert!(overlay.frame().clear());
 
@@ -155,7 +210,7 @@ async fn the_receiver_can_draw_its_own_indicator_without_a_second_bar() {
 
 #[tokio::test]
 async fn the_audio_panel_closes_without_leaving_its_card_over_the_film() {
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(present(r#"{"title":"The Harbor Bell","year":1926}"#));
     overlay.press(&["summon", "down", "down"]);
     let controls = overlay.frame();
@@ -180,7 +235,7 @@ async fn the_audio_panel_closes_without_leaving_its_card_over_the_film() {
 
 #[tokio::test]
 async fn the_cast_follows_the_scene_and_clears_after_the_last_appearance() {
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(present(
         r#"{"title":"The Harbor Bell","appearances":"spans.json","contributors":"people"}"#,
     ));
@@ -207,7 +262,7 @@ async fn the_cast_follows_the_scene_and_clears_after_the_last_appearance() {
 #[tokio::test]
 async fn the_next_offer_moves_from_the_corner_to_a_column_after_landing() {
     use crate::arranger::{Event, VIDEO};
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(block("next", OFFER));
     overlay.send(property("time-pos", json!(5940.0)));
     let card = overlay.frame();

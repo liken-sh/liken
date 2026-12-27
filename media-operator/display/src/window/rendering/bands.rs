@@ -31,8 +31,8 @@ impl Overlay {
     }
 
     /// A summoned overlay over a film whose thumbnails are all `grey`.
-    async fn over(grey: u8, dir: &Trickplay) -> Self {
-        let mut overlay = Self::new().await;
+    fn over(grey: u8, dir: &Trickplay) -> Self {
+        let mut overlay = Self::new();
         dir.fill(grey);
         overlay.play(dir);
         let _ = overlay.display.update(message("summon"));
@@ -52,7 +52,7 @@ impl Overlay {
 /// nothing with no step, and the middle of the film is clear.
 #[tokio::test]
 async fn two_black_bands_leave_the_middle_of_the_film_clear() {
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.press(&["summon"]);
     let frame = overlay.frame();
     let shade = frame.shade();
@@ -81,11 +81,11 @@ async fn nothing_that_opens_adds_a_second_shade() {
             vec![block("next", OFFER), property("time-pos", json!(5940.0))],
         ),
     ];
-    let mut plain = Overlay::new().await;
+    let mut plain = Overlay::new();
     plain.press(&["summon"]);
     let want = plain.frame().shade();
     for (name, messages) in cases {
-        let mut overlay = Overlay::new().await;
+        let mut overlay = Overlay::new();
         overlay.send(present(
             r#"{"title":"The Harbor Bell","appearances":"spans.json","contributors":"people"}"#,
         ));
@@ -135,7 +135,7 @@ async fn a_card_is_solid() {
         ),
     ];
     for (name, messages, (x, y)) in cases {
-        let mut overlay = Overlay::new().await;
+        let mut overlay = Overlay::new();
         overlay.send(present(
             r#"{"title":"The Harbor Bell","appearances":"spans.json","contributors":"people"}"#,
         ));
@@ -150,7 +150,7 @@ async fn a_card_is_solid() {
 /// band, no title line, and no clock.
 #[tokio::test]
 async fn an_open_track_panel_stands_alone_on_a_clear_film() {
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.send(present(r#"{"title":"The Harbor Bell","year":1926}"#));
     overlay.press(&["summon", "down", "down", "select"]);
     let frame = overlay.frame();
@@ -175,7 +175,7 @@ async fn the_bands_follow_the_scenes_brightness() {
     ];
     let dir = trickplay("brightness");
     for (name, grey, want) in cases {
-        let shade = Overlay::over(grey, &dir).await.frame().shade();
+        let shade = Overlay::over(grey, &dir).frame().shade();
         for edge in [shade[0], shade[HEIGHT as usize - 1]] {
             assert!(want.contains(&edge), "{name}: {edge}, want {want:?}");
         }
@@ -186,7 +186,7 @@ async fn the_bands_follow_the_scenes_brightness() {
 #[tokio::test]
 async fn the_bands_hold_and_only_darken_slowly() {
     let dir = trickplay("hold");
-    let mut overlay = Overlay::over(170, &dir).await;
+    let mut overlay = Overlay::over(170, &dir);
     let held = overlay.frame().shade()[0];
 
     dir.fill(0);
@@ -218,7 +218,7 @@ impl Overlay {
 async fn a_summon_has_its_answer_at_once() {
     let dir = trickplay("ahead");
     dir.fill(170);
-    let mut overlay = Overlay::new().await;
+    let mut overlay = Overlay::new();
     overlay.play(&dir);
     overlay.read_thumbnails();
     let _ = overlay.display.update(message("summon"));
@@ -237,7 +237,7 @@ async fn a_summon_has_its_answer_at_once() {
 #[tokio::test]
 async fn the_next_summon_starts_from_the_new_scene() {
     let dir = trickplay("afresh");
-    let mut overlay = Overlay::over(255, &dir).await;
+    let mut overlay = Overlay::over(255, &dir);
     overlay.send(Message::Hide(overlay.display.idle.armed.unwrap()));
     assert!(overlay.frame().clear());
 

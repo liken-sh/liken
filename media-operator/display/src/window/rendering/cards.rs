@@ -72,8 +72,8 @@ fn cast(people: &[&str]) -> Message {
     Message::Cast(1, Spans::parse(&spans.to_string()))
 }
 
-async fn summoned(messages: Vec<Message>) -> Overlay {
-    let mut overlay = Overlay::on(FULL).await;
+fn summoned(messages: Vec<Message>) -> Overlay {
+    let mut overlay = Overlay::on(FULL);
     overlay.send(present(ITEM));
     overlay.press(&["summon"]);
     for message in messages {
@@ -99,7 +99,7 @@ async fn every_card_ends_on_the_same_two_columns() {
         ("the up-next card", risen(), 700, false),
     ];
     for (name, messages, row, left) in cases {
-        let columns = summoned(messages).await.frame().columns(row);
+        let columns = summoned(messages).frame().columns(row);
         let (at, want) = match left {
             true => (columns.0, EDGES.0),
             false => (columns.1 + 1, EDGES.1),
@@ -112,9 +112,7 @@ async fn every_card_ends_on_the_same_two_columns() {
 /// The room between two cards, and between a card and a line of text.
 #[tokio::test]
 async fn no_card_crowds_its_neighbour() {
-    let frame = summoned(vec![cast(&["Jules Hart"]), volume()])
-        .await
-        .frame();
+    let frame = summoned(vec![cast(&["Jules Hart"]), volume()]).frame();
     let (_, people) = frame.rows(100, 560..800);
     let (skip, skip_ends) = frame.rows(110, people + 4..880);
     assert!(skip - people > ROOM, "cast {people}, skip {skip}");
@@ -129,7 +127,7 @@ async fn no_card_crowds_its_neighbour() {
 #[tokio::test]
 async fn a_full_cast_row_keeps_clear_of_the_up_next_card() {
     let people = ["Jules Hart", "Lee Reed", "Ira Cole", "Max Dune", "Kit Lowe"];
-    let mut overlay = summoned(vec![block("next", OFFER), cast(&people)]).await;
+    let mut overlay = summoned(vec![block("next", OFFER), cast(&people)]);
     overlay.send(property("time-pos", json!(5940.0)));
     overlay.send(property("time-pos", json!(1200.0)));
     let limit = overlay.display.upnext.left(&overlay.display.canvas) as u32;
@@ -143,7 +141,7 @@ async fn a_full_cast_row_keeps_clear_of_the_up_next_card() {
 /// each line of words reads as it did.
 #[tokio::test]
 async fn a_person_who_has_left_keeps_their_words() {
-    let mut overlay = summoned(vec![cast(&["Jules Hart"])]).await;
+    let mut overlay = summoned(vec![cast(&["Jules Hart"])]);
     let words = |frame: &Frame| frame.crop(165, 660, 250, 110);
     let portrait = |frame: &Frame| frame.0.get_pixel(120, 730)[1];
     let present = overlay.frame();
@@ -177,7 +175,7 @@ fn every_ink_reads_on_a_card() {
 async fn quiet_words_read_over_a_white_scene() {
     let dir = trickplay("white-words");
     dir.fill(255);
-    let mut overlay = Overlay::on(FULL).await;
+    let mut overlay = Overlay::on(FULL);
     overlay.play(&dir);
     overlay.press(&["summon"]);
     overlay.read_thumbnails();
@@ -198,7 +196,7 @@ async fn quiet_words_read_over_a_white_scene() {
 /// filled bar ends under its middle.
 #[tokio::test]
 async fn the_playhead_is_solid_wherever_the_focus_is() {
-    let mut overlay = summoned(vec![]).await;
+    let mut overlay = summoned(vec![]);
     let head = 96 + 1728 / 5;
     for keys in [&[][..], &["down"], &["down"]] {
         overlay.press(keys);
@@ -212,7 +210,7 @@ async fn the_playhead_is_solid_wherever_the_focus_is() {
 /// The unplayed bar has a dark edge, which shows it on a white scene.
 #[tokio::test]
 async fn the_unplayed_bar_stands_on_a_dark_edge() {
-    let frame = summoned(vec![]).await.frame();
+    let frame = summoned(vec![]).frame();
     let column: Vec<[u8; 4]> = (900..956).map(|y| frame.0.get_pixel(1700, y).0).collect();
     let edges = column.iter().filter(|pixel| **pixel == [0, 0, 0, 255]);
     assert!(edges.count() >= 4, "{column:?}");
@@ -230,7 +228,7 @@ async fn the_up_next_picture_has_the_cards_corners() {
     image::RgbImage::from_pixel(880, 496, image::Rgb([200; 3]))
         .save(&picture)
         .unwrap();
-    let mut overlay = Overlay::on(FULL).await;
+    let mut overlay = Overlay::on(FULL);
     overlay.send(message("summon"));
     let offer = json!({"title": "The Long Tide", "art": picture}).to_string();
     overlay.display.upnext.receive(&offer);
