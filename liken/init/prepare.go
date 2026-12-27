@@ -215,7 +215,7 @@ func applyHostPolicy(m *machine.Machine, clusterDoc *cluster.Cluster, storage ma
 	// sorted.
 	boot.Modules = slices.Clone(m.Spec.Modules)
 	boot.ModuleParameters = m.Spec.ModuleParameters
-	moduleStatuses := loadDeclaredModules(m.Spec.Modules, m.Spec.ModuleParameters)
+	moduleStatuses := loadSpecModules(moduleBase(), m.Spec)
 	// A serio attachment needs its driver loaded, so the attachments are
 	// declared after the modules. The serio watch attaches them later
 	// (serio.go).
@@ -245,6 +245,8 @@ func applyHostPolicy(m *machine.Machine, clusterDoc *cluster.Cluster, storage ma
 	// comes up, so the default queueing discipline applies to the
 	// machine's interfaces. The operator applies both sets again when
 	// the cluster is up, so an edit takes effect without a reboot.
+	// loadSpecModules already applied kernel.panic_on_oops, and these
+	// writes end with the same value.
 	//
 	// The defaults include the sysctls of module parameters
 	// (machine.ModuleSysctls). Their files exist only after the module

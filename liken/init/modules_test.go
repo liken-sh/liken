@@ -170,7 +170,7 @@ func TestLoadDeclaredModulesFromAFabricatedTree(t *testing.T) {
 }
 
 func TestLoadDeclaredModulesWithNothingDeclared(t *testing.T) {
-	if statuses := loadDeclaredModules(nil, nil); statuses != nil {
+	if statuses := loadSpecModules(t.TempDir(), machine.MachineSpec{}); statuses != nil {
 		t.Errorf("with no declared modules the statuses are %v, want nil", statuses)
 	}
 }
@@ -252,4 +252,77 @@ func TestLoadModuleSkipsFilesAlreadyLoaded(t *testing.T) {
 	if err != nil || n != 0 {
 		t.Errorf("loading a chain that is already loaded loaded %d files with error %v, want 0 files and no error", n, err)
 	}
+}
+
+// A driver can oops while it loads. Unless kernel.panic_on_oops is set
+// by then, the kernel only kills the thread that called finit_module,
+// and the boot waits for that call until someone resets the machine.
+func TestADeclaredModuleLoadsAfterTheOopsSettingApplies(t *testing.T) {
+	const oops = "kernel.panic_on_oops"
+	cases := []struct {
+		name    string
+		sysctls map[string]string
+		want    string
+	}{
+		{"liken's value", nil, "1"},
+		{"the spec's value", map[string]string{oops: "0"}, "0"},
+		{"the spec's value, named as a path", map[string]string{"kernel/panic_on_oops": "0"}, "0"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := fakeSysctlDir(t, oops)
+			setParameter(t, dir, oops, "the kernel's default")
+			atLoad := recordParameterAtLoad(t, dir, oops)
+
+			loadSpecModules(moduleTree(t, "i915"), machine.MachineSpec{
+				Modules: []string{"i915"},
+				Sysctls: c.sysctls,
+			})
+
+			if want := []string{c.want}; !slices.Equal(*atLoad, want) {
+				t.Errorf("%s at each module load was %q, want %q", oops, *atLoad, want)
+			}
+		})
+	}
+}
+
+// moduleTree builds a module tree with one file and one modules.dep
+// line for each named module.
+func moduleTree(t *testing.T, names ...string) string {
+	t.Helper()
+	base := t.TempDir()
+	var deps strings.Builder
+	for _, name := range names {
+		file := name + ".ko.zst"
+		deps.WriteString(file + ":\n")
+		if err := os.WriteFile(filepath.Join(base, file), []byte("module"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(base, "modules.dep"), []byte(deps.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return base
+}
+
+func setParameter(t *testing.T, dir, name, value string) {
+	t.Helper()
+	path := filepath.Join(dir, strings.ReplaceAll(name, ".", "/"))
+	if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// recordParameterAtLoad replaces the finit_module call with one that
+// records the parameter's value at the moment of each load.
+func recordParameterAtLoad(t *testing.T, dir, name string) *[]string {
+	t.Helper()
+	var values []string
+	old := finitModule
+	finitModule = func(int, string, int) error {
+		values = append(values, readParameter(t, dir, name))
+		return nil
+	}
+	t.Cleanup(func() { finitModule = old })
+	return &values
 }

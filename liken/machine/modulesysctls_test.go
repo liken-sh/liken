@@ -76,3 +76,25 @@ func TestDefaultSysctlsIncludeEveryOSSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestSysctlValueIsTheSpecsOrLikens(t *testing.T) {
+	cases := []struct {
+		name string
+		spec map[string]string
+		want string
+	}{
+		{"a spec without the parameter", map[string]string{"vm.swappiness": "10"}, OSSysctls[PanicOnOops]},
+		{"a spec with the parameter", map[string]string{"kernel.panic_on_oops": "0"}, "0"},
+		{"a spec with the parameter as a path", map[string]string{"kernel/panic_on_oops": "0"}, "0"},
+		{"a spec with both, where init writes the path last", map[string]string{
+			"kernel.panic_on_oops": "1", "kernel/panic_on_oops": "0",
+		}, "0"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := SysctlValue(c.spec, PanicOnOops); got != c.want {
+				t.Errorf("the value is %q, want %q", got, c.want)
+			}
+		})
+	}
+}

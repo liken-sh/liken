@@ -30,15 +30,21 @@ spec:
 ```
 
 `init` writes `liken`'s values and then the values of `spec.sysctls`
-at boot, before k3s starts. After that, `machine-operator` writes them
-again on each full reconcile pass, but only a parameter whose current value
-differs, and for a parameter that `spec.sysctls` sets, it writes only
-the spec's value. The kernel sends no event when a file under
-`/proc/sys` changes, so every ten seconds `machine-operator` also reads
-each parameter and starts a pass when one has changed. When another
-program changes a setting, the operator writes it back within about
-ten seconds, and an edit to `spec.sysctls` takes effect without a
-reboot.
+at boot, before k3s starts. It writes them after it loads the modules
+in [`spec.modules`](/docs/reference/machine/#spec--modules), because
+some parameters exist only once their module is loaded. The exception
+is `kernel.panic_on_oops`, which it writes before those modules, so a
+driver that crashes the kernel as it loads reboots the machine and
+does not hang the boot.
+
+After that, `machine-operator` writes the values again on each full
+reconcile pass, but only a parameter whose current value differs, and
+for a parameter that `spec.sysctls` sets, it writes only the spec's
+value. The kernel sends no event when a file under `/proc/sys`
+changes, so every ten seconds `machine-operator` also reads each
+parameter and starts a pass when one has changed. When another program
+changes a setting, the operator writes it back within about ten
+seconds, and an edit to `spec.sysctls` takes effect without a reboot.
 
 `status.sysctls` lists the values that the kernel reports for both sets:
 
@@ -105,7 +111,7 @@ nothing until programs use it.
 
 | Parameter | Value | Why |
 | --- | --- | --- |
-| `kernel.panic_on_oops` | `1` | After a kernel bug, the kernel can keep running in an unknown state and corrupt what it writes. With this value it panics instead. The `panic=10` kernel argument reboots the machine ten seconds later, and pstore keeps the kernel log across the reboot, so the next boot reports the crash. When the panic happens on the first boot of a new release, the machine boots its previous release. |
+| `kernel.panic_on_oops` | `1` | After a kernel bug, the kernel can keep running in an unknown state and corrupt what it writes. With this value it panics instead. The `panic=10` kernel argument reboots the machine ten seconds later, and pstore keeps the kernel log across the reboot, so the next boot reports the crash. When the panic happens on the first boot of a new release, the machine boots its previous release. A driver that crashes the kernel at every boot reboots the machine again and again. |
 | `kernel.softlockup_panic` | `1` | Panics when a CPU stays in kernel mode for more than 20 seconds. With the kernel's default, the kernel prints a warning, and the machine stays hung until a person turns off its power. |
 | `kernel.hardlockup_panic` | `1` | Panics when a CPU runs with interrupts disabled for too long, for the same reason. |
 

@@ -70,6 +70,20 @@ func DefaultSysctls(dir string, spec map[string]string) (defaults map[string]str
 	return defaults, absent
 }
 
+// SysctlValue returns the value that a machine applies for one parameter
+// of OSSysctls: the spec's when the spec sets it under either spelling
+// of its name, and liken's when it does not. When the spec has both
+// spellings, the one that applySysctls in init writes last wins.
+func SysctlValue(spec map[string]string, name string) string {
+	value := OSSysctls[name]
+	for _, declared := range slices.Sorted(maps.Keys(spec)) {
+		if sysctlFileName(declared) == sysctlFileName(name) {
+			value = spec[declared]
+		}
+	}
+	return value
+}
+
 // sysctlFileName returns a parameter's path relative to /proc/sys, so
 // that the two spellings of one name, net.vsock.child_ns_mode and
 // net/vsock/child_ns_mode, compare equal.

@@ -1,5 +1,8 @@
 package machine
 
+// PanicOnOops is the parameter that turns a kernel oops into a panic.
+const PanicOnOops = "kernel.panic_on_oops"
+
 // OSSysctls is the table of kernel settings that every liken machine
 // applies, whatever it runs. A setting that depends on the workload belongs in
 // the Machine's spec.sysctls.
@@ -129,8 +132,10 @@ var OSSysctls = map[string]string{
 	// proven slot (init/proving.go).
 	//
 	// kubelet also sets this when k3s starts, so this entry covers the
-	// time before that, and a machine that never starts k3s.
-	"kernel.panic_on_oops": "1",
+	// time before that, and a machine that never starts k3s. init writes
+	// it before it loads the modules of spec.modules, and the rest of the
+	// table after them (init/modules.go).
+	PanicOnOops: "1",
 
 	// By default the lockup detectors only print a warning, and a hung
 	// machine stays hung until someone cuts its power. A soft lockup is a

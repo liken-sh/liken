@@ -75,19 +75,29 @@ func loadModules() {
 	fmt.Printf("liken: loaded %d kernel modules for %s\n", count, strings.Join(names, ", "))
 }
 
-// loadDeclaredModules loads spec.modules of this boot's Machine
-// manifest and returns the outcome for each name, which init
-// publishes to status.modules through the facts tree. loadModules
-// only prints its failures, because the image build ships every
-// module on its list, but a declared name can be wrong. A failure
+// loadSpecModules loads spec.modules of this boot's Machine manifest
+// from the module tree at base and returns the outcome for each name,
+// which init publishes to status.modules through the facts tree.
+// loadModules only prints its failures, because the image build ships
+// every module on its list, but a declared name can be wrong. A failure
 // does not stop the boot, because a machine without a workload's
 // driver still runs.
-func loadDeclaredModules(names []string, parameters map[string]string) []machine.ModuleStatus {
-	return loadDeclaredModulesFrom(filepath.Join("/lib/modules", kernelRelease()), names, parameters)
+//
+// The oops setting applies first, because a driver can oops while it
+// loads. With the kernel's default, the oops only kills the thread that
+// called finit_module, and the boot waits for that call until someone
+// resets the machine. The other sysctls apply after the modules load,
+// because some of their files exist only then (applyHostPolicy).
+func loadSpecModules(base string, spec machine.MachineSpec) []machine.ModuleStatus {
+	applySysctls(map[string]string{
+		machine.PanicOnOops: machine.SysctlValue(spec.Sysctls, machine.PanicOnOops),
+	})
+	return loadDeclaredModulesFrom(base, spec.Modules, spec.ModuleParameters)
 }
 
-// loadDeclaredModulesFrom is loadDeclaredModules with the module tree
-// as a parameter, so that a test can build its own tree.
+// loadDeclaredModulesFrom loads the named modules from the module tree
+// at base. spec.modules, a feature's modules, and a live load of an
+// edited spec all load through it.
 //
 // parameters is spec.moduleParameters, and only declared modules take
 // parameters. The OS's own modules and a feature's modules ship with
