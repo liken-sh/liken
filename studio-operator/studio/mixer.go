@@ -76,6 +76,10 @@ type MixerInput struct {
 	// Preamp is nil for an input that takes its signal from somewhere
 	// else.
 	Preamp *Preamp `json:"preamp,omitempty"`
+
+	// FromUSB is the USB channel that the input takes its sound from, and
+	// is zero while the input listens to its jack.
+	FromUSB int `json:"fromUSB,omitempty"`
 }
 
 // Preamp is the microphone preamp that an input takes its signal from.
@@ -96,6 +100,17 @@ type Preamp struct {
 type BehringerStatus struct {
 	// USB is the routing of the mixer's USB interface, by channel.
 	USB []USBChannel `json:"usb,omitempty"`
+
+	// Aux is the stereo aux input, whose two sides have the signals AuxL
+	// and AuxR.
+	Aux *AuxInput `json:"aux,omitempty"`
+}
+
+// AuxInput is the aux input of a Behringer mixer. Muted is nil when the
+// mixer hasn't reported it.
+type AuxInput struct {
+	Name  string `json:"name,omitempty"`
+	Muted *bool  `json:"muted,omitempty"`
 }
 
 // USBChannel is one channel that the mixer sends over USB. A field is
@@ -116,15 +131,55 @@ type USBChannel struct {
 // the channel. Each driver has its own form of routing in the status,
 // so a new driver adds a case here.
 func (s MixerStatus) Capture(number int) Capture {
-	if s.Behringer == nil {
+	usb, found := s.usbChannel(number)
+	if !found {
 		return Capture{}
+	}
+	name := s.inputName(usb.Input)
+	if aux := s.aux(usb); aux != nil {
+		name = aux.Name
+	}
+	return Capture{Signal: usb.Signal, MixerName: name, Tap: usb.Tap}
+}
+
+// Muted reports whether the mixer mutes the input whose signal is on one
+// channel of its audio interface. It is nil for a signal that isn't an
+// input, and until the mixer has reported the mute.
+func (s MixerStatus) Muted(number int) *bool {
+	usb, found := s.usbChannel(number)
+	if !found {
+		return nil
+	}
+	if aux := s.aux(usb); aux != nil {
+		return aux.Muted
+	}
+	for _, input := range s.Inputs {
+		if input.Number == usb.Input {
+			return input.Muted
+		}
+	}
+	return nil
+}
+
+func (s MixerStatus) usbChannel(number int) (USBChannel, bool) {
+	if s.Behringer == nil {
+		return USBChannel{}, false
 	}
 	for _, usb := range s.Behringer.USB {
 		if usb.Channel == number {
-			return Capture{Signal: usb.Signal, MixerName: s.inputName(usb.Input), Tap: usb.Tap}
+			return usb, true
 		}
 	}
-	return Capture{}
+	return USBChannel{}, false
+}
+
+// aux returns the aux input when a side of it is the signal of a USB
+// channel, and nil otherwise.
+func (s MixerStatus) aux(usb USBChannel) *AuxInput {
+	if usb.Signal != "AuxL" && usb.Signal != "AuxR" {
+		return nil
+	}
+	return s.Behringer.Aux
 }
 
 // FollowsFader reports whether the mixer takes the signal after its

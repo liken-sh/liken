@@ -1,7 +1,7 @@
 ---
 title: Describe the wiring
 weight: 30
-description: "Write a Studio that names what is plugged into each channel of one or more audio interfaces, group the channels, join a synthesizer's MIDI ports to the channels of its sound, find which channel a cable uses, and read the WiringValid, Ready, and InstrumentsReady conditions. Use when setting up a studio for recording, when the notes of a keyboard belong with a recording, when a cable moved, when a Studio shows NoMatch, SeveralMatches, SelectorError, SourcesOnSeveralNodes, or MidiPortNotFound, or before recording from two interfaces at once."
+description: "Write a Studio that names what is plugged into each channel of one or more audio interfaces, group the channels, join a synthesizer's MIDI ports to the channels of its sound, find which channel a cable uses, name the channels of a backing track such as a song from a phone and the return channels that send it back, and read the WiringValid, Ready, InstrumentsReady, and BackingTracksReady conditions. Use when setting up a studio for recording, when the notes of a keyboard belong with a recording, when people play along to a song, when a cable moved, when a Studio shows NoSink, SeveralSinks, NoMatch, SeveralMatches, SelectorError, SourcesOnSeveralNodes, or MidiPortNotFound, or before recording from two interfaces at once."
 ---
 
 # Describe the wiring
@@ -204,6 +204,96 @@ keyboard to the instrument. Each port also has a `class` and a
 `selector`. A program that records the notes puts these two into its own
 `ResourceClaim`. The selector is yours with the direction added.
 
+## Add a backing track
+
+A backing track is a song that people play along to, from a phone, a
+computer, or a tab player. It arrives on one or two channels of your
+interface. When you name those channels in `backingTracks`, a program
+knows that they carry a song and not somebody who plays. For example, a
+tuner leaves them out.
+
+If your interface is a mixer with USB, a program can also send the song
+back to it, after it has changed it. `returns` names the channels for
+that:
+
+```yaml
+apiVersion: studio.liken.sh/v1alpha1
+kind: Studio
+metadata:
+  name: practice-room
+  namespace: music
+spec:
+  sources:
+    - mixer: rack
+      channels:
+        - { number: 1, name: kick }
+        - { number: 17, name: phone-left }
+        - { number: 18, name: phone-right }
+  backingTracks:
+    - name: phone
+      channels: [phone-left, phone-right]
+      returns: { mixer: rack, channels: [15, 16] }
+```
+
+- **`channels`** has one or two channels of the studio by name, with the
+  left one first. A group isn't allowed.
+- **`returns`** is optional. `mixer` is the `Mixer` that has the track's
+  channels, because a program takes the song from the interface that it
+  sends it back to. `channels` has the numbers of the USB channels on
+  which the program plays, one for each channel of the track. Choose
+  numbers that nothing is plugged into. They are numbers and not names,
+  because the computer sends them to the mixer.
+
+The return needs the class `audio-sink`, which
+[`audio-operator`'s install guide](https://liken.sh/audio/docs/guides/install/)
+creates. If you use another class, put it in `returns.class`. The
+operator finds the `Sink` on the same card as the `Mixer`'s `Source`:
+
+```sh
+kubectl -n music get studio practice-room -o jsonpath='{.status.backingTracks}'
+```
+
+```yaml
+status:
+  backingTracks:
+    - name: phone
+      channels:
+        - { channel: phone-left, source: rack, number: 17 }
+        - { channel: phone-right, source: rack, number: 18 }
+      returns:
+        sink: node-1-usb-1397-00d4-0123-usb-audio-playback
+        node: node-1
+        class: audio-sink
+        selector: device.attributes["audio.liken.sh"].?sink.orValue("") == "node-1-usb-1397-00d4-0123-usb-audio-playback"
+        channels: [15, 16]
+```
+
+A program that plays the song back puts `class` and `selector` into its
+own `ResourceClaim`.
+
+### Set the mixer
+
+The operator changes no setting of the mixer, so you make these two
+yourself.
+
+1. **Switch each return's input to USB.** Each input of an X Air mixer
+   takes its sound either from its jack or from a USB channel. In X AIR
+   Edit, select input 15, and on its **Channel** tab click **USB**. Do
+   the same for input 16. An input takes the USB channel of its own
+   number, unless someone changed it.
+2. **Mute the track's own channels,** `phone-left` and `phone-right`.
+   Otherwise everyone hears the song twice, some seconds apart. A mute
+   also tells the two ways to play apart: muted to play along, and open
+   for the plain song when the computer is off.
+
+The message of `BackingTracksReady` warns you about either one. It names
+a return channel that no input of the mixer takes, because nobody hears
+it, and a channel of the track that the mixer doesn't mute. It also
+warns when the USB tap of a muted channel follows the mute, because a
+program then captures silence. [Check the tap
+points](/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record).
+The condition stays `True`, because you may want any of these settings.
+
 ## Two interfaces at once
 
 A `Studio` can have several interfaces, and all of them must be on the
@@ -275,6 +365,26 @@ is at fault. It uses the reasons above for a selector, and these:
 
 When the condition is `True` and you hear nothing, read its message. It
 names each keyboard that no `MidiConnection` joins to its instrument.
+
+## When the backing tracks aren't ready
+
+A `Studio` with backing tracks has another condition,
+`BackingTracksReady`. It has no effect on `Ready`, so a missing return
+doesn't stop a recording. Its message says which track is at fault. It
+uses the reasons above for a `Mixer`'s `Source` and for a selector, and
+these:
+
+| Reason | Meaning |
+| --- | --- |
+| `ChannelNotFound` | `channels` has a name that isn't a channel of the studio. A group isn't one. |
+| `ChannelsNotOnReturnMixer` | A channel of the track is on another interface than the `Mixer` of `returns`. |
+| `MixerNotFound` | No `Mixer` has the name in `returns.mixer`. |
+| `NoSink` | The card of the `Mixer`'s `Source` has no playback device. Check that the interface has USB playback, and that `audio-operator` publishes it. |
+| `SeveralSinks` | The card has more than one `Sink`, and the message lists them. |
+| `SinkNotReady` | The `Sink` is there, but its device has a taint, so a claim for it would wait. The message names the taint. |
+| `NoMatch` | The class in `returns.class` doesn't select the `Sink`. |
+| `PoolIncomplete` | `audio-operator` is still publishing its devices. The status is `Unknown`. |
+| `DeviceClassNotFound` | No `DeviceClass` has the name in `returns.class`, or `audio-sink` when you leave it out. |
 
 ## When the mix changes a recording
 

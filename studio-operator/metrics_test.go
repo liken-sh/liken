@@ -51,16 +51,24 @@ func TestEveryCounterStartsAtZero(t *testing.T) {
 	)
 }
 
+// withPlainTrack adds a backing track with no return to a Studio.
+func withPlainTrack(s studio.Studio) studio.Studio {
+	s.Spec.BackingTracks = []studio.BackingTrack{{Name: "phone", Channels: []string{"kick"}}}
+	return s
+}
+
 func TestAScrapeHasTheStateOfEachObject(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newMidiWorld(t)
 		w.connect(keysOut, synthIn, conditions.True)
+		w.api.put(studio.StudiosPath, withPlainTrack(withSynth(practiceRoom())))
 		w.run(t)
 		expectSamples(t, scrape(t, w.metrics),
 			`studio_mixer_reachable{mixer="rack"} 1`,
 			`studio_mixer_ready{mixer="rack"} 1`,
 			`studio_ready{namespace="music",studio="practice-room"} 1`,
 			`studio_instruments_ready{namespace="music",studio="practice-room"} 1`,
+			`studio_backing_tracks_ready{namespace="music",studio="practice-room"} 1`,
 		)
 
 		w.plugIn(synthIn, synthOut)
@@ -76,7 +84,7 @@ func TestAScrapeHasTheStateOfEachObject(t *testing.T) {
 		w.waitForIdle()
 		body := scrape(t, w.metrics)
 		expectSamples(t, body, `studio_ready{namespace="music",studio="practice-room"} 0`)
-		for _, gone := range []string{"studio_instruments_ready{", "studio_mixer_ready{", "studio_mixer_reachable{"} {
+		for _, gone := range []string{"studio_instruments_ready{", "studio_backing_tracks_ready{", "studio_mixer_ready{", "studio_mixer_reachable{"} {
 			if strings.Contains(body, gone) {
 				t.Errorf("the scrape still has %s", gone)
 			}
@@ -174,6 +182,7 @@ func TestThePodMonitorScrapesTheOperator(t *testing.T) {
 func TestTheDashboardAndTheManualNameTheServedSeries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newMidiWorld(t)
+		w.api.put(studio.StudiosPath, withPlainTrack(withSynth(practiceRoom())))
 		w.run(t)
 		served := map[string]bool{}
 		for _, family := range regexp.MustCompile(`(?m)^# TYPE (studio_[a-z_]+) `).FindAllStringSubmatch(scrape(t, w.metrics), -1) {

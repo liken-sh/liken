@@ -139,9 +139,13 @@ func (o *operator) settleStudio(ctx context.Context, item *studio.Studio, mixers
 			}
 		}
 		next.Conditions, posts = setConditions(held.Status.Conditions, wanted, held.Metadata.Generation)
-		if len(held.Spec.Instruments) == 0 {
-			next.Conditions = slices.DeleteFunc(next.Conditions, func(c conditions.Condition) bool { return c.Type == studio.ConditionInstrumentsReady })
+		// A condition about a part that the spec no longer has would say
+		// something about nothing.
+		gone := map[string]bool{
+			studio.ConditionInstrumentsReady:   len(held.Spec.Instruments) == 0,
+			studio.ConditionBackingTracksReady: len(held.Spec.BackingTracks) == 0,
 		}
+		next.Conditions = slices.DeleteFunc(next.Conditions, func(c conditions.Condition) bool { return gone[c.Type] })
 		if reflect.DeepEqual(held.Status, next) {
 			return false
 		}

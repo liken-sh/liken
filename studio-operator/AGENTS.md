@@ -38,8 +38,8 @@ where the scheduler would fail the allocation. The scheduler takes any
 match, but here a second match is a fault, because a recording of the
 wrong interface can't be repeated.
 
-`recording-operator` imports `studio/` to resolve names and instruments,
-so a change to an exported name or to the order of the channels changes
+`recording-operator` imports `studio/` to resolve names, instruments, and
+backing tracks, so a change to an exported name or to the order of the channels changes
 what it records. `studio/` imports no Kubernetes client. The levels in
 `behringer/meters.go` are for a program that shows them. The operator
 itself never asks for them.
@@ -56,6 +56,8 @@ reads.
 ## Finding things
 
 - `studio/wiring.go` expands channel and group names.
+- `studio/backingtracks.go` has the backing tracks, and
+  `sinkselection.go` finds the `Sink` of their returns.
 - `studio/instruments.go` has what a program needs to claim the ports of
   an instrument, and `portselection.go` finds them.
 - `behringer/protocol.go` has every address that the driver sends, the

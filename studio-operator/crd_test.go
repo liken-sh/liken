@@ -138,6 +138,7 @@ func expectSpec(t *testing.T, path, kind, spec, want string) {
 
 func TestTheStudioSchema(t *testing.T) {
 	const channels = "channels: [{number: 1, name: kick}]"
+	const instrumentBase = "{sources: [{mixer: rack, " + channels + "}], "
 	const instrument = "{sources: [{mixer: rack, " + channels + "}], instruments: ["
 	cases := []struct{ name, spec, want string }{
 		{"a mixer", "sources: [{mixer: rack, " + channels + "}]", ""},
@@ -149,6 +150,13 @@ func TestTheStudioSchema(t *testing.T) {
 		{"an instrument with both", instrument + "{name: synth, synthesizer: jv-2080, port: {selector: 'true'}}]}", "either synthesizer or port"},
 		{"a keyboard with the name of the instrument's port", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: in, selector: 'true'}]}]}", "own ports"},
 		{"a keyboard with no selector", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: keys}]}]}", "selector"},
+		{"a backing track", instrumentBase + "backingTracks: [{name: phone, channels: [a, b], returns: {mixer: rack, channels: [15, 16]}}]}", ""},
+		{"a backing track with no returns", instrumentBase + "backingTracks: [{name: phone, channels: [a]}]}", ""},
+		{"three channels", instrumentBase + "backingTracks: [{name: phone, channels: [a, b, c]}]}", "channels"},
+		{"no channels of a track", instrumentBase + "backingTracks: [{name: phone, channels: []}]}", "channels"},
+		{"one return for two channels", instrumentBase + "backingTracks: [{name: phone, channels: [a, b], returns: {mixer: rack, channels: [15]}}]}", "as many returns"},
+		{"returns with no mixer", instrumentBase + "backingTracks: [{name: phone, channels: [a], returns: {channels: [15]}}]}", "mixer"},
+		{"return 0", instrumentBase + "backingTracks: [{name: phone, channels: [a], returns: {mixer: rack, channels: [0]}}]}", "greater than or equal to 1"},
 		{"no sources", "sources: []", "sources"},
 		{"a mixer and a source", "sources: [{mixer: rack, name: desk, source: {class: a, selector: b}, " + channels + "}]", "either mixer or source"},
 		{"neither", "sources: [{" + channels + "}]", "either mixer or source"},
@@ -184,9 +192,12 @@ func TestTheMixerSchema(t *testing.T) {
 func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newMidiWorld(t)
+		w.mixer.Preset("/ch/15/preamp/rtnsw", 1)
 		w.mixer.Preset("/ch/01/config/name", "Kick In")
 		w.mixer.Preset("/routing/usb/01/pos", 10)
-		w.api.put(studio.StudiosPath, withSynth(withDesk(practiceRoom())))
+		w.api.put(classesPath, deviceClass(sinkClass, `device.driver == "audio.liken.sh"`))
+		w.api.put(slicesPath, slice("node-1", rackCard(), rackSink()))
+		w.api.put(studio.StudiosPath, withSynth(withDesk(phoneRoom())))
 		w.run(t)
 		written := map[string]map[string]any{
 			mixersCRD:  clone(w.api.mixer(t, "rack")),

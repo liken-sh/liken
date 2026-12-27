@@ -60,6 +60,7 @@ The inputs of the mixer. An input whose name the operator couldn't read is missi
 | <span id="statusinputs--name"></span>`name` | string | no | The name that someone gave the input on the mixer. It is absent when the input has none. |
 | <span id="statusinputs--muted"></span>`muted` | boolean | no | Whether the input is muted on the mixer. A mute changes a recording only where `tap` is `POST` or ends in `+M`. |
 | <span id="statusinputs--faderdecibels"></span>`faderDecibels` | string | no | The level of the input's fader in decibels, as a decimal string from `-89.5` to `10`, or `-inf` when the fader is all the way down. It is present only when a USB channel takes this input after the fader, with the `tap` `POST`. A fader that moves is reported when it has rested for a second. |
+| <span id="statusinputs--fromusb"></span>`fromUSB` | integer | no | The USB channel that the input takes its sound from. It is absent while the input listens to its jack, and until the operator has read the switch. |
 | <span id="statusinputs--preamp"></span>`preamp` | [object](#statusinputspreamp) | no | The microphone preamp that feeds the input. It is absent for an input that takes a line input or nothing. |
 
 #### status.inputs[].preamp
@@ -89,7 +90,17 @@ What only a Behringer mixer reports.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="statusbehringer--aux"></span>`aux` | [object](#statusbehringeraux) | no | The stereo aux input, whose two sides have the signals `AuxL` and `AuxR`. |
 | <span id="statusbehringer--usb"></span>`usb` | [\[\]object](#statusbehringerusb) | no | The channels that the mixer sends over USB, from its USB routing. A channel number in a `Studio` is a number in this list. |
+
+#### status.behringer.aux
+
+The stereo aux input, whose two sides have the signals `AuxL` and `AuxR`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusbehringeraux--name"></span>`name` | string | no | The name that someone gave the aux input on the mixer. It is absent for one with no name. |
+| <span id="statusbehringeraux--muted"></span>`muted` | boolean | no | Whether the aux input is muted on the mixer. |
 
 #### status.behringer.usb[]
 

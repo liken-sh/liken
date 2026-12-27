@@ -2,6 +2,7 @@ package behringer
 
 import (
 	"math"
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -191,6 +192,28 @@ func TestEachFaderRestsOnItsOwn(t *testing.T) {
 		}
 		if got := r.changes.Load() - changes; got != 1 {
 			t.Errorf("the listener ran %d times, want 1 for the fader that rested", got)
+		}
+	})
+}
+
+func TestTheClientReadsWhichInputsTakeTheirSoundFromUSB(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.mixer.Preset("/ch/15/preamp/rtnsw", 1)
+		r.mixer.Preset("/ch/15/config/rtnsrc", 14)
+		r.mixer.Preset("/rtn/aux/config/name", "Phone")
+		r.mixer.Preset("/rtn/aux/mix/on", 0)
+		r.start(t)
+		reading := r.reading(t)
+		if got := inputAt(t, reading, 15).FromUSB; got != 15 {
+			t.Errorf("input 15 takes USB channel %d, want 15", got)
+		}
+		if got := inputAt(t, reading, 14).FromUSB; got != 0 {
+			t.Errorf("input 14 takes USB channel %d, want its jack", got)
+		}
+		muted := true
+		if got, want := reading.Behringer.Aux, (&studio.AuxInput{Name: "Phone", Muted: &muted}); !reflect.DeepEqual(got, want) {
+			t.Errorf("the aux input is %+v, want %+v", got, want)
 		}
 	})
 }

@@ -31,12 +31,19 @@ func (e *WiringError) Error() string { return e.message }
 // UnknownNameError is a name in a list that is neither a channel nor a
 // group of the Studio.
 type UnknownNameError struct {
-	// List is "include" or "exclude", or "returns" for an instrument.
+	// List is "include" or "exclude", "returns" for an instrument, or
+	// "channels" for a backing track.
 	List string
 	Name string
 }
 
+// listChannels is the list that takes channels and no groups.
+const listChannels = "channels"
+
 func (e *UnknownNameError) Error() string {
+	if e.List == listChannels {
+		return fmt.Sprintf("%s names %q, which is not a channel of the Studio", e.List, e.Name)
+	}
 	return fmt.Sprintf("%s names %q, which is not a channel or a group of the Studio", e.List, e.Name)
 }
 

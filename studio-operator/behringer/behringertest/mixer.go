@@ -33,7 +33,7 @@ import (
 const subscription = 10 * time.Second
 
 // allowed matches the address of each query that a driver may send.
-var allowed = regexp.MustCompile(`^(/xinfo|/xremote|/ch/(0[1-9]|1[0-6])/(config/name|config/insrc|mix/on|mix/fader)|/headamp/(0[1-9]|1[0-6])/(gain|phantom)|/routing/usb/(0[1-9]|1[0-8])/(src|pos))$`)
+var allowed = regexp.MustCompile(`^(/xinfo|/xremote|/ch/(0[1-9]|1[0-6])/(config/name|config/insrc|config/rtnsrc|preamp/rtnsw|mix/on|mix/fader)|/rtn/aux/(config/name|mix/on)|/headamp/(0[1-9]|1[0-6])/(gain|phantom)|/routing/usb/(0[1-9]|1[0-8])/(src|pos))$`)
 
 // levelRequest is the only packet with an argument that a program may
 // send. It subscribes to the levels of the bank /meters/1.
@@ -65,7 +65,8 @@ func Violation(packet []byte) string {
 
 // Mixer is one fake mixer. Its zero settings are an XR18 with no input
 // names, whose USB channel N carries input N before the EQ. Input N takes
-// the preamp N, is on, and has its fader at 0 dB.
+// the preamp N, has the USB channel N behind its switch, is on, and has
+// its fader at 0 dB. The aux input is on and has no name.
 type Mixer struct {
 	t testing.TB
 
@@ -106,7 +107,11 @@ func New(t testing.TB) *Mixer {
 		m.settings[fmt.Sprintf("/ch/%02d/mix/fader", input)] = 0.75
 		m.settings[fmt.Sprintf("/headamp/%02d/gain", input)] = 0.25
 		m.settings[fmt.Sprintf("/headamp/%02d/phantom", input)] = 0
+		m.settings[fmt.Sprintf("/ch/%02d/preamp/rtnsw", input)] = 0
+		m.settings[fmt.Sprintf("/ch/%02d/config/rtnsrc", input)] = input - 1
 	}
+	m.settings["/rtn/aux/config/name"] = ""
+	m.settings["/rtn/aux/mix/on"] = 1
 	for channel := 1; channel <= 18; channel++ {
 		m.settings[fmt.Sprintf("/routing/usb/%02d/src", channel)] = channel - 1
 		m.settings[fmt.Sprintf("/routing/usb/%02d/pos", channel)] = 4

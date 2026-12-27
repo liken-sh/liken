@@ -19,6 +19,9 @@ never changes a setting of the mixer.
 A `Studio` can also join the MIDI ports of a synthesizer to the channels
 that carry its sound, so that a recorder can keep the notes too.
 
+A `Studio` can also name the channels of a song that people play along
+to, and where a program can send that song back.
+
 The operator doesn't record anything, so you can use it with a
 recorder of your own.
 

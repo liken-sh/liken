@@ -18,6 +18,10 @@
 // Studio.CurrentInstruments, and claim the ports of
 // InstrumentStatus.NotePorts the same way.
 //
+// To play along to a song, take the backing tracks from
+// Studio.CurrentBackingTracks. A program that only needs to know which
+// channels carry a song reads StudioSpec.BackingChannelNames.
+//
 // The package imports only the standard library and
 // kubernetes/conditions, so a program that links it links no client.
 package studio
@@ -94,6 +98,8 @@ type StudioSpec struct {
 	Sources     []SourceEntry `json:"sources"`
 	Groups      []Group       `json:"groups,omitempty"`
 	Instruments []Instrument  `json:"instruments,omitempty"`
+
+	BackingTracks []BackingTrack `json:"backingTracks,omitempty"`
 }
 
 // SourceEntry is one audio interface of the studio and the channels of
@@ -154,6 +160,10 @@ type StudioStatus struct {
 	// Instruments has one entry for each entry of spec.instruments, in
 	// the same order. Read it through Studio.CurrentInstruments.
 	Instruments []InstrumentStatus `json:"instruments,omitempty"`
+
+	// BackingTracks has one entry for each entry of spec.backingTracks,
+	// in the same order. Read it through Studio.CurrentBackingTracks.
+	BackingTracks []BackingTrackStatus `json:"backingTracks,omitempty"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }

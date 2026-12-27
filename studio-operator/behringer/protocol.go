@@ -25,6 +25,10 @@
 // against a mixer: the other labels, phantom power, the jack of an input,
 // the decibels of a gain or a fader, and the order of the levels after
 // the inputs.
+//
+// An XR18 also answered the queries of the USB switch of an input
+// (rtnsw), of its USB channel (rtnsrc), and of the name and the mute of
+// the aux input.
 package behringer
 
 import (
@@ -82,6 +86,17 @@ func preampPhantom(preamp int) query { return query(fmt.Sprintf("/headamp/%02d/p
 func usbSignal(channel int) query    { return query(fmt.Sprintf("/routing/usb/%02d/src", channel)) }
 func usbTap(channel int) query       { return query(fmt.Sprintf("/routing/usb/%02d/pos", channel)) }
 
+// An input takes its sound from its jack, or from the USB channel that
+// its second setting names.
+func inputFromUSB(input int) query { return query(fmt.Sprintf("/ch/%02d/preamp/rtnsw", input)) }
+func inputReturn(input int) query  { return query(fmt.Sprintf("/ch/%02d/config/rtnsrc", input)) }
+
+// The aux input is one stereo pair beside the numbered inputs.
+const (
+	auxName query = "/rtn/aux/config/name"
+	auxOn   query = "/rtn/aux/mix/on"
+)
+
 // isMoved reports whether the setting is a control that a person moves
 // through many values, and not one that has a few.
 func (q query) isMoved() bool {
@@ -110,8 +125,9 @@ var models = map[string]model{
 func (m model) settings() []query {
 	var all []query
 	for input := 1; input <= m.inputs; input++ {
-		all = append(all, inputName(input), inputJack(input), inputOn(input), fader(input), preampGain(input), preampPhantom(input))
+		all = append(all, inputName(input), inputJack(input), inputOn(input), fader(input), preampGain(input), preampPhantom(input), inputFromUSB(input), inputReturn(input))
 	}
+	all = append(all, auxName, auxOn)
 	for channel := 1; channel <= m.usbChannels; channel++ {
 		all = append(all, usbSignal(channel), usbTap(channel))
 	}
@@ -128,6 +144,17 @@ var (
 	switched = []string{"OFF", "ON"}
 	taps     = []string{"AIN", "AIN+M", "IN", "IN+M", "PREEQ", "PREEQ+M", "POSTEQ", "POSTEQ+M", "PRE", "PRE+M", "POST"}
 )
+
+// usbReturns has the label of each value of /ch/NN/config/rtnsrc.
+var usbReturns = usbReturnLabels()
+
+func usbReturnLabels() []string {
+	var labels []string
+	for channel := 1; channel <= 18; channel++ {
+		labels = append(labels, fmt.Sprintf("U%02d", channel))
+	}
+	return labels
+}
 
 // inputSignals is how many of the first signals are the inputs, in the
 // order of their numbers.
@@ -177,9 +204,11 @@ func parse(q query, arguments []any) (value, error) {
 		return labelled(signals, arguments[0])
 	case strings.HasSuffix(string(q), "/pos"):
 		return labelled(taps, arguments[0])
+	case strings.HasSuffix(string(q), "/rtnsrc"):
+		return labelled(usbReturns, arguments[0])
 	case strings.HasSuffix(string(q), "/insrc"):
 		return labelled(jacks, arguments[0])
-	case strings.HasSuffix(string(q), "/on"), strings.HasSuffix(string(q), "/phantom"):
+	case strings.HasSuffix(string(q), "/on"), strings.HasSuffix(string(q), "/phantom"), strings.HasSuffix(string(q), "/rtnsw"):
 		return labelled(switched, arguments[0])
 	case strings.HasSuffix(string(q), "/gain"):
 		return level(arguments[0], gainDecibels)

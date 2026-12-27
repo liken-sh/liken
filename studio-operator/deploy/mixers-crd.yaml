@@ -188,6 +188,12 @@ spec:
                           when a USB channel takes this input after the
                           fader, with the `tap` `POST`. A fader that moves is
                           reported when it has rested for a second.
+                      fromUSB:
+                        type: integer
+                        description: >-
+                          The USB channel that the input takes its sound
+                          from. It is absent while the input listens to its
+                          jack, and until the operator has read the switch.
                       preamp:
                         type: object
                         required: [number]
@@ -238,6 +244,20 @@ spec:
                   type: object
                   description: "What only a Behringer mixer reports."
                   properties:
+                    aux:
+                      type: object
+                      description: >-
+                        The stereo aux input, whose two sides have the
+                        signals `AuxL` and `AuxR`.
+                      properties:
+                        name:
+                          type: string
+                          description: >-
+                            The name that someone gave the aux input on the
+                            mixer. It is absent for one with no name.
+                        muted:
+                          type: boolean
+                          description: "Whether the aux input is muted on the mixer."
                     usb:
                       type: array
                       description: >-

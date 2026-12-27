@@ -41,6 +41,10 @@ spec:
           type: string
           jsonPath: .status.conditions[?(@.type=="InstrumentsReady")].status
           priority: 1
+        - name: Tracks
+          type: string
+          jsonPath: .status.conditions[?(@.type=="BackingTracksReady")].status
+          priority: 1
         - name: Message
           type: string
           jsonPath: .status.conditions[?(@.type=="Ready")].message
@@ -302,6 +306,83 @@ spec:
                           type: string
                           minLength: 1
                           maxLength: 63
+                backingTracks:
+                  type: array
+                  maxItems: 16
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  description: >-
+                    The songs that people play along to, such as the one from a phone,
+                    and the channels that each one arrives on. A recorder leaves these
+                    channels out of its tuner, and a program can send the song back
+                    on the channels of `returns`. Without it, the studio has no
+                    `BackingTracksReady` condition.
+                  items:
+                    type: object
+                    required: [name, channels]
+                    x-kubernetes-validations:
+                      - rule: "!has(self.returns) || size(self.returns.channels) == size(self.channels)"
+                        message: "a track needs as many returns as it has channels"
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 63
+                        pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                        description: >-
+                          Your name for the track, such as `phone`.
+                      channels:
+                        type: array
+                        minItems: 1
+                        maxItems: 2
+                        x-kubernetes-list-type: set
+                        description: >-
+                          The names of the channels of the studio that the song arrives
+                          on, with the left one first. A group isn't allowed.
+                        items:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
+                      returns:
+                        type: object
+                        required: [mixer, channels]
+                        description: >-
+                          Where a program can send the song back to the interface, on
+                          the channels of its playback side. Leave it out if no program
+                          plays the song back. The guide [Describe the
+                          wiring](/docs/guides/describe-the-wiring/#add-a-backing-track)
+                          shows how to set the mixer for it.
+                        properties:
+                          mixer:
+                            type: string
+                            minLength: 1
+                            maxLength: 253
+                            description: >-
+                              The name of the [`Mixer`](/docs/reference/mixers/) that has
+                              the track's channels.
+                          channels:
+                            type: array
+                            minItems: 1
+                            maxItems: 2
+                            x-kubernetes-list-type: set
+                            description: >-
+                              The numbers of the playback channels, such as `[15, 16]`,
+                              with the left one first. A track has as many as it has
+                              `channels`. They are numbers, not names, because nothing
+                              is plugged in there.
+                            items:
+                              type: integer
+                              minimum: 1
+                              maximum: 128
+                          class:
+                            type: string
+                            minLength: 1
+                            maxLength: 253
+                            default: audio-sink
+                            description: >-
+                              The name of a `DeviceClass` for the playback devices of
+                              `audio-operator`. [Its
+                              manual](https://liken.sh/audio/docs/guides/install/)
+                              creates the default, `audio-sink`.
             status:
               type: object
               description: >-
@@ -498,6 +579,65 @@ spec:
                             number:
                               type: integer
                               description: "The number of the channel."
+                backingTracks:
+                  type: array
+                  description: >-
+                    The channels and the `Sink` behind each entry of
+                    `spec.backingTracks`, in the same order.
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name:
+                        type: string
+                        description: "The name of the track."
+                      channels:
+                        type: array
+                        description: >-
+                          The channels of the track, in the order of the spec. It is
+                          absent while a name isn't a channel of the studio.
+                        items:
+                          type: object
+                          required: [channel, number, source]
+                          properties:
+                            channel:
+                              type: string
+                              description: "Your name for the channel."
+                            number:
+                              type: integer
+                              description: "The number of the channel."
+                            source:
+                              type: string
+                              description: "The name of the channel's entry of `spec.sources`."
+                      returns:
+                        type: object
+                        required: [class, channels]
+                        description: >-
+                          The `Sink` that a program plays the song back on. It is absent
+                          for a track with no `returns`.
+                        properties:
+                          sink:
+                            type: string
+                            description: >-
+                              The name of the `Sink` of `audio-operator` on the card of
+                              the `Mixer`'s `Source`. It is absent until there is exactly
+                              one.
+                          node:
+                            type: string
+                            description: "The name of the node that has the `Sink`."
+                          class:
+                            type: string
+                            description: "The `DeviceClass` of a claim for the `Sink`."
+                          selector:
+                            type: string
+                            description: >-
+                              The CEL expression of a claim for the `Sink`. It is absent
+                              until the operator finds the `Sink`.
+                          channels:
+                            type: array
+                            description: "The numbers of the playback channels, the left one first."
+                            items:
+                              type: integer
                 conditions:
                   type: array
                   description: >-
@@ -524,6 +664,15 @@ spec:
                     while the operator hasn't read the kinds of
                     `midi-operator`. Only a studio with instruments has it,
                     and it has no effect on `Ready`.
+
+
+                    `BackingTracksReady` is `True` when each backing track
+                    names channels of the studio, and each one with
+                    `returns` has one `Sink` that a claim can use. The
+                    message also warns about a setting of the mixer that
+                    keeps a player from hearing the return, or that lets
+                    them hear the song twice. Only a studio with backing
+                    tracks has it, and it has no effect on `Ready`.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

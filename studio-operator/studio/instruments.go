@@ -157,13 +157,23 @@ func (s *Studio) CurrentInstruments() ([]InstrumentStatus, error) {
 	if len(s.Spec.Instruments) == 0 {
 		return nil, nil
 	}
-	ready, found := conditions.Find(s.Status.Conditions, ConditionInstrumentsReady)
-	switch {
-	case !found:
-		return nil, &NotReadyError{Studio: s.Metadata.Name, Message: "studio-operator hasn't written its InstrumentsReady condition yet"}
-	case ready.ObservedGeneration != s.Metadata.Generation:
-		return nil, &NotReadyError{Studio: s.Metadata.Name, Message: fmt.Sprintf(
-			"its InstrumentsReady condition is for generation %d, and the spec is at generation %d", ready.ObservedGeneration, s.Metadata.Generation)}
+	if err := s.seen(ConditionInstrumentsReady); err != nil {
+		return nil, err
 	}
 	return s.Status.Instruments, nil
+}
+
+// seen returns a *NotReadyError when the operator hasn't written this
+// condition for the current spec, so the status beside it is of another
+// one.
+func (s *Studio) seen(kind string) error {
+	held, found := conditions.Find(s.Status.Conditions, kind)
+	switch {
+	case !found:
+		return &NotReadyError{Studio: s.Metadata.Name, Message: fmt.Sprintf("studio-operator hasn't written its %s condition yet", kind)}
+	case held.ObservedGeneration != s.Metadata.Generation:
+		return &NotReadyError{Studio: s.Metadata.Name, Message: fmt.Sprintf(
+			"its %s condition is for generation %d, and the spec is at generation %d", kind, held.ObservedGeneration, s.Metadata.Generation)}
+	}
+	return nil
 }

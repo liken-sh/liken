@@ -1,6 +1,6 @@
 # 02, Backing tracks
 
-Proposed on 2026-12-27. Nothing is built.
+Proposed and built on 2026-12-27.
 
 People play along to a song from a phone, a computer, or a tab player. It
 arrives on two channels of the mixer, and a `Studio` knows them only by name.
@@ -23,7 +23,9 @@ spec:
 - **`returns`** is optional. It has the channels of an interface's playback
   side on which a program can send the song back. A USB mixer has as many
   channels in that direction as in the other, so this needs no cable. They are
-  numbers and not names, because nothing is plugged in there.
+  numbers and not names, because nothing is plugged in there. The channels of a
+  track with returns have to be on the same interface as the returns, because a
+  program takes the song from the card that it sends it back to.
 
 `status.backingTracks` gives the source and number of each channel, and for the
 returns, the `Sink`, its node, and the class and selector for a consumer's
@@ -51,7 +53,7 @@ The operator still changes nothing.
   of the aux input too (`/rtn/aux/mix/on`).
 
 The addresses are from the community wiki that `behringer/protocol.go` cites.
-They haven't been checked against a mixer.
+An XR18 answered all of these queries on 2026-12-27.
 
 ## What we set aside
 

@@ -31,6 +31,7 @@ For any other Prometheus, scrape port `9200` of the pods with the label
 | --- | --- | --- |
 | `studio_ready{namespace, studio}` | gauge | 1 while the `Studio` is `Ready`, otherwise 0 |
 | `studio_instruments_ready{namespace, studio}` | gauge | 1 while `InstrumentsReady` is `True`, otherwise 0. A `Studio` without instruments doesn't have it |
+| `studio_backing_tracks_ready{namespace, studio}` | gauge | 1 while `BackingTracksReady` is `True`, otherwise 0. A `Studio` without backing tracks doesn't have it |
 | `studio_mixer_ready{mixer}` | gauge | 1 while the `Mixer` is `Ready`, otherwise 0 |
 | `studio_mixer_reachable{mixer}` | gauge | 1 while the mixer answers over the network, otherwise 0. A mixer that is off is 0, so don't alert on it alone |
 | `studio_reconcile_duration_seconds{kind}` | histogram | how long the operator took to bring the status of one `Studio` or `Mixer` up to date |

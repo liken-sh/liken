@@ -23,7 +23,7 @@ import (
 
 // device is one device of a complete pool.
 type device struct {
-	driver, pool string
+	driver, pool, node string
 	resourceapi.Device
 }
 
@@ -130,7 +130,11 @@ func completePools(published []resourceapi.ResourceSlice) (devices []device, inc
 		}
 		for _, slice := range held {
 			for _, published := range slice.Spec.Devices {
-				devices = append(devices, device{driver: key.driver, pool: key.name, Device: published})
+				node := ""
+				if slice.Spec.NodeName != nil {
+					node = *slice.Spec.NodeName
+				}
+				devices = append(devices, device{driver: key.driver, pool: key.name, node: node, Device: published})
 			}
 		}
 	}

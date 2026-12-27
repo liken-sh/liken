@@ -13,7 +13,7 @@ func (s *session) compose() *mixer.Reading {
 	routing, faders := s.routing()
 	reading := &mixer.Reading{
 		Model: s.identity.model, Firmware: s.identity.firmware, Supported: true,
-		Inputs: s.inputs(faders), Behringer: &studio.BehringerStatus{USB: routing},
+		Inputs: s.inputs(faders), Behringer: &studio.BehringerStatus{USB: routing, Aux: s.aux()},
 	}
 	for _, q := range s.wanted {
 		_, known := s.values[q]
@@ -61,12 +61,33 @@ func (s *session) inputs(faders map[int]bool) []studio.MixerInput {
 			muted := !*on
 			input.Muted = &muted
 		}
+		if on := s.isOn(inputFromUSB(number)); on != nil && *on {
+			if channel, known := s.values[inputReturn(number)]; known {
+				input.FromUSB = channel.index + 1
+			}
+		}
 		if faders[number] {
 			input.FaderDecibels = s.values[fader(number)].text
 		}
 		inputs = append(inputs, input)
 	}
 	return inputs
+}
+
+// aux returns the aux input, and nil when the mixer hasn't reported its
+// name or its mute.
+func (s *session) aux() *studio.AuxInput {
+	name, named := s.values[auxName]
+	on := s.isOn(auxOn)
+	if !named && on == nil {
+		return nil
+	}
+	aux := &studio.AuxInput{Name: name.text}
+	if on != nil {
+		muted := !*on
+		aux.Muted = &muted
+	}
+	return aux
 }
 
 // preamp returns the preamp that feeds an input. It is nil when the
