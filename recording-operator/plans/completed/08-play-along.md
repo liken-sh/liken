@@ -159,9 +159,12 @@ threads.
   Between those two, the splitter had started again.
 - **PipeWire ran out of memory** once, before a session, at the 128 MiB that
   `audio-operator` allowed it. It ended, and every stream stopped for about two
-  seconds. The splitter, the screen, two recorders, and a capture of the mixer
-  took it to 95 MiB on a later run, and six more starts of the splitter didn't
-  add to that. The limit is now 512 MiB.
+  seconds. The limit is now 512 MiB. PipeWire uses memory for each stream that
+  is open at the same time, and gives back only a part of it. With the splitter,
+  the screen, and three more captures of all 18 channels, it reached 243 MiB.
+  Five more rounds of captures added 1 MiB, and starting the splitter, the
+  screen, and the listener again added nothing. It idled at 126 MiB two hours
+  after the drills, up from 88 MiB, and we don't know which event did that.
 
 ## What we set aside
 
