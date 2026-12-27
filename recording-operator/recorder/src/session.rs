@@ -7,6 +7,8 @@ use std::path::{Component, Path};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::samples::SAMPLE_BYTES;
+
 /// What to record, and what to write about it. README.md describes each
 /// field, and testdata/session.json is a complete example.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -25,6 +27,49 @@ pub struct Session {
     /// Whose notes to save.
     #[serde(default)]
     pub instruments: Vec<Instrument>,
+    /// Whether the gap log says where the first frame is on PipeWire's clock.
+    /// Another session with `align_to` needs that.
+    #[serde(default)]
+    pub log_clock: bool,
+    /// The PipeWire node to record, in place of the one in `PIPEWIRE_NODE`.
+    /// A program makes this one, so it can come and go.
+    #[serde(default)]
+    pub node: Option<String>,
+    /// The uid of a session in the same outbox whose first frame is the first
+    /// frame of these files too.
+    #[serde(default)]
+    pub align_to: Option<String>,
+    /// The space in the outbox that is for that session. The recorder writes
+    /// nothing while less is free.
+    #[serde(default)]
+    pub keep_free: Option<KeepFree>,
+    /// The name of the model that split the song into these tracks.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Which parts of the song nobody heard, from each time on.
+    #[serde(default)]
+    pub without: Vec<Without>,
+}
+
+/// The space for some audio at the sample rate of the session.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeepFree {
+    pub tracks: u32,
+    pub seconds: u32,
+}
+
+impl KeepFree {
+    pub fn bytes(self, sample_rate: u32) -> u64 {
+        u64::from(self.tracks) * u64::from(self.seconds) * u64::from(sample_rate) * SAMPLE_BYTES
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Without {
+    pub time: Timestamp,
+    pub parts: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -150,6 +195,16 @@ impl Session {
         if !is_label(&self.uid.to_ascii_lowercase()) {
             return Err(Invalid(format!("uid: got {:?}, want a UID", self.uid)));
         }
+        if self.node.as_ref().is_some_and(String::is_empty) {
+            return Err(Invalid("node: got \"\", want the name of a node".into()));
+        }
+        if let Some(other) = &self.align_to
+            && (!is_label(&other.to_ascii_lowercase()) || *other == self.uid)
+        {
+            return Err(Invalid(format!(
+                "alignTo: got {other:?}, want the UID of another session"
+            )));
+        }
         let directory = Path::new(&self.directory);
         let plain = directory.components().all(|part| match part {
             Component::Normal(name) => !name.as_encoded_bytes().starts_with(b"."),
@@ -233,6 +288,7 @@ pub mod tests {
     use serde_json::{Value, json};
 
     pub const EXAMPLE: &[u8] = include_bytes!("../testdata/session.json");
+    pub const OF_A_SONG: &[u8] = include_bytes!("../testdata/session-play-along.json");
     pub const WITH_INSTRUMENTS: &[u8] = include_bytes!("../testdata/session-instruments.json");
 
     /// The example with one value replaced. The path is a JSON pointer.
@@ -269,6 +325,48 @@ pub mod tests {
             ..session
         };
         assert_eq!(without, Session::parse(EXAMPLE).unwrap());
+    }
+
+    #[test]
+    fn the_example_of_a_song_belongs_to_the_first_example() {
+        let session = Session::parse(EXAMPLE).unwrap();
+        let song = Session::parse(OF_A_SONG).unwrap();
+        assert_eq!(song.align_to.as_ref(), Some(&session.uid));
+        assert_eq!(song.uid, format!("{}-play-along", session.uid));
+        assert_eq!(song.directory, format!("{}/play-along", session.directory));
+        assert_eq!(song.node.as_deref(), Some("liken.play-along"));
+        assert_eq!(song.keep_free.unwrap().bytes(48_000), 2_073_600_000);
+        assert_eq!(song.without[1].parts, ["vocals", "guitar"]);
+    }
+
+    #[test]
+    fn the_file_of_a_session_with_a_song_asks_for_the_clock() {
+        let mut file: Value = serde_json::from_slice(EXAMPLE).unwrap();
+        assert!(!Session::parse(EXAMPLE).unwrap().log_clock);
+        file["logClock"] = json!(true);
+        assert!(
+            Session::parse(file.to_string().as_bytes())
+                .unwrap()
+                .log_clock
+        );
+    }
+
+    #[test]
+    fn a_song_without_a_node_or_a_session_of_its_own_is_refused() {
+        let uid = serde_json::from_slice::<Value>(OF_A_SONG).unwrap()["uid"].clone();
+        for (field, value) in [
+            ("node", json!("")),
+            ("alignTo", json!("../6f1c8a52")),
+            ("alignTo", uid),
+        ] {
+            let mut song: Value = serde_json::from_slice(OF_A_SONG).unwrap();
+            song[field] = value.clone();
+            let error = Session::parse(&serde_json::to_vec(&song).unwrap()).unwrap_err();
+            assert!(
+                error.to_string().starts_with(field),
+                "{field} = {value}: got {error}"
+            );
+        }
     }
 
     #[test]

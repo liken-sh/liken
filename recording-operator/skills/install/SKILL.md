@@ -1,6 +1,6 @@
 ---
 name: install
-description: "Install recording-operator and the Recording and Recorder resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders, and the tuner to reach audio-api, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording or Recorder objects, when kubectl reports no resource type recordings or recorders, or when Capturing is Unknown with RecorderUnreachable on every session."
+description: "Install recording-operator and the Recording and Recorder resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders and the splitter of a song, and the tuner to reach audio-api, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording or Recorder objects, when kubectl reports no resource type recordings or recorders, or when Capturing is Unknown with RecorderUnreachable on every session."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/install/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -53,8 +53,8 @@ images:
     newTag: <version>
 ```
 
-The recorder, the listener, and the screen run at the same version as the operator, so
-this entry pins all three images. Don't leave it out. The base names the tag `:latest`, and a
+The recorder, the listener, the screen, and the splitter run at the same version as
+the operator, so this entry pins all of their images. Don't leave it out. The base names the tag `:latest`, and a
 machine that already has a `:latest` of the recorder's image keeps using
 that one. After an upgrade, an old recorder could then get a session file
 that it doesn't understand.
@@ -73,7 +73,10 @@ kustomization. The base puts these in the cluster:
   and check whether a `PersistentVolumeClaim` exists, in every namespace.
   For the screen of a `Recorder`, it also lets the operator write the
   status of a `Recorder`, and create, read, replace, and delete
-  `Deployment`s, `ServiceAccount`s, and `RoleBinding`s. For the tuner, it
+  `Deployment`s, `ServiceAccount`s, and `RoleBinding`s. For the keys that take
+  a part out of a song, it allows creating, reading, and deleting `Role`s, and
+  `patch` on `Recorder`s, which the operator gives to a screen and never uses
+  itself. For the tuner, it
   allows `get` on `sources/audio`, the sound of every `Source`, because
   Kubernetes lets the operator give the screens only what it has itself. The
   operator never listens. It can also create pods that claim any audio
@@ -83,7 +86,10 @@ kustomization. The base puts these in the cluster:
   allows a screen to read the
   `Recorder`s, `Studio`s, and `Recording`s there, and to create and change
   `Recording`s. Whoever takes over a screen's token can therefore also
-  destroy audio that isn't archived yet;
+  destroy audio that isn't archived yet. For a `Recorder` with
+  [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), the operator creates one more
+  `Role` in its namespace, which allows the screen to change that one
+  `Recorder`;
 - the `ClusterRole` `recorder-live` and a `ClusterRoleBinding` of the same
   name. It allows reading every `Mixer` and `Synthesizer` of the cluster. The
   operator adds the `ServiceAccount` of each screen whose `Recorder` has
@@ -95,7 +101,7 @@ kustomization. The base puts these in the cluster:
   `sources/audio` for the `Source`s of its `Studio`. Don't add `rules` or
   `subjects` to these two in your kustomization, or each apply takes the
   access away. `recorder-control`, `recorder-live`, and `recorder-tuner` are
-  the only roles that the operator can bind;
+  the only `ClusterRole`s that the operator can bind;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `recording-operator`.
 
@@ -331,6 +337,46 @@ server. Without the connection, a session still records, but
 until the session is archived. The screen shows Unknown during the
 session.
 
+### Let the operator and the screen reach the splitter
+
+This matters only for a `Recorder` with
+[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/). The operator and the screen both
+connect to the splitter on TCP port 8080. The operator reads its state, and the
+screen also tells it which parts to leave out. If a policy denies incoming
+traffic in the namespace of your studio, allow both:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-splitter
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: splitter
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: liken-system
+          podSelector:
+            matchLabels:
+              app: recording-operator
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: recording-operator
+              app.kubernetes.io/component: screen
+      ports:
+        - { protocol: TCP, port: 8080 }
+```
+
+The splitter has no password. Anyone who can reach its port can see whether a
+song plays, and choose which parts are out. It connects to nothing itself, so it
+needs no rule for outgoing traffic.
+
 ### Let the tuner reach audio-api
 
 This matters only for a `Recorder` with
@@ -393,17 +439,22 @@ Continue with [Record a session](https://liken.sh/recording/docs/guides/record-a
 
 ## Choose the images yourself
 
-The operator runs the images of the recorder and the screen from its own
-registry, at its own tag. So if you change the operator's tag, theirs
-change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>` runs
-`ghcr.io/liken-sh/recording-operator-recorder:<tag>` and
-`ghcr.io/liken-sh/recording-operator-screen:<tag>`.
+The operator runs the images of the recorder, the screen, and the splitter
+from its own registry, at its own tag. So if you change the operator's tag,
+theirs change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>`
+runs `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
+`ghcr.io/liken-sh/recording-operator-screen:<tag>`, and
+`ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The model that splits a
+song is in an image of its own, which `spec.playAlong.model.image` of a
+`Recorder` names.
 
 If you set the operator's image by digest, it has no tag to copy. Set
 the variable `RECORDER_IMAGE` too, or the operator exits with an error
 that names the variable. Set `SCREEN_IMAGE` if you use a screen. Without
 it, sessions still work, and `ScreenReady` is `False` with the reason
-`ScreenImageUnknown`:
+`ScreenImageUnknown`. If a `Recorder` has `playAlong`, set `SPLITTER_IMAGE` in
+the same way, or `PlayAlongReady` is `False` with the reason
+`SplitterImageUnknown`:
 
 ```yaml
 images:
@@ -424,10 +475,15 @@ patches:
         value:
           name: SCREEN_IMAGE
           value: ghcr.io/liken-sh/recording-operator-screen@sha256:<digest>
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SPLITTER_IMAGE
+          value: ghcr.io/liken-sh/recording-operator-splitter@sha256:<digest>
 ```
 
 Every push to `main` that changes the operator publishes a development
-build of all three images. It has no git tag, so pin the manifests to the full
+build of all four images. It has no git tag, so pin the manifests to the full
 sha of the commit, and the image to the build's version. The summary of
 the CI run for that commit shows the version:
 

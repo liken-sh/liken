@@ -284,7 +284,7 @@ mod tests {
             (vec![None; 80], 2560.),
         ];
         for (studio, height) in studios {
-            let grid = grid::lay(&studio, height);
+            let grid = grid::lay(&studio, None, height);
             let place = Place::of(grid.tuner, grid.dense);
             let words = place.base + if grid.dense { 40. } else { 0. };
             let descent = if grid.dense { 8. } else { 11. };

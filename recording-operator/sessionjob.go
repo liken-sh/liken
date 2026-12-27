@@ -135,40 +135,40 @@ func (o *operator) removeJob(j *job) error {
 // and starts it. It returns the outcome of a Job that succeeded, and nil
 // in every other case. The caller calls it only while the command is still
 // needed.
-func (o *operator) runJob(r *recording.Recording, command string, file sessionFile) (*outcome, error) {
-	held, err := o.jobs.get(r.Metadata.Namespace, childName(r, command))
+func (o *operator) runJob(r *recording.Recording, of fileSet, command string, file sessionFile) (*outcome, error) {
+	held, err := o.jobs.get(r.Metadata.Namespace, of.job(r, command))
 	if err != nil {
 		return nil, fmt.Errorf("reading the Job: %w", err)
 	}
 	if held != nil && !belongs(held.ObjectMeta, r) {
-		return nil, o.update(r, nil, archived(conditions.False, *nameTaken("Job", held.Name)))
+		return nil, o.update(r, nil, of.failed(*nameTaken("Job", held.Name)))
 	}
 	if held != nil && held.DeletionTimestamp != nil {
 		return nil, nil
 	}
-	if held != nil && r.Status.Archive.Job != string(held.UID) {
+	if held != nil && of.progress(&r.Status).Job != string(held.UID) {
 		if ended, _ := held.ended(); !ended {
-			return nil, o.reportRunning(r, command, held)
+			return nil, o.reportRunning(r, of, command, held)
 		}
 		result, err := o.outcomeOf(held)
 		if err != nil {
 			return nil, err
 		}
 		if command == commandArchive {
-			result = verified(r, held, result)
+			result = verified(r, of, held, result)
 		}
 		if result.failure == nil {
 			result.job = held
 			return &result, nil
 		}
-		if err := o.recordFailure(r, command, held, result); err != nil {
+		if err := o.recordFailure(r, of, command, held, result); err != nil {
 			return nil, err
 		}
 	}
-	if err := o.retryWhenAsked(r); err != nil {
+	if err := o.retryWhenAsked(r, of); err != nil {
 		return nil, err
 	}
-	if failure := failureOf(r, command); failure != nil {
+	if failure := failureOf(r, of, command); failure != nil {
 		if failure.RetryAt == nil || time.Now().Before(*failure.RetryAt) {
 			if failure.RetryAt != nil {
 				o.wakeAt(*failure.RetryAt)
@@ -186,33 +186,34 @@ func (o *operator) runJob(r *recording.Recording, command string, file sessionFi
 		// the new one.
 		return nil, o.removeJob(held)
 	}
-	if o.refusedLately(r.Metadata.UID, conditionArchived) {
+	if o.refusedLately(of.key(r), of.condition) {
 		return nil, nil
 	}
-	return nil, o.reportRefusal(r, conditionArchived, o.startJob(r, command, file))
+	return nil, o.reportRefusalOf(r, of, o.startJob(r, of, command, file))
 }
 
-func (o *operator) startJob(r *recording.Recording, command string, file sessionFile) error {
+func (o *operator) startJob(r *recording.Recording, of fileSet, command string, file sessionFile) error {
 	session, err := o.ensureSession(r, file)
 	if err != nil {
 		return fmt.Errorf("creating the ConfigMap of the session: %w", err)
 	}
 	wanted := newSessionJob(r, o.images.recorder, session, command)
+	wanted.Name = of.job(r, command)
 	created, err := o.jobs.create(wanted)
 	if err != nil {
 		return fmt.Errorf("creating the Job %s: %w", wanted.Name, err)
 	}
 	if !created {
-		return o.update(r, nil, archived(conditions.False, *nameTaken("Job", wanted.Name)))
+		return o.update(r, nil, of.failed(*nameTaken("Job", wanted.Name)))
 	}
-	delete(o.refusals, r.Metadata.UID)
-	return o.reportRunning(r, command, wanted)
+	delete(o.refusals, of.key(r))
+	return o.reportRunning(r, of, command, wanted)
 }
 
 // failureOf returns the last failure of a command, or nil when its last
 // Job didn't fail. A discard starts at once after a failed archive.
-func failureOf(r *recording.Recording, command string) *recording.Failure {
-	if failure := r.Status.Archive.Failure; failure != nil && failure.Command == command {
+func failureOf(r *recording.Recording, of fileSet, command string) *recording.Failure {
+	if failure := of.progress(&r.Status).Failure; failure != nil && failure.Command == command {
 		return failure
 	}
 	return nil
@@ -226,9 +227,9 @@ func failureOf(r *recording.Recording, command string) *recording.Failure {
 // later change of the Recording would start one either. A discard has no
 // failure that a person has to fix in the archive, so it always tries
 // again.
-func (o *operator) recordFailure(r *recording.Recording, command string, held *job, result outcome) error {
+func (o *operator) recordFailure(r *recording.Recording, of fileSet, command string, held *job, result outcome) error {
 	attempts := 1
-	if earlier := failureOf(r, command); earlier != nil {
+	if earlier := failureOf(r, of, command); earlier != nil {
 		attempts = earlier.Attempts + 1
 	}
 	next := &recording.Failure{Command: command, Reason: result.failure.reason, Message: result.failure.message, Attempts: attempts}
@@ -236,12 +237,13 @@ func (o *operator) recordFailure(r *recording.Recording, command string, held *j
 		due := time.Now().Add(retryDelay(attempts)).UTC().Truncate(time.Second)
 		next.RetryAt = &due
 	}
-	wanted := []conditions.Condition{archived(conditions.False, failed(next))}
+	wanted := []conditions.Condition{of.failed(failed(next))}
 	if result.missing > 0 {
 		wanted = append(wanted, lasting(r, earlierAudioMissing(r, result.missing)))
 	}
 	return o.update(r, func(s *recording.Status) {
-		s.Archive.Failure, s.Archive.Job = next, string(held.UID)
+		progress := of.progress(s)
+		progress.Failure, progress.Job = next, string(held.UID)
 	}, wanted...)
 }
 
@@ -267,13 +269,14 @@ func failed(f *recording.Failure) waiting {
 // reportRunning reports a Job that hasn't ended. After a failure, the
 // condition keeps the failure's reason until a Job succeeds, so each retry
 // doesn't post two more Events.
-func (o *operator) reportRunning(r *recording.Recording, command string, running *job) error {
-	why := waiting{reasonCopying, fmt.Sprintf("The Job %s is moving the session to %s in the claim %s", running.Name, r.Status.Archive.Directory, r.Spec.Archive.ClaimName)}
-	if r.Status.Archive.Markers != "" {
-		why = waiting{reasonMarkersChanged, fmt.Sprintf("Every track is in %s, and the Job %s is writing the current markers to session.yaml", r.Status.Archive.Directory, running.Name)}
+func (o *operator) reportRunning(r *recording.Recording, of fileSet, command string, running *job) error {
+	progress := of.progress(&r.Status)
+	why := waiting{reasonCopying, fmt.Sprintf("The Job %s is moving the %s to %s in the claim %s", running.Name, of.noun, progress.Directory, r.Spec.Archive.ClaimName)}
+	if progress.Markers != "" {
+		why = waiting{reasonMarkersChanged, fmt.Sprintf("Every track is in %s, and the Job %s is writing the current markers to session.yaml", progress.Directory, running.Name)}
 	}
 	if command == commandDiscard {
-		why = waiting{reasonDiscarding, fmt.Sprintf("The Job %s is deleting the session from the claim %s", running.Name, r.Spec.Outbox.ClaimName)}
+		why = waiting{reasonDiscarding, fmt.Sprintf("The Job %s is deleting the %s from the claim %s", running.Name, of.noun, r.Spec.Outbox.ClaimName)}
 	}
 	stuck, err := o.stuckPodOf(r, running)
 	if err != nil {
@@ -281,10 +284,10 @@ func (o *operator) reportRunning(r *recording.Recording, command string, running
 	}
 	if stuck != nil {
 		why = *stuck
-	} else if failure := failureOf(r, command); failure != nil {
+	} else if failure := failureOf(r, of, command); failure != nil {
 		why = waiting{failure.Reason, fmt.Sprintf("%s. The Job %s is trying again", failure.Message, running.Name)}
 	}
-	return o.update(r, nil, archived(conditions.False, why))
+	return o.update(r, nil, of.failed(why))
 }
 
 // podsOf returns the pods of a Job that haven't been deleted.

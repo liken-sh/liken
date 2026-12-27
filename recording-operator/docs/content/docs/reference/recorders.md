@@ -12,7 +12,7 @@ The settings that every session of a studio repeats, with a screen that shows wh
 
 ## spec
 
-What the next session records, and the screen. A new `Recording` copies every field but `screen`, `live`, and `tuner`, so an edit doesn't change a session that has started.
+What the next session records, and the screen. A new `Recording` copies every field but `screen`, `live`, `tuner`, and `playAlong`, so an edit doesn't change a session that has started.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ What the next session records, and the screen. A new `Recording` copies every fi
 | <span id="spec--screen"></span>`screen` | [object](#specscreen) | no | The screen that shows the state of the studio, and the keyboard whose space bar starts and stops a session. The operator runs one pod for both. If you leave it out, no pod runs. |
 | <span id="spec--live"></span>`live` | [object](#speclive) | no | What the screen shows of the music while no session runs. If you leave it out, the screen shows nothing of it. `live` captures no sound, and nothing of what it shows is saved. Without [`tuner`](#spec--tuner), nothing listens to the sound between sessions. It has no effect without `screen`. An edit applies to the running screen at once. See [Show what somebody plays](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays). |
 | <span id="spec--tuner"></span>`tuner` | [object](#spectuner) | no | With this field, the pod of the screen listens to the microphones of the `Studio` all the time, also when nobody records and the screen is dark. It saves none of the sound, and only the pitch leaves its memory. The screen shows the note of the loudest player, how many cents it is off, and how it moved through the last seconds, on Ready and during a session. `tuner: {}` is enough to turn it on. If you leave it out, the pod has no access to any sound. The sound comes from [`audio-api`](https://liken.sh/audio/docs/guides/listen/), and each `Recorder` takes one of the taps of the machine. `tuner` has no effect without `screen`. Adding or removing it restarts the pod of the screen. See [Show the pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch). |
+| <span id="spec--playalong"></span>`playAlong` | [object](#specplayalong) | no | Takes parts such as the vocals or the guitar out of a song while it plays, so that somebody in the room can play them. The operator runs one more pod, the splitter, which reads the song all the time, splits it, and sends it back to the mixer some seconds later without the parts in `without`. The screen shows the parts and a key for each. It is on when `backingTrack` and `model.image` are set. It has no effect without `screen`. See [Play along to a song](/docs/guides/play-along/). |
 
 ### spec.channels
 
@@ -77,18 +78,59 @@ With this field, the pod of the screen listens to the microphones of the `Studio
 | --- | --- | --- | --- |
 | <span id="spectuner--referencehertz"></span>`referenceHertz` | integer | no | The pitch of A4 in hertz, which every other note follows. An edit applies to the running screen at once. Default: `440`. |
 
+### spec.playAlong
+
+Takes parts such as the vocals or the guitar out of a song while it plays, so that somebody in the room can play them. The operator runs one more pod, the splitter, which reads the song all the time, splits it, and sends it back to the mixer some seconds later without the parts in `without`. The screen shows the parts and a key for each. It is on when `backingTrack` and `model.image` are set. It has no effect without `screen`. See [Play along to a song](/docs/guides/play-along/).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specplayalong--backingtrack"></span>`backingTrack` | string | no | The name of one of the [`backingTracks`](https://liken.sh/studio/docs/reference/studios/) of the `Studio`. It needs `returns`, on which the song comes back. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="specplayalong--model"></span>`model` | [object](#specplayalongmodel) | no | What splits the song. |
+| <span id="specplayalong--without"></span>`without` | []string | no | The names of the parts that nobody hears, such as `[vocals, guitar]`. `status.playAlong.parts` has the names that the model knows. If you leave it out, the whole song plays. The keys on the screen change this field, and so can `kubectl`. An edit applies at once. Leave it out of a manifest that Flux or `kubectl apply` owns. Otherwise each apply takes back what somebody chose with the keys. |
+
+#### spec.playAlong.model
+
+What splits the song.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specplayalongmodel--image"></span>`image` | string | no | An image that has only files: `model.json` and the weights of the model, such as `ghcr.io/liken-sh/htdemucs-6s`. The pod mounts it as a volume. An edit restarts the splitter. |
+
 ## status
 
-How the screen and the listener are doing. The operator writes it.
+How the screen, the listener, and the splitter are doing. The operator writes it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="status--listeneraddress"></span>`listenerAddress` | string | no | Where the listener serves the notes, such as `10.42.0.18:8080`. Absent while no listener runs. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the screen may listen to a `Source` of the `Studio`, and absent without `tuner`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+| <span id="status--splitteraddress"></span>`splitterAddress` | string | no | Where the splitter serves its state, such as `10.42.0.19:8080`. Absent while no splitter runs. |
+| <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | What the splitter read from the model. Absent until it has read it, and without `playAlong` in the spec. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the screen may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+
+### status.playAlong
+
+What the splitter read from the model. Absent until it has read it, and without `playAlong` in the spec.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusplayalong--image"></span>`image` | string | yes | The image of the model that the other fields are about. |
+| <span id="statusplayalong--model"></span>`model` | string | yes | The name of the model, such as `htdemucs_6s`. |
+| <span id="statusplayalong--node"></span>`node` | string | yes | The PipeWire node that carries the whole song and each of its parts, as late as they are heard. |
+| <span id="statusplayalong--resourceclaimname"></span>`resourceClaimName` | string | yes | The name of the splitter's `ResourceClaim` for the `Sink`. A pod in the same namespace that uses this claim reaches the PipeWire that has the node. |
+| <span id="statusplayalong--parts"></span>`parts` | [\[\]object](#statusplayalongparts) | yes | The parts of a song, in the order of the model. |
+
+#### status.playAlong.parts[]
+
+The parts of a song, in the order of the model.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusplayalongparts--name"></span>`name` | string | yes | The name of the part, such as `vocals`. |
+| <span id="statusplayalongparts--key"></span>`key` | string | no | The letter on the keyboard that takes the part out and brings it back. Absent for a part without one. |
 
 ### status.conditions[]
 
-`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the screen may listen to a `Source` of the `Studio`, and absent without `tuner`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
+`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the screen may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

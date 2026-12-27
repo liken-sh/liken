@@ -212,7 +212,7 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 func TestTheSchemaOfARecorder(t *testing.T) {
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
-		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {referenceHertz: 442}", ""},
+		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {referenceHertz: 442}, playAlong: {backingTrack: phone, model: {image: 'registry.example.com/a:1'}, without: [vocals]}", ""},
 		{"a screen that is never dark", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: 0s}", ""},
 		{"a dark time without a unit", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: "10"}`, "darkAfter"},
 		{"a negative dark time", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: -10m}", "darkAfter"},
@@ -225,6 +225,11 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"a pitch that is too low", minimalSpec + ", tuner: {referenceHertz: 379}", "referenceHertz"},
 		{"a pitch that is too high", minimalSpec + ", tuner: {referenceHertz: 481}", "referenceHertz"},
 		{"a pitch with a fraction", minimalSpec + ", tuner: {referenceHertz: 440.5}", "referenceHertz"},
+		{"what the keys leave behind when somebody takes playAlong out of the manifest", minimalSpec + ", playAlong: {without: [vocals]}", ""},
+		{"no part that is out", minimalSpec + ", playAlong: {backingTrack: phone, without: []}", ""},
+		{"a backing track with a name that no Studio can have", minimalSpec + ", playAlong: {backingTrack: My Phone}", "backingTrack"},
+		{"a model without an image", minimalSpec + ", playAlong: {model: {image: ''}}", "image"},
+		{"a part without a name", minimalSpec + ", playAlong: {without: ['']}", "without"},
 		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
 		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
 	}
@@ -296,11 +301,11 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // A field of a Recorder's session that a Recording doesn't have would get
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
-	created := practice(showing(true, true), tuning)
+	created := practice(showing(true, true), tuning, playingAlong)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner"} {
+	for _, field := range []string{"screen", "live", "tuner", "playAlong"} {
 		delete(settings, field)
 		if held, copied := next["spec"].(object)[field]; copied {
 			t.Errorf("the Recording has %s, %v", field, held)

@@ -159,8 +159,8 @@ Choose more than your longest session. Without the field, the limit is
 and `0s` means never.
 
 You can edit every field but `studio`. An edit applies to the next
-session, and one of `screen.darkAfter`, `live`, or `tuner.referenceHertz` to
-the running screen at once. Only another
+session, and one of `screen.darkAfter`, `live`, `playAlong`, or
+`tuner.referenceHertz` to the running screen at once. Only another
 `screen.resourceClaimTemplateName`, and adding or removing `tuner`, restart
 the pod. For another `Studio`, create another `Recorder`.
 
@@ -213,7 +213,7 @@ out too.
 
 | The screen shows | Frame | Meaning |
 | --- | --- | --- |
-| Ready | None | No session is active, and nothing is saved. Without [`spec.tuner`](#show-the-pitch), nothing listens to the sound either. |
+| Ready | None | No session is active, and nothing is saved. Without [`spec.tuner`](#show-the-pitch) and [`spec.playAlong`](/docs/guides/play-along/), nothing listens to the sound either. |
 | Not ready | None | The same, but the space bar can't start a session. The screen says why and what to do. |
 | Nothing, and the monitor is black | None | The same as Ready, for longer than `screen.darkAfter`. |
 | Starting | None | A session is active, and no audio has been saved yet. |
@@ -322,8 +322,8 @@ for them. Set `spec.live`:
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"live":{"levels":true,"notes":true}}}'
 ```
 
-**`live` captures no sound.** Without [`spec.tuner`](#show-the-pitch),
-nothing does between sessions. This is all that `live` reads, and none of it
+**`live` captures no sound.** Without [`spec.tuner`](#show-the-pitch) and
+[`spec.playAlong`](/docs/guides/play-along/), nothing does between sessions. This is all that `live` reads, and none of it
 is saved:
 
 - **`levels`** is a number for the loudness of each channel, about 20 times
@@ -382,7 +382,7 @@ is.
 **With `spec.tuner`, the pod of the screen listens to the microphones of the
 `Studio` all the time, also when nobody records and the screen is dark.** It
 saves none of the sound, and only the pitch leaves the pod's memory. Tell the
-people who use the room. Without `spec.tuner`, the pod can't hear anything.
+people who use the room. Without `spec.tuner`, that pod can't hear anything.
 
 You need
 [`audio-operator` with `audio-api`](https://liken.sh/audio/docs/guides/install/),
@@ -463,6 +463,8 @@ The tuner shows nothing for these:
   the same note as a louder channel, or an octave of it, doesn't get the tuner.
 - **The returns of an instrument in the `Studio`** that plays over MIDI. The
   screen knows its notes, and shows them with [`live.notes`](#show-what-somebody-plays).
+- **The channels of a [backing track](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track)
+  in the `Studio`,** such as a phone. Nobody tunes to a finished song.
 - **A channel that the `Recorder` doesn't record.** `spec.channels` decides
   that.
 - **All but the three loudest channels,** when many people play at once.
@@ -546,6 +548,10 @@ follows. **That includes a steady sung vowel,** so somebody who sings near an
 open microphone lights the screen. Speech and noise usually don't, because they
 don't hold one pitch.
 
+With [`spec.playAlong`](/docs/guides/play-along/), a song that plays keeps a lit
+screen on, and doesn't light a dark one. The letter of a part lights a dark
+screen, so you see whether the part is out, and starts no recording.
+
 Sound counts from -45 dBFS on. On the levels of `spec.live`, it counts until it
 falls below -55 dBFS.
 
@@ -555,6 +561,6 @@ of a laptop's panel still gives some light.
 ## Remove the screen
 
 Delete `spec.screen` to keep the settings without a pod, which also ends the
-listener, or delete the
+listener and the splitter of [a song](/docs/guides/play-along/), or delete the
 `Recorder`. Neither one ends a session. The `Recording`s and their files
 stay.

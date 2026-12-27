@@ -31,7 +31,8 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen, Live, and Tuner, so an edit applies to the next session.
+// field but Screen, Live, Tuner, and PlayAlong, so an edit applies to the next
+// session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
 	Channels Channels `json:"channels,omitzero"`
@@ -46,6 +47,39 @@ type RecorderSpec struct {
 	Screen *Screen `json:"screen,omitempty"`
 	Live   *Live   `json:"live,omitempty"`
 	Tuner  *Tuner  `json:"tuner,omitempty"`
+
+	PlayAlong *PlayAlong `json:"playAlong,omitempty"`
+}
+
+// PlayAlong takes parts out of a song that plays, so that somebody in the room
+// can play them. PlaysAlong reads it.
+//
+// Every field is optional. The keys of the parts write Without with a field
+// manager of their own, so when somebody takes playAlong out of the manifest
+// that they applied, Without stays behind alone. That has to be valid.
+type PlayAlong struct {
+	// BackingTrack is the name of a backing track of the Studio.
+	BackingTrack string         `json:"backingTrack,omitempty"`
+	Model        PlayAlongModel `json:"model,omitzero"`
+
+	// Without has the names of the parts that nobody hears.
+	Without []string `json:"without,omitempty"`
+}
+
+// PlayAlongModel is what splits a song into its parts.
+type PlayAlongModel struct {
+	// Image has only files: model.json and the weights that it names.
+	Image string `json:"image,omitempty"`
+}
+
+// PlaysAlong returns the settings for playing along, and nil when it is off.
+// It needs a backing track and a model, and a screen, whose pod tells the
+// splitter which parts are out.
+func (s RecorderSpec) PlaysAlong() *PlayAlong {
+	if s.Screen == nil || s.PlayAlong == nil || s.PlayAlong.BackingTrack == "" || s.PlayAlong.Model.Image == "" {
+		return nil
+	}
+	return s.PlayAlong
 }
 
 // Tuner lets the screen show the pitch of the channels that somebody plays.
@@ -117,14 +151,50 @@ func (s RecorderSpec) DarkTime() (time.Duration, bool) {
 	return after, err == nil && after > 0
 }
 
-// RecorderStatus is what the operator knows about the screen and the
-// listener.
+// RecorderStatus is what the operator knows about the screen, the listener,
+// and the splitter.
 type RecorderStatus struct {
 	// ListenerAddress is where the listener serves the notes, as ip:port.
 	// It is empty while no listener runs.
 	ListenerAddress string `json:"listenerAddress,omitempty"`
 
+	// SplitterAddress is where the splitter serves its state, as ip:port. It
+	// is empty while no splitter runs.
+	SplitterAddress string `json:"splitterAddress,omitempty"`
+
+	// PlayAlong is absent until the splitter has read the model of the spec.
+	PlayAlong *PlayAlongStatus `json:"playAlong,omitempty"`
+
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
+}
+
+// PlayAlongNode is the name of the PipeWire node on which the splitter offers
+// the whole song and its parts. Its channels are the left and the right side of
+// the song, and then of each part in the order of PlayAlongStatus.Parts.
+const PlayAlongNode = "liken.play-along"
+
+// PlayAlongStatus is what the splitter said about its model. It stays while the
+// splitter restarts.
+type PlayAlongStatus struct {
+	// Image is the image of the model that the rest is about.
+	Image string `json:"image"`
+	Model string `json:"model"`
+	Node  string `json:"node"`
+
+	// ResourceClaimName is the splitter's claim for the Sink. Another pod in
+	// the namespace that uses it reaches the PipeWire that has the node.
+	ResourceClaimName string `json:"resourceClaimName"`
+
+	// Parts are in the order of the model.
+	Parts []PlayAlongPart `json:"parts"`
+}
+
+// PlayAlongPart is a part of a song, such as vocals. Key is the letter that
+// takes it out and brings it back, from a to z. It is empty for a part without
+// one.
+type PlayAlongPart struct {
+	Name string `json:"name"`
+	Key  string `json:"key,omitempty"`
 }
 
 // NewRecording returns a Recording with the Recorder's settings.

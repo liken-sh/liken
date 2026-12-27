@@ -14,7 +14,7 @@ pub use turn::Turn;
 
 use std::collections::BTreeMap;
 
-use crate::contract::{Line, State};
+use crate::contract::{Line, State, Track};
 use crate::elapsed::Elapsed;
 use crate::meter::FLOOR;
 use crate::overview::Overview;
@@ -30,6 +30,9 @@ pub(crate) const KEPT: f64 = SHOWN + 2.0;
 #[derive(Default, Debug)]
 pub struct History {
     pub tracks: BTreeMap<String, Sound>,
+    /// The sides of a song as the player hears it, without the parts that are
+    /// out and some seconds after its tracks.
+    pub song: [Sound; 2],
     pub score: Score,
     pub turn: Turn,
     /// The start and the length of each loss, in seconds of the session.
@@ -175,21 +178,24 @@ impl History {
             _ => self.unsaved_since.or(Some(now)),
         };
         self.score.hear(line, self.start.is_some(), now);
-        if self.score.active()
-            || line
-                .tracks
-                .iter()
-                .any(|track| track.peak.is_some_and(|peak| peak > FLOOR))
-        {
+        let song = line.play_along.as_ref();
+        let heard = song.and_then(|song| song.heard).unwrap_or_default();
+        let heard = [heard.left, heard.right];
+        let peaks = line.tracks.iter().map(|track| track.peak).chain(heard);
+        let loudest = peaks.flatten().fold(f64::NEG_INFINITY, f64::max);
+        if self.score.active() || loudest > FLOOR {
             self.last_active = Some(now);
         }
-        if self.score.active()
-            || line
-                .tracks
-                .iter()
-                .any(|t| t.peak.is_some_and(|db| db > -70.))
-        {
+        if self.score.active() || loudest > -70. {
             self.last_detail = Some(now);
+        }
+        let song_saved = saves && song.is_some_and(|song| song.saved);
+        for (sound, peak) in self.song.iter_mut().zip(heard) {
+            let side = Track {
+                peak,
+                ..Track::default()
+            };
+            sound.hear(&side, None, now, song_saved);
         }
         for track in &line.tracks {
             let sound = self.tracks.entry(track.name.clone()).or_default();

@@ -34,6 +34,7 @@ var (
 	liveAccessResource      = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterrolebindings"}
 	clusterRolesResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterroles"}
 	roleBindingsResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}
+	rolesResource           = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "roles"}
 )
 
 // retryAfterError is the wait before the pass that follows a failed one,
@@ -55,6 +56,11 @@ type watched struct {
 	// the permission to read them still has to record.
 	synthesizers, liveAccess, tunerRole, tunerBinding *informer.Collection
 
+	// roles are only for the keys of the parts of a song, and refusedRoles is
+	// true once the API server refused to list them.
+	roles        *informer.Collection
+	refusedRoles *atomic.Bool
+
 	// refusedTuner is true once the API server refused to list the role or
 	// the binding of the tuners.
 	refusedTuner *atomic.Bool
@@ -71,7 +77,7 @@ func (w watched) needed() []*informer.Collection {
 }
 
 func (w watched) all() []*informer.Collection {
-	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding)
+	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles)
 }
 
 // synced reports whether every store that a pass needs is complete. A pass
@@ -148,6 +154,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 			},
 		})
 	}
+	refusedRoles := &atomic.Bool{}
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
 		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
@@ -170,6 +177,16 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		liveAccess: follow(named(liveAccessResource, liveRole), anyChange(signal), nil),
 
 		tunerRole: followTuner(clusterRolesResource), tunerBinding: followTuner(liveAccessResource), refusedTuner: refusedTuner,
+
+		roles: informer.Start(ctx, watcher, own(rolesResource), informer.Options{
+			Handler: anyChange(signal), Synced: signal, Recovered: signal,
+			ListFailed: func(err error) {
+				if apierrors.IsForbidden(err) && !refusedRoles.Swap(true) {
+					signal()
+				}
+			},
+		}),
+		refusedRoles: refusedRoles,
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}
@@ -177,9 +194,12 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	o.deployments = children[deployment, *deployment]{client: o.client, kind: "Deployment", watch: o.watched.deployments, versions: memo.New(), collection: deploymentsPath}
 	o.serviceAccounts = children[serviceAccount, *serviceAccount]{client: o.client, kind: "ServiceAccount", watch: o.watched.serviceAccounts, versions: memo.New(), collection: serviceAccountsPath}
 	o.roleBindings = children[roleBinding, *roleBinding]{client: o.client, kind: "RoleBinding", watch: o.watched.roleBindings, versions: memo.New(), collection: roleBindingsPath}
+	o.roles = children[role, *role]{client: o.client, kind: "Role", watch: o.watched.roles, versions: memo.New(), collection: rolesPath}
+	o.splitters = &splitterReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*splitterReader{}}
 	o.readers = &stateReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
 	defer func() {
 		o.readers.keepOnly(nil)
+		o.splitters.keepOnly(nil)
 		for _, collection := range o.watched.all() {
 			<-collection.Done()
 		}
@@ -230,7 +250,7 @@ func sourceMark(s audioSource) string {
 	if found := s.altered(); found != nil {
 		altered = *found
 	}
-	return fmt.Sprintf("%s %s %+v", s.Metadata.UID, ready.Status, altered)
+	return fmt.Sprintf("%s %s %+v %s", s.Metadata.UID, ready.Status, altered, s.Status.NodeName)
 }
 
 // markHandler starts a pass when an object is added or deleted, and when

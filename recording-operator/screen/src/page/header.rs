@@ -179,11 +179,24 @@ impl Sheet<'_> {
             width: (label - 16. - x) * u,
             height: 52. * u,
         };
-        let line = (2.5 * u).max(1.);
-        f.fill(&look::rounded(cap, 8. * u), soft);
-        f.fill(&look::rounded(cap.shrink(line), 6. * u), ground);
+        self.cap(f, cap, (8., 2.5), soft, ground);
         self.text(f, (x + 16., base), "space", 36., ink, Left);
         x
+    }
+
+    /// Draws the outline of a key on a ground, with this radius and width.
+    pub fn cap(
+        &self,
+        f: &mut Canvas,
+        cap: Rectangle,
+        (radius, width): (f32, f32),
+        edge: Color,
+        ground: Color,
+    ) {
+        let u = self.layout.unit;
+        let line = (width * u).max(1.);
+        f.fill(&look::rounded(cap, radius * u), edge);
+        f.fill(&look::rounded(cap.shrink(line), (radius - 2.) * u), ground);
     }
 
     /// Draws the tiles before the key, and gives the left edge of the last.

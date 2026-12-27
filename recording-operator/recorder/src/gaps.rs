@@ -2,8 +2,10 @@
 //! its audio: when the audio starts, and each place where silence stands
 //! for audio that is missing.
 
+use std::fs;
 use std::io;
 use std::ops::Range;
+use std::path::Path;
 
 use jiff::Timestamp;
 use rustix::io::Errno;
@@ -46,7 +48,7 @@ pub enum Cause {
     /// Another clock took over PipeWire's graph, or the graph changed its
     /// sample rate.
     ClockChanged,
-    /// The outbox had no space left.
+    /// The outbox had no space left, or only what another session needs.
     OutboxFull,
     /// The outbox failed a write for another reason.
     OutboxFailed,
@@ -105,6 +107,52 @@ pub struct Start {
     /// The time of the first frame.
     pub started_at: Timestamp,
     pub sample_rate: u32,
+    /// The first block on PipeWire's clock, so that another recorder can
+    /// start its files at the same frame. Absent when PipeWire resampled the
+    /// block, and unless the session file has `logClock`. A recorder from
+    /// before this field can't read a log that has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock: Option<Clock>,
+}
+
+/// A moment on the clock of a PipeWire graph.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Clock {
+    /// The clock of the graph's driver. Another daemon can give the same
+    /// number to another clock.
+    pub id: u32,
+    /// The number that PipeWire's daemon chose when it started.
+    pub cookie: u32,
+    /// In frames at the sample rate of the session.
+    pub position: u64,
+    /// The same moment on `CLOCK_MONOTONIC`, in nanoseconds.
+    pub nanoseconds: u64,
+}
+
+/// Reads the start and the gaps of a session from a log that another process
+/// writes. Returns `None` until the log has a whole start. It changes nothing
+/// in the file, which only the process with the session's lock may do.
+pub fn read(path: &Path) -> io::Result<Option<(Start, Vec<Gap>)>> {
+    let contents = match fs::read(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    // Another writer's append can be on its way, and has no newline or
+    // zeros for its bytes until then.
+    let mut lines = contents
+        .split_inclusive(|byte| *byte == b'\n')
+        .filter(|line| line.ends_with(b"\n"))
+        .map_while(|line| serde_json::from_slice(line).ok());
+    let Some(Line::Start(start)) = lines.next() else {
+        return Ok(None);
+    };
+    let gaps = lines.filter_map(|line| match line {
+        Line::Gap(gap) => Some(gap),
+        Line::Start(_) => None,
+    });
+    Ok(Some((start, gaps.collect())))
 }
 
 /// One line of the log.
@@ -278,12 +326,12 @@ mod tests {
     use super::*;
     use crate::volume::limited::LimitedDisk;
     use crate::volume::{Disk, Volume};
-    use std::fs;
 
     fn start() -> Line {
         Line::Start(Start {
             started_at: "2026-12-21T19:15:02.12Z".parse().unwrap(),
             sample_rate: 48_000,
+            clock: None,
         })
     }
 
@@ -308,6 +356,27 @@ mod tests {
         let mut log = Log::open(Disk.open(&path).unwrap()).unwrap();
         log.append(&lines).unwrap();
         assert_eq!(fs::read_to_string(path).unwrap(), example);
+    }
+
+    #[test]
+    fn another_process_reads_the_lines_that_are_whole() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(FILE_NAME);
+        assert_eq!(read(&path).unwrap(), None);
+        let example = include_str!("../testdata/gaps.jsonl");
+        let line = example.lines().next().unwrap();
+        for unfinished in ["", &line[..40], line, "\0\0\0\n"] {
+            fs::write(&path, unfinished).unwrap();
+            assert_eq!(read(&path).unwrap(), None, "from {unfinished:?}");
+        }
+        for unfinished in ["", "{\"gap\":{\"off", "\0\0\0\n"] {
+            let contents = format!("{example}{unfinished}");
+            fs::write(&path, &contents).unwrap();
+            let (start, gaps) = read(&path).unwrap().unwrap();
+            assert_eq!(start.clock.unwrap().position, 61_440_000);
+            assert_eq!(gaps.len(), example.lines().count() - 1);
+            assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+        }
     }
 
     #[test]

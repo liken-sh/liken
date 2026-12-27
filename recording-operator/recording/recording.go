@@ -102,6 +102,8 @@ type Spec struct {
 	MaxDuration string `json:"maxDuration,omitempty"`
 
 	Markers []Marker `json:"markers,omitempty"`
+
+	PlayAlong *SongOf `json:"playAlong,omitempty"`
 }
 
 // TimeLimit returns how long after its first sample the session ends by
@@ -172,6 +174,8 @@ type Status struct {
 
 	Archive Archive `json:"archive,omitzero"`
 
+	PlayAlong Song `json:"playAlong,omitzero"`
+
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
 
@@ -209,6 +213,9 @@ type Snapshot struct {
 	// Instruments has every instrument of the Studio, also the ones whose
 	// ports weren't there.
 	Instruments []Instrument `json:"instruments,omitempty"`
+
+	// PlayAlong is nil for a session that doesn't save the song.
+	PlayAlong *SongSource `json:"playAlong,omitempty"`
 }
 
 // Track is a channel that the session records.

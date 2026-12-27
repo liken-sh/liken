@@ -9,9 +9,10 @@ use std::io;
 
 use jiff::Timestamp;
 
+use crate::align::{Place, Reference};
 use crate::beside::{Anchor, Beside, Saved};
 use crate::clock::{Arrival, Detector, Loss};
-use crate::gaps::{self, Cause, Gap, Start, uncovered};
+use crate::gaps::{self, Cause, Clock, Gap, Start, uncovered};
 use crate::outbox::{Outbox, later};
 use crate::samples::{SAMPLE_BYTES, encode};
 use crate::state::{Reason, State};
@@ -59,6 +60,7 @@ impl Now {
 #[derive(Clone, Debug, PartialEq)]
 struct Fault {
     cause: Cause,
+    reason: Reason,
     message: String,
     retry_at: u64,
 }
@@ -84,6 +86,16 @@ pub struct Writer<V: Volume> {
     resuming: bool,
     fault: Option<Fault>,
     encoded: Vec<Vec<u8>>,
+    /// The session whose first frame is the first frame of these files too.
+    align_to: Option<Reference>,
+    /// Whether the log's start gets the place of the first block on
+    /// PipeWire's clock.
+    log_clock: bool,
+    /// The space that this session leaves to others, in bytes.
+    keep_free: u64,
+    /// Whether to look at the free space before the next block. Reading it
+    /// can take a network request, so it's once for each sync.
+    check_space: bool,
     /// Who hears of each block that was saved. It never blocks or fails.
     beside: Option<Beside>,
 }
@@ -103,8 +115,32 @@ impl<V: Volume> Writer<V> {
             fault: None,
             encoded: vec![Vec::new(); tracks],
             outbox,
+            align_to: None,
+            log_clock: false,
+            keep_free: 0,
+            check_space: true,
             beside: None,
         })
+    }
+
+    /// Makes the first frame of `session` the first frame of these files.
+    /// Files that have a start already keep it.
+    pub fn aligned_to(mut self, session: Option<Reference>) -> Self {
+        self.align_to = session;
+        self
+    }
+
+    /// Whether to log what another recorder needs to line up its files with
+    /// these.
+    pub fn logging_clock(mut self, log_clock: bool) -> Self {
+        self.log_clock = log_clock;
+        self
+    }
+
+    /// Writes nothing while the outbox has less free space than this.
+    pub fn keeping_free(mut self, bytes: u64) -> Self {
+        self.keep_free = bytes;
+        self
     }
 
     /// Tells `beside` of the files as they are, and of each block after that.
@@ -114,9 +150,17 @@ impl<V: Volume> Writer<V> {
         self
     }
 
-    /// The sample rate of the session's files, once it has any.
+    /// The sample rate of the session's files, once it's known. Files that
+    /// line up with those of another session have its rate from the start.
     pub fn sample_rate(&self) -> Option<u32> {
-        self.outbox.log().start().map(|start| start.sample_rate)
+        let aligned = || self.align_to.as_ref().map(|session| session.start);
+        let start = self.outbox.log().start().or_else(aligned);
+        start.map(|start| start.sample_rate)
+    }
+
+    /// Whether the files have a first frame.
+    pub fn has_started(&self) -> bool {
+        self.outbox.log().start().is_some()
     }
 
     /// Takes one block. `samples` has the frames of the first track, then
@@ -134,9 +178,22 @@ impl<V: Volume> Writer<V> {
             });
             return;
         }
+        let clock = (arrival.reading.rate == sample_rate).then_some(Clock {
+            id: arrival.reading.clock_id,
+            cookie: arrival.cookie,
+            position: arrival.reading.position,
+            nanoseconds: arrival.reading.nanoseconds,
+        });
+        let first = self.first_frame(clock, block_start, sample_rate);
+        if first.is_some_and(|(_, place)| place.frames < 0) {
+            // It's older than the first frame. The next blocks aren't, and at
+            // most the rest of this one becomes silence.
+            return;
+        }
 
+        self.leave_space(now);
         if self.can_try(now) {
-            match self.save(arrival.frames, sample_rate, samples, block_start) {
+            match self.save(arrival.frames, samples, first) {
                 Ok(()) => {
                     self.saved_until = self.ends_at;
                     if let Some(beside) = &self.beside {
@@ -218,18 +275,74 @@ impl<V: Volume> Writer<V> {
         (frames, block_start)
     }
 
+    /// The first frame of the files, and the place of a block after it, or
+    /// `None` once the files have a start.
+    fn first_frame(
+        &self,
+        clock: Option<Clock>,
+        block_start: Timestamp,
+        sample_rate: u32,
+    ) -> Option<(Start, Place)> {
+        if self.has_started() {
+            return None;
+        }
+        let own = Start {
+            started_at: block_start,
+            sample_rate,
+            clock: clock.filter(|_| self.log_clock),
+        };
+        let Some(session) = &self.align_to else {
+            let at_once = Place {
+                frames: 0,
+                exact: true,
+            };
+            return Some((own, at_once));
+        };
+        let place = session.place(clock, block_start);
+        let start = Start {
+            clock: None,
+            ..session.start
+        };
+        Some((start, place))
+    }
+
+    /// Stops writing when the outbox has too little space for others. That's
+    /// a fault like a full outbox, so the recording resumes in the same way.
+    fn leave_space(&mut self, now: Now) {
+        if self.keep_free == 0 || self.fault.is_some() || !std::mem::take(&mut self.check_space) {
+            return;
+        }
+        if self
+            .outbox
+            .free_bytes()
+            .is_ok_and(|free| free < self.keep_free)
+        {
+            self.fault = Some(Fault {
+                cause: Cause::OutboxFull,
+                reason: Reason::OutboxReserved,
+                message: String::new(),
+                retry_at: now.monotonic + RETRY_NANOSECONDS,
+            });
+        }
+    }
+
     fn save(
         &mut self,
         frames: u32,
-        sample_rate: u32,
         samples: &[f32],
-        block_start: Timestamp,
+        first: Option<(Start, Place)>,
     ) -> io::Result<()> {
-        if self.sample_rate().is_none() {
-            self.outbox.start(Start {
-                started_at: block_start,
-                sample_rate,
-            })?;
+        if let Some((start, place)) = first {
+            self.outbox.start(start)?;
+            // An estimate counts also when it's no time at all, because the
+            // log is what says that these files line up only roughly.
+            if place.frames > 0 || !place.exact {
+                self.lose(Loss {
+                    cause: Cause::RecorderStopped,
+                    frames: place.frames as u64,
+                    exact: place.exact,
+                });
+            }
         }
         if !self.unlogged.is_empty() {
             self.outbox.log_gaps(&self.unlogged)?;
@@ -248,7 +361,7 @@ impl<V: Volume> Writer<V> {
     /// the session's first saved audio there is no timeline, and nothing
     /// to count.
     fn lose(&mut self, loss: Loss) {
-        if self.sample_rate().is_none() {
+        if !self.has_started() {
             return;
         }
         let gap = Gap {
@@ -279,8 +392,13 @@ impl<V: Volume> Writer<V> {
     }
 
     fn fail(&mut self, error: &io::Error, now: Now) {
+        let cause = cause_of(error);
         self.fault = Some(Fault {
-            cause: cause_of(error),
+            cause,
+            reason: match cause {
+                Cause::OutboxFull => Reason::OutboxFull,
+                _ => Reason::OutboxFailed,
+            },
             message: error.to_string(),
             retry_at: now.monotonic + RETRY_NANOSECONDS,
         });
@@ -304,7 +422,7 @@ impl<V: Volume> Writer<V> {
     fn bytes_to_resume(&self) -> u64 {
         // A full outbox before the first audio leaves no rate to read.
         let rate = u64::from(self.sample_rate().unwrap_or(48_000));
-        RESUME_SECONDS * rate * SAMPLE_BYTES * self.tracks as u64
+        self.keep_free + RESUME_SECONDS * rate * SAMPLE_BYTES * self.tracks as u64
     }
 
     /// Writes the headers, and returns when the storage has the audio.
@@ -318,6 +436,7 @@ impl<V: Volume> Writer<V> {
         }
         match self.outbox.sync(saved_until) {
             Ok(()) => {
+                self.check_space = true;
                 self.synced = self.outbox.frames();
                 if let Some(beside) = &self.beside {
                     beside.synced();
@@ -368,11 +487,12 @@ impl<V: Volume> Writer<V> {
                 exact: true,
             });
         }
-        if let (Some(ends_at), Some(rate)) = (self.ends_at, self.sample_rate()) {
+        let start = self.outbox.log().start();
+        if let (Some(ends_at), Some(Start { sample_rate, .. })) = (self.ends_at, start) {
             // The files end with the last block, which can have come long
             // before the recorder stops. With the time of now, the next
             // recorder would miss what is between the two.
-            let ends_at = later(ends_at, i128::from(dropped), rate);
+            let ends_at = later(ends_at, i128::from(dropped), sample_rate);
             // This has to come before the last sync of the audio. When that
             // fails, the disk may refuse the gap log too. The files are then
             // shorter than this position, and whoever opens them next logs
@@ -443,21 +563,21 @@ impl<V: Volume> Writer<V> {
     /// [`free_bytes`](Self::free_bytes) returned.
     pub fn state(&self, waiting: Option<(Reason, String)>, free: Option<u64>) -> State {
         let fault = self.fault.as_ref().map(|fault| {
-            if fault.cause == Cause::OutboxFull {
-                let message = format!(
-                    "The outbox has {} bytes free, and recording resumes when it has {}: {}",
-                    free.unwrap_or(0),
-                    self.bytes_to_resume(),
+            let (has, needs) = (free.unwrap_or(0), self.bytes_to_resume());
+            let message = match fault.reason {
+                Reason::OutboxReserved => format!(
+                    "The outbox has {has} bytes free, and the recorder leaves them to the session. Recording resumes when it has {needs}"
+                ),
+                Reason::OutboxFull => format!(
+                    "The outbox has {has} bytes free, and recording resumes when it has {needs}: {}",
                     fault.message
-                );
-                (Reason::OutboxFull, message)
-            } else {
-                let message = format!(
+                ),
+                _ => format!(
                     "Writing to the outbox failed, and the recorder tries again every second: {}",
                     fault.message
-                );
-                (Reason::OutboxFailed, message)
-            }
+                ),
+            };
+            (fault.reason, message)
         });
         let (reason, message) = fault.or(waiting).unzip();
         let start = self.outbox.log().start();

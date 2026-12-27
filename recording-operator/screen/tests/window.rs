@@ -169,9 +169,10 @@ const AMBER: [u8; 3] = [0xe0, 0x87, 0x2f];
 #[test]
 fn the_window_shows_the_stream_and_comes_back_after_it_ends() {
     let workspace = Workspace::new("stream");
-    // The stream breaks off after two seconds of Recording, and the next
-    // connection is Interrupted.
-    let url = control(&[("recording", 2), ("interrupted", 20)]);
+    // The stream breaks off after eight seconds of Recording, and the next
+    // connection is Interrupted. The window can start seconds later than the
+    // stream on a slow machine.
+    let url = control(&[("recording", 8), ("interrupted", 20)]);
 
     let run = run(
         &workspace,
@@ -181,7 +182,7 @@ fn the_window_shows_the_stream_and_comes_back_after_it_ends() {
             "--capture",
             &workspace.0.to_string_lossy(),
             "--capture-at",
-            "1,5",
+            "1,12",
             "--quit-after",
             "25",
         ],
@@ -192,7 +193,7 @@ fn the_window_shows_the_stream_and_comes_back_after_it_ends() {
     let recording = workspace.picture("001.00.png");
     assert_eq!(recording.dimensions(), (1920, 1080));
     assert_eq!(recording.get_pixel(5, 500).0, RED);
-    let interrupted = workspace.picture("005.00.png");
+    let interrupted = workspace.picture("012.00.png");
     assert_eq!(interrupted.get_pixel(5, 50).0, AMBER);
     assert_ne!(interrupted.get_pixel(5, 500).0, RED);
 }
@@ -269,7 +270,9 @@ fn a_dark_window_is_black_and_stays_until_the_stream_ends() {
         assert!(picture.pixels().all(|pixel| pixel.0 == [0; 3]), "{name}");
     }
     assert_eq!(workspace.picture("018.00.png").get_pixel(5, 500).0, RED);
-    assert!(run.cpu < 3.0, "the program used {} s of CPU time", run.cpu);
+    // A loop that spins needs most of the 18 seconds. The program needs 4 on a
+    // busy laptop, for a session that draws with the processor.
+    assert!(run.cpu < 6.0, "the program used {} s of CPU time", run.cpu);
 }
 
 /// The compositor keeps the last picture of a client that draws no more, so

@@ -1,11 +1,12 @@
 package main
 
-// The operator starts pods from three images, and all of them have to be
+// The operator starts pods from four images, and all of them have to be
 // of its own release. It reads its image from its pod. The recorder's
-// pods, the archive's Jobs, and the screens run images beside it at the
-// same tag, so one tag in a kustomization sets all of them. RECORDER_IMAGE
-// and SCREEN_IMAGE override that. A cluster that sets the operator's image
-// by digest needs them, because a digest has no tag to copy.
+// pods, the archive's Jobs, the screens, and the splitters run images beside
+// it at the same tag, so one tag in a kustomization sets all of them.
+// RECORDER_IMAGE, SCREEN_IMAGE, and SPLITTER_IMAGE override that. A cluster
+// that sets the operator's image by digest needs them, because a digest has
+// no tag to copy.
 
 import (
 	"fmt"
@@ -20,6 +21,7 @@ import (
 const (
 	recorderImageVariable = "RECORDER_IMAGE"
 	screenImageVariable   = "SCREEN_IMAGE"
+	splitterImageVariable = "SPLITTER_IMAGE"
 
 	// operatorContainer is the name of the container in
 	// deploy/operator.yaml that runs this program.
@@ -37,6 +39,11 @@ type images struct {
 	// starting, so that a cluster that sets RECORDER_IMAGE alone keeps
 	// recording.
 	screenProblem error
+
+	// splitter takes the parts out of a song, and splitterProblem is why it
+	// is empty.
+	splitter        string
+	splitterProblem error
 }
 
 // findImages reads the operator's own pod. The operator calls it once,
@@ -59,6 +66,7 @@ func findImages(client *apiclient.Client, namespace, name string) (images, error
 		return images{}, err
 	}
 	found.screen, found.screenProblem = imageBeside(found.own, "screen", screenImageVariable)
+	found.splitter, found.splitterProblem = imageBeside(found.own, "splitter", splitterImageVariable)
 	return found, nil
 }
 

@@ -1,0 +1,18 @@
+# The file that the splitter's Dockerfile fetches and its image ships, for
+# the SBOM record in the image. latest.sh --bump writes the version, url,
+# sha256, purl, and cpe, and toolchains/pin.sh describes each field. `ci
+# pins` fails when the Dockerfile's URL or digest differs from this entry.
+#
+# OpenVINO's runtime archive. docs/licensing/readme.txt in the archive
+# puts the runtime's libraries under the Intel OpenVINO Distribution
+# License, in docs/licensing/EULA.txt, and the headers and oneTBB under
+# the Apache License 2.0. The image has those files under
+# /usr/share/doc/openvino/.
+[openvino]
+version = "2026.5.1"
+url = "https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.5.1/linux/openvino_toolkit_ubuntu26_2026.5.1.23908.ab249a03430_x86_64.tgz"
+sha256 = "017f02ec14ca05fd9bbe450d136984ea36c921b328e0e60ca2018847713089f5"
+purl = "pkg:generic/openvino@2026.5.1?download_url=https://storage.openvinotoolkit.org/repositories/openvino/packages/2026.5.1/linux/openvino_toolkit_ubuntu26_2026.5.1.23908.ab249a03430_x86_64.tgz&checksum=sha256:017f02ec14ca05fd9bbe450d136984ea36c921b328e0e60ca2018847713089f5"
+license = "LicenseRef-Intel-OpenVINO-Distribution-License AND Apache-2.0"
+type = "library"
+cpe = "cpe:2.3:a:intel:openvino:2026.5.1:*:*:*:*:*:*:*"

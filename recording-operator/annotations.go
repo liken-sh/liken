@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
-	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
@@ -82,14 +81,14 @@ func (o *operator) patch(r *recording.Recording, what string, metadata map[strin
 // annotation, so the next Job starts now. The status comes first. An
 // operator that restarts between the two writes finds the annotation
 // again, and starts the same Job.
-func (o *operator) retryWhenAsked(r *recording.Recording) error {
+func (o *operator) retryWhenAsked(r *recording.Recording, of fileSet) error {
 	if _, asked := r.Metadata.Annotations[annotationRetryArchive]; !asked {
 		return nil
 	}
-	delete(o.refusals, r.Metadata.UID)
-	if r.Status.Archive.Failure != nil {
+	delete(o.refusals, of.key(r))
+	if of.progress(&r.Status).Failure != nil {
 		why := waiting{reasonCopying, "A new Job starts, because of the annotation " + annotationRetryArchive}
-		if err := o.update(r, func(s *recording.Status) { s.Archive.Failure = nil }, archived(conditions.False, why)); err != nil {
+		if err := o.update(r, func(s *recording.Status) { of.progress(s).Failure = nil }, of.failed(why)); err != nil {
 			return err
 		}
 	}
@@ -108,8 +107,8 @@ func (o *operator) clearRetry(r *recording.Recording) error {
 // writing, so its pods have to be gone first.
 func (o *operator) discard(r *recording.Recording) error {
 	if r.Status.Archive.Markers != "" {
-		// The archive has every track, so the outbox has nothing to delete.
-		return o.removeFinalizer(r)
+		// The archive has every track, so the outbox has none to delete.
+		return o.discardSong(r)
 	}
 	archive, err := o.jobs.get(r.Metadata.Namespace, childName(r, commandArchive))
 	if err != nil {
@@ -126,9 +125,9 @@ func (o *operator) discard(r *recording.Recording) error {
 		o.log("the outbox claim %s/%s doesn't exist, so the Recording %s has no audio left to discard", r.Metadata.Namespace, r.Spec.Outbox.ClaimName, r.Metadata.Name)
 		return o.removeFinalizer(r)
 	}
-	result, err := o.runJob(r, commandDiscard, recorderSession(r, nil))
+	result, err := o.runJob(r, ofSession, commandDiscard, recorderSession(r, nil))
 	if err != nil || result == nil {
 		return err
 	}
-	return o.removeFinalizer(r)
+	return o.discardSong(r)
 }

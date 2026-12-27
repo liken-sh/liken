@@ -10,6 +10,21 @@ pub enum Kind {
     Notes(usize, usize),
 }
 
+/// The place of the line with the parts of a song. It is no row, because it
+/// keeps its height when the rows get lower.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strip {
+    pub column: usize,
+    pub top: f32,
+    pub height: f32,
+    /// The size of its text.
+    pub text: f32,
+}
+
+/// Its height and text on the usual page, and on a page with low rows.
+const STRIP: (f32, f32) = (46., 28.);
+const LOW_STRIP: (f32, f32) = (30., 20.);
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub kind: Kind,
@@ -21,6 +36,8 @@ pub struct Row {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Grid {
     pub rows: Vec<Row>,
+    /// Only a studio with a song that is split has it.
+    pub strip: Option<Strip>,
     /// How many columns the rows are in.
     pub columns: usize,
     /// The tuner is low, to give the rows its height.
@@ -49,36 +66,62 @@ const LEAST: f32 = 26.;
 /// With few inputs, higher rows make the levels easier to compare.
 const HIGHEST: f32 = 80.;
 
-/// The rows of the list, with their height in rows and the gap above them.
-/// An input that is an instrument has the number of its parts.
-fn list(inputs: &[Option<usize>]) -> Vec<(Kind, f32, f32)> {
+/// One row of the list, and the space around it that doesn't change with the
+/// height of the rows.
+struct Item {
+    kind: Kind,
+    /// Its height in rows.
+    rows: f32,
+    above: f32,
+    below: f32,
+}
+
+/// The rows of these inputs. An input that is an instrument has the number of
+/// its parts. The input at `song` has a strip of this height under its row.
+fn list(inputs: &[Option<usize>], song: Option<usize>, strip: f32) -> Vec<Item> {
     let mut list = Vec::new();
     for (i, parts) in inputs.iter().enumerate() {
         let parts = parts.unwrap_or(0);
         // The notes of a single sound have room for both hands.
-        let height = if parts == 1 { 2. } else { 1. };
+        let rows = if parts == 1 { 2. } else { 1. };
         for part in 0..parts {
-            let gap = if part == 0 { 14. } else { 0. };
-            list.push((Kind::Notes(i, part), height, gap));
+            list.push(Item {
+                kind: Kind::Notes(i, part),
+                rows,
+                above: if part == 0 { 14. } else { 0. },
+                below: 0.,
+            });
         }
-        list.push((Kind::Sound(i), 1., 0.));
+        list.push(Item {
+            kind: Kind::Sound(i),
+            rows: 1.,
+            above: 0.,
+            below: if song == Some(i) { strip } else { 0. },
+        });
     }
     list
 }
 
-/// Lays out these inputs on a page of this height.
-pub fn lay(inputs: &[Option<usize>], height: f32) -> Grid {
-    let list = list(inputs);
+/// Lays out these inputs on a page of this height. `song` is the place in the
+/// list of the input whose parts have a line under it.
+pub fn lay(inputs: &[Option<usize>], song: Option<usize>, height: f32) -> Grid {
     let bottom = height - FOOT;
     // The height of a row when these rows go into one column.
-    let fit = |rows: &[(Kind, f32, f32)], top: f32| {
-        let gaps: f32 = rows.iter().map(|(.., gap)| gap).sum();
-        let count: f32 = rows.iter().map(|(_, height, _)| height).sum();
+    let fit = |items: &[Item], top: f32| {
+        let gaps: f32 = items.iter().map(|item| item.above + item.below).sum();
+        let count: f32 = items.iter().map(|item| item.rows).sum();
         (bottom - top - gaps) / count.max(1.)
     };
+    let mut strip = STRIP;
+    let mut list = self::list(inputs, song, strip.0);
     let usual = TUNER.0 + TUNER.1;
     let low = LOW_TUNER.0 + LOW_TUNER.1 + 8.;
-    let (tuner, top, split) = if fit(&list, usual) >= TALL {
+    let roomy = fit(&list, usual) >= TALL;
+    if !roomy {
+        strip = LOW_STRIP;
+        list = self::list(inputs, song, strip.0);
+    }
+    let (tuner, top, split) = if roomy {
         (TUNER, usual, list.len())
     } else if fit(&list, low) >= LEAST {
         (LOW_TUNER, low, list.len())
@@ -98,18 +141,28 @@ pub fn lay(inputs: &[Option<usize>], height: f32) -> Grid {
         small,
         bottom: top,
         rows: Vec::new(),
+        strip: None,
     };
-    for (column, rows) in [left, right].into_iter().enumerate() {
+    for (column, items) in [left, right].into_iter().enumerate() {
         let mut y = top;
-        for (kind, height, gap) in rows {
-            y += gap;
+        for item in items {
+            y += item.above;
             grid.rows.push(Row {
-                kind: *kind,
+                kind: item.kind,
                 column,
                 top: y,
-                height: height * unit,
+                height: item.rows * unit,
             });
-            y += height * unit;
+            y += item.rows * unit;
+            if item.below > 0. {
+                grid.strip = Some(Strip {
+                    column,
+                    top: y,
+                    height: item.below,
+                    text: strip.1,
+                });
+            }
+            y += item.below;
         }
         grid.bottom = grid.bottom.max(y);
     }
@@ -128,7 +181,7 @@ mod tests {
 
     #[test]
     fn seven_inputs_and_a_synthesizer_fill_the_usual_page() {
-        let grid = lay(&studio(7, Some(1)), 1080.);
+        let grid = lay(&studio(7, Some(1)), None, 1080.);
         assert_eq!((grid.dense, grid.columns, grid.text), (false, 1, 36.));
         assert_eq!(grid.rows[0].top, 452.);
         assert_eq!(grid.rows[7].height, 2. * grid.rows[0].height);
@@ -147,10 +200,14 @@ mod tests {
             (30, Some(16), 2),
             (31, Some(16), 2),
         ];
-        for (inputs, parts, columns) in cases {
+        let songs = |inputs: usize| [None, Some(0), Some(inputs - 1)];
+        let cases = cases
+            .iter()
+            .flat_map(|case| songs(case.0).map(|song| (case, song)));
+        for (&(inputs, parts, columns), song) in cases {
             for height in [1080., 2240.] {
-                let grid = lay(&studio(inputs, parts), height);
-                let name = format!("{inputs} inputs and {parts:?} parts on {height}");
+                let grid = lay(&studio(inputs, parts), song, height);
+                let name = format!("{inputs} inputs and {parts:?} parts on {height}, {song:?}");
                 if height == 1080. {
                     assert_eq!(grid.columns, columns, "{name}");
                 }
@@ -165,9 +222,40 @@ mod tests {
         }
     }
 
+    /// The strip is under the row of the song, and nothing else is there.
+    #[test]
+    fn the_parts_of_a_song_have_a_strip_under_its_row() {
+        for (inputs, parts, song, height) in [
+            (7, Some(2), 6, 46.),
+            (4, None, 0, 46.),
+            (18, Some(5), 17, 30.),
+            (18, Some(16), 17, 30.),
+            (30, Some(16), 3, 30.),
+        ] {
+            let name = format!("{inputs} inputs and {parts:?} parts");
+            let grid = lay(&studio(inputs, parts), Some(song), 1080.);
+            let strip = grid.strip.unwrap();
+            assert_eq!(strip.height, height, "{name}");
+            let row = &grid.rows[song];
+            assert_eq!(row.kind, Kind::Sound(song));
+            assert_eq!(
+                (row.column, row.top + row.height),
+                (strip.column, strip.top)
+            );
+            let next = grid.rows.get(song + 1);
+            let next = next.filter(|next| next.column == strip.column);
+            let end = strip.top + strip.height;
+            assert!(next.is_none_or(|next| next.top >= end), "{name}");
+            assert!(end <= grid.bottom, "{name}");
+            let without = lay(&studio(inputs, parts), None, 1080.);
+            assert_eq!(without.strip, None);
+            assert!(row.height <= without.rows[song].height, "{name}");
+        }
+    }
+
     #[test]
     fn rows_of_a_column_do_not_overlap() {
-        let grid = lay(&studio(30, Some(16)), 1080.);
+        let grid = lay(&studio(30, Some(16)), None, 1080.);
         for [above, below] in grid.rows.array_windows() {
             assert!(
                 above.column < below.column || above.top + above.height <= below.top + 0.01,
@@ -185,14 +273,14 @@ mod tests {
             (15, None, true),
             (14, Some(8), true),
         ] {
-            let grid = lay(&studio(inputs, parts), 1080.);
+            let grid = lay(&studio(inputs, parts), None, 1080.);
             assert_eq!(grid.dense, dense, "{inputs} inputs and {parts:?} parts");
         }
     }
 
     #[test]
     fn a_studio_without_inputs_has_the_tuner_alone() {
-        let grid = lay(&[], 1080.);
+        let grid = lay(&[], None, 1080.);
         assert!(grid.rows.is_empty());
         assert_eq!(grid.tuner, TUNER);
     }

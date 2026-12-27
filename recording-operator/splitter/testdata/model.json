@@ -1,0 +1,15 @@
+{
+  "name": "htdemucs_6s",
+  "format": "onnx",
+  "file": "htdemucs_6s.onnx",
+  "sampleRate": 44100,
+  "window": 343980,
+  "parts": [
+    { "name": "drums", "key": "d" },
+    { "name": "bass", "key": "b" },
+    { "name": "other", "key": "o" },
+    { "name": "vocals", "key": "v" },
+    { "name": "guitar", "key": "g" },
+    { "name": "piano", "key": "p" }
+  ]
+}

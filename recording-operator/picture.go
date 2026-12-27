@@ -60,6 +60,8 @@ type picture struct {
 	Unsaved *picturedLast `json:"unsaved,omitempty"`
 	// Tuner comes with every state but unknown.
 	Tuner *picturedTuner `json:"tuner,omitempty"`
+	// PlayAlong comes with every state but unknown.
+	PlayAlong *picturedSong `json:"playAlong,omitempty"`
 }
 
 type picturedSession struct {

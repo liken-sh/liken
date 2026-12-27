@@ -46,6 +46,8 @@ type operator struct {
 	deployments     children[deployment, *deployment]
 	serviceAccounts children[serviceAccount, *serviceAccount]
 	roleBindings    children[roleBinding, *roleBinding]
+	roles           children[role, *role]
+	splitters       *splitterReaders
 
 	// replaced is what each session keeps from its last pod, by the UID of
 	// the Recording.
@@ -109,18 +111,22 @@ func (o *operator) pass(ctx context.Context) error {
 	}
 
 	existing := map[string]bool{}
-	for _, each := range recordings {
-		existing[each.Metadata.UID] = true
+	for index := range recordings {
+		existing[recordings[index].Metadata.UID] = true
+		existing[songUID(&recordings[index])] = true
 	}
 	o.readers.keepOnly(existing)
 	forget(o.replaced, existing)
 	forget(o.unreadable, existing)
 	forget(o.warned, existing)
 	recorders := o.listRecorders()
-	for _, each := range recorders {
+	c.recorders = map[string]*recording.Recorder{}
+	for index, each := range recorders {
 		existing[each.Metadata.UID] = true
+		c.recorders[each.Metadata.Namespace+"/"+each.Metadata.Name] = &recorders[index]
 	}
 	forget(o.refusals, existing)
+	o.splitters.keepOnly(existing)
 
 	var problems []error
 	for index := range readable {
@@ -147,7 +153,7 @@ func (o *operator) pass(ctx context.Context) error {
 			break
 		}
 		each := &recorders[index]
-		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners)); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners), o.settlePlayAlong(each, c)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}
@@ -186,5 +192,7 @@ func (o *operator) settle(r *recording.Recording, c *cluster) error {
 	if o.overLimit(r) {
 		o.wakeAt(time.Now())
 	}
-	return nil
+	// The song comes last, so that no fault of it keeps the session from a
+	// step.
+	return o.captureSong(r, c)
 }

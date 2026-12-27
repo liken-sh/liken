@@ -32,6 +32,17 @@ type sessionFile struct {
 	// Instruments is absent when there are none, because a recorder of an
 	// earlier release refuses the field.
 	Instruments []sessionInstrument `json:"instruments,omitempty"`
+
+	// LogClock is only in the file of a session with a song. The log then has
+	// what the song's recorder needs to line up its files.
+	LogClock bool `json:"logClock,omitempty"`
+
+	// The others are only in the file of a song (songsession.go).
+	Node     string              `json:"node,omitempty"`
+	AlignTo  string              `json:"alignTo,omitempty"`
+	KeepFree *keptSpace          `json:"keepFree,omitempty"`
+	Model    string              `json:"model,omitempty"`
+	Without  []recording.Without `json:"without,omitempty"`
 }
 
 type sessionInstrument struct {
@@ -128,7 +139,9 @@ func list[T any](items []T) []T {
 // names the Recording. The instruments have only the ports that the pod
 // claims.
 func recorderSession(r *recording.Recording, ports []recording.Port) sessionFile {
-	return sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil).with(r.Status.Snapshot.Instruments, ports)
+	file := sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil).with(r.Status.Snapshot.Instruments, ports)
+	file.LogClock = hasSong(r)
+	return file
 }
 
 // archiveSession returns the file for the archive Job. It has every port

@@ -47,6 +47,9 @@ pub struct Arrival {
     /// no relation to each other.
     pub connection: u32,
     pub stream: u32,
+    /// The number that PipeWire's daemon chose when it started. It says
+    /// whether another process reads the clock of the same daemon.
+    pub cookie: u32,
     /// Why the time since the previous stream has no audio.
     pub reopened: Cause,
     pub reading: Reading,
@@ -210,7 +213,7 @@ pub const SECOND: i128 = 1_000_000_000;
 /// when the driver's thread wakes late, and the next cycle makes up for
 /// that, so a short lead means nothing. A lead of less than two cycles
 /// means nothing either, when that's longer.
-const TOLERANCE: i128 = SECOND / 10;
+pub const TOLERANCE: i128 = SECOND / 10;
 
 /// How much faster one clock may run than the other, in parts per
 /// million. The sound card's crystal sets the pace of the audio, and the
@@ -422,6 +425,7 @@ mod tests {
         Arrival {
             connection: 1,
             stream: 1,
+            cookie: 9,
             reopened: Cause::SignalLost,
             reading: Reading {
                 clock_id: 40,

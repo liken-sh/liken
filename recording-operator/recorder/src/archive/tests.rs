@@ -1,7 +1,7 @@
 use super::*;
 use crate::gaps::{Cause, Gap, Start};
 use crate::session::Marker;
-use crate::session::tests::EXAMPLE;
+use crate::session::tests::{EXAMPLE, OF_A_SONG};
 use crate::wav::reader;
 use std::collections::BTreeMap;
 use std::os::unix::fs::FileExt;
@@ -42,6 +42,7 @@ impl Fixture {
             .start(Start {
                 started_at,
                 sample_rate: RATE,
+                clock: None,
             })
             .unwrap();
         let tracks: Vec<Vec<u8>> = (0..names.len())
@@ -261,7 +262,14 @@ fn the_directory_of_another_session_gets_no_files() {
         gaps: Vec::new(),
     };
     fs::create_dir_all(fixture.target()).unwrap();
-    let yaml = summary::write(&other, &audio, &Sums::new(), &NotesSums::new()).unwrap();
+    let yaml = summary::write(
+        &other,
+        &audio,
+        &Sums::new(),
+        &NotesSums::new(),
+        Alignment::None,
+    )
+    .unwrap();
     fs::write(fixture.target().join("session.yaml"), &yaml).unwrap();
     let report = fixture.run();
     assert_eq!(report.failed[0].reason, Reason::NameConflict);
@@ -679,4 +687,59 @@ fn the_summary_keeps_the_hash_of_what_was_recorded_and_not_of_a_changed_file() {
         assert_eq!(recorded(&fixture)[3], want("vocal.wav"));
         assert!(!fixture.source().exists());
     }
+}
+
+/// The recording of a song that a session played along to, and that session
+/// in the same outbox and archive.
+fn a_song_beside_its_session() -> (Fixture, Session) {
+    let session = Fixture::new();
+    let song = Session::parse(OF_A_SONG).unwrap();
+    let directory = session.outbox().join(&song.uid);
+    fs::create_dir(&directory).unwrap();
+    let names: Vec<String> = song.tracks.iter().map(|t| t.file_name()).collect();
+    let mut outbox = Outbox::open(Disk, &directory, &names).unwrap();
+    let start = Outbox::open(Disk, &session.source(), &session.tracks())
+        .unwrap()
+        .log()
+        .start()
+        .unwrap();
+    outbox.start(start).unwrap();
+    let audio = vec![vec![7; FRAMES as usize * 3]; names.len()];
+    outbox.write(0, FRAMES, &audio).unwrap();
+    outbox.sync(ENDED_AT.parse().unwrap()).unwrap();
+    (session, song)
+}
+
+#[test]
+fn a_song_goes_to_a_directory_of_its_session_and_neither_disturbs_the_other() {
+    let (session, song) = a_song_beside_its_session();
+    assert!(session.run().complete);
+    let summary_of_the_session = || fs::read(session.target().join("session.yaml")).unwrap();
+    let before = summary_of_the_session();
+    let report = run(&song, &session.outbox(), &session.archive());
+    assert_eq!((report.complete, report.failed), (true, vec![]));
+
+    let target = session.archive().join(&song.directory);
+    assert_eq!(files(&target).len(), song.tracks.len() + 1);
+    let yaml = fs::read(target.join("session.yaml")).unwrap();
+    let summary: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&yaml).unwrap();
+    assert_eq!(summary["alignedTo"]["uid"], session.session.uid.as_str());
+    // The session has a gap whose length is an estimate.
+    assert_eq!(summary["alignedTo"]["exact"], false);
+    assert_eq!(fs::read_dir(session.outbox()).unwrap().count(), 0);
+
+    // A new marker runs the archive of the session again.
+    assert!(session.run().complete);
+    assert_eq!(summary_of_the_session(), before);
+    assert_eq!(files(&target).len(), song.tracks.len() + 1);
+}
+
+#[test]
+fn a_song_whose_session_is_not_in_the_archive_lines_up_only_roughly() {
+    let (session, song) = a_song_beside_its_session();
+    let report = run(&song, &session.outbox(), &session.archive());
+    assert!(report.complete);
+    let target = session.archive().join(&song.directory);
+    let yaml = fs::read_to_string(target.join("session.yaml")).unwrap();
+    assert!(yaml.contains("exact: false"), "{yaml}");
 }

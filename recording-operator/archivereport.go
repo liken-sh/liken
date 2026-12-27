@@ -132,10 +132,10 @@ func (o *operator) outcomeOf(j *job) (outcome, error) {
 // The failure Missing without a file says that the session has no
 // directory in the outbox. The recorder makes it when it starts, so that
 // is no failure when no recorder ran.
-func verified(r *recording.Recording, j *job, result outcome) outcome {
+func verified(r *recording.Recording, of fileSet, j *job, result outcome) outcome {
 	report := result.report
 	if result.failure != nil {
-		if report != nil && !hasAudio(r) && r.Status.Recorder != recording.RecorderStarted &&
+		if report != nil && !of.hasDirectory(r) &&
 			len(report.Failed) == 1 && report.Failed[0].Reason == reasonMissing && report.Failed[0].File == "" {
 			return outcome{report: report}
 		}
@@ -149,14 +149,14 @@ func verified(r *recording.Recording, j *job, result outcome) outcome {
 		return outcome{failure: &waiting{reasonJobFailed, fmt.Sprintf("The Job %s succeeded, but the operator can't read its report of the files: %s", j.Name, result.unread)}}
 	case !report.Complete:
 		message := fmt.Sprintf("The Job %s succeeded, but its report doesn't say that every file is in the archive", j.Name)
-		if missing := unlisted(r, report); len(missing) > 0 {
+		if missing := unlisted(of.files(r), report); len(missing) > 0 {
 			message += ". It doesn't list " + strings.Join(missing, ", ")
 		}
 		return outcome{person: true, failure: &waiting{reasonMissing, message}}
-	case report.StartedAt == nil && hasAudio(r):
+	case report.StartedAt == nil && of.hasAudio(r):
 		return outcome{person: true, failure: &waiting{reasonMissing, fmt.Sprintf(
 			"The recorder saved audio, and the Job %s found none in the claim %s. The archive has none of %s",
-			j.Name, r.Spec.Outbox.ClaimName, strings.Join(sessionFiles(r), ", "))}}
+			j.Name, r.Spec.Outbox.ClaimName, strings.Join(of.files(r), ", "))}}
 	case lostStart(r, report.StartedAt) > 0:
 		return outcome{person: true, missing: lostStart(r, report.StartedAt), failure: startMissing(r, lostStart(r, report.StartedAt))}
 	}
@@ -165,20 +165,11 @@ func verified(r *recording.Recording, j *job, result outcome) outcome {
 
 // unlisted returns the files that a report leaves out. A shortened report
 // can leave out files that are in the archive, so it names none.
-func unlisted(r *recording.Recording, report *archiveReport) []string {
+func unlisted(files []string, report *archiveReport) []string {
 	if report.Shortened {
 		return nil
 	}
-	return slices.DeleteFunc(sessionFiles(r), func(file string) bool { return slices.Contains(report.Archived, file) })
-}
-
-// sessionFiles returns the files that the archive of a session has.
-func sessionFiles(r *recording.Recording) []string {
-	var files []string
-	for _, track := range r.Status.Snapshot.Tracks {
-		files = append(files, track.Name+".wav")
-	}
-	return append(files, "session.yaml")
+	return slices.DeleteFunc(files, func(file string) bool { return slices.Contains(report.Archived, file) })
 }
 
 // lastRun returns how the recorder's container ended in the newest pod

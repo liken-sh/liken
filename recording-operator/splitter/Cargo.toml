@@ -1,0 +1,56 @@
+# The splitter of recording-operator. `splitter run` splits a song into its
+# parts as it plays, and sends it back without the ones that are out.
+#
+# The library has everything except the process setup, so the tests cover it
+# without a pod. Only src/client.rs calls PipeWire, and only src/engine.rs
+# calls OpenVINO.
+[package]
+name = "splitter"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "splitter"
+path = "src/lib.rs"
+
+[[bin]]
+name = "splitter"
+path = "src/main.rs"
+
+# The versions match those of the recorder and of library-operator's titles,
+# because `ci pins` fails when two copies of a crate version disagree.
+[dependencies]
+libc = "=0.2.192"
+# runtime-linking opens libopenvino_c.so when the model loads, so the build
+# and the tests need no OpenVINO.
+openvino = { version = "=0.11.2", features = ["runtime-linking"] }
+pipewire = "=0.10.1"
+# The rings between PipeWire's realtime thread and the other threads. Their
+# ends never allocate, lock, or make a system call.
+rtrb = "=0.4.1"
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "std", "time"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+rustix = { version = "=1.1.7", features = ["process"] }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The profile sets no `strip`, so the release binary keeps its symbol
+# table and its cargo-auditable record.
+[profile.release]
+opt-level = 3
+lto = "thin"
+# A thread that panics ends the program, and the kubelet starts it again.
+# Otherwise the other threads would go on without it, and the state would
+# still say that a song plays, or stop without a reason.
+panic = "abort"
+
+# The tests resample whole windows, which takes minutes without this.
+[profile.dev]
+opt-level = 2

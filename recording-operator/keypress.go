@@ -180,6 +180,9 @@ func (p presser) disarm(client *apiclient.Client, r *recording.Recording) answer
 
 func (p presser) create(client *apiclient.Client, from *recording.Recorder, at time.Time) answer {
 	wanted := from.NewRecording(sessionName(from, at))
+	if from.Spec.PlaysAlong() != nil {
+		wanted.Spec.PlayAlong = &recording.SongOf{Recorder: from.Metadata.Name}
+	}
 	body, err := json.Marshal(wanted)
 	if err != nil {
 		return answer{complaint: complain(err)}

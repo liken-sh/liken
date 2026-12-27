@@ -30,7 +30,7 @@ const (
 	tunerPatience = 10 * time.Second
 
 	messageCantListen    = "The tuner can't listen. "
-	messageNothingToTune = "The tuner has nothing to follow, because every channel of the session carries an instrument of the Studio"
+	messageNothingToTune = "The tuner has nothing to follow, because every channel of the session carries an instrument or a backing track of the Studio"
 )
 
 // picturedTuner is absent for a Recorder without a tuner.
@@ -109,7 +109,8 @@ func (c *control) wishedSound() (wish tunerWish, why string, keep bool) {
 // tunedChannels returns the channels of a session that can have a pitch, or
 // an error for a Recorder or a Studio that no session can start with. The
 // returns of an instrument are left out, because a synthesizer has a tuning of
-// its own. A session records one interface, so all of them are on one.
+// its own, and so are the channels of a backing track, because nobody tunes to
+// a finished song. A session records one interface, so all of them are on one.
 func tunedChannels(from *studio.Studio, r *recording.Recorder) ([]studio.WiredChannel, error) {
 	wiring, err := studio.Resolve(from.Spec)
 	if err != nil {
@@ -122,6 +123,8 @@ func tunedChannels(from *studio.Studio, r *recording.Recorder) ([]studio.WiredCh
 	if slices.ContainsFunc(channels, func(w studio.WiredChannel) bool { return w.Source != channels[0].Source }) {
 		return nil, errors.New("the channels are on several interfaces")
 	}
+	songs := from.Spec.BackingChannelNames()
+	channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(songs, w.Name) })
 	for _, instrument := range from.Spec.Instruments {
 		for _, name := range instrument.Returns {
 			// A wrong name is a fault of the Studio, and takes nothing away.

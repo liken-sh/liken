@@ -161,16 +161,12 @@ func removeOwned[T any, P screenObject[T]](kind children[T, P], r *recording.Rec
 // Deployment and its newest pod.
 func (o *operator) screenState(r *recording.Recorder) (conditions.Status, waiting, error) {
 	name := screenName(r)
-	held, err := o.deployments.get(r.Metadata.Namespace, name)
+	refused, err := o.podRefused(r.Metadata.Namespace, name)
 	if err != nil {
-		return "", waiting{}, fmt.Errorf("reading the Deployment of the screen: %w", err)
+		return "", waiting{}, err
 	}
-	if held != nil {
-		for _, c := range held.Status.Conditions {
-			if c.Type == "ReplicaFailure" && c.Status == corev1.ConditionTrue {
-				return conditions.False, waiting{reasonCreateRefused, fmt.Sprintf("The Deployment %s can't create its pod: %s", name, c.Message)}, nil
-			}
-		}
+	if refused != nil {
+		return conditions.False, *refused, nil
 	}
 	p := o.newestPod(r.Metadata.Namespace, componentScreen, name)
 	if p == nil {
@@ -196,6 +192,23 @@ func (o *operator) screenState(r *recording.Recorder) (conditions.Status, waitin
 		return conditions.False, waiting{reasonScreenStarting, fmt.Sprintf("The pod %s waits for a claim from the ResourceClaimTemplate %s. If it keeps waiting, the events of the pod say why", p.Name, r.Spec.Screen.ResourceClaimTemplateName)}, nil
 	}
 	return conditions.False, waiting{reasonScreenStarting, fmt.Sprintf("The pod %s is starting", p.Name)}, nil
+}
+
+// podRefused returns why the API server refuses the pod of a Deployment, or
+// nil.
+func (o *operator) podRefused(namespace, name string) (*waiting, error) {
+	held, err := o.deployments.get(namespace, name)
+	if err != nil {
+		return nil, fmt.Errorf("reading the Deployment %s: %w", name, err)
+	}
+	if held != nil {
+		for _, c := range held.Status.Conditions {
+			if c.Type == "ReplicaFailure" && c.Status == corev1.ConditionTrue {
+				return &waiting{reasonCreateRefused, fmt.Sprintf("The Deployment %s can't create its pod: %s", name, c.Message)}, nil
+			}
+		}
+	}
+	return nil, nil
 }
 
 // newestPod returns the pod of a Deployment. It leaves out a pod that is

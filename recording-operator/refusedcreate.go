@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
-	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
@@ -115,19 +114,27 @@ func refusalIn(err error) *waiting {
 	return &waiting{reasonCreateRefused, fmt.Sprintf("%s. The operator tries again, at first after %s and later every %s", sentence(refused.Error()), firstRefusalDelay, maxRefusalDelay)}
 }
 
-// reportRefusal writes the refusal in err to a condition, and any other
-// error is returned.
-func (o *operator) reportRefusal(r *recording.Recording, condition string, err error) error {
+// reportRefusal writes the refusal in err to Capturing, and any other error is
+// returned.
+func (o *operator) reportRefusal(r *recording.Recording, err error) error {
 	why := refusalIn(err)
 	if why == nil {
 		return err
 	}
-	o.backOff(r.Metadata.UID, condition)
+	o.backOff(r.Metadata.UID, conditionCapturing)
 	o.log("the Recording %s/%s: %v", r.Metadata.Namespace, r.Metadata.Name, err)
-	if condition == conditionCapturing {
-		return o.waitToCapture(r, why)
+	return o.waitToCapture(r, why)
+}
+
+// reportRefusalOf writes it to the condition of one set of files.
+func (o *operator) reportRefusalOf(r *recording.Recording, of fileSet, err error) error {
+	why := refusalIn(err)
+	if why == nil {
+		return err
 	}
-	return o.update(r, nil, archived(conditions.False, *why))
+	o.backOff(of.key(r), of.condition)
+	o.log("the %s of the Recording %s/%s: %v", of.noun, r.Metadata.Namespace, r.Metadata.Name, err)
+	return o.update(r, nil, of.failed(*why))
 }
 
 // createRecorder creates the recorder's pod, and returns false when

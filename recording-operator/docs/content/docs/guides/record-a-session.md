@@ -1,7 +1,7 @@
 ---
 title: Record a session
 weight: 20
-description: "Write a Recording for a Studio, check that it captures, mark moments, disarm it, find the WAV files and session.yaml in the archive, change markers afterward, and delete a session with or without its audio. Use when recording a practice, rehearsal, or concert to one track per instrument, when the notes of a keyboard or a synthesizer should be saved as MIDI beside the audio, when choosing channels or groups to record, or when a session has to end."
+description: "Write a Recording for a Studio, check that it captures, mark moments, disarm it, find the WAV files and session.yaml in the archive, change markers afterward, and delete a session with or without its audio. Use when recording a practice, rehearsal, or concert to one track per instrument, when the notes of a keyboard or a synthesizer should be saved as MIDI beside the audio, when a session should also have the song that somebody plays along to and each of its parts, when choosing channels or groups to record, or when a session has to end."
 ---
 
 # Record a session
@@ -141,6 +141,58 @@ plug in again goes on.
 [The notes aren't saved](/docs/guides/troubleshoot/#the-notes-arent-saved)
 explains each reason.
 
+## Save the song that you play along to
+
+If a `Recorder` in the namespace
+[splits a song into its parts](/docs/guides/play-along/), a session can save
+that song too, with each part in files of its own. The space bar sets this up
+for every session that it starts. In a `Recording` that you write yourself, name
+the `Recorder`:
+
+```yaml
+apiVersion: recording.liken.sh/v1alpha1
+kind: Recording
+metadata:
+  name: tuesday-practice
+  namespace: music
+spec:
+  studio: practice-room
+  channels:
+    include: [drums, vocal]
+  outbox: { claimName: recording-outbox }
+  archive: { claimName: recordings }
+  playAlong:
+    recorder: practice
+```
+
+Check it with `PlayAlongCaptured`, a condition that only a `Recording` with
+`playAlong` has:
+
+```sh
+kubectl -n music get recording tuesday-practice -o jsonpath='{.status.conditions[?(@.type=="PlayAlongCaptured")].message}{"\n"}'
+```
+
+```
+The recorder in the pod tuesday-practice-play-along saves the song in 14 tracks
+```
+
+**Your tracks never wait for the song.** A second pod saves it, which starts
+after the first sample of the session. If the splitter isn't ready when the
+session starts, that session has no song. Whatever happens to the song,
+`Capturing`, `Continuous`, and `Archived` are only about your tracks.
+[The song isn't saved](/docs/guides/troubleshoot/#the-song-isnt-saved)
+explains each reason.
+
+The song takes space in the outbox, and more than most sessions: with 6 parts it
+has 14 tracks, which take 7.3 GB an hour at 48 kHz. When the outbox has room for
+less than an hour of your own tracks, the song stops, and your tracks go on.
+**So a very long session ends earlier with a song than without one**, because the
+song has used some of the space by then. With 100 GB free, a session of 18 tracks
+lasts about 6.5 hours with the song and 10.7 hours without it.
+
+The outbox claim must let two pods of one machine use it, as `ReadWriteOnce` and
+`ReadWriteMany` do. With `ReadWriteOncePod`, sessions have no song.
+
 ## 4. Disarm
 
 ```sh
@@ -195,6 +247,40 @@ played at the start, if a `Synthesizer` told it. The file begins with the
 audio and has a constant tempo of 120 beats per minute, so import it at the
 start of the tracks. A note then lines up with its sound.
 
+A session with [a song](#save-the-song-that-you-play-along-to) has one more
+directory:
+
+```
+practice-room/2026-12-21-1915/
+  play-along/
+    song-left.wav
+    song-right.wav
+    vocals-left.wav
+    vocals-right.wav
+    guitar-left.wav
+    guitar-right.wav
+    ...
+    session.yaml
+```
+
+`song-left.wav` and `song-right.wav` have the whole song, and the other files
+have its parts, also the ones that nobody heard. They begin at the same sample as
+the session's tracks, so import the files of both directories at the start, and
+everything lines up. The first seconds are silent, because the second pod starts
+after the session. That is why its `session.yaml` always has a gap at the start.
+
+`without` in that `session.yaml` says which parts were out, and from when.
+`alignedTo.exact` is `true` when every sample is known to be at its place. It is
+`false` after a restart of the splitter or of PipeWire, for example. Some of the
+song can then be a few milliseconds away from its place.
+
+The operator archives the song after the tracks, so `Archived` can be `True`
+before the directory is complete. Wait for the song with its own condition:
+
+```sh
+kubectl -n music wait recording/tuesday-practice --for=jsonpath='{.status.conditions[?(@.type=="PlayAlongCaptured")].reason}'=FilesVerified --timeout=30m
+```
+
 `startedAt` and `endedAt` are the times at which the first and the last
 sample were played, by the clock of the machine. No sound card runs at
 exactly its nominal sample rate, so the time between the two can differ from
@@ -242,7 +328,8 @@ when you don't need it, and the files in the archive stay.
 If you delete a `Recording` that isn't archived yet, the operator ends
 the session, archives it, and only then lets the object go. So
 `kubectl delete` can take a while. To see what it waits for, read the
-`Archived` condition.
+`Archived` condition. It also waits for the song, and `PlayAlongCaptured` is
+about that.
 
 To delete a session with its audio, set an annotation before you delete
 the object:
@@ -252,7 +339,8 @@ kubectl -n music annotate recording tuesday-practice recording.liken.sh/discard-
 kubectl -n music delete recording tuesday-practice
 ```
 
-**That deletes the audio in the outbox, and you can't get it back.** It
+**That deletes the audio in the outbox, also the song's, and you can't get it
+back.** It
 doesn't touch the archive. If a part of the session was archived before
 that, those files stay there. The annotation has no effect until you
 delete the `Recording`.

@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -141,7 +142,7 @@ func (o *operator) updateRecorder(r *recording.Recorder, change func(*recording.
 			change(&next)
 		}
 		posts = setConditions(&next.Conditions, wanted, generation)
-		if next.ListenerAddress == held.Status.ListenerAddress && slices.Equal(next.Conditions, held.Status.Conditions) {
+		if reflect.DeepEqual(next, held.Status) {
 			return false
 		}
 		held.APIVersion, held.Kind, held.Status = recording.APIVersion, recording.RecorderKind, next

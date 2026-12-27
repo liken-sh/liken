@@ -39,6 +39,7 @@ const (
 	componentSession  = "session"
 	componentScreen   = "screen"
 	componentListener = "listener"
+	componentSplitter = "splitter"
 )
 
 // pod, job, and resourceClaim are the types of the Kubernetes API with
@@ -51,6 +52,7 @@ type (
 	deployment     struct{ appsv1.Deployment }
 	serviceAccount struct{ corev1.ServiceAccount }
 	roleBinding    struct{ rbacv1.RoleBinding }
+	role           struct{ rbacv1.Role }
 
 	clusterRole        struct{ rbacv1.ClusterRole }
 	clusterRoleBinding struct{ rbacv1.ClusterRoleBinding }
@@ -59,6 +61,7 @@ type (
 func (d *deployment) GetObjectMeta() memo.Meta     { return &d.ObjectMeta }
 func (a *serviceAccount) GetObjectMeta() memo.Meta { return &a.ObjectMeta }
 func (b *roleBinding) GetObjectMeta() memo.Meta    { return &b.ObjectMeta }
+func (r *role) GetObjectMeta() memo.Meta           { return &r.ObjectMeta }
 
 func (p *pod) GetObjectMeta() memo.Meta           { return &p.ObjectMeta }
 func (j *job) GetObjectMeta() memo.Meta           { return &j.ObjectMeta }
@@ -228,6 +231,9 @@ func serviceAccountsPath(namespace string) string {
 }
 func roleBindingsPath(namespace string) string {
 	return "/apis/rbac.authorization.k8s.io/v1/namespaces/" + namespace + "/rolebindings"
+}
+func rolesPath(namespace string) string {
+	return "/apis/rbac.authorization.k8s.io/v1/namespaces/" + namespace + "/roles"
 }
 func configMapsPath(namespace string) string {
 	return "/api/v1/namespaces/" + namespace + "/configmaps"

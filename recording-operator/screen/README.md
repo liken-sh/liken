@@ -10,7 +10,8 @@ access, and no audio.
 [Plan 01](../plans/completed/01-a-screen-with-a-space-bar.md) has the design
 of both. [Plan 06](../plans/completed/06-a-calmer-page.md) and
 [plan 07](../plans/completed/07-a-quieter-tuner.md) have the reasons for the
-look of the page.
+look of the page, and [plan 08](../plans/completed/08-play-along.md) for the parts of a
+song.
 
 ## What it shows
 
@@ -90,6 +91,10 @@ gets lower too when a row would have less than 36 pixels. When it would then
 have less than 26, the rows stand in two columns, each with its own time axis.
 32 inputs and 16 parts fit in that way.
 
+A song that is split into its parts has a line under its row, and the rows
+share what is left of the height. That line is 46 pixels high on a page of 1080,
+and 30 when the page has the low tuner.
+
 A fault takes over the whole label of a row:
 
 - **`clip`** on red means that a peak reached -0.1 dBFS. It stays until the
@@ -106,6 +111,38 @@ A fault takes over the whole label of a row:
 A single input that gives no sound is only dim. Its numbers are the same when
 nobody uses it and when its cable is broken, so look at the names while
 everyone plays.
+
+### Reading the parts of a song
+
+A `Recorder` that splits a song from a backing track has one more line, under
+the row of that track. It has its place all the time, also while the song is
+silent.
+
+- **The keys and the names** are the parts of the song. A part that is out is dim
+  and struck through. Its key brings it back. A part that this song doesn't have
+  looks like the others, and one that no key controls has only its name.
+- **The wave and the level** of that row are what the player hears: the song
+  without the parts that are out, some seconds after it came in. So the wave
+  lines up with the wave of the player. It is green while a recorder saves what
+  is heard, and grey otherwise.
+- **`clip` and `left silent`** in that row are about the sound that comes in,
+  because the session saves that too. The red mark is at the time when it came
+  in. A song that is heard at 0 dBFS is no fault.
+
+At the left end of the line, a few grey words say why nobody hears the song as
+usual:
+
+| `playAlong.state` | The line says |
+| --- | --- |
+| `loading` | `not ready for a song yet` |
+| `silent` and `playing` | Nothing. This is how it should be |
+| `starting` | `heard after 7 s`, which is the `delay` rounded up, or `heard in a few seconds` without one |
+| `late` | `catching up` |
+| `failed` | The message, in amber, in place of the parts. Without one, that the condition `PlayAlongReady` says why |
+
+The message has only this line, and a long one gets smaller and then loses its
+end. What the page says about a session is in the header, at the foot or in the
+place of the chart, and stays there.
 
 ### Reading the tuner
 
@@ -182,6 +219,13 @@ example of every state, and the tests of both programs read those files.
 | `tuner.state` | `starting`, `listening`, or `failed`. The field `tuner` is absent when the `Recorder` has none, and with the state `unknown` |
 | `tuner.reference` | The pitch of A4 in hertz |
 | `tuner.message` | Why the tuner can't listen. It comes only with `failed` |
+| `playAlong.tracks` | The one or two tracks of a song that is split, the left one first. The field `playAlong` is absent when the `Recorder` splits none |
+| `playAlong.state` | `loading`, `silent`, `starting`, `playing`, `late`, or `failed` |
+| `playAlong.message` | With `failed`, a sentence that says what is wrong: that nobody hears the song, and why, or that the splitter doesn't answer, so the keys can't change the song. The screen shows it as it is, and ignores it with another state |
+| `playAlong.delay` | How many seconds after its tracks the song is heard |
+| `playAlong.parts[]` | The `name` of each part, its `key` as it is printed on the keyboard, if it has one, and `out`, which is `true` while the song plays without it. The screen keeps this order. `control` sends vocals, guitar, drums, bass, piano, other, and then any more |
+| `playAlong.heard` | The highest level of what the player hears since the line before, as `left` and `right` in dBFS. The row of the song shows it in place of `tracks[].peak`. A null side is silence. Without the field, the row has no level |
+| `playAlong.saved` | `true` while a recorder saves what is heard. It counts only with the state `recording` |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |
 | `last.directory` | The directory of that session in the archive |
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
@@ -211,6 +255,12 @@ only.
 
 With an older `control` the screen uses arrival times, and the rows on Ready
 have no levels.
+
+`control` sends `playAlong` with every line that has the tracks, also while the
+splitter doesn't answer. Otherwise the line of the parts would go and the rows
+would move. Without `tracks`, the screen keeps the place and the parts of the
+line before, as it keeps the inputs. During a session the place stays in any
+case.
 
 An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. An explicit null peak means silence.
@@ -256,8 +306,10 @@ also ignores `dark` in a line with another state or with a `message`. A
 dark screen lights up for Unknown like any other, so it is never black
 because the stream ended.
 
-The screen ignores a field that it doesn't know. It also ignores a `tuner`
-or a `pitch` that makes no sense, because no audio depends on them. It shows
+The screen ignores a field that it doesn't know. It also ignores a `tuner`,
+a `pitch` or a `playAlong` that makes no sense, because no audio depends on
+them. A `playAlong` whose tracks aren't in the line is one of these. With a
+`playAlong.state` that it doesn't know, it shows the parts and no words. It shows
 Unknown in each of these cases, and never the state of an old line:
 
 - The line has a `state` that it doesn't know, or it can't read the line.

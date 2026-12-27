@@ -30,10 +30,12 @@ rules:
   - apiGroups: [recording.liken.sh]
     resources: [recordings/status]
     verbs: [update]
-  # The operator writes only the status of a Recorder.
+  # The operator writes only the status of a Recorder. It never uses patch.
+  # It has the verb because Kubernetes refuses to let it create the Role of
+  # a Recorder's keys with a permission that it doesn't have itself.
   - apiGroups: [recording.liken.sh]
     resources: [recorders]
-    verbs: [get, list, watch]
+    verbs: [get, list, watch, patch]
   - apiGroups: [recording.liken.sh]
     resources: [recorders/status]
     verbs: [update]
@@ -49,6 +51,12 @@ rules:
     verbs: [get, list, watch, create, delete]
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [rolebindings]
+    verbs: [get, list, watch, create, delete]
+  # The Role of a Recorder with spec.playAlong. It lets the screen's pod patch
+  # that one Recorder, for the keys that take a part out of a song. The
+  # operator can't write a permission into a Role that it doesn't have.
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles]
     verbs: [get, list, watch, create, delete]
   # RBAC refuses a RoleBinding to a role with permissions that its creator
   # doesn't have, unless the creator may bind that role. This rule names
@@ -101,7 +109,7 @@ rules:
     resources: [jobs]
     verbs: [get, list, watch, create, delete]
   # The claims for a session's audio interface and its MIDI ports, and the
-  # one of a Recorder's listener.
+  # ones of a Recorder's listener and its splitter.
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
     verbs: [get, list, watch, create, delete]
@@ -141,6 +149,10 @@ subjects:
 # also destroy audio that isn't archived yet: a patch can set the annotation
 # that discards the audio, and an ownerReference to an object that doesn't
 # exist, so that Kubernetes deletes the Recording. They can't read the audio.
+#
+# With spec.playAlong, the operator also creates a Role that lets the container
+# patch its own Recorder, for the keys. Someone who takes over the container
+# can then change every setting of that Recorder.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

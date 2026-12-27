@@ -156,6 +156,30 @@ pub fn parse(yaml: &[u8]) -> io::Result<Earlier> {
     })
 }
 
+/// How the files line up with those of the session that `alignTo` names.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Alignment {
+    /// The session file names none.
+    None,
+    Exact,
+    /// An estimate is part of what places the audio, in these files or in the
+    /// other ones.
+    Approximate,
+}
+
+impl Alignment {
+    /// The alignment of files with these gaps with files that have the gaps
+    /// `others`, or `None` when nobody knows those.
+    pub fn new(gaps: &[Gap], others: Option<&[Gap]>) -> Self {
+        let exact = |gaps: &[Gap]| gaps.iter().all(|gap| gap.exact);
+        if exact(gaps) && others.is_some_and(exact) {
+            Self::Exact
+        } else {
+            Self::Approximate
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary<'a> {
@@ -174,6 +198,12 @@ struct Summary<'a> {
     instruments: Vec<InstrumentEntry<'a>>,
     groups: &'a [Group],
     markers: Vec<MarkerEntry<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aligned_to: Option<AlignedEntry<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    without: Vec<WithoutEntry<'a>>,
     gaps: Vec<GapEntry>,
     wiring: &'a Wiring,
 }
@@ -229,6 +259,25 @@ struct MarkerEntry<'a> {
 }
 
 #[derive(Serialize)]
+struct AlignedEntry<'a> {
+    uid: &'a str,
+    exact: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WithoutEntry<'a> {
+    time: Timestamp,
+    /// 0 for a time before the audio, because these parts were out from its
+    /// start. Absent when the time is after the audio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offset_frames: Option<u64>,
+    parts: &'a [String],
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct GapEntry {
     offset: String,
@@ -250,12 +299,20 @@ const NOTES_EXPLANATION: &str = "\
 # A MIDI file starts with the tracks, and each of its ticks is one frame.
 ";
 
+/// What a summary of files that line up with another session's says too.
+const ALIGNED_EXPLANATION: &str = "\
+# These files have the same first frame as the files of the session in the
+# directory above. When `exact` is false, some of the audio can be a few
+# milliseconds away from its place.
+";
+
 /// Writes the summary of a session.
 pub fn write(
     session: &Session,
     audio: &Audio,
     sums: &Sums,
     notes: &NotesSums,
+    alignment: Alignment,
 ) -> io::Result<Vec<u8>> {
     let timeline = Timeline::new(audio);
     let time = |frames| hours_minutes_seconds(frames, audio.sample_rate);
@@ -327,6 +384,28 @@ pub fn write(
             .collect(),
         groups: &session.groups,
         markers,
+        aligned_to: session
+            .align_to
+            .as_deref()
+            .filter(|_| alignment != Alignment::None)
+            .map(|uid| AlignedEntry {
+                uid,
+                exact: alignment == Alignment::Exact,
+            }),
+        model: session.model.as_deref(),
+        without: session
+            .without
+            .iter()
+            .map(|change| {
+                let frame = timeline.frame_at(change.time.max(audio.started_at));
+                WithoutEntry {
+                    time: change.time,
+                    offset: frame.map(time),
+                    offset_frames: frame,
+                    parts: &change.parts,
+                }
+            })
+            .collect(),
         gaps: gaps
             .iter()
             .map(|gap| GapEntry {
@@ -346,7 +425,11 @@ pub fn write(
     } else {
         NOTES_EXPLANATION
     };
-    Ok(format!("{EXPLANATION}{more}{yaml}").into_bytes())
+    let aligned = match alignment {
+        Alignment::None => "",
+        _ => ALIGNED_EXPLANATION,
+    };
+    Ok(format!("{EXPLANATION}{more}{aligned}{yaml}").into_bytes())
 }
 
 /// The form in which an audio editor shows a time, such as `1:02:03.456`.
@@ -368,7 +451,7 @@ mod tests {
     use crate::copy;
     use crate::gaps::Line;
     use crate::session::Marker;
-    use crate::session::tests::{EXAMPLE, WITH_INSTRUMENTS};
+    use crate::session::tests::{EXAMPLE, OF_A_SONG, WITH_INSTRUMENTS};
     use crate::wav;
 
     /// The audio that testdata/gaps.jsonl describes, from a sound card that
@@ -395,8 +478,11 @@ mod tests {
     /// Sums for the tracks of testdata/session.json. The hashes are those of
     /// the names, because there is no audio.
     fn sums() -> Sums {
-        Session::parse(EXAMPLE)
-            .unwrap()
+        sums_of(&Session::parse(EXAMPLE).unwrap())
+    }
+
+    fn sums_of(session: &Session) -> Sums {
+        session
             .tracks
             .iter()
             .map(|track| {
@@ -412,16 +498,31 @@ mod tests {
     #[test]
     fn the_example_summary_is_what_the_other_examples_produce() {
         let session = Session::parse(EXAMPLE).unwrap();
-        let written =
-            String::from_utf8(write(&session, &audio(), &sums(), &NotesSums::new()).unwrap())
-                .unwrap();
+        let written = String::from_utf8(
+            write(
+                &session,
+                &audio(),
+                &sums(),
+                &NotesSums::new(),
+                Alignment::None,
+            )
+            .unwrap(),
+        )
+        .unwrap();
         assert_eq!(written, include_str!("../testdata/session.yaml"));
     }
 
     #[test]
     fn a_summary_gives_back_the_audio_that_it_describes() {
         let session = Session::parse(EXAMPLE).unwrap();
-        let written = write(&session, &audio(), &sums(), &NotesSums::new()).unwrap();
+        let written = write(
+            &session,
+            &audio(),
+            &sums(),
+            &NotesSums::new(),
+            Alignment::None,
+        )
+        .unwrap();
         let want = Earlier {
             uid: session.uid,
             audio: audio(),
@@ -443,7 +544,7 @@ mod tests {
             },
         };
         let notes = NotesSums::from([("synth.mid".to_owned(), synth)]);
-        let written = write(&session, &audio(), &sums(), &notes).unwrap();
+        let written = write(&session, &audio(), &sums(), &notes, Alignment::None).unwrap();
         assert_eq!(
             String::from_utf8(written.clone()).unwrap(),
             include_str!("../testdata/session-instruments.yaml")
@@ -451,11 +552,55 @@ mod tests {
         assert_eq!(parse(&written).unwrap().notes, notes);
 
         // Without a file, the instrument is still there.
-        let written = write(&session, &audio(), &sums(), &NotesSums::new()).unwrap();
+        let written = write(
+            &session,
+            &audio(),
+            &sums(),
+            &NotesSums::new(),
+            Alignment::None,
+        )
+        .unwrap();
         assert_eq!(parse(&written).unwrap().notes, NotesSums::new());
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&written).unwrap();
         assert_eq!(yaml["instruments"][0]["name"], "synth");
         assert_eq!(yaml["instruments"][0].get("file"), None);
+    }
+
+    #[test]
+    fn the_summary_of_a_song_says_what_was_out_and_how_it_lines_up() {
+        let session = Session::parse(OF_A_SONG).unwrap();
+        // The splitter started two seconds after the session.
+        let song = Audio {
+            gaps: vec![Gap {
+                offset: 0,
+                frames: 96_000,
+                cause: Cause::RecorderStopped,
+                exact: true,
+            }],
+            ..audio()
+        };
+        let sums = sums_of(&session);
+        let alignment = Alignment::new(&song.gaps, Some(&audio().gaps[..1]));
+        let written = write(&session, &song, &sums, &NotesSums::new(), alignment).unwrap();
+        assert_eq!(
+            String::from_utf8(written).unwrap(),
+            include_str!("../testdata/session-play-along.yaml")
+        );
+    }
+
+    #[test]
+    fn an_estimate_on_either_side_makes_the_alignment_approximate() {
+        let exact = &audio().gaps[..1];
+        let estimated = &audio().gaps[1..2];
+        for (ours, theirs, want) in [
+            (exact, Some(exact), Alignment::Exact),
+            (&[], Some(&[][..]), Alignment::Exact),
+            (estimated, Some(exact), Alignment::Approximate),
+            (exact, Some(estimated), Alignment::Approximate),
+            (exact, None, Alignment::Approximate),
+        ] {
+            assert_eq!(Alignment::new(ours, theirs), want, "{ours:?} {theirs:?}");
+        }
     }
 
     #[test]
@@ -480,7 +625,14 @@ mod tests {
             marker("2026-12-22T00:15:02.12Z", "at the start"),
         ];
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(
-            &write(&session, &audio, &sums(), &NotesSums::new()).unwrap(),
+            &write(
+                &session,
+                &audio,
+                &sums(),
+                &NotesSums::new(),
+                Alignment::None,
+            )
+            .unwrap(),
         )
         .unwrap();
         let offsets: Vec<(Option<&str>, Option<u64>)> = yaml["markers"]

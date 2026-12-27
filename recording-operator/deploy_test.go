@@ -80,16 +80,16 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{"", "persistentvolumeclaims", "get"},
 		{recording.APIGroup, "recordings", "get"}, {recording.APIGroup, "recordings", "patch"},
 		{recording.APIGroup, "recordings/status", "update"},
-		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders/status", "update"},
+		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders", "patch"}, {recording.APIGroup, "recorders/status", "update"},
 		{"apps", "deployments", "update"},
 		{"rbac.authorization.k8s.io", "clusterroles", "bind"}, {"rbac.authorization.k8s.io", "clusterrolebindings", "update"},
 		{"rbac.authorization.k8s.io", "clusterroles", "update"},
 		{"audio.liken.sh", "sources/audio", "get"},
 	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, synthesizersResource, liveAccessResource, clusterRolesResource} {
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
-	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource} {
+	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource} {
 		for _, verb := range []string{"get", "create", "delete"} {
 			needs = append(needs, [3]string{created.Group, created.Resource, verb})
 		}

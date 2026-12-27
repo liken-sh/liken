@@ -223,7 +223,7 @@ impl<V: Volume, C: Fn() -> Now> Recording<V, C> {
                 Reason::SignalLost,
                 format!("No audio has arrived from {} for 1 second", self.node),
             )),
-            Link::Linked if self.last_block.is_none() || self.writer.sample_rate().is_none() => {
+            Link::Linked if self.last_block.is_none() || !self.writer.has_started() => {
                 Some((
                     Reason::Connecting,
                     format!("Waiting for the first audio from {}", self.node),
@@ -402,6 +402,7 @@ mod tests {
             let arrival = Arrival {
                 connection: 1,
                 stream: 1,
+                cookie: 9,
                 reopened: Cause::SignalLost,
                 reading: Reading {
                     clock_id: 1,

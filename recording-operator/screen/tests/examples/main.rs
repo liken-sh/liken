@@ -10,6 +10,7 @@ mod live;
 mod melody;
 mod older;
 mod pitch;
+mod play_along;
 mod song;
 mod studio;
 
@@ -98,6 +99,13 @@ fn only_a_session_that_is_saved_has_a_closed_frame() {
         ("ready-tuner-failed", Edge::None),
         ("ready-tuner-pitch", Edge::None),
         ("recording-tuner-pitch", Edge::Closed(Kind::Red)),
+        ("ready-play-along", Edge::None),
+        ("ready-play-along-loading", Edge::None),
+        ("ready-play-along-silent", Edge::None),
+        ("ready-play-along-starting", Edge::None),
+        ("ready-play-along-late", Edge::None),
+        ("ready-play-along-failed", Edge::None),
+        ("recording-play-along", Edge::Closed(Kind::Red)),
     ];
     for (name, want) in cases {
         let mut studio = Studio::new(LAPTOP);

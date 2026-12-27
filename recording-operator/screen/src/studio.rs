@@ -1,7 +1,7 @@
 //! What the screen knows about the studio: the last line, when it arrived,
 //! and what the lines before it said.
 
-use crate::contract::{self, Instrument, Line, State, Track};
+use crate::contract::{self, Instrument, Line, PlayAlong, State, Track};
 use crate::elapsed::Elapsed;
 use crate::history::History;
 use crate::stream::Heard;
@@ -48,8 +48,9 @@ pub struct Studio {
     /// The count of the active session. It exists only during Recording,
     /// so the time stands still in every other state.
     elapsed: Option<Elapsed>,
-    /// The last inputs and instruments that `control` named.
-    inputs: (Vec<Track>, Vec<Instrument>),
+    /// The last inputs and instruments that `control` named, and the song that
+    /// came with them.
+    inputs: (Vec<Track>, Vec<Instrument>, Option<PlayAlong>),
     pub history: History,
 }
 
@@ -98,13 +99,24 @@ impl Studio {
     /// of the line before stay, without their levels.
     fn keep_inputs(&mut self, line: &mut Line) {
         if !line.tracks.is_empty() {
-            self.inputs = (line.tracks.clone(), line.instruments.clone());
+            self.inputs = (
+                line.tracks.clone(),
+                line.instruments.clone(),
+                line.play_along.clone(),
+            );
             return;
         }
         if matches!(line.state, State::Ready | State::Unknown) {
             return;
         }
-        let (tracks, instruments) = self.inputs.clone();
+        let (tracks, instruments, song) = self.inputs.clone();
+        line.play_along = line.play_along.take().or_else(|| {
+            song.map(|song| PlayAlong {
+                heard: None,
+                saved: false,
+                ..song
+            })
+        });
         let quiet = |track: Track| Track {
             name: track.name,
             number: track.number,

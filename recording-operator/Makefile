@@ -54,7 +54,7 @@ test-docs:
 # `make -C recorder test`, and `make -C screen test` wrote, and it runs no test, so a failure to
 # render the report fails no test. coverage is a tool of the docs module,
 # so the command runs from docs/.
-COVERAGE_INPUTS := coverage.out coverage-recorder.xml coverage-screen.xml
+COVERAGE_INPUTS := coverage.out coverage-recorder.xml coverage-screen.xml coverage-splitter.xml
 
 .PHONY: coverage-report
 coverage-report:

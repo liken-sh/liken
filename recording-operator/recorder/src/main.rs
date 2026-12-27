@@ -9,8 +9,10 @@ use std::{env, fs, io, mem, ptr, thread};
 
 use jiff::Timestamp;
 
+use recorder::align::Reference;
 use recorder::beside::Beside;
 use recorder::capture::{Capture, Link, Status, Target};
+use recorder::gaps;
 use recorder::http::{self, Server};
 use recorder::levels::Levels;
 use recorder::listen::{self, Listener};
@@ -34,7 +36,7 @@ Also serves the notes of MIDI ports without a session.
 
 Usage:
   recorder record [flags]   Record until SIGTERM. The source is the node that
-                            PIPEWIRE_NODE names.
+                            PIPEWIRE_NODE names, or the session file.
   recorder archive [flags]  Move a finished session to the archive.
   recorder discard [flags]  Delete a session from the outbox.
   recorder listen [flags]   Serve the notes of the ports in LISTEN_PORTS until
@@ -63,7 +65,9 @@ Exit status:
 ";
 
 /// How long to wait before opening the outbox again. Neither a lock that
-/// is released nor a volume that gets space again sends an event.
+/// is released nor a volume that gets space again sends an event. The first
+/// audio of another session does, but the operator starts a recorder that
+/// lines up with one only after that, so this wait is rare.
 const OUTBOX_RETRY: Duration = Duration::from_secs(1);
 
 /// How long the end waits for the last notes, after the audio is finished.
@@ -190,8 +194,18 @@ fn finish_job(flags: &Flags, report: &Report) -> u8 {
 }
 
 fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
-    let node = env::var("PIPEWIRE_NODE")
-        .ok()
+    let claimed = env::var("PIPEWIRE_NODE").ok();
+    // SAFETY: no other thread runs yet that could read the environment.
+    unsafe {
+        // libpipewire links every stream to the node in this variable,
+        // whatever target the stream has.
+        env::remove_var("PIPEWIRE_NODE");
+    }
+    let comes_and_goes = session.node.is_some();
+    let node = session
+        .node
+        .clone()
+        .or(claimed)
         .filter(|node| !node.is_empty())
         .ok_or_else(|| {
             let message = "PIPEWIRE_NODE is not set: the container needs a claim for a Source";
@@ -242,7 +256,7 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
     });
 
     let directory = flags.outbox.join(&session.uid);
-    let Some((_lock, writer)) = open(&directory, &session, &consumer, &board, is_stopped) else {
+    let Some((_lock, writer)) = open(&flags.outbox, &session, &consumer, &board, is_stopped) else {
         return Ok(());
     };
     let writer = writer.telling(beside.clone());
@@ -260,6 +274,7 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         node: node.clone(),
         channels: session.tracks.iter().map(|t| t.channel - 1).collect(),
         sample_rate: writer.sample_rate(),
+        comes_and_goes,
     };
     let capture = Capture::start(target, producer, status.clone())
         .map_err(failed("starting the PipeWire client"))?;
@@ -315,32 +330,61 @@ fn listen(flags: &Flags) -> Result<(), Failure> {
     Ok(())
 }
 
+/// What an attempt to open a session's directory found.
+enum Opened<'a> {
+    Files(Lock, Box<Writer<Disk>>),
+    /// Another process has the directory.
+    Locked,
+    /// The session that the files should line up with has no first frame yet.
+    TooEarly(&'a str),
+}
+
 /// Opens the session's directory, and tries again until that succeeds or
 /// the recorder is stopped. Exiting instead would make the kubelet wait
 /// longer after each failure, up to five minutes.
 fn open(
-    directory: &Path,
+    outbox: &Path,
     session: &Session,
     consumer: &Consumer,
     board: &Board,
     is_stopped: impl Fn() -> bool,
 ) -> Option<(Lock, Writer<Disk>)> {
     let names: Vec<String> = session.tracks.iter().map(|t| t.file_name()).collect();
-    let open_once = || -> io::Result<Option<(Lock, Writer<Disk>)>> {
+    let directory = &outbox.join(&session.uid);
+    let open_once = || -> io::Result<Opened> {
         fs::create_dir_all(directory)?;
         let Some(lock) = Lock::try_acquire(directory)? else {
-            return Ok(None);
+            return Ok(Opened::Locked);
         };
-        let outbox = Outbox::open(Disk, directory, &names)?;
-        Ok(Some((lock, Writer::new(outbox, names.len())?)))
+        let mut align_to = None;
+        if let Some(uid) = &session.align_to
+            && gaps::read(&directory.join(gaps::FILE_NAME))?.is_none()
+        {
+            align_to = Reference::read(&outbox.join(uid).join(gaps::FILE_NAME))?;
+            if align_to.is_none() {
+                return Ok(Opened::TooEarly(uid));
+            }
+        }
+        let files = Outbox::open(Disk, directory, &names)?;
+        let writer = Writer::new(files, names.len())?
+            .aligned_to(align_to)
+            .logging_clock(session.log_clock);
+        // Without a rate, there is no session whose space this could be.
+        let kept = session.keep_free.zip(writer.sample_rate());
+        let writer = writer.keeping_free(kept.map_or(0, |(kept, rate)| kept.bytes(rate)));
+        Ok(Opened::Files(lock, Box::new(writer)))
     };
     while !is_stopped() {
         board.begin_step();
         let result = open_once();
         board.end_step();
         let (reason, message) = match result {
-            Ok(Some(opened)) => return Some(opened),
-            Ok(None) => (
+            Ok(Opened::Files(lock, writer)) => return Some((lock, *writer)),
+            Ok(Opened::TooEarly(uid)) => (
+                Reason::Connecting,
+                format!("Waiting for the first audio of the session {uid}"),
+            ),
+            Ok(Opened::Locked) => (
                 Reason::OutboxLocked,
                 format!("Another process has {}", directory.display()),
             ),

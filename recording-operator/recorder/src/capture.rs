@@ -65,6 +65,9 @@ pub struct Target {
     /// The sample rate of the session's files, when it has any. Without
     /// one, the stream takes the rate of PipeWire's graph.
     pub sample_rate: Option<u32>,
+    /// Whether the node can come and go, as one that a program makes. The
+    /// client then waits for it without a limit.
+    pub comes_and_goes: bool,
 }
 
 /// Whether the stream delivers the source's audio.
@@ -220,6 +223,8 @@ fn until(deadline: Option<Instant>) -> Timeout {
 struct News {
     graph: Graph,
     synced: i32,
+    /// The number that the daemon chose when it started.
+    cookie: u32,
     disconnected: Option<String>,
 }
 
@@ -249,6 +254,10 @@ impl<'a> Connection<'a> {
         let news = Rc::new(RefCell::new(News::default()));
         let core_listener = core
             .add_listener_local()
+            .info({
+                let news = Rc::clone(&news);
+                move |info| news.borrow_mut().cookie = info.cookie()
+            })
             .done({
                 let news = Rc::clone(&news);
                 move |id, sequence| {
@@ -316,7 +325,7 @@ impl<'a> Connection<'a> {
             Err(error) => return End::Disconnected(error.to_string()),
         };
         // Until when to wait for the source to appear for the first time.
-        let mut node_limit = Some(Instant::now() + NODE_LIMIT);
+        let mut node_limit = (!target.comes_and_goes).then(|| Instant::now() + NODE_LIMIT);
         loop {
             let link_limit = stream.as_ref().and_then(|s| s.links.borrow().deadline());
             let next = [retry_at, node_limit, link_limit]
@@ -533,6 +542,7 @@ impl<'a> Connection<'a> {
             channels: target.channels.clone(),
             connection: self.number,
             stream: self.streams,
+            cookie: self.news.borrow().cookie,
             reopened: self.reopened,
             shared: Arc::clone(&shared),
         };
@@ -740,6 +750,7 @@ struct Tap {
     channels: Vec<u32>,
     connection: u32,
     stream: u32,
+    cookie: u32,
     reopened: Cause,
     shared: Arc<Shared>,
 }
@@ -797,6 +808,7 @@ impl Tap {
         let arrival = Arrival {
             connection: self.connection,
             stream: self.stream,
+            cookie: self.cookie,
             reopened: self.reopened,
             reading,
             frames: frames as u32,

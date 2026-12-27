@@ -18,6 +18,8 @@ pub enum Reason {
     OutboxLocked,
     /// The outbox has no space left.
     OutboxFull,
+    /// The recorder leaves the space that is left to another session.
+    OutboxReserved,
     /// The outbox failed for another reason.
     OutboxFailed,
     /// The outbox doesn't finish a write, or is so slow that audio is being

@@ -107,6 +107,28 @@ fn a_recorder_waits_for_a_locked_session_and_ends_well_when_it_is_stopped() {
     assert!(!pod.path("outbox").join(UID).join("kick.wav").exists());
 }
 
+#[test]
+fn a_recorder_of_a_song_waits_for_its_session_and_then_for_its_node() {
+    let pod = Pod::new();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/session-play-along.json");
+    let mut recorder = pod
+        .command("record", &example)
+        .env("PIPEWIRE_REMOTE", pod.path("no-pipewire"))
+        .spawn()
+        .unwrap();
+    let mut log = BufReader::new(recorder.stderr.take().unwrap()).lines();
+    let waiting = format!("recorder: Waiting for the first audio of the session {UID}");
+    assert_eq!(log.next().unwrap().unwrap(), waiting);
+
+    let gaps = include_str!("../testdata/gaps.jsonl");
+    fs::write(pod.path("outbox").join(UID).join("gaps.jsonl"), gaps).unwrap();
+    wait_for(&mut log, "PipeWire isn't available");
+    kill_process(Pid::from_child(&recorder), Signal::TERM).unwrap();
+    assert_eq!(recorder.wait().unwrap().code(), Some(0));
+    let unchanged = fs::read_to_string(pod.path("outbox").join(UID).join("gaps.jsonl")).unwrap();
+    assert_eq!(unchanged, gaps);
+}
+
 /// A FIFO in place of a MIDI device, open at the end that plays.
 fn cable(path: &Path) -> File {
     mknodat(CWD, path, FileType::Fifo, Mode::from_raw_mode(0o600), 0).unwrap();

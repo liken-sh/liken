@@ -6,6 +6,7 @@ mod header;
 mod keys;
 mod lane;
 mod note;
+mod parts;
 pub mod pen;
 mod rows;
 mod sentences;
@@ -25,6 +26,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas::{self, Cache, Frame};
 use iced_winit::core::{Color, Point, Rectangle, Size, Theme, mouse};
 use lane::Lane;
+use parts::Parts;
 use rows::{Alarm, Row, Slots};
 
 type Canvas = Frame<Renderer>;
@@ -76,6 +78,8 @@ struct Fixed {
     tuner: bool,
     grid: Grid,
     rows: Vec<Row>,
+    /// The parts of a song under its row.
+    parts: Option<Parts>,
     /// The sentences are in the place of the tuner, because the foot has no
     /// room for all of them.
     raised: bool,
@@ -154,6 +158,7 @@ impl Page {
                 tuner: studio.line().tuner.is_some() || studio.history.turn.holder.is_some(),
                 grid: slots.lay(layout.height()),
                 rows: Vec::new(),
+                parts: None,
                 raised: false,
                 words,
             },
@@ -166,6 +171,7 @@ impl Page {
         if page.live() {
             let now = studio.history.now(at);
             page.fixed.rows = rows::rows(studio, &page.slots, &page.fixed.grid, now);
+            page.fixed.parts = Parts::of(studio.line(), &page.fixed.grid);
             if still {
                 // Nobody looks at the pitch of a quiet room.
                 let foot = page.fixed.written(&layout);
@@ -420,6 +426,7 @@ impl<Message> canvas::Program<Message, Theme, Renderer> for Picture<'_> {
                 for row in &p.fixed.rows {
                     s.label(f, row);
                 }
+                s.parts(f);
                 s.written(f);
             } else {
                 s.blocked(f);

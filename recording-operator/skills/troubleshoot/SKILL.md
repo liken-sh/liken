@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, and NotesCaptured, and of ScreenReady, LiveReady, and TunerReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, TunerReady, and PlayAlongReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it is heard twice, or a letter doesn't take its part out, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/troubleshoot/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -19,7 +19,9 @@ kubectl -n music describe recording tuesday-practice
 - **`Archived`** is about the files. Does the archive have all of them?
 
 A `Recording` whose `Studio` has instruments has a fourth one,
-[`NotesCaptured`](#the-notes-arent-saved). It says nothing about the audio.
+[`NotesCaptured`](#the-notes-arent-saved). One with `spec.playAlong` has
+[`PlayAlongCaptured`](#the-song-isnt-saved). Neither says anything about the
+session's tracks.
 
 A session that goes well has `Capturing=True` with the reason
 `SavingAudio`. For any other reason, look in the sections below. The recorder's own log is in its
@@ -338,10 +340,32 @@ MIDI port, because that would cost audio.
 | `NotesLost` | The notes are saved, but some messages are missing, because a cable was pulled or its buffer was full. A note that was held then ends there. |
 | `Missing` and other reasons of an archive | After the session, the archive has no MIDI file of an instrument, or somebody changed it. The message says which. The tracks are complete. |
 
+## The song isn't saved
+
+`PlayAlongCaptured` is about the song that somebody plays along to, which a
+second pod saves with its parts. **When it is `False`, the session's own tracks
+are still recorded and archived.** You can go on, or end the session, fix the
+cause, and start another one.
+
+| Reason | What to do |
+| --- | --- |
+| `SavingSong` | Nothing. The song and its parts are being saved. |
+| `FilesVerified` | Nothing. They are in the archive, and the message has the directory. |
+| `SongPending` | Wait. The session has no audio yet, or the second pod is starting, or the song waits for the archive of the tracks. |
+| `SplitterNotReady` | The message says which of two things happened. The splitter wasn't ready when the session started, or there is no such `Recorder`: this session has no song. Or the splitter's `ResourceClaim` is gone, because somebody turned `playAlong` off or sent the song back on other channels: the song goes on when the splitter has the same claim again, and otherwise with the next session. Look at the condition `PlayAlongReady` of the `Recorder`, as in [The parts of a song don't work](#the-parts-of-a-song-dont-work). |
+| `SignalLost`, `Connecting`, `ChannelMissing` | The splitter sends no audio. Usually it is restarting, and the song goes on by itself, with silence for the time that is missing. If not, look at `PlayAlongReady` of the `Recorder`. |
+| `OutboxReserved` | The outbox has room for less than an hour of the session's own tracks, so the song stopped to leave it to them. It goes on when there is more. See [The outbox is nearly full](#the-outbox-is-nearly-full). |
+| `OutboxNotShared` | The outbox claim has the access mode `ReadWriteOncePod`, so a second pod can't use it. Create a claim with `ReadWriteOnce` for the next session. |
+| `OutboxFull`, `OutboxFailed`, `OutboxStalled`, `OutboxLocked` | The outbox didn't take the song, as in [The audio stopped](#the-audio-stopped). |
+| `RecorderUnreachable` | The song may still be recorded. See [The operator can't reach the recorder](#the-operator-cant-reach-the-recorder). |
+| `NothingRecorded` | The session ended before there was any audio of the song. |
+| `Unschedulable`, `ContainerWaiting`, `RecorderRestarting`, `RecorderEnded`, `RecorderStopping`, `CreateRefused`, `NameTaken` | As in [The recorder doesn't run](#the-recorder-doesnt-run) and [The session waits to start](#the-session-waits-to-start), for the pod `tuesday-practice-play-along`. |
+| `Copying`, `Discarding`, and the reasons of an archive | As in [The files aren't archived](#the-files-arent-archived), for the `Job` `tuesday-practice-play-along-archive`. The annotation for another try works for the song too. |
+
 ## A deleted `Recording` doesn't go away
 
-The operator holds it until its audio is archived. Fix what `Archived`
-says, or
+The operator holds it until its audio is archived, and the song's too. Fix what
+`Archived` and `PlayAlongCaptured` say, or
 [discard the audio](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session).
 While the operator deletes the audio, the reason is `Discarding`.
 
@@ -477,7 +501,7 @@ listen" and why, such as that the mixer is off. The tuner starts by itself when
 the `Studio` is ready.
 
 The line can also say that the tuner has nothing to follow, because every
-channel of the session carries an instrument of the `Studio`. Then add a
+channel of the session carries an instrument or a backing track of the `Studio`. Then add a
 microphone to `spec.channels` of the `Recorder`.
 
 The screen's container `control` listens, so its log can say more:
@@ -498,11 +522,65 @@ If the foot of the screen says nothing about the tuner:
   channel with the same note as a louder one, or an octave of it, never gets
   it.
 - **Is it a channel that shows none?** The returns of an instrument that plays
-  over MIDI have no pitch, and neither has a channel that the `Recorder`
-  doesn't record.
+  over MIDI have no pitch, and neither have the channels of a backing track,
+  such as a phone, and a channel that the `Recorder` doesn't record.
 
 If the note seems to be the wrong one, compare it at
 [concert pitch](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
+
+### The parts of a song don't work
+
+The keys that take a part out of a song need
+[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/). Then the condition `PlayAlongReady`
+of the `Recorder` says whether the splitter can split a song. Nothing here has an
+effect on the space bar or a session.
+
+| Reason | What to do |
+| --- | --- |
+| `PlayAlongReady` | The splitter works. Read the end of the message: it has the warnings of the `Studio`, such as a return channel that still listens to its jack, and the names in `without` that the model doesn't have. |
+| `BackingTrackNotFound` | The `Studio` has no backing track with the name in `playAlong.backingTrack`. [Add it](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track), or correct the name. |
+| `NoReturn` | The backing track has no `returns`, so the song can't come back to the mixer. Add them to the `Studio`. |
+| `ReturnNotReady` | The `Studio` can't find a playback device for the return, or nothing can claim it. The message has the words of its `BackingTracksReady` condition. Often the mixer is off. [The guide of `studio-operator`](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-backing-tracks-arent-ready) has every cause. |
+| `SourceNotReady` | The `Source` of the mixer has no PipeWire node now. Turn the mixer on and check its USB cable. If your `audio-operator` doesn't write `status.nodeName`, update it. |
+| `StudioNotFound`, `StudioKindMissing`, `StudioNotReady` | As for [a session that waits](#the-session-waits-to-start). `StudioNotReady` is usually over in a moment, when `studio-operator` has read the last edit. |
+| `SplitterStarting` | Wait. The pod starts, or the splitter loads the model. If the pod doesn't start, the reason becomes `ContainerWaiting`. |
+| `ContainerWaiting` | The kubelet can't start the container, and the message has its reason. Often it can't pull the image of the model. Check `playAlong.model.image`, and that the cluster can reach the registry. An image volume needs Kubernetes 1.36 or newer. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. Another pod can have the `Sink`, or the machine has too little memory left. |
+| `SplitterFailed` | The splitter runs and can't split a song, and the message has its own words. If the image has no `model.json`, it [isn't a model](https://liken.sh/recording/docs/guides/play-along/#use-another-model). The log of the pod can say more. |
+| `SplitterUnreachable` | The operator can't read the splitter's state. A `NetworkPolicy` that [doesn't let it](https://liken.sh/recording/docs/guides/install/#let-the-operator-and-the-screen-reach-the-splitter) is the usual cause. |
+| `SplitterImageUnknown` | The operator's image is set by digest, so [set `SPLITTER_IMAGE` too](https://liken.sh/recording/docs/guides/install/#choose-the-images-yourself). |
+| `ScreenStarting` | The screen has no `ServiceAccount` yet, so the keys can't work. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
+| `AccessMissing` | The operator may not read `Role`s, so it can't let the keys change the `Recorder`. The song still plays. Apply the [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+| `CreateRefused`, `NameTaken` | As for the screen, above. |
+
+```sh
+kubectl -n music describe pod -l app.kubernetes.io/component=splitter
+kubectl -n music logs deployment/practice-splitter
+```
+
+If `PlayAlongReady` is `True` and something is still wrong:
+
+- **Nobody hears the song.** Start it on the phone, and wait 7 seconds. If the
+  screen shows a level for the song, the sound leaves the computer, so look at
+  the mixer: the return channels have to take their sound from
+  [USB](https://liken.sh/recording/docs/guides/play-along/#2-set-the-mixer), with the fader up. If the
+  screen shows none, nothing arrives from the phone. Its USB tap may be after the
+  mute.
+- **The song is heard twice.** Mute the phone's own channels on the mixer.
+- **A letter does nothing.** Look at the keys on the screen, because each model
+  has its own. If the screen says that the splitter doesn't answer, a
+  `NetworkPolicy` can keep the screen from [reaching
+  it](https://liken.sh/recording/docs/guides/install/#let-the-operator-and-the-screen-reach-the-splitter).
+  If nothing changes, the log of `control` has the answer of the API server:
+  `kubectl -n music logs deployment/practice-screen -c control`.
+- **A part comes back by itself.** There are two causes. A manifest that Flux or
+  `kubectl apply` owns has `without`, so take it
+  [out of the manifest](https://liken.sh/recording/docs/guides/play-along/#3-turn-it-on). Or somebody
+  changed `without` with `kubectl` on a `Recorder` that Flux owns. Flux removes
+  what `kubectl` wrote, unless the command has
+  [`--field-manager=recording-operator-keys`](https://liken.sh/recording/docs/guides/play-along/#4-play).
+- **The song stops again and again, and the screen says `catching up`.** The
+  machine is too slow for the model, or another program needs its processors.
 
 ### The screen is dark or shows Unknown
 

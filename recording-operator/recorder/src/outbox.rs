@@ -377,6 +377,7 @@ mod tests {
             .start(Start {
                 started_at: started_at(),
                 sample_rate: RATE,
+                clock: None,
             })
             .unwrap();
         let bytes = vec![1; frames as usize * 3];
@@ -570,6 +571,7 @@ mod tests {
             .start(Start {
                 started_at: started_at(),
                 sample_rate: RATE,
+                clock: None,
             })
             .unwrap();
         outbox.write(0, 2, &[vec![1; 6], vec![1; 6]]).unwrap();

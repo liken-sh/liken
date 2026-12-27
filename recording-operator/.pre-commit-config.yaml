@@ -50,6 +50,12 @@ repos:
         language: system
         files: ^recorder/.*\.rs$|^recorder/rust-toolchain\.toml$
         pass_filenames: false
+      - id: cargo-fmt-splitter
+        name: cargo fmt (splitter)
+        entry: bash -c 'cd splitter && cargo fmt --check'
+        language: system
+        files: ^splitter/.*\.rs$|^splitter/rust-toolchain\.toml$
+        pass_filenames: false
       - id: cargo-fmt-screen
         name: cargo fmt (screen)
         entry: bash -c 'cd screen && cargo fmt --check'

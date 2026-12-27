@@ -44,7 +44,7 @@ func (o *operator) capture(r *recording.Recording, c *cluster) error {
 		if wait != nil {
 			return o.waitToCapture(r, wait)
 		}
-		if err := o.update(r, func(s *recording.Status) { s.Snapshot = taken }); err != nil || r.Status.Snapshot == nil {
+		if err := o.update(r, func(s *recording.Status) { s.Snapshot = taken }, c.addSong(r, taken)...); err != nil || r.Status.Snapshot == nil {
 			return err
 		}
 	}
@@ -63,7 +63,7 @@ func (o *operator) capture(r *recording.Recording, c *cluster) error {
 		if o.refusedLately(r.Metadata.UID, conditionCapturing) {
 			return nil
 		}
-		return o.reportRefusal(r, conditionCapturing, o.startRecorder(r, c))
+		return o.reportRefusal(r, o.startRecorder(r, c))
 	case !belongs(running.ObjectMeta, r):
 		return o.waitToCapture(r, nameTaken("Pod", running.Name))
 	case running.DeletionTimestamp != nil:
@@ -167,16 +167,7 @@ func (o *operator) startRecorder(r *recording.Recording, c *cluster) error {
 // again. The pod stays until its replacement is due, so a person can read
 // why it ended.
 func (o *operator) replaceRecorder(r *recording.Recording, ended *pod) error {
-	end := endedpods.Pod{
-		Phase: string(ended.Status.Phase), Reason: ended.Status.Reason, Created: ended.CreationTimestamp.Time,
-		Tries: endedpods.Tries(ended.Annotations, annotationTries),
-	}
-	for _, c := range ended.Status.Conditions {
-		end.Conditions = append(end.Conditions, endedpods.Condition{Type: string(c.Type), Status: string(c.Status), LastTransitionTime: c.LastTransitionTime.Time})
-	}
-	if last := recorderStatus(ended).State.Terminated; last != nil {
-		end.Finished = append(end.Finished, last.FinishedAt.Time)
-	}
+	end := endOf(ended)
 	due := end.ReplaceAt()
 	why := fmt.Sprintf("The kubelet ended the pod %s (%s)", ended.Name, endedpods.Words(ended.Status.Reason, ended.Status.Message))
 	if time.Now().Before(due) {
@@ -191,6 +182,22 @@ func (o *operator) replaceRecorder(r *recording.Recording, ended *pod) error {
 		return err
 	}
 	return o.waitToCapture(r, &waiting{reasonRecorderEnded, why + ", and a new one replaces it"})
+}
+
+// endOf returns what decides when a pod that the kubelet ended gets a
+// replacement.
+func endOf(ended *pod) endedpods.Pod {
+	end := endedpods.Pod{
+		Phase: string(ended.Status.Phase), Reason: ended.Status.Reason, Created: ended.CreationTimestamp.Time,
+		Tries: endedpods.Tries(ended.Annotations, annotationTries),
+	}
+	for _, c := range ended.Status.Conditions {
+		end.Conditions = append(end.Conditions, endedpods.Condition{Type: string(c.Type), Status: string(c.Status), LastTransitionTime: c.LastTransitionTime.Time})
+	}
+	if last := recorderStatus(ended).State.Terminated; last != nil {
+		end.Finished = append(end.Finished, last.FinishedAt.Time)
+	}
+	return end
 }
 
 // followRecorder reports what the recorder's pod is doing.
@@ -232,7 +239,7 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 		o.readers.stop(r.Metadata.UID)
 		return o.waitToCapture(r, o.notRunning(running, status))
 	}
-	heard := o.readers.read(r.Metadata.UID, string(running.UID), recorderAddress(running), len(r.Status.Snapshot.Tracks))
+	heard := o.readers.read(r.Metadata.UID, string(running.UID), recorderAddress(running), savedTracks(r))
 	heard.claimed = claimedRequests(running)
 	switch {
 	case heard.failure != nil:

@@ -11,6 +11,7 @@
 //! of its own keeps the [`notes`] of the [`midi`] ports and the [`overview`]
 //! of the session. [`listen`] is a command that only serves notes.
 
+pub mod align;
 pub mod archive;
 pub mod backlog;
 pub mod beside;

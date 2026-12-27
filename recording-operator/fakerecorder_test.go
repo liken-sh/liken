@@ -28,6 +28,7 @@ const (
 	lineOutboxStalled
 	lineStopped
 	lineFallingBehind
+	lineOutboxReserved
 )
 
 type fakeRecorders struct {
@@ -36,6 +37,10 @@ type fakeRecorders struct {
 
 	mu      sync.Mutex
 	current string
+	// song is the last line of the recorders that save a song, and songDown
+	// refuses the connections to them.
+	song     string
+	songDown bool
 	// levels is the last line of GET /levels.
 	levels string
 	// notes is the last line of the listener's GET /notes, and history is
@@ -48,11 +53,14 @@ type fakeRecorders struct {
 	down   bool
 	silent bool
 	opened int
+	// splitter answers in the pods whose name says so.
+	splitter *fakeSplitter
 }
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
 	f := &fakeRecorders{lines: strings.Split(strings.TrimSpace(readTestdata(t, "state.jsonl")), "\n"), changed: make(chan struct{}), levels: `{"peaks":[]}`}
-	f.current = f.lines[lineConnecting]
+	f.current, f.song = f.lines[lineConnecting], f.lines[lineConnecting]
+	f.splitter = newFakeSplitter(t)
 	f.server = apiservertest.Start(t, f)
 	return f
 }
@@ -61,7 +69,7 @@ func startFakeRecorders(t *testing.T) *fakeRecorders {
 // listen yet.
 func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Lock()
-	down := f.down
+	down := f.down || f.songDown && savesTheSong(r.URL.Host)
 	f.mu.Unlock()
 	if down {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
@@ -69,7 +77,14 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f.server.RoundTrip(r)
 }
 
+// savesTheSong reports whether the pod at an address is a song's recorder.
+func savesTheSong(address string) bool { return strings.Contains(address, "-"+songSuffix+":") }
+
 func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.Contains(r.Host, "-splitter") {
+		f.splitter.ServeHTTP(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/levels":
 		f.serveEachSecond(w, r, func() string { return f.levels })
@@ -98,6 +113,9 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for {
 		f.mu.Lock()
 		line, changed, down, silent := f.current, f.changed, f.down, f.silent
+		if savesTheSong(r.Host) {
+			line, down = f.song, down || f.songDown
+		}
 		f.mu.Unlock()
 		if down {
 			// This ends the connection without the last chunk, as a pod that

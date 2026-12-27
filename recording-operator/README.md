@@ -25,6 +25,13 @@ of each input. A closed red frame means that audio is being saved. The space
 bar starts and stops a session. The screen can also be a tuner, for a guitar or
 to practice intonation.
 
+With a song on a phone that is plugged into the mixer, the keyboard can take the
+vocals, the guitar, or another part out of it while it plays, so that somebody in
+the room can
+[play that part](https://liken.sh/recording/docs/guides/play-along/). A session
+then also saves the song and each of its parts, in time with its own tracks. A
+fault of the song never costs one of those tracks.
+
 If the `Studio` names an instrument that plays over MIDI, a session also
 saves its notes, as a MIDI file that lines up with the audio. That needs
 [`midi-operator`](../midi-operator/). A fault of the notes never costs audio.
@@ -44,7 +51,10 @@ screen also shows the levels and the notes between sessions. No sound is
 captured for that. With `spec.tuner`, the screen shows the pitch of the
 loudest player. Its pod then listens to the microphones all the time through
 [`audio-api`](../audio-operator/), also when nobody records, and saves none of
-the sound. `TunerReady` says whether it may.
+the sound. `TunerReady` says whether it may. With `spec.playAlong`, one more pod
+listens to the channels of a phone all the time, splits the song into its parts,
+and plays the ones that are left back to the mixer. `PlayAlongReady` says whether
+it can.
 
 ## A session
 

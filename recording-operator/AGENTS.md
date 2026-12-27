@@ -2,14 +2,15 @@
 
 `recording-operator` is a Go Kubernetes operator, and `recorder/` is the
 Rust program that its pods and `Job`s run. `screen/` is the Rust program
-that draws a studio's state on a monitor. `README.md` says what they are
+that draws a studio's state on a monitor, and `splitter/` the one that takes
+parts out of a song. `README.md` says what they are
 for.
 
-`recorder/README.md` is the contract between the operator and the
-recorder, and `screen/README.md` is the one between `control` and the
-screen. The `testdata/` of each has an example of everything that passes
-between the two programs. The tests of both sides read those examples, so
-change them together.
+`recorder/README.md` is the contract between the operator and the recorder,
+`screen/README.md` is the one between `control` and the screen, and
+`splitter/README.md` the one of the splitter with both. The `testdata/` of
+each has an example of everything that passes between the two programs. The
+tests of both sides read those examples, so change them together.
 
 ## How it runs
 
@@ -40,6 +41,24 @@ With `spec.tuner`, `control` also streams the sound of the session's
 channels. That is one stream, and so one tap, for each `Recorder`. The screen
 gives its one tuner to one of these channels (`history/turn.rs`). `control`
 keeps the last quarter of a second in memory and nothing else.
+
+With `spec.playAlong`, one more pod, the splitter, reads a backing track of the
+`Studio` and plays it back without some parts. It claims the `Sink` alone,
+because a session needs the claim for the `Source`. The operator reads its
+`GET /state` for `PlayAlongReady`, and `control` reads it for the screen and sends
+`PUT /without`. What is out is only in `spec.playAlong.without`: a letter on the
+keyboard patches it, and so can `kubectl`. The screen shows a part as out when the
+splitter says so, because a player can hear it until then.
+
+A session with `spec.playAlong` saves that song too. A second recorder does it,
+in a pod of its own with the session's outbox, and with a directory, a session
+file, and a `Job` of its own. It uses the splitter's claim, whose name is in the
+snapshot, because the `Sink`'s claim gives it the PipeWire that has the splitter's
+node. The recorder finds the session's first frame in that session's gap log, so
+the files of both line up. Only the session file of a session with a song has
+`logClock`, which puts that frame's clock into the log. An older recorder can't
+read such a log or such a file, so roll the operator back only after every session
+with a song is archived.
 
 ## Rules that protect the audio
 
@@ -83,6 +102,15 @@ A session can't be repeated, so check a change against these:
   watches of the `Synthesizer`s and the `ClusterRoleBinding`
   (`watched.needed`). The recorder refuses a whole session file for one wrong
   field, so `session.go` leaves out what it would refuse about an instrument.
+- **The song never costs the session anything.** Every step for the song comes
+  after the session's own step in a pass. Its faults change `PlayAlongCaptured`
+  and `status.playAlong` and nothing else. Its pod starts after the session has
+  audio, and it never uses the session's claim. So neither the session's archive
+  nor the next session waits for that pod, also when it hangs. The song's `Job`
+  starts after `Archived` is `True` and that pod is gone. A pod of the song that
+  keeps the splitter's claim keeps the `Sink` too, so the operator deletes the pod
+  when that claim is being deleted. The song's recorder stops while the outbox has room for less than an
+  hour of the session (`keepFree`).
 
 ## Rules for the screen and the key
 
@@ -129,6 +157,18 @@ People play or stop playing because of what the screen says:
   result of `tunerfeed.go` and never waits for it. A stream that ends, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
   state, no complaint, no light on a dark screen.
+- **A letter never gets in the way of the space bar.** The letters of the parts
+  have a channel of their own, which drops a letter when it is full, so the
+  reader of the keyboard never waits for the loop (`playalongkeys.go`). Their
+  requests run beside the loop. A letter creates and ends no session, and doesn't
+  count as a press.
+- **The kernel sends only the keys that do something now.** A person can type a
+  password on this keyboard. A mask replaces the one before it, so each has the
+  space bar (`keyMask` in `keyboard.go`). The letters are in it only while the
+  splitter says which parts it has. No key and no part is logged.
+- **The splitter never gets in the way of a session.** The loop never waits for
+  it. One that fails changes `playAlong` in the line and nothing else, as for the
+  tuner.
 - **The tuner shows no pitch when it has a doubt.** A wrong note is worse than
   none for somebody who turns a peg. The tests of `pitch.go` say how exact it
   is, so run them with `-v` after a change and compare the numbers.
@@ -157,15 +197,23 @@ People play or stop playing because of what the screen says:
 - `tunerear.go` chooses the loudest channels and leaves out what a microphone
   hears of its neighbor, `pitchtrack.go` follows one note, and `pitch.go` and
   `period.go` find the pitch of one window. `BenchmarkEar` says what it costs.
+- `playalong.go` finds the backing track and writes `PlayAlongReady`,
+  `splitter.go` is the splitter's pod, `splitterstate.go` follows its state, and
+  `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,
+  `playalongscreen.go` adds the song to a line, `playalongfeed.go` has the
+  connections, and `playalongkeys.go` the letters.
+- `songcapture.go` has the song's pod, `songsession.go` its tracks and its
+  session file, and `songarchive.go` its end. `songfiles.go` has the two sets of
+  files that one session can have, which the code of the `Job`s takes.
 - `synthesizer.go` has the fields of `midi-operator`'s `Synthesizer` that
   this program reads. Its Go types are in a `package main`.
-- `images.go` chooses the images of the recorder and the screen.
+- `images.go` chooses the images of the recorder, the screen, and the splitter.
 - `reasons.go` has the reasons of the conditions. The recorder's own
   reasons pass through. The guide `troubleshoot.md` explains all of them,
   and a test fails when one is missing there.
 - `session.go` writes the session file. The recorder refuses a field that
   it doesn't know, so add it there first.
 - `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
-  controller, `fakerecorder_test.go` as the recorders, and
-  `fakeaudio_test.go` as `audio-api`. The tests of the
+  controller, `fakerecorder_test.go` as the recorders, `fakesplitter_test.go`
+  as the splitter, and `fakeaudio_test.go` as `audio-api`. The tests of the
   key write the kernel's records to a pipe.

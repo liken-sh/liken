@@ -87,13 +87,14 @@ type reading struct {
 // stateReader follows the state of one pod.
 type stateReader struct {
 	pod, address string
-	tracks       int
 	transport    http.RoundTripper
 	changed      func()
 	cancel       context.CancelFunc
 	done         chan struct{}
 
-	mu        sync.Mutex
+	mu sync.Mutex
+	// tracks is how many tracks fill the outbox.
+	tracks    int
 	published reading
 	saved     savedAudio
 	// gapsAt is when the published state last had a new number of gaps.
@@ -197,6 +198,15 @@ func (s *stateReaders) read(recording, pod, address string, tracks int) reading 
 	s.running[recording] = reader
 	go reader.run(ctx)
 	return reading{}
+}
+
+// fill notes how many tracks fill the outbox of a Recording from now on.
+func (s *stateReaders) fill(recording string, tracks int) {
+	if held, found := s.running[recording]; found {
+		held.mu.Lock()
+		held.tracks = tracks
+		held.mu.Unlock()
+	}
 }
 
 // stop ends a Recording's reader, and returns when its connection is

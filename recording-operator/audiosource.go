@@ -39,6 +39,8 @@ type audioSource struct {
 			Volume *int  `json:"volume,omitempty"`
 			Mute   *bool `json:"mute,omitempty"`
 		} `json:"observed,omitzero"`
+		// NodeName is the name of the PipeWire node.
+		NodeName   string                 `json:"nodeName,omitempty"`
 		Conditions []conditions.Condition `json:"conditions,omitempty"`
 	} `json:"status,omitempty"`
 }

@@ -25,7 +25,7 @@ use crate::outbox::{Outbox, POSITION_FILE_NAME};
 use crate::overview;
 use crate::report::{Failure, Reason, Report};
 use crate::session::Session;
-use crate::summary::{self, Audio, Earlier, NotesSums, Sum, Sums};
+use crate::summary::{self, Alignment, Audio, Earlier, NotesSums, Sum, Sums};
 use crate::volume::{Disk, sync_directory};
 use crate::wav;
 
@@ -419,7 +419,8 @@ impl Archiver<'_> {
         let name = summary::FILE_NAME;
         let writing = |error: io::Error| (Reason::CopyFailed, format!("writing {name}: {error}"));
         let partial = self.target.join(format!(".{name}.partial"));
-        let yaml = summary::write(self.session, audio, sums, notes).map_err(writing)?;
+        let alignment = self.alignment(audio);
+        let yaml = summary::write(self.session, audio, sums, notes, alignment).map_err(writing)?;
         fs::write(&partial, &yaml).map_err(writing)?;
         fs::File::open(&partial)
             .and_then(|file| file.sync_all())
@@ -435,6 +436,23 @@ impl Archiver<'_> {
         sync_directory(&self.target).map_err(writing)?;
         (self.step)();
         Ok(())
+    }
+
+    /// Finds out how the files line up with those of the session that they
+    /// should line up with. That session is in the directory above, because its
+    /// own run of the archive comes first.
+    fn alignment(&self, audio: &Audio) -> Alignment {
+        let Some(uid) = &self.session.align_to else {
+            return Alignment::None;
+        };
+        let above = self
+            .target
+            .parent()
+            .and_then(|directory| fs::read(directory.join(summary::FILE_NAME)).ok())
+            .and_then(|yaml| summary::parse(&yaml).ok())
+            .filter(|session| session.uid == *uid);
+        let others = above.as_ref().map(|session| &session.audio.gaps[..]);
+        Alignment::new(&audio.gaps, others)
     }
 
     /// Reports each file in the outbox that no track explains. It could

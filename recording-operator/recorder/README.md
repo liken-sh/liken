@@ -27,7 +27,8 @@ exactly those files, and the operator's tests can use the same ones.
 
 `record` reads the name of the source's node from `PIPEWIRE_NODE`, and
 the path of PipeWire's socket from `PIPEWIRE_REMOTE`. The claim for the
-`Source` sets both. The claim for a MIDI port sets one more variable, with
+`Source` sets both. A session file with a `node` names another node, and
+`record` then ignores `PIPEWIRE_NODE`. The claim for a MIDI port sets one more variable, with
 the path of the port's raw MIDI device. The session file names it for
 `record`, and `LISTEN_PORTS` for `listen`.
 
@@ -53,7 +54,9 @@ node isn't. On each new connection it waits up to 30 seconds for the
 node, because WirePlumber creates the nodes of the sound cards after
 PipeWire accepts clients. Then it finishes its files and exits with
 status 1. When the node was there and disappears, as when an interface is
-unplugged, `record` keeps waiting for it. It also keeps running while
+unplugged, `record` keeps waiting for it. It waits without a limit for a
+`node` of the session file, because a program that comes and goes makes that
+node. It also keeps running while
 PipeWire is unavailable, or the outbox is locked, full, or broken. It
 tries again every second, and says why in its state.
 
@@ -120,9 +123,32 @@ A recorder's pod can have fewer ports than the session. `archive` needs
 every port that any pod of the session had, because it reads only the
 ports that its session file names.
 
-`record` uses only `uid`, `tracks`, and `instruments`, and `discard` only
-`uid` and `directory`. `archive` writes the rest into `session.yaml`, so new markers
-need only another run of `archive`.
+`record` uses only `uid`, `tracks`, `instruments`, `node`, `logClock`,
+`alignTo`, and `keepFree`, and `discard` only `uid` and `directory`. `archive`
+writes the rest into `session.yaml`, so new markers need only another run of
+`archive`.
+
+### The file of a song
+
+A session can save the song that somebody plays along to, with each of its
+parts. A second `record` does that, beside the session's own, with
+[`testdata/session-play-along.json`](testdata/session-play-along.json). Its
+`uid` is another one, so it has a directory, a lock, and an archive of its own.
+The file of the session itself then has `"logClock": true`, so that its gap log
+has what `alignTo` needs.
+These fields are all optional:
+
+| Field | Rule |
+| --- | --- |
+| `node` | The PipeWire node to record, in place of `PIPEWIRE_NODE` |
+| `alignTo` | The `uid` of a session in the same outbox. The files begin with the same frame as that session's |
+| `keepFree` | `tracks` and `seconds` of audio at that session's sample rate. `record` writes nothing while the outbox has less space than that |
+| `model` | Text for `session.yaml` |
+| `without[]` | `time` in RFC 3339, and `parts`, the parts that nobody heard from then on. Text for `session.yaml` |
+
+With `alignTo`, `record` waits until the gap log of that session has its first
+line, and never writes to that session's directory. [Another session's first
+frame](#another-sessions-first-frame) says how it finds the place.
 
 ## The outbox
 
@@ -166,7 +192,14 @@ a gap.
 line. The first line is `start`, with the time of the first frame and the
 sample rate. Every other line is a `gap`, with its `offset` and length in
 `frames`, a `cause`, and whether the length is `exact` or an estimate.
-The files have silence there, so audio after a gap keeps its time. The
+With `logClock` in the session file, the `start` line also has a `clock`: the
+`id` of the clock that drove PipeWire's graph, the `cookie` of that run of
+PipeWire, the `position` of that clock at the first frame, and the same moment
+in `nanoseconds` of `CLOCK_MONOTONIC`. A release from before this field can't
+read a log that has it. It empties a log without gaps, and refuses one with
+gaps.
+
+The files have silence in a gap, so audio after a gap keeps its time. The
 gaps are in the order in which the recorder found them, which can differ
 from the order of their offsets.
 
@@ -194,7 +227,7 @@ with the last cause.
 | `signalLost` | The source stopped delivering audio or was replaced, or a link to it was missing |
 | `connectionLost` | The connection to PipeWire ended, and the recorder made another |
 | `clockChanged` | The graph moved to another clock, or changed its sample rate |
-| `outboxFull` | The outbox had no space |
+| `outboxFull` | The outbox had no space, or only the space of `keepFree` |
 | `outboxFailed` | The outbox refused a write for another reason |
 | `recorderStopped` | No recorder was running. The gap is at most 24 hours long |
 
@@ -217,6 +250,26 @@ source's overruns.
 A lost signal is measured when the audio returns. If it never returns,
 the files end with the last audio, and the log has no gap for the time
 after it.
+
+### Another session's first frame
+
+A recorder with `alignTo` begins later than the session that it belongs to. It
+puts silence before its first audio, as a gap at the offset 0 with the cause
+`recorderStopped`. The length comes from the `clock` in that session's log:
+
+- PipeWire still has the same `cookie` and the same clock, and its position
+  agrees with the time that passed. The length is then the difference of the
+  two positions, and the gap is `exact`. A frame in one set of files is the
+  same moment as that frame in the other.
+- The session's log has an `overrun`. The position doesn't count the frames of
+  an overrun, so the length has the log's estimate of them too, and the gap
+  isn't `exact`.
+- The clock is another one. The length comes from `CLOCK_MONOTONIC`, and the gap
+  isn't `exact`.
+- PipeWire restarted, or the log has no `clock`. The length comes from the
+  machine's clock, and the gap isn't `exact`.
+
+Audio from before that session's first frame isn't saved.
 
 ### The log of the notes
 
@@ -273,6 +326,7 @@ every 10 seconds, so that it finds out about a client that left.
 | `SignalLost` | The source is gone, or delivered nothing for a second |
 | `OutboxLocked` | Another process has the session's directory |
 | `OutboxFull` | The outbox has no space. Recording resumes when it does |
+| `OutboxReserved` | The outbox has only the space that `keepFree` leaves to another session. Recording resumes when it has more |
 | `OutboxFailed` | The outbox refused a read or a write, or a track's file is missing |
 | `OutboxStalled` | The outbox hasn't finished a write or a sync for 3 seconds, or it's so slow that the memory is full and audio is being lost |
 | `Stopped` | The files are finished, and the program is ending |
@@ -564,6 +618,16 @@ A session with instruments has `instruments` after its tracks, as in
 `notes` is the number of notes in the MIDI file, and `lost` is how many times
 the recorder lost something. An instrument without a MIDI file has no `file`,
 and none of the numbers.
+
+The files of a song have more, as in
+[`testdata/session-play-along.yaml`](testdata/session-play-along.yaml).
+`alignedTo` has the `uid` of the session, and `exact`. It's true when every
+frame is known to be at its place, because each gap of the song and of the
+session is `exact`. Otherwise some of the audio can be a few milliseconds
+away from its place. `archive` reads the session's gaps from the `session.yaml`
+in the directory above, so archive the session first. Without that file,
+`exact` is false. Each entry of `without` has its `offset`, like a marker, and a
+time from before the audio has the offset 0.
 
 ### The report
 

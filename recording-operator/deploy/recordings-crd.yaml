@@ -90,6 +90,8 @@ spec:
                   message: "archive can't change: create a new Recording"
                 - rule: "has(self.timeZone) == has(oldSelf.timeZone) && (!has(self.timeZone) || self.timeZone == oldSelf.timeZone)"
                   message: "timeZone can't change: create a new Recording"
+                - rule: "has(self.playAlong) == has(oldSelf.playAlong) && (!has(self.playAlong) || self.playAlong == oldSelf.playAlong)"
+                  message: "playAlong can't change: create a new Recording"
               properties:
                 studio:
                   type: string
@@ -222,6 +224,27 @@ spec:
                         minLength: 1
                         maxLength: 256
                         description: "What happened then."
+                playAlong:
+                  type: object
+                  required: [recorder]
+                  description: >-
+                    The song that you play along to. The session then saves it too,
+                    with each of its parts, in the directory `play-along` beside
+                    the tracks. The key that starts a session sets this field when
+                    the `Recorder` splits a song. If you leave it out, the session
+                    saves its own channels only.
+                  properties:
+                    recorder:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                      description: >-
+                        The name of a [`Recorder`](/docs/reference/recorders/) in
+                        the same namespace that has `spec.playAlong`. If its
+                        splitter isn't ready when the session starts, the session
+                        starts without the song, and the condition
+                        `PlayAlongCaptured` says so.
             status:
               type: object
               description: "How the session is going. The operator writes it."
@@ -406,6 +429,33 @@ spec:
                                 patch:
                                   type: string
                                   description: "The name of the patch or the rhythm set."
+                    playAlong:
+                      type: object
+                      required: [model, node, resourceClaimName, parts]
+                      description: >-
+                        Where the song comes from. Absent when the session doesn't
+                        save one.
+                      properties:
+                        model:
+                          type: string
+                          description: "The name of the model that splits the song."
+                        node:
+                          type: string
+                          description: "The PipeWire node that carries the song and its parts."
+                        resourceClaimName:
+                          type: string
+                          description: >-
+                            The splitter's `ResourceClaim`. The pod that saves the
+                            song uses it too.
+                        parts:
+                          type: array
+                          description: >-
+                            The parts of the song, in the order of the node's
+                            channels. Each one becomes `<name>-left.wav` and
+                            `<name>-right.wav`. The whole song becomes
+                            `song-left.wav` and `song-right.wav`.
+                          items:
+                            type: string
                 recorder:
                   type: string
                   enum: [Created, Started]
@@ -473,6 +523,91 @@ spec:
                             When the next `Job` starts. Absent for a failure that
                             you have to fix first. Set the annotation
                             `recording.liken.sh/retry-archive` after that.
+                playAlong:
+                  type: object
+                  description: >-
+                    How the recording of the song is going. The condition
+                    `PlayAlongCaptured` has the summary. Nothing here changes
+                    `phase`, `Capturing`, or `Archived`.
+                  properties:
+                    without:
+                      type: array
+                      description: >-
+                        Which parts nobody heard during the session. Each entry
+                        lasts until the time of the next one, and the first one is
+                        from when the session started. A choice that lasted less
+                        than 2 seconds isn't here. It has the first 1000 changes.
+                      items:
+                        type: object
+                        required: [time, parts]
+                        properties:
+                          time:
+                            type: string
+                            format: date-time
+                            description: "When somebody chose these parts."
+                          parts:
+                            type: array
+                            description: "The parts that were out. An empty list means that the whole song played."
+                            items:
+                              type: string
+                    recorder:
+                      type: string
+                      enum: [Created, Started]
+                      description: >-
+                        How far the pod got that saves the song, with the same
+                        values as `status.recorder`. Absent when no pod exists and
+                        none ever ran.
+                    startedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        The time of the first sample of the song's files. They
+                        start with the session's tracks. Absent until there is
+                        audio.
+                    archive:
+                      type: object
+                      description: "The progress of the song's archive. It starts after the archive has the session."
+                      properties:
+                        directory:
+                          type: string
+                          description: >-
+                            The song's directory in the archive claim, such as
+                            `practice-room/2026-12-21-1915/play-along`. Absent
+                            when nothing of the song was recorded.
+                        markers:
+                          type: string
+                          description: >-
+                            The SHA-256 hash of the session's markers when the song
+                            was archived. The song's `session.yaml` doesn't have
+                            them. Absent until every file is archived.
+                        job:
+                          type: string
+                          description: "The UID of the last `Job` whose result is in this status."
+                        failure:
+                          type: object
+                          description: "The last failed `Job`. Absent after a `Job` succeeds."
+                          required: [command, reason, message, attempts]
+                          properties:
+                            command:
+                              type: string
+                              enum: [archive, discard]
+                              description: "What the `Job` was doing."
+                            reason:
+                              type: string
+                              description: "The reason of the failure, which is also the reason of the `PlayAlongCaptured` condition."
+                            message:
+                              type: string
+                              description: "What went wrong."
+                            attempts:
+                              type: integer
+                              description: "How many `Job`s failed in a row."
+                            retryAt:
+                              type: string
+                              format: date-time
+                              description: >-
+                                When the next `Job` starts. Absent for a failure that
+                                you have to fix first. Set the annotation
+                                `recording.liken.sh/retry-archive` after that.
                 conditions:
                   type: array
                   x-kubernetes-list-type: map
@@ -485,7 +620,9 @@ spec:
                     recorder. `Continuous` is `True` while the recording has no
                     gaps up to its last sample, and `False` when the
                     recorder lost audio that it had saved. `Archived` is `True` when the archive has every file
-                    and the current markers. The guide
+                    and the current markers. `PlayAlongCaptured` is only about
+                    the song that you play along to: it is `True` while the song
+                    is being saved, and after the archive has it. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/)
                     explains the reasons.
                   items:

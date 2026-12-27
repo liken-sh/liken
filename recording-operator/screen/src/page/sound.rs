@@ -126,9 +126,9 @@ impl Sheet<'_> {
         let lane = self.lane(row);
         let base = row.place.top + row.place.height;
         let height = 0.88 * row.place.height;
-        let sides = super::rows::sounds(self.studio, &row.tracks);
-        let mut samples = louder(&sides, lane.first() - 1.1);
-        if sides.iter().any(|sound| sound.measured) {
+        let shown = super::rows::shown(self.studio, &row.tracks);
+        let mut samples = louder(&shown, lane.first() - 1.1);
+        if shown.iter().any(|sound| sound.measured) {
             extend(&mut samples, self.p.now, self.studio.history.unsaved_since);
         }
         let u = self.layout.unit;
@@ -150,6 +150,11 @@ impl Sheet<'_> {
                     stroke(f, &part, 3. * u, look::UNSAVED_HOT);
                 }
             }
+        }
+        // The label warns about what comes in. A song is heard later.
+        if row.song {
+            let own = super::rows::sounds(self.studio, &row.tracks);
+            samples = louder(&own, lane.first());
         }
         for clip in samples.iter().filter(|s| s.peak >= CLIP) {
             let x = lane.x(clip.at);

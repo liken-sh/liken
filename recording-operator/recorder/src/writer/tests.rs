@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::PathBuf;
 
 use super::*;
@@ -62,7 +63,9 @@ impl Studio {
     fn start_process(disk: &LimitedDisk, directory: &std::path::Path) -> Writer<LimitedDisk> {
         let names = TRACKS.map(String::from);
         let outbox = Outbox::open(disk.clone(), directory, &names).unwrap();
-        Writer::new(outbox, TRACKS.len()).unwrap()
+        Writer::new(outbox, TRACKS.len())
+            .unwrap()
+            .logging_clock(true)
     }
 
     /// Kills the process and starts another one.
@@ -116,6 +119,7 @@ impl Studio {
         let arrival = Arrival {
             connection: self.connection,
             stream: 1,
+            cookie: 9,
             reopened: Cause::SignalLost,
             reading: Reading {
                 clock_id: 7,
@@ -448,6 +452,7 @@ fn audio_at_another_rate_is_refused_and_leaves_a_gap_of_its_length() {
     let arrival = Arrival {
         connection: 1,
         stream: 1,
+        cookie: 9,
         reopened: Cause::SignalLost,
         reading: Reading {
             clock_id: 7,
@@ -857,5 +862,197 @@ fn audio_that_a_failed_sync_lost_leaves_the_overview_too() {
     assert!(
         !silent(0) && (1..resumed - 1).all(silent) && !silent(4),
         "{peaks:?}"
+    );
+}
+
+/// Another recorder of the same interface, whose files line up with those
+/// of the studio's.
+struct Song {
+    writer: Writer<LimitedDisk>,
+    disk: LimitedDisk,
+    cookie: u32,
+}
+
+impl Song {
+    fn new(directory: &tempfile::TempDir, session: &Studio, cookie: u32) -> Self {
+        let disk = LimitedDisk::with_free(u64::MAX);
+        let outbox = Outbox::open(disk.clone(), directory.path(), &["song.wav".into()]).unwrap();
+        let reference = Reference::read(&session.directory.join(gaps::FILE_NAME)).unwrap();
+        Self {
+            writer: Writer::new(outbox, 1).unwrap().aligned_to(reference),
+            disk,
+            cookie,
+        }
+    }
+
+    /// Gets the block that the studio plays next, which has the same reading
+    /// for both.
+    fn play_with(&mut self, session: &mut Studio) {
+        let position = session.played - session.overrun - session.unplugged;
+        let sample = (session.played + 1) as f32 / 8_388_608.0;
+        session.play();
+        let now = session.now();
+        let arrival = Arrival {
+            connection: 1,
+            stream: 1,
+            cookie: self.cookie,
+            reopened: Cause::SignalLost,
+            reading: Reading {
+                clock_id: 7,
+                discontinuity: false,
+                position,
+                duration: BLOCK,
+                rate: RATE,
+                nanoseconds: now.monotonic,
+                overrun: session.overrun,
+            },
+            frames: BLOCK as u32,
+            dropped: 0,
+        };
+        self.writer
+            .accept(&arrival, RATE, &[sample; BLOCK as usize], now);
+    }
+
+    fn gaps(&self) -> Vec<Gap> {
+        self.writer.outbox.log().gaps().to_vec()
+    }
+}
+
+#[test]
+fn files_that_line_up_with_a_session_have_its_first_frame_and_its_time() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(5);
+    let mut song = Song::new(&directories[1], &session, 9);
+    for _ in 0..3 {
+        song.play_with(&mut session);
+    }
+    song.writer.finish(0).unwrap();
+    session.finish();
+
+    let [ours, theirs] = [&song.writer, &session.writer].map(|writer| {
+        let start = writer.outbox.log().start().unwrap();
+        (start.started_at, start.sample_rate)
+    });
+    assert_eq!(ours, theirs);
+    assert_eq!(
+        song.gaps(),
+        [gap(0, 500, Cause::RecorderStopped, true)],
+        "the time before the song's recorder"
+    );
+    let kick = reader::samples(&directories[0].path().join("kick.wav"));
+    let heard = reader::samples(&directories[1].path().join("song.wav"));
+    assert_eq!(heard[..500], [0; 500]);
+    assert_eq!(heard[500..], kick[500..]);
+}
+
+#[test]
+fn audio_from_before_the_first_frame_of_the_session_is_left_out() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(5);
+    let mut song = Song::new(&directories[1], &session, 9);
+    // The first frame of the session is two blocks after the song's first
+    // block.
+    let start = &mut song.writer.align_to.as_mut().unwrap().start;
+    start.clock.as_mut().unwrap().position += 2 * BLOCK;
+    start.clock.as_mut().unwrap().nanoseconds += 200_000_000;
+    let another = tempfile::tempdir().unwrap();
+    let mut other = Studio::new(&another);
+    for _ in 0..4 {
+        song.play_with(&mut other);
+    }
+    assert_eq!((song.gaps(), song.writer.end), (vec![], 2 * BLOCK));
+}
+
+#[test]
+fn files_line_up_by_the_time_when_pipewire_started_again() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(5);
+    let mut song = Song::new(&directories[1], &session, 10);
+    song.play_with(&mut session);
+    assert_eq!(song.gaps(), [gap(0, 500, Cause::RecorderStopped, false)]);
+}
+
+#[test]
+fn files_line_up_after_an_overrun_in_the_session() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(5);
+    let mut song = Song::new(&directories[1], &session, 9);
+    // It is too short for the time to tell.
+    session.overrun(50);
+    session.play_blocks(1);
+    song.play_with(&mut session);
+    song.writer.finish(0).unwrap();
+    session.finish();
+    assert_eq!(song.gaps(), [gap(0, 650, Cause::RecorderStopped, false)]);
+    let kick = reader::samples(&directories[0].path().join("kick.wav"));
+    let heard = reader::samples(&directories[1].path().join("song.wav"));
+    assert_eq!(heard[650..], kick[650..]);
+}
+
+#[test]
+fn a_log_has_the_clock_only_when_the_session_file_asks_for_it() {
+    for asked in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut studio = Studio::new(&directory);
+        studio.writer = studio.writer.logging_clock(asked);
+        studio.play();
+        let log = fs::read_to_string(directory.path().join(gaps::FILE_NAME)).unwrap();
+        assert_eq!(log.contains("clock"), asked, "{log}");
+    }
+}
+
+#[test]
+fn an_estimate_of_no_time_is_in_the_log_too() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(1);
+    let mut song = Song::new(&directories[1], &session, 10);
+    let another = tempfile::tempdir().unwrap();
+    let mut other = Studio::new(&another);
+    song.play_with(&mut other);
+    assert_eq!(song.gaps(), [gap(0, 0, Cause::RecorderStopped, false)]);
+}
+
+#[test]
+fn a_recorder_leaves_the_space_that_another_session_needs_and_resumes_when_there_is_more() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(1);
+    let mut song = Song::new(&directories[1], &session, 9);
+    song.writer.keep_free = 100_000;
+    song.play_with(&mut session);
+    song.writer.sync(session.now());
+    song.disk.free.set(99_999);
+    song.play_with(&mut session);
+    let state = song.writer.state(None, Some(99_999));
+    assert_eq!(
+        (state.capturing, state.reason, state.message.as_deref()),
+        (
+            false,
+            Some(Reason::OutboxReserved),
+            Some(
+                "The outbox has 99999 bytes free, and the recorder leaves them to the session. Recording resumes when it has 130000"
+            )
+        )
+    );
+    // It needs ten seconds of audio more than what it leaves.
+    song.disk.free.set(129_999);
+    for _ in 0..10 {
+        song.play_with(&mut session);
+    }
+    assert!(!song.writer.state(None, None).capturing);
+    song.disk.free.set(200_000);
+    for _ in 0..12 {
+        song.play_with(&mut session);
+    }
+    assert!(song.writer.state(None, None).capturing);
+    let lost = song.gaps()[1];
+    assert_eq!(
+        (lost.offset, lost.cause, lost.exact),
+        (200, Cause::OutboxFull, true)
     );
 }

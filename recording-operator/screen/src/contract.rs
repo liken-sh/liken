@@ -64,6 +64,9 @@ pub struct Line {
     /// Only a `Recorder` with a tuner has it.
     #[serde(deserialize_with = "known")]
     pub tuner: Option<Tuner>,
+    /// Only a `Recorder` that splits a song into its parts has it.
+    #[serde(rename = "playAlong", deserialize_with = "known")]
+    pub play_along: Option<PlayAlong>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -125,8 +128,78 @@ pub struct Tuner {
     pub message: Option<String>,
 }
 
+/// A song from a backing track that plays without the parts that somebody
+/// turned off.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct PlayAlong {
+    /// The tracks of the song as it comes in.
+    pub tracks: Vec<String>,
+    pub state: Song,
+    /// Why the song can't be split, when its state is `failed`.
+    pub message: Option<String>,
+    /// How much later than its tracks the song is heard, in seconds.
+    pub delay: Option<f64>,
+    pub parts: Vec<SongPart>,
+    pub heard: Option<Heard>,
+    /// A recorder is saving what is heard.
+    pub saved: bool,
+}
+
+/// What the player hears since the line before, in dBFS.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Heard {
+    #[serde(deserialize_with = "peak")]
+    pub left: Option<f64>,
+    #[serde(deserialize_with = "peak")]
+    pub right: Option<f64>,
+}
+
+/// A part of the song, such as its vocals.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct SongPart {
+    pub name: String,
+    pub key: String,
+    /// Somebody turned it off.
+    pub out: bool,
+}
+
+/// What happens to the song.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Song {
+    Loading,
+    Silent,
+    /// It plays, and nobody hears it yet.
+    Starting,
+    Playing,
+    /// The parts aren't ready in time.
+    Late,
+    Failed,
+    /// A state that this program doesn't know. The screen then says nothing
+    /// about it.
+    #[default]
+    Other,
+}
+
+impl<'de> Deserialize<'de> for Song {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(from)?.as_str() {
+            "loading" => Self::Loading,
+            "silent" => Self::Silent,
+            "starting" => Self::Starting,
+            "playing" => Self::Playing,
+            "late" => Self::Late,
+            "failed" => Self::Failed,
+            _ => Self::Other,
+        })
+    }
+}
+
 /// What of a line the program can understand. Nobody's audio depends on the
-/// tuner, so what is unreadable about it is absent and the line still counts.
+/// tuner or on a song's parts, so what is unreadable about them is absent and
+/// the line still counts.
 fn known<'de, T: serde::de::DeserializeOwned, D: Deserializer<'de>>(
     from: D,
 ) -> Result<Option<T>, D::Error> {
@@ -347,6 +420,59 @@ mod tests {
         for tuner in ["null", "5", r#"{"state":"failed","message":["No"]}"#] {
             let read = line(&format!(r#"{{"state":"ready","tuner":{tuner}}}"#));
             assert_eq!((read.state, read.tuner), (State::Ready, None), "{tuner}");
+        }
+    }
+
+    #[test]
+    fn a_line_has_the_song_and_its_parts() {
+        let song = |rest: &str| {
+            let text = format!(
+                r#"{{"state":"ready","playAlong":{{"tracks":["phone-left","phone-right"]{rest}}}}}"#
+            );
+            line(&text).play_along.unwrap()
+        };
+        let playing = song(
+            r#","state":"playing","delay":6.5,"saved":true,"heard":{"left":-10.2,"right":null},
+            "parts":[{"name":"vocals","key":"V","out":true},{"name":"bass","key":"B","out":false}]"#,
+        );
+        assert_eq!(playing.tracks, ["phone-left", "phone-right"]);
+        assert_eq!((playing.state, playing.delay), (Song::Playing, Some(6.5)));
+        let heard = playing.heard.unwrap();
+        assert_eq!(heard.left, Some(-10.2));
+        assert_eq!(heard.right, Some(f64::NEG_INFINITY), "silence");
+        let parts: Vec<_> = playing.parts.iter().map(|p| (&*p.key, p.out)).collect();
+        assert_eq!(parts, [("V", true), ("B", false)]);
+        assert!(playing.saved);
+
+        assert_eq!(song("").heard, None, "nobody measured it");
+        for (word, state) in [
+            ("loading", Song::Loading),
+            ("silent", Song::Silent),
+            ("starting", Song::Starting),
+            ("late", Song::Late),
+            ("failed", Song::Failed),
+            ("rewinding", Song::Other),
+        ] {
+            assert_eq!(song(&format!(r#","state":"{word}""#)).state, state);
+        }
+    }
+
+    #[test]
+    fn a_song_that_makes_no_sense_is_absent_and_the_line_still_counts() {
+        for song in [
+            "null",
+            "true",
+            r#"{"tracks":"phone"}"#,
+            r#"{"tracks":["phone"],"parts":["vocals"]}"#,
+            r#"{"tracks":["phone"],"heard":{"left":"loud"}}"#,
+            r#"{"tracks":["phone"],"state":4}"#,
+        ] {
+            let read = line(&format!(r#"{{"state":"ready","playAlong":{song}}}"#));
+            assert_eq!(
+                (read.state, read.play_along),
+                (State::Ready, None),
+                "{song}"
+            );
         }
     }
 

@@ -19,6 +19,13 @@ import (
 // finish runs one pass of a session that has ended.
 func (o *operator) finish(r *recording.Recording, c *cluster) error {
 	delete(o.replaced, r.Metadata.UID)
+	// A fault of the song is returned after the session's own steps, which
+	// don't wait for it.
+	fault := o.stopSong(r)
+	return errors.Join(o.finishSession(r, c), fault)
+}
+
+func (o *operator) finishSession(r *recording.Recording, c *cluster) error {
 	stopped, err := o.stopRecorder(r)
 	if err != nil || !stopped {
 		return err
@@ -27,7 +34,10 @@ func (o *operator) finish(r *recording.Recording, c *cluster) error {
 		if deleting(r) {
 			return o.removeFinalizer(r)
 		}
-		return o.update(r, nil, nothingRecorded(r)...)
+		if err := o.update(r, nil, nothingRecorded(r)...); err != nil || !hasSong(r) {
+			return err
+		}
+		return o.noSong(r)
 	}
 	if deleting(r) && r.Metadata.Annotations[annotationDiscardAudio] == "true" {
 		return o.namespaceGone(r, o.discard(r))
@@ -123,6 +133,9 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 	// a Job too.
 	now, _ := conditions.Find(r.Status.Conditions, conditionArchived)
 	if written && now.Status == conditions.True {
+		if done, err := o.archiveSong(r); err != nil || !done {
+			return err
+		}
 		if err := o.clearRetry(r); err != nil {
 			return err
 		}
@@ -146,7 +159,7 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 			return err
 		}
 	}
-	result, err := o.runJob(r, commandArchive, archiveSession(r))
+	result, err := o.runJob(r, ofSession, commandArchive, archiveSession(r))
 	if err != nil || result == nil {
 		return err
 	}

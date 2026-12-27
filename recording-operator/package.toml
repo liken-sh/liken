@@ -6,11 +6,11 @@
 name = "recording-operator"
 license = "MIT"
 
-# The recorder's image installs PipeWire's client library from the Debian
-# snapshot, so it takes the vulkan directory as the context builder, for
-# snapshot.sh, and vulkan's version as the snapshot date. The screen's
-# image runs on the vulkan base, and the screen draws with brand's
-# liken-iced crate and its fonts.
+# The images of the recorder and the splitter install PipeWire's client
+# library from the Debian snapshot, so they take the vulkan directory as
+# the context builder, for snapshot.sh, and vulkan's version as the
+# snapshot date. The screen's image runs on the vulkan base, and the
+# screen draws with brand's liken-iced crate and its fonts.
 [depends]
 components = ["brand", "kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
 
@@ -45,6 +45,17 @@ timeout = 30
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-recorder.xml"]
 
+# cargo fmt, clippy, and the splitter's tests with their coverage floor.
+# The tests need no PipeWire daemon, no OpenVINO, and no model.
+[[jobs]]
+name = "rust-splitter"
+toolchain = "rust"
+dir = "splitter"
+run = "make test"
+timeout = 30
+apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
+coverage = ["coverage-splitter.xml"]
+
 # cargo fmt, clippy, and the screen's tests with their coverage floor.
 # The tests open the window under cage, a Wayland compositor, on its
 # headless backend with Mesa's software Vulkan driver.
@@ -62,8 +73,8 @@ coverage = ["coverage-screen.xml"]
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job and the two rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-screen"]
+# The go job and the three rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-splitter", "cargo-fmt-screen"]
 
 [outputs]
 deploy = "deploy"
@@ -89,6 +100,18 @@ context = "recorder"
 file = "recorder/Dockerfile"
 target = "recorder"
 contexts = { builder = "vulkan", notices = "notices", toolchains = "toolchains" }
+versions = { SNAPSHOT = "vulkan" }
+
+# The splitter's pod runs this image. The model isn't in it: the pod mounts
+# the image of a model. manifest is the program that writes the SBOM record
+# of OpenVINO, which is no Debian package. CI runs no smoke check, because
+# splitter/smoke/run.sh needs a model and the image of audio-operator.
+[[outputs.images]]
+name = "recording-operator-splitter"
+description = "splitter, which takes a singer or an instrument out of a song while it plays."
+context = "splitter"
+file = "splitter/Dockerfile"
+contexts = { builder = "vulkan", manifest = "toolchains/manifest", notices = "notices", toolchains = "toolchains" }
 versions = { SNAPSHOT = "vulkan" }
 
 # The container screen in the pod of a Recorder runs this image. The build

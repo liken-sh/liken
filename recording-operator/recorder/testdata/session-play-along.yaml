@@ -1,0 +1,90 @@
+# A multitrack recording. Every track has the same length, so a time in
+# one file is the same moment in all of them. A gap is a stretch of
+# silence on every track, where audio is missing.
+# These files have the same first frame as the files of the session in the
+# directory above. When `exact` is false, some of the audio can be a few
+# milliseconds away from its place.
+recording: tuesday-practice
+uid: 6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21-play-along
+studio: practice-room
+startedAt: 2026-12-22T00:15:02.12Z
+endedAt: 2026-12-22T02:18:12.63Z
+length: 2:03:11.250
+frames: 354780000
+sampleRate: 48000
+bitDepth: 24
+tracks:
+- file: song-left.wav
+  name: song-left
+  channel: 1
+  bytes: 1064340080
+  sha256: 1a27cf543ab8c21997bdbf304553cd498444f80bdb60f8bb87a5bb859efb0273
+- file: song-right.wav
+  name: song-right
+  channel: 2
+  bytes: 1064340080
+  sha256: 5c4299899635f5fe458d6d24d5d287d462cbe83dd00900bb7fd0111e89cd21b9
+- file: vocals-left.wav
+  name: vocals-left
+  channel: 3
+  bytes: 1064340080
+  sha256: 61946be25b9e8778a6278cda2151a2418e109fca1c4ac62d7bb2f97cb3ba3f1a
+- file: vocals-right.wav
+  name: vocals-right
+  channel: 4
+  bytes: 1064340080
+  sha256: 0c043bbf9153e34203718eb2f0fbc4ea294c1de1f2c1ef9bb127c63c99627ffa
+- file: guitar-left.wav
+  name: guitar-left
+  channel: 5
+  bytes: 1064340080
+  sha256: efe97f9463cd5bc132dce812cf8fa6b942c528fbb391a0e2e39c9bb91e5852c2
+- file: guitar-right.wav
+  name: guitar-right
+  channel: 6
+  bytes: 1064340080
+  sha256: 42ee441b313acf6fa1ac69ce11602fc9cb938e7956f325f6c58b83d74b010a70
+groups: []
+markers: []
+alignedTo:
+  uid: 6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21
+  exact: true
+model: htdemucs_6s
+without:
+- time: 2026-12-22T00:15:01Z
+  offset: 0:00:00.000
+  offsetFrames: 0
+  parts:
+  - vocals
+- time: 2026-12-22T00:42:10Z
+  offset: 0:27:08.042
+  offsetFrames: 78146063
+  parts:
+  - vocals
+  - guitar
+- time: 2026-12-22T01:20:00Z
+  offset: 1:04:58.270
+  offsetFrames: 187116973
+  parts: []
+gaps:
+- offset: 0:00:00.000
+  offsetFrames: 0
+  length: 0:00:02.000
+  lengthFrames: 96000
+  cause: recorderStopped
+  exact: true
+wiring:
+  source: liken.play-along
+  channels:
+  - number: 1
+    name: song-left
+  - number: 2
+    name: song-right
+  - number: 3
+    name: vocals-left
+  - number: 4
+    name: vocals-right
+  - number: 5
+    name: guitar-left
+  - number: 6
+    name: guitar-right

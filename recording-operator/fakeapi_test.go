@@ -36,6 +36,7 @@ const (
 	deploymentsKind  = "deployments"
 	accountsKind     = "serviceaccounts"
 	roleBindingsKind = "rolebindings"
+	rolesKind        = "roles"
 
 	synthesizersKind = "synthesizers"
 	mixersKind       = "mixers"
@@ -58,6 +59,7 @@ var kinds = map[string][2]string{
 	deploymentsKind:  {"apps/v1", "Deployment"},
 	accountsKind:     {"v1", "ServiceAccount"},
 	roleBindingsKind: {"rbac.authorization.k8s.io/v1", "RoleBinding"},
+	rolesKind:        {"rbac.authorization.k8s.io/v1", "Role"},
 
 	synthesizersKind: {"midi.liken.sh/v1alpha1", "Synthesizer"},
 	mixersKind:       {studio.APIVersion, studio.MixerKind},
@@ -108,6 +110,9 @@ type fakeAPI struct {
 	// requests has each write that succeeded, such as "create pods
 	// music/tuesday-practice-recorder".
 	requests []string
+
+	// patchedBy has the field manager of each patch that succeeded.
+	patchedBy []string
 
 	// refusals is the number of next writes to reject with a 503, as an
 	// API server does while it restarts.
@@ -528,6 +533,7 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 			meta(next)["generation"] = meta(next)["generation"].(float64) + 1
 		}
 		a.requests = append(a.requests, "patch "+resource+" "+key)
+		a.patchedBy = append(a.patchedBy, r.URL.Query().Get("fieldManager"))
 		held = a.store(resource, key, next, "MODIFIED")
 		if finalizers, _ := meta(next)["finalizers"].([]any); meta(next)["deletionTimestamp"] != nil && len(finalizers) == 0 {
 			held = a.store(resource, key, next, "DELETED")

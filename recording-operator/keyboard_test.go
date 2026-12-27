@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -40,7 +42,7 @@ func TestWhatCountsAsAPress(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := 0
-			if err := readPresses(bytes.NewReader(bytes.Join(c.records, nil)), func() { got++ }); !errors.Is(err, io.EOF) {
+			if err := readPresses(bytes.NewReader(bytes.Join(c.records, nil)), func() { got++ }, func(uint16) {}); !errors.Is(err, io.EOF) {
 				t.Errorf("the reader ended with %v, want the error of the node", err)
 			}
 			if got != c.want {
@@ -55,17 +57,39 @@ type fakeKeyboard struct {
 	mu     sync.Mutex
 	keys   *io.PipeWriter
 	absent bool
+	// mask has the keys that the kernel sends, and refused how often it
+	// refused another mask. refuses makes it do that.
+	mask    []byte
+	refuses bool
+	refused int
 }
 
-func (k *fakeKeyboard) open() []io.ReadCloser {
+// fakeNode is the node of a fakeKeyboard.
+type fakeNode struct {
+	*io.PipeReader
+	keyboard *fakeKeyboard
+}
+
+func (n fakeNode) allow(letters []uint16) error {
+	n.keyboard.mu.Lock()
+	defer n.keyboard.mu.Unlock()
+	if n.keyboard.refuses {
+		n.keyboard.refused++
+		return syscall.EINVAL
+	}
+	n.keyboard.mask = keyMask(letters)
+	return nil
+}
+
+func (k *fakeKeyboard) open() []keyboardNode {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.absent {
 		return nil
 	}
 	node, keys := io.Pipe()
-	k.keys = keys
-	return []io.ReadCloser{node}
+	k.keys, k.mask = keys, keyMask(nil)
+	return []keyboardNode{fakeNode{node, k}}
 }
 
 // setAbsent takes the keyboard away, or puts it back.
@@ -79,14 +103,62 @@ func (k *fakeKeyboard) setAbsent(absent bool) {
 }
 
 // tap presses the space bar and lets it go.
-func (k *fakeKeyboard) tap() {
+func (k *fakeKeyboard) tap() { k.hit(spaceBar) }
+
+// typeLetter presses the key of a letter and lets it go.
+func (k *fakeKeyboard) typeLetter(letter string) { k.hit(keyCodes[letter]) }
+
+// hit sends nothing for a key that the mask holds back.
+func (k *fakeKeyboard) hit(code uint16) {
 	k.mu.Lock()
-	keys := k.keys
+	keys, sends := k.keys, hasKey(k.mask, int(code))
 	k.mu.Unlock()
 	for _, value := range []int32{1, 0} {
-		_, _ = keys.Write(append(keyRecord(keyEvent, spaceBar, value), keyRecord(0, 0, 0)...))
+		if sends {
+			_, _ = keys.Write(append(keyRecord(keyEvent, code, value), keyRecord(0, 0, 0)...))
+		}
 	}
 	synctest.Wait()
+}
+
+// lettersSent returns the letters that the kernel sends now, and whether it
+// sends the space bar.
+func (k *fakeKeyboard) lettersSent() (sent string, space bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, letter := range slices.Sorted(maps.Keys(keyCodes)) {
+		if hasKey(k.mask, int(keyCodes[letter])) {
+			sent += letter
+		}
+	}
+	return sent, hasKey(k.mask, spaceBar)
+}
+
+// A mask replaces the one before it, so one without the space bar would take
+// it away.
+func TestEveryMaskHasTheSpaceBar(t *testing.T) {
+	cases := []struct {
+		name    string
+		letters []uint16
+	}{
+		{"no letters", nil},
+		{"some letters", []uint16{keyCodes["v"], keyCodes["g"]}},
+		{"every letter", slices.Collect(maps.Values(keyCodes))},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mask := keyMask(c.letters)
+			var sent []uint16
+			for code := range uint16(keyBitmapBytes * 8) {
+				if hasKey(mask, int(code)) {
+					sent = append(sent, code)
+				}
+			}
+			if want := slices.Sorted(slices.Values(append([]uint16{spaceBar}, c.letters...))); !slices.Equal(sent, want) {
+				t.Errorf("the mask lets %v through, want %v", sent, want)
+			}
+		})
+	}
 }
 
 func TestAKeyboardThatComesBackWorksAgain(t *testing.T) {
@@ -96,7 +168,7 @@ func TestAKeyboardThatComesBackWorksAgain(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			keyboard{open: fake.open, press: func() { presses.Add(1) }, found: found.Store, log: func(string) {}}.run(ctx)
+			keyboard{open: fake.open, press: func() { presses.Add(1) }, letters: newLetters(), found: found.Store, log: func(string) {}}.run(ctx)
 		}()
 		synctest.Wait()
 		fake.tap()

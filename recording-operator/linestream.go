@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,8 +17,12 @@ import (
 
 const maxLine = 64 * 1024
 
-// lineStream is one of the streams of a recorder.
+// lineStream is one of the streams of a recorder. The listener and the
+// splitter have streams of the same form.
 type lineStream struct {
+	// program is what an error calls the other end. It is "recorder" when it
+	// is empty.
+	program   string
 	transport http.RoundTripper
 	address   string
 	path      string
@@ -34,7 +39,8 @@ type lineStream struct {
 func (s lineStream) follow(ctx context.Context, receive func(line []byte) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	silent := fmt.Errorf("the recorder sent nothing for %s", s.silence)
+	program := cmp.Or(s.program, "recorder")
+	silent := fmt.Errorf("the %s sent nothing for %s", program, s.silence)
 	watchdog := time.AfterFunc(s.silence, func() { cancel(silent) })
 	defer watchdog.Stop()
 
@@ -48,20 +54,20 @@ func (s lineStream) follow(ctx context.Context, receive func(line []byte) error)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("the recorder answered GET %s with %s", s.path, response.Status)
+		return fmt.Errorf("the %s answered GET %s with %s", program, s.path, response.Status)
 	}
 	lines := bufio.NewScanner(response.Body)
 	lines.Buffer(nil, maxLine)
 	for lines.Scan() {
 		if err := receive(lines.Bytes()); err != nil {
-			return fmt.Errorf("decoding a line of the recorder's %s: %w", s.path, err)
+			return fmt.Errorf("decoding a line of the %s's %s: %w", program, s.path, err)
 		}
 		watchdog.Reset(s.silence)
 	}
 	if err := lines.Err(); err != nil {
 		return cause(ctx, err)
 	}
-	return errors.New("the recorder ended the stream")
+	return fmt.Errorf("the %s ended the stream", program)
 }
 
 // cause returns why a request failed: the watchdog's reason when it ended

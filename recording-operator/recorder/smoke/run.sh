@@ -31,6 +31,8 @@
 #   stalled       each sync of the outbox takes many seconds.
 #   slow          each write is a little slower than the audio.
 #   gone          PipeWire comes back without the source.
+#   aligned       a second recorder joins the first, as for a song. Its
+#                 samples are at the same places in its files.
 set -euo pipefail
 export LC_ALL=C
 
@@ -50,7 +52,7 @@ stuck=
 # shellcheck disable=SC2329 # the EXIT trap below calls it
 cleanup() {
   if [ -n "$stuck" ]; then kill -KILL "$stuck" 2> /dev/null || true; fi
-  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-source" "$run-recorder" > /dev/null 2>&1 || true
+  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-source" "$run-recorder" "$run-song" > /dev/null 2>&1 || true
   docker volume rm "$run" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -117,9 +119,10 @@ start_recorder() {
     --outbox /work/outbox --report /work/report
 }
 
-# Follows GET /state until a line matches a jq filter.
+# wait_for FILTER [CLIENT] follows GET /state until a line matches a jq
+# filter.
 wait_for() {
-  address=$(docker port "$run-recorder" 8080/tcp)
+  address=$(docker port "$run-${2:-recorder}" 8080/tcp)
   # Docker accepts connections before the recorder listens, so any error
   # of this first request is worth another try. Its answer is a 404.
   curl -s --retry 10 --retry-all-errors --max-time 60 -o /dev/null "http://$address/" \
@@ -149,22 +152,31 @@ check_levels() {
     levels "/work/$1" || fail "the levels are wrong"
 }
 
+# end CLIENT ends a recorder as the kubelet does.
+end() {
+  started=$(date +%s%N)
+  docker stop --time 60 "$run-$1" > /dev/null
+  milliseconds=$((($(date +%s%N) - started) / 1000000))
+  code=$(docker inspect -f '{{.State.ExitCode}}' "$run-$1")
+  [ "$code" = 0 ] || fail "the $1 ended with status $code"
+  echo "the $1 finished $milliseconds ms after SIGTERM"
+  docker logs "$run-$1" 2>&1 | sed 's/^/  /'
+  stop "$1"
+}
+
+# archive FILE moves the session of a session file to the archive.
+archive() {
+  docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --read-only --network none \
+    -v "$work:/work" "$recorder" archive --session "/work/$1" \
+    --outbox /work/outbox --archive /work/archive --report /work/report > /dev/null \
+    || fail "the archive failed: $(cat "$work/report")"
+}
+
 # Ends the session and archives it, and checks what is in the archive.
 # The argument is the gaps that the recording should have.
 finish() {
-  started=$(date +%s%N)
-  docker stop --time 60 "$run-recorder" > /dev/null
-  milliseconds=$((($(date +%s%N) - started) / 1000000))
-  code=$(docker inspect -f '{{.State.ExitCode}}' "$run-recorder")
-  [ "$code" = 0 ] || fail "the recorder ended with status $code"
-  echo "the recorder finished $milliseconds ms after SIGTERM"
-  docker logs "$run-recorder" 2>&1 | sed 's/^/  /'
-  stop recorder
-
-  docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --read-only --network none \
-    -v "$work:/work" "$recorder" archive --session /work/session.json \
-    --outbox /work/outbox --archive /work/archive --report /work/report > /dev/null \
-    || fail "the archive failed: $(cat "$work/report")"
+  end recorder
+  archive session.json
   [ -z "$(ls "$work/outbox")" ] || fail "the outbox still has files"
   docker run --rm --user "$(id -u):$(id -g)" --network none -v "$work:/work" "$smoke" \
     check /work/session.json /work/archive "$1" || fail "the recording is wrong"
@@ -327,5 +339,40 @@ start_daemons
 code=$(timeout 60 docker wait "$run-recorder" || echo "none, because it still runs")
 [ "$code" = 1 ] || fail "got exit status $code, want 1"
 echo "the recorder ended: $(cat "$work/report")"
+
+stop recorder
+# Nothing archived this session.
+rm -rf "$work/outbox"
+
+# field FILE KEY prints the first value of a key of a session.yaml.
+field() { awk -v key="$2:" '$1 == key { print $2; exit }' "$1"; }
+
+session aligned
+jq '. + {logClock: true}' "$work/session.json" > "$work/asked.json"
+mv "$work/asked.json" "$work/session.json"
+start_source
+start_recorder
+wait_for '.capturing and .frames >= 48000 * 3'
+jq --arg node "$source_name" 'del(.logClock) + {
+  uid: "\(.uid)-play-along", directory: "\(.directory)/play-along", node: $node, alignTo: .uid
+}' "$work/session.json" > "$work/song.json"
+client song "$recorder" record --session /work/song.json --outbox /work/outbox --report /work/report-song
+wait_for '.capturing and .frames >= 48000 * 15' song
+end song
+end recorder
+archive session.json
+archive song.json
+[ -z "$(ls "$work/outbox")" ] || fail "the outbox still has files"
+first="$work/archive/smoke/aligned" second="$work/archive/smoke/aligned/play-along"
+grep -q '^  exact: true$' "$second/session.yaml" || fail "the alignment isn't exact"
+silent=$(field "$second/session.yaml" lengthFrames)
+frames=$(field "$second/session.yaml" frames)
+header=$(($(field "$second/session.yaml" bytes) - frames * 3))
+[ "$silent" -gt 0 ] && [ $((frames - silent)) -gt $((48000 * 5)) ] || fail "the song has $frames frames, and $silent are silent"
+for track in $(seq 18); do
+  cmp -i $((header + silent * 3)) -n $(((frames - silent) * 3)) "$first/track-$track.wav" "$second/track-$track.wav" \
+    || fail "track-$track isn't in time with the session"
+done
+echo "$((frames - silent)) frames are at the same places after $silent silent ones"
 
 echo "every recording is correct"

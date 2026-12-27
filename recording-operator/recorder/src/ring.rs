@@ -207,6 +207,7 @@ mod tests {
         Arrival {
             connection: 1,
             stream: 1,
+            cookie: 9,
             reopened: Cause::SignalLost,
             reading: Reading {
                 clock_id: 1,

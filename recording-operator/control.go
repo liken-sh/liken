@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -83,7 +82,7 @@ type control struct {
 
 	presser   presser
 	transport http.RoundTripper
-	keyboard  func() []io.ReadCloser
+	keyboard  func() []keyboardNode
 	screen    *screenServer
 	log       func(string)
 	// dial connects to a mixer. It is nil outside of tests.
@@ -93,6 +92,8 @@ type control struct {
 
 	keys         chan struct{}
 	answers      chan answer
+	letters      *letters
+	partAnswers  chan partAnswer
 	keyboardLost atomic.Bool
 	requests     sync.WaitGroup
 	overview     *overview
@@ -133,6 +134,13 @@ type control struct {
 	unheardWhy   string
 	unheardSince time.Time
 
+	// song is nil while no splitter has an address. songSince is when it was
+	// last heard of, and songPlays whether there is a song.
+	song        *songFeed
+	songSince   time.Time
+	songPlays   bool
+	keysOfParts partKeys
+
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and
 	// gaps.
@@ -158,7 +166,7 @@ type control struct {
 	due         <-chan time.Time
 }
 
-func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard func() []io.ReadCloser, namespace, recorder string, log func(string)) *control {
+func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard func() []keyboardNode, namespace, recorder string, log func(string)) *control {
 	history := &overview{transport: transport}
 	return &control{
 		namespace: namespace, recorder: recorder, transport: transport, keyboard: keyboard, log: log,
@@ -166,7 +174,7 @@ func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard 
 		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
 		screen:  newScreenServer(history), overview: history, began: time.Now(),
 		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{},
-		keys: make(chan struct{}), answers: make(chan answer, 1),
+		keys: make(chan struct{}), answers: make(chan answer, 1), letters: newLetters(), partAnswers: make(chan partAnswer, 1),
 	}
 }
 
@@ -206,6 +214,7 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 				case <-ctx.Done():
 				}
 			},
+			letters: c.letters,
 			found: func(found bool) {
 				if c.keyboardLost.Swap(!found) == found {
 					signal()
@@ -241,6 +250,7 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		case <-news:
 			c.hear()
 			c.hearLive()
+			c.hearSong()
 		case <-beat.C:
 			c.look(ctx, tell)
 			repeat = true
@@ -250,6 +260,10 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 			c.press(ctx)
 		case result := <-c.answers:
 			c.receive(result)
+		case code := <-c.letters.pressed:
+			c.pressLetter(ctx, code)
+		case result := <-c.partAnswers:
+			c.receiveLetters(ctx, result)
 		}
 		c.show(repeat)
 	}
@@ -278,6 +292,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.listen(ctx, news)
 	c.lookLive(ctx)
 	c.lookTuner(ctx)
+	c.lookPlayAlong(ctx)
 }
 
 // listen follows the recorder of the shown session.
@@ -349,6 +364,7 @@ func (c *control) show(repeat bool) {
 	})
 	c.drawLive(&next, now)
 	c.drawTuner(&next, now)
+	c.drawPlayAlong(&next, now)
 	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), c.activity(now), now)
 
 	c.due = nil
@@ -403,6 +419,10 @@ func (p picture) steady() picture {
 	if p.Session != nil {
 		p.Session = new(*p.Session)
 		p.Session.Seconds, p.Session.FreeSeconds = 0, nil
+	}
+	if p.PlayAlong != nil {
+		p.PlayAlong = new(*p.PlayAlong)
+		p.PlayAlong.Delay, p.PlayAlong.Heard = nil, nil
 	}
 	return p
 }

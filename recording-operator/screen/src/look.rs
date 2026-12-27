@@ -48,6 +48,9 @@ pub const SAVED_HOT: Color = Color::from_rgb8(0xd3, 0xe3, 0xb8);
 pub const UNSAVED: Color = Color::from_rgb8(0x73, 0x7a, 0x82);
 pub const UNSAVED_HOT: Color = Color::from_rgb8(0xc4, 0xc9, 0xcf);
 
+/// A part of a song that is out. It says by itself that nobody hears it.
+pub const OUT: Color = UNSAVED;
+
 pub fn mix(a: Color, b: Color, amount: f32) -> Color {
     let channel = |x: f32, y: f32| y + (x - y) * amount * a.a;
     Color::from_rgb(channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b))

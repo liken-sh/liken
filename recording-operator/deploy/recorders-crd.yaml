@@ -57,8 +57,9 @@ spec:
               type: object
               description: >-
                 What the next session records, and the screen. A new `Recording`
-                copies every field but `screen`, `live`, and `tuner`, so an edit
-                doesn't change a session that has started.
+                copies every field but `screen`, `live`, `tuner`, and
+                `playAlong`, so an edit doesn't change a session that has
+                started.
               required: [studio, outbox, archive]
               # The screen shows the sessions of this Studio. With another
               # one, a session that is running would have no screen and no key.
@@ -243,15 +244,116 @@ spec:
                       description: >-
                         The pitch of A4 in hertz, which every other note
                         follows. An edit applies to the running screen at once.
+                playAlong:
+                  type: object
+                  # Nothing in it is required. The keys write without with a
+                  # field manager of their own, so it stays behind alone when
+                  # somebody takes playAlong out of an applied manifest. With a
+                  # required field, the API server would refuse that apply.
+                  description: >-
+                    Takes parts such as the vocals or the guitar out of a song
+                    while it plays, so that somebody in the room can play them.
+                    The operator runs one more pod, the splitter, which reads
+                    the song all the time, splits it, and sends it back to the
+                    mixer some seconds later without the parts in `without`. The
+                    screen shows the parts and a key for each. It is on when
+                    `backingTrack` and `model.image` are set. It has no effect
+                    without `screen`. See
+                    [Play along to a song](/docs/guides/play-along/).
+                  properties:
+                    backingTrack:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      description: >-
+                        The name of one of the
+                        [`backingTracks`](https://liken.sh/studio/docs/reference/studios/)
+                        of the `Studio`. It needs `returns`, on which the song
+                        comes back.
+                    model:
+                      type: object
+                      description: "What splits the song."
+                      properties:
+                        image:
+                          type: string
+                          minLength: 1
+                          maxLength: 1024
+                          description: >-
+                            An image that has only files: `model.json` and the
+                            weights of the model, such as
+                            `ghcr.io/liken-sh/htdemucs-6s`. The pod mounts it as
+                            a volume. An edit restarts the splitter.
+                    without:
+                      type: array
+                      maxItems: 32
+                      x-kubernetes-list-type: atomic
+                      description: >-
+                        The names of the parts that nobody hears, such as
+                        `[vocals, guitar]`. `status.playAlong.parts` has the
+                        names that the model knows. If you leave it out, the
+                        whole song plays. The keys on the screen change this
+                        field, and so can `kubectl`. An edit applies at once.
+                        Leave it out of a manifest that Flux or `kubectl apply`
+                        owns. Otherwise each apply takes back what somebody chose
+                        with the keys.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
             status:
               type: object
-              description: "How the screen and the listener are doing. The operator writes it."
+              description: "How the screen, the listener, and the splitter are doing. The operator writes it."
               properties:
                 listenerAddress:
                   type: string
                   description: >-
                     Where the listener serves the notes, such as
                     `10.42.0.18:8080`. Absent while no listener runs.
+                splitterAddress:
+                  type: string
+                  description: >-
+                    Where the splitter serves its state, such as
+                    `10.42.0.19:8080`. Absent while no splitter runs.
+                playAlong:
+                  type: object
+                  required: [image, model, node, resourceClaimName, parts]
+                  description: >-
+                    What the splitter read from the model. Absent until it has
+                    read it, and without `playAlong` in the spec.
+                  properties:
+                    image:
+                      type: string
+                      description: "The image of the model that the other fields are about."
+                    model:
+                      type: string
+                      description: "The name of the model, such as `htdemucs_6s`."
+                    node:
+                      type: string
+                      description: >-
+                        The PipeWire node that carries the whole song and each
+                        of its parts, as late as they are heard.
+                    resourceClaimName:
+                      type: string
+                      description: >-
+                        The name of the splitter's `ResourceClaim` for the
+                        `Sink`. A pod in the same namespace that uses this claim
+                        reaches the PipeWire that has the node.
+                    parts:
+                      type: array
+                      description: "The parts of a song, in the order of the model."
+                      items:
+                        type: object
+                        required: [name]
+                        properties:
+                          name:
+                            type: string
+                            description: "The name of the part, such as `vocals`."
+                          key:
+                            type: string
+                            description: >-
+                              The letter on the keyboard that takes the part out
+                              and brings it back. Absent for a part without one.
                 conditions:
                   type: array
                   x-kubernetes-list-type: map
@@ -261,7 +363,9 @@ spec:
                     `LiveReady` is `True` while the screen can show everything
                     in `live`, and absent without that field. `TunerReady` is
                     `True` while the screen may listen to a `Source` of the
-                    `Studio`, and absent without `tuner`. The guide
+                    `Studio`, and absent without `tuner`. `PlayAlongReady` is
+                    `True` while the splitter can split a song, and absent
+                    while playing along is off. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready)
                     explains the reasons.
                   items:

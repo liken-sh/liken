@@ -33,6 +33,7 @@ fn archive_with_dumps(dumps: u64) -> u64 {
         .start(Start {
             started_at,
             sample_rate: RATE,
+            clock: None,
         })
         .unwrap();
     let block = vec![vec![1; 3]; names.len()];

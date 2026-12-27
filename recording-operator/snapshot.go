@@ -28,6 +28,8 @@ type cluster struct {
 	sources    map[string]audioSource
 	// synthesizers is empty while midi-operator isn't installed.
 	synthesizers map[string]synthesizer
+	// recorders are only for the song that a session plays along to.
+	recorders map[string]*recording.Recorder
 	// studioKindMissing is true when the cluster has no Studio kind.
 	studioKindMissing bool
 }
@@ -87,16 +89,25 @@ func (c *cluster) takeSnapshot(r *recording.Recording) (*recording.Snapshot, *wa
 	return taken, nil
 }
 
+// studioNamed returns a Studio, or why there is none.
+func (c *cluster) studioNamed(namespace, name string) (studio.Studio, *waiting) {
+	if c.studioKindMissing {
+		return studio.Studio{}, &waiting{reasonStudioKindMissing, "The cluster has no Studio kind. Install studio-operator"}
+	}
+	from, found := c.studios[namespace+"/"+name]
+	if !found {
+		return studio.Studio{}, &waiting{reasonStudioNotFound, fmt.Sprintf("The namespace %s has no Studio named %s", namespace, name)}
+	}
+	return from, nil
+}
+
 // selectTracks returns a Studio and the channels that a session of it
 // records, or why there can't be such a session. All of the channels are
 // on one interface.
 func (c *cluster) selectTracks(namespace, name string, channels recording.Channels) (studio.Studio, []studio.WiredChannel, *waiting) {
-	if c.studioKindMissing {
-		return studio.Studio{}, nil, &waiting{reasonStudioKindMissing, "The cluster has no Studio kind. Install studio-operator"}
-	}
-	from, found := c.studios[namespace+"/"+name]
-	if !found {
-		return studio.Studio{}, nil, &waiting{reasonStudioNotFound, fmt.Sprintf("The namespace %s has no Studio named %s", namespace, name)}
+	from, unknown := c.studioNamed(namespace, name)
+	if unknown != nil {
+		return studio.Studio{}, nil, unknown
 	}
 	tracks, err := studio.Select(from.Spec, channels.Include, channels.Exclude)
 	if err != nil {

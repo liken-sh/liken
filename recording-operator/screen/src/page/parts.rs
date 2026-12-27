@@ -1,0 +1,255 @@
+//! The line under the row of a backing track: the parts of the song, each
+//! with the key that takes it out and brings it back. It has its place also
+//! while the song is silent.
+use iced_winit::core::{Rectangle, Size};
+
+use super::{
+    Canvas, Sheet,
+    grid::{Grid, Strip},
+    lane::Lane,
+    pen::{self, Side::*},
+};
+use crate::{
+    contract::{Line, Song, SongPart},
+    look::{self, amber, muted},
+    words::{Sentence, Tone},
+};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parts {
+    place: Strip,
+    /// Why nobody hears the song, or not as usual.
+    says: Option<Sentence>,
+    parts: Vec<SongPart>,
+}
+
+impl Parts {
+    pub fn of(line: &Line, grid: &Grid) -> Option<Self> {
+        let place = grid.strip?;
+        let song = line.play_along.as_ref();
+        let says = song.and_then(says);
+        // Nobody can choose a part of a song that isn't split, so its place
+        // has the reason.
+        let parts = song.filter(|song| song.state != Song::Failed);
+        Some(Self {
+            place,
+            says,
+            parts: parts.map(|song| song.parts.clone()).unwrap_or_default(),
+        })
+    }
+}
+
+/// What a player has to know about the song. A song that plays as usual and
+/// one that is silent need no words.
+fn says(song: &crate::contract::PlayAlong) -> Option<Sentence> {
+    let quiet = |text: String| Sentence {
+        text,
+        tone: Tone::Quiet,
+    };
+    match song.state {
+        Song::Loading => Some(quiet("not ready for a song yet".into())),
+        Song::Starting => Some(quiet(match song.delay {
+            Some(delay) => format!("heard after {} s", delay.max(1.).ceil()),
+            None => "heard in a few seconds".into(),
+        })),
+        Song::Late => Some(quiet("catching up".into())),
+        Song::Failed => Some(Sentence {
+            text: song.message.clone().unwrap_or_else(|| {
+                "The song can't be heard. The condition PlayAlongReady of the Recorder says why"
+                    .into()
+            }),
+            tone: Tone::Warning,
+        }),
+        Song::Silent | Song::Playing | Song::Other => None,
+    }
+}
+
+/// The usual distance between two parts.
+const STEP: f32 = 232.;
+
+/// The size of a name when there are many parts.
+const SMALLEST: f32 = 16.;
+
+/// The width of a key, and of a key with the space after it, for a name of
+/// this size.
+fn cap(size: f32) -> (f32, f32) {
+    (1.16 * size, 1.58 * size)
+}
+
+/// The size of the parts in this room, the distance between them, and their
+/// names. A name loses its middle only when the smallest size is too large.
+fn spread(parts: &[SongPart], usual: f32, room: f32) -> (f32, f32, Vec<String>) {
+    let names = || parts.iter().map(|part| part.name.clone());
+    let widest = |size: f32| {
+        let widths = names().map(|name| pen::width(&name, size));
+        cap(size).1 + widths.fold(0., f32::max)
+    };
+    let mut size = usual;
+    loop {
+        let widest = widest(size);
+        let gaps = parts.len().saturating_sub(1).max(1) as f32;
+        let step = ((room - widest) / gaps).min(STEP);
+        if step >= widest + size / 2. || parts.len() < 2 && widest <= room {
+            return (size, step, names().collect());
+        }
+        if size <= SMALLEST {
+            break;
+        }
+        size = (size - 2.).max(SMALLEST);
+    }
+    let step = room / parts.len().max(1) as f32;
+    let room = (step - cap(size).1 - size / 2.).max(0.);
+    let short = names().map(|name| pen::cut(&name, size, room));
+    (size, step, short.collect())
+}
+
+impl Sheet<'_> {
+    /// Takes the lines of the time axis away behind a text.
+    fn clear(&self, f: &mut Canvas, place: &Strip, x: f32, width: f32) {
+        let (top, height) = (place.top + 2., place.height - 4.);
+        self.rect(f, x - 4., top, width + 8., height, self.ground);
+    }
+
+    pub fn parts(&self, f: &mut Canvas) {
+        let fixed = &self.p.fixed;
+        let Some(Parts { place, says, parts }) = &fixed.parts else {
+            return;
+        };
+        let lane = Lane::of(&self.layout, &fixed.grid, place.column, self.p.now);
+        let usual = place.text;
+        let base = |size: f32| place.top + place.height / 2. + 0.39 * size;
+        if let Some(says) = says {
+            let (end, color) = match says.tone {
+                Tone::Warning => (lane.to, amber()),
+                _ => (lane.number, muted()),
+            };
+            let room = Size::new(end - lane.left, look::line_box(usual) + 0.1);
+            let size = pen::fit(&says.text, &[usual, 0.8 * usual], room);
+            let text = pen::start(&says.text, size, room);
+            self.clear(f, place, lane.left, pen::width(&text, size));
+            self.text(f, (lane.left, base(usual)), text, size, color, Left);
+        }
+        let (size, step, names) = spread(parts, usual, lane.to - lane.from);
+        let base = base(size);
+        let u = self.layout.unit;
+        for (i, (part, name)) in parts.iter().zip(names).enumerate() {
+            let x = lane.from + i as f32 * step;
+            let (ink, edge) = match part.out {
+                true => (look::OUT, look::OUT),
+                false => (look::text(), muted()),
+            };
+            let (wide, after) = cap(size);
+            let key = Rectangle {
+                x: x * u,
+                y: (base - 0.82 * size) * u,
+                width: wide * u,
+                height: 1.07 * size * u,
+            };
+            if !part.key.is_empty() {
+                self.cap(f, key, (5., 1.8), edge, self.ground);
+            }
+            let letter = (x + wide / 2., base);
+            self.text(f, letter, &part.key, 0.74 * size, ink, Center);
+            let width = pen::width(&name, size);
+            self.clear(f, place, x + after, width);
+            self.text(f, (x + after, base), name, size, ink, Left);
+            if part.out {
+                self.rect(f, x + after, base - 0.32 * size, width, 2., ink);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::PlayAlong;
+
+    #[test]
+    fn only_a_song_that_is_not_heard_as_usual_has_words() {
+        for (state, delay, want) in [
+            (Song::Loading, None, Some("not ready for a song yet")),
+            (Song::Silent, Some(6.5), None),
+            (Song::Starting, Some(6.5), Some("heard after 7 s")),
+            (Song::Starting, Some(0.), Some("heard after 1 s")),
+            (Song::Starting, None, Some("heard in a few seconds")),
+            (Song::Playing, Some(6.5), None),
+            (Song::Late, Some(12.), Some("catching up")),
+            (Song::Other, None, None),
+        ] {
+            let song = PlayAlong {
+                state,
+                delay,
+                message: Some("No".into()),
+                ..PlayAlong::default()
+            };
+            let got = says(&song);
+            let tone = got.as_ref().map(|says| says.tone);
+            assert_eq!(tone, want.map(|_| Tone::Quiet), "{state:?}");
+            assert_eq!(got.map(|says| says.text).as_deref(), want, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn a_failure_has_its_message_or_says_where_the_reason_is() {
+        let says = |message: Option<&str>| {
+            let song = PlayAlong {
+                state: Song::Failed,
+                message: message.map(Into::into),
+                ..PlayAlong::default()
+            };
+            says(&song).unwrap()
+        };
+        let model = says(Some("The model has no weights"));
+        assert_eq!(model.text, "The model has no weights");
+        assert_eq!(model.tone, Tone::Warning);
+        assert!(says(None).text.contains("PlayAlongReady"));
+    }
+
+    fn named(names: &[&str]) -> Vec<SongPart> {
+        let part = |name: &&str| SongPart {
+            name: name.to_string(),
+            ..SongPart::default()
+        };
+        names.iter().map(part).collect()
+    }
+
+    const SIX: [&str; 6] = ["vocals", "guitar", "drums", "bass", "piano", "other"];
+
+    /// Each words has the room of the levels, and each part its own.
+    #[test]
+    fn the_words_and_the_parts_fit_beside_each_other() {
+        liken_iced::font::load();
+        let long = ["backing vocals", "electric guitar", "percussion"].repeat(4);
+        for (names, usual, room, size) in [
+            (&SIX[..], 28., 1340., 28.),
+            (&SIX[..], 20., 558., 18.),
+            (&SIX[..1], 28., 1340., 28.),
+            (&[], 28., 1340., 28.),
+            (&[SIX, SIX].concat()[..], 28., 1340., 22.),
+            (&long[..], 20., 558., 16.),
+        ] {
+            let parts = named(names);
+            let (got, step, shown) = spread(&parts, usual, room);
+            assert_eq!(got, size, "{names:?}");
+            assert!(step <= STEP);
+            assert_eq!(shown.len(), names.len());
+            for (i, name) in shown.iter().enumerate() {
+                let end = cap(got).1 + pen::width(name, got);
+                let last = i + 1 == shown.len();
+                assert!(last || end < step, "{name} in {names:?}");
+                assert!(i as f32 * step + end <= room + 0.1, "{name} in {names:?}");
+            }
+        }
+        for text in ["not ready for a song yet", "heard in a few seconds"] {
+            assert!(pen::width(text, 28.) < 416., "{text}");
+            assert!(pen::width(text, 20.) < 290., "{text}");
+        }
+    }
+
+    #[test]
+    fn six_parts_are_as_far_apart_as_usual() {
+        liken_iced::font::load();
+        assert_eq!(spread(&named(&SIX), 28., 1340.).1, STEP);
+    }
+}

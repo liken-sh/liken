@@ -21,6 +21,14 @@ const (
 
 	// conditionTunerReady is only on a Recorder that has a tuner.
 	conditionTunerReady = "TunerReady"
+
+	// conditionPlayAlongReady is only on a Recorder that takes parts out of a
+	// song.
+	conditionPlayAlongReady = "PlayAlongReady"
+
+	// conditionPlayAlongCaptured is only on a Recording that saves the song
+	// with it.
+	conditionPlayAlongCaptured = "PlayAlongCaptured"
 )
 
 // The reasons of Capturing. The recorder's own reasons, such as
@@ -118,6 +126,29 @@ const (
 	reasonNoSource   = "NoSource"
 )
 
+// The reasons of PlayAlongReady, beside AccessMissing and the ones that it
+// shares with ScreenReady and Capturing.
+const (
+	reasonPlayAlongReady       = "PlayAlongReady"
+	reasonBackingTrackNotFound = "BackingTrackNotFound"
+	reasonNoReturn             = "NoReturn"
+	reasonReturnNotReady       = "ReturnNotReady"
+	reasonSourceNotReady       = "SourceNotReady"
+	reasonSplitterImageUnknown = "SplitterImageUnknown"
+	reasonSplitterStarting     = "SplitterStarting"
+	reasonSplitterUnreachable  = "SplitterUnreachable"
+	reasonSplitterFailed       = "SplitterFailed"
+)
+
+// The reasons of PlayAlongCaptured, beside the recorder's own and the ones
+// that it shares with Capturing and Archived.
+const (
+	reasonSongPending      = "SongPending"
+	reasonSavingSong       = "SavingSong"
+	reasonSplitterNotReady = "SplitterNotReady"
+	reasonOutboxNotShared  = "OutboxNotShared"
+)
+
 // The reasons of Events that no condition's transition posts.
 const (
 	eventRecorderCreated = "RecorderCreated"
@@ -143,8 +174,9 @@ var ordinary = map[string]bool{
 	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
 	"Connecting": true, "Stopped": true,
 	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true, reasonNoSource: true,
+	reasonSplitterStarting: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say
 // that nothing has happened, so they post no Event.
-var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true, reasonNotesPending: true}
+var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true, reasonNotesPending: true, reasonSongPending: true}

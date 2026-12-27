@@ -52,6 +52,9 @@ func TestTheScreensImage(t *testing.T) {
 				if err != nil {
 					t.Fatalf("finding the images: %v", err)
 				}
+				if got.splitter != strings.Replace(c.own, "operator:", "operator-splitter:", 1) && got.splitterProblem == nil {
+					t.Errorf("got the splitter %q and no problem, want the operator's tag or why there is none", got.splitter)
+				}
 				if got.screen != c.want || got.own != c.own {
 					t.Errorf("got the screen %q and the operator's image %q, want %q and %q", got.screen, got.own, c.want, c.own)
 				}

@@ -31,6 +31,8 @@ const (
 	testOwnImage    = "ghcr.io/liken-sh/recording-operator:2026.12.21"
 	testScreenImage = "ghcr.io/liken-sh/recording-operator-screen:2026.12.21"
 
+	testSplitterImage = "ghcr.io/liken-sh/recording-operator-splitter:2026.12.21"
+
 	// These are the values of recorder/testdata/session.json.
 	namespace     = "music"
 	recordingName = "tuesday-practice"
@@ -48,7 +50,7 @@ const (
 	outboxKey   = namespace + "/" + outboxClaim
 )
 
-var testImages = images{own: testOwnImage, recorder: testImage, screen: testScreenImage}
+var testImages = images{own: testOwnImage, recorder: testImage, screen: testScreenImage, splitter: testSplitterImage}
 
 type world struct {
 	api       *fakeAPI

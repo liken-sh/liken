@@ -136,6 +136,11 @@ func TestWhatTheTunerHears(t *testing.T) {
 	}{
 		{"every channel of a session", nil, []string{"overhead-left", "vocal"}},
 		{"no return of an instrument", func(w *world) { w.addSynth() }, []string{"vocal"}},
+		{"no backing track, also while playing along is off", func(w *world) {
+			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
+				s.Spec.BackingTracks = []studio.BackingTrack{{Name: "phone", Channels: []string{"vocal"}}}
+			}))
+		}, []string{"overhead-left"}},
 		{"no return, although the instrument isn't ready", func(w *world) {
 			w.addSynth(func(s *studio.Studio) { s.Status.Instruments, s.Status.Conditions = nil, s.Status.Conditions[:1] })
 		}, []string{"vocal"}},

@@ -208,6 +208,9 @@ func (c *control) sentLive(now time.Time) {
 	if c.notes != nil {
 		c.notes.read(func(book *notebook) { book.sent(now) })
 	}
+	if c.song != nil {
+		c.song.shown()
+	}
 }
 
 // activity is what somebody in the room does without the space bar.
@@ -215,7 +218,7 @@ type activity struct {
 	// plays is about an instrument: a key that moved, sound on one of its
 	// returns, or a note that the tuner heard for half a second.
 	plays bool
-	// sounds is about every other channel.
+	// sounds is about every other channel, and about a song that is split.
 	sounds bool
 }
 
@@ -223,7 +226,7 @@ type activity struct {
 // a wind chime or of a voice in the next room must not light the screen, so
 // it only keeps a lit one on.
 func (c *control) activity(now time.Time) activity {
-	var found activity
+	found := activity{sounds: c.songSounds()}
 	for channel := range c.view.inputs {
 		peak, known := c.peakOf(channel, now)
 		limit := soundStarts

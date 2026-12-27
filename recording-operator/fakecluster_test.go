@@ -38,9 +38,9 @@ type fakeCluster struct {
 	// a test sets it to another one than source.
 	allocates string
 
-	// ports has the selector of each MIDI port that a claim can have, and
-	// unprepared keeps the kubelet from preparing a claim for one, as when
-	// no virtual cable is free.
+	// ports has the selector of each MIDI port and of each Sink that a claim
+	// can have, and unprepared keeps the kubelet from preparing a claim for
+	// one, as when no virtual cable is free.
 	ports      map[string]bool
 	unprepared bool
 
@@ -105,7 +105,8 @@ func claimsOf(pod object) []string {
 	return keys
 }
 
-// requestsOf returns the requests of a claim, and whether it is for MIDI.
+// requestsOf returns the requests of a claim, and whether it is for MIDI or a
+// Sink, and not for a Source.
 func requestsOf(claim object) ([]any, bool) {
 	requests := claim["spec"].(object)["devices"].(object)["requests"].([]any)
 	return requests, requests[0].(object)["name"] != claimRequest

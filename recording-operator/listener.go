@@ -180,25 +180,25 @@ func (o *operator) ensureListener(r *recording.Recorder, ports []heardPort) (*wa
 	if taken, err := o.ensureDeployment(r, newListenerDeployment(r, o.images.recorder, claim)); taken != nil || err != nil {
 		return taken, err
 	}
-	return nil, o.removeListenerClaims(r, claim.Name)
+	return nil, o.removeClaims(r, componentListener, claim.Name)
 }
 
 func (o *operator) removeListener(r *recording.Recorder) error {
 	if err := removeOwned(o.deployments, r, listenerName(r)); err != nil {
 		return fmt.Errorf("removing the listener: %w", err)
 	}
-	return o.removeListenerClaims(r, "")
+	return o.removeClaims(r, componentListener, "")
 }
 
-// removeListenerClaims deletes the claims of a listener but one. Kubernetes
-// keeps a claim until no pod uses it.
-func (o *operator) removeListenerClaims(r *recording.Recorder, but string) error {
+// removeClaims deletes the claims of a Recorder's listener or splitter but
+// one. Kubernetes keeps a claim until no pod uses it.
+func (o *operator) removeClaims(r *recording.Recorder, component, but string) error {
 	for _, each := range informer.CachedList[resourceClaim](o.watched.claims.View()) {
-		if each.Name == but || !ownedBy(&each, r.Metadata.UID) || each.DeletionTimestamp != nil {
+		if each.Name == but || each.Labels[labelComponent] != component || !ownedBy(&each, r.Metadata.UID) || each.DeletionTimestamp != nil {
 			continue
 		}
 		if err := o.claims.remove(each.ObjectMeta, metav1.DeletePropagationBackground); err != nil && !apiclient.Stale(err) {
-			return fmt.Errorf("deleting the ResourceClaim %s of the listener: %w", each.Name, err)
+			return fmt.Errorf("deleting the ResourceClaim %s of the %s: %w", each.Name, component, err)
 		}
 	}
 	return nil

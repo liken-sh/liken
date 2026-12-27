@@ -170,6 +170,7 @@ group "default" {
     "studio-operator",
     "recording-operator",
     "recording-operator-recorder",
+    "recording-operator-splitter",
     "recording-operator-screen",
     "star-catalog-small",
     "star-catalog-standard",
@@ -1542,6 +1543,29 @@ target "recording-operator-recorder" {
   tags       = ["ghcr.io/liken-sh/recording-operator-recorder:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-recorder:buildcache"]
   cache-to   = CACHE_WRITE == "recording-operator-recorder" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-recorder:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "recording-operator-splitter" {
+  description = "splitter, which takes a singer or an instrument out of a song while it plays."
+  context    = "recording-operator/splitter"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "builder" = "vulkan"
+    "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "manifest" = "toolchains/manifest"
+    "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+    SNAPSHOT = "20261226"
+  }
+  tags       = ["ghcr.io/liken-sh/recording-operator-splitter:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-splitter:buildcache"]
+  cache-to   = CACHE_WRITE == "recording-operator-splitter" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-splitter:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "recording-operator-screen" {
