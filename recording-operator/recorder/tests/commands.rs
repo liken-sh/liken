@@ -111,8 +111,12 @@ fn a_recorder_waits_for_a_locked_session_and_ends_well_when_it_is_stopped() {
 fn a_recorder_of_a_song_waits_for_its_session_and_then_for_its_node() {
     let pod = Pod::new();
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/session-play-along.json");
+    // The PipeWire client doesn't start without this file, and the package
+    // of its library doesn't have it.
+    fs::write(pod.path("client.conf"), "context.properties = {}\n").unwrap();
     let mut recorder = pod
         .command("record", &example)
+        .env("PIPEWIRE_CONFIG_DIR", pod.path(""))
         .env("PIPEWIRE_REMOTE", pod.path("no-pipewire"))
         .spawn()
         .unwrap();
