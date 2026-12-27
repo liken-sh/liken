@@ -202,8 +202,13 @@ spec:
             requests:
               cpu: 50m
               memory: 64Mi
+            # PipeWire's memory grows with the streams on the node and
+            # with their channels, so a recording interface that several
+            # programs use needs far more than a stereo sink does. When
+            # PipeWire reaches the limit, the kernel kills it. Every
+            # stream on the node then stops, and a recording has a gap.
             limits:
-              memory: 128Mi
+              memory: 512Mi
             claims:
               - name: controller
           volumeMounts:

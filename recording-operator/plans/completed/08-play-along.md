@@ -1,7 +1,9 @@
 # 08, Play along
 
-Proposed and built on 2026-12-27. The drills on a machine with a mixer, at the
-end of this plan, haven't run yet.
+Proposed and built on 2026-12-27. The drills on a machine with a mixer ran on
+the same day, with a synthesizer in place of the phone. Two things haven't been
+tried yet: a person who hears the song through the returns, and the click at
+the end of this plan.
 
 People practice to a song that has their own part in it. We want to take the
 singer or the guitar out of any song while it plays, from any app, so that a
@@ -138,6 +140,28 @@ song and six parts are 14 more mono tracks, about 7 GB an hour as WAV.
   third more processor time and several times the memory.
 - **The published model took over five minutes to load,** on a busy laptop. With
   its constants folded it took five seconds, so the image has the folded one.
+
+## What a machine with a mixer showed
+
+A synthesizer played a piano on two channels of an 18-channel mixer, and the
+`Studio` named those channels as the backing track. The machine has the
+processor of the measurements above, and the splitter used its default of 5
+threads.
+
+- **The song came back after 7.8 seconds.** The model loaded in 8 seconds, and a
+  step took about 3 seconds.
+- **The piano was in the piano's tracks.** The next loudest part was 21 dB
+  quieter. On the returns, the level fell by 28 dB when somebody pressed P.
+- **The session had no gap** while the splitter was killed in the middle of it.
+  The song was silent for 17 seconds.
+- **The files lined up.** The song in `play-along/` was the same distance behind
+  the session's own track at the start and at the end, to 32 milliseconds.
+  Between those two, the splitter had started again.
+- **PipeWire ran out of memory** once, before a session, at the 128 MiB that
+  `audio-operator` allowed it. It ended, and every stream stopped for about two
+  seconds. The splitter, the screen, two recorders, and a capture of the mixer
+  took it to 95 MiB on a later run, and six more starts of the splitter didn't
+  add to that. The limit is now 512 MiB.
 
 ## What we set aside
 

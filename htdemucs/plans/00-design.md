@@ -57,5 +57,6 @@ every pinned component that builds from that directory.
 
 `smoke/htdemucs.sh` checks the files of the image, their modes, the
 model's digest against `/NOTICE`, the published file against `pin.toml`, and the SBOM
-record. CI runs it before a publish. A pod on a real cluster has not
-mounted the image yet. Plan 08 of `recording-operator` has that test.
+record. CI runs it before a publish. A pod on a real cluster
+mounted the image on 2026-12-27, and the model loaded in 8 seconds. Plan 08 of
+`recording-operator` has that test.
