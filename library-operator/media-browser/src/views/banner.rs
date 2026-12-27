@@ -1,16 +1,17 @@
 // The banner is two primitives on two layers. A mesh in one layer
-// draws under every image of that layer, so the scrim over the backdrop
-// needs the backdrop on a layer of its own. This module holds the
-// frame's geometry, the backdrop under it, and the scrim, the head, the
-// facts, the genres, the scores, the tagline or the plot, and the indicators over
-// it. The focus outline around the frame is the browser's own layer.
+// draws under every image of that layer, so the backdrop takes a layer of
+// its own. This module holds the frame's geometry, the backdrop under it,
+// and the head, the facts, the genres, the scores, the tagline or the
+// plot, and the indicators over it. The focus outline around the frame is the browser's own layer.
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
-use iced_winit::core::{Font, Point, Rectangle};
+use iced_winit::core::alignment::Vertical;
+use iced_winit::core::{Color, Font, Point, Rectangle};
 
+use super::footing::Footing;
 use super::stack::Stack;
-use super::{Tone, area, extent, header, layers, paint, pixels, ratings, text};
+use super::{Tone, area, extent, header, paint, pixels, ratings, text};
 use crate::art::Art;
 use crate::look;
 
@@ -22,18 +23,19 @@ const SHARE: f32 = 0.40;
 const INSET: f32 = 64.0;
 const TOP: f32 = 40.0;
 
-// The share of the frame's width the text column takes. The column
-// ends inside the scrim's full shade, so every line reads over the art
-// whatever the art holds.
-const COLUMN: f32 = 0.42;
+// The width of the text column, which stays at the left of the art.
+const COLUMN: f32 = 700.0;
 
-// The space between two blocks of text.
+// The space under the logo, and between two blocks of text.
+const LOGO_GAP: f32 = 22.0;
 const GAP: f32 = 10.0;
 
-// The box a logo draws in, at the proportions the metadata tools write
-// a logo file in.
+// The box a logo draws in.
 const LOGO_WIDTH: f32 = 460.0;
-const LOGO_HEIGHT: f32 = 110.0;
+const LOGO_HEIGHT: f32 = 100.0;
+
+/// The size a banner's logo is decoded at.
+pub const LOGO: (u32, u32) = (LOGO_WIDTH as u32, LOGO_HEIGHT as u32);
 
 // The lines the tagline is cut to.
 const TAGLINE_LINES: usize = 2;
@@ -43,6 +45,9 @@ const TAGLINE_LINES: usize = 2;
 const INDICATOR_WIDTH: f32 = 36.0;
 const INDICATOR_HEIGHT: f32 = 4.0;
 const INDICATOR_GAP: f32 = 10.0;
+
+// How much of the quiet ink the indicator of a title at rest takes.
+const AT_REST: f32 = 0.45;
 const FOOT: f32 = 28.0;
 
 /// The height the frame takes on a page this tall. The least rounds up,
@@ -60,7 +65,7 @@ pub fn height(page: f32) -> f32 {
 // this and not the share, and the column never runs into the indicators.
 fn least() -> f32 {
     TOP + LOGO_HEIGHT
-        + GAP
+        + LOGO_GAP
         + text::height(1, look::FACTS)
         + GAP
         + text::height(1, look::FACTS)
@@ -82,23 +87,25 @@ pub fn indicator(region: Rectangle, index: usize) -> Rectangle {
     )
 }
 
-/// The under layer: the backdrop over the frame, the slot color until it
-/// lands, and the scrim over both. The backdrop is decoded at the frame's
-/// size, so a title costs one decode and never a page's. The scrim is a
-/// ramp, which draws over every mesh of its layer, so it is here under
-/// the indicators and the mark and not on the over layer with them.
-pub fn backdrop<A: Art>(
-    frame: &mut canvas::Frame<Renderer>,
-    store: &mut A,
-    library: &str,
-    art: &str,
-    region: Rectangle,
-) {
-    match store.covered(library, art, region.width as u32, region.height as u32) {
-        Some(image) => paint(frame, &image, region, Tone::Full),
+/// The under layer: the composed ground over the frame, the slot color until
+/// it lands. An image draws over every mesh of its layer,
+/// so it is here under the indicators and the mark and not on the over
+/// layer with them.
+pub fn backdrop(frame: &mut canvas::Frame<Renderer>, footing: &Footing, region: Rectangle) {
+    match &footing.ground {
+        Some(ground) => paint(frame, &ground.image, region, Tone::Full),
         None => frame.fill_rectangle(region.position(), extent(region), look::slot()),
     }
-    layers::scrim(frame, region);
+}
+
+/// The frame's own fill at this opacity over the whole card, which a ground
+/// that landed after a wait rises out of.
+pub fn cover(frame: &mut canvas::Frame<Renderer>, region: Rectangle, opacity: f32) {
+    let color = Color {
+        a: opacity,
+        ..look::slot()
+    };
+    frame.fill_rectangle(region.position(), extent(region), color);
 }
 
 /// One banner to draw over its backdrop: the current title's words, the
@@ -147,44 +154,45 @@ pub fn words(tagline: &str, plot: &str, column: f32) -> (String, Font) {
 
 /// The over layer: the head, the facts, the tagline or the plot, and the
 /// indicators.
-pub fn draw<A: Art>(frame: &mut canvas::Frame<Renderer>, store: &mut A, banner: &Banner<'_>) {
+pub fn draw<A: Art>(
+    frame: &mut canvas::Frame<Renderer>,
+    footing: &Footing,
+    store: &mut A,
+    banner: &Banner<'_>,
+) {
     let region = banner.region;
-
-    let column = region.width * COLUMN;
-    let mut stack = Stack::new(Point::new(region.x + INSET, region.y + TOP), GAP);
-    let head = area(stack.at().x, stack.at().y, column, LOGO_HEIGHT);
-    let taken = crate::views::clip::within(frame, head, |frame| {
-        header::title(
-            frame,
-            store,
-            &header::Title {
-                library: banner.library,
-                logo: banner.logo,
-                name: banner.name,
-                at: stack.at(),
-                logo_box: (LOGO_WIDTH, LOGO_HEIGHT),
-                decode: (LOGO_WIDTH as u32, LOGO_HEIGHT as u32),
-                width: column,
-                size: look::HEAD_TITLE,
-                lifted: false,
-            },
-        )
-    });
-    // The head takes the box's height with a logo and the text's height
-    // without. The box holds only for a title with a logo path, so the
-    // blocks under it stand still while the decode lands, and a title with
-    // no logo path never gets one.
-    stack.add(match banner.logo.is_empty() {
-        true => taken.min(LOGO_HEIGHT),
-        false => LOGO_HEIGHT,
-    });
+    let ink = &footing.ink;
+    // A short window makes a narrow frame, whose text stops at its edge.
+    let column = COLUMN.min(region.width - 2.0 * INSET);
+    let head = area(
+        region.x + INSET,
+        region.y + TOP,
+        LOGO_WIDTH.min(column),
+        LOGO_HEIGHT,
+    );
+    header::title(
+        frame,
+        footing,
+        store,
+        &header::Title {
+            library: banner.library,
+            logo: banner.logo,
+            name: banner.name,
+            at: head,
+            stands: Vertical::Top,
+            decode: LOGO,
+            width: column,
+            lifted: false,
+        },
+    );
+    let mut stack = Stack::new(Point::new(head.x, head.y + LOGO_HEIGHT + LOGO_GAP), GAP);
 
     let taken = text::block(
         frame,
         banner.facts,
         stack.at(),
         look::FACTS,
-        look::muted(),
+        ink.muted,
         column,
         1,
     );
@@ -197,13 +205,13 @@ pub fn draw<A: Art>(frame: &mut canvas::Frame<Renderer>, store: &mut A, banner: 
         &text::cut(banner.genres, look::FACTS, column),
         stack.at(),
         look::FACTS,
-        look::muted(),
+        ink.muted,
         column,
         1,
     );
     stack.add(taken);
 
-    let taken = ratings::draw(frame, banner.ratings, stack.at());
+    let taken = ratings::draw(frame, ink, banner.ratings, stack.at());
     stack.add(taken);
 
     let (words, face) = words(banner.tagline, banner.plot, column);
@@ -212,7 +220,7 @@ pub fn draw<A: Art>(frame: &mut canvas::Frame<Renderer>, store: &mut A, banner: 
         &words,
         stack.at(),
         (look::TAGLINE, face),
-        look::text(),
+        ink.text,
         column,
         TAGLINE_LINES,
     );
@@ -220,8 +228,11 @@ pub fn draw<A: Art>(frame: &mut canvas::Frame<Renderer>, store: &mut A, banner: 
     for index in 0..banner.count {
         let bar = indicator(region, index);
         let color = match index == banner.current {
-            true => look::text(),
-            false => look::faint(),
+            true => ink.text,
+            false => Color {
+                a: AT_REST,
+                ..ink.muted
+            },
         };
         pixels::fill(frame, pixels::level(bar), color);
     }
@@ -258,7 +269,7 @@ mod tests {
 
     #[test]
     fn a_short_page_gives_the_frame_the_height_its_text_needs() {
-        assert_eq!(height(720.0), 387.0);
+        assert_eq!(height(720.0), 389.0);
         assert!(height(720.0) > 720.0 * SHARE);
     }
 
@@ -279,7 +290,7 @@ mod tests {
     // two of them.
     fn column() -> f32 {
         TOP + LOGO_HEIGHT
-            + GAP
+            + LOGO_GAP
             + text::height(1, look::FACTS)
             + GAP
             + text::height(1, look::FACTS)

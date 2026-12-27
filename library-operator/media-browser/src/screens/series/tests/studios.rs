@@ -80,7 +80,6 @@ fn a_reread_holds_the_studio_and_returns_to_the_wall_where_none_is_left() {
     page.focus = Focus::Studio(9);
     page.reread(&mut source);
     assert_eq!(page.focus, Focus::Studio(1));
-    assert!(page.focused().is_none());
 
     source.unproduced = true;
     page.reread(&mut source);

@@ -110,3 +110,63 @@ fn a_movie_with_no_backdrop_asks_for_nothing() {
 
     assert!(browser.store.get_mut().asked.is_empty());
 }
+
+// The page a row opens composes its ground at its own shape, so a rest that
+// asks for another shape composes one that nothing draws.
+#[test]
+fn the_rest_asks_for_the_shape_of_the_page_the_focus_opens() {
+    let on_a_wall = |keys: &[&str]| {
+        let mut browser = browser(3);
+        browser.tick(0.0);
+        keys.iter().for_each(|key| {
+            browser.key(key);
+        });
+        browser
+    };
+    let cases = [
+        ("films", on_a_wall(&["enter"]), Shape::Film),
+        ("serials", on_a_wall(&["right", "enter"]), Shape::Series),
+        ("franchise", on_a_franchise(), Shape::Film),
+        ("banner", on_a_banner(), Shape::Series),
+    ];
+    for (name, mut browser, shape) in cases {
+        browser.tick(0.0);
+        browser.store.get_mut().grounds.clear();
+        browser.tick(REST);
+        // The banner asks for its own card too, on every frame.
+        let mut asked = browser.store.get_mut().grounds.iter();
+        let page = asked.find(|request| request.shape != Shape::Card);
+        assert_eq!(page.expect("the rest asks").shape, shape, "{name}");
+    }
+}
+
+// The home page with its banner under focus, and a press around both its
+// titles, so focus rests on the first of them, a series.
+fn on_a_banner() -> Browser<Fake, NoArt> {
+    let mut browser = with_recent();
+    browser.tick(0.0);
+    browser.key("right");
+    browser.key("right");
+    browser
+}
+
+fn with_recent() -> Browser<Fake, NoArt> {
+    Browser::new(
+        Fake {
+            movies: 3,
+            recent: true,
+            ..Fake::default()
+        },
+        NoArt::default(),
+    )
+}
+
+fn on_a_franchise() -> Browser<Fake, NoArt> {
+    let mut browser = with_recent();
+    for _ in 0..5 {
+        browser.key("down");
+    }
+    browser.key("enter");
+    let _ = showing_franchise(&browser);
+    browser
+}

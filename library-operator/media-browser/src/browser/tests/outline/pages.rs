@@ -38,10 +38,10 @@ fn on_a_film() -> Browser<Fake, NoArt> {
 }
 
 #[test]
-fn a_press_down_on_a_films_page_moves_the_outline_to_the_mark() {
+fn a_press_right_on_a_films_page_moves_the_outline_to_the_mark() {
     let mut browser = on_a_film();
     let from = drawn_at(&mut browser, PRESS);
-    press(&mut browser, "down", PRESS);
+    press(&mut browser, "right", PRESS);
     let to = resting(&browser);
     assert_eq!(showing_page(&browser).focus, Focus::Marks(0));
 

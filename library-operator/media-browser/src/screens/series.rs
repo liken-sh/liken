@@ -177,8 +177,8 @@ pub struct Series {
     pub logo: String,
     /// The path of the backdrop file, empty where the series has none.
     pub backdrop: String,
-    /// Whether the series holds a trailer file. That is what puts the
-    /// button row over the wall.
+    /// Whether the series holds a trailer file, which gives the playback row
+    /// a mark that plays it.
     pub trailer: bool,
     /// The year, the season count, and the content rating, on one line.
     pub facts: String,
@@ -261,6 +261,7 @@ impl Series {
     /// two presses from the wall.
     pub fn open(library: &str, id: &str, source: &mut dyn Source) -> Option<Self> {
         let mut page = Self::read(library, id, source)?;
+        page.focus = page.on_the_wall(0);
         page.refoot(source);
         Some(page)
     }
@@ -275,6 +276,7 @@ impl Series {
         source: &mut dyn Source,
     ) -> Option<Self> {
         let mut page = Self::read(library, id, source)?;
+        page.focus = page.on_the_wall(0);
         let (season, episode) = numbers;
         if let Some(index) = page
             .stills
@@ -374,89 +376,79 @@ impl Series {
     fn hold(&self, focus: Focus) -> Focus {
         match focus {
             Focus::Buttons(index) => match self.stops() {
-                0 => Focus::Still(0),
+                0 => self.on_the_wall(0),
                 stops => Focus::Buttons(index.min(stops - 1)),
             },
-            Focus::Still(index) => Focus::Still(index.min(self.stills.len().saturating_sub(1))),
+            Focus::Still(index) => self.on_the_wall(index),
             // The row changes with the episode's progress, so a re-read
             // keeps the episode and clamps the button.
             Focus::Episode(index, button) => match self.stills.get(index) {
                 Some(_) => Focus::Episode(index, button.min(self.episode_row(index).len() - 1)),
-                None => Focus::Still(0),
+                None => self.on_the_wall(0),
             },
             Focus::EpisodeMark(index, mark) => match self.stills.get(index) {
                 Some(still) => Focus::EpisodeMark(
                     index,
                     mark.min(watch::marks(still.progress.as_ref()).len() - 1),
                 ),
-                None => Focus::Still(0),
+                None => self.on_the_wall(0),
             },
-            Focus::Rail(..) if self.bars.is_empty() => Focus::Still(0),
+            Focus::Rail(..) if self.bars.is_empty() => self.on_the_wall(0),
             Focus::Rail(bar) => Focus::Rail(bar.min(self.bars.len() - 1)),
             Focus::Franchise(strip, place) => match self.franchises.held((strip, place)) {
                 Some((strip, place)) => Focus::Franchise(strip, place),
-                None => Focus::Still(0),
+                None => self.on_the_wall(0),
             },
             Focus::Stripe(stripe, slot) => match self.stripes.held((stripe, slot)) {
                 Some((stripe, slot)) => Focus::Stripe(stripe, slot),
-                None => Focus::Still(0),
+                None => self.on_the_wall(0),
             },
             Focus::More(index) => match &self.more {
                 Some(more) => Focus::More(index.min(more.count() - 1)),
-                None => Focus::Still(0),
+                None => self.on_the_wall(0),
             },
             Focus::Studio(index) => match self.foot.studios().count() {
-                0 => Focus::Still(0),
+                0 => self.on_the_wall(0),
                 count => Focus::Studio(index.min(count - 1)),
             },
         }
     }
 
-    /// The still the header draws the facts and the plot of, or
-    /// nothing while a stripe holds focus and on a series whose episodes
-    /// have not landed.
-    pub fn focused(&self) -> Option<&Still> {
+    /// Where the header's episode sits in the wall: the still focus is on,
+    /// or the one it was last on while a row or a mark holds focus. While a
+    /// bar of the rail holds focus, it is the still a select on that bar goes
+    /// to, which the wall stands at.
+    pub(super) fn shown(&self) -> usize {
         match self.focus {
-            Focus::Still(index) | Focus::Episode(index, _) | Focus::EpisodeMark(index, _) => {
-                self.stills.get(index)
-            }
+            Focus::Still(index) | Focus::Episode(index, _) | Focus::EpisodeMark(index, _) => index,
+            Focus::Rail(_) => match seasons::standing(self) {
+                Focus::Still(index) => index,
+                _ => self.entered,
+            },
             Focus::Buttons(..)
-            | Focus::Rail(..)
             | Focus::Franchise(..)
             | Focus::Stripe(..)
             | Focus::More(..)
-            | Focus::Studio(..) => None,
+            | Focus::Studio(..) => self.entered,
         }
     }
 
-    /// The buttons this page draws: Trailer where the `files` table holds
-    /// a trailer for the series, and no button at all where it holds none.
-    /// While an episode's row holds focus, the page draws that row in
-    /// their place.
-    pub fn buttons(&self) -> Vec<row::Button> {
-        if let Focus::Episode(index, _) | Focus::EpisodeMark(index, _) = self.focus
-            && index < self.stills.len()
-        {
-            return self.episode_row(index);
-        }
-        match self.trailer {
-            true => vec![row::Button::Trailer],
-            false => Vec::new(),
-        }
+    /// The still the header draws the facts, the plot, and the playback row
+    /// of, or nothing on a series the scan found no episodes of.
+    pub fn focused(&self) -> Option<&Still> {
+        self.stills.get(self.shown())
     }
 
-    // How many places focus can stand at on the series' own row: its buttons,
-    // and the mark that recommends it, which stands after them.
+    // How many marks about the whole series follow the marks of the episode:
+    // the one that plays its trailer, and the one that recommends it.
     fn stops(&self) -> usize {
         usize::from(self.trailer) + usize::from(self.told.offered)
     }
 
-    /// Where the mark that recommends the series stands on its own row, or
-    /// nothing where nobody is there to recommend it to. An episode's row
-    /// takes the place of the series' row while it is open, and has no such
-    /// mark, because a person recommends the series.
+    /// Where the mark that recommends the series stands among the marks about
+    /// the whole series, or nothing where nobody is there to recommend it to.
     pub(crate) fn telling(&self) -> Option<usize> {
-        (self.told.offered && self.opened().is_none()).then_some(usize::from(self.trailer))
+        self.told.offered.then_some(usize::from(self.trailer))
     }
 
     /// Read who recommended the series to the people at the screen, and whom
@@ -466,36 +458,10 @@ impl Series {
         self.focus = self.hold(self.focus);
     }
 
-    /// The height of the page's header, which has a line more on a series
+    /// The places of the page's header, which has a line more on a series
     /// that somebody recommended.
-    pub(crate) fn head(&self) -> f32 {
-        layout::head(!self.told.by.is_empty())
-    }
-
-    /// The episode whose own row is open, with its status line under it,
-    /// or nothing while the series' row or the wall holds focus.
-    pub fn opened(&self) -> Option<&Still> {
-        match self.focus {
-            Focus::Episode(index, _) | Focus::EpisodeMark(index, _) => self.stills.get(index),
-            _ => None,
-        }
-    }
-
-    /// The marks the open episode's status line offers, and none while no
-    /// episode's row is open.
-    pub fn marks(&self) -> Vec<watch::Mark> {
-        match self.opened() {
-            Some(still) => watch::marks(still.progress.as_ref()),
-            None => Vec::new(),
-        }
-    }
-
-    // The same marks as the status line draws them.
-    pub(crate) fn drawn_marks(&self) -> Vec<crate::views::watch::Mark<'_>> {
-        self.marks()
-            .into_iter()
-            .map(|mark| mark.drawn(&self.told))
-            .collect()
+    pub(crate) fn head(&self) -> layout::Head {
+        layout::Head::of(!self.told.by.is_empty())
     }
 
     /// Open the row of the episode the way into the page named, with focus
@@ -509,32 +475,48 @@ impl Series {
         }
     }
 
+    /// Whether focus is on the playback row, on a button or on a mark.
+    pub(super) fn on_the_row(&self) -> bool {
+        matches!(
+            self.focus,
+            Focus::Buttons(..) | Focus::Episode(..) | Focus::EpisodeMark(..)
+        )
+    }
+
     /// Fold in the press that leaves a screen. Back over an episode's row
-    /// closes the row and returns focus to its still, unless the page
+    /// leaves the row and returns focus to its still, unless the page
     /// opened on that row: then it answers nothing, as every other focus
     /// does, and the browser goes back to the screen the card was on.
     pub fn escape(&mut self) -> Option<Step> {
         if self.arrived {
             return None;
         }
-        let (Focus::Episode(index, _) | Focus::EpisodeMark(index, _)) = self.focus else {
+        if !self.on_the_row() || self.stills.is_empty() {
             return None;
-        };
-        self.focus = Focus::Still(index);
+        }
+        self.focus = Focus::Still(self.shown());
         Some(Step::Stay)
     }
 
     /// Fold one press in. Left and right move inside one season, up and
     /// down move by a row and cross the dividers, down from the last row
-    /// reaches the franchise strips and then the stripes, and select opens
-    /// the episode's row, whose buttons play or mark it.
+    /// reaches the franchise strips and then the stripes, and select, or up
+    /// from the first row, goes to the episode's playback row, whose buttons
+    /// play it and whose marks mark it.
     pub fn key(&mut self, key: &str, source: &mut dyn Source) -> Step {
         let held = self.focus;
         let step = match self.focus {
-            Focus::Buttons(index) => self.on_button(index, key, source),
+            Focus::Buttons(index) if key == "enter" => self.on_button(index),
             Focus::Still(index) => self.on_still(index, key, source),
-            Focus::Episode(index, button) => self.on_episode((index, button), key, source),
-            Focus::EpisodeMark(index, mark) => self.on_episode_mark((index, mark), key),
+            Focus::Episode(index, button) if key == "enter" => {
+                self.on_episode((index, button), source)
+            }
+            Focus::EpisodeMark(index, mark) if key == "enter" => {
+                self.on_episode_mark((index, mark))
+            }
+            Focus::Buttons(_) | Focus::Episode(..) | Focus::EpisodeMark(..) => {
+                self.along(key, source)
+            }
             Focus::Rail(bar) => self.on_rail(bar, key, source),
             Focus::Franchise(strip, place) => self.on_franchise((strip, place), key, source),
             Focus::Stripe(stripe, slot) => self.on_stripe((stripe, slot), key, source),
@@ -543,7 +525,7 @@ impl Series {
         };
         // A press that leaves the row of the arrival shows the wall, and a
         // row opened from the wall after that closes on back as any other.
-        if !matches!(self.focus, Focus::Episode(..) | Focus::EpisodeMark(..)) {
+        if !self.on_the_row() {
             self.arrived = false;
         }
         // An up that moved nothing is the browser's: the strip over every

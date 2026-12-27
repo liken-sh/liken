@@ -103,9 +103,9 @@ fn a_print_with_no_catalog_stops_the_run() {
 
 // The film's page for an audience in the middle of it. The play puts the
 // film on the continue-watching row, which holds focus on the home page,
-// so select opens the page. Down puts focus on the first mark of the watch
-// line and right on the second, so the frame draws the held bar, the
-// status, and both marks.
+// so select opens the page. Down puts focus on the first mark under the bar
+// and right on the second, so the frame draws the held bar, the status, and
+// both marks.
 #[test]
 fn a_page_in_the_middle_of_a_film_draws_its_status_line() {
     let dir = workspace("status-line");
@@ -142,7 +142,7 @@ fn a_page_in_the_middle_of_a_film_draws_its_status_line() {
 // The page of a film the audience finished. A finished film leaves the
 // continue-watching row, so the way in is the library's wall, as on a
 // page no play names. Down puts focus on Clear progress, the one mark a
-// finished film offers, beside the watched status and its check.
+// finished film offers, under the bar beside the watched status and its check.
 #[test]
 fn a_page_of_a_finished_film_draws_its_check() {
     let dir = workspace("status-line-finished");

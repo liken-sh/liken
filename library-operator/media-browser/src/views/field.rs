@@ -11,7 +11,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::clock::{self, strip};
 use super::{area, extent, rounded, text};
-use crate::look;
+use crate::look::{self, Ink};
 
 // The word for the key that removes the last character.
 const BACKSPACE: &str = "backspace";
@@ -132,13 +132,13 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, field: &TextField) 
     let bounds = bounds(width);
     frame.fill(&rounded(bounds, RADIUS), look::slot());
     let bar = cursor(bounds, field.text());
-    frame.fill_rectangle(bar.position(), extent(bar), look::mark());
+    frame.fill_rectangle(bar.position(), extent(bar), Ink::black().mark);
     text::line(
         frame,
         field.text(),
         Point::new(bounds.x + lead(), bar.y),
         SIZE,
-        look::text(),
+        Ink::black().text,
         bounds.width - lead() - PAD,
     );
 }

@@ -1,13 +1,14 @@
 // The playback row of a movie's page, and what the audience's progress in
 // the film does to it: a film they are in the middle of leads with Resume
 // and Start over in the place of Play. Every button of the row starts a
-// play. The marks are on the status line under the row, and the series
-// page draws the same row and line for one episode, with Pick up here after
-// the row's buttons where earlier episodes are not finished.
+// play. The mark that marks the film watched follows them, and the series
+// page draws the same row for one episode, with Pick up here after the row's
+// buttons where earlier episodes are not finished.
 
 use std::borrow::Cow;
 
 use crate::catalog::{Progress, progress};
+use crate::views::buttons;
 use crate::views::icon::Icon;
 
 /// One button of the row. The words are the row's own, so a page draws
@@ -60,6 +61,13 @@ impl Button {
             .map(|button| (button.icon(), button.word()))
             .collect()
     }
+}
+
+/// How far these buttons reach along their row, with the gap after the last.
+pub fn reach(row: &[Button]) -> f32 {
+    let words: Vec<Cow<'static, str>> = row.iter().map(|button| button.word()).collect();
+    let names: Vec<&str> = words.iter().map(AsRef::as_ref).collect();
+    buttons::reach(&names)
 }
 
 /// The row a page draws for this progress: Resume and Start over where the

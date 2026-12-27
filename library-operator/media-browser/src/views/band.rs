@@ -14,7 +14,7 @@ use iced_winit::core::text::Alignment;
 use iced_winit::core::{Element, Length, Point, Rectangle, Theme, mouse};
 
 use super::{area, clock, extent, label, pixels, screen, text};
-use crate::look;
+use crate::look::{self, Ink};
 
 /// The height the band takes off the top of the frame. A screen's rows
 /// start at its bottom edge. The strip draws the clock over the band. A
@@ -51,7 +51,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, heading: &str, note
             heading,
             Point::new(screen::MARGIN_X, middle),
             look::NAME,
-            look::text(),
+            Ink::black().text,
             Alignment::Left,
             Vertical::Center,
             width / 2.0,
@@ -64,7 +64,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, heading: &str, note
                 &text::cut(note, look::CAPTION, width / 2.0),
                 Point::new(screen::MARGIN_X, clock::middle() + DROP),
                 look::CAPTION,
-                look::faint(),
+                Ink::black().faint,
                 Alignment::Left,
                 Vertical::Center,
                 f32::INFINITY,

@@ -17,11 +17,12 @@ pub struct Lights {
     lifted: Option<Lift>,
 }
 
-// The lift: the second it ends, and how bright the room was when it
-// began, so the motion runs up from there.
+// The lift: the second it ends, its length, and how bright the room was
+// when it began, so the motion runs up from there.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Lift {
     until: f64,
+    length: f64,
     from: f32,
 }
 
@@ -34,14 +35,28 @@ impl Lights {
         }
     }
 
-    /// Start the lift at this second. A room that is already coming up
+    /// A room this bright that starts its lift at this second, for a room
+    /// the curtain dimmed and the `Player` never did.
+    pub fn lifting(from: f32, at: f64, length: f64) -> Self {
+        Self {
+            entered: at,
+            lifted: Some(Lift {
+                until: at + length,
+                length,
+                from,
+            }),
+        }
+    }
+
+    /// Start the lift at this second, over this long. A room that is already coming up
     /// keeps the lift it runs, so a second status does not restart it.
-    pub fn lift(&mut self, at: f64) {
+    pub fn lift(&mut self, at: f64, length: f64) {
         if self.lifted.is_some() {
             return;
         }
         self.lifted = Some(Lift {
-            until: at + look::LIGHTS_UP,
+            until: at + length,
+            length,
             from: self.level(at),
         });
     }
@@ -59,7 +74,7 @@ impl Lights {
             // measured from the second the lift ends and not from the
             // second it began, so the last frame of the lift lands on
             // exactly full.
-            Some(lift) => 1.0 - (1.0 - lift.from) * look::share(lift.until - at, look::LIGHTS_UP),
+            Some(lift) => 1.0 - (1.0 - lift.from) * look::share(lift.until - at, lift.length),
         }
     }
 
@@ -116,7 +131,7 @@ mod tests {
     fn the_lift_runs_the_room_from_the_floor_back_to_full_and_ends() {
         let held = MOVED + 10.0;
         let mut lights = Lights::entered(MOVED);
-        lights.lift(held);
+        lights.lift(held, look::LIGHTS_UP);
 
         for (at, level) in [
             (held, look::LIGHTS_FLOOR),
@@ -134,7 +149,7 @@ mod tests {
         let part = MOVED + look::LIGHTS_DOWN / 2.0;
         let mut lights = Lights::entered(MOVED);
         let stood = lights.level(part);
-        lights.lift(part);
+        lights.lift(part, look::LIGHTS_UP);
 
         assert_eq!(lights.level(part), stood);
         assert_eq!(lights.level(part + look::LIGHTS_UP), 1.0);
@@ -144,8 +159,8 @@ mod tests {
     fn a_second_call_to_lift_does_not_restart_it() {
         let held = MOVED + 10.0;
         let mut lights = Lights::entered(MOVED);
-        lights.lift(held);
-        lights.lift(held + look::LIGHTS_UP / 2.0);
+        lights.lift(held, look::LIGHTS_UP);
+        lights.lift(held + look::LIGHTS_UP / 2.0, look::LIGHTS_UP);
 
         assert!(lights.done(held + look::LIGHTS_UP));
     }

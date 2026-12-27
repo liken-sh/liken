@@ -13,7 +13,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::{area, text};
 use crate::audience::faces::Face;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// The side of the square one tile's circle draws in.
 pub const CIRCLE: f32 = 160.0;
@@ -183,7 +183,7 @@ pub fn draw(
         frame.stroke(
             &canvas::Path::circle(centre, radius - look::MARK / 2.0),
             canvas::Stroke::default()
-                .with_color(look::mark())
+                .with_color(Ink::black().mark)
                 .with_width(look::MARK),
         );
     }
@@ -203,10 +203,10 @@ pub fn draw(
                 text::height(1, LETTER),
             ),
             LETTER,
-            look::text(),
+            Ink::black().text,
         ),
     }
-    text::centered(frame, called, name(at), look::CAPTION, look::text());
+    text::centered(frame, called, name(at), look::CAPTION, Ink::black().text);
 }
 
 #[cfg(test)]

@@ -20,8 +20,9 @@
 // The small stroke glyphs before the words of a playback button and of a
 // mark are one more, so both rows draw from one set.
 //
-// A shade that changes along one axis, such as a scrim, is a ramp: a
-// picture one pixel thick that the renderer stretches across its bounds.
+// A fill that has to draw over the images of its layer, such as the plate
+// of a pill over a still, is a plate: a picture of one color the renderer
+// draws over its bounds.
 //
 // The text field a person types a search into, and the grid of letters
 // a remote with no keyboard picks from, are two more.
@@ -51,6 +52,7 @@ pub mod clock;
 pub mod curtain;
 pub mod divider;
 pub mod field;
+pub mod footing;
 pub mod header;
 pub mod icon;
 pub mod ink;
@@ -59,9 +61,9 @@ pub mod layers;
 pub mod outline;
 pub mod people;
 pub mod pixels;
+pub mod plate;
 pub mod progress;
 pub mod rail;
-pub mod ramp;
 pub mod ratings;
 pub mod screen;
 pub mod scroll;
@@ -81,7 +83,7 @@ use iced_winit::core::{Color, Font, Pixels, Point, Rectangle, Size};
 
 use crate::art::{Art, Image, Shown};
 use crate::catalog::dialogue::Moment;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// What a primitive reads off one of a screen's items. A screen
 /// implements it for the rows it holds, so a wall, a list, and a strip
@@ -242,20 +244,31 @@ pub(crate) fn asked(
         .chain(focus)
 }
 
-// Both programs draw art through this one function, so one place
+/// The picture of one card, a face, or one cell of a mosaic.
+#[derive(Clone, Copy)]
+pub(crate) struct Picture<'a> {
+    /// The library the path resolves against.
+    pub library: &'a str,
+    /// The path of the art file, empty where there is none.
+    pub art: &'a str,
+    /// The name the slot shows until the art arrives, and where there is
+    /// none. Empty where the slot shows no name.
+    pub name: &'a str,
+}
+
+// Every program draws art through this one function, so one place
 // enforces the rule: the store is asked only for a slot that is drawn,
 // at the slot's exact pixel size, and never for a row with no art
-// path. Until the art arrives, the slot shows the ground color and
-// the row's name.
+// path.
 pub(crate) fn artwork<A: Art>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     store: &mut A,
-    library: &str,
-    art: &str,
+    picture: Picture<'_>,
     slot: Rectangle,
-    name: &str,
     tone: Tone,
 ) {
+    let Picture { library, art, name } = picture;
     if !art.is_empty()
         && let Some(image) = store.covered(library, art, slot.width as u32, slot.height as u32)
     {
@@ -270,7 +283,7 @@ pub(crate) fn artwork<A: Art>(
 
     // The name in an empty frame shrinks with the frame, so a headshot
     // slot fits a whole word per line where a poster slot fits several.
-    frame.fill_rectangle(slot.position(), slot.size(), look::slot());
+    frame.fill_rectangle(slot.position(), slot.size(), ink.slot);
     if !name.is_empty() {
         crate::views::ink::ink(
             frame,
@@ -278,7 +291,7 @@ pub(crate) fn artwork<A: Art>(
                 name,
                 Point::new(slot.center_x(), slot.center_y()),
                 look::DETAIL.min(slot.width / 8.0),
-                look::muted(),
+                ink.named,
                 Alignment::Center,
                 Vertical::Center,
                 slot.width - 16.0,
@@ -291,6 +304,7 @@ pub(crate) fn artwork<A: Art>(
 /// one, and its own art where it has none or the video has no such frame.
 pub(crate) fn pictured<T: Card, A: Art>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     store: &mut A,
     library: &str,
     card: &T,
@@ -303,14 +317,17 @@ pub(crate) fn pictured<T: Card, A: Art>(
         Some(Shown::Ready(image)) => paint(frame, &image, slot, Tone::Full),
         // The slot keeps its ground until the frame lands, because a poster
         // drawn for the moment before would flash.
-        Some(Shown::Waiting) => frame.fill_rectangle(slot.position(), slot.size(), look::slot()),
+        Some(Shown::Waiting) => frame.fill_rectangle(slot.position(), slot.size(), ink.slot),
         Some(Shown::Missing) | None => artwork(
             frame,
+            ink,
             store,
-            library,
-            card.art(),
+            Picture {
+                library,
+                art: card.art(),
+                name: card.name(),
+            },
             slot,
-            card.name(),
             Tone::Full,
         ),
     }
@@ -338,12 +355,17 @@ pub fn quarters(slot: Rectangle) -> [Rectangle; 4] {
     ]
 }
 
-/// The library and the path of one cell of a mosaic, and two empty
-/// strings where the shelf holds fewer posters than the grid has cells.
-pub fn cell(tiles: &[(String, String)], index: usize) -> (&str, &str) {
-    match tiles.get(index) {
+/// The picture of one cell of a mosaic, with no art where the shelf holds
+/// fewer posters than the grid has cells.
+pub(crate) fn cell(tiles: &[(String, String)], index: usize) -> Picture<'_> {
+    let (library, art) = match tiles.get(index) {
         Some((library, art)) => (library.as_str(), art.as_str()),
         None => ("", ""),
+    };
+    Picture {
+        library,
+        art,
+        name: "",
     }
 }
 
@@ -353,14 +375,14 @@ pub fn cell(tiles: &[(String, String)], index: usize) -> (&str, &str) {
 // ground an empty slot draws.
 pub(crate) fn mosaic<A: Art>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     store: &mut A,
     tiles: &[(String, String)],
     slot: Rectangle,
     tone: Tone,
 ) {
     for (index, cell_of) in quarters(slot).into_iter().enumerate() {
-        let (library, art) = cell(tiles, index);
-        artwork(frame, store, library, art, cell_of, "", tone);
+        artwork(frame, ink, store, cell(tiles, index), cell_of, tone);
     }
 }
 
@@ -452,9 +474,9 @@ fn flat(around: Rectangle) -> Option<Rectangle> {
 
 // The underline that marks the current member of a strip, in the same
 // color as the focus stroke, so one word of the look says "here".
-fn underline(frame: &mut canvas::Frame<Renderer>, slot: Rectangle) {
+fn underline(frame: &mut canvas::Frame<Renderer>, ink: &Ink, slot: Rectangle) {
     let bar = underlined(slot);
-    pixels::fill(frame, pixels::level(bar), look::mark());
+    pixels::fill(frame, pixels::level(bar), ink.mark);
 }
 
 // One canvas text with the display's font and shaping, so every line
@@ -587,9 +609,13 @@ mod tests {
     #[test]
     fn a_cell_the_shelf_holds_no_poster_for_names_no_art() {
         let tiles = [("screening/films".to_string(), "posters/one.jpg".to_string())];
-        assert_eq!(cell(&tiles, 0), ("screening/films", "posters/one.jpg"));
-        assert_eq!(cell(&tiles, 1), ("", ""));
-        assert_eq!(cell(&[], 0), ("", ""));
+        let first = cell(&tiles, 0);
+        assert_eq!(
+            (first.library, first.art),
+            ("screening/films", "posters/one.jpg")
+        );
+        assert!(cell(&tiles, 1).art.is_empty());
+        assert!(cell(&[], 0).art.is_empty());
     }
 
     #[test]

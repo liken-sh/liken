@@ -208,7 +208,11 @@ fn the_focused_work_names_the_backdrop_the_store_decodes_next() {
     let (page, mut source) = credited(3);
     assert_eq!(
         page.resting(&mut source),
-        Some((LIBRARY.to_string(), "title:1.backdrop.jpg".to_string()))
+        Some((
+            LIBRARY.to_string(),
+            "title:1.backdrop.jpg".to_string(),
+            crate::art::Shape::Film
+        ))
     );
 }
 

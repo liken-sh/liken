@@ -1,59 +1,62 @@
-// The moves across a series' page outside an episode's row: the series'
-// own button row, the wall of stills, the seasons rail beside it, and the
+// The moves across a series' page: along the playback row, over the wall of
+// stills, the seasons rail beside it, and the
 // franchise strips, the stripes of people, the More from strip, and the
-// studios under it. `episode.rs` holds the moves inside an episode's row.
+// studios under it. `episode.rs` holds what a select on that row does.
 
 use super::{COLUMNS, Focus, Series, seasons};
 use crate::catalog::recommend::Kind;
 use crate::catalog::{Query, Selection, Source};
 use crate::focus::{self, Run};
 use crate::screens::franchise::strips::{self, Move};
-use crate::screens::movie::{franchise_press, row};
+use crate::screens::movie::franchise_press;
 use crate::screens::recommend::Subject;
 use crate::screens::wall::Wall;
 use crate::screens::{Screen, Step, person, stripes};
 
 impl Series {
-    // One press while the button row holds focus. The row is beside the
-    // header's text column, over the first row of stills. Up moves no
-    // focus, so the press reaches the browser's strip. Down and left
-    // return to the still the wall last held, or to the block under the
-    // wall where the series has no episodes.
-    pub(super) fn on_button(&mut self, index: usize, key: &str, source: &mut dyn Source) -> Step {
-        match key {
-            "enter" if self.telling() == Some(index) => Step::Recommend(Subject {
+    // A select on one of the marks about the whole series, which plays its
+    // trailer or recommends it.
+    pub(super) fn on_button(&mut self, index: usize) -> Step {
+        if self.telling() == Some(index) {
+            return Step::Recommend(Subject {
                 library: self.library.clone(),
                 id: self.id.clone(),
                 kind: Kind::Series,
                 title: self.title.clone(),
-            }),
-            "enter" => match self.buttons().get(index) {
-                // A trailer is in no order, so it offers nothing after it.
-                Some(row::Button::Trailer) => Step::Play {
-                    library: self.library.clone(),
-                    selection: Selection::Trailer {
-                        id: self.id.clone(),
-                    },
-                    start: None,
-                    next: None,
-                    recorded: true,
-                },
-                _ => Step::Stay,
-            },
-            "up" => Step::Still,
-            "down" | "left" => {
-                self.focus = match self.stills.is_empty() {
-                    true => self.under_wall(0),
-                    false => Focus::Still(self.entered.min(self.stills.len() - 1)),
-                };
-                self.refoot(source);
-                Step::Stay
-            }
-            _ => {
-                self.focus = Focus::Buttons(focus::row(index, self.stops(), key));
-                Step::Stay
-            }
+            });
         }
+        if index >= self.stops() {
+            return Step::Stay;
+        }
+        Step::Play {
+            library: self.library.clone(),
+            selection: Selection::Trailer {
+                id: self.id.clone(),
+            },
+            start: None,
+            next: None,
+            recorded: true,
+        }
+    }
+
+    // A press along the playback row. Left and right move over everything the
+    // row draws, in the order it draws them. Down returns to the still the row
+    // is about, and on a series with no episodes to the rows under the wall.
+    pub(super) fn along(&mut self, key: &str, source: &mut dyn Source) -> Step {
+        let row = self.row();
+        let place = row.iter().position(|stop| *stop == self.focus).unwrap_or(0);
+        self.entered = self.shown();
+        self.focus = match key {
+            "down" if self.stills.is_empty() => self.under_wall(0),
+            "down" => Focus::Still(self.entered.min(self.stills.len() - 1)),
+            "left" | "right" => row
+                .get(focus::row(place, row.len(), key))
+                .copied()
+                .unwrap_or(self.focus),
+            _ => self.focus,
+        };
+        self.refoot(source);
+        Step::Stay
     }
 
     pub(super) fn on_still(&mut self, index: usize, key: &str, source: &mut dyn Source) -> Step {
@@ -69,8 +72,8 @@ impl Series {
             self.refoot(source);
             return Step::Stay;
         }
-        // Select opens the episode's row, which holds the buttons a movie's
-        // page holds, so an episode resumes, starts over, and takes a mark
+        // Select goes to the episode's playback row, which holds the buttons a
+        // movie's page holds, so an episode resumes, starts over, and takes a mark
         // the way a film does.
         if index < self.stills.len() {
             self.focus = Focus::Episode(index, 0);
@@ -90,14 +93,30 @@ impl Series {
         }
     }
 
-    // The rung over the first row of stills: the first place of the series'
-    // own row, which is the trailer or, on a series with none, the mark that
-    // recommends it. It is the still itself where the row has neither.
-    fn over_wall(&self, index: usize) -> Focus {
-        match self.stops() {
-            0 => Focus::Still(index),
-            _ => Focus::Buttons(0),
+    // The still at this place of the wall, or the first stop of the playback
+    // row on a series with no episodes, which draws no wall. The first still
+    // where the page holds neither.
+    pub(super) fn on_the_wall(&self, index: usize) -> Focus {
+        self.wall_or_row(index).unwrap_or(Focus::Still(0))
+    }
+
+    // The rung over everything under the wall: its last still, or the first
+    // stop of the playback row where there is no wall.
+    fn over_the_rows(&self) -> Option<Focus> {
+        self.wall_or_row(usize::MAX)
+    }
+
+    fn wall_or_row(&self, index: usize) -> Option<Focus> {
+        match self.stills.len() {
+            0 => self.row().first().copied(),
+            count => Some(Focus::Still(index.min(count - 1))),
         }
+    }
+
+    // The rung over the first row of stills: the first button of the playback
+    // row, which is about the still the press left.
+    fn over_wall(&self, index: usize) -> Focus {
+        self.row().first().copied().unwrap_or(Focus::Still(index))
     }
 
     // One press while a bar of the rail holds focus. The foot is read
@@ -131,13 +150,13 @@ impl Series {
     }
 
     // The rung over the More from strip: the last stripe, the last
-    // franchise strip, or the wall's last still, and nothing where the
+    // franchise strip, or the rung over them both, and nothing where the
     // page holds none of them.
     fn over_more(&self) -> Option<Focus> {
         match (self.stripes.last(), self.franchises.last()) {
             (Some((stripe, slot)), _) => Some(Focus::Stripe(stripe, slot)),
             (None, Some((strip, place))) => Some(Focus::Franchise(strip, place)),
-            (None, None) => self.stills.len().checked_sub(1).map(Focus::Still),
+            (None, None) => self.over_the_rows(),
         }
     }
 
@@ -145,7 +164,7 @@ impl Series {
     // this one, or the wall of the studio from the See all slot.
     pub(super) fn on_more(&mut self, index: usize, key: &str, source: &mut dyn Source) -> Step {
         let Some(more) = &self.more else {
-            self.focus = Focus::Still(0);
+            self.focus = self.on_the_wall(0);
             return Step::Stay;
         };
         match key {
@@ -202,10 +221,8 @@ impl Series {
         if let Some((strip, place)) = self.franchises.last() {
             return Focus::Franchise(strip, place);
         }
-        match self.stills.len() {
-            0 => Focus::Stripe(rung.0, rung.1),
-            count => Focus::Still(count - 1),
-        }
+        self.over_the_rows()
+            .unwrap_or(Focus::Stripe(rung.0, rung.1))
     }
 
     // One press on a franchise strip. A select on the heading opens the
@@ -222,10 +239,9 @@ impl Series {
         }
         self.focus = match self.franchises.key(rung, key) {
             Move::To((strip, place)) => Focus::Franchise(strip, place),
-            Move::Above => match self.stills.len() {
-                0 => Focus::Franchise(rung.0, rung.1),
-                count => Focus::Still(count - 1),
-            },
+            Move::Above => self
+                .over_the_rows()
+                .unwrap_or(Focus::Franchise(rung.0, rung.1)),
             Move::Below => match self.stripes.first() {
                 Some((stripe, slot)) => Focus::Stripe(stripe, slot),
                 None => self

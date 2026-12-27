@@ -12,6 +12,7 @@ use super::Wall;
 use super::dialogue::Section;
 use crate::art::Art;
 use crate::audience::faces::Faces;
+use crate::look::Ink;
 use crate::screens::Item;
 use crate::views::wall::{self, Cells};
 use crate::views::{area, card, divider, screen, scroll};
@@ -190,6 +191,7 @@ impl Wall {
         for run in laid(self.sections(), content) {
             wall::draw(
                 frame,
+                &Ink::black(),
                 store,
                 &wall::Grid {
                     faces: Some(faces),
@@ -202,7 +204,7 @@ impl Wall {
                 && divider.y >= content.y - wall::HEAD
                 && divider.y < over
             {
-                divider::draw(frame, divider, run.section.heading);
+                divider::draw(frame, &Ink::black(), divider, run.section.heading);
             }
         }
     }

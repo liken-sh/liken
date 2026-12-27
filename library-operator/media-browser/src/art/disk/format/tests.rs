@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use tempfile::TempDir;
 
+use super::super::super::Shape;
 use super::*;
 
 const STAMP: SourceStamp = SourceStamp {
@@ -60,6 +61,18 @@ fn opaque_pixels_use_quality_ninety_jpeg() {
     assert!(decoded.rgba[1].abs_diff(80) <= 4);
     assert!(decoded.rgba[2].abs_diff(140) <= 4);
     assert_eq!(decoded.rgba[3], 255);
+}
+
+// JPEG changes the dither of a page, and the page then draws as bands on
+// every visit after the first.
+#[test]
+fn a_composed_page_is_stored_exactly() {
+    let key = key(64, 64, Fit::Ground(Shape::Film));
+    let dithered: Vec<u8> = (0..64 * 64u32)
+        .flat_map(|at| [30 + (at * 7 % 3 == 0) as u8, 31, 32 + (at % 2) as u8, 255])
+        .collect();
+    let page = Scaled::new(64, 64, Arc::from(dithered));
+    assert_eq!(hit(&encoded(&key, &page), &key).rgba, page.rgba);
 }
 
 #[test]

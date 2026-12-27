@@ -2,9 +2,12 @@
 // so that every handle uploads on the frame that asks for it.
 
 use std::ops::Range;
+use std::sync::Arc;
 
-use iced_widget::core::{Bytes, Rectangle};
+use iced_widget::core::{Bytes, Color, Rectangle};
 use iced_widget::image::Handle;
+
+use super::ground::Lights;
 
 // iced_wgpu 0.14.0 uploads an image of fewer than this many bytes on the
 // frame that asks for it. It hands a longer one to a worker thread and draws
@@ -24,6 +27,9 @@ pub struct Image {
     // in logical pixels and the bands are decoded for the panel's.
     scale: f32,
     bands: Vec<Band>,
+    // What the worker counted of a logo's pixels, or nothing for an image
+    // that no worker counted.
+    lights: Option<Arc<Lights>>,
 }
 
 // The rows this band holds, and the handle over those rows.
@@ -67,6 +73,31 @@ impl Image {
             height,
             scale,
             bands,
+            lights: None,
+        }
+    }
+
+    pub(super) fn counted(self, lights: Option<Arc<Lights>>) -> Self {
+        Self { lights, ..self }
+    }
+
+    /// Whether this image can be seen on this color. A logo that cannot
+    /// gives its place to the title as text. A page asks with its own color,
+    /// and the loading state asks again with the colors of the dimmed page.
+    ///
+    /// The worker has already counted the pixels of every fitted image. Any
+    /// other image is counted here, on each call.
+    pub fn reads_on(&self, page: Color) -> bool {
+        match &self.lights {
+            Some(lights) => lights.read_on(page),
+            None => Lights::of(
+                self.width,
+                self.bands.iter().filter_map(|band| match &band.handle {
+                    Handle::Rgba { pixels, .. } => Some(&pixels[..]),
+                    _ => None,
+                }),
+            )
+            .read_on(page),
         }
     }
 
@@ -196,6 +227,13 @@ mod tests {
             top += height;
         }
         assert_eq!(top, 1080);
+    }
+
+    #[test]
+    fn an_image_no_worker_counted_is_counted_on_the_ask() {
+        let art = Image::new(1920, 1080, Bytes::from_owner(vec![255; 1920 * 1080 * 4]));
+        assert!(art.reads_on(Color::BLACK));
+        assert!(!art.reads_on(Color::WHITE));
     }
 
     #[test]

@@ -16,7 +16,7 @@ pub const SHORT: usize = 4;
 /// lanes narrow the cells that every still's lines are cut to.
 pub fn wall_of(episodes: Vec<Episode>, today: &str) -> (Vec<Still>, Vec<Season>, Vec<rail::Bar>) {
     let seasons = seasons_of(&episodes);
-    let bars = bars(&seasons, layout::rail_region());
+    let bars = bars(&seasons, layout::rail(layout::rail_region()));
     let band = band(&bars);
     let stills = episodes
         .into_iter()
@@ -209,12 +209,15 @@ pub fn key(page: &Series, bar: usize, key: &str) -> Focus {
 
 /// Where the wall stands while a bar holds focus: at the still a select
 /// on that bar lands on, so the scroll reads the rail's focus as a still.
+/// While a mark about the series holds focus, the wall stays where it was.
 pub fn standing(page: &Series) -> Focus {
     match page.focus {
         Focus::Rail(bar) => match covers(page, bar) {
             Some(run) => Focus::Still(run.first),
             None => Focus::Still(0),
         },
+        // The playback row is about the still the wall last held.
+        Focus::Buttons(_) => Focus::Still(page.entered),
         held => held,
     }
 }

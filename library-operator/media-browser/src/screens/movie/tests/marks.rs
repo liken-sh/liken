@@ -1,6 +1,6 @@
-// The status line under a movie's playback row: the status it reads, the
-// marks it offers, and how focus moves between the row, the marks, and
-// the blocks under them.
+// The status of a film and its marks: the words it reads, the marks it offers
+// beside the playback row and under its bar, and how focus moves between the
+// row, the marks, and the blocks under them.
 
 use super::super::watch::Mark;
 use super::super::*;
@@ -52,32 +52,57 @@ fn up_from_a_mark_returns_to_the_playback_row() {
     assert_eq!(page.focus, Focus::Buttons(0));
 }
 
+// A film with a start to resume has the first mark on its row, and a clear
+// under the bar that down passes on its way to the rows.
 #[test]
-fn down_from_the_marks_reaches_the_set_strip_and_up_returns_to_the_marks() {
+fn a_mark_under_the_bar_is_a_rung_between_the_row_and_the_rows_under_it() {
+    let (mut page, mut source) = watched(progress(false));
+    page.trailer = false;
+    page.focus = Focus::Buttons(0);
+    assert_eq!(page.raised(), 1);
+    let cases = [
+        ("down", Focus::Marks(1)),
+        ("left", Focus::Marks(1)),
+        ("up", Focus::Buttons(0)),
+        ("right", Focus::Buttons(1)),
+        ("right", Focus::Marks(0)),
+        ("down", Focus::Marks(1)),
+    ];
+    for (key, focus) in cases {
+        assert_eq!(after(&mut page, &mut source, &[key]), focus, "{key}");
+    }
+    assert!(matches!(
+        after(&mut page, &mut source, &["down"]),
+        Focus::Studio(0) | Focus::Stripe(..)
+    ));
+}
+
+#[test]
+fn down_from_the_mark_beside_the_row_reaches_the_set_strip() {
     let (mut page, mut source) = page(Films {
         set: true,
         ..Films::default()
     });
 
     assert_eq!(
-        after(&mut page, &mut source, &["down", "down"]),
+        after(&mut page, &mut source, &["right", "down"]),
         Focus::Strip(1)
     );
-    assert_eq!(after(&mut page, &mut source, &["up"]), Focus::Marks(0));
+    assert_eq!(after(&mut page, &mut source, &["up"]), Focus::Buttons(0));
 }
 
 #[test]
-fn down_from_the_marks_reaches_the_cast_and_up_returns_to_the_marks() {
+fn down_from_the_mark_beside_the_row_reaches_the_cast() {
     let (mut page, mut source) = page(Films {
         credits: true,
         ..Films::default()
     });
 
     assert_eq!(
-        after(&mut page, &mut source, &["down", "down"]),
+        after(&mut page, &mut source, &["right", "down"]),
         Focus::Stripe(0, 0)
     );
-    assert_eq!(after(&mut page, &mut source, &["up"]), Focus::Marks(0));
+    assert_eq!(after(&mut page, &mut source, &["up"]), Focus::Buttons(0));
 }
 
 #[test]
@@ -88,7 +113,7 @@ fn down_from_the_marks_with_nothing_under_them_stays_on_the_mark() {
     });
 
     assert_eq!(
-        after(&mut page, &mut source, &["down", "down"]),
+        after(&mut page, &mut source, &["right", "down"]),
         Focus::Marks(0)
     );
 }

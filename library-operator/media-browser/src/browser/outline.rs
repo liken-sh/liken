@@ -16,7 +16,7 @@ use iced_winit::core::{Color, Rectangle};
 use super::Browser;
 use crate::art::Art;
 use crate::catalog::Source;
-use crate::look;
+use crate::look::{self, Ink};
 use crate::motion::Outline;
 use crate::views;
 
@@ -59,7 +59,7 @@ pub(super) struct Drawn {
 
 impl<S: Source, A: Art> Browser<S, A> {
     // The frame every screen draws in: the window, at the logical size.
-    fn bounds(&self) -> Rectangle {
+    pub(super) fn bounds(&self) -> Rectangle {
         views::area(0.0, 0.0, self.page.0 as f32, self.page.1 as f32)
     }
 
@@ -84,6 +84,7 @@ impl<S: Source, A: Art> Browser<S, A> {
                 self.strip().and_then(|strip| strip.focused(bounds.width)),
                 Layer::Strip,
             ),
+            None if self.waits() => (None, Layer::Screen),
             None => (self.top().marked(bounds), Layer::Screen),
         };
         around.map(|around| Target {
@@ -94,6 +95,12 @@ impl<S: Source, A: Art> Browser<S, A> {
             layer,
             page: self.pages,
         })
+    }
+
+    // Whether a title's page still draws in black with no block on it, so
+    // there is nothing for an outline to go around.
+    fn waits(&self) -> bool {
+        self.top().titled() && !self.grounding.footing().words
     }
 
     // Follow where focus and the scrolls of the screen on top are now. A
@@ -134,9 +141,20 @@ impl<S: Source, A: Art> Browser<S, A> {
         };
         Some(Drawn {
             around,
-            color: look::breathed(self.breath.level(self.clock)),
+            color: look::breathed(&self.ink_under(target.layer), self.breath.level(self.clock)),
             layer: target.layer,
         })
+    }
+
+    // The colors of what the outline stands on: the page of a title, and black
+    // for every other screen and for a picker, which covers the page. The
+    // outline of the home page's banner goes around the card, on the black
+    // beside it.
+    fn ink_under(&self, layer: Layer) -> Ink {
+        match self.top().titled() && layer != Layer::Picker {
+            true => self.grounding.footing().ink,
+            false => Ink::black(),
+        }
     }
 
     // The second the outline or a scroll next changes, or nothing under

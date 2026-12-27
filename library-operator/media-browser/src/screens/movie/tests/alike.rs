@@ -60,19 +60,18 @@ fn down_from_the_last_stripe_reaches_the_strip_and_then_the_studios() {
 }
 
 #[test]
-fn a_film_that_credits_nobody_reaches_the_strip_from_the_marks() {
+fn a_film_that_credits_nobody_reaches_the_strip_from_the_row() {
     let (mut page, mut source) = page(Films {
         alike: true,
         unproduced: true,
         ..Films::default()
     });
     page.key("down", &mut source);
-    page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Like(0));
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Like(0));
     page.key("up", &mut source);
-    assert_eq!(page.focus, Focus::Marks(0));
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]

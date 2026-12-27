@@ -20,7 +20,7 @@ use iced_winit::core::{Point, Rectangle};
 use media_screen::language;
 
 use crate::catalog::FileFacts;
-use crate::look;
+use crate::look::{self, Ink};
 use crate::screens::facts;
 use crate::views::{area, text};
 
@@ -184,10 +184,10 @@ impl Foot {
     /// Draw the block with its top left at `at`, this wide: the leading
     /// words faint, the names at full ink with a faint dot between two on
     /// one line, and the file lines faint and smaller under them.
-    pub fn draw(&self, frame: &mut canvas::Frame<Renderer>, at: Point, width: f32) {
+    pub fn draw(&self, frame: &mut canvas::Frame<Renderer>, ink: &Ink, at: Point, width: f32) {
         let boxes = self.placed(at, width);
         if !boxes.is_empty() {
-            text::line(frame, PRODUCED_BY, at, PRODUCTION, look::faint(), width);
+            text::line(frame, PRODUCED_BY, at, PRODUCTION, ink.faint, width);
         }
         for (index, (studio, place)) in self.studios.iter().zip(&boxes).enumerate() {
             text::line(
@@ -195,7 +195,7 @@ impl Foot {
                 &studio.name,
                 place.position(),
                 PRODUCTION,
-                look::text(),
+                ink.text,
                 f32::INFINITY,
             );
             let Some(next) = boxes.get(index + 1).filter(|next| next.y == place.y) else {
@@ -207,18 +207,11 @@ impl Foot {
                 next.x - place.x - place.width,
                 place.height,
             );
-            text::centered(frame, DOT, band, PRODUCTION, look::faint());
+            text::centered(frame, DOT, band, PRODUCTION, ink.faint);
         }
         let mut y = boxes.last().map_or(at.y, |last| last.y + last.height + GAP);
         for file in &self.files {
-            y += text::line(
-                frame,
-                file,
-                Point::new(at.x, y),
-                DETAIL,
-                look::faint(),
-                width,
-            );
+            y += text::line(frame, file, Point::new(at.x, y), DETAIL, ink.faint, width);
         }
     }
 }

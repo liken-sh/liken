@@ -1,16 +1,14 @@
 // The series page's front layer: the header at the top of the frame, and
 // the wall of episode stills in the region under it. The header holds
 // while focus is on the wall, because it carries the focused episode's
-// line and its plot, and the wall scrolls inside its own region, clipped
+// line, its plot, and its playback row, and the wall scrolls inside its own region, clipped
 // to it, so no still and no divider draws over the header. While focus
 // is on a row under the seasons, the header rises out of the frame and
 // the region rises with its foot, up to the line under the browser's
 // strip, so the rows take the frame and still never cross the header.
 //
-// The backdrop and the scrim under this layer cover the header alone, so
-// the wall draws on the black ground and no art sits over art. The page's
-// view, at the end of this file, stacks the backdrop, this layer, and the
-// loading state's layer.
+// The page's view, at the end of this file, stacks the page's ground, this
+// layer, and the loading state's layer.
 
 use crate::audience::faces::Faces;
 use std::cell::RefCell;
@@ -20,9 +18,9 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Element, Point, Rectangle, Theme, mouse};
 
-use super::super::Item;
 use super::super::franchise::strips::Place;
 use super::super::stripes::Face;
+use super::super::{Drawing, Item};
 use super::layout::{self, Layout};
 use super::{COLUMNS, Focus, Series, Still, seasons};
 use crate::art::Art;
@@ -30,21 +28,19 @@ use crate::clock::Time;
 use crate::look;
 use crate::views::across::Across;
 use crate::views::curtain::{Curtain, Head, Layer};
+use crate::views::footing::Footing;
 use crate::views::{area, card, divider, people, rail, strip, text, wall};
 use crate::views::{ink, layers};
 
-// The header: its blocks, and where its button row and status line stand.
+// The header: its blocks, and where its playback row stands.
 mod header;
 
-pub(super) use header::{row_at, status_line, telling_at, under};
-
-// The share of the width the column of text takes. The column ends inside
-// the part of the scrim that holds its full shade, so every line reads
-// over the art whatever the art holds.
-const COLUMN: f32 = 0.42;
+pub(super) use header::{marked, marks, row_at, status, status_line, under};
 
 /// The page's front layer as one canvas.
 pub struct Page<'a, A> {
+    /// What the page stands on, which holds the colors it draws with.
+    pub footing: &'a Footing,
     /// The series the page is about.
     pub series: &'a Series,
     /// The store the logo and the stills come from.
@@ -75,6 +71,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let series = self.series;
+        let ink = &self.footing.ink;
         // The page's focus while the page holds it, and none while the
         // browser's strip does, so a focused bar, mark, or member draws as
         // focused only while the outline is on the page.
@@ -94,7 +91,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
         // `ink::under` holds its text there too, because a line of text
         // keeps the clip of its own band.
         let raised = area(bounds.x, bounds.y - lift, bounds.width, bounds.height);
-        let shown = layout::head_shown(bounds, lift, series.head());
+        let shown = layout::head_shown(bounds, lift, series.head().foot);
         ink::under(shown.y, || {
             crate::views::clip::within(&mut frame, shown, |frame| {
                 self.header(frame, store, raised, shown, focus);
@@ -124,7 +121,12 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
             crate::views::clip::within(&mut frame, under_dividers, |frame| {
                 for (season, band) in bands.iter().enumerate() {
                     if band.shows(offset, region.height) {
-                        wall::draw(frame, store, &stills(series, &wall, season, offset, focus));
+                        wall::draw(
+                            frame,
+                            ink,
+                            store,
+                            &stills(series, &wall, season, offset, focus),
+                        );
                     }
                 }
             });
@@ -137,8 +139,9 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
                     if !band.shows(offset, region.height) {
                         continue;
                     }
-                    divider::draw(
+                    divider::tight(
                         frame,
+                        ink,
                         layout::divider_box(dividers, band, offset),
                         &season.name,
                     );
@@ -146,7 +149,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
 
                 if let Some(top) = wall.layout.empty {
                     let at = Point::new(region.x + inset, region.y + top - offset);
-                    text::line(frame, EMPTY, at, look::FACTS, look::muted(), width);
+                    text::line(frame, EMPTY, at, look::FACTS, ink.muted, width);
                 }
 
                 // Each row draws at the scroll its own ease has reached at
@@ -155,21 +158,32 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
                     let scroll = series.rows.at(index, row.scrolled(), self.at);
                     let line = captions_line(row.region(), region.y);
                     ink::under(line, || {
-                        row.at(scroll).faced(self.faces).draw(frame, store);
+                        row.at(scroll).faced(self.faces).draw(frame, ink, store);
                     });
                 }
 
                 let (at, width) = foot_at(&wall, offset);
-                series.foot.draw(frame, at, width);
+                series.foot.draw(frame, ink, at, width);
             })
         });
 
-        crate::views::clip::within(&mut frame, layout::rail_clip(whole), |frame| {
+        let bars = layout::rail(whole);
+        crate::views::clip::within(&mut frame, layout::rail_clip(bars), |frame| {
             let focus = match focus {
                 Some(Focus::Rail(bar)) => Some(bar),
                 _ => None,
             };
-            rail::draw_at(frame, whole, &series.bars, focus, RAIL.0, RAIL.1);
+            // The bars stand on the page's own color, so each is a whole
+            // plate and no page shows through it.
+            rail::draw_at(
+                frame,
+                bars,
+                &series.bars,
+                focus,
+                RAIL.0,
+                RAIL.1,
+                look::slot(),
+            );
         });
 
         vec![frame.into_geometry()]
@@ -266,7 +280,7 @@ pub(super) fn stills_region(whole: Rectangle, bars: &[rail::Bar]) -> Rectangle {
 
 /// The wall of this series at these bounds, at rest.
 pub(super) fn placed(series: &Series, bounds: Rectangle) -> Placed {
-    let head = series.head();
+    let head = series.head().foot;
     let whole = layout::region(bounds, head);
     let region = stills_region(whole, &series.bars);
     let cells = wall::lined(region.width, wall::STILL, COLUMNS, card::LINES);
@@ -421,44 +435,38 @@ pub(super) fn rows<'a>(
 pub fn head(bounds: Rectangle) -> Rectangle {
     area(
         crate::views::screen::region(bounds).x,
-        bounds.y + layout::TOP,
+        bounds.y + layout::LOGO,
         layout::LOGO_WIDTH,
         layout::LOGO_HEIGHT,
     )
 }
 
-// The page as the browser draws it: the backdrop, this front layer, and the
+// The page as the browser draws it: its ground, this front layer, and the
 // loading state's layer over both.
 impl Series {
-    /// The view: the backdrop behind the header, the scrim over it, the
-    /// header and the wall over both, and the departing art of the
-    /// loading state over all three while that state runs. The dim of the
-    /// room and the curtain's front are the frame's own layers over this
-    /// one. `at` is the second the frame draws, which the scrolls ease on,
-    /// and `now` is the wall clock's reading, which an episode's row names
-    /// its end time from.
+    /// The view: the header and the wall over the ground the page stands on,
+    /// and the ground again over both while the loading state runs. The dim of
+    /// the room and the curtain's front are the frame's own layers over this
+    /// one.
     pub fn view<'a, A: Art>(
         &'a self,
         store: &'a RefCell<A>,
         faces: &'a Faces,
-        curtain: Option<Curtain<'a>>,
-        held: bool,
-        at: f64,
-        now: Time,
+        drawing: Drawing<'a>,
     ) -> Element<'a, Infallible, Theme, Renderer> {
+        let Drawing {
+            footing,
+            curtain,
+            held,
+            at,
+            now,
+        } = drawing;
         layers::Page {
-            library: &self.library,
-            art: &self.backdrop,
-            store,
-            // The ground rises with the foot of the header, at the lift the
-            // ease has reached this frame, so the rows that scroll up into
-            // the header's place draw on the ground and not over the
-            // backdrop.
-            ground: move |bounds| {
-                let lift = self.lift.toward(placed(self, bounds).lift, at);
-                layers::Ground::Below(self.head() - lift)
-            },
+            footing,
+            head: self,
+            at,
             front: Page {
+                footing,
                 series: self,
                 store,
                 faces,
@@ -467,7 +475,7 @@ impl Series {
                 at,
                 now,
             },
-            over: curtain.map(|curtain| self.curtain(store, curtain)),
+            over: curtain.map(|curtain| self.curtain(store, footing, curtain, at)),
         }
         .view()
     }
@@ -476,18 +484,27 @@ impl Series {
     pub fn front<'a, A: Art>(
         &'a self,
         store: &'a RefCell<A>,
+        footing: &'a Footing,
         curtain: Curtain<'a>,
+        at: f64,
     ) -> Element<'a, Infallible, Theme, Renderer> {
-        layers::front(self.curtain(store, curtain))
+        layers::front(self.curtain(store, footing, curtain, at))
     }
 
-    // The loading state's layer for this page. Both the departing art
-    // under the dim and the logo over it are drawn from it, so the two
-    // read the same title, art, and clock.
-    fn curtain<'a, A: Art>(&'a self, store: &'a RefCell<A>, curtain: Curtain<'a>) -> Layer<'a, A> {
+    // The loading state's layer for this page. Both the ground under the dim
+    // and the logo over it are drawn from it, so the two read the same title,
+    // ground, and clock.
+    fn curtain<'a, A: Art>(
+        &'a self,
+        store: &'a RefCell<A>,
+        footing: &'a Footing,
+        curtain: Curtain<'a>,
+        at: f64,
+    ) -> Layer<'a, A> {
         Layer {
             library: &self.library,
-            art: &self.backdrop,
+            footing,
+            at,
             logo: &self.logo,
             name: &self.title,
             store,
@@ -500,6 +517,14 @@ impl Series {
 impl Head for Series {
     fn head(&self, bounds: Rectangle) -> Rectangle {
         head(bounds)
+    }
+
+    fn rise(&self, bounds: Rectangle, at: f64) -> f32 {
+        layout::rise(
+            self.lift.toward(placed(self, bounds).lift, at),
+            self.head().foot,
+            bounds.height,
+        )
     }
 }
 

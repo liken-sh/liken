@@ -9,7 +9,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::{area, rounded, text};
 use crate::focus;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// Every cell of the grid in reading order, each as the browser word a
 /// pick on it presses.
@@ -153,7 +153,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, at: Point) {
             shown(word),
             band(bounds),
             look::CONTROL,
-            look::text(),
+            Ink::black().text,
         );
     }
 }

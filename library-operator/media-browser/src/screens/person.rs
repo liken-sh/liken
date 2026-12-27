@@ -259,7 +259,7 @@ impl Person {
     /// The library and the backdrop the focused work's page draws over,
     /// so the store decodes it while focus rests. While the axis holds
     /// focus, that work is the one the row rests on, which down lands on.
-    pub fn resting(&self, source: &mut dyn Source) -> Option<(String, String)> {
+    pub fn resting(&self, source: &mut dyn Source) -> Option<slots::Backdrop> {
         let index = self.walk.poster().unwrap_or(self.walk.rest.anchor());
         slots::backdrop(&self.credits.get(index)?.item, source)
     }

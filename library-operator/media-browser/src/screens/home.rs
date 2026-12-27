@@ -23,22 +23,23 @@ use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
 use iced_widget::{Stack, canvas};
-use iced_winit::core::{Element, Length, Rectangle, Theme};
+use iced_winit::core::{Element, Length, Rectangle, Size, Theme};
 
 use self::banner::Banner;
-use self::layers::{Ground, Program};
+use self::layers::{Ground, Program, Rise};
 use self::layout::Layout;
 pub use self::page::{Page, RowRead, read, read_rows};
 use self::rows::{GENRE, LIBRARY, SUBGENRE, rows};
 pub use self::rows::{Last, Row, Strip};
 use super::{Screen, Step, slots};
-use crate::art::Art;
+use crate::art::{Art, Shape};
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 use crate::catalog::draw::Date;
 use crate::catalog::{Room, Source};
 use crate::motion::Glide;
-use crate::views::{area, band};
+use crate::views::footing::{Footing, Request};
+use crate::views::{self, area, band, screen};
 
 // The band's heading on the home page is the word "Home" and not the
 // namespace, because a namespace is a cluster's word and the person on
@@ -356,7 +357,7 @@ impl Home {
 
     /// The library and the backdrop the focused title's page draws over,
     /// so the store decodes it while focus rests.
-    pub fn resting(&self, source: &mut dyn Source) -> Option<(String, String)> {
+    pub fn resting(&self, source: &mut dyn Source) -> Option<slots::Backdrop> {
         if !self.prefetches() {
             return None;
         }
@@ -366,10 +367,25 @@ impl Home {
         }
     }
 
-    /// The view, in three layers: the banner's backdrop and scrim, the rows
-    /// over them, and the band over all. A mesh draws under every image of
-    /// its layer, and the scrim is an image, so the backdrop and the scrim
-    /// take a layer of their own under the banner's indicators and mark.
+    /// The ground of the banner's current title, over its card, and nothing
+    /// while the banner is scrolled off the frame.
+    pub fn grounded(&self, bounds: Rectangle, at: f64) -> Option<Request> {
+        let (layout, offset, _) = self.drawn(bounds, at);
+        layers::carded(self, &layout, offset, bounds)
+            .filter(|region| layers::in_view(*region, bounds))?;
+        carded(self.banner()?.focused()?, bounds)
+    }
+
+    /// The grounds of the banner's titles on either side.
+    pub fn beside(&self, bounds: Rectangle) -> Vec<Request> {
+        let titles = self.banner().into_iter().flat_map(Banner::beside);
+        titles.filter_map(|title| carded(title, bounds)).collect()
+    }
+
+    /// The view, in four layers: the banner's ground, the rows over it,
+    /// the banner's rise out of its frame, and the band over all. A mesh draws under every image of its layer,
+    /// so the ground takes a layer of its own under the banner's
+    /// indicators and mark.
     /// The band needs a layer of its own so a row that scrolled up under
     /// it never shows through.
     ///
@@ -378,12 +394,13 @@ impl Home {
         &'a self,
         store: &'a RefCell<A>,
         faces: &'a Faces,
+        footing: &'a Footing,
         held: bool,
         at: f64,
     ) -> Element<'a, Infallible, Theme, Renderer> {
         let ground = canvas(Ground {
             home: self,
-            store,
+            footing,
             at,
         })
         .width(Length::Fill)
@@ -392,6 +409,7 @@ impl Home {
         let front = canvas(Program {
             home: self,
             store,
+            footing,
             faces,
             held,
             at,
@@ -399,8 +417,16 @@ impl Home {
         .width(Length::Fill)
         .height(Length::Fill)
         .into();
+        let rise = canvas(Rise {
+            home: self,
+            footing,
+            at,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into();
         let band = band::layer(&self.heading, "");
-        Stack::with_children(vec![ground, front, band])
+        Stack::with_children(vec![ground, front, rise, band])
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
@@ -415,6 +441,16 @@ impl Home {
         let clip = area(0.0, band::HEIGHT, bounds.width, viewport);
         (layout, offset, clip)
     }
+}
+
+// The ground of one title of the banner, over the card the banner takes on
+// a page of these bounds.
+fn carded(title: &banner::Title, bounds: Rectangle) -> Option<Request> {
+    let size = Size::new(
+        screen::region(bounds).width,
+        views::banner::height(bounds.height),
+    );
+    Request::of(&title.item.library, &title.backdrop, Shape::Card, size)
 }
 
 // A home card or banner title that names one episode opens its series'

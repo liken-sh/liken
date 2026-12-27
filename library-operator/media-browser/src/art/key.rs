@@ -1,6 +1,7 @@
 use sha2::{Digest, Sha256};
 
-use super::Fit;
+use super::ground::COMPOSITION;
+use super::{Fit, Shape};
 
 const MAX_KEY_BYTES: usize = 16 * 1024;
 
@@ -17,8 +18,10 @@ impl Key {
     pub(super) fn bytes(&self) -> Option<Vec<u8>> {
         let mut fit = match self.fit {
             Fit::Cover => vec![0],
-            Fit::Contain => vec![1],
+            // A release that keeps a logo's clear margins stored it under 1.
+            Fit::Contain => vec![4],
             Fit::Frame(_) => vec![2],
+            Fit::Ground(shape) => vec![3, tag(shape), COMPOSITION],
         };
         if let Fit::Frame(frame) = self.fit {
             fit.extend(frame.to_be_bytes());
@@ -47,6 +50,14 @@ impl Key {
 
     pub(super) fn digest(&self) -> Option<[u8; 32]> {
         Some(Sha256::digest(self.bytes()?).into())
+    }
+}
+
+fn tag(shape: Shape) -> u8 {
+    match shape {
+        Shape::Film => 0,
+        Shape::Series => 1,
+        Shape::Card => 2,
     }
 }
 
@@ -91,6 +102,18 @@ mod tests {
             key("movies", "sheets", 240, 360, Fit::Frame(1)).digest(),
             key("movies", "sheets", 240, 360, Fit::Frame(2)).digest()
         );
+        assert_ne!(
+            base.digest(),
+            key("movies", "poster.jpg", 240, 360, Fit::Ground(Shape::Film)).digest()
+        );
+        assert_ne!(
+            key("movies", "poster.jpg", 240, 360, Fit::Ground(Shape::Card)).digest(),
+            key("movies", "poster.jpg", 240, 360, Fit::Ground(Shape::Film)).digest()
+        );
+        assert_ne!(
+            key("movies", "poster.jpg", 240, 360, Fit::Ground(Shape::Series)).digest(),
+            key("movies", "poster.jpg", 240, 360, Fit::Ground(Shape::Film)).digest()
+        );
     }
 
     #[test]
@@ -103,6 +126,14 @@ mod tests {
                 0x69, 0xe5, 0x16, 0xf1,
             ])
         );
+    }
+
+    // A release that composes a page in another way has another version, so
+    // it never draws the pages an older release stored.
+    #[test]
+    fn the_key_of_a_page_ends_with_the_version_of_the_composition() {
+        let page = key("movies", "poster.jpg", 240, 360, Fit::Ground(Shape::Film));
+        assert_eq!(page.bytes().unwrap().last(), Some(&COMPOSITION));
     }
 
     #[test]

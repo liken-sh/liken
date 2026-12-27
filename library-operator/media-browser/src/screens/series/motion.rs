@@ -13,22 +13,16 @@
 use iced_winit::core::Rectangle;
 
 use super::page::{
-    Placed, RAIL, placed, row_at, rows, status_line, stills, studio_box, telling_at, under,
+    Placed, RAIL, marked, marks, placed, row_at, rows, status, status_line, stills, studio_box,
+    under,
 };
-use super::{Focus, Series, row};
+use super::{Focus, Series, layout, row};
+use crate::clock::Time;
 use crate::look;
 use crate::views::across::Across;
-use crate::views::clock::backing;
 use crate::views::{self, buttons, rail, wall, watch as line};
 
 impl Series {
-    /// The level of the backing under the browser's strip: the one a page
-    /// takes over its backdrop, because the backdrop stays behind the
-    /// strip whether the header holds or has scrolled away.
-    pub fn strip_backing(&self) -> f32 {
-        backing::level(!self.backdrop.is_empty())
-    }
-
     /// The rectangle the focus outline goes to on this page at these
     /// bounds: around the focused button, mark, still, bar, member,
     /// heading, headshot, or studio, at the place every scroll comes to
@@ -36,12 +30,11 @@ impl Series {
     pub fn marked(&self, bounds: Rectangle) -> Option<Rectangle> {
         let placed = placed(self, bounds);
         let around = match self.focus {
-            Focus::Buttons(index) | Focus::Episode(_, index) => self.button_box(bounds, index),
-            Focus::EpisodeMark(_, index) => self.mark_box(bounds, index),
+            Focus::Buttons(_) | Focus::Episode(..) | Focus::EpisodeMark(..) => self.row_box(bounds),
             Focus::Still(index) => self.still_box(&placed, index),
             Focus::Rail(bar) => {
                 let (side, fit) = RAIL;
-                rail::focused(placed.whole, &self.bars, Some(bar), side, fit)
+                rail::focused(layout::rail(placed.whole), &self.bars, Some(bar), side, fit)
             }
             Focus::Franchise(..) | Focus::Stripe(..) | Focus::More(..) => {
                 rows(self, &placed, placed.offset, Some(self.focus))
@@ -53,26 +46,23 @@ impl Series {
         around.map(views::marked)
     }
 
-    // The box of one button of the header's row: the series' own, or an
-    // open episode's. The mark that recommends the series stands after its
-    // buttons.
-    fn button_box(&self, bounds: Rectangle, index: usize) -> Option<Rectangle> {
-        if self.telling() == Some(index) {
-            return telling_at(self, bounds);
+    // The box of the focused button or mark of the playback row.
+    fn row_box(&self, bounds: Rectangle) -> Option<Rectangle> {
+        let at = row_at(self, bounds);
+        if let Some(place) = marked(self, self.focus) {
+            let (status, marks) = (status(self), marks(self));
+            // The row keeps one width for the time a play ends, so the marks
+            // stand at one place at any time of the day.
+            let ends = self.ends(Time::default());
+            let line = status_line(self, &status, &marks, Some(place), &ends);
+            return line::focused(&line, under(at));
         }
+        let Focus::Episode(_, index) = self.focus else {
+            return None;
+        };
         let words = row::Button::drawn(&self.buttons());
         let names: Vec<&str> = words.iter().map(|(_, name)| name.as_ref()).collect();
-        (index < names.len()).then(|| buttons::button(&names, index, row_at(self, bounds)))
-    }
-
-    // The box of one mark on the status line under an open episode's row.
-    fn mark_box(&self, bounds: Rectangle, index: usize) -> Option<Rectangle> {
-        let still = self.opened()?;
-        let status = still.status();
-        let marks = self.drawn_marks();
-        // The width is the bar's alone, and no mark stands on it.
-        let line = status_line(still, &status, &marks, Some(index), 0.0);
-        line::focused(&line, under(row_at(self, bounds)))
+        (index < names.len()).then(|| buttons::button(&names, index, at))
     }
 
     // The box of one still in the grid of its season, where the wall

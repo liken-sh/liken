@@ -370,13 +370,13 @@ fn a_finished_film_leaves_focus_on_the_mark_and_a_stopped_one_on_play() {
     }
 }
 
-// The wall of series, and its first series with no trailer and nothing under
-// its header but the seasons.
+// The wall of series, and its first series with no trailer. The mark follows
+// Play and Mark watched on the row.
 #[test]
 fn up_from_the_first_episodes_reaches_the_mark_of_a_series_with_no_trailer() {
     let (mut browser, bus) = household(&["ada"], |_| {});
     for key in [
-        "right", "enter", "enter", "up", "enter", "enter", "down", "enter",
+        "right", "enter", "enter", "up", "right", "right", "enter", "enter", "down", "enter",
     ] {
         browser.key(key);
     }

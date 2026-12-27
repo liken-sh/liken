@@ -5,10 +5,12 @@
 // the browser holds the stack, so a screen names the screen it opens
 // and never pushes one itself.
 
+use super::grounding::ahead;
 use super::{Browser, lines};
 use crate::art::Art;
 use crate::catalog::{Selection, Source};
 use crate::screens::{self, Step, loading};
+use crate::views::footing::Request;
 
 impl<S: Source, A: Art> Browser<S, A> {
     pub(super) fn top(&self) -> &screens::Screen {
@@ -158,19 +160,29 @@ impl<S: Source, A: Art> Browser<S, A> {
         screen.volume(&*self.store.borrow(), &mut self.biographies);
         self.stack.push(screen);
         self.on_strip = false;
-        self.pages += 1;
+        self.turned();
     }
 
-    // Ask the store for the backdrop of the page under the focused item,
-    // at the size the page draws it. The answer is dropped. The ask is
-    // the point: the decode lands in the cache before the page opens.
+    // Another page is on the screen. The art the last one still waits for would
+    // hold up this one's, so the store forgets it.
+    fn turned(&mut self) {
+        self.pages += 1;
+        self.store.get_mut().clear();
+    }
+
+    // Ask the store for the ground of the page under the focused item, in
+    // the shape and at the size the page draws it. The answer is dropped. The
+    // ask is the point: the ground lands in the cache before the page opens.
     pub(super) fn prefetch(&mut self) {
         let top = self.stack.last().unwrap_or(&self.home);
-        let Some((library, art)) = top.resting(&mut self.source) else {
-            return;
-        };
         let (width, height) = self.page;
-        let _ = self.store.get_mut().covered(&library, &art, width, height);
+        let size = iced_winit::core::Size::new(width as f32, height as f32);
+        let request = top
+            .resting(&mut self.source)
+            .and_then(|(library, art, shape)| Request::of(&library, &art, shape, size));
+        if let Some(request) = request {
+            ahead(self.store.get_mut(), &request);
+        }
     }
 
     // Back pops one descent and re-reads the screen it uncovers,
@@ -187,7 +199,7 @@ impl<S: Source, A: Art> Browser<S, A> {
     pub(super) fn back(&mut self) {
         self.on_strip = false;
         if self.stack.pop().is_some() {
-            self.pages += 1;
+            self.turned();
             self.reread_top();
             let top = lines::screen(self.top());
             self.did(format!("went back to {top}"));
@@ -222,7 +234,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             return;
         }
         self.stack.clear();
-        self.pages += 1;
+        self.turned();
         self.refresh_home();
         self.did("went to the home page");
     }

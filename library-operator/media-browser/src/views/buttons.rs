@@ -13,8 +13,8 @@ use iced_winit::core::text::Alignment;
 use iced_winit::core::{Point, Rectangle};
 
 use super::icon::{self, Icon};
-use super::{area, clock, extent, label, text};
-use crate::look;
+use super::{area, extent, label, text};
+use crate::look::{self, Ink};
 
 /// The height of a button.
 pub const HEIGHT: f32 = 68.0;
@@ -59,19 +59,21 @@ pub fn draw(
     row: &[(Icon, Cow<'static, str>)],
     at: Point,
 ) -> f32 {
+    // A button is a dark plate on every page, so its words stay light.
+    let on_plate = Ink::black();
     let names: Vec<&str> = row.iter().map(|(_, name)| name.as_ref()).collect();
     for (index, (glyph, name)) in row.iter().enumerate() {
         let bounds = button(&names, index, at);
         frame.fill_rectangle(bounds.position(), extent(bounds), look::slot());
         let (shape, words) = content(bounds);
-        icon::draw(frame, *glyph, shape, look::text());
+        icon::draw(frame, *glyph, shape, on_plate.text);
         crate::views::ink::ink(
             frame,
             label(
                 name,
                 words,
                 look::BUTTON,
-                look::text(),
+                on_plate.text,
                 Alignment::Left,
                 Vertical::Center,
                 f32::INFINITY,
@@ -81,60 +83,10 @@ pub fn draw(
     HEIGHT
 }
 
-// The gap between the row's last button and the words beside it, the gap
-// the status line keeps between its words and its first mark.
-const ASIDE_GAP: f32 = 28.0;
-
-/// The box the words beside a row of these buttons draw in: a gap after
-/// the last button, as tall as a button, and as wide as the words at the
-/// status line's size. Nothing where the words would end past `right`, so
-/// a wide row drops its aside and never pushes it off the text column,
-/// and nothing where there are no words.
-pub fn aside(names: &[&str], at: Point, words: &str, right: f32) -> Option<Rectangle> {
-    let start = match names.len() {
-        0 => at.x,
-        count => {
-            let last = button(names, count - 1, at);
-            last.x + last.width + ASIDE_GAP
-        }
-    };
-    let width = text::measured(words, look::STATUS);
-    (!words.is_empty() && start + width <= right).then(|| area(start, at.y, width, HEIGHT))
-}
-
-/// Draw words beside a row of buttons in the muted ink, such as the time a
-/// play the row starts would end, where [`aside`] gives them room. `halo`
-/// draws them over dark copies, for a row that stands over art past the
-/// scrim's full shade.
-pub fn draw_aside(
-    frame: &mut canvas::Frame<Renderer>,
-    names: &[&str],
-    at: Point,
-    words: &str,
-    right: f32,
-    halo: bool,
-) {
-    let Some(bounds) = aside(names, at, words, right) else {
-        return;
-    };
-    let start = Point::new(bounds.x, bounds.center_y());
-    let ink = |point: Point, color| {
-        label(
-            words,
-            point,
-            look::STATUS,
-            color,
-            Alignment::Left,
-            Vertical::Center,
-            f32::INFINITY,
-        )
-    };
-    if halo {
-        for point in clock::halo(start) {
-            crate::views::ink::ink(frame, ink(point, look::BACKGROUND));
-        }
-    }
-    crate::views::ink::ink(frame, ink(start, look::muted()));
+/// How far these buttons reach from the row's left edge, with the gap that
+/// follows the last one, so what stands after them starts here.
+pub fn reach(names: &[&str]) -> f32 {
+    names.iter().map(|name| width(name) + GAP).sum()
 }
 
 #[cfg(test)]
@@ -159,25 +111,11 @@ mod tests {
     }
 
     #[test]
-    fn the_words_beside_the_row_stand_a_gap_after_its_last_button() {
+    fn what_follows_the_row_starts_a_gap_after_its_last_button() {
         let names = ["Resume", "Start over"];
-        let at = Point::new(96.0, 600.0);
-        let last = button(&names, 1, at);
-        let words = aside(&names, at, "ends 10:42 pm", 1920.0).expect("room");
-        assert_eq!(words.x, last.x + last.width + ASIDE_GAP);
-        assert_eq!(words.center_y(), last.center_y());
-        assert_eq!(words.width, text::measured("ends 10:42 pm", look::STATUS));
-    }
-
-    #[test]
-    fn words_that_would_run_past_the_room_draw_nowhere() {
-        let names = ["Play"];
-        let at = Point::new(96.0, 600.0);
-        let fits = aside(&names, at, "ends 10:42 pm", 1920.0).expect("room");
-        let right = fits.x + fits.width;
-        assert_eq!(aside(&names, at, "ends 10:42 pm", right), Some(fits));
-        assert_eq!(aside(&names, at, "ends 10:42 pm", right - 1.0), None);
-        assert_eq!(aside(&names, at, "", 1920.0), None);
+        let last = button(&names, 1, Point::ORIGIN);
+        assert_eq!(reach(&names), last.x + last.width + GAP);
+        assert_eq!(reach(&[]), 0.0);
     }
 
     #[test]

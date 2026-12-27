@@ -12,7 +12,7 @@ use iced_winit::core::{Rectangle, Theme, mouse};
 
 use crate::audience::faces::{Face, Faces};
 use crate::audience::{Person, Viewer};
-use crate::look;
+use crate::look::{self, Ink};
 use crate::views::tiles::{self, Tiles};
 use crate::views::{area, extent, text};
 
@@ -317,7 +317,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
             QUESTION,
             heading(bounds, &tiles),
             look::TITLE,
-            look::text(),
+            Ink::black().text,
         );
 
         for index in tiles.shown() {
@@ -336,7 +336,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
             word,
             word_at(link(bounds, &tiles, word)),
             look::CAPTION,
-            look::text(),
+            Ink::black().text,
         );
 
         vec![frame.into_geometry()]

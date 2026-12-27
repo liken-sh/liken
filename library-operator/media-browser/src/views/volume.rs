@@ -16,7 +16,7 @@ use std::convert::Infallible;
 use media_screen::volume::Volume;
 
 use super::{area, label, rounded, screen, text};
-use crate::look;
+use crate::look::{self, Ink};
 
 // The row ends on the side margin every screen keeps, which
 // `views::screen` states. TOP is how far below the top edge the row starts.
@@ -107,8 +107,8 @@ impl canvas::Program<Infallible, Theme, Renderer> for Row {
 
         let row = places(bounds);
         let ink = match self.volume.muted {
-            true => look::muted(),
-            false => look::text(),
+            true => Ink::black().muted,
+            false => Ink::black().text,
         };
         let faded = |color: Color, alpha: f32| Color { a: alpha, ..color };
 
@@ -118,7 +118,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Row {
         );
         frame.fill(
             &rounded(row.bar, BAR_RADIUS),
-            faded(look::track(), TRACK * fade),
+            faded(Ink::black().track, TRACK * fade),
         );
 
         let filled = filled(self.volume.level);
@@ -131,7 +131,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Row {
                     },
                     BAR_RADIUS,
                 ),
-                faded(look::accent(), fade),
+                faded(Ink::black().accent, fade),
             );
         }
 
@@ -160,7 +160,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Row {
                 &self.volume.percent().to_string(),
                 row.number,
                 look::ROW_NAME,
-                faded(look::text(), fade),
+                faded(Ink::black().text, fade),
                 Alignment::Right,
                 Vertical::Top,
                 NUMBER_WIDTH,

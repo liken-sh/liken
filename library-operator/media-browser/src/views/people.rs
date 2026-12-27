@@ -10,9 +10,9 @@ use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
 use iced_winit::core::{Point, Rectangle};
 
-use super::{Card, Tone, area, artwork, label, scroll, text, wall};
+use super::{Card, Picture, Tone, area, artwork, label, scroll, text, wall};
 use crate::art::Art;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// The height of a headshot. It is smaller than a strip's poster, so
 /// the three stripes of a page take less than the episode wall above
@@ -113,6 +113,7 @@ pub fn focused<T>(stripe: &Stripe<'_, T>) -> Option<Rectangle> {
 /// geometry, so a cast of any length costs one row of slots.
 pub fn draw<T: Card, A: Art>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     store: &mut A,
     stripe: &Stripe<'_, T>,
 ) {
@@ -122,7 +123,7 @@ pub fn draw<T: Card, A: Art>(
             stripe.heading,
             Point::new(stripe.region.x, stripe.region.y),
             look::HEADING,
-            look::muted(),
+            ink.muted,
             Alignment::Left,
             Vertical::Top,
             stripe.region.width,
@@ -138,36 +139,44 @@ pub fn draw<T: Card, A: Art>(
         let slot = placed(stripe.region, offset, index);
         artwork(
             frame,
+            ink,
             store,
-            stripe.library,
-            person.art(),
+            Picture {
+                library: stripe.library,
+                art: person.art(),
+                name: person.name(),
+            },
             slot,
-            person.name(),
             Tone::Full,
         );
         let name = captioned(slot);
-        text::centered(frame, person.name(), name, look::FACE, look::text());
+        let cut = |line: &str| text::measured_cut(line, look::FACE, name.width);
+        text::shown(frame, &cut(person.name()), name, look::FACE, ink.text);
         // The second line draws the way a card's does, small, faint, and
         // italic, so a headshot and a poster read as one.
         let band = under(name);
         text::faced(
             frame,
-            &text::cut(person.detail(), look::FACE, band.width),
+            &cut(person.detail()),
             band,
             look::FACE,
-            look::faint(),
+            ink.faint,
             look::ITALIC,
         );
     }
 }
 
-// The band the first caption line draws in, under the headshot
-// and as wide as the pitch, so no name runs under its neighbour's.
+// The least space between two captions side by side.
+const CLEAR: f32 = 14.0;
+
+// The band the first caption line draws in, under the headshot. It is a
+// little wider than the headshot, and clear of its neighbour's.
 fn captioned(slot: Rectangle) -> Rectangle {
+    let width = pitch() - CLEAR;
     area(
-        slot.center_x() - pitch() / 2.0,
+        slot.center_x() - width / 2.0,
         slot.y + slot.height + FOOT,
-        pitch(),
+        width,
         text::height(1, look::FACE),
     )
 }
@@ -199,6 +208,21 @@ mod tests {
             HEIGHT,
             HEADING + HEADSHOT + FOOT + text::height(2, look::FACE)
         );
+    }
+
+    #[test]
+    fn a_caption_is_cut_inside_its_own_column_and_clear_of_the_next() {
+        let first = captioned(slot(region(), 4, None, 0));
+        let second = captioned(slot(region(), 4, None, 1));
+        assert!(second.x - (first.x + first.width) >= 12.0);
+        for line in [
+            "Wilhelmina Wainwright",
+            "MMMMMMMMMMMMMMMM",
+            "Dr. Ada Marlowe",
+        ] {
+            let cut = text::measured_cut(line, look::FACE, first.width);
+            assert!(text::measured(&cut, look::FACE) <= first.width, "{cut}");
+        }
     }
 
     #[test]
@@ -278,7 +302,6 @@ mod tests {
         let slot = slot(region(), 4, None, 0);
         let name = captioned(slot);
         let part = under(name);
-        assert_eq!(name.width, pitch());
         assert!(name.y > slot.y + slot.height);
         assert_eq!(part.y, name.y + name.height);
         assert!((part.y + part.height - (region().y + HEIGHT)).abs() < 1e-3);

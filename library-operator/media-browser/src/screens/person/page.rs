@@ -16,7 +16,7 @@ use super::axis::draw::{self, Drawn};
 use super::row::{self, Row};
 use crate::art::Art;
 use crate::audience::faces::Faces;
-use crate::look;
+use crate::look::{self, Ink};
 use crate::views::stack::Stack;
 use crate::views::{area, card, extent, screen, text, wall};
 
@@ -121,9 +121,14 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
         let column = content.x + content.width - left;
         let mut words = Stack::new(Point::new(left, TOP), GAP);
         for (content, size, color, cap) in [
-            (&person.name, look::TITLE, look::text(), 1),
-            (&person.facts, look::FACTS, look::muted(), 1),
-            (&person.biography, look::PLOT, look::text(), BIOGRAPHY_LINES),
+            (&person.name, look::TITLE, Ink::black().text, 1),
+            (&person.facts, look::FACTS, Ink::black().muted, 1),
+            (
+                &person.biography,
+                look::PLOT,
+                Ink::black().text,
+                BIOGRAPHY_LINES,
+            ),
         ] {
             let taken = text::block(&mut frame, content, words.at(), size, color, column, cap);
             words.add(taken);

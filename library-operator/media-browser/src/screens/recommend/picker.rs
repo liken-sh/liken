@@ -14,7 +14,7 @@ use super::Subject;
 use crate::audience::faces::Faces;
 use crate::audience::{Person, Viewer};
 use crate::catalog::{Got, Room};
-use crate::look;
+use crate::look::{self, Ink};
 use crate::screens::audience::{NOBODY, link_at, link_height, word_at};
 use crate::screens::movie::watch;
 use crate::views::tiles::{self, Tiles};
@@ -255,9 +255,15 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
             &question(&picker.question(), bounds.width * QUESTION_WIDTH),
             placed.question,
             look::TITLE,
-            look::text(),
+            Ink::black().text,
         );
-        byline::from(&mut frame, &picker.room.here, placed.from, self.faces);
+        byline::from(
+            &mut frame,
+            &Ink::black(),
+            &picker.room.here,
+            placed.from,
+            self.faces,
+        );
 
         for index in tiles.shown() {
             let offer = &picker.offers[index];
@@ -274,7 +280,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
                 &offer.got,
                 got_at(at),
                 look::FACE,
-                look::faint(),
+                Ink::black().faint,
                 look::ITALIC,
             );
         }
@@ -285,7 +291,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
             word,
             word_at(link_at(bounds, placed.link, word)),
             look::CAPTION,
-            look::text(),
+            Ink::black().text,
         );
         vec![frame.into_geometry()]
     }

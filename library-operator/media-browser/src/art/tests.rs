@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use image::{Rgb, RgbImage, Rgba, RgbaImage};
 
 use super::store::{Scaled, Store};
-use super::{Art, Fit, Image};
+use super::{Art, Fit, Image, Shown};
 use crate::harness::Waker;
 
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -32,8 +32,10 @@ fn wakes() -> (Arc<Wakes>, Waker) {
     (wakes, waker)
 }
 
+// The deadline is long, because a page-size decode without optimizations
+// takes seconds on a busy machine. It bounds a test that would never end.
 fn wait_for_wakes(wakes: &Wakes, at_least: usize) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut count = wakes.count.lock().unwrap();
     while *count < at_least {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -463,6 +465,7 @@ impl Art for NoArt {
 }
 
 #[test]
-fn a_store_that_states_no_fit_of_its_own_answers_none() {
-    assert!(NoArt.fitted("movies", "logo.png", 10, 10).is_none());
+fn a_store_that_states_no_fit_of_its_own_has_no_logo() {
+    let logo = NoArt.fitted("movies", "logo.png", 10, 10);
+    assert_eq!(logo, Shown::Missing);
 }

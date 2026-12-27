@@ -1,6 +1,8 @@
-// The strip: the browser's own layer across the top of every screen,
-// right-aligned. It draws the circles of the room, a magnifying glass at
-// the clock's left, then the clock. On a search wall the glass
+// The strip: the browser's own layer across the top of every screen. On
+// most screens it is at the right: the circles of the room, a magnifying
+// glass at the clock's left, then the clock. A title's page draws its art at
+// the right, so the strip is at the left there, over the page color: the
+// clock, the circles, then the glass. On a search wall the glass
 // expands into the text field, which draws leftward from the clock with
 // the glass inside its left end. The browser's focus outline goes around
 // whichever of the strip's two targets holds focus: the glass, or the
@@ -14,14 +16,14 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Color, Point, Rectangle, Theme, mouse};
 
-use super::{SIZE, filling, left, middle, reading};
+use super::{SIZE, filling, left, middle, reading, widest};
 use crate::audience::Viewer;
 use crate::audience::faces::{Face, Faces};
 use crate::clock::Time;
-use crate::look;
+use crate::look::{self, Ink};
 use crate::motion::Ring;
 use crate::views::field::{self, TextField};
-use crate::views::{area, text};
+use crate::views::{area, screen, text};
 
 /// The space between two parts of the strip: the circles, the glass or
 /// the field, and the reading are this far apart. It is not a screen
@@ -43,15 +45,48 @@ const HANDLE: f32 = 0.94;
 // the icon stays lighter than the reading beside it.
 const LINE: f32 = 2.0;
 
+/// The side of the frame the strip is at.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Side {
+    /// Over the page color of a title's page: the clock, the circles, then
+    /// the glass, from the left margin.
+    Left,
+    /// On every other screen: the circles, the glass, then the clock, which
+    /// ends on the right margin.
+    #[default]
+    Right,
+}
+
+// The middle of the line a strip at the left draws on. It is higher than the
+// line at the right, so the logo of a page starts under it.
+const LEFT_MIDDLE: f32 = 65.0;
+
+impl Side {
+    /// The middle of the line every part of the strip draws on.
+    pub fn middle(self) -> f32 {
+        match self {
+            Self::Left => LEFT_MIDDLE,
+            Self::Right => middle(),
+        }
+    }
+}
+
 /// The icon's box in a frame this wide, where no field expands it: a
-/// margin to the left of the clock, on the same middle line.
-pub fn glass_at(width: f32) -> Rectangle {
-    area(
-        left(width) - GAP - GLASS,
-        middle() - GLASS / 2.0,
-        GLASS,
-        GLASS,
-    )
+/// margin to the left of the clock, on the same middle line, and at the left
+/// a margin after the circles, or after the clock where the room is empty.
+pub fn glass_at(side: Side, width: f32, circles: usize) -> Rectangle {
+    let x = match (side, circles) {
+        (Side::Right, _) => left(width) - GAP - GLASS,
+        (Side::Left, 0) => after_the_clock(),
+        (Side::Left, circles) => after_the_clock() + circles_width(circles) + GAP,
+    };
+    area(x, side.middle() - GLASS / 2.0, GLASS, GLASS)
+}
+
+// Where the parts after the clock start on a strip at the left: a gap after
+// the widest reading, so they hold their place as the minute turns.
+fn after_the_clock() -> f32 {
+    screen::MARGIN_X + widest() + GAP
 }
 
 // The magnifying glass in its box: a circle, and a handle out along the
@@ -93,6 +128,10 @@ pub enum Target {
 /// the room, and which target holds the browser's focus.
 pub struct Strip<'a> {
     pub time: Time,
+    /// The side of the frame the strip is at.
+    pub side: Side,
+    /// The colors of the page under the strip.
+    pub ink: Ink,
     pub field: Option<&'a TextField>,
     /// The target the focus mark goes on, or nothing while the strip does
     /// not hold the browser's focus.
@@ -132,16 +171,20 @@ pub fn circles_width(count: usize) -> f32 {
 }
 
 /// The box this many circles take in a frame this wide: a row that ends a
-/// margin before the glass, and nothing at all where the room is empty.
-pub fn circles_at(width: f32, count: usize) -> Rectangle {
+/// margin before the glass, or at the left starts a margin after the clock,
+/// and nothing at all where the room is empty.
+pub fn circles_at(side: Side, width: f32, count: usize) -> Rectangle {
     let taken = circles_width(count);
-    let right = glass_at(width).x - GAP;
-    area(right - taken, middle() - CIRCLE / 2.0, taken, CIRCLE)
+    let x = match side {
+        Side::Left => after_the_clock(),
+        Side::Right => glass_at(side, width, count).x - GAP - taken,
+    };
+    area(x, side.middle() - CIRCLE / 2.0, taken, CIRCLE)
 }
 
 /// The box one circle of the row draws in.
-pub fn circle_at(width: f32, count: usize, index: usize) -> Rectangle {
-    circle_in(circles_at(width, count), index)
+pub fn circle_at(side: Side, width: f32, count: usize, index: usize) -> Rectangle {
+    circle_in(circles_at(side, width, count), index)
 }
 
 // The box one circle of a row draws in, by its index, for a row that
@@ -156,27 +199,55 @@ pub fn circle_in(row: Rectangle, index: usize) -> Rectangle {
 }
 
 /// One circle of the room: the person's face, or a muted disc with the
-/// letter on it, the way the strip, the continue-watching row's heading,
+/// letter in a dark ink on it, the way the strip, the continue-watching row's heading,
 /// and a franchise page all draw a person.
-pub fn circle(frame: &mut canvas::Frame<Renderer>, at: Rectangle, viewer: &Viewer, faces: &Faces) {
-    drawn(frame, at, faces.face(viewer, CIRCLE), look::muted());
+pub fn circle(
+    frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
+    at: Rectangle,
+    viewer: &Viewer,
+    faces: &Faces,
+) {
+    drawn(
+        frame,
+        at,
+        faces.face(viewer, CIRCLE),
+        ink.muted,
+        letter_on(ink),
+    );
+}
+
+// The color of a letter on a disc of the page's own ink. The rule of a
+// composed page is the page's color with a little ink in it, so the letter
+// reads as cut out of the disc on a light page and on a dark one.
+fn letter_on(ink: &Ink) -> Color {
+    match *ink == Ink::black() {
+        true => look::slot(),
+        false => ink.rule,
+    }
 }
 
 // One circle with this face on it. A letter draws on a disc of this fill,
 // and the "?" of nobody draws in the faint fill.
-fn drawn(frame: &mut canvas::Frame<Renderer>, at: Rectangle, face: Face<'_>, fill: Color) {
+fn drawn(
+    frame: &mut canvas::Frame<Renderer>,
+    at: Rectangle,
+    face: Face<'_>,
+    fill: Color,
+    on: Color,
+) {
     match face {
         Face::Picture(image) => {
             for (band, handle) in image.bands(at) {
                 frame.draw_image(band, canvas::Image::new(handle));
             }
         }
-        Face::Letter(letter) => disc(frame, at, &letter, fill),
+        Face::Letter(letter) => disc(frame, at, &letter, fill, on),
     }
 }
 
 // A disc of this fill with the letter on it.
-fn disc(frame: &mut canvas::Frame<Renderer>, at: Rectangle, letter: &str, fill: Color) {
+fn disc(frame: &mut canvas::Frame<Renderer>, at: Rectangle, letter: &str, fill: Color, on: Color) {
     frame.fill(
         &canvas::Path::circle(Point::new(at.center_x(), at.center_y()), at.width / 2.0),
         fill,
@@ -191,7 +262,7 @@ fn disc(frame: &mut canvas::Frame<Renderer>, at: Rectangle, letter: &str, fill: 
             text::height(1, look::FACE),
         ),
         look::FACE,
-        look::text(),
+        on,
     );
 }
 
@@ -204,9 +275,9 @@ impl Strip<'_> {
     pub fn focused(&self, width: f32) -> Option<Rectangle> {
         match (self.focus?, self.field) {
             (Target::Glass, Some(_)) => Some(field::bounds(width)),
-            (Target::Glass, None) => Some(glass_at(width)),
+            (Target::Glass, None) => Some(glass_at(self.side, width, self.viewers.len())),
             (Target::Circles, None) if !self.viewers.is_empty() => {
-                Some(circles_at(width, self.viewers.len()))
+                Some(circles_at(self.side, width, self.viewers.len()))
             }
             (Target::Circles, _) => None,
         }
@@ -231,39 +302,50 @@ impl canvas::Program<Infallible, Theme, Renderer> for Strip<'_> {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let ink = &self.ink;
         match self.field {
             Some(field) => {
                 field::draw(&mut frame, bounds.width, field);
                 glass(
                     &mut frame,
                     field::icon(field::bounds(bounds.width)),
-                    look::muted(),
+                    ink.muted,
                 );
             }
-            None => glass(&mut frame, glass_at(bounds.width), look::muted()),
+            None => glass(
+                &mut frame,
+                glass_at(self.side, bounds.width, self.viewers.len()),
+                ink.muted,
+            ),
         }
         // The field draws leftward from the clock over the same band, so
         // the circles stand down while a search wall is on top.
         if !self.viewers.is_empty() && self.field.is_none() {
             let count = self.viewers.len();
             let fill = match self.asking {
-                true => look::faint(),
-                false => look::muted(),
+                true => ink.faint,
+                false => ink.muted,
             };
             for index in 0..count {
                 drawn(
                     &mut frame,
-                    circle_at(bounds.width, count, index),
+                    circle_at(self.side, bounds.width, count, index),
                     self.face(index),
                     fill,
+                    letter_on(ink),
                 );
             }
         }
         if let Some(ring) = self.filling {
-            let at = filling::at(bounds.width, self.field.is_some(), self.viewers.len());
-            filling::draw(&mut frame, at, ring);
+            let at = filling::at(
+                self.side,
+                bounds.width,
+                self.field.is_some(),
+                self.viewers.len(),
+            );
+            filling::draw(&mut frame, ink, at, ring);
         }
-        reading(&mut frame, bounds, self.time);
+        reading(&mut frame, ink, self.side, bounds, self.time);
         vec![frame.into_geometry()]
     }
 }
@@ -282,6 +364,8 @@ mod tests {
         let faces = Faces::default();
         let strip = Strip {
             time: Time::default(),
+            side: Side::Right,
+            ink: Ink::black(),
             field,
             focus: Some(target),
             viewers: vec![Viewer::nobody(); people],
@@ -296,9 +380,19 @@ mod tests {
     fn the_outline_goes_around_the_target_that_holds_focus() {
         let field = TextField::default();
         let cases = [
-            (Target::Glass, None, 2, Some(glass_at(WIDTH))),
+            (
+                Target::Glass,
+                None,
+                2,
+                Some(glass_at(Side::Right, WIDTH, 0)),
+            ),
             (Target::Glass, Some(&field), 2, Some(field::bounds(WIDTH))),
-            (Target::Circles, None, 2, Some(circles_at(WIDTH, 2))),
+            (
+                Target::Circles,
+                None,
+                2,
+                Some(circles_at(Side::Right, WIDTH, 2)),
+            ),
             (Target::Circles, None, 0, None),
             (Target::Circles, Some(&field), 2, None),
         ];
@@ -309,7 +403,7 @@ mod tests {
 
     #[test]
     fn the_icon_stands_a_margin_to_the_left_of_the_clock() {
-        let at = glass_at(WIDTH);
+        let at = glass_at(Side::Right, WIDTH, 0);
         assert_eq!(at.x + at.width + GAP, left(WIDTH));
         assert_eq!(at.width, GLASS);
         assert_eq!(at.height, GLASS);
@@ -320,27 +414,27 @@ mod tests {
 
     #[test]
     fn the_circles_of_the_room_end_a_margin_before_the_glass() {
-        let row = circles_at(WIDTH, 3);
+        let row = circles_at(Side::Right, WIDTH, 3);
 
-        assert_eq!(row.x + row.width + GAP, glass_at(WIDTH).x);
+        assert_eq!(row.x + row.width + GAP, glass_at(Side::Right, WIDTH, 0).x);
         assert_eq!(row.width, 3.0 * CIRCLE + 2.0 * CIRCLE_GAP);
         assert_eq!(row.height, CIRCLE);
-        assert_eq!(row.center_y(), glass_at(WIDTH).center_y());
+        assert_eq!(row.center_y(), glass_at(Side::Right, WIDTH, 0).center_y());
     }
 
     #[test]
     fn a_room_of_nobody_takes_no_room() {
-        let row = circles_at(WIDTH, 0);
+        let row = circles_at(Side::Right, WIDTH, 0);
 
         assert_eq!(row.width, 0.0);
-        assert_eq!(row.x + GAP, glass_at(WIDTH).x);
+        assert_eq!(row.x + GAP, glass_at(Side::Right, WIDTH, 0).x);
     }
 
     #[test]
     fn one_circle_sits_beside_the_next_and_the_last_ends_the_row() {
-        let row = circles_at(WIDTH, 2);
-        let first = circle_at(WIDTH, 2, 0);
-        let last = circle_at(WIDTH, 2, 1);
+        let row = circles_at(Side::Right, WIDTH, 2);
+        let first = circle_at(Side::Right, WIDTH, 2, 0);
+        let last = circle_at(Side::Right, WIDTH, 2, 1);
 
         assert_eq!(first.x, row.x);
         assert_eq!(first.width, CIRCLE);

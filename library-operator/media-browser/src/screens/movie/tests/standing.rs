@@ -114,6 +114,14 @@ fn two_people_read_the_audience_together_and_each_person_beside_a_face() {
     );
 }
 
+// With no play of the film by anybody, one line says so, once.
+#[test]
+fn a_film_nobody_started_says_so_once_and_names_no_person() {
+    let page = after(&[], PAIR);
+    assert_eq!(page.status().words, "Not started · 1h 52m");
+    assert!(page.people.is_empty());
+}
+
 // One night in the store: the people on the play, the second it reached
 // of the film's 6,720, and when it was recorded.
 type Night = (&'static [&'static str], i64, i64);

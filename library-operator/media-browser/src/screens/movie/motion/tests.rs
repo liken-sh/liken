@@ -47,20 +47,6 @@ fn settled(page: &Movie) -> Vec<f32> {
         .collect()
 }
 
-// The page shows no block under the strip once it scrolls, so the
-// backing stays at the level its backdrop asks for.
-#[test]
-fn the_strip_backs_the_backdrop_alike_at_rest_and_scrolled_to_the_cast() {
-    use crate::views::clock::backing;
-    for focus in [Focus::Buttons(0), Focus::Stripe(0, 0)] {
-        let mut page = on(focus);
-        page.backdrop = String::new();
-        assert_eq!(page.strip_backing(), 0.0, "{focus:?}");
-        page.backdrop = "backdrop.jpg".into();
-        assert_eq!(page.strip_backing(), backing::OVER_BACKDROP, "{focus:?}");
-    }
-}
-
 #[test]
 fn a_press_down_eases_the_page_to_the_next_row() {
     let mut page = on(Focus::Strip(0));
@@ -118,11 +104,12 @@ fn the_outline_goes_to_the_headshot_where_the_stripe_comes_to_rest() {
 }
 
 #[test]
-fn the_outline_goes_around_the_focused_button_and_mark() {
+fn the_outline_goes_around_the_focused_button_and_the_mark_beside_it() {
     let mut page = on(Focus::Buttons(0));
     let button = page.marked(FRAME).expect("the row holds a button");
-    page.key("down", &mut Catalog);
-    let mark = page.marked(FRAME).expect("the line holds a mark");
+    page.focus = Focus::Marks(0);
+    let mark = page.marked(FRAME).expect("the row holds a mark");
 
-    assert!(mark.y > button.y + button.height, "{button:?} {mark:?}");
+    assert!(mark.x > button.x + button.width - 2.0 * views::REACH);
+    assert_eq!(mark.center_y(), button.center_y());
 }

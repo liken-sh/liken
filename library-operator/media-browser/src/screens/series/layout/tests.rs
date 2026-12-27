@@ -25,6 +25,11 @@ fn frame() -> Rectangle {
     area(0.0, 0.0, WIDTH, HEIGHT)
 }
 
+// The height of the header of a series that nobody recommended.
+fn head() -> f32 {
+    Head::of(false).foot
+}
+
 fn cells() -> wall::Cells {
     wall::lined(WIDTH, wall::STILL, COLUMNS, card::LINES)
 }
@@ -49,27 +54,38 @@ const FOOT_LINES: f32 = 48.0;
 
 #[test]
 fn the_header_takes_the_top_of_the_frame_and_the_wall_takes_the_rest() {
-    let header = header(frame(), head(false));
-    let region = region(frame(), head(false));
+    let header = header(frame(), head());
+    let region = region(frame(), head());
     assert_eq!(header.y, 0.0);
     assert_eq!(region.y, header.height);
     assert_eq!(header.height + region.height, HEIGHT);
 }
 
+// The bar is the last thing of the header, and the first heading starts clear
+// of it, on a series that somebody recommended too.
 #[test]
-fn an_episodes_row_and_its_status_line_fit_inside_the_header() {
-    let foot = episode_row() + crate::views::buttons::HEIGHT + crate::views::watch::height();
-    assert!(
-        foot <= head(false) - FOOT,
-        "{foot} past {}",
-        head(false) - FOOT
-    );
+fn the_playback_row_and_its_bar_fit_inside_the_header() {
+    for recommended in [false, true] {
+        let head = Head::of(recommended);
+        let bar = crate::views::watch::BAR_LEAD + crate::views::progress::HEIGHT;
+        let foot = head.play + crate::views::buttons::HEIGHT + bar;
+        assert!(foot + REACH < head.foot, "{foot} past {}", head.foot);
+    }
 }
 
+// The ground scrolls with the header, a little faster. The art ends a little
+// under the header at rest, never reaches further over the rows than that, and
+// is gone when the first row comes to rest under the clock.
 #[test]
-fn the_header_is_as_tall_as_the_blocks_it_draws() {
-    assert_eq!(header(frame(), head(false)).height, head(false));
-    assert!(head(false) < HEIGHT / 2.0, "{}", head(false));
+fn the_art_of_the_page_has_left_the_frame_when_a_row_comes_to_rest() {
+    const ART: f32 = 566.0;
+    let whole = head() - VIEWPORT_TOP;
+    let rise = |lift: f32| rise(lift, head(), HEIGHT);
+    assert_eq!(rise(0.0), 0.0);
+    assert!(rise(whole) >= ART, "{}", rise(whole));
+    for lift in [1.0, 26.0, 100.0, whole] {
+        assert!(ART - rise(lift) < ART - lift, "{lift}");
+    }
 }
 
 #[test]
@@ -83,26 +99,21 @@ fn a_still_carries_the_two_lines_of_a_card_under_it() {
 #[test]
 fn a_divider_stands_at_the_top_of_its_own_season_while_that_top_is_in_view() {
     let layout = layout();
-    let region = region(frame(), head(false));
+    let region = region(frame(), head());
     let first = divider_box(region, &layout.bands[0], 0.0);
     assert_eq!(first.y, region.y + layout.bands[0].top);
     assert_eq!(first.x, region.x);
     assert_eq!(first.width, region.width);
-    assert_eq!(first.height, divider::HEIGHT);
+    assert_eq!(first.height, TIGHT);
 }
 
 #[test]
 fn a_divider_holds_at_the_top_of_the_wall_while_its_rows_scroll_under_it() {
     let layout = layout();
-    let region = region(frame(), head(false));
+    let region = region(frame(), head());
     let seasons = seasons();
     let offset = layout
-        .rest(
-            Focus::Still(7),
-            &seasons,
-            region.height + head(false),
-            head(false),
-        )
+        .rest(Focus::Still(7), &seasons, region.height + head(), head())
         .offset;
     assert!(offset > layout.bands[0].top);
     assert_eq!(divider_box(region, &layout.bands[0], offset).y, region.y);
@@ -111,37 +122,35 @@ fn a_divider_holds_at_the_top_of_the_wall_while_its_rows_scroll_under_it() {
 #[test]
 fn the_next_season_pushes_the_divider_over_it_off() {
     let layout = layout();
-    let region = region(frame(), head(false));
+    let region = region(frame(), head());
     let band = layout.bands[0];
     // The scroll that leaves the first season a divider short of its
     // foot, where the second season's rows reach the top.
-    let offset = band.top + band.height - divider::HEIGHT / 2.0;
+    let offset = band.top + band.height - TIGHT / 2.0;
     let held = divider_box(region, &band, offset);
     assert!(held.y < region.y);
-    assert_eq!(held.y + held.height, region.y + divider::HEIGHT / 2.0);
+    assert_eq!(held.y + held.height, region.y + TIGHT / 2.0);
 }
 
 #[test]
 fn the_stills_draw_under_the_band_a_held_divider_keeps() {
-    let region = region(frame(), head(false));
+    let region = region(frame(), head());
     let stills = stills(region);
-    assert_eq!(stills.y, region.y + divider::HEIGHT);
+    assert_eq!(stills.y, region.y + TIGHT);
     assert_eq!(stills.y + stills.height, region.y + region.height);
     assert_eq!(stills.x, region.x);
     assert_eq!(stills.width, region.width);
 }
 
 #[test]
-fn a_divider_a_row_of_stills_and_the_art_of_the_next_fit_under_the_header() {
-    let cells = cells();
-    let takes = HEAD + divider::HEIGHT + REACH + cells.height + cells.poster_height;
-    assert!(takes <= region(frame(), head(false)).height, "{takes}");
+fn a_divider_and_a_row_of_stills_fit_under_the_header() {
+    let takes = TIGHT + REACH + cells().height;
+    assert!(takes <= region(frame(), head()).height, "{takes}");
 }
 
 #[test]
-fn the_wall_starts_a_clear_gap_under_the_header() {
-    const { assert!(HEAD > REACH) };
-    assert_eq!(layout().bands[0].top, HEAD);
+fn the_wall_starts_at_the_foot_of_the_header() {
+    assert_eq!(layout().bands[0].top, 0.0);
 }
 
 #[test]
@@ -150,7 +159,7 @@ fn every_season_takes_a_divider_and_its_rows() {
     assert_eq!(layout.bands.len(), 3);
     assert_eq!(layout.bands[0].rows, 2);
     assert_eq!(layout.bands[1].rows, 3);
-    assert_eq!(layout.bands[1].top, HEAD + layout.bands[0].height);
+    assert_eq!(layout.bands[1].top, layout.bands[0].height);
     assert_eq!(layout.content, layout.bands[2].top + layout.bands[2].height);
 }
 
@@ -217,25 +226,25 @@ fn the_more_from_strip_stands_between_the_last_stripe_and_the_foot() {
 // with the page at rest: under the header's foot, which has risen by the
 // lift, and up by the wall's own scroll.
 fn drawn(top: f32, rest: Rest) -> f32 {
-    head(false) - rest.lift + top - rest.offset
+    head() - rest.lift + top - rest.offset
 }
 
 // A series with no stripe still keeps a gap between the strip and the
 // foot, and the strip pulls the foot into view.
 #[test]
-fn the_more_from_strip_pulls_the_foot_into_view() {
+fn the_more_from_strip_shows_the_foot_under_it() {
     for layout in [
         with_more(),
         Layout::of(&seasons(), cells(), 0, 0, true, FOOT_LINES),
     ] {
         let top = layout.more.expect("the layout places the strip");
         assert_eq!(layout.foot, top + strip_height() + STRIPE_GAP);
-        let rest = layout.rest(Focus::More(0), &seasons(), HEIGHT, head(false));
+        let rest = layout.rest(Focus::More(0), &seasons(), HEIGHT, head());
         assert!(drawn(top, rest) >= VIEWPORT_TOP);
         assert!(drawn(layout.foot + FOOT_LINES, rest) <= HEIGHT);
     }
     assert_eq!(
-        layout().rest(Focus::More(0), &seasons(), HEIGHT, head(false)),
+        layout().rest(Focus::More(0), &seasons(), HEIGHT, head()),
         Rest::default()
     );
 }
@@ -247,7 +256,7 @@ fn the_page_scrolls_the_focused_franchise_strip_into_view() {
         Focus::Franchise(0, Place::Heading),
         &seasons(),
         HEIGHT,
-        head(false),
+        head(),
     );
     assert!(drawn(layout.franchises[0], rest) >= VIEWPORT_TOP);
     assert!(drawn(layout.franchises[0] + strip_height(), rest) <= HEIGHT);
@@ -256,7 +265,7 @@ fn the_page_scrolls_the_focused_franchise_strip_into_view() {
             Focus::Franchise(9, Place::Heading),
             &seasons(),
             HEIGHT,
-            head(false)
+            head()
         ),
         Rest::default()
     );
@@ -276,7 +285,7 @@ fn a_series_with_no_episodes_says_so_where_its_first_season_would_start() {
     let empty = Layout::of(&[], cells(), 0, 3, false, FOOT_LINES);
     let line = empty.empty.expect("a wall of no seasons draws the line");
 
-    assert_eq!(line, HEAD);
+    assert_eq!(line, 0.0);
     assert!(empty.stripes[0] >= line + text::height(1, look::FACTS) + STRIPE_GAP);
     assert_eq!(
         empty.empty,
@@ -297,44 +306,30 @@ fn a_wall_with_no_stripe_still_leaves_a_gap_over_its_foot() {
 #[test]
 fn the_last_stripe_pulls_the_foot_into_view() {
     let layout = with_foot();
-    let rest = layout.rest(Focus::Stripe(2, 0), &seasons(), HEIGHT, head(false));
+    let rest = layout.rest(Focus::Stripe(2, 0), &seasons(), HEIGHT, head());
     assert!(drawn(layout.foot + FOOT_LINES, rest) <= HEIGHT);
 }
 
-// Focus on a stripe rests it whole between the strip's line and the foot
-// of the frame. The header has scrolled up out of the way first, as far
-// as the line and no further, and the wall's own scroll does the rest.
 #[test]
-fn the_page_scrolls_the_focused_stripe_into_view() {
+fn the_top_of_the_focused_stripe_comes_to_rest_at_one_line() {
     let layout = with_stripes();
-    let over = head(false) - VIEWPORT_TOP;
-    let mut pages = Vec::new();
     for stripe in 0..3 {
-        let rest = layout.rest(Focus::Stripe(stripe, 0), &seasons(), HEIGHT, head(false));
-        assert!(drawn(layout.stripes[stripe], rest) >= VIEWPORT_TOP);
-        assert!(drawn(layout.stripes[stripe] + people::HEIGHT, rest) <= HEIGHT);
-        assert_eq!(rest.lift, over);
-        pages.push(rest.lift + rest.offset);
+        let rest = layout.rest(Focus::Stripe(stripe, 0), &seasons(), HEIGHT, head());
+        assert!((drawn(layout.stripes[stripe], rest) - REST).abs() < 1e-3);
+        assert_eq!(rest.lift, head() - VIEWPORT_TOP);
     }
-    let wall = layout.rest(Focus::Still(26), &seasons(), HEIGHT, head(false));
+    let wall = layout.rest(Focus::Still(26), &seasons(), HEIGHT, head());
     assert_eq!(wall.lift, 0.0);
-    assert!(pages[0] > wall.offset);
-    assert!(pages[2] > pages[1]);
-    assert_eq!(pages[2], over + layout.content - (HEIGHT - VIEWPORT_TOP));
 }
 
-// A page whose rows fit under a header lifted part of the way lifts it
-// only that far, as a movie's short page scrolls its head part way.
+// The first row of a series with no episodes stands close under the header,
+// so it reaches its place with the header lifted part of the way.
 #[test]
 fn a_short_page_lifts_the_header_only_as_far_as_its_rows_need() {
     let layout = Layout::of(&[], cells(), 0, 2, false, 0.0);
-    let rest = layout.rest(Focus::Stripe(1, 0), &[], HEIGHT, head(false));
-    assert!(
-        rest.lift > 0.0 && rest.lift < head(false) - VIEWPORT_TOP,
-        "{rest:?}"
-    );
-    assert_eq!(rest.offset, 0.0);
-    assert_eq!(drawn(layout.content, rest), HEIGHT);
+    let rest = layout.rest(Focus::Stripe(0, 0), &[], 2000.0, head());
+    assert!(rest.lift > 0.0, "{rest:?}");
+    assert!((drawn(layout.stripes[0], rest) - REST).abs() < 1e-3);
 }
 
 #[test]
@@ -342,68 +337,43 @@ fn the_rows_start_under_the_divider() {
     let layout = layout();
     assert_eq!(
         layout.bands[0].rows_top,
-        layout.bands[0].top + divider::HEIGHT + REACH
+        layout.bands[0].top + TIGHT + REACH
     );
 }
 
 #[test]
 fn the_header_stands_still_while_the_wall_scrolls_under_it() {
     let layout = layout();
-    let region = region(frame(), head(false));
+    let region = region(frame(), head());
     assert_eq!(
         layout
-            .rest(
-                Focus::Still(0),
-                &seasons(),
-                region.height + head(false),
-                head(false)
-            )
+            .rest(Focus::Still(0), &seasons(), region.height + head(), head())
             .offset,
         0.0
     );
     let deep = layout
-        .rest(
-            Focus::Still(20),
-            &seasons(),
-            region.height + head(false),
-            head(false),
-        )
+        .rest(Focus::Still(20), &seasons(), region.height + head(), head())
         .offset;
     assert!(deep > 0.0);
-    assert_eq!(header(frame(), head(false)), header(frame(), head(false)));
-    assert_eq!(super::region(frame(), head(false)), region);
+    assert_eq!(header(frame(), head()), header(frame(), head()));
+    assert_eq!(super::region(frame(), head()), region);
 }
 
 #[test]
 fn the_wall_scrolls_as_focus_moves_down() {
     let layout = layout();
-    let height = region(frame(), head(false)).height;
+    let height = region(frame(), head()).height;
     assert_eq!(
         layout
-            .rest(
-                Focus::Still(0),
-                &seasons(),
-                height + head(false),
-                head(false)
-            )
+            .rest(Focus::Still(0), &seasons(), height + head(), head())
             .offset,
         0.0
     );
     let deep = layout
-        .rest(
-            Focus::Still(20),
-            &seasons(),
-            height + head(false),
-            head(false),
-        )
+        .rest(Focus::Still(20), &seasons(), height + head(), head())
         .offset;
     let deeper = layout
-        .rest(
-            Focus::Still(26),
-            &seasons(),
-            height + head(false),
-            head(false),
-        )
+        .rest(Focus::Still(26), &seasons(), height + head(), head())
         .offset;
     assert!(deep > 0.0);
     assert!(deeper > deep);
@@ -412,15 +382,10 @@ fn the_wall_scrolls_as_focus_moves_down() {
 #[test]
 fn the_scroll_stops_at_the_foot_of_the_wall() {
     let layout = layout();
-    let height = region(frame(), head(false)).height;
+    let height = region(frame(), head()).height;
     assert_eq!(
         layout
-            .rest(
-                Focus::Still(26),
-                &seasons(),
-                height + head(false),
-                head(false)
-            )
+            .rest(Focus::Still(26), &seasons(), height + head(), head())
             .offset,
         layout.content - height
     );
@@ -431,12 +396,7 @@ fn a_wall_shorter_than_its_region_never_scrolls() {
     let layout = Layout::of(&seasons()[..1], cells(), 0, 0, false, 0.0);
     assert_eq!(
         layout
-            .rest(
-                Focus::Still(7),
-                &seasons()[..1],
-                2000.0 + head(false),
-                head(false)
-            )
+            .rest(Focus::Still(7), &seasons()[..1], 2000.0 + head(), head())
             .offset,
         0.0
     );
@@ -445,10 +405,10 @@ fn a_wall_shorter_than_its_region_never_scrolls() {
 #[test]
 fn a_series_with_no_episodes_never_scrolls() {
     let layout = Layout::of(&[], cells(), 0, 0, false, 0.0);
-    assert_eq!(layout.content, HEAD + text::height(1, look::FACTS));
+    assert_eq!(layout.content, text::height(1, look::FACTS));
     assert_eq!(
         layout
-            .rest(Focus::Still(0), &[], 1080.0 + head(false), head(false))
+            .rest(Focus::Still(0), &[], 1080.0 + head(), head())
             .offset,
         0.0
     );
@@ -457,7 +417,7 @@ fn a_series_with_no_episodes_never_scrolls() {
 #[test]
 fn a_band_shows_only_where_the_region_reaches_it() {
     let layout = layout();
-    let height = region(frame(), head(false)).height;
+    let height = region(frame(), head()).height;
     assert!(layout.bands[0].shows(0.0, height));
     assert!(!layout.bands[2].shows(0.0, height));
     assert!(layout.bands[2].shows(layout.content - height, height));
@@ -466,15 +426,10 @@ fn a_band_shows_only_where_the_region_reaches_it() {
 #[test]
 fn the_rail_reaches_this_measure_as_the_still_its_bar_lands_on() {
     let layout = layout();
-    let height = region(frame(), head(false)).height;
+    let height = region(frame(), head()).height;
     assert_eq!(
         layout
-            .rest(
-                Focus::Rail(2),
-                &seasons(),
-                height + head(false),
-                head(false)
-            )
+            .rest(Focus::Rail(2), &seasons(), height + head(), head())
             .offset,
         0.0
     );
@@ -483,15 +438,10 @@ fn the_rail_reaches_this_measure_as_the_still_its_bar_lands_on() {
 #[test]
 fn the_wall_stands_at_its_top_while_the_button_row_holds_focus() {
     let layout = layout();
-    let height = region(frame(), head(false)).height;
+    let height = region(frame(), head()).height;
     assert_eq!(
         layout
-            .rest(
-                Focus::Buttons(0),
-                &seasons(),
-                height + head(false),
-                head(false)
-            )
+            .rest(Focus::Buttons(0), &seasons(), height + head(), head())
             .offset,
         0.0
     );
@@ -499,14 +449,15 @@ fn the_wall_stands_at_its_top_while_the_button_row_holds_focus() {
 
 #[test]
 fn the_rail_is_counted_against_the_region_the_page_draws_in() {
-    let drawn = region(area(0.0, 0.0, 1920.0, 1080.0), head(false));
+    let drawn = region(area(0.0, 0.0, 1920.0, 1080.0), head());
     assert_eq!(rail_region().height, drawn.height);
-    assert_eq!(rail_region().height, 1080.0 - head(false));
+    assert_eq!(rail_region().height, 1080.0 - head());
 }
 
 #[test]
-fn the_rail_draws_in_a_clip_that_holds_the_mark_on_its_first_bar() {
-    let region = region(frame(), head(false));
+fn the_rail_starts_beside_the_first_stills_in_a_clip_that_holds_its_mark() {
+    let region = rail(region(frame(), head()));
+    assert_eq!(region.y, head() + layout().bands[0].rows_top);
     let clip = rail_clip(region);
     assert!(clip.y < region.y);
     assert!(clip.y + clip.height > region.y + region.height);

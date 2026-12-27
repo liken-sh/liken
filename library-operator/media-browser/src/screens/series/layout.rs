@@ -7,38 +7,74 @@
 // numbers, so the fit at 1080 and the scroll are tested without a window.
 
 use super::{COLUMNS, Focus, Season};
+use crate::art::Shape;
 use crate::look;
+use crate::views::footing;
 use crate::views::{
-    REACH, area, band, byline, card, clip_marked, divider, people, ratings, screen, scroll, stack,
+    REACH, area, byline, card, clip_marked, divider::TIGHT, people, ratings, screen, scroll, stack,
     strip, text, wall,
 };
 use iced_winit::core::Rectangle;
 
-/// The line a page scrolled to its rows shows them under: the foot of
-/// the browser's strip, where a movie's page stops its rows too.
-pub const VIEWPORT_TOP: f32 = band::HEIGHT;
+/// The line a page scrolled to its rows shows them under, and the line the
+/// top of each row under the seasons comes to rest at. A movie's page keeps
+/// the same two.
+pub use crate::screens::movie::{REST, VIEWPORT_TOP};
 
-/// The space between the foot of the header and the first divider.
-pub const HEAD: f32 = 20.0;
+/// The top of each block of the header, from the top of the frame. The header
+/// is one height on every series, so each block has one place, whether or not
+/// the blocks over it draw anything.
+pub const LOGO: f32 = 96.0;
+pub const FACTS: f32 = 190.0;
+pub const RATINGS: f32 = 229.0;
+const EPISODE: f32 = 276.0;
+const AIRED: f32 = 309.0;
+const PLOT: f32 = 350.0;
+const PLAY: f32 = 430.0;
+const HEAD: f32 = 540.0;
 
-/// The space over the header's first block.
-pub const TOP: f32 = 28.0;
+/// The width of the column of text.
+pub const COLUMN: f32 = 700.0;
 
-/// The space between the plot's last line and the first row of stills,
-/// so the header's text never touches the wall. It is narrower than
-/// `TOP`, because the first divider adds `HEAD` and the empty top of its
-/// own band over its heading. The header is short enough that at 1080
-/// the region under it holds a divider, a row of stills, and the art of
-/// the next row, and a rail with one bar for each of nine seasons.
-pub const FOOT: f32 = 16.0;
-
-/// The space between two blocks of the header.
-pub const GAP: f32 = 14.0;
-
-/// The box a logo draws in, at the proportions the metadata tools write a
-/// logo file in.
+/// The box a logo draws in.
 pub const LOGO_WIDTH: f32 = 460.0;
-pub const LOGO_HEIGHT: f32 = 96.0;
+pub const LOGO_HEIGHT: f32 = 84.0;
+
+/// The blocks of the header under its ratings, which stand lower on a series
+/// that somebody recommended.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Head {
+    /// The line that says who recommended the series.
+    pub by: f32,
+    /// The focused episode's name, and the line of facts under it.
+    pub episode: f32,
+    pub aired: f32,
+    pub plot: f32,
+    /// The playback row.
+    pub play: f32,
+    /// The foot of the header, where the wall of stills starts.
+    pub foot: f32,
+}
+
+impl Head {
+    pub fn of(recommended: bool) -> Self {
+        let line = match recommended {
+            true => byline::height() + BY_GAP,
+            false => 0.0,
+        };
+        Self {
+            by: RATINGS + ratings::HEIGHT + BY_GAP,
+            episode: EPISODE + line,
+            aired: AIRED + line,
+            plot: PLOT + line,
+            play: PLAY + line,
+            foot: HEAD + line,
+        }
+    }
+}
+
+// The space over the line that says who recommended the series.
+const BY_GAP: f32 = 8.0;
 
 /// The lines the header cuts the episode's plot to.
 pub const PLOT_LINES: usize = 2;
@@ -58,7 +94,7 @@ pub fn strip_height() -> f32 {
 const TRAIL: f32 = 0.25;
 
 /// The part of the frame the header draws in, at this height, which
-/// [`head`] answers. The wall under it starts at the same place on every
+/// [`Head`] answers. The wall under it starts at the same place on every
 /// series that nobody recommended, whatever else the series carries. The
 /// header draws on the screen's content region, which `views::screen`
 /// states.
@@ -73,14 +109,33 @@ pub fn header(bounds: Rectangle, head: f32) -> Rectangle {
 // `screen::FRAME` under a header without that line. A shorter window, or a
 // header with the line, draws the same bars in a shorter rail.
 pub fn rail_region() -> Rectangle {
-    region(screen::FRAME, head(false))
+    region(screen::FRAME, Head::of(false).foot)
 }
 
-// The part of the frame the rail draws in. The mark on a focused bar
-// draws outside the bar's box, so a clip of the region alone cuts the
-// stroke on the top bar and on the bar at the foot.
+/// The part of the wall's region the rail draws in: from the top of the
+/// first row of stills, so the first bar stands beside the first still. The
+/// gap under the last bar is the rail's own.
+pub fn rail(whole: Rectangle) -> Rectangle {
+    let top = TIGHT + REACH;
+    area(
+        whole.x,
+        whole.y + top,
+        whole.width,
+        (whole.height - top).max(0.0),
+    )
+}
+
+/// The part of the frame a clip of the rail shows. The mark on a focused bar
+/// draws outside the bar's box, so a clip of the rail alone cuts the stroke on
+/// the top bar and on the bar at the foot.
 pub fn rail_clip(region: Rectangle) -> Rectangle {
     clip_marked(region)
+}
+
+/// How far the page's ground has moved up at this lift of a header whose foot
+/// is at `head`.
+pub fn rise(lift: f32, head: f32, height: f32) -> f32 {
+    footing::rise(Shape::Series, lift, head - VIEWPORT_TOP, height)
 }
 
 /// The part of the frame the wall scrolls in, under the header. The grid
@@ -124,36 +179,6 @@ pub fn head_shown(bounds: Rectangle, lift: f32, head: f32) -> Rectangle {
     )
 }
 
-/// The height the header's blocks take with every one of them present.
-/// Each block is cut to its own lines, so this is the height of any
-/// series' header and not of one series'. The one block that changes it is
-/// the line that says who recommended the series, because most series have
-/// none, and the room it needs would push a row of stills off the frame.
-pub fn head(recommended: bool) -> f32 {
-    let line = match recommended {
-        true => byline::height() + GAP,
-        false => 0.0,
-    };
-    line + TOP
-        + LOGO_HEIGHT
-        + GAP
-        + text::height(1, look::FACTS)
-        + GAP
-        + ratings::HEIGHT
-        + GAP
-        + text::height(2, look::FACTS)
-        + GAP
-        + text::height(PLOT_LINES, look::PLOT)
-        + FOOT
-}
-
-/// The top of an episode's open row, from the top of the header: level
-/// with the ratings line, so the row, its bar, and its status line fit
-/// beside the text column inside the header's fixed height.
-pub fn episode_row() -> f32 {
-    TOP + LOGO_HEIGHT + GAP + text::height(1, look::FACTS) + GAP
-}
-
 /// The box one season's divider draws in, in frame space after the
 /// scroll. The divider stands at the top of its own band while that top
 /// is in view, holds at the top of the region while the season's rows
@@ -168,7 +193,7 @@ pub fn divider_box(region: Rectangle, band: &Band, offset: f32) -> Rectangle {
             band.height,
         ),
         region,
-        divider::HEIGHT,
+        TIGHT,
     )
 }
 
@@ -179,9 +204,9 @@ pub fn divider_box(region: Rectangle, band: &Band, offset: f32) -> Rectangle {
 pub fn stills(region: Rectangle) -> Rectangle {
     area(
         region.x,
-        region.y + divider::HEIGHT,
+        region.y + TIGHT,
         region.width,
-        (region.height - divider::HEIGHT).max(0.0),
+        (region.height - TIGHT).max(0.0),
     )
 }
 
@@ -249,14 +274,13 @@ pub struct Layout {
     /// The top of the line that says the series holds no episodes, in
     /// the wall's own space, and nothing on a series that holds some.
     pub empty: Option<f32>,
-    /// The length of the wall, the gap under the header included.
+    /// The length of the wall.
     pub content: f32,
 }
 
 impl Layout {
     /// The wall for these seasons, with stills of this cell. The first
-    /// divider starts a gap below the header, and the gap scrolls away
-    /// with the rows.
+    /// divider starts at the foot of the header.
     pub fn of(
         seasons: &[Season],
         cells: wall::Cells,
@@ -266,12 +290,12 @@ impl Layout {
         foot: f32,
     ) -> Self {
         let mut bands = Vec::with_capacity(seasons.len());
-        let mut top = HEAD;
+        let mut top = 0.0;
         for season in seasons {
             // The room under the divider is what the mark of a focused
             // slot in the first row reaches into.
             let rows = scroll::rows(season.run.count, COLUMNS);
-            let head = divider::HEIGHT + REACH;
+            let head = TIGHT + REACH;
             let height = head + rows as f32 * cells.height;
             bands.push(Band {
                 top,
@@ -333,9 +357,8 @@ impl Layout {
     /// focus is on the wall, the header holds and the wall scrolls in the
     /// region under it. While focus is on a row under the seasons, the
     /// page scrolls as one stack, the way a movie's page does: the header
-    /// leaves the top of the frame first, and the wall scrolls once the
-    /// foot of the header has reached `VIEWPORT_TOP`. `head` is the height of
-    /// the header.
+    /// leaves the top of the frame first, and the top of the row stops at
+    /// `REST`. `head` is the height of the header.
     pub fn rest(&self, focus: Focus, seasons: &[Season], height: f32, head: f32) -> Rest {
         let Some((block, tail)) = self.block(focus, seasons) else {
             return Rest::default();
@@ -344,21 +367,32 @@ impl Layout {
             let offset = stack::offset(block, tail, self.content, height - head);
             return Rest { lift: 0.0, offset };
         }
-        // The page's own space starts at the top of the header, and the
-        // part of the frame it scrolls in starts at the strip's line, so
-        // a block never rests above that line.
-        let over = head - VIEWPORT_TOP;
-        let page = stack::offset(
-            area(0.0, over + block.y, 0.0, block.height),
-            tail,
-            over + self.content,
-            height - VIEWPORT_TOP,
-        );
-        let lift = page.min(over);
+        // The page's own space starts at the top of the header. The studios
+        // are lines of text under the last row, and the page goes on to them
+        // where that row does not show them already.
+        let to = |top: f32| (head + top - REST).max(0.0);
+        let page = match focus {
+            Focus::Studio(..) => {
+                let last = self.last().map_or(0.0, to);
+                match head + self.content - height <= last {
+                    true => last,
+                    false => to(self.foot),
+                }
+            }
+            _ => to(block.y),
+        };
+        let lift = page.min(head - VIEWPORT_TOP);
         Rest {
             lift,
             offset: page - lift,
         }
+    }
+
+    // The top of the last row under the seasons.
+    fn last(&self) -> Option<f32> {
+        self.more
+            .or(self.stripes.last().copied())
+            .or(self.franchises.last().copied())
     }
 
     // The block focus is on, in the wall's own space, and the height of

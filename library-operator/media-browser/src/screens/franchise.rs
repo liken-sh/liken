@@ -31,8 +31,8 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Element, Length, Theme};
 
-use super::{InFranchise, Screen, Step, movie, series};
-use crate::art::Art;
+use super::{InFranchise, Screen, Step, movie, series, slots};
+use crate::art::{Art, Shape};
 use crate::audience::faces::Faces;
 use crate::catalog::Source;
 use crate::catalog::draw::Date;
@@ -209,6 +209,17 @@ impl Franchise {
             _ => row,
         };
         Step::Stay
+    }
+
+    /// The library and the backdrop of the page the focused row opens, so
+    /// the store composes it while focus rests. Nothing on a gap.
+    pub fn resting(&self, source: &mut dyn Source) -> Option<slots::Backdrop> {
+        let (library, kind, id) = self.rows.get(self.focus)?.cell.opens()?;
+        let (backdrop, shape) = match kind {
+            "movies" => (source.movie(library, id)?.backdrop, Shape::Film),
+            _ => (source.series(library, id)?.backdrop, Shape::Series),
+        };
+        (!backdrop.is_empty()).then(|| (library.to_string(), backdrop, shape))
     }
 
     /// The view: the wall, the headings that have left their own tops as

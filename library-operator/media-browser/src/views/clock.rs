@@ -1,12 +1,9 @@
-// The clock at the top right of every screen: the reading, the room it
-// reserves, and the halo of dark ink it draws over, the way a subtitle
-// does, so it reads over art of any brightness and nothing shows around
-// it.
+// The clock of every screen: the reading and the room it reserves. It is at
+// the top right, and at the top left on a title's page (`strip::Side`).
 //
 // The clock is drawn by the strip, the browser's layer over every
-// screen, through `reading` here. This module keeps the glyph, the
-// halo, the room the reading reserves, and the box the reading draws
-// in.
+// screen, through `reading` here. This module keeps the glyph, the room
+// the reading reserves, and the box the reading draws in.
 //
 // Three programs draw a clock on one panel. They are this browser, the
 // player's `mpv` display, and the idle screen between films. One
@@ -23,11 +20,11 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point, Rectangle};
+use iced_winit::core::{Point, Rectangle};
 
 use super::{label, screen, text};
 use crate::clock::Time;
-use crate::look;
+use crate::look::Ink;
 
 /// The line box the reading draws in, in logical pixels. `libass`
 /// scales the face until its bounding height fills the size an ASS
@@ -45,9 +42,6 @@ pub mod strip;
 // The mark that shows how much of the catalog this screen has.
 pub mod filling;
 
-// The shade under the strip on a page that draws art there.
-pub mod backing;
-
 // The widest reading of the day. The clock reserves the room this one
 // takes, so the controls beside it hold their place as the minute turns.
 const WIDEST: &str = "12:00 pm";
@@ -58,38 +52,15 @@ const WIDEST: &str = "12:00 pm";
 // second line.
 const SLACK: f32 = 1.5;
 
-// How far the dark copies of the reading draw from the bright one, in
-// logical pixels: far enough to edge every glyph over white art, near
-// enough that the copies stay behind the reading.
-const HALO: f32 = 2.0;
-
-// The eight directions the halo draws in, as unit vectors, so every
-// copy lies the same distance from the reading and the ring around a
-// glyph has no gap.
-const AROUND: [(f32, f32); 8] = [
-    (1.0, 0.0),
-    (-1.0, 0.0),
-    (0.0, 1.0),
-    (0.0, -1.0),
-    (DIAGONAL, DIAGONAL),
-    (DIAGONAL, -DIAGONAL),
-    (-DIAGONAL, DIAGONAL),
-    (-DIAGONAL, -DIAGONAL),
-];
-
-// The length of each leg of a diagonal unit vector.
-const DIAGONAL: f32 = std::f32::consts::FRAC_1_SQRT_2;
-
-/// Where the eight dark copies of a reading draw, around the point the
-/// bright reading draws at. The pill over a still draws the same way,
-/// because any plate under the words would draw under the art.
-pub fn halo(at: Point) -> [Point; 8] {
-    AROUND.map(|(x, y)| Point::new(at.x + x * HALO, at.y + y * HALO))
-}
-
 /// The room the clock takes at the right edge of a frame.
 pub fn room() -> f32 {
     text::width(WIDEST, SIZE) * SLACK
+}
+
+/// The width of the widest reading as the shaper sets it, which a clock at
+/// the left of the frame reserves for the parts after it.
+pub fn widest() -> f32 {
+    text::measured(WIDEST, SIZE)
 }
 
 /// The right edge of the clock in a frame this wide. The reading is set
@@ -112,27 +83,30 @@ pub fn middle() -> f32 {
     screen::MARGIN_Y + BOX / 2.0
 }
 
-// The reading in the room the clock reserves at the right of the frame.
-// The dark copies draw first and the bright reading over them, so the
-// reading reads over art of any brightness and no shape shows around it.
-pub(crate) fn reading(frame: &mut canvas::Frame<Renderer>, bounds: Rectangle, time: Time) {
-    let reading = time.twelve_hour();
-    let at = Point::new(bounds.x + right(bounds.width), bounds.y + middle());
-    let ink = |point: Point, color: Color| {
-        label(
-            &reading,
-            point,
-            SIZE,
-            color,
-            Alignment::Right,
-            Vertical::Center,
-            room(),
-        )
+// The reading at its side of the frame, in the room the clock reserves there.
+pub(crate) fn reading(
+    frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
+    side: strip::Side,
+    bounds: Rectangle,
+    time: Time,
+) {
+    let (x, align, room) = match side {
+        strip::Side::Left => (screen::MARGIN_X, Alignment::Left, f32::INFINITY),
+        strip::Side::Right => (right(bounds.width), Alignment::Right, room()),
     };
-    for point in halo(at) {
-        crate::views::ink::ink(frame, ink(point, look::BACKGROUND));
-    }
-    crate::views::ink::ink(frame, ink(at, look::text()));
+    crate::views::ink::ink(
+        frame,
+        label(
+            &time.twelve_hour(),
+            Point::new(bounds.x + x, bounds.y + side.middle()),
+            SIZE,
+            ink.text,
+            align,
+            Vertical::Center,
+            room,
+        ),
+    );
 }
 
 #[cfg(test)]
@@ -154,29 +128,6 @@ mod tests {
     #[test]
     fn the_clock_sits_on_the_line_the_player_hangs_its_reading_from() {
         assert_eq!(middle(), 107.0);
-    }
-
-    #[test]
-    fn every_copy_of_the_halo_lies_the_same_distance_from_the_reading() {
-        let at = Point::new(100.0, 50.0);
-        let distances =
-            halo(at).map(|point| ((point.x - at.x).hypot(point.y - at.y) * 100.0).round());
-        assert_eq!(distances, [(HALO * 100.0).round(); 8]);
-    }
-
-    #[test]
-    fn the_halo_draws_in_eight_directions() {
-        let mut directions = halo(Point::new(0.0, 0.0))
-            .map(|point| {
-                (
-                    (point.x * 100.0).round() as i32,
-                    (point.y * 100.0).round() as i32,
-                )
-            })
-            .to_vec();
-        directions.sort_unstable();
-        directions.dedup();
-        assert_eq!(directions.len(), 8);
     }
 
     #[test]

@@ -10,15 +10,16 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point, Rectangle};
+use iced_winit::core::{Point, Rectangle};
 
 use super::{
-    Card, Tone, area, artwork, asked, card, clock, label, mosaic, progress, text, underline, wall,
+    Card, Picture, Tone, area, artwork, asked, card, clock, label, mosaic, progress, text,
+    underline, wall,
 };
 use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// The height of a poster in the strip.
 /// Every slot of a strip is this tall, whatever its ratio.
@@ -79,9 +80,9 @@ pub const DOT: &str = " · ";
 // the name's width stands between them. An estimate is what the page has, and
 // it is short by a few pixels on a long name, which would close the space
 // before the dot.
-fn headed(frame: &mut canvas::Frame<Renderer>, region: Rectangle, heading: &str) {
+fn headed(frame: &mut canvas::Frame<Renderer>, ink: &Ink, region: Rectangle, heading: &str) {
     let (name, _) = split(heading);
-    for (content, color) in [(heading, look::muted()), (name, look::text())] {
+    for (content, color) in [(heading, ink.muted), (name, ink.text)] {
         if content.is_empty() {
             continue;
         }
@@ -291,15 +292,17 @@ pub fn slot(strip_region: Rectangle, slots: &[(f32, f32)], offset: f32, index: u
 /// order `asked` gives, so the focused slot's art decodes first.
 pub fn draw<T: Card, A: Art>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     store: &mut A,
     strip: &Strip<'_, T>,
 ) {
-    headed(frame, strip.region, strip.heading);
+    headed(frame, ink, strip.region, strip.heading);
     if let Some(room) = strip.room.as_ref().filter(|room| !room.viewers.is_empty()) {
         let row = circles_box(strip.region, strip.heading, room.viewers.len());
         for (index, viewer) in room.viewers.iter().enumerate() {
             clock::strip::circle(
                 frame,
+                ink,
                 clock::strip::circle_in(row, index),
                 viewer,
                 room.faces,
@@ -323,22 +326,25 @@ pub fn draw<T: Card, A: Art>(
                 match member.tiles().is_empty() {
                     true => artwork(
                         frame,
+                        ink,
                         store,
-                        library_of(member, strip.library),
-                        member.art(),
+                        Picture {
+                            library: library_of(member, strip.library),
+                            art: member.art(),
+                            name: member.name(),
+                        },
                         slot,
-                        member.name(),
                         tone(strip, index),
                     ),
-                    false => mosaic(frame, store, member.tiles(), slot, tone(strip, index)),
+                    false => mosaic(frame, ink, store, member.tiles(), slot, tone(strip, index)),
                 }
                 pilled(frame, member, slot);
-                progress::draw(frame, member, slot);
+                progress::draw(frame, ink, member, slot);
                 if let Some(faces) = strip.faces {
                     progress::faces(frame, member, slot, faces);
                 }
                 if strip.lines > 0 {
-                    card::draw(frame, member, caption_band(slot), strip.faces);
+                    card::draw(frame, ink, member, caption_band(slot), strip.faces);
                 }
             }
             // The last slot draws its art with its words as the caption,
@@ -349,26 +355,32 @@ pub fn draw<T: Card, A: Art>(
                 };
                 artwork(
                     frame,
+                    ink,
                     store,
-                    last.library,
-                    last.art,
+                    Picture {
+                        library: last.library,
+                        art: last.art,
+                        name: last.words,
+                    },
                     slot,
-                    last.words,
                     Tone::Full,
                 );
                 if !last.art.is_empty() && strip.lines > 0 {
-                    worded(frame, caption_band(slot), last.words);
+                    worded(frame, ink, caption_band(slot), last.words);
                 }
             }
         }
         if strip.current == Some(index) {
-            underline(frame, slot);
+            underline(frame, ink, slot);
         }
     }
 }
 
 // The pill's inset from the top and left edges of the still.
-const PILL_INSET: f32 = 10.0;
+const PILL_INSET: f32 = 10.0 + PILL_PAD;
+
+// The room the pill's plate leaves on either side of its words.
+const PILL_PAD: f32 = 8.0;
 
 // The words on the pill over a show's still, and nothing where the show
 // holds one new episode or none, because one new thing is what every
@@ -382,38 +394,41 @@ fn pill_words(new: usize) -> Option<String> {
 fn pill(slot: Rectangle, words: &str) -> Rectangle {
     area(
         slot.x + PILL_INSET,
-        slot.y + PILL_INSET,
+        slot.y + PILL_INSET - PILL_PAD,
         text::measured(words, look::CAPTION),
         text::height(1, look::CAPTION),
     )
 }
 
 // The pill over the still of a show that holds more than one new
-// episode, and nothing over any other slot. The words draw over a halo
-// of dark copies, as the clock does, because a layer draws every fill
-// under every image, so a plate under the words would never show over
-// the still.
+// episode, and nothing over any other slot. A layer draws every fill under
+// every image, so the plate under the words is a picture of one color,
+// which draws over the still.
 fn pilled<T: Card>(frame: &mut canvas::Frame<Renderer>, member: &T, slot: Rectangle) {
     let Some(words) = pill_words(member.new_episodes()) else {
         return;
     };
     let band = pill(slot, &words);
-    let at = Point::new(band.x, band.center_y());
-    let ink = |point: Point, color: Color| {
+    let plate = area(
+        band.x - PILL_PAD,
+        band.y,
+        band.width + 2.0 * PILL_PAD,
+        band.height,
+    );
+    super::plate::fill(frame, plate, look::plate());
+    crate::views::ink::ink(
+        frame,
         label(
             &words,
-            point,
+            Point::new(band.x, band.center_y()),
             look::CAPTION,
-            color,
+            // The pill is a dark plate over a still, on every page.
+            Ink::black().text,
             Alignment::Left,
             Vertical::Center,
             band.width + SLACK,
-        )
-    };
-    for point in clock::halo(at) {
-        crate::views::ink::ink(frame, ink(point, look::BACKGROUND));
-    }
-    crate::views::ink::ink(frame, ink(at, look::text()));
+        ),
+    );
 }
 
 // The band the first caption line of a slot draws in, a little wider
@@ -433,9 +448,9 @@ fn caption_band(slot: Rectangle) -> Rectangle {
 // to the band, as it cuts the cards beside it, because a word the
 // estimate calls short enough can set wider than the band and clip in
 // the middle of a letter.
-fn worded(frame: &mut canvas::Frame<Renderer>, band: Rectangle, words: &str) {
+fn worded(frame: &mut canvas::Frame<Renderer>, ink: &Ink, band: Rectangle, words: &str) {
     let cut = card::cut(words, band.width);
-    text::shown(frame, &cut, band, look::CAPTION, look::muted());
+    text::shown(frame, &cut, band, look::CAPTION, ink.muted);
 }
 
 // The library one slot's art resolves against: the slot's own where it
@@ -716,7 +731,7 @@ mod tests {
         let slot = area(100.0, 200.0, width_at(wall::STILL), POSTER);
         let pill = pill(slot, "2 new");
         assert_eq!(pill.x, slot.x + PILL_INSET);
-        assert_eq!(pill.y, slot.y + PILL_INSET);
+        assert_eq!(pill.y, slot.y + PILL_INSET - PILL_PAD);
         assert_eq!(pill.width, text::measured("2 new", look::CAPTION));
         assert_eq!(pill.height, text::height(1, look::CAPTION));
         assert!(pill.x + pill.width < slot.x + slot.width);

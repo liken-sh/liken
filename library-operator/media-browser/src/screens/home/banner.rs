@@ -6,6 +6,7 @@
 // backdrop the rest prefetches.
 
 use super::Strip;
+use crate::art::Shape;
 use crate::catalog::Source;
 use crate::focus;
 use crate::screens::{Item, Step, movie, series, slots};
@@ -187,9 +188,23 @@ impl Banner {
 
     /// The library and the backdrop of the current title's page. The
     /// backdrop was read with the title, so the rest costs no read.
-    pub fn resting(&self) -> Option<(String, String)> {
+    pub fn resting(&self) -> Option<slots::Backdrop> {
         let title = self.focused()?;
-        Some((title.item.library.clone(), title.backdrop.clone()))
+        let shape = match (title.item.kind.as_str(), &title.item.episode) {
+            ("episodes", Some(_)) | ("series", _) => Shape::Series,
+            _ => Shape::Film,
+        };
+        Some((title.item.library.clone(), title.backdrop.clone(), shape))
+    }
+
+    /// The titles one press to either side of the current one, which loop
+    /// past the ends as the press does.
+    pub fn beside(&self) -> impl Iterator<Item = &Title> {
+        ["left", "right"]
+            .into_iter()
+            .map(|key| focus::ring(self.focus, self.titles.len(), key))
+            .filter(|index| *index != self.focus)
+            .filter_map(|index| self.titles.get(index))
     }
 }
 

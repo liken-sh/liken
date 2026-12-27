@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use iced_widget::core::Bytes;
 
-use super::store::{Look, Store};
-use super::{Art, ArtCounts, Fit, Image, Shown, trickplay};
+use super::queue::Turn;
+use super::store::{Look, Scaled, Store};
+use super::{Art, ArtCounts, Fit, Ground, Image, PageColor, Shape, Shown, trickplay};
 use crate::catalog::dialogue::Moment;
 use crate::harness::Waker;
 use crate::views::wall;
@@ -84,17 +85,64 @@ impl Volumes {
     // copies none of them. A cached decode builds its handles once and
     // holds them beside its pixels, so a redraw hands the renderer the
     // ids it already uploaded and uploads nothing again.
-    fn decoded(&mut self, library: &str, art: &str, width: u32, height: u32, fit: Fit) -> Shown {
+    fn decoded(
+        &mut self,
+        library: &str,
+        art: &str,
+        width: u32,
+        height: u32,
+        fit: Fit,
+        turn: Turn,
+    ) -> Shown {
+        match self.scaled_to(library, art, width, height, fit, turn) {
+            Shown::Ready(scaled) => Shown::Ready(self.drawn(&scaled)),
+            Shown::Waiting => Shown::Waiting,
+            Shown::Missing => Shown::Missing,
+        }
+    }
+
+    // The pixels under an ask, at the physical size of a logical box.
+    fn scaled_to(
+        &mut self,
+        library: &str,
+        art: &str,
+        width: u32,
+        height: u32,
+        fit: Fit,
+        turn: Turn,
+    ) -> Shown<Scaled> {
         if !contained(art) {
             return Shown::Missing;
         }
         let width = (width as f32 * self.scale).round() as u32;
         let height = (height as f32 * self.scale).round() as u32;
-        let scaled = match self.store.look(library, art, width, height, fit) {
-            Look::Ready(scaled) => scaled,
-            Look::Waiting => return Shown::Waiting,
-            Look::Failed => return Shown::Missing,
-        };
+        match self.store.look(library, art, width, height, fit, turn) {
+            Look::Ready(scaled) => Shown::Ready(scaled),
+            Look::Waiting => Shown::Waiting,
+            Look::Failed => Shown::Missing,
+        }
+    }
+
+    fn composed(
+        &mut self,
+        library: &str,
+        art: &str,
+        width: u32,
+        height: u32,
+        shape: Shape,
+        turn: Turn,
+    ) -> Shown<Ground> {
+        match self.scaled_to(library, art, width, height, Fit::Ground(shape), turn) {
+            Shown::Ready(scaled) => Shown::Ready(Ground {
+                image: self.drawn(&scaled),
+                page: PageColor::read(&scaled.rgba, scaled.width, scaled.height),
+            }),
+            Shown::Waiting => Shown::Waiting,
+            Shown::Missing => Shown::Missing,
+        }
+    }
+
+    fn drawn(&self, scaled: &Scaled) -> Image {
         let built = scaled.art.get_or_init(|| {
             Image::at_scale(
                 scaled.width,
@@ -102,8 +150,9 @@ impl Volumes {
                 self.scale,
                 Bytes::from_owner(scaled.rgba.clone()),
             )
+            .counted(scaled.lights.clone())
         });
-        Shown::Ready(built.clone())
+        built.clone()
     }
 }
 
@@ -128,16 +177,42 @@ fn contained(art: &str) -> bool {
 
 impl Art for Volumes {
     fn covered(&mut self, library: &str, art: &str, width: u32, height: u32) -> Option<Image> {
-        ready(self.decoded(library, art, width, height, Fit::Cover))
+        ready(self.decoded(library, art, width, height, Fit::Cover, Turn::InTurn))
     }
 
-    fn fitted(&mut self, library: &str, art: &str, width: u32, height: u32) -> Option<Image> {
-        ready(self.decoded(library, art, width, height, Fit::Contain))
+    fn fitted(&mut self, library: &str, art: &str, width: u32, height: u32) -> Shown {
+        self.decoded(library, art, width, height, Fit::Contain, Turn::First)
     }
 
     fn moment(&mut self, library: &str, moment: &Moment, width: u32, height: u32) -> Shown {
         let frame = Fit::Frame(trickplay::before(moment.second));
-        self.decoded(library, &moment.trickplay, width, height, frame)
+        self.decoded(
+            library,
+            &moment.trickplay,
+            width,
+            height,
+            frame,
+            Turn::InTurn,
+        )
+    }
+
+    fn ground(
+        &mut self,
+        library: &str,
+        art: &str,
+        width: u32,
+        height: u32,
+        shape: Shape,
+    ) -> Shown<Ground> {
+        self.composed(library, art, width, height, shape, Turn::First)
+    }
+
+    fn ahead(&mut self, library: &str, art: &str, width: u32, height: u32, shape: Shape) {
+        let _ = self.composed(library, art, width, height, shape, Turn::InTurn);
+    }
+
+    fn clear(&mut self) {
+        self.store.clear();
     }
 
     fn scaled(&mut self, physical: (u32, u32), scale: f32) {
@@ -174,9 +249,9 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    use iced_widget::core::Rectangle;
+    use iced_widget::core::{Color, Rectangle};
     use iced_widget::image::Handle;
-    use image::{Rgb, RgbImage};
+    use image::{ImageBuffer, Rgb, RgbImage, Rgba};
     use tempfile::TempDir;
 
     use super::*;
@@ -349,9 +424,14 @@ mod tests {
             let _ = sender.send(());
         }));
 
-        assert!(volumes.fitted("local/movies", "logo.png", 60, 60).is_none());
+        assert_eq!(
+            volumes.fitted("local/movies", "logo.png", 60, 60),
+            Shown::Waiting
+        );
         receiver.recv_timeout(DEADLINE).unwrap();
-        let fitted = volumes.fitted("local/movies", "logo.png", 60, 60).unwrap();
+        let Shown::Ready(fitted) = volumes.fitted("local/movies", "logo.png", 60, 60) else {
+            panic!("the logo landed");
+        };
         assert_eq!(fitted.size(), (60, 20));
 
         assert!(
@@ -362,6 +442,172 @@ mod tests {
         receiver.recv_timeout(DEADLINE).unwrap();
         let covered = volumes.covered("local/movies", "logo.png", 60, 60).unwrap();
         assert_eq!(covered.size(), (60, 60));
+    }
+
+    fn heard(volumes: &mut Volumes) -> mpsc::Receiver<()> {
+        let (sender, receiver) = mpsc::channel();
+        volumes.wake_by(Arc::new(move || {
+            let _ = sender.send(());
+        }));
+        receiver
+    }
+
+    #[test]
+    fn a_page_is_waited_for_and_arrives_with_its_color() {
+        let dir = TempDir::new().unwrap();
+        let mut volumes = volume(&dir);
+        let landed = heard(&mut volumes);
+        volumes.scaled((640, 360), 2.0);
+        let ask = |volumes: &mut Volumes| {
+            volumes.ground("local/movies", "poster.jpg", 320, 180, Shape::Film)
+        };
+
+        assert_eq!(ask(&mut volumes), Shown::Waiting);
+        landed.recv_timeout(DEADLINE).unwrap();
+
+        let Shown::Ready(ground) = ask(&mut volumes) else {
+            panic!("the page landed");
+        };
+        assert_eq!(ground.image.size(), (320, 180));
+        assert!(!ground.page.pale);
+        assert!(ground.page.top.b > ground.page.top.r);
+    }
+
+    // A screen that waits for a page which never comes would stay black.
+    #[test]
+    fn a_page_that_will_not_come_is_missing_and_not_waited_for() {
+        let dir = TempDir::new().unwrap();
+        let mut volumes = volume(&dir);
+        std::fs::write(dir.path().join("bad.jpg"), b"not a picture").unwrap();
+        let landed = heard(&mut volumes);
+        let ask = |volumes: &mut Volumes, library: &str, art: &str| {
+            volumes.ground(library, art, 320, 180, Shape::Film)
+        };
+        assert_eq!(ask(&mut volumes, "local/movies", ""), Shown::Missing);
+        assert_eq!(
+            ask(&mut volumes, "local/movies", "../a.jpg"),
+            Shown::Missing
+        );
+        assert_eq!(
+            ask(&mut volumes, "local/none", "poster.jpg"),
+            Shown::Missing
+        );
+        for art in ["bad.jpg", "absent.jpg"] {
+            assert_eq!(ask(&mut volumes, "local/movies", art), Shown::Waiting);
+            landed.recv_timeout(DEADLINE).unwrap();
+            assert_eq!(ask(&mut volumes, "local/movies", art), Shown::Missing);
+        }
+    }
+
+    #[test]
+    fn a_page_from_the_disk_cache_is_the_page_that_was_composed() {
+        let dir = TempDir::new().unwrap();
+        let cache = TempDir::new().unwrap();
+        let shown = || {
+            let roots = HashMap::from([("local/movies".to_owned(), dir.path().to_path_buf())]);
+            let cache = Some(cache.path().to_path_buf());
+            let mut volumes = Volumes::with_cache_dir(roots, 1 << 20, cache, None);
+            let landed = heard(&mut volumes);
+            volumes.ground("local/movies", "poster.jpg", 320, 180, Shape::Film);
+            landed.recv_timeout(DEADLINE).unwrap();
+            match volumes.ground("local/movies", "poster.jpg", 320, 180, Shape::Film) {
+                Shown::Ready(ground) => (pixels(&ground.image), ground.page, volumes.counts()),
+                _ => panic!("the page landed"),
+            }
+        };
+        volume(&dir);
+        let (composed, color, first) = shown();
+        let (stored, again, second) = shown();
+        assert_eq!((first.from_source, second.from_cache), (1, 1));
+        assert!(composed == stored, "the stored pixels differ");
+        assert_eq!(color, again);
+    }
+
+    fn pixels(art: &Image) -> Vec<u8> {
+        handles(art)
+            .iter()
+            .flat_map(|handle| match handle {
+                Handle::Rgba { pixels, .. } => pixels.to_vec(),
+                _ => panic!("decoded art is an Rgba handle"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_fitted_logo_answers_whether_it_reads_on_a_page() {
+        let dir = TempDir::new().unwrap();
+        let mut volumes = volume(&dir);
+        let dark = RgbImage::from_pixel(120, 40, Rgb([20, 20, 20]));
+        dark.save(dir.path().join("logo.png")).unwrap();
+        let landed = heard(&mut volumes);
+        volumes.fitted("local/movies", "logo.png", 60, 60);
+        landed.recv_timeout(DEADLINE).unwrap();
+        let Shown::Ready(logo) = volumes.fitted("local/movies", "logo.png", 60, 60) else {
+            panic!("the logo landed");
+        };
+        assert!(logo.reads_on(Color::WHITE));
+        assert!(!logo.reads_on(Color::BLACK));
+    }
+
+    // A provider's logo has clear margins of any size, and a logo that keeps
+    // them draws small and away from the left edge of the text.
+    #[test]
+    fn a_fitted_logo_is_cut_to_its_opaque_pixels() {
+        let dir = TempDir::new().unwrap();
+        let mut volumes = volume(&dir);
+        ImageBuffer::from_fn(200, 100, |x, y| {
+            match (40..160).contains(&x) && (30..70).contains(&y) {
+                true => Rgba([255_u8, 0, 0, 255]),
+                false => Rgba([0, 0, 0, 0]),
+            }
+        })
+        .save(dir.path().join("logo.png"))
+        .unwrap();
+        ImageBuffer::from_pixel(60, 20, Rgba([255_u8, 0, 0, 0]))
+            .save(dir.path().join("clear.png"))
+            .unwrap();
+        let landed = heard(&mut volumes);
+        for art in ["logo.png", "clear.png"] {
+            assert_eq!(volumes.fitted("local/movies", art, 60, 60), Shown::Waiting);
+            landed.recv_timeout(DEADLINE).unwrap();
+        }
+        let Shown::Ready(logo) = volumes.fitted("local/movies", "logo.png", 60, 60) else {
+            panic!("the logo landed");
+        };
+        assert_eq!(logo.size(), (60, 20));
+        assert_eq!(pixels(&logo)[..4], [255, 0, 0, 255]);
+        let clear = volumes.fitted("local/movies", "clear.png", 60, 60);
+        assert_eq!(clear, Shown::Missing);
+    }
+
+    // Providers send both of these as a logo.
+    #[test]
+    fn a_deep_logo_decodes_and_a_drawing_named_png_is_missing() {
+        let dir = TempDir::new().unwrap();
+        let mut volumes = volume(&dir);
+        ImageBuffer::from_pixel(60, 20, Rgba([u16::MAX, 0, 0, u16::MAX]))
+            .save(dir.path().join("deep.png"))
+            .unwrap();
+        std::fs::write(
+            dir.path().join("drawn.png"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20"/>"#,
+        )
+        .unwrap();
+        let landed = heard(&mut volumes);
+        let ask = |volumes: &mut Volumes, art: &str| {
+            volumes.decoded("local/movies", art, 60, 20, Fit::Contain, Turn::First)
+        };
+        for art in ["deep.png", "drawn.png"] {
+            assert_eq!(ask(&mut volumes, art), Shown::Waiting);
+            landed.recv_timeout(DEADLINE).unwrap();
+        }
+        let Shown::Ready(deep) = ask(&mut volumes, "deep.png") else {
+            panic!("the logo landed");
+        };
+        assert_eq!(pixels(&deep)[..4], [255, 0, 0, 255]);
+        assert_eq!(ask(&mut volumes, "drawn.png"), Shown::Missing);
+        assert_eq!(ask(&mut volumes, "drawn.png"), Shown::Missing);
+        assert_eq!(volumes.counts().from_source, 2);
     }
 
     #[test]
@@ -398,10 +644,9 @@ mod tests {
                 .covered("local/movies", "../poster.jpg", 40, 60)
                 .is_none()
         );
-        assert!(
-            volumes
-                .fitted("local/movies", "../poster.jpg", 40, 60)
-                .is_none()
+        assert_eq!(
+            volumes.fitted("local/movies", "../poster.jpg", 40, 60),
+            Shown::Missing
         );
     }
 

@@ -104,7 +104,6 @@ fn right_reaches_see_all_and_a_select_there_opens_the_network_s_wall() {
     page.focus = Focus::More(4);
     assert_eq!(pressed(&mut page, &mut source, "right"), Focus::More(5));
     assert_eq!(pressed(&mut page, &mut source, "right"), Focus::More(5));
-    assert!(page.focused().is_none());
     let Step::Open(Screen::Wall(wall)) = page.key("enter", &mut source) else {
         panic!("see all opens the network's wall");
     };

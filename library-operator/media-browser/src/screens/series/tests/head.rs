@@ -47,10 +47,10 @@ fn the_header_holds_its_whole_height_while_focus_is_on_the_wall() {
         let page = on(focus);
         let placed = placed(&page, FRAME);
         assert_eq!(placed.lift, 0.0, "{focus:?}");
-        let head = head_shown(FRAME, placed.lift, layout::head(false));
+        let head = head_shown(FRAME, placed.lift, layout::Head::of(false).foot);
         assert_eq!(
             (head.y, head.height),
-            (0.0, layout::head(false)),
+            (0.0, layout::Head::of(false).foot),
             "{focus:?}"
         );
     }
@@ -68,7 +68,7 @@ fn no_row_crosses_the_part_of_the_header_still_drawn_when_focus_is_under_the_sea
     for focus in cases {
         let page = on(focus);
         let placed = placed(&page, FRAME);
-        let head = head_shown(FRAME, placed.lift, layout::head(false));
+        let head = head_shown(FRAME, placed.lift, layout::Head::of(false).foot);
         for row in rows(&page, &placed, placed.offset, Some(focus)) {
             let region = row.region();
             assert!(

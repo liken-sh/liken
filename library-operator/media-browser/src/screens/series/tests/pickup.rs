@@ -48,8 +48,24 @@ fn row_of(mut source: Serials, numbers: (i64, i64)) -> (Series, Serials) {
     (page, source)
 }
 
+// The words of the row's buttons, and Pick up here where the row offers it.
 fn words(page: &Series) -> Vec<std::borrow::Cow<'static, str>> {
-    page.buttons().iter().map(|button| button.word()).collect()
+    let Focus::Episode(index, _) = page.focus else {
+        panic!("the row is open");
+    };
+    let picked = page
+        .after_the_buttons()
+        .into_iter()
+        .filter(|(focus, _)| matches!(focus, Focus::Episode(..)))
+        .map(|(_, mark)| mark.words.into());
+    let words: Vec<_> = page
+        .buttons()
+        .iter()
+        .map(|button| button.word())
+        .chain(picked)
+        .collect();
+    assert_eq!(words.len(), page.episode_row(index).len());
+    words
 }
 
 // The Serials fixture's three seasons of five, three, and six episodes,

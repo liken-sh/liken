@@ -2,6 +2,7 @@
 // stand, and what the ground covers.
 
 use super::*;
+use crate::look::Ink;
 use crate::screens::franchise::wall::card_height;
 
 #[test]
@@ -58,4 +59,18 @@ fn the_ground_covers_the_card_at_its_ratio_and_centers_on_it() {
     assert_eq!(covered.height, 300.0);
     assert!(covered.width > tall.width);
     assert_eq!(covered.center_x(), tall.center_x());
+}
+
+// The art behind the words can be all white, and the renderer lays it over
+// black at the ground's opacity in linear light.
+#[test]
+fn the_words_read_on_the_ground_of_white_art() {
+    let light = |color: Color| {
+        let [red, green, blue, _] = color.into_linear();
+        0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+    };
+    for color in [QUIET, Ink::black().text, Ink::black().accent] {
+        let ratio = light(color) / (GROUND_TONE + 0.05);
+        assert!(ratio >= 4.5, "{color:?}: {ratio}");
+    }
 }

@@ -11,7 +11,7 @@ use iced_widget::canvas;
 use iced_winit::core::{Color, Rectangle};
 
 use super::{area, rounded, text};
-use crate::look;
+use crate::look::{self, Ink};
 
 /// One stretch of rows: the words on it, the first and the last row it covers,
 /// and the lane it draws in. `first` and `last` are row indices in the wall
@@ -179,11 +179,13 @@ pub fn draw(
         focus,
         Side::Left,
         Fit::Scrolled { tops, offset },
+        look::plate(),
     );
 }
 
 /// The same draw, with the bars at the side and in the geometry the
-/// caller names.
+/// caller names, and on the plate it names. The focused bar takes the ground a
+/// focused row takes under its mark.
 pub fn draw_at(
     frame: &mut canvas::Frame<Renderer>,
     region: Rectangle,
@@ -191,12 +193,17 @@ pub fn draw_at(
     focus: Option<usize>,
     side: Side,
     fit: Fit,
+    plate: Color,
 ) {
     for (index, (held, bounds)) in bars.iter().zip(boxes(region, bars, side, fit)).enumerate() {
         if bounds.y + bounds.height < region.y || bounds.y > region.y + region.height {
             continue;
         }
-        frame.fill(&rounded(bounds, ROUND), ink(focus == Some(index)));
+        let fill = match focus == Some(index) {
+            true => look::slot(),
+            false => plate,
+        };
+        frame.fill(&rounded(bounds, ROUND), fill);
         written(frame, bounds, region, &held.label);
     }
 }
@@ -212,17 +219,6 @@ pub fn focused(
     fit: Fit,
 ) -> Option<Rectangle> {
     boxes(region, bars, side, fit).get(focus?).copied()
-}
-
-// The fill under a bar's words. A rail draws over a page's art, so the
-// fill is the near-black ground the art reads through as a trace, and
-// the focused bar takes the lighter ground a focused row takes under its
-// mark.
-fn ink(focused: bool) -> Color {
-    match focused {
-        true => look::slot(),
-        false => look::ground(),
-    }
 }
 
 /// The box of every bar in the geometry the caller names.
@@ -263,7 +259,7 @@ fn written(
 ) {
     let shown = text::cut(content, look::HEADING, bounds.height);
     let at = label_box(bounds, region, text::width(&shown, look::HEADING) + SLACK);
-    text::downward(frame, &shown, at, look::HEADING, look::text());
+    text::downward(frame, &shown, at, look::HEADING, Ink::black().text);
 }
 
 /// The part of the region the wall beside the rail draws in: everything

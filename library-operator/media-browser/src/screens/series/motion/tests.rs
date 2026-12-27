@@ -35,16 +35,6 @@ fn drawn_still(page: &Series, offset: f32) -> Option<Rectangle> {
 }
 
 #[test]
-fn the_strip_backs_itself_over_a_backdrop_and_the_wall_s_scroll_moves_nothing() {
-    use crate::views::clock::backing;
-    let mut page = on(Focus::Still(0));
-    page.backdrop = "backdrop.jpg".into();
-    assert_eq!(page.strip_backing(), backing::OVER_BACKDROP);
-    page.backdrop = String::new();
-    assert_eq!(page.strip_backing(), 0.0);
-}
-
-#[test]
 fn a_press_down_eases_the_wall_into_the_next_season() {
     let mut page = on(Focus::Still(4));
     let from = placed(&page, FRAME).offset;
@@ -81,17 +71,12 @@ fn the_outline_goes_into_the_header_for_an_episodes_row_and_its_marks() {
     let still = page.marked(FRAME).expect("the wall holds a still");
     page.key("enter", &mut Catalog);
     let button = page.marked(FRAME).expect("the row holds a button");
-    page.key("down", &mut Catalog);
-    let mark = page.marked(FRAME).expect("the line holds a mark");
+    page.focus = Focus::EpisodeMark(0, 0);
+    let mark = page.marked(FRAME).expect("the row holds a mark");
 
-    assert!(
-        matches!(page.focus, Focus::EpisodeMark(0, 0)),
-        "{:?}",
-        page.focus
-    );
     assert!(button.y + button.height < still.y, "{button:?} {still:?}");
-    assert!(mark.y > button.y + button.height, "{button:?} {mark:?}");
-    assert!(mark.y + mark.height < still.y, "{mark:?} {still:?}");
+    assert!(mark.x > button.x, "{button:?} {mark:?}");
+    assert_eq!(mark.center_y(), button.center_y());
 }
 
 // The cast's stripe stands under the last season, so focus there scrolls

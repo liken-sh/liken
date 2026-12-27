@@ -29,11 +29,11 @@ use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 use crate::catalog::franchise::Standing;
-use crate::look;
+use crate::look::{self, Ink};
 use crate::views::clock::strip;
 use crate::views::{
-    REACH, Tone, area, artwork, band, divider, extent, pixels, progress, rounded, screen, text,
-    wall as still,
+    Picture, REACH, Tone, area, artwork, band, divider, extent, pixels, progress, rounded, screen,
+    text, wall as still,
 };
 
 // The space between the band and the first row.
@@ -160,7 +160,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
                     for (viewer, at) in
                         circles::drawn(people, &page.marks, &page.headings, &tops, down)
                     {
-                        strip::circle(frame, at, &viewer, self.faces);
+                        strip::circle(frame, &Ink::black(), at, &viewer, self.faces);
                     }
                 });
             }
@@ -173,7 +173,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Page<'_, A> {
                 }
                 let words = heading.label();
                 match heading.depth {
-                    0 => divider::two(frame, *bounds, &words, wall::bright(&words)),
+                    0 => divider::two(frame, &Ink::black(), *bounds, &words, wall::bright(&words)),
                     _ => subheading(frame, *bounds, &words),
                 }
             }
@@ -232,7 +232,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Held<'_> {
             let ground = area(band.x - REACH, band.y, band.width + REACH, band.height);
             crate::views::clip::within(&mut frame, ground, |frame| {
                 frame.fill_rectangle(ground.position(), extent(ground), look::BACKGROUND);
-                divider::two(frame, band, line, wall::bright(line));
+                divider::two(frame, &Ink::black(), band, line, wall::bright(line));
             });
         }
         vec![frame.into_geometry()]
@@ -338,7 +338,10 @@ fn subheading(frame: &mut canvas::Frame<Renderer>, bounds: Rectangle, words: &st
         bounds.x,
         bounds.y + bounds.height - divider::LIFT - text::height(1, look::CAPTION),
     );
-    for (content, color) in [(words, look::faint()), (wall::bright(words), look::muted())] {
+    for (content, color) in [
+        (words, Ink::black().faint),
+        (wall::bright(words), Ink::black().muted),
+    ] {
         text::line(frame, content, at, look::CAPTION, color, bounds.width);
     }
 }
@@ -368,7 +371,12 @@ fn times(
                 continue;
             }
             let (first, second) = wall::stacked(wall::label_at(&page.rows, index));
-            stacked(frame, &[first, second], label.position(), look::muted());
+            stacked(
+                frame,
+                &[first, second],
+                label.position(),
+                Ink::black().muted,
+            );
         }
     });
 }
@@ -435,9 +443,20 @@ fn entry<A: Art>(
         true => box_of,
         false => card::poster_box(box_of),
     };
-    artwork(frame, store, &cell.library, &cell.art, art, "", Tone::Full);
+    artwork(
+        frame,
+        &Ink::black(),
+        store,
+        Picture {
+            library: &cell.library,
+            art: &cell.art,
+            name: "",
+        },
+        art,
+        Tone::Full,
+    );
     if let Some(share) = foot.share {
-        progress::fill(frame, art, share);
+        progress::fill(frame, &Ink::black(), art, share);
     }
     progress::people(frame, foot.people, art, foot.faces);
     words(frame, cell, card::words_box(bounds, art));
@@ -457,7 +476,7 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
                 offset: 0,
             },
             ..canvas::Stroke::default()
-                .with_color(look::faint())
+                .with_color(Ink::black().faint)
                 .with_width(width)
         },
     );
@@ -468,7 +487,7 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
         &title,
         at,
         look::DETAIL,
-        look::muted(),
+        Ink::black().muted,
         bounds.width / 2.0,
     );
     text::line(
@@ -476,7 +495,7 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
         &cell.facts,
         facts,
         look::FACE,
-        look::muted(),
+        Ink::black().muted,
         bounds.width / 2.0,
     );
     let (note, band) = thin_note(&cell.note, &cell.facts, facts, bounds);
@@ -579,8 +598,8 @@ fn ground<A: Art>(
 // still to come, faint otherwise.
 fn noted(cell: &Cell) -> iced_winit::core::Color {
     match cell.standing {
-        Standing::Coming => look::accent(),
-        _ => look::faint(),
+        Standing::Coming => Ink::black().accent,
+        _ => Ink::black().faint,
     }
 }
 
@@ -597,7 +616,7 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
             &line,
             Point::new(words.x, y),
             look::NAME,
-            look::text(),
+            Ink::black().text,
             words.width,
         );
     }
@@ -606,7 +625,7 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
         &cell.facts,
         Point::new(words.x, y),
         look::CAPTION,
-        look::muted(),
+        card::QUIET,
         words.width,
     );
 
@@ -629,7 +648,7 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
             &cell.blurb,
             Point::new(words.x, y),
             (look::CAPTION, face),
-            look::muted(),
+            card::QUIET,
             words.width,
             cap,
         );
@@ -639,7 +658,10 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
         &cell.note,
         Point::new(words.x, y + LEAD),
         look::CAPTION,
-        noted(cell),
+        match cell.standing {
+            Standing::Coming => Ink::black().accent,
+            _ => card::QUIET,
+        },
         words.width,
     );
 }

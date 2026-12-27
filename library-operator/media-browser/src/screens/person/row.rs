@@ -23,7 +23,8 @@ use super::page::LINES;
 use super::walk::Rest;
 use crate::art::Art;
 use crate::audience::faces::Faces;
-use crate::views::{Card, Tone, area, artwork, card, progress, screen, strip, wall};
+use crate::look::Ink;
+use crate::views::{Card, Picture, Tone, area, artwork, card, progress, screen, strip, wall};
 
 // How far a band may reach past the edge of the row and still count as
 // inside it: the rounding of a scroll that rests a poster on the edge.
@@ -175,14 +176,17 @@ pub fn draw<A: Art>(
         }
         artwork(
             frame,
+            &Ink::black(),
             store,
-            item.library(),
-            item.art(),
+            Picture {
+                library: item.library(),
+                art: item.art(),
+                name: item.name(),
+            },
             slot,
-            item.name(),
             Tone::Full,
         );
-        progress::draw(frame, item, slot);
+        progress::draw(frame, &Ink::black(), item, slot);
         // The letters of the faces and a card's lines clip to their own
         // bands, and those clips do not inherit the row's, so they would
         // draw past the edge of the row. The faces stand at the left of the
@@ -193,7 +197,7 @@ pub fn draw<A: Art>(
         }
         let band = wall::caption(&cells, slot);
         if band.x >= region.x - EDGE && band.x + band.width <= right + EDGE {
-            card::draw(frame, item, band, None);
+            card::draw(frame, &Ink::black(), item, band, None);
         }
     }
 }

@@ -672,7 +672,12 @@ fn the_lights_draw_over_the_home_page() {
     assert!(browser.lights.is_some());
     let state = crate::screens::loading::Loading::entered(PRESS, String::new());
     let curtain = state.curtain(PRESS);
-    assert!(browser.top().front(&browser.store, curtain).is_none());
+    assert!(
+        browser
+            .top()
+            .front(&browser.store, browser.grounding.footing(), curtain, PRESS)
+            .is_none()
+    );
     let _ = browser.view();
 }
 
@@ -795,4 +800,67 @@ fn the_outline_leaves_the_page_while_the_curtain_covers_it() {
 
     browser.tick(PRESS + 5.0 + look::RETURN);
     assert!(browser.drawn().is_some());
+}
+
+// A film ends over this page, and the room comes up. How far up it is once
+// the usual lift would be over.
+fn risen_after_a_film(browser: &mut Browser<Fake, NoArt>, bus: &FakeBus) -> f32 {
+    for (at, activity) in [(1.0, Activity::Playing), (5.0, Activity::Idle)] {
+        *bus.inbound.lock().expect("no test panics with the lock") = vec![status(activity)];
+        browser.pump(PRESS + at);
+        browser.tick(PRESS + at);
+    }
+    browser
+        .lights
+        .map_or(1.0, |state| state.level(PRESS + 5.0 + look::LIGHTS_UP))
+}
+
+fn on_pale(browser: &mut Browser<Fake, NoArt>) {
+    browser.store.get_mut().ground = Some(Shown::Ready(grounds::flat(true, 0xe0)));
+    browser.tick(PRESS);
+    assert!(browser.grounding.footing().pale());
+}
+
+#[test]
+fn the_lights_come_up_slowly_on_a_pale_page() {
+    let (mut browser, bus) = on_a_movie();
+    on_pale(&mut browser);
+    assert!(risen_after_a_film(&mut browser, &bus) < 0.9);
+}
+
+#[test]
+fn the_lights_come_up_at_the_usual_pace_on_a_home_page_with_a_pale_banner() {
+    let bus = FakeBus::default();
+    let mut browser = Browser::new(
+        Fake {
+            movies: 3,
+            recent: true,
+            ..Fake::default()
+        },
+        NoArt::default(),
+    )
+    .with_bus(
+        Some(Box::new(bus.clone())),
+        PLAY_TOPIC.into(),
+        AUDIENCE_TOPIC.into(),
+    );
+    on_pale(&mut browser);
+    assert_eq!(risen_after_a_film(&mut browser, &bus), 1.0);
+}
+
+// The curtain dims the room before the `Player` says a word, so a pale page
+// that no film covered must not come back at full in one frame.
+#[test]
+fn a_pale_page_comes_up_slowly_from_a_curtain_the_player_never_answered() {
+    let (mut browser, bus) = on_a_movie();
+    on_pale(&mut browser);
+    browser.key("enter");
+    browser.tick(PRESS + 5.0);
+
+    *bus.inbound.lock().expect("no test panics with the lock") = vec![Moment::Wake];
+    browser.pump(PRESS + 5.0);
+
+    let lights = browser.lights.expect("the room comes up");
+    assert!(lights.level(PRESS + 5.0) < 0.5);
+    assert!(lights.level(PRESS + 5.0 + look::LIGHTS_UP) < 0.9);
 }

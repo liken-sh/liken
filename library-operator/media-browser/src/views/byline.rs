@@ -13,7 +13,7 @@ use iced_winit::core::{Color, Point, Rectangle};
 use super::clock::strip::{CIRCLE, circle, circle_in, circles_width};
 use super::{area, ink, label, progress, text};
 use crate::audience::faces::Faces;
-use crate::look;
+use crate::look::{self, Ink};
 
 // The word a card starts its line with, and the space after it.
 const BY: &str = "by";
@@ -76,6 +76,7 @@ fn card(band: Rectangle, people: usize) -> Card {
 /// their `Person` names.
 pub fn carded(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     people: &[String],
     band: Rectangle,
     faces: &Faces,
@@ -87,7 +88,7 @@ pub fn carded(
             content,
             Point::new(x, band.center_y()),
             look::CAPTION,
-            look::muted(),
+            ink.muted,
         );
     };
     words(frame, line.word, BY);
@@ -134,6 +135,7 @@ fn named(names: &[&str], width: f32) -> (usize, String) {
 /// the height it took, which is nothing where nobody did.
 pub fn paged(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     people: &[String],
     at: Point,
     width: f32,
@@ -145,14 +147,20 @@ pub fn paged(
     let names: Vec<&str> = people.iter().map(|name| faces.called(name)).collect();
     let (shown, words) = named(&names, width);
     let middle = at.y + height() / 2.0;
-    let start = circled(frame, &people[..shown], Point::new(at.x, middle), faces);
+    let start = circled(
+        frame,
+        ink,
+        &people[..shown],
+        Point::new(at.x, middle),
+        faces,
+    );
     let room = width - (start - at.x);
     written(
         frame,
         &text::measured_cut(&words, look::FACTS, room),
         Point::new(start, middle),
         look::FACTS,
-        look::text(),
+        ink.text,
     );
     height()
 }
@@ -161,6 +169,7 @@ pub fn paged(
 /// faces of the people at the screen, and their names.
 pub fn from(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     people: &[String],
     band: Rectangle,
     faces: &Faces,
@@ -172,9 +181,9 @@ pub fn from(
         word + circles_width(people.len()) + NAMES_GAP + text::measured(&names, look::FACTS);
     let left = band.x + (band.width - taken) / 2.0;
     let middle = band.center_y();
-    let muted = look::muted();
+    let muted = ink.muted;
     written(frame, "from", Point::new(left, middle), look::FACTS, muted);
-    let start = circled(frame, people, Point::new(left + word, middle), faces);
+    let start = circled(frame, ink, people, Point::new(left + word, middle), faces);
     written(frame, &names, Point::new(start, middle), look::FACTS, muted);
 }
 
@@ -182,6 +191,7 @@ pub fn from(
 // where the words after them start.
 fn circled(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     people: &[String],
     at: Point,
     faces: &Faces,
@@ -189,7 +199,13 @@ fn circled(
     let width = circles_width(people.len());
     let row = area(at.x, at.y - CIRCLE / 2.0, width, CIRCLE);
     for (index, name) in people.iter().enumerate() {
-        circle(frame, circle_in(row, index), &faces.viewer(name), faces);
+        circle(
+            frame,
+            ink,
+            circle_in(row, index),
+            &faces.viewer(name),
+            faces,
+        );
     }
     at.x + width + NAMES_GAP
 }

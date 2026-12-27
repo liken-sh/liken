@@ -7,9 +7,10 @@
 // opacity over black. The linear upscale of a tiny image is the blur, so
 // the browser needs no blur crate.
 
-use iced_winit::core::Rectangle;
+use iced_winit::core::{Color, Rectangle};
 
 use super::wall::{GAP, poster_width};
+use crate::look;
 use crate::views::{area, wall};
 
 /// The width the ground decodes at; the height follows the art's ratio.
@@ -21,10 +22,13 @@ pub const GROUND: u32 = 24;
 /// the words reads as a dark backdrop and never fights the sharp art. It
 /// is the image's own opacity and not a veil over it, because a fill
 /// draws under every image of its layer. The surface blends in linear
-/// light, so 0.18 reads as about 46% brightness on a white backdrop and
-/// about 21% on a mid-grey one; 0.4 left a white backdrop light enough
-/// to hide a title.
-pub const GROUND_TONE: f32 = 0.18;
+/// light, so 0.075 reads as about a third of the brightness of a white
+/// backdrop. At 0.18 the words on a white one were at 2.5 to 1.
+pub const GROUND_TONE: f32 = 0.075;
+
+/// The color of every line under a card's title. The muted gray of the other
+/// screens is too dark for words over art.
+pub const QUIET: Color = look::ON_PLATE;
 
 /// The box a card's 16:9 art draws in: a gap in from the card's left and
 /// top, at the height the wall measured.

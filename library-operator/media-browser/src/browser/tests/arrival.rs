@@ -57,7 +57,6 @@ fn back_from_a_row_opened_again_from_the_wall_closes_the_row() {
     let mut browser = on_card(1);
     browser.key("enter");
     browser.key("down");
-    browser.key("down");
     browser.key("enter");
 
     browser.key("escape");

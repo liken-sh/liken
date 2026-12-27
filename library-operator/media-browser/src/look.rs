@@ -10,6 +10,10 @@
 use iced_winit::core::Color;
 use liken_iced::{palette, screen};
 
+mod ink;
+
+pub use ink::Ink;
+
 /// The ground the client fills. It is the clear color of every frame and every
 /// capture.
 ///
@@ -18,23 +22,23 @@ use liken_iced::{palette, screen};
 /// to be the same black, or the panel shows a seam where one ends.
 pub const BACKGROUND: Color = Color::BLACK;
 
-pub use liken_iced::screen::{muted, text, track};
+use liken_iced::screen::{muted, text, track};
 
 /// The color of the part under a name in a stripe: the muted ink at a
 /// lower opacity, so a character's name reads as an aside to the
 /// person's.
-pub fn faint() -> Color {
+fn faint() -> Color {
     Color { a: 0.72, ..muted() }
 }
 
 /// The accent that marks focus. It is also the fill of a bar, the way the
 /// other screens draw one.
-pub use liken_iced::screen::fill as accent;
+use liken_iced::screen::fill as accent;
 
 /// The thin line under a block's heading and between the groups of a
 /// table, the dark scheme's `--rule`, the color a page draws a table's
 /// borders in.
-pub fn rule() -> Color {
+fn rule() -> Color {
     palette::dark().rule
 }
 
@@ -44,15 +48,14 @@ pub fn slot() -> Color {
     palette::dark().page
 }
 
-/// The darkest end of the scrim panel, at the left edge where the text
-/// column starts.
-pub fn shade() -> Color {
-    Color::from_rgba(0.0, 0.0, 0.0, 0.94)
-}
+/// The part nobody has watched of a bar along the foot of a picture on a
+/// title's page. It is dark and opaque, and light enough to show on a dark
+/// page.
+pub const PICTURE_TRACK: Color = Color::from_rgb8(0x3c, 0x3f, 0x46);
 
-/// The fill the person picker draws over the whole screen. It is darker
-/// than the text panel's shade, because the picker is a modal question
-/// and the screen behind it must not compete with it.
+/// The fill the person picker draws over the whole screen. It is nearly
+/// opaque, because the picker is a modal question and the screen behind it
+/// must not compete with it.
 pub fn picker_shade() -> Color {
     Color::from_rgba(0.0, 0.0, 0.0, 0.96)
 }
@@ -78,22 +81,21 @@ pub const MARK_GAP: f32 = 4.0;
 /// The color of the focus stroke and of the underline that marks the
 /// current member of a strip: the accent, a little translucent, so the
 /// art shows through it.
-pub fn mark() -> Color {
+fn mark() -> Color {
     Color {
         a: 0.75,
         ..accent()
     }
 }
 
-/// The ground under a page's own art, such as the episode wall of a
-/// series. It is nearly opaque, so the stills sit on near-black and the
-/// backdrop shows through only as a trace.
-pub fn ground() -> Color {
+/// The quiet words on a plate of the slot color, such as a mark at rest.
+pub const ON_PLATE: Color = Color::from_rgb8(0xc9, 0xcd, 0xd2);
+
+/// The fill of a small plate over art or over black, such as a bar of a wall's
+/// rail. It is nearly opaque, so the words on it read over any art.
+pub fn plate() -> Color {
     Color::from_rgba(0.0, 0.0, 0.0, 0.9)
 }
-
-/// The far end of every gradient over art. It leaves the art as it is.
-pub const CLEAR: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.0);
 
 /// One step of the type scale. Every line of text the browser draws is at
 /// one of these five sizes, in logical pixels, so two kinds of text
@@ -162,10 +164,6 @@ pub const FACE: f32 = Step::Caption.size();
 /// The size of a page's title, where the item has no logo.
 pub const TITLE: f32 = Step::Display.size();
 
-/// The size of a title inside a header of a fixed height, where the item
-/// has no logo.
-pub const HEAD_TITLE: f32 = Step::Title.size();
-
 /// The size of a page's facts line.
 pub const FACTS: f32 = Step::Body.size();
 
@@ -229,6 +227,20 @@ pub const LIGHTS_DOWN: f64 = 1.2;
 /// most of the way up as the last of the film goes. Tuned by eye.
 pub const LIGHTS_UP: f64 = 0.3;
 
+/// How long the room takes to come back up onto a pale page, in seconds. A
+/// white page that came up as fast as `LIGHTS_UP` after a dark film would
+/// flash.
+pub const LIGHTS_UP_PALE: f64 = 0.9;
+
+/// How long a page whose ground is on its way stays black before it draws
+/// its words in light ink, in seconds. Most grounds land sooner, and a page
+/// that drew at once would turn its words from light to dark.
+pub const WORDS_AFTER: f64 = 0.4;
+
+/// How long a page takes to rise out of black when its ground lands after a
+/// wait, in seconds.
+pub const RISE: f64 = 0.3;
+
 /// How long the focus outline takes to glide from the slot focus left to
 /// the slot focus moved to, in seconds. All four edges move together, so
 /// the outline slides and changes size on the way, and arrives in one
@@ -279,14 +291,15 @@ pub const BREATH_LIFT: f32 = 0.5;
 
 /// The color of the focus outline at the top of a breath: the accent,
 /// opaque, lifted toward the text color by `BREATH_LIFT`.
-pub fn breath_peak() -> Color {
+fn breath_peak() -> Color {
     mixed(accent(), text(), BREATH_LIFT)
 }
 
 /// The color of the focus outline at this point of a breath, from 0 at the
-/// mark's color to 1 at the breath's peak. Only the color changes.
-pub fn breathed(level: f32) -> Color {
-    mixed(mark(), breath_peak(), level.clamp(0.0, 1.0))
+/// mark's color of this ink to 1 at the breath's peak. Only the color
+/// changes.
+pub fn breathed(ink: &Ink, level: f32) -> Color {
+    mixed(ink.mark, ink.breath, level.clamp(0.0, 1.0))
 }
 
 // The color this share of the way from one color to another, opacity
@@ -394,24 +407,6 @@ mod tests {
     }
 
     #[test]
-    fn the_veil_over_art_is_black_and_only_the_alpha_differs() {
-        assert_eq!(shade().r, 0.0);
-        assert_eq!(shade().g, 0.0);
-        assert_eq!(shade().b, 0.0);
-        assert!(shade().a > CLEAR.a);
-        assert_eq!(CLEAR.a, 0.0);
-    }
-
-    #[test]
-    fn the_picker_covers_the_screen_in_a_darker_black_than_the_text_panel() {
-        assert_eq!(
-            (picker_shade().r, picker_shade().g, picker_shade().b),
-            (0.0, 0.0, 0.0)
-        );
-        assert!(picker_shade().a > shade().a);
-    }
-
-    #[test]
     fn the_way_back_takes_as_long_as_the_way_out() {
         const { assert!(RETURN > 0.0) };
         const { assert!(RETURN == DEPARTURE) };
@@ -423,6 +418,7 @@ mod tests {
         const { assert!(LIGHTS_FLOOR < 1.0) };
         const { assert!(LIGHTS_UP < LIGHTS_DOWN) };
         const { assert!(LIGHTS_UP < RETURN) };
+        const { assert!(LIGHTS_UP < LIGHTS_UP_PALE) };
     }
 
     #[test]
@@ -439,9 +435,10 @@ mod tests {
 
     #[test]
     fn a_breath_runs_from_the_marks_color_to_its_peak() {
-        assert_eq!(breathed(0.0), mark());
-        assert_eq!(breathed(1.0), breath_peak());
-        assert_eq!(breathed(2.0), breath_peak());
+        let ink = Ink::black();
+        assert_eq!(breathed(&ink, 0.0), mark());
+        assert_eq!(breathed(&ink, 1.0), breath_peak());
+        assert_eq!(breathed(&ink, 2.0), breath_peak());
     }
 
     #[test]
@@ -466,12 +463,11 @@ mod tests {
     }
 
     // Every role, by its name.
-    const ROLES: [(&str, f32); 16] = [
+    const ROLES: [(&str, f32); 15] = [
         ("NAME", NAME),
         ("CAPTION", CAPTION),
         ("FACE", FACE),
         ("TITLE", TITLE),
-        ("HEAD_TITLE", HEAD_TITLE),
         ("FACTS", FACTS),
         ("TAGLINE", TAGLINE),
         ("PLOT", PLOT),

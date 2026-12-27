@@ -8,7 +8,7 @@ use iced_widget::canvas;
 use iced_winit::core::Rectangle;
 
 use crate::catalog::{GenreSort, Query, SeasonSort, Sort};
-use crate::look;
+use crate::look::{self, Ink};
 use crate::screens::{Item, facts};
 use crate::views::{area, rail, rounded, screen, text, wall};
 
@@ -109,6 +109,7 @@ pub fn draw(
         focus.and_then(|cell| barred_at(cell, query)),
         rail::Side::Right,
         rail::Fit::Fitted,
+        look::plate(),
     );
 }
 
@@ -132,9 +133,9 @@ pub fn focused(region: Rectangle, bars: &[Jump], query: &Query, cell: usize) -> 
 // so it reads as a control and not as one more bar.
 fn pressed(frame: &mut canvas::Frame<Renderer>, cell: Rectangle, word: &str) {
     let bounds = sort_box(cell);
-    frame.fill(&rounded(bounds, ROUND), look::track());
+    frame.fill(&rounded(bounds, ROUND), Ink::black().track);
     let shown = text::cut(word, look::HEADING, bounds.height);
-    text::downward(frame, &shown, bounds, look::HEADING, look::text());
+    text::downward(frame, &shown, bounds, look::HEADING, Ink::black().text);
 }
 
 // The button's own box inside its cell: one bar of the rail's width.

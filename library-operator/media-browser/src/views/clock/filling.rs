@@ -1,7 +1,8 @@
 // The mark that shows how much of the catalog this screen has: the liken
 // mark inside a thin ring that fills clockwise from the top. It is an
 // indicator, so it is no target of the strip's focus. It draws in the
-// strip, one gap to the left of whatever the strip draws farthest left.
+// strip, one gap past the strip's last part: to the left of it, or to the
+// right of it on a strip at the left.
 //
 // The renderer draws a path with no antialiasing, and at this size the
 // steps of an edge are as wide as the ring's line. So the mark is a small
@@ -19,10 +20,10 @@ use iced_widget::image::Handle;
 use iced_winit::core::{Color, Point, Rectangle, Vector};
 use liken_iced::mark::{self, Placed};
 
-use super::middle;
-use super::strip::{GAP, circles_at, glass_at};
+use super::strip::{GAP, Side, circles_at, glass_at};
+use crate::look::Ink;
 use crate::motion::Ring;
-use crate::views::ramp::{encode, premultiplied};
+use crate::views::plate::{encode, premultiplied};
 use crate::views::{area, field, pixels};
 
 // The ring's radius to the middle of its line, and the line's width. The
@@ -47,18 +48,31 @@ const MARGIN: f32 = LINE / 2.0 + 1.0;
 
 /// The box of the ring in a frame this wide, beside a row of this many
 /// circles, or beside the text field where the strip draws one.
-pub fn at(width: f32, field: bool, circles: usize) -> Rectangle {
-    let beside = match (field, circles) {
-        (true, _) => field::bounds(width).x,
-        (false, 0) => glass_at(width).x,
-        (false, circles) => circles_at(width, circles).x,
+pub fn at(side: Side, width: f32, field: bool, circles: usize) -> Rectangle {
+    let across = RADIUS * 2.0;
+    let glass = glass_at(side, width, circles);
+    let x = match (side, field, circles) {
+        (Side::Left, _, _) => glass.x + glass.width + GAP,
+        (Side::Right, true, _) => field::bounds(width).x - GAP - across,
+        (Side::Right, false, 0) => glass.x - GAP - across,
+        (Side::Right, false, circles) => circles_at(side, width, circles).x - GAP - across,
     };
-    let side = RADIUS * 2.0;
-    area(beside - GAP - side, middle() - RADIUS, side, side)
+    area(x, side.middle() - RADIUS, across, across)
+}
+
+// The colors of the part of the ring that is not filled and of the part that
+// is. A composed page has a track and an accent of its own, because the light
+// ones disappear on a pale page.
+fn colors(ink: &Ink) -> (Color, Color) {
+    match *ink == Ink::black() {
+        true => (TRACK, FILL),
+        false => (ink.track, ink.accent),
+    }
 }
 
 /// Draw the ring and the mark in this box.
-pub fn draw(frame: &mut canvas::Frame<Renderer>, at: Rectangle, ring: Ring) {
+pub fn draw(frame: &mut canvas::Frame<Renderer>, ink: &Ink, at: Rectangle, ring: Ring) {
+    let (track, fill) = colors(ink);
     let density = pixels::density();
     // The picture starts on a whole panel pixel, so each of its pixels
     // covers one of the panel's.
@@ -71,6 +85,8 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, at: Rectangle, ring: Ring) {
         center: at.center() - corner,
         share: stepped(ring.share, density),
         phase: ring.phase,
+        track,
+        fill,
     };
     let across = side as f32 / density;
     frame.draw_image(
@@ -97,6 +113,8 @@ struct Shape {
     center: Vector,
     share: f32,
     phase: f64,
+    track: Color,
+    fill: Color,
 }
 
 thread_local! {
@@ -168,7 +186,7 @@ impl Shape {
     fn rgba(&self) -> Vec<u8> {
         let center = Point::ORIGIN + self.center * self.density;
         let hexagons: Vec<Drawn> = self.hexagons(center).map(Drawn::new).collect();
-        let (track, fill) = (premultiplied(TRACK), premultiplied(FILL));
+        let (track, fill) = (premultiplied(self.track), premultiplied(self.fill));
         let (radius, half) = (RADIUS * self.density, LINE / 2.0 * self.density);
         let mut pixels = Vec::with_capacity((self.side * self.side * 4) as usize);
         for row in 0..self.side {
@@ -186,7 +204,7 @@ impl Shape {
                     color = over(color, hexagon.color, covered(edge));
                 }
                 pixels.extend(match color[3] > 0.0 {
-                    true => encode(color, 0.5),
+                    true => encode(color),
                     false => [0; 4],
                 });
             }
@@ -258,21 +276,21 @@ mod tests {
     #[test]
     fn the_ring_ends_one_gap_before_the_part_of_the_strip_beside_it() {
         let cases = [
-            ("two people", false, 2, circles_at(WIDTH, 2).x),
-            ("nobody", false, 0, glass_at(WIDTH).x),
+            ("two people", false, 2, circles_at(Side::Right, WIDTH, 2).x),
+            ("nobody", false, 0, glass_at(Side::Right, WIDTH, 0).x),
             ("a search", true, 0, field::bounds(WIDTH).x),
             ("a search with people", true, 2, field::bounds(WIDTH).x),
         ];
         for (name, field, circles, beside) in cases {
-            let ring = at(WIDTH, field, circles);
+            let ring = at(Side::Right, WIDTH, field, circles);
             assert_eq!(ring.x + ring.width + GAP, beside, "{name}");
         }
     }
 
     #[test]
     fn the_ring_is_on_the_line_of_the_strip_and_inside_its_band() {
-        let ring = at(WIDTH, false, 2);
-        assert_eq!(ring.center_y(), glass_at(WIDTH).center_y());
+        let ring = at(Side::Right, WIDTH, false, 2);
+        assert_eq!(ring.center_y(), glass_at(Side::Right, WIDTH, 0).center_y());
         assert!(ring.y - LINE / 2.0 > 0.0);
         assert!(ring.y + ring.height + LINE / 2.0 < band::HEIGHT);
     }
@@ -287,6 +305,8 @@ mod tests {
             center: Vector::new(middle, middle),
             share,
             phase: 0.0,
+            track: TRACK,
+            fill: FILL,
         };
         let at = |from: f32| ((middle + from) * density) as usize;
         let start = (at(from.1) * shape.side as usize + at(from.0)) * 4;
@@ -327,7 +347,7 @@ mod tests {
                     let edge = off_polygon(&placed.points, pixel) - placed.stroke_width / 2.0;
                     over(color, premultiplied(placed.fill), covered(edge))
                 });
-                encode(color, 0.5)
+                encode(color)
             })
             .collect()
     }
@@ -340,6 +360,8 @@ mod tests {
             center: Vector::new(RADIUS + MARGIN + 0.3, RADIUS + MARGIN + 0.2),
             share,
             phase,
+            track: TRACK,
+            fill: FILL,
         }
     }
 
@@ -424,6 +446,8 @@ mod tests {
             center: Vector::new(4.0, 4.0),
             share,
             phase: 0.0,
+            track: TRACK,
+            fill: FILL,
         };
         let first = picture(shape(0.5)).id();
         assert_eq!(picture(shape(0.5)).id(), first);

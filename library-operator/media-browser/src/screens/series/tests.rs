@@ -142,28 +142,26 @@ fn with_a_trailer() -> (Series, Serials) {
 }
 
 #[test]
-fn only_a_series_with_a_trailer_file_draws_the_button() {
+fn only_a_series_with_a_trailer_file_offers_its_trailer() {
+    let offers = |page: &Series| page.row().contains(&Focus::Buttons(0));
     let (bare, _) = page(Serials::default());
-    assert!(bare.buttons().is_empty());
-
+    assert!(!offers(&bare));
     let (held, _) = with_a_trailer();
-    assert_eq!(held.buttons(), [row::Button::Trailer]);
+    assert!(offers(&held));
 }
 
 #[test]
-fn up_from_the_first_row_reaches_the_button_and_down_returns_to_the_wall() {
-    let (mut page, mut source) = with_a_trailer();
-    assert_eq!(pressed(&mut page, &mut source, "up"), Focus::Buttons(0));
-    assert_eq!(pressed(&mut page, &mut source, "right"), Focus::Buttons(0));
-    assert_eq!(pressed(&mut page, &mut source, "down"), Focus::Still(0));
-}
-
-#[test]
-fn left_from_the_button_returns_to_the_still_the_wall_last_held() {
+fn up_from_the_first_row_reaches_the_playback_row_and_down_returns_to_the_wall() {
     let (mut page, mut source) = with_a_trailer();
     page.focus = Focus::Still(2);
-    assert_eq!(pressed(&mut page, &mut source, "up"), Focus::Buttons(0));
-    assert_eq!(pressed(&mut page, &mut source, "left"), Focus::Still(2));
+    assert_eq!(pressed(&mut page, &mut source, "up"), Focus::Episode(2, 0));
+    let last = page.row().len() - 1;
+    for _ in 0..=last {
+        pressed(&mut page, &mut source, "right");
+    }
+    assert_eq!(page.focus, Focus::Buttons(0));
+    assert_eq!(page.focused().map(|still| still.episode), Some(3));
+    assert_eq!(pressed(&mut page, &mut source, "down"), Focus::Still(2));
 }
 
 #[test]
@@ -205,6 +203,24 @@ fn down_from_the_button_of_a_series_with_no_episodes_reaches_the_stripes() {
     assert_eq!(pressed(&mut page, &mut source, "down"), Focus::Stripe(0, 0));
 }
 
+// A series with no episodes has no wall, so its row is the first rung of the
+// page, and every way back up ends there.
+#[test]
+fn a_series_with_no_episodes_opens_on_its_button_and_up_returns_to_it() {
+    let (mut page, mut source) = credited(Serials {
+        empty: true,
+        trailer: true,
+        ..Serials::default()
+    });
+    assert_eq!(page.focus, Focus::Buttons(0));
+
+    assert_eq!(pressed(&mut page, &mut source, "down"), Focus::Stripe(0, 0));
+    assert_eq!(pressed(&mut page, &mut source, "up"), Focus::Buttons(0));
+
+    page.reread(&mut source);
+    assert_eq!(page.focus, Focus::Buttons(0));
+}
+
 #[test]
 fn a_press_past_the_button_row_plays_nothing() {
     let (mut page, mut source) = with_a_trailer();
@@ -219,7 +235,7 @@ fn a_reread_whose_trailer_left_returns_focus_to_the_wall() {
     source.trailer = false;
     page.reread(&mut source);
     assert_eq!(page.focus, Focus::Still(0));
-    assert!(page.buttons().is_empty());
+    assert!(!page.row().contains(&Focus::Buttons(0)));
 }
 
 #[test]
@@ -257,7 +273,8 @@ fn the_first_and_the_last_row_of_a_page_hold_focus() {
         unproduced: true,
         ..Serials::default()
     });
-    assert_eq!(still(pressed(&mut page, &mut source, "up")), 0);
+    page.focus = Focus::Episode(0, 0);
+    assert!(matches!(page.key("up", &mut source), Step::Still));
     page.focus = Focus::Still(13);
     assert_eq!(still(pressed(&mut page, &mut source, "down")), 13);
 }
@@ -331,11 +348,10 @@ fn down_from_the_last_row_reaches_the_stripes_and_up_returns_to_it() {
 }
 
 #[test]
-fn the_header_shows_the_series_own_plot_while_a_stripe_holds_focus() {
+fn the_header_keeps_its_episode_while_a_stripe_holds_focus() {
     let (mut page, mut source) = credited(Serials::default());
     page.focus = Focus::Stripe(1, 0);
-    assert!(page.focused().is_none());
-    assert_eq!(page.plot, "The series' own plot.");
+    assert_eq!(page.focused().map(|still| still.episode), Some(1));
     assert_eq!(
         pressed(&mut page, &mut source, "right"),
         Focus::Stripe(1, 0)

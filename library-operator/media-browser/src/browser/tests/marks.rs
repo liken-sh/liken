@@ -58,9 +58,8 @@ fn press_mark(browser: &mut Browser<Fake, NoArt>, mark: Mark) {
         .marks()
         .iter()
         .position(|held| *held == mark)
-        .expect("the status line holds the mark");
-    browser.key("down");
-    for _ in 0..index {
+        .expect("the row holds the mark");
+    for _ in 0..showing_page(browser).buttons().len() + index {
         browser.key("right");
     }
     browser.key("enter");
@@ -138,8 +137,9 @@ fn clear_progress_on_an_episode_publishes_position_zero_with_its_numbers() {
     browser.key("enter");
     browser.key("enter");
     browser.key("enter");
-    browser.key("down");
-    browser.key("right");
+    for _ in 0..3 {
+        browser.key("right");
+    }
 
     browser.key("enter");
 

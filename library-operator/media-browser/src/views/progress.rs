@@ -1,7 +1,7 @@
 // The bar that says how far a play of one slot's work reached: a faint
-// track the width of the art, with the watched share of it bright. The bar
-// lies along the foot of the art and not inside it, because every mesh of
-// a layer draws under every image of that layer, so a fill inside the art
+// track the width of the art, with the watched share of it bright. On black
+// the bar lies along the foot of the art and not inside it, because every mesh
+// of a layer draws under every image of that layer, so a fill inside the art
 // would never show. While more than one person watches, a film's poster
 // also draws a face for each of them who has a play of it, in a row along
 // the inside of its foot. The faces are images, so they draw over the
@@ -9,12 +9,12 @@
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
-use iced_winit::core::Rectangle;
+use iced_winit::core::{Color, Rectangle};
 
-use super::{Card, area, pixels, text};
+use super::{Card, area, pixels, plate, text};
 use crate::audience::Viewer;
 use crate::audience::faces::{Face, Faces};
-use crate::look;
+use crate::look::{self, Ink};
 
 /// How tall the bar is, in logical pixels: thin enough to read as a mark on
 /// the art and not as a row of its own.
@@ -35,21 +35,51 @@ pub fn bar(slot: Rectangle, fraction: f32) -> (Rectangle, Rectangle) {
     (track, watched)
 }
 
-/// Draw the bar under one slot's art, and nothing for a slot no play names.
-pub fn draw<T: Card>(frame: &mut canvas::Frame<Renderer>, card: &T, slot: Rectangle) {
+/// Draw the bar of one slot, and nothing for a slot no play names. On black it
+/// is under the art. On a title's page it is inside the foot of the art, light
+/// on a dark track, because a light bar is lost on a light page and a dark one
+/// on a dark picture.
+pub fn draw<T: Card>(frame: &mut canvas::Frame<Renderer>, ink: &Ink, card: &T, slot: Rectangle) {
     let Some(fraction) = card.watched() else {
         return;
     };
-    fill(frame, slot, fraction);
+    if *ink == Ink::black() {
+        fill(frame, ink, slot, fraction);
+        return;
+    }
+    let (track, watched) = inside(slot, fraction);
+    plate::fill(frame, pixels::level(track), look::PICTURE_TRACK);
+    if watched.width > 0.0 {
+        plate::fill(frame, pixels::level(watched), Ink::black().text);
+    }
+}
+
+// The bar inside the foot of the art. Its two parts are pictures of one color,
+// which draw over the art where a fill would draw under it.
+fn inside(slot: Rectangle, fraction: f32) -> (Rectangle, Rectangle) {
+    let art = Rectangle {
+        height: slot.height - HEIGHT,
+        ..slot
+    };
+    bar(art, fraction)
 }
 
 /// Draw the bar along the foot of this box at this share. A page that holds
 /// the share itself, and not a card that answers it, names the share here.
-pub fn fill(frame: &mut canvas::Frame<Renderer>, slot: Rectangle, fraction: f32) {
+pub fn fill(frame: &mut canvas::Frame<Renderer>, ink: &Ink, slot: Rectangle, fraction: f32) {
     let (track, watched) = bar(slot, fraction);
-    pixels::fill(frame, pixels::level(track), look::faint());
+    pixels::fill(frame, pixels::level(track), track_of(ink));
     if watched.width > 0.0 {
-        pixels::fill(frame, pixels::level(watched), look::text());
+        pixels::fill(frame, pixels::level(watched), ink.text);
+    }
+}
+
+/// The color of the part of a bar nobody has watched. The track of the ink
+/// on black is the volume row's green, so a bar on black takes the faint ink.
+pub fn track_of(ink: &Ink) -> Color {
+    match *ink == Ink::black() {
+        true => ink.faint,
+        false => ink.track,
     }
 }
 
@@ -121,7 +151,8 @@ pub fn face(frame: &mut canvas::Frame<Renderer>, at: Rectangle, viewer: &Viewer,
         &letter,
         area(at.x, at.center_y() - line / 2.0, at.width, line),
         look::FACE,
-        look::text(),
+        // The disc under the letter is over a poster, on every page.
+        Ink::black().text,
     );
 }
 
@@ -145,6 +176,16 @@ mod tests {
 
     fn slot() -> Rectangle {
         area(100.0, 200.0, 300.0, 450.0)
+    }
+
+    // The bar of a title's page is on the picture and nowhere on the page.
+    #[test]
+    fn a_bar_inside_the_art_ends_at_its_foot() {
+        let (track, watched) = inside(slot(), 0.5);
+        assert_eq!(track.y + track.height, slot().y + slot().height);
+        assert_eq!((track.x, track.width), (slot().x, slot().width));
+        assert_eq!((watched.y, watched.width), (track.y, 150.0));
+        assert_eq!(look::PICTURE_TRACK.a, 1.0);
     }
 
     #[test]

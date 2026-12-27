@@ -25,7 +25,7 @@ use crate::catalog::{Identity, Selection, Source};
 use crate::clock;
 use crate::harness::{Screen, Waker};
 use crate::log::Log;
-use crate::look;
+use crate::look::{self, Ink};
 use crate::motion::{Breath, Filling, Outline, Pace};
 use crate::screens::person::biography::Biographies;
 use crate::screens::upnext::{self, Next};
@@ -35,6 +35,8 @@ use crate::views;
 // This screen's copies of the stores beside the main ones, and the mark of
 // a catalog that is still arriving.
 mod copies;
+// The ground under the page on top, and how the page rises when it lands.
+mod grounding;
 mod keys;
 // The words the log lines use for screens, presses, and activities.
 mod lines;
@@ -59,6 +61,7 @@ mod refresh;
 // move across them.
 mod stack;
 
+use grounding::Grounding;
 use keys::key_of;
 use marks::Marks;
 use recommend::Recommending;
@@ -208,6 +211,8 @@ pub struct Browser<S: Source, A: Art> {
     // inside one page, so the outline compares this count before and after
     // a press.
     pages: u64,
+    // What the page on top, or the home page's banner, stands on.
+    grounding: Grounding,
 }
 
 // How long focus stands still before the browser asks the store for the
@@ -275,6 +280,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             pace: Pace::default(),
             breath: Breath::default(),
             pages: 0,
+            grounding: Grounding::default(),
         }
     }
 
@@ -781,16 +787,49 @@ impl<S: Source, A: Art> Browser<S, A> {
         changed
     }
 
+    // Whether the screen under a picker goes all the way to black. A
+    // picker's own shade lets a trace of the screen through, and a trace of a
+    // light page is a mid gray with its words still on it.
+    fn hidden(&self) -> bool {
+        let asking = self.picker_layer().is_some() || self.recommend_layer().is_some();
+        asking && self.top().titled() && self.grounding.footing().pale()
+    }
+
     // The browser is on the screen again, whether the film played
     // through or the `Play` never started, so the page comes back and the
     // lights come up with it.
     fn presented(&mut self) {
+        // A curtain dims the room with no word from the `Player`, so a page
+        // a `Play` never covered comes back up at the same pace.
+        // Only a title's page fills the frame with its color. The home page is
+        // black whatever card its banner shows.
+        let pale = self.top().titled() && self.grounding.footing().pale();
+        let up = match pale {
+            true => look::LIGHTS_UP_PALE,
+            false => look::LIGHTS_UP,
+        };
+        if self.curtain_stands() && self.lights.is_none() && pale {
+            self.lights = Some(lights::Lights::lifting(self.room(), self.clock, up));
+        }
         if let Some(state) = &mut self.loading {
             state.leave(self.clock);
         }
         if let Some(lights) = &mut self.lights {
-            lights.lift(self.clock);
+            lights.lift(self.clock, up);
         }
+    }
+
+    // How bright the room is now. The lights answer the `Player`, and the
+    // curtain dims the room on its own as the page leaves, so the room is at
+    // its floor by the second the light logo and name are at the centre, on a
+    // pale page too.
+    fn room(&self) -> f32 {
+        let lights = self.lights.map_or(1.0, |state| state.level(self.clock));
+        let away = self
+            .loading
+            .as_ref()
+            .map_or(0.0, |state| state.curtain(self.clock).away);
+        lights.min(1.0 - away * (1.0 - look::LIGHTS_FLOOR))
     }
 
     // The shade lifted, so the home page is read again where it is
@@ -921,6 +960,14 @@ impl<S: Source, A: Art> Browser<S, A> {
         };
         (!self.asleep()).then(|| views::clock::strip::Strip {
             time: self.time,
+            side: match self.top().titled() {
+                true => views::clock::strip::Side::Left,
+                false => views::clock::strip::Side::Right,
+            },
+            ink: match self.top().titled() {
+                true => self.grounding.footing().ink,
+                false => Ink::black(),
+            },
             field: self.top().field(),
             focus: self.on_strip.then_some(focus),
             viewers: match self.nobody_watching() {
@@ -1189,6 +1236,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         // a press, such as a re-read or the picker the ask raised, lands
         // where it is now.
         self.follow(None);
+        self.ask_for_the_ground();
     }
 
     fn view(&self) -> Element<'_, Self::Message, Theme, Renderer> {
@@ -1202,10 +1250,13 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         let screen = self.top().view(
             &self.store,
             &self.faces,
-            curtain,
-            !self.on_strip,
-            self.clock,
-            self.time,
+            screens::Drawing {
+                footing: self.grounding.footing(),
+                curtain,
+                held: !self.on_strip,
+                at: self.clock,
+                now: self.time,
+            },
         );
         // The outline draws over the layer that holds focus and under every
         // layer over that one, so the dim of the room covers an outline on
@@ -1232,34 +1283,37 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
         // brightness it pulses at.
         let mut layers = vec![screen];
         layers.extend(outlined(outline::Layer::Screen));
-        let level = self.lights.map_or(1.0, |state| state.level(self.clock));
-        if level < 1.0 {
-            layers.push(views::layers::dim(level));
-        }
-        if let Some(front) = curtain.and_then(|curtain| self.top().front(&self.store, curtain)) {
-            layers.push(front);
-        }
-
-        // The strip and the row are the browser's own layers over
-        // whatever screen is on the stack, so a page change under them
-        // neither resets them nor covers them. The backing goes under the
-        // strip where the screen draws art there.
-        let backing = self.top().strip_backing();
-        if backing > 0.0 {
-            layers.push(
-                canvas(views::clock::backing::Backing { level: backing })
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .into(),
-            );
-        }
-        layers.push(
+        let footing = self.grounding.footing();
+        let titled = self.top().titled();
+        let mut strip = vec![
             canvas(strip)
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into(),
-        );
-        layers.extend(outlined(outline::Layer::Strip));
+        ];
+        strip.extend(outlined(outline::Layer::Strip));
+        // The strip draws on the page color of a title's page, so it goes
+        // down with the room and rises with the page. On every other screen
+        // it is over the dim, on its own black band.
+        if titled {
+            layers.append(&mut strip);
+            if footing.risen < 1.0 {
+                layers.push(views::layers::dim(footing.risen));
+            }
+        }
+        let level = self.room();
+        if level < 1.0 {
+            layers.push(views::layers::dim(level));
+        }
+        if let Some(front) =
+            curtain.and_then(|curtain| self.top().front(&self.store, footing, curtain, self.clock))
+        {
+            layers.push(front);
+        }
+        layers.append(&mut strip);
+        if self.hidden() {
+            layers.push(views::layers::dim(0.0));
+        }
         if let Some(picker) = self.picker_layer() {
             layers.push(
                 canvas(picker)
@@ -1290,7 +1344,9 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
     // source wakes the loop itself, so an idle browser schedules nothing
     // and the loop waits on events.
     //
-    // Six things schedule a frame: the end of a rest; every frame of
+    // Seven things schedule a frame: the end of a rest; the ground of a
+    // page, which names the second its words draw while it is on its way and
+    // asks for every frame of the rise when it lands; every frame of
     // the loading state and of the lights beside it, which answer now on
     // every ask so the mark pulses and the room dims at the loop's own
     // floor rate; the volume row, which asks for a frame through each of
@@ -1319,10 +1375,13 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
             .shown()
             .then(|| self.filling.next_frame(at))
             .flatten();
-        [loading, lights, level, outline, minute, filling, self.rest]
-            .into_iter()
-            .flatten()
-            .min_by(f64::total_cmp)
+        let ground = drawing.then(|| self.grounding.next_frame(at)).flatten();
+        [
+            loading, lights, level, outline, minute, filling, ground, self.rest,
+        ]
+        .into_iter()
+        .flatten()
+        .min_by(f64::total_cmp)
     }
 }
 

@@ -61,6 +61,12 @@ fn a_fresh_page_lands_on_the_episode_to_watch_next() {
     assert_eq!(page.focus, Focus::Still(2));
 }
 
+// The marks the row offers the episode focus is on.
+fn marks(page: &Series) -> Vec<watch::Mark> {
+    let still = page.focused().expect("an episode has the row");
+    watch::marks(still.progress.as_ref())
+}
+
 #[test]
 fn an_update_keeps_an_open_row_and_the_mark_focus_is_on() {
     let (mut page, mut source) = opened(Serials {
@@ -72,7 +78,7 @@ fn an_update_keeps_an_open_row_and_the_mark_focus_is_on() {
     update(&mut page, &mut source, vec![done((1, 1)), midway((1, 5))]);
 
     assert_eq!(page.focus, Focus::EpisodeMark(4, 0));
-    assert_eq!(page.marks(), [watch::Mark::Watched, watch::Mark::Cleared]);
+    assert_eq!(marks(&page), [watch::Mark::Watched, watch::Mark::Cleared]);
 }
 
 #[test]
@@ -96,11 +102,11 @@ fn an_update_that_removes_the_mark_moves_focus_to_a_mark_of_the_same_row() {
         ..Serials::default()
     });
     page.focus = Focus::EpisodeMark(4, 0);
-    assert_eq!(page.marks()[0], watch::Mark::Watched);
+    assert_eq!(marks(&page)[0], watch::Mark::Watched);
 
     update(&mut page, &mut source, vec![done((1, 5))]);
 
-    assert_eq!(page.marks(), [watch::Mark::Cleared]);
+    assert_eq!(marks(&page), [watch::Mark::Cleared]);
     assert_eq!(page.focus, Focus::EpisodeMark(4, 0));
 }
 
@@ -114,7 +120,7 @@ fn an_update_that_removes_the_button_moves_focus_to_a_button_of_the_same_row() {
 
     update(&mut page, &mut source, Vec::new());
 
-    assert_eq!(page.buttons(), [row::Button::Play, row::Button::PickUp]);
+    assert_eq!(page.buttons(), [row::Button::Play]);
     assert_eq!(page.focus, Focus::Episode(4, 0));
 }
 

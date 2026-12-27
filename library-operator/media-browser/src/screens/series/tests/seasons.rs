@@ -127,19 +127,20 @@ fn a_key_the_rail_does_not_answer_holds_the_bar() {
 }
 
 #[test]
-fn the_foot_keeps_the_still_the_wall_last_held_while_a_bar_has_focus() {
+fn the_header_and_the_foot_are_about_the_still_the_focused_bar_goes_to() {
     let (mut screen, mut source) = longer();
     assert_eq!(still(pressed(&mut screen, &mut source, "right")), 1);
     assert_eq!(still(pressed(&mut screen, &mut source, "right")), 2);
     assert_eq!(still(pressed(&mut screen, &mut source, "right")), 3);
     assert_eq!(pressed(&mut screen, &mut source, "right"), Focus::Rail(0));
 
-    assert!(screen.focused().is_none());
+    let first = screen.stills.first();
+    assert_eq!(screen.focused(), first);
     assert_eq!(
         screen.foot.studios().collect::<Vec<_>>(),
         ["A Studio", "A Network"]
     );
-    assert_eq!(screen.foot.files(), ["1920×1080 · x264 · AAC · 4.0 GB"]);
+    assert_eq!(screen.foot.files(), ["1920×1080 · x264 · AAC · 1.0 GB"]);
 }
 
 #[test]
@@ -237,20 +238,28 @@ fn many(count: i64) -> Vec<Season> {
         .collect()
 }
 
-// The region a series page draws its rail in at 1080: the frame under
-// the header.
+// The region a series page draws its rail in at 1080: beside the stills,
+// from the top of the first row of them.
 fn region() -> Rectangle {
-    layout::rail_region()
+    layout::rail(layout::rail_region())
 }
 
 #[test]
 fn more_seasons_than_the_region_fits_merge_into_ranges_that_cover_them_all() {
     let bars = seasons::bars(&many(28), region());
-    assert_eq!(bars.len(), 7);
-    assert_eq!(bars[0].label, "1\u{2013}4");
-    assert_eq!(bars[6].label, "25\u{2013}28");
-    assert_eq!((bars[0].first, bars[0].last), (0, 3));
-    assert_eq!((bars[6].first, bars[6].last), (24, 27));
+    let named: Vec<&str> = bars.iter().map(|bar| bar.label.as_str()).collect();
+    assert_eq!(
+        named,
+        [
+            "1\u{2013}5",
+            "6\u{2013}11",
+            "12\u{2013}16",
+            "17\u{2013}22",
+            "23\u{2013}28"
+        ]
+    );
+    assert_eq!(bars[0].first, 0);
+    assert_eq!(bars[4].last, 27);
     // The bars leave no row of the wall uncovered.
     assert!(
         bars.windows(2)
@@ -302,11 +311,11 @@ fn up_from_the_first_bar_of_the_rail_moves_nothing() {
 }
 
 #[test]
-fn up_from_the_first_row_of_stills_moves_nothing() {
+fn up_from_the_first_row_of_stills_goes_to_the_playback_row() {
     let (mut screen, mut source) = longer();
-    assert!(matches!(screen.key("up", &mut source), Step::Still));
-    screen.focus = Focus::Still(4);
     assert!(matches!(screen.key("up", &mut source), Step::Stay));
+    assert_eq!(screen.focus, Focus::Episode(0, 0));
+    assert!(matches!(screen.key("up", &mut source), Step::Still));
 }
 
 #[test]
@@ -334,7 +343,7 @@ fn the_wall_stands_at_the_still_the_focused_bar_lands_on() {
 #[test]
 fn the_labels_of_a_long_rail_fit_a_window_shorter_than_the_screen() {
     let bars = seasons::bars(&many(18), region());
-    let shorter = layout::region(area(0.0, 0.0, 1920.0, 1000.0), layout::head(false));
+    let shorter = layout::region(area(0.0, 0.0, 1920.0, 1000.0), layout::Head::of(false).foot);
     let boxes = rail::fitted(shorter, &bars, rail::Side::Right);
     assert!(
         bars.iter()

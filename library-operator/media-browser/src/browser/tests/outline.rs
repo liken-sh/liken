@@ -177,10 +177,10 @@ fn the_outline_breathes_only_after_the_rest_has_lasted_the_delay() {
     let peak = first + look::BREATH / 2.0;
 
     let cases = [
-        (quiet, look::mark()),
-        (first - 0.1, look::mark()),
-        (peak, look::breath_peak()),
-        (first + look::BREATH, look::mark()),
+        (quiet, Ink::black().mark),
+        (first - 0.1, Ink::black().mark),
+        (peak, Ink::black().breath),
+        (first + look::BREATH, Ink::black().mark),
     ];
     for (at, color) in cases {
         browser.tick(at);
@@ -213,15 +213,15 @@ fn a_press_releases_the_breath_from_the_brightness_drawn_then() {
             .color
             .a
     };
-    assert!((alpha(&mut browser, peak) - look::breath_peak().a).abs() < 1e-4);
+    assert!((alpha(&mut browser, peak) - Ink::black().breath.a).abs() < 1e-4);
     let half = alpha(&mut browser, peak + look::BREATH_RELEASE / 2.0);
     assert!(
-        half < look::breath_peak().a && half > look::mark().a,
+        half < Ink::black().breath.a && half > Ink::black().mark.a,
         "{half}"
     );
     assert_eq!(
         alpha(&mut browser, peak + look::BREATH_RELEASE),
-        look::mark().a
+        Ink::black().mark.a
     );
 }
 

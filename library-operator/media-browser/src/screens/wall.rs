@@ -13,12 +13,13 @@ use iced_widget::canvas;
 use iced_winit::core::{Element, Length, Rectangle, Theme, mouse};
 
 use super::Step;
-use super::slots::{Slots, shape};
+use super::slots::{self, Slots, shape};
 use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 use crate::catalog::{Query, Source};
 use crate::focus;
+use crate::look::Ink;
 use crate::motion::Glide;
 use crate::views::{area, band, clip_marked, screen, wall};
 
@@ -306,7 +307,7 @@ impl Wall {
     /// The library and the backdrop the focused title's page draws over.
     /// The browser asks the store for it once focus rests. A wall whose
     /// select opens no page over art answers nothing.
-    pub fn resting(&self, source: &mut dyn Source) -> Option<(String, String)> {
+    pub fn resting(&self, source: &mut dyn Source) -> Option<slots::Backdrop> {
         if !self.prefetches() {
             return None;
         }
@@ -400,6 +401,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Program<'_, A> {
         let (grid, settled) = shown.slotted(bounds);
         wall::draw(
             &mut frame,
+            &Ink::black(),
             &mut *self.store.borrow_mut(),
             &wall::Grid {
                 faces: Some(self.faces),

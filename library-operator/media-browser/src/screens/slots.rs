@@ -13,6 +13,7 @@ use iced_winit::core::Rectangle;
 
 use super::wall::Wall;
 use super::{Item, Screen, Step, credits, franchise, movie, person, series};
+use crate::art::Shape;
 use crate::catalog::search::PEOPLE;
 use crate::catalog::{Counts, Query, Source};
 use crate::focus;
@@ -181,7 +182,7 @@ impl Slots {
     /// The library and the backdrop of the page the focused slot opens, by
     /// the slot's kind, so the store decodes it while focus rests. Nothing
     /// where that page draws over no art.
-    pub fn resting(&self, source: &mut dyn Source) -> Option<(String, String)> {
+    pub fn resting(&self, source: &mut dyn Source) -> Option<Backdrop> {
         backdrop(self.items.get(self.focus)?, source)
     }
 
@@ -315,10 +316,18 @@ pub fn opened(item: &Item, source: &mut dyn Source) -> Step {
     }
 }
 
+/// The library and the backdrop of a title's page, and the shape the page
+/// composes its ground in.
+pub type Backdrop = (String, String, Shape);
+
 /// The library and the backdrop of the page a select on this item
 /// opens, so the store decodes it while focus rests. An episode opens its
 /// series' page. Nothing where that page draws over no art.
-pub fn backdrop(item: &Item, source: &mut dyn Source) -> Option<(String, String)> {
+pub fn backdrop(item: &Item, source: &mut dyn Source) -> Option<Backdrop> {
+    let shape = match (item.kind.as_str(), &item.episode) {
+        ("episodes", Some(_)) | ("series", _) => Shape::Series,
+        _ => Shape::Film,
+    };
     let backdrop = match (item.kind.as_str(), &item.episode) {
         ("episodes", Some(place)) => source.series(&item.library, &place.series)?.backdrop,
         ("series", _) => source.series(&item.library, &item.id)?.backdrop,
@@ -327,7 +336,7 @@ pub fn backdrop(item: &Item, source: &mut dyn Source) -> Option<(String, String)
     if backdrop.is_empty() {
         return None;
     }
-    Some((item.library.clone(), backdrop))
+    Some((item.library.clone(), backdrop, shape))
 }
 
 #[cfg(test)]

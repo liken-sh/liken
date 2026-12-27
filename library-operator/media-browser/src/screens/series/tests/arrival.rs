@@ -22,7 +22,7 @@ fn an_arrival_on_an_episode_opens_its_row_with_focus_on_the_first_button() {
     let (page, _) = arrived();
 
     assert_eq!(page.focus, Focus::Episode(2, 0));
-    assert_eq!(page.opened().map(|still| still.episode), Some(3));
+    assert_eq!(page.focused().map(|still| still.episode), Some(3));
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn back_from_the_row_of_an_arrival_leaves_the_page() {
     let cases: [(&str, &[&str]); 3] = [
         ("at once", &[]),
         ("from a button further along", &["right"]),
-        ("from the marks and up again", &["down", "up"]),
+        ("from a mark", &["right", "right", "right"]),
     ];
     for (name, keys) in cases {
         let (mut page, mut source) = arrived();
@@ -54,7 +54,6 @@ fn back_from_the_row_of_an_arrival_leaves_the_page() {
 #[test]
 fn a_row_opened_again_from_the_wall_closes_on_back() {
     let (mut page, mut source) = arrived();
-    page.key("down", &mut source);
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Still(2));
 
@@ -87,7 +86,7 @@ fn deep() -> Serials {
 // page computes it when it draws.
 fn scrolled(page: &Series) -> f32 {
     let bounds = crate::views::area(0.0, 0.0, 1920.0, 1080.0);
-    let region = layout::region(bounds, page.head());
+    let region = layout::region(bounds, page.head().foot);
     let cells = wall::lined(
         region.width,
         wall::STILL,
@@ -99,7 +98,7 @@ fn scrolled(page: &Series) -> f32 {
             seasons::standing(page),
             &page.seasons,
             bounds.height,
-            page.head(),
+            page.head().foot,
         )
         .offset
 }
@@ -126,13 +125,12 @@ fn down_from_the_row_of_an_arrival_lands_on_its_still() {
     let (mut page, mut source) = arrived_deep();
 
     page.key("down", &mut source);
-    page.key("down", &mut source);
 
     assert_eq!(page.focus, Focus::Still(26));
 }
 
 #[test]
-fn left_from_the_button_row_after_an_arrival_returns_to_its_still() {
+fn down_from_the_trailer_after_an_arrival_returns_to_its_still() {
     let mut source = Serials {
         trailer: true,
         ..deep()
@@ -142,7 +140,7 @@ fn left_from_the_button_row_after_an_arrival_returns_to_its_still() {
     page.arrive();
     page.focus = Focus::Buttons(0);
 
-    page.key("left", &mut source);
+    page.key("down", &mut source);
 
     assert_eq!(page.focus, Focus::Still(26));
 }
@@ -153,7 +151,7 @@ fn page_at_top() -> Series {
 }
 
 #[test]
-fn left_from_the_button_row_after_a_reread_returns_to_the_arrival_still() {
+fn down_from_the_trailer_after_a_reread_returns_to_the_arrival_still() {
     let mut source = Serials {
         trailer: true,
         ..deep()
@@ -164,7 +162,7 @@ fn left_from_the_button_row_after_a_reread_returns_to_the_arrival_still() {
     page.reread(&mut source);
     page.focus = Focus::Buttons(0);
 
-    page.key("left", &mut source);
+    page.key("down", &mut source);
 
     assert_eq!(page.focus, Focus::Still(26));
 }

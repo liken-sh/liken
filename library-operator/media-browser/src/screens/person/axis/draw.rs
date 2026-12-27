@@ -12,7 +12,7 @@ use iced_winit::core::{Color, Point, Radians, Rectangle};
 
 use super::place::DOT;
 use super::{Axis, Mode, Start};
-use crate::look;
+use crate::look::{self, Ink};
 use crate::screens::person::credit::{Credit, Seen};
 use crate::views::{area, extent, pixels, text};
 
@@ -69,12 +69,12 @@ pub fn draw(frame: &mut Frame<Renderer>, drawn: &Drawn) {
         .and_then(|credit| axis.year_of(credit))
     {
         let mark = axis.bar_mark(line, year);
-        pixels::fill(frame, pixels::level(mark), look::accent());
+        pixels::fill(frame, pixels::level(mark), Ink::black().accent);
     }
     if let Some((words, middle)) = &drawn.label {
         let width = text::measured(words, look::CAPTION);
         let band = axis.label_band(line, *middle, width);
-        text::shown(frame, words, band, look::CAPTION, look::text());
+        text::shown(frame, words, band, look::CAPTION, Ink::black().text);
     }
 }
 
@@ -136,7 +136,7 @@ fn ticked(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
         if death.is_some_and(|death| overlap(death, band)) {
             continue;
         }
-        text::shown(frame, &words, band, look::FACE, look::faint());
+        text::shown(frame, &words, band, look::FACE, Ink::black().faint);
     }
     let left = match &axis.left {
         Start::Born => Some("born"),
@@ -164,7 +164,14 @@ fn overlap(one: Rectangle, other: Rectangle) -> bool {
 
 // Words of the axis in the italic face: the left end's and a death's.
 fn italic(frame: &mut Frame<Renderer>, words: &str, band: Rectangle) {
-    text::faced(frame, words, band, look::FACE, look::faint(), look::ITALIC);
+    text::faced(
+        frame,
+        words,
+        band,
+        look::FACE,
+        Ink::black().faint,
+        look::ITALIC,
+    );
 }
 
 // One dot for each credit, stacked by year from the line up. The dot of
@@ -214,9 +221,9 @@ struct Inks {
 impl Inks {
     fn of(seen: Seen, tone: Tone) -> Self {
         let (bright, ring) = match tone {
-            Tone::Accented => (look::accent(), look::accent()),
-            Tone::Focused => (look::text(), look::text()),
-            Tone::Plain => (look::text(), look::muted()),
+            Tone::Accented => (Ink::black().accent, Ink::black().accent),
+            Tone::Focused => (Ink::black().text, Ink::black().text),
+            Tone::Plain => (Ink::black().text, Ink::black().muted),
         };
         match seen {
             Seen::Everyone => Self {
@@ -275,7 +282,7 @@ fn dot(frame: &mut Frame<Renderer>, center: Point, inks: Inks) {
 fn barred(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
     for index in 0..axis.years.len() {
         let [outline, everyone, some] = axis.bar(line, index);
-        frame.fill_rectangle(everyone.position(), extent(everyone), look::text());
+        frame.fill_rectangle(everyone.position(), extent(everyone), Ink::black().text);
         frame.fill_rectangle(some.position(), extent(some), look::seen_by_some());
         let inset = area(
             outline.x + FRAME / 2.0,
@@ -316,12 +323,16 @@ mod tests {
             assert_eq!(shape(accented), held, "{seen:?}");
             let inks = [accented.ring, accented.half, accented.disc];
             assert!(
-                inks.into_iter().flatten().all(|ink| ink == look::accent()),
+                inks.into_iter()
+                    .flatten()
+                    .all(|ink| ink == Ink::black().accent),
                 "{seen:?}"
             );
             let inks = [plain.ring, plain.half, plain.disc];
             assert!(
-                inks.into_iter().flatten().all(|ink| ink != look::accent()),
+                inks.into_iter()
+                    .flatten()
+                    .all(|ink| ink != Ink::black().accent),
                 "{seen:?}"
             );
         }
@@ -341,13 +352,15 @@ mod tests {
             assert_eq!(shape(focused), held, "{seen:?}");
             let inks = [focused.ring, focused.half, focused.disc];
             assert!(
-                inks.into_iter().flatten().all(|ink| ink == look::text()),
+                inks.into_iter()
+                    .flatten()
+                    .all(|ink| ink == Ink::black().text),
                 "{seen:?}"
             );
         }
         assert_eq!(
             Inks::of(Seen::Nobody, Tone::Plain).ring,
-            Some(look::muted())
+            Some(Ink::black().muted)
         );
     }
 

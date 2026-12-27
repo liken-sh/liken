@@ -1,6 +1,6 @@
-// An episode's own row: select on a still opens it in the header, it
-// offers the buttons and the marks the movie page offers a film, and back
-// closes it.
+// An episode's playback row: select on a still goes to it, it offers the
+// buttons and the marks the movie page offers a film, and back returns to the
+// still.
 
 use super::super::*;
 use super::serials::{SERIES, Serials};
@@ -44,9 +44,10 @@ fn words(page: &Series) -> Vec<std::borrow::Cow<'static, str>> {
 }
 
 fn marks(page: &Series) -> Vec<&'static str> {
-    page.marks()
+    page.after_the_buttons()
         .iter()
-        .map(|mark| mark.drawn(&page.told).words)
+        .map(|(_, mark)| mark.words)
+        .filter(|words| *words != "Trailer")
         .collect()
 }
 
@@ -71,14 +72,14 @@ fn an_episodes_row_names_when_its_first_button_would_end() {
     let (mut page, mut source) = stopped_at(Some(690));
     page.key("enter", &mut source);
     assert_eq!(
-        page.opened().map(|still| still.ends(now)).as_deref(),
+        page.focused().map(|still| still.ends(now)).as_deref(),
         Some("ends 10:05 pm")
     );
 
     let (mut page, mut source) = stopped_at(None);
     page.key("enter", &mut source);
     assert_eq!(
-        page.opened().map(|still| still.ends(now)).as_deref(),
+        page.focused().map(|still| still.ends(now)).as_deref(),
         Some("ends 10:16 pm")
     );
 }
@@ -131,50 +132,70 @@ fn after(page: &mut Series, source: &mut Serials, keys: &[&str]) -> Focus {
 }
 
 #[test]
-fn down_from_any_button_of_the_row_focuses_the_first_mark() {
-    let (mut page, mut source) = stopped_at(Some(690));
+fn down_from_any_place_on_the_row_returns_to_the_still_under_it() {
+    for right in [0, 1, 2, 3] {
+        let (mut page, mut source) = stopped_at(Some(690));
+        page.key("enter", &mut source);
+        after(&mut page, &mut source, &vec!["right"; right]);
+        assert!(page.on_the_row(), "{right}");
+        assert_eq!(after(&mut page, &mut source, &["down"]), Focus::Still(0));
+    }
+}
 
+// The row is on the screen while focus is on the wall, so up from the first
+// stills goes to it, on the episode focus left.
+#[test]
+fn up_from_the_first_stills_reaches_the_row_of_the_episode_it_left() {
+    let (mut page, mut source) = stopped_at(None);
     assert_eq!(
-        after(&mut page, &mut source, &["enter", "right", "down"]),
-        Focus::EpisodeMark(0, 0)
+        after(&mut page, &mut source, &["right", "right", "up"]),
+        Focus::Episode(2, 0)
     );
-    assert_eq!(page.focused().map(|still| still.episode), Some(1));
+    assert_eq!(page.focused().map(|still| still.episode), Some(3));
+    assert_eq!(after(&mut page, &mut source, &["down"]), Focus::Still(2));
 }
 
 #[test]
-fn left_and_right_move_between_the_marks_and_stop_at_the_ends() {
+fn left_and_right_move_over_the_buttons_and_the_marks_in_the_order_they_draw() {
     let (mut page, mut source) = stopped_at(Some(690));
-    page.focus = Focus::EpisodeMark(0, 0);
-
+    page.key("enter", &mut source);
+    let mut seen = vec![page.focus];
+    for _ in 0..3 {
+        seen.push(after(&mut page, &mut source, &["right"]));
+    }
     assert_eq!(
-        after(&mut page, &mut source, &["right"]),
-        Focus::EpisodeMark(0, 1)
+        seen,
+        [
+            Focus::Episode(0, 0),
+            Focus::Episode(0, 1),
+            Focus::EpisodeMark(0, 0),
+            Focus::EpisodeMark(0, 1),
+        ]
+    );
+    let around: Vec<_> = seen
+        .iter()
+        .map(|focus| {
+            page.focus = *focus;
+            page.marked(crate::views::screen::FRAME).expect("a place")
+        })
+        .collect();
+    assert!(
+        around.is_sorted_by(|one, next| one.x < next.x),
+        "{around:?}"
     );
     assert_eq!(
-        after(&mut page, &mut source, &["right"]),
-        Focus::EpisodeMark(0, 1)
-    );
-    assert_eq!(
-        after(&mut page, &mut source, &["left", "left"]),
-        Focus::EpisodeMark(0, 0)
+        after(&mut page, &mut source, &["left", "left", "left", "left"]),
+        Focus::Episode(0, 0)
     );
 }
 
 #[test]
-fn up_from_a_mark_returns_to_the_row() {
+fn up_from_a_mark_reaches_the_strip_as_a_button_beside_it_does() {
     let (mut page, mut source) = stopped_at(Some(690));
     page.focus = Focus::EpisodeMark(0, 1);
 
-    assert!(matches!(page.key("up", &mut source), Step::Stay));
-    assert_eq!(page.focus, Focus::Episode(0, 0));
-}
-
-#[test]
-fn down_from_a_mark_returns_to_the_still() {
-    let (mut page, mut source) = stopped_at(Some(690));
-    page.focus = Focus::EpisodeMark(0, 1);
-
-    assert_eq!(after(&mut page, &mut source, &["down"]), Focus::Still(0));
+    assert!(matches!(page.key("up", &mut source), Step::Still));
+    assert_eq!(page.focus, Focus::EpisodeMark(0, 1));
 }
 
 #[test]
@@ -187,7 +208,7 @@ fn back_over_a_mark_closes_the_row() {
 }
 
 #[test]
-fn the_status_under_the_row_reads_where_the_audience_stands() {
+fn the_status_of_the_row_reads_where_the_audience_stands() {
     let cases = [
         (None, "Not started · 46m"),
         (Some(690), "11:30 watched · 34m remaining"),
@@ -225,12 +246,17 @@ fn a_progress_read_that_shortens_the_row_keeps_focus_on_a_button_it_holds() {
     assert_eq!(page.focus, Focus::Episode(0, 0));
 }
 
+// At rest the row draws the one mark that changes the most, and the others
+// join it while focus is on the row.
 #[test]
-fn the_wall_offers_no_marks_until_a_row_is_open() {
-    let (page, _) = stopped_at(Some(690));
-
+fn the_row_draws_its_other_marks_only_while_it_has_focus() {
+    let drawn = |page: &Series| super::super::page::marks(page).len();
+    let (mut page, mut source) = stopped_at(Some(690));
     assert_eq!(page.focus, Focus::Still(0));
-    assert!(page.marks().is_empty());
+    assert_eq!(drawn(&page), 1);
+    page.key("enter", &mut source);
+    assert_eq!(drawn(&page), page.after_the_buttons().len());
+    assert!(drawn(&page) > 1);
 }
 
 #[test]
@@ -253,8 +279,7 @@ fn a_select_past_the_last_mark_marks_nothing() {
 
 // What the mark this many presses right of the first one asks for.
 fn pressed(page: &mut Series, source: &mut Serials, right: usize) -> Step {
-    page.key("enter", source);
-    page.key("down", source);
+    page.focus = Focus::EpisodeMark(0, 0);
     for _ in 0..right {
         page.key("right", source);
     }

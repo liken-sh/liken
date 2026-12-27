@@ -12,6 +12,7 @@ use iced_winit::core::Rectangle;
 use super::{Card, people, strip};
 use crate::art::Art;
 use crate::audience::faces::Faces;
+use crate::look::Ink;
 
 /// One row of a title's page.
 pub enum Across<'a, T, P> {
@@ -76,10 +77,10 @@ impl<'a, T: Card, P: Card> Across<'a, T, P> {
     }
 
     /// Draw the row.
-    pub fn draw<A: Art>(&self, frame: &mut canvas::Frame<Renderer>, store: &mut A) {
+    pub fn draw<A: Art>(&self, frame: &mut canvas::Frame<Renderer>, ink: &Ink, store: &mut A) {
         match self {
-            Self::Strip(row) => strip::draw(frame, store, row),
-            Self::Stripe(row) => people::draw(frame, store, row),
+            Self::Strip(row) => strip::draw(frame, ink, store, row),
+            Self::Stripe(row) => people::draw(frame, ink, store, row),
         }
     }
 }

@@ -1,5 +1,6 @@
 // What a page draws at its head: the item's logo where the volume holds
-// one, and the item's title in large text where it does not.
+// one that can be read on the page, and the item's title in large text where
+// it does not.
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
@@ -7,12 +8,11 @@ use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
 use iced_winit::core::{Point, Rectangle};
 
-use super::{Tone, curtain, label, paint, text};
-use crate::art::Art;
-use crate::look;
+use super::footing::Footing;
+use super::{Tone, area, curtain, label, paint, text};
+use crate::art::{Art, Image, Shown};
 
-/// What a page draws at its head: the item's logo where the volume holds
-/// one, and the item's title in large text where it does not.
+/// What a page draws at its head.
 pub struct Title<'a> {
     /// The library the art paths resolve against.
     pub library: &'a str,
@@ -20,18 +20,18 @@ pub struct Title<'a> {
     pub logo: &'a str,
     /// The name a person reads.
     pub name: &'a str,
-    /// The top left corner the head draws from.
-    pub at: Point,
-    /// The box a logo draws in.
-    pub logo_box: (f32, f32),
+    /// The box the logo draws in, at its left edge, and the box the title
+    /// text is centred in down the page. The head takes the whole box
+    /// whatever it draws, so nothing under it moves when a logo lands.
+    pub at: Rectangle,
+    /// Where a logo shorter than the box stands in it.
+    pub stands: Vertical,
     /// The size the logo is decoded at. A page passes the loading state's
     /// size, [`crate::views::curtain::logo_decode`], so the head draws the
     /// decode the state will slide to the centre, scaled down into its box.
     pub decode: (u32, u32),
-    /// The width the title text wraps in.
+    /// The width the title text keeps to.
     pub width: f32,
-    /// The size the title draws at where the item has no logo.
-    pub size: f32,
     /// Whether the loading state has lifted the logo off the page. The
     /// state draws the logo itself on its way to the centre, so the head
     /// leaves the logo's box empty rather than draw a second one under
@@ -40,45 +40,151 @@ pub struct Title<'a> {
     pub lifted: bool,
 }
 
-/// Draw the head. The answer is the height it took, so the caller stacks
-/// the facts under it.
-pub fn title<A: Art>(frame: &mut canvas::Frame<Renderer>, store: &mut A, head: &Title<'_>) -> f32 {
-    let (logo_width, logo_height) = head.logo_box;
-    if !head.logo.is_empty()
-        && let Some(image) = store.fitted(head.library, head.logo, head.decode.0, head.decode.1)
-    {
-        // The logo keeps its own ratio inside the box, so it takes the
-        // height the fit lands at and not the height of the box.
-        let (decoded_width, decoded_height) = image.size();
-        let ratio = decoded_height as f32 / decoded_width as f32;
-        let (width, height) = curtain::fitted(logo_width, logo_height, ratio);
-        if !head.lifted {
-            paint(
-                frame,
-                &image,
-                Rectangle {
-                    x: head.at.x,
-                    y: head.at.y,
-                    width,
-                    height,
-                },
-                Tone::Full,
-            );
+/// Draw the head on this page. A logo on its way leaves its box empty,
+/// because a title that drew as text first would turn into a logo a moment
+/// later.
+pub fn title<A: Art>(
+    frame: &mut canvas::Frame<Renderer>,
+    footing: &Footing,
+    store: &mut A,
+    head: &Title<'_>,
+) {
+    let (width, height) = head.decode;
+    match readable(logo(store, head.library, head.logo, width, height), footing) {
+        Shown::Waiting => return,
+        Shown::Ready(logo) => {
+            if !head.lifted {
+                paint(
+                    frame,
+                    &logo,
+                    within(&logo, head.at, head.stands),
+                    Tone::Full,
+                );
+            }
+            return;
         }
-        return height;
+        Shown::Missing => {}
     }
 
+    let size = size(head.name, head.width);
     crate::views::ink::ink(
         frame,
         label(
-            head.name,
-            head.at,
-            head.size,
-            look::text(),
+            &text::measured_cut(head.name, size, head.width),
+            Point::new(head.at.x, head.at.center_y()),
+            size,
+            footing.ink.text,
             Alignment::Left,
-            Vertical::Top,
-            head.width,
+            Vertical::Center,
+            f32::INFINITY,
         ),
     );
-    text::height(text::lines(head.name, head.size, head.width), head.size)
+}
+
+// The logo this page can draw: none where the logo cannot be seen on the page,
+// so the title draws as text.
+fn readable(logo: Shown, footing: &Footing) -> Shown {
+    match logo {
+        Shown::Ready(logo) if !logo.reads_on(footing.top()) => Shown::Missing,
+        logo => logo,
+    }
+}
+
+/// Where a logo draws in its box: at the box's left edge, at its own ratio.
+pub fn within(logo: &Image, at: Rectangle, stands: Vertical) -> Rectangle {
+    let (width, height) = logo.size();
+    let (width, height) = curtain::fitted(at.width, at.height, height as f32 / width as f32);
+    let clear = at.height - height;
+    let down = match stands {
+        Vertical::Top => 0.0,
+        Vertical::Center => clear / 2.0,
+        Vertical::Bottom => clear,
+    };
+    area(at.x, at.y + down, width, height)
+}
+
+// The sizes a title draws at: the largest, the smallest, and the step between
+// two of them.
+const LARGEST: f32 = 76.0;
+const SMALLEST: f32 = 32.0;
+const STEP: f32 = 2.0;
+
+// The largest size this name fits its width at, on one line.
+fn size(name: &str, width: f32) -> f32 {
+    let mut size = LARGEST;
+    while size > SMALLEST && text::measured(name, size) > width {
+        size -= STEP;
+    }
+    size
+}
+
+/// The logo at this path, and none for a title that has no path.
+pub fn logo<A: Art>(store: &mut A, library: &str, art: &str, width: u32, height: u32) -> Shown {
+    match art.is_empty() {
+        true => Shown::Missing,
+        false => store.fitted(library, art, width, height),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_winit::core::Color;
+
+    use super::*;
+    use crate::art::{Ground, PageColor};
+
+    #[test]
+    fn a_wide_logo_stands_where_the_page_puts_it_in_its_box() {
+        let logo = Image::new(400, 40, vec![255; 400 * 40 * 4].into());
+        let at = area(96.0, 110.0, 560.0, 80.0);
+        let cases = [(Vertical::Top, 110.0), (Vertical::Center, 122.0)];
+        for (stands, top) in cases {
+            let want = area(96.0, top, 560.0, 56.0);
+            assert_eq!(within(&logo, at, stands), want, "{stands:?}");
+        }
+    }
+
+    // One pixel of one gray.
+    fn flat(level: u8) -> Image {
+        Image::new(1, 1, vec![level, level, level, 255].into())
+    }
+
+    fn page_of(level: u8) -> Footing {
+        let color = Color::from_rgb8(level, level, level);
+        Footing::on(Ground {
+            image: flat(level),
+            page: PageColor {
+                pale: level > 0x80,
+                top: color,
+                foot: color,
+                hue: 0.0,
+                chroma: 0.0,
+            },
+        })
+    }
+
+    #[test]
+    fn a_page_draws_the_logo_it_can_show_and_the_name_in_place_of_another() {
+        let cases = [
+            ("white on dark", 0xff, 0x14, true),
+            ("black on pale", 0x00, 0xe0, true),
+            ("white on pale", 0xff, 0xf0, false),
+            ("black on dark", 0x00, 0x14, false),
+        ];
+        for (name, logo, page, drawn) in cases {
+            let shown = readable(Shown::Ready(flat(logo)), &page_of(page));
+            assert_eq!(matches!(shown, Shown::Ready(_)), drawn, "{name}");
+        }
+        let waiting = readable(Shown::Waiting, &page_of(0x14));
+        assert!(matches!(waiting, Shown::Waiting));
+    }
+
+    #[test]
+    fn a_long_title_draws_smaller_until_it_fits_and_a_short_one_does_not() {
+        assert_eq!(size("One", 700.0), LARGEST);
+        let long = "A Long Title of a Film That Needs a Smaller Size";
+        let fitted = size(long, 700.0);
+        assert!(fitted < LARGEST);
+        assert!(fitted == SMALLEST || text::measured(long, fitted) <= 700.0);
+    }
 }

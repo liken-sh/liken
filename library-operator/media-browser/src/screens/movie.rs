@@ -31,8 +31,8 @@ use iced_winit::core::{Element, Rectangle, Theme};
 use super::franchise::strips::{self, Move, Place, Strips};
 use super::wall::Wall;
 use super::{
-    InFranchise, Item, Screen, Step, TitleMark, facts, files, foot, franchise, person, stripes,
-    upnext,
+    Drawing, InFranchise, Item, Screen, Step, TitleMark, facts, files, foot, franchise, person,
+    stripes, upnext,
 };
 use crate::art::Art;
 use crate::audience::Viewer;
@@ -48,14 +48,17 @@ use crate::motion::{Glide, Rows};
 use crate::screens::reached;
 use crate::screens::recommend::{Subject, Told};
 use crate::views::curtain::{Curtain, Head, Layer};
+use crate::views::footing::Footing;
 use crate::views::{layers, ratings};
+
+pub use page::{REST, VIEWPORT_TOP};
 
 /// Where focus is on the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     /// One button of the playback row.
     Buttons(usize),
-    /// One mark on the status line under the playback row.
+    /// One mark, beside the playback row's buttons or under its bar.
     Marks(usize),
     /// One member of the set strip.
     Strip(usize),
@@ -323,13 +326,7 @@ impl Movie {
             reached::fill(&mut more.members, &reach, people, viewers);
         }
         let film = reach.films.get(&(self.library.clone(), self.id.clone()));
-        self.people = match people.len() > 1 {
-            true => viewers
-                .iter()
-                .map(|viewer| (viewer.clone(), standing(film, &viewer.name)))
-                .collect(),
-            false => Vec::new(),
-        };
+        let started = film.is_some_and(|reach| reach.people.iter().any(|(_, share)| *share > 0.0));
         let resumes = source.plays_of(&self.library, &self.id, people);
         let together: Vec<&Progress> = resumes.iter().map(|play| &play.progress).collect();
         self.finish = progress::finish::finish(&progress::seen::since_clear(&together));
@@ -349,6 +346,14 @@ impl Movie {
                 .filter(|progress| row::started(Some(progress)))
                 .cloned(),
             false => self.progress.clone(),
+        };
+        // A film nobody started says so once, and not once for each of them.
+        self.people = match people.len() > 1 && (started || self.group.is_some()) {
+            true => viewers
+                .iter()
+                .map(|viewer| (viewer.clone(), standing(film, &viewer.name)))
+                .collect(),
+            false => Vec::new(),
         };
         self.focus = self.hold(self.focus);
         self.hold_mark(marked);
@@ -417,6 +422,18 @@ impl Movie {
         marks
     }
 
+    /// How many of the marks stand on the playback row after its buttons: the
+    /// one that marks the film watched, where the row has room for it.
+    pub(super) fn raised(&self) -> usize {
+        let marks = self.drawn_marks();
+        match (self.marks().first(), marks.first()) {
+            (Some(watch::Mark::Watched), Some(mark)) => {
+                usize::from(page::holds(&self.buttons(), mark))
+            }
+            _ => 0,
+        }
+    }
+
     // The marks as the status line draws them.
     fn drawn_marks(&self) -> Vec<crate::views::watch::Mark<'_>> {
         self.marks()
@@ -459,7 +476,8 @@ impl Movie {
     }
 
     /// Fold one press in. Left and right move across the row that holds
-    /// focus. Down reaches the marks, then the set strip, then the
+    /// focus, and the mark beside the playback row's buttons is on their row.
+    /// Down reaches the marks under the bar, then the set strip, then the
     /// franchise strips, then the stripes, then the More like this strip,
     /// then the More from strip, and then the studios, and up
     /// climbs back to the playback row. A franchise strip's heading is a rung over its
@@ -477,28 +495,28 @@ impl Movie {
         }
     }
 
-    /// The view: the backdrop, the scrim and the ground under the rows
-    /// over it, the page over both, and
-    /// the departing art of the loading state over all three while that
-    /// state runs. The dim of the room and the curtain's front are the
-    /// frame's own layers over this one. `at` is the second the frame
-    /// draws, which the scrolls ease on, and `now` is the wall clock's
-    /// reading, which the playback row names its end time from.
+    /// The view: the page over the ground it stands on, and the ground again
+    /// over both while the loading state runs. The dim of the room and the
+    /// curtain's front are the frame's own layers over this one.
     pub fn view<'a, A: Art>(
         &'a self,
         store: &'a RefCell<A>,
         faces: &'a Faces,
-        curtain: Option<Curtain<'a>>,
-        held: bool,
-        at: f64,
-        now: Time,
+        drawing: Drawing<'a>,
     ) -> Element<'a, Infallible, Theme, Renderer> {
+        let Drawing {
+            footing,
+            curtain,
+            held,
+            at,
+            now,
+        } = drawing;
         layers::Page {
-            library: &self.library,
-            art: &self.backdrop,
-            store,
-            ground: move |bounds| self.ground(bounds, at),
+            footing,
+            head: self,
+            at,
             front: page::Page {
+                footing,
                 movie: self,
                 store,
                 faces,
@@ -507,7 +525,7 @@ impl Movie {
                 at,
                 now,
             },
-            over: curtain.map(|curtain| self.curtain(store, curtain)),
+            over: curtain.map(|curtain| self.curtain(store, footing, curtain, at)),
         }
         .view()
     }
@@ -516,18 +534,27 @@ impl Movie {
     pub fn front<'a, A: Art>(
         &'a self,
         store: &'a RefCell<A>,
+        footing: &'a Footing,
         curtain: Curtain<'a>,
+        at: f64,
     ) -> Element<'a, Infallible, Theme, Renderer> {
-        layers::front(self.curtain(store, curtain))
+        layers::front(self.curtain(store, footing, curtain, at))
     }
 
-    // The loading state's layer for this page. Both the departing art
-    // under the dim and the logo over it are drawn from it, so the two
-    // read the same title, art, and clock.
-    fn curtain<'a, A: Art>(&'a self, store: &'a RefCell<A>, curtain: Curtain<'a>) -> Layer<'a, A> {
+    // The loading state's layer for this page. Both the ground under the dim
+    // and the logo over it are drawn from it, so the two read the same title,
+    // ground, and clock.
+    fn curtain<'a, A: Art>(
+        &'a self,
+        store: &'a RefCell<A>,
+        footing: &'a Footing,
+        curtain: Curtain<'a>,
+        at: f64,
+    ) -> Layer<'a, A> {
         Layer {
             library: &self.library,
-            art: &self.backdrop,
+            footing,
+            at,
             logo: &self.logo,
             name: &self.title,
             store,
@@ -545,9 +572,12 @@ impl Movie {
             // The buttons are the topmost focus, so up moves nothing and
             // the press reaches the browser's strip.
             "up" => Step::Still,
-            // Every film offers at least one mark, so down always lands
-            // on the status line.
             "down" => {
+                self.focus = self.under_the_bar().unwrap_or(self.focus);
+                Step::Stay
+            }
+            // The mark on the row follows the last button.
+            "right" if index + 1 == self.buttons().len() && self.raised() > 0 => {
                 self.focus = Focus::Marks(0);
                 Step::Stay
             }
@@ -558,10 +588,11 @@ impl Movie {
         }
     }
 
-    // One press on a mark. Up returns to the first button of the playback
-    // row, which plays the film. Down goes on to the set strip, the
-    // franchise strips, or the stripes, and stays on the mark where the
-    // page holds none of them.
+    // One press on a mark. The mark on the playback row moves as a button of
+    // the row does. Up from a mark under the bar returns to the first button of
+    // the row, which plays the film. Down goes on to the marks under the bar,
+    // the set strip, the franchise strips, or the stripes, and stays on the
+    // mark where the page holds none of them.
     fn on_mark(&mut self, index: usize, key: &str) -> Step {
         let marks = self.marks();
         match key {
@@ -575,16 +606,28 @@ impl Movie {
                 Some(None) => Step::Recommend(self.subject()),
                 None => Step::Stay,
             },
+            "up" if index < self.raised() => Step::Still,
             "up" => {
                 self.focus = Focus::Buttons(0);
+                Step::Stay
+            }
+            "down" if index < self.raised() => {
+                self.focus = self.under_the_bar().unwrap_or(self.focus);
                 Step::Stay
             }
             "down" => {
                 self.focus = self.below().unwrap_or(self.focus);
                 Step::Stay
             }
+            "left" if index < self.raised() => {
+                self.focus = Focus::Buttons(self.buttons().len() - 1);
+                Step::Stay
+            }
+            _ if index < self.raised() => Step::Stay,
             _ => {
-                self.focus = Focus::Marks(focus::row(index, marks.len(), key));
+                let raised = self.raised();
+                let place = focus::row(index - raised, marks.len() - raised, key);
+                self.focus = Focus::Marks(raised + place);
                 Step::Stay
             }
         }
@@ -613,7 +656,7 @@ impl Movie {
                 }
             }
             "up" => {
-                self.focus = Focus::Marks(0);
+                self.focus = self.over_rows();
                 Step::Stay
             }
             "down" => {
@@ -792,6 +835,26 @@ impl Movie {
         }
     }
 
+    // The rung under the playback row: the first mark under the bar, and the
+    // first row of the page where the bar has no mark under it.
+    fn under_the_bar(&self) -> Option<Focus> {
+        let raised = self.raised();
+        match raised < self.marks().len() {
+            true => Some(Focus::Marks(raised)),
+            false => self.below(),
+        }
+    }
+
+    // The rung over the first row of the page: the first mark under the bar,
+    // and the playback row where the bar has no mark under it.
+    fn over_rows(&self) -> Focus {
+        let raised = self.raised();
+        match raised < self.marks().len() {
+            true => Focus::Marks(raised),
+            false => Focus::Buttons(0),
+        }
+    }
+
     // The rung under the status line: the set strip where the movie is in
     // a set, then the franchise strips, then the first stripe, then the
     // first studio, and nothing where the page holds none of them.
@@ -823,8 +886,8 @@ impl Movie {
     }
 
     // The rung over the first stripe: the last franchise strip, the set
-    // strip where the movie is in a set, and the marks where the page
-    // holds neither.
+    // strip where the movie is in a set, and what is over the rows where the
+    // page holds neither.
     fn above(&self) -> Focus {
         if let Some((strip, place)) = self.franchises.last() {
             return Focus::Franchise(strip, place);
@@ -833,11 +896,11 @@ impl Movie {
     }
 
     // The rung over the franchise strips: the set strip where the movie
-    // is in a set, and the marks where it is not.
+    // is in a set, and what is over the rows where it is not.
     fn over_franchises(&self) -> Focus {
         match &self.set {
             Some(set) => Focus::Strip(set.current),
-            None => Focus::Marks(0),
+            None => self.over_rows(),
         }
     }
 
@@ -950,6 +1013,11 @@ impl Movie {
 impl Head for Movie {
     fn head(&self, bounds: Rectangle) -> Rectangle {
         page::head(self, bounds)
+    }
+
+    fn rise(&self, bounds: Rectangle, at: f64) -> f32 {
+        let (blocks, scroll) = self.drawn(bounds, at);
+        blocks.rise(scroll, bounds.height)
     }
 }
 

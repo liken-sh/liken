@@ -33,7 +33,8 @@ use iced_winit::core::{Element, Rectangle, Theme};
 
 use self::facts::Released;
 use self::person::biography::{Biographies, Biography};
-use crate::art::Art;
+use self::slots::Backdrop;
+use crate::art::{Art, Shape};
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 pub use crate::bus::mark::TitleMark;
@@ -41,8 +42,10 @@ use crate::catalog::anniversary;
 use crate::catalog::dialogue::{Moment, Said};
 use crate::catalog::draw::Date;
 use crate::catalog::{InSeries, Played, Query, Room, Score, Selection, Slot, Source, progress};
-use crate::views::curtain::Curtain;
+use crate::views::banner;
+use crate::views::curtain::{self, Curtain};
 use crate::views::field::TextField;
+use crate::views::footing::{Footing, Logo, Request};
 use crate::views::{
     Card, card, strip,
     wall::{POSTER, STILL},
@@ -220,7 +223,7 @@ impl Screen {
         match self {
             Self::Home(screen) => screen.prefetches(),
             Self::Wall(screen) => screen.prefetches(),
-            Self::Person(_) => true,
+            Self::Person(_) | Self::Franchise(_) => true,
             _ => false,
         }
     }
@@ -229,11 +232,12 @@ impl Screen {
     /// item, so the store decodes it while focus rests and the page
     /// opens with it drawn. A screen that opens no page over art answers
     /// nothing.
-    pub fn resting(&self, source: &mut dyn Source) -> Option<(String, String)> {
+    pub fn resting(&self, source: &mut dyn Source) -> Option<Backdrop> {
         match self {
             Self::Home(screen) => screen.resting(source),
             Self::Wall(screen) => screen.resting(source),
             Self::Person(screen) => screen.resting(source),
+            Self::Franchise(screen) => screen.resting(source),
             _ => None,
         }
     }
@@ -361,6 +365,62 @@ impl Screen {
         }
     }
 
+    /// Whether this is a title's page, which draws on a ground of its own
+    /// color with the browser's strip at its left.
+    pub fn titled(&self) -> bool {
+        matches!(self, Self::Movie(_) | Self::Series(_))
+    }
+
+    /// The ground this screen draws in these bounds: a title's page over the
+    /// whole frame, and the home page's banner over its card. Nothing on a
+    /// screen that stays black, on a title with no art, and on a home page whose
+    /// banner is off the frame at this second.
+    pub fn grounded(&self, bounds: Rectangle, at: f64) -> Option<Request> {
+        match self {
+            Self::Movie(screen) => Request::of(
+                &screen.library,
+                &screen.backdrop,
+                Shape::Film,
+                bounds.size(),
+            ),
+            Self::Series(screen) => Request::of(
+                &screen.library,
+                &screen.backdrop,
+                Shape::Series,
+                bounds.size(),
+            ),
+            Self::Home(screen) => screen.grounded(bounds, at),
+            Self::Wall(_) | Self::Person(_) | Self::Franchise(_) => None,
+        }
+    }
+
+    /// The logo of the title this screen's words are about.
+    pub fn logo(&self, bounds: Rectangle) -> Option<Logo> {
+        let (library, art, size) = match self {
+            Self::Movie(screen) => (&screen.library, &screen.logo, curtain::logo_decode(bounds)),
+            Self::Series(screen) => (&screen.library, &screen.logo, curtain::logo_decode(bounds)),
+            Self::Home(screen) => {
+                let title = screen.banner()?.focused()?;
+                (&title.item.library, &title.logo, banner::LOGO)
+            }
+            _ => return None,
+        };
+        Some(Logo {
+            library: library.clone(),
+            art: art.clone(),
+            size,
+        })
+    }
+
+    /// The grounds one press away from the one this screen draws: the
+    /// banner's titles on either side.
+    pub fn beside(&self, bounds: Rectangle) -> Vec<Request> {
+        match self {
+            Self::Home(screen) => screen.beside(bounds),
+            _ => Vec::new(),
+        }
+    }
+
     /// The view of this screen, with its art drawn from the store. Only
     /// the two screens a title plays from draw the loading state, and
     /// every other screen ignores it, because a press enters that state
@@ -368,44 +428,22 @@ impl Screen {
     ///
     /// `faces` are the pictures of the people, which the home page and a
     /// franchise page draw in the circles of the room.
-    ///
-    /// `held` is whether the screen holds focus. The browser's strip
-    /// takes focus off the screen under it, and the outline goes to the
-    /// strip, so a screen then draws nothing as focused, such as the
-    /// fill of a focused bar or the taller bar under a focused mark.
-    ///
-    /// `at` is the second the frame draws, which a scroll eases on, and
-    /// `now` is the wall clock's reading, which a title's playback row
-    /// names its end time from.
     pub fn view<'a, A: Art>(
         &'a self,
         store: &'a RefCell<A>,
         faces: &'a Faces,
-        curtain: Option<Curtain<'a>>,
-        held: bool,
-        at: f64,
-        now: crate::clock::Time,
+        drawing: Drawing<'a>,
     ) -> Element<'a, Infallible, Theme, Renderer> {
+        let Drawing {
+            footing, held, at, ..
+        } = drawing;
         match self {
-            Self::Home(screen) => screen.view(store, faces, held, at),
+            Self::Home(screen) => screen.view(store, faces, footing, held, at),
             Self::Wall(screen) => screen.view(store, faces, held, at),
-            Self::Movie(screen) => screen.view(store, faces, curtain, held, at, now),
-            Self::Series(screen) => screen.view(store, faces, curtain, held, at, now),
+            Self::Movie(screen) => screen.view(store, faces, drawing),
+            Self::Series(screen) => screen.view(store, faces, drawing),
             Self::Person(screen) => screen.view(store, faces, held, at),
             Self::Franchise(screen) => screen.view(store, faces, at),
-        }
-    }
-
-    /// The level of the backing the browser draws under its strip over
-    /// this screen, from 0 for none to 1 for its peak. A title's page
-    /// draws its backdrop under the strip. The home page and a wall draw a
-    /// black band there, a franchise page draws its own band, and a
-    /// person's page draws nothing under the strip, so those take none.
-    pub fn strip_backing(&self) -> f32 {
-        match self {
-            Self::Movie(screen) => screen.strip_backing(),
-            Self::Series(screen) => screen.strip_backing(),
-            Self::Home(_) | Self::Wall(_) | Self::Person(_) | Self::Franchise(_) => 0.0,
         }
     }
 
@@ -442,20 +480,42 @@ impl Screen {
     }
 
     /// The loading state's front layer, which the frame draws over the
-    /// dim of the room: the pool of shade, the mark, and the logo on its
-    /// way to the centre. A screen a title never plays from draws none,
-    /// the way it draws no curtain under it.
+    /// dim of the room: the mark and the logo on its way to the centre. A
+    /// screen a title never plays from draws none, the way it draws no curtain
+    /// under it.
     pub fn front<'a, A: Art>(
         &'a self,
         store: &'a RefCell<A>,
+        footing: &'a Footing,
         curtain: Curtain<'a>,
+        at: f64,
     ) -> Option<Element<'a, Infallible, Theme, Renderer>> {
         match self {
-            Self::Movie(screen) => Some(screen.front(store, curtain)),
-            Self::Series(screen) => Some(screen.front(store, curtain)),
+            Self::Movie(screen) => Some(screen.front(store, footing, curtain, at)),
+            Self::Series(screen) => Some(screen.front(store, footing, curtain, at)),
             Self::Home(_) | Self::Wall(_) | Self::Person(_) | Self::Franchise(_) => None,
         }
     }
+}
+
+/// What one frame gives the screen it draws.
+#[derive(Debug, Clone, Copy)]
+pub struct Drawing<'a> {
+    /// The ground a title's page stands on, and the colors of what stands on
+    /// it.
+    pub footing: &'a Footing,
+    /// The loading state over the page, while a play starts.
+    pub curtain: Option<Curtain<'a>>,
+    /// Whether the screen holds focus. The browser's strip takes focus off
+    /// the screen under it, and the outline goes to the strip, so a screen
+    /// then draws nothing as focused, such as the fill of a focused bar or
+    /// the taller bar under a focused mark.
+    pub held: bool,
+    /// The second the frame draws, which a scroll eases on.
+    pub at: f64,
+    /// The wall clock's reading, which a title's playback row names its end
+    /// time from.
+    pub now: crate::clock::Time,
 }
 
 /// One title, as a wall slot or a strip poster draws it. Every item

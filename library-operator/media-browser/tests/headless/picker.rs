@@ -59,7 +59,7 @@ fn the_picker_draws_the_unit_the_status_names() {
         .to_rgb8();
     let (x, y) = BAR;
     let painted = pixels.get_pixel(x, y).0;
-    let ink: Color = media_browser::look::text();
+    let ink: Color = media_browser::look::Ink::black().text;
     let apart = |part: f32, drawn: u8| (part * 255.0 - f32::from(drawn)).abs();
 
     assert!(

@@ -84,7 +84,7 @@ mod tests {
             content,
             Point::new(100.0, y),
             SIZE,
-            crate::look::text(),
+            crate::look::Ink::black().text,
             Alignment::Left,
             align,
             f32::INFINITY,

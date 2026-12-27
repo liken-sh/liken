@@ -5,8 +5,10 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use image::codecs::jpeg::JpegEncoder;
-use image::codecs::png::PngEncoder;
-use image::{ExtendedColorType, ImageEncoder, ImageFormat, ImageReader, Limits};
+use image::codecs::png::{PngDecoder, PngEncoder};
+use image::{
+    ColorType, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits,
+};
 use sha2::{Digest, Sha256};
 
 use super::super::Fit;
@@ -19,7 +21,7 @@ const MAX_HEADER: usize = 16 * 1024;
 const ENCODED_OVERHEAD: u64 = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct SourceStamp {
+pub(in crate::art) struct SourceStamp {
     pub(super) size: u64,
     pub(super) modified_ns: i128,
 }
@@ -145,7 +147,7 @@ pub(super) fn encode(key: &Key, stamp: SourceStamp, scaled: &Scaled) -> Option<V
     if scaled.rgba.len() != expected_rgba {
         return None;
     }
-    let (encoding, payload) = encode_pixels(scaled)?;
+    let (encoding, payload) = encode_pixels(scaled, matches!(key.fit, Fit::Ground(_)))?;
     if u64::try_from(payload.len()).ok()? > max_payload(key)? {
         return None;
     }
@@ -179,14 +181,17 @@ fn entry_checksum(prefix: &[u8], key: &[u8], payload: &[u8]) -> [u8; 32] {
     digest.finalize().into()
 }
 
-fn encode_pixels(scaled: &Scaled) -> Option<(Encoding, Vec<u8>)> {
+// JPEG has no alpha. It also blurs the dither of a composed page, which then
+// draws as bands, so a page is stored exactly.
+fn encode_pixels(scaled: &Scaled, exact: bool) -> Option<(Encoding, Vec<u8>)> {
     let mut payload = Vec::new();
-    if scaled
-        .rgba
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .any(|pixel| pixel[3] < u8::MAX)
+    if exact
+        || scaled
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[3] < u8::MAX)
     {
         PngEncoder::new(&mut payload)
             .write_image(
@@ -218,15 +223,33 @@ fn decode(
     height: u32,
     key: &Key,
 ) -> Option<Scaled> {
-    let mut reader = ImageReader::new(Cursor::new(payload));
-    reader.set_format(match encoding {
-        Encoding::Jpeg => ImageFormat::Jpeg,
-        Encoding::Png => ImageFormat::Png,
-    });
     let mut limits = Limits::default();
     limits.max_image_width = Some(key.width);
     limits.max_image_height = Some(key.height);
     limits.max_alloc = u64::try_from(rgba_len(width, height)?).ok();
+    let rgba = match encoding {
+        Encoding::Jpeg => decode_jpeg(payload, width, height, limits)?,
+        Encoding::Png => decode_png(payload, width, height, limits)?,
+    };
+    Some(Scaled::new(width, height, rgba))
+}
+
+// A PNG entry has the four parts the screen draws, so it decodes into the
+// buffer the cache keeps. A page at 4K is 33 MB, and each copy on the way
+// would hold as much again.
+fn decode_png(payload: &[u8], width: u32, height: u32, limits: Limits) -> Option<Arc<[u8]>> {
+    let decoder = PngDecoder::with_limits(Cursor::new(payload), limits).ok()?;
+    if decoder.dimensions() != (width, height) || decoder.color_type() != ColorType::Rgba8 {
+        return None;
+    }
+    let mut rgba: Arc<[u8]> = std::iter::repeat_n(0, rgba_len(width, height)?).collect();
+    decoder.read_image(Arc::get_mut(&mut rgba)?).ok()?;
+    Some(rgba)
+}
+
+fn decode_jpeg(payload: &[u8], width: u32, height: u32, limits: Limits) -> Option<Arc<[u8]>> {
+    let mut reader = ImageReader::new(Cursor::new(payload));
+    reader.set_format(ImageFormat::Jpeg);
     reader.limits(limits);
     let decoded = reader.decode().ok()?;
     if decoded.width() != width || decoded.height() != height {
@@ -236,12 +259,12 @@ fn decode(
     if rgba.len() != rgba_len(width, height)? {
         return None;
     }
-    Some(Scaled::new(width, height, Arc::from(rgba)))
+    Some(Arc::from(rgba))
 }
 
 fn valid_dimensions(key: &Key, width: u32, height: u32) -> bool {
     match key.fit {
-        Fit::Cover | Fit::Frame(_) => width == key.width && height == key.height,
+        Fit::Cover | Fit::Frame(_) | Fit::Ground(_) => width == key.width && height == key.height,
         Fit::Contain => width > 0 && height > 0 && width <= key.width && height <= key.height,
     }
 }

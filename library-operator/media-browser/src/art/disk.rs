@@ -5,8 +5,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 use super::key::Key;
 use super::store::Scaled;
@@ -16,7 +16,8 @@ mod adopt;
 mod format;
 mod trim;
 
-use format::{FileRead, ReadOutcome, SourceStamp};
+pub(super) use format::SourceStamp;
+use format::{FileRead, ReadOutcome};
 use trim::Index;
 
 // The directory of the entries. Its name changes with their form.
@@ -65,46 +66,61 @@ impl DiskCache {
         }
     }
 
-    pub(super) fn resolve<F>(&self, key: &Key, source: &Path, mut decode: F) -> Result
+    /// The stored result, or a decode of the source. The stamp says that the
+    /// decode can be kept, which the caller does with `keep` once nobody
+    /// waits for the art.
+    pub(super) fn resolve<F>(
+        &self,
+        key: &Key,
+        source: &Path,
+        mut decode: F,
+    ) -> (Result, Option<SourceStamp>)
     where
         F: FnMut() -> Option<Scaled>,
     {
         let Some(state) = &self.state else {
-            return Result::Source(decode());
+            return (Result::Source(decode()), None);
         };
         let first = source_stamp(source);
         match first {
             Ok(Some(stamp)) => {
                 if let Some(scaled) = state.load(key, Some(stamp)) {
-                    return Result::Cache(scaled);
+                    return (Result::Cache(scaled), None);
                 }
                 let (scaled, stable) = decode_stable(stamp, &mut decode, || source_stamp(source));
-                if let (Some(stamp), Some(scaled)) = (stable, scaled.as_ref()) {
-                    state.store(key, stamp, scaled);
-                }
-                Result::Source(scaled)
+                (Result::Source(scaled), stable)
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 // A deleted source can use the last result. Every other metadata
                 // error refuses stale data because it cannot prove the identity.
                 if let Some(scaled) = state.load(key, None) {
-                    return Result::Cache(scaled);
+                    return (Result::Cache(scaled), None);
                 }
-                Result::Source(decode())
+                (Result::Source(decode()), None)
             }
-            Ok(None) | Err(_) => Result::Source(decode()),
+            Ok(None) | Err(_) => (Result::Source(decode()), None),
+        }
+    }
+
+    /// Store a decode under the stamp its source had.
+    pub(super) fn keep(&self, key: &Key, stamp: SourceStamp, scaled: &Scaled) {
+        if let Some(state) = &self.state {
+            state.store(key, stamp, scaled);
         }
     }
 }
 
 impl State {
+    fn index(&self) -> MutexGuard<'_, Index> {
+        self.index
+            .lock()
+            .expect("the disk cache mutex is never poisoned")
+    }
+
     fn load(&self, key: &Key, source: Option<SourceStamp>) -> Option<Scaled> {
         let path = trim::path(&self.version, key)?;
         let file = {
-            let mut index = self
-                .index
-                .lock()
-                .expect("the disk cache mutex is never poisoned");
+            let mut index = self.index();
             if !index.contains(&path) {
                 return None;
             }
@@ -122,13 +138,13 @@ impl State {
             }
         };
         match format::parse(&file, key, source) {
-            ReadOutcome::Hit(scaled) => Some(scaled),
+            ReadOutcome::Hit(scaled) => {
+                self.index().read(&path);
+                Some(scaled)
+            }
             ReadOutcome::MetadataMiss => None,
             ReadOutcome::Invalid => {
-                let mut index = self
-                    .index
-                    .lock()
-                    .expect("the disk cache mutex is never poisoned");
+                let mut index = self.index();
                 remove_invalid(&path, &mut index);
                 None
             }
@@ -184,10 +200,7 @@ impl State {
                 return Err(error);
             }
         };
-        let mut index = self
-            .index
-            .lock()
-            .expect("the disk cache mutex is never poisoned");
+        let mut index = self.index();
         if !self.writes.load(Ordering::Acquire) {
             return Ok(());
         }

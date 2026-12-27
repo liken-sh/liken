@@ -1,14 +1,12 @@
 // What a series page says about recommendations: the line that names who
 // recommended it, which the header makes room for only where there is one,
-// and the mark at the end of the series' own row.
+// and the mark at the end of the playback row.
 
 use super::*;
 use crate::views::screen::FRAME;
 
-use super::super::layout::{self, GAP};
-use super::super::page::{placed, row_at, telling_at};
+use super::super::page::{placed, row_at};
 use crate::views::byline;
-use crate::views::watch::MARK_HEIGHT;
 
 // A page that these people recommended, with somebody away to recommend it
 // to, and with a trailer or none.
@@ -26,62 +24,57 @@ fn told(by: &[&str], trailer: bool) -> Series {
 #[test]
 fn the_header_has_a_line_more_only_where_somebody_recommended_the_series() {
     let plain = told(&[], true);
-    let line = byline::height() + GAP;
+    let line = plain.head().episode - plain.head().by;
     for by in [&["ada"][..], &["ada", "bo", "cy"]] {
         let named = told(by, true);
-        assert_eq!(named.head(), layout::head(false) + line, "{by:?}");
+        let more = named.head().foot - plain.head().foot;
+        assert!(more > byline::height(), "{by:?}");
+        assert!(named.head().episode >= named.head().by + byline::height());
+        assert!(line < byline::height(), "the plain header keeps no room");
         assert_eq!(
             placed(&named, FRAME).region.y,
-            placed(&plain, FRAME).region.y + line,
+            placed(&plain, FRAME).region.y + more,
             "{by:?}"
         );
-        assert_eq!(row_at(&named, FRAME).y, row_at(&plain, FRAME).y + line);
+        assert_eq!(row_at(&named, FRAME).y, row_at(&plain, FRAME).y + more);
     }
-    assert_eq!(plain.head(), layout::head(false));
 }
 
+// Every place on the row, from its first button to its last mark, and each
+// one stands to the right of the one before it on the row's middle line.
 #[test]
-fn the_mark_follows_the_trailer_and_starts_the_row_of_a_series_without_one() {
-    let with = told(&[], true);
-    let without = told(&[], false);
-    let row = row_at(&with, FRAME);
-
-    let after = telling_at(&with, FRAME).expect("somebody is away");
-    let alone = telling_at(&without, FRAME).expect("somebody is away");
-
-    assert!(after.x > row.x + 100.0);
-    assert_eq!(alone.x, row.x);
-    assert_eq!(after.height, MARK_HEIGHT);
-    assert_eq!(after.y, alone.y);
+fn right_reaches_every_place_on_the_row_and_the_mark_is_the_last() {
+    for trailer in [true, false] {
+        let mut page = told(&[], trailer);
+        page.key("up", &mut Serials::default());
+        let mut around = page.marked(FRAME).expect("the first button");
+        let places = page.row().len();
+        assert_eq!(page.focus, page.row()[0]);
+        for _ in 1..places {
+            page.key("right", &mut Serials::default());
+            let next = page.marked(FRAME).expect("a button or a mark");
+            assert!(next.x > around.x, "{:?}", page.focus);
+            assert!((next.center_y() - around.center_y()).abs() < 1e-3);
+            around = next;
+        }
+        assert_eq!(page.focus, Focus::Buttons(usize::from(trailer)));
+        assert_eq!(page.telling(), Some(usize::from(trailer)));
+        assert!(around.x + around.width <= FRAME.width);
+    }
 }
 
 #[test]
 fn a_page_with_nobody_away_has_no_mark() {
     let mut page = told(&[], true);
     page.told.offered = false;
-    assert_eq!(telling_at(&page, FRAME), None);
-}
-
-// A press up from the first row of stills reaches the series' own row, which
-// is the mark alone on a series with no trailer.
-#[test]
-fn up_from_the_first_stills_reaches_the_row_and_right_reaches_the_mark() {
-    let cases = [(true, "Trailer"), (false, "Recommend")];
-    for (trailer, first) in cases {
-        let mut page = told(&[], trailer);
-        page.key("up", &mut Serials::default());
-        assert_eq!(page.focus, Focus::Buttons(0));
-        let mark = page.telling() == Some(0);
-        assert_eq!(mark, first == "Recommend");
-        page.key("right", &mut Serials::default());
-        assert_eq!(page.focus, Focus::Buttons(usize::from(trailer)));
-    }
+    assert_eq!(page.telling(), None);
+    assert_eq!(page.row().last(), Some(&Focus::Buttons(0)));
 }
 
 #[test]
 fn enter_on_the_mark_asks_who_would_like_the_series() {
     let mut page = told(&[], false);
-    page.key("up", &mut Serials::default());
+    page.focus = Focus::Buttons(0);
     let Step::Recommend(subject) = page.key("enter", &mut Serials::default()) else {
         panic!("the mark asks for no picker");
     };

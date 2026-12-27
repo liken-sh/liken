@@ -6,80 +6,125 @@
 use super::{Focus, Series, Still, progress};
 use crate::catalog::{Selection, Source};
 use crate::clock::{self, Time};
-use crate::focus;
 use crate::screens::movie::{line, marked_duration, row, watch};
 use crate::screens::{Step, upnext};
+use crate::views::watch as view;
+
+// The words of a button that draws as a mark, as the row says them.
+const PICK_UP: &str = "Pick up here";
+const TRAILER: &str = "Trailer";
+
+// A button of a playback row, drawn as a mark.
+fn worded(button: row::Button, words: &'static str) -> view::Mark<'static> {
+    view::Mark {
+        icon: button.icon(),
+        words,
+        to: &[],
+    }
+}
 
 impl Series {
-    // One press while an episode's row holds focus. Select presses the
-    // button and returns focus to the still, so the page a film returns to
-    // is the wall. Left and right move across the row, and down reaches
-    // the marks on the status line under it. Up moves no focus, so the
-    // press reaches the browser's strip.
+    // A select on a button of the episode's row. It presses the button and
+    // returns focus to the still, so the page a film returns to is the wall.
     pub(super) fn on_episode(
         &mut self,
         (index, button): (usize, usize),
-        key: &str,
         source: &mut dyn Source,
     ) -> Step {
         if index >= self.stills.len() {
             self.focus = Focus::Still(0);
             return Step::Stay;
         }
-        let buttons = self.episode_row(index);
-        match key {
-            "enter" => {
-                let Some(pressed) = buttons.get(button).copied() else {
-                    return Step::Stay;
-                };
-                self.focus = Focus::Still(index);
-                self.press(index, pressed, source)
-            }
-            // Every episode offers at least one mark, so down always
-            // lands on the status line.
-            "down" => {
-                self.focus = Focus::EpisodeMark(index, 0);
-                Step::Stay
-            }
-            "up" => Step::Stay,
-            _ => {
-                self.focus = Focus::Episode(index, focus::row(button, buttons.len(), key));
-                Step::Stay
-            }
-        }
+        let Some(pressed) = self.episode_row(index).get(button).copied() else {
+            return Step::Stay;
+        };
+        self.focus = Focus::Still(index);
+        self.press(index, pressed, source)
     }
 
-    // One press on a mark under an episode's row. Select marks the episode
-    // and returns focus to the still, as a button of the row does. Up
-    // returns to the first button of the row, and down closes the row and
-    // returns to the still it was opened from.
-    pub(super) fn on_episode_mark(&mut self, (index, mark): (usize, usize), key: &str) -> Step {
+    // A select on a mark of the episode's row. It marks the episode and
+    // returns focus to the still, as a button of the row does.
+    pub(super) fn on_episode_mark(&mut self, (index, mark): (usize, usize)) -> Step {
         let Some(still) = self.stills.get(index) else {
             self.focus = Focus::Still(0);
             return Step::Stay;
         };
         let marks = watch::marks(still.progress.as_ref());
-        match key {
-            "enter" => {
-                let Some(pressed) = marks.get(mark).copied() else {
-                    return Step::Stay;
-                };
-                self.focus = Focus::Still(index);
-                self.mark(index, pressed)
-            }
-            "up" => {
-                self.focus = Focus::Episode(index, 0);
-                Step::Stay
-            }
-            "down" => {
-                self.focus = Focus::Still(index);
-                Step::Stay
-            }
-            _ => {
-                self.focus = Focus::EpisodeMark(index, focus::row(mark, marks.len(), key));
-                Step::Stay
+        let Some(pressed) = marks.get(mark).copied() else {
+            return Step::Stay;
+        };
+        self.focus = Focus::Still(index);
+        self.mark(index, pressed)
+    }
+
+    /// The buttons that play the episode the header shows, in the order the
+    /// row draws them. Pick up here is not one of them. It changes other
+    /// episodes, so it stands among the marks.
+    pub fn buttons(&self) -> Vec<row::Button> {
+        let mut buttons = match self.focused() {
+            Some(_) => self.episode_row(self.shown()),
+            None => Vec::new(),
+        };
+        buttons.retain(|button| *button != row::Button::PickUp);
+        buttons
+    }
+
+    /// Everything after the buttons on the row, in the order the row draws
+    /// it, each with the focus that stands on it: the marks of the episode,
+    /// Pick up here, and the marks about the whole series. The mark that
+    /// marks the episode watched is the first, where the row offers it.
+    pub(super) fn after_the_buttons(&self) -> Vec<(Focus, view::Mark<'_>)> {
+        let mut marks = Vec::new();
+        if let Some(still) = self.focused() {
+            let index = self.shown();
+            let offered = watch::marks(still.progress.as_ref());
+            marks.extend(
+                offered.into_iter().enumerate().map(|(place, mark)| {
+                    (Focus::EpisodeMark(index, place), mark.drawn(&self.told))
+                }),
+            );
+            let picked = self
+                .episode_row(index)
+                .iter()
+                .position(|button| *button == row::Button::PickUp);
+            if let Some(place) = picked {
+                marks.insert(
+                    self.raised(),
+                    (
+                        Focus::Episode(index, place),
+                        worded(row::Button::PickUp, PICK_UP),
+                    ),
+                );
             }
         }
+        if self.trailer {
+            marks.push((Focus::Buttons(0), worded(row::Button::Trailer, TRAILER)));
+        }
+        if let Some(place) = self.telling() {
+            marks.push((Focus::Buttons(place), self.told.mark()));
+        }
+        marks
+    }
+
+    /// How many of those marks the row draws while focus is somewhere else:
+    /// the one that marks the episode watched, where the row offers it. The
+    /// others draw while focus is on the row, after everything that draws at
+    /// rest, so nothing moves when focus reaches it. A series with no episodes
+    /// has nothing else on its row, so it draws them all.
+    pub(super) fn raised(&self) -> usize {
+        self.focused().map_or(0, |still| {
+            let first = watch::marks(still.progress.as_ref()).first().copied();
+            usize::from(first == Some(watch::Mark::Watched))
+        })
+    }
+
+    /// Every place focus can stand at on the row, from the left.
+    pub(super) fn row(&self) -> Vec<Focus> {
+        let index = self.shown();
+        (0..self.buttons().len())
+            .map(|button| Focus::Episode(index, button))
+            .chain(self.after_the_buttons().into_iter().map(|(focus, _)| focus))
+            .collect()
     }
 
     // One mark on one episode, for everyone at the screen.
@@ -181,7 +226,7 @@ impl Series {
     /// the words beside the row: a play from the line while its button has
     /// focus, and the row's first button otherwise.
     pub fn ends(&self, now: Time) -> String {
-        let Some(still) = self.opened() else {
+        let Some(still) = self.focused() else {
             return String::new();
         };
         let line = self.line_of(still).filter(|_| {

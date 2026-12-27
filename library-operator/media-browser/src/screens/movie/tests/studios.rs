@@ -52,16 +52,15 @@ fn a_select_past_the_last_studio_opens_nothing() {
     assert!(matches!(page.key("enter", &mut source), Step::Stay));
 }
 
-// A film that credits nobody reaches its studios from the marks, and up
-// from them returns to the marks.
+// A film that credits nobody reaches its studios from the playback row, and
+// up from them returns to it.
 #[test]
-fn a_film_with_no_stripe_reaches_its_studios_from_the_marks() {
+fn a_film_with_no_stripe_reaches_its_studios_from_the_row() {
     let (mut page, mut source) = page(Films::default());
-    page.key("down", &mut source);
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Studio(0));
     page.key("up", &mut source);
-    assert_eq!(page.focus, Focus::Marks(0));
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]

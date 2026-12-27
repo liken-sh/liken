@@ -568,17 +568,23 @@ fn a_set_strip_draws_a_card_of_two_lines_over_the_year_and_the_runtime() {
 }
 
 #[test]
-fn left_and_right_move_across_the_buttons() {
+fn left_and_right_move_across_the_buttons_and_the_mark_beside_them() {
     let (mut page, mut source) = page(Films {
         trailer: true,
         ..Films::default()
     });
-    page.key("right", &mut source);
-    assert_eq!(page.focus, Focus::Buttons(1));
-    page.key("right", &mut source);
-    assert_eq!(page.focus, Focus::Buttons(1));
-    page.key("left", &mut source);
-    assert_eq!(page.focus, Focus::Buttons(0));
+    let cases = [
+        ("right", Focus::Buttons(1)),
+        ("right", Focus::Marks(0)),
+        ("right", Focus::Marks(0)),
+        ("left", Focus::Buttons(1)),
+        ("left", Focus::Buttons(0)),
+        ("left", Focus::Buttons(0)),
+    ];
+    for (key, focus) in cases {
+        page.key(key, &mut source);
+        assert_eq!(page.focus, focus, "{key}");
+    }
 }
 
 #[test]
@@ -605,39 +611,36 @@ fn play_and_trailer_ask_for_their_own_choices() {
 }
 
 #[test]
-fn down_reaches_the_strip_at_this_film_and_up_returns_to_the_marks() {
+fn down_reaches_the_strip_at_this_film_and_up_returns_to_the_row() {
     let (mut page, mut source) = page(Films {
         set: true,
         ..Films::default()
     });
     page.key("down", &mut source);
-    page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Strip(1));
     page.key("left", &mut source);
     assert_eq!(page.focus, Focus::Strip(0));
     page.key("up", &mut source);
-    assert_eq!(page.focus, Focus::Marks(0));
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]
-fn down_with_no_strip_no_stripe_and_no_studio_stops_on_the_marks() {
+fn down_with_no_strip_no_stripe_and_no_studio_stays_on_the_row() {
     let (mut page, mut source) = page(Films {
         unproduced: true,
         ..Films::default()
     });
     page.key("down", &mut source);
-    page.key("down", &mut source);
-    assert_eq!(page.focus, Focus::Marks(0));
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]
-fn down_from_the_marks_reaches_the_stripes_where_the_movie_is_in_no_set() {
+fn down_from_the_row_reaches_the_stripes_where_the_movie_is_in_no_set() {
     let (mut page, mut source) = credited();
-    page.key("down", &mut source);
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Stripe(0, 0));
     page.key("up", &mut source);
-    assert_eq!(page.focus, Focus::Marks(0));
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]
@@ -647,7 +650,6 @@ fn down_from_the_strip_reaches_the_stripes_and_up_returns_to_it() {
         credits: true,
         ..Films::default()
     });
-    page.key("down", &mut source);
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Strip(1));
     page.key("down", &mut source);
@@ -663,7 +665,6 @@ fn the_arrows_move_within_a_stripe_and_between_the_stripes() {
         unproduced: true,
         ..Films::default()
     });
-    page.key("down", &mut source);
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Stripe(0, 0));
     page.key("right", &mut source);
@@ -683,7 +684,6 @@ fn a_select_on_a_headshot_opens_the_persons_page() {
     let (mut page, mut source) = credited();
     page.key("down", &mut source);
     page.key("down", &mut source);
-    page.key("down", &mut source);
 
     let Step::Open(Screen::Person(opened)) = page.key("enter", &mut source) else {
         panic!("a select on a headshot opens the person");
@@ -700,7 +700,6 @@ fn a_select_on_a_name_with_no_entry_opens_nothing() {
         ..Films::default()
     });
     page.key("down", &mut source);
-    page.key("down", &mut source);
 
     assert_eq!(page.focus, Focus::Stripe(0, 0));
     assert!(matches!(page.key("enter", &mut source), Step::Stay));
@@ -709,7 +708,6 @@ fn a_select_on_a_name_with_no_entry_opens_nothing() {
 #[test]
 fn a_reread_keeps_the_rung_a_stripe_holds() {
     let (mut page, mut source) = credited();
-    page.key("down", &mut source);
     page.key("down", &mut source);
     page.key("right", &mut source);
 
@@ -721,7 +719,6 @@ fn a_reread_keeps_the_rung_a_stripe_holds() {
 #[test]
 fn a_page_whose_credits_left_holds_focus_on_play() {
     let (mut page, mut source) = credited();
-    page.key("down", &mut source);
     page.key("down", &mut source);
     source.credits = false;
 
@@ -736,7 +733,6 @@ fn a_select_on_a_sibling_replaces_the_page() {
         set: true,
         ..Films::default()
     });
-    page.key("down", &mut source);
     page.key("down", &mut source);
     page.key("left", &mut source);
 
@@ -755,7 +751,6 @@ fn a_select_on_this_film_replaces_nothing() {
         set: true,
         ..Films::default()
     });
-    page.key("down", &mut source);
     page.key("down", &mut source);
 
     assert!(matches!(page.key("enter", &mut source), Step::Stay));
@@ -844,7 +839,6 @@ fn a_reread_keeps_the_focus_the_page_holds() {
     assert_eq!(page.focus, Focus::Buttons(1));
 
     page.key("down", &mut source);
-    page.key("down", &mut source);
     page.reread(&mut source);
     assert_eq!(page.focus, Focus::Strip(1));
 }
@@ -866,7 +860,6 @@ fn a_page_whose_set_left_holds_focus_on_play() {
         set: true,
         ..Films::default()
     });
-    page.key("down", &mut source);
     page.key("down", &mut source);
     page.set = None;
 
@@ -908,7 +901,6 @@ fn a_movie_in_a_franchise_draws_a_strip_under_its_set_strip() {
 fn down_from_the_set_strip_reaches_the_franchise_strips_heading() {
     let (mut page, mut source) = ordered();
     page.key("down", &mut source);
-    page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Strip(1));
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Franchise(0, Place::Heading));
@@ -931,16 +923,15 @@ fn up_from_the_stripes_climbs_back_through_the_franchise_strip() {
 }
 
 #[test]
-fn a_movie_in_a_franchise_and_no_set_reaches_the_strip_from_the_marks() {
+fn a_movie_in_a_franchise_and_no_set_reaches_the_strip_from_the_row() {
     let (mut page, mut source) = page(Films {
         franchise: true,
         ..Films::default()
     });
     page.key("down", &mut source);
-    page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Franchise(0, Place::Heading));
     page.key("up", &mut source);
-    assert_eq!(page.focus, Focus::Marks(0));
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]

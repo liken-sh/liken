@@ -12,7 +12,7 @@ use iced_winit::core::Rectangle;
 
 use super::{Card, area, byline, text};
 use crate::audience::faces::Faces;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// How many lines a card draws under its art.
 pub const LINES: usize = 2;
@@ -66,6 +66,7 @@ pub fn under_width(line: &str) -> f32 {
 /// faces to draw.
 pub fn draw<T: Card>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     card: &T,
     band: Rectangle,
     faces: Option<&Faces>,
@@ -74,23 +75,25 @@ pub fn draw<T: Card>(
     // bright at the caption size; a title draws in the roman one. The cut
     // measures in the roman face either way, the wider of the two.
     match (faces, card.leads_with_tagline()) {
-        (Some(faces), _) if !card.by().is_empty() => byline::carded(frame, card.by(), band, faces),
+        (Some(faces), _) if !card.by().is_empty() => {
+            byline::carded(frame, ink, card.by(), band, faces)
+        }
         (_, true) => text::faced(
             frame,
             card.fitted(),
             band,
             look::CAPTION,
-            look::text(),
+            ink.text,
             look::ITALIC,
         ),
-        (_, false) => text::shown(frame, card.fitted(), band, look::CAPTION, look::text()),
+        (_, false) => text::shown(frame, card.fitted(), band, look::CAPTION, ink.text),
     }
     text::faced(
         frame,
         card.under_fitted(),
         under(band),
         look::FACE,
-        look::faint(),
+        ink.faint,
         look::ITALIC,
     );
 }

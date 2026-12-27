@@ -19,7 +19,7 @@ use iced_winit::core::{Color, Rectangle};
 use super::{Card, area, asked, card, pictured, progress, scroll, text};
 use crate::art::Art;
 use crate::audience::faces::Faces;
-use crate::look;
+use crate::look::{self, Ink};
 
 /// The column count of a wall of posters, fixed so focus movement is a function of
 /// the index alone and never of the window size.
@@ -163,10 +163,15 @@ pub fn under(cells: &Cells, slot: Rectangle) -> Rectangle {
 /// line, muted, and the facts of the slot that holds focus, bright. The
 /// focused slot draws the whole facts that fit the band's character
 /// estimate, so the caption never cuts inside a fact.
-pub fn captioned<T: Card>(item: &T, focused: bool, chars: usize) -> (&str, Color) {
+pub fn captioned<'a, T: Card>(
+    ink: &Ink,
+    item: &'a T,
+    focused: bool,
+    chars: usize,
+) -> (&'a str, Color) {
     match focused {
-        true => (item.line_fitting(chars), look::text()),
-        false => (item.caption(), look::muted()),
+        true => (item.line_fitting(chars), ink.text),
+        false => (item.caption(), ink.muted),
     }
 }
 
@@ -222,6 +227,7 @@ pub const HEAD: f32 = 20.0;
 /// poster decodes first and the row past them last.
 pub fn draw<T: Card, A: Art>(
     frame: &mut canvas::Frame<Renderer>,
+    ink: &Ink,
     store: &mut A,
     grid: &Grid<'_, T>,
 ) {
@@ -260,8 +266,15 @@ pub fn draw<T: Card, A: Art>(
             continue;
         }
         let slot = placed(slot(&cells, index, grid.offset, grid.columns), grid.region);
-        pictured(frame, store, library_of(item, grid.library), item, slot);
-        progress::draw(frame, item, slot);
+        pictured(
+            frame,
+            ink,
+            store,
+            library_of(item, grid.library),
+            item,
+            slot,
+        );
+        progress::draw(frame, ink, item, slot);
         if let Some(faces) = grid.faces {
             progress::faces(frame, item, slot, faces);
         }
@@ -276,10 +289,10 @@ pub fn draw<T: Card, A: Art>(
         }
         match grid.lines {
             1 => {
-                let (content, color) = captioned(item, focused, chars);
+                let (content, color) = captioned(ink, item, focused, chars);
                 written(frame, band, content, color);
             }
-            _ => card::draw(frame, item, band, grid.faces),
+            _ => card::draw(frame, ink, item, band, grid.faces),
         }
     }
 }
@@ -526,22 +539,22 @@ mod tests {
 
     #[test]
     fn the_focused_caption_is_bright_and_carries_the_facts() {
-        let (content, color) = captioned(&Slot, true, LINE.chars().count());
+        let (content, color) = captioned(&Ink::black(), &Slot, true, LINE.chars().count());
         assert_eq!(content, LINE);
-        assert_eq!(color, look::text());
+        assert_eq!(color, Ink::black().text);
     }
 
     #[test]
     fn a_focused_caption_wider_than_its_band_gives_facts_up() {
-        let (content, _) = captioned(&Slot, true, LINE.chars().count() - 1);
+        let (content, _) = captioned(&Ink::black(), &Slot, true, LINE.chars().count() - 1);
         assert_eq!(content, NAME);
     }
 
     #[test]
     fn every_other_caption_is_muted_and_carries_the_name() {
-        let (content, color) = captioned(&Slot, false, 0);
+        let (content, color) = captioned(&Ink::black(), &Slot, false, 0);
         assert_eq!(content, NAME);
-        assert_eq!(color, look::muted());
+        assert_eq!(color, Ink::black().muted);
     }
 
     #[test]

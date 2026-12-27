@@ -8,7 +8,6 @@ mod broker;
 mod cache;
 mod faces;
 mod flags;
-mod ground;
 mod old_picture;
 mod picker;
 mod progress;

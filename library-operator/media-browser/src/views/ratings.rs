@@ -14,7 +14,7 @@ use iced_winit::core::text::Alignment;
 use iced_winit::core::{Color, Point};
 
 use super::{area, label, text};
-use crate::look;
+use crate::look::{self, Ink};
 
 /// The height the line takes in the stack that holds it.
 pub const HEIGHT: f32 = look::SCORE * text::LEADING;
@@ -146,14 +146,14 @@ pub fn scores(ratings: &[(String, f64)]) -> Vec<Score> {
 /// Draw the line with its left edge at `at`. The answer is the height it
 /// took, and zero where the title holds no score, so the caller stacks
 /// the next block under it.
-pub fn draw(frame: &mut canvas::Frame<Renderer>, scores: &[Score], at: Point) -> f32 {
+pub fn draw(frame: &mut canvas::Frame<Renderer>, ink: &Ink, scores: &[Score], at: Point) -> f32 {
     if scores.is_empty() {
         return 0.0;
     }
     let mut left = at.x;
     let top = at.y + (HEIGHT - MARK) / 2.0;
     for score in scores {
-        left += entry(frame, *score, Point::new(left, top)) + BETWEEN;
+        left += entry(frame, ink, *score, Point::new(left, top)) + BETWEEN;
     }
     HEIGHT
 }
@@ -161,7 +161,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, scores: &[Score], at: Point) ->
 // One entry: the site's mark, then the score, then its scale. The answer
 // is the width the entry took. A mark that did not decode leaves the
 // score alone on the line.
-fn entry(frame: &mut canvas::Frame<Renderer>, score: Score, at: Point) -> f32 {
+fn entry(frame: &mut canvas::Frame<Renderer>, ink: &Ink, score: Score, at: Point) -> f32 {
     let width = match logo(score.mark) {
         Some(logo) => {
             frame.draw_image(
@@ -177,14 +177,14 @@ fn entry(frame: &mut canvas::Frame<Renderer>, score: Score, at: Point) -> f32 {
         Point::new(at.x + width, at.y),
         &score.shown(),
         look::SCORE,
-        look::text(),
+        ink.text,
     );
     let scale = beside(
         frame,
         Point::new(at.x + width + shown + SCALE_GAP, at.y),
         score.scale(),
         look::CAPTION,
-        look::faint(),
+        ink.faint,
     );
     width + shown + SCALE_GAP + scale
 }
@@ -198,7 +198,7 @@ fn beside(
     size: f32,
     color: Color,
 ) -> f32 {
-    let width = text::width(content, size);
+    let width = text::measured(content, size);
     let band = area(at.x, at.y, width, MARK);
     crate::views::ink::ink(
         frame,

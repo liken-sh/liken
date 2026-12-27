@@ -15,6 +15,7 @@ mod copies;
 mod dialogue;
 mod doubles;
 mod faces;
+mod grounds;
 mod home;
 mod identity;
 mod keys;
@@ -51,7 +52,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use media_screen::status::{Activity, Status};
 
 use super::*;
-use crate::art::{ArtCounts, Image};
+use crate::art::{ArtCounts, Ground, Image, Shape, Shown};
 use crate::catalog::copy::{Compared, Rows, Store};
 use crate::catalog::dialogue::Heard;
 use crate::catalog::dialogue::ask::Ask;
@@ -68,6 +69,7 @@ use crate::screens::home::Home;
 use crate::screens::movie::Focus;
 use crate::screens::series::Focus as SeriesFocus;
 use crate::screens::wall::Wall;
+use crate::views::footing::Request;
 use crate::views::wall;
 
 // The topic the operator names on a screen pod, so a test reads what the
@@ -1006,6 +1008,15 @@ struct NoArt {
     // Every ask the views and the prefetch made: the library, the art,
     // and the size they asked at.
     asked: Vec<(String, String, u32, u32)>,
+    // The grounds among them, and what this store answers for one.
+    grounds: Vec<Request>,
+    ground: Option<Shown<Ground>>,
+    // The grounds asked for ahead of their page, and how often the store was
+    // told to forget what waits.
+    ahead: Vec<String>,
+    cleared: usize,
+    // What this store answers for a logo.
+    logo: Option<Shown>,
     // The root of every library's volume.
     volume: Option<PathBuf>,
 }
@@ -1015,6 +1026,40 @@ impl Art for NoArt {
         self.asked
             .push((library.to_string(), art.to_string(), width, height));
         None
+    }
+
+    fn fitted(&mut self, library: &str, art: &str, width: u32, height: u32) -> Shown {
+        self.asked
+            .push((library.to_string(), art.to_string(), width, height));
+        self.logo.clone().unwrap_or(Shown::Missing)
+    }
+
+    fn ground(
+        &mut self,
+        library: &str,
+        art: &str,
+        width: u32,
+        height: u32,
+        shape: Shape,
+    ) -> Shown<Ground> {
+        self.asked
+            .push((library.to_string(), art.to_string(), width, height));
+        self.grounds.push(Request {
+            library: library.to_string(),
+            art: art.to_string(),
+            shape,
+            size: (width, height),
+        });
+        self.ground.clone().unwrap_or(Shown::Missing)
+    }
+
+    fn ahead(&mut self, library: &str, art: &str, width: u32, height: u32, shape: Shape) {
+        self.ahead.push(art.to_string());
+        let _ = self.ground(library, art, width, height, shape);
+    }
+
+    fn clear(&mut self) {
+        self.cleared += 1;
     }
 
     fn delivered(&mut self) -> bool {

@@ -159,11 +159,12 @@ fn the_field_takes_focus_on_a_search_wall() {
 }
 
 // The strip is the browser's layer over whatever screen is on the
-// stack, so the home page, a wall, and a movie page all carry the
-// reading in the same box. The box holds the reading alone: the search
-// icon ends a margin to the left of it, and a page draws nothing there.
+// stack, so every screen carries the reading. It is at the right of the home
+// page and of a wall, and at the left of a title's page, whose picture is at
+// the right. The box holds the reading alone. The presses are far apart, so a
+// busy machine still draws each screen before the press that leaves it.
 #[test]
-fn the_clock_draws_at_the_top_right_of_every_screen() {
+fn the_clock_draws_at_the_top_of_every_screen() {
     let dir = workspace("clock");
     let frames = dir.join("frames");
 
@@ -171,11 +172,11 @@ fn the_clock_draws_at_the_top_right_of_every_screen() {
         &dir,
         &[
             "--script",
-            "0.5:enter,1.0:enter",
+            "4.0:down,4.5:right,5.0:enter,10.0:enter",
             "--capture",
             &text(&frames),
             "--capture-at",
-            "0.3,0.8,1.5",
+            "2.5,8.0,13.0",
             "--size",
             "1920x1080",
             "--quit-after",
@@ -184,14 +185,14 @@ fn the_clock_draws_at_the_top_right_of_every_screen() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
-    for (at, screen) in [
-        ("000.30.png", "the home page"),
-        ("000.80.png", "a wall"),
-        ("001.50.png", "a movie page"),
+    for (at, screen, clock) in [
+        ("002.50.png", "the home page", CLOCK),
+        ("008.00.png", "a wall", CLOCK),
+        ("013.00.png", "a title's page", PAGE_CLOCK),
     ] {
         let frame = frames.join(at);
         drawn(&frame, &run);
-        lights_up(&frame, &run, screen);
+        lights_up(&frame, &run, screen, clock);
     }
 }
 
@@ -202,15 +203,17 @@ fn the_clock_draws_at_the_top_right_of_every_screen() {
 // ends one strip gap to its left.
 const CLOCK: (u32, u32, u32, u32) = (1694, 88, 1826, 126);
 
-// The reading draws in the bright ink over a halo of dark ink, so the
-// box carries a reading only where it holds both a bright pixel and a
-// dark one, whatever the art behind it.
-fn lights_up(frame: &Path, run: &Run, screen: &str) {
+// The same box on a title's page, where the reading starts on the side margin.
+const PAGE_CLOCK: (u32, u32, u32, u32) = (94, 46, 196, 84);
+
+// The reading draws in the bright ink, so the box carries a reading only
+// where it holds both a bright pixel and a dark one.
+fn lights_up(frame: &Path, run: &Run, screen: &str, clock: (u32, u32, u32, u32)) {
     let pixels = image::open(frame)
         .unwrap_or_else(|error| panic!("{}: {error}\n{}", frame.display(), run.log))
         .to_rgb8();
 
-    let (left, top, right, bottom) = CLOCK;
+    let (left, top, right, bottom) = clock;
     let channels = || {
         (left..right)
             .flat_map(|x| (top..bottom).map(move |y| (x, y)))
@@ -219,7 +222,7 @@ fn lights_up(frame: &Path, run: &Run, screen: &str) {
     let brightest = channels().max().expect("the box holds pixels");
     assert!(
         brightest > 64,
-        "{screen}: {} reaches {brightest} of 255 inside {CLOCK:?}\n{}",
+        "{screen}: {} reaches {brightest} of 255 inside {clock:?}\n{}",
         frame.display(),
         run.log
     );
@@ -227,8 +230,23 @@ fn lights_up(frame: &Path, run: &Run, screen: &str) {
     let darkest = channels().min().expect("the box holds pixels");
     assert!(
         darkest < 64,
-        "{screen}: {} falls to {darkest} of 255 inside {CLOCK:?}\n{}",
+        "{screen}: {} falls to {darkest} of 255 inside {clock:?}\n{}",
         frame.display(),
+        run.log
+    );
+}
+
+// The last screen a select opened. A press that lands one row off still draws
+// a frame, so a test that means one screen asks for it by name.
+fn reached(run: &Run, screen: &str) {
+    let opened = run
+        .log
+        .lines()
+        .rfind(|line| line.contains("press enter: "))
+        .unwrap_or_default();
+    assert!(
+        opened.contains(&format!("opened {screen}")),
+        "{opened}\n{}",
         run.log
     );
 }
@@ -244,7 +262,7 @@ fn a_select_on_a_movie_draws_its_page() {
         &dir,
         &[
             "--script",
-            "0.5:enter,1.0:enter,1.4:down",
+            "0.5:enter,1.4:down",
             "--capture",
             &text(&frames),
             "--capture-at",
@@ -257,12 +275,13 @@ fn a_select_on_a_movie_draws_its_page() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
+    reached(&run, "the movie page");
     drawn(&frames.join("001.80.png"), &run);
 }
 
-// A page over a catalog draws the art the volume holds: the backdrop
-// under the whole frame, and the logo where the title would otherwise
-// be.
+// A page over a catalog draws the art the volume holds: the backdrop at the
+// right, a page of the backdrop's own color at the left, and the logo where
+// the title would otherwise be.
 #[test]
 fn a_catalog_page_draws_the_backdrop_and_the_logo() {
     let dir = workspace("catalog-page");
@@ -293,9 +312,53 @@ fn a_catalog_page_draws_the_backdrop_and_the_logo() {
     drawn(&frames.join("002.50.png"), &run);
 }
 
-// A select on a series opens its page, and three presses down cross the
-// first season's divider into the second. The header stands still at the
-// top of the frame and the wall of stills scrolls in the region under it.
+// A light backdrop makes a light page, and the clock and the title draw dark
+// on it. The page keeps its color under the rows, where no art is.
+#[test]
+fn a_light_backdrop_makes_a_light_page() {
+    let dir = workspace("light-page");
+    let frames = dir.join("frames");
+    let (database, volume) = fixture(&dir);
+    image::RgbImage::from_pixel(640, 360, image::Rgb([236, 230, 214]))
+        .save(volume.join("backdrop.jpg"))
+        .expect("write the light backdrop");
+
+    let run = headless(
+        &dir,
+        &[
+            "--catalog",
+            &text(&database),
+            "--library-root",
+            &format!("drill/films={}", text(&volume)),
+            "--script",
+            "1.0:enter,3.0:enter",
+            "--capture",
+            &text(&frames),
+            "--capture-at",
+            "9.0",
+            "--size",
+            "1920x1080",
+            "--quit-after",
+            "25",
+        ],
+    );
+
+    assert_eq!(run.exit, "0", "{}", run.log);
+    let path = frames.join("009.00.png");
+    drawn(&path, &run);
+    lights_up(&path, &run, "a light page", PAGE_CLOCK);
+    let pixels = image::open(&path)
+        .unwrap_or_else(|error| panic!("{}: {error}\n{}", path.display(), run.log))
+        .to_rgb8();
+    for at in [(20, 20), (20, 1060), (1900, 20), (1900, 1060)] {
+        let shown = pixels.get_pixel(at.0, at.1).0;
+        assert!(shown.iter().all(|part| *part > 190), "{shown:?} at {at:?}");
+    }
+}
+
+// A select on an episode opens its series' page, and down puts focus on the
+// episode's still, in the second season. The header stands still at the top of
+// the frame and the wall of stills scrolls in the region under it.
 #[test]
 fn a_series_page_scrolls_into_its_second_season() {
     let dir = workspace("series");
@@ -305,7 +368,7 @@ fn a_series_page_scrolls_into_its_second_season() {
         &dir,
         &[
             "--script",
-            "0.5:down,0.9:enter,1.3:enter,1.7:down,2.0:down,2.3:down",
+            "0.5:down,0.9:enter,1.7:down",
             "--capture",
             &text(&frames),
             "--capture-at",
@@ -318,11 +381,12 @@ fn a_series_page_scrolls_into_its_second_season() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
+    reached(&run, "the series page");
     drawn(&frames.join("002.70.png"), &run);
 }
 
-// Select on a still opens the episode's row in the header, and down puts
-// focus on the first mark of the status line under it.
+// A select on an episode opens its series' page with focus on the playback row
+// in the header, and right puts it on the first mark beside the buttons.
 #[test]
 fn an_episodes_row_draws_its_status_line() {
     let dir = workspace("episode-line");
@@ -332,7 +396,7 @@ fn an_episodes_row_draws_its_status_line() {
         &dir,
         &[
             "--script",
-            "0.5:down,0.9:enter,1.3:enter,1.7:down",
+            "0.5:down,0.9:enter,1.7:right",
             "--capture",
             &text(&frames),
             "--capture-at",
@@ -345,6 +409,7 @@ fn an_episodes_row_draws_its_status_line() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
+    reached(&run, "the series page");
     drawn(&frames.join("002.10.png"), &run);
 }
 
@@ -359,7 +424,7 @@ fn a_select_on_a_headshot_draws_the_persons_page() {
         &dir,
         &[
             "--script",
-            "0.5:enter,1.0:enter,1.4:down,1.6:down,1.8:down,2.2:enter",
+            "0.5:enter,1.4:down,2.2:enter",
             "--capture",
             &text(&frames),
             "--capture-at",
@@ -372,6 +437,7 @@ fn a_select_on_a_headshot_draws_the_persons_page() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
+    reached(&run, "the person page");
     drawn(&frames.join("002.60.png"), &run);
 }
 
@@ -441,7 +507,7 @@ fn a_late_playwright_draws_the_death_before_the_axis() {
 }
 
 // A select on Play enters the loading state. Nothing answers the
-// request here, so the state holds: the frame draws the backdrop whole,
+// request here, so the state holds: the frame draws the page's ground alone,
 // the logo at the centre of it, and the mark under the logo.
 #[test]
 fn a_play_press_draws_the_loading_state() {
@@ -476,8 +542,7 @@ fn a_play_press_draws_the_loading_state() {
 
 // The lights answer the `Player`'s status, so a `Play` that this browser
 // never asked for dims the page it stands on. The dim is one fill over
-// the page's own layers, and the strip draws over it at full, so the
-// reading is taken under the strip and across the page.
+// the page and its strip.
 //
 // The renderer composites in linear light, so `look::LIGHTS_FLOOR` at an
 // eighth of full reads as about a third of the value it dimmed: the page
@@ -497,10 +562,8 @@ fn a_status_off_idle_dims_the_page_under_it() {
 // The topic the operator names for the `Player`'s retained status.
 pub(super) const STATUS_TOPIC: &str = "liken/media/players/house/den/status";
 
-// The band of rows under the strip, which the page draws in whole. The
-// strip keeps its own brightness over the dim, so a reading that started
-// higher would read the clock and not the page. The first row is the
-// strip's own height, so the two never overlap whatever that height is.
+// The band of rows under the strip, which the page draws in whole, so a
+// reading is of the page and never of the clock.
 const PAGE: (u32, u32) = (media_browser::views::band::HEIGHT as u32 + 2, 1080);
 
 // The brightest channel a movie page reaches in one run, with the status
@@ -562,7 +625,7 @@ fn page_brightness(name: &str, status: Option<&str>) -> u8 {
 fn a_level_on_the_bus_draws_the_volume_row() {
     let frame = a_level_of("volume", "{\"level\":0.4,\"muted\":false}");
 
-    paints(&frame, BAR, media_browser::look::accent());
+    paints(&frame, BAR, media_browser::look::Ink::black().accent);
 }
 
 // The muted flag draws on the glyph alone, so the bar still fills to the
@@ -571,8 +634,8 @@ fn a_level_on_the_bus_draws_the_volume_row() {
 fn a_muted_level_draws_the_slash_on_the_glyph() {
     let frame = a_level_of("muted", "{\"level\":0.4,\"muted\":true}");
 
-    paints(&frame, BAR, media_browser::look::accent());
-    paints(&frame, GLYPH, media_browser::look::muted());
+    paints(&frame, BAR, media_browser::look::Ink::black().accent);
+    paints(&frame, GLYPH, media_browser::look::Ink::black().muted);
 }
 
 // The topic the operator names for a unit whose level it relays.
@@ -679,9 +742,9 @@ fn playable(database: &Path) {
 
 // The franchise page: nine presses down rest on the last row of the
 // home page, whatever the day drew and whatever it left empty, and two
-// presses up from there reach the libraries strip. A select opens the features wall, a select on its
-// first film opens the page, and two presses down reach the franchise
-// strip's heading. A select there opens the franchise's own page, where
+// presses up from there reach the libraries strip. A select opens the
+// features wall, a select on its first film opens the page, and two presses
+// down reach the franchise strip's heading. A select there opens the franchise's own page, where
 // the rows draw across the universes with the era rail beside them.
 #[test]
 fn a_select_on_a_franchise_strip_draws_the_franchise_page() {
@@ -694,7 +757,7 @@ fn a_select_on_a_franchise_strip_draws_the_franchise_page() {
             "--script",
             "0.4:down,0.55:down,0.7:down,0.85:down,1.0:down,1.15:down,1.3:down,1.45:down,\
              1.6:down,1.9:up,2.2:up,2.5:enter,\
-             3.0:enter,3.3:down,3.55:down,3.8:down,4.6:enter,5.6:down,5.9:down,6.2:down,6.5:down,\
+             3.0:enter,3.3:down,3.55:down,4.6:enter,5.6:down,5.9:down,6.2:down,6.5:down,\
              7.2:left,8.0:down,8.6:right,9.4:down,9.7:down,10.0:down,10.3:down,10.6:down",
             "--capture",
             &text(&frames),
@@ -708,6 +771,7 @@ fn a_select_on_a_franchise_strip_draws_the_franchise_page() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
+    reached(&run, "the franchise page");
     for at in [
         "004.20.png",
         "005.20.png",

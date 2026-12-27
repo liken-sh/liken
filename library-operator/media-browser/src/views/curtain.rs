@@ -1,29 +1,30 @@
 // The layers a page draws over itself while the loading state runs: the
-// item's own backdrop again over everything the page drew, and over that
-// the pool of shade, the mark, the logo on its way to the centre, and the
+// page's own ground again over everything the page drew, and over that
+// the mark, the logo on its way to the centre, and the
 // line under the mark that names the work where the logo names another.
 //
-// The backdrop is drawn a second time rather than the page being faded
+// The ground is drawn a second time rather than the page being faded
 // out block by block, because inside one layer the renderer draws every
 // mesh, then every image, then every text, so nothing a page draws can
 // cover its own text. A layer of its own can. The mark is the same rule
-// again: it is a mesh, so a mark drawn beside the backdrop would be
+// again: it is a mesh, so a mark drawn beside the ground would be
 // painted under it, and it takes a layer of its own over the art.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point, Rectangle, Theme, Vector, mouse};
+use iced_winit::core::{Color, Point, Rectangle, Theme, mouse};
 
 use liken_iced::mark;
 
-use super::{Tone, area, extent, label, layers, paint, text};
-use crate::art::{Art, Image};
-use crate::look;
+use super::footing::Footing;
+use super::{Tone, area, header, label, paint, text};
+use crate::art::{Art, Image, Shown};
+use crate::look::{self, Ink};
 
 // The box the centred logo draws in, as a share of the frame. The logo
 // keeps its own ratio inside it, so a wide logo takes the width and a
@@ -56,21 +57,6 @@ const NAME: f32 = 0.7;
 const LINE_GAP: f32 = 0.03;
 const LINE_WIDTH: f32 = 0.5;
 
-// The pool of shade under the logo and the mark, so both read over a
-// bright backdrop: its centre and its two radii as shares of the frame,
-// how dark it is at the centre, and how many rings it is built from.
-//
-// The canvas fills a shape in one colour and has no radial gradient, so
-// the pool is a set of rings, each a little smaller and each a little
-// darker, and the shade deepens toward the centre in steps too small to
-// see. The middle sits a little under the logo's foot, because the mark
-// under the logo is taller than the gap over it.
-const POOL_CENTRE: f32 = 0.5;
-const POOL_WIDTH: f32 = 0.40;
-const POOL_HEIGHT: f32 = 0.42;
-const POOL_SHADE: f32 = 0.92;
-const POOL_RINGS: u32 = 48;
-
 /// The loading state as one frame draws it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Curtain<'a> {
@@ -86,26 +72,32 @@ pub struct Curtain<'a> {
     pub named: f32,
 }
 
-/// What the curtain reads off the page under it: the box that page draws
-/// its logo in at this frame's bounds, which is where the logo starts its
-/// move to the centre.
+/// What the layers of a page read off the page itself: the box the page draws
+/// its logo in at this frame's bounds, which is where the logo starts its move
+/// to the centre, and how far its ground has scrolled.
 pub trait Head {
     /// The box the page's head draws in now, scroll included.
     fn head(&self, bounds: Rectangle) -> Rectangle;
+
+    /// How far the page's ground has moved up out of the frame at this
+    /// second.
+    fn rise(&self, bounds: Rectangle, at: f64) -> f32;
 }
 
 /// The art layer of the loading state over one page.
 pub struct Layer<'a, A> {
     /// The library the art paths resolve against.
     pub library: &'a str,
-    /// The path of the backdrop file, empty where the item has none.
-    pub art: &'a str,
+    /// What the page stands on, which draws again over the page's words.
+    pub footing: &'a Footing,
+    /// The second this frame draws.
+    pub at: f64,
     /// The path of the logo file, empty where the item has none.
     pub logo: &'a str,
     /// The name a person reads, which the state centres where the item
     /// has no logo.
     pub name: &'a str,
-    /// The store the backdrop and the logo come from.
+    /// The store the logo comes from.
     pub store: &'a RefCell<A>,
     /// The page under this layer, which says where its logo sits now.
     pub head: &'a dyn Head,
@@ -121,24 +113,12 @@ impl<A> Clone for Layer<'_, A> {
 
 impl<A> Copy for Layer<'_, A> {}
 
-// The layer over the art: the pool of shade, the mark, the logo on its way
-// to the centre, the name where the item has no logo, and the line under
-// the mark that names the work that starts. The pool and the
-// mark are meshes and the logo is an image, so the logo draws over both,
-// and the mark sits under the logo where the two never overlap.
+// The layer over the art: the mark, the logo on its way to the centre, the
+// name where the item has no logo, and the line under the mark that names
+// the work that starts. The mark is a mesh and the logo is an image, so the
+// logo draws over the mark, and the mark sits under the logo where the two
+// never overlap.
 pub struct Front<'a, A>(pub Layer<'a, A>);
-
-/// The pool as the front layer last drew it, kept for the next frame. The
-/// state holds for seconds at the full depth while the film starts, and
-/// the mark pulses on every frame of it, so the front draws sixty frames
-/// a second. The pool changes only with the share of the way away and the
-/// size of the frame, so the frames of the hold draw it from here and do
-/// not tessellate its rings again.
-#[derive(Default)]
-pub struct Pool {
-    cache: canvas::Cache<Renderer>,
-    away: Cell<f32>,
-}
 
 impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Layer<'_, A> {
     type State = ();
@@ -156,37 +136,22 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Layer<'_, A> {
         if away <= 0.0 {
             return vec![frame.into_geometry()];
         }
-        let store = &mut *self.store.borrow_mut();
-
-        // The art again, at the state's own opacity. It covers the page
-        // and it clears the shade in the one move, because the shade is a
-        // layer under this one.
-        let (width, height) = layers::decode(bounds);
-        let backdrop = (!self.art.is_empty())
-            .then(|| store.covered(self.library, self.art, width, height))
-            .flatten();
-        match backdrop {
-            Some(image) => paint(&mut frame, &image, bounds, Tone::At(away)),
-            None => frame.fill_rectangle(
-                bounds.position(),
-                extent(bounds),
-                Color {
-                    a: away,
-                    ..look::BACKGROUND
-                },
-            ),
-        }
+        // The ground again, at the state's own opacity, over everything the
+        // page drew. It is the picture the page already stands on, so only
+        // the words leave.
+        let rise = self.head.rise(bounds, self.at);
+        self.footing.draw(&mut frame, bounds, rise, away);
 
         vec![frame.into_geometry()]
     }
 }
 
 impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Front<'_, A> {
-    type State = Pool;
+    type State = ();
 
     fn draw(
         &self,
-        state: &Self::State,
+        _state: &Self::State,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
@@ -195,16 +160,6 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Front<'_, A> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let layer = self.0;
         let away = layer.away();
-
-        // The pool is the first geometry of the layer, so its rings draw
-        // under the mark's meshes. The cache draws again by itself when
-        // the size changes.
-        if state.away.replace(away) != away {
-            state.cache.clear();
-        }
-        let shade = state
-            .cache
-            .draw(renderer, bounds.size(), |frame| pool(frame, bounds, away));
 
         let store = &mut *layer.store.borrow_mut();
 
@@ -234,16 +189,23 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Front<'_, A> {
             look::FACTS,
             Color {
                 a: layer.curtain.named.clamp(0.0, 1.0),
-                ..look::text()
+                ..Ink::black().text
             },
         );
 
-        // The logo draws whole, and not at the state's opacity, because
-        // the page under these layers leaves its logo's box empty while
-        // the state runs: there is one logo on the screen, and it moves.
-        match logo {
-            Some((image, at)) => paint(&mut frame, &image, at, Tone::Full),
-            None => crate::views::ink::ink(
+        let named = match &logo {
+            Shown::Ready((image, at)) => {
+                let title = Title::of(image, layer.footing);
+                if let Some(tone) = title.tone(away) {
+                    paint(&mut frame, image, *at, tone);
+                }
+                !title.dimmed
+            }
+            Shown::Missing => true,
+            Shown::Waiting => false,
+        };
+        if named {
+            crate::views::ink::ink(
                 &mut frame,
                 label(
                     layer.name,
@@ -251,16 +213,54 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Front<'_, A> {
                     look::TITLE,
                     Color {
                         a: away,
-                        ..look::text()
+                        ..Ink::black().text
                     },
                     Alignment::Center,
                     Vertical::Bottom,
                     bounds.width * NAME,
                 ),
-            ),
+            );
         }
 
-        vec![shade, frame.into_geometry()]
+        vec![frame.into_geometry()]
+    }
+}
+
+// Whether a logo can be seen where the loading state ends: over the dimmed art
+// at the page's edge, and over the near black that the rest of the art goes
+// down to. The logo stands in the middle of the frame and lies on both.
+fn reads_in_the_dark(logo: &Image, footing: &Footing) -> bool {
+    logo.reads_on(footing.dimmed()) && logo.reads_on(look::BACKGROUND)
+}
+
+// Where a logo can be seen: on the page as it is, and on the page with the
+// lights down, where the loading state ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Title {
+    page: bool,
+    dimmed: bool,
+}
+
+impl Title {
+    fn of(logo: &Image, footing: &Footing) -> Self {
+        Self {
+            page: logo.reads_on(footing.top()),
+            dimmed: reads_in_the_dark(logo, footing),
+        }
+    }
+
+    // How the logo draws once the page has gone this far. The page under
+    // these layers leaves its logo's box empty while the state runs, so a logo
+    // that reads on both draws whole: there is one logo on the screen, and it
+    // moves. One that reads only on the page fades out as the name fades in,
+    // and one that reads only in the dark fades in.
+    fn tone(self, away: f32) -> Option<Tone> {
+        match (self.page, self.dimmed) {
+            (true, true) => Some(Tone::Full),
+            (true, false) => Some(Tone::At(1.0 - away)),
+            (false, true) => Some(Tone::At(away)),
+            (false, false) => None,
+        }
     }
 }
 
@@ -275,21 +275,21 @@ impl<A: Art> Layer<'_, A> {
         centre(bounds)
     }
 
-    // The logo and the box it draws in at this point of the motion, and
-    // nothing where the item has no logo or the decode has not landed.
+    // The logo and the box it draws in at this point of the motion.
     //
     // The box comes from the shares of the frame and not from the size
     // the store decoded at, so a small logo file draws at the same share
     // of the width as a large one. The store fits a decode inside the box
     // it is asked for and never scales one up, and this state is one
     // image over a still frame, so the scale costs nothing to draw.
-    fn logo(&self, store: &mut A, bounds: Rectangle) -> Option<(Image, Rectangle)> {
-        if self.logo.is_empty() {
-            return None;
-        }
+    fn logo(&self, store: &mut A, bounds: Rectangle) -> Shown<(Image, Rectangle)> {
         let page = self.head.head(bounds);
         let (width, height) = logo_decode(bounds);
-        let image = store.fitted(self.library, self.logo, width, height)?;
+        let image = match header::logo(store, self.library, self.logo, width, height) {
+            Shown::Ready(image) => image,
+            Shown::Waiting => return Shown::Waiting,
+            Shown::Missing => return Shown::Missing,
+        };
         let (width, height) = image.size();
         let ratio = height as f32 / width as f32;
 
@@ -298,15 +298,19 @@ impl<A: Art> Layer<'_, A> {
             bounds.height * LOGO_HEIGHT,
             ratio,
         );
-        let from = fitted(page.width, page.height, ratio);
         let to = area(
             bounds.center_x() - to.0 / 2.0,
             self.centre(bounds) - to.1,
             to.0,
             to.1,
         );
-        let from = area(page.x, page.y, from.0, from.1);
-        Some((image, between(from, to, self.away())))
+        let from = header::within(&image, page, Vertical::Center);
+        // A logo that gives way to the name stays where the page drew it.
+        let share = match reads_in_the_dark(&image, self.footing) {
+            true => self.away(),
+            false => 0.0,
+        };
+        Shown::Ready((image, between(from, to, share)))
     }
 }
 
@@ -340,56 +344,6 @@ fn line_band(bounds: Rectangle) -> Rectangle {
         width,
         text::height(1, look::FACTS),
     )
-}
-
-// The pool of shade, at this share of its full depth.
-fn pool(frame: &mut canvas::Frame<Renderer>, bounds: Rectangle, away: f32) {
-    if away <= 0.0 {
-        return;
-    }
-    let centre = Point::new(bounds.center_x(), bounds.y + bounds.height * POOL_CENTRE);
-    let radii = Vector::new(bounds.width * POOL_WIDTH, bounds.height * POOL_HEIGHT);
-    frame.with_save(|frame| {
-        frame.translate(Vector::new(centre.x, centre.y));
-        frame.scale_nonuniform(radii);
-        for step in 0..POOL_RINGS {
-            frame.fill(
-                &ring(step),
-                canvas::Fill {
-                    style: canvas::Style::Solid(Color {
-                        a: pool_shade(step + 1, away),
-                        ..look::BACKGROUND
-                    }),
-                    rule: canvas::fill::Rule::EvenOdd,
-                },
-            );
-        }
-    });
-}
-
-// One ring of the pool on the unit circle: the band from this step's
-// edge in to the next step's edge, and the whole middle for the last
-// step. Each pixel of the pool lies in one ring, so the pool blends each
-// pixel once. A stack of whole ellipses blended the middle once for
-// every ring, about eight whole frames of pixels on each frame of the
-// curtain.
-fn ring(step: u32) -> canvas::Path {
-    let edge = |step: u32| 1.0 - step as f32 / POOL_RINGS as f32;
-    canvas::Path::new(|path| {
-        path.circle(Point::ORIGIN, edge(step));
-        if step + 1 < POOL_RINGS {
-            path.circle(Point::ORIGIN, edge(step + 1));
-        }
-    })
-}
-
-// The alpha of the pool at a pixel that lies inside this many of its
-// ellipses. Each ellipse darkens by the same share, so the shade at the
-// centre, inside every one, is the whole of the pool's depth at this
-// share of the way away. One fill at this alpha is the same shade as
-// that many fills one over another.
-fn pool_shade(depth: u32, away: f32) -> f32 {
-    1.0 - (1.0 - POOL_SHADE * away).powf(depth as f32 / POOL_RINGS as f32)
 }
 
 /// The size the logo is decoded at for a frame of these bounds: the box
@@ -426,6 +380,25 @@ fn between(from: Rectangle, to: Rectangle, share: f32) -> Rectangle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::art::{Ground, PageColor};
+
+    fn flat(level: u8) -> Image {
+        Image::new(1, 1, vec![level, level, level, 255].into())
+    }
+
+    fn page_of(level: u8) -> Footing {
+        let color = Color::from_rgb8(level, level, level);
+        Footing::on(Ground {
+            image: flat(level),
+            page: PageColor {
+                pale: level > 0x80,
+                top: color,
+                foot: color,
+                hue: 0.0,
+                chroma: 0.0,
+            },
+        })
+    }
 
     fn from() -> Rectangle {
         area(120.0, 130.0, 400.0, 100.0)
@@ -433,34 +406,6 @@ mod tests {
 
     fn to() -> Rectangle {
         area(760.0, 340.0, 640.0, 160.0)
-    }
-
-    // One fill at the pool's alpha for a depth matches that many fills of
-    // one ring's alpha, one over another, at every depth and every share
-    // of the way away.
-    #[test]
-    fn one_fill_of_a_depth_is_that_many_rings_one_over_another() {
-        for (depth, away) in [
-            (1, 1.0),
-            (2, 1.0),
-            (24, 1.0),
-            (48, 1.0),
-            (7, 0.25),
-            (30, 0.6),
-        ] {
-            let stacked = 1.0 - (1.0 - pool_shade(1, away)).powi(depth as i32);
-            assert!(
-                (pool_shade(depth, away) - stacked).abs() < 1e-5,
-                "depth {depth} at {away}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_centre_of_the_pool_is_its_whole_depth() {
-        assert!((pool_shade(POOL_RINGS, 1.0) - POOL_SHADE).abs() < 1e-6);
-        assert!((pool_shade(POOL_RINGS, 0.5) - POOL_SHADE / 2.0).abs() < 1e-6);
-        assert_eq!(pool_shade(POOL_RINGS, 0.0), 0.0);
     }
 
     #[test]
@@ -486,10 +431,9 @@ mod tests {
     }
 
     // At 1920 by 1080 the mark is 230 px wide and its box ends at 854 px,
-    // so the line starts 32 px under it and sits inside the pool, whose
-    // edge is 994 px down.
+    // so the line starts 32 px under it.
     #[test]
-    fn the_line_draws_a_gap_under_the_mark_inside_the_pool() {
+    fn the_line_draws_a_gap_under_the_mark() {
         let bounds = area(0.0, 0.0, 1920.0, 1080.0);
         let mark = mark_box(bounds);
         let band = line_band(bounds);
@@ -497,7 +441,46 @@ mod tests {
         assert_eq!(band.x, 480.0);
         assert_eq!(band.width, 960.0);
         assert!((band.y - (mark.y + mark.height + 32.4)).abs() < 1e-3);
-        assert!(band.y + band.height < bounds.height * (POOL_CENTRE + POOL_HEIGHT));
+    }
+
+    // The room goes down over the page, so a logo that is plain on the page can
+    // disappear in the dark. The name then takes its place.
+    #[test]
+    fn a_logo_is_judged_on_the_page_and_in_the_dark() {
+        let cases = [
+            ("white on dark", 0xff, 0x14, (true, true), Some(Tone::Full)),
+            (
+                "dark on mid",
+                0x18,
+                0x90,
+                (true, false),
+                Some(Tone::At(0.75)),
+            ),
+            (
+                "dark on pale",
+                0x18,
+                0xf0,
+                (true, false),
+                Some(Tone::At(0.75)),
+            ),
+            (
+                "white on pale",
+                0xff,
+                0xf0,
+                (false, true),
+                Some(Tone::At(0.25)),
+            ),
+            ("black on dark", 0x00, 0x14, (false, false), None),
+        ];
+        for (name, logo, page, (on_page, dimmed), tone) in cases {
+            let title = Title::of(&flat(logo), &page_of(page));
+            let want = Title {
+                page: on_page,
+                dimmed,
+            };
+            assert_eq!(title, want, "{name}");
+            assert_eq!(title.tone(0.25), tone, "{name}");
+        }
     }
 
     #[test]

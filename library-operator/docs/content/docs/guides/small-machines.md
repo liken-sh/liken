@@ -27,9 +27,9 @@ agent in that pod keeps the machine's copies of the catalog and the watch
 history up to date. It serves every pod of the machine.
 
 The browser has no memory limit. SQLite runs inside it, and reads the
-copies from the disk. It keeps 96 decoded posters and three decoded
-backdrops in memory, sized from the window, and it decodes one page-size
-image at a time. The index of
+copies from the disk. It keeps 96 decoded posters and three
+page-size pictures in memory, sized from the window, and it decodes one
+page-size picture at a time. The index of
 [what is said in each video](/docs/guides/browser/#searching-for-a-line) is
 on disk.
 

@@ -9,9 +9,9 @@ use iced_winit::core::Rectangle;
 
 use super::page::{Blocks, placed, rows, status_line, studio, under};
 use super::{Focus, Movie, row};
+use crate::clock::Time;
 use crate::look;
 use crate::views::across::Across;
-use crate::views::clock::backing;
 use crate::views::{self, buttons, watch as line};
 
 impl Movie {
@@ -28,7 +28,7 @@ impl Movie {
     pub fn marked(&self, bounds: Rectangle) -> Option<Rectangle> {
         let (blocks, offset) = placed(self, bounds);
         let around = self
-            .playback(&blocks, bounds, offset)
+            .playback(&blocks, offset)
             .or_else(|| studio(self, &blocks, bounds, offset))
             .or_else(|| {
                 rows(self, &blocks, bounds, offset, Some(self.focus))
@@ -39,9 +39,9 @@ impl Movie {
     }
 
     // The box of the focused button of the playback row or the focused
-    // mark on the status line under it, at this scroll down, or nothing
+    // mark beside or under it, at this scroll down, or nothing
     // while focus is on a row under them.
-    fn playback(&self, blocks: &Blocks, bounds: Rectangle, offset: f32) -> Option<Rectangle> {
+    fn playback(&self, blocks: &Blocks, offset: f32) -> Option<Rectangle> {
         let at = blocks.buttons.at(offset);
         match self.focus {
             Focus::Buttons(index) => {
@@ -52,7 +52,10 @@ impl Movie {
             Focus::Marks(index) => {
                 let status = self.status();
                 let marks = self.drawn_marks();
-                let line = status_line(self, &status, &marks, Some(index), bounds);
+                // The line keeps one width for the time a play ends, so the
+                // marks stand at one place at any time of the day.
+                let ends = self.ends(Time::default());
+                let line = status_line(self, &status, &marks, Some(index), &ends);
                 line::focused(&line, under(at))
             }
             Focus::Strip(_)
@@ -62,14 +65,6 @@ impl Movie {
             | Focus::More(_)
             | Focus::Studio(_) => None,
         }
-    }
-
-    /// The level of the backing under the browser's strip: the one a
-    /// page takes over its backdrop. The backdrop stands still while the
-    /// page scrolls, and the page shows no block under the strip, so the
-    /// scroll leaves the level as it is.
-    pub fn strip_backing(&self) -> f32 {
-        backing::level(!self.backdrop.is_empty())
     }
 
     /// Follow the places the page and every row scroll to at these

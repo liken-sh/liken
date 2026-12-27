@@ -162,7 +162,8 @@ attached to the screen's machine.
 | search | open the search wall with the on-screen keyboard |
 | a letter or a digit | open the search wall with that character typed. The search finds titles, people, and [lines of dialogue](#searching-for-a-line) |
 
-A green outline marks focus. On every screen, the strip, and the
+A green outline marks focus, light green on dark and dark green on a
+pale page. On every screen, the strip, and the
 person picker, the outline travels to the next card, button, or mark
 on each press, and the row scrolls under it on the same press. While
 focus rests, the outline brightens slowly every few seconds, so you
@@ -171,15 +172,12 @@ the outline starts on the new page's focus with no travel. While the
 loading screen covers a title's page, the outline is hidden.
 
 Up from the top of any wall puts focus on the strip, the row across
-the top that holds the clock and the search glass. On a title's page,
-a light shade darkens the backdrop under the strip, so the clock and
-the glass draw over a darker ground. A movie's page that scrolls down
-to its rows, and a series' page that scrolls down to the rows under its
-seasons, show them only under the strip's line, so no poster or
-headshot passes under the clock. A title's page draws its rows of
-posters, headshots, and episode stills on a near-black ground across
-the whole width, so a caption at the right end of a row reads over a
-bright backdrop too. Above the rows, the backdrop shows whole. Right
+the top that holds the clock and the search glass. The page of a
+movie or a series takes its color from its own backdrop, so one page is
+white and the next one is dark, and the text is dark or light to match.
+On these pages the clock and the glass are at the left, above the
+title. The backdrop of a movie's page scrolls away with the page, so
+the rows of posters and headshots are on the plain color. Right
 from the last
 column of a long wall puts focus on the rail. The rail is the bars at
 the right edge, and they jump through the wall by year, decade,
@@ -383,11 +381,10 @@ Play. The continue-watching row, the recently added row, and the banner
 all open an episode this way, so the play is one press from the card.
 Behind the row, the wall stands at that episode's season, with the
 episode's still selected and scrolled into view, as if the person had
-moved to the still and pressed select. Down from the row reaches the
-marks, and down again lands on that still. Back from that row returns
-to the home page in one press, because the wall under it was never on
-the screen. Once focus leaves the row for the wall, back closes a row as
-it does on any series page. A card that
+moved to the still and pressed select. Down from the row lands on that
+still. Back from that row returns to the home page in one press, because
+the wall under it was never on the screen. Once focus leaves the row for
+the wall, back closes a row as it does on any series page. A card that
 names a series and no episode opens the page on its wall.
 
 A play that stands at position 0 is not started. The row draws no card
@@ -406,7 +403,7 @@ Every poster of a film or a series shows who at the screen has seen it,
 so you can pick a title that nobody has to watch again, or one that
 everyone has started. This covers the walls, search, the rows of the
 home page, the strips of a title's page, a person's page, and the
-franchise page. The bar under the poster shows how far everyone at the
+franchise page. The bar at the poster's foot shows how far everyone at the
 screen got. Each person's share of a film is their furthest play of it,
 alone or with anyone, and a play past the finished point counts as the
 whole film. A clear takes back that person's earlier plays, so only the
@@ -428,21 +425,28 @@ page's stills show the latest play in the room of each episode, which
 is where the room resumes it, so a still can differ from the poster.
 
 A movie's page shows its art, its facts, its people, and the set or
-franchise it is part of. Under the plot, the playback row holds Play,
+franchise it is part of. The backdrop is at the right and fades into the
+color of the page, and the title, the facts, and the plot are on that
+color. The title is the film's logo. It is plain text when the film has no
+logo, and when the logo's own colors would disappear on the page. While a
+poster or a headshot loads, a plain plate with the name on it holds its
+place.
+
+Under the plot, the playback row holds Play,
 or Resume and Start over for a film the people at the screen are in the
 middle of, and Trailer where the film has a trailer file. A page opened
 from [a line of dialogue](#searching-for-a-line) has a button that plays
-from that line, in place of Trailer. Every button
-of the row starts a play. Beside the row, the page gives the time a
-play from the first button would end at the clock's reading, as in
-`ends 10:42 pm`: the end of the rest of the film for Resume, and of the
-whole film for Play. A row too wide for the text column to hold the
-time after it leaves the time out.
+from that line, in place of Trailer. Each of these buttons
+starts a play. Mark watched, one of the marks of
+[section 6](#6-marking-a-title-watched-or-clearing-it), is at the end of
+the same row.
 
 Under the playback row, a bar as wide as the text column shows how far
-the people at the screen reached. Under the bar, the status line gives
-where they stand, and the marks of
-[section 6](#6-marking-a-title-watched-or-clearing-it) follow it:
+the people at the screen reached. The line under the bar starts with the
+time a play from the first button would end at the clock's reading, as in
+`ends 10:42 pm`: the end of the rest of the film for Resume, and of the
+whole film for Play. The status line follows it, and says where they
+stand:
 
 | Where they stand | Status line |
 |---|---|
@@ -452,10 +456,9 @@ where they stand, and the marks of
 | Marked watched by hand | A check, then `Marked watched` |
 | Finished only in Jellyfin | A check, then `Watched` |
 
-On a title that a person can recommend, the
-[Recommend](#recommending-a-title) mark follows the others. With three or
-more people at the screen, the marks are on a line of their own under the
-status.
+The other marks, Clear progress and
+[Recommend](#recommending-a-title), follow the status. When the line has
+no room for them, they are on a line of their own under it.
 
 The month is the month of the last play on a screen of the cluster
 that finished the film, because that play's position moved as the film
@@ -464,13 +467,14 @@ saw the film, so it gives no month. A play that Jellyfin reports does
 not say whether someone watched the film or marked it played there, so
 it gives no month either.
 
-When two or more people are at the screen, the status says where all
-of them stand together, as in `Not started together · 1h 30m`, and a
-face for each person follows it with where that person stands:
-`watched`, the share they reached, as in `68%`, or `not started`. The
-shares are the ones the faces on the film's poster come from, so the
-page explains a poster that shows two faces on a film the status calls
-not started.
+When two or more people are at the screen and one of them has started the
+film, the status says where all of them stand together, as in
+`Not started together · 1h 30m`, and a face for each person follows it
+with where that person stands: `watched`, the share they reached, as in
+`68%`, or `not started`. The shares are the ones the faces on the film's poster come
+from, so the page explains a poster that shows two faces on a film the
+status calls not started. When nobody has started it, the status is the
+one for a single person, `Not started · 1h 39m`, with no faces.
 
 The status, the bar, and the marks read the newest play that named
 every person at the screen. A play that also named someone else
@@ -487,10 +491,11 @@ person at the screen, the status reads by the rule of the
 continue-watching row too.
 
 The position has hours in a title an hour or longer, as in `0:13:07`,
-and minutes and seconds in a shorter one, as in `21:40`. Down from the
-playback row puts focus on the first mark, left and right move between
-the marks, and up returns to the playback row. Down from the marks
-moves on to the set strip, the franchise strips, or the cast. While a
+and minutes and seconds in a shorter one, as in `21:40`. Left and right
+move along the playback row, and right from its last button reaches Mark
+watched. Down from the row puts focus on the first mark under the bar. When
+there is none, and from the marks too, down moves on to the set strip, the
+franchise strips, or the cast, and up comes back the same way. While a
 mark has focus, the bar is twice as tall and the status is brighter.
 
 A film that is in no set and no franchise draws a More like this strip
@@ -586,16 +591,19 @@ whose folder holds no file with an episode number in its name, as
 [Scanning](/docs/guides/scanning/) describes, shows a line that says so
 in place of the wall. While focus is on the wall, the header stays at
 the top of the screen and the wall scrolls under it, because the header
-shows the focused episode's name, air date, and plot. Down from the last
+is about the episode in focus: its name, air date, and plot, and
+the episode's own row under the plot. Down from the last
 season to the rows under it, such as the cast or the studios, scrolls
-the header away the way a movie's page scrolls its head, and up to the
-wall brings it back. Enter on
-a still opens the episode's own row in the header, level with the
-ratings line. The row holds the playback buttons of a movie's page
-except Trailer, the time a play from its first button would end beside
-them, and the bar and the status line under it. Down from
-the row puts focus on the marks, down from the marks returns to the
-still, and back closes the row.
+the header and the backdrop away, and up to the wall brings them back.
+
+The row holds Play, or Resume and Start over, with the bar and the status
+line of a movie's page. Enter on a still puts focus on the row's first
+button, and so does up from the first row of stills. Right along the row
+reaches Mark watched, Pick up here, Clear progress, Trailer, and
+[Recommend](#recommending-a-title). The page shows the marks after Mark
+watched only while the row has focus, so the header is quiet while you look
+through the stills. Down or back returns to the still. The time a play
+would end is left out when the text column has no room for it.
 
 Some files hold more than one episode, such as `Show - S01E01-E02.mkv`.
 The episodes split such a file evenly, as
@@ -609,7 +617,7 @@ the end of an episode, the browser shows that episode as finished and
 the next episode of the file as in progress. The display's header names
 the chosen episode for the whole play.
 
-Pick up here follows the playback buttons on an episode's row. It marks
+Pick up here follows Mark watched on an episode's row. It marks
 every earlier episode of the series watched and clears every later
 episode, for the people at the screen, and plays the episode from the
 beginning, as Play does, with the same next episode after it. The
@@ -870,11 +878,10 @@ says how to turn that on and why someone can be missing.
 The page of a film and the page of a series have a mark, Recommend, that
 recommends the title to other people. It works for a title that nobody
 has watched too. A film's page has it after the marks of
-[section 6](#6-marking-a-title-watched-or-clearing-it), and a series' page
-has it after Trailer. On a series, up from the first row of stills reaches
-Trailer, and right from there reaches the mark. On a series with no
-trailer, up reaches the mark itself. An episode's own row has no such
-mark, because you recommend the whole series.
+[section 6](#6-marking-a-title-watched-or-clearing-it). On a series' page
+it is the last mark of the episode's row: up from the first row of stills
+reaches the row, and right goes along it to the mark. The mark recommends
+the whole series, whichever episode is in focus.
 
 The page has the mark only when somebody is watching and at least one
 `Person` of the cluster isn't at the screen.
@@ -936,8 +943,9 @@ were given goes with them.
 
 ## 6. Marking a title watched or clearing it
 
-The status line of a movie's page and of an episode's row holds the
-marks that apply to the title, after the status. Each mark applies to everyone at the
+A movie's page and an episode's row have the marks that apply to the
+title. Mark watched is at the end of the playback buttons, and Clear
+progress follows the status. Each mark applies to everyone at the
 screen, the same people the continue-watching row is read for, and it
 takes effect at once, with no confirmation step.
 

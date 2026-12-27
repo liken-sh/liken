@@ -251,3 +251,65 @@ fn the_view_builds_with_the_banner_in_focus_and_under_a_scrolled_strip() {
     browser.key("down");
     let _ = browser.view();
 }
+
+// The cards of the banner the store was asked for since the last look.
+fn cards(browser: &mut Browser<Fake, NoArt>) -> usize {
+    let grounds = std::mem::take(&mut browser.store.get_mut().grounds);
+    grounds
+        .iter()
+        .filter(|request| request.shape == Shape::Card)
+        .count()
+}
+
+// The browser with this ground for every title, and focus moved from the
+// banner to the last row of the page, at rest there.
+fn past_the_banner() -> Browser<Fake, NoArt> {
+    let mut browser = with_banner();
+    browser.store.get_mut().ground = Some(Shown::Ready(grounds::flat(true, 0xe0)));
+    browser.tick(0.0);
+    for _ in 0..8 {
+        browser.key("down");
+    }
+    browser.tick(0.0);
+    browser.tick(STILL);
+    browser
+}
+
+#[test]
+fn the_banner_asks_for_its_neighbours_once_its_own_ground_is_there() {
+    let mut browser = with_banner();
+    browser.store.get_mut().ground = Some(Shown::Waiting);
+    browser.tick(0.0);
+    assert!(browser.store.get_mut().ahead.is_empty());
+
+    browser.store.get_mut().ground = Some(Shown::Ready(grounds::flat(false, 0x14)));
+    browser.tick(0.1);
+
+    let ahead = &browser.store.get_mut().ahead;
+    assert!(!ahead.is_empty());
+    assert!(ahead.iter().all(|art| art == "movies:1.backdrop.jpg"));
+}
+
+#[test]
+fn a_banner_that_scrolled_off_asks_for_no_ground() {
+    let mut browser = past_the_banner();
+    cards(&mut browser);
+    browser.tick(STILL + 0.1);
+    assert_eq!(cards(&mut browser), 0);
+}
+
+// The store may let the card go while the banner is off the screen.
+#[test]
+fn a_banner_that_scrolls_back_draws_the_ground_it_had() {
+    let mut browser = past_the_banner();
+    browser.store.get_mut().ground = Some(Shown::Waiting);
+    cards(&mut browser);
+
+    browser.key("home");
+    for step in 0..20 {
+        browser.tick(STILL + f64::from(step) * 0.05);
+        let footing = browser.grounding.footing();
+        assert!(footing.pale() && footing.risen == 1.0, "{step}");
+    }
+    assert!(cards(&mut browser) > 0);
+}

@@ -12,6 +12,7 @@ use crate::art::decode::decode_art;
 
 // The adopt tests: the cache of an older release, in the root of the volume.
 mod adopt;
+mod pages;
 mod publication;
 
 fn key(art: &str, width: u32, height: u32, fit: Fit) -> Key {
@@ -37,9 +38,13 @@ fn write_rgba(path: &Path, width: u32, height: u32, color: [u8; 4]) {
 }
 
 fn resolve(cache: &DiskCache, key: &Key, source: &Path) -> Result {
-    cache.resolve(key, source, || {
+    let (result, stamp) = cache.resolve(key, source, || {
         decode_art(source, key.width, key.height, key.fit)
-    })
+    });
+    if let (Result::Source(Some(scaled)), Some(stamp)) = (&result, stamp) {
+        cache.keep(key, stamp, scaled);
+    }
+    result
 }
 
 fn entry(cache: &Path, key: &Key) -> PathBuf {
@@ -139,6 +144,12 @@ fn a_corrupt_entry_misses_and_is_repaired() {
     ));
 }
 
+// The budget whose part for posters holds this many bytes. The pages have the
+// other quarter.
+fn budget_for(posters: u64) -> usize {
+    usize::try_from(posters.div_ceil(3) * 4).unwrap()
+}
+
 #[test]
 fn startup_trim_removes_the_oldest_entry() {
     let dir = TempDir::new().unwrap();
@@ -172,7 +183,7 @@ fn startup_trim_removes_the_oldest_entry() {
         .unwrap()
         .set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(2)))
         .unwrap();
-    let budget = usize::try_from(second_entry.metadata().unwrap().len()).unwrap();
+    let budget = budget_for(second_entry.metadata().unwrap().len());
     drop(cache);
     let trimmed = DiskCache::with_budget(cache_dir, budget);
     fs::remove_file(&first_source).unwrap();
@@ -210,14 +221,14 @@ fn a_write_trims_the_oldest_entry_to_the_cap() {
         .unwrap()
         .set_times(FileTimes::new().set_modified(old))
         .unwrap();
-    let first_size = usize::try_from(first_entry.metadata().unwrap().len()).unwrap();
+    let first_size = first_entry.metadata().unwrap().len();
     let second_art = decode_art(&second_source, second.width, second.height, second.fit).unwrap();
     let second_stamp = source_stamp(&second_source).unwrap().unwrap();
     let second_size = format::encode(&second, second_stamp, &second_art)
         .unwrap()
-        .len();
+        .len() as u64;
     drop(initial);
-    let cache = DiskCache::with_budget(cache_dir, first_size.max(second_size));
+    let cache = DiskCache::with_budget(cache_dir, budget_for(first_size.max(second_size)));
     assert!(matches!(
         resolve(&cache, &second, &second_source),
         Result::Source(_)
@@ -480,4 +491,29 @@ fn the_index_accounts_for_only_final_entries() {
     fs::create_dir(&version).unwrap();
     let index = Index::scan(&version, 100).unwrap();
     assert_eq!(index.used(), 0);
+}
+
+// Run it by hand, and with --release for the time a person sees.
+#[test]
+#[ignore = "it measures and asserts nothing"]
+fn the_cost_of_a_start() {
+    let dir = TempDir::new().unwrap();
+    for number in 0..5_000 {
+        let fit = match number % 100 {
+            0 => Fit::Ground(crate::art::Shape::Film),
+            _ => Fit::Cover,
+        };
+        let path = entry(dir.path(), &key(&format!("{number}.jpg"), 270, 405, fit));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, vec![0; 30_000]).unwrap();
+    }
+    let start = |budget| {
+        let from = std::time::Instant::now();
+        let cache = DiskCache::with_budget(dir.path().to_path_buf(), budget);
+        let used = cache.state.unwrap().index().used();
+        println!("{:?}, {} MB kept", from.elapsed(), used / 1_000_000);
+    };
+    start(DEFAULT_BUDGET);
+    start(DEFAULT_BUDGET);
+    start(100_000_000);
 }

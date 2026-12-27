@@ -65,21 +65,21 @@ fn the_mark(bus: &FakeBus) -> (String, serde_json::Value, bool) {
     )
 }
 
+// Pick up here, from the first button of the row. It is after the mark that
+// marks the episode watched.
+fn pick_up(browser: &mut Browser<Fake, NoArt>) {
+    browser.key("right");
+    browser.key("right");
+    browser.key("enter");
+}
+
 #[test]
 fn pick_up_here_publishes_one_retained_list_of_the_earlier_episodes_and_then_the_play() {
     let (mut browser, bus) = on_the_third_episode();
     let series = showing_series(&browser);
-    assert_eq!(
-        series
-            .buttons()
-            .iter()
-            .map(|button| button.word())
-            .collect::<Vec<_>>(),
-        ["Play", "Pick up here"]
-    );
+    assert_eq!(series.focus, SeriesFocus::Episode(2, 0));
 
-    browser.key("right");
-    browser.key("enter");
+    pick_up(&mut browser);
 
     let (topic, message, retained) = the_mark(&bus);
     let version = message["positionVersion"].as_str().unwrap();
@@ -115,8 +115,7 @@ fn pick_up_here_publishes_one_retained_list_of_the_earlier_episodes_and_then_the
 #[test]
 fn pick_up_here_asks_for_the_same_play_as_play() {
     let (mut picked, picked_bus) = on_the_third_episode();
-    picked.key("right");
-    picked.key("enter");
+    pick_up(&mut picked);
     let (mut played, played_bus) = on_the_third_episode();
     played.key("enter");
 
