@@ -18,14 +18,16 @@ use tokio::sync::{broadcast, watch};
 mod arranging;
 mod copies;
 mod detaching;
+mod ending;
 #[cfg(test)]
 mod rendering;
+mod shading;
 mod subtitles;
 
 use crate::arranger::link::{self, Link};
 use crate::arranger::{self as arrangement, Arranger};
 use crate::art::{self, Answer, Art, Job};
-use crate::canvas::{Brush, Canvas, Scrims};
+use crate::canvas::{Brush, Canvas};
 use crate::cast::{Cast, Spans};
 use crate::fade::Hide;
 use crate::film::Film;
@@ -33,6 +35,7 @@ use crate::focus::{Focus, Parts, Stop};
 use crate::ipc::{self, Ipc};
 use crate::presentation::Presentation;
 use crate::record::{self, Notes, Record};
+use crate::scrim::Scrims;
 use crate::scrubber::Scrubber;
 use crate::skip::Skip;
 use crate::strip::Strip;
@@ -71,6 +74,9 @@ pub enum Message {
     HideCard(u64),
     HideRow(u64),
     Art(Answer),
+    /// The read of a sheet of thumbnails, which say how dark the bands must
+    /// be.
+    Scene(shading::Scene, shading::Answer),
     Attached(Result<Link, String>),
     Arranger(arrangement::Event),
     /// The read of a subtitle track for the display's copy finished.
@@ -181,14 +187,19 @@ pub struct Display {
     /// The layout space of the surface that the compositor configured.
     canvas: Canvas,
     density: f32,
-    /// The scrims for `canvas` and `density`.
+    /// The bands behind the overlay's words, and the scene they were last
+    /// given. `shading` drives them.
     scrims: Scrims,
+    scene: shading::Watch,
+    #[cfg(test)]
+    readings: Vec<shading::Reading>,
     /// Tells the socket reader task what is on screen, so `Pace` can
     /// drop positions that change nothing on screen.
     watching: watch::Sender<Watching>,
     /// The cached drawing of each layer. mpv sends a position on every
     /// video frame, so a layer is drawn again only after a `redraw`
     /// clears its cache.
+    ground: canvas::Cache,
     below: canvas::Cache,
     above: canvas::Cache,
 }
@@ -244,8 +255,12 @@ impl Display {
             signature: None,
             canvas,
             density: 1.0,
-            scrims: Scrims::for_canvas(&canvas, 1.0),
+            scrims: Scrims::new(&canvas, 1.0),
+            scene: shading::Watch::default(),
+            #[cfg(test)]
+            readings: Vec::new(),
             watching,
+            ground: canvas::Cache::new(),
             below: canvas::Cache::new(),
             above: canvas::Cache::new(),
         }
@@ -260,11 +275,15 @@ impl Display {
         let copy = self.follow_copies();
         self.follow_subtitles();
         let jobs = self.sync_art();
+        let scene = self.follow_scene();
+        #[cfg(test)]
+        self.readings.extend(scene.clone());
         let _ = self.watching.send(Watching {
             canvas: self.canvas,
             visible: self.focus.visible(),
         });
-        Task::batch([task, copy, decode(jobs)])
+        let scene = scene.map_or_else(Task::none, shading::read);
+        Task::batch([task, copy, decode(jobs), scene])
     }
 
     fn step(&mut self, message: Message) -> Task<Message> {
@@ -275,7 +294,17 @@ impl Display {
             }
             Message::Mpv(ipc::Event::Detached) => self.on_detached(),
             Message::Tick => {
+                // While only the bands move, the words over them stay as
+                // they are drawn.
+                let words = self.fading();
                 self.tick += 1;
+                if self.scrims.moving() {
+                    self.scrims.step();
+                    self.ground.clear();
+                }
+                if !words {
+                    return Task::none();
+                }
                 self.focus.fade_mut().step();
                 self.upnext.fade_mut().step();
                 self.upnext.column_mut().step();
@@ -330,6 +359,7 @@ impl Display {
                 }
                 return decode(jobs);
             }
+            Message::Scene(scene, answer) => self.on_sheet(scene, answer),
             Message::Attached(link) => self.on_attached(link),
             Message::Arranger(event) => return self.on_arranger(event),
             Message::Copied(copied) => self.on_copied(copied),
@@ -339,34 +369,34 @@ impl Display {
         Task::none()
     }
 
-    /// Rebuilds the scrims for the new surface size. Later image
-    /// decodes use the new canvas.
+    /// Lays the display out for the new surface size. Later image decodes
+    /// use the new canvas.
     fn on_resize(&mut self, size: Size) {
         let canvas = Canvas::for_output(size);
         if canvas == self.canvas {
             return;
         }
         self.canvas = canvas;
-        self.scrims = Scrims::for_canvas(&canvas, self.density);
+        self.scrims.fit(&canvas, self.density);
         self.redraw();
     }
 
-    /// Rebuilds the scrims for a new scale factor, so that each scrim
-    /// row still covers one output row. The factor changes when the
-    /// window moves to another output or reports its first factor. A
-    /// factor that is NaN or not positive is ignored.
+    /// Takes a new scale factor, at which each shape and band is rasterized. The
+    /// factor changes when the window moves to another output or reports
+    /// its first factor. A factor that is NaN or not positive is ignored.
     fn on_rescale(&mut self, density: f32) {
         if density.is_nan() || density <= 0.0 || density == self.density {
             return;
         }
         self.density = density;
-        self.scrims = Scrims::for_canvas(&self.canvas, density);
+        self.scrims.fit(&self.canvas, density);
         self.redraw();
     }
 
-    /// Clears both layer caches, so the next frame draws them again.
+    /// Clears every layer's cache, so the next frame draws them again.
     /// Call it after any change to what the display draws.
     fn redraw(&self) {
+        self.ground.clear();
         self.redraw_below();
         self.redraw_above();
     }
@@ -604,6 +634,13 @@ impl Display {
         self.focus.visible() && self.strip.capturing().is_none()
     }
 
+    /// How strongly the lower layer draws. Its words read over the bands, and
+    /// the bands come back from nothing when a track panel closes with the
+    /// OSD still up, so the words come back with them.
+    fn standing(&self) -> f32 {
+        self.focus.fade().value().min(self.scrims.level())
+    }
+
     /// The time that the scan thumbnail shows. It is `None` unless the
     /// OSD pictures show, the fine axis has focus, a scan is running, and
     /// the item has a `trickplay` directory. With no scan running, the
@@ -678,12 +715,12 @@ impl Display {
                 cover.draw(brush, art::cover_at(&canvas, cover));
             });
         }
-        if brush.fade() <= 0.0 {
+        // An open track panel is alone on the film. The viewer judges a
+        // delay by the film, and these words have no band to read over.
+        if brush.fade() <= 0.0 || self.strip.capturing().is_some() {
             return;
         }
 
-        // Each scrim draws before the text it darkens, so the text is
-        // on top.
         let logo = self.art.logo();
         let head = header::lines(
             &self.presentation,
@@ -694,13 +731,8 @@ impl Display {
         if let Some(logo) = logo.filter(|_| self.showing()) {
             logo.draw(brush, art::logo_at(&canvas));
         }
-        if !head.is_empty() || !reading.is_empty() {
-            if let Some(top) = &self.scrims.top {
-                brush.scrim(top);
-            }
-            for line in head.into_iter().chain(reading) {
-                brush.text(line);
-            }
+        for line in head.into_iter().chain(reading) {
+            brush.text(line);
         }
 
         let bar = (!self.presentation.is_image())
@@ -714,18 +746,6 @@ impl Display {
         let on_strip = self.focus.focused_stop() == Some(Stop::Strip);
         let strip = Strip::available(&self.presentation, &self.film);
         if bar.is_some() || !counter.is_empty() || strip {
-            // While the cast row shows, the taller cast scrim replaces
-            // the bottom scrim, so the row is darkened as well.
-            let scrim = match self.cast_showing() {
-                true => &self.scrims.cast,
-                false => &self.scrims.bottom,
-            };
-            if let Some(bottom) = scrim {
-                brush.scrim(bottom);
-            }
-            // The track panel's darkening is in this layer, so it is under
-            // the scrubber's and the strip's words.
-            self.strip.draw_shade(brush, &self.presentation, &self.film);
             if let Some(bar) = bar.as_ref() {
                 self.scrubber.draw(brush, bar);
             }
@@ -736,12 +756,12 @@ impl Display {
                 .draw(brush, &self.presentation, &self.film, on_strip);
         }
         // While the up-next card shows, the cast row stops
-        // `CARD_CLEAR` short of the card.
+        // `CARD_ROOM` short of the card.
         if self.cast_showing() {
             let limit = self
                 .upnext
                 .showing_card()
-                .then(|| self.upnext.left(&canvas) - crate::cast::CARD_CLEAR);
+                .then(|| self.upnext.left(&canvas) - theme::CARD_ROOM);
             self.cast.draw(
                 brush,
                 &self.film,
@@ -773,9 +793,6 @@ impl Display {
     ///
     /// This layer has the parts that fade on their own timers, the up-next
     /// column, the skip control, and the volume row, and the track panel.
-    /// The panel's darkening is in the lower layer, under the scrubber's
-    /// and the strip's words, and the panel does not dim the film, because
-    /// the viewer judges a delay by watching the film.
     fn paint_above(&self, brush: &mut Brush<'_>, now: &ZonedDateTime) {
         let canvas = brush.canvas();
         self.strip
@@ -788,13 +805,17 @@ impl Display {
         // focused when the OSD's focus is on the offer.
         let focused = self.focus.card_takes_select(&self.upnext, &self.skip)
             || (self.upnext.stepped_back() && self.focus.focused_stop() == Some(Stop::Next));
-        self.upnext.draw_outside(
-            brush,
-            self.focus.visible(),
-            focused,
-            &self.bridge(&canvas),
-            now,
-        );
+        // An open track panel is alone on the film, so the offer waits for
+        // it to close.
+        if self.strip.capturing().is_none() {
+            self.upnext.draw_outside(
+                brush,
+                self.focus.visible(),
+                focused,
+                &self.bridge(&canvas),
+                now,
+            );
+        }
         // The skip control has its own fade too, so it stays on the
         // bare video for the whole intro or recap.
         self.skip.draw_outside(brush, self.focus.visible());
@@ -813,7 +834,7 @@ impl Display {
             .width(Length::Fill)
             .height(Length::Fill)
         };
-        iced::widget::stack![layer(Part::Below), layer(Part::Above)].into()
+        iced::widget::stack![layer(Part::Ground), layer(Part::Below), layer(Part::Above)].into()
     }
 
     /// The frame tick runs only while a fade is moving, so a display at
@@ -850,7 +871,7 @@ impl Display {
             }),
             iced::window::close_requests().map(|_| Message::Close),
         ];
-        if self.fading() {
+        if self.moving() {
             running.push(iced::time::every(theme::FADE_TICK).map(|_| Message::Tick));
         }
         // A paused film sends no position, and the display stays up for
@@ -864,8 +885,8 @@ impl Display {
 
     /// Whether a layer has anything to draw. With the OSD down, the
     /// lower layer draws only the music cover, and the upper layer draws
-    /// the elements that have their own fades. After mpv's socket closes
-    /// neither layer draws.
+    /// the elements that have their own fades. After mpv's socket closes no
+    /// layer draws.
     fn draws(&self, part: Part) -> bool {
         if self.detached {
             return false;
@@ -873,7 +894,8 @@ impl Display {
         let fade = self.focus.fade().value();
         let visible = self.focus.visible();
         match part {
-            Part::Below => fade > 0.0 || self.art.cover().is_some(),
+            Part::Ground => self.scrims.draws(),
+            Part::Below => self.standing() > 0.0 || self.art.cover().is_some(),
             Part::Above => {
                 fade > 0.0
                     || self.upnext.draws_outside(visible)
@@ -883,11 +905,17 @@ impl Display {
         }
     }
 
+    /// Whether the next tick changes the screen: a fade or a band moves.
+    fn moving(&self) -> bool {
+        self.fading() || !self.detached && self.scrims.moving()
+    }
+
     /// Whether any fade is moving. After mpv's socket closes nothing
     /// draws, so nothing ticks.
     fn fading(&self) -> bool {
         !self.detached
             && (self.focus.fade().running()
+                || self.scrims.fading()
                 || self.upnext.fade().running()
                 || self.upnext.column().running()
                 || self.skip.fade().running()
@@ -1034,6 +1062,8 @@ impl upnext::Art for Bridge<'_> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
+    /// The bands, under everything else.
+    Ground,
     Below,
     Above,
 }
@@ -1065,10 +1095,14 @@ impl canvas::Program<Message> for Layer<'_> {
         if !self.display.draws(self.part) {
             return Vec::new();
         }
-        let fade = self.display.focus.fade().value();
+        let fade = match self.part {
+            Part::Below => self.display.standing(),
+            _ => self.display.focus.fade().value(),
+        };
 
         let now = clock::now();
         let cache = match self.part {
+            Part::Ground => &self.display.ground,
             Part::Below => &self.display.below,
             Part::Above => &self.display.above,
         };
@@ -1076,6 +1110,7 @@ impl canvas::Program<Message> for Layer<'_> {
             frame.scale(canvas.scale());
             let mut brush = Brush::new(frame, canvas, fade, self.display.density);
             match self.part {
+                Part::Ground => self.display.scrims.draw(&mut brush),
                 Part::Below => self.display.paint_below(&mut brush, &now),
                 Part::Above => self.display.paint_above(&mut brush, &now),
             }
@@ -1145,6 +1180,7 @@ pub fn run(ipc: Ipc) -> iced::Result {
         Display::update,
         Display::view,
     )
+    .executor::<ending::Unwaited>()
     .subscription(Display::subscription)
     .style(|_display, _theme| iced::theme::Style {
         background_color: Color::TRANSPARENT,
@@ -1243,7 +1279,7 @@ mod tests {
 
     /// Ticks until every fade has finished moving.
     pub(super) fn settle(display: &mut Display) {
-        while display.fading() {
+        while display.moving() {
             let _ = display.update(Message::Tick);
         }
     }
@@ -1449,42 +1485,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_resize_resolves_the_scrims_for_the_new_surface() {
+    async fn a_resize_takes_the_new_surface() {
         let (mut display, _) = display();
-        let rows = |display: &Display| {
-            display
-                .scrims
-                .bottom
-                .as_ref()
-                .map_or(0, |picture| picture.rows().len())
-        };
-        let before = rows(&display);
-        assert!(before > 0);
-
         let _ = display.update(Message::Resized(Size::new(1280.0, 720.0)));
         assert_eq!(display.canvas, Canvas::for_output(Size::new(1280.0, 720.0)));
-        assert!(rows(&display) < before);
     }
 
-    /// At scale factor 2 each scrim has twice as many rows, so each row
-    /// still covers one output row. A factor of 0 changes nothing.
     #[tokio::test]
-    async fn a_rescale_resolves_the_scrims_at_the_new_density() {
+    async fn a_rescale_takes_a_positive_factor_only() {
         let (mut display, _) = display();
-        let rows = |display: &Display| {
-            display
-                .scrims
-                .top
-                .as_ref()
-                .map_or(0, |picture| picture.rows().len())
-        };
-        let single = rows(&display);
-
         let _ = display.update(Message::Rescaled(2.0));
-        assert_eq!(rows(&display), single * 2);
+        assert_eq!(display.density, 2.0);
 
         let _ = display.update(Message::Rescaled(0.0));
-        assert_eq!(rows(&display), single * 2);
+        assert_eq!(display.density, 2.0);
     }
 
     /// A position inside the same second and the same output pixel

@@ -9,9 +9,9 @@
 //! listed in any span that overlaps the last `LINGER` seconds before the
 //! playhead.
 //!
-//! A person who is on screen now is drawn at full strength. A person who has
-//! left the picture fades as the time since their last span grows, and leaves
-//! the row when that time reaches `LINGER`.
+//! A person who has left the picture keeps their words, and their portrait
+//! dims as the time since their last span grows. They leave the row when that
+//! time reaches `LINGER`.
 //!
 //! Cards are ordered by arrival. A person arrives at the start of their
 //! current run of appearances, and a gap of at most `LINGER` between two of
@@ -46,7 +46,6 @@ use crate::canvas::{Anchor, Brush, Canvas, Line, clip};
 use crate::film::Film;
 use crate::header::BETWEEN;
 use crate::theme;
-use crate::upnext::{CARD_ALPHA, CARD_R};
 
 /// The size of the portrait, which the decoded image fills.
 pub const PORTRAIT_W: f32 = 57.0;
@@ -68,10 +67,17 @@ const TEXT_GAP: f32 = 12.0;
 /// The top edge of the cards and of the heading. The cards end above the
 /// skip control and the up-next chip, so the row stays in place when either
 /// one appears.
-const ROW_TOP: f32 = 712.0;
-const HEADING_Y: f32 = 676.0;
+const ROW_TOP: f32 = 682.0;
+const HEADING_Y: f32 = 646.0;
 /// The highest y that the row draws at, the top of the heading.
-pub const TOP: f32 = HEADING_Y;
+pub const TOP: f32 = HEADING_Y - INSET;
+/// The space over the heading and under the people on the row's card.
+const INSET: f32 = 12.0;
+/// The space between a person and the side of the row's card. The portrait
+/// is `PAD` inside the person's own box, so it is `CARD_PAD_X` from the side
+/// and lines up with the margin.
+const SIDE: f32 = theme::CARD_PAD_X - PAD;
+const ROW_X: f32 = theme::MARGIN_X - PAD;
 const HEADING: &str = "In this scene";
 
 /// The offset from the card's top edge to the top of each line of text.
@@ -79,9 +85,8 @@ const NAME_Y: f32 = 5.0;
 const CHARACTER_Y: f32 = 34.0;
 const AGES_Y: f32 = 58.0;
 
-/// While the up-next card is showing, the row ends this far to the left of
-/// the card.
-pub const CARD_CLEAR: f32 = 24.0;
+/// The least strength of the portrait of a person who has left the picture.
+const DIMMEST: f32 = 0.25;
 
 /// The card cut off by the right edge is drawn at this fraction of normal
 /// strength, to show that more people are further right.
@@ -307,10 +312,17 @@ struct Presence<'a> {
     place: usize,
 }
 
-/// The strength of a card for a given age: 1.0 while the person is on
-/// screen, falling linearly to 0.0 at `LINGER`.
+/// The strength of a portrait for a given age: 1.0 while the person is on
+/// screen, falling linearly to `DIMMEST` at `LINGER`.
 fn presence(age: f64) -> f32 {
-    (1.0 - age / LINGER).clamp(0.0, 1.0) as f32
+    let gone = (age / LINGER).clamp(0.0, 1.0) as f32;
+    1.0 - gone * (1.0 - DIMMEST)
+}
+
+/// The strength of a whole person for a given age: they fade out in the last
+/// second before they leave the row.
+fn leaving(age: f64) -> f32 {
+    (LINGER - age).clamp(0.0, 1.0) as f32
 }
 
 /// The focus within the row. It records the focused person by key, so a
@@ -449,7 +461,7 @@ impl Cast {
     }
 
     /// Draws the heading and the cards. `limit` is the x where the row must
-    /// end: the left edge of the up-next card minus `CARD_CLEAR` while that
+    /// end: `CARD_ROOM` left of the up-next card while that
     /// card is showing, and `None` otherwise, so the cards run off the right
     /// edge of the screen.
     pub fn draw(
@@ -466,21 +478,40 @@ impl Cast {
             return;
         }
         let canvas = brush.canvas();
-        let end = limit.unwrap_or(canvas.width());
-        let room = (((end - theme::MARGIN_X + GAP) / (CARD_W + GAP)).floor() as usize).max(1);
+        let end = limit.map_or(canvas.width(), |limit| limit - SIDE);
+        let room = (((end - ROW_X + GAP) / (CARD_W + GAP)).floor() as usize).max(1);
         self.room.set(room);
         let (focus, first) = self.place(&row);
         let released = self.spans.as_ref().and_then(|spans| spans.released);
 
-        brush.text(Line::new(
-            HEADING,
-            Point::new(theme::MARGIN_X, HEADING_Y),
-            Anchor::TopLeft,
-            theme::type_scale::TINY,
-            theme::color::muted(),
-        ));
+        // The heading and the people are on one card. It stays solid while
+        // the row holds anyone, and fades in the last second before the last
+        // of them leaves.
+        let latest = row.iter().map(|card| card.age).fold(LINGER, f64::min);
+        let drawn = match limit {
+            Some(_) => (row.len() - first).min(room),
+            None => row.len() - first,
+        };
+        let left = theme::MARGIN_X - theme::CARD_PAD_X;
+        // A row that goes on past the screen takes its card with it.
+        let right = (ROW_X + drawn as f32 * (CARD_W + GAP) - GAP + SIDE)
+            .min(limit.unwrap_or(canvas.width() + 2.0 * SIDE));
+        let bottom = ROW_TOP + CARD_H + INSET;
+        brush.at_fade(brush.fade() * leaving(latest), |brush| {
+            brush.card(Rectangle::new(
+                Point::new(left, TOP),
+                Size::new(right - left, bottom - TOP),
+            ));
+            brush.text(Line::new(
+                HEADING,
+                Point::new(theme::MARGIN_X, HEADING_Y),
+                Anchor::TopLeft,
+                theme::type_scale::TINY,
+                theme::color::muted(),
+            ));
+        });
         for (place, card) in row.iter().enumerate().skip(first) {
-            let x = theme::MARGIN_X + (place - first) as f32 * (CARD_W + GAP);
+            let x = ROW_X + (place - first) as f32 * (CARD_W + GAP);
             if x >= end {
                 break;
             }
@@ -492,9 +523,7 @@ impl Cast {
             if !whole && limit.is_some() {
                 break;
             }
-            // A lingering card fades as a unit, with its box, portrait, and
-            // text together, so it still reads as the same card.
-            let fade = brush.fade() * presence(card.age);
+            let fade = brush.fade() * leaving(card.age);
             let fade = match whole {
                 true => fade,
                 false => fade * PEEK,
@@ -509,6 +538,7 @@ impl Cast {
                     bounds,
                     card.person,
                     portrait,
+                    presence(card.age),
                     focused && place == focus,
                     released,
                     today,
@@ -525,24 +555,23 @@ fn draw_card(
     card: Rectangle,
     person: &Person,
     portrait: Option<&crate::art::Bitmap>,
+    presence: f32,
     focused: bool,
     released: Option<Date>,
     today: Date,
 ) {
     if focused {
         brush.panel(card);
-    } else {
-        brush.rounded(card, CARD_R, theme::at(theme::color::SHADOW, CARD_ALPHA));
     }
     let picture = Point::new(canvas.snap(card.x + PAD), canvas.snap(card.y + PAD));
-    match portrait {
+    brush.at_fade(brush.fade() * presence, |brush| match portrait {
         Some(bitmap) => bitmap.draw(brush, picture),
         None => brush.rounded(
             Rectangle::new(picture, Size::new(PORTRAIT_W, PORTRAIT_H)),
             6.0,
             theme::at(theme::color::muted(), theme::alpha::HIGHLIGHT),
         ),
-    }
+    });
     let x = card.x + PAD + PORTRAIT_W + TEXT_GAP;
     let room = card.x + CARD_W - PAD - x;
     let line = |content: &str, drop: f32, size: f32, color| {
@@ -825,8 +854,8 @@ mod tests {
     }
 
     #[test]
-    fn a_lingering_card_fades_with_its_age() {
-        let cases = [(0.0, 1.0), (LINGER / 2.0, 0.5), (LINGER, 0.0)];
+    fn a_lingering_portrait_dims_with_its_age() {
+        let cases = [(0.0, 1.0), (LINGER / 2.0, 0.625), (LINGER, DIMMEST)];
         for (age, alpha) in cases {
             assert_eq!(presence(age), alpha, "at age {age}");
         }

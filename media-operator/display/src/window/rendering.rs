@@ -8,6 +8,10 @@ use iced::advanced::{Layout, Renderer as _, layout, renderer, widget};
 use iced::mouse::Cursor;
 use serde_json::json;
 
+mod bands;
+mod cards;
+mod scenes;
+
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 540;
 const OUTPUT: Size = Size::new(WIDTH as f32, HEIGHT as f32);
@@ -15,17 +19,29 @@ const OUTPUT: Size = Size::new(WIDTH as f32, HEIGHT as f32);
 struct Overlay {
     display: Display,
     renderer: Renderer,
+    output: Size,
+    /// The output pixels in one logical pixel.
+    density: f32,
 }
 
 impl Overlay {
     async fn new() -> Self {
+        Self::on(OUTPUT).await
+    }
+
+    async fn on(output: Size) -> Self {
         let renderer =
             <Renderer as Headless>::new(iced::Font::default(), iced::Pixels(16.0), Some("wgpu"))
                 .await
                 .expect("a headless wgpu adapter, such as lavapipe");
         let (mut display, _) = display();
-        let _ = display.update(Message::Resized(OUTPUT));
-        Self { display, renderer }
+        let _ = display.update(Message::Resized(output));
+        Self {
+            display,
+            renderer,
+            output,
+            density: 1.0,
+        }
     }
 
     fn send(&mut self, msg: Message) {
@@ -40,14 +56,16 @@ impl Overlay {
     }
 
     fn frame(&mut self) -> Frame {
-        let bounds = Rectangle::with_size(OUTPUT);
+        let pixels = self.output * self.density;
+        let (width, height) = (pixels.width as u32, pixels.height as u32);
+        let bounds = Rectangle::with_size(self.output);
         self.renderer.reset(bounds);
         let mut view = self.display.view();
         let mut tree = widget::Tree::new(view.as_widget());
         let node = view.as_widget_mut().layout(
             &mut tree,
             &self.renderer,
-            &layout::Limits::new(OUTPUT, OUTPUT),
+            &layout::Limits::new(self.output, self.output),
         );
         view.as_widget().draw(
             &tree,
@@ -60,11 +78,11 @@ impl Overlay {
         );
         let pixels = Headless::screenshot(
             &mut self.renderer,
-            Size::new(WIDTH, HEIGHT),
-            1.0,
+            Size::new(width, height),
+            self.density,
             Color::TRANSPARENT,
         );
-        Frame(image::RgbaImage::from_raw(WIDTH, HEIGHT, pixels).unwrap())
+        Frame(image::RgbaImage::from_raw(width, height, pixels).unwrap())
     }
 }
 
@@ -87,12 +105,27 @@ impl Frame {
         self.0.get_pixel(x, y)[1]
     }
 
-    // The scrims darken the video under the text. Look for bright ink
-    // anywhere in the line box since glyph edges vary by adapter.
+    // Look for bright ink anywhere in the line box since glyph edges vary
+    // by adapter.
     fn has_text(&self, x: u32, y: u32, w: u32, h: u32) -> bool {
         self.crop(x, y, w, h)
             .pixels()
             .any(|p| p[0] > 160 && p[3] > 160)
+    }
+}
+
+/// Each line of text stays one line at every output size. Under the end time
+/// the right column is empty, where a wrapped clock would run on.
+#[tokio::test]
+async fn text_never_wraps_whatever_the_output() {
+    for (width, height) in [(960, 540), (1920, 1080), (3840, 2160)] {
+        let mut overlay = Overlay::on(Size::new(width as f32, height as f32)).await;
+        overlay.press(&["summon"]);
+        let frame = overlay.frame();
+        let at = |x: u32, y: u32| (x * width / 1920, y * width / 1920);
+        let ((x, clock), (_, under), (wide, tall)) = (at(1600, 90), at(1600, 176), at(300, 80));
+        assert!(frame.has_text(x, clock, wide, tall), "no clock at {width}");
+        assert!(!frame.has_text(x, under, wide, tall), "wrapped at {width}");
     }
 }
 
@@ -106,22 +139,22 @@ async fn the_receiver_can_draw_its_own_indicator_without_a_second_bar() {
     let quiet = overlay.frame();
     assert!(quiet.clear_below(150));
     // Probe the fill and the track on either side of the quarter mark.
-    assert!(quiet.green(775, 99) > quiet.green(835, 99));
+    assert!(quiet.green(775, 111) > quiet.green(835, 111));
 
     overlay.send(words(&["volume-changed", "0.8", "no", "yes"]));
     let loud = overlay.frame();
-    assert!(loud.green(835, 99) > quiet.green(835, 99));
+    assert!(loud.green(835, 111) > quiet.green(835, 111));
 
     overlay.send(words(&["volume-changed", "0.8", "yes", "yes"]));
     let muted = overlay.frame();
-    assert_eq!(loud.green(835, 99), muted.green(835, 99));
-    assert_ne!(loud.crop(736, 86, 21, 25), muted.crop(736, 86, 21, 25));
+    assert_eq!(loud.green(835, 111), muted.green(835, 111));
+    assert_ne!(loud.crop(736, 98, 21, 25), muted.crop(736, 98, 21, 25));
     overlay.send(Message::HideRow(overlay.display.row.armed.unwrap()));
     assert!(overlay.frame().clear());
 }
 
 #[tokio::test]
-async fn the_audio_panel_closes_without_leaving_its_shade_over_the_film() {
+async fn the_audio_panel_closes_without_leaving_its_card_over_the_film() {
     let mut overlay = Overlay::new().await;
     overlay.send(present(r#"{"title":"The Harbor Bell","year":1926}"#));
     overlay.press(&["summon", "down", "down"]);
@@ -131,16 +164,16 @@ async fn the_audio_panel_closes_without_leaving_its_shade_over_the_film() {
 
     overlay.press(&["select"]);
     let panel = overlay.frame();
-    assert!(panel.has_text(0, 150, 960, 295));
+    assert!(panel.has_text(0, 150, 960, 280));
     overlay.send(property("audio-delay", json!(0.3)));
     let delayed = overlay.frame();
     assert!(
-        panel.crop(0, 150, 960, 295) != delayed.crop(0, 150, 960, 295),
+        panel.crop(0, 150, 960, 280) != delayed.crop(0, 150, 960, 280),
         "the delay marker did not move"
     );
 
     overlay.press(&["back"]);
-    assert!(!overlay.frame().has_text(0, 150, 960, 295));
+    assert!(!overlay.frame().has_text(0, 150, 960, 280));
     overlay.press(&["back"]);
     assert!(overlay.frame().clear());
 }
@@ -164,11 +197,11 @@ async fn the_cast_follows_the_scene_and_clears_after_the_last_appearance() {
     );
     overlay.send(Message::Cast(1, spans));
     overlay.press(&["summon"]);
-    assert!(overlay.frame().has_text(84, 356, 122, 45));
+    assert!(overlay.frame().has_text(80, 341, 122, 45));
     overlay.press(&["up", "right"]);
-    assert!(overlay.frame().has_text(260, 356, 120, 45));
+    assert!(overlay.frame().has_text(254, 341, 120, 45));
     overlay.send(property("time-pos", json!(1250)));
-    assert!(!overlay.frame().has_text(84, 356, 122, 45));
+    assert!(!overlay.frame().has_text(80, 341, 122, 45));
 }
 
 #[tokio::test]

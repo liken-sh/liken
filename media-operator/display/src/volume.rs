@@ -15,8 +15,10 @@ use crate::canvas::{Anchor, Brush, Canvas, Line};
 use crate::fade::{Clock, Fade, Hide};
 use crate::theme;
 
-/// The row is at the right margin, two line pitches below the clock.
-const ROW_Y: f32 = theme::MARGIN_Y + 2.0 * theme::LINE_PITCH;
+/// The row is at the right margin, and its card is `CARD_ROOM` under the end
+/// time, the second line of the clock.
+const ROW_Y: f32 =
+    theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL + theme::CARD_ROOM + PAD_Y;
 /// The width reserved for the number at the right margin, so the bar and the
 /// glyph do not move when the number has one, two, or three digits.
 const NUM_W: f32 = 84.0;
@@ -29,11 +31,9 @@ const GLYPH_W: f32 = 26.0;
 const GLYPH_H: f32 = 30.0;
 const GLYPH_GAP: f32 = 16.0;
 
-/// The row can show with no scrim under it, and on a bright frame the glyph
-/// and the number would be hard to read. So the row draws its own dark
-/// rectangle, at the alpha of the scrim's edge, with this padding around the
-/// glyph, the bar, and the number.
-const PAD_X: f32 = 24.0;
+/// The row shows with or without the rest of the overlay, so it is a card
+/// of its own, with this padding over and under the glyph, the bar, and the
+/// number.
 const PAD_Y: f32 = 12.0;
 const SURFACE_R: f32 = 14.0;
 
@@ -75,12 +75,12 @@ fn columns(canvas: &Canvas) -> Columns {
     let right = canvas.right();
     let bar_x = right - NUM_W - BAR_W;
     let glyph_x = bar_x - GLYPH_GAP - GLYPH_W;
-    let surface_x = glyph_x - PAD_X;
+    let surface_x = glyph_x - theme::CARD_PAD_X;
     Columns {
         bar_x,
         glyph_x,
         surface_x,
-        surface_w: right + PAD_X - surface_x,
+        surface_w: right + theme::CARD_PAD_X - surface_x,
     }
 }
 
@@ -234,16 +234,8 @@ impl Volume {
         }
         let canvas = brush.canvas();
         brush.at_fade(self.fade().value(), |brush| {
-            brush.rounded(
-                self.surface(&canvas),
-                SURFACE_R,
-                theme::at(theme::color::SHADOW, theme::alpha::VOLUME_ROW),
-            );
-            brush.rounded(
-                self.track(&canvas),
-                BAR_R,
-                theme::at(theme::color::track(), theme::alpha::TRACK),
-            );
+            brush.rounded(self.surface(&canvas), SURFACE_R, theme::color::card());
+            brush.rounded(self.track(&canvas), BAR_R, theme::color::track());
             if let Some(fill) = self.fill(&canvas) {
                 brush.rounded(
                     fill,
@@ -357,7 +349,7 @@ mod tests {
             volume.fade_mut().step();
             ticks += 1;
         }
-        assert_eq!(ticks, 21);
+        assert_eq!(ticks, 15);
         assert!(volume.showing());
 
         volume.hide();
@@ -402,7 +394,7 @@ mod tests {
         let volume = shown(0.4);
         assert_eq!(
             volume.surface(&wide).x + volume.surface(&wide).width,
-            wide.right() + PAD_X
+            wide.right() + theme::CARD_PAD_X
         );
         assert_eq!(volume.number(&wide).at.x, wide.width() - 96.0);
     }
@@ -411,7 +403,7 @@ mod tests {
     fn the_surface_covers_the_three_parts_and_the_padding() {
         let surface = shown(0.4).surface(&canvas());
         assert_eq!(surface.x, 1454.0);
-        assert_eq!(surface.y, 170.0);
+        assert_eq!(surface.y, 194.0);
         assert_eq!(surface.width, 394.0);
         assert_eq!(surface.height, 58.0);
     }
@@ -420,10 +412,10 @@ mod tests {
     fn the_bar_centres_on_the_numbers_line() {
         let track = shown(0.4).track(&canvas());
         assert_eq!(track.x, 1520.0);
-        assert_eq!(track.y, 193.0);
+        assert_eq!(track.y, 217.0);
         assert_eq!(track.width, 220.0);
         assert_eq!(track.height, 12.0);
-        assert_eq!(shown(0.4).glyph_at(&canvas()), Point::new(1478.0, 184.0));
+        assert_eq!(shown(0.4).glyph_at(&canvas()), Point::new(1478.0, 208.0));
     }
 
     #[test]
@@ -451,7 +443,7 @@ mod tests {
         ] {
             let number = shown(level).number(&canvas());
             assert_eq!(number.content, reading);
-            assert_eq!(number.at, Point::new(1824.0, 182.0));
+            assert_eq!(number.at, Point::new(1824.0, 206.0));
             assert_eq!(number.anchor, Anchor::TopRight);
             assert_eq!(number.size, theme::type_scale::SMALL);
         }

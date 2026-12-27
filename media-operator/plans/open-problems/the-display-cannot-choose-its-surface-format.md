@@ -2,8 +2,8 @@
 
 Open problem. The display in a playback pod draws the OSD over the
 film, and the compositor blends the display's surface into the frame by
-its alpha. The scrims behind the header and the scrubber fade from
-the opacity set by `alpha::SCRIM` in `display/src/theme.rs` to clear.
+its alpha. The bands behind the header and the scrubber fade from the
+strength that `display/src/scrim` gives them to clear.
 The surface format needs an alpha channel with enough levels to make
 that fade smooth.
 
@@ -39,8 +39,9 @@ showed in each `create_immed` request. Every translucent pixel of the
 overlay rounded to a quarter step. The bottom scrim drew as flat bands
 at rows 695 and 759, and a darkening whose picture ramps smoothly from
 0 to 0.55 drew as two flat rounded rectangles of 0.34 and 0.66.
-`media-operator` plan 48's track panel depends on such a darkening
-having no edge, so the format matters to it more than to the scrims.
+The track panel no longer has that darkening
+([plan 54](../completed/54-two-soft-bands-behind-the-overlay.md)), but both
+bands still depend on the format.
 
 The same build committed `AR24`, `DRM_FORMAT_ARGB8888`, and drew the
 darkening smoothly, in two cases: with `vk_wsi_force_bgra8_unorm_first=true`

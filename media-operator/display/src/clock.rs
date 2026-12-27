@@ -1,6 +1,6 @@
 //! The clock at the top right of the screen, and the time and length
 //! formats that other parts of the display reuse. The clock shows the
-//! current time in bright text, and under it, in dim text, the time the
+//! current time in bright text, and under it, in quieter text, the time the
 //! film ends.
 //!
 //! The clock draws at the same place whether or not the film has a
@@ -104,16 +104,13 @@ pub fn lines(canvas: &Canvas, film: &Film, now: &ZonedDateTime) -> Vec<Line> {
     if duration <= 0.0 {
         return lines;
     }
-    lines.push(
-        Line::new(
-            ends(now, duration - position),
-            Point::new(right, ENDS_Y),
-            Anchor::TopRight,
-            theme::type_scale::SMALL,
-            theme::color::text(),
-        )
-        .alpha(theme::alpha::SUBDUED),
-    );
+    lines.push(Line::new(
+        ends(now, duration - position),
+        Point::new(right, ENDS_Y),
+        Anchor::TopRight,
+        theme::type_scale::SMALL,
+        theme::color::QUIET,
+    ));
     lines
 }
 
@@ -184,7 +181,7 @@ mod tests {
         assert_eq!(lines[1].at, Point::new(1824.0, 90.0 + theme::LINE_PITCH));
         assert_eq!(lines[1].anchor, Anchor::TopRight);
         assert_eq!(lines[1].size, 34.0);
-        assert_eq!(lines[1].color.a, theme::alpha::SUBDUED);
+        assert_eq!(lines[1].color, theme::color::QUIET);
     }
 
     #[test]

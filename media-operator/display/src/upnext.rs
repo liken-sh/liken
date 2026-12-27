@@ -17,20 +17,14 @@ use crate::fade::{Clock, Fade, Hide};
 use crate::film::Film;
 use crate::theme;
 
-/// The card is 440 canvas pixels wide, with its right edge on the right
-/// margin. It is 458 pixels tall (the art and four text rows), so it
+/// The card is 440 canvas pixels wide, with its right edge one padding
+/// past the right margin. It is 458 pixels tall (the art and four text rows), so it
 /// spans y 338 to 796. That ends above the row where the scrubber draws
 /// its time label, so the card never covers the scrubber.
 pub const CARD_W: f32 = 440.0;
 const CARD_TOP: f32 = 338.0;
 pub const ART_H: f32 = 248.0;
-const PAD_X: f32 = 22.0;
 const PAD_Y: f32 = 16.0;
-pub(crate) const CARD_R: f32 = 14.0;
-/// The fill of the card when it is not focused. It is dark enough to
-/// read the text over a bright frame. A focused card uses the darker
-/// `theme::alpha::PANEL`.
-pub(crate) const CARD_ALPHA: f32 = theme::opacity(0x54);
 /// The distance from the top of each text row of the card to the top of
 /// the next row, sized for the type of that row.
 const REASON_PITCH: f32 = 40.0;
@@ -41,18 +35,18 @@ const ENDS_H: f32 = 42.0;
 /// line out, so every offer draws a card of the same size.
 const CARD_H: f32 = ART_H + PAD_Y + REASON_PITCH + TITLE_PITCH + DETAIL_PITCH + ENDS_H + PAD_Y;
 
-/// The chip is on the row of the scrubber's time label, at the right end.
-/// `CHIP_Y` is the top of the label's line box and `CHIP_H` is the height
-/// of that line box. The box around the label spans y 824 to 870, with
-/// the same padding above and below the line. The skip control uses the
-/// same dimensions.
-pub(crate) const CHIP_Y: f32 = 833.0;
+/// The chip is over the scrubber's time label, at the right end. `CHIP_Y`
+/// is the top of the chip's line box and `CHIP_H` is the height of that
+/// line box. The box around the line spans y 810 to 856, with
+/// the same padding above and below the line, so it has `CARD_ROOM` over
+/// the figures of the time label. The skip control uses the same
+/// dimensions.
+pub(crate) const CHIP_Y: f32 = 819.0;
 pub(crate) const CHIP_H: f32 = theme::type_scale::TINY;
-pub(crate) const CHIP_PAD_X: f32 = 22.0;
+pub(crate) const CHIP_PAD_X: f32 = theme::CARD_PAD_X;
 pub(crate) const CHIP_PAD_Y: f32 = 9.0;
-pub const CHIP_TOP: f32 = CHIP_Y - CHIP_PAD_Y;
 /// Half the box height, so the chip has round ends and reads as a
-/// button. A panel uses the smaller `CARD_R`.
+/// button. A card has smaller corners.
 pub(crate) const CHIP_R: f32 = (CHIP_H + 2.0 * CHIP_PAD_Y) / 2.0;
 
 /// For a film with no credits mark, the card rises when 4% of the film
@@ -442,7 +436,8 @@ impl UpNext {
         )
     }
 
-    /// The card's rectangle, with its right edge on the right margin.
+    /// The card's rectangle, with its right edge one padding past the right
+    /// margin.
     fn card_box(&self, canvas: &Canvas) -> Rectangle {
         Rectangle::new(
             Point::new(card_x(canvas), CARD_TOP),
@@ -465,8 +460,8 @@ impl UpNext {
         let Some(offer) = self.offer.as_ref() else {
             return Vec::new();
         };
-        let x = card_x(canvas) + PAD_X;
-        let room = CARD_W - 2.0 * PAD_X;
+        let x = card_x(canvas) + theme::CARD_PAD_X;
+        let room = CARD_W - 2.0 * theme::CARD_PAD_X;
         let mut lines = Vec::new();
         let mut y = CARD_TOP + ART_H + PAD_Y;
         if let Some(reason) = offer.reason.as_deref() {
@@ -527,8 +522,10 @@ impl UpNext {
 
     fn chip(&self, brush: &mut Brush<'_>, focused: bool) {
         let canvas = brush.canvas();
-        if focused {
-            brush.panel_rounded(self.chip_panel(&canvas), CHIP_R);
+        let shape = self.chip_panel(&canvas);
+        match focused {
+            true => brush.panel_rounded(shape, CHIP_R),
+            false => brush.rounded(shape, CHIP_R, theme::color::card()),
         }
         brush.text(self.chip_line(&canvas, focused));
     }
@@ -540,14 +537,11 @@ impl UpNext {
         if focused {
             brush.panel(box_);
         } else {
-            brush.rounded(box_, CARD_R, theme::at(theme::color::SHADOW, CARD_ALPHA));
+            brush.card(box_);
         }
-        brush.rect(
-            self.art_plate(&canvas),
-            theme::at(theme::color::SHADOW, theme::alpha::PANEL),
-        );
         if let Some(size) = art.next() {
-            art.draw(brush, self.art_bounds(&canvas, size));
+            let bounds = self.art_bounds(&canvas, size);
+            brush.on_card(box_, |brush| art.draw(brush, bounds));
         }
         for line in self.card_lines(&canvas, now) {
             brush.text(line);
@@ -642,7 +636,7 @@ impl UpNext {
 
 /// The left edge of the card, where the cast row must end.
 pub fn card_x(canvas: &Canvas) -> f32 {
-    canvas.right() - CARD_W
+    canvas.right() + theme::CARD_PAD_X - CARD_W
 }
 
 #[cfg(test)]
@@ -661,8 +655,8 @@ mod tests {
     /// Canvas coordinates from the design: the right margin and the left
     /// edges of the card and of its text.
     const RIGHT: f32 = 1824.0;
-    const CARD_X: f32 = 1384.0;
-    const TEXT_X: f32 = 1406.0;
+    const CARD_X: f32 = 1408.0;
+    const TEXT_X: f32 = 1432.0;
     /// The row where the scrubber's own text starts, which the offer must
     /// stay above.
     const FLOOR: f32 = 844.0;
@@ -759,7 +753,7 @@ mod tests {
 
         let line = upnext.chip_line(&canvas(), false);
         assert_eq!(line.content, "Up next  E05 \u{b7} The Long Tide");
-        assert_eq!(line.at, Point::new(RIGHT, 847.0));
+        assert_eq!(line.at, Point::new(RIGHT, 833.0));
         assert_eq!(line.anchor, Anchor::Right);
         assert_eq!(line.size, theme::type_scale::TINY);
         assert_eq!(line.color, theme::color::muted());
@@ -787,9 +781,9 @@ mod tests {
             "Up next  The Hound of the Baskervilles: Part Two",
             theme::type_scale::TINY,
         );
-        assert!((panel.width - (label + 44.0)).abs() < 0.01);
-        assert!((panel.x - (RIGHT + 22.0 - panel.width)).abs() < 0.01);
-        assert_eq!(panel.y, 824.0);
+        assert!((panel.width - (label + 48.0)).abs() < 0.01);
+        assert!((panel.x - (RIGHT + 24.0 - panel.width)).abs() < 0.01);
+        assert_eq!(panel.y, 810.0);
         assert_eq!(panel.height, 46.0);
         assert_eq!(
             panel.center().y,
@@ -818,13 +812,14 @@ mod tests {
         assert!((long.x + long.width - (short.x + short.width)).abs() < 0.01);
     }
 
-    /// The chip ends above the row of the scrubber's time label.
+    /// The chip has room over the figures of the scrubber's time label, which
+    /// start 10 rows under the top of their line box.
     #[test]
     fn the_chip_clears_the_time_label_row() {
         let mut upnext = UpNext::default();
         upnext.receive(OFFER);
         let panel = upnext.chip_panel(&canvas());
-        assert!(panel.y + panel.height <= 870.0);
+        assert!(panel.y + panel.height + theme::CARD_ROOM <= 880.0);
     }
 
     /// The card rises at whichever amount leaves less time. A four-hour film
@@ -965,7 +960,7 @@ mod tests {
         assert_eq!(box_.y, 338.0);
         assert_eq!(box_.width, 440.0);
         assert_eq!(box_.height, 458.0);
-        assert_eq!(box_.x + box_.width, RIGHT);
+        assert_eq!(box_.x + box_.width, RIGHT + 24.0);
         assert!(box_.y + box_.height <= FLOOR);
     }
 
@@ -1104,7 +1099,7 @@ mod tests {
     /// it fits the width that the padding leaves.
     #[test]
     fn a_long_line_clips_to_the_card() {
-        let room = CARD_W - 2.0 * PAD_X;
+        let room = CARD_W - 2.0 * theme::CARD_PAD_X;
         let long = "The Hound of the Baskervilles: Part Two, Extended Edition";
         let clipped = clip(long, theme::type_scale::LABEL, room);
 
@@ -1116,7 +1111,7 @@ mod tests {
 
     #[test]
     fn a_line_that_fits_is_not_cut() {
-        let room = CARD_W - 2.0 * PAD_X;
+        let room = CARD_W - 2.0 * theme::CARD_PAD_X;
         assert_eq!(clip("E05", theme::type_scale::LABEL, room), "E05");
         assert_eq!(clip("", theme::type_scale::LABEL, room), "");
     }
@@ -1330,7 +1325,7 @@ mod tests {
         let upnext = risen();
         assert_eq!(
             upnext.card_box(&wide).x + CARD_W,
-            wide.width() - theme::MARGIN_X
+            wide.width() - theme::MARGIN_X + theme::CARD_PAD_X
         );
         assert_eq!(upnext.chip_line(&wide, false).at.x, wide.width() - 96.0);
     }

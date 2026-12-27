@@ -60,7 +60,7 @@ pub(super) fn draw(
         ));
     }
     let plate = Rectangle::new(Point::new(x, ART_Y), ART);
-    brush.rect(plate, theme::at(theme::color::SHADOW, theme::alpha::PANEL));
+    brush.rect(plate, theme::color::card());
     if let Some(size) = art.next() {
         art.draw(brush, centred(&canvas, plate, size));
     }

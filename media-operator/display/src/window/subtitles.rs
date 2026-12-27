@@ -11,17 +11,15 @@ use crate::subtitles::{measurement, placement};
 impl Display {
     /// The topmost canvas row of the controls at the bottom of the frame,
     /// or `None` when the controls are faded out or no subtitle track is
-    /// selected. The controls are the time over the scrubber, the up-next
-    /// chip or the skip control, the cast row, a scan's thumbnail, and an
-    /// open track panel.
+    /// selected. The controls are the bottom band, which would dim the cue
+    /// and is behind the scrubber and its row of buttons, the cast row, and
+    /// a scan's thumbnail, or an open track panel, which is alone.
     fn band_top(&self) -> Option<f32> {
         if !self.focus.fade().shown() || self.film.selected_subtitle().is_none() {
             return None;
         }
         [
-            Some(crate::scrubber::TOP),
-            (self.upnext.chip_showing() || self.skip.available())
-                .then_some(crate::upnext::CHIP_TOP),
+            Some(crate::scrim::BOTTOM_START),
             self.cast_showing().then_some(crate::cast::TOP),
             self.previewing().map(|_| crate::art::TILE_TOP),
             self.strip.panel_top(&self.presentation, &self.film),
@@ -117,9 +115,9 @@ mod tests {
         (at * 10.0).round() / 10.0
     }
 
-    /// Summoning the display raises the subtitles above the time over the
-    /// scrubber, one step per fade tick and never downward. Hiding returns
-    /// them to their rest position as the display fades out.
+    /// Summoning the display raises the subtitles above the bottom band, one
+    /// step per fade tick and never downward. Hiding returns them to their
+    /// rest position as the display fades out.
     #[tokio::test]
     async fn the_subtitles_rise_and_fall_with_the_display() {
         let (mut display, mut commands) = display();
@@ -137,7 +135,11 @@ mod tests {
         );
         assert_eq!(
             rise.last(),
-            Some(&rounded(lifted(REST, Lift::Share, crate::scrubber::TOP)))
+            Some(&rounded(lifted(
+                REST,
+                Lift::Share,
+                crate::scrim::BOTTOM_START
+            )))
         );
 
         let armed = display.idle.armed.expect("a summon arms the idle window");
@@ -164,31 +166,27 @@ mod tests {
         assert!(sent(&mut commands).is_empty());
     }
 
-    /// The top of the open track panel, which is above the scrubber time.
+    /// The top of the open track panel, or of the band under it as it fades.
     fn panel_top(display: &Display) -> f32 {
         let top = display
             .strip
             .panel_top(&display.presentation, &display.film)
             .expect("an open track panel");
-        assert!(
-            top < crate::scrubber::TOP,
-            "the panel's top is at {top}, below the scrubber time"
-        );
-        top
+        top.min(crate::scrim::BOTTOM_START)
     }
 
     /// The presses after a summon, and the row the subtitles then clear.
     type Clears = (&'static [&'static str], fn(&Display) -> f32);
 
     /// Each case is the key presses after a summon and the row that the
-    /// subtitles must clear. With the strip focused, the highest control
-    /// is still the scrubber time. The audio panel is higher.
+    /// subtitles must clear. With the strip focused, that is still the
+    /// bottom band, and the audio panel can be higher.
     #[tokio::test]
     async fn the_subtitles_clear_the_highest_thing_in_the_band() {
-        let scrubber = |_: &Display| crate::scrubber::TOP;
+        let band = |_: &Display| crate::scrim::BOTTOM_START;
         let cases: [Clears; 3] = [
-            (&[], scrubber),
-            (&["down", "down"], scrubber),
+            (&[], band),
+            (&["down", "down"], band),
             (&["down", "down", "select"], panel_top),
         ];
         for (presses, top) in cases {
@@ -231,10 +229,10 @@ mod tests {
         assert_eq!(positions(&sent(&mut commands)), [REST]);
     }
 
-    /// The up-next chip is drawn above the scrubber time, so the subtitles
-    /// clear the chip while an offer is showing.
+    /// An offer's chip is inside the band, so it moves the subtitles no
+    /// further.
     #[tokio::test]
-    async fn the_subtitles_clear_the_up_next_chip() {
+    async fn the_up_next_chip_moves_the_subtitles_no_further() {
         let (mut display, mut commands) = display();
         subtitled(&mut display);
         let _ = display.update(block("next", OFFER));
@@ -242,7 +240,11 @@ mod tests {
         settle(&mut display);
         assert_eq!(
             positions(&sent(&mut commands)).last(),
-            Some(&rounded(lifted(REST, Lift::Share, crate::upnext::CHIP_TOP)))
+            Some(&rounded(lifted(
+                REST,
+                Lift::Share,
+                crate::scrim::BOTTOM_START
+            )))
         );
     }
 
@@ -268,7 +270,7 @@ mod tests {
             lines,
             [
                 "media-display: subtitle track 1, codec \"subrip\", ends on the house row, with sub-ass-override scale, stretch-image-subs-to-screen no, sub-scale 1, and sub-pos 100",
-                "media-display: subtitles move above row 870 of the display, to sub-pos 82.2",
+                "media-display: subtitles move above row 650 of the display, to sub-pos 60.8",
                 "media-display: subtitles return to their place, sub-pos 100",
             ]
         );
@@ -423,7 +425,11 @@ mod tests {
         settle(&mut display);
         assert_eq!(
             positions(&sent(&mut commands)).last(),
-            Some(&rounded(lifted(111.157, Lift::Rows, crate::scrubber::TOP)))
+            Some(&rounded(lifted(
+                111.157,
+                Lift::Rows,
+                crate::scrim::BOTTOM_START
+            )))
         );
         let armed = display.idle.armed.expect("a summon arms the idle window");
         let _ = display.update(Message::Hide(armed));

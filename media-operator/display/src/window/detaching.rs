@@ -43,7 +43,7 @@ mod tests {
         Message::Mpv(ipc::Event::Detached)
     }
 
-    /// Both layers stop drawing at once, with no fade out.
+    /// Every layer stops drawing at once, with no fade out.
     #[tokio::test]
     async fn a_detach_draws_nothing_at_once() {
         let (mut display, _) = display();
@@ -51,24 +51,13 @@ mod tests {
         let _ = display.update(property("time-pos", json!(5940.0)));
         let _ = display.update(message("summon"));
         settle(&mut display);
-        assert!(
-            display.draws(Part::Below),
-            "the below layer draws before the detach"
-        );
-        assert!(
-            display.draws(Part::Above),
-            "the above layer draws before the detach"
-        );
+        let layers = |display: &super::Display| {
+            [Part::Ground, Part::Below, Part::Above].map(|part| display.draws(part))
+        };
+        assert_eq!(layers(&display), [true; 3], "before the detach");
 
         let _ = display.update(detach());
-        assert!(
-            !display.draws(Part::Below),
-            "the below layer still draws after the detach"
-        );
-        assert!(
-            !display.draws(Part::Above),
-            "the above layer still draws after the detach"
-        );
+        assert_eq!(layers(&display), [false; 3], "after the detach");
         assert_eq!(
             display.logged.last().map(String::as_str),
             Some(
@@ -83,7 +72,7 @@ mod tests {
         let _ = display.update(block("next", OFFER));
         let _ = display.update(property("time-pos", json!(5940.0)));
         let _ = display.update(message("summon"));
-        assert!(display.fading(), "a fade runs before the detach");
+        assert!(display.moving(), "a fade runs before the detach");
         assert!(
             display.idle.armed.is_some(),
             "the idle timer is armed before the detach"
@@ -94,7 +83,7 @@ mod tests {
         );
 
         let _ = display.update(detach());
-        assert!(!display.fading(), "a fade still runs after the detach");
+        assert!(!display.moving(), "a fade or a band moves after the detach");
         assert_eq!(display.idle.armed, None);
         assert_eq!(display.card.armed, None);
         assert_eq!(display.row.armed, None);

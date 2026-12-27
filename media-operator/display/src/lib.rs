@@ -17,6 +17,7 @@ pub mod marks;
 pub mod motion;
 pub mod presentation;
 pub mod record;
+pub mod scrim;
 pub mod scrubber;
 pub mod skip;
 pub mod streams;

@@ -270,6 +270,16 @@ impl Art {
         self.tile.bitmap.as_ref()
     }
 
+    /// The number of the current item, which goes up with each one.
+    pub fn item(&self) -> u64 {
+        self.item
+    }
+
+    /// The directory of the item's thumbnails, when it declares one.
+    pub fn thumbnails(&self) -> Option<&str> {
+        self.trickplay.as_deref()
+    }
+
     /// The decoded cover of the playing track.
     pub fn cover(&self) -> Option<&Bitmap> {
         self.cover.bitmap.as_ref()

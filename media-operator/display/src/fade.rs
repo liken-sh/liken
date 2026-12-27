@@ -184,9 +184,9 @@ mod tests {
     }
 
     #[test]
-    fn a_rise_takes_twenty_one_ticks_and_a_fall_takes_thirty_six() {
+    fn a_rise_takes_fifteen_ticks_and_a_fall_takes_thirty_six() {
         let mut fade = Fade::default();
-        assert_eq!(ticks_to(&mut fade, 1.0), 21);
+        assert_eq!(ticks_to(&mut fade, 1.0), 15);
         assert_eq!(fade.value(), 1.0);
         assert_eq!(ticks_to(&mut fade, 0.0), 36);
         assert_eq!(fade.value(), 0.0);
@@ -219,7 +219,7 @@ mod tests {
             "the value after 18 ticks is {midway}, want between 0 and 1"
         );
 
-        assert_eq!(ticks_to(&mut fade, 1.0), 11);
+        assert_eq!(ticks_to(&mut fade, 1.0), 8);
         assert_eq!(fade.value(), 1.0);
     }
 
@@ -300,7 +300,7 @@ mod tests {
         for _ in 0..9 {
             fade.step();
         }
-        assert_eq!(ticks_to(&mut fade, 1.0), 3);
+        assert_eq!(ticks_to(&mut fade, 1.0), 2);
     }
 
     #[test]

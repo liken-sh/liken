@@ -434,7 +434,7 @@ impl Strip {
     /// subtitles rise above it.
     pub fn panel_top(&self, presentation: &Presentation, film: &Film) -> Option<f32> {
         self.panel(presentation, film)
-            .map(|view| draw::panel_top(&view))
+            .map(|view| draw::card_top(&view))
     }
 
     /// Draws the strip along the bottom of the screen.
@@ -448,15 +448,8 @@ impl Strip {
         draw::strip(brush, &self.view(presentation, film, focused));
     }
 
-    /// Draws the darkening under the open panel, if any. The display draws
-    /// it in the lower layer, under the scrubber and the strip.
-    pub fn draw_shade(&self, brush: &mut Brush<'_>, presentation: &Presentation, film: &Film) {
-        if let Some(view) = self.panel(presentation, film) {
-            draw::shade(brush, &view);
-        }
-    }
-
-    /// Draws the open panel, if any, as it is on `tick`.
+    /// Draws the open panel, if any, as it is on `tick`, with the strip on
+    /// its card.
     pub fn draw_panel(
         &self,
         brush: &mut Brush<'_>,
@@ -465,7 +458,8 @@ impl Strip {
         tick: u64,
     ) {
         if let Some(view) = self.panel(presentation, film) {
-            draw::panel(brush, &view, tick);
+            let stops = self.view(presentation, film, false);
+            draw::panel(brush, &view, &stops, tick);
         }
     }
 }

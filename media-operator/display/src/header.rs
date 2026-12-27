@@ -188,7 +188,7 @@ pub fn lines(presentation: &Presentation, film: &Film, logo: Option<f32>) -> Vec
             Point::new(LEFT, y),
             Anchor::TopLeft,
             theme::type_scale::SMALL,
-            theme::color::muted(),
+            theme::color::QUIET,
         )
     };
 

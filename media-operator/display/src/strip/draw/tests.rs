@@ -97,6 +97,9 @@ fn ends(line: &Line) -> f32 {
 
 fn starts(line: &Line) -> f32 {
     match line.anchor {
+        Anchor::Right | Anchor::TopRight if line.italic => {
+            line.at.x - measure_italic(&line.content, line.size)
+        }
         Anchor::Right | Anchor::TopRight => line.at.x - measure(&line.content, line.size),
         Anchor::Centre | Anchor::BottomCentre => {
             line.at.x - measure(&line.content, line.size) / 2.0
@@ -160,7 +163,7 @@ fn a_language_is_written_once_and_a_shared_format_once() {
 fn a_long_list_keeps_the_panel_low_and_its_height_fixed() {
     let tops: Vec<f32> = [vec![], vec![Action::Down; 12], vec![Action::Down; 40]]
         .iter()
-        .map(|presses| panel_top(&open(&long(), presses)))
+        .map(|presses| card_top(&open(&long(), presses)))
         .collect();
     assert!(
         tops.iter().all(|top| *top == tops[0]),
@@ -200,8 +203,7 @@ fn the_edge_lines_name_the_hidden_languages() {
             "Japanese",
             "Korean",
             "Polish",
-            "Portuguese",
-            "and 2 more"
+            "and 3 more"
         ]
     );
     let arrows = picture
@@ -215,6 +217,76 @@ fn the_edge_lines_name_the_hidden_languages() {
         .filter(|mark| matches!(mark, Mark::Dot(_, radius, _) if *radius == 4.0))
         .count();
     assert_eq!((arrows, small_dots), (2, 1));
+}
+
+/// The panel's card, and the first and the last column of what is on it.
+fn card_and_reach(film: &Film, view: &PanelView, strip: &Strip) -> (Rectangle, f32, f32) {
+    let stops = stops_on_card(&strip.view(&block(), film, false));
+    let card = card(&Canvas::default(), view, &stops);
+    let picture = picture(CENTRE, view, 0);
+    let (words, _) = strip_lines(CENTRE, RIGHT, &stops);
+    let lines = || picture.lines.iter().chain(&words);
+    (
+        card,
+        lines().map(starts).fold(f32::MAX, f32::min),
+        lines().map(ends).fold(f32::MIN, f32::max),
+    )
+}
+
+/// The card has the same room at both sides of what is on it, and the list
+/// starts right under the scale.
+#[test]
+fn the_card_fits_what_is_on_it() {
+    let film = film(0.0);
+    let mut strip = Strip::default();
+    strip.press(Action::Right, &block(), &film);
+    strip.press(Action::Select, &block(), &film);
+    let view = strip.panel(&block(), &film).expect("an open panel");
+    let (card, left, right) = card_and_reach(&film, &view, &strip);
+    assert!((left - card.x - 24.0).abs() < 1.0, "{left} in {card:?}");
+    assert!(
+        (card.x + card.width - right - 24.0).abs() < 1.0,
+        "{right} in {card:?}"
+    );
+    assert!(rows_top(&view) - scale_y(&view) <= 44.0);
+}
+
+/// Neither the focus, nor the track that plays, nor the delay moves the
+/// edges of an open panel, and everything stays on it.
+#[test]
+fn the_card_keeps_its_edges_while_the_panel_is_open() {
+    for (name, mut film) in [("four tracks", film(0.0)), ("thirty tracks", long())] {
+        let mut strip = Strip::default();
+        strip.press(Action::Right, &block(), &film);
+        strip.press(Action::Select, &block(), &film);
+        let view = strip.panel(&block(), &film).expect("an open panel");
+        let (want, _, _) = card_and_reach(&film, &view, &strip);
+        let last = film.tracks_of("sub").last().map(|track| track.id).unwrap();
+        for step in 0..12 {
+            strip.handle(Action::Down, &block(), &film, 0);
+            if step == 4 {
+                film.apply("sub-delay", &json!(-9.7));
+            }
+            if step == 8 {
+                play(&mut film, last);
+            }
+            let view = strip.panel(&block(), &film).expect("an open panel");
+            let (card, left, right) = card_and_reach(&film, &view, &strip);
+            assert_eq!(card, want, "{name} after {step} presses");
+            assert!(left >= card.x + 23.0, "{name}: {left} in {card:?}");
+            assert!(
+                right <= card.x + card.width - 23.0,
+                "{name}: {right} in {card:?}"
+            );
+        }
+    }
+}
+
+/// Makes `id` the subtitle track that plays.
+fn play(film: &mut Film, id: i64) {
+    for track in film.tracks.iter_mut().filter(|track| track.kind == "sub") {
+        track.selected = track.id == id;
+    }
 }
 
 /// The compare's hint has room under the scale whether it shows or not,
@@ -239,7 +311,18 @@ fn the_compare_hint_moves_nothing() {
             .and_then(|timing| timing.hint.as_ref())
             .is_some()
     );
-    assert_eq!(panel_top(&compared), panel_top(&resting));
+    assert_eq!(card_top(&compared), card_top(&resting));
+
+    // The hint's words are clear of the scale's mark over them, and of the
+    // first row and its stem under them. Half a small line's ink is 12.
+    let picture = picture(CENTRE, &compared, 0);
+    let hint = picture
+        .lines
+        .iter()
+        .find(|line| line.content.starts_with("Select"))
+        .expect("the hint's line");
+    assert!(hint.at.y - 12.0 >= scale_y(&compared) + 14.0 + 2.0);
+    assert!(hint.at.y + 12.0 <= rows_top(&compared));
 }
 
 /// At the end of the range, the end word on that side is faint.
@@ -252,7 +335,7 @@ fn the_end_word_fades_at_the_end_of_the_range() {
             .find(|line| line.content == word)
             .map(|line| line.color)
     };
-    assert_eq!(colour(-10.0, "sooner"), Some(faint(0.45)));
+    assert_eq!(colour(-10.0, "sooner"), Some(unavailable()));
     assert_eq!(colour(-10.0, "later"), Some(resting()));
     assert_eq!(colour(0.0, "sooner"), Some(resting()));
 }

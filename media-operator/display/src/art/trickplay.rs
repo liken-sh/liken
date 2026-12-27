@@ -4,7 +4,8 @@
 //! The tile grid comes from the layout directory's name, and `tile` picks
 //! the cell for the time, crops it, and scales it to the requested box.
 
-use std::path::Path;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use image::DynamicImage;
@@ -87,27 +88,86 @@ pub struct Sheets {
 /// box. Returns `None` when `dir` has no layout directory or the sheet
 /// cannot be read or cropped.
 pub fn tile(dir: &str, ms: i64, box_w: u32, box_h: u32, sheets: &Mutex<Sheets>) -> Option<Bitmap> {
-    let index = ms / interval_ms();
-    let (name, tile_w, cols, rows) = find_layout(dir)?;
-    let layout = Path::new(dir).join(name);
+    let grid = Grid::holding(dir, ms / interval_ms())?;
+    let image = sheet_image(&grid.layout, grid.sheet, sheets)?;
+    decode::scale(&grid.cut(&image, grid.cell)?, box_w, box_h)
+}
 
-    let per_sheet = cols * rows;
-    let cell = index % per_sheet;
-    let row = cell / cols;
-    let col = cell % cols;
-    // A time past the end of the film indexes a sheet that does not exist,
-    // so use the highest numbered sheet on disk.
-    let sheet = (index / per_sheet).min(highest_sheet(&layout));
+/// The numbers of thumbnails that cannot be read.
+pub type Missing = Range<i64>;
 
-    let image = sheet_image(&layout, sheet, sheets)?;
-    // The layout name gives the tile width but not the height. The height is
-    // the sheet height over the rows, which follows the film's aspect ratio.
-    let tile_h = image.height() / rows as u32;
-    if tile_h == 0 {
-        return None;
+/// Every thumbnail of a film, for one with no sheets that can be read.
+pub const ALL: Missing = i64::MIN..i64::MAX;
+
+/// Decodes the sheet that holds the thumbnail numbered `index` and gives
+/// each of its thumbnails to `read`, in order. Returns the number of the
+/// first one and what `read` made of them. It keeps no sheet, because a
+/// decoded one is 17 MB.
+///
+/// The error is the thumbnails that are missing for the same reason, so a
+/// caller asks for none of them again: all of them with no layout, those
+/// past the last sheet, or those on a sheet that does not decode.
+pub fn read_sheet<T>(
+    dir: &str,
+    index: i64,
+    read: impl Fn(&DynamicImage) -> T,
+) -> Result<(i64, Vec<T>), Missing> {
+    let grid = Grid::holding(dir, index).ok_or(ALL)?;
+    let count = grid.cols * grid.rows;
+    let first = grid.sheet * count;
+    let next = first + count;
+    if index >= next {
+        return Err(next..i64::MAX);
     }
-    let region = image.crop_imm(col as u32 * tile_w, row as u32 * tile_h, tile_w, tile_h);
-    decode::scale(&region, box_w, box_h)
+    let image = sheet_file(&grid.layout, grid.sheet).ok_or(first..next)?;
+    let made = (0..count)
+        .map(|cell| grid.cut(&image, cell).map(|tile| read(&tile)))
+        .collect::<Option<Vec<T>>>()
+        .ok_or(first..next)?;
+    Ok((first, made))
+}
+
+/// The grid of a film's sheets, and the place of one thumbnail in it.
+struct Grid {
+    layout: PathBuf,
+    tile_w: u32,
+    cols: i64,
+    rows: i64,
+    sheet: i64,
+    cell: i64,
+}
+
+impl Grid {
+    /// The grid of the sheets in `dir`, at the thumbnail numbered `index`.
+    fn holding(dir: &str, index: i64) -> Option<Self> {
+        let (name, tile_w, cols, rows) = find_layout(dir)?;
+        let layout = Path::new(dir).join(name);
+        let per_sheet = cols * rows;
+        // A time past the end of the film indexes a sheet that does not
+        // exist, so use the highest numbered sheet on disk.
+        let sheet = (index / per_sheet).min(highest_sheet(&layout));
+        Some(Self {
+            layout,
+            tile_w,
+            cols,
+            rows,
+            sheet,
+            cell: index % per_sheet,
+        })
+    }
+
+    /// Cuts one thumbnail out of a decoded sheet.
+    fn cut(&self, image: &DynamicImage, cell: i64) -> Option<DynamicImage> {
+        let (row, col) = ((cell / self.cols) as u32, (cell % self.cols) as u32);
+        // The layout name gives the tile width but not the height. The height
+        // is the sheet height over the rows, which follows the film's aspect
+        // ratio.
+        let tile_h = image.height() / self.rows as u32;
+        if tile_h == 0 {
+            return None;
+        }
+        Some(image.crop_imm(col * self.tile_w, row * tile_h, self.tile_w, tile_h))
+    }
 }
 
 /// Returns the decoded sheet from the cache, or reads and decodes it and
@@ -121,14 +181,19 @@ fn sheet_image(layout: &Path, sheet: i64, sheets: &Mutex<Sheets>) -> Option<Dyna
         return Some(sheet.clone());
     }
 
-    let path = layout.join(format!("{sheet}{SHEET_SUFFIX}"));
-    let decoded = decode::read(&std::fs::read(path).ok()?)?;
+    let decoded = sheet_file(layout, sheet)?;
 
     if let Ok(mut cached) = sheets.lock() {
         cached.key = key;
         cached.sheet = Some(decoded.clone());
     }
     Some(decoded)
+}
+
+/// Reads and decodes one sheet.
+fn sheet_file(layout: &Path, sheet: i64) -> Option<DynamicImage> {
+    let path = layout.join(format!("{sheet}{SHEET_SUFFIX}"));
+    decode::read(&std::fs::read(path).ok()?)
 }
 
 /// Finds the first subdirectory of `dir`, in name order, whose name parses
@@ -186,7 +251,6 @@ mod tests {
     use super::super::decode::tests::{centre, encoded, encoded_from};
     use super::*;
     use image::{ImageFormat, Rgba, RgbaImage};
-    use std::path::PathBuf;
 
     /// The color of each cell of the test sheet: a 32 by 32 JPEG of four
     /// 16 by 16 cells, numbered row by row, cell 0 top left and cell 3

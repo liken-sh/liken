@@ -31,7 +31,7 @@ use crate::fade::{Clock, Fade, Hide};
 use crate::ipc::Command;
 use crate::marks::{Jump, Kind};
 use crate::theme;
-use crate::upnext::{CARD_ALPHA, CHIP_H, CHIP_PAD_X, CHIP_PAD_Y, CHIP_R, CHIP_Y};
+use crate::upnext::{CHIP_H, CHIP_PAD_X, CHIP_PAD_Y, CHIP_R, CHIP_Y};
 
 /// The seconds from the start of an intro or a recap during which its
 /// button shows over the bare video.
@@ -202,7 +202,7 @@ fn pill(brush: &mut Brush<'_>, kind: Kind, focused: bool) {
     if focused {
         brush.panel_rounded(shape, CHIP_R);
     } else {
-        brush.rounded(shape, CHIP_R, theme::at(theme::color::SHADOW, CARD_ALPHA));
+        brush.rounded(shape, CHIP_R, theme::color::card());
     }
     brush.text(pill_line(kind));
 }
@@ -408,8 +408,8 @@ mod tests {
         assert!(skip.draws_outside(false));
     }
 
-    /// The button ends above row 870, where the scrubber's time label
-    /// starts.
+    /// The button has room over row 880, where the figures of the scrubber's
+    /// time label start.
     #[test]
     fn the_button_is_on_the_chips_row_at_the_left_margin() {
         let cases = [
@@ -420,17 +420,17 @@ mod tests {
         for (kind, words) in cases {
             let line = pill_line(kind);
             assert_eq!(line.content, words);
-            assert_eq!(line.at, Point::new(96.0, 847.0));
+            assert_eq!(line.at, Point::new(96.0, 833.0));
             assert_eq!(line.anchor, Anchor::Left);
             assert_eq!(line.size, theme::type_scale::TINY);
 
             let shape = pill_box(kind);
-            assert_eq!(shape.x, 74.0);
-            assert_eq!(shape.y, 824.0);
+            assert_eq!(shape.x, 72.0);
+            assert_eq!(shape.y, 810.0);
             assert_eq!(shape.height, 46.0);
             assert_eq!(shape.center().y, line.at.y, "the label centres in the box");
-            assert!(shape.y + shape.height <= 870.0);
-            let room = measure(words, theme::type_scale::TINY) + 44.0;
+            assert!(shape.y + shape.height + theme::CARD_ROOM <= 880.0);
+            let room = measure(words, theme::type_scale::TINY) + 48.0;
             assert!((shape.width - room).abs() < 0.01);
         }
     }

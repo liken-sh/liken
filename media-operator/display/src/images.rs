@@ -27,7 +27,7 @@ pub fn lines(canvas: &Canvas, film: &Film) -> Vec<Line> {
         Point::new(canvas.centre_x(), theme::BAR_Y),
         Anchor::Centre,
         theme::type_scale::SMALL,
-        theme::color::muted(),
+        theme::color::QUIET,
     )]
 }
 

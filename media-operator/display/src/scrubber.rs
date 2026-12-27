@@ -4,7 +4,7 @@
 //! at a time. The caller says which axis has focus, and the bar draws the
 //! parts of that axis brighter.
 
-use iced::{Point, Rectangle, Size};
+use iced::{Color, Point, Rectangle, Size};
 use serde_json::json;
 
 use crate::canvas::{Anchor, Brush, Canvas, Line};
@@ -19,6 +19,8 @@ const BAR_H: f32 = 14.0;
 /// The gap between two segments, so each chapter reads as its own box.
 const SEG_GAP: f32 = 4.0;
 const SEG_R: f32 = 3.0;
+/// The width of the dark edge around the bar.
+const EDGE: f32 = 2.0;
 /// The current time draws TIME_ABOVE over the bar's center line. The chapter
 /// title and the time left draw BELOW_GAP under it.
 const TIME_ABOVE: f32 = 18.0;
@@ -174,27 +176,24 @@ impl Scrubber {
                 Point::new(head.clamp(LEFT, canvas.right()), TOP_Y),
                 Anchor::BottomCentre,
                 theme::type_scale::LABEL,
-                theme::color::text(),
-            )
-            .alpha(position),
+                ink(position),
+            ),
             chapter: chapter_line(film).map(|label| {
                 Line::new(
                     label,
                     Point::new(LEFT, BELOW_Y),
                     Anchor::TopLeft,
                     theme::type_scale::SMALL,
-                    theme::color::text(),
+                    ink(chapter),
                 )
-                .alpha(chapter)
             }),
             times: Line::new(
                 time_line(at, duration),
                 Point::new(canvas.right(), BELOW_Y),
                 Anchor::TopRight,
                 theme::type_scale::SMALL,
-                theme::color::text(),
-            )
-            .alpha(position),
+                ink(position),
+            ),
             position,
             chapter_alpha: chapter,
         })
@@ -206,13 +205,23 @@ impl Scrubber {
         let canvas = brush.canvas();
         let top = BAR_Y - BAR_H / 2.0;
 
+        // The bar stands on a thin dark edge, which shows its unplayed part
+        // on a white scene and is the gap between two chapters.
+        brush.rounded(
+            Rectangle::new(
+                Point::new(LEFT - EDGE, top - EDGE),
+                Size::new(bar_width(&canvas) + 2.0 * EDGE, BAR_H + 2.0 * EDGE),
+            ),
+            SEG_R + EDGE,
+            theme::color::SHADOW,
+        );
         for (index, segment) in bar.segments.iter().enumerate() {
             // The track covers the whole segment, and the fill covers it
             // up to the playhead.
             brush.rounded(
                 Rectangle::new(Point::new(segment.x0, top), Size::new(segment.w, BAR_H)),
                 SEG_R,
-                theme::at(theme::color::track(), theme::alpha::TRACK),
+                theme::color::track(),
             );
             // The fill ends at the playhead's snapped x, so it changes only
             // when the playhead moves to another output pixel.
@@ -250,12 +259,14 @@ impl Scrubber {
 
         // The playhead is a regular hexagon at any screen shape, because the
         // canvas has the screen's aspect ratio and scales both axes equally.
+        // It is solid wherever the focus is, so the end of the fill does not
+        // show through it.
         brush.hexagon(
             Point::new(bar.head - KNOB_R, BAR_Y - KNOB_R),
             KNOB_R,
-            theme::at(theme::color::playhead(), bar.position),
+            theme::color::playhead(),
             KNOB_BORDER,
-            theme::at(theme::color::SHADOW, bar.position),
+            theme::color::SHADOW,
         );
 
         brush.text(bar.time.clone());
@@ -340,8 +351,9 @@ fn position_x(canvas: &Canvas, duration: f64, at: f64) -> f32 {
     LEFT + bar_width(canvas) * (at / duration) as f32
 }
 
-/// One segment per chapter, each ending SEG_GAP before the next, or one
-/// segment across the bar when the film has no chapters.
+/// One segment per chapter, each ending SEG_GAP before the next and the last
+/// at the end of the bar, or one segment across the bar when the film has no
+/// chapters.
 pub fn segments(canvas: &Canvas, film: &Film, duration: f64) -> Vec<Segment> {
     if film.chapters.is_empty() {
         return vec![Segment {
@@ -353,30 +365,38 @@ pub fn segments(canvas: &Canvas, film: &Film, duration: f64) -> Vec<Segment> {
         .iter()
         .enumerate()
         .map(|(index, chapter)| {
-            let finish = film
-                .chapters
-                .get(index + 1)
-                .map_or(duration, |next| next.time);
+            let next = film.chapters.get(index + 1);
+            let finish = next.map_or(duration, |next| next.time);
+            let gap = next.map_or(0.0, |_| SEG_GAP);
             let x0 = position_x(canvas, duration, chapter.time);
             let x1 = position_x(canvas, duration, finish);
             Segment {
                 x0,
                 // The minimum width keeps a very short chapter visible as a
                 // division.
-                w: (x1 - x0 - SEG_GAP).max(canvas.to_canvas(2.0)),
+                w: (x1 - x0 - gap).max(canvas.to_canvas(2.0)),
             }
         })
         .collect()
 }
 
 /// The alpha of the position parts and of the chapter parts. The position
-/// parts are the playhead, the times, and the fill. The chapter parts are the
+/// parts are the times and the fill. The chapter parts are the
 /// current chapter's segment and its title. Only a focused axis is bright.
 fn brightness(axis: Option<Axis>) -> (f32, f32) {
     match axis {
         Some(Axis::Fine) => (theme::alpha::OPAQUE, theme::alpha::SUBDUED),
         Some(Axis::Chapter) => (theme::alpha::SUBDUED, theme::alpha::OPAQUE),
         None => (theme::alpha::SUBDUED, theme::alpha::SUBDUED),
+    }
+}
+
+/// The color of the words of an axis whose parts draw at `alpha`. Words stay
+/// solid, because a translucent word is hard to read on a bright scene.
+fn ink(alpha: f32) -> Color {
+    match alpha < theme::alpha::OPAQUE {
+        true => theme::color::QUIET,
+        false => theme::color::text(),
     }
 }
 
@@ -592,7 +612,7 @@ mod tests {
             segments[2],
             Segment {
                 x0: 1392.0,
-                w: 428.0
+                w: 432.0
             }
         );
     }
@@ -667,7 +687,7 @@ mod tests {
         assert_eq!(chapter.at, Point::new(96.0, 946.0));
         assert_eq!(chapter.anchor, Anchor::TopLeft);
         assert_eq!(chapter.size, 34.0);
-        assert_eq!(chapter.color.a, theme::alpha::SUBDUED);
+        assert_eq!(chapter.color, theme::color::QUIET);
 
         assert_eq!(bar.times.content, "20:00  \u{00B7}  1h 20m left");
         assert_eq!(bar.times.at, Point::new(1824.0, 946.0));

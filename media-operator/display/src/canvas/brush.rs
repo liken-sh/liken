@@ -14,7 +14,7 @@ use iced::widget::canvas::{Frame, Path, Text};
 use iced::{Color, Pixels, Point, Rectangle, Size};
 
 use super::raster::{Paint, raster};
-use super::{Canvas, Picture, shape};
+use super::{Canvas, shape};
 use crate::theme;
 
 /// The point of a line's box that is placed at `Line::at`. Each variant
@@ -211,6 +211,13 @@ fn cut(content: &str, size: f32, room: f32) -> String {
     format!("{}{ELLIPSIS}", &content[..ends[low]])
 }
 
+/// A decoded picture that waits for `finish`.
+struct Picture {
+    bounds: Rectangle,
+    image: Image,
+    card: Option<Rectangle>,
+}
+
 /// Draws into one iced canvas `Frame`. Modules draw only through a brush,
 /// so the mapping from canvas units to output pixels and the fade apply in
 /// one place.
@@ -227,7 +234,9 @@ pub struct Brush<'a> {
     /// The window's scale factor, used to rasterise at output pixels.
     density: f32,
     /// The decoded pictures queued for `finish`.
-    pictures: Vec<(Rectangle, Image)>,
+    pictures: Vec<Picture>,
+    /// The card that cuts the pictures to its shape.
+    card: Option<Rectangle>,
 }
 
 impl<'a> Brush<'a> {
@@ -238,14 +247,35 @@ impl<'a> Brush<'a> {
             fade,
             density,
             pictures: Vec::new(),
+            card: None,
         }
     }
 
     /// Draws the queued pictures over the layer's shapes. A brush that is
     /// dropped without `finish` draws no pictures.
     pub fn finish(self) {
-        for (bounds, picture) in self.pictures {
-            self.frame.draw_image(bounds, picture);
+        let scale = self.canvas.scale();
+        for Picture {
+            bounds,
+            image,
+            card,
+        } in self.pictures
+        {
+            match card {
+                None => self.frame.draw_image(bounds, image),
+                // The toolkit rounds the box that clips a picture, not the
+                // picture. A clipped frame is not scaled.
+                Some(card) => self.frame.with_clip(card * scale, |frame| {
+                    let border_radius = (PANEL_RADIUS * scale).into();
+                    frame.draw_image(
+                        bounds * scale,
+                        Image {
+                            border_radius,
+                            ..image
+                        },
+                    );
+                }),
+            }
         }
     }
 
@@ -253,24 +283,6 @@ impl<'a> Brush<'a> {
     /// moving value to a whole output pixel.
     pub fn canvas(&self) -> Canvas {
         self.canvas
-    }
-
-    /// Draws a scrim picture now, unlike `image`, which queues, so shapes
-    /// and text drawn after it cover it. It is drawn at the brush's fade with
-    /// no filtering, so each row of the picture lands on the output row it
-    /// was made for, and its single column stretches across the width.
-    pub fn scrim(&mut self, scrim: &Picture) {
-        self.frame
-            .draw_image(scrim.bounds, picture(&scrim.handle, self.fade));
-    }
-
-    /// Draws a soft darkening over `bounds` now, its ramps as long as
-    /// `reach` says and `peak` dark at its middle, at output resolution.
-    pub fn shade(&mut self, bounds: Rectangle, reach: super::shade::Reach, peak: f32) {
-        let per_unit = self.canvas.scale() * self.density;
-        for (strip, handle) in super::shade::strips(bounds, reach, peak, per_unit) {
-            self.frame.draw_image(strip, picture(&handle, self.fade));
-        }
     }
 
     /// The fade factor, from 0 (invisible) to 1 (fully drawn).
@@ -287,10 +299,19 @@ impl<'a> Brush<'a> {
             fade,
             density: self.density,
             pictures: Vec::new(),
+            card: self.card,
         };
         draw(&mut inner);
         let queued = inner.pictures;
         self.pictures.extend(queued);
+    }
+
+    /// Runs `draw` with its pictures cut to the shape of `card`, for a
+    /// picture that meets a card's round corners.
+    pub fn on_card(&mut self, card: Rectangle, draw: impl FnOnce(&mut Brush<'_>)) {
+        self.card = Some(card);
+        draw(self);
+        self.card = None;
     }
 
     pub fn rect(&mut self, shape: Rectangle, color: Color) {
@@ -329,8 +350,8 @@ impl<'a> Brush<'a> {
         self.paint(&shape::hexagon(at, radius), Paint::Fill, color);
     }
 
-    /// A panel: a translucent dark fill inside a solid border in the accent
-    /// color. The fill dims the video behind the text without hiding it.
+    /// A panel: a card inside a border in the accent color, for a control
+    /// that has the focus.
     pub fn panel(&mut self, shape: Rectangle) {
         self.panel_rounded(shape, PANEL_RADIUS);
     }
@@ -347,19 +368,13 @@ impl<'a> Brush<'a> {
         self.paint(
             &shape::rounded(shape, corner),
             Paint::Fill,
-            theme::at(theme::color::SHADOW, theme::alpha::PANEL),
+            theme::color::card(),
         );
     }
 
-    /// The panel's dark fill without its border. The track panel marks
-    /// its focus inside the plate, so a bordered plate would show a
-    /// second frame around it.
-    pub fn plate(&mut self, shape: Rectangle) {
-        self.paint(
-            &shape::rounded(shape, PANEL_RADIUS),
-            Paint::Fill,
-            theme::at(theme::color::SHADOW, theme::alpha::PANEL),
-        );
+    /// A card with no border: a solid fill that hides the film behind it.
+    pub fn card(&mut self, shape: Rectangle) {
+        self.rounded(shape, PANEL_RADIUS, theme::color::card());
     }
 
     /// Fills a path in canvas coordinates, for a mark that the shapes above
@@ -408,17 +423,22 @@ impl<'a> Brush<'a> {
     /// order the calls came in, because `finish` draws it after the shapes
     /// and the renderer draws all text after all pictures.
     pub fn image(&mut self, bounds: Rectangle, handle: &Handle) {
-        self.pictures.push((bounds, picture(handle, self.fade)));
+        self.pictures.push(Picture {
+            bounds,
+            image: picture(handle, self.fade),
+            card: self.card,
+        });
     }
 
-    /// Draws one line of text with no outline or shadow, because the scrim
-    /// provides the contrast.
+    /// Draws one line of text with no outline or shadow.
     pub fn text(&mut self, line: Line) {
-        self.frame.fill_text(drawn(line, self.fade));
+        self.frame
+            .fill_text(drawn(line, self.fade, self.canvas.scale()));
     }
 }
 
-/// The toolkit's text for a line, at `fade`.
+/// The toolkit's text for a line, at `fade`, in a frame that is scaled by
+/// `scale`.
 ///
 /// The toolkit lays a line out in a box as wide as `max_width`, and it
 /// places a right-to-left line, such as a track titled in Arabic, from the
@@ -427,7 +447,7 @@ impl<'a> Brush<'a> {
 /// into a pixel. So each line is laid out in a box as wide as the line
 /// itself, and the display places the box by the line's measured width
 /// for a right or centred anchor.
-fn drawn(line: Line, fade: f32) -> Text {
+fn drawn(line: Line, fade: f32, scale: f32) -> Text {
     let width = measure_face(&line.content, line.size, line.italic);
     let left = match line.anchor {
         Anchor::TopLeft | Anchor::Left => line.at.x,
@@ -440,8 +460,9 @@ fn drawn(line: Line, fade: f32) -> Text {
         // The toolkit aligns a right-to-left line to the right of the box
         // even when told left, so the box has only half a pixel of room
         // over the measured width. The measure shapes the line the same
-        // way, so the line does not wrap.
-        max_width: width + 0.5,
+        // way, so the line does not wrap. The frame scales the size and the
+        // place of a line but not this width, so it is scaled here.
+        max_width: (width + 0.5) * scale,
         color: theme::faded(line.color, fade),
         size: Pixels(theme::type_size(line.size)),
         line_height: LineHeight::Absolute(Pixels(line.size)),
@@ -515,7 +536,7 @@ mod tests {
                 _ => (984.0, 984.0 + width),
             };
             let mut xs = Vec::new();
-            drawn(line, 1.0).draw_with(|path, _| {
+            drawn(line, 1.0, 1.0).draw_with(|path, _| {
                 for event in path.raw().iter() {
                     xs.push(event.from().x);
                 }

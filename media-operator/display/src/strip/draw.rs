@@ -7,15 +7,14 @@
 //! is on a faint hairline down the line. The strip's stops are either side
 //! of a short hairline on the same line.
 //!
-//! The panel has no plate. A soft darkening with no edge sits behind it,
-//! so its words read over a bright picture.
+//! The open panel is one solid card, with its tracks and its timing over the
+//! strip, and nothing else is on the screen with it.
 
 use iced::widget::canvas::Path;
 use iced::{Color, Point, Rectangle, Size};
 
 use super::{PanelFocus, PanelView, StopView, TimingView};
-use crate::canvas::shade::Reach;
-use crate::canvas::{Anchor, Brush, Line, clip, measure, measure_italic};
+use crate::canvas::{Anchor, Brush, Canvas, Line, clip, measure, measure_italic};
 use crate::listing::{self, Row, Value};
 use crate::motion;
 use crate::theme;
@@ -40,9 +39,12 @@ const STRIP_HAIR: f32 = 13.0;
 /// The space between the Subtitles stop and a Video stop after it.
 const STOP_GAP: f32 = 48.0;
 
-/// The bottom of the last row's line box, 20 above the time over the
-/// scrubber.
-const BOTTOM: f32 = crate::scrubber::TOP - 20.0;
+/// The bottom of the last row's line box. The rows end right over the
+/// strip, because an open panel hides the scrubber.
+const BOTTOM: f32 = STRIP_Y - 48.0;
+/// The panel's card: the space over the readout's row, and the card's bottom.
+const CARD_PAD_TOP: f32 = 16.0;
+const CARD_BOTTOM: f32 = STRIP_Y + 36.0;
 /// The pitch of a track row.
 const ROW: f32 = 46.0;
 /// A list of up to this many rows shows whole. A longer list shows
@@ -53,18 +55,22 @@ const WHOLE: usize = 7;
 const SCROLLED: usize = 5;
 
 /// The timing block: the readout's row, the gap to the scale, and the
-/// room under the scale for the compare's hint. The room is there with or
-/// without the hint, so the rows and the cue do not move on a compare.
+/// room under the scale, which the compare's hint just fits in. The room is
+/// the same with or without the hint, so the rows and the cue do not move on
+/// a compare.
 const SCALE_GAP: f32 = 14.0;
-const HINT_ROOM: f32 = 56.0;
+const HINT_ROOM: f32 = 44.0;
+const HINT_DROP: f32 = 29.0;
 /// Half the scale's length, the length of its end caps, of its zero tick,
 /// and of a graduation tick.
-const HALF_SCALE: f32 = 340.0;
+const HALF_SCALE: f32 = 250.0;
 const END_CAP: f32 = 16.0;
 const ZERO_TICK: f32 = 22.0;
 const TICK: f32 = 8.0;
 /// The space between an end of the scale and its word.
 const END_GAP: f32 = 18.0;
+const SOONER: &str = "sooner";
+const LATER: &str = "later";
 
 /// The inks, from the brightest: the focused words, the words of the track
 /// that plays or the readout of a delay, the resting words, and the
@@ -83,6 +89,12 @@ fn resting() -> Color {
 
 fn muted() -> Color {
     theme::color::muted()
+}
+
+/// The ink of words that say what is not available, still readable on the
+/// panel's card.
+fn unavailable() -> Color {
+    faint(0.75)
 }
 
 fn faint(alpha: f32) -> Color {
@@ -200,9 +212,10 @@ fn stop_parts(stop: &StopView, value: &Value) -> (Vec<Part>, usize) {
     let color = match (stop.focused, stop.open) {
         (true, false) => focus_ink(),
         (_, true) => ink(),
-        _ => resting(),
+        _ => theme::color::QUIET,
     };
-    let heading = if stop.open { ink() } else { muted() };
+    let quiet = theme::color::QUIET;
+    let heading = if stop.open { ink() } else { quiet };
     let mut parts = vec![
         Part::new(stop.track.heading(), TYPE, heading).italic(),
         Part::new(&value.name, TYPE, color),
@@ -211,12 +224,12 @@ fn stop_parts(stop: &StopView, value: &Value) -> (Vec<Part>, usize) {
         parts.push(Part::new(value.role, TYPE, color).italic());
     }
     if !value.detail.is_empty() {
-        parts.push(Part::new(&value.detail, TYPE, muted()));
+        parts.push(Part::new(&value.detail, TYPE, quiet));
     }
     let valued = parts.len();
     if let Some(delay) = &stop.delay {
-        parts.push(Part::new("\u{b7}", TYPE, muted()));
-        parts.push(Part::new(delay, TYPE, muted()));
+        parts.push(Part::new("\u{b7}", TYPE, quiet));
+        parts.push(Part::new(delay, TYPE, quiet));
     }
     (parts, valued)
 }
@@ -316,9 +329,14 @@ fn rows_top(view: &PanelView) -> f32 {
     BOTTOM - (rows + if edges { 2 } else { 0 }) as f32 * ROW
 }
 
-/// The top of the panel: the top of the readout's row, or of the first
-/// row when the panel has no timing. The cue rises above it.
-pub fn panel_top(view: &PanelView) -> f32 {
+/// The top of the panel's card. The cue rises above it.
+pub fn card_top(view: &PanelView) -> f32 {
+    panel_top(view) - CARD_PAD_TOP
+}
+
+/// The top of the readout's row, or of the first row when the panel has no
+/// timing.
+fn panel_top(view: &PanelView) -> f32 {
     match view.timing {
         Some(_) => rows_top(view) - HINT_ROOM - SCALE_GAP - ROW,
         None => rows_top(view),
@@ -399,7 +417,7 @@ fn timing_block(
     let top = panel_top(view);
     let focused = view.focus == PanelFocus::Timing;
     let color = match (timing.active, focused, timing.share != 0.0) {
-        (false, _, _) => faint(0.6),
+        (false, _, _) => unavailable(),
         (true, true, _) => focus_ink(),
         (true, false, true) => ink(),
         (true, false, false) => resting(),
@@ -458,11 +476,11 @@ fn timing_block(
     }
     let end_word = |at_end: bool| match (timing.active, at_end) {
         (true, false) => resting(),
-        _ => faint(0.45),
+        _ => unavailable(),
     };
     picture.lines.push(
         text(
-            "sooner",
+            SOONER,
             Point::new(centre - HALF_SCALE - END_GAP, y),
             Anchor::Right,
             SMALL,
@@ -472,7 +490,7 @@ fn timing_block(
     );
     picture.lines.push(
         text(
-            "later",
+            LATER,
             Point::new(centre + HALF_SCALE + END_GAP, y),
             Anchor::Left,
             SMALL,
@@ -483,25 +501,24 @@ fn timing_block(
     if let Some(hint) = &timing.hint {
         picture.lines.push(text(
             hint.clone(),
-            Point::new(centre, y + SCALE_GAP + SMALL / 2.0),
+            Point::new(centre, y + HINT_DROP),
             Anchor::Centre,
             SMALL,
             muted(),
         ));
     }
-    // The stem runs down the centre line from under the scale, or from
-    // under the hint, so it strikes through no word.
-    let from = match timing.hint {
-        Some(_) => y + 50.0,
-        None => y + 12.0,
-    };
-    picture.marks.push(bar(
-        centre - 1.0,
-        from,
-        2.0,
-        rows_top(view) - from,
-        faint(0.28),
-    ));
+    // The stem runs down the centre line from under the scale. The hint
+    // takes its place, so it strikes through no word.
+    if timing.hint.is_none() {
+        let from = y + 12.0;
+        picture.marks.push(bar(
+            centre - 1.0,
+            from,
+            2.0,
+            rows_top(view) - from,
+            faint(0.28),
+        ));
+    }
     focused.then(|| {
         bar_under(
             centre - measure(&timing.reading, TYPE) / 2.0,
@@ -779,32 +796,6 @@ fn edge_width(parts: &[(Part, bool)]) -> f32 {
     EDGE_ARROW + PART_GAP + words
 }
 
-/// A line with its outline: eight copies in black around it, then the
-/// line.
-fn outlined(line: Line) -> Vec<Line> {
-    let shadow = theme::at(theme::color::SHADOW, OUTLINE_ALPHA * line.color.a);
-    let diagonal = OUTLINE * std::f32::consts::FRAC_1_SQRT_2;
-    let mut lines: Vec<Line> = [
-        (-OUTLINE, 0.0),
-        (OUTLINE, 0.0),
-        (0.0, -OUTLINE),
-        (0.0, OUTLINE),
-        (-diagonal, -diagonal),
-        (diagonal, -diagonal),
-        (-diagonal, diagonal),
-        (diagonal, diagonal),
-    ]
-    .into_iter()
-    .map(|(dx, dy)| Line {
-        at: Point::new(line.at.x + dx, line.at.y + dy),
-        color: shadow,
-        ..line.clone()
-    })
-    .collect();
-    lines.push(line);
-    lines
-}
-
 fn draw(brush: &mut Brush<'_>, marks: &[Mark], lines: Vec<Line>) {
     for mark in marks {
         match mark {
@@ -832,50 +823,100 @@ fn draw(brush: &mut Brush<'_>, marks: &[Mark], lines: Vec<Line>) {
     }
 }
 
-/// The darkening under the panel. It is centred on the centre line,
-/// darkest across the middle of the words, and clear well before the
-/// frame's sides. It starts at the top of the readout, under the cue, so it
-/// does not dim the cue, and it darkens over a long ramp down from there.
-/// It runs down to the bottom edge, where the bottom scrim is already
-/// dark, so it has no bottom edge. The display draws it in the lower
-/// layer, under the scrubber and the strip, so it dims no words.
-const SHADE_HALF: f32 = 700.0;
-const SHADE_SIDES: f32 = 420.0;
-const SHADE_TOP: f32 = 180.0;
-const SHADE_PEAK: f32 = 0.4;
-
-/// The soft dark outline under each word of the panel: copies of the line
-/// in black at eight places around it, this far away, at this alpha. Over
-/// a bright picture it keeps each letter's edge, as mpv's outline keeps
-/// the cue's, so the darkening can stay light.
-const OUTLINE: f32 = 2.0;
-const OUTLINE_ALPHA: f32 = 0.5;
-
-/// Draws the darkening under the open panel.
-pub fn shade(brush: &mut Brush<'_>, view: &PanelView) {
-    let canvas = brush.canvas();
-    let top = panel_top(view);
-    let bounds = Rectangle::new(
-        Point::new(canvas.centre_x() - SHADE_HALF, top),
-        Size::new(2.0 * SHADE_HALF, canvas.height() - top),
-    );
-    let reach = Reach {
-        sides: SHADE_SIDES,
-        top: SHADE_TOP,
-        bottom: 0.0,
-    };
-    brush.shade(bounds, reach, SHADE_PEAK);
+/// The stops as the panel's card shows them. The open stop leaves out its
+/// delay, which the readout over the scale already says.
+fn stops_on_card(stops: &[StopView]) -> Vec<StopView> {
+    stops
+        .iter()
+        .map(|stop| StopView {
+            delay: stop.delay.clone().filter(|_| !stop.open),
+            ..stop.clone()
+        })
+        .collect()
 }
 
-pub fn panel(brush: &mut Brush<'_>, view: &PanelView, tick: u64) {
-    let centre = brush.canvas().centre_x();
+/// The first and the last column of a line.
+fn reach(line: &Line) -> (f32, f32) {
+    let width = match line.italic {
+        true => measure_italic(&line.content, line.size),
+        false => measure(&line.content, line.size),
+    };
+    (line.at.x, line.at.x + width)
+}
+
+/// The panel's card, with `CARD_PAD_X` at each side of what is on it. It is
+/// measured over everything that the panel can show while it is open: every
+/// track, whether it is scrolled into view or not, and the strip as it
+/// would read with each of them playing. So its edges never move.
+fn card(canvas: &Canvas, view: &PanelView, stops: &[StopView]) -> Rectangle {
+    let (centre, margin) = (canvas.centre_x(), theme::MARGIN_X);
+    let room = centre - GUTTER - margin;
+    let tracks = (0..view.rows.len()).map(|at| {
+        let row = &view.rows[at];
+        let format = match format_with_language(view, at) {
+            true => PART_GAP + measure(&row.format, SMALL),
+            false => 0.0,
+        };
+        let language = measure(&row.language, TYPE) + format;
+        let variant = width(&variant(view, at, ink(), room), PART_GAP);
+        (
+            centre - GUTTER - language.min(room),
+            centre + GUTTER + variant.min(room),
+        )
+    });
+    let strips = view.rows.iter().flat_map(|row| {
+        let playing: Vec<StopView> = stops_on_card(stops)
+            .into_iter()
+            .map(|stop| match stop.open {
+                true => StopView {
+                    values: row.values(stop.track),
+                    ..stop
+                },
+                false => stop,
+            })
+            .collect();
+        strip_lines(centre, canvas.right(), &playing).0
+    });
+    let scale = view.timing.as_ref().map(|_| {
+        let end = HALF_SCALE + END_GAP;
+        (
+            centre - end - measure_italic(SOONER, SMALL),
+            centre + end + measure_italic(LATER, SMALL),
+        )
+    });
+    let edges = shown(view)
+        .1
+        .then_some((centre - EDGE_HALF, centre + EDGE_HALF));
+    let now = strip_lines(centre, canvas.right(), &stops_on_card(stops)).0;
+    let (left, right) = tracks
+        .chain(strips.chain(now).map(|line| reach(&line)))
+        .chain(scale)
+        .chain(edges)
+        .fold((centre, centre), |(left, right), (from, to)| {
+            (left.min(from), right.max(to))
+        });
+    let left = left.max(margin) - theme::CARD_PAD_X;
+    let right = right.min(canvas.right()) + theme::CARD_PAD_X;
+    let top = card_top(view);
+    Rectangle::new(
+        Point::new(left, top),
+        Size::new(right - left, CARD_BOTTOM - top),
+    )
+}
+
+/// Draws the panel on its card, with the strip under its rows.
+pub fn panel(brush: &mut Brush<'_>, view: &PanelView, stops: &[StopView], tick: u64) {
+    let canvas = brush.canvas();
+    let centre = canvas.centre_x();
+    brush.card(card(&canvas, view, stops));
+    let (words, hairline) = strip_lines(centre, canvas.right(), &stops_on_card(stops));
+    draw(brush, &hairline, words);
     let picture = picture(centre, view, tick);
     let mut marks = picture.marks;
     if let Some(underline) = picture.underline {
         marks.push(Mark::Bar(underline, theme::color::focus()));
     }
-    let lines = picture.lines.into_iter().flat_map(outlined).collect();
-    draw(brush, &marks, lines);
+    draw(brush, &marks, picture.lines);
 }
 
 #[cfg(test)]
