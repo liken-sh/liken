@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use std::{env, io, mem, ptr, thread};
 
 use splitter::client::{self, Client, Target};
@@ -51,6 +51,9 @@ const FIRST_RATE: u32 = 48_000;
 
 /// How much the rings hold, in frames: 2 seconds at 48 kHz.
 const RING: usize = 96_000;
+
+/// How long the end waits for the clients to get the end of their streams.
+const LAST_STATE_LIMIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, PartialEq)]
 struct Flags {
@@ -196,7 +199,8 @@ fn run(flags: Flags) -> Result<(), Failure> {
     let model = Model::read(&flags.model);
     let without = model.as_ref().ok().map(Without::new);
     let server = Server::new(board.clone(), without.clone());
-    thread::spawn(move || server.serve(&listener));
+    let serving = server.clone();
+    thread::spawn(move || serving.serve(&listener));
 
     let client = match (model, without) {
         (Ok(model), Some(without)) => Some(start(flags, sink, model, without, &board)?),
@@ -223,6 +227,7 @@ fn run(flags: Flags) -> Result<(), Failure> {
         client.stop();
     }
     board.close();
+    server.wait(LAST_STATE_LIMIT);
     Ok(())
 }
 

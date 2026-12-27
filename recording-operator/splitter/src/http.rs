@@ -3,8 +3,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -39,15 +38,33 @@ pub struct Server {
     board: Board,
     /// `None` when `model.json` can't be read, so that no part has a name.
     without: Option<Without>,
-    clients: Arc<AtomicUsize>,
+    clients: Clients,
 }
 
+/// How many connections there are now.
+#[derive(Clone, Default)]
+struct Clients(Arc<(Mutex<usize>, Condvar)>);
+
 /// One connection, counted until it ends.
-struct Client(Arc<AtomicUsize>);
+struct Client(Clients);
+
+impl Clients {
+    /// Returns `None` when there are too many.
+    fn enter(&self) -> Option<Client> {
+        let mut count = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if *count >= MOST_CLIENTS {
+            return None;
+        }
+        *count += 1;
+        Some(Client(self.clone()))
+    }
+}
 
 impl Drop for Client {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
+        let (count, changed) = &*self.0.0;
+        *count.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        changed.notify_all();
     }
 }
 
@@ -56,7 +73,7 @@ impl Server {
         Self {
             board,
             without,
-            clients: Arc::default(),
+            clients: Clients::default(),
         }
     }
 
@@ -68,11 +85,10 @@ impl Server {
             let Ok(mut connection) = connection else {
                 continue;
             };
-            let client = Client(Arc::clone(&self.clients));
-            if self.clients.fetch_add(1, Ordering::Relaxed) >= MOST_CLIENTS {
+            let Some(client) = self.clients.enter() else {
                 let _ = answer(&mut connection, "503 Service Unavailable", "");
                 continue;
-            }
+            };
             let server = self.clone();
             thread::spawn(move || {
                 let _client = client;
@@ -80,6 +96,14 @@ impl Server {
                 let _ = server.respond(&connection);
             });
         }
+    }
+
+    /// Waits until every client has the end of its stream, for at most
+    /// `limit`. The process would otherwise end before that.
+    pub fn wait(&self, limit: Duration) {
+        let (count, changed) = &*self.clients.0;
+        let count = count.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = changed.wait_timeout_while(count, limit, |count| *count > 0);
     }
 
     fn respond(&self, connection: &TcpStream) -> io::Result<()> {
