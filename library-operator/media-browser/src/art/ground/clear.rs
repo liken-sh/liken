@@ -2,7 +2,7 @@
 // pixels into its own box, under the last words of a long line, and a hard
 // bright or dark shape there can take the contrast away. For such art the
 // fade starts later and ends in the same place, so the rest of the picture
-// does not change. Most art passes as it is and does not move at all.
+// does not change. About two pictures in three move, most of them by little.
 
 use std::ops::Range;
 
@@ -19,8 +19,8 @@ use crate::look::Ink;
 // Where the text column ends, in logical pixels, and the rows text can
 // stand on beside the art. The rails under them start below the art.
 const END: f32 = 796.0;
-const FILM: Range<usize> = 100..606;
-const SERIES: Range<usize> = 96..520;
+const FILM: Range<usize> = 67..563;
+const SERIES: Range<usize> = 65..520;
 
 // The contrast the second ink needs, and the share of a column of pixels
 // that may miss it. A pixel or two cannot hide a letter.
@@ -29,7 +29,7 @@ const MISSED: f32 = 0.01;
 
 // How far the start moves at a time, and at most, in logical pixels.
 const STEP: usize = 4;
-const MOST: usize = 72;
+const MOST: usize = 144;
 
 /// How far right the fade of this art starts, in the page's pixels.
 ///

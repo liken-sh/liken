@@ -164,7 +164,7 @@ const WALKS: [(&str, bool, &[&str], &[&str]); 10] = [
     (
         "film",
         true,
-        &["enter", "enter", "down", "down"],
+        &["enter", "enter", "down", "down", "down"],
         &["right", "right", "left"],
     ),
     // A series' page: across the wall, down through the seasons and the
@@ -182,9 +182,7 @@ const WALKS: [(&str, bool, &[&str], &[&str]); 10] = [
     (
         "person",
         true,
-        &[
-            "enter", "enter", "down", "down", "down", "down", "down", "enter",
-        ],
+        &["enter", "enter", "down", "enter"],
         &["right", "right", "left", "up", "down"],
     ),
     // A franchise's page, opened from the last row of the home page.

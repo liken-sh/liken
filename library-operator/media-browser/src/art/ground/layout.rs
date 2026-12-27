@@ -68,7 +68,7 @@ fn page(width: f32, height: f32, shape: Shape) -> Layout {
         rows: rows as usize,
         scaled: (art, rows),
         lifted: 0.0,
-        left: (20.0 * unit, 580.0 * unit),
+        left: (20.0 * unit, 384.0 * unit),
         foot: Some(foot),
     }
 }

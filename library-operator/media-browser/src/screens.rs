@@ -366,7 +366,7 @@ impl Screen {
     }
 
     /// Whether this is a title's page, which draws on a ground of its own
-    /// color with the browser's strip at its left.
+    /// color, with the browser's strip over its art.
     pub fn titled(&self) -> bool {
         matches!(self, Self::Movie(_) | Self::Series(_))
     }

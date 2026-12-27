@@ -134,8 +134,7 @@ fn the_strip_and_the_rows_heading_draw_the_picture_of_a_person_in_the_room() {
     let pixels = image::open(&path)
         .unwrap_or_else(|error| panic!("{}: {error}\n{}", path.display(), run.log))
         .to_rgb8();
-    use media_browser::views::clock::strip::Side;
-    let circle = media_browser::views::clock::strip::circle_at(Side::Right, 1920.0, 1, 0);
+    let circle = media_browser::views::clock::strip::circle_at(1920.0, 1, 0);
     let centre = pixels
         .get_pixel(circle.center_x() as u32, circle.center_y() as u32)
         .0;

@@ -173,11 +173,12 @@ the outline starts on the new page's focus with no travel. While the
 loading screen covers a title's page, the outline is hidden.
 
 Up from the top of any wall puts focus on the strip, the row across
-the top that holds the clock and the search glass. The page of a
+the top that holds the clock and the search glass. The strip is at the
+top right on every screen, where the idle screen has its clock. The page of a
 movie or a series takes its color from its own backdrop, so one page is
 white and the next one is dark, and the text is dark or light to match.
-On these pages the clock and the glass are at the left, above the
-title. The backdrop of a movie's page scrolls away with the page, so
+The clock and the glass are over the backdrop there, so they are dark
+or light to match the picture behind them. The backdrop of a movie's page scrolls away with the page, so
 the rows of posters and headshots are on the plain color. Right
 from the last
 column of a long wall puts focus on the rail. The rail is the bars at
@@ -495,9 +496,14 @@ The position has hours in a title an hour or longer, as in `0:13:07`,
 and minutes and seconds in a shorter one, as in `21:40`. Left and right
 move along the playback row, and right from its last button reaches Mark
 watched. Down from the row puts focus on the first mark under the bar. When
-there is none, and from the marks too, down moves on to the set strip, the
-franchise strips, or the cast, and up comes back the same way. While a
+there is none, and from the marks too, down moves on to the rows under
+them, and up comes back the same way. While a
 mark has focus, the bar is twice as tall and the status is brighter.
+
+The rows of a movie's page are in one order on every page: the cast, the
+crew, the movie's set, its franchises, More like this, and More from a
+studio. A page leaves out a row it has nothing for. Almost every movie
+has a cast, so the first row under the title is nearly always a full one.
 
 A film that is in no set and no franchise draws a More like this strip
 under its people: up to 12 films of the same library that share a
@@ -525,8 +531,8 @@ Enter on a title opens its page, and back returns here.
 
 The end of a movie's page names the other studios after `Produced by`.
 The studio of the More from strip is not on that line, and a film whose
-only studio draws the strip has no line. Down from the last stripe of
-people, from More like this, or from More from puts focus on the first
+only studio draws the strip has no line. Down from the last row of
+the page puts focus on the first
 studio, left and right move between the studios, and Enter opens the
 studio's wall: every movie and series of the catalog whose `.nfo` file
 names that studio, in every library, newest first, under a heading such

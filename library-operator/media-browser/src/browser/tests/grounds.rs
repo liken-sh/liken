@@ -19,6 +19,7 @@ pub(super) fn flat(pale: bool, level: u8) -> Ground {
             hue: 0.0,
             chroma: 0.0,
         },
+        strip_dark: pale,
     }
 }
 
@@ -283,4 +284,40 @@ fn a_picker_hides_a_pale_page_and_lets_a_trace_of_a_dark_one_through() {
 
         assert_eq!(browser.hidden(), hidden);
     }
+}
+
+// The strip's words go by the art while the art is under them, and by the page
+// once it has scrolled away.
+#[test]
+fn the_strip_takes_the_colors_of_the_art_and_then_of_the_page_as_it_scrolls() {
+    let ground = Ground {
+        strip_dark: true,
+        ..flat(false, 0x14)
+    };
+    let browser = on_a_page(Shown::Ready(ground.clone()));
+    let footing = Footing::on(ground);
+    assert_ne!(footing.strip.text, footing.ink.text);
+    assert_eq!(browser.strip().expect("the strip draws").ink, footing.strip);
+    for shape in [Shape::Film, Shape::Series] {
+        assert_eq!(footing.strip_at(shape, 0.0, 1080.0), footing.strip);
+        assert_eq!(footing.strip_at(shape, 750.0, 1080.0), footing.ink);
+    }
+}
+
+// The focus outline on the strip is in the strip's colors, because the page's
+// own green can be all but invisible on the art.
+#[test]
+fn the_outline_on_the_strip_goes_by_the_art_and_not_by_the_page() {
+    let ground = Ground {
+        strip_dark: true,
+        ..flat(false, 0x14)
+    };
+    let footing = Footing::on(ground.clone());
+    let mut browser = on_a_page(Shown::Ready(ground));
+    let on_the_page = browser.drawn().expect("focus is on the page").color;
+    browser.key("up");
+    browser.tick(1.0);
+    let on_the_strip = browser.drawn().expect("focus is on the strip").color;
+    assert_eq!(on_the_page, footing.ink.mark);
+    assert_eq!(on_the_strip, footing.strip.mark);
 }

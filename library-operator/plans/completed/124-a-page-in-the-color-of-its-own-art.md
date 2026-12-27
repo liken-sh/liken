@@ -33,13 +33,27 @@ that color, so the picture looks as if it carries on.
   up to a chroma of 0.16.
 - **Every color of text on a page is opaque.** A translucent dark grey loses
   its contrast on a pale page.
-- **Text ends at 796 of 1920 pixels.** On 29 of the 216 backdrops the picture
-  still reached the ends of the lines, so the fade starts later on those, by
-  48 pixels at most, until each part of the column reads at 4.5:1.
+- **Text ends at 796 of 1920 pixels.** On 141 of the 216 backdrops the picture
+  would still reach the ends of the lines, so the fade starts later on those,
+  by 136 pixels at most, until each part of the column reads at 4.5:1.
+- **The fade is over by the middle of the page.** It was half as wide again at
+  first, and on a television a person who stood left of the middle was lost in
+  it. 27 of the 216 backdrops have a face in the part it no longer covers.
 - **The picture scrolls away with a film's page.** Rows are then always on the
   plain color. On a series page the picture ends above the stills.
-- **The clock, the people, and the search glass are at the left** on these two
-  pages, because the top right is now picture.
+- **The clock, the people, and the search glass keep their place** at the top
+  right, over the picture. The clock is at one point of the panel on every
+  screen of the browser, in the player, and on the idle screen. The strip's
+  words are dark or light by the picture behind them and not by the page, and
+  about half of the backdrops need no more than that. On the others, the
+  picture gives up only what is in the way of the words. The bright parts come
+  down behind light words, or the dark parts come up behind dark words, until
+  the words read at 3:1, which is the ratio for large text. The change is made
+  in the composed picture and runs out over some 300 pixels. Once the picture
+  has scrolled away, the strip takes the page's colors.
+- **The rows under a film are in one order**: cast, crew, set, franchises, more
+  like this, more from a studio. Almost every film has a cast, so the first row
+  is nearly always a full one.
 - **A logo that the page hides is drawn as text.** Under 60% of its pixels at
   2:1, a logo is a smudge. A logo can also lose one of its lines, so each third
   of its height that holds 18% of the pixels or more needs 40% of them at 2:1.
@@ -65,6 +79,11 @@ are a lighter grey. On white art, the facts were at 2.5:1.
 
 ## What was set aside
 
+- **The clock at the left of a title's page.** It was built, to keep the clock
+  off the picture. The clock then moved between a wall and a title, and that
+  was worse than a small change to the picture.
+- **One quiet tone behind the clock.** The whole corner moved toward one tone,
+  so a flat color that the clock already read on got a cloud on it.
 - **A shade that measures the art and takes only what it needs.** It was
   built, and it was still too harsh, for the reason above.
 - **A dark page for every title.** Beside a white picture it draws the same

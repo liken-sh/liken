@@ -5,7 +5,7 @@
 // decides how far the stack has scrolled. The ground moves up with it.
 //
 // The browser's strip draws the clock, the glass, and the people at the top
-// left of the frame with no plate under them. A row that scrolled up under the
+// right of the frame with no plate under them. A row that scrolled up under the
 // strip would put a headshot under the clock. So a scrolled page shows its
 // blocks only under the line `VIEWPORT_TOP`, and a row leaves the view at that
 // line.
@@ -30,7 +30,7 @@ use crate::views::across::Across;
 use crate::views::footing::{self, Footing};
 use crate::views::ink;
 use crate::views::{
-    area, buttons, byline, card, curtain, header, people, ratings, screen, strip, text,
+    area, band, buttons, byline, card, curtain, header, people, ratings, screen, strip, text,
     watch as line,
 };
 
@@ -42,20 +42,24 @@ const COLUMN: f32 = 700.0;
 const ROW_WIDTH: f32 = 806.0;
 const MARKS_WIDTH: f32 = 1060.0;
 
-// The box a logo draws in, and its top. The box is as far from the strip over
-// it as from the first line under it, and a logo stands at its middle.
-const LOGO_WIDTH: f32 = 560.0;
+// The box a logo draws in, and its top. A logo stands at the middle of the
+// box, which is on the line of the strip's clock, as the heading of every wall
+// is.
+const LOGO_WIDTH: f32 = 460.0;
 const LOGO_HEIGHT: f32 = 80.0;
-const LOGO_TOP: f32 = 110.0;
+const LOGO_TOP: f32 = 67.0;
 
 // The top of the first line under the logo.
-const FACTS_TOP: f32 = 212.0;
+const FACTS_TOP: f32 = 169.0;
 
 // The space between two blocks of text, and over the playback row.
 const GAP: f32 = 8.0;
 const ROW_LEAD: f32 = 16.0;
 
-// The lines the plot is cut to.
+// The lines the tagline is cut to, and the lines the plot is cut to under a
+// tagline of one line. A longer tagline takes its second line from the plot,
+// so the words of a page are never taller for it.
+const TAGLINE_LINES: usize = 2;
 const PLOT_LINES: usize = 4;
 
 // The highest the first row stands. A film with a short plot has its row
@@ -83,12 +87,12 @@ const FILES_LEAD: f32 = 56.0;
 
 /// The top of the part of the frame a scrolled page shows, in logical
 /// pixels: no block draws under the browser's strip.
-pub const VIEWPORT_TOP: f32 = 100.0;
+pub const VIEWPORT_TOP: f32 = 138.0;
 
 /// Where the top of a row comes to rest once the page has scrolled to it.
-/// Every row stops at this one line, so the ground of the page stands at one
-/// place for each of them.
-pub const REST: f32 = 116.0;
+/// It is where the rows of every wall start. Every row stops at this one
+/// line, so the ground of the page stands at one place for each of them.
+pub const REST: f32 = band::HEIGHT;
 
 /// The part of the frame the page shows at this scroll down. At rest it
 /// is the whole frame. Its top edge moves down with the scroll until it reaches
@@ -155,10 +159,10 @@ pub(super) fn holds(buttons: &[row::Button], mark: &line::Mark<'_>) -> bool {
     row::reach(buttons) + mark.width() <= ROW_WIDTH
 }
 
-/// The rows the page scrolls across, in the page's order: the set strip,
-/// the franchise strips, the stripes of people, the More like this
-/// strip, and the More from strip, at this scroll down
-/// and with focus where `focus` puts it. Each row answers the scroll it
+/// The rows the page scrolls across, in the page's order: the stripes of
+/// people, the set strip, the franchise strips, the More like this strip, and
+/// the More from strip, at this scroll down and with focus where `focus` puts
+/// it. Each row answers the scroll it
 /// rests at, and draws at the scroll it is given.
 pub(super) fn rows<'a>(
     movie: &'a Movie,
@@ -171,6 +175,20 @@ pub(super) fn rows<'a>(
     let place =
         |block: &Block, height: f32| area(region.x, block.top - offset, region.width, height);
     let mut rows = Vec::new();
+    let stripes = movie.stripes.bands().iter().zip(&blocks.stripes);
+    for (index, (band, block)) in stripes.enumerate() {
+        rows.push(Across::Stripe(people::Stripe {
+            people: &band.faces,
+            focus: match focus {
+                Some(Focus::Stripe(stripe, slot)) if stripe == index => Some(slot),
+                _ => None,
+            },
+            heading: band.heading,
+            library: &movie.library,
+            region: place(block, people::HEIGHT),
+            scroll: None,
+        }));
+    }
     if let (Some(set), Some(block)) = (&movie.set, &blocks.strip) {
         rows.push(Across::Strip(strip::Strip {
             faces: None,
@@ -214,20 +232,6 @@ pub(super) fn rows<'a>(
                 Some(Focus::Franchise(strip, Place::Heading)) if strip == index
             ),
             region: place(block, strip::height(card::LINES)),
-            scroll: None,
-        }));
-    }
-    let stripes = movie.stripes.bands().iter().zip(&blocks.stripes);
-    for (index, (band, block)) in stripes.enumerate() {
-        rows.push(Across::Stripe(people::Stripe {
-            people: &band.faces,
-            focus: match focus {
-                Some(Focus::Stripe(stripe, slot)) if stripe == index => Some(slot),
-                _ => None,
-            },
-            heading: band.heading,
-            library: &movie.library,
-            region: place(block, people::HEIGHT),
             scroll: None,
         }));
     }
@@ -369,27 +373,28 @@ impl<A: Art> Page<'_, A> {
             },
         );
 
-        // The tagline is the film's own words, so it draws in the italic,
-        // as a card's tagline does.
         // The facts line is one line, cut with an ellipsis where a long
         // list of genres runs past the column, so it never ends on a comma.
+        // The tagline is the film's own words, so it draws in the italic,
+        // as a card's tagline does.
         let facts = text::measured_cut(&movie.facts, look::FACTS, COLUMN);
-        for (block, content, face, color) in [
-            (
-                blocks.facts,
-                &facts,
-                (look::FACTS, iced_winit::core::Font::with_name(look::FONT)),
-                ink.muted,
-            ),
-            (
-                blocks.tagline,
-                &movie.tagline,
-                (look::TAGLINE, look::ITALIC),
-                ink.text,
-            ),
-        ] {
-            text::line_in(frame, content, block.at(offset), face, color, COLUMN);
-        }
+        text::line(
+            frame,
+            &facts,
+            blocks.facts.at(offset),
+            look::FACTS,
+            ink.muted,
+            COLUMN,
+        );
+        text::block_in(
+            frame,
+            &movie.tagline,
+            blocks.tagline.at(offset),
+            (look::TAGLINE, look::ITALIC),
+            ink.text,
+            COLUMN,
+            TAGLINE_LINES,
+        );
 
         ratings::draw(frame, ink, &movie.ratings, blocks.ratings.at(offset));
         byline::paged(
@@ -408,7 +413,7 @@ impl<A: Art> Page<'_, A> {
             look::PLOT,
             ink.text,
             COLUMN,
-            PLOT_LINES,
+            plot_lines(movie),
         );
 
         // The page's focus while the page holds it, and none while the
@@ -542,9 +547,12 @@ impl Blocks {
         let by = cursor.place(GAP, drawn(!movie.told.by.is_empty(), byline::height()));
         let tagline = cursor.place(
             GAP,
-            drawn(!movie.tagline.is_empty(), text::height(1, look::TAGLINE)),
+            lines(&movie.tagline, look::TAGLINE, COLUMN, TAGLINE_LINES),
         );
-        let plot = cursor.place(GAP, lines(&movie.plot, look::PLOT, COLUMN, PLOT_LINES));
+        let plot = cursor.place(
+            GAP,
+            lines(&movie.plot, look::PLOT, COLUMN, plot_lines(movie)),
+        );
 
         let status = movie.status();
         let marks = movie.drawn_marks();
@@ -570,18 +578,18 @@ impl Blocks {
 
         let mut row = |height: f32| cursor.place(STRIPE_LEAD, height);
         let cards = strip::height(card::LINES);
+        let stripes: Vec<Block> = movie
+            .stripes
+            .bands()
+            .iter()
+            .map(|_| row(people::HEIGHT))
+            .collect();
         let strip = movie.set.as_ref().map(|_| row(cards));
         let franchises: Vec<Block> = movie
             .franchises
             .bands()
             .iter()
             .map(|_| row(cards))
-            .collect();
-        let stripes: Vec<Block> = movie
-            .stripes
-            .bands()
-            .iter()
-            .map(|_| row(people::HEIGHT))
             .collect();
         let like = movie.like.as_ref().map(|_| row(cards));
         let more = movie.more.as_ref().map(|_| row(cards));
@@ -639,9 +647,11 @@ impl Blocks {
     /// How far the page's ground has moved up at this scroll.
     pub(super) fn rise(&self, scroll: f32, height: f32) -> f32 {
         let first = self
-            .strip
+            .stripes
+            .first()
+            .copied()
+            .or(self.strip)
             .or(self.franchises.first().copied())
-            .or(self.stripes.first().copied())
             .or(self.like)
             .or(self.more)
             .unwrap_or(self.foot);
@@ -652,9 +662,9 @@ impl Blocks {
     fn last(&self) -> Option<Block> {
         self.more
             .or(self.like)
-            .or(self.stripes.last().copied())
             .or(self.franchises.last().copied())
             .or(self.strip)
+            .or(self.stripes.last().copied())
     }
 }
 
@@ -664,6 +674,14 @@ impl Blocks {
 // so the row under the plot starts where the plot's last line ends.
 fn lines(content: &str, size: f32, width: f32, cap: usize) -> f32 {
     text::block_height(content, size, width, cap)
+}
+
+// The lines this movie's plot is cut to: all of them, less the ones its
+// tagline takes past the first.
+fn plot_lines(movie: &Movie) -> usize {
+    let taken = lines(&movie.tagline, look::TAGLINE, COLUMN, TAGLINE_LINES);
+    let more = (taken / text::height(1, look::TAGLINE)).round() as usize;
+    PLOT_LINES - more.saturating_sub(1)
 }
 
 #[cfg(test)]

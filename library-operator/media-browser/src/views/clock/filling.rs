@@ -1,8 +1,7 @@
 // The mark that shows how much of the catalog this screen has: the liken
 // mark inside a thin ring that fills clockwise from the top. It is an
 // indicator, so it is no target of the strip's focus. It draws in the
-// strip, one gap past the strip's last part: to the left of it, or to the
-// right of it on a strip at the left.
+// strip, one gap to the left of whatever the strip draws farthest left.
 //
 // The renderer draws a path with no antialiasing, and at this size the
 // steps of an edge are as wide as the ring's line. So the mark is a small
@@ -20,7 +19,8 @@ use iced_widget::image::Handle;
 use iced_winit::core::{Color, Point, Rectangle, Vector};
 use liken_iced::mark::{self, Placed};
 
-use super::strip::{GAP, Side, circles_at, glass_at};
+use super::middle;
+use super::strip::{GAP, circles_at, glass_at};
 use crate::look::Ink;
 use crate::motion::Ring;
 use crate::views::plate::{encode, premultiplied};
@@ -48,16 +48,14 @@ const MARGIN: f32 = LINE / 2.0 + 1.0;
 
 /// The box of the ring in a frame this wide, beside a row of this many
 /// circles, or beside the text field where the strip draws one.
-pub fn at(side: Side, width: f32, field: bool, circles: usize) -> Rectangle {
-    let across = RADIUS * 2.0;
-    let glass = glass_at(side, width, circles);
-    let x = match (side, field, circles) {
-        (Side::Left, _, _) => glass.x + glass.width + GAP,
-        (Side::Right, true, _) => field::bounds(width).x - GAP - across,
-        (Side::Right, false, 0) => glass.x - GAP - across,
-        (Side::Right, false, circles) => circles_at(side, width, circles).x - GAP - across,
+pub fn at(width: f32, field: bool, circles: usize) -> Rectangle {
+    let beside = match (field, circles) {
+        (true, _) => field::bounds(width).x,
+        (false, 0) => glass_at(width).x,
+        (false, circles) => circles_at(width, circles).x,
     };
-    area(x, side.middle() - RADIUS, across, across)
+    let side = RADIUS * 2.0;
+    area(beside - GAP - side, middle() - RADIUS, side, side)
 }
 
 // The colors of the part of the ring that is not filled and of the part that
@@ -276,21 +274,21 @@ mod tests {
     #[test]
     fn the_ring_ends_one_gap_before_the_part_of_the_strip_beside_it() {
         let cases = [
-            ("two people", false, 2, circles_at(Side::Right, WIDTH, 2).x),
-            ("nobody", false, 0, glass_at(Side::Right, WIDTH, 0).x),
+            ("two people", false, 2, circles_at(WIDTH, 2).x),
+            ("nobody", false, 0, glass_at(WIDTH).x),
             ("a search", true, 0, field::bounds(WIDTH).x),
             ("a search with people", true, 2, field::bounds(WIDTH).x),
         ];
         for (name, field, circles, beside) in cases {
-            let ring = at(Side::Right, WIDTH, field, circles);
+            let ring = at(WIDTH, field, circles);
             assert_eq!(ring.x + ring.width + GAP, beside, "{name}");
         }
     }
 
     #[test]
     fn the_ring_is_on_the_line_of_the_strip_and_inside_its_band() {
-        let ring = at(Side::Right, WIDTH, false, 2);
-        assert_eq!(ring.center_y(), glass_at(Side::Right, WIDTH, 0).center_y());
+        let ring = at(WIDTH, false, 2);
+        assert_eq!(ring.center_y(), glass_at(WIDTH).center_y());
         assert!(ring.y - LINE / 2.0 > 0.0);
         assert!(ring.y + ring.height + LINE / 2.0 < band::HEIGHT);
     }

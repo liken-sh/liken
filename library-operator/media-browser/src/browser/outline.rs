@@ -14,11 +14,13 @@
 use iced_winit::core::{Color, Rectangle};
 
 use super::Browser;
-use crate::art::Art;
+use crate::art::{Art, Shape};
 use crate::catalog::Source;
 use crate::look::{self, Ink};
 use crate::motion::Outline;
+use crate::screens::Screen;
 use crate::views;
+use crate::views::curtain::Head;
 
 /// The layer of the frame that holds focus, which the outline draws over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,10 +153,25 @@ impl<S: Source, A: Art> Browser<S, A> {
     // outline of the home page's banner goes around the card, on the black
     // beside it.
     fn ink_under(&self, layer: Layer) -> Ink {
-        match self.top().titled() && layer != Layer::Picker {
-            true => self.grounding.footing().ink,
-            false => Ink::black(),
+        match layer {
+            Layer::Strip => self.strip_ink(),
+            Layer::Screen if self.top().titled() => self.grounding.footing().ink,
+            Layer::Screen | Layer::Picker => Ink::black(),
         }
+    }
+
+    // The colors of the strip: what reads on the art of a title's page, or on
+    // the page once its art has scrolled away, and the light ones on the black
+    // of every other screen.
+    pub(super) fn strip_ink(&self) -> Ink {
+        let bounds = self.bounds();
+        let footing = self.grounding.footing();
+        let (shape, rise) = match self.top() {
+            Screen::Movie(page) => (Shape::Film, page.rise(bounds, self.clock)),
+            Screen::Series(page) => (Shape::Series, page.rise(bounds, self.clock)),
+            _ => return Ink::black(),
+        };
+        footing.strip_at(shape, rise, bounds.height)
     }
 
     // The second the outline or a scroll next changes, or nothing under

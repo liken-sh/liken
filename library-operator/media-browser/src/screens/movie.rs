@@ -1,7 +1,7 @@
 // A movie's page. The backdrop draws full bleed under the text, and the
 // page reads down: the logo or the title, the facts, the tagline, the
-// plot, the playback row, the status line under it, the set strip, a strip
-// for each franchise the movie belongs to, the stripes of credited people,
+// plot, the playback row, the status line under it, the stripes of credited
+// people, the set strip, a strip for each franchise the movie belongs to,
 // the More like this strip of a film in no set and no franchise, the
 // More from strip of one of its studios, and the other studios, each of
 // which opens that studio's wall.
@@ -477,9 +477,9 @@ impl Movie {
 
     /// Fold one press in. Left and right move across the row that holds
     /// focus, and the mark beside the playback row's buttons is on their row.
-    /// Down reaches the marks under the bar, then the set strip, then the
-    /// franchise strips, then the stripes, then the More like this strip,
-    /// then the More from strip, and then the studios, and up
+    /// Down reaches the marks under the bar, then the stripes of people, then
+    /// the set strip, then the franchise strips, then the More like this
+    /// strip, then the More from strip, and then the studios, and up
     /// climbs back to the playback row. A franchise strip's heading is a rung over its
     /// members.
     pub fn key(&mut self, key: &str, source: &mut dyn Source) -> Step {
@@ -590,9 +590,9 @@ impl Movie {
 
     // One press on a mark. The mark on the playback row moves as a button of
     // the row does. Up from a mark under the bar returns to the first button of
-    // the row, which plays the film. Down goes on to the marks under the bar,
-    // the set strip, the franchise strips, or the stripes, and stays on the
-    // mark where the page holds none of them.
+    // the row, which plays the film. Down goes on to the marks under the bar
+    // or to the first row of the page, and stays on the mark where the page
+    // holds none.
     fn on_mark(&mut self, index: usize, key: &str) -> Step {
         let marks = self.marks();
         match key {
@@ -656,11 +656,11 @@ impl Movie {
                 }
             }
             "up" => {
-                self.focus = self.over_rows();
+                self.focus = self.over_set();
                 Step::Stay
             }
             "down" => {
-                self.focus = self.under_strip();
+                self.focus = self.after_set().unwrap_or(self.focus);
                 Step::Stay
             }
             _ => {
@@ -697,7 +697,7 @@ impl Movie {
         }
         self.focus = match self.stripes.key(rung, key) {
             Some((stripe, slot)) => Focus::Stripe(stripe, slot),
-            None => self.above(),
+            None => self.over_rows(),
         };
         Step::Stay
     }
@@ -785,9 +785,27 @@ impl Movie {
         }
     }
 
-    // The rung under the stripes: the More like this strip, then the
-    // rung under that strip.
+    // The rung under the stripes of people: the set strip at this film, then
+    // the rung under that strip.
     fn after_stripes(&self) -> Option<Focus> {
+        match &self.set {
+            Some(set) => Some(Focus::Strip(set.current)),
+            None => self.after_set(),
+        }
+    }
+
+    // The rung under the set strip: the first franchise strip, then the rung
+    // under the franchises.
+    fn after_set(&self) -> Option<Focus> {
+        match self.franchises.first() {
+            Some((strip, place)) => Some(Focus::Franchise(strip, place)),
+            None => self.after_franchises(),
+        }
+    }
+
+    // The rung under the franchise strips: the More like this strip, then the
+    // rung under that strip.
+    fn after_franchises(&self) -> Option<Focus> {
         match self.like {
             Some(_) => Some(Focus::Like(0)),
             None => self.after_like(),
@@ -808,12 +826,12 @@ impl Movie {
         self.foot.studio(0).map(|_| Focus::Studio(0))
     }
 
-    // The rung over the More like this strip: the last stripe, and the
-    // rung over the stripes where the movie credits nobody.
+    // The rung over the More like this strip: the last franchise strip, then
+    // the rung over the franchises.
     fn over_like(&self) -> Focus {
-        match self.stripes.last() {
-            Some((stripe, slot)) => Focus::Stripe(stripe, slot),
-            None => self.above(),
+        match self.franchises.last() {
+            Some((strip, place)) => Focus::Franchise(strip, place),
+            None => self.over_franchises(),
         }
     }
 
@@ -855,51 +873,30 @@ impl Movie {
         }
     }
 
-    // The rung under the status line: the set strip where the movie is in
-    // a set, then the franchise strips, then the first stripe, then the
-    // first studio, and nothing where the page holds none of them.
+    // The rung under the status line: the first stripe of people, then the
+    // rung under the stripes, and nothing where the page holds no row and no
+    // studio.
     fn below(&self) -> Option<Focus> {
-        if let Some(set) = &self.set {
-            return Some(Focus::Strip(set.current));
-        }
-        match self.franchises.first() {
-            Some((strip, place)) => Some(Focus::Franchise(strip, place)),
-            None => self
-                .stripes
-                .first()
-                .map(|(stripe, slot)| Focus::Stripe(stripe, slot))
-                .or_else(|| self.after_stripes()),
+        match self.stripes.first() {
+            Some((stripe, slot)) => Some(Focus::Stripe(stripe, slot)),
+            None => self.after_stripes(),
         }
     }
 
-    // The rung under the set strip: the first franchise strip, then the
-    // first stripe, then the first studio, and the set strip itself where
-    // the page holds none of them.
-    fn under_strip(&self) -> Focus {
-        match self.franchises.first() {
-            Some((strip, place)) => Focus::Franchise(strip, place),
-            None => match self.stripes.first() {
-                Some((stripe, slot)) => Focus::Stripe(stripe, slot),
-                None => self.after_stripes().unwrap_or(self.focus),
-            },
-        }
-    }
-
-    // The rung over the first stripe: the last franchise strip, the set
-    // strip where the movie is in a set, and what is over the rows where the
-    // page holds neither.
-    fn above(&self) -> Focus {
-        if let Some((strip, place)) = self.franchises.last() {
-            return Focus::Franchise(strip, place);
-        }
-        self.over_franchises()
-    }
-
-    // The rung over the franchise strips: the set strip where the movie
-    // is in a set, and what is over the rows where it is not.
+    // The rung over the franchise strips: the set strip at this film, then
+    // the rung over the set.
     fn over_franchises(&self) -> Focus {
         match &self.set {
             Some(set) => Focus::Strip(set.current),
+            None => self.over_set(),
+        }
+    }
+
+    // The rung over the set strip: the last stripe of people, and what is over
+    // the rows where the movie credits nobody.
+    fn over_set(&self) -> Focus {
+        match self.stripes.last() {
+            Some((stripe, slot)) => Focus::Stripe(stripe, slot),
             None => self.over_rows(),
         }
     }
@@ -914,12 +911,9 @@ impl Movie {
         self.focus = match self.franchises.key(rung, key) {
             Move::To((strip, place)) => Focus::Franchise(strip, place),
             Move::Above => self.over_franchises(),
-            Move::Below => match self.stripes.first() {
-                Some((stripe, slot)) => Focus::Stripe(stripe, slot),
-                None => self
-                    .after_stripes()
-                    .unwrap_or(Focus::Franchise(rung.0, rung.1)),
-            },
+            Move::Below => self
+                .after_franchises()
+                .unwrap_or(Focus::Franchise(rung.0, rung.1)),
         };
         Step::Stay
     }

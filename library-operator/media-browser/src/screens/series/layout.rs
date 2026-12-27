@@ -24,12 +24,12 @@ pub use crate::screens::movie::{REST, VIEWPORT_TOP};
 /// The top of each block of the header, from the top of the frame. The header
 /// is one height on every series, so each block has one place, whether or not
 /// the blocks over it draw anything.
-pub const LOGO: f32 = 96.0;
-pub const FACTS: f32 = 190.0;
-pub const RATINGS: f32 = 229.0;
-const EPISODE: f32 = 276.0;
-const AIRED: f32 = 309.0;
-const PLOT: f32 = 350.0;
+pub const LOGO: f32 = 65.0;
+pub const FACTS: f32 = 159.0;
+pub const RATINGS: f32 = 198.0;
+const EPISODE: f32 = 245.0;
+const AIRED: f32 = 278.0;
+const PLOT: f32 = 319.0;
 const PLAY: f32 = 430.0;
 const HEAD: f32 = 540.0;
 
@@ -77,7 +77,7 @@ impl Head {
 const BY_GAP: f32 = 8.0;
 
 /// The lines the header cuts the episode's plot to.
-pub const PLOT_LINES: usize = 2;
+pub const PLOT_LINES: usize = 3;
 
 /// The space between the foot of the wall and the first stripe,
 /// and between two stripes.

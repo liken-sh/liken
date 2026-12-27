@@ -6,6 +6,7 @@
 use iced_winit::core::Rectangle;
 
 use super::*;
+use crate::look::Ink;
 
 // The second the press in each case lands on, long after the browser's
 // first frame, so nothing the browser did while it opened still moves.

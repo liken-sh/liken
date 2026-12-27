@@ -75,6 +75,58 @@ impl Ink {
     }
 }
 
+impl Ink {
+    /// The colors of the browser's strip over the art of this page, whose
+    /// words are dark or light by the art and not by the page. Its parts are
+    /// thin or small, so all of them take the strongest color.
+    pub fn over(page: &PageColor, dark: bool) -> Self {
+        let ink = Self::on(&PageColor {
+            pale: dark,
+            ..*page
+        });
+        let strong = |color: Color| mixed(color, ink.text, 0.7);
+        // What a letter is cut out of its disc in.
+        let rule = match dark {
+            true => LIGHT,
+            false => page.shade(0.22, TINT),
+        };
+        Self {
+            muted: ink.text,
+            faint: ink.text,
+            // The focus outline keeps some of its green. The art is quiet
+            // enough for the text and no more, so it takes most of the text's
+            // strength.
+            accent: strong(ink.accent),
+            mark: strong(ink.mark),
+            breath: ink.text,
+            rule,
+            track: mixed(rule, ink.text, 0.38),
+            ..ink
+        }
+    }
+
+    /// The colors this far, from 0 to 1, of the way to another page's.
+    pub fn toward(&self, to: &Self, share: f32) -> Self {
+        // The mix of two equal colors can differ from them in the last bit.
+        if share >= 1.0 {
+            return *to;
+        }
+        let mix = |from: Color, to: Color| mixed(from, to, share);
+        Self {
+            text: mix(self.text, to.text),
+            muted: mix(self.muted, to.muted),
+            faint: mix(self.faint, to.faint),
+            accent: mix(self.accent, to.accent),
+            mark: mix(self.mark, to.mark),
+            breath: mix(self.breath, to.breath),
+            rule: mix(self.rule, to.rule),
+            track: mix(self.track, to.track),
+            slot: mix(self.slot, to.slot),
+            named: mix(self.named, to.named),
+        }
+    }
+}
+
 // The most chroma dark text takes from its page. More than this reads as
 // colored text.
 const TINT: f32 = 0.035;

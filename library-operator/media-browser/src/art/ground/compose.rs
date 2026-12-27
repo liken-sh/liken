@@ -7,6 +7,7 @@ use std::thread;
 
 use image::RgbImage;
 
+use super::corner::Corner;
 use super::field::Field;
 use super::layout::{Layout, layout, ramp};
 use super::scale::{Part, Rows};
@@ -40,6 +41,7 @@ pub(super) fn compose(
     let field = Field::of(art);
     let part = part(art, &layout);
     layout.left.0 += clear::moved(art, part, &layout, &field, (height as f32, shape));
+    let corner = Corner::of(art, part, &layout, (width as f32, height as f32), shape);
     let light = match shape {
         Shape::Card => (CARD_LIGHT / field.luminance()).min(1.0),
         Shape::Film | Shape::Series => 1.0,
@@ -55,6 +57,7 @@ pub(super) fn compose(
         shows,
         layout,
         field,
+        corner,
         height: height as usize,
         pen: Pen {
             codes: Codes::new(),
@@ -84,6 +87,8 @@ struct Painter<'a> {
     part: Part,
     layout: Layout,
     field: Field,
+    // The change behind the clock, where the art needs one.
+    corner: Option<Corner>,
     // How much of the art shows in each of its columns, and the first
     // column that shows all of it.
     shows: Vec<f32>,
@@ -96,6 +101,7 @@ impl Painter<'_> {
     // Paint the rows of this buffer, which starts at this row of the page.
     fn paint(&self, into: &mut [u8], row: usize, first: usize) {
         let mut rows = Rows::new(self.art, self.part, self.shows.len(), self.layout.rows);
+        let mut softened = vec![[0.0; 3]; self.shows.len()];
         for (y, out) in (first..).zip(into.chunks_exact_mut(row)) {
             let out = out.as_chunks_mut::<4>().0;
             let color = tone::from_lab(self.field.at((y as f32 + 0.5) / self.height as f32));
@@ -103,7 +109,13 @@ impl Painter<'_> {
             let down = self.layout.foot.map_or(1.0, |foot| ramp(y as f32, foot));
             if y < self.layout.rows && down > 0.0 {
                 let out = &mut out[self.layout.columns.clone()];
-                self.art(out, rows.row(y).as_chunks::<3>().0, color, down, y);
+                let mut row = rows.row(y).as_chunks::<3>().0;
+                if let Some(corner) = &self.corner {
+                    softened.copy_from_slice(row);
+                    corner.soften(&mut softened, self.layout.columns.start, y);
+                    row = &softened;
+                }
+                self.art(out, row, color, down, y);
             }
         }
     }

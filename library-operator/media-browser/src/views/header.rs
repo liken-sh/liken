@@ -160,6 +160,7 @@ mod tests {
                 hue: 0.0,
                 chroma: 0.0,
             },
+            strip_dark: level > 0x80,
         })
     }
 

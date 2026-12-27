@@ -644,18 +644,20 @@ fn down_from_the_row_reaches_the_stripes_where_the_movie_is_in_no_set() {
 }
 
 #[test]
-fn down_from_the_strip_reaches_the_stripes_and_up_returns_to_it() {
+fn the_people_come_first_then_the_set_and_up_climbs_the_same_way_back() {
     let (mut page, mut source) = page(Films {
         set: true,
         credits: true,
         ..Films::default()
     });
-    page.key("down", &mut source);
-    assert_eq!(page.focus, Focus::Strip(1));
+    let (last, slot) = page.stripes.last().expect("the film has credits");
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Stripe(0, 0));
-    page.key("up", &mut source);
+    page.focus = Focus::Stripe(last, slot);
+    page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Strip(1));
+    page.key("up", &mut source);
+    assert_eq!(page.focus, Focus::Stripe(last, slot));
 }
 
 #[test]
@@ -900,26 +902,32 @@ fn a_movie_in_a_franchise_draws_a_strip_under_its_set_strip() {
 #[test]
 fn down_from_the_set_strip_reaches_the_franchise_strips_heading() {
     let (mut page, mut source) = ordered();
-    page.key("down", &mut source);
-    assert_eq!(page.focus, Focus::Strip(1));
+    page.focus = Focus::Strip(1);
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Franchise(0, Place::Heading));
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Franchise(0, Place::Member(1)));
-    page.key("down", &mut source);
-    assert_eq!(page.focus, Focus::Stripe(0, 0));
 }
 
 #[test]
-fn up_from_the_stripes_climbs_back_through_the_franchise_strip() {
+fn up_from_the_franchise_strip_climbs_through_the_set_to_the_people() {
     let (mut page, mut source) = ordered();
-    page.focus = Focus::Stripe(0, 0);
-    page.key("up", &mut source);
-    assert_eq!(page.focus, Focus::Franchise(0, Place::Member(1)));
+    let (last, slot) = page.stripes.last().expect("the film has credits");
+    page.focus = Focus::Franchise(0, Place::Member(1));
     page.key("up", &mut source);
     assert_eq!(page.focus, Focus::Franchise(0, Place::Heading));
     page.key("up", &mut source);
     assert_eq!(page.focus, Focus::Strip(1));
+    page.key("up", &mut source);
+    assert_eq!(page.focus, Focus::Stripe(last, slot));
+}
+
+#[test]
+fn up_from_the_first_people_returns_to_the_playback_row() {
+    let (mut page, mut source) = ordered();
+    page.focus = Focus::Stripe(0, 0);
+    page.key("up", &mut source);
+    assert_eq!(page.focus, Focus::Buttons(0));
 }
 
 #[test]
@@ -983,4 +991,37 @@ fn a_reread_holds_the_rung_of_the_franchise_strip() {
     source.franchise = false;
     page.reread(&mut source);
     assert_eq!(page.focus, Focus::Buttons(0));
+}
+
+// The rows focus rests on from one end of the page to the other.
+fn rungs(page: &mut Movie, source: &mut Films, key: &str) -> Vec<std::mem::Discriminant<Focus>> {
+    let mut rungs: Vec<_> = (0..20)
+        .map(|_| {
+            page.key(key, source);
+            std::mem::discriminant(&page.focus)
+        })
+        .collect();
+    rungs.dedup();
+    rungs
+}
+
+// A page draws a row only for what the title has, so any row can be missing.
+#[test]
+fn up_climbs_the_rows_that_down_went_through_whichever_a_page_has() {
+    for rows in 0..8_u32 {
+        let [credits, set, franchise] = [1, 2, 4].map(|row| rows & row != 0);
+        let (mut page, mut source) = page(Films {
+            credits,
+            set,
+            franchise,
+            ..Films::default()
+        });
+        let mut down = rungs(&mut page, &mut source, "down");
+        let mut up = rungs(&mut page, &mut source, "up");
+        assert_eq!(up.pop(), Some(std::mem::discriminant(&Focus::Buttons(0))));
+        assert!(down.len() > rows.count_ones() as usize, "{rows:03b}");
+        down.pop();
+        up.reverse();
+        assert_eq!(up, down, "{rows:03b}");
+    }
 }

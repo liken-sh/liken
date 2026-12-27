@@ -62,20 +62,22 @@ fn a_press_down_eases_the_page_to_the_next_row() {
     assert_eq!(page.drawn(FRAME, 1.0 + look::SCROLL).1, to);
 }
 
+// The cast is the first row of every page.
+const CAST: usize = 0;
+
 #[test]
 fn a_press_across_the_cast_eases_the_stripe() {
     let mut page = on(Focus::Stripe(0, 5));
-    let cast = settled(&page).len() - 1;
-    let from = settled(&page)[cast];
+    let from = settled(&page)[CAST];
     page.key("right", &mut Catalog);
-    let to = settled(&page)[cast];
+    let to = settled(&page)[CAST];
     assert!(to > from, "{from} {to}");
 
     assert_eq!(page.follow(FRAME, 1.0, Some(1.0)), 1.0 + look::SCROLL);
 
-    let half = page.rows.at(cast, to, 1.0 + look::SCROLL / 2.0);
+    let half = page.rows.at(CAST, to, 1.0 + look::SCROLL / 2.0);
     assert!(from < half && half < to, "{half}");
-    assert_eq!(page.rows.at(cast, to, 1.0 + look::SCROLL), to);
+    assert_eq!(page.rows.at(CAST, to, 1.0 + look::SCROLL), to);
 }
 
 // The outline goes to the next headshot where the stripe's whole scroll
@@ -83,19 +85,18 @@ fn a_press_across_the_cast_eases_the_stripe() {
 #[test]
 fn the_outline_goes_to_the_headshot_where_the_stripe_comes_to_rest() {
     let mut page = on(Focus::Stripe(0, 5));
-    let cast = settled(&page).len() - 1;
     let from = (
         page.marked(FRAME).expect("a headshot"),
-        settled(&page)[cast],
+        settled(&page)[CAST],
     );
     page.key("right", &mut Catalog);
     page.follow(FRAME, 1.0, Some(1.0));
     let to = (
         page.marked(FRAME).expect("a headshot"),
-        settled(&page)[cast],
+        settled(&page)[CAST],
     );
 
-    assert_ne!(page.rows.at(cast, to.1, 1.0 + look::SCROLL / 2.0), to.1);
+    assert_ne!(page.rows.at(CAST, to.1, 1.0 + look::SCROLL / 2.0), to.1);
     let moved = to.0.x - from.0.x;
     assert!(
         (moved - (people::pitch() - (to.1 - from.1))).abs() < 0.01,

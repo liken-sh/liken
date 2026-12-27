@@ -8,7 +8,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Color, Rectangle, Size};
 
-use super::extent;
+use super::{clock, extent};
 use crate::art::{Ground, Shape};
 use crate::look::{self, Ink};
 
@@ -48,6 +48,9 @@ pub struct Logo {
     pub size: (u32, u32),
 }
 
+// How far over its foot the art of a page starts to fade.
+const FADE: f32 = 280.0;
+
 /// Where the art of a ground ends, down a frame of this height. A card is art
 /// to its foot.
 pub fn art_foot(shape: Shape, height: f32) -> f32 {
@@ -79,6 +82,8 @@ pub struct Footing {
     pub ground: Option<Ground>,
     /// The colors of the words, the lines, and the focus on it.
     pub ink: Ink,
+    /// The colors of the browser's strip over the art of it.
+    pub strip: Ink,
     /// Whether the page draws its blocks. A page whose ground is on its way
     /// stays black for a moment first, so a ground that lands soon never
     /// shows light words that turn dark.
@@ -100,6 +105,7 @@ impl Footing {
         Self {
             ground: None,
             ink: Ink::black(),
+            strip: Ink::black(),
             words: true,
             risen: 1.0,
         }
@@ -109,9 +115,21 @@ impl Footing {
     pub fn on(ground: Ground) -> Self {
         Self {
             ink: Ink::on(&ground.page),
+            strip: Ink::over(&ground.page, ground.strip_dark),
             ground: Some(ground),
             ..Self::black()
         }
+    }
+
+    /// The colors of the strip with the ground moved up this far, in a frame
+    /// of this height: the ones for the art, and the page's own once the art
+    /// has gone from under it. They change as the fade at the art's foot goes
+    /// by.
+    pub fn strip_at(&self, shape: Shape, rise: f32, height: f32) -> Ink {
+        let unit = height / 1080.0;
+        let left = art_foot(shape, height) - rise - clock::middle() * unit;
+        let gone = 1.0 - (left / (FADE * unit)).clamp(0.0, 1.0);
+        self.strip.toward(&self.ink, look::eased(gone))
     }
 
     /// The color the page's logo stands on.

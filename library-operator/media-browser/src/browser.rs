@@ -25,7 +25,7 @@ use crate::catalog::{Identity, Selection, Source};
 use crate::clock;
 use crate::harness::{Screen, Waker};
 use crate::log::Log;
-use crate::look::{self, Ink};
+use crate::look;
 use crate::motion::{Breath, Filling, Outline, Pace};
 use crate::screens::person::biography::Biographies;
 use crate::screens::upnext::{self, Next};
@@ -960,14 +960,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         };
         (!self.asleep()).then(|| views::clock::strip::Strip {
             time: self.time,
-            side: match self.top().titled() {
-                true => views::clock::strip::Side::Left,
-                false => views::clock::strip::Side::Right,
-            },
-            ink: match self.top().titled() {
-                true => self.grounding.footing().ink,
-                false => Ink::black(),
-            },
+            ink: self.strip_ink(),
             field: self.top().field(),
             focus: self.on_strip.then_some(focus),
             viewers: match self.nobody_watching() {
@@ -1292,7 +1285,7 @@ impl<S: Source, A: Art> Screen for Browser<S, A> {
                 .into(),
         ];
         strip.extend(outlined(outline::Layer::Strip));
-        // The strip draws on the page color of a title's page, so it goes
+        // The strip draws on the ground of a title's page, so it goes
         // down with the room and rises with the page. On every other screen
         // it is over the dim, on its own black band.
         if titled {

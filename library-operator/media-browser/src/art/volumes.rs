@@ -10,7 +10,7 @@ use iced_widget::core::Bytes;
 
 use super::queue::Turn;
 use super::store::{Look, Scaled, Store};
-use super::{Art, ArtCounts, Fit, Ground, Image, PageColor, Shape, Shown, trickplay};
+use super::{Art, ArtCounts, Fit, Ground, Image, Shape, Shown, trickplay};
 use crate::catalog::dialogue::Moment;
 use crate::harness::Waker;
 use crate::views::wall;
@@ -133,10 +133,12 @@ impl Volumes {
         turn: Turn,
     ) -> Shown<Ground> {
         match self.scaled_to(library, art, width, height, Fit::Ground(shape), turn) {
-            Shown::Ready(scaled) => Shown::Ready(Ground {
-                image: self.drawn(&scaled),
-                page: PageColor::read(&scaled.rgba, scaled.width, scaled.height),
-            }),
+            Shown::Ready(scaled) => Shown::Ready(Ground::read(
+                self.drawn(&scaled),
+                &scaled.rgba,
+                scaled.width,
+                scaled.height,
+            )),
             Shown::Waiting => Shown::Waiting,
             Shown::Missing => Shown::Missing,
         }

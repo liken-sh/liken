@@ -134,13 +134,12 @@ fn up_from_the_mark_on_the_playback_row_reaches_the_strip() {
 }
 
 #[test]
-fn the_strip_is_at_the_left_of_a_titles_page_and_at_the_right_of_a_wall() {
-    use crate::views::clock::strip::Side;
+fn the_strip_draws_in_light_words_on_a_wall() {
+    use crate::look::Ink;
 
     let mut browser = on_a_movie();
-    assert_eq!(browser.strip().expect("the strip draws").side, Side::Left);
-
     browser.key("escape");
 
-    assert_eq!(browser.strip().expect("the strip draws").side, Side::Right);
+    let strip = browser.strip().expect("the strip draws");
+    assert_eq!(strip.ink, Ink::black());
 }

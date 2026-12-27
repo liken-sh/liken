@@ -24,7 +24,7 @@ fn steepest(readings: impl Iterator<Item = f32>) -> f32 {
         .fold(0.0, f32::max)
 }
 
-// White art past a black edge goes from 0 to 255 over some 500 pixels
+// White art past a black edge goes from 0 to 255 over some 360 pixels
 // across and 300 down, so eight pixels are a few codes of it.
 #[test]
 fn the_fade_of_the_art_has_no_jump_across_or_down() {
@@ -33,7 +33,7 @@ fn the_fade_of_the_art_has_no_jump_across_or_down() {
         let page = Page::of(&art, shape);
         let across = steepest((0..page.width / 4).map(|x| red(&page, x * 4, 40)));
         assert!(across > 1.0, "{shape:?}: the art shows");
-        assert!(across < 14.0, "{shape:?}: {across} codes across");
+        assert!(across < 18.0, "{shape:?}: {across} codes across");
     }
     for shape in [SHAPES[0], SHAPES[1]] {
         let page = Page::of(&art, shape);

@@ -12,6 +12,7 @@ use super::Image;
 
 mod clear;
 mod compose;
+mod corner;
 mod field;
 mod layout;
 mod readable;
@@ -23,7 +24,7 @@ pub(super) use readable::Lights;
 /// The version of the composition. It is part of a page's key, so a change
 /// to how a page is composed never draws a page an older release stored.
 /// Raise it with every change to a pixel.
-pub(super) const COMPOSITION: u8 = 3;
+pub(super) const COMPOSITION: u8 = 4;
 
 /// Where the art lies on the page, and how far down it reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -129,6 +130,22 @@ fn block(rgba: &[u8], width: usize, top: usize) -> [f32; 3] {
 pub struct Ground {
     pub image: Image,
     pub page: PageColor,
+    /// Whether the browser's strip draws dark words over the art at the top
+    /// right. The art there can be light on a dark page, and dark on a light
+    /// one.
+    pub strip_dark: bool,
+}
+
+impl Ground {
+    /// The ground of these composed pixels, with every color read back from
+    /// them.
+    pub(super) fn read(image: Image, rgba: &[u8], width: u32, height: u32) -> Self {
+        Self {
+            image,
+            page: PageColor::read(rgba, width, height),
+            strip_dark: corner::pale(rgba, width, height),
+        }
+    }
 }
 
 #[cfg(test)]

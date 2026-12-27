@@ -10,6 +10,8 @@ use super::readable::contrast;
 use super::{PageColor, Shape, tone};
 use crate::look::Ink;
 
+// The corner of the page under the clock.
+mod corner;
 // What each part of the layout and of the page color gives the picture.
 mod parts;
 // The pages of this version of the composition, as files.

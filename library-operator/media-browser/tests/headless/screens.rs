@@ -185,14 +185,14 @@ fn the_clock_draws_at_the_top_of_every_screen() {
     );
 
     assert_eq!(run.exit, "0", "{}", run.log);
-    for (at, screen, clock) in [
-        ("002.50.png", "the home page", CLOCK),
-        ("008.00.png", "a wall", CLOCK),
-        ("013.00.png", "a title's page", PAGE_CLOCK),
+    for (at, screen) in [
+        ("002.50.png", "the home page"),
+        ("008.00.png", "a wall"),
+        ("013.00.png", "a title's page"),
     ] {
         let frame = frames.join(at);
         drawn(&frame, &run);
-        lights_up(&frame, &run, screen, clock);
+        lights_up(&frame, &run, screen);
     }
 }
 
@@ -203,17 +203,14 @@ fn the_clock_draws_at_the_top_of_every_screen() {
 // ends one strip gap to its left.
 const CLOCK: (u32, u32, u32, u32) = (1694, 88, 1826, 126);
 
-// The same box on a title's page, where the reading starts on the side margin.
-const PAGE_CLOCK: (u32, u32, u32, u32) = (94, 46, 196, 84);
-
 // The reading draws in the bright ink, so the box carries a reading only
 // where it holds both a bright pixel and a dark one.
-fn lights_up(frame: &Path, run: &Run, screen: &str, clock: (u32, u32, u32, u32)) {
+fn lights_up(frame: &Path, run: &Run, screen: &str) {
     let pixels = image::open(frame)
         .unwrap_or_else(|error| panic!("{}: {error}\n{}", frame.display(), run.log))
         .to_rgb8();
 
-    let (left, top, right, bottom) = clock;
+    let (left, top, right, bottom) = CLOCK;
     let channels = || {
         (left..right)
             .flat_map(|x| (top..bottom).map(move |y| (x, y)))
@@ -222,7 +219,7 @@ fn lights_up(frame: &Path, run: &Run, screen: &str, clock: (u32, u32, u32, u32))
     let brightest = channels().max().expect("the box holds pixels");
     assert!(
         brightest > 64,
-        "{screen}: {} reaches {brightest} of 255 inside {clock:?}\n{}",
+        "{screen}: {} reaches {brightest} of 255 inside {CLOCK:?}\n{}",
         frame.display(),
         run.log
     );
@@ -230,7 +227,7 @@ fn lights_up(frame: &Path, run: &Run, screen: &str, clock: (u32, u32, u32, u32))
     let darkest = channels().min().expect("the box holds pixels");
     assert!(
         darkest < 64,
-        "{screen}: {} falls to {darkest} of 255 inside {clock:?}\n{}",
+        "{screen}: {} falls to {darkest} of 255 inside {CLOCK:?}\n{}",
         frame.display(),
         run.log
     );
@@ -346,7 +343,7 @@ fn a_light_backdrop_makes_a_light_page() {
     assert_eq!(run.exit, "0", "{}", run.log);
     let path = frames.join("009.00.png");
     drawn(&path, &run);
-    lights_up(&path, &run, "a light page", PAGE_CLOCK);
+    lights_up(&path, &run, "a light page");
     let pixels = image::open(&path)
         .unwrap_or_else(|error| panic!("{}: {error}\n{}", path.display(), run.log))
         .to_rgb8();
@@ -743,8 +740,9 @@ fn playable(database: &Path) {
 // The franchise page: nine presses down rest on the last row of the
 // home page, whatever the day drew and whatever it left empty, and two
 // presses up from there reach the libraries strip. A select opens the
-// features wall, a select on its first film opens the page, and two presses
-// down reach the franchise strip's heading. A select there opens the franchise's own page, where
+// features wall, a select on its first film opens the page, and four presses
+// down, past the cast, the crew, and the set, reach the franchise strip's
+// heading. A select there opens the franchise's own page, where
 // the rows draw across the universes with the era rail beside them.
 #[test]
 fn a_select_on_a_franchise_strip_draws_the_franchise_page() {
@@ -757,7 +755,7 @@ fn a_select_on_a_franchise_strip_draws_the_franchise_page() {
             "--script",
             "0.4:down,0.55:down,0.7:down,0.85:down,1.0:down,1.15:down,1.3:down,1.45:down,\
              1.6:down,1.9:up,2.2:up,2.5:enter,\
-             3.0:enter,3.3:down,3.55:down,4.6:enter,5.6:down,5.9:down,6.2:down,6.5:down,\
+             3.0:enter,3.3:down,3.5:down,3.7:down,3.9:down,4.6:enter,5.6:down,5.9:down,6.2:down,6.5:down,\
              7.2:left,8.0:down,8.6:right,9.4:down,9.7:down,10.0:down,10.3:down,10.6:down",
             "--capture",
             &text(&frames),

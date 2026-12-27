@@ -1,5 +1,5 @@
-// The clock of every screen: the reading and the room it reserves. It is at
-// the top right, and at the top left on a title's page (`strip::Side`).
+// The clock at the top right of every screen: the reading and the room it
+// reserves.
 //
 // The clock is drawn by the strip, the browser's layer over every
 // screen, through `reading` here. This module keeps the glyph, the room
@@ -57,12 +57,6 @@ pub fn room() -> f32 {
     text::width(WIDEST, SIZE) * SLACK
 }
 
-/// The width of the widest reading as the shaper sets it, which a clock at
-/// the left of the frame reserves for the parts after it.
-pub fn widest() -> f32 {
-    text::measured(WIDEST, SIZE)
-}
-
 /// The right edge of the clock in a frame this wide. The reading is set
 /// flush to it, so the hour ends on the side margin whatever it reads.
 pub fn right(width: f32) -> f32 {
@@ -83,28 +77,23 @@ pub fn middle() -> f32 {
     screen::MARGIN_Y + BOX / 2.0
 }
 
-// The reading at its side of the frame, in the room the clock reserves there.
+// The reading in the room the clock reserves at the right of the frame.
 pub(crate) fn reading(
     frame: &mut canvas::Frame<Renderer>,
     ink: &Ink,
-    side: strip::Side,
     bounds: Rectangle,
     time: Time,
 ) {
-    let (x, align, room) = match side {
-        strip::Side::Left => (screen::MARGIN_X, Alignment::Left, f32::INFINITY),
-        strip::Side::Right => (right(bounds.width), Alignment::Right, room()),
-    };
     crate::views::ink::ink(
         frame,
         label(
             &time.twelve_hour(),
-            Point::new(bounds.x + x, bounds.y + side.middle()),
+            Point::new(bounds.x + right(bounds.width), bounds.y + middle()),
             SIZE,
             ink.text,
-            align,
+            Alignment::Right,
             Vertical::Center,
-            room,
+            room(),
         ),
     );
 }

@@ -140,10 +140,10 @@ fn blocks(movie: &Movie) -> Blocks {
     Blocks::of(movie, FRAME)
 }
 
-// The top of the set strip, the block the button row's own block stands
+// The top of the first row, the block the button row's own block stands
 // over.
-fn strip_top(movie: &Movie) -> f32 {
-    blocks(movie).strip.expect("the page draws a set strip").top
+fn first_top(movie: &Movie) -> f32 {
+    blocks(movie).stripes[0].top
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn the_first_row_keeps_its_place_in_every_state_of_the_film() {
             group: Some(progress),
             ..crowded(Focus::Buttons(0))
         };
-        assert_eq!(strip_top(&reached), strip_top(&plain));
+        assert_eq!(first_top(&reached), first_top(&plain));
     }
 }
 
@@ -185,7 +185,7 @@ fn a_status_of_two_lines_keeps_its_distance_from_the_first_heading() {
     let blocks = blocks(&movie);
     let foot = blocks.buttons.top + buttons::HEIGHT + line.height();
     assert!(line.height() > STATUS_HEIGHT);
-    assert!(strip_top(&movie) - foot >= 24.0, "{foot}");
+    assert!(first_top(&movie) - foot >= 24.0, "{foot}");
 }
 
 // The ground scrolls with the page, a little faster, so its art is gone when
@@ -198,10 +198,10 @@ fn the_art_has_left_the_frame_when_the_first_row_comes_to_rest() {
         blocks.rise(blocks.scroll(&movie, HEIGHT) * share, HEIGHT)
     };
     assert_eq!(rise(Focus::Buttons(0), 1.0), 0.0);
-    assert!(rise(Focus::Strip(0), 1.0) >= 750.0);
-    let half = rise(Focus::Strip(0), 0.5);
+    assert!(rise(Focus::Stripe(0, 0), 1.0) >= 750.0);
+    let half = rise(Focus::Stripe(0, 0), 0.5);
     assert!(
-        (half - rise(Focus::Strip(0), 1.0) / 2.0).abs() < 0.01,
+        (half - rise(Focus::Stripe(0, 0), 1.0) / 2.0).abs() < 0.01,
         "{half}"
     );
 }
@@ -212,13 +212,13 @@ fn the_art_has_left_the_frame_when_the_first_row_comes_to_rest() {
 fn every_block_stands_where_the_approved_page_has_it() {
     let blocks = blocks(&crowded(Focus::Buttons(0)));
     let tops = [
-        (blocks.title, 110.0),
-        (blocks.facts, 212.0),
-        (blocks.ratings, 253.0),
-        (blocks.tagline, 294.0),
-        (blocks.plot, 335.0),
-        (blocks.buttons, 483.0),
-        (blocks.strip.expect("the page draws a set strip"), 640.0),
+        (blocks.title, 67.0),
+        (blocks.facts, 169.0),
+        (blocks.ratings, 210.0),
+        (blocks.tagline, 251.0),
+        (blocks.plot, 292.0),
+        (blocks.buttons, 440.0),
+        (blocks.stripes[0], 597.0),
     ];
     for (block, top) in tops {
         assert!((block.top - top).abs() < 1.0, "{block:?} at {top}");
@@ -230,7 +230,7 @@ fn a_film_with_little_text_keeps_its_first_row_under_the_art() {
     let mut movie = crowded(Focus::Buttons(0));
     movie.plot = String::new();
     movie.tagline = String::new();
-    assert_eq!(strip_top(&movie), ROWS_TOP);
+    assert_eq!(first_top(&movie), ROWS_TOP);
 }
 
 #[test]
@@ -261,15 +261,13 @@ fn the_focused_stripe_is_in_view_and_the_page_scrolls_to_reach_it() {
 }
 
 #[test]
-fn the_strip_and_the_first_stripe_are_in_view_while_the_strip_has_focus() {
+fn the_strip_is_in_view_on_a_short_frame_while_it_has_focus() {
     let movie = crowded(Focus::Strip(0));
     let blocks = blocks(&movie);
     let offset = blocks.scroll(&movie, SHORT);
     let strip = blocks.strip.expect("the crowded page holds a set");
     assert!(strip.top - offset >= VIEWPORT_TOP);
     assert!(strip.bottom() - offset <= SHORT);
-    assert!(blocks.stripes[0].top - offset < SHORT);
-    assert!(blocks.stripes[0].bottom() - offset > SHORT);
 }
 
 // A scrolled page shows its blocks from the line every wall's rows start
@@ -316,9 +314,9 @@ fn the_page_shows_from_the_top_at_rest_and_from_under_the_strip_once_scrolled() 
 
 #[test]
 fn the_line_a_scrolled_page_shows_under_clears_the_strip() {
-    use crate::views::clock::{self, strip::Side};
+    use crate::views::clock;
     const { assert!(VIEWPORT_TOP < REST) };
-    assert!(VIEWPORT_TOP >= Side::Left.middle() + clock::BOX / 2.0);
+    assert!(VIEWPORT_TOP >= clock::middle() + clock::BOX / 2.0);
 }
 
 #[test]
@@ -336,15 +334,11 @@ fn the_buttons_show_the_page_from_its_top() {
 }
 
 #[test]
-fn a_page_with_no_set_puts_its_first_stripe_where_the_strip_was() {
+fn a_page_that_credits_nobody_puts_its_set_where_the_people_were() {
     let mut movie = crowded(Focus::Buttons(0));
-    movie.set = None;
-    let blocks = blocks(&movie);
-    assert!(blocks.strip.is_none());
-    assert_eq!(
-        blocks.stripes[0].top,
-        strip_top(&crowded(Focus::Buttons(0)))
-    );
+    movie.stripes = Stripes::default();
+    let strip = blocks(&movie).strip.expect("the crowded page holds a set");
+    assert_eq!(strip.top, first_top(&crowded(Focus::Buttons(0))));
 }
 
 #[test]
@@ -374,10 +368,10 @@ fn a_movie_that_credits_nobody_and_holds_no_file_ends_at_its_strip() {
 }
 
 #[test]
-fn the_foot_follows_the_last_stripe_and_keeps_the_page_s_foot_margin() {
+fn the_foot_follows_the_last_row_and_keeps_the_page_s_foot_margin() {
     let movie = crowded(Focus::Buttons(0));
     let blocks = blocks(&movie);
-    let last = blocks.stripes.last().expect("the crowded page credits");
+    let last = blocks.strip.expect("the crowded page holds a set");
     assert_eq!(blocks.foot.top, last.bottom() + STRIPE_LEAD);
     assert_eq!(
         blocks.foot.height,
@@ -565,7 +559,7 @@ fn the_row_names_when_its_first_button_would_end() {
 }
 
 #[test]
-fn the_title_starts_under_the_clock_at_any_height() {
+fn the_title_keeps_its_place_at_any_height() {
     let movie = crowded(Focus::Buttons(0));
     for height in [HEIGHT, SHORT] {
         let frame = Rectangle { height, ..FRAME };
@@ -640,18 +634,15 @@ fn right_from_the_last_button_reaches_the_mark_beside_it_and_left_returns() {
     assert!(mark.x > button.x + button.width - 2.0 * crate::views::REACH);
 }
 
-// A logo stands clear of the strip over it by about as much as the first line
-// under it stands clear of the logo, and that line has one place.
+// The logo at the left and the clock at the right are on one line, as the
+// heading of a wall and the clock are.
 #[test]
-fn the_logo_stands_midway_between_the_clock_and_the_facts() {
-    use crate::views::clock::strip::{GLASS, Side};
-    let blocks = blocks(&crowded(Focus::Buttons(0)));
-    let clock = Side::Left.middle() + GLASS / 2.0;
-    let over = blocks.title.top - clock;
-    let under = blocks.facts.top - blocks.title.bottom();
-    assert!(over >= 32.0, "{over}");
-    assert!((over - under).abs() <= 12.0, "{over} over, {under} under");
-    assert_eq!(blocks.facts.top, 212.0);
+fn the_logo_stands_on_the_line_of_the_clock() {
+    let title = blocks(&crowded(Focus::Buttons(0))).title;
+    assert_eq!(
+        title.top + title.height / 2.0,
+        crate::views::clock::middle()
+    );
 }
 
 // A film with no set, no cast, and no related row.
@@ -681,4 +672,37 @@ fn the_page_of_a_film_with_no_rows_scrolls_to_its_studios() {
     assert!(offset > 0.0);
     assert!(blocks.foot.top - offset >= VIEWPORT_TOP);
     assert!(blocks.foot.bottom() - offset <= SHORT);
+}
+
+// The people are the row that most films have, so they are always the first
+// one, and a film's page starts with a full row.
+#[test]
+fn the_rows_stand_in_one_order_with_the_people_first() {
+    let mut movie = crowded(Focus::Buttons(0));
+    movie.like = like();
+    movie.more = more();
+    let blocks = blocks(&movie);
+    let mut tops: Vec<f32> = blocks.stripes.iter().map(|row| row.top).collect();
+    tops.extend(blocks.strip.map(|row| row.top));
+    tops.extend(blocks.franchises.iter().map(|row| row.top));
+    tops.extend(blocks.like.map(|row| row.top));
+    tops.extend(blocks.more.map(|row| row.top));
+    assert!(tops.len() >= 5);
+    assert!(tops.is_sorted(), "{tops:?}");
+}
+
+// A tagline can be a sentence or two. The plot gives up the lines it takes, so
+// the text of a page is never taller than one with a short tagline.
+#[test]
+fn a_long_tagline_takes_the_lines_it_draws_and_the_plot_gives_them_up() {
+    let mut movie = crowded(Focus::Buttons(0));
+    movie.plot = "A long line of the plot with many words in it. ".repeat(12);
+    let short = blocks(&movie);
+    movie.tagline = "A boy in a small town had very big dreams, and in the \
+                     biggest of them all he never once thought it would be him."
+        .into();
+    let long = blocks(&movie);
+    assert_eq!(long.tagline.height, text::height(2, look::TAGLINE));
+    assert_eq!(long.plot.top, long.tagline.bottom() + GAP);
+    assert_eq!(long.plot.bottom(), short.plot.bottom());
 }
