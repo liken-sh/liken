@@ -363,7 +363,9 @@ func TestTheEventStreamComesBackAfterARestart(t *testing.T) {
 // the test ends, and returns it.
 func useWirelessRunDir(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
+	// The name of a test makes a t.TempDir too long for the path of a
+	// UNIX socket.
+	dir := shortTempDir(t)
 	orig := wirelessRunDir
 	wirelessRunDir = dir
 	t.Cleanup(func() { wirelessRunDir = orig })
@@ -407,7 +409,7 @@ func TestASupplicantThatStartsAfterTheShutdownIsStoppedAtOnce(t *testing.T) {
 	}
 	serveAt(t, filepath.Join(dir, "wlan0"), "OK\n")
 
-	control, err := superviseSupplicant("wlan0", "/run/liken/wireless/wlan0/wpa_supplicant.conf")
+	control, err := superviseSupplicant("wlan0", "/run/liken/wireless/wlan0/wpa_supplicant.conf", false)
 	if err == nil {
 		t.Fatal("superviseSupplicant returned no error after the shutdown, want one")
 	}
@@ -490,7 +492,7 @@ func TestASupplicantThatNeverAttachesIsStoppedAndAwaited(t *testing.T) {
 		t.Cleanup(func() { watchWPASocket = saved })
 
 		begin := time.Now()
-		if _, err := superviseSupplicant("wlan0", "/run/liken/wireless/wlan0/wpa_supplicant.conf"); err == nil {
+		if _, err := superviseSupplicant("wlan0", "/run/liken/wireless/wlan0/wpa_supplicant.conf", false); err == nil {
 			t.Fatal("superviseSupplicant returned no error for a supplicant that never attached, want one")
 		}
 		if elapsed := time.Since(begin); elapsed != wpaSocketTimeout {

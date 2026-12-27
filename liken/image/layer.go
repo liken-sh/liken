@@ -235,7 +235,7 @@ func readPassphrases(identityDir string, d *deployment) ([]passphraseFile, error
 		for _, ifc := range m.parsed.Spec.Network.Interfaces {
 			w := ifc.Wireless
 			// An open network takes no key, so it needs no file.
-			if w == nil || w.SecurityOrDefault() != machine.WirelessWPAPSK || held[w.SSID] {
+			if w == nil || w.SecurityOrDefault() == machine.WirelessOpen || held[w.SSID] {
 				continue
 			}
 			return nil, fmt.Errorf("%s: interface %s joins the WPA network %q, and has no passphrase file. Write the passphrase to %s",

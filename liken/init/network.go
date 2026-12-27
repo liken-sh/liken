@@ -105,7 +105,7 @@ func bringUpNetwork(spec machine.NetworkSpec, clusterDoc *cluster.Cluster) ([]*c
 		interfaces = []machine.InterfaceSpec{{Name: name}}
 	}
 
-	conns, pass := bootPasses(present).run(interfaces, clusterDoc)
+	conns, pass := bootPasses(present, spec.Country).run(interfaces, clusterDoc)
 
 	if !anyAddressed(conns) {
 		return conns, pass, fmt.Errorf("no interface came up")

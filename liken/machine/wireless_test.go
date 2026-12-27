@@ -2,6 +2,7 @@ package machine
 
 import (
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -101,8 +102,8 @@ func TestNetworkValidateCountsAnSSIDInOctetsNotCharacters(t *testing.T) {
 	}
 }
 
-func TestNetworkValidateAcceptsBothSecurityValues(t *testing.T) {
-	for _, security := range []WirelessSecurity{WirelessWPAPSK, WirelessOpen, ""} {
+func TestNetworkValidateAcceptsEverySecurityValue(t *testing.T) {
+	for _, security := range []WirelessSecurity{WirelessWPAPSK, WirelessWPA3SAE, WirelessOpen, ""} {
 		t.Run(string(security), func(t *testing.T) {
 			if err := wirelessSpec("homenet", security).Validate(); err != nil {
 				t.Error(err)
@@ -123,6 +124,89 @@ func TestNetworkValidateRejectsAnUnknownSecurityValue(t *testing.T) {
 	}
 }
 
+// bandsSpec is a network with one radio that may use only bands.
+func bandsSpec(security WirelessSecurity, bands ...RadioBand) NetworkSpec {
+	spec := wirelessSpec("homenet", security)
+	spec.Interfaces[0].Wireless.Bands = bands
+	return spec
+}
+
+func TestNetworkValidateAcceptsTheBandsOfARadio(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		spec NetworkSpec
+	}{
+		{"one band", bandsSpec(WirelessWPAPSK, Band24GHz)},
+		{"every band", bandsSpec(WirelessWPAPSK, Band6GHz, Band24GHz, Band5GHz)},
+		{"6 GHz alone with a passphrase", bandsSpec("", Band6GHz)},
+		{"6 GHz alone with WPA3", bandsSpec(WirelessWPA3SAE, Band6GHz)},
+		{"an open network on 6 GHz and another band", bandsSpec(WirelessOpen, Band6GHz, Band5GHz)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.spec.Validate(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+func TestNetworkValidateRefusesBandsThatNoRadioCanUse(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		spec NetworkSpec
+		want string
+	}{
+		{"an unknown band", bandsSpec(WirelessWPAPSK, "5ghz"), `the band "5ghz"`},
+		{"a band of status that a manifest cannot name", bandsSpec(WirelessWPAPSK, "60GHz"), `the band "60GHz"`},
+		{"a band named twice", bandsSpec(WirelessWPAPSK, Band5GHz, Band24GHz, Band5GHz), "5GHz twice"},
+		{"an empty list", bandsSpec(WirelessWPAPSK, []RadioBand{}...), "no bands"},
+		{"an open network on 6 GHz alone", bandsSpec(WirelessOpen, Band6GHz), "6GHz"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.spec.Validate()
+			if err == nil {
+				t.Fatal("Validate() returned no error, want a refusal")
+			}
+			if !strings.Contains(err.Error(), "wlan0") || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("the error is %q, want it to name wlan0 and contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// countryCases are the values of spec.network.country, and whether
+// both Validate and the CRD pattern accept each one.
+var countryCases = []struct {
+	name    string
+	country string
+	valid   bool
+}{
+	{"two capitals", "US", true},
+	{"lowercase", "us", false},
+	{"three letters", "USA", false},
+	{"one letter", "U", false},
+	{"the world domain", "00", false},
+	{"a second line", "US\nap_scan=0", false},
+	{"a trailing newline", "US\n", false},
+}
+
+func TestNetworkValidateJudgesACountry(t *testing.T) {
+	for _, tc := range countryCases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := NetworkSpec{Country: tc.country}.Validate()
+			if (err == nil) != tc.valid {
+				t.Errorf("Validate() for the country %q returned %v, want it accepted: %v", tc.country, err, tc.valid)
+			}
+		})
+	}
+}
+
+func TestNetworkValidateAcceptsAnUnsetCountry(t *testing.T) {
+	if err := (NetworkSpec{}).Validate(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestNetworkValidateLeavesAWiredInterfaceAlone(t *testing.T) {
 	spec := NetworkSpec{Interfaces: []InterfaceSpec{{Name: "eth0"}}}
 	if err := spec.Validate(); err != nil {
@@ -132,9 +216,10 @@ func TestNetworkValidateLeavesAWiredInterfaceAlone(t *testing.T) {
 
 func TestSecurityOrDefaultResolvesTheUnsetValue(t *testing.T) {
 	cases := map[WirelessSecurity]WirelessSecurity{
-		"":             WirelessWPAPSK,
-		WirelessWPAPSK: WirelessWPAPSK,
-		WirelessOpen:   WirelessOpen,
+		"":              WirelessWPAPSK,
+		WirelessWPAPSK:  WirelessWPAPSK,
+		WirelessWPA3SAE: WirelessWPA3SAE,
+		WirelessOpen:    WirelessOpen,
 	}
 	for declared, want := range cases {
 		t.Run(string(declared), func(t *testing.T) {
@@ -179,6 +264,40 @@ spec:
 	}
 }
 
+func TestLoadParsesEverySettingOfARadio(t *testing.T) {
+	path := writeManifest(t, `
+apiVersion: liken.sh/v1alpha1
+kind: Machine
+metadata:
+  name: stick-1
+spec:
+  network:
+    country: US
+    interfaces:
+      - name: wlan0
+        wireless:
+          ssid: homenet
+          security: wpa3-sae
+          hidden: true
+          bands: [5GHz, 6GHz]
+          powerSave: true
+`)
+	m, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := NetworkSpec{Country: "US", Interfaces: []InterfaceSpec{{
+		Name: "wlan0",
+		Wireless: &WirelessSpec{
+			SSID: "homenet", Security: WirelessWPA3SAE, Hidden: true,
+			Bands: []RadioBand{Band5GHz, Band6GHz}, PowerSave: true,
+		},
+	}}}
+	if !reflect.DeepEqual(m.Spec.Network, want) {
+		t.Errorf("the network is %+v, want %+v", m.Spec.Network, want)
+	}
+}
+
 func TestLoadRejectsAPassphraseInTheManifest(t *testing.T) {
 	// Strict parsing refuses the unknown field, so a passphrase cannot
 	// be written into a manifest.
@@ -214,10 +333,43 @@ type machineCRDWireless struct {
 			Enum    []string `json:"enum"`
 			Default string   `json:"default"`
 		} `json:"security"`
+		Hidden    machineCRDBoolean `json:"hidden"`
+		PowerSave machineCRDBoolean `json:"powerSave"`
+		Bands     struct {
+			Type     string `json:"type"`
+			ListType string `json:"x-kubernetes-list-type"`
+			MinItems int    `json:"minItems"`
+			MaxItems int    `json:"maxItems"`
+			Items    struct {
+				Enum []string `json:"enum"`
+			} `json:"items"`
+		} `json:"bands"`
 	} `json:"properties"`
 }
 
-func readMachineCRDWireless(t *testing.T) machineCRDWireless {
+type machineCRDBoolean struct {
+	Type    string `json:"type"`
+	Default *bool  `json:"default"`
+}
+
+// machineCRDNetwork is the schema of spec.network in the Machine CRD.
+type machineCRDNetwork struct {
+	Properties struct {
+		Country struct {
+			Type    string `json:"type"`
+			Pattern string `json:"pattern"`
+		} `json:"country"`
+		Interfaces struct {
+			Items struct {
+				Properties struct {
+					Wireless machineCRDWireless `json:"wireless"`
+				} `json:"properties"`
+			} `json:"items"`
+		} `json:"interfaces"`
+	} `json:"properties"`
+}
+
+func readMachineCRDNetwork(t *testing.T) machineCRDNetwork {
 	t.Helper()
 	raw, err := os.ReadFile("manifests/machines-crd.yaml")
 	if err != nil {
@@ -231,17 +383,7 @@ func readMachineCRDWireless(t *testing.T) machineCRDWireless {
 						Properties struct {
 							Spec struct {
 								Properties struct {
-									Network struct {
-										Properties struct {
-											Interfaces struct {
-												Items struct {
-													Properties struct {
-														Wireless machineCRDWireless `json:"wireless"`
-													} `json:"properties"`
-												} `json:"items"`
-											} `json:"interfaces"`
-										} `json:"properties"`
-									} `json:"network"`
+									Network machineCRDNetwork `json:"network"`
 								} `json:"properties"`
 							} `json:"spec"`
 						} `json:"properties"`
@@ -253,8 +395,12 @@ func readMachineCRDWireless(t *testing.T) machineCRDWireless {
 	if err := yaml.Unmarshal(raw, &crd); err != nil {
 		t.Fatal(err)
 	}
-	return crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties.Spec.
-		Properties.Network.Properties.Interfaces.Items.Properties.Wireless
+	return crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties.Spec.Properties.Network
+}
+
+func readMachineCRDWireless(t *testing.T) machineCRDWireless {
+	t.Helper()
+	return readMachineCRDNetwork(t).Properties.Interfaces.Items.Properties.Wireless
 }
 
 func TestMachineCRDDeclaresTheWirelessFields(t *testing.T) {
@@ -269,11 +415,46 @@ func TestMachineCRDDeclaresTheWirelessFields(t *testing.T) {
 		t.Errorf("the ssid schema is %+v, want type string and maxLength 32", wireless.Properties.SSID)
 	}
 	security := wireless.Properties.Security
-	if !slices.Equal(security.Enum, []string{string(WirelessWPAPSK), string(WirelessOpen)}) {
-		t.Errorf("the security enum is %v, want wpa-psk and open", security.Enum)
+	if !slices.Equal(security.Enum, []string{string(WirelessWPAPSK), string(WirelessWPA3SAE), string(WirelessOpen)}) {
+		t.Errorf("the security enum is %v, want wpa-psk, wpa3-sae, and open", security.Enum)
 	}
 	if security.Default != string(WirelessWPAPSK) {
 		t.Errorf("the security default is %q, want wpa-psk", security.Default)
+	}
+}
+
+func TestMachineCRDDeclaresTheBandsAsASet(t *testing.T) {
+	bands := readMachineCRDWireless(t).Properties.Bands
+	if bands.Type != "array" || bands.ListType != "set" || bands.MinItems != 1 || bands.MaxItems != len(RadioBands) {
+		t.Errorf("the bands schema is %+v, want a set of 1 to %d items", bands, len(RadioBands))
+	}
+	if want := []string{"2.4GHz", "5GHz", "6GHz"}; !slices.Equal(bands.Items.Enum, want) {
+		t.Errorf("the bands enum is %v, want %v", bands.Items.Enum, want)
+	}
+}
+
+func TestMachineCRDGivesTheRadioSwitchesNoDefault(t *testing.T) {
+	// A default would write the field into every stored Machine.
+	wireless := readMachineCRDWireless(t).Properties
+	for name, field := range map[string]machineCRDBoolean{"hidden": wireless.Hidden, "powerSave": wireless.PowerSave} {
+		if field.Type != "boolean" || field.Default != nil {
+			t.Errorf("the %s schema is %+v, want a boolean with no default", name, field)
+		}
+	}
+}
+
+func TestTheCRDPatternJudgesACountryTheSameWayValidateDoes(t *testing.T) {
+	country := readMachineCRDNetwork(t).Properties.Country
+	pattern, err := regexp.Compile(country.Pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range countryCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := pattern.MatchString(tc.country); got != tc.valid {
+				t.Errorf("the pattern %q accepts %q: %v, want %v", country.Pattern, tc.country, got, tc.valid)
+			}
+		})
 	}
 }
 

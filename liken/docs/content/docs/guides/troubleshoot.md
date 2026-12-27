@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot
 weight: 80
-description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, or would run another Cluster document at its next boot. Also use when a pod with a device claim cannot start, Flux reports drift, or Flux removal or transfer stops."
+description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, cannot join its wifi network, or would run another Cluster document at its next boot. Also use when a pod with a device claim cannot start, Flux reports drift, or Flux removal or transfer stops."
 ---
 
 # Troubleshoot
@@ -120,9 +120,47 @@ While it waits, `SpecConverged` can show `Proving`. An API outage
 can cause a fallback even when the network settings are correct.
 
 Check the interface names, cabling and API availability before
-changing `spec.network` again. If the machine cannot reach the API,
-check its console. After it returns, look for `RejectedLastBoot` in
-the output of `kubectl describe machine <name>`.
+changing `spec.network` again. For a wireless interface, also check
+that an access point uses the `bands` and the `security` of the edit.
+If the machine cannot reach the API, check its console. After it
+returns, look for `RejectedLastBoot` in the output of
+`kubectl describe machine <name>`.
+
+## A radio does not join its network
+
+`kubectl describe machine <name>` shows the `WirelessJoined` condition,
+with the reason that each radio has not joined. If the radio is the
+machine's only path to the cluster, read the same message on the
+console.
+
+When the message says that no access point answered, the access point is
+off or out of range, or the radio ignores it because of the manifest.
+When the manifest limits the radio, the message also names the limit,
+such as `The manifest allows only 5GHz and requires WPA3`. Compare it
+with the access point's settings:
+
+* `bands` must list a band that the access point uses near the machine.
+* `security: wpa3-sae` needs an access point that offers WPA3. Use
+  `wpa-psk` for one that offers only WPA2.
+
+The message does not name these two causes, so check them too:
+
+* A network that does not broadcast its name needs `hidden: true`.
+* An access point can use a channel that the machine's country rules do
+  not allow. Set `spec.network.country`.
+
+A radio that joined before can stop for the same reasons, for example
+when an access point's 5 GHz radio is turned off. The supplicant keeps
+trying, and the machine joins again when an access point that the
+manifest allows returns. If the machine cannot reach its cluster until
+then, connect a cable, or turn the band or WPA3 on again, and then edit
+the manifest. [Add machines](/docs/guides/add-nodes/#a-machine-on-a-wireless-network)
+describes each field.
+
+If the message says that the access point refused the passphrase,
+correct the passphrase file in your identity directory and
+[build the install stick again](/docs/guides/add-nodes/#3-rebuild-the-install-stick),
+because the running machine cannot change its passphrase.
 
 ## A DHCP lease expires
 

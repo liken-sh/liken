@@ -27,7 +27,7 @@ metadata:
     # (init/schemarevision.go). Raise the revision in
     # the same change that changes the schema. A test checks that the
     # two change together.
-    liken.sh/schema-revision: "19"
+    liken.sh/schema-revision: "20"
 spec:
   group: liken.sh
   names:
@@ -244,6 +244,24 @@ spec:
                     Configure the DHCP server to reserve a fixed address
                     for each machine that uses DHCP.
                   properties:
+                    country:
+                      type: string
+                      pattern: ^[A-Z]{2}$
+                      description: >-
+                        The country that the machine is in, as an ISO
+                        3166 code of two capital letters, for example
+                        `US` or `DE`. Put Norway's code in quotes, as
+                        `"NO"`, because YAML reads a bare `NO` as false.
+                        Each country has its own rules for the channels
+                        and the transmit power that a radio may use.
+                        When this field is absent, the kernel uses its
+                        most restrictive rules, so the radio may not
+                        find an access point on some channels, many of
+                        them on 5 GHz and 6 GHz. The kernel
+                        keeps one country for the whole machine, so
+                        every wireless interface uses it. Some radios,
+                        many Intel ones among them, choose their own
+                        country and ignore this field.
                     interfaces:
                       type: array
                       description: >-
@@ -326,6 +344,14 @@ spec:
                               document. The installer writes it to a
                               file on the machine, named for the SSID,
                               under /etc/liken/psk/.
+                            x-kubernetes-validations:
+                              - rule: >-
+                                  !has(self.security) || self.security != 'open' ||
+                                  !has(self.bands) || self.bands.exists(b, b != '6GHz')
+                                message: >-
+                                  802.11 allows no open network on 6 GHz,
+                                  so add another band, or set security to
+                                  wpa3-sae
                             properties:
                               ssid:
                                 type: string
@@ -347,7 +373,7 @@ spec:
                                   refused.
                               security:
                                 type: string
-                                enum: [wpa-psk, open]
+                                enum: [wpa-psk, wpa3-sae, open]
                                 default: wpa-psk
                                 description: >-
                                   How the machine joins the network.
@@ -355,9 +381,67 @@ spec:
                                   personal network with one passphrase,
                                   and the supplicant negotiates the
                                   strongest protocol that the access
-                                  point offers. `open` joins a network
-                                  with no encryption and needs no
-                                  passphrase file.
+                                  point offers. `wpa3-sae` joins with
+                                  WPA3 personal only, requires protected
+                                  management frames, and ignores an
+                                  access point that offers only WPA2. It
+                                  reads the same passphrase file. `open`
+                                  joins a network with no encryption and
+                                  needs no passphrase file. It cannot
+                                  have `6GHz` as its only band, because
+                                  802.11 allows no open network there.
+                              hidden:
+                                type: boolean
+                                description: >-
+                                  Whether the network hides its name.
+                                  Set it to `true` for a network whose
+                                  access points do not broadcast the
+                                  SSID, so that the radio asks for the
+                                  network by name. A radio cannot join a
+                                  hidden network without it. The radio
+                                  then sends the name in each scan,
+                                  where any receiver in range can read
+                                  it. An absent field means `false`.
+                              bands:
+                                type: array
+                                minItems: 1
+                                maxItems: 3
+                                # The order has no meaning, and the API
+                                # server refuses a band named twice.
+                                x-kubernetes-list-type: set
+                                description: >-
+                                  The bands that the radio may use for
+                                  this network: `2.4GHz`, `5GHz`,
+                                  `6GHz`, or more than one of them. The
+                                  radio joins, and moves to, access
+                                  points on these bands only. When this
+                                  field is absent, the radio may use
+                                  every band. When no access point of
+                                  the network answers on a listed band,
+                                  the machine is offline on this
+                                  interface, even if one answers on
+                                  another band. A radio whose own
+                                  firmware chooses the access point,
+                                  such as some Broadcom ones, takes this
+                                  list only as a hint, and can still use
+                                  another band.
+                                  `status.network.interfaces[].wireless.band`
+                                  shows the band in use.
+                                items:
+                                  type: string
+                                  enum: ["2.4GHz", "5GHz", "6GHz"]
+                              powerSave:
+                                type: boolean
+                                description: >-
+                                  Whether the radio may sleep between
+                                  packets. Sleep saves power, and it
+                                  adds a delay to the packets that
+                                  arrive while the radio sleeps. Set it
+                                  to `true` on a machine that runs from
+                                  a battery. An absent field means
+                                  `false`, and the machine then turns
+                                  power save off. A radio with no power
+                                  save ignores this field.
                     hostEntries:
                       type: array
                       maxItems: 64
@@ -1686,7 +1770,9 @@ spec:
                                   point responded, or because another
                                   radio's bring-up did not return and
                                   the machine did not try this one. The
-                                  message says which. An access point
+                                  message says which, and it names the
+                                  bands and WPA3 when the spec limits
+                                  the radio to them. An access point
                                   that is off and one that is out of
                                   range look the same, so the supplicant
                                   keeps trying, and time can correct
@@ -2925,6 +3011,13 @@ spec:
                         used the default configuration: DHCP on the
                         first physical interface.
                       properties:
+                        country:
+                          type: string
+                          maxLength: 2
+                          description: >-
+                            The country that the manifest of this boot
+                            declared. The field is absent when the
+                            manifest named none.
                         interfaces:
                           type: array
                           description: >-
@@ -3003,7 +3096,33 @@ spec:
                                     maxLength: 16
                                     description: >-
                                       How the manifest said to join
-                                      the network: wpa-psk or open.
+                                      the network: `wpa-psk`,
+                                      `wpa3-sae`, or `open`.
+                                  hidden:
+                                    type: boolean
+                                    description: >-
+                                      Whether the manifest said that the
+                                      network hides its name. The field
+                                      is absent when it did not.
+                                  bands:
+                                    type: array
+                                    maxItems: 3
+                                    description: >-
+                                      The bands that the manifest
+                                      allowed the radio to use. The
+                                      field is absent when the manifest
+                                      named none, and the radio may then
+                                      use every band.
+                                    x-kubernetes-list-type: atomic
+                                    items:
+                                      type: string
+                                      maxLength: 16
+                                  powerSave:
+                                    type: boolean
+                                    description: >-
+                                      Whether the manifest turned the
+                                      radio's power save on. The field
+                                      is absent when it did not.
                         hostEntries:
                           type: array
                           description: >-

@@ -509,7 +509,7 @@ func stalledRaise(t *testing.T) {
 func TestARaiseThatDoesNotReturnGetsItsOwnState(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		stalledRaise(t)
-		conn, err := bringUpRadio(declaredRadio("wlan0", "homenet"),
+		conn, err := bringUpRadio(declaredRadio("wlan0", "homenet"), "",
 			[]interfaceIdentity{{name: "wlan0"}}, raiseTimeout)
 		if err != nil {
 			t.Fatalf("bringing up the radio: %v", err)
@@ -541,7 +541,7 @@ func TestARaiseThatFailsOutrightIsAnError(t *testing.T) {
 	}
 	t.Cleanup(func() { linkSetUp, linkByName = origSetUp, origByName })
 
-	if _, err := bringUpRadio(declaredRadio("wlan0", "homenet"),
+	if _, err := bringUpRadio(declaredRadio("wlan0", "homenet"), "",
 		[]interfaceIdentity{{name: "wlan0"}}, time.Second); err == nil {
 		t.Fatal("bringUpRadio returned no error, want the kernel's refusal")
 	}
@@ -567,14 +567,14 @@ func TestARadioThatJoinedButCouldNotBeAddressedKeepsItsJoin(t *testing.T) {
 	// of the address in the manifest.
 	raisesCleanly(t)
 	orig := joinRadio
-	joinRadio = func(ifc machine.InterfaceSpec, stateRoot string) *radio {
+	joinRadio = func(ifc machine.InterfaceSpec, country, stateRoot string) *radio {
 		return &radio{ifname: ifc.Name, ssid: ifc.Wireless.SSID, state: machine.WirelessConnected}
 	}
 	t.Cleanup(func() { joinRadio = orig })
 
 	ifc := declaredRadio("wlan0", "homenet")
 	ifc.Address = "not-a-cidr"
-	conn, err := bringUpRadio(ifc, []interfaceIdentity{{name: "wlan0"}}, time.Second)
+	conn, err := bringUpRadio(ifc, "", []interfaceIdentity{{name: "wlan0"}}, time.Second)
 	if err != nil {
 		t.Fatalf("bringing up the radio: %v", err)
 	}

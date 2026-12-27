@@ -9,12 +9,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -100,11 +102,11 @@ func (r *radio) wirelessStatus() *machine.WirelessStatus {
 // block does not survive a reboot, and nothing in liken sets one. A
 // hardware kill switch makes the radio never associate, and no
 // software unblock can clear that.
-func joinWireless(ifc machine.InterfaceSpec, stateRoot string) *radio {
+func joinWireless(ifc machine.InterfaceSpec, country, stateRoot string) *radio {
 	w := *ifc.Wireless
 	r := &radio{ifname: ifc.Name, ssid: w.SSID, state: machine.WirelessAssociating}
 
-	config, err := wirelessConfig(w, stateRoot, controlSocketDir(ifc.Name))
+	config, err := wirelessConfig(w, country, stateRoot, controlSocketDir(ifc.Name))
 	if err != nil {
 		r.state = machine.WirelessWrongKey
 		r.message = err.Error()
@@ -121,7 +123,7 @@ func joinWireless(ifc machine.InterfaceSpec, stateRoot string) *radio {
 	}
 
 	fmt.Printf("liken: wireless: %s joins %s\n", ifc.Name, w.SSID)
-	control, err := superviseSupplicant(ifc.Name, path)
+	control, err := superviseSupplicant(ifc.Name, path, w.PowerSave)
 	if err != nil {
 		r.state = machine.WirelessNoCarrier
 		r.message = err.Error()
@@ -130,7 +132,7 @@ func joinWireless(ifc machine.InterfaceSpec, stateRoot string) *radio {
 	}
 	r.control = control
 
-	awaitAssociation(r)
+	awaitAssociation(r, w)
 	return r
 }
 
@@ -142,7 +144,7 @@ func joinWireless(ifc machine.InterfaceSpec, stateRoot string) *radio {
 // access point that is off, rebooting, or out of range must never make
 // a boot wait (see radioToWaitFor). awaitAssociation still prints every
 // event, so a person at the console can see what the radio does.
-func awaitAssociation(r *radio) {
+func awaitAssociation(r *radio, w machine.WirelessSpec) {
 	deadline := time.After(associationTimeout)
 	for {
 		select {
@@ -161,11 +163,30 @@ func awaitAssociation(r *radio) {
 			}
 		case <-deadline:
 			r.state = machine.WirelessNoCarrier
-			r.message = fmt.Sprintf("no access point answered for %s, and the supplicant keeps trying", associationTimeout)
+			r.message = noCarrierMessage(w)
 			fmt.Fprintf(os.Stderr, "liken: wireless: %s: %s\n", r.ifname, r.message)
 			return
 		}
 	}
+}
+
+// noCarrierMessage says that no access point answered. When the spec
+// limits the bands or requires WPA3, the message names the limit,
+// because the network can be in range and outside it.
+func noCarrierMessage(w machine.WirelessSpec) string {
+	message := fmt.Sprintf("no access point answered for %s, and the supplicant keeps trying", associationTimeout)
+	var limits []string
+	if len(w.Bands) > 0 {
+		limits = append(limits, "allows only "+w.BandNames())
+	}
+	if w.SecurityOrDefault() == machine.WirelessWPA3SAE {
+		limits = append(limits, "requires WPA3")
+	}
+	if len(limits) == 0 {
+		return message
+	}
+	return fmt.Sprintf("%s. The manifest %s, so the radio ignores every other access point",
+		message, strings.Join(limits, " and "))
 }
 
 // controlSocketDir returns the directory for one interface's control
@@ -229,6 +250,10 @@ type supplicantProcess struct {
 	// until a client attaches.
 	control *wpaControl
 
+	// powerSave is the manifest's setting, which the loop sends to each
+	// new process (applyPowerSave).
+	powerSave bool
+
 	// backoff is the first restart delay and maxBackoff is the longest.
 	// The delay doubles at each restart, and returns to backoff when a
 	// process ran for over a minute before it died. Tests set short
@@ -239,14 +264,15 @@ type supplicantProcess struct {
 
 // superviseSupplicant starts the supplicant for one interface, restarts
 // it whenever it exits, and returns a client attached to its control
-// socket.
+// socket. It sets the radio's power save before it returns, so the
+// setting is in place before the join.
 //
 // It supervises the way superviseK3s does: the reaper collects each
 // exit, and the loop reads it from the death registry. A dead
 // supplicant drops the association, so the loop starts a new one. The
 // address stays on the interface across the restart, so the machine
 // does not reboot.
-func superviseSupplicant(ifname, config string) (*wpaControl, error) {
+func superviseSupplicant(ifname, config string, powerSave bool) (*wpaControl, error) {
 	dir := controlSocketDir(ifname)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the control socket directory of %s: %w", ifname, err)
@@ -267,7 +293,7 @@ func superviseSupplicant(ifname, config string) (*wpaControl, error) {
 	}
 
 	p := &supplicantProcess{
-		ifname: ifname, control: control,
+		ifname: ifname, control: control, powerSave: powerSave,
 		stop: make(chan struct{}), done: make(chan struct{}),
 		backoff: time.Second, maxBackoff: 30 * time.Second,
 	}
@@ -276,6 +302,7 @@ func superviseSupplicant(ifname, config string) (*wpaControl, error) {
 		endSupplicant(ifname, proc)
 		return nil, fmt.Errorf("the shutdown has started, so the supplicant on %s was stopped instead of supervised", ifname)
 	}
+	p.applyPowerSave()
 	plane.start("the supplicant on "+ifname, func(ctx context.Context) error {
 		p.run(ctx, proc, config)
 		return nil
@@ -403,6 +430,7 @@ func (p *supplicantProcess) reattach(ctx context.Context) {
 		}
 		if err == nil {
 			fmt.Printf("liken: wireless: the control client of the supplicant on %s attached again\n", p.ifname)
+			p.applyPowerSave()
 			return
 		}
 		fmt.Fprintf(os.Stderr, "liken: wireless: %s: %v\n", p.ifname, err)
@@ -412,6 +440,31 @@ func (p *supplicantProcess) reattach(ctx context.Context) {
 		case <-time.After(withJitter(backoff)):
 		}
 	}
+}
+
+// applyPowerSave tells the supplicant to turn the radio's power save on
+// or off. It sends "off" too, because the kernel's build turns power
+// save on by default.
+//
+// A failure never fails the join, because the radio works either way.
+// The supplicant refuses the command for every error of the driver, and
+// gives no reason. A refusal of "off" usually means that the radio has
+// no power save, which is what the manifest wants, so a refusal is
+// printed only when the manifest asked for power save. A command that
+// gets no reply is always printed.
+func (p *supplicantProcess) applyPowerSave() {
+	command, setting := "SET ps 0", "off"
+	if p.powerSave {
+		command, setting = "SET ps 1", "on"
+	}
+	_, err := machine.AskSupplicant(p.control.socket, command, supplicantRequestTimeout)
+	if err == nil {
+		return
+	}
+	if _, refused := errors.AsType[machine.SupplicantRefusal](err); refused && !p.powerSave {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "liken: wireless: %s: turning power save %s: %v\n", p.ifname, setting, err)
 }
 
 // restart starts the supplicant again, with a doubling delay before

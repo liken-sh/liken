@@ -8,6 +8,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -155,6 +156,32 @@ func TestBringUpNetworkAppliesADeclaredStaticPort(t *testing.T) {
 	}
 	if got := readFile(t, resolv); got != "nameserver 10.10.0.1\n" {
 		t.Errorf("resolv.conf is %q, want %q", got, "nameserver 10.10.0.1\n")
+	}
+}
+
+// The country is a field of the network, and each radio's supplicant
+// has its own configuration, so every radio gets it.
+func TestBringUpNetworkGivesEachRadioTheCountry(t *testing.T) {
+	useResolvConf(t)
+	recordedLoads(t, nil)
+	useNetKernel(t, netCard("eth0", 2), netCard("wlan0", 3), netCard("wlan1", 4))
+	joined := map[string]string{}
+	orig := joinRadio
+	joinRadio = func(ifc machine.InterfaceSpec, country, _ string) *radio {
+		joined[ifc.Name] = country
+		return &radio{ifname: ifc.Name, ssid: ifc.Wireless.SSID, state: machine.WirelessNoCarrier}
+	}
+	t.Cleanup(func() { joinRadio = orig })
+
+	// With no address on any interface, the radios join before
+	// bringUpNetwork returns, and it then reports that nothing came up.
+	spec := machine.NetworkSpec{Country: "US", Interfaces: []machine.InterfaceSpec{
+		declaredRadio("wlan0", "homenet"), declaredRadio("wlan1", "homenet"),
+	}}
+	_, _, _ = bringUpNetwork(spec, nil)
+
+	if want := map[string]string{"wlan0": "US", "wlan1": "US"}; !maps.Equal(joined, want) {
+		t.Errorf("the radios joined with the countries %v, want %v", joined, want)
 	}
 }
 

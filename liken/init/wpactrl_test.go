@@ -106,6 +106,30 @@ func TestAWrongKeyEventSettlesTheJoinAndPointsToTheInstallMedia(t *testing.T) {
 	}
 }
 
+// saeWrongKey is the event that wpa_supplicant 2.12 sent when hostapd
+// had a different WPA3 passphrase.
+const saeWrongKey = "CTRL-EVENT-AUTH-REJECT 02:00:00:00:02:00 auth_type=3 auth_transaction=2 status_code=1"
+
+func TestAnSAEConfirmThatIsRefusedIsAWrongKey(t *testing.T) {
+	for _, line := range []string{
+		saeWrongKey,
+		"CTRL-EVENT-AUTH-REJECT 02:00:00:00:02:00 auth_type=3 auth_transaction=2 status_code=15",
+	} {
+		t.Run(line, func(t *testing.T) {
+			event, _ := parseWPAEvent("<3>" + line)
+			state, message, settled := classifyWirelessEvent(event)
+			if !settled || state != machine.WirelessWrongKey {
+				t.Fatalf("state is %q and settled is %v, want %q and true", state, settled, machine.WirelessWrongKey)
+			}
+			for _, want := range []string{"refused the passphrase", "SAE", "install media"} {
+				if !strings.Contains(message, want) {
+					t.Errorf("the message is %q, want it to contain %q", message, want)
+				}
+			}
+		})
+	}
+}
+
 func TestAConfigurationWithNoKeySettlesTheJoin(t *testing.T) {
 	event, _ := parseWPAEvent(`<3>CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="homenet" auth_failures=1 duration=10 reason=NO_PSK_AVAILABLE`)
 	if _, _, settled := classifyWirelessEvent(event); !settled {
@@ -121,6 +145,10 @@ func TestEventsThatALaterAttemptCanFixDoNotSettleTheJoin(t *testing.T) {
 		`<3>CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="homenet" auth_failures=4 duration=60 reason=CONN_FAILED`,
 		"<3>CTRL-EVENT-ASSOC-REJECT bssid=04:4a:2c:11:22:33 status_code=16 timeout=ASSOC",
 		"<3>CTRL-EVENT-AUTH-REJECT 04:4a:2c:11:22:33 auth_type=3 auth_transaction=1 status_code=1",
+		"<3>CTRL-EVENT-AUTH-REJECT 04:4a:2c:11:22:33 auth_type=3 auth_transaction=1 status_code=15",
+		"<3>CTRL-EVENT-AUTH-REJECT 04:4a:2c:11:22:33 auth_type=3 auth_transaction=2 status_code=17",
+		"<3>CTRL-EVENT-AUTH-REJECT 04:4a:2c:11:22:33 auth_type=3 auth_transaction=2 status_code=37",
+		"<3>CTRL-EVENT-AUTH-REJECT 04:4a:2c:11:22:33 auth_type=2 auth_transaction=2 status_code=15",
 	} {
 		event, ok := parseWPAEvent(message)
 		if !ok {

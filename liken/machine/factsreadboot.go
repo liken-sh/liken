@@ -142,6 +142,10 @@ func (t FactsTree) readBootNetwork() (*NetworkSpec, error) {
 		return nil, err
 	}
 	spec := &NetworkSpec{}
+	var err error
+	if spec.Country, err = t.readFact(filepath.Join(base, "country")); err != nil {
+		return nil, err
+	}
 	for i := 0; ; i++ {
 		dir := filepath.Join(base, "interfaces", strconv.Itoa(i))
 		if _, err := os.Stat(filepath.Join(t.Dir, dir)); err != nil {
@@ -183,7 +187,26 @@ func (t FactsTree) readBootWireless(dir string) (*WirelessSpec, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &WirelessSpec{SSID: ssid, Security: WirelessSecurity(security)}, nil
+	hidden, err := t.readFact(filepath.Join(base, "hidden"))
+	if err != nil {
+		return nil, err
+	}
+	bands, err := t.readListFact(filepath.Join(base, "bands"))
+	if err != nil {
+		return nil, err
+	}
+	powerSave, err := t.readFact(filepath.Join(base, "powerSave"))
+	if err != nil {
+		return nil, err
+	}
+	w := &WirelessSpec{
+		SSID: ssid, Security: WirelessSecurity(security),
+		Hidden: hidden == "true", PowerSave: powerSave == "true",
+	}
+	for _, band := range bands {
+		w.Bands = append(w.Bands, RadioBand(band))
+	}
+	return w, nil
 }
 
 // readRejection returns nil when no document of the kind is

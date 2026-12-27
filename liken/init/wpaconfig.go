@@ -23,6 +23,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/liken-sh/liken/liken/machine"
@@ -114,18 +116,64 @@ func derivePMK(ssid, passphrase string) string {
 // interval in seconds.
 const wirelessBackgroundScan = "simple:30:-70:3600"
 
+// bandFrequencies is the center frequency in MHz of each 20 MHz channel
+// of a band, in any country. An access point with a wider channel sends
+// its beacons on one of these. The supplicant compares the numbers with
+// the frequency of each access point that a scan finds, so a channel
+// that the radio lacks, or that its country forbids, does no harm.
+var bandFrequencies = map[machine.RadioBand][]int{
+	// Channel 14, at 2484 MHz, is 12 MHz above channel 13.
+	machine.Band24GHz: append(channelsBetween(2412, 2472, 5), 2484),
+	machine.Band5GHz: slices.Concat(
+		channelsBetween(5180, 5320, 20),
+		channelsBetween(5500, 5720, 20),
+		channelsBetween(5745, 5885, 20)),
+	// Channel 2, at 5935 MHz, is below channel 1.
+	machine.Band6GHz: append([]int{5935}, channelsBetween(5955, 7115, 20)...),
+}
+
+// channelsBetween returns the frequencies from first to last, step MHz
+// apart.
+func channelsBetween(first, last, step int) []int {
+	var frequencies []int
+	for mhz := first; mhz <= last; mhz += step {
+		frequencies = append(frequencies, mhz)
+	}
+	return frequencies
+}
+
+// frequencyList returns the freq_list value for bands. It follows the
+// order of machine.RadioBands, because the order of the manifest's list
+// has no meaning.
+func frequencyList(bands []machine.RadioBand) string {
+	var frequencies []string
+	for _, band := range machine.RadioBands {
+		if !slices.Contains(bands, band) {
+			continue
+		}
+		for _, mhz := range bandFrequencies[band] {
+			frequencies = append(frequencies, strconv.Itoa(mhz))
+		}
+	}
+	return strings.Join(frequencies, " ")
+}
+
 // wirelessConfig returns the wpa_supplicant configuration for one
-// interface. It returns an error when the passphrase is missing or
-// invalid. joinWireless records that error as WrongKey, the same state
-// as a passphrase the access point refused, because a retry fixes
-// neither.
-func wirelessConfig(w machine.WirelessSpec, stateRoot, ctrlDir string) (string, error) {
+// interface. PowerSave is not in it, because the supplicant takes that
+// setting only as a command. It returns an error when the passphrase is
+// missing or invalid. joinWireless records that error as WrongKey, the
+// same state as a passphrase the access point refused, because a retry
+// fixes neither.
+func wirelessConfig(w machine.WirelessSpec, country, stateRoot, ctrlDir string) (string, error) {
 	var b strings.Builder
 
 	// The control socket directory is set here and not with the -C
 	// flag. The flag overrides this line, and wpa_supplicant's help
 	// text describes that override backwards.
 	fmt.Fprintf(&b, "ctrl_interface=%s\n", ctrlDir)
+	if country != "" {
+		fmt.Fprintf(&b, "country=%s\n", country)
+	}
 	b.WriteString("network={\n")
 
 	fmt.Fprintf(&b, "\tssid=%s\n", hex.EncodeToString([]byte(w.SSID)))
@@ -137,6 +185,20 @@ func wirelessConfig(w machine.WirelessSpec, stateRoot, ctrlDir string) (string, 
 	// hour above it, and moves to a stronger access point of the same
 	// network when a scan finds one.
 	fmt.Fprintf(&b, "\tbgscan=%q\n", wirelessBackgroundScan)
+
+	// A hidden network's beacon has no name, so only a scan that asks
+	// for the SSID finds it.
+	if w.Hidden {
+		b.WriteString("\tscan_ssid=1\n")
+	}
+
+	// freq_list decides which access points the supplicant may choose,
+	// at the first join and at each move. Scans still cover every band.
+	// scan_freq would limit them, but the kernel can refuse a scan that
+	// names a channel the radio does not have.
+	if len(w.Bands) > 0 {
+		fmt.Fprintf(&b, "\tfreq_list=%s\n", frequencyList(w.Bands))
+	}
 
 	if w.SecurityOrDefault() == machine.WirelessOpen {
 		b.WriteString("\tkey_mgmt=NONE\n")
@@ -152,6 +214,17 @@ func wirelessConfig(w machine.WirelessSpec, stateRoot, ctrlDir string) (string, 
 		return "", err
 	}
 	fmt.Printf("liken: wireless: the passphrase for %s comes from %s\n", w.SSID, source)
+
+	// WPA3 alone lists only the SAE types and requires protected
+	// management frames. With no psk line, nothing here can join with
+	// WPA2.
+	if w.SecurityOrDefault() == machine.WirelessWPA3SAE {
+		b.WriteString("\tkey_mgmt=SAE FT-SAE\n")
+		b.WriteString("\tieee80211w=2\n")
+		writeSAEPassword(&b, passphrase)
+		b.WriteString("}\n")
+		return b.String(), nil
+	}
 
 	// Access points offer WPA2, WPA3, or both, and the supplicant picks
 	// the strongest type that the access point advertises, so every
@@ -169,8 +242,12 @@ func wirelessConfig(w machine.WirelessSpec, stateRoot, ctrlDir string) (string, 
 	// WPA2 uses the derived key in psk. SAE needs the passphrase
 	// itself, in sae_password.
 	fmt.Fprintf(&b, "\tpsk=%s\n", derivePMK(w.SSID, passphrase))
-	fmt.Fprintf(&b, "\tsae_password=%s\n", hex.EncodeToString([]byte(passphrase)))
+	writeSAEPassword(&b, passphrase)
 
 	b.WriteString("}\n")
 	return b.String(), nil
+}
+
+func writeSAEPassword(b *strings.Builder, passphrase string) {
+	fmt.Fprintf(b, "\tsae_password=%s\n", hex.EncodeToString([]byte(passphrase)))
 }

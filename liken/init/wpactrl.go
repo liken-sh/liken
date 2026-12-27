@@ -111,6 +111,30 @@ func parseWPAFields(text string) map[string]string {
 	return fields
 }
 
+// correctThePassphrase ends the message of each refused passphrase.
+const correctThePassphrase = "Correct the passphrase on the install media, because the running machine cannot change it"
+
+// saeWrongKeyMessage is the message for a passphrase that an access
+// point refused with SAE.
+const saeWrongKeyMessage = "the access point refused the passphrase (SAE). " + correctThePassphrase
+
+// refusesSAEConfirm reports whether an event is an access point's
+// refusal of the SAE confirm. In SAE (authentication type 3), both sides
+// prove the passphrase in the second message, the confirm. The
+// supplicant sends WRONG_KEY only for the WPA2 handshake, so this event
+// is the only sign of a wrong passphrase with WPA3.
+//
+// Access points refuse a wrong confirm with either of two statuses.
+// hostapd 2.12 sends 15 (challenge failure), or 1 (unspecified failure)
+// when it has another password to try with this radio. In a test with
+// a wrong passphrase, the hostapd of Debian trixie sent 1.
+func refusesSAEConfirm(event wpaEvent) bool {
+	if event.name != "CTRL-EVENT-AUTH-REJECT" || event.fields["auth_type"] != "3" || event.fields["auth_transaction"] != "2" {
+		return false
+	}
+	return event.fields["status_code"] == "1" || event.fields["status_code"] == "15"
+}
+
 // deterministicWPAReasons maps each reason of a
 // CTRL-EVENT-SSID-TEMP-DISABLED event that a retry cannot fix to the
 // message to report. WRONG_KEY means the access point rejected the
@@ -118,8 +142,7 @@ func parseWPAFields(text string) map[string]string {
 // The other reasons, such as CONN_FAILED, come from a failed
 // association that a later attempt can complete.
 var deterministicWPAReasons = map[string]string{
-	"WRONG_KEY": "the access point refused the passphrase (WRONG_KEY). " +
-		"Correct the passphrase on the install media, because the running machine cannot change it",
+	"WRONG_KEY":        "the access point refused the passphrase (WRONG_KEY). " + correctThePassphrase,
 	"NO_PSK_AVAILABLE": "the supplicant has no key for this network (NO_PSK_AVAILABLE)",
 }
 
@@ -134,6 +157,10 @@ func classifyWirelessEvent(event wpaEvent) (machine.WirelessState, string, bool)
 	case "CTRL-EVENT-SSID-TEMP-DISABLED":
 		if message, final := deterministicWPAReasons[event.fields["reason"]]; final {
 			return machine.WirelessWrongKey, message, true
+		}
+	case "CTRL-EVENT-AUTH-REJECT":
+		if refusesSAEConfirm(event) {
+			return machine.WirelessWrongKey, saeWrongKeyMessage, true
 		}
 	}
 	return "", "", false

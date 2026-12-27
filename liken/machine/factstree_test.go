@@ -273,7 +273,7 @@ func everythingSet() *MachineStatus {
 				ClusterState: &StorageRole{Device: "/dev/vda", Size: "2Gi"},
 				PodStorage:   &StorageRole{Device: "/dev/vdb"},
 			},
-			Network: &NetworkSpec{Interfaces: []InterfaceSpec{
+			Network: &NetworkSpec{Country: "US", Interfaces: []InterfaceSpec{
 				{Name: "eth0"},
 				{
 					Name:    "eth1",
@@ -282,7 +282,10 @@ func everythingSet() *MachineStatus {
 				},
 				{
 					Name: "wlan0", Address: "192.168.1.11/24",
-					Wireless: &WirelessSpec{SSID: "homenet", Security: WirelessWPAPSK},
+					Wireless: &WirelessSpec{
+						SSID: "homenet", Security: WirelessWPA3SAE, Hidden: true,
+						Bands: []RadioBand{Band5GHz, Band6GHz}, PowerSave: true,
+					},
 				},
 			}},
 			Rejection:            &Rejection{Hash: "r1", Reason: "bad spec", RejectedAt: rejected},
@@ -432,6 +435,34 @@ func TestBootNetworkDropsAWirelessRecordThatIsNoLongerDeclared(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(tree.Dir, "boot", "network", "interfaces", "0", "wireless")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the wireless directory exists (stat error %v), want it removed", err)
+	}
+}
+
+// A setting that the new spec leaves out must not stay behind from the
+// old record, or the operator would report drift that no edit can end.
+func TestBootNetworkDropsTheSettingsThatAreNoLongerDeclared(t *testing.T) {
+	tree := FactsTree{Dir: t.TempDir()}
+	plain := &NetworkSpec{Interfaces: []InterfaceSpec{
+		{Name: "wlan0", Wireless: &WirelessSpec{SSID: "homenet"}},
+	}}
+	full := &NetworkSpec{Country: "US", Interfaces: []InterfaceSpec{
+		{Name: "wlan0", Wireless: &WirelessSpec{
+			SSID: "homenet", Security: WirelessWPA3SAE, Hidden: true,
+			Bands: []RadioBand{Band6GHz}, PowerSave: true,
+		}},
+	}}
+	if err := tree.WriteBootNetwork(full); err != nil {
+		t.Fatalf("writing the boot network: %v", err)
+	}
+	if err := tree.WriteBootNetwork(plain); err != nil {
+		t.Fatalf("writing the boot network: %v", err)
+	}
+	facts, err := tree.Read()
+	if err != nil {
+		t.Fatalf("reading the facts tree: %v", err)
+	}
+	if got := facts.Boot.Network; !reflect.DeepEqual(got, plain) {
+		t.Errorf("the record is %+v with wireless %+v, want only the interface and its ssid", got, got.Interfaces[0].Wireless)
 	}
 }
 

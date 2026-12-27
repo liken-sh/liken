@@ -146,7 +146,7 @@ func TestWirelessConfigJoinsWPA2AndWPA3AtOnce(t *testing.T) {
 	stateRoot := passphraseFiles(t)
 	writePassphrase(t, imagePassphraseDir, "homenet", "correcthorse\n")
 
-	got, err := wirelessConfig(wpaPSK("homenet"), stateRoot, "/run/liken/wireless/wlan0/ctrl")
+	got, err := wirelessConfig(wpaPSK("homenet"), "", stateRoot, "/run/liken/wireless/wlan0/ctrl")
 	if err != nil {
 		t.Fatalf("generating the configuration: %v", err)
 	}
@@ -165,9 +165,147 @@ func TestWirelessConfigJoinsWPA2AndWPA3AtOnce(t *testing.T) {
 	}
 }
 
+// plainWirelessConfig is the whole configuration of a spec that names
+// only a network and wpa-psk.
+const plainWirelessConfig = `ctrl_interface=/ctrl
+network={
+	ssid=686f6d656e6574
+	bgscan="simple:30:-70:3600"
+	key_mgmt=WPA-PSK WPA-PSK-SHA256 SAE FT-PSK FT-SAE
+	ieee80211w=1
+	psk=0336a4f544a9fc795772cbc47a08bc95bbdfc5ef86ccea560d37fe0cbe26c740
+	sae_password=636f7272656374686f727365
+}
+`
+
+const (
+	freqs24GHz = "2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 2484"
+	freqs5GHz  = "5180 5200 5220 5240 5260 5280 5300 5320 " +
+		"5500 5520 5540 5560 5580 5600 5620 5640 5660 5680 5700 5720 " +
+		"5745 5765 5785 5805 5825 5845 5865 5885"
+)
+
+// Each setting changes only its own line, so a machine whose manifest
+// sets none keeps the configuration that it had.
+func TestWirelessConfigWritesEachSettingAsItsOwnLine(t *testing.T) {
+	const bgscan = "\tbgscan=\"simple:30:-70:3600\"\n"
+	for _, tc := range []struct {
+		name    string
+		country string
+		edit    func(*machine.WirelessSpec)
+		from    string
+		to      string
+	}{
+		{"none", "", func(*machine.WirelessSpec) {}, "", ""},
+		{"power save, which is a command", "", func(w *machine.WirelessSpec) { w.PowerSave = true }, "", ""},
+		{"the country", "US", func(*machine.WirelessSpec) {}, "network={\n", "country=US\nnetwork={\n"},
+		{"a hidden network", "", func(w *machine.WirelessSpec) { w.Hidden = true }, bgscan, bgscan + "\tscan_ssid=1\n"},
+		{"one band", "", func(w *machine.WirelessSpec) { w.Bands = []machine.RadioBand{machine.Band24GHz} },
+			bgscan, bgscan + "\tfreq_list=" + freqs24GHz + "\n"},
+		{"two bands in any order", "", func(w *machine.WirelessSpec) {
+			w.Bands = []machine.RadioBand{machine.Band5GHz, machine.Band24GHz}
+		}, bgscan, bgscan + "\tfreq_list=" + freqs24GHz + " " + freqs5GHz + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stateRoot := passphraseFiles(t)
+			writePassphrase(t, imagePassphraseDir, "homenet", "correcthorse\n")
+			spec := wpaPSK("homenet")
+			tc.edit(&spec)
+
+			got, err := wirelessConfig(spec, tc.country, stateRoot, "/ctrl")
+			if err != nil {
+				t.Fatalf("generating the configuration: %v", err)
+			}
+			if want := strings.Replace(plainWirelessConfig, tc.from, tc.to, 1); got != want {
+				t.Errorf("the configuration is:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+}
+
+// WPA2 needs a psk line, so a configuration without one cannot join
+// with WPA2.
+func TestWirelessConfigForWPA3AloneHasNoWPA2(t *testing.T) {
+	stateRoot := passphraseFiles(t)
+	writePassphrase(t, imagePassphraseDir, "homenet", "correcthorse\n")
+	const want = `ctrl_interface=/ctrl
+network={
+	ssid=686f6d656e6574
+	bgscan="simple:30:-70:3600"
+	key_mgmt=SAE FT-SAE
+	ieee80211w=2
+	sae_password=636f7272656374686f727365
+}
+`
+	got, err := wirelessConfig(machine.WirelessSpec{SSID: "homenet", Security: machine.WirelessWPA3SAE}, "", stateRoot, "/ctrl")
+	if err != nil {
+		t.Fatalf("generating the configuration: %v", err)
+	}
+	if got != want {
+		t.Errorf("the configuration is:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestWirelessConfigForWPA3AloneNeedsAPassphrase(t *testing.T) {
+	stateRoot := passphraseFiles(t)
+	if _, err := wirelessConfig(machine.WirelessSpec{SSID: "homenet", Security: machine.WirelessWPA3SAE}, "", stateRoot, "/ctrl"); err == nil {
+		t.Fatal("wirelessConfig returned no error, want one for a wpa3-sae network with no passphrase file")
+	}
+}
+
+func TestWirelessConfigForAnOpenNetworkHasTheSettingsOfItsRadio(t *testing.T) {
+	const want = `ctrl_interface=/ctrl
+country=DE
+network={
+	ssid=6775657374
+	bgscan="simple:30:-70:3600"
+	scan_ssid=1
+	freq_list=` + freqs5GHz + `
+	key_mgmt=NONE
+}
+`
+	spec := machine.WirelessSpec{
+		SSID: "guest", Security: machine.WirelessOpen, Hidden: true, Bands: []machine.RadioBand{machine.Band5GHz},
+	}
+	got, err := wirelessConfig(spec, "DE", passphraseFiles(t), "/ctrl")
+	if err != nil {
+		t.Fatalf("generating the configuration: %v", err)
+	}
+	if got != want {
+		t.Errorf("the configuration is:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The status names the band of an access point with WirelessBand, so a
+// frequency in the wrong list would let a radio join a band that the
+// manifest left out.
+func TestEachFrequencyOfABandIsInThatBand(t *testing.T) {
+	for _, tc := range []struct {
+		band        machine.RadioBand
+		count       int
+		first, last int
+	}{
+		{machine.Band24GHz, 14, 2412, 2484},
+		{machine.Band5GHz, 28, 5180, 5885},
+		{machine.Band6GHz, 60, 5935, 7115},
+	} {
+		t.Run(string(tc.band), func(t *testing.T) {
+			frequencies := bandFrequencies[tc.band]
+			if len(frequencies) != tc.count || frequencies[0] != tc.first || frequencies[len(frequencies)-1] != tc.last {
+				t.Errorf("the frequencies are %v, want %d from %d to %d", frequencies, tc.count, tc.first, tc.last)
+			}
+			for _, mhz := range frequencies {
+				if got := machine.WirelessBand(mhz); got != string(tc.band) {
+					t.Errorf("%d MHz is in the list of %s, and WirelessBand reports %q", mhz, tc.band, got)
+				}
+			}
+		})
+	}
+}
+
 func TestWirelessConfigForAnOpenNetworkHasNoKey(t *testing.T) {
 	stateRoot := passphraseFiles(t)
-	got, err := wirelessConfig(machine.WirelessSpec{SSID: "guest", Security: machine.WirelessOpen},
+	got, err := wirelessConfig(machine.WirelessSpec{SSID: "guest", Security: machine.WirelessOpen}, "",
 		stateRoot, "/run/liken/wireless/wlan0/ctrl")
 	if err != nil {
 		t.Fatalf("generating the configuration: %v", err)
@@ -191,7 +329,7 @@ func TestWirelessConfigWritesEveryValueAsHex(t *testing.T) {
 	stateRoot := passphraseFiles(t)
 	writePassphrase(t, imagePassphraseDir, `a "b" #c`, `say "hi" # now\n`)
 
-	got, err := wirelessConfig(wpaPSK(`a "b" #c`), stateRoot, "/run/liken/wireless/wlan0/ctrl")
+	got, err := wirelessConfig(wpaPSK(`a "b" #c`), "", stateRoot, "/run/liken/wireless/wlan0/ctrl")
 	if err != nil {
 		t.Fatalf("generating the configuration: %v", err)
 	}
@@ -211,12 +349,12 @@ func TestWirelessConfigCountsTheLinesItMeansTo(t *testing.T) {
 	// A passphrase that wrote a line of its own would add a line here.
 	stateRoot := passphraseFiles(t)
 	writePassphrase(t, imagePassphraseDir, "homenet", "aaaaaaaa")
-	plain, err := wirelessConfig(wpaPSK("homenet"), stateRoot, "/ctrl")
+	plain, err := wirelessConfig(wpaPSK("homenet"), "", stateRoot, "/ctrl")
 	if err != nil {
 		t.Fatalf("generating the configuration: %v", err)
 	}
 	writePassphrase(t, imagePassphraseDir, "homenet", `a" b`+"\n\tkey_mgmt=NONE")
-	injected, cerr := wirelessConfig(wpaPSK("homenet"), stateRoot, "/ctrl")
+	injected, cerr := wirelessConfig(wpaPSK("homenet"), "", stateRoot, "/ctrl")
 	if cerr == nil {
 		t.Fatalf("wirelessConfig accepted a passphrase with a newline, want an error:\n%s", injected)
 	}
@@ -228,21 +366,21 @@ func TestWirelessConfigCountsTheLinesItMeansTo(t *testing.T) {
 func TestWirelessConfigRefusesAPassphraseItCannotRender(t *testing.T) {
 	stateRoot := passphraseFiles(t)
 	writePassphrase(t, imagePassphraseDir, "homenet", "short\n")
-	if _, err := wirelessConfig(wpaPSK("homenet"), stateRoot, "/ctrl"); err == nil {
+	if _, err := wirelessConfig(wpaPSK("homenet"), "", stateRoot, "/ctrl"); err == nil {
 		t.Fatal("wirelessConfig returned no error, want one for a passphrase of 5 bytes")
 	}
 }
 
 func TestWirelessConfigRefusesWhenNoPassphraseFileExists(t *testing.T) {
 	stateRoot := passphraseFiles(t)
-	if _, err := wirelessConfig(wpaPSK("homenet"), stateRoot, "/ctrl"); err == nil {
+	if _, err := wirelessConfig(wpaPSK("homenet"), "", stateRoot, "/ctrl"); err == nil {
 		t.Fatal("wirelessConfig returned no error, want one for a wpa-psk network with no passphrase file")
 	}
 }
 
 func TestWirelessConfigDefaultsToWPAPSKWhenTheSpecSaysNothing(t *testing.T) {
 	stateRoot := passphraseFiles(t)
-	if _, err := wirelessConfig(machine.WirelessSpec{SSID: "homenet"}, stateRoot, "/ctrl"); err == nil {
+	if _, err := wirelessConfig(machine.WirelessSpec{SSID: "homenet"}, "", stateRoot, "/ctrl"); err == nil {
 		t.Fatal("wirelessConfig returned no error, want one: an unset security field means wpa-psk, which needs a passphrase")
 	}
 }
@@ -262,9 +400,12 @@ func TestWirelessConfigDumpsForTheVendoredSupplicant(t *testing.T) {
 		"open":    {SSID: "guest", Security: machine.WirelessOpen},
 		"awkward": wpaPSK(`a "b" #c`),
 		"unicode": wpaPSK("café ☕"),
+		"every-setting": {
+			SSID: "homenet", Security: machine.WirelessWPA3SAE, Hidden: true, Bands: machine.RadioBands,
+		},
 	} {
 		writePassphrase(t, imagePassphraseDir, spec.SSID, `say "hi" # now\`+"\n")
-		config, err := wirelessConfig(spec, stateRoot, "/run/liken/wireless/wlan0/ctrl")
+		config, err := wirelessConfig(spec, "US", stateRoot, "/run/liken/wireless/wlan0/ctrl")
 		if err != nil {
 			t.Fatalf("generating the %s configuration: %v", name, err)
 		}

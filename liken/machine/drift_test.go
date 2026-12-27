@@ -284,6 +284,42 @@ func TestNetworkDriftReportsARadioRemoved(t *testing.T) {
 	}
 }
 
+func TestNetworkDriftReportsEachSettingOfARadio(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*NetworkSpec)
+		want string
+	}{
+		{"hidden", func(s *NetworkSpec) { s.Interfaces[2].Wireless.Hidden = true },
+			"network: wlan0: wireless homenet (wpa-psk, hidden) declared, homenet (wpa-psk) in this boot"},
+		{"bands", func(s *NetworkSpec) { s.Interfaces[2].Wireless.Bands = []RadioBand{Band5GHz, Band24GHz} },
+			"network: wlan0: wireless homenet (wpa-psk, only 2.4GHz and 5GHz) declared, homenet (wpa-psk) in this boot"},
+		{"power save", func(s *NetworkSpec) { s.Interfaces[2].Wireless.PowerSave = true },
+			"network: wlan0: wireless homenet (wpa-psk, power save) declared, homenet (wpa-psk) in this boot"},
+		{"WPA3 alone", func(s *NetworkSpec) { s.Interfaces[2].Wireless.Security = WirelessWPA3SAE },
+			"network: wlan0: wireless homenet (wpa3-sae) declared, homenet (wpa-psk) in this boot"},
+		{"the country", func(s *NetworkSpec) { s.Country = "US" },
+			"network: country US declared, (none) in this boot"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			booted, desired := driftLabWireless(), driftLabWireless()
+			tc.edit(&desired)
+			if diffs := NetworkDrift(desired, &booted); !slices.Equal(diffs, []string{tc.want}) {
+				t.Errorf("the diffs are %q, want only %q", diffs, tc.want)
+			}
+		})
+	}
+}
+
+func TestNetworkDriftIgnoresTheOrderOfTheBands(t *testing.T) {
+	booted, desired := driftLabWireless(), driftLabWireless()
+	booted.Interfaces[2].Wireless.Bands = []RadioBand{Band24GHz, Band5GHz}
+	desired.Interfaces[2].Wireless.Bands = []RadioBand{Band5GHz, Band24GHz}
+	if diffs := NetworkDrift(desired, &booted); len(diffs) != 0 {
+		t.Errorf("the diffs are %q, want none because bands is a set", diffs)
+	}
+}
+
 func TestModulesDriftIgnoresOrderAndRepetition(t *testing.T) {
 	diffs := ModulesDrift([]string{"nvidia", "zram", "nvidia"}, []string{"zram", "nvidia"}, nil, nil)
 	if len(diffs) != 0 {

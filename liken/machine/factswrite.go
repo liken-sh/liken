@@ -509,6 +509,9 @@ func (t FactsTree) WriteBootNetwork(spec *NetworkSpec) error {
 	if err := os.MkdirAll(filepath.Join(t.Dir, interfaces), 0o755); err != nil {
 		return t.report(err)
 	}
+	if err := t.writeFact(filepath.Join(base, "country"), spec.Country); err != nil {
+		return t.report(err)
+	}
 	want := map[string]bool{}
 	for i, ifc := range spec.Interfaces {
 		key := strconv.Itoa(i)
@@ -540,9 +543,16 @@ func (t FactsTree) writeBootWireless(dir string, w *WirelessSpec) error {
 	if w == nil {
 		return os.RemoveAll(filepath.Join(t.Dir, base))
 	}
+	bands := make([]string, len(w.Bands))
+	for i, band := range w.Bands {
+		bands[i] = string(band)
+	}
 	return firstError(
 		t.writeFact(filepath.Join(base, "ssid"), w.SSID),
 		t.writeFact(filepath.Join(base, "security"), string(w.Security)),
+		t.writeFact(filepath.Join(base, "hidden"), formatBool(w.Hidden)),
+		t.writeListFact(filepath.Join(base, "bands"), bands),
+		t.writeFact(filepath.Join(base, "powerSave"), formatBool(w.PowerSave)),
 	)
 }
 

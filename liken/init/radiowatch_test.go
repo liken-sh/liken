@@ -135,6 +135,23 @@ func TestTheRadioWatchFollowsTheSupplicant(t *testing.T) {
 				Message: deterministicWPAReasons["WRONG_KEY"],
 			},
 		},
+		{
+			name:    "a passphrase the access point refuses with SAE",
+			current: radio{state: machine.WirelessAssociating}, status: statusLost,
+			event: "<3>" + saeWrongKey,
+			want: machine.WirelessStatus{
+				SSID: "homenet", State: machine.WirelessWrongKey, Message: saeWrongKeyMessage,
+			},
+		},
+		{
+			name:    "a join of another access point after one refused the passphrase",
+			current: radio{state: machine.WirelessWrongKey, message: saeWrongKeyMessage}, status: statusFar,
+			event: "<3>CTRL-EVENT-CONNECTED - Connection to " + farAP + " completed [id=0 id_str=]",
+			want: machine.WirelessStatus{
+				SSID: "homenet", State: machine.WirelessConnected,
+				BSSID: farAP, Frequency: 2437, Band: "2.4GHz", AssociatedAt: &watchTime,
+			},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

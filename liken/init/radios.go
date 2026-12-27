@@ -44,13 +44,13 @@ type interfacePasses struct {
 	readdress func([]*connection, []machine.InterfaceSpec, *radio) []*connection
 }
 
-func bootPasses(present []interfaceIdentity) interfacePasses {
+func bootPasses(present []interfaceIdentity, country string) interfacePasses {
 	return interfacePasses{
 		wired: func(ifc machine.InterfaceSpec) (*connection, error) {
 			return bringUpInterface(ifc, present)
 		},
 		radio: func(ifc machine.InterfaceSpec) (*connection, error) {
-			return bringUpRadio(ifc, present, raiseTimeout)
+			return bringUpRadio(ifc, country, present, raiseTimeout)
 		},
 		route:     routeVia,
 		ciphers:   loadWirelessCiphers,
@@ -287,7 +287,7 @@ var joinRadio = joinWireless
 // and then addresses the interface the way bringUpInterface addresses
 // a wired one. A raise that does not return within the timeout gives a
 // connection in the NotRaised state, not an error.
-func bringUpRadio(ifc machine.InterfaceSpec, present []interfaceIdentity, timeout time.Duration) (*connection, error) {
+func bringUpRadio(ifc machine.InterfaceSpec, country string, present []interfaceIdentity, timeout time.Duration) (*connection, error) {
 	link, err := raiseUnderDeadline(ifc, present, timeout)
 	if err != nil {
 		var stuck raiseStuck
@@ -303,7 +303,7 @@ func bringUpRadio(ifc machine.InterfaceSpec, present []interfaceIdentity, timeou
 
 	// A radio that is not associated sends no frames, so DHCP before
 	// the join would only wait until its own deadline.
-	r := joinRadio(ifc, machine.MachineStateDir)
+	r := joinRadio(ifc, country, machine.MachineStateDir)
 	if r.state != machine.WirelessConnected {
 		// A failed join still returns a connection, so that status
 		// shows why the interface has no address and radioToWaitFor

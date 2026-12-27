@@ -48,6 +48,21 @@ func TestTheFakeRepliesWithTheConfiguredReply(t *testing.T) {
 	}
 }
 
+func TestTheFakeSendsAnEventAfterTheReplyItFollows(t *testing.T) {
+	s := Start(t, t.TempDir(), "wlan0")
+	s.Follow("REASSOCIATE", "CTRL-EVENT-SCAN-STARTED ")
+	conn, _ := sendCommand(t, s, "@supplicanttest-follow", "ATTACH")
+	sendCommand(t, s, "@supplicanttest-reassociate", "REASSOCIATE")
+	buf := make([]byte, 4096)
+	n, err := conn.Read(buf)
+	if err != nil {
+		t.Fatalf("reading the event: %v", err)
+	}
+	if want := "<3>CTRL-EVENT-SCAN-STARTED "; string(buf[:n]) != want {
+		t.Errorf("the event is %q, want %q", buf[:n], want)
+	}
+}
+
 func TestTheFakePushesEventsToAnAttachedClient(t *testing.T) {
 	s := Start(t, t.TempDir(), "wlan0")
 	conn, got := sendCommand(t, s, "@supplicanttest-attach", "ATTACH")

@@ -160,7 +160,10 @@ machine keeps its storage, network, and every other field. That
 release's operator also removes conditions that only a newer release
 writes, such as `SerioAttached` and `ClockSynchronized`, so an
 outdated condition does not make the machine `Degraded`. You can roll
-back to such a release without the steps below.
+back to such a release without the steps below, unless the machine
+uses one of the
+[wireless settings](#before-you-roll-back-past-a-wireless-setting) that
+the release does not know.
 
 A release up to and including `2026.10.08-002` refuses a manifest
 that has a field newer than the release. `spec.serio` is such a
@@ -213,3 +216,35 @@ machine shows `Degraded` after the rollback. The same is true of
 `ClockSynchronized` and `NodeObserved`. To clear a stale condition,
 remove it from the status with
 `kubectl edit machine <name> --subresource=status`.
+
+### Before you roll back past a wireless setting
+
+A release from before the `hidden`, `bands`, and `powerSave` fields of a
+[`wireless`](/docs/reference/machine/#specnetworkinterfaceswireless)
+entry can take a machine off the network. What it does depends on the
+setting:
+
+* `security: wpa3-sae`: the release does not know this value, so it
+  refuses the network settings of the proven manifest and brings up no
+  interface at all, wired ones included.
+* `hidden: true`: the release ignores the field, so the radio cannot
+  find the hidden network. Wired interfaces still work.
+* `bands`, `powerSave`, and `spec.network.country`: the release ignores
+  them, and the machine still joins its network. The radio can then use
+  every band.
+
+A release up to and including `2026.10.08-002` refuses a manifest that
+has any of the new fields, so also
+[remove them first](#before-you-roll-back-past-a-spec-field).
+
+Before you change `spec.version` to such a release:
+
+1. Set `security: wpa-psk` on each interface that has `wpa3-sae`. It
+   still joins with WPA3 where the access point offers it, and it reads
+   the same passphrase file.
+2. If a machine joins a hidden network, give it another path to its
+   cluster, such as a wired interface, or make the access points
+   broadcast the name.
+3. Wait until the machine's `SpecConverged` condition is `True`. The
+   change needs a reboot, so with `rebootPolicy: Manual` you approve it
+   first.

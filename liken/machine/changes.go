@@ -71,7 +71,7 @@ func CompareHost(spec MachineSpec, boot BootStatus) HostChanges {
 // reads it at boot. Otherwise adding a driver could prove that field
 // before anything applied it.
 func knownSettings(s MachineSpec) bool {
-	s.Network.Interfaces, s.Network.HostEntries = nil, nil
+	s.Network.Country, s.Network.Interfaces, s.Network.HostEntries = "", nil, nil
 	s.Storage = StorageSpec{}
 	s.Modules, s.ModuleParameters, s.Serio, s.Rlimits = nil, nil, nil, nil
 	s.Sysctls, s.NodeLabels, s.NodeTaints, s.Disks, s.RebootPolicy = nil, nil, nil, nil, ""

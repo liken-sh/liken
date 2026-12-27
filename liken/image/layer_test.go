@@ -328,11 +328,12 @@ func TestLayerCarriesAPassphrase(t *testing.T) {
 	}
 }
 
-// Both ways a manifest asks for wpa-psk are covered here: the word
-// itself, and the unset field that SecurityOrDefault resolves to it.
+// Each security that needs a passphrase is covered here, and so is the
+// unset field that SecurityOrDefault resolves to wpa-psk.
 func TestLayerRefusesAWirelessMachineWithNoPassphrase(t *testing.T) {
 	cases := map[string]machine.WirelessSecurity{
 		"a declared wpa-psk": machine.WirelessWPAPSK,
+		"WPA3 alone":         machine.WirelessWPA3SAE,
 		"an unset security":  "",
 	}
 	for name, security := range cases {

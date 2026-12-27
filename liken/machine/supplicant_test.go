@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -49,16 +50,27 @@ func TestASupplicantStillJoiningReportsNoAccessPoint(t *testing.T) {
 	}
 }
 
-func TestAnUnknownCommandIsAnError(t *testing.T) {
-	s := supplicanttest.Start(t, t.TempDir(), "wlan0")
-	if _, err := AskSupplicant(s.Socket, "SIGNAL_POLL", time.Second); err == nil {
-		t.Error("AskSupplicant returned no error for a reply of UNKNOWN COMMAND, want an error")
+func TestARefusedCommandIsASupplicantRefusal(t *testing.T) {
+	for _, reply := range []string{"FAIL", "UNKNOWN COMMAND"} {
+		t.Run(reply, func(t *testing.T) {
+			s := supplicanttest.Start(t, t.TempDir(), "wlan0")
+			s.Answer("SET ps 1", reply+"\n")
+			_, err := AskSupplicant(s.Socket, "SET ps 1", time.Second)
+			want := SupplicantRefusal{Socket: s.Socket, Command: "SET ps 1", Reply: reply}
+			if got, ok := errors.AsType[SupplicantRefusal](err); !ok || got != want {
+				t.Errorf("AskSupplicant returned %v, want the refusal %+v", err, want)
+			}
+		})
 	}
 }
 
 func TestAMissingSocketIsAnError(t *testing.T) {
-	if _, err := AskSupplicant(SupplicantSocket(t.TempDir(), "wlan0"), "STATUS", time.Second); err == nil {
-		t.Error("AskSupplicant returned no error for a socket that does not exist, want an error")
+	_, err := AskSupplicant(SupplicantSocket(t.TempDir(), "wlan0"), "STATUS", time.Second)
+	if err == nil {
+		t.Fatal("AskSupplicant returned no error for a socket that does not exist, want an error")
+	}
+	if _, refused := errors.AsType[SupplicantRefusal](err); refused {
+		t.Errorf("AskSupplicant returned the refusal %v, want another error because nothing replied", err)
 	}
 }
 

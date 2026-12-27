@@ -14,7 +14,8 @@ import (
 // Supplicant replies to commands on a control socket the way
 // wpa_supplicant does. It replies OK to ATTACH, the configured reply
 // to a command set with Answer, and UNKNOWN COMMAND to any other
-// command. Push sends an event to every client that attached.
+// command. Push sends an event to every client that attached, and
+// Follow does so after the reply to a command.
 type Supplicant struct {
 	Socket string
 
@@ -22,6 +23,7 @@ type Supplicant struct {
 
 	mu       sync.Mutex
 	replies  map[string]string
+	follows  map[string][]string
 	attached []*net.UnixAddr
 	received []string
 }
@@ -40,7 +42,7 @@ func Start(t *testing.T, dir, ifname string) *Supplicant {
 	if err != nil {
 		t.Fatalf("listening on the control socket: %v", err)
 	}
-	s := &Supplicant{Socket: socket, conn: conn, replies: map[string]string{}}
+	s := &Supplicant{Socket: socket, conn: conn, replies: map[string]string{}, follows: map[string][]string{}}
 	t.Cleanup(func() { conn.Close() })
 	go s.serve()
 	return s
@@ -51,6 +53,14 @@ func (s *Supplicant) Answer(command, reply string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.replies[command] = reply
+}
+
+// Follow sends events to every attached client after each reply to
+// command, which can be ATTACH.
+func (s *Supplicant) Follow(command string, events ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.follows[command] = events
 }
 
 // Asked returns every command except ATTACH that the fake has
@@ -72,14 +82,21 @@ func (s *Supplicant) Attached() bool {
 // prefix the supplicant puts on each event.
 func (s *Supplicant) Push(t *testing.T, event string) {
 	t.Helper()
+	if err := s.push(event); err != nil {
+		t.Fatalf("sending the event: %v", err)
+	}
+}
+
+func (s *Supplicant) push(event string) error {
 	s.mu.Lock()
 	peers := append([]*net.UnixAddr(nil), s.attached...)
 	s.mu.Unlock()
 	for _, peer := range peers {
 		if _, err := s.conn.WriteToUnix([]byte("<3>"+event), peer); err != nil {
-			t.Fatalf("sending the event: %v", err)
+			return err
 		}
 	}
+	return nil
 }
 
 func (s *Supplicant) serve() {
@@ -99,10 +116,14 @@ func (s *Supplicant) serve() {
 		default:
 			s.received = append(s.received, command)
 		}
+		follows := s.follows[command]
 		s.mu.Unlock()
 		if !known {
 			reply = "UNKNOWN COMMAND\n"
 		}
 		_, _ = s.conn.WriteToUnix([]byte(reply), from)
+		for _, event := range follows {
+			_ = s.push(event)
+		}
 	}
 }

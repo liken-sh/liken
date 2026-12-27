@@ -200,7 +200,7 @@ func TestAwaitAssociationEndsOnTheJoin(t *testing.T) {
 	pushEvent(t, r.control, "<3>CTRL-EVENT-SCAN-RESULTS ")
 	pushEvent(t, r.control, "<3>CTRL-EVENT-CONNECTED - Connection to 04:4a:2c:11:22:33 completed [id=0]")
 
-	awaitAssociation(r)
+	awaitAssociation(r, machine.WirelessSpec{})
 	if r.state != machine.WirelessConnected {
 		t.Errorf("state is %q (%q), want Connected", r.state, r.message)
 	}
@@ -210,7 +210,7 @@ func TestAwaitAssociationEndsOnARefusedPassphrase(t *testing.T) {
 	r := &radio{ifname: "wlan0", ssid: "homenet", state: machine.WirelessAssociating, control: stubControl()}
 	pushEvent(t, r.control, `<3>CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid="homenet" auth_failures=1 duration=10 reason=WRONG_KEY`)
 
-	awaitAssociation(r)
+	awaitAssociation(r, machine.WirelessSpec{})
 	if r.state != machine.WirelessWrongKey || !r.deterministic() {
 		t.Errorf("state is %q, want WrongKey", r.state)
 	}
@@ -222,7 +222,7 @@ func TestAwaitAssociationTimesOutAsNoCarrier(t *testing.T) {
 		pushEvent(t, r.control, "<3>CTRL-EVENT-NETWORK-NOT-FOUND ")
 
 		start := time.Now()
-		awaitAssociation(r)
+		awaitAssociation(r, machine.WirelessSpec{})
 		if r.state != machine.WirelessNoCarrier || r.deterministic() {
 			t.Errorf("state is %q (%q), want NoCarrier", r.state, r.message)
 		}
@@ -232,11 +232,41 @@ func TestAwaitAssociationTimesOutAsNoCarrier(t *testing.T) {
 	})
 }
 
+func TestTheNoCarrierMessageNamesWhatTheManifestRestricts(t *testing.T) {
+	const plain = "no access point answered for 45s, and the supplicant keeps trying"
+	const ignores = ", so the radio ignores every other access point"
+	for _, tc := range []struct {
+		name string
+		spec machine.WirelessSpec
+		want string
+	}{
+		{"no restriction", machine.WirelessSpec{SSID: "homenet"}, plain},
+		{"a hidden network", machine.WirelessSpec{SSID: "homenet", Hidden: true}, plain},
+		{"an open network", machine.WirelessSpec{SSID: "homenet", Security: machine.WirelessOpen}, plain},
+		{"bands", machine.WirelessSpec{SSID: "homenet", Bands: []machine.RadioBand{machine.Band5GHz, machine.Band24GHz}},
+			plain + ". The manifest allows only 2.4GHz and 5GHz" + ignores},
+		{"WPA3", machine.WirelessSpec{SSID: "homenet", Security: machine.WirelessWPA3SAE},
+			plain + ". The manifest requires WPA3" + ignores},
+		{"bands and WPA3", machine.WirelessSpec{SSID: "homenet", Security: machine.WirelessWPA3SAE, Bands: []machine.RadioBand{machine.Band6GHz}},
+			plain + ". The manifest allows only 6GHz and requires WPA3" + ignores},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := &radio{ifname: "wlan0", ssid: "homenet", state: machine.WirelessAssociating, control: stubControl()}
+				awaitAssociation(r, tc.spec)
+				if r.state != machine.WirelessNoCarrier || r.message != tc.want {
+					t.Errorf("the state is %q with message %q, want NoCarrier with %q", r.state, r.message, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func TestAwaitAssociationEndsWhenTheSupplicantsStreamCloses(t *testing.T) {
 	r := &radio{ifname: "wlan0", ssid: "homenet", state: machine.WirelessAssociating, control: stubControl()}
 	close(r.control.out)
 
-	awaitAssociation(r)
+	awaitAssociation(r, machine.WirelessSpec{})
 	if r.state != machine.WirelessNoCarrier {
 		t.Errorf("state is %q, want NoCarrier", r.state)
 	}

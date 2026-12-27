@@ -59,6 +59,10 @@ func NetworkDrift(desired NetworkSpec, booted *NetworkSpec) []string {
 		return nil
 	}
 	var diffs []string
+	if desired.Country != booted.Country {
+		diffs = append(diffs, fmt.Sprintf("network: country %s declared, %s in this boot",
+			orNone(desired.Country), orNone(booted.Country)))
+	}
 	for i := range max(len(desired.Interfaces), len(booted.Interfaces)) {
 		switch {
 		case i >= len(booted.Interfaces):
@@ -104,15 +108,25 @@ func interfaceDrift(position int, desired, booted InterfaceSpec) []string {
 	return diffs
 }
 
-// wirelessSummary returns the SSID and security of a wireless entry,
-// the fields that decide whether the machine must join the network
-// again. It applies the security default first, so a spec that leaves
-// the field unset matches a boot record that has the default.
+// wirelessSummary returns every setting of a wireless entry that
+// differs from its default, after the SSID and the security. It applies
+// the security default first and puts the bands in one order, so two
+// entries that set the radio the same way have the same summary.
 func wirelessSummary(w *WirelessSpec) string {
 	if w == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s (%s)", w.SSID, w.SecurityOrDefault())
+	settings := []string{string(w.SecurityOrDefault())}
+	if w.Hidden {
+		settings = append(settings, "hidden")
+	}
+	if len(w.Bands) > 0 {
+		settings = append(settings, "only "+w.BandNames())
+	}
+	if w.PowerSave {
+		settings = append(settings, "power save")
+	}
+	return fmt.Sprintf("%s (%s)", w.SSID, strings.Join(settings, ", "))
 }
 
 // RlimitDrift returns one line for each difference between the

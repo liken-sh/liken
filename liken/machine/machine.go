@@ -242,6 +242,12 @@ func (s MachineSpec) RebootPolicyOrDefault() RebootPolicy {
 // from the default: DHCP on the first physical interface, the hostname
 // from the manifest, and DNS from the DHCP lease.
 type NetworkSpec struct {
+	// Country is the ISO 3166 code of the country that the machine is
+	// in, such as "US". It sets the channels and the transmit power
+	// that each radio may use. Linux keeps one country for the whole
+	// machine, so it is not a field of an interface.
+	Country string `json:"country,omitempty"`
+
 	// Interfaces configures the named interfaces. When it is empty,
 	// the machine uses the default. A clustered machine often declares
 	// two: an uplink on DHCP, and a cluster interface with the static
@@ -272,6 +278,10 @@ type NetworkSpec struct {
 // Validate does not check that the machine has an interface with each
 // declared name. Init checks that against the machine's links.
 func (s NetworkSpec) Validate() error {
+	if s.Country != "" && !isCountryCode(s.Country) {
+		return fmt.Errorf("spec.network.country is %q, and it must be an ISO 3166 country code of two capital letters, such as US", s.Country)
+	}
+
 	claimed := map[string]int{}
 	for i, ifc := range s.Interfaces {
 		if ifc.Name == "" {
@@ -311,6 +321,13 @@ func (s NetworkSpec) Validate() error {
 		}
 	}
 	return nil
+}
+
+// isCountryCode reports whether s is two capital letters. Init writes
+// the value into the supplicant's configuration as it is, so nothing
+// else may pass.
+func isCountryCode(s string) bool {
+	return len(s) == 2 && 'A' <= s[0] && s[0] <= 'Z' && 'A' <= s[1] && s[1] <= 'Z'
 }
 
 // InterfaceSpec configures one interface. When only Name is set, the

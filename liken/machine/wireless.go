@@ -6,11 +6,12 @@ package machine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // WirelessSpec is the network that a radio joins and how it joins it.
-// Neither field is secret, because an access point broadcasts its SSID.
+// No field is secret, because an SSID goes over the air unencrypted.
 type WirelessSpec struct {
 	// SSID is the network's name. It is also the name of the
 	// passphrase file, so validate refuses an SSID that cannot be a
@@ -19,26 +20,70 @@ type WirelessSpec struct {
 
 	// Security is how the radio joins. An unset value means wpa-psk.
 	Security WirelessSecurity `json:"security,omitempty"`
+
+	// Hidden makes the radio ask for the network by name, because a
+	// hidden network's access points do not broadcast it.
+	Hidden bool `json:"hidden,omitempty"`
+
+	// Bands is the set of bands that the radio may join the network
+	// on. When it is empty, the radio may use every band.
+	Bands []RadioBand `json:"bands,omitempty"`
+
+	// PowerSave lets the radio sleep between packets, which saves
+	// power and adds delay. The kernel turns it on by default, and
+	// init turns it off unless this is true.
+	PowerSave bool `json:"powerSave,omitempty"`
 }
 
 // WirelessSecurity is how a machine joins a network. wpa-psk covers
 // both WPA2 and WPA3 personal, because the supplicant negotiates the
-// protocol with each access point.
+// protocol with each access point. wpa3-sae refuses WPA2.
 type WirelessSecurity string
 
 const (
-	WirelessWPAPSK WirelessSecurity = "wpa-psk"
-	WirelessOpen   WirelessSecurity = "open"
+	WirelessWPAPSK  WirelessSecurity = "wpa-psk"
+	WirelessWPA3SAE WirelessSecurity = "wpa3-sae"
+	WirelessOpen    WirelessSecurity = "open"
 )
+
+// RadioBand is a band that a manifest can name. WirelessBand reports
+// the band of an access point in the same words.
+type RadioBand string
+
+const (
+	Band24GHz RadioBand = "2.4GHz"
+	Band5GHz  RadioBand = "5GHz"
+	Band6GHz  RadioBand = "6GHz"
+)
+
+// RadioBands lists every RadioBand in order of frequency.
+var RadioBands = []RadioBand{Band24GHz, Band5GHz, Band6GHz}
+
+// BandNames returns the spec's bands in order of frequency, joined for
+// a sentence, such as "2.4GHz and 5GHz". The order that the manifest
+// lists them in has no meaning. It returns "" when the spec names none.
+func (w WirelessSpec) BandNames() string {
+	var names []string
+	for _, band := range RadioBands {
+		if slices.Contains(w.Bands, band) {
+			names = append(names, string(band))
+		}
+	}
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " and " + names[last]
+}
 
 // SecurityOrDefault returns the security of the spec, or wpa-psk when
 // it is unset. The CRD sets the same default, but a manifest from an
 // install stick never passes through the API server.
 func (w WirelessSpec) SecurityOrDefault() WirelessSecurity {
-	if w.Security == WirelessOpen {
-		return WirelessOpen
+	if w.Security == "" {
+		return WirelessWPAPSK
 	}
-	return WirelessWPAPSK
+	return w.Security
 }
 
 // maxSSIDOctets is the largest SSID that the 802.11 SSID element
@@ -75,10 +120,33 @@ func (w WirelessSpec) validate(name string) error {
 	// machine the join would fail with no shell to look into it. So
 	// validate refuses the value before the spec reaches the machine.
 	switch w.Security {
-	case "", WirelessWPAPSK, WirelessOpen:
-		return nil
+	case "", WirelessWPAPSK, WirelessWPA3SAE, WirelessOpen:
 	default:
-		return fmt.Errorf("interface %s declares the security %q, and the allowed values are %s and %s",
-			name, w.Security, WirelessWPAPSK, WirelessOpen)
+		return fmt.Errorf("interface %s declares the security %q, and the allowed values are %s, %s, and %s",
+			name, w.Security, WirelessWPAPSK, WirelessWPA3SAE, WirelessOpen)
 	}
+	return w.validateBands(name)
+}
+
+func (w WirelessSpec) validateBands(name string) error {
+	// A manifest that leaves the field out gives a nil list.
+	if w.Bands != nil && len(w.Bands) == 0 {
+		return fmt.Errorf("interface %s declares an empty list of bands, which allows no bands, so list one or remove the field to use every band", name)
+	}
+	for i, band := range w.Bands {
+		if !slices.Contains(RadioBands, band) {
+			return fmt.Errorf("interface %s declares the band %q, and the allowed values are %s, %s, and %s",
+				name, band, Band24GHz, Band5GHz, Band6GHz)
+		}
+		if slices.Contains(w.Bands[:i], band) {
+			return fmt.Errorf("interface %s declares the band %s twice, so remove one of them", name, band)
+		}
+	}
+	// 802.11 does not allow an open network on 6 GHz, so this radio
+	// could never join.
+	if w.Security == WirelessOpen && slices.Equal(w.Bands, []RadioBand{Band6GHz}) {
+		return fmt.Errorf("interface %s declares security %s with %s as its only band, and 802.11 allows no open network on that band, so add another band or set security to %s",
+			name, WirelessOpen, Band6GHz, WirelessWPA3SAE)
+	}
+	return nil
 }

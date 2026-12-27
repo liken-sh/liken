@@ -28,8 +28,8 @@ the machine can get a new address even while the API is unreachable.
 
 If the machine joins over wifi, give its interface a
 [`wireless`](/docs/reference/machine/#specnetworkinterfaceswireless)
-entry. The manifest has only the SSID and the security type, which is
-`wpa-psk` by default or `open`:
+entry. The SSID, which is the network's name, is the only field that it
+needs:
 
 ```yaml
 interfaces:
@@ -51,6 +51,53 @@ your identity directory, with the same name as the network:
 and the machine reads it at boot. If a manifest has a network with no
 passphrase file, `liken layer` fails and prints the path of the file
 to create. A network with `security: open` needs no file.
+
+The other fields are optional. Set one when the network or the machine
+needs it:
+
+```yaml
+network:
+  country: US
+  interfaces:
+    - name: wlan0
+      wireless:
+        ssid: mynetwork
+        security: wpa3-sae
+        hidden: true
+        bands: [2.4GHz, 5GHz]
+        powerSave: true
+```
+
+* `security` is `wpa-psk` by default, which joins with WPA2 or WPA3,
+  whichever the access point offers. Use `wpa3-sae` to refuse WPA2. An
+  access point that offers only WPA2 is then ignored. Use `open` for a
+  network with no passphrase.
+* `hidden: true` is for a network that does not broadcast its name. The
+  radio cannot find such a network without it.
+* `bands` limits the radio to the bands that you list: `2.4GHz`, `5GHz`,
+  and `6GHz`. By default the radio uses every band, and picks the access
+  point with the best signal and rate. List the bands that work when the
+  radio keeps losing its link on another one. A lower band reaches
+  farther and goes through walls better, and a higher band is faster.
+* `powerSave: true` lets the radio sleep between packets. Use it on a
+  machine that runs from a battery. By default the machine turns power
+  save off, because a sleeping radio delays the packets sent to it.
+* `country` is the machine's country, as an ISO 3166 code of two capital
+  letters. Each country allows different channels and transmit power, and
+  Linux uses its most restrictive rules until something names one. Set it
+  when the radio cannot find an access point that other devices use, or
+  uses `6GHz`. It is a field of `network`, because Linux keeps one
+  country for the whole machine. Some radios, many Intel ones among them,
+  choose their own country and ignore it.
+
+An edit to any of these fields takes effect at the next boot, like the
+rest of `spec.network`. If the machine then cannot reach its cluster, it
+[returns to its previous configuration](/docs/guides/troubleshoot/#a-machine-reverts-a-network-change).
+It does that only for a new edit. When the edit has worked once and the
+access points on your listed bands go away later, the machine stays
+offline until one of them returns, even if the network still answers on
+another band. The same is true of `wpa3-sae` when the access points stop
+offering WPA3. So keep more than one band in the list where you can.
 
 A machine with a working wired interface does not wait for its radio.
 It boots on the wired interface and joins the wifi in the background.

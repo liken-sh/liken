@@ -70,7 +70,7 @@ func AskSupplicant(socket, command string, timeout time.Duration) (map[string]st
 	}
 	reply := strings.TrimSpace(string(buf[:n]))
 	if reply == "FAIL" || reply == "UNKNOWN COMMAND" {
-		return nil, fmt.Errorf("the supplicant at %s replied to %s with %s", socket, command, reply)
+		return nil, SupplicantRefusal{Socket: socket, Command: command, Reply: reply}
 	}
 	fields := map[string]string{}
 	for line := range strings.SplitSeq(reply, "\n") {
@@ -79,6 +79,18 @@ func AskSupplicant(socket, command string, timeout time.Duration) (map[string]st
 		}
 	}
 	return fields, nil
+}
+
+// SupplicantRefusal is AskSupplicant's error for a command that the
+// supplicant read and did not do. Its reply never gives a reason.
+type SupplicantRefusal struct {
+	Socket  string
+	Command string
+	Reply   string
+}
+
+func (r SupplicantRefusal) Error() string {
+	return fmt.Sprintf("the supplicant at %s replied to %s with %s", r.Socket, r.Command, r.Reply)
 }
 
 // SupplicantAssociation is the access point in a supplicant's STATUS
@@ -110,11 +122,11 @@ func AskSupplicantAssociation(socket string, timeout time.Duration) (SupplicantA
 func WirelessBand(mhz int) string {
 	switch {
 	case mhz >= 2400 && mhz < 2500:
-		return "2.4GHz"
+		return string(Band24GHz)
 	case mhz >= 5150 && mhz < 5925:
-		return "5GHz"
+		return string(Band5GHz)
 	case mhz >= 5925 && mhz <= 7125:
-		return "6GHz"
+		return string(Band6GHz)
 	case mhz >= 57000 && mhz <= 71000:
 		return "60GHz"
 	}

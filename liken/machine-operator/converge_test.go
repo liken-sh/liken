@@ -233,6 +233,18 @@ func TestANetworkEditIsNeverLoadedInPlace(t *testing.T) {
 	}
 }
 
+func TestDecideConvergenceStagesACountryEdit(t *testing.T) {
+	m := labMachine()
+	m.Spec.Network.Country = "US"
+	conv := decideConvergence(m, labFacts(), nil, "", turnStandalone)
+	if conv.condition.Reason != "RebootPending" || !conv.stage || conv.requestLoad {
+		t.Fatalf("the convergence is %+v, want RebootPending with the edit staged", conv)
+	}
+	if !strings.Contains(conv.condition.Message, "country US declared") {
+		t.Errorf("the message is %q, want it to contain the diff", conv.condition.Message)
+	}
+}
+
 func TestDecideConvergenceStagesAWirelessEdit(t *testing.T) {
 	// A wireless interface joins its network at boot.
 	m := labMachine()
