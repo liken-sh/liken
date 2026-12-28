@@ -26,6 +26,7 @@ use std::collections::HashSet;
 use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
+use iced_winit::core::font::Weight;
 use iced_winit::core::{Element, Rectangle, Theme};
 
 use super::franchise::strips::{self, Move, Place, Strips};
@@ -208,6 +209,9 @@ pub struct Movie {
     pub told: Told,
     /// Where focus is.
     pub focus: Focus,
+    // The weight of the page's small words, which goes with the ink the
+    // browser draws the page in. The page places its words by it.
+    pub(crate) weight: Weight,
     // How far the page has scrolled down, as it eases to the place that
     // keeps the focused block in view.
     scroll: Glide,
@@ -263,6 +267,7 @@ impl Movie {
             people: Vec::new(),
             told: Told::default(),
             focus: Focus::Buttons(0),
+            weight: Weight::Normal,
             scroll: Glide::still(0.0),
             rows: Rows::default(),
         })
@@ -285,9 +290,18 @@ impl Movie {
         fresh.line = self.line;
         fresh.scroll = self.scroll;
         fresh.rows = std::mem::take(&mut self.rows);
+        fresh.weigh(self.weight);
         let focus = self.focus;
         *self = fresh;
         self.focus = self.hold(focus);
+    }
+
+    /// Place the words for this weight, which is the one the page draws in.
+    pub fn weigh(&mut self, weight: Weight) {
+        self.weight = weight;
+        if let Some(like) = self.like.as_mut() {
+            like.weigh(weight);
+        }
     }
 
     /// Read how far these people reached in the film. The browser calls it

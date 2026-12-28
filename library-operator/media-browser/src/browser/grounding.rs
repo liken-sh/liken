@@ -3,6 +3,8 @@
 // holds when it was asked for and when it landed, because the page waits in
 // black for it, and rises out of the black when it lands.
 
+use iced_winit::core::Rectangle;
+
 use super::Browser;
 use crate::art::{Art, Ground, Shape, Shown};
 use crate::catalog::Source;
@@ -59,7 +61,7 @@ impl Held {
                 risen: self.landed.map_or(1.0, |landed| {
                     look::eased(look::share(at - landed, look::RISE))
                 }),
-                ..Footing::on(ground.clone())
+                ..Footing::on(ground.clone(), self.request.shape)
             },
         }
     }
@@ -127,6 +129,16 @@ impl<S: Source, A: Art> Browser<S, A> {
     // asked for once its own ground is there, so a press along it finds them.
     pub(super) fn ask_for_the_ground(&mut self) {
         let bounds = self.bounds();
+        self.ground(bounds);
+        // The page places its words before it draws them, so it holds the weight
+        // of the ink that this frame draws them in.
+        let weight = self.grounding.footing.ink.text.weight;
+        if let Some(page) = self.stack.last_mut() {
+            page.weigh(weight);
+        }
+    }
+
+    fn ground(&mut self, bounds: Rectangle) {
         let Some(request) = self.top().grounded(bounds, self.clock) else {
             let scrolled = matches!(self.top(), Screen::Home(_));
             if !(scrolled && self.grounding.carded()) {

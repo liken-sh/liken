@@ -50,7 +50,7 @@ pub fn draw<T: Card>(frame: &mut canvas::Frame<Renderer>, ink: &Ink, card: &T, s
     let (track, watched) = inside(slot, fraction);
     plate::fill(frame, pixels::level(track), look::PICTURE_TRACK);
     if watched.width > 0.0 {
-        plate::fill(frame, pixels::level(watched), Ink::black().text);
+        plate::fill(frame, pixels::level(watched), Ink::black().text.color);
     }
 }
 
@@ -70,7 +70,7 @@ pub fn fill(frame: &mut canvas::Frame<Renderer>, ink: &Ink, slot: Rectangle, fra
     let (track, watched) = bar(slot, fraction);
     pixels::fill(frame, pixels::level(track), track_of(ink));
     if watched.width > 0.0 {
-        pixels::fill(frame, pixels::level(watched), ink.text);
+        pixels::fill(frame, pixels::level(watched), ink.text.color);
     }
 }
 
@@ -78,7 +78,7 @@ pub fn fill(frame: &mut canvas::Frame<Renderer>, ink: &Ink, slot: Rectangle, fra
 /// on black is the volume row's green, so a bar on black takes the faint ink.
 pub fn track_of(ink: &Ink) -> Color {
     match *ink == Ink::black() {
-        true => ink.faint,
+        true => ink.faint.color,
         false => ink.track,
     }
 }

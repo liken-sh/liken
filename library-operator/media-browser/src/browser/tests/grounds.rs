@@ -2,6 +2,8 @@
 // dark one: when the browser asks for it, what it draws on before it lands,
 // and when it needs a frame to rise out of black.
 
+use iced_winit::core::font::Weight;
+
 use super::*;
 use crate::art::PageColor;
 use crate::look::{Ink, RISE, WORDS_AFTER};
@@ -109,6 +111,65 @@ fn a_page_takes_the_ink_of_its_ground() {
         let browser = on_a_page(ground);
         assert_eq!(footing(&browser).pale(), is_pale);
         assert!(footing(&browser).words);
+    }
+}
+
+// The page places its words by the weight it holds and draws them in the ink of
+// its footing, so the two are one weight, from the first frame of a ground that
+// lands late too.
+#[test]
+fn a_page_places_its_words_for_the_weight_it_draws_them_in() {
+    type Opened = fn(Shown<Ground>) -> Browser<Fake, NoArt>;
+    let cases: [(Opened, Shown<Ground>, Weight); 5] = [
+        (on_a_page, pale(), Weight::Semibold),
+        (on_a_page, dark(), Weight::Normal),
+        (on_a_page, Shown::Missing, Weight::Normal),
+        (on_a_series_page, pale(), Weight::Semibold),
+        (on_a_series_page, dark(), Weight::Normal),
+    ];
+    for (open, ground, weight) in cases {
+        let mut browser = open(Shown::Waiting);
+        assert_eq!(placed_for(&browser), Weight::Normal);
+        browser.store.get_mut().ground = Some(ground);
+        browser.tick(1.0);
+        assert_eq!(placed_for(&browser), weight);
+        assert_eq!(footing(&browser).ink.text.weight, weight);
+    }
+}
+
+// The browser on a series' page at second 0, over a store that answers this for
+// every ground.
+fn on_a_series_page(ground: Shown<Ground>) -> Browser<Fake, NoArt> {
+    let mut browser = browser(3);
+    browser.tick(0.0);
+    for key in ["right", "enter", "enter"] {
+        browser.key(key);
+    }
+    browser.store.get_mut().ground = Some(ground);
+    browser.tick(0.0);
+    browser
+}
+
+fn placed_for(browser: &Browser<Fake, NoArt>) -> Weight {
+    match browser.top() {
+        screens::Screen::Movie(page) => page.weight,
+        screens::Screen::Series(page) => page.weight,
+        _ => panic!("a title's page is on top"),
+    }
+}
+
+// The banner of the home page is a pale card of regular words.
+#[test]
+fn a_pale_ground_is_semibold_on_a_title_s_page_and_regular_on_the_banner() {
+    let cases = [
+        (Shape::Film, Weight::Semibold),
+        (Shape::Series, Weight::Semibold),
+        (Shape::Card, Weight::Normal),
+    ];
+    for (shape, weight) in cases {
+        let footing = Footing::on(flat(true, 0xe0), shape);
+        assert_eq!(footing.ink.text.weight, weight, "{shape:?}");
+        assert_eq!(footing.strip.text.weight, Weight::Normal, "{shape:?}");
     }
 }
 
@@ -295,12 +356,14 @@ fn the_strip_takes_the_colors_of_the_art_and_then_of_the_page_as_it_scrolls() {
         ..flat(false, 0x14)
     };
     let browser = on_a_page(Shown::Ready(ground.clone()));
-    let footing = Footing::on(ground);
+    let footing = Footing::on(ground, Shape::Film);
     assert_ne!(footing.strip.text, footing.ink.text);
     assert_eq!(browser.strip().expect("the strip draws").ink, footing.strip);
     for shape in [Shape::Film, Shape::Series] {
         assert_eq!(footing.strip_at(shape, 0.0, 1080.0), footing.strip);
-        assert_eq!(footing.strip_at(shape, 750.0, 1080.0), footing.ink);
+        let gone = footing.strip_at(shape, 750.0, 1080.0);
+        assert_eq!(gone, footing.strip.toward(&footing.ink, 1.0));
+        assert_eq!(gone.text.color, footing.ink.text.color);
     }
 }
 
@@ -312,7 +375,7 @@ fn the_outline_on_the_strip_goes_by_the_art_and_not_by_the_page() {
         strip_dark: true,
         ..flat(false, 0x14)
     };
-    let footing = Footing::on(ground.clone());
+    let footing = Footing::on(ground.clone(), Shape::Film);
     let mut browser = on_a_page(Shown::Ready(ground));
     let on_the_page = browser.drawn().expect("focus is on the page").color;
     browser.key("up");

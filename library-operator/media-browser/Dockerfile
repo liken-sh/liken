@@ -58,7 +58,7 @@ COPY src/ ./src/
 # The ratings marks are baked into the binary from this directory.
 COPY assets/ ./assets/
 # liken-iced's sources land here, over the stub, with the two brand files it
-# parses and the two font files it embeds. All four are inputs of the real
+# parses and the font files it embeds. They are all inputs of the real
 # build alone; the stub compiles without them.
 COPY --from=brand iced/src/ /brand/iced/src/
 COPY --from=brand liken.svg liken.css /brand/
@@ -105,7 +105,7 @@ FROM vulkan
 
 COPY --from=build /src/target/release/media-browser /media-browser
 COPY --from=build /notices /
-# The binary embeds the brand's two faces, and their license, the SIL Open
+# The binary embeds the brand's faces, and their license, the SIL Open
 # Font License, asks that it travel with them.
 COPY --from=brand fonts/LICENSE.md /usr/share/doc/source-sans-3/LICENSE.md
 

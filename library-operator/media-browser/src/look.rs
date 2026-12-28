@@ -11,8 +11,10 @@ use iced_winit::core::Color;
 use liken_iced::{palette, screen};
 
 mod ink;
+mod pen;
 
 pub use ink::Ink;
+pub use pen::{Pen, Typeface};
 
 /// The ground the client fills. It is the clear color of every frame and every
 /// capture.
@@ -377,12 +379,13 @@ pub fn eased(share: f32) -> f32 {
     share * share * (3.0 - 2.0 * share)
 }
 
-/// The one family the whole display draws in, and the italic face of that
-/// family, which the second caption line of a two-line card draws in. Both
-/// come from the brand crate, which carries the files and loads them into
-/// the toolkit at startup, so this screen and every other liken display
-/// draw the same face.
-pub use liken_iced::font::{FAMILY as FONT, ITALIC};
+/// The one family the whole display draws in, the italic face of that
+/// family, which the second caption line of a two-line card draws in, and the
+/// semibold face, which small words on a pale page draw in. All of them come
+/// from the brand crate, which carries the files and loads them into the
+/// toolkit at startup, so this screen and every other liken display draw the
+/// same face.
+pub use liken_iced::font::{FAMILY as FONT, ITALIC, SEMIBOLD};
 
 #[cfg(test)]
 mod tests {

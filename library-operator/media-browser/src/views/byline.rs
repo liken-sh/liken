@@ -8,12 +8,12 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point, Rectangle};
+use iced_winit::core::{Point, Rectangle};
 
 use super::clock::strip::{CIRCLE, circle, circle_in, circles_width};
 use super::{area, ink, label, progress, text};
 use crate::audience::faces::Faces;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen, Typeface};
 
 // The word a card starts its line with, and the space after it.
 const BY: &str = "by";
@@ -49,13 +49,13 @@ struct Card {
 // The line of a card with this many people, centred in its band. Everyone
 // has a face where the band has the room. Where it has not, the last faces
 // make room for a count.
-fn card(band: Rectangle, people: usize) -> Card {
-    let word = text::measured(BY, look::CAPTION) + BY_GAP;
+fn card(band: Rectangle, people: usize, face: Typeface) -> Card {
+    let word = text::measured(BY, face) + BY_GAP;
     let row = |faces: usize| faces as f32 * (FACE + FACE_GAP);
     let count = |faces: usize| format!("+{}", people - faces);
     let whole = |faces: usize| match faces == people {
         true => word + row(faces) - FACE_GAP,
-        false => word + row(faces) + text::measured(&count(faces), look::CAPTION),
+        false => word + row(faces) + text::measured(&count(faces), face),
     };
     let shown = (1..=people)
         .rev()
@@ -81,7 +81,7 @@ pub fn carded(
     band: Rectangle,
     faces: &Faces,
 ) {
-    let line = card(band, people.len());
+    let line = card(band, people.len(), ink.muted.face(look::CAPTION));
     let words = |frame: &mut _, x: f32, content: &str| {
         written(
             frame,
@@ -112,7 +112,7 @@ pub fn listed(names: &[&str]) -> String {
 // The words of a page's line, and how many of the people they name: everyone
 // where the line has the room, and as many as fit before a count where it
 // has not.
-fn named(names: &[&str], width: f32) -> (usize, String) {
+fn named(names: &[&str], face: Typeface, width: f32) -> (usize, String) {
     let words = |shown: usize| match names.len() - shown {
         0 => format!("{RECOMMENDED} {}", listed(names)),
         more => format!(
@@ -120,9 +120,8 @@ fn named(names: &[&str], width: f32) -> (usize, String) {
             names[..shown].join(", ")
         ),
     };
-    let taken = |shown: usize| {
-        circles_width(shown) + NAMES_GAP + text::measured(&words(shown), look::FACTS)
-    };
+    let taken =
+        |shown: usize| circles_width(shown) + NAMES_GAP + text::measured(&words(shown), face);
     let shown = (1..=names.len())
         .rev()
         .find(|shown| taken(*shown) <= width)
@@ -145,7 +144,8 @@ pub fn paged(
         return 0.0;
     }
     let names: Vec<&str> = people.iter().map(|name| faces.called(name)).collect();
-    let (shown, words) = named(&names, width);
+    let face = ink.text.face(look::FACTS);
+    let (shown, words) = named(&names, face, width);
     let middle = at.y + height() / 2.0;
     let start = circled(
         frame,
@@ -157,7 +157,7 @@ pub fn paged(
     let room = width - (start - at.x);
     written(
         frame,
-        &text::measured_cut(&words, look::FACTS, room),
+        &text::measured_cut(&words, face, room),
         Point::new(start, middle),
         look::FACTS,
         ink.text,
@@ -176,9 +176,9 @@ pub fn from(
 ) {
     let names: Vec<&str> = people.iter().map(|name| faces.called(name)).collect();
     let names = listed(&names);
-    let word = text::measured("from", look::FACTS) + FROM_GAP;
-    let taken =
-        word + circles_width(people.len()) + NAMES_GAP + text::measured(&names, look::FACTS);
+    let face = ink.muted.face(look::FACTS);
+    let word = text::measured("from", face) + FROM_GAP;
+    let taken = word + circles_width(people.len()) + NAMES_GAP + text::measured(&names, face);
     let left = band.x + (band.width - taken) / 2.0;
     let middle = band.center_y();
     let muted = ink.muted;
@@ -211,14 +211,14 @@ fn circled(
 }
 
 // One run of words from this point, about its middle line.
-fn written(frame: &mut canvas::Frame<Renderer>, content: &str, at: Point, size: f32, color: Color) {
+fn written(frame: &mut canvas::Frame<Renderer>, content: &str, at: Point, size: f32, pen: Pen) {
     ink::ink(
         frame,
         label(
             content,
             at,
             size,
-            color,
+            pen,
             Alignment::Left,
             Vertical::Center,
             f32::INFINITY,
@@ -249,7 +249,7 @@ mod tests {
             (12, 4, Some("+8")),
         ];
         for (people, faces, more) in cases {
-            let line = card(BAND, people);
+            let line = card(BAND, people, Typeface::regular(look::CAPTION));
             let count = line.more.as_ref().map(|(_, count)| count.as_str());
             assert_eq!((line.faces.len(), count), (faces, more), "{people}");
         }
@@ -258,10 +258,10 @@ mod tests {
     #[test]
     fn a_cards_line_stands_in_the_middle_of_its_band() {
         for people in [1, 4, 5, 9] {
-            let line = card(BAND, people);
+            let line = card(BAND, people, Typeface::regular(look::CAPTION));
             let last = line.faces[line.faces.len() - 1];
             let right = match &line.more {
-                Some((x, count)) => x + text::measured(count, look::CAPTION),
+                Some((x, count)) => x + text::measured(count, Typeface::regular(look::CAPTION)),
                 None => last.x + last.width,
             };
             let (before, after) = (line.word - BAND.x, BAND.x + BAND.width - right);
@@ -297,12 +297,23 @@ mod tests {
             ),
         ];
         for (names, shown, words) in cases {
-            assert_eq!(named(names, COLUMN), (shown, words.to_string()));
+            assert_eq!(
+                named(names, Typeface::regular(look::FACTS), COLUMN),
+                (shown, words.to_string())
+            );
         }
     }
 
     #[test]
     fn one_name_that_is_too_long_still_leaves_a_line() {
-        assert_eq!(named(&["Bartholomew", "Ada"], 10.0).0, 1);
+        assert_eq!(
+            named(
+                &["Bartholomew", "Ada"],
+                Typeface::regular(look::FACTS),
+                10.0
+            )
+            .0,
+            1
+        );
     }
 }

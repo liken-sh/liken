@@ -8,7 +8,7 @@ use iced_widget::canvas;
 use iced_winit::core::Rectangle;
 
 use crate::catalog::{GenreSort, Query, SeasonSort, Sort};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 use crate::screens::{Item, facts};
 use crate::views::{area, rail, rounded, screen, text, wall};
 
@@ -134,7 +134,7 @@ pub fn focused(region: Rectangle, bars: &[Jump], query: &Query, cell: usize) -> 
 fn pressed(frame: &mut canvas::Frame<Renderer>, cell: Rectangle, word: &str) {
     let bounds = sort_box(cell);
     frame.fill(&rounded(bounds, ROUND), Ink::black().track);
-    let shown = text::cut(word, look::HEADING, bounds.height);
+    let shown = text::cut(word, Typeface::regular(look::HEADING), bounds.height);
     text::downward(frame, &shown, bounds, look::HEADING, Ink::black().text);
 }
 

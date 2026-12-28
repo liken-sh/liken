@@ -25,7 +25,7 @@ use super::super::stripes::Face;
 use super::{Focus, Movie, alike, row, watch};
 use crate::art::{Art, Shape};
 use crate::clock::Time;
-use crate::look;
+use crate::look::{self, Typeface};
 use crate::views::across::Across;
 use crate::views::footing::{self, Footing};
 use crate::views::ink;
@@ -56,6 +56,9 @@ const FACTS_TOP: f32 = 169.0;
 const GAP: f32 = 8.0;
 const ROW_LEAD: f32 = 16.0;
 
+// The face of the tagline. It is the film's own words, so it draws in the
+// italic, as a card's tagline does.
+const TAGLINE: Typeface = Typeface::italic(look::TAGLINE);
 // The lines the tagline is cut to, and the lines the plot is cut to under a
 // tagline of one line. A longer tagline takes its second line from the plot,
 // so the words of a page are never taller for it.
@@ -144,6 +147,7 @@ pub(super) fn status_line<'a>(
         people: &movie.people,
         marks,
         focus,
+        weight: movie.weight,
         width: COLUMN,
         row: line::Row {
             after: row::reach(&movie.buttons()),
@@ -207,6 +211,7 @@ pub(super) fn rows<'a>(
             last: None,
             lines: card::LINES,
             headed: false,
+            weight: movie.weight,
             region: place(block, strip::height(card::LINES)),
             scroll: None,
         }));
@@ -233,6 +238,7 @@ pub(super) fn rows<'a>(
                 focus,
                 Some(Focus::Franchise(strip, Place::Heading)) if strip == index
             ),
+            weight: movie.weight,
             region: place(block, strip::height(card::LINES)),
             scroll: None,
         }));
@@ -253,6 +259,7 @@ pub(super) fn rows<'a>(
             last: None,
             lines: card::LINES,
             headed: false,
+            weight: movie.weight,
             region: place(block, strip::height(card::LINES)),
             scroll: None,
         }));
@@ -273,6 +280,7 @@ pub(super) fn rows<'a>(
             last: Some(more.last()),
             lines: card::LINES,
             headed: false,
+            weight: movie.weight,
             region: place(block, strip::height(card::LINES)),
             scroll: None,
         }));
@@ -293,7 +301,11 @@ pub(super) fn studio(
     };
     let region = screen::region(bounds);
     let at = Point::new(region.x, blocks.foot.top - offset);
-    movie.foot.placed(at, region.width).get(index).copied()
+    movie
+        .foot
+        .placed(at, region.width, movie.weight)
+        .get(index)
+        .copied()
 }
 
 /// The page's front layer as one canvas.
@@ -377,9 +389,7 @@ impl<A: Art> Page<'_, A> {
 
         // The facts line is one line, cut with an ellipsis where a long
         // list of genres runs past the column, so it never ends on a comma.
-        // The tagline is the film's own words, so it draws in the italic,
-        // as a card's tagline does.
-        let facts = text::measured_cut(&movie.facts, look::FACTS, COLUMN);
+        let facts = text::measured_cut(&movie.facts, ink.muted.face(look::FACTS), COLUMN);
         text::line(
             frame,
             &facts,
@@ -392,8 +402,8 @@ impl<A: Art> Page<'_, A> {
             frame,
             &movie.tagline,
             blocks.tagline.at(offset),
-            (look::TAGLINE, look::ITALIC),
-            ink.text,
+            TAGLINE,
+            ink.text.color,
             COLUMN,
             TAGLINE_LINES,
         );
@@ -549,11 +559,16 @@ impl Blocks {
         let by = cursor.place(GAP, drawn(!movie.told.by.is_empty(), byline::height()));
         let tagline = cursor.place(
             GAP,
-            lines(&movie.tagline, look::TAGLINE, COLUMN, TAGLINE_LINES),
+            text::block_height(&movie.tagline, TAGLINE, COLUMN, TAGLINE_LINES),
         );
         let plot = cursor.place(
             GAP,
-            lines(&movie.plot, look::PLOT, COLUMN, plot_lines(movie)),
+            text::block_height(
+                &movie.plot,
+                Typeface::upright(look::PLOT, movie.weight),
+                COLUMN,
+                plot_lines(movie),
+            ),
         );
 
         let status = movie.status();
@@ -596,7 +611,7 @@ impl Blocks {
         let like = movie.like.as_ref().map(|_| row(cards));
         let more = movie.more.as_ref().map(|_| row(cards));
 
-        let foot = cursor.place(STRIPE_LEAD, movie.foot.height(region.width));
+        let foot = cursor.place(STRIPE_LEAD, movie.foot.height(region.width, movie.weight));
         // The files take the foot's own place where the film names no studio.
         let lead = match foot.height > 0.0 || rowed {
             true => FILES_LEAD,
@@ -670,18 +685,10 @@ impl Blocks {
     }
 }
 
-// The height a block of text takes at this size and width, cut to `cap`
-// lines, and zero where the movie carries no
-// such line. A cut block is counted by the lines `text::block` draws,
-// so the row under the plot starts where the plot's last line ends.
-fn lines(content: &str, size: f32, width: f32, cap: usize) -> f32 {
-    text::block_height(content, size, width, cap)
-}
-
 // The lines this movie's plot is cut to: all of them, less the ones its
 // tagline takes past the first.
 fn plot_lines(movie: &Movie) -> usize {
-    let taken = lines(&movie.tagline, look::TAGLINE, COLUMN, TAGLINE_LINES);
+    let taken = text::block_height(&movie.tagline, TAGLINE, COLUMN, TAGLINE_LINES);
     let more = (taken / text::height(1, look::TAGLINE)).round() as usize;
     PLOT_LINES - more.saturating_sub(1)
 }

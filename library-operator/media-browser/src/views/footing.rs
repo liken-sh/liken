@@ -111,10 +111,14 @@ impl Footing {
         }
     }
 
-    /// The colors of this ground's page.
-    pub fn on(ground: Ground) -> Self {
+    /// The colors of this ground, which was composed in this shape. The home
+    /// page's banner has the colors of a card, and the page of a title its own.
+    pub fn on(ground: Ground, shape: Shape) -> Self {
         Self {
-            ink: Ink::on(&ground.page),
+            ink: match shape {
+                Shape::Card => Ink::card(&ground.page),
+                Shape::Film | Shape::Series => Ink::on(&ground.page),
+            },
             strip: Ink::over(&ground.page, ground.strip_dark),
             ground: Some(ground),
             ..Self::black()

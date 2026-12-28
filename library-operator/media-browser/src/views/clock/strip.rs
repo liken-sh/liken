@@ -20,7 +20,7 @@ use super::{SIZE, filling, left, middle, reading};
 use crate::audience::Viewer;
 use crate::audience::faces::{Face, Faces};
 use crate::clock::Time;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen};
 use crate::motion::Ring;
 use crate::views::field::{self, TextField};
 use crate::views::{area, text};
@@ -177,7 +177,7 @@ pub fn circle(
         frame,
         at,
         faces.face(viewer, CIRCLE),
-        ink.muted,
+        ink.muted.color,
         letter_on(ink),
     );
 }
@@ -227,7 +227,7 @@ fn disc(frame: &mut canvas::Frame<Renderer>, at: Rectangle, letter: &str, fill: 
             text::height(1, look::FACE),
         ),
         look::FACE,
-        on,
+        Pen::regular(on),
     );
 }
 
@@ -274,18 +274,18 @@ impl canvas::Program<Infallible, Theme, Renderer> for Strip<'_> {
                 glass(
                     &mut frame,
                     field::icon(field::bounds(bounds.width)),
-                    ink.muted,
+                    ink.muted.color,
                 );
             }
-            None => glass(&mut frame, glass_at(bounds.width), ink.muted),
+            None => glass(&mut frame, glass_at(bounds.width), ink.muted.color),
         }
         // The field draws leftward from the clock over the same band, so
         // the circles stand down while a search wall is on top.
         if !self.viewers.is_empty() && self.field.is_none() {
             let count = self.viewers.len();
             let fill = match self.asking {
-                true => ink.faint,
-                false => ink.muted,
+                true => ink.faint.color,
+                false => ink.muted.color,
             };
             for index in 0..count {
                 drawn(

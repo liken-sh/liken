@@ -6,6 +6,7 @@ use super::super::watch::Mark;
 use super::super::*;
 use super::resume::{own, progress, reached, watched};
 use super::{Films, page};
+use crate::views::screen::FRAME;
 
 // The words of the marks the page offers.
 fn marks(page: &Movie) -> Vec<&'static str> {
@@ -41,6 +42,19 @@ fn left_and_right_move_between_the_marks_and_stop_at_the_ends() {
     assert_eq!(after(&mut page, &mut source, &["right"]), Focus::Marks(1));
     assert_eq!(after(&mut page, &mut source, &["left"]), Focus::Marks(0));
     assert_eq!(after(&mut page, &mut source, &["left"]), Focus::Marks(0));
+}
+
+// The marks follow the status, which is wider in semibold.
+#[test]
+fn a_mark_under_the_bar_stands_after_the_status_in_the_weight_of_the_page() {
+    let (mut page, _) = watched(progress(false));
+    page.trailer = false;
+    page.focus = Focus::Marks(1);
+    let regular = page.marked(FRAME).expect("the mark has focus");
+    page.weigh(Weight::Semibold);
+    let semibold = page.marked(FRAME).expect("the mark has focus");
+    assert!(semibold.x > regular.x);
+    assert_eq!(semibold.width, regular.width);
 }
 
 #[test]

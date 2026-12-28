@@ -11,7 +11,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::clock::{self, strip};
 use super::{area, extent, rounded, text};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 
 // The word for the key that removes the last character.
 const BACKSPACE: &str = "backspace";
@@ -123,7 +123,8 @@ fn lead() -> f32 {
 /// The cursor's bar, after the shaped text. Text wider than the box
 /// holds the bar at the right margin, so the bar never leaves the box.
 pub fn cursor(bounds: Rectangle, text: &str) -> Rectangle {
-    let after = (bounds.x + lead() + text::measured(text, SIZE)).min(bounds.x + bounds.width - PAD);
+    let after = (bounds.x + lead() + text::measured(text, Typeface::regular(SIZE)))
+        .min(bounds.x + bounds.width - PAD);
     area(after, bounds.y + (bounds.height - SIZE) / 2.0, CURSOR, SIZE)
 }
 

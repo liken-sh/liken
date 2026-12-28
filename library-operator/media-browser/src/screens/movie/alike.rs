@@ -16,8 +16,10 @@
 
 use std::collections::HashMap;
 
+use iced_winit::core::font::Weight;
+
 use crate::catalog::{Alike, Reach, Work};
-use crate::look;
+use crate::look::{self, Typeface};
 use crate::screens::{Item, Spelling, fitted_strip};
 use crate::views::wall::POSTER;
 use crate::views::{strip, text};
@@ -36,6 +38,8 @@ pub struct Like {
     candidates: Vec<Alike>,
     /// The films the strip draws.
     pub members: Vec<Item>,
+    // The weight the names on the cards draw in.
+    weight: Weight,
 }
 
 impl Like {
@@ -49,6 +53,7 @@ impl Like {
         let mut like = Self {
             candidates,
             members: Vec::new(),
+            weight: Weight::Normal,
         };
         like.order(&HashMap::new());
         Some(like)
@@ -69,30 +74,54 @@ impl Like {
                 .then_with(|| other.rating.total_cmp(&one.rating))
                 .then_with(|| one.slot.id.cmp(&other.slot.id))
         });
-        self.members = self.candidates.iter().take(MOST).map(card).collect();
+        let weight = self.weight;
+        let drawn = self.candidates.iter().take(MOST);
+        self.members = drawn.map(|alike| card(alike, weight)).collect();
+        fitted_strip(&mut self.members);
+    }
+
+    /// Name the people on each card again for the weight the names draw in,
+    /// because a semibold line can hold one name fewer. The films and what they
+    /// carry stay as they are.
+    pub fn weigh(&mut self, weight: Weight) {
+        if weight == self.weight {
+            return;
+        }
+        self.weight = weight;
+        for (item, alike) in self.members.iter_mut().zip(&self.candidates) {
+            if !alike.shared.is_empty() {
+                item.caption = shared(alike, weight);
+            }
+        }
         fitted_strip(&mut self.members);
     }
 }
 
 // One film as its card: the facts every card carries, under the names of
 // the people it shares.
-fn card(alike: &Alike) -> Item {
+fn card(alike: &Alike, weight: Weight) -> Item {
     let mut item = Item::spelled(alike.slot.clone(), Spelling::Facts);
     if !alike.shared.is_empty() {
-        item.caption = named(&alike.shared, strip::caption_width(POSTER));
+        item.caption = shared(alike, weight);
         item.tagline = false;
     }
     item
 }
 
+// The names of the people one film shares, in the band under its poster.
+fn shared(alike: &Alike, weight: Weight) -> String {
+    let face = Typeface::upright(look::CAPTION, weight);
+    named(&alike.shared, face, strip::caption_width(POSTER))
+}
+
 // As many of the names as the band holds whole, in their order. The first
 // name stands even where the band is too short for it, and the card then
 // cuts it.
-fn named(names: &[String], band: f32) -> String {
+fn named(names: &[String], face: Typeface, band: f32) -> String {
     (1..=names.len())
         .rev()
         .map(|count| names[..count].join(", "))
-        .find(|line| text::measured(line, look::CAPTION) <= band)
+        .find(|line| text::measured(line, face) <= band)
         .unwrap_or_else(|| names[0].clone())
 }
 
@@ -232,5 +261,25 @@ mod tests {
         let like = Like::of(vec![alike("one", 2, 0.0)]).expect("one candidate");
         assert_eq!(like.members[0].kind, "movies");
         assert_eq!(like.members[0].library, "screening/films");
+    }
+
+    // The two names fill the band to the last few pixels in the regular face, so
+    // the semibold card names one person, and names both again on a dark page.
+    #[test]
+    fn a_card_names_whole_people_in_the_weight_it_draws_in() {
+        let mut film = alike("one", 5, 7.0);
+        film.shared = vec!["Ada Lin".into(), "Celeste Mair".into()];
+        let both = film.shared.join(", ");
+        let mut like = Like::of(vec![film]).expect("one candidate");
+        let cases = [
+            (Weight::Normal, both.as_str()),
+            (Weight::Semibold, "Ada Lin"),
+            (Weight::Normal, both.as_str()),
+        ];
+        for (weight, names) in cases {
+            like.weigh(weight);
+            assert_eq!(like.members[0].caption, names, "{weight:?}");
+            assert_eq!(like.members[0].fitted, names, "{weight:?}");
+        }
     }
 }

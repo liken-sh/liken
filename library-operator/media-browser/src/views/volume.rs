@@ -107,8 +107,8 @@ impl canvas::Program<Infallible, Theme, Renderer> for Row {
 
         let row = places(bounds);
         let ink = match self.volume.muted {
-            true => Ink::black().muted,
-            false => Ink::black().text,
+            true => Ink::black().muted.color,
+            false => Ink::black().text.color,
         };
         let faded = |color: Color, alpha: f32| Color { a: alpha, ..color };
 
@@ -160,7 +160,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Row {
                 &self.volume.percent().to_string(),
                 row.number,
                 look::ROW_NAME,
-                faded(Ink::black().text, fade),
+                Ink::black().text.faded(fade),
                 Alignment::Right,
                 Vertical::Top,
                 NUMBER_WIDTH,

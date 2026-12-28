@@ -110,6 +110,14 @@ fn every_pixel_of_a_page_is_opaque() {
     }
 }
 
+// The colors the browser draws a page of this shape in.
+fn ink_of(page: &PageColor, shape: Shape) -> Ink {
+    match shape {
+        Shape::Card => Ink::card(page),
+        Shape::Film | Shape::Series => Ink::on(page),
+    }
+}
+
 // The art of a card starts at x 860, past the end of its text at 764.
 #[test]
 fn both_inks_read_across_the_page_color_of_every_kind_of_page() {
@@ -117,10 +125,10 @@ fn both_inks_read_across_the_page_color_of_every_kind_of_page() {
     for art in &arts {
         for (shape, clear) in SHAPES.into_iter().zip([596, 596, 860]) {
             let page = Page::of(art, shape);
-            let ink = Ink::on(&page.color());
-            assert!(page.worst(ink.text, 0..clear) >= 4.5, "{shape:?}");
-            assert!(page.worst(ink.muted, 0..clear) >= 4.5, "{shape:?}");
-            assert!(page.worst(ink.faint, 0..clear) >= 4.5, "{shape:?}");
+            let ink = ink_of(&page.color(), shape.0);
+            assert!(page.worst(ink.text.color, 0..clear) >= 4.5, "{shape:?}");
+            assert!(page.worst(ink.muted.color, 0..clear) >= 4.5, "{shape:?}");
+            assert!(page.worst(ink.faint.color, 0..clear) >= 4.5, "{shape:?}");
             assert!(page.worst(ink.mark, 0..clear) >= 3.0, "{shape:?}");
         }
     }
@@ -144,9 +152,9 @@ fn both_inks_read_to_the_end_of_the_text_over_a_hard_shape() {
     for art in &arts {
         for shape in [SHAPES[0], SHAPES[1]] {
             let page = Page::of(art, shape);
-            let ink = Ink::on(&page.color());
-            assert!(page.worst(ink.text, 96..796) >= 4.5, "{shape:?}");
-            assert!(page.worst(ink.muted, 96..796) >= 4.5, "{shape:?}");
+            let ink = ink_of(&page.color(), shape.0);
+            assert!(page.worst(ink.text.color, 96..796) >= 4.5, "{shape:?}");
+            assert!(page.worst(ink.muted.color, 96..796) >= 4.5, "{shape:?}");
         }
     }
 }
@@ -172,8 +180,17 @@ fn every_color_on_a_page_is_opaque() {
     for art in [WHITE, YELLOW, NAVY, BLACK].map(plain) {
         let ink = Ink::on(&Page::of(&art, SHAPES[0]).color());
         for color in [
-            ink.text, ink.muted, ink.faint, ink.accent, ink.mark, ink.breath, ink.rule, ink.track,
-            ink.slot, ink.named,
+            ink.text.color,
+            ink.muted.color,
+            ink.faint.color,
+            ink.named.color,
+            ink.accent,
+            ink.mark,
+            ink.breath,
+            ink.rule,
+            ink.track,
+            ink.held,
+            ink.slot,
         ] {
             assert_eq!(color.a, 1.0);
         }
@@ -190,7 +207,7 @@ fn an_empty_slot_is_a_tint_of_a_light_page_and_its_name_reads() {
         let page = Page::of(&plain(art), SHAPES[0]).color();
         let ink = Ink::on(&page);
         let slot = luminance(ink.slot);
-        assert!(contrast(luminance(ink.named), slot) >= 4.5, "{art:?}");
+        assert!(contrast(luminance(ink.named.color), slot) >= 4.5, "{art:?}");
         assert_eq!(ink.slot != Ink::black().slot, tinted, "{art:?}");
         assert_eq!(
             contrast(slot, luminance(page.foot)) < 1.6,
@@ -265,7 +282,8 @@ fn a_page_takes_the_hue_of_its_edge() {
     assert!((1.2..1.9).contains(&page.hue), "{}", page.hue);
     assert!((0.10..=0.17).contains(&page.chroma), "{}", page.chroma);
     let ink = Ink::on(&page);
-    assert!(ink.text.r > ink.text.b, "dark text is in the page's hue");
+    let text = ink.text.color;
+    assert!(text.r > text.b, "dark text is in the page's hue");
 }
 
 #[test]

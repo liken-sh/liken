@@ -6,11 +6,12 @@ use std::f32::consts::FRAC_PI_2;
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
+use iced_winit::core::font::Weight;
 use iced_winit::core::text::{Alignment, LineHeight, Shaping};
 use iced_winit::core::{Color, Font, Pixels, Point, Rectangle, Vector};
 
-use super::{area, label};
-use crate::look;
+use super::{area, label, set};
+use crate::look::{Pen, Typeface};
 
 // The cut of a block to its cap of lines, with the ellipsis or the
 // sentence's end that the last line ends on.
@@ -28,17 +29,29 @@ pub const LEADING: f32 = 1.32;
 // whether a block is longer than its cap.
 const ADVANCE: f32 = 0.5;
 
-/// How many characters of this size a width holds. It is an estimate from
+// How much wider the semibold face sets the same words than the regular one.
+const SEMIBOLD: f32 = 1.03;
+
+/// How many characters of this face a width holds. It is an estimate from
 /// the average advance, because the shaper runs on the draw path and a
 /// caller decides its geometry before it draws.
-pub fn fits(size: f32, width: f32) -> usize {
-    (width / (size * ADVANCE)).max(0.0) as usize
+pub fn fits(face: Typeface, width: f32) -> usize {
+    (width / advance(face)).max(0.0) as usize
 }
 
-/// The width this content takes at this size, from the same average advance
+/// The width this content takes in this face, from the same average advance
 /// the line count uses.
-pub fn width(content: &str, size: f32) -> f32 {
-    content.chars().count() as f32 * size * ADVANCE
+pub fn width(content: &str, face: Typeface) -> f32 {
+    content.chars().count() as f32 * advance(face)
+}
+
+// The width of an average glyph of this face, in logical pixels.
+fn advance(face: Typeface) -> f32 {
+    let share = match face.measure().font.weight {
+        Weight::Semibold => ADVANCE * SEMIBOLD,
+        _ => ADVANCE,
+    };
+    face.size * share
 }
 
 // How many values each cache keeps. A screen draws a few dozen strings,
@@ -48,10 +61,13 @@ const MEASURED_WIDTHS_KEPT: usize = 512;
 const MEASURED_CUTS_KEPT: usize = 128;
 const SENTENCES_KEPT: usize = 32;
 
+// The bits of a size and the font at it, which a face is kept by.
+type Sized = (u32, Font);
+
 thread_local! {
-    static MEASURED_WIDTHS: Memo<(String, u32), f32> = Memo::new(MEASURED_WIDTHS_KEPT);
-    static MEASURED_CUTS: Memo<(String, u32, u32), String> = Memo::new(MEASURED_CUTS_KEPT);
-    static SENTENCES: Memo<(String, u32, u32, usize), String> = Memo::new(SENTENCES_KEPT);
+    static MEASURED_WIDTHS: Memo<(String, Sized), f32> = Memo::new(MEASURED_WIDTHS_KEPT);
+    static MEASURED_CUTS: Memo<(String, Sized, u32), String> = Memo::new(MEASURED_CUTS_KEPT);
+    static SENTENCES: Memo<(String, Sized, u32, usize), String> = Memo::new(SENTENCES_KEPT);
 }
 
 /// The width this content draws at, from the shaper's own paragraph over
@@ -60,21 +76,21 @@ thread_local! {
 /// faces, loaded once on the first call, so a test and the screen measure
 /// the same face. A frame measures the same lines again, so the width is
 /// kept and a miss shapes it.
-pub fn measured(content: &str, size: f32) -> f32 {
-    let key = (content.to_string(), size.to_bits());
-    MEASURED_WIDTHS.with(|widths| widths.get(key, || shaped_width(content, size)))
+pub fn measured(content: &str, face: Typeface) -> f32 {
+    let key = (content.to_string(), face.key());
+    MEASURED_WIDTHS.with(|widths| widths.get(key, || shaped_width(content, face)))
 }
 
-fn shaped_width(content: &str, size: f32) -> f32 {
+fn shaped_width(content: &str, face: Typeface) -> f32 {
     use iced_winit::core::text::{Paragraph, Text, Wrapping};
     static FACES: std::sync::Once = std::sync::Once::new();
     FACES.call_once(liken_iced::font::load);
     let paragraph = iced_wgpu::graphics::text::Paragraph::with_text(Text {
         content,
         bounds: iced_winit::core::Size::INFINITE,
-        size: Pixels(size),
-        line_height: LineHeight::Absolute(Pixels(size * LEADING)),
-        font: Font::with_name(look::FONT),
+        size: Pixels(face.size),
+        line_height: LineHeight::Absolute(Pixels(face.size * LEADING)),
+        font: face.font,
         align_x: Alignment::Left,
         align_y: Vertical::Top,
         shaping: Shaping::Advanced,
@@ -83,12 +99,12 @@ fn shaped_width(content: &str, size: f32) -> f32 {
     paragraph.min_width()
 }
 
-/// The content cut to what one line of this width holds at this size,
+/// The content cut to what one line of this width holds in this face,
 /// with an ellipsis where it was cut. A caption band is one line tall,
 /// and a line the shaper wrapped would show the tops of its second line
 /// inside the band's clip.
-pub fn cut(content: &str, size: f32, width: f32) -> String {
-    let room = fits(size, width);
+pub fn cut(content: &str, face: Typeface, width: f32) -> String {
+    let room = fits(face, width);
     if content.chars().count() <= room {
         return content.to_string();
     }
@@ -101,20 +117,20 @@ pub fn cut(content: &str, size: f32, width: f32) -> String {
 /// can call a caption short enough that the shaper sets wider than its
 /// band, so a caption that has to fit exactly is cut here. The cut is
 /// kept because a page measures the same facts line on every frame.
-pub fn measured_cut(content: &str, size: f32, width: f32) -> String {
-    let key = (content.to_string(), size.to_bits(), width.to_bits());
-    MEASURED_CUTS.with(|cuts| cuts.get(key, || cut_to_width(content, size, width)))
+pub fn measured_cut(content: &str, face: Typeface, width: f32) -> String {
+    let key = (content.to_string(), face.key(), width.to_bits());
+    MEASURED_CUTS.with(|cuts| cuts.get(key, || cut_to_width(content, face, width)))
 }
 
-fn cut_to_width(content: &str, size: f32, width: f32) -> String {
-    if measured(content, size) <= width {
+fn cut_to_width(content: &str, face: Typeface, width: f32) -> String {
+    if measured(content, face) <= width {
         return content.to_string();
     }
     let letters: Vec<char> = content.chars().collect();
     let (mut kept, mut over) = (0, letters.len());
     while kept < over {
         let middle = (kept + over).div_ceil(2);
-        match measured(&ellipsed(&letters[..middle]), size) <= width {
+        match measured(&ellipsed(&letters[..middle]), face) <= width {
             true => kept = middle,
             false => over = middle - 1,
         }
@@ -129,17 +145,17 @@ fn ellipsed(letters: &[char]) -> String {
     format!("{}\u{2026}", kept.trim_end())
 }
 
-/// The content broken into the lines this width holds at this size, on the
+/// The content broken into the lines this width holds in this face, on the
 /// spaces between its words, from the shaper's own measure. A word wider than
 /// the line takes a line of its own and runs past the width. A caller that
 /// stacks the lines itself wraps here, because the shaper's own wrap draws
 /// the lines but answers no count of them, and the caller needs the count to
 /// place what follows.
-pub fn wrapped(content: &str, size: f32, width: f32) -> Vec<String> {
+pub fn wrapped(content: &str, face: Typeface, width: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for word in content.split_whitespace() {
         match lines.last_mut() {
-            Some(line) if measured(&format!("{line} {word}"), size) <= width => {
+            Some(line) if measured(&format!("{line} {word}"), face) <= width => {
                 line.push(' ');
                 line.push_str(word);
             }
@@ -150,7 +166,7 @@ pub fn wrapped(content: &str, size: f32, width: f32) -> Vec<String> {
 }
 
 /// The content cut to the whole sentences that `cap` lines of this width
-/// hold at this size, so a cut plot ends on its own full stop and not in
+/// hold in this face, so a cut plot ends on its own full stop and not in
 /// the middle of a thought. Content the lines hold whole comes back whole.
 /// Where the lines cannot hold even the first sentence, they hold as many
 /// words as they can and the last line ends on an ellipsis.
@@ -159,26 +175,26 @@ pub fn wrapped(content: &str, size: f32, width: f32) -> Vec<String> {
 /// lines of the answer are the first lines of the whole content and the
 /// walk stops at the first word past the cap. The answer is kept because
 /// the banner draws the same plot on every frame.
-pub fn sentences(content: &str, size: f32, width: f32, cap: usize) -> String {
-    let key = (content.to_string(), size.to_bits(), width.to_bits(), cap);
-    SENTENCES.with(|sentences| sentences.get(key, || sentences_of(content, size, width, cap)))
+pub fn sentences(content: &str, face: Typeface, width: f32, cap: usize) -> String {
+    let key = (content.to_string(), face.key(), width.to_bits(), cap);
+    SENTENCES.with(|sentences| sentences.get(key, || sentences_of(content, face, width, cap)))
 }
 
-fn sentences_of(content: &str, size: f32, width: f32, cap: usize) -> String {
+fn sentences_of(content: &str, face: Typeface, width: f32, cap: usize) -> String {
     let words: Vec<&str> = content.split_whitespace().collect();
     let mut lines: Vec<String> = Vec::new();
     let mut whole = 0;
     for (index, word) in words.iter().enumerate() {
         let joins = lines
             .last()
-            .is_some_and(|line| measured(&format!("{line} {word}"), size) <= width);
+            .is_some_and(|line| measured(&format!("{line} {word}"), face) <= width);
         if joins {
             if let Some(line) = lines.last_mut() {
                 line.push(' ');
                 line.push_str(word);
             }
         } else if lines.len() == cap {
-            return cut_at(&words, whole, lines, size, width);
+            return cut_at(&words, whole, lines, face, width);
         } else {
             lines.push(word.to_string());
         }
@@ -191,12 +207,18 @@ fn sentences_of(content: &str, size: f32, width: f32, cap: usize) -> String {
 
 // The words through the last whole sentence, or the lines with an
 // ellipsis where no sentence ended inside them.
-fn cut_at(words: &[&str], whole: usize, mut lines: Vec<String>, size: f32, width: f32) -> String {
+fn cut_at(
+    words: &[&str],
+    whole: usize,
+    mut lines: Vec<String>,
+    face: Typeface,
+    width: f32,
+) -> String {
     if whole > 0 {
         return words[..whole].join(" ");
     }
     if let Some(last) = lines.last_mut() {
-        while measured(&format!("{last}\u{2026}"), size) > width {
+        while measured(&format!("{last}\u{2026}"), face) > width {
             match last.rfind(' ') {
                 Some(space) => last.truncate(space),
                 None => break,
@@ -230,14 +252,14 @@ fn ends_sentence(word: &str, next: Option<&str>) -> bool {
     !initial && starts
 }
 
-/// How many lines this content takes at this size and width. The count
+/// How many lines this content takes in this face at this width. The count
 /// is an estimate from the number of characters, because the shaper runs
 /// on the draw path and the page decides its geometry before it draws.
-pub fn lines(content: &str, size: f32, width: f32) -> usize {
+pub fn lines(content: &str, face: Typeface, width: f32) -> usize {
     if content.is_empty() {
         return 0;
     }
-    content.chars().count().div_ceil(fits(size, width).max(1))
+    content.chars().count().div_ceil(fits(face, width).max(1))
 }
 
 /// The height a number of lines takes at this size.
@@ -254,44 +276,36 @@ pub fn line(
     content: &str,
     at: Point,
     size: f32,
-    color: Color,
+    pen: Pen,
     width: f32,
 ) -> f32 {
-    line_in(
-        frame,
-        content,
-        at,
-        (size, Font::with_name(look::FONT)),
-        color,
-        width,
-    )
+    line_in(frame, content, at, pen.face(size), pen.color, width)
 }
 
-/// One line at a size, in a named face, so a tagline draws in the
-/// family's italic while every other line keeps the roman one.
+/// One line in a named face, so a tagline draws in the family's italic
+/// while every other line keeps the upright face of its pen.
 pub fn line_in(
     frame: &mut canvas::Frame<Renderer>,
     content: &str,
     at: Point,
-    (size, font): (f32, Font),
+    face: Typeface,
     color: Color,
     width: f32,
 ) -> f32 {
     if content.is_empty() {
         return 0.0;
     }
-    let mut text = label(
+    let text = set(
         content,
         at,
-        size,
+        face,
         color,
         Alignment::Left,
         Vertical::Top,
         width,
     );
-    text.font = font;
     crate::views::ink::ink(frame, text);
-    height(lines(content, size, width), size)
+    height(lines(content, face, width), face.size)
 }
 
 /// One line centered in its band and clipped to it, so a long line never
@@ -304,9 +318,10 @@ pub fn centered(
     content: &str,
     band: Rectangle,
     size: f32,
-    color: Color,
+    pen: Pen,
 ) {
-    shown(frame, &cut(content, size, band.width), band, size, color);
+    let cut = cut(content, pen.face(size), band.width);
+    shown(frame, &cut, band, size, pen);
 }
 
 /// One line centered in its band and clipped to it, drawn as it stands.
@@ -317,28 +332,20 @@ pub fn shown(
     content: &str,
     band: Rectangle,
     size: f32,
-    color: Color,
+    pen: Pen,
 ) {
-    faced(
-        frame,
-        content,
-        band,
-        size,
-        color,
-        Font::with_name(look::FONT),
-    );
+    faced(frame, content, band, pen.face(size), pen.color);
 }
 
 /// One line centered in its band and clipped to it, in a named face, so
 /// a caption's second line draws in the family's italic while every
-/// other line keeps the roman one.
+/// other line keeps the upright face of its pen.
 pub fn faced(
     frame: &mut canvas::Frame<Renderer>,
     content: &str,
     band: Rectangle,
-    size: f32,
+    face: Typeface,
     color: Color,
-    font: Font,
 ) {
     if content.is_empty() {
         return;
@@ -346,18 +353,15 @@ pub fn faced(
     crate::views::clip::within(frame, band, |frame| {
         crate::views::ink::ink(
             frame,
-            canvas::Text {
-                font,
-                ..label(
-                    content,
-                    Point::new(band.center_x(), band.y),
-                    size,
-                    color,
-                    Alignment::Center,
-                    Vertical::Top,
-                    f32::INFINITY,
-                )
-            },
+            set(
+                content,
+                Point::new(band.center_x(), band.y),
+                face,
+                color,
+                Alignment::Center,
+                Vertical::Top,
+                f32::INFINITY,
+            ),
         );
     });
 }
@@ -376,9 +380,9 @@ pub fn upward(
     content: &str,
     at: Rectangle,
     size: f32,
-    color: Color,
+    pen: Pen,
 ) {
-    turned(frame, content, at, size, color, -FRAC_PI_2);
+    turned(frame, content, at, size, pen, -FRAC_PI_2);
 }
 
 /// The same quarter turn the other way, so the line reads from the head
@@ -389,9 +393,9 @@ pub fn downward(
     content: &str,
     at: Rectangle,
     size: f32,
-    color: Color,
+    pen: Pen,
 ) {
-    turned(frame, content, at, size, color, FRAC_PI_2);
+    turned(frame, content, at, size, pen, FRAC_PI_2);
 }
 
 // One line turned this far about the middle of its box.
@@ -400,7 +404,7 @@ fn turned(
     content: &str,
     at: Rectangle,
     size: f32,
-    color: Color,
+    pen: Pen,
     angle: f32,
 ) {
     frame.with_save(|frame| {
@@ -412,7 +416,7 @@ fn turned(
                 content,
                 Point::ORIGIN,
                 size,
-                color,
+                pen,
                 Alignment::Center,
                 Vertical::Center,
                 // The words are cut to the box already, and a width the
@@ -432,61 +436,55 @@ pub fn block(
     content: &str,
     at: Point,
     size: f32,
-    color: Color,
+    pen: Pen,
     width: f32,
     cap: usize,
 ) -> f32 {
-    block_in(
-        frame,
-        content,
-        at,
-        (size, Font::with_name(look::FONT)),
-        color,
-        width,
-        cap,
-    )
+    block_in(frame, content, at, pen.face(size), pen.color, width, cap)
 }
 
 /// The height a block of this content takes once [`block`] cuts it to
 /// `cap` lines. A page that places another block under this one asks
 /// here, so the space the page leaves and the lines the block draws are
 /// one count.
-pub fn block_height(content: &str, size: f32, width: f32, cap: usize) -> f32 {
-    height(clamp::kept(content, size, width, cap).1, size)
+pub fn block_height(content: &str, face: Typeface, width: f32, cap: usize) -> f32 {
+    height(
+        clamp::kept(content, face.measure(), width, cap).1,
+        face.size,
+    )
 }
 
-/// A block at a size, in a named face, so a tagline draws in the
-/// family's italic while every other block keeps the roman one.
+/// A block in a named face, so a tagline draws in the family's italic
+/// while every other block keeps the upright face of its pen.
 pub fn block_in(
     frame: &mut canvas::Frame<Renderer>,
     content: &str,
     at: Point,
-    (size, font): (f32, Font),
+    face: Typeface,
     color: Color,
     width: f32,
     cap: usize,
 ) -> f32 {
-    let (kept, taken) = clamp::kept(content, size, width, cap);
+    let (kept, taken) = clamp::kept(content, face.measure(), width, cap);
     if taken == 0 {
         return 0.0;
     }
-    let height = height(taken, size);
+    let height = height(taken, face.size);
     let block = area(at.x, at.y, width, height);
 
     // The lines are broken already, so the shaper draws them as they
     // stand and wraps none of them again. The clip keeps a word wider
     // than the column inside the space the page gave the block.
     crate::views::clip::within(frame, block, |frame| {
-        let mut text = label(
+        let text = set(
             &kept,
             at,
-            size,
+            face,
             color,
             Alignment::Left,
             Vertical::Top,
             f32::INFINITY,
         );
-        text.font = font;
         crate::views::ink::ink(frame, text);
     });
 
@@ -496,16 +494,17 @@ pub fn block_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look;
 
-    // The size and the width the sentence cases are set at: about forty
+    // The face and the width the sentence cases are set at: about forty
     // characters a line.
-    const SIZE: f32 = 25.0;
+    const FACE: Typeface = Typeface::regular(25.0);
     const WIDTH: f32 = 500.0;
 
     #[test]
     fn a_plot_the_lines_hold_whole_stays_whole() {
         let plot = "A spy goes to Harlem. He meets a voodoo priest.";
-        assert_eq!(sentences(plot, SIZE, WIDTH, 2), plot);
+        assert_eq!(sentences(plot, FACE, WIDTH, 2), plot);
     }
 
     #[test]
@@ -513,12 +512,12 @@ mod tests {
         let plot = "A spy goes to Harlem. He meets a voodoo priest who reads \
                     the cards. Then he follows a heroin trail to the bayou and \
                     a gangster boss who runs it from a restaurant.";
-        let shown = sentences(plot, SIZE, WIDTH, 2);
+        let shown = sentences(plot, FACE, WIDTH, 2);
         assert_eq!(
             shown,
             "A spy goes to Harlem. He meets a voodoo priest who reads the cards."
         );
-        assert!(wrapped(&shown, SIZE, WIDTH).len() <= 2);
+        assert!(wrapped(&shown, FACE, WIDTH).len() <= 2);
     }
 
     #[test]
@@ -527,7 +526,7 @@ mod tests {
                     Then a long chase across the river ends at a farm full of \
                     crocodiles and a boat yard.";
         assert_eq!(
-            sentences(plot, SIZE, WIDTH, 2),
+            sentences(plot, FACE, WIDTH, 2),
             "Bond meets Mr. Big and J. W. Pepper on the bayou."
         );
     }
@@ -535,105 +534,161 @@ mod tests {
     #[test]
     fn a_first_sentence_the_lines_cannot_hold_ends_in_an_ellipsis() {
         let plot = "word ".repeat(60) + "end.";
-        let shown = sentences(&plot, SIZE, WIDTH, 2);
+        let shown = sentences(&plot, FACE, WIDTH, 2);
         assert!(shown.ends_with('\u{2026}'), "{shown}");
-        assert_eq!(wrapped(&shown, SIZE, WIDTH).len(), 2);
+        assert_eq!(wrapped(&shown, FACE, WIDTH).len(), 2);
     }
 
     #[test]
     fn a_caption_longer_than_its_band_ends_in_an_ellipsis() {
-        let room = fits(16.0, 120.0);
+        let room = fits(Typeface::regular(16.0), 120.0);
         let long: String = "a".repeat(room + 5);
-        let shown = cut(&long, 16.0, 120.0);
+        let shown = cut(&long, Typeface::regular(16.0), 120.0);
         assert_eq!(shown.chars().count(), room);
         assert!(shown.ends_with('\u{2026}'));
-        assert_eq!(cut("short", 16.0, 120.0), "short");
+        assert_eq!(cut("short", Typeface::regular(16.0), 120.0), "short");
     }
 
     #[test]
     fn a_caption_the_shaper_sets_wider_than_its_band_is_cut_to_fit_it() {
         let long = "W".repeat(40);
-        let shown = measured_cut(&long, 18.0, 200.0);
+        let shown = measured_cut(&long, Typeface::regular(18.0), 200.0);
         assert!(shown.ends_with('\u{2026}'));
         assert!(shown.chars().count() < long.chars().count());
-        assert!(measured(&shown, 18.0) <= 200.0);
+        assert!(measured(&shown, Typeface::regular(18.0)) <= 200.0);
     }
 
     #[test]
     fn a_caption_the_shaper_sets_inside_its_band_is_cut_nowhere() {
         assert_eq!(
-            measured_cut("Specimen 0001", 18.0, 2_000.0),
+            measured_cut("Specimen 0001", Typeface::regular(18.0), 2_000.0),
             "Specimen 0001"
         );
-        assert_eq!(measured_cut("", 18.0, 200.0), "");
+        assert_eq!(measured_cut("", Typeface::regular(18.0), 200.0), "");
     }
 
     #[test]
     fn a_band_too_narrow_for_one_letter_holds_the_ellipsis_alone() {
-        assert_eq!(measured_cut("Specimen 0001", 18.0, 0.0), "\u{2026}");
+        assert_eq!(
+            measured_cut("Specimen 0001", Typeface::regular(18.0), 0.0),
+            "\u{2026}"
+        );
     }
 
     #[test]
     fn a_wrap_breaks_the_words_into_the_lines_the_width_holds() {
-        let lines = wrapped("Years from the Long Survey", 18.0, 80.0);
+        let lines = wrapped("Years from the Long Survey", Typeface::regular(18.0), 80.0);
         assert!(lines.len() > 1, "{lines:?}");
         assert_eq!(lines.concat().replace(' ', ""), "YearsfromtheLongSurvey");
         for line in &lines {
             assert!(
-                measured(line, 18.0) <= 80.0 || !line.contains(' '),
+                measured(line, Typeface::regular(18.0)) <= 80.0 || !line.contains(' '),
                 "{line}"
             );
         }
-        assert_eq!(wrapped("Years from the Long Survey", 18.0, 400.0).len(), 1);
+        assert_eq!(
+            wrapped("Years from the Long Survey", Typeface::regular(18.0), 400.0).len(),
+            1
+        );
     }
 
     #[test]
     fn a_word_wider_than_the_line_takes_a_line_of_its_own() {
-        let lines = wrapped("Days from the Anthropocene", 18.0, 10.0);
+        let lines = wrapped("Days from the Anthropocene", Typeface::regular(18.0), 10.0);
         assert_eq!(lines, ["Days", "from", "the", "Anthropocene"]);
-        assert!(wrapped("", 18.0, 100.0).is_empty());
+        assert!(wrapped("", Typeface::regular(18.0), 100.0).is_empty());
     }
 
     #[test]
     fn a_short_block_is_one_line() {
-        assert_eq!(lines("A short plot.", 28.0, 900.0), 1);
+        assert_eq!(lines("A short plot.", Typeface::regular(28.0), 900.0), 1);
     }
 
     #[test]
     fn a_line_the_item_does_not_carry_takes_no_height() {
-        assert_eq!(lines("", 28.0, 900.0), 0);
+        assert_eq!(lines("", Typeface::regular(28.0), 900.0), 0);
         assert_eq!(height(0, 28.0), 0.0);
     }
 
     #[test]
     fn a_long_block_runs_past_four_lines() {
         let plot = "word ".repeat(80);
-        assert!(lines(&plot, 28.0, 900.0) > 4);
+        assert!(lines(&plot, Typeface::regular(28.0), 900.0) > 4);
     }
 
     #[test]
     fn a_narrow_block_holds_fewer_characters() {
         let plot = "word ".repeat(20);
-        assert!(lines(&plot, 28.0, 120.0) > lines(&plot, 28.0, 1800.0));
+        assert!(
+            lines(&plot, Typeface::regular(28.0), 120.0)
+                > lines(&plot, Typeface::regular(28.0), 1800.0)
+        );
     }
 
     #[test]
     fn a_band_holds_the_characters_its_width_allows() {
-        assert_eq!(fits(26.0, 320.0), 24);
-        assert_eq!(fits(26.0, 640.0), 49);
-        assert_eq!(fits(26.0, 0.0), 0);
+        assert_eq!(fits(Typeface::regular(26.0), 320.0), 24);
+        assert_eq!(fits(Typeface::regular(26.0), 640.0), 49);
+        assert_eq!(fits(Typeface::regular(26.0), 0.0), 0);
     }
 
     #[test]
     fn a_width_and_a_count_of_characters_agree() {
-        assert_eq!(width("abcd", 26.0), 4.0 * 26.0 * ADVANCE);
-        assert_eq!(width("", 26.0), 0.0);
-        assert_eq!(fits(26.0, width("abcd", 26.0)), 4);
+        assert_eq!(width("abcd", Typeface::regular(26.0)), 4.0 * 26.0 * ADVANCE);
+        assert_eq!(width("", Typeface::regular(26.0)), 0.0);
+        assert_eq!(
+            fits(
+                Typeface::regular(26.0),
+                width("abcd", Typeface::regular(26.0))
+            ),
+            4
+        );
     }
 
     #[test]
     fn a_line_is_as_tall_as_its_size_and_its_leading() {
         assert_eq!(height(2, 30.0), 2.0 * 30.0 * LEADING);
+    }
+
+    const SEMIBOLD_FACE: Typeface = Typeface::upright(25.0, Weight::Semibold);
+
+    // The two faces share every cache, and a page of each kind can draw the
+    // same words, so each width comes back for its own face in any order.
+    #[test]
+    fn the_same_words_have_a_width_of_their_own_in_each_face() {
+        let words = "Two faces of one line";
+        let regular = measured(words, FACE);
+        let semibold = measured(words, SEMIBOLD_FACE);
+        assert!(semibold > regular * 1.02, "{semibold} over {regular}");
+        assert_eq!(measured(words, FACE), regular);
+        assert!(width(words, SEMIBOLD_FACE) > width(words, FACE));
+    }
+
+    #[test]
+    fn a_semibold_line_is_cut_and_wrapped_to_its_own_width() {
+        let room = measured(FACTS, FACE);
+        assert_eq!(measured_cut(FACTS, FACE, room), FACTS);
+        let shown = measured_cut(FACTS, SEMIBOLD_FACE, room);
+        assert!(shown.ends_with('\u{2026}'), "{shown}");
+        assert!(measured(&shown, SEMIBOLD_FACE) <= room);
+
+        for line in clamp::clamped(PLOT, SEMIBOLD_FACE, WIDTH, 4) {
+            assert!(measured(&line, SEMIBOLD_FACE) <= WIDTH, "{line}");
+        }
+    }
+
+    // The words fit two lines of the regular face to the last pixel, so the
+    // semibold ones need a third.
+    #[test]
+    fn a_block_is_as_tall_as_the_lines_of_the_face_it_draws_in() {
+        let line = "a plot that fills its line";
+        let block = [line; 2].join(" ");
+        let room = measured(line, FACE);
+        assert_eq!(block_height(&block, FACE, room, 4), height(2, FACE.size));
+        assert_eq!(
+            block_height(&block, SEMIBOLD_FACE, room, 4),
+            height(3, FACE.size)
+        );
     }
 
     // One facts line and one plot, the two strings a title's page measures
@@ -650,15 +705,15 @@ mod tests {
     #[test]
     fn a_frame_that_measures_the_same_text_again_answers_from_the_cache() {
         // Load the faces and shape the strings once before the clock starts.
-        let _ = measured(FACTS, look::FACTS);
-        let _ = sentences(PLOT, look::TAGLINE, 700.0, 2);
+        let _ = measured(FACTS, Typeface::regular(look::FACTS));
+        let _ = sentences(PLOT, Typeface::regular(look::TAGLINE), 700.0, 2);
 
         let started = std::time::Instant::now();
         let (mut widths, mut cut, mut shown) = (0.0_f32, 0_usize, 0_usize);
         for _ in 0..100 {
-            widths += measured(FACTS, look::FACTS);
-            cut += measured_cut(FACTS, look::FACTS, 420.0).len();
-            shown += sentences(PLOT, look::TAGLINE, 700.0, 2).len();
+            widths += measured(FACTS, Typeface::regular(look::FACTS));
+            cut += measured_cut(FACTS, Typeface::regular(look::FACTS), 420.0).len();
+            shown += sentences(PLOT, Typeface::regular(look::TAGLINE), 700.0, 2).len();
         }
         let elapsed = started.elapsed();
 

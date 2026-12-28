@@ -29,6 +29,7 @@ use std::cell::RefCell;
 use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
+use iced_winit::core::font::Weight;
 use iced_winit::core::{Element, Rectangle, Theme};
 
 use self::facts::Released;
@@ -391,6 +392,16 @@ impl Screen {
             ),
             Self::Home(screen) => screen.grounded(bounds, at),
             Self::Wall(_) | Self::Person(_) | Self::Franchise(_) => None,
+        }
+    }
+
+    /// Place the words of a title's page for the weight they draw in. Every
+    /// other screen draws regular words.
+    pub fn weigh(&mut self, weight: Weight) {
+        match self {
+            Self::Movie(screen) => screen.weigh(weight),
+            Self::Series(screen) => screen.weight = weight,
+            Self::Home(_) | Self::Wall(_) | Self::Person(_) | Self::Franchise(_) => {}
         }
     }
 
@@ -1161,7 +1172,12 @@ mod tests {
         );
         item.fit(200.0);
         assert!(item.fitted().ends_with('\u{2026}'));
-        assert!(crate::views::text::measured(item.fitted(), crate::look::CAPTION) <= 200.0);
+        assert!(
+            crate::views::text::measured(
+                item.fitted(),
+                crate::look::Typeface::regular(crate::look::CAPTION)
+            ) <= 200.0
+        );
         assert_eq!(item.under_fitted(), item.under());
     }
 
@@ -1185,8 +1201,14 @@ mod tests {
             ),
         ];
         fitted_strip(&mut items);
-        let poster = crate::views::text::measured(items[0].fitted(), crate::look::CAPTION);
-        let still = crate::views::text::measured(items[1].fitted(), crate::look::CAPTION);
+        let poster = crate::views::text::measured(
+            items[0].fitted(),
+            crate::look::Typeface::regular(crate::look::CAPTION),
+        );
+        let still = crate::views::text::measured(
+            items[1].fitted(),
+            crate::look::Typeface::regular(crate::look::CAPTION),
+        );
         assert!(poster <= strip::caption_width(POSTER));
         assert!(still > poster);
     }

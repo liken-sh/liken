@@ -12,7 +12,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::{Card, Picture, Tone, area, artwork, label, scroll, text, wall};
 use crate::art::Art;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 
 /// The height of a headshot. It is smaller than a strip's poster, so
 /// the three stripes of a page take less than the episode wall above
@@ -150,19 +150,14 @@ pub fn draw<T: Card, A: Art>(
             Tone::Full,
         );
         let name = captioned(slot);
-        let cut = |line: &str| text::measured_cut(line, look::FACE, name.width);
-        text::shown(frame, &cut(person.name()), name, look::FACE, ink.text);
+        let cut = |line: &str, face: Typeface| text::measured_cut(line, face, name.width);
+        let called = cut(person.name(), ink.text.face(look::FACE));
+        text::shown(frame, &called, name, look::FACE, ink.text);
         // The second line draws the way a card's does, small, faint, and
         // italic, so a headshot and a poster read as one.
-        let band = under(name);
-        text::faced(
-            frame,
-            &cut(person.detail()),
-            band,
-            look::FACE,
-            ink.faint,
-            look::ITALIC,
-        );
+        let italic = Typeface::italic(look::FACE);
+        let detail = cut(person.detail(), italic.measure());
+        text::faced(frame, &detail, under(name), italic, ink.faint.color);
     }
 }
 
@@ -220,8 +215,11 @@ mod tests {
             "MMMMMMMMMMMMMMMM",
             "Dr. Ada Marlowe",
         ] {
-            let cut = text::measured_cut(line, look::FACE, first.width);
-            assert!(text::measured(&cut, look::FACE) <= first.width, "{cut}");
+            let cut = text::measured_cut(line, Typeface::regular(look::FACE), first.width);
+            assert!(
+                text::measured(&cut, Typeface::regular(look::FACE)) <= first.width,
+                "{cut}"
+            );
         }
     }
 

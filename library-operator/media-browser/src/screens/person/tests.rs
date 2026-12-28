@@ -60,7 +60,12 @@ fn the_read_cuts_every_card_to_the_band_the_row_draws_its_caption_in() {
     for credit in &page.credits {
         let fitted = &credit.item.fitted;
         assert!(fitted.ends_with('\u{2026}'), "{fitted}");
-        assert!(crate::views::text::measured(fitted, crate::look::CAPTION) <= drawn);
+        assert!(
+            crate::views::text::measured(
+                fitted,
+                crate::look::Typeface::regular(crate::look::CAPTION)
+            ) <= drawn
+        );
     }
 }
 

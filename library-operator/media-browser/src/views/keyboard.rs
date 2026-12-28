@@ -301,7 +301,7 @@ mod tests {
     fn the_widest_word_a_cell_shows_fits_inside_it() {
         for word in CELLS {
             assert!(
-                text::measured(shown(word), look::CONTROL) < CELL,
+                text::measured(shown(word), look::Typeface::regular(look::CONTROL)) < CELL,
                 "{}",
                 shown(word)
             );

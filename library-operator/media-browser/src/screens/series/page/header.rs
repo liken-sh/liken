@@ -63,6 +63,7 @@ pub(crate) fn status_line<'a>(
         people: &[],
         marks,
         focus,
+        weight: series.weight,
         width: match still {
             Some(_) => COLUMN,
             None => 0.0,
@@ -162,13 +163,13 @@ impl<A: Art> Page<'_, A> {
         };
         // Each line is cut to one line with an ellipsis, so it never ends on a
         // comma.
-        for (content, top, color) in [
+        for (content, top, pen) in [
             (series.facts.as_str(), layout::FACTS, ink.muted),
             (name, head.episode, ink.text),
             (&aired, head.aired, ink.muted),
         ] {
-            let content = text::measured_cut(content, look::FACTS, COLUMN);
-            text::line(frame, &content, at(top), look::FACTS, color, COLUMN);
+            let content = text::measured_cut(content, pen.face(look::FACTS), COLUMN);
+            text::line(frame, &content, at(top), look::FACTS, pen, COLUMN);
         }
         text::block(
             frame,

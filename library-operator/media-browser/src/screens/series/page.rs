@@ -269,7 +269,11 @@ fn foot_at(placed: &Placed, offset: f32) -> (Point, f32) {
 /// nothing past the last.
 pub(super) fn studio_box(series: &Series, placed: &Placed, index: usize) -> Option<Rectangle> {
     let (at, width) = foot_at(placed, placed.offset);
-    series.foot.placed(at, width).get(index).copied()
+    series
+        .foot
+        .placed(at, width, series.weight)
+        .get(index)
+        .copied()
 }
 
 /// The part of the wall's whole region the stills draw in: the
@@ -291,7 +295,9 @@ pub(super) fn placed(series: &Series, bounds: Rectangle) -> Placed {
         series.franchises.bands().len(),
         series.stripes.bands().len(),
         series.more.is_some(),
-        series.foot.height(region.width - 2.0 * inset),
+        series
+            .foot
+            .height(region.width - 2.0 * inset, series.weight),
     );
     let rest = layout.rest(
         seasons::standing(series),
@@ -388,6 +394,7 @@ pub(super) fn rows<'a>(
                 focus,
                 Some(Focus::Franchise(strip, Place::Heading)) if strip == index
             ),
+            weight: series.weight,
             region: place(*top, layout::strip_height()),
             scroll: None,
         }));
@@ -422,6 +429,7 @@ pub(super) fn rows<'a>(
             last: Some(more.last()),
             lines: card::LINES,
             headed: false,
+            weight: series.weight,
             region: place(top, layout::strip_height()),
             scroll: None,
         }));

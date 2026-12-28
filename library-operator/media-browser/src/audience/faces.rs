@@ -138,7 +138,7 @@ impl Faces {
             .iter()
             .map(|size| {
                 let side = side(*size, scale);
-                let pixels = disc(side, crate::look::Ink::black().muted)
+                let pixels = disc(side, crate::look::Ink::black().muted.color)
                     .into_raw()
                     .into();
                 (side, Image::at_scale(side, side, scale, pixels))

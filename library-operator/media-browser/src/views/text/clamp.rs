@@ -6,49 +6,50 @@
 //
 // The shaper measures every word of the block, and a page draws the same
 // block on every frame. So each cut is kept in a small cache, keyed by
-// the content, the size, the width, and the cap, and a frame that draws
+// the content, the face, the width, and the cap, and a frame that draws
 // the block again reads the cut instead of shaping a long plot word by
 // word.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::{measured, measured_cut, wrapped};
+use super::{Sized, measured, measured_cut, wrapped};
+use crate::look::Typeface;
 
-/// The content broken into at most `cap` lines of this width at this
-/// size, from the shaper's own measure. Content longer than `cap` lines
+/// The content broken into at most `cap` lines of this width in this
+/// face, from the shaper's own measure. Content longer than `cap` lines
 /// ends its last line at a sentence's end where one falls in that line,
 /// and otherwise after the last whole word that fits beside an ellipsis.
-pub fn clamped(content: &str, size: f32, width: f32, cap: usize) -> Vec<String> {
-    let mut lines = wrapped(content, size, width);
+pub fn clamped(content: &str, face: Typeface, width: f32, cap: usize) -> Vec<String> {
+    let mut lines = wrapped(content, face, width);
     if lines.len() <= cap {
         return lines;
     }
     lines.truncate(cap);
     if let Some(last) = lines.pop() {
-        lines.push(ended(&last, size, width));
+        lines.push(ended(&last, face, width));
     }
     lines
 }
 
 // The last line of a block that goes on past it.
-fn ended(line: &str, size: f32, width: f32) -> String {
+fn ended(line: &str, face: Typeface, width: f32) -> String {
     if let Some(end) = sentence_end(line) {
         return line[..end].to_string();
     }
     let mut words: Vec<&str> = line.split(' ').collect();
     while words.len() > 1 {
         let kept = ellipsed(&words.join(" "));
-        if measured(&kept, size) <= width {
+        if measured(&kept, face) <= width {
             return kept;
         }
         words.pop();
     }
     // One word fills the whole line, so the cut falls inside it.
     let kept = ellipsed(words[0]);
-    match measured(&kept, size) <= width {
+    match measured(&kept, face) <= width {
         true => kept,
-        false => measured_cut(words[0], size, width),
+        false => measured_cut(words[0], face, width),
     }
 }
 
@@ -105,9 +106,9 @@ fn abbreviated(word: &str) -> bool {
 // that opens draws its own, so a handful covers every frame.
 const KEPT: usize = 32;
 
-// What a cut is kept by: the content, the bits of the size and of the
-// width, and the cap.
-type Key = (String, u32, u32, usize);
+// What a cut is kept by: the content, the face, the bits of the width,
+// and the cap.
+type Key = (String, Sized, u32, usize);
 
 // One cut: the lines joined by line breaks, and how many there are.
 type Cut = (String, usize);
@@ -120,13 +121,13 @@ thread_local! {
 /// are, from the cache where this block was cut before. The cache is
 /// emptied when it fills, because every block a frame draws is cut
 /// again on the next frame and fills it again.
-pub fn kept(content: &str, size: f32, width: f32, cap: usize) -> (String, usize) {
-    let key = (content.to_string(), size.to_bits(), width.to_bits(), cap);
+pub fn kept(content: &str, face: Typeface, width: f32, cap: usize) -> (String, usize) {
+    let key = (content.to_string(), face.key(), width.to_bits(), cap);
     CUTS.with(|cuts| {
         if let Some(cut) = cuts.borrow().get(&key) {
             return cut.clone();
         }
-        let lines = clamped(content, size, width, cap);
+        let lines = clamped(content, face, width, cap);
         let cut = (lines.join("\n"), lines.len());
         let mut cuts = cuts.borrow_mut();
         if cuts.len() >= KEPT {
@@ -141,7 +142,7 @@ pub fn kept(content: &str, size: f32, width: f32, cap: usize) -> (String, usize)
 mod tests {
     use super::*;
 
-    const SIZE: f32 = 24.0;
+    const FACE: Typeface = Typeface::regular(24.0);
 
     // A plot of about six hundred characters with no sentence end until
     // its last word.
@@ -158,19 +159,19 @@ mod tests {
         let plot = plot();
         assert!(plot.len() > 600);
 
-        let lines = clamped(&plot, SIZE, 700.0, 4);
+        let lines = clamped(&plot, FACE, 700.0, 4);
 
         assert_eq!(lines.len(), 4);
         let last = lines.last().expect("four lines");
         assert!(last.ends_with('\u{2026}'), "{last}");
         assert!(!last.ends_with(" \u{2026}"), "{last}");
-        assert!(lines.iter().all(|line| measured(line, SIZE) <= 700.0));
+        assert!(lines.iter().all(|line| measured(line, FACE) <= 700.0));
     }
 
     #[test]
     fn the_ellipsis_follows_a_whole_word() {
         let plot = plot();
-        let lines = clamped(&plot, SIZE, 700.0, 4);
+        let lines = clamped(&plot, FACE, 700.0, 4);
         let last = lines
             .last()
             .expect("four lines")
@@ -187,7 +188,7 @@ mod tests {
     fn a_sentence_end_in_the_last_line_ends_the_block_there() {
         let plot = "The first sentence runs on for a while. The second one does too and keeps going \
                     well past the end of the line that holds it.";
-        let lines = clamped(plot, SIZE, 520.0, 1);
+        let lines = clamped(plot, FACE, 520.0, 1);
 
         assert_eq!(
             lines,
@@ -204,9 +205,9 @@ mod tests {
 
     #[test]
     fn a_plot_that_fits_keeps_every_word_and_no_ellipsis() {
-        let lines = clamped("A short plot.", SIZE, 700.0, 4);
+        let lines = clamped("A short plot.", FACE, 700.0, 4);
         assert_eq!(lines, vec!["A short plot.".to_string()]);
-        assert!(clamped("", SIZE, 700.0, 4).is_empty());
+        assert!(clamped("", FACE, 700.0, 4).is_empty());
     }
 
     #[test]
@@ -218,25 +219,25 @@ mod tests {
     #[test]
     fn one_word_wider_than_the_line_is_cut_inside_it() {
         let word = "Supercalifragilisticexpialidocious".repeat(2);
-        let lines = clamped(&format!("{word} {word}"), SIZE, 300.0, 1);
+        let lines = clamped(&format!("{word} {word}"), FACE, 300.0, 1);
 
         assert!(lines[0].ends_with('\u{2026}'));
-        assert!(measured(&lines[0], SIZE) <= 300.0);
+        assert!(measured(&lines[0], FACE) <= 300.0);
     }
 
     #[test]
     fn a_block_drawn_again_reads_the_same_cut() {
         let plot = plot();
-        let first = kept(&plot, SIZE, 700.0, 4);
+        let first = kept(&plot, FACE, 700.0, 4);
         assert_eq!(first.1, 4);
         assert_eq!(first.0.lines().count(), 4);
-        assert_eq!(kept(&plot, SIZE, 700.0, 4), first);
+        assert_eq!(kept(&plot, FACE, 700.0, 4), first);
     }
 
     #[test]
     fn a_full_cache_starts_again() {
         for index in 0..=KEPT {
-            kept(&format!("plot {index}"), SIZE, 700.0, 4);
+            kept(&format!("plot {index}"), FACE, 700.0, 4);
         }
         CUTS.with(|cuts| assert!(cuts.borrow().len() <= KEPT));
     }

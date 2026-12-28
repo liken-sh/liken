@@ -12,6 +12,7 @@ mod old_picture;
 mod picker;
 mod progress;
 mod screens;
+mod strokes;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

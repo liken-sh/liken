@@ -11,6 +11,7 @@ use iced_winit::core::{Point, Rectangle};
 use super::footing::Footing;
 use super::{Tone, area, curtain, label, paint, text};
 use crate::art::{Art, Image, Shown};
+use crate::look::{Pen, Typeface};
 
 /// What a page draws at its head.
 pub struct Title<'a> {
@@ -38,6 +39,12 @@ pub struct Title<'a> {
     /// it. A head with no logo draws its title as it always does, and
     /// the state fades that title under its own art.
     pub lifted: bool,
+}
+
+// The pen of a title. A title is regular at every size, and a long one shrinks
+// past the size at which the page's own pen is semibold.
+fn pen(footing: &Footing) -> Pen {
+    Pen::regular(footing.ink.text.color)
 }
 
 /// Draw the head on this page. A logo on its way leaves its box empty,
@@ -70,10 +77,10 @@ pub fn title<A: Art>(
     crate::views::ink::ink(
         frame,
         label(
-            &text::measured_cut(head.name, size, head.width),
+            &text::measured_cut(head.name, Typeface::regular(size), head.width),
             Point::new(head.at.x, head.at.center_y()),
             size,
-            footing.ink.text,
+            pen(footing),
             Alignment::Left,
             Vertical::Center,
             f32::INFINITY,
@@ -112,7 +119,7 @@ const STEP: f32 = 2.0;
 // The largest size this name fits its width at, on one line.
 fn size(name: &str, width: f32) -> f32 {
     let mut size = LARGEST;
-    while size > SMALLEST && text::measured(name, size) > width {
+    while size > SMALLEST && text::measured(name, Typeface::regular(size)) > width {
         size -= STEP;
     }
     size
@@ -130,8 +137,10 @@ pub fn logo<A: Art>(store: &mut A, library: &str, art: &str, width: u32, height:
 mod tests {
     use iced_winit::core::Color;
 
+    use iced_winit::core::font::Weight;
+
     use super::*;
-    use crate::art::{Ground, PageColor};
+    use crate::art::{Ground, PageColor, Shape};
 
     #[test]
     fn a_wide_logo_stands_where_the_page_puts_it_in_its_box() {
@@ -151,7 +160,7 @@ mod tests {
 
     fn page_of(level: u8) -> Footing {
         let color = Color::from_rgb8(level, level, level);
-        Footing::on(Ground {
+        let ground = Ground {
             image: flat(level),
             page: PageColor {
                 pale: level > 0x80,
@@ -161,7 +170,8 @@ mod tests {
                 chroma: 0.0,
             },
             strip_dark: level > 0x80,
-        })
+        };
+        Footing::on(ground, Shape::Film)
     }
 
     #[test]
@@ -181,11 +191,24 @@ mod tests {
     }
 
     #[test]
+    fn a_title_on_a_pale_page_is_regular_at_every_size_it_shrinks_to() {
+        let footing = page_of(0xe0);
+        assert_eq!(
+            footing.ink.text.face(SMALLEST).font.weight,
+            Weight::Semibold
+        );
+        for size in [LARGEST, SMALLEST] {
+            assert_eq!(pen(&footing).face(size), Typeface::regular(size));
+        }
+        assert_eq!(pen(&footing).color, footing.ink.text.color);
+    }
+
+    #[test]
     fn a_long_title_draws_smaller_until_it_fits_and_a_short_one_does_not() {
         assert_eq!(size("One", 700.0), LARGEST);
         let long = "A Long Title of a Film That Needs a Smaller Size";
         let fitted = size(long, 700.0);
         assert!(fitted < LARGEST);
-        assert!(fitted == SMALLEST || text::measured(long, fitted) <= 700.0);
+        assert!(fitted == SMALLEST || text::measured(long, Typeface::regular(fitted)) <= 700.0);
     }
 }

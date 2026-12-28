@@ -11,7 +11,7 @@ use iced_widget::canvas;
 use iced_winit::core::{Color, Rectangle};
 
 use super::{area, rounded, text};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 
 /// One stretch of rows: the words on it, the first and the last row it covers,
 /// and the lane it draws in. `first` and `last` are row indices in the wall
@@ -122,7 +122,7 @@ fn lane_x(region: Rectangle, lane: f32, side: Side) -> f32 {
 pub fn fits(region: Rectangle, longest: &str) -> usize {
     holding(
         region.height * TOLERANCE,
-        text::width(longest, look::HEADING) + SLACK + GAP,
+        text::width(longest, Typeface::regular(look::HEADING)) + SLACK + GAP,
     )
 }
 
@@ -257,8 +257,12 @@ fn written(
     region: Rectangle,
     content: &str,
 ) {
-    let shown = text::cut(content, look::HEADING, bounds.height);
-    let at = label_box(bounds, region, text::width(&shown, look::HEADING) + SLACK);
+    let shown = text::cut(content, Typeface::regular(look::HEADING), bounds.height);
+    let at = label_box(
+        bounds,
+        region,
+        text::width(&shown, Typeface::regular(look::HEADING)) + SLACK,
+    );
     text::downward(frame, &shown, at, look::HEADING, Ink::black().text);
 }
 

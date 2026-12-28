@@ -176,10 +176,11 @@ the top that holds the clock and the search glass. The strip is at the
 top right on every screen, where the idle screen has its clock. The page of a
 movie or a series takes its color from its own backdrop, so one page is
 white and the next one is dark, and the text is dark or light to match.
-The clock and the glass are over the backdrop there, so they are dark
-or light to match the picture behind them. The backdrop of a movie's page scrolls away with the page, so
-the rows of posters and headshots are on the plain color. Right
-from the last
+On a pale page the small text is also heavier, so you can read it from
+across the room. The clock and the glass are over the backdrop there,
+so they are dark or light to match the picture behind them. The
+backdrop of a movie's page scrolls away with the page, so the rows of
+posters and headshots are on the plain color. Right from the last
 column of a long wall puts focus on the rail. The rail is the bars at
 the right edge, and they jump through the wall by year, decade,
 letter, rating, or season.

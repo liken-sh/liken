@@ -69,7 +69,7 @@ fn the_words_read_on_the_ground_of_white_art() {
         let [red, green, blue, _] = color.into_linear();
         0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
     };
-    for color in [QUIET, Ink::black().text, Ink::black().accent] {
+    for color in [QUIET, Ink::black().text.color, Ink::black().accent] {
         let ratio = light(color) / (GROUND_TONE + 0.05);
         assert!(ratio >= 4.5, "{color:?}: {ratio}");
     }

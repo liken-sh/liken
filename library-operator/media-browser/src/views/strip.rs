@@ -9,6 +9,7 @@
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
+use iced_winit::core::font::Weight;
 use iced_winit::core::text::Alignment;
 use iced_winit::core::{Point, Rectangle};
 
@@ -19,7 +20,7 @@ use super::{
 use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 
 /// The height of a poster in the strip.
 /// Every slot of a strip is this tall, whatever its ratio.
@@ -82,7 +83,7 @@ pub const DOT: &str = " · ";
 // before the dot.
 fn headed(frame: &mut canvas::Frame<Renderer>, ink: &Ink, region: Rectangle, heading: &str) {
     let (name, _) = split(heading);
-    for (content, color) in [(heading, ink.muted), (name, ink.text)] {
+    for (content, pen) in [(heading, ink.muted), (name, ink.text)] {
         if content.is_empty() {
             continue;
         }
@@ -92,7 +93,7 @@ fn headed(frame: &mut canvas::Frame<Renderer>, ink: &Ink, region: Rectangle, hea
                 content,
                 Point::new(region.x, region.y),
                 look::HEADING,
-                color,
+                pen,
                 Alignment::Left,
                 Vertical::Top,
                 region.width,
@@ -106,10 +107,10 @@ fn headed(frame: &mut canvas::Frame<Renderer>, ink: &Ink, region: Rectangle, hea
 // heading's words as the shaper sets them. The estimate the captions cut
 // by would put the circles a wide space off, so the shaper measures the
 // words.
-pub fn circles_box(region: Rectangle, heading: &str, count: usize) -> Rectangle {
+pub fn circles_box(region: Rectangle, heading: &str, face: Typeface, count: usize) -> Rectangle {
     let height = text::height(1, look::HEADING);
     area(
-        region.x + text::measured(heading.trim_end(), look::HEADING) + clock::strip::CIRCLE / 2.0,
+        region.x + text::measured(heading.trim_end(), face) + clock::strip::CIRCLE / 2.0,
         region.y + (height - clock::strip::CIRCLE) / 2.0,
         clock::strip::circles_width(count),
         clock::strip::CIRCLE,
@@ -119,11 +120,11 @@ pub fn circles_box(region: Rectangle, heading: &str, count: usize) -> Rectangle 
 /// The box the heading over a strip draws in, which the mark follows
 /// where the heading holds focus. It is as wide as the words, so the
 /// mark frames the name and not the row.
-pub fn heading_box(region: Rectangle, heading: &str) -> Rectangle {
+pub fn heading_box(region: Rectangle, heading: &str, face: Typeface) -> Rectangle {
     area(
         region.x,
         region.y,
-        (text::width(heading, look::HEADING) + SLACK).min(region.width),
+        (text::width(heading, face) + SLACK).min(region.width),
         text::height(1, look::HEADING),
     )
 }
@@ -190,6 +191,9 @@ pub struct Strip<'a, T> {
     /// heading opens a page of its own takes focus there as well as on
     /// its members, and the mark says which.
     pub headed: bool,
+    /// The weight of the page's small words, which the heading draws in. The
+    /// boxes of the heading and of the circles after it are placed by it.
+    pub weight: Weight,
     /// The people at the screen, drawn as circles after the heading the
     /// way the browser's strip draws the room, and none on a strip that
     /// draws no room.
@@ -210,6 +214,13 @@ pub struct Room<'a> {
     pub faces: &'a Faces,
     /// Whether the circles hold focus.
     pub circled: bool,
+}
+
+impl<T> Strip<'_, T> {
+    // The face the heading draws in.
+    fn heading_face(&self) -> Typeface {
+        Typeface::upright(look::HEADING, self.weight)
+    }
 }
 
 /// Where every slot of the strip is before the scroll, as its left edge
@@ -265,11 +276,17 @@ pub fn scrolled<T: Card>(strip: &Strip<'_, T>) -> f32 {
 /// holds no focus.
 pub fn focused<T: Card>(strip: &Strip<'_, T>) -> Option<Rectangle> {
     if strip.headed {
-        return Some(heading_box(strip.region, strip.heading));
+        return Some(heading_box(
+            strip.region,
+            strip.heading,
+            strip.heading_face(),
+        ));
     }
     if let Some(room) = strip.room.as_ref().filter(|room| room.circled) {
-        return (!room.viewers.is_empty())
-            .then(|| circles_box(strip.region, strip.heading, room.viewers.len()));
+        return (!room.viewers.is_empty()).then(|| {
+            let face = strip.heading_face();
+            circles_box(strip.region, strip.heading, face, room.viewers.len())
+        });
     }
     let slots = placed(strip.members, strip.last.is_some());
     let index = strip.focus.filter(|index| *index < slots.len())?;
@@ -298,7 +315,8 @@ pub fn draw<T: Card, A: Art>(
 ) {
     headed(frame, ink, strip.region, strip.heading);
     if let Some(room) = strip.room.as_ref().filter(|room| !room.viewers.is_empty()) {
-        let row = circles_box(strip.region, strip.heading, room.viewers.len());
+        let face = ink.muted.face(look::HEADING);
+        let row = circles_box(strip.region, strip.heading, face, room.viewers.len());
         for (index, viewer) in room.viewers.iter().enumerate() {
             clock::strip::circle(
                 frame,
@@ -395,7 +413,7 @@ fn pill(slot: Rectangle, words: &str) -> Rectangle {
     area(
         slot.x + PILL_INSET,
         slot.y + PILL_INSET - PILL_PAD,
-        text::measured(words, look::CAPTION),
+        text::measured(words, Typeface::regular(look::CAPTION)),
         text::height(1, look::CAPTION),
     )
 }
@@ -449,7 +467,7 @@ fn caption_band(slot: Rectangle) -> Rectangle {
 // estimate calls short enough can set wider than the band and clip in
 // the middle of a letter.
 fn worded(frame: &mut canvas::Frame<Renderer>, ink: &Ink, band: Rectangle, words: &str) {
-    let cut = card::cut(words, band.width);
+    let cut = text::measured_cut(words, ink.muted.face(look::CAPTION), band.width);
     text::shown(frame, &cut, band, look::CAPTION, ink.muted);
 }
 
@@ -515,6 +533,7 @@ mod tests {
             last: None,
             lines: 1,
             headed: false,
+            weight: Weight::Normal,
             region: area(0.0, 0.0, 1000.0, height(1)),
             scroll: None,
         }
@@ -542,13 +561,29 @@ mod tests {
         assert_eq!(focused(&row), Some(slot(row.region, &slots, landed, 4)));
     }
 
+    const HEADING_FACE: Typeface = Typeface::regular(look::HEADING);
+
     #[test]
     fn the_mark_goes_around_the_heading_where_the_heading_holds_focus() {
         let members = mixed();
         let mut row = strip(&members, None, None);
         assert_eq!(focused(&row), None);
         row.headed = true;
-        assert_eq!(focused(&row), Some(heading_box(row.region, row.heading)));
+        assert_eq!(
+            focused(&row),
+            Some(heading_box(row.region, row.heading, HEADING_FACE))
+        );
+    }
+
+    #[test]
+    fn the_circles_stand_after_a_heading_at_the_width_it_draws_at() {
+        let region = area(0.0, 0.0, 1000.0, height(1));
+        let semibold = Typeface::upright(look::HEADING, Weight::Semibold);
+        for face in [HEADING_FACE, semibold] {
+            let circles = circles_box(region, "Continue watching", face, 2);
+            let words = text::measured("Continue watching", face);
+            assert_eq!(circles.x, words + clock::strip::CIRCLE / 2.0);
+        }
     }
 
     #[test]
@@ -577,13 +612,13 @@ mod tests {
     #[test]
     fn the_heading_takes_a_box_as_wide_as_its_words() {
         let region = area(10.0, 20.0, 1000.0, height(1));
-        let box_of = heading_box(region, "The Order");
+        let box_of = heading_box(region, "The Order", HEADING_FACE);
         assert_eq!(box_of.x, 10.0);
         assert_eq!(box_of.y, 20.0);
         assert!(box_of.width < region.width);
-        assert!(box_of.width > text::width("The Order", look::HEADING));
+        assert!(box_of.width > text::width("The Order", HEADING_FACE));
         assert_eq!(
-            heading_box(area(0.0, 0.0, 40.0, 10.0), "A Long Name").width,
+            heading_box(area(0.0, 0.0, 40.0, 10.0), "A Long Name", HEADING_FACE).width,
             40.0
         );
         assert_eq!(box_of.height, text::height(1, look::HEADING));
@@ -696,8 +731,9 @@ mod tests {
         let second = caption_band(slot(region, &slots, 0.0, 1));
         let long = "Hellbound: Hellraiser II and a Long Way Further";
         let cut = card::cut(long, first.width);
-        let ends = first.center_x() + text::measured(&cut, look::CAPTION) / 2.0;
-        let starts = second.center_x() - text::measured(&cut, look::CAPTION) / 2.0;
+        let ends = first.center_x() + text::measured(&cut, Typeface::regular(look::CAPTION)) / 2.0;
+        let starts =
+            second.center_x() - text::measured(&cut, Typeface::regular(look::CAPTION)) / 2.0;
 
         assert!(second.x - (first.x + first.width) >= CLEAR);
         assert!(starts - ends >= CLEAR, "{} px apart", starts - ends);
@@ -732,7 +768,10 @@ mod tests {
         let pill = pill(slot, "2 new");
         assert_eq!(pill.x, slot.x + PILL_INSET);
         assert_eq!(pill.y, slot.y + PILL_INSET - PILL_PAD);
-        assert_eq!(pill.width, text::measured("2 new", look::CAPTION));
+        assert_eq!(
+            pill.width,
+            text::measured("2 new", Typeface::regular(look::CAPTION))
+        );
         assert_eq!(pill.height, text::height(1, look::CAPTION));
         assert!(pill.x + pill.width < slot.x + slot.width);
         assert!(pill.y + pill.height < slot.y + slot.height);

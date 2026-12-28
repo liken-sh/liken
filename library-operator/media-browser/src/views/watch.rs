@@ -13,14 +13,15 @@
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
+use iced_winit::core::font::Weight;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point, Rectangle};
+use iced_winit::core::{Point, Rectangle};
 
 use super::icon::{self, Icon};
 use super::{area, buttons, clock, extent, label, pixels, progress, text};
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen, Typeface};
 
 /// The space between the foot of the playback row and the top of the bar,
 /// so the bar reads as a mark under the row and not as its edge.
@@ -101,7 +102,11 @@ impl Mark<'_> {
             true => 0.0,
             false => TO_GAP + clock::strip::circles_width(self.to.len()),
         };
-        2.0 * PAD + icon_side() + icon_gap() + text::measured(self.words, SIZE) + faces
+        2.0 * PAD
+            + icon_side()
+            + icon_gap()
+            + text::measured(self.words, Typeface::regular(SIZE))
+            + faces
     }
 }
 
@@ -122,6 +127,9 @@ pub struct Line<'a> {
     pub marks: &'a [Mark<'a>],
     /// The mark that holds focus, or nothing while focus is elsewhere.
     pub focus: Option<usize>,
+    /// The weight of the page's small words, which the words of the line are
+    /// placed for. A mark's words are on its plate and stay regular.
+    pub weight: Weight,
     /// The width of the bar, which the people stay inside too. A page with
     /// nothing to play gives it none, and draws no bar.
     pub width: f32,
@@ -156,6 +164,11 @@ pub enum Stands {
 }
 
 impl Line<'_> {
+    // The face the words of the line draw in.
+    fn face(&self) -> Typeface {
+        Typeface::upright(SIZE, self.weight)
+    }
+
     /// The height the block adds under a playback row: the lead, the bar,
     /// the lead under the bar, and every line of people and of marks.
     pub fn height(&self) -> f32 {
@@ -185,12 +198,12 @@ fn line_top(at: Point) -> f32 {
 }
 
 /// The width the status takes, its check included.
-pub fn status_width(status: &str, finished: bool) -> f32 {
+fn status_width(status: &str, finished: bool, face: Typeface) -> f32 {
     let check = match finished {
         true => icon_side() + CHECK_GAP,
         false => 0.0,
     };
-    check + text::measured(status, SIZE)
+    check + text::measured(status, face)
 }
 
 // The widest words that say when a play ends.
@@ -198,8 +211,8 @@ const WIDEST: &str = "ends 10:00 pm";
 
 // The width the time a play ends takes. It is one width at any time of the
 // day, so nothing after it moves when the minute turns.
-fn ends_width(ends: &str) -> f32 {
-    text::measured(ends, SIZE).max(text::measured(WIDEST, SIZE))
+fn ends_width(ends: &str, face: Typeface) -> f32 {
+    text::measured(ends, face).max(text::measured(WIDEST, face))
 }
 
 // Where everything beside and under the row draws: the middle of the left
@@ -235,8 +248,8 @@ fn placed(line: &Line, at: Point) -> Placed {
     match row.status {
         Stands::OnTheRow => {
             let right = at.x + line.width;
-            let ends = ends_width(row.ends);
-            let status = status_width(line.status, line.finished);
+            let ends = ends_width(row.ends, line.face());
+            let status = status_width(line.status, line.finished, line.face());
             // The status says more than the time the play ends, so that time
             // gives way first.
             let says = !line.status.is_empty() && left + status <= right;
@@ -271,12 +284,12 @@ fn under_the_bar(line: &Line, at: Point, widths: &[f32], placed: &mut Placed) {
     let mut lines = 0.0;
     let ends = match line.row.ends.is_empty() {
         true => 0.0,
-        false => ends_width(line.row.ends) + ROW_GAP,
+        false => ends_width(line.row.ends, line.face()) + ROW_GAP,
     };
-    let mut left = at.x + ends + status_width(line.status, line.finished);
+    let mut left = at.x + ends + status_width(line.status, line.finished, line.face());
     let mut faces = Vec::with_capacity(line.people.len());
     for (_, words) in line.people {
-        let width = FACE + FACE_GAP + text::measured(words, SIZE);
+        let width = FACE + FACE_GAP + text::measured(words, line.face());
         let mut start = left + PERSON_GAP;
         if start + width > at.x + line.width {
             lines += 1.0;
@@ -345,7 +358,7 @@ pub fn draw(
             frame,
             pixels::level(track),
             match held {
-                true => ink.muted,
+                true => ink.held,
                 false => progress::track_of(ink),
             },
         );
@@ -356,11 +369,11 @@ pub fn draw(
             track.height,
         );
         if watched.width > 0.0 {
-            pixels::fill(frame, pixels::level(watched), ink.text);
+            pixels::fill(frame, pixels::level(watched), ink.text.color);
         }
     }
 
-    let color = match held {
+    let pen = match held {
         true => ink.text,
         false => ink.muted,
     };
@@ -375,16 +388,16 @@ pub fn draw(
                 frame,
                 Icon::Check,
                 area(at.x, at.y - side / 2.0, side, side),
-                color,
+                pen.color,
             );
             at.x += side + CHECK_GAP;
         }
-        words(frame, line.status, at, color);
+        words(frame, line.status, at, pen);
     }
     for ((viewer, stands), face) in line.people.iter().zip(placed.people) {
         clock::strip::circle(frame, ink, face, viewer, people);
         let at = Point::new(face.x + FACE + FACE_GAP, face.center_y());
-        words(frame, stands, at, color);
+        words(frame, stands, at, pen);
     }
     for (index, (mark, shape)) in line.marks.iter().zip(placed.marks).enumerate() {
         one_mark(frame, mark, shape, line.focus == Some(index), people);
@@ -392,14 +405,14 @@ pub fn draw(
 }
 
 // Words on one line, from the middle of their left edge.
-fn words(frame: &mut canvas::Frame<Renderer>, content: &str, at: Point, color: Color) {
+fn words(frame: &mut canvas::Frame<Renderer>, content: &str, at: Point, pen: Pen) {
     crate::views::ink::ink(
         frame,
         label(
             content,
             at,
             SIZE,
-            color,
+            pen,
             Alignment::Left,
             Vertical::Center,
             f32::INFINITY,
@@ -420,7 +433,7 @@ fn one_mark(
     frame.fill_rectangle(shape.position(), extent(shape), look::slot());
     let on_plate = Ink::black();
     let color = match focused {
-        true => on_plate.text,
+        true => on_plate.text.color,
         false => look::ON_PLATE,
     };
     let left = shape.x + PAD;
@@ -437,7 +450,7 @@ fn one_mark(
             mark.words,
             Point::new(left + side + icon_gap(), shape.center_y()),
             SIZE,
-            color,
+            Pen::regular(color),
             Alignment::Left,
             Vertical::Center,
             f32::INFINITY,
@@ -497,6 +510,9 @@ mod tests {
     const WIDTH: f32 = 700.0;
     const MOST: f32 = 806.0;
 
+    // The face the words of the line draw in on a dark page.
+    const WORDS: Typeface = Typeface::regular(SIZE);
+
     // The line of a film with this status, for these people, with focus on
     // its first mark, which stands on the row.
     fn line<'a>(status: &'a str, people: &'a [(Viewer, String)], marks: &'a [Mark]) -> Line<'a> {
@@ -507,6 +523,7 @@ mod tests {
             people,
             marks,
             focus: Some(0),
+            weight: Weight::Normal,
             width: WIDTH,
             row: Row {
                 after: 180.0,
@@ -558,11 +575,11 @@ mod tests {
         let ends = placed.ends.expect("the time it ends");
         let status = placed.status.expect("the status");
         assert_eq!(ends.x, AT.x);
-        let after = ends.x + ends_width(line.row.ends);
+        let after = ends.x + ends_width(line.row.ends, WORDS);
         assert_eq!(status.x, after + ROW_GAP);
         assert_eq!(
             second.x,
-            status.x + status_width("Half watched", false) + STATUS_GAP
+            status.x + status_width("Half watched", false, WORDS) + STATUS_GAP
         );
         assert_eq!(second.y, line_top(AT));
         line.focus = None;
@@ -571,10 +588,10 @@ mod tests {
 
     #[test]
     fn the_time_a_play_ends_takes_one_width_at_any_time_of_the_day() {
-        let widest = text::measured(WIDEST, SIZE);
+        let widest = text::measured(WIDEST, WORDS);
         for minute in 0..24 * 60 {
             let ends = clock_ends(minute);
-            assert!(text::measured(&ends, SIZE) <= widest, "{ends}");
+            assert!(text::measured(&ends, WORDS) <= widest, "{ends}");
         }
     }
 
@@ -619,7 +636,7 @@ mod tests {
         let marks = [WATCHED, CLEAR, TELL];
         let placed = placed(&on_the_row("Not started", &marks), AT);
         let status = placed.status.expect("the status");
-        let after = status.x + status_width("Not started", false);
+        let after = status.x + status_width("Not started", false, WORDS);
         assert_eq!(placed.marks[1].x, after + ROW_GAP);
         assert!(placed.marks.iter().all(|mark| mark.center_y() == status.y));
     }
@@ -633,12 +650,12 @@ mod tests {
         let status = placed.status.expect("the status");
         assert_eq!(
             faces[0].x,
-            status.x + status_width(line.status, false) + PERSON_GAP
+            status.x + status_width(line.status, false, WORDS) + PERSON_GAP
         );
         assert!((faces[0].center_y() - status.y).abs() < 1e-3);
         assert_eq!(
             faces[1].x,
-            faces[0].x + FACE + FACE_GAP + text::measured("68%", SIZE) + PERSON_GAP
+            faces[0].x + FACE + FACE_GAP + text::measured("68%", WORDS) + PERSON_GAP
         );
     }
 
@@ -666,7 +683,7 @@ mod tests {
             let people = room(count, words);
             let line = line(status, &people, marks);
             let placed = placed(&line, AT);
-            let person = FACE + FACE_GAP + text::measured(words, SIZE);
+            let person = FACE + FACE_GAP + text::measured(words, WORDS);
             let faces = placed
                 .people
                 .iter()
@@ -702,8 +719,33 @@ mod tests {
         assert!(CLEAR.width() > WATCHED.width());
         assert_eq!(sent.width(), TELL.width() + TO_GAP + 2.0 * FACE + 6.0);
         assert_eq!(
-            status_width("Watched", true),
-            status_width("Watched", false) + icon_side() + CHECK_GAP
+            status_width("Watched", true, WORDS),
+            status_width("Watched", false, WORDS) + icon_side() + CHECK_GAP
         );
+    }
+
+    // The words of a pale page are wider, and the marks are regular on every page.
+    #[test]
+    fn a_semibold_line_is_placed_by_the_width_of_its_own_words() {
+        let people = room(2, "68%");
+        let marks = [WATCHED, CLEAR];
+        let regular = line("Not started together", &people, &marks);
+        let semibold = Line {
+            weight: Weight::Semibold,
+            ..line("Not started together", &people, &marks)
+        };
+        let (rest, wide) = (placed(&regular, AT), placed(&semibold, AT));
+        let words = Typeface::upright(SIZE, Weight::Semibold);
+        let status = wide.status.expect("the status");
+        assert_eq!(
+            status.x,
+            AT.x + ends_width(regular.row.ends, words) + ROW_GAP
+        );
+        assert_eq!(
+            wide.people[0].x,
+            status.x + status_width(regular.status, false, words) + PERSON_GAP
+        );
+        assert!(wide.people[0].x > rest.people[0].x);
+        assert_eq!(wide.marks[0], rest.marks[0]);
     }
 }

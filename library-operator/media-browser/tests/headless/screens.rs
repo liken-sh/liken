@@ -632,7 +632,7 @@ fn a_muted_level_draws_the_slash_on_the_glyph() {
     let frame = a_level_of("muted", "{\"level\":0.4,\"muted\":true}");
 
     paints(&frame, BAR, media_browser::look::Ink::black().accent);
-    paints(&frame, GLYPH, media_browser::look::Ink::black().muted);
+    paints(&frame, GLYPH, media_browser::look::Ink::black().muted.color);
 }
 
 // The topic the operator names for a unit whose level it relays.

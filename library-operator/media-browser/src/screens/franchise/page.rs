@@ -29,7 +29,7 @@ use crate::art::Art;
 use crate::audience::Viewer;
 use crate::audience::faces::Faces;
 use crate::catalog::franchise::Standing;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen, Typeface};
 use crate::views::clock::strip;
 use crate::views::{
     Picture, REACH, Tone, area, artwork, band, divider, extent, pixels, progress, rounded, screen,
@@ -386,12 +386,7 @@ fn times(
 // each draws unbounded and takes one line's height. A width would let
 // the shaper break a word the column cannot hold across two lines, and
 // the second of them would draw over the line under it.
-fn stacked(
-    frame: &mut canvas::Frame<Renderer>,
-    lines: &[String],
-    at: Point,
-    color: iced_winit::core::Color,
-) {
+fn stacked(frame: &mut canvas::Frame<Renderer>, lines: &[String], at: Point, pen: Pen) {
     let mut y = at.y;
     for line in lines {
         text::line(
@@ -399,7 +394,7 @@ fn stacked(
             line,
             Point::new(at.x, y),
             look::CAPTION,
-            color,
+            pen,
             f32::INFINITY,
         );
         y += text::height(1, look::CAPTION);
@@ -476,11 +471,15 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
                 offset: 0,
             },
             ..canvas::Stroke::default()
-                .with_color(Ink::black().faint)
+                .with_color(Ink::black().faint.color)
                 .with_width(width)
         },
     );
-    let title = text::cut(&cell.name, look::DETAIL, bounds.width / 2.0);
+    let title = text::cut(
+        &cell.name,
+        Typeface::regular(look::DETAIL),
+        bounds.width / 2.0,
+    );
     let (at, facts) = thin_words(&title, bounds);
     text::line(
         frame,
@@ -516,10 +515,11 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
 /// room cannot hold at all draws nothing.
 pub fn thin_note(note: &str, facts: &str, at: Point, bounds: Rectangle) -> (String, Rectangle) {
     let right = bounds.x + bounds.width - INSET;
-    let room = (right - at.x - text::measured(facts, look::FACE) - wall::GAP).max(0.0);
-    let cut = text::measured_cut(note, look::FACE, room);
+    let room =
+        (right - at.x - text::measured(facts, Typeface::regular(look::FACE)) - wall::GAP).max(0.0);
+    let cut = text::measured_cut(note, Typeface::regular(look::FACE), room);
     let height = text::height(1, look::FACE);
-    let (note, width) = match text::measured(&cut, look::FACE) {
+    let (note, width) = match text::measured(&cut, Typeface::regular(look::FACE)) {
         drawn if drawn <= room => (cut, drawn),
         _ => (String::new(), 0.0),
     };
@@ -545,7 +545,7 @@ pub fn thin_words(title: &str, bounds: Rectangle) -> (Point, Point) {
     let top = bounds.center_y() - text::height(1, look::DETAIL) / 2.0;
     let at = Point::new(bounds.x + INSET, top);
     let facts = Point::new(
-        at.x + text::measured(title, look::DETAIL) + wall::GAP,
+        at.x + text::measured(title, Typeface::regular(look::DETAIL)) + wall::GAP,
         top + text::height(1, look::DETAIL) - text::height(1, look::FACE),
     );
     (at, facts)
@@ -594,11 +594,11 @@ fn ground<A: Art>(
     });
 }
 
-// The color of a note, on a card or a thin row: the accent for a title
+// The pen of a note, on a card or a thin row: the accent for a title
 // still to come, faint otherwise.
-fn noted(cell: &Cell) -> iced_winit::core::Color {
+fn noted(cell: &Cell) -> Pen {
     match cell.standing {
-        Standing::Coming => Ink::black().accent,
+        Standing::Coming => Pen::regular(Ink::black().accent),
         _ => Ink::black().faint,
     }
 }
@@ -625,7 +625,7 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
         &cell.facts,
         Point::new(words.x, y),
         look::CAPTION,
-        card::QUIET,
+        Pen::regular(card::QUIET),
         words.width,
     );
 
@@ -640,14 +640,14 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
         // A tagline draws in the italic, as it does everywhere; the
         // plot keeps the roman face.
         let face = match cell.tagline {
-            true => look::ITALIC,
-            false => iced_winit::core::Font::with_name(look::FONT),
+            true => Typeface::italic(look::CAPTION),
+            false => Typeface::regular(look::CAPTION),
         };
         y += text::block_in(
             frame,
             &cell.blurb,
             Point::new(words.x, y),
-            (look::CAPTION, face),
+            face,
             card::QUIET,
             words.width,
             cap,
@@ -658,10 +658,10 @@ fn words(frame: &mut canvas::Frame<Renderer>, cell: &Cell, words: Rectangle) {
         &cell.note,
         Point::new(words.x, y + LEAD),
         look::CAPTION,
-        match cell.standing {
+        Pen::regular(match cell.standing {
             Standing::Coming => Ink::black().accent,
             _ => card::QUIET,
-        },
+        }),
         words.width,
     );
 }
@@ -692,11 +692,11 @@ mod tests {
         let row = area(100.0, 200.0, 1500.0, wall::THIN);
         for title in ["Tidewards", "Salt & Ember", "Wardens of S.T.O.N.E."] {
             let (at, facts) = thin_words(title, row);
-            let drawn = text::measured(title, look::DETAIL);
+            let drawn = text::measured(title, Typeface::regular(look::DETAIL));
             assert!(drawn > 0.0, "{title}");
             assert_eq!(facts.x, at.x + drawn + wall::GAP, "{title}");
             assert!(
-                facts.x >= at.x + text::width(title, look::DETAIL) * 0.5,
+                facts.x >= at.x + text::width(title, Typeface::regular(look::DETAIL)) * 0.5,
                 "{title}"
             );
             assert_eq!(
@@ -718,13 +718,20 @@ mod tests {
             ("Wardens of S.T.O.N.E.", "2027"),
             ("A Franchise Entry Whose Name Runs On", ""),
         ] {
-            let title = text::cut(name, look::DETAIL, row.width / 2.0);
+            let title = text::cut(name, Typeface::regular(look::DETAIL), row.width / 2.0);
             let (_, at) = thin_words(&title, row);
             let (note, band) = thin_note("Coming 15 December 2027", facts, at, row);
             assert_eq!(note, "Coming 15 December 2027", "{name}");
-            assert_eq!(band.width, text::measured(&note, look::FACE), "{name}");
+            assert_eq!(
+                band.width,
+                text::measured(&note, Typeface::regular(look::FACE)),
+                "{name}"
+            );
             assert!(band.x + band.width <= row.x + row.width - INSET, "{name}");
-            assert!(band.x > at.x + text::measured(facts, look::FACE), "{name}");
+            assert!(
+                band.x > at.x + text::measured(facts, Typeface::regular(look::FACE)),
+                "{name}"
+            );
             assert_eq!(band.center_y(), row.center_y(), "{name}");
         }
     }
@@ -732,12 +739,19 @@ mod tests {
     #[test]
     fn a_note_the_room_beside_the_title_cannot_hold_is_cut_by_the_shaper() {
         let row = area(100.0, 200.0, 250.0, wall::THIN);
-        let title = text::cut("Tidewards", look::DETAIL, row.width / 2.0);
+        let title = text::cut(
+            "Tidewards",
+            Typeface::regular(look::DETAIL),
+            row.width / 2.0,
+        );
         let (_, at) = thin_words(&title, row);
         let (note, band) = thin_note("Coming 15 December 2027", "2027", at, row);
         assert!(note.ends_with('\u{2026}'), "{note}");
         assert!(band.x + band.width <= row.x + row.width - INSET);
-        assert_eq!(band.width, text::measured(&note, look::FACE));
+        assert_eq!(
+            band.width,
+            text::measured(&note, Typeface::regular(look::FACE))
+        );
     }
 
     #[test]

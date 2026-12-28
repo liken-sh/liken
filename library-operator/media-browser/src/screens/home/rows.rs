@@ -672,8 +672,18 @@ mod tests {
         let band = strip::caption_width(crate::views::wall::POSTER);
         assert!(items[0].fitted.ends_with('\u{2026}'));
         assert!(items[0].under_fitted.ends_with('\u{2026}'));
-        assert!(crate::views::text::measured(&items[0].fitted, crate::look::CAPTION) <= band);
-        assert!(crate::views::text::measured(&items[0].under_fitted, crate::look::FACE) <= band);
+        assert!(
+            crate::views::text::measured(
+                &items[0].fitted,
+                crate::look::Typeface::regular(crate::look::CAPTION)
+            ) <= band
+        );
+        assert!(
+            crate::views::text::measured(
+                &items[0].under_fitted,
+                crate::look::Typeface::regular(crate::look::FACE)
+            ) <= band
+        );
     }
 
     #[test]
@@ -691,7 +701,10 @@ mod tests {
         screens::fitted_strip(&mut items);
         let still = strip::caption_width(crate::views::wall::STILL);
         let poster = strip::caption_width(crate::views::wall::POSTER);
-        let drawn = crate::views::text::measured(&items[0].fitted, crate::look::CAPTION);
+        let drawn = crate::views::text::measured(
+            &items[0].fitted,
+            crate::look::Typeface::regular(crate::look::CAPTION),
+        );
         assert!(drawn <= still);
         assert!(drawn > poster);
     }

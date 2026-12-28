@@ -9,7 +9,7 @@ impl Page {
     // The lowest contrast of the strip's words with what is behind them, less
     // the few pixels that may miss.
     fn under_the_strip(&self) -> f32 {
-        let ink = luminance(Ink::over(&self.color(), self.strip_is_dark()).text);
+        let ink = luminance(Ink::over(&self.color(), self.strip_is_dark()).text.color);
         let mut all: Vec<f32> = STRIP
             .0
             .step_by(2)

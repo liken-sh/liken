@@ -12,7 +12,7 @@ use iced_winit::core::{Color, Point, Radians, Rectangle};
 
 use super::place::DOT;
 use super::{Axis, Mode, Start};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 use crate::screens::person::credit::{Credit, Seen};
 use crate::views::{area, extent, pixels, text};
 
@@ -72,7 +72,7 @@ pub fn draw(frame: &mut Frame<Renderer>, drawn: &Drawn) {
         pixels::fill(frame, pixels::level(mark), Ink::black().accent);
     }
     if let Some((words, middle)) = &drawn.label {
-        let width = text::measured(words, look::CAPTION);
+        let width = text::measured(words, Typeface::regular(look::CAPTION));
         let band = axis.label_band(line, *middle, width);
         text::shown(frame, words, band, look::CAPTION, Ink::black().text);
     }
@@ -122,7 +122,7 @@ fn ticked(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
     let death = axis.death.as_ref().map(|(year, words)| {
         let tick = axis.death_tick(line, *year);
         pixels::fill(frame, pixels::upright(tick), look::death_tick());
-        let width = text::measured(words, look::FACE);
+        let width = text::measured(words, Typeface::regular(look::FACE));
         let band = Axis::centered(line, tick.x, under, width, look::FACE);
         italic(frame, words, band);
         band
@@ -131,7 +131,7 @@ fn ticked(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
         let tick = axis.tick(line, year);
         pixels::fill(frame, pixels::upright(tick), look::axis_tick());
         let words = year.to_string();
-        let width = text::measured(&words, look::FACE);
+        let width = text::measured(&words, Typeface::regular(look::FACE));
         let band = Axis::centered(line, tick.x, under, width, look::FACE);
         if death.is_some_and(|death| overlap(death, band)) {
             continue;
@@ -143,7 +143,7 @@ fn ticked(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
         Start::Faded { died } => died.as_deref(),
     };
     if let Some(words) = left {
-        let width = text::measured(words, look::FACE);
+        let width = text::measured(words, Typeface::regular(look::FACE));
         italic(
             frame,
             words,
@@ -168,9 +168,8 @@ fn italic(frame: &mut Frame<Renderer>, words: &str, band: Rectangle) {
         frame,
         words,
         band,
-        look::FACE,
-        Ink::black().faint,
-        look::ITALIC,
+        Typeface::italic(look::FACE),
+        Ink::black().faint.color,
     );
 }
 
@@ -220,10 +219,11 @@ struct Inks {
 
 impl Inks {
     fn of(seen: Seen, tone: Tone) -> Self {
+        let ink = Ink::black();
         let (bright, ring) = match tone {
-            Tone::Accented => (Ink::black().accent, Ink::black().accent),
-            Tone::Focused => (Ink::black().text, Ink::black().text),
-            Tone::Plain => (Ink::black().text, Ink::black().muted),
+            Tone::Accented => (ink.accent, ink.accent),
+            Tone::Focused => (ink.text.color, ink.text.color),
+            Tone::Plain => (ink.text.color, ink.muted.color),
         };
         match seen {
             Seen::Everyone => Self {
@@ -282,7 +282,11 @@ fn dot(frame: &mut Frame<Renderer>, center: Point, inks: Inks) {
 fn barred(frame: &mut Frame<Renderer>, axis: &Axis, line: Rectangle) {
     for index in 0..axis.years.len() {
         let [outline, everyone, some] = axis.bar(line, index);
-        frame.fill_rectangle(everyone.position(), extent(everyone), Ink::black().text);
+        frame.fill_rectangle(
+            everyone.position(),
+            extent(everyone),
+            Ink::black().text.color,
+        );
         frame.fill_rectangle(some.position(), extent(some), look::seen_by_some());
         let inset = area(
             outline.x + FRAME / 2.0,
@@ -354,13 +358,13 @@ mod tests {
             assert!(
                 inks.into_iter()
                     .flatten()
-                    .all(|ink| ink == Ink::black().text),
+                    .all(|ink| ink == Ink::black().text.color),
                 "{seen:?}"
             );
         }
         assert_eq!(
             Inks::of(Seen::Nobody, Tone::Plain).ring,
-            Some(Ink::black().muted)
+            Some(Ink::black().muted.color)
         );
     }
 

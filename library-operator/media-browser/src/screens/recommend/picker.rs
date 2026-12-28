@@ -14,7 +14,7 @@ use super::Subject;
 use crate::audience::faces::Faces;
 use crate::audience::{Person, Viewer};
 use crate::catalog::{Got, Room};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 use crate::screens::audience::{NOBODY, link_at, link_height, word_at};
 use crate::screens::movie::watch;
 use crate::views::tiles::{self, Tiles};
@@ -279,9 +279,8 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
                 &mut frame,
                 &offer.got,
                 got_at(at),
-                look::FACE,
-                Ink::black().faint,
-                look::ITALIC,
+                Typeface::italic(look::FACE),
+                Ink::black().faint.color,
             );
         }
 
@@ -300,11 +299,14 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
 // The question cut to this width. The cut takes the end of the title, and the
 // question keeps its mark.
 fn question(words: &str, width: f32) -> String {
-    if text::measured(words, look::TITLE) <= width {
+    if text::measured(words, Typeface::regular(look::TITLE)) <= width {
         return words.to_string();
     }
-    let mark = text::measured("?", look::TITLE);
-    format!("{}?", text::measured_cut(words, look::TITLE, width - mark))
+    let mark = text::measured("?", Typeface::regular(look::TITLE));
+    format!(
+        "{}?",
+        text::measured_cut(words, Typeface::regular(look::TITLE), width - mark)
+    )
 }
 
 #[cfg(test)]

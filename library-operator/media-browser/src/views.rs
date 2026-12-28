@@ -79,11 +79,11 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::{Alignment, LineHeight, Shaping};
-use iced_winit::core::{Color, Font, Pixels, Point, Rectangle, Size};
+use iced_winit::core::{Color, Pixels, Point, Rectangle, Size};
 
 use crate::art::{Art, Image, Shown};
 use crate::catalog::dialogue::Moment;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen, Typeface};
 
 /// What a primitive reads off one of a screen's items. A screen
 /// implements it for the rows it holds, so a wall, a list, and a strip
@@ -479,12 +479,33 @@ fn underline(frame: &mut canvas::Frame<Renderer>, ink: &Ink, slot: Rectangle) {
     pixels::fill(frame, pixels::level(bar), ink.mark);
 }
 
-// One canvas text with the display's font and shaping, so every line
-// on the screen is set the same way.
+// One canvas text at this size, in the color and the upright face of a pen.
 fn label(
     content: &str,
     position: Point,
     size: f32,
+    pen: Pen,
+    align_x: Alignment,
+    align_y: Vertical,
+    max_width: f32,
+) -> canvas::Text {
+    set(
+        content,
+        position,
+        pen.face(size),
+        pen.color,
+        align_x,
+        align_y,
+        max_width,
+    )
+}
+
+// One canvas text with the display's shaping, so every line on the screen
+// is set the same way.
+fn set(
+    content: &str,
+    position: Point,
+    face: Typeface,
     color: Color,
     align_x: Alignment,
     align_y: Vertical,
@@ -494,12 +515,12 @@ fn label(
         content: content.to_string(),
         position,
         color,
-        size: Pixels(size),
+        size: Pixels(face.size),
         // A block of text is measured in lines before it is drawn, so
         // the line height is stated in pixels here and not left to the
         // toolkit's ratio.
-        line_height: LineHeight::Absolute(Pixels(size * text::LEADING)),
-        font: Font::with_name(look::FONT),
+        line_height: LineHeight::Absolute(Pixels(face.size * text::LEADING)),
+        font: face.font,
         align_x,
         align_y,
         max_width,

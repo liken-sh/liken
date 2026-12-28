@@ -14,12 +14,12 @@
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
-use iced_winit::core::{Color, Rectangle};
+use iced_winit::core::Rectangle;
 
 use super::{Card, area, asked, card, pictured, progress, scroll, text};
 use crate::art::Art;
 use crate::audience::faces::Faces;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen, Typeface};
 
 /// The column count of a wall of posters, fixed so focus movement is a function of
 /// the index alone and never of the window size.
@@ -159,7 +159,7 @@ pub fn under(cells: &Cells, slot: Rectangle) -> Rectangle {
     card::under(caption(cells, slot))
 }
 
-/// The words and the color one slot's caption draws in: the slot's own
+/// The words and the pen one slot's caption draws in: the slot's own
 /// line, muted, and the facts of the slot that holds focus, bright. The
 /// focused slot draws the whole facts that fit the band's character
 /// estimate, so the caption never cuts inside a fact.
@@ -168,7 +168,7 @@ pub fn captioned<'a, T: Card>(
     item: &'a T,
     focused: bool,
     chars: usize,
-) -> (&'a str, Color) {
+) -> (&'a str, Pen) {
     match focused {
         true => (item.line_fitting(chars), ink.text),
         false => (item.caption(), ink.muted),
@@ -177,7 +177,7 @@ pub fn captioned<'a, T: Card>(
 
 /// How many characters one caption band holds.
 pub fn caption_fits(cells: &Cells) -> usize {
-    text::fits(look::CAPTION, cells.width)
+    text::fits(Typeface::regular(look::CAPTION), cells.width)
 }
 
 /// The offset that keeps the focused row of a whole wall centered in a
@@ -317,9 +317,9 @@ pub(crate) fn written(
     frame: &mut canvas::Frame<Renderer>,
     band: Rectangle,
     content: &str,
-    color: Color,
+    pen: Pen,
 ) {
-    text::centered(frame, content, band, look::CAPTION, color);
+    text::centered(frame, content, band, look::CAPTION, pen);
 }
 
 // One slot in frame space: its place in the grid, moved to the region's
@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn a_wider_cell_holds_more_of_the_focused_line() {
         let posters = caption_fits(&cells(1920.0, POSTER, COLUMNS));
-        assert_eq!(posters, text::fits(look::CAPTION, 320.0));
+        assert_eq!(posters, text::fits(Typeface::regular(look::CAPTION), 320.0));
         assert!(caption_fits(&cells(1920.0, STILL, 4)) > posters);
     }
 

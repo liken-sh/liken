@@ -12,7 +12,7 @@ use iced_winit::core::{Rectangle, Theme, mouse};
 
 use crate::audience::faces::{Face, Faces};
 use crate::audience::{Person, Viewer};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 use crate::views::tiles::{self, Tiles};
 use crate::views::{area, extent, text};
 
@@ -96,7 +96,7 @@ pub fn link(bounds: Rectangle, tiles: &Tiles, word: &str) -> Rectangle {
 
 /// A picker's link at this height, for the pickers that ask in the same way.
 pub fn link_at(bounds: Rectangle, top: f32, word: &str) -> Rectangle {
-    let width = text::measured(word, look::CAPTION) + 2.0 * LINK_PAD;
+    let width = text::measured(word, Typeface::regular(look::CAPTION)) + 2.0 * LINK_PAD;
     area(
         bounds.x + (bounds.width - width) / 2.0,
         top,

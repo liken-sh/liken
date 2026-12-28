@@ -1,8 +1,14 @@
 // The studios and networks on a series page's foot: each one a stop under
 // the stripes, which opens that studio's wall.
 
+use iced_winit::core::font::Weight;
+
 use super::*;
 use crate::catalog::Query;
+use crate::look::Typeface;
+use crate::screens::foot;
+use crate::views::screen::FRAME;
+use crate::views::{area, text};
 
 #[test]
 fn down_from_the_last_stripe_reaches_the_first_studio_and_up_returns() {
@@ -59,6 +65,34 @@ fn a_select_on_a_network_opens_its_wall_over_the_page() {
     assert_eq!(wall.slots.query, Query::studio("A Network"));
     page.focus = Focus::Studio(9);
     assert!(matches!(page.key("enter", &mut source), Step::Stay));
+}
+
+#[test]
+fn the_outline_is_as_wide_as_the_network_s_name_in_the_weight_of_the_page() {
+    for weight in [Weight::Normal, Weight::Semibold] {
+        let (mut page, _) = page(Serials::default());
+        page.focus = Focus::Studio(1);
+        page.weight = weight;
+        let outline = page.marked(FRAME).expect("a network has focus");
+        let name = text::measured("A Network", Typeface::upright(foot::PRODUCTION, weight));
+        assert_eq!(
+            outline.width,
+            crate::views::marked(area(0.0, 0.0, name, 0.0)).width
+        );
+    }
+}
+
+#[test]
+fn the_outline_of_a_franchise_heading_is_wider_where_its_words_are_semibold() {
+    let (mut page, _) = page(Serials {
+        franchise: true,
+        ..Serials::default()
+    });
+    page.focus = Focus::Franchise(0, crate::screens::franchise::strips::Place::Heading);
+    let regular = page.marked(FRAME).expect("the heading has focus");
+    page.weight = Weight::Semibold;
+    let semibold = page.marked(FRAME).expect("the heading has focus");
+    assert!(semibold.width > regular.width);
 }
 
 // A series with no episode and nobody credited reaches its studios from

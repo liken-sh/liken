@@ -20,7 +20,7 @@ use iced_winit::core::Rectangle;
 use super::{metro, runs};
 use crate::catalog::franchise::{Entry, Era, Franchise, Held, SERIES, SPAN, Standing};
 use crate::catalog::{Calendar, art};
-use crate::look;
+use crate::look::{self, Typeface};
 use crate::screens::facts;
 use crate::views::{REACH, area, text, wall};
 
@@ -33,7 +33,7 @@ pub const GAP: f32 = 16.0;
 /// one or two digits keeps that floor, so its cards start about where the
 /// cards of a franchise numbered in years do.
 pub fn floor() -> f32 {
-    text::measured(YEAR, look::CAPTION) + GAP
+    text::measured(YEAR, Typeface::regular(look::CAPTION)) + GAP
 }
 
 // The widest number a plain calendar writes, which sets the floor.
@@ -49,8 +49,8 @@ pub fn time_width(rows: &[Row]) -> f32 {
     }
     let widest = rows.iter().fold(0.0_f32, |wide, row| {
         let (first, second) = stacked(&row.time);
-        wide.max(text::measured(&first, look::CAPTION))
-            .max(text::measured(&second, look::CAPTION))
+        wide.max(text::measured(&first, Typeface::regular(look::CAPTION)))
+            .max(text::measured(&second, Typeface::regular(look::CAPTION)))
     });
     (widest + GAP).max(floor())
 }
@@ -136,7 +136,7 @@ pub fn card_height(art: f32) -> f32 {
 /// The first line breaks on a word where the width holds one, and the
 /// second ends in an ellipsis where the title runs past it.
 pub fn titled(name: &str, width: f32) -> (String, String) {
-    let room = text::fits(look::NAME, width).max(1);
+    let room = text::fits(Typeface::regular(look::NAME), width).max(1);
     if name.chars().count() <= room {
         return (name.to_string(), String::new());
     }
@@ -151,7 +151,7 @@ pub fn titled(name: &str, width: f32) -> (String, String) {
     let rest: String = name.chars().skip(broken).collect();
     (
         first.trim_end().to_string(),
-        text::cut(rest.trim_start(), look::NAME, width),
+        text::cut(rest.trim_start(), Typeface::regular(look::NAME), width),
     )
 }
 

@@ -1,6 +1,8 @@
 // The measure of a movie page: where every block lands, and how far the
 // page has scrolled to hold the block that has focus.
 
+use iced_winit::core::font::Weight;
+
 use super::*;
 use crate::audience::Viewer;
 use crate::catalog::stream::{Stream, Tracks};
@@ -98,6 +100,7 @@ pub(super) fn crowded(focus: Focus) -> Movie {
         finish: None,
         people: Vec::new(),
         told: Default::default(),
+        weight: Weight::Normal,
         via: None,
         line: None,
         set: Some(Set {
@@ -385,7 +388,7 @@ fn the_foot_follows_the_last_row_and_keeps_the_page_s_foot_margin() {
     assert_eq!(blocks.foot.top, last.bottom() + STRIPE_LEAD);
     assert_eq!(
         blocks.foot.height,
-        movie.foot.height(screen::region(FRAME).width)
+        movie.foot.height(screen::region(FRAME).width, movie.weight)
     );
 }
 
@@ -536,15 +539,64 @@ fn the_outline_goes_around_the_focused_studio_at_the_top_of_a_short_page() {
     let movie = crowded(Focus::Studio(0));
     let (blocks, offset) = placed(&movie, area(0.0, 0.0, WIDTH, SHORT));
     let region = screen::region(FRAME);
-    let name = movie
-        .foot
-        .placed(Point::new(region.x, blocks.foot.top - offset), region.width)[0];
+    let name = movie.foot.placed(
+        Point::new(region.x, blocks.foot.top - offset),
+        region.width,
+        movie.weight,
+    )[0];
     assert_eq!(offset, blocks.foot.top - REST);
     assert_eq!(
         movie.marked(area(0.0, 0.0, WIDTH, SHORT)),
         Some(crate::views::marked(name))
     );
     assert!(name.y + name.height <= SHORT);
+}
+
+// The same page in semibold, whose studio's name is wider.
+#[test]
+fn the_outline_is_as_wide_as_the_studio_s_name_in_the_weight_of_the_page() {
+    for weight in [Weight::Normal, Weight::Semibold] {
+        let mut movie = crowded(Focus::Studio(0));
+        movie.weigh(weight);
+        let outline = movie.marked(FRAME).expect("a studio has focus");
+        let name = text::measured("A Studio", Typeface::upright(foot::PRODUCTION, weight));
+        assert_eq!(
+            outline.width,
+            crate::views::marked(area(0.0, 0.0, name, 0.0)).width
+        );
+    }
+}
+
+// Fifteen names fill one line in the regular face and start a second one in
+// semibold, so the block of the studios is a line taller there.
+#[test]
+fn the_last_studio_stands_inside_its_block_in_the_weight_of_the_page() {
+    let mut movie = crowded(Focus::Studio(14));
+    movie.foot = foot::Foot::of(&vec!["A Studio".to_string(); 15], &[]);
+    movie.weigh(Weight::Semibold);
+    let blocks = blocks(&movie);
+    let last = studio(&movie, &blocks, FRAME, 0.0).expect("the last studio");
+    assert!(last.y > blocks.foot.top);
+    let past = last.y + last.height - blocks.foot.bottom();
+    assert!(past < 0.01, "{past} past the block");
+}
+
+// The plot takes three lines in the regular face and four in semibold, so the
+// buttons under it go down by one line.
+#[test]
+fn the_buttons_stand_under_the_plot_in_the_weight_of_the_page() {
+    let mut movie = Movie {
+        plot: "word ".repeat(35),
+        ..crowded(Focus::Buttons(0))
+    };
+    let regular = blocks(&movie);
+    movie.weigh(Weight::Semibold);
+    let semibold = blocks(&movie);
+    assert_eq!(regular.plot.height, text::height(3, look::PLOT));
+    assert_eq!(semibold.plot.height, text::height(4, look::PLOT));
+    let moved = semibold.buttons.top - regular.buttons.top;
+    let line = text::height(4, look::PLOT) - text::height(3, look::PLOT);
+    assert!((moved - line).abs() < 0.01, "{moved} for a line of {line}");
 }
 
 #[test]

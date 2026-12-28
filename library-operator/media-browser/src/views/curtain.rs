@@ -17,7 +17,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point, Rectangle, Theme, mouse};
+use iced_winit::core::{Point, Rectangle, Theme, mouse};
 
 use liken_iced::mark;
 
@@ -187,10 +187,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Front<'_, A> {
             layer.curtain.line,
             line_band(bounds),
             look::FACTS,
-            Color {
-                a: layer.curtain.named.clamp(0.0, 1.0),
-                ..Ink::black().text
-            },
+            Ink::black().text.faded(layer.curtain.named.clamp(0.0, 1.0)),
         );
 
         let named = match &logo {
@@ -211,10 +208,7 @@ impl<A: Art> canvas::Program<Infallible, Theme, Renderer> for Front<'_, A> {
                     layer.name,
                     Point::new(bounds.center_x(), layer.centre(bounds)),
                     look::TITLE,
-                    Color {
-                        a: away,
-                        ..Ink::black().text
-                    },
+                    Ink::black().text.faded(away),
                     Alignment::Center,
                     Vertical::Bottom,
                     bounds.width * NAME,
@@ -379,8 +373,10 @@ fn between(from: Rectangle, to: Rectangle, share: f32) -> Rectangle {
 
 #[cfg(test)]
 mod tests {
+    use iced_winit::core::Color;
+
     use super::*;
-    use crate::art::{Ground, PageColor};
+    use crate::art::{Ground, PageColor, Shape};
 
     fn flat(level: u8) -> Image {
         Image::new(1, 1, vec![level, level, level, 255].into())
@@ -388,7 +384,7 @@ mod tests {
 
     fn page_of(level: u8) -> Footing {
         let color = Color::from_rgb8(level, level, level);
-        Footing::on(Ground {
+        let ground = Ground {
             image: flat(level),
             page: PageColor {
                 pale: level > 0x80,
@@ -398,7 +394,8 @@ mod tests {
                 chroma: 0.0,
             },
             strip_dark: level > 0x80,
-        })
+        };
+        Footing::on(ground, Shape::Film)
     }
 
     fn from() -> Rectangle {

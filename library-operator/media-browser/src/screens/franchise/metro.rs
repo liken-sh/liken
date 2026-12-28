@@ -21,7 +21,7 @@ use iced_widget::canvas;
 use iced_winit::core::{Color, Point, Rectangle};
 
 use super::wall::{self, Heading, Row};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen, Typeface};
 use crate::views::{area, pixels, rounded, stack, text};
 
 /// The space one lane takes across the strip. It holds a dot, and the
@@ -304,7 +304,7 @@ pub fn draw(
         let named = dotted(runs, row);
         let lanes: Vec<usize> = named.iter().map(|run| run.lane).collect();
         if let Some(bar) = bar(strip, &lanes, y, radius) {
-            frame.fill(&rounded(bar, radius), Ink::black().text);
+            frame.fill(&rounded(bar, radius), Ink::black().text.color);
         }
         for run in named {
             frame.fill(
@@ -314,18 +314,18 @@ pub fn draw(
         }
     }
     for run in runs {
-        let shown = text::cut(&run.name, NAME, strip.height);
+        let shown = text::cut(&run.name, Typeface::regular(NAME), strip.height);
         let Some(at) = name_box(
             strip,
             run,
             headings,
             tops,
             down,
-            text::measured(&shown, NAME),
+            text::measured(&shown, Typeface::regular(NAME)),
         ) else {
             continue;
         };
-        text::upward(frame, &shown, at, NAME, color(run.hue));
+        text::upward(frame, &shown, at, NAME, Pen::regular(color(run.hue)));
     }
 }
 

@@ -23,6 +23,7 @@ const CYCLE: &str = "franchise:name:the-cycle";
 
 use crate::harness::Waker;
 use crate::screens::franchise::strips::Place;
+use crate::views::screen::FRAME;
 
 // A catalog of one set of three films, so a page has siblings to move
 // across.
@@ -801,6 +802,16 @@ fn down_from_a_franchise_member_holds_where_the_film_credits_nobody() {
     page.focus = Focus::Franchise(0, Place::Member(1));
     page.key("down", &mut source);
     assert_eq!(page.focus, Focus::Franchise(0, Place::Member(1)));
+}
+
+#[test]
+fn the_outline_of_a_franchise_heading_is_wider_where_its_words_are_semibold() {
+    let (mut page, _) = ordered();
+    page.focus = Focus::Franchise(0, Place::Heading);
+    let regular = page.marked(FRAME).expect("the heading has focus");
+    page.weigh(Weight::Semibold);
+    let semibold = page.marked(FRAME).expect("the heading has focus");
+    assert!(semibold.width > regular.width);
 }
 
 #[test]

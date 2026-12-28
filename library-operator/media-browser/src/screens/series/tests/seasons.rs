@@ -6,7 +6,7 @@ use super::super::{COLUMNS, Focus, Season, Series, layout, seasons};
 use super::serials::{Serials, page, pressed, still};
 use crate::catalog::Episode;
 use crate::focus::Run;
-use crate::look;
+use crate::look::{self, Typeface};
 use crate::screens::Step;
 use crate::views::{area, rail, text, wall};
 use iced_winit::core::Rectangle;
@@ -214,7 +214,10 @@ fn a_still_whose_name_runs_past_its_cell_is_cut_at_the_read() {
         band,
     );
     assert!(still.fitted.ends_with('\u{2026}'));
-    assert!(crate::views::text::measured(&still.fitted, crate::look::CAPTION) <= band);
+    assert!(
+        crate::views::text::measured(&still.fitted, Typeface::regular(crate::look::CAPTION))
+            <= band
+    );
     assert_eq!(still.under, "E02 · 46m");
 }
 
@@ -292,9 +295,10 @@ fn every_label_of_a_merged_rail_fits_the_slot_it_draws_in() {
     let bars = seasons::bars(&many(28), region);
     let boxes = rail::fitted(region, &bars, rail::Side::Right);
     assert!(
-        bars.iter()
-            .zip(&boxes)
-            .all(|(bar, at)| text::fits(look::HEADING, at.height) >= bar.label.chars().count()),
+        bars.iter().zip(&boxes).all(|(bar, at)| text::fits(
+            Typeface::regular(look::HEADING),
+            at.height
+        ) >= bar.label.chars().count()),
         "{:?}",
         bars.iter()
             .map(|bar| bar.label.as_str())
@@ -346,9 +350,10 @@ fn the_labels_of_a_long_rail_fit_a_window_shorter_than_the_screen() {
     let shorter = layout::region(area(0.0, 0.0, 1920.0, 1000.0), layout::Head::of(false).foot);
     let boxes = rail::fitted(shorter, &bars, rail::Side::Right);
     assert!(
-        bars.iter()
-            .zip(&boxes)
-            .all(|(bar, at)| text::fits(look::HEADING, at.height) >= bar.label.chars().count()),
+        bars.iter().zip(&boxes).all(|(bar, at)| text::fits(
+            Typeface::regular(look::HEADING),
+            at.height
+        ) >= bar.label.chars().count()),
         "{:?}",
         bars.iter()
             .map(|bar| bar.label.as_str())

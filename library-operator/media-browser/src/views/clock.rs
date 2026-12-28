@@ -24,7 +24,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::{label, screen, text};
 use crate::clock::Time;
-use crate::look::Ink;
+use crate::look::{Ink, Typeface};
 
 /// The line box the reading draws in, in logical pixels. `libass`
 /// scales the face until its bounding height fills the size an ASS
@@ -54,7 +54,7 @@ const SLACK: f32 = 1.5;
 
 /// The room the clock takes at the right edge of a frame.
 pub fn room() -> f32 {
-    text::width(WIDEST, SIZE) * SLACK
+    text::width(WIDEST, Typeface::regular(SIZE)) * SLACK
 }
 
 /// The right edge of the clock in a frame this wide. The reading is set
@@ -124,7 +124,10 @@ mod tests {
         for hour in 0..24 {
             for minute in [0, 59] {
                 let reading = Time { hour, minute }.twelve_hour();
-                assert!(text::width(&reading, SIZE) <= room(), "{reading}");
+                assert!(
+                    text::width(&reading, Typeface::regular(SIZE)) <= room(),
+                    "{reading}"
+                );
             }
         }
     }

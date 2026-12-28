@@ -108,7 +108,7 @@ RUN sh /snapshot.sh "$SNAPSHOT" \
 # compositor image builds on the same base, so a node that runs both
 # stores one copy of Mesa.
 #
-# The binary embeds the brand's two faces. The toolkit finds every other
+# The binary embeds the brand's faces. The toolkit finds every other
 # face, such as the fallback fonts, in /usr/share/fonts.
 FROM vulkan AS idle
 
@@ -139,7 +139,7 @@ FROM vulkan AS display
 COPY --from=fonts /usr/share/fonts/truetype/droid /usr/share/fonts/truetype/droid
 COPY --from=fonts /usr/share/doc/fonts-droid-fallback/copyright /usr/share/doc/fonts-droid-fallback/copyright
 
-# The binary embeds the same two faces. The files in /usr/share/fonts
+# The binary embeds the same faces. The files in /usr/share/fonts
 # make the family resolve when the toolkit looks it up by name.
 COPY --from=brand fonts/SourceSans3-Regular.otf \
      fonts/SourceSans3-It.otf \

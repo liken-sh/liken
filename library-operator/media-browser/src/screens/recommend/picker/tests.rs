@@ -169,7 +169,7 @@ fn a_long_title_is_cut_and_the_question_keeps_its_mark() {
     let cut = question(&long, 1536.0);
 
     assert!(cut.ends_with("\u{2026}?"), "{cut}");
-    assert!(text::measured(&cut, look::TITLE) <= 1536.0);
+    assert!(text::measured(&cut, crate::look::Typeface::regular(look::TITLE)) <= 1536.0);
     assert_eq!(
         question("Who would like Nosferatu?", 1536.0),
         "Who would like Nosferatu?"

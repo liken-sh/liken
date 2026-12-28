@@ -10,6 +10,7 @@ use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
+use iced_winit::core::font::Weight;
 use iced_winit::core::{Rectangle, Theme, mouse};
 
 use super::layout::Layout;
@@ -203,6 +204,7 @@ pub(super) fn viewed<'a>(
         library: "",
         last: row.last.as_ref().map(Last::view),
         lines: row.lines,
+        weight: Weight::Normal,
         region,
         scroll: None,
     }

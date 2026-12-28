@@ -7,8 +7,8 @@
 // around the focused name, and the outline reaches past the name's box.
 // So the names stand apart by more than that reach, from the words that
 // lead them and from each other, and the outline never touches a word it
-// is not about. The names are measured by the shaper once, at the read,
-// so the boxes the outline goes around are the ones the names draw in.
+// is not about. The boxes the outline goes around are the ones the names
+// draw in, so both are measured in the weight of the page's words.
 
 // The More from strip, which takes one studio's place on the production
 // line.
@@ -16,11 +16,12 @@ pub mod more;
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
+use iced_winit::core::font::Weight;
 use iced_winit::core::{Point, Rectangle};
 use media_screen::language;
 
 use crate::catalog::FileFacts;
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 use crate::screens::facts;
 use crate::views::{area, text};
 
@@ -71,18 +72,8 @@ const SUBTITLES: &str = "Subtitles: ";
 /// line for every video file.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Foot {
-    studios: Vec<Studio>,
-    // The width the leading words draw at, and zero on a foot that names
-    // no studio.
-    prefix: f32,
+    studios: Vec<String>,
     files: Vec<String>,
-}
-
-// One studio's name and the width the shaper sets it at.
-#[derive(Debug, Clone, PartialEq)]
-struct Studio {
-    name: String,
-    width: f32,
 }
 
 impl Foot {
@@ -104,33 +95,22 @@ impl Foot {
             })
             .filter(|line| !line.is_empty())
             .collect();
-        let studios: Vec<Studio> = studios
+        let studios = studios
             .iter()
             .filter(|name| !name.is_empty())
-            .map(|name| Studio {
-                name: name.clone(),
-                width: text::measured(name, PRODUCTION),
-            })
+            .cloned()
             .collect();
-        let prefix = match studios.is_empty() {
-            true => 0.0,
-            false => text::measured(PRODUCED_BY, PRODUCTION),
-        };
-        Self {
-            studios,
-            prefix,
-            files,
-        }
+        Self { studios, files }
     }
 
     /// The studios, in the order the body names them. Each one is a stop.
     pub fn studios(&self) -> impl Iterator<Item = &str> {
-        self.studios.iter().map(|studio| studio.name.as_str())
+        self.studios.iter().map(String::as_str)
     }
 
     /// The name of one studio, or nothing past the last.
     pub fn studio(&self, index: usize) -> Option<&str> {
-        self.studios.get(index).map(|studio| studio.name.as_str())
+        self.studios.get(index).map(String::as_str)
     }
 
     /// The line of every video file, in the order the catalog answered
@@ -140,39 +120,42 @@ impl Foot {
     }
 
     /// The box each studio's name draws in, for a foot whose top left is
-    /// at `at` and that is this wide. The names follow the leading words
-    /// on one line, and a name that would run past the width starts the
-    /// next line under the first name.
-    pub fn placed(&self, at: Point, width: f32) -> Vec<Rectangle> {
+    /// at `at` and that is this wide, in words of this weight. The names
+    /// follow the leading words on one line, and a name that would run past
+    /// the width starts the next line under the first name.
+    pub fn placed(&self, at: Point, width: f32, weight: Weight) -> Vec<Rectangle> {
+        let face = Typeface::upright(PRODUCTION, weight);
         let line = text::height(1, PRODUCTION);
-        let start = at.x + self.prefix + AFTER_PREFIX;
+        let start = at.x + text::measured(PRODUCED_BY, face) + AFTER_PREFIX;
         let (mut x, mut y) = (start, at.y);
         let mut boxes = Vec::with_capacity(self.studios.len());
         for (index, studio) in self.studios.iter().enumerate() {
+            let taken = text::measured(studio, face);
             if index > 0 {
                 x += BETWEEN;
-                if x + studio.width > at.x + width {
+                if x + taken > at.x + width {
                     x = start;
                     y += line + LINE_GAP;
                 }
             }
-            boxes.push(area(x, y, studio.width, line));
-            x += studio.width;
+            boxes.push(area(x, y, taken, line));
+            x += taken;
         }
         boxes
     }
 
-    /// The height the block takes at this width, and zero where the title
-    /// carries no line at all.
-    pub fn height(&self, width: f32) -> f32 {
+    /// The height the block takes at this width in words of this weight, and
+    /// zero where the title carries no line at all.
+    pub fn height(&self, width: f32, weight: Weight) -> f32 {
+        let face = Typeface::upright(DETAIL, weight);
         let production = self
-            .placed(Point::ORIGIN, width)
+            .placed(Point::ORIGIN, width, weight)
             .last()
             .map_or(0.0, |last| last.y + last.height);
         let files: f32 = self
             .files
             .iter()
-            .map(|file| text::height(text::lines(file, DETAIL, width), DETAIL))
+            .map(|file| text::height(text::lines(file, face, width), DETAIL))
             .sum();
         let gap = match production > 0.0 && !self.files.is_empty() {
             true => GAP,
@@ -185,14 +168,14 @@ impl Foot {
     /// words faint, the names at full ink with a faint dot between two on
     /// one line, and the file lines faint and smaller under them.
     pub fn draw(&self, frame: &mut canvas::Frame<Renderer>, ink: &Ink, at: Point, width: f32) {
-        let boxes = self.placed(at, width);
+        let boxes = self.placed(at, width, ink.text.weight);
         if !boxes.is_empty() {
             text::line(frame, PRODUCED_BY, at, PRODUCTION, ink.faint, width);
         }
         for (index, (studio, place)) in self.studios.iter().zip(&boxes).enumerate() {
             text::line(
                 frame,
-                &studio.name,
+                studio,
                 place.position(),
                 PRODUCTION,
                 ink.text,

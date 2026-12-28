@@ -14,7 +14,7 @@ use iced_winit::core::{Point, Rectangle};
 
 use super::icon::{self, Icon};
 use super::{area, extent, label, text};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Typeface};
 
 /// The height of a button.
 pub const HEIGHT: f32 = 68.0;
@@ -29,7 +29,7 @@ const PAD: f32 = 34.0;
 /// The width of a button that holds this word and its glyph.
 pub fn width(name: &str) -> f32 {
     let size = look::BUTTON;
-    2.0 * PAD + icon::side(size) + icon::gap(size) + text::measured(name, size)
+    2.0 * PAD + icon::side(size) + icon::gap(size) + text::measured(name, Typeface::regular(size))
 }
 
 /// One button's box, in a row that starts at `at`.
@@ -66,7 +66,7 @@ pub fn draw(
         let bounds = button(&names, index, at);
         frame.fill_rectangle(bounds.position(), extent(bounds), look::slot());
         let (shape, words) = content(bounds);
-        icon::draw(frame, *glyph, shape, on_plate.text);
+        icon::draw(frame, *glyph, shape, on_plate.text.color);
         crate::views::ink::ink(
             frame,
             label(
@@ -124,7 +124,7 @@ mod tests {
         for words in cases {
             let bounds = button(&[words], 0, Point::new(120.0, 800.0));
             let (glyph, words_at) = content(bounds);
-            let ends = words_at.x + text::measured(words, look::BUTTON);
+            let ends = words_at.x + text::measured(words, Typeface::regular(look::BUTTON));
             assert_eq!(glyph.x, bounds.x + PAD, "{words}");
             assert_eq!(glyph.center_y(), bounds.center_y(), "{words}");
             assert_eq!(glyph.width, icon::side(look::BUTTON), "{words}");

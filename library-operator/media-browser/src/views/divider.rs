@@ -65,14 +65,14 @@ pub fn two(
     bright: &str,
 ) {
     let baseline = region.y + region.height - LIFT - RULE;
-    for (content, color) in [(heading, ink.muted), (bright, ink.text)] {
+    for (content, pen) in [(heading, ink.muted), (bright, ink.text)] {
         crate::views::ink::ink(
             frame,
             label(
                 content,
                 Point::new(region.x, baseline),
                 look::HEADING,
-                color,
+                pen,
                 Alignment::Left,
                 Vertical::Bottom,
                 region.width,

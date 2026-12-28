@@ -91,7 +91,7 @@ fn the_link_stands_under_the_names_and_centres_across_the_frame() {
     let gap = link.y - (name.y + name.height);
     assert!((gap - LINK_GAP).abs() < 1e-3, "{gap}");
     assert_eq!(link.center_x(), bounds().center_x());
-    assert!(link.width > text::measured(START, look::CAPTION));
+    assert!(link.width > text::measured(START, crate::look::Typeface::regular(look::CAPTION)));
     assert_eq!(word_at(link).center_x(), link.center_x());
     assert!(word_at(link).y > link.y);
     assert!(word_at(link).y + word_at(link).height < link.y + link.height);

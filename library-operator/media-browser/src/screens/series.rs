@@ -28,6 +28,8 @@ use super::{InFranchise, Step, facts, foot, stripes};
 use crate::catalog::draw::Date;
 use std::collections::HashSet;
 
+use iced_winit::core::font::Weight;
+
 use crate::catalog::{Progress, Room, SeriesDetails, Source, Work};
 use crate::clock::{self, Time};
 use crate::focus::Run;
@@ -242,6 +244,9 @@ pub struct Series {
     pub told: Told,
     /// Where focus is.
     pub focus: Focus,
+    /// The weight of the page's small words, which goes with the ink the
+    /// browser draws the page in. The page places its words by it.
+    pub weight: Weight,
     // How far the wall has scrolled down, as it eases to the place that
     // keeps the focused still or row in view.
     scroll: Glide,
@@ -332,6 +337,7 @@ impl Series {
             line: None,
             told: Told::default(),
             focus: Focus::Still(0),
+            weight: Weight::Normal,
             scroll: Glide::still(0.0),
             lift: Glide::still(0.0),
             rows: Rows::default(),
@@ -363,6 +369,7 @@ impl Series {
         fresh.via = self.via.clone();
         fresh.line = self.line.clone();
         fresh.told = std::mem::take(&mut self.told);
+        fresh.weight = self.weight;
         fresh.scroll = self.scroll;
         fresh.lift = self.lift;
         fresh.rows = std::mem::take(&mut self.rows);

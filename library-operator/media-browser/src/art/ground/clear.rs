@@ -80,7 +80,10 @@ pub(super) fn moved(
             }),
         })
         .collect();
-    let ink = Ink::on(&field.color()).muted;
+    // The art keeps clear of the lighter ink that a card's words have. The
+    // words of a page are darker, which leaves them a margin for the contrast
+    // that the renderer takes from a thin stroke.
+    let ink = Ink::card(&field.color()).muted.color;
     let ink = tone::luminance([ink.r, ink.g, ink.b].map(tone::decoded));
     let long = (layout.left.1 - layout.left.0) / unit;
     let reads = |start: usize| {

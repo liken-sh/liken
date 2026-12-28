@@ -8,6 +8,7 @@ use crate::bus::mark::{self, TitleMark};
 use crate::catalog::Progress;
 use crate::catalog::Selection;
 use crate::screens::upnext;
+use crate::views::screen::FRAME;
 
 // The one `Person` these cases record their plays against. The name is
 // invented; a test names no person of a cluster.
@@ -81,6 +82,21 @@ fn with_specials(progress: Vec<Progress>) -> Serials {
 // An episode the audience cleared, which the store holds at position 0.
 fn cleared(numbers: (i64, i64)) -> Progress {
     reached(numbers, 0, RUNTIME)
+}
+
+// Pick up here follows the status on the row, which is wider in semibold.
+#[test]
+fn pick_up_here_stands_after_the_status_in_the_weight_of_the_page() {
+    let (mut page, _) = row_of(Serials::default(), (2, 1));
+    let Focus::Episode(index, _) = page.focus else {
+        panic!("the row is open");
+    };
+    page.focus = Focus::Episode(index, page.buttons().len());
+    let regular = page.marked(FRAME).expect("the mark has focus");
+    page.weight = Weight::Semibold;
+    let semibold = page.marked(FRAME).expect("the mark has focus");
+    assert!(semibold.x > regular.x);
+    assert_eq!(semibold.width, regular.width);
 }
 
 #[test]

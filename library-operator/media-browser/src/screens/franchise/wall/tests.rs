@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::catalog::franchise::{Calendar, Held, MOVIE};
-use crate::look;
+use crate::look::{self, Typeface};
 use crate::views::text;
 
 // The day the tests stand on.
@@ -483,7 +483,7 @@ fn the_column_is_as_wide_as_the_widest_label_it_draws() {
     assert_eq!(rows[0].time, "1200 BS");
     assert_eq!(
         time_width(&rows),
-        text::measured("1200 BS", look::CAPTION) + GAP
+        text::measured("1200 BS", Typeface::regular(look::CAPTION)) + GAP
     );
 
     // A span stacks on two lines, so the column holds one time and its
@@ -496,9 +496,11 @@ fn the_column_is_as_wide_as_the_widest_label_it_draws() {
     assert_eq!(spanned[0].time, "1200 to 1100 BS");
     assert_eq!(
         time_width(&spanned),
-        text::measured("to 1100 BS", look::CAPTION) + GAP
+        text::measured("to 1100 BS", Typeface::regular(look::CAPTION)) + GAP
     );
-    assert!(time_width(&spanned) < text::measured(&spanned[0].time, look::CAPTION));
+    assert!(
+        time_width(&spanned) < text::measured(&spanned[0].time, Typeface::regular(look::CAPTION))
+    );
 }
 
 #[test]
@@ -506,7 +508,7 @@ fn a_column_of_short_times_keeps_the_floor_and_a_wall_of_none_takes_no_column() 
     let short = story(&franchise(vec![entry(1, (1.0, 1.0), &[])]), &[], TODAY);
     assert_eq!(short[0].time, "1 AS");
     assert_eq!(time_width(&short), floor());
-    assert!(floor() > text::measured("2026", look::CAPTION));
+    assert!(floor() > text::measured("2026", Typeface::regular(look::CAPTION)));
 
     let untimed = story(
         &Franchise {
@@ -838,7 +840,7 @@ fn the_art_stops_at_the_cap_so_a_page_shows_about_two_and_a_half_cards() {
 #[test]
 fn a_title_takes_two_lines_and_the_second_ends_in_an_ellipsis() {
     let width = 200.0;
-    let room = text::fits(look::NAME, width);
+    let room = text::fits(Typeface::regular(look::NAME), width);
     assert_eq!(
         titled("A Film", width),
         ("A Film".to_string(), String::new())
@@ -860,7 +862,7 @@ fn a_title_takes_two_lines_and_the_second_ends_in_an_ellipsis() {
 #[test]
 fn a_title_of_one_long_word_breaks_where_the_line_ends() {
     let width = 60.0;
-    let room = text::fits(look::NAME, width);
+    let room = text::fits(Typeface::regular(look::NAME), width);
     let (first, second) = titled(&"a".repeat(room * 3), width);
     assert_eq!(first.chars().count(), room);
     assert!(second.ends_with('\u{2026}'));

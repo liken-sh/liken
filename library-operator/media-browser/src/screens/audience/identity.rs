@@ -198,7 +198,7 @@ pub fn block(unit: &Unit, bounds: Rectangle) -> Option<Block<'_>> {
                 header_y(bottom, unit.parts.len()),
             ),
             size: HEADER_SIZE,
-            color: Ink::black().text,
+            color: Ink::black().text.color,
         },
         lines,
     })
@@ -212,7 +212,7 @@ fn line(part: &Component, left: f32, y: f32) -> Line<'_> {
     let away = part.connected == Some(false);
     let color = Color {
         a: if away { DIM } else { 1.0 },
-        ..Ink::black().text
+        ..Ink::black().text.color
     };
     let marker_opacity = if away { MARKER_DIM } else { MARKER_REST };
     let rise = y - MARKER_RISE;
@@ -244,7 +244,7 @@ fn line(part: &Component, left: f32, y: f32) -> Line<'_> {
             center: Point::new(left + screen::MARGIN_X - MARKER_GAP, rise),
             color: Color {
                 a: marker_opacity,
-                ..Ink::black().text
+                ..Ink::black().text.color
             },
         }),
     }

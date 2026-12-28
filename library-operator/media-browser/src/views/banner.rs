@@ -7,13 +7,13 @@
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::alignment::Vertical;
-use iced_winit::core::{Color, Font, Point, Rectangle};
+use iced_winit::core::{Color, Point, Rectangle};
 
 use super::footing::Footing;
 use super::stack::Stack;
 use super::{Tone, area, extent, header, paint, pixels, ratings, text};
 use crate::art::Art;
-use crate::look;
+use crate::look::{self, Typeface};
 
 // The share of the page's height the frame takes.
 const SHARE: f32 = 0.40;
@@ -142,13 +142,13 @@ pub struct Banner<'a> {
 /// does. Most titles have no tagline, and the frame would then show an
 /// empty band, so a title with none draws its plot in the roman face, cut
 /// to the whole sentences the lines hold in a column this wide.
-pub fn words(tagline: &str, plot: &str, column: f32) -> (String, Font) {
+pub fn words(tagline: &str, plot: &str, column: f32) -> (String, Typeface) {
     match tagline.is_empty() {
-        false => (tagline.to_string(), look::ITALIC),
-        true => (
-            text::sentences(plot, look::TAGLINE, column, TAGLINE_LINES),
-            Font::with_name(look::FONT),
-        ),
+        false => (tagline.to_string(), Typeface::italic(look::TAGLINE)),
+        true => {
+            let face = Typeface::regular(look::TAGLINE);
+            (text::sentences(plot, face, column, TAGLINE_LINES), face)
+        }
     }
 }
 
@@ -202,7 +202,7 @@ pub fn draw<A: Art>(
     // many of them never pushes the blocks under it down.
     let taken = text::block(
         frame,
-        &text::cut(banner.genres, look::FACTS, column),
+        &text::cut(banner.genres, Typeface::regular(look::FACTS), column),
         stack.at(),
         look::FACTS,
         ink.muted,
@@ -219,8 +219,8 @@ pub fn draw<A: Art>(
         frame,
         &words,
         stack.at(),
-        (look::TAGLINE, face),
-        ink.text,
+        face,
+        ink.text.color,
         column,
         TAGLINE_LINES,
     );
@@ -228,10 +228,10 @@ pub fn draw<A: Art>(
     for index in 0..banner.count {
         let bar = indicator(region, index);
         let color = match index == banner.current {
-            true => ink.text,
+            true => ink.text.color,
             false => Color {
                 a: AT_REST,
-                ..ink.muted
+                ..ink.muted.color
             },
         };
         pixels::fill(frame, pixels::level(bar), color);
@@ -249,16 +249,21 @@ mod tests {
     #[test]
     fn a_title_with_a_tagline_shows_it_in_the_italic() {
         let (shown, face) = words("Some tagline.", "A plot. More plot.", 700.0);
-        assert_eq!((shown.as_str(), face), ("Some tagline.", look::ITALIC));
+        assert_eq!(
+            (shown.as_str(), face),
+            ("Some tagline.", Typeface::italic(look::TAGLINE))
+        );
     }
 
     #[test]
     fn a_title_with_no_tagline_shows_its_plot_cut_to_whole_sentences() {
         let plot = "A spy goes to Harlem. ".repeat(12);
         let (shown, face) = words("", &plot, 700.0);
-        assert_eq!(face, Font::with_name(look::FONT));
+        assert_eq!(face, Typeface::regular(look::TAGLINE));
         assert!(shown.ends_with("Harlem."), "{shown}");
-        assert!(text::wrapped(&shown, look::TAGLINE, 700.0).len() <= TAGLINE_LINES);
+        assert!(
+            text::wrapped(&shown, Typeface::regular(look::TAGLINE), 700.0).len() <= TAGLINE_LINES
+        );
         assert!(shown.len() < plot.trim_end().len());
     }
 

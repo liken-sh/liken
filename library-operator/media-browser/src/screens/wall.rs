@@ -528,7 +528,12 @@ mod tests {
         assert_eq!(wall.slots.band(), drawn);
         let long = "Borat Subsequent Moviefilm: Delivery of Prodigious Bribe";
         let cut = crate::views::card::cut(long, wall.slots.band());
-        assert!(crate::views::text::measured(&cut, crate::look::CAPTION) <= drawn);
+        assert!(
+            crate::views::text::measured(
+                &cut,
+                crate::look::Typeface::regular(crate::look::CAPTION)
+            ) <= drawn
+        );
     }
 
     #[test]

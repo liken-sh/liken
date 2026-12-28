@@ -10,7 +10,7 @@ mod pickup;
 mod recommend;
 mod resume;
 mod seasons;
-mod serials;
+pub(super) mod serials;
 mod studios;
 mod update;
 

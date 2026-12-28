@@ -9,12 +9,12 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_widget::core::Bytes;
 use iced_widget::image::Handle;
+use iced_winit::core::Point;
 use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::Alignment;
-use iced_winit::core::{Color, Point};
 
 use super::{area, label, text};
-use crate::look::{self, Ink};
+use crate::look::{self, Ink, Pen};
 
 /// The height the line takes in the stack that holds it.
 pub const HEIGHT: f32 = look::SCORE * text::LEADING;
@@ -196,9 +196,9 @@ fn beside(
     at: Point,
     content: &str,
     size: f32,
-    color: Color,
+    pen: Pen,
 ) -> f32 {
-    let width = text::measured(content, size);
+    let width = text::measured(content, pen.face(size));
     let band = area(at.x, at.y, width, MARK);
     crate::views::ink::ink(
         frame,
@@ -206,7 +206,7 @@ fn beside(
             content,
             Point::new(band.x, band.center_y()),
             size,
-            color,
+            pen,
             Alignment::Left,
             Vertical::Center,
             f32::INFINITY,
