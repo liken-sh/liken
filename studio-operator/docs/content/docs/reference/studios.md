@@ -97,7 +97,7 @@ The songs that people play along to, such as the one from a phone, and the chann
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="specbackingtracks--name"></span>`name` | string | yes | Your name for the track, such as `phone`. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
-| <span id="specbackingtracks--channels"></span>`channels` | []string | yes | The names of the channels of the studio that the song arrives on, with the left one first. A group isn't allowed. |
+| <span id="specbackingtracks--channels"></span>`channels` | []string | no | The names of the channels of the studio that the song arrives on, with the left one first. A group isn't allowed. Leave it out for a track that only a program plays, such as the layers of a song that somebody records. It then needs `returns`. |
 | <span id="specbackingtracks--returns"></span>`returns` | [object](#specbackingtracksreturns) | no | Where a program can send the song back to the interface, on the channels of its playback side. Leave it out if no program plays the song back. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#add-a-backing-track) shows how to set the mixer for it. |
 
 #### spec.backingTracks[].returns
@@ -106,8 +106,8 @@ Where a program can send the song back to the interface, on the channels of its 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specbackingtracksreturns--mixer"></span>`mixer` | string | yes | The name of the [`Mixer`](/docs/reference/mixers/) that has the track's channels. |
-| <span id="specbackingtracksreturns--channels"></span>`channels` | []integer | yes | The numbers of the playback channels, such as `[15, 16]`, with the left one first. A track has as many as it has `channels`. They are numbers, not names, because nothing is plugged in there. |
+| <span id="specbackingtracksreturns--mixer"></span>`mixer` | string | yes | The name of the [`Mixer`](/docs/reference/mixers/) that plays them. It is the one that has the track's channels. |
+| <span id="specbackingtracksreturns--channels"></span>`channels` | []integer | yes | The numbers of the playback channels, such as `[15, 16]`, with the left one first. A track with `channels` has as many returns as those. They are numbers, not names, because nothing is plugged in there. |
 | <span id="specbackingtracksreturns--class"></span>`class` | string | no | The name of a `DeviceClass` for the playback devices of `audio-operator`. [Its manual](https://liken.sh/audio/docs/guides/install/) creates the default, `audio-sink`. Default: `audio-sink`. |
 
 ## status
@@ -198,12 +198,12 @@ The channels and the `Sink` behind each entry of `spec.backingTracks`, in the sa
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusbackingtracks--name"></span>`name` | string | yes | The name of the track. |
-| <span id="statusbackingtracks--channels"></span>`channels` | [\[\]object](#statusbackingtrackschannels) | no | The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio. |
+| <span id="statusbackingtracks--channels"></span>`channels` | [\[\]object](#statusbackingtrackschannels) | no | The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio, and for a track that has only `returns`. |
 | <span id="statusbackingtracks--returns"></span>`returns` | [object](#statusbackingtracksreturns) | no | The `Sink` that a program plays the song back on. It is absent for a track with no `returns`. |
 
 #### status.backingTracks[].channels[]
 
-The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio.
+The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio, and for a track that has only `returns`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

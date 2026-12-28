@@ -16,7 +16,8 @@ which signal is on each USB channel.
 You need the operator [installed](https://liken.sh/studio/docs/guides/install/), a Behringer
 X18 or XR18 that is plugged into a machine of your cluster over USB,
 and a network connection from your cluster to the mixer. The operator
-only sends queries, so nothing you do here changes a setting of the
+changes a setting only when somebody asks it to [mute an
+input](https://liken.sh/studio/docs/guides/mute-an-input/), so nothing you do here changes the
 mixer.
 
 ## 1. Find the USB interface
@@ -169,4 +170,5 @@ and [Describe the wiring](https://liken.sh/studio/docs/guides/describe-the-wirin
 explains them.
 
 Next, [describe the wiring](https://liken.sh/studio/docs/guides/describe-the-wiring/) of your
-studio.
+studio. To silence a microphone from the cluster, [mute its
+input](https://liken.sh/studio/docs/guides/mute-an-input/).

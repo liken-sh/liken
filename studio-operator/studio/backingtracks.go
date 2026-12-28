@@ -19,8 +19,9 @@ const DefaultSinkClass = "audio-sink"
 type BackingTrack struct {
 	Name string `json:"name"`
 
-	// Channels has one or two names of channels, with the left one first.
-	Channels []string `json:"channels"`
+	// Channels has one or two names of channels, with the left one first. It is
+	// empty for a track that only a program plays.
+	Channels []string `json:"channels,omitempty"`
 
 	// Returns is where a program can send the song back to the interface.
 	Returns *BackingReturns `json:"returns,omitempty"`
@@ -28,7 +29,7 @@ type BackingTrack struct {
 
 // BackingReturns are channels of an interface's playback side. Nothing is
 // plugged in there, so they are numbers and not names. There are as many
-// as the track has channels, which the CRD's CEL rule enforces.
+// as the track has channels, if it has any, which the CRD's CEL rule enforces.
 type BackingReturns struct {
 	Mixer    string `json:"mixer"`
 	Channels []int  `json:"channels"`
@@ -44,8 +45,8 @@ func (r BackingReturns) ClassName() string { return cmp.Or(r.Class, DefaultSinkC
 type BackingTrackStatus struct {
 	Name string `json:"name"`
 
-	// Channels is in the order of the spec, and is empty when a name in
-	// it isn't a channel.
+	// Channels is in the order of the spec. It is empty when a name in it
+	// isn't a channel, and when the spec has none.
 	Channels []BackingChannel `json:"channels,omitempty"`
 
 	// Returns is nil when the spec has none.
@@ -92,7 +93,8 @@ func (s StudioSpec) BackingChannelNames() []string {
 }
 
 // BackingChannels returns the channels of a backing track in the order of
-// the track, because the left one is first. The error is an
+// the track, because the left one is first. A track that only a program plays
+// has none, and that is no error. The error is an
 // *UnknownNameError for a name that isn't a channel. A group isn't one.
 func (w *Wiring) BackingChannels(track BackingTrack) ([]BackingChannel, error) {
 	var out []BackingChannel

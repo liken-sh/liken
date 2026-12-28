@@ -2,7 +2,8 @@
 // OSC on UDP port 10024. It asks for the mixer's model, the settings of
 // its inputs, and the routing of its USB interface, and it subscribes to
 // changes. For a program that shows levels, FollowLevels subscribes to
-// those. The package changes no setting.
+// those. The package changes one setting, the mute of an input, and only
+// muteMessage makes the message for that.
 //
 // The queries and their replies are in Behringer's "X AIR Mixer Series
 // Remote Control Protocol", which names /info, /xinfo, /xremote, and the
@@ -28,7 +29,9 @@
 //
 // An XR18 also answered the queries of the USB switch of an input
 // (rtnsw), of its USB channel (rtnsrc), and of the name and the mute of
-// the aux input.
+// the aux input. No mute has been sent to a mixer yet. The simulator's
+// authors found on an XR18 that a client with a subscription also receives
+// the changes that it made itself.
 package behringer
 
 import (
@@ -65,7 +68,8 @@ func Endpoint(address string) string {
 }
 
 // query is the address of a message that the driver sends. The constants
-// and functions below make every one of them.
+// and functions below make every one of them. A mute has the address of the
+// query for it.
 type query string
 
 const (

@@ -319,9 +319,11 @@ spec:
                     `BackingTracksReady` condition.
                   items:
                     type: object
-                    required: [name, channels]
+                    required: [name]
                     x-kubernetes-validations:
-                      - rule: "!has(self.returns) || size(self.returns.channels) == size(self.channels)"
+                      - rule: "has(self.channels) || has(self.returns)"
+                        message: "a track needs channels, returns, or both"
+                      - rule: "!has(self.returns) || !has(self.channels) || size(self.returns.channels) == size(self.channels)"
                         message: "a track needs as many returns as it has channels"
                     properties:
                       name:
@@ -337,7 +339,10 @@ spec:
                         x-kubernetes-list-type: set
                         description: >-
                           The names of the channels of the studio that the song arrives
-                          on, with the left one first. A group isn't allowed.
+                          on, with the left one first. A group isn't allowed. Leave
+                          it out for a track that only a program plays, such as the
+                          layers of a song that somebody records. It then needs
+                          `returns`.
                         items:
                           type: string
                           minLength: 1
@@ -357,8 +362,8 @@ spec:
                             minLength: 1
                             maxLength: 253
                             description: >-
-                              The name of the [`Mixer`](/docs/reference/mixers/) that has
-                              the track's channels.
+                              The name of the [`Mixer`](/docs/reference/mixers/) that
+                              plays them. It is the one that has the track's channels.
                           channels:
                             type: array
                             minItems: 1
@@ -366,8 +371,8 @@ spec:
                             x-kubernetes-list-type: set
                             description: >-
                               The numbers of the playback channels, such as `[15, 16]`,
-                              with the left one first. A track has as many as it has
-                              `channels`. They are numbers, not names, because nothing
+                              with the left one first. A track with `channels` has as
+                              many returns as those. They are numbers, not names, because nothing
                               is plugged in there.
                             items:
                               type: integer
@@ -595,7 +600,8 @@ spec:
                         type: array
                         description: >-
                           The channels of the track, in the order of the spec. It is
-                          absent while a name isn't a channel of the studio.
+                          absent while a name isn't a channel of the studio, and for a
+                          track that has only `returns`.
                         items:
                           type: object
                           required: [channel, number, source]

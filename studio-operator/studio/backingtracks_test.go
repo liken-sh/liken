@@ -48,6 +48,20 @@ func TestABackingTrackNamesOnlyChannels(t *testing.T) {
 	}
 }
 
+func TestABackingTrackThatOnlyAProgramPlaysHasNoChannels(t *testing.T) {
+	spec := phoneSpec()
+	wiring, err := Resolve(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := wiring.BackingChannels(spec.BackingTracks[0]); got != nil || err != nil {
+		t.Errorf("the channels are %+v, %v, want none", got, err)
+	}
+	if got := spec.BackingChannelNames(); got != nil {
+		t.Errorf("the names are %v, want none", got)
+	}
+}
+
 func TestTheSpecHasTheNamesOfTheBackingChannels(t *testing.T) {
 	spec := phoneSpec("snare", "kick")
 	spec.BackingTracks = append(spec.BackingTracks, BackingTrack{Name: "tablet", Channels: []string{"kick", "vocal"}})

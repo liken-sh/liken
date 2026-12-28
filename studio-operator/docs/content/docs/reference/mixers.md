@@ -8,7 +8,7 @@ toc: true
 
 # `Mixer`
 
-A mixing console that is plugged into a machine over USB and connected to your network. The operator reads the settings of its inputs and its USB routing, and never changes one. The guide [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to declare one.
+A mixing console that is plugged into a machine over USB and connected to your network. The operator reads the settings of its inputs and its USB routing. The only one that it changes is the mute of an input, when `status.commands` asks for it. The guide [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to declare one.
 
 ## spec
 
@@ -38,10 +38,12 @@ The driver for Behringer's X Air series. It reads the X18 and the XR18, which re
 
 ## status
 
-What the operator read from the mixer, and the interface that it found. While the mixer is off, the status keeps what the operator read last. Only `studio-operator` writes it.
+What the operator read from the mixer, and the interface that it found. While the mixer is off, the status keeps what the operator read last. Only `studio-operator` writes it, except `commands`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| <span id="status--commands"></span>`commands` | [object](#statuscommands) | no | What somebody asks the mixer to do once. Write it with a merge patch on the status subresource. It isn't in the spec, because the operator would otherwise undo what somebody does at the mixer itself. The guide [Mute an input](/docs/guides/mute-an-input/) shows how to write one, and how to let a program do it. |
+| <span id="status--results"></span>`results` | [object](#statusresults) | no | What became of `commands`. |
 | <span id="status--address"></span>`address` | string | no | The address that the values below came from. When you change the address in the spec, the operator clears them. |
 | <span id="status--model"></span>`model` | string | no | The model that the mixer reports, such as `XR18`. |
 | <span id="status--firmware"></span>`firmware` | string | no | The version of the mixer's firmware. |
@@ -49,6 +51,42 @@ What the operator read from the mixer, and the interface that it found. While th
 | <span id="status--source"></span>`source` | [object](#statussource) | no | The audio interface that `spec.source` found. |
 | <span id="status--behringer"></span>`behringer` | [object](#statusbehringer) | no | What only a Behringer mixer reports. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Reachable` is `True` while the mixer answers over the network. It is `False` with the reason `Unreachable` when the mixer doesn't answer, as when it is off, and the message has the cause. `Ready` is `True` when `spec.source` found one `Source` that is ready and the operator could read the mixer's settings. The reason is `ModelUnsupported` for a model that the driver doesn't know, `SettingsUnread` when the mixer left a query unanswered or sent a value that the operator couldn't parse, and `ModelUnknown` until the mixer first answers. Both conditions have the reason `AddressInUse` when an older `Mixer` has the same address. The other reasons come from the search for the `Source`, and the guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains them. A mixer that stops answering stays `Ready`. |
+
+### status.commands
+
+What somebody asks the mixer to do once. Write it with a merge patch on the status subresource. It isn't in the spec, because the operator would otherwise undo what somebody does at the mixer itself. The guide [Mute an input](/docs/guides/mute-an-input/) shows how to write one, and how to let a program do it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscommands--mute"></span>`mute` | [map\[string\]object](#statuscommandsmute) | no | Mutes inputs, or ends their mute. A key is the number of an input in `status.inputs`, and `aux` is the stereo aux input. Each input has a command of its own, and a new one replaces the last one of that input only. `status.inputs` then says whether the input is muted. |
+
+#### status.commands.mute.*
+
+Mutes inputs, or ends their mute. A key is the number of an input in `status.inputs`, and `aux` is the stereo aux input. Each input has a command of its own, and a new one replaces the last one of that input only. `status.inputs` then says whether the input is muted.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuscommandsmute--id"></span>`id` | string | yes | A value that no other command has, such as a UUID. The operator sends a command once. It never sends one that is there when it starts. |
+| <span id="statuscommandsmute--at"></span>`at` | string | yes | When somebody asked for it, in RFC 3339. The operator sends nothing that is older than 5 seconds, because a late mute would surprise people, or more than 5 seconds in the future. Pattern: `^[0-9]{4}-(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])T([01][0-9]\|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z\|[+-]([01][0-9]\|2[0-3]):[0-5][0-9])$`. |
+| <span id="statuscommandsmute--muted"></span>`muted` | boolean | yes | Whether the input is muted afterwards. |
+
+### status.results
+
+What became of `commands`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusresults--mute"></span>`mute` | [map\[string\]object](#statusresultsmute) | no | The result of the last command of each input, by the key that it has in `commands.mute`. A result goes away when its command does. A command that the operator found when it started has none. |
+
+#### status.results.mute.*
+
+The result of the last command of each input, by the key that it has in `commands.mute`. A result goes away when its command does. A command that the operator found when it started has none.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusresultsmute--id"></span>`id` | string | yes | The `id` of the command. |
+| <span id="statusresultsmute--result"></span>`result` | string | yes | `Confirmed` once the mixer reports what the command asked for. `Failed` when it doesn't within 2 seconds, and the operator then doesn't try again. One of: `Confirmed`, `Failed`. |
+| <span id="statusresultsmute--reason"></span>`reason` | string | no | Why a command failed, in one word: `Expired` when its time was too far from now, `Unreachable` when the mixer didn't answer, `NotConfirmed` when it answers but didn't report the new state, or `UnknownInput` when it has no such input. Absent after `Confirmed`. |
 
 ### status.inputs[]
 

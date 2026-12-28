@@ -5,15 +5,16 @@ package mixer
 
 import (
 	"context"
+	"errors"
 	"reflect"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// Driver reads one mixer over the network. The interface has no method
-// that changes the mixer, because someone may be playing through it, and
-// a setting that the operator changed would undo theirs.
+// Driver reads one mixer over the network. Mute is the only method that
+// changes the mixer. Someone may be playing through it, and any other
+// setting that the operator changed would undo theirs.
 type Driver interface {
 	// Run keeps one connection to the mixer open until ctx ends, and
 	// connects again after the mixer stops answering. The connection is
@@ -25,7 +26,31 @@ type Driver interface {
 	// to call while Run runs, and the caller must not change what it
 	// points to.
 	State() State
+
+	// Mute mutes an input, or ends its mute, and waits until the mixer
+	// reports the state that the caller asked for. input is a key of
+	// studio.MixerCommands.Mute. Mute sends the change at most once, and
+	// never after it has returned. It is safe to call while Run runs, from
+	// several goroutines.
+	//
+	// The error is ErrUnreachable, ErrNotConfirmed, or ErrUnknownInput, or
+	// the one of ctx. None of them says which input it was, because a mute
+	// can come from a key that somebody pressed while they typed a password.
+	Mute(ctx context.Context, input string, muted bool) error
 }
+
+// The errors of Driver.Mute.
+var (
+	// ErrUnreachable means that the mixer didn't answer.
+	ErrUnreachable = errors.New("the mixer didn't answer")
+
+	// ErrNotConfirmed means that the mixer answered with the other state.
+	ErrNotConfirmed = errors.New("the mixer didn't report the new state")
+
+	// ErrUnknownInput means that nothing was sent, because the mixer has no
+	// such input or the driver doesn't know its model.
+	ErrUnknownInput = errors.New("the mixer has no such input")
+)
 
 // State is what a driver knows about its mixer.
 type State struct {

@@ -86,8 +86,12 @@ func describeTrack(track studio.BackingTrackStatus) string {
 	if track.Returns == nil {
 		return track.Name + " has no return, so a program can't play it back"
 	}
-	return fmt.Sprintf("%s comes back on the channels %s of the Sink %q on the node %q",
-		track.Name, numbers(track.Returns.Channels), track.Returns.Sink, track.Returns.Node)
+	plays := "comes back"
+	if len(track.Channels) == 0 {
+		plays = "can play"
+	}
+	return fmt.Sprintf("%s %s on the channels %s of the Sink %q on the node %q",
+		track.Name, plays, numbers(track.Returns.Channels), track.Returns.Sink, track.Returns.Node)
 }
 
 func numbers(channels []int) string {

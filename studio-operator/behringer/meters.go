@@ -6,7 +6,7 @@ package behringer
 //
 // The request for levels has an argument, and a message with an argument
 // is also how a person changes a setting of this mixer. So the one
-// request is a constant here, and encode still can't write an argument.
+// request is a constant here, and encode can't write an argument.
 
 import (
 	"context"

@@ -67,6 +67,12 @@ type session struct {
 	// moving, and values still has the one from before.
 	moving *moving
 
+	// mutes has the newest mute of each input that the mixer hasn't
+	// confirmed, by the switch that it changes. askMutes fires when it is
+	// time to ask for those switches again.
+	mutes    map[query]*muteRequest
+	askMutes *time.Timer
+
 	// attempts counts how often the current read has sent its unread
 	// queries, and retry fires when it is time for the next.
 	attempts int
@@ -85,6 +91,9 @@ func (s *session) run(ctx context.Context) error {
 	defer s.retry.Stop()
 	s.moving = newMoving()
 	defer s.moving.clear()
+	s.mutes, s.askMutes = map[query]*muteRequest{}, time.NewTimer(muteRetry)
+	s.askMutes.Stop()
+	defer s.dropMutes()
 	renew := time.NewTicker(renewInterval)
 	defer renew.Stop()
 
@@ -106,6 +115,10 @@ func (s *session) run(ctx context.Context) error {
 			err = s.readAgain()
 		case <-s.retry.C:
 			err = s.askAgain()
+		case request := <-s.client.muting:
+			err = s.mute(request)
+		case <-s.askMutes.C:
+			err = s.askMutesAgain()
 		case <-s.moving.timer.C:
 			for q, rested := range s.moving.rested() {
 				s.values[q] = rested
@@ -116,7 +129,7 @@ func (s *session) run(ctx context.Context) error {
 	return err
 }
 
-// send writes one query. It is the only write to the connection.
+// send writes one query. Only mute writes anything else to the connection.
 func (s *session) send(q query) error {
 	if _, err := s.conn.Write(encode(q)); err != nil {
 		return fmt.Errorf("sending %s to %s: %w", q, s.client.address, cause(err))
@@ -165,6 +178,7 @@ func (s *session) handle(packet []byte) error {
 	} else {
 		parsed, err = parse(q, m.arguments)
 	}
+	parses := err == nil
 	last, known := s.values[q]
 	delete(s.unread, q)
 	delete(s.faults, q)
@@ -183,6 +197,9 @@ func (s *session) handle(packet []byte) error {
 		s.complete = true
 	}
 	s.publish()
+	if parses {
+		s.confirmMute(q, parsed)
+	}
 	return nil
 }
 

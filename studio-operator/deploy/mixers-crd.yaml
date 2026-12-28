@@ -65,7 +65,8 @@ spec:
           description: >-
             A mixing console that is plugged into a machine over USB and
             connected to your network. The operator reads the settings of its
-            inputs and its USB routing, and never changes one. The guide
+            inputs and its USB routing. The only one that it changes is the
+            mute of an input, when `status.commands` asks for it. The guide
             [Connect a mixer](/docs/guides/connect-a-mixer/) shows how to
             declare one.
           required: [spec]
@@ -142,8 +143,88 @@ spec:
               description: >-
                 What the operator read from the mixer, and the interface that
                 it found. While the mixer is off, the status keeps what the
-                operator read last. Only `studio-operator` writes it.
+                operator read last. Only `studio-operator` writes it, except
+                `commands`.
               properties:
+                commands:
+                  type: object
+                  description: >-
+                    What somebody asks the mixer to do once. Write it with a
+                    merge patch on the status subresource. It isn't in the spec,
+                    because the operator would otherwise undo what somebody does
+                    at the mixer itself. The guide
+                    [Mute an input](/docs/guides/mute-an-input/) shows how to
+                    write one, and how to let a program do it.
+                  properties:
+                    mute:
+                      type: object
+                      maxProperties: 64
+                      x-kubernetes-validations:
+                        - rule: "self.all(input, input == 'aux' || input.matches('^[1-9][0-9]?$'))"
+                          message: "a key has to be the number of an input, or aux"
+                      description: >-
+                        Mutes inputs, or ends their mute. A key is the number of
+                        an input in `status.inputs`, and `aux` is the stereo aux
+                        input. Each input has a command of its own, and a new one
+                        replaces the last one of that input only. `status.inputs`
+                        then says whether the input is muted.
+                      additionalProperties:
+                        type: object
+                        required: [id, at, muted]
+                        properties:
+                          id:
+                            type: string
+                            minLength: 1
+                            maxLength: 63
+                            description: >-
+                              A value that no other command has, such as a UUID.
+                              The operator sends a command once. It never sends
+                              one that is there when it starts.
+                          at:
+                            type: string
+                            format: date-time
+                            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+                            description: >-
+                              When somebody asked for it, in RFC 3339. The
+                              operator sends nothing that is older than 5
+                              seconds, because a late mute would surprise people,
+                              or more than 5 seconds in the future.
+                          muted:
+                            type: boolean
+                            description: "Whether the input is muted afterwards."
+                results:
+                  type: object
+                  description: "What became of `commands`."
+                  properties:
+                    mute:
+                      type: object
+                      description: >-
+                        The result of the last command of each input, by the key
+                        that it has in `commands.mute`. A result goes away when
+                        its command does. A command that the operator found when
+                        it started has none.
+                      additionalProperties:
+                        type: object
+                        required: [id, result]
+                        properties:
+                          id:
+                            type: string
+                            description: "The `id` of the command."
+                          result:
+                            type: string
+                            enum: [Confirmed, Failed]
+                            description: >-
+                              `Confirmed` once the mixer reports what the command
+                              asked for. `Failed` when it doesn't within 2 seconds,
+                              and the operator then doesn't try again.
+                          reason:
+                            type: string
+                            description: >-
+                              Why a command failed, in one word: `Expired` when
+                              its time was too far from now, `Unreachable` when the mixer didn't
+                              answer, `NotConfirmed` when it answers but didn't
+                              report the new state, or `UnknownInput` when it has
+                              no such input. Absent after `Confirmed`.
                 address:
                   type: string
                   description: >-

@@ -1,0 +1,60 @@
+# The admission rule for the clients that mute an input of a mixer. A client
+# writes status.commands.mute of a Mixer, and RBAC can only allow the whole
+# status. But status.source decides what a session records, and a program
+# trusts the rest of the status too. So a client that may patch the status, and
+# may not replace it, can change nothing but status.commands.
+#
+# RBAC tells the two apart. The operator replaces the status with a PUT, so its
+# ClusterRole has the verb update on mixers/status. Give a client only the verb
+# patch. The API server sends both kinds of request here as an UPDATE, so the
+# policy asks the authorizer whether the sender has the verb update. It names
+# no ServiceAccount, so it also covers a client that nobody listed here. A
+# cluster administrator has every verb, and the policy leaves them alone.
+#
+# The API server itself drops a change of the metadata or the spec in a write
+# of the status, before it evaluates this policy.
+#
+# failurePolicy Fail refuses a write when the API server can't evaluate the
+# policy. The operator tries a refused write again.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: studio-mixer-commands
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [studio.liken.sh]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [mixers/status]
+  matchConditions:
+    - name: may-only-patch
+      expression: >-
+        !authorizer.group('studio.liken.sh').resource('mixers').subresource('status')
+        .name(object.metadata.name).check('update').allowed()
+  validations:
+    # The first rule covers a field that is new or has another value, and the
+    # second one a field that is gone.
+    - expression: >-
+        !has(object.status) || object.status.all(field, field == 'commands'
+        || (has(oldObject.status) && field in oldObject.status
+        && object.status[field] == oldObject.status[field]))
+      message: &message >-
+        A client with only the patch verb on mixers/status can change
+        status.commands and no other field of the status. Remove the other fields
+        from the patch
+      reason: Forbidden
+    - expression: >-
+        !has(oldObject.status) || oldObject.status.all(field, field == 'commands'
+        || (has(object.status) && field in object.status))
+      message: *message
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: studio-mixer-commands
+spec:
+  policyName: studio-mixer-commands
+  validationActions: [Deny]

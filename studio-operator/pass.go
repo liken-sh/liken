@@ -39,6 +39,7 @@ type operator struct {
 	mixers    *memo.Versions
 	selectors *selectors
 	units     *mixerUnits
+	commands  *muteCommands
 }
 
 func newOperator(client *apiclient.Client, dial dialFunc, recorder *events.Recorder, m *metrics) *operator {
@@ -114,6 +115,7 @@ func (o *operator) settleMixer(ctx context.Context, item *studio.Mixer, owned ow
 		// the state for the address of each copy.
 		state := o.units.state(held.Metadata.Name, held.Spec.Address())
 		next, wanted := composeMixerStatus(held, state, owned.owner(held.Spec), find.find(ctx, held.Spec.Source))
+		next.Results = o.commands.results(held)
 		next.Conditions, posts = setConditions(held.Status.Conditions, wanted, held.Metadata.Generation)
 		if reflect.DeepEqual(held.Status, next) {
 			return false

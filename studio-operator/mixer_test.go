@@ -51,6 +51,36 @@ func TestAMuteOnTheMixerReachesItsStatus(t *testing.T) {
 	})
 }
 
+// somebodyMutes writes commands into the status of the rack, as a screen does,
+// and a result as if the operator had sent the first one.
+func somebodyMutes(m *studio.Mixer) {
+	asked := time.Date(2026, 12, 28, 20, 14, 3, 0, time.UTC)
+	m.Status.Commands = &studio.MixerCommands{Mute: map[string]studio.MuteCommand{
+		"9": {ID: "7f0c", At: asked, Muted: true}, studio.AuxInputKey: {ID: "81d2", At: asked},
+	}}
+	m.Status.Results = &studio.MixerResults{Mute: map[string]studio.CommandResult{
+		"9": {ID: "7f0c", Result: studio.ResultConfirmed}, studio.AuxInputKey: {ID: "81d2", Result: studio.ResultFailed, Reason: studio.ReasonExpired},
+	}}
+}
+
+// The status belongs to the operator, except the commands. A pass that
+// dropped them would lose the press of a key.
+func TestAStatusWriteKeepsTheCommandsAndTheResults(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		want := rackMixer()
+		somebodyMutes(&want)
+		w.api.put(studio.MixersPath, want)
+		w.run(t)
+		w.mixer.Set("/ch/02/mix/on", 0)
+		w.waitForIdle()
+		got := w.api.mixer(t, "rack").Status
+		if !*got.Inputs[1].Muted || !reflect.DeepEqual(got.Commands, want.Status.Commands) || !reflect.DeepEqual(got.Results, want.Status.Results) {
+			t.Errorf("the commands are %+v and the results %+v, want them unchanged", got.Commands, got.Results)
+		}
+	})
+}
+
 func TestANewNameOnTheMixerReachesTheStudio(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)

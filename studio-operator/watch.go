@@ -84,8 +84,8 @@ func (w watched) synced() bool {
 }
 
 // run watches the cluster and the mixers, and runs a pass for each
-// change until ctx ends. When it returns, no pass is running, every
-// connection to a mixer is closed, and every watch has stopped, so the
+// change until ctx ends. When it returns, no pass and no command is running,
+// every connection to a mixer is closed, and every watch has stopped, so the
 // caller can release the Lease.
 func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	wake := make(chan struct{}, 1)
@@ -115,9 +115,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	// an absent kind lists again every few minutes, because the API server
 	// sends no event to this watch when a CRD appears.
 	o.units = newMixerUnits(o.dial, signal)
+	o.commands = newMuteCommands(o.units, signal)
 	o.watched = watched{
 		studios: follow(studio.StudioKind, studiosResource, markHandler(signal, studioMark), nil),
-		mixers:  follow(studio.MixerKind, mixersResource, markHandler(signal, mixerMark), nil),
+		mixers:  follow(studio.MixerKind, mixersResource, o.commands.handler(ctx, markHandler(signal, mixerMark)), nil),
 		sources: follow("Source", sourcesResource, markHandler(signal, sourceMark), apierrors.IsNotFound),
 		classes: follow("DeviceClass", classesResource, markHandler(signal, classMark), nil),
 		slices:  follow("ResourceSlice", slicesResource, markHandler(signal, sliceMark), nil),
@@ -131,6 +132,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		for _, collection := range o.watched.all() {
 			<-collection.Done()
 		}
+		// The watch of the Mixers has ended, so no command follows.
+		o.commands.running.Wait()
 	}()
 
 	var retry <-chan time.Time
@@ -160,7 +163,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 // The operator writes only the status of a Studio or a Mixer, so its own
 // writes don't change their marks and start no pass. A mark has the UID,
 // because an object that was deleted and created again while the watch
-// was down arrives as an update.
+// was down arrives as an update. A mark leaves out the commands in the
+// status, which muteCommands takes.
 func studioMark(s studio.Studio) string { return fmt.Sprint(s.Metadata.UID, s.Metadata.Generation) }
 func mixerMark(m studio.Mixer) string   { return fmt.Sprint(m.Metadata.UID, m.Metadata.Generation) }
 

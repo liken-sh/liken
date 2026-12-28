@@ -116,7 +116,7 @@ spec:
 ```
 
 A `Studio` without a phone names a backing track that has only `returns`
-([`studio-operator` plan 03](../../studio-operator/plans/03-mute-an-input.md)).
+([`studio-operator` plan 03](../../studio-operator/plans/completed/03-mute-an-input.md)).
 
 - **It shares the claim for the `Sink` with the splitter,** and PipeWire adds their
   sound. The claim keeps the name that it has today, which is a hash of the

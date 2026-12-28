@@ -5,9 +5,9 @@
 // synctest bubble.
 //
 // The fake fails the test when it receives any packet that isn't a query
-// on its allowlist or the one request for levels. So each test that
-// connects the driver to it also checks that the driver changes no
-// setting.
+// on its allowlist, the one request for levels, or a mute of an input. So
+// each test that connects the driver to it also checks that the driver
+// changes no other setting.
 package behringertest
 
 import (
@@ -35,7 +35,10 @@ const subscription = 10 * time.Second
 // allowed matches the address of each query that a driver may send.
 var allowed = regexp.MustCompile(`^(/xinfo|/xremote|/ch/(0[1-9]|1[0-6])/(config/name|config/insrc|config/rtnsrc|preamp/rtnsw|mix/on|mix/fader)|/rtn/aux/(config/name|mix/on)|/headamp/(0[1-9]|1[0-6])/(gain|phantom)|/routing/usb/(0[1-9]|1[0-8])/(src|pos))$`)
 
-// levelRequest is the only packet with an argument that a program may
+// muted matches the address of the only settings that a driver may change.
+var muted = regexp.MustCompile(`^(/ch/(0[1-9]|1[0-6])|/rtn/aux)/mix/on$`)
+
+// levelRequest is the only other packet with an argument that a program may
 // send. It subscribes to the levels of the bank /meters/1.
 const levelRequest = "/meters\x00,s\x00\x00/meters/1\x00\x00\x00"
 
@@ -44,8 +47,8 @@ const bankSize = 40
 
 // Violation says what is wrong with a packet that a driver must not
 // send, and returns an empty string for an allowed one. An allowed packet
-// is exactly an address on the allowlist and an empty type tag string, or
-// the request for levels.
+// is exactly an address on the allowlist and an empty type tag string, the
+// switch of an input with the integer 0 or 1, or the request for levels.
 func Violation(packet []byte) string {
 	if string(packet) == levelRequest {
 		return ""
@@ -57,10 +60,24 @@ func Violation(packet []byte) string {
 	if !allowed.Match(address) {
 		return fmt.Sprintf("%q is not on the allowlist", address)
 	}
-	if want := encode(string(address)); !bytes.Equal(packet, want) {
-		return fmt.Sprintf("%q is followed by %q, and a query has no arguments", address, rest)
+	if bytes.Equal(packet, encode(string(address))) {
+		return ""
 	}
-	return ""
+	if _, isMute := switched(packet, string(address)); isMute {
+		return ""
+	}
+	return fmt.Sprintf("%q is followed by %q, and a query has no arguments", address, rest)
+}
+
+// switched returns the position in a packet that mutes an input or ends its
+// mute, and false for any other packet.
+func switched(packet []byte, address string) (position int, isMute bool) {
+	for position := range 2 {
+		if muted.MatchString(address) && bytes.Equal(packet, encode(address, position)) {
+			return position, true
+		}
+	}
+	return 0, false
 }
 
 // Mixer is one fake mixer. Its zero settings are an XR18 with no input
@@ -81,9 +98,11 @@ type Mixer struct {
 	open     map[*conn]bool
 	dials    int
 	received []string
-	times    map[string][]time.Time
-	silent   map[string]int
-	before   map[string]func()
+	// mutes has each packet that muted an input or ended its mute.
+	mutes  []string
+	times  map[string][]time.Time
+	silent map[string]int
+	before map[string]func()
 }
 
 // New returns a mixer that is on. It fails t for each packet that isn't
@@ -144,6 +163,10 @@ func (m *Mixer) Preset(address string, value any) {
 func (m *Mixer) Set(address string, value any) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.set(address, value)
+}
+
+func (m *Mixer) set(address string, value any) {
 	m.settings[address] = value
 	if m.off {
 		return
@@ -219,8 +242,8 @@ func (m *Mixer) Refuse() {
 	}
 }
 
-// Drop loses the next count queries for address before the mixer
-// receives them.
+// Drop loses the next count packets for address before the mixer
+// receives them. A mute has the address of the query for it.
 func (m *Mixer) Drop(address string, count int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -247,6 +270,14 @@ func (m *Mixer) Times(address string) []time.Time {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return slices.Clone(m.times[address])
+}
+
+// Mutes returns the address and the position of each mute so far, such as
+// "/ch/09/mix/on 0", lost ones too. 0 is muted.
+func (m *Mixer) Mutes() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.mutes)
 }
 
 // Dials returns how many connections were opened, and Open how many are
@@ -283,11 +314,21 @@ func (m *Mixer) receive(from *conn, packet []byte) {
 	defer m.mu.Unlock()
 	m.received = append(m.received, address)
 	m.times[address] = append(m.times[address], time.Now())
+	position, isMute := switched(packet, address)
+	if isMute {
+		m.mutes = append(m.mutes, fmt.Sprintf("%s %d", address, position))
+	}
 	if m.silent[address] > 0 {
 		m.silent[address]--
 		return
 	}
 	if m.off {
+		return
+	}
+	if isMute {
+		// A mixer sends no reply to a change. It sends the change to each
+		// subscriber, and the client that made it is one of them.
+		m.set(address, position)
 		return
 	}
 	switch address {

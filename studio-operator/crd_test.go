@@ -125,11 +125,17 @@ func expectSpec(t *testing.T, path, kind, spec, want string) {
 	if err := yaml.Unmarshal([]byte(spec), &parsed); err != nil {
 		t.Fatalf("decoding the spec: %v", err)
 	}
-	errs := validateObject(t, path, map[string]any{
+	expectObject(t, path, map[string]any{
 		"apiVersion": studio.APIVersion, "kind": kind, "metadata": map[string]any{"name": "example"}, "spec": parsed,
-	})
+	}, want)
+}
+
+// expectObject does the same with a whole object.
+func expectObject(t *testing.T, path string, object map[string]any, want string) {
+	t.Helper()
+	errs := validateObject(t, path, object)
 	if want == "" && len(errs) > 0 {
-		t.Errorf("the schema refuses the spec: %v", errs)
+		t.Errorf("the schema refuses the object: %v", errs)
 	}
 	if want != "" && (len(errs) == 0 || !strings.Contains(errs.ToAggregate().Error(), want)) {
 		t.Errorf("the schema returned %v, want an error that contains %q", errs, want)
@@ -151,6 +157,8 @@ func TestTheStudioSchema(t *testing.T) {
 		{"a keyboard with the name of the instrument's port", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: in, selector: 'true'}]}]}", "own ports"},
 		{"a keyboard with no selector", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: keys}]}]}", "selector"},
 		{"a backing track", instrumentBase + "backingTracks: [{name: phone, channels: [a, b], returns: {mixer: rack, channels: [15, 16]}}]}", ""},
+		{"a backing track that only a program plays", instrumentBase + "backingTracks: [{name: layers, returns: {mixer: rack, channels: [15, 16]}}]}", ""},
+		{"a backing track with neither", instrumentBase + "backingTracks: [{name: layers}]}", "channels, returns, or both"},
 		{"a backing track with no returns", instrumentBase + "backingTracks: [{name: phone, channels: [a]}]}", ""},
 		{"three channels", instrumentBase + "backingTracks: [{name: phone, channels: [a, b, c]}]}", "channels"},
 		{"no channels of a track", instrumentBase + "backingTracks: [{name: phone, channels: []}]}", "channels"},
@@ -187,6 +195,30 @@ func TestTheMixerSchema(t *testing.T) {
 	}
 }
 
+func TestTheSchemaOfACommandOfAMixer(t *testing.T) {
+	const command = "{id: 7f0c, at: '2026-12-28T20:14:03Z', muted: true}"
+	cases := []struct{ name, mute, want string }{
+		{"an input", "{'9': " + command + "}", ""},
+		{"two inputs and aux", "{'9': " + command + ", '16': " + command + ", aux: " + command + "}", ""},
+		{"input 0", "{'0': " + command + "}", "number of an input, or aux"},
+		{"a name", "{vocal: " + command + "}", "number of an input, or aux"},
+		{"no state", "{'9': {id: 7f0c, at: '2026-12-28T20:14:03Z'}}", "muted"},
+		{"no id", "{'9': {at: '2026-12-28T20:14:03Z', muted: true}}", "id"},
+		{"a time that Go can't read", "{'9': {id: 7f0c, at: '2026-12-28T20:14:03', muted: true}}", "at"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			object := clone(rackMixer())
+			var mute map[string]any
+			if err := yaml.Unmarshal([]byte(c.mute), &mute); err != nil {
+				t.Fatal(err)
+			}
+			object["status"] = map[string]any{"commands": map[string]any{"mute": mute}}
+			expectObject(t, mixersCRD, object, c.want)
+		})
+	}
+}
+
 // The status that the operator writes for a mixer that it has read, and
 // for a Studio that uses it, has every field that the types have.
 func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
@@ -198,6 +230,9 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 		w.api.put(classesPath, deviceClass(sinkClass, `device.driver == "audio.liken.sh"`))
 		w.api.put(slicesPath, slice("node-1", rackCard(), rackSink()))
 		w.api.put(studio.StudiosPath, withSynth(withDesk(phoneRoom())))
+		commanded := rackMixer()
+		somebodyMutes(&commanded)
+		w.api.put(studio.MixersPath, commanded)
 		w.run(t)
 		written := map[string]map[string]any{
 			mixersCRD:  clone(w.api.mixer(t, "rack")),

@@ -12,10 +12,11 @@ import (
 // composeMixerStatus returns the status of a Mixer from what its driver
 // knows and the Source that its selector found. owner is the name of the
 // Mixer that has the connection to this address, and is empty for a spec
-// with no driver block that the operator knows. It returns the conditions
-// apart from the status, and setConditions sets them.
+// with no driver block that the operator knows. The status keeps the commands
+// that a client wrote there. It returns the conditions apart from the status,
+// and setConditions sets them. muteCommands has the results.
 func composeMixerStatus(m *studio.Mixer, state mixer.State, owner string, found selection) (studio.MixerStatus, []conditions.Condition) {
-	next := studio.MixerStatus{Address: m.Spec.Address(), Source: found.SelectedSource}
+	next := studio.MixerStatus{Address: m.Spec.Address(), Source: found.SelectedSource, Commands: m.Status.Commands}
 	if owner != "" && owner != m.Metadata.Name {
 		return next, sharedAddress(m, owner)
 	}

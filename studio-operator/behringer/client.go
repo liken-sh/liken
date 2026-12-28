@@ -34,6 +34,10 @@ type Client struct {
 	// network's UDP.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
+	// muting takes each mute to the session. Nobody receives from it while
+	// there is no session.
+	muting chan *muteRequest
+
 	mutex sync.Mutex
 	state mixer.State
 }
@@ -49,6 +53,7 @@ func NewClient(address string, listener func()) *Client {
 		address:  Endpoint(address),
 		listener: listener,
 		Dial:     (&net.Dialer{}).DialContext,
+		muting:   make(chan *muteRequest),
 		state:    mixer.State{Reachable: conditions.Unknown},
 	}
 }

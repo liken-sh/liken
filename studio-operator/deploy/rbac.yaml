@@ -21,7 +21,9 @@ rules:
     resources: [studios, mixers]
     verbs: [get, list, watch]
   # The operator writes only the status, never the spec, with a PUT,
-  # which needs the update verb.
+  # which needs the update verb. This verb is also what exempts the
+  # operator from the rule in admission-policy.yaml, so give a program
+  # that only mutes inputs the patch verb and not this one.
   - apiGroups: [studio.liken.sh]
     resources: [studios/status, mixers/status]
     verbs: [update]

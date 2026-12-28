@@ -113,6 +113,22 @@ func TestABackingTrackWithNoReturnNeedsNoSink(t *testing.T) {
 	})
 }
 
+func TestABackingTrackThatOnlyAProgramPlaysNeedsNoChannels(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newPhoneWorld(t)
+		layers := phoneRoom()
+		layers.Spec.BackingTracks[0].Name, layers.Spec.BackingTracks[0].Channels = "layers", nil
+		w.api.put(studio.StudiosPath, layers)
+		w.run(t)
+		if message, want := w.message(t), `layers can play on the channels 15, 16 of the Sink "sink-rack" on the node "node-1"`; message != want {
+			t.Errorf("the message is %q, want %q", message, want)
+		}
+		if got := w.api.studio(t, "practice-room").Status.BackingTracks[0]; got.Channels != nil || got.Returns.Sink != "sink-rack" {
+			t.Errorf("the track is %+v, want a Sink and no channels", got)
+		}
+	})
+}
+
 // The studio stays ready while the return is missing, so a recording
 // doesn't depend on it.
 func TestASinkThatLeavesAndReturns(t *testing.T) {

@@ -2,7 +2,8 @@
 // of which audio interface each instrument is plugged into. It finds
 // the interface behind each entry of a Studio and the MIDI ports of its
 // instruments, and reads the settings of the inputs and the USB routing of
-// each Mixer over the network. It never changes a setting of a mixer.
+// each Mixer over the network. It mutes an input when a client asks for it,
+// and changes no other setting of a mixer.
 package main
 
 import (

@@ -1,5 +1,6 @@
 # The kustomize base for studio-operator: the Studio and Mixer resource
-# definitions, and the operator that writes their status.
+# definitions, the operator that writes their status, and the policy for
+# the clients that mute an input.
 #
 # The cluster owner applies this base. `liken` does not apply or
 # reference it. Use it from your own GitOps repository with your own
@@ -23,6 +24,7 @@ resources:
   - studios-crd.yaml
   - mixers-crd.yaml
   - rbac.yaml
+  - admission-policy.yaml
   - operator.yaml
 
 labels:

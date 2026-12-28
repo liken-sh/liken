@@ -2,6 +2,7 @@ package studio
 
 import (
 	"strings"
+	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 )
@@ -56,8 +57,65 @@ type MixerStatus struct {
 
 	Behringer *BehringerStatus `json:"behringer,omitempty"`
 
+	// Commands is what a screen or a person asked for. The operator never
+	// writes it, and its own writes of the status keep it. Results is what
+	// became of it.
+	Commands *MixerCommands `json:"commands,omitempty"`
+	Results  *MixerResults  `json:"results,omitempty"`
+
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
+
+// AuxInputKey is the key of the aux input in a map by input. Every other key
+// is the number of an input.
+const AuxInputKey = "aux"
+
+// MixerCommands has the only changes that the operator makes at a mixer. Mute
+// is by input, so two quick presses on two inputs don't replace each other.
+type MixerCommands struct {
+	Mute map[string]MuteCommand `json:"mute,omitempty"`
+}
+
+// MuteCommand mutes one input, or ends its mute.
+type MuteCommand struct {
+	// ID is a value that no other command has.
+	ID string    `json:"id"`
+	At time.Time `json:"at"`
+
+	// Muted is the state that somebody wants, and not a change of it.
+	Muted bool `json:"muted"`
+}
+
+// CommandLifetime is how old a command can be when the operator sends it.
+const CommandLifetime = 5 * time.Second
+
+// MixerResults has the same keys as MixerCommands.
+type MixerResults struct {
+	Mute map[string]CommandResult `json:"mute,omitempty"`
+}
+
+// CommandResult is what became of the command with the same ID.
+type CommandResult struct {
+	ID     string `json:"id"`
+	Result string `json:"result"`
+
+	// Reason is empty after ResultConfirmed.
+	Reason string `json:"reason,omitempty"`
+}
+
+const (
+	// ResultConfirmed means that the mixer reported the new state.
+	ResultConfirmed = "Confirmed"
+	ResultFailed    = "Failed"
+)
+
+// The reasons of a ResultFailed.
+const (
+	ReasonExpired      = "Expired"
+	ReasonUnreachable  = "Unreachable"
+	ReasonNotConfirmed = "NotConfirmed"
+	ReasonUnknownInput = "UnknownInput"
+)
 
 // MixerInput is an input of the mixer. Name is empty when nobody has
 // named the input on the mixer.

@@ -68,6 +68,10 @@ kustomization. The base contains:
   `DeviceClass`, and `ResourceSlice`, and every `MidiPort`,
   `MidiConnection`, and `Synthesizer` of `midi-operator`, write the
   status of each `Studio` and `Mixer`, and post `Event`s;
+- a `ValidatingAdmissionPolicy` and its binding, both named
+  `studio-mixer-commands`, which let a program [mute an
+  input](/docs/guides/mute-an-input/#let-a-program-mute-inputs) and change
+  nothing else in the status of a `Mixer`;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `studio-operator`;
 - the `studio-operator` `Deployment`, with one replica.

@@ -22,14 +22,34 @@ answers.
 
 ## Design
 
-Someone may be playing through the mixer, so no driver changes a
-setting. `mixer.Driver` has no method that writes. In `behringer/`, a
+Someone may be playing through the mixer, so a driver changes one
+setting only, the mute of an input, and only when a client asks for it.
+`mixer.Driver` has one method that writes, `Mute`. In `behringer/`, a
 message with an argument changes a setting, so the encoder takes an
-address and nothing else. The request for levels is the one packet with
-an argument, and it's a constant that no caller can change. The fake
-mixer in `behringer/behringertest/` fails a test when it receives any
-other packet that isn't a query on its allowlist. When you add a query,
-add its address to that allowlist.
+address and nothing else. Two other places make a packet with an argument.
+`muteMessage` builds the mutes, and it takes the key of an input and not an
+address. The request for levels is a constant. The fake mixer in
+`behringer/behringertest/` accepts exactly the switches of the inputs with
+0 or 1, and that request. It fails a test when it receives any other packet
+that isn't a query on its allowlist. When you add a query, add its address
+to that allowlist.
+
+`mutecommand.go` takes a mute from the watch of the Mixers straight to the
+driver, because a pass can wait for a status write. The driver sends it
+once, and asks for the switch again until the mixer reports it or two
+seconds have passed. The result waits for the next pass, which is the only
+writer of the status. The process remembers the last ID of each input, and
+takes the commands that it finds at its start as sent.
+
+No log line, `Event`, or error of a mute says which input it was, because
+the keys can come from somebody who types a password. The error of a send
+ends the session, and its text is in the condition `Reachable`, so
+`writeMute` leaves out the address of the switch.
+
+Any client with the verb `patch` on `mixers/status` can write
+`status.commands` and nothing else. The policy in
+`deploy/admission-policy.yaml` tells a client from the operator by the
+verb `update`, which only the operator needs.
 
 The scheduler allocates a device from the class and the selector that
 the status publishes. So `selection.go` evaluates them with the

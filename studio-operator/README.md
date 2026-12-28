@@ -11,7 +11,8 @@ The operator finds the audio interface behind each entry of a
 `Studio`, and reports which machine it is on. If the interface is a
 Behringer X18 or XR18, the operator also reads the names and the
 settings of the inputs and the USB routing from the mixer over your
-network. It never changes a setting of a mixer, and it records nothing.
+network. It mutes an input of the mixer when somebody asks for it. It
+changes no other setting of a mixer, and it records nothing.
 
 It depends on `audio-operator`, which publishes each audio interface as
 a device that a pod can

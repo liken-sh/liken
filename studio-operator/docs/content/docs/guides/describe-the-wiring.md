@@ -236,8 +236,10 @@ spec:
 ```
 
 - **`channels`** has one or two channels of the studio by name, with the
-  left one first. A group isn't allowed.
-- **`returns`** is optional. `mixer` is the `Mixer` that has the track's
+  left one first. A group isn't allowed. Leave it out for a track that only
+  a program plays, such as the layers of a song that somebody records. Such
+  a track needs `returns`.
+- **`returns`** is optional for a track with `channels`. `mixer` is the `Mixer` that has the track's
   channels, because a program takes the song from the interface that it
   sends it back to. `channels` has the numbers of the USB channels on
   which the program plays, one for each channel of the track. Choose
@@ -273,8 +275,9 @@ own `ResourceClaim`.
 
 ### Set the mixer
 
-The operator changes no setting of the mixer, so you make these two
-yourself.
+The operator can't switch an input to USB, and it mutes one only when
+somebody [asks for it](/docs/guides/mute-an-input/). So you make these two
+settings yourself.
 
 1. **Switch each return's input to USB.** Each input of an X Air mixer
    takes its sound either from its jack or from a USB channel. In X AIR
