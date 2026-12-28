@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
@@ -64,6 +65,27 @@ func TestTheMixerSaysWhatARowCanDo(t *testing.T) {
 	}
 	if rows[1].mutable() || rows[2].mutable() {
 		t.Errorf("the rows are %+v, want no mute for a signal that isn't an input", rows[1:])
+	}
+}
+
+// The keys go through the rows as the screen draws them, and it draws the
+// instruments below the other inputs.
+func TestTheInstrumentsAreBelowTheOtherInputs(t *testing.T) {
+	channels := []string{"guitar", "strings-left", "strings-right", "organ", "vocal"}
+	from := &studio.Studio{Metadata: studio.Metadata{Generation: 1}}
+	from.Spec.Sources = []studio.SourceEntry{{Name: "interface"}}
+	from.Spec.Instruments = []studio.Instrument{{Name: "organ"}, {Name: "strings"}, {Name: "silent"}}
+	from.Status.Conditions = []conditions.Condition{{Type: studio.ConditionInstrumentsReady, Status: conditions.True, ObservedGeneration: 1}}
+	from.Status.Instruments = []studio.InstrumentStatus{
+		{Name: "organ", Returns: []studio.InstrumentReturn{{Channel: "organ"}}},
+		{Name: "strings", Returns: []studio.InstrumentReturn{{Channel: "strings-left"}, {Channel: "strings-right"}}},
+		{Name: "silent"},
+	}
+	for index, name := range channels {
+		from.Spec.Sources[0].Channels = append(from.Spec.Sources[0].Channels, studio.Channel{Number: index + 1, Name: name})
+	}
+	if got, want := rowsText(inputRows(tracksNamed(channels...), from, nil)), "guitar in 1, vocal in 5, organ in 4, strings in 2·3"; got != want {
+		t.Errorf("the rows are %q, want %q", got, want)
 	}
 }
 

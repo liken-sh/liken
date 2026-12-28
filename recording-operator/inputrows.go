@@ -92,8 +92,9 @@ func (r inputRow) unsafe() string {
 	return ""
 }
 
-// inputRows returns the rows of a session's tracks, in the order of their first
-// tracks.
+// inputRows returns the rows of a session's tracks from top to bottom, as the
+// screen draws them: first the inputs in the order of their first tracks, and then
+// the instruments in the order of the Studio.
 func inputRows(tracks []recording.Track, from *studio.Studio, mixers []studio.Mixer) []inputRow {
 	var units []inputUnit
 	if from != nil {
@@ -101,6 +102,10 @@ func inputRows(tracks []recording.Track, from *studio.Studio, mixers []studio.Mi
 	}
 	wired := wiredInputs(from, mixers)
 	rows := rowsOf(tracks, units)
+	below := func(row inputRow) int {
+		return slices.IndexFunc(units, func(u inputUnit) bool { return u.instrument && slices.ContainsFunc(u.tracks, row.has) })
+	}
+	slices.SortStableFunc(rows, func(a, b inputRow) int { return cmp.Compare(below(a), below(b)) })
 	for _, row := range rows {
 		for index, track := range row.tracks {
 			if found, known := wired[track.name]; known {
@@ -126,9 +131,10 @@ func markSplit(rows []inputRow, from *studio.Studio, play *recording.PlayAlong) 
 
 // inputUnit is a set of tracks that belong together.
 type inputUnit struct {
-	name    string
-	tracks  []string
-	backing bool
+	name       string
+	tracks     []string
+	instrument bool
+	backing    bool
 }
 
 // unitsOf returns what a Studio says about its channels. An instrument comes
@@ -139,7 +145,7 @@ func unitsOf(from *studio.Studio) []inputUnit {
 	var units []inputUnit
 	if instruments, err := from.CurrentInstruments(); err == nil {
 		for _, each := range instruments {
-			unit := inputUnit{name: each.Name}
+			unit := inputUnit{name: each.Name, instrument: true}
 			for _, back := range each.Returns {
 				unit.tracks = append(unit.tracks, back.Channel)
 			}
