@@ -212,6 +212,17 @@ func (s *stateReaders) fill(recording string, tracks int) {
 	}
 }
 
+// savedFrames returns how much audio the recorder of a Recording said that it
+// saved, or 0 when this process heard of none.
+func (s *stateReaders) savedFrames(recording string) int64 {
+	if held, found := s.running[recording]; found {
+		held.mu.Lock()
+		defer held.mu.Unlock()
+		return held.saved.frames
+	}
+	return s.saved[recording].frames
+}
+
 // stop ends a Recording's reader, and returns when its connection is
 // closed.
 func (s *stateReaders) stop(recording string) {

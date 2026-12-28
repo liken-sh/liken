@@ -165,6 +165,14 @@ type Status struct {
 	// learns it from the archive's report.
 	Length string `json:"length,omitempty"`
 
+	// SampleRate is the rate of the files in Hz. It is 0 until there is audio.
+	SampleRate int64 `json:"sampleRate,omitempty"`
+
+	// Frames is how long each file is. It is 0 until the session ends, and
+	// then what the recorder said last. The archive's report has the exact
+	// number, which is a little higher.
+	Frames int64 `json:"frames,omitempty"`
+
 	Snapshot *Snapshot   `json:"snapshot,omitempty"`
 	Recorder RecorderRun `json:"recorder,omitempty"`
 

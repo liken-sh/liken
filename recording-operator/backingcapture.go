@@ -19,7 +19,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/endedpods"
 	"github.com/liken-sh/liken/recording-operator/recording"
@@ -183,13 +182,9 @@ func (o *operator) startBacking(r *recording.Recording) error {
 // The song's pod would then wait for it, and could get it at the moment when
 // the operator replaces the session's.
 func (o *operator) outboxTakesOnePod(r *recording.Recording) (bool, error) {
-	path := "/api/v1/namespaces/" + r.Metadata.Namespace + "/persistentvolumeclaims/" + r.Spec.Outbox.ClaimName
-	claim, err := apiclient.Get[corev1.PersistentVolumeClaim](o.client, path)
-	if errors.Is(err, apiclient.ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("reading the outbox claim %s: %w", r.Spec.Outbox.ClaimName, err)
+	claim, err := o.volumeClaim(r.Metadata.Namespace, r.Spec.Outbox.ClaimName)
+	if err != nil || claim == nil {
+		return false, err
 	}
 	return slices.Contains(claim.Spec.AccessModes, corev1.ReadWriteOncePod), nil
 }

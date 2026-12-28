@@ -62,6 +62,13 @@ type watched struct {
 	roles        *informer.Collection
 	refusedRoles *atomic.Bool
 
+	// songs are only for the takes, and the role and the binding for the keys
+	// that mute an input. Each flag is true once the API server refused to list
+	// them.
+	songs                      *informer.Collection
+	refusedSongs, refusedMutes *atomic.Bool
+	muteRole, muteBinding      *informer.Collection
+
 	// refusedTuner is true once the API server refused to list the role or
 	// the binding of the tuners.
 	refusedTuner *atomic.Bool
@@ -78,7 +85,7 @@ func (w watched) needed() []*informer.Collection {
 }
 
 func (w watched) all() []*informer.Collection {
-	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles)
+	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding)
 }
 
 // synced reports whether every store that a pass needs is complete. A pass
@@ -144,18 +151,19 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	named := func(resource schema.GroupVersionResource, name string) informer.Source {
 		return informer.Source{Resource: resource, FieldSelector: "metadata.name=" + name}
 	}
-	refusedTuner := &atomic.Bool{}
-	followTuner := func(resource schema.GroupVersionResource) *informer.Collection {
-		return informer.Start(ctx, watcher, named(resource, tunerRole), informer.Options{
-			Handler: anyChange(signal), Synced: signal, Recovered: signal,
+	// These watches can lack their permission, when somebody updates the operator
+	// without its other manifests.
+	optional := func(source informer.Source, handler cache.ResourceEventHandler, refused *atomic.Bool, absent func(error) bool) *informer.Collection {
+		return informer.Start(ctx, watcher, source, informer.Options{
+			Handler: handler, Synced: signal, Recovered: signal, Absent: absent,
 			ListFailed: func(err error) {
-				if apierrors.IsForbidden(err) && !refusedTuner.Swap(true) {
+				if apierrors.IsForbidden(err) && !refused.Swap(true) {
 					signal()
 				}
 			},
 		})
 	}
-	refusedRoles := &atomic.Bool{}
+	refusedTuner, refusedRoles, refusedSongs, refusedMutes := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
 		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
@@ -177,17 +185,20 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 
 		liveAccess: follow(named(liveAccessResource, liveRole), anyChange(signal), nil),
 
-		tunerRole: followTuner(clusterRolesResource), tunerBinding: followTuner(liveAccessResource), refusedTuner: refusedTuner,
+		tunerRole:    optional(named(clusterRolesResource, tunerRole), anyChange(signal), refusedTuner, nil),
+		tunerBinding: optional(named(liveAccessResource, tunerRole), anyChange(signal), refusedTuner, nil),
+		refusedTuner: refusedTuner,
 
-		roles: informer.Start(ctx, watcher, own(rolesResource), informer.Options{
-			Handler: anyChange(signal), Synced: signal, Recovered: signal,
-			ListFailed: func(err error) {
-				if apierrors.IsForbidden(err) && !refusedRoles.Swap(true) {
-					signal()
-				}
-			},
-		}),
+		roles:        optional(own(rolesResource), anyChange(signal), refusedRoles, nil),
 		refusedRoles: refusedRoles,
+
+		// The kind Song is absent when somebody updates the operator before the
+		// CRDs, and sessions go on without it.
+		songs:        optional(all(songsResource), markHandler(signal, songMark), refusedSongs, apierrors.IsNotFound),
+		refusedSongs: refusedSongs,
+		muteRole:     optional(named(clusterRolesResource, muteRole), anyChange(signal), refusedMutes, nil),
+		muteBinding:  optional(named(liveAccessResource, muteRole), anyChange(signal), refusedMutes, nil),
+		refusedMutes: refusedMutes,
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}
@@ -196,11 +207,13 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	o.serviceAccounts = children[serviceAccount, *serviceAccount]{client: o.client, kind: "ServiceAccount", watch: o.watched.serviceAccounts, versions: memo.New(), collection: serviceAccountsPath}
 	o.roleBindings = children[roleBinding, *roleBinding]{client: o.client, kind: "RoleBinding", watch: o.watched.roleBindings, versions: memo.New(), collection: roleBindingsPath}
 	o.roles = children[role, *role]{client: o.client, kind: "Role", watch: o.watched.roles, versions: memo.New(), collection: rolesPath}
-	o.splitters = &splitterReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*splitterReader{}}
+	o.splitters = &programReaders[splitterState]{program: componentSplitter, parse: readSplitterState, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[splitterState]{}}
+	o.players = &programReaders[playerSaying]{program: componentPlayer, parse: readPlayerSaying, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[playerSaying]{}}
 	o.readers = &stateReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
 	defer func() {
 		o.readers.keepOnly(nil)
 		o.splitters.keepOnly(nil)
+		o.players.keepOnly(nil)
 		for _, collection := range o.watched.all() {
 			<-collection.Done()
 		}

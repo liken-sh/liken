@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 30
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, TunerReady, and PlayAlongReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it is heard twice, or a letter doesn't take its part out, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it is heard twice, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -581,6 +581,36 @@ If `PlayAlongReady` is `True` and something is still wrong:
   [`--field-manager=recording-operator-keys`](/docs/guides/play-along/#4-play).
 - **The song stops again and again, and the screen says `catching up`.** The
   machine is too slow for the model, or another program needs its processors.
+
+### The layers of a song don't work
+
+With `spec.layers`, the operator runs the player, a pod that plays the earlier
+layers of a [`Song`](/docs/reference/songs/) into the mixer. The condition
+`LayersReady` of the `Recorder` says whether it works. Nothing here has an effect
+on the space bar or a session.
+
+| Reason | What to do |
+| --- | --- |
+| `LayersReady` | The player works. The end of the message says what else to look at: `layers.roundTrip` that nobody has measured, a key that can't mute an input of the mixer, or a warning of the `Studio`. |
+| `ClocksDiffer` | The player would play on another audio interface than the one that the `Recorder` records from. Each has a clock of its own, so the layers would drift apart. Name a backing track in `layers.backingTrack` whose `returns` are on the mixer that you record. |
+| `BackingTrackNotFound`, `NoReturn`, `ReturnNotReady`, `SourceNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), with the name in `layers.backingTrack`. |
+| `StudioNotFound`, `StudioKindMissing`, `StudioNotReady`, `SeveralSources`, and the other reasons about channels | As for [a session that waits](#the-session-waits-to-start). |
+| `OutboxNotShared`, `ArchiveNotShared` | The claim has the access mode `ReadWriteOncePod`. The player would keep it from every session, so there is no player. Use a claim with another access mode, such as `ReadWriteOnce`. The operator looks again every minute. |
+| `OutboxMissing`, `ArchiveMissing` | The claim doesn't exist. Create it, or correct the name in the `Recorder`. The operator looks again every minute. |
+| `PlayerStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
+| `ContainerWaiting` | The kubelet can't start the container, and the message has its reason. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The player has a lower priority than a session, so on a full machine it waits. |
+| `PlayerFailed` | The player runs and can't play, and the message has its own words. Often the mixer is off. |
+| `PlayerUnreachable` | The operator can't read the player's state. A `NetworkPolicy` that keeps the operator from port 8080 of the player is the usual cause. |
+| `SongKindMissing` | The cluster has no `Song` kind. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+| `AccessMissing` | The operator may not read `Song`s. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+| `ScreenStarting` | The screen has no `ServiceAccount` yet, so its keys can't save a song. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
+| `CreateRefused`, `NameTaken` | As for the screen, above. If the message says that there is no `PriorityClass` named `recorder-player`, apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+
+```sh
+kubectl -n music describe pod -l app.kubernetes.io/component=player
+kubectl -n music logs deployment/practice-player
+```
 
 ### The screen is dark or shows Unknown
 

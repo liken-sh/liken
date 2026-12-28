@@ -55,12 +55,15 @@ type fakeRecorders struct {
 	opened int
 	// splitter answers in the pods whose name says so.
 	splitter *fakeSplitter
+	// player answers in the pods whose name says so.
+	player *fakePlayer
 }
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
 	f := &fakeRecorders{lines: strings.Split(strings.TrimSpace(readTestdata(t, "state.jsonl")), "\n"), changed: make(chan struct{}), levels: `{"peaks":[]}`}
 	f.current, f.backing = f.lines[lineConnecting], f.lines[lineConnecting]
 	f.splitter = newFakeSplitter(t)
+	f.player = newFakePlayer(t)
 	f.server = apiservertest.Start(t, f)
 	return f
 }
@@ -83,6 +86,10 @@ func savesTheBacking(address string) bool { return strings.Contains(address, "-"
 func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.Contains(r.Host, "-splitter") {
 		f.splitter.ServeHTTP(w, r)
+		return
+	}
+	if strings.Contains(r.Host, "-player") {
+		f.player.ServeHTTP(w, r)
 		return
 	}
 	switch r.URL.Path {

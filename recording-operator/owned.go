@@ -3,7 +3,9 @@ package main
 // The objects that the operator creates. For a session, they are a
 // ResourceClaim, a ConfigMap for each version of the session file, the
 // recorder's pod, and the archive's Jobs. For the screen of a Recorder,
-// they are a Deployment, a ServiceAccount, and a RoleBinding. All of them
+// they are a Deployment, a ServiceAccount, and a RoleBinding. The listener,
+// the splitter, and the player have a Deployment and a claim each, and the
+// last two share a claim for one Sink. All of them
 // are in the namespace of the Recording or the Recorder and have an owner
 // reference to it, so Kubernetes deletes them with it.
 
@@ -40,6 +42,7 @@ const (
 	componentScreen   = "screen"
 	componentListener = "listener"
 	componentSplitter = "splitter"
+	componentPlayer   = "player"
 )
 
 // pod, job, and resourceClaim are the types of the Kubernetes API with

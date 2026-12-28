@@ -144,6 +144,19 @@ const (
 	reasonSplitterFailed       = "SplitterFailed"
 )
 
+// The reasons of LayersReady, beside AccessMissing, OutboxMissing,
+// OutboxNotShared, and the ones that it shares with PlayAlongReady.
+const (
+	reasonLayersReady       = "LayersReady"
+	reasonClocksDiffer      = "ClocksDiffer"
+	reasonSongKindMissing   = "SongKindMissing"
+	reasonArchiveMissing    = "ArchiveMissing"
+	reasonArchiveNotShared  = "ArchiveNotShared"
+	reasonPlayerStarting    = "PlayerStarting"
+	reasonPlayerUnreachable = "PlayerUnreachable"
+	reasonPlayerFailed      = "PlayerFailed"
+)
+
 // The reasons of PlayAlongCaptured, beside the recorder's own and the ones
 // that it shares with Capturing and Archived.
 const (
@@ -178,7 +191,7 @@ var ordinary = map[string]bool{
 	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
 	"Connecting": true, "Stopped": true,
 	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true, reasonNoSource: true,
-	reasonSplitterStarting: true,
+	reasonSplitterStarting: true, reasonPlayerStarting: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say

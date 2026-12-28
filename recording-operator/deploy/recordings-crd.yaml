@@ -302,6 +302,17 @@ spec:
                     how long you played, because `Continuous` doesn't cover
                     audio that is missing at the end. Absent until the session
                     is archived.
+                sampleRate:
+                  type: integer
+                  format: int64
+                  description: "The sample rate of the tracks, in Hz. Absent until there is audio."
+                frames:
+                  type: integer
+                  format: int64
+                  description: >-
+                    How many samples each track has. Absent until the session
+                    ends. Until the archive has the session, it can be some
+                    seconds too low.
                 snapshot:
                   type: object
                   description: >-

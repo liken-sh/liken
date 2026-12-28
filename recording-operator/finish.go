@@ -90,8 +90,9 @@ func (o *operator) noteEnd(r *recording.Recording, exists bool) error {
 		return nil
 	}
 	now := time.Now().UTC().Truncate(time.Second)
+	heard := o.readers.savedFrames(r.Metadata.UID)
 	return o.update(r, func(s *recording.Status) {
-		s.EndedAt = &now
+		s.EndedAt, s.Frames = &now, heard
 		if !exists && s.Recorder == recording.RecorderCreated {
 			s.Recorder = recording.RecorderStarted
 		}
@@ -140,6 +141,9 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 			return err
 		}
 		if deleting(r) {
+			if err := o.tellSongs(r, c); err != nil {
+				return err
+			}
 			return o.removeFinalizer(r)
 		}
 		return nil
@@ -159,7 +163,9 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 			return err
 		}
 	}
-	result, err := o.runJob(r, ofSession, commandArchive, archiveSession(r))
+	file := archiveSession(r)
+	file.Song = o.songAtTheEnd(r)
+	result, err := o.runJob(r, ofSession, commandArchive, file)
 	if err != nil || result == nil {
 		return err
 	}
@@ -181,6 +187,7 @@ func (o *operator) recordArchived(r *recording.Recording, done *job, report *arc
 			s.Archive.Directory = ""
 			return
 		}
+		s.SampleRate, s.Frames = report.SampleRate, report.Frames
 		s.StartedAt, s.Gaps, s.Length = earliest(s.StartedAt, report.StartedAt), &report.Gaps, length(report.Frames, report.SampleRate, time.Second)
 	}
 	if empty {

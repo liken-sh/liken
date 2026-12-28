@@ -82,6 +82,8 @@ type refusal struct {
 	condition string
 	delay     time.Duration
 	until     time.Time
+	// why is only for the player, whose condition can have another reason too.
+	why *waiting
 }
 
 // refusedLately reports whether the next create has to wait.
@@ -100,7 +102,7 @@ func (o *operator) backOff(uid, condition string) {
 	if last.condition == condition {
 		delay = min(2*last.delay, maxRefusalDelay)
 	}
-	o.refusals[uid] = refusal{condition, delay, time.Now().Add(delay)}
+	o.refusals[uid] = refusal{condition: condition, delay: delay, until: time.Now().Add(delay)}
 	o.wakeAt(time.Now().Add(delay))
 }
 

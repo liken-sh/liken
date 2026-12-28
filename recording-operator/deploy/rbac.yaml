@@ -39,8 +39,16 @@ rules:
   - apiGroups: [recording.liken.sh]
     resources: [recorders/status]
     verbs: [update]
-  # The Deployment of a Recorder's screen. A changed Recorder replaces its
-  # spec with a PUT.
+  # The Songs name parts of Recordings. The operator writes only the status,
+  # where the files of these Recordings are.
+  - apiGroups: [recording.liken.sh]
+    resources: [songs]
+    verbs: [get, list, watch]
+  - apiGroups: [recording.liken.sh]
+    resources: [songs/status]
+    verbs: [update]
+  # The Deployments of a Recorder's screen, listener, splitter, and player. A
+  # changed Recorder replaces the spec of one with a PUT.
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [get, list, watch, create, update, delete]
@@ -60,21 +68,22 @@ rules:
     verbs: [get, list, watch, create, delete]
   # RBAC refuses a RoleBinding to a role with permissions that its creator
   # doesn't have, unless the creator may bind that role. This rule names
-  # three roles, so the operator can't bind any other.
+  # its own roles, so the operator can't bind any other.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [recorder-control, recorder-live, recorder-tuner]
+    resourceNames: [recorder-control, recorder-live, recorder-tuner, recorder-layers, recorder-mute]
     verbs: [bind]
-  # The operator writes the subjects of these two bindings: the screens with
-  # a live view, and the ones with a tuner.
+  # The operator writes the subjects of these bindings: the screens with a live
+  # view, the ones with a tuner, and the ones that record a song in layers.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterrolebindings]
-    resourceNames: [recorder-live, recorder-tuner]
+    resourceNames: [recorder-live, recorder-tuner, recorder-mute]
     verbs: [list, watch, update]
-  # The operator writes the Sources that the tuners can hear into this role.
+  # The operator writes the Sources that the tuners can hear into the first
+  # role, and the Mixers whose inputs the screens can mute into the second.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [recorder-tuner]
+    resourceNames: [recorder-tuner, recorder-mute]
     verbs: [list, watch, update]
   # Kubernetes refuses to write a permission into a role when the writer
   # doesn't have it, so the operator has this one itself. It never uses it.
@@ -85,6 +94,16 @@ rules:
   - apiGroups: [audio.liken.sh]
     resources: [sources/audio]
     verbs: [get]
+  # The same goes for these two, which the operator writes into recorder-mute
+  # and never uses itself. An admission policy of studio-operator lets a client
+  # with patch but not update change only the commands in a Mixer's status. That
+  # includes the operator.
+  - apiGroups: [studio.liken.sh]
+    resources: [mixers]
+    verbs: [get, list, watch]
+  - apiGroups: [studio.liken.sh]
+    resources: [mixers/status]
+    verbs: [get, patch]
   # The names of the sounds, for the MIDI file of a session.
   - apiGroups: [midi.liken.sh]
     resources: [synthesizers]
@@ -109,7 +128,7 @@ rules:
     resources: [jobs]
     verbs: [get, list, watch, create, delete]
   # The claims for a session's audio interface and its MIDI ports, and the
-  # ones of a Recorder's listener and its splitter.
+  # ones of a Recorder's listener, its splitter, and its player.
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
     verbs: [get, list, watch, create, delete]
@@ -117,7 +136,8 @@ rules:
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [create, delete]
-  # Whether the outbox claim still exists, when a Job can't be scheduled.
+  # Whether the outbox claim still exists, when a Job can't be scheduled, and
+  # whether more than one pod can mount the outbox and the archive.
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
     verbs: [get]
@@ -217,6 +237,40 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: recorder-tuner
+---
+# What `control` can also do in the namespace of its Recorder while that has
+# spec.layers: keep the songs that somebody records in layers. The operator
+# binds it there. Someone who takes over the container can change every Song of
+# the namespace. That loses no audio, because a Song has none.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recorder-layers
+rules:
+  - apiGroups: [recording.liken.sh]
+    resources: [songs]
+    verbs: [get, list, watch, create, patch]
+---
+# What `control` can also do while its Recorder has spec.layers: mute an input
+# of the mixer, so that nobody hears the instrument of a layer twice. The
+# operator writes the rules, with the names of the Mixers, and the subjects of
+# the binding. Neither is in this file, as with recorder-tuner above.
+#
+# All such screens of the cluster share this role, so each one can mute the
+# inputs of the Mixers of the others. A mute never changes what a session saves.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: recorder-mute
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: recorder-mute
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: recorder-mute
 ---
 # Only the copy of the operator that holds this Lease acts. client-go's
 # leader election reads the Lease with get, and acquires, renews, and

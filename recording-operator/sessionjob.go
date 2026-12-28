@@ -199,6 +199,7 @@ func (o *operator) startJob(r *recording.Recording, of fileSet, command string, 
 	}
 	wanted := newSessionJob(r, o.images.recorder, session, command)
 	wanted.Name = of.job(r, command)
+	wanted.Spec.Template.Spec.Affinity = o.besidePlayer(wanted)
 	created, err := o.jobs.create(wanted)
 	if err != nil {
 		return fmt.Errorf("creating the Job %s: %w", wanted.Name, err)

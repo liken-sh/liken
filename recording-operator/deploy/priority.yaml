@@ -1,0 +1,15 @@
+# The priority of a player, the pod that plays the layers of a song. A pod that
+# has no class has the priority 0. So when a node is full, a recorder takes the
+# place of the player there, and the player never takes the place of another
+# pod.
+#
+# The class belongs to the cluster. Without it, Kubernetes refuses the
+# player's pod, and the Recorder's LayersReady condition says so.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: recorder-player
+value: -10
+globalDefault: false
+preemptionPolicy: Never
+description: The player of a Recorder's song. A session goes first.

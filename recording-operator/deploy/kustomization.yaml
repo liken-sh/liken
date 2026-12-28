@@ -25,6 +25,7 @@ resources:
   - recorders-crd.yaml
   - songs-crd.yaml
   - rbac.yaml
+  - priority.yaml
   - operator.yaml
 
 labels:

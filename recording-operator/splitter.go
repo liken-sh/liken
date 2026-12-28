@@ -7,7 +7,8 @@ package main
 // It is a pod of its own, because splitting takes several processors and a
 // model that hangs must not end a session. It claims only the Sink. The claim
 // for an audio device is exclusive, and a session needs the one for the Source.
-// The Sink's claim gives it the PipeWire that has both.
+// The Sink's claim gives it the PipeWire that has both. The player of a song's
+// layers (player.go) uses the same claim when it plays on the same Sink.
 
 import (
 	"encoding/json"
@@ -52,9 +53,12 @@ const (
 	splitterMemoryLimit = "4Gi"
 )
 
+// sinkWish is the Sink that a program plays on.
+type sinkWish struct{ class, selector string }
+
 // splitterWish is what a splitter needs.
 type splitterWish struct {
-	class, selector string
+	sinkWish
 	// sourceNode is the PipeWire node of the mixer's Source. captures are the
 	// channels of it that bring the song in, and returns the channels of the
 	// Sink that take it back, both with the left one first.
@@ -78,12 +82,15 @@ func splitterMeta(r *recording.Recorder, name string) metav1.ObjectMeta {
 	return meta
 }
 
-// newSplitterClaim requests the Sink. Its name has a hash of the request,
-// because a claim can't change.
+// newSinkClaim requests the Sink. Its name has a hash of the request, because a
+// claim can't change. So the splitter and the player of one Sink share a claim,
+// and PipeWire adds their sound. The claim has the splitter's name and label also
+// when only the player uses it, because a session that saves a song has the name
+// in its snapshot.
 //
 // It has no toleration for a mixer that is off. The pod then ends, and the
 // next one waits for the mixer.
-func newSplitterClaim(r *recording.Recorder, wish splitterWish) *resourceClaim {
+func newSinkClaim(r *recording.Recorder, wish sinkWish) *resourceClaim {
 	claim := &resourceClaim{}
 	claim.APIVersion, claim.Kind = "resource.k8s.io/v1", "ResourceClaim"
 	claim.Spec.Devices.Requests = []resourceapi.DeviceRequest{portRequest(sinkRequest, wish.class, wish.selector)}
@@ -161,17 +168,13 @@ func numberList(numbers []int) string {
 	return strings.Join(list, ",")
 }
 
-// ensureSplitter creates the claim and the Deployment, and removes the claims
-// for earlier returns.
+// ensureSplitter creates the claim and the Deployment.
 func (o *operator) ensureSplitter(r *recording.Recorder, wish splitterWish) (*waiting, error) {
-	claim := newSplitterClaim(r, wish)
+	claim := newSinkClaim(r, wish.sinkWish)
 	if taken, err := ensureOwned(o.claims, r, claim); taken != nil || err != nil {
 		return taken, err
 	}
-	if taken, err := o.ensureDeployment(r, newSplitterDeployment(r, o.images.splitter, wish, claim.Name)); taken != nil || err != nil {
-		return taken, err
-	}
-	return nil, o.removeClaims(r, componentSplitter, claim.Name)
+	return o.ensureDeployment(r, newSplitterDeployment(r, o.images.splitter, wish, claim.Name))
 }
 
 func (o *operator) removeSplitter(r *recording.Recorder) error {
@@ -179,5 +182,5 @@ func (o *operator) removeSplitter(r *recording.Recorder) error {
 	if err := removeOwned(o.deployments, r, splitterName(r)); err != nil {
 		return fmt.Errorf("removing the splitter: %w", err)
 	}
-	return o.removeClaims(r, componentSplitter, "")
+	return nil
 }

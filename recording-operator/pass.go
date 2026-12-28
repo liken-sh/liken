@@ -1,9 +1,10 @@
 package main
 
-// A pass takes every Recording and every Recorder one step further. It reads the cluster
-// from the stores of the watches, so a pass that changes nothing sends no
-// request. Each step is safe to repeat, and what the next step needs is in
-// the cluster, so another copy of the operator can continue at any point.
+// A pass takes every Recording and every Recorder one step further, and then
+// writes to the Songs where their files are. It reads the cluster from the
+// stores of the watches, so a pass that changes nothing sends no request. Each
+// step is safe to repeat, and what the next step needs is in the cluster, so
+// another copy of the operator can continue at any point.
 
 import (
 	"context"
@@ -47,7 +48,13 @@ type operator struct {
 	serviceAccounts children[serviceAccount, *serviceAccount]
 	roleBindings    children[roleBinding, *roleBinding]
 	roles           children[role, *role]
-	splitters       *splitterReaders
+	splitters       *programReaders[splitterState]
+	players         *programReaders[playerSaying]
+	songs           *memo.Versions
+
+	// volumes is what the operator found out about the claims of a Recorder
+	// with spec.layers, by the UID of the Recorder.
+	volumes map[string]volumeAnswer
 
 	// replaced is what each session keeps from its last pod, by the UID of
 	// the Recording.
@@ -73,7 +80,7 @@ type operator struct {
 func newOperator(client *apiclient.Client, recorder *events.Recorder, transport http.RoundTripper, found images) *operator {
 	return &operator{
 		client: client, recorder: recorder, transport: transport, images: found,
-		recordings: memo.New(), recorders: memo.New(), replaced: map[string]replacement{},
+		recordings: memo.New(), recorders: memo.New(), songs: memo.New(), replaced: map[string]replacement{}, volumes: map[string]volumeAnswer{},
 		unreadable: map[string]string{}, warned: map[string]outboxWarnings{}, refusals: map[string]refusal{},
 	}
 }
@@ -122,11 +129,13 @@ func (o *operator) pass(ctx context.Context) error {
 	recorders := o.listRecorders()
 	c.recorders = map[string]*recording.Recorder{}
 	for index, each := range recorders {
-		existing[each.Metadata.UID] = true
+		existing[each.Metadata.UID], existing[layersKey(&each)] = true, true
 		c.recorders[each.Metadata.Namespace+"/"+each.Metadata.Name] = &recorders[index]
 	}
 	forget(o.refusals, existing)
+	forget(o.volumes, existing)
 	o.splitters.keepOnly(existing)
+	o.players.keepOnly(existing)
 
 	var problems []error
 	for index := range readable {
@@ -148,14 +157,21 @@ func (o *operator) pass(ctx context.Context) error {
 	if err != nil {
 		problems = append(problems, err)
 	}
+	mutes, err := o.settleMuteAccess(recorders, c)
+	if err != nil {
+		problems = append(problems, err)
+	}
 	for index := range recorders {
 		if ctx.Err() != nil {
 			break
 		}
 		each := &recorders[index]
-		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners), o.settlePlayAlong(each, c)); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners), o.settleReturns(each, c, mutes)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
+	}
+	if err := o.settleSongs(c); err != nil {
+		problems = append(problems, err)
 	}
 	return errors.Join(problems...)
 }

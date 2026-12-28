@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	schedulingv1 "k8s.io/api/scheduling/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -84,9 +86,11 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{"apps", "deployments", "update"},
 		{"rbac.authorization.k8s.io", "clusterroles", "bind"}, {"rbac.authorization.k8s.io", "clusterrolebindings", "update"},
 		{"rbac.authorization.k8s.io", "clusterroles", "update"},
+		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs/status", "update"},
+		{studio.APIGroup, "mixers", "get"}, {studio.APIGroup, "mixers/status", "get"}, {studio.APIGroup, "mixers/status", "patch"},
 		{"audio.liken.sh", "sources/audio", "get"},
 	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource} {
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, mixersResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
 	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource} {
@@ -109,6 +113,10 @@ func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
 		{studio.APIGroup, "mixers", "list"}, {studio.APIGroup, "mixers", "watch"},
 		{"midi.liken.sh", "synthesizers", "list"}, {"midi.liken.sh", "synthesizers", "watch"},
 	})
+	expectGrants(t, layersRole, [][3]string{
+		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs", "list"}, {recording.APIGroup, "songs", "watch"},
+		{recording.APIGroup, "songs", "create"}, {recording.APIGroup, "songs", "patch"},
+	})
 }
 
 // The operator writes the subjects. If the manifest had any, each apply
@@ -120,15 +128,27 @@ func TestTheLiveBindingComesWithoutSubjects(t *testing.T) {
 	}
 }
 
-// The operator writes the rules and the subjects of the tuner's access.
-func TestTheTunersAccessComesEmpty(t *testing.T) {
-	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+tunerRole)
-	if len(role.Rules) != 0 || role.AggregationRule != nil {
-		t.Errorf("the role has the rules %+v, want none", role.Rules)
+// The operator writes the rules and the subjects of these.
+func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
+	for _, name := range []string{tunerRole, muteRole} {
+		t.Run(name, func(t *testing.T) {
+			role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+name)
+			if role.Rules != nil || role.AggregationRule != nil {
+				t.Errorf("the role has the rules %+v, want none", role.Rules)
+			}
+			binding := readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+name)
+			if binding.RoleRef.Kind != "ClusterRole" || binding.RoleRef.Name != name || binding.Subjects != nil {
+				t.Errorf("the binding is for %s with the subjects %v, want %s and none", binding.RoleRef.Name, binding.Subjects, name)
+			}
+		})
 	}
-	binding := readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+tunerRole)
-	if binding.RoleRef.Kind != "ClusterRole" || binding.RoleRef.Name != tunerRole || binding.Subjects != nil {
-		t.Errorf("the binding is for %s with the subjects %v, want %s and none", binding.RoleRef.Name, binding.Subjects, tunerRole)
+}
+
+// A recorder's pod has no class, so its priority is 0.
+func TestAPlayerGoesBehindASession(t *testing.T) {
+	class := readManifest[schedulingv1.PriorityClass](t, "deploy/priority.yaml", "kind: PriorityClass")
+	if class.Name != playerPriority || class.Value >= 0 || class.GlobalDefault || *class.PreemptionPolicy != corev1.PreemptNever {
+		t.Errorf("the class is %+v, want %s with a value below 0 that no other pod gets", class, playerPriority)
 	}
 }
 
@@ -191,11 +211,11 @@ func TestTheOperatorCanGrantOnlyItsOwnRoles(t *testing.T) {
 		case slices.Contains(rule.Verbs, "escalate") || slices.Contains(rule.Verbs, "*"):
 			t.Errorf("the rule %+v lets the operator grant what it doesn't have", rule)
 		case slices.Contains(rule.Verbs, "bind"):
-			want = []string{controlRole, liveRole, tunerRole}
+			want = []string{controlRole, liveRole, tunerRole, layersRole, muteRole}
 		case slices.Contains(rule.Resources, "clusterroles"):
-			want = []string{tunerRole}
+			want = []string{tunerRole, muteRole}
 		case slices.Contains(rule.Resources, "clusterrolebindings"):
-			want = []string{liveRole, tunerRole}
+			want = []string{liveRole, tunerRole, muteRole}
 		}
 		if want != nil && !slices.Equal(rule.ResourceNames, want) {
 			t.Errorf("the operator can %q the %q named %q, want only %q", rule.Verbs, rule.Resources, rule.ResourceNames, want)

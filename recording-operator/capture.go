@@ -99,6 +99,9 @@ func (o *operator) reportSession(r *recording.Recording, now conditions.Conditio
 	}
 	return o.update(r, func(s *recording.Status) {
 		s.Gaps, s.StartedAt = &state.Gaps, earliest(s.StartedAt, state.StartedAt)
+		if state.SampleRate > 0 {
+			s.SampleRate = state.SampleRate
+		}
 	}, append(wanted, lasting(r, whole))...)
 }
 

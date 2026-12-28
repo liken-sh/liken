@@ -37,16 +37,18 @@ func TestTheSessionFileOfTheBackingTrack(t *testing.T) {
 
 // A recorder of an earlier release can't read a gap log with a clock, so the
 // other sessions keep a log that it can.
-func TestOnlyASessionWithABackingTrackLogsItsClock(t *testing.T) {
+func TestOnlyASessionWithASongLogsItsClock(t *testing.T) {
 	plain := tuesdayPractice()
 	plain.Status.Snapshot = &recording.Snapshot{}
 	with := tuesdayPractice(withBacking)
 	with.Status.Snapshot = &recording.Snapshot{PlayAlong: &recording.BackingSource{}}
+	layered := tuesdayPractice(forSong)
+	layered.Status.Snapshot = &recording.Snapshot{}
 	for _, c := range []struct {
 		name string
 		of   recording.Recording
 		want bool
-	}{{"without a song", plain, false}, {"with a song", with, true}} {
+	}{{"without a song", plain, false}, {"with a backing track", with, true}, {"with a song in layers", layered, true}} {
 		t.Run(c.name, func(t *testing.T) {
 			body, err := json.Marshal(recorderSession(&c.of, nil))
 			if err != nil {

@@ -33,6 +33,7 @@ const (
 	volumesKind    = "persistentvolumeclaims"
 
 	recordersKind    = "recorders"
+	songsKind        = "songs"
 	deploymentsKind  = "deployments"
 	accountsKind     = "serviceaccounts"
 	roleBindingsKind = "rolebindings"
@@ -56,6 +57,7 @@ var kinds = map[string][2]string{
 	volumesKind:    {"v1", "PersistentVolumeClaim"},
 
 	recordersKind:    {recording.APIVersion, recording.RecorderKind},
+	songsKind:        {recording.APIVersion, recording.SongKind},
 	deploymentsKind:  {"apps/v1", "Deployment"},
 	accountsKind:     {"v1", "ServiceAccount"},
 	roleBindingsKind: {"rbac.authorization.k8s.io/v1", "RoleBinding"},

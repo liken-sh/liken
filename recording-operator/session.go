@@ -33,8 +33,8 @@ type sessionFile struct {
 	// earlier release refuses the field.
 	Instruments []sessionInstrument `json:"instruments,omitempty"`
 
-	// LogClock is only in the file of a session with a song. The log then has
-	// what the song's recorder needs to line up its files.
+	// LogClock is only in the file of a session with a song, of either kind. The
+	// log then has what places other sound beside these files.
 	LogClock bool `json:"logClock,omitempty"`
 
 	// The others are only in the file of a song (backingsession.go).
@@ -203,7 +203,7 @@ func list[T any](items []T) []T {
 // claims.
 func recorderSession(r *recording.Recording, ports []recording.Port) sessionFile {
 	file := sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil).with(r.Status.Snapshot.Instruments, ports)
-	file.LogClock = hasBacking(r)
+	file.LogClock = hasBacking(r) || r.Spec.Song != ""
 	return file
 }
 
