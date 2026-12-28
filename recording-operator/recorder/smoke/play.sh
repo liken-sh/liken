@@ -34,7 +34,7 @@ work=$(mktemp -d)
 # shellcheck disable=SC2329 # the EXIT trap below calls it
 cleanup() {
   docker rm -f "$run-pipewire" "$run-wireplumber" "$run-mixer" "$run-player" "$run-recorder" \
-    "$run-measure" > /dev/null 2>&1 || true
+    "$run-measure" "$run-song" > /dev/null 2>&1 || true
   docker volume rm "$run" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -195,12 +195,28 @@ curl -sS --fail-with-body --max-time 10 -X DELETE "http://$player/load"
 wait_for "$player" '.state == "idle"' state
 docker rm -f "$run-player" > /dev/null
 
-echo "=== the round trip"
+echo "=== the round trip, while another program plays on the same Sink"
+python3 -c '
+import array, math, sys
+# One second of a quiet tone on 17 and 18.
+tones = (0.001 * math.sin(math.tau * 220 * i / 48000) for i in range(48000))
+frames = array.array("f", (v for tone in tones for v in [0.0] * 16 + [tone, tone]))
+with open(sys.argv[1], "wb") as song:
+    for _ in range(60):
+        song.write(frames.tobytes())
+' "$work/song"
+channels=$(seq -s , -f 'AUX%g' 0 17)
+start song --user "$(id -u):$(id -g)" --entrypoint /usr/bin/pw-cat "$daemons" \
+  --playback --raw --format f32 --rate 48000 --channels 18 --channel-map "$channels" \
+  -P '{ stream.dont-remix = true }' --target smoke-mixer /work/song
+sleep 1
 start measure --user "$(id -u):$(id -g)" --read-only -e PIPEWIRE_NODE=smoke-mixer "$recorder" \
   measure --source-node smoke-inputs --return 15,16 --in 15 --report /work/measured
 [ "$(docker wait "$run-measure")" = 0 ] || { docker logs "$run-measure"; fail "the measurement failed"; }
 cat "$work/measured"
 echo
+[ "$(docker inspect -f '{{.State.Running}}' "$run-song")" = true ] || fail "the other program stopped"
+docker rm -f "$run-song" > /dev/null
 
 docker stop --time 60 "$run-recorder" > /dev/null
 echo "=== the files"

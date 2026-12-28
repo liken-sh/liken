@@ -116,5 +116,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cc -shared -fPIC -O2 -Wall -Werror -o /slow_disk.so smoke/slow_disk.c
 
 FROM recorder AS smoke
+# The mixer mixes several streams, and libpipewire needs this plugin for that.
+# Without it, only the first stream is heard. No program of the recorder has
+# more than one link to a port.
+COPY --from=closure /usr/lib/x86_64-linux-gnu/spa-0.2/audiomixer /usr/lib/x86_64-linux-gnu/spa-0.2/audiomixer
 COPY --from=build-smoke /signal /mixer /slow_disk.so /
 ENTRYPOINT ["/signal"]
