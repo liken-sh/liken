@@ -4,16 +4,19 @@ use crate::views::text::{block_height, height, measured, sentences, tallest, wra
 
 const FACE: Typeface = Typeface::regular(25.0);
 
+// Each width that this text is set in gives the same result on a machine with
+// a Japanese font and on one without. A character is 25 pixels wide in the
+// first case, and in the second it is an empty box of 15.
 const PLOT: &str = "年老いた両親が東京の子供たちを訪ねる。子供たちは忙しく、二人の相手を\
                     する時間がない。やがて二人は静かに故郷へ帰る。";
 
 #[test]
 fn a_japanese_plot_breaks_into_lines_inside_the_width() {
-    let lines = wrapped(PLOT, FACE, 500.0);
+    let lines = wrapped(PLOT, FACE, 250.0);
     assert!(lines.len() > 2, "{lines:?}");
     assert_eq!(lines.concat(), PLOT);
     for line in &lines {
-        assert!(measured(line, FACE) <= 500.0, "{line}");
+        assert!(measured(line, FACE) <= 250.0, "{line}");
         assert!(!line.starts_with(['。', '、']), "{line}");
     }
 }
@@ -21,7 +24,7 @@ fn a_japanese_plot_breaks_into_lines_inside_the_width() {
 #[test]
 fn a_cut_japanese_plot_ends_on_a_sentence() {
     assert_eq!(
-        sentences(PLOT, FACE, 700.0, 1),
+        sentences(PLOT, FACE, 520.0, 1),
         "年老いた両親が東京の子供たちを訪ねる。"
     );
     assert_eq!(sentences(PLOT, FACE, 9_000.0, 1), PLOT);
@@ -29,10 +32,10 @@ fn a_cut_japanese_plot_ends_on_a_sentence() {
 
 #[test]
 fn a_first_japanese_sentence_the_lines_cannot_hold_ends_in_an_ellipsis() {
-    let shown = sentences(PLOT, FACE, 200.0, 2);
+    let shown = sentences(PLOT, FACE, 120.0, 2);
     assert!(shown.ends_with('…'), "{shown}");
     assert!(PLOT.starts_with(shown.trim_end_matches('…')), "{shown}");
-    assert_eq!(wrapped(&shown, FACE, 200.0).len(), 2);
+    assert_eq!(wrapped(&shown, FACE, 120.0).len(), 2);
 }
 
 #[test]
