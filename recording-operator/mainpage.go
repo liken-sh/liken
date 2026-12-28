@@ -1,0 +1,158 @@
+package main
+
+// The keys of the main page: the space bar, the songs, and the mutes of the
+// inputs. A mute is the mixer's own, so the row shows what the mixer reports, and
+// not what somebody pressed here.
+
+import (
+	"slices"
+	"strconv"
+)
+
+// mainKeys are the names of the keys that mean something on the main page. The
+// letter of a part of a song never takes one of them.
+var mainKeys = []string{"space", "enter", "up", "down", "digit", "m", "/", "esc"}
+
+func (p *pages) mainActions(f facts) map[string]action {
+	actions := map[string]action{"space": func(facts, keyPress) { p.do(pressRoom{}) }}
+	mutable := slices.ContainsFunc(f.inputs, inputRow.mutable)
+	if canOpenSongs(f) {
+		actions["enter"] = p.openSongs
+	}
+	if mutable {
+		actions["up"], actions["down"] = p.lightInput(-1), p.lightInput(1)
+		actions["digit"] = func(f facts, k keyPress) { p.muteRow(f, f.inputs[k.row()]) }
+		if row := p.litInput(f); row != nil && row.mutable() {
+			actions["m"] = func(f facts, _ keyPress) { p.muteRow(f, *row) }
+		}
+	}
+	if len(actions) > 1 {
+		actions["/"] = p.toggleHelp
+	}
+	if p.help {
+		actions["esc"] = p.toggleHelp
+	}
+	return actions
+}
+
+// canOpenSongs is false while a session is being recorded, because its page is
+// this one.
+func canOpenSongs(f facts) bool {
+	return f.layers() && !f.pressing && (f.room.shown == nil || !f.room.shown.Active())
+}
+
+// litInput returns the lit row, which is the first one until somebody moves.
+func (p *pages) litInput(f facts) *inputRow {
+	if row := f.row(p.input); row != nil {
+		return row
+	}
+	if len(f.inputs) == 0 {
+		return nil
+	}
+	return &f.inputs[0]
+}
+
+func (p *pages) lightInput(by int) action {
+	return func(f facts, _ keyPress) {
+		lit := p.litInput(f)
+		at := slices.IndexFunc(f.inputs, func(r inputRow) bool { return r.name == lit.name })
+		p.input = f.inputs[min(max(at+by, 0), len(f.inputs)-1)].name
+	}
+}
+
+// muteRow mutes every input of a row, or none of them when all are muted.
+func (p *pages) muteRow(f facts, row inputRow) {
+	if why := row.unsafe(); why != "" {
+		p.complain(f, why)
+		return
+	}
+	muted := !row.muted()
+	var commands []muteInputs
+	for _, track := range row.tracks {
+		at := slices.IndexFunc(commands, func(m muteInputs) bool { return m.Mixer == track.mixer })
+		if at < 0 {
+			at = len(commands)
+			commands = append(commands, muteInputs{Mixer: track.mixer, Muted: muted})
+		}
+		if !slices.Contains(commands[at].Inputs, track.input) {
+			commands[at].Inputs = append(commands[at].Inputs, track.input)
+		}
+	}
+	for _, command := range commands {
+		p.do(command)
+	}
+}
+
+// drawMain returns nil when no key but the space bar does anything. The screen
+// then looks as it did before there were pages.
+func (p *pages) drawMain(f facts) *picturedPage {
+	actions := p.mainActions(f)
+	if actions["/"] == nil {
+		return nil
+	}
+	page := &picturedPage{Name: pageMain, Rows: []picturedRow{}, Foot: []picturedHint{}}
+	lit := p.litInput(f)
+	for index, row := range f.inputs {
+		drawn := picturedRow{Kind: rowInput, Name: row.name, Print: []string{row.print()}, Tracks: row.names(), Muted: row.muted()}
+		if row.mutable() {
+			drawn.Cap = digitCap(index)
+			drawn.Lit = row.name == lit.name
+		}
+		page.Rows = append(page.Rows, drawn)
+	}
+	page.hint(actions["enter"] != nil, "enter", "songs")
+	page.hint(actions["up"] != nil, "↑ ↓", "input")
+	page.hint(actions["m"] != nil, "m", "mute")
+	page.hint(true, "/", "keys")
+	if p.help {
+		page.explain(p.mainHelp(f, actions))
+	}
+	return page
+}
+
+func (p *pages) mainHelp(f facts, actions map[string]action) []picturedHint {
+	list := []picturedHint{{"space", "record the room"}}
+	if f.room.shown != nil && f.room.shown.Active() {
+		list = []picturedHint{{"space", "stop"}}
+	}
+	if actions["enter"] != nil {
+		list = append(list, picturedHint{"enter", "your songs and sessions"})
+	}
+	if actions["up"] != nil {
+		list = append(list, picturedHint{"↑ ↓", "light another input"}, picturedHint{digitCaps(p.digits(f)), "mute that input, or hear it"}, picturedHint{"m", "mute the lit input"})
+	}
+	if letters := partCaps(f.parts); letters != "" {
+		list = append(list, picturedHint{letters, "a part of the song that plays"})
+	}
+	return list
+}
+
+// digitCap returns the key of a row, such as 1, 0 for the tenth, and ⇧1 for the
+// eleventh. A row after the twentieth has none.
+func digitCap(row int) string {
+	digit := strconv.Itoa((row + 1) % 10)
+	switch {
+	case row < 10:
+		return digit
+	case row < 20:
+		return "⇧" + digit
+	}
+	return ""
+}
+
+// digitCaps returns the keys of some rows as the help prints them.
+func digitCaps(rows []int) string {
+	last := 0
+	if len(rows) > 0 {
+		last = rows[len(rows)-1]
+	}
+	switch {
+	case last == 0:
+		return "1"
+	case last < 10:
+		return "1 – " + digitCap(last)
+	case last == 10:
+		return "1 – 0 shift 1"
+	}
+	return "1 – 0 shift 1 – " + strconv.Itoa((last+1)%10)
+}

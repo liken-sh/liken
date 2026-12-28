@@ -339,6 +339,8 @@ A **row** has these fields:
 - On `song`, the first row is the click, then come the layers, and the last one is
   `new`: the layer that somebody would record next. It has `tracks` when `control` hears
   who plays.
+- During a count-in, the row of the click never has `muted`, because everybody hears
+  those clicks.
 - On `songs`, no row has a `wave`, because the player reads one song at a time.
 - When the rows don't fit, the screen scrolls so that the lit one is in sight. The
   click stays.

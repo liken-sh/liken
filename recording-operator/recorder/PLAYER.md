@@ -56,7 +56,7 @@ the one before.
 
 | Field | What it is |
 | --- | --- |
-| `song` | The uid of the `Song` |
+| `song` | The uid of the `Song`, or its name while nobody has created it. `control` keeps one value while the song is open |
 | `generation` | A number that `control` chooses, such as the `metadata.generation` of the `Song`. The state repeats it |
 | `sampleRate` | The rate of the song in Hz |
 | `recordings[].uid` | The uid of a session. Its files are in `<outbox>/<uid>/` until the archive has them |

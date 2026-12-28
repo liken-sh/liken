@@ -1,0 +1,222 @@
+package main
+
+// The page as the screen gets it (screen/README.md, The page and its keys).
+
+import (
+	"math"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+// shortestChart is how much of a song the chart shows at least, in seconds.
+const shortestChart = 60
+
+// draw returns the page, and the message for the foot. An empty message leaves
+// the one of the room.
+func (p *pages) draw(f facts) (*picturedPage, string) {
+	message := p.complaint
+	if !f.now.Before(p.complaintUntil) {
+		message = ""
+	}
+	switch {
+	case p.song != nil:
+		if p.deaf(f) {
+			why := f.noPlayer
+			if f.player != nil {
+				why = f.player.Message
+			}
+			message = "Nobody can hear the layers. " + why
+		}
+		return p.drawSong(f), message
+	case p.open == pageSongs:
+		return p.drawSongs(f), message
+	}
+	return p.drawMain(f), message
+}
+
+func (page *picturedPage) hint(works bool, keys, does string) {
+	if works {
+		page.Foot = append(page.Foot, picturedHint{keys, does})
+	}
+}
+
+// explain puts the list of all keys in the place of the rows.
+func (page *picturedPage) explain(list []picturedHint) {
+	page.Help = list
+	page.Foot = []picturedHint{{"esc", "close"}, {"/", "close"}}
+}
+
+func (p *pages) drawSong(f facts) *picturedPage {
+	s := p.song
+	song := s.heardSong()
+	actions := p.songActions(f)
+	page := &picturedPage{Name: pageSong, Header: p.header(f, song, actions), Taking: s.taking() && s.run.inside, Foot: []picturedHint{}}
+	page.Rows = append(page.Rows, p.clickRow(f, song))
+	for index, layer := range song.Spec.Layers {
+		page.Rows = append(page.Rows, p.layerRow(f, song, layer, index))
+	}
+	if job := s.playing(); job == nil || job.fresh {
+		page.Rows = append(page.Rows, p.freshRow(f, song, job))
+	}
+	page.Chart = s.chart(f, song)
+	page.Count = s.count(f, song)
+	p.songFoot(f, page, song, actions)
+	if p.help {
+		page.explain(p.songHelp(f, song))
+	}
+	return page
+}
+
+func (p *pages) header(f facts, song *recording.Song, actions map[string]action) *picturedHeader {
+	s := p.song
+	head := &picturedHeader{State: "Ready"}
+	job := s.playing()
+	switch {
+	case s.taking() && s.run.inside:
+		head.State = "Recording"
+	case s.taking() && s.run.counted:
+		head.State = "Count-in"
+	case s.taking():
+		head.State = "Lead-in"
+	case s.pending != nil:
+		head.State = "Starting"
+	case s.run != nil:
+		head.State = "Listening"
+	case p.savesRoom(f) && f.room.state == stateStarting:
+		head.State = "Starting"
+	case p.savesRoom(f):
+		head.State = "Between takes"
+	}
+	switch {
+	case p.note != "":
+		head.Fact = p.note
+	case job != nil:
+		head.Fact = p.jobName(f, song, job) + ", " + takeWords(job.number)
+	case s.session != nil:
+		head.Fact, head.Quiet = "looking for the inputs with sound", true
+	default:
+		head.Fact, head.Quiet = titleOf(f, song), true
+	}
+	if actions["space"] != nil {
+		head.Action = p.spaceWords(song)
+	}
+	return head
+}
+
+func titleOf(f facts, song *recording.Song) string {
+	switch {
+	case song.Spec.Title != "":
+		return song.Spec.Title
+	case song.Metadata.CreationTimestamp == nil:
+		return f.date(f.now)
+	}
+	return f.date(*song.Metadata.CreationTimestamp)
+}
+
+// jobName returns the name of the layer that somebody plays. While the recorder
+// starts, nobody has played anything for a new one.
+func (p *pages) jobName(f facts, song *recording.Song, job *run) string {
+	if held := layerIn(song, job.layer); held != nil && !job.fresh {
+		return held.Name
+	}
+	if p.song.pending != nil {
+		return "new layer"
+	}
+	return p.freshName(f, song)
+}
+
+// freshName returns the name that the new layer would get now.
+func (p *pages) freshName(f facts, song *recording.Song) string {
+	rows := p.newRow(f)
+	if len(rows) == 0 {
+		return "new layer"
+	}
+	return layerName(song, rows[0].name, "")
+}
+
+func (p *pages) spaceWords(song *recording.Song) string {
+	s := p.song
+	switch {
+	case s.pending != nil, s.taking() && !s.run.inside && !s.run.sounded(s.run.early):
+		return "cancel"
+	case s.run != nil:
+		return "stop"
+	case len(song.Spec.Layers) == 0 && s.fresh:
+		return "record a new song"
+	case s.place > 0:
+		return "record a new layer from " + placeWords(song, s.place)
+	}
+	return "record a new layer"
+}
+
+// placeWords returns the flag at a place, or its bar, or its time.
+func placeWords(song *recording.Song, place int64) string {
+	for _, stop := range stopsOf(song) {
+		if near(stop.at, place, song.Spec.SampleRate/10) {
+			return stop.label
+		}
+	}
+	if bars, has := song.Bars(); has {
+		if number, on := bars.Nearest(place); on {
+			return "bar " + digits(number+1)
+		}
+	}
+	return playingTime(seconds(place, song))
+}
+
+func seconds(frames int64, song *recording.Song) float64 {
+	return float64(frames) / float64(max(song.Spec.SampleRate, 1))
+}
+
+// chart shows the whole song, and gets wider when a take goes past its end.
+func (s *openedSong) chart(f facts, song *recording.Song) *picturedChart {
+	position := s.position(f)
+	chart := &picturedChart{
+		To: shortestChart, SampleRate: song.Spec.SampleRate, Position: seconds(position, song), Place: seconds(s.place, song),
+		Runs: s.run != nil, Places: []picturedPlace{},
+	}
+	for needed := seconds(max(song.Length(), position), song); chart.To < needed; {
+		chart.To *= 2
+	}
+	stops := stopsOf(song)
+	for _, stop := range stops {
+		chart.Places = append(chart.Places, picturedPlace{At: seconds(stop.at, song), Label: stop.label})
+	}
+	if s.run != nil && song.Length() == 0 {
+		if len(stops) == 0 {
+			chart.Places = append(chart.Places, picturedPlace{Label: "start"})
+		}
+		chart.Places = append(chart.Places, picturedPlace{At: chart.To, Label: playingTime(chart.To)})
+	}
+	if bars, has := song.Bars(); has {
+		chart.Bars = &picturedBars{Seconds: seconds(bars.Line(1), song)}
+	}
+	return chart
+}
+
+// count returns the number before a take: the beat, or the seconds that are left.
+func (s *openedSong) count(f facts, song *recording.Song) *picturedCount {
+	if !s.taking() || s.run.inside {
+		return nil
+	}
+	r, position := s.run, s.position(f)
+	if !r.counted {
+		left := max(1, int(math.Ceil(seconds(r.at-position, song)-.02)))
+		if left == 1 {
+			return &picturedCount{Number: 1, Words: "second"}
+		}
+		return &picturedCount{Number: left, Words: "seconds"}
+	}
+	click := song.Spec.Click
+	beat := float64(song.Spec.SampleRate) * 60 / click.BeatsPerMinute
+	beatOf := func(place int64) float64 { return float64(place-r.beatOne) / beat }
+	last := int(math.Ceil(beatOf(r.at)-.01)) - 1
+	now := min(last, max(int(math.Floor(beatOf(position)+.02)), int(math.Round(beatOf(r.from)))))
+	bar := int(math.Floor(float64(now) / float64(click.Beats)))
+	left := int(math.Ceil(beatOf(r.at)/float64(click.Beats)-1e-6)) - bar
+	count := &picturedCount{Number: (now%click.Beats+click.Beats)%click.Beats + 1, Words: "last bar"}
+	if left > 1 {
+		count.Words, count.Dim = digits(int64(left))+" bars", true
+	}
+	return count
+}

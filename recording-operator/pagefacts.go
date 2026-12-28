@@ -1,0 +1,172 @@
+package main
+
+// What the pages know. control collects it before each key and each line of the
+// screen. Nothing in the pages asks for more, so they never wait.
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+// facts is what is true at one moment, as far as control knows.
+type facts struct {
+	now time.Time
+	// recorder is nil when it doesn't exist.
+	recorder *recording.Recorder
+	inputs   []inputRow
+
+	// songs has every Song of the Recorder. noSongs means that there is no such
+	// kind in the cluster, or that nobody may read it.
+	songs   []recording.Song
+	noSongs bool
+	// sessions has the sessions that a person can open (openSessions).
+	sessions []recording.Recording
+	// sounds has, by the UID of a session, where each of its tracks has sound.
+	// A session is missing until somebody knows.
+	sounds map[string]map[string]soundSpan
+
+	room savedRoom
+	// sampleRate is the rate of the inputs, and of a new song.
+	sampleRate int64
+	// mounted is the claim of the archive that the player reads.
+	mounted string
+
+	// levels has the highest levels since the last time that they were here, and
+	// levelsAt is when they came.
+	levels   []heardLevel
+	levelsAt time.Time
+	// pitches has the notes of the tuner in hertz, by the track.
+	pitches map[string]float64
+
+	// player is the last line of the player, and playerAt when it came. It is
+	// nil without a connection, and noPlayer says why when that takes long.
+	player   *playerState
+	playerAt time.Time
+	noPlayer string
+
+	// parts has the name of each part of a song that somebody plays along to, by
+	// its key.
+	parts map[uint16]string
+
+	// pressing is true while the result of the space bar on the main page isn't
+	// there yet.
+	pressing bool
+}
+
+// savedRoom is what is being saved.
+type savedRoom struct {
+	// state is the one of the picture, such as stateRecording.
+	state string
+	// blocked means that no session can start now.
+	blocked bool
+	// shown is the session on the screen, and nil when there is none.
+	shown *recording.Recording
+	// saved is what the recorder of that session said last, and nil when that is
+	// too old.
+	saved *recorderState
+}
+
+// soundSpan is from the first to the last sound of a track, in frames.
+type soundSpan struct{ from, to int64 }
+
+// keepsFor reports whether the room is being saved for a Song, or will be in a
+// moment.
+func (r savedRoom) keepsFor(song string) bool {
+	return r.shown != nil && r.shown.Active() && r.shown.Spec.Song != "" && r.shown.Spec.Song == song
+}
+
+// clock returns the recorder's clock while it saves audio.
+func (r savedRoom) clock() *filesClock {
+	if r.saved == nil || !r.saved.Capturing || r.state != stateRecording {
+		return nil
+	}
+	return r.saved.Clock
+}
+
+// late returns the round trip of the Recorder, and false when nobody has
+// measured it.
+func (f facts) late() (time.Duration, bool) {
+	if f.recorder == nil || f.recorder.Spec.PlaysLayers() == nil {
+		return 0, false
+	}
+	return f.recorder.Spec.PlaysLayers().Late()
+}
+
+// layers reports whether the Recorder records songs in layers.
+func (f facts) layers() bool {
+	return f.recorder != nil && f.recorder.Spec.PlaysLayers() != nil && !f.noSongs
+}
+
+// levelsKnown reports whether anybody measures the inputs now.
+func (f facts) levelsKnown() bool {
+	return len(f.levels) > 0 && f.now.Sub(f.levelsAt) <= levelsContact
+}
+
+// row returns the row with a name, or nil.
+func (f facts) row(name string) *inputRow {
+	at := slices.IndexFunc(f.inputs, func(r inputRow) bool { return r.name == name })
+	if at < 0 {
+		return nil
+	}
+	return &f.inputs[at]
+}
+
+// tracksOfRows returns the tracks of some rows, in the order of the rows.
+func (f facts) tracksOfRows(names []string) []string {
+	var tracks []string
+	for _, name := range names {
+		if row := f.row(name); row != nil {
+			tracks = append(tracks, row.names()...)
+		}
+	}
+	return tracks
+}
+
+// inputOf returns the name that a layer with these tracks gets, such as guitar,
+// or guitar + vocal for a layer with both.
+func (f facts) inputOf(tracks []string) string {
+	var names []string
+	for _, track := range tracks {
+		name := track
+		if at := slices.IndexFunc(f.inputs, func(r inputRow) bool { return r.has(track) }); at >= 0 {
+			name = f.inputs[at].name
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, " + ")
+}
+
+// printOf returns the small print of a layer with these tracks. A track that the
+// Studio doesn't have any more has no number.
+func (f facts) printOf(tracks []string) string {
+	var found inputRow
+	for _, name := range tracks {
+		for _, row := range f.inputs {
+			for _, track := range row.tracks {
+				if track.name == name {
+					found.tracks = append(found.tracks, track)
+				}
+			}
+		}
+	}
+	if len(found.tracks) == 0 {
+		return ""
+	}
+	return found.print()
+}
+
+// date returns the day of a moment as the page writes it.
+func (f facts) date(at time.Time) string {
+	where := time.UTC
+	if f.recorder != nil {
+		if found, err := zone(f.recorder.Spec.TimeZone); err == nil {
+			where = found
+		}
+	}
+	return at.In(where).Format("2 January")
+}

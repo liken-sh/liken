@@ -31,15 +31,6 @@ const (
 	letterRoom = 16
 )
 
-// keyCodes has the code of each letter's key. A code is a place on the
-// keyboard and not a letter: a keyboard with another layout sends the code that
-// a US keyboard has at that place.
-var keyCodes = map[string]uint16{
-	"q": 16, "w": 17, "e": 18, "r": 19, "t": 20, "y": 21, "u": 22, "i": 23, "o": 24, "p": 25,
-	"a": 30, "s": 31, "d": 32, "f": 33, "g": 34, "h": 35, "j": 36, "k": 37, "l": 38,
-	"z": 44, "x": 45, "c": 46, "v": 47, "b": 48, "n": 49, "m": 50,
-}
-
 // letters are the keys, beside the space bar, that control reads now, and what
 // they do. The loop sets them, and the reader of the keyboard uses them.
 type letters struct {
@@ -150,11 +141,18 @@ func (c *control) parts() map[uint16]string {
 		return names
 	}
 	for _, part := range state.Parts {
-		if code, known := keyCodes[part.Key]; known && names[code] == "" {
+		if code, known := codeOfPart(part.Key); known && names[code] == "" {
 			names[code] = part.Name
 		}
 	}
 	return names
+}
+
+// codeOfPart returns the key of a part, and false for a part that has none. The
+// model chooses the letters, and a key of the main page keeps its meaning.
+func codeOfPart(letter string) (uint16, bool) {
+	code, known := keyCodes[letter]
+	return code, known && !slices.Contains(mainKeys, keyNames[code])
 }
 
 // sendLetters sends the presses that wait, unless a request runs.

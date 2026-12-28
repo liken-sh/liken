@@ -136,7 +136,7 @@ func (k *fakeKeyboard) lettersSent() (sent string, space bool) {
 
 // A mask replaces the one before it, so one without the space bar would take
 // it away.
-func TestEveryMaskHasTheSpaceBar(t *testing.T) {
+func TestEveryMaskHasTheSpaceBarAndTheShiftKeys(t *testing.T) {
 	cases := []struct {
 		name    string
 		letters []uint16
@@ -154,7 +154,7 @@ func TestEveryMaskHasTheSpaceBar(t *testing.T) {
 					sent = append(sent, code)
 				}
 			}
-			if want := slices.Sorted(slices.Values(append([]uint16{spaceBar}, c.letters...))); !slices.Equal(sent, want) {
+			if want := slices.Sorted(slices.Values(append([]uint16{spaceBar, leftShift, rightShift}, c.letters...))); !slices.Equal(sent, want) {
 				t.Errorf("the mask lets %v through, want %v", sent, want)
 			}
 		})

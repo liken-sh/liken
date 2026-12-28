@@ -1,0 +1,202 @@
+package main
+
+// What runs in a song: somebody listens, or plays a take (songtake.go). The player
+// says where it is.
+
+import (
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+const (
+	// startPatience is how long the player has to begin, and lostPatience how
+	// long it can say nothing.
+	startPatience = 5 * time.Second
+	lostPatience  = 2 * time.Second
+
+	// jumpTime is how long the lines of the player can have the place from before a
+	// jump.
+	jumpTime = 200 * time.Millisecond
+
+	// longestLine is the age at which the place in the last line of the player
+	// doesn't count on any more.
+	longestLine = time.Second
+)
+
+// run is a listening or a take.
+type run struct {
+	take bool
+	id   string
+	// at is where it belongs, and from where it begins to play.
+	at, from, beatOne int64
+	// sent is when the player was asked, or for a pending take when somebody
+	// pressed the key. begun means that the player plays it, and where is its last
+	// known place.
+	sent, said time.Time
+	begun      bool
+	where      int64
+	// jumped is when a listening went on from another place.
+	jumped time.Time
+
+	// layer is the layer of a take, and fresh means that the take makes it.
+	// before is what the layer played until now, and base the take that this one
+	// replaces a stretch of.
+	layer, before, base string
+	fresh               bool
+	number              int
+	// first means that the song had no layer.
+	first bool
+	// rows and inputs are what the layer had so far, or what somebody played last.
+	rows, inputs []string
+	// lit is the row that was lit before.
+	lit    string
+	soloed bool
+
+	// counted means that a click counts in, inside that at is over, and clicked
+	// that somebody heard the click after that.
+	counted, inside, clicked bool
+	// over is where the other layers end, or 0 without any.
+	over int64
+
+	room    recording.TakeRecording
+	placing placing
+	// early has the levels before the place, and tally the ones after it.
+	early, tally tally
+	lead         leadIn
+	measured     bool
+	loudAt       time.Time
+	notes        []playedNote
+	// ids has the takes that are written.
+	ids []string
+	end int64
+}
+
+func (r *run) heard() bool { return len(r.tally) > 0 && r.sounded(r.tally) }
+
+func (r *run) sounded(heard tally) bool {
+	for _, track := range heard {
+		if track.up > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// listen plays the song. From the start, it also plays what somebody played in a
+// count-in.
+func (p *pages) listen(f facts, place int64) {
+	s := p.song
+	song := s.heardSong()
+	rate := song.Spec.SampleRate
+	if length := song.Length(); length > 0 && place > length-rate*3/10 {
+		place = 0
+	}
+	s.place = place
+	from := place
+	if place == 0 {
+		for _, layer := range song.Spec.Layers {
+			for _, piece := range song.Pieces(layer) {
+				from = min(from, piece.At)
+			}
+		}
+	}
+	beatOne := place
+	if _, has := song.Bars(); has {
+		beatOne = 0
+	}
+	s.run = &run{id: fmt.Sprintf("r%d", p.number(f)), at: place, from: from, where: from, beatOne: beatOne, sent: f.now, said: f.now}
+	p.do(playerCommand{Do: playListen, Run: s.run.id, From: &from, BeatOne: &beatOne})
+}
+
+// jump goes on from another place while somebody listens.
+func (p *pages) jump(f facts, place int64) {
+	s := p.song
+	s.place = place
+	s.run.at, s.run.where, s.run.jumped = place, place, f.now
+	p.do(playerCommand{Do: playJump, Run: s.run.id, From: &place, BeatOne: &s.run.beatOne})
+}
+
+// framesIn returns how many frames a time has.
+func framesIn(d time.Duration, rate int64) int64 {
+	return int64(math.Round(d.Seconds() * float64(rate)))
+}
+
+// position is the place that people hear now.
+func (s *openedSong) position(f facts) int64 {
+	if s.run == nil {
+		return s.place
+	}
+	if since := f.now.Sub(s.run.jumped); since < jumpTime {
+		return s.run.at + framesIn(since, s.base.Spec.SampleRate)
+	}
+	if r := s.run; r.begun && f.player != nil && f.player.Run == r.id && f.player.At != nil {
+		later := min(max(f.now.Sub(f.playerAt), 0), longestLine)
+		return *f.player.At + framesIn(later, s.base.Spec.SampleRate)
+	}
+	return s.run.where
+}
+
+// follow does what the player, the recorder, and the levels say.
+func (p *pages) follow(f facts, levels []heardLevel, lasted time.Duration) {
+	s := p.song
+	if s.pending != nil {
+		p.wait(f)
+	}
+	r := s.run
+	if r == nil {
+		s.refine(f)
+		return
+	}
+	mine := f.player != nil && f.player.Run == r.id
+	plays := mine && (f.player.State == playerListening || f.player.State == playerCountIn || f.player.State == playerLeadIn || f.player.State == playerTaking)
+	switch {
+	case plays:
+		r.begun, r.said = true, f.now
+		r.where = s.position(f)
+	case !r.begun && !mine:
+		if f.now.Sub(r.sent) >= startPatience {
+			p.stopRun(f)
+			p.complain(f, "The player didn't start. Try again")
+		}
+		return
+	case f.player == nil && f.now.Sub(r.said) < lostPatience:
+	case mine && f.player.State != playerStopped && f.player.State != playerFailed:
+		return // The player loads.
+	default:
+		if mine && f.player.At != nil {
+			r.where = *f.player.At
+		}
+		p.endedItself(f)
+		return
+	}
+	if r.take {
+		p.followTake(f, levels, lasted)
+	}
+}
+
+// endedItself follows a run that ended by itself.
+func (p *pages) endedItself(f facts) {
+	r := p.song.run
+	p.deafUntil = f.now.Add(endedAlone)
+	if r.take {
+		p.finish(f, r.where)
+		return
+	}
+	p.song.run = nil
+}
+
+// stopRun ends what runs. The music counts up to this moment, whatever the
+// player says later.
+func (p *pages) stopRun(f facts) {
+	s := p.song
+	r := s.run
+	p.do(playerCommand{Do: playStop, Run: r.id})
+	if !r.take {
+		s.run = nil
+		return
+	}
+	p.finish(f, s.position(f))
+}

@@ -1,0 +1,179 @@
+package main
+
+// The list of the songs and of the sessions that a person can go on with.
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+// shownSessions is how many sessions the list has.
+const shownSessions = 8
+
+// songChoice is one row of the list. The new song has no uid.
+type songChoice struct {
+	uid     string
+	at      time.Time
+	song    *recording.Song
+	session *recording.Recording
+}
+
+// openSessions returns the sessions that can become a song: they are over, their
+// sound is in the archive, and no song has them. all has the ones of one Recorder.
+func openSessions(all []recording.Recording, songs []recording.Song) []recording.Recording {
+	used := map[string]bool{}
+	for _, song := range songs {
+		for _, take := range song.Spec.Takes {
+			used[take.Recording.UID] = true
+		}
+	}
+	var out []recording.Recording
+	for _, each := range all {
+		if each.Spec.Song == "" && !each.Active() && !used[each.Metadata.UID] && inArchive(&each) && !recordedNothing(&each) {
+			out = append(out, each)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b recording.Recording) int { return bornAt(b.Metadata).Compare(bornAt(a.Metadata)) })
+	return out[:min(len(out), shownSessions)]
+}
+
+func bornAt(m recording.Metadata) time.Time {
+	if m.CreationTimestamp == nil {
+		return time.Time{}
+	}
+	return *m.CreationTimestamp
+}
+
+// choices returns the rows, the newest first after the new song.
+func choices(f facts) []songChoice {
+	list := []songChoice{{}}
+	for _, song := range f.songs {
+		list = append(list, songChoice{uid: song.Metadata.UID, at: bornAt(song.Metadata), song: &song})
+	}
+	for _, session := range f.sessions {
+		list = append(list, songChoice{uid: session.Metadata.UID, at: bornAt(session.Metadata), session: &session})
+	}
+	slices.SortStableFunc(list[1:], func(a, b songChoice) int {
+		return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.uid, b.uid))
+	})
+	return list
+}
+
+// openSongs lights the newest one from today, because somebody most likely goes
+// on with it.
+func (p *pages) openSongs(f facts, _ keyPress) {
+	p.open, p.choice = pageSongs, ""
+	if list := choices(f); len(list) > 1 && f.date(list[1].at) == f.date(f.now) {
+		p.choice = list[1].uid
+	}
+}
+
+func (p *pages) chosen(list []songChoice) int {
+	return max(0, slices.IndexFunc(list, func(c songChoice) bool { return c.uid == p.choice }))
+}
+
+func (p *pages) songsActions(f facts) map[string]action {
+	choose := func(by int) action {
+		return func(f facts, _ keyPress) {
+			list := choices(f)
+			p.choice = list[min(max(p.chosen(list)+by, 0), len(list)-1)].uid
+		}
+	}
+	actions := map[string]action{
+		"up": choose(-1), "down": choose(1), "/": p.toggleHelp,
+		"enter": func(f facts, _ keyPress) { p.openChoice(f) },
+		"esc": func(f facts, k keyPress) {
+			if p.help {
+				p.toggleHelp(f, k)
+				return
+			}
+			p.open = pageMain
+		},
+	}
+	if !f.room.blocked {
+		actions["space"] = func(f facts, _ keyPress) {
+			p.openChoice(f)
+			p.deafUntil = f.now.Add(twicePressed)
+			p.record(f, "")
+		}
+	}
+	return actions
+}
+
+func (p *pages) openChoice(f facts) {
+	list := choices(f)
+	chosen := list[p.chosen(list)]
+	switch {
+	case chosen.song != nil:
+		p.openSong(f, *chosen.song)
+	case chosen.session != nil:
+		p.openSession(f, *chosen.session)
+	default:
+		p.openSong(f, freshSong(f, sessionName(f.recorder, f.now)))
+	}
+}
+
+func (p *pages) drawSongs(f facts) *picturedPage {
+	actions := p.songsActions(f)
+	page := &picturedPage{Name: pageSongs, Header: &picturedHeader{State: "Songs"}, Rows: []picturedRow{}, Foot: []picturedHint{}}
+	list := choices(f)
+	lit := p.chosen(list)
+	if actions["space"] != nil {
+		page.Header.Action = "record a new layer"
+		if lit == 0 {
+			page.Header.Action = "record a new song"
+		}
+	}
+	for index, choice := range list {
+		row := choice.draw(f)
+		row.Lit = index == lit
+		page.Rows = append(page.Rows, row)
+	}
+	page.hint(true, "enter", "open")
+	page.hint(true, "↑ ↓", "choose")
+	page.hint(true, "esc", "back")
+	page.hint(true, "/", "keys")
+	if p.help {
+		page.explain([]picturedHint{
+			{"enter", "open the lit song or session"}, {"space", "open it and record a new layer"},
+			{"↑ ↓", "light another"}, {"esc", "back"},
+		})
+	}
+	return page
+}
+
+func (c songChoice) draw(f facts) picturedRow {
+	switch {
+	case c.song != nil:
+		length := playingTime(float64(c.song.Length()) / float64(max(c.song.Spec.SampleRate, 1)))
+		row := picturedRow{Kind: rowSong, Name: c.song.Spec.Title, Print: []string{length, f.date(c.at)}, Note: fmt.Sprintf("%d layers", len(c.song.Spec.Layers))}
+		if row.Name == "" {
+			row.Name, row.Print = f.date(c.at), []string{length}
+		}
+		if len(c.song.Spec.Layers) == 1 {
+			row.Note = "1 layer"
+		}
+		return row
+	case c.session != nil:
+		row := picturedRow{Kind: rowSession, Name: f.date(c.at)}
+		if length, err := time.ParseDuration(c.session.Status.Length); err == nil {
+			row.Print = []string{playingTime(length.Seconds())}
+		}
+		return row
+	}
+	return picturedRow{Kind: rowNew, Name: "new song"}
+}
+
+// playingTime returns a length such as 0:47 or 1:12:40. A second counts when it
+// is over.
+func playingTime(seconds float64) string {
+	whole := int(max(seconds, 0))
+	if whole >= 3600 {
+		return fmt.Sprintf("%d:%02d:%02d", whole/3600, whole/60%60, whole%60)
+	}
+	return fmt.Sprintf("%d:%02d", whole/60, whole%60)
+}

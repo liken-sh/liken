@@ -1,0 +1,278 @@
+package main
+
+// The page that is open, and what each key does on it. Everything here only
+// decides: facts and a key go in, and effects and the page for the screen come
+// out (pagefacts.go, effects.go, pagepicture.go). A page has one list of what can
+// be done now (actions), and the keys that the kernel sends, the foot of the
+// page, and a press all come from it. So a key that the page doesn't show does
+// nothing.
+
+import (
+	"slices"
+	"time"
+)
+
+const (
+	// noteTime is how long a complaint stays without another key.
+	noteTime = 30 * time.Second
+
+	// twicePressed is the time in which a second space bar is a mistake.
+	twicePressed = 700 * time.Millisecond
+
+	// endedAlone is how long the space bar does nothing after something ended by
+	// itself. Somebody who wanted to stop it presses a little late, and would
+	// start another take.
+	endedAlone = 2 * time.Second
+)
+
+// pages is the state of the page. Only the loop of control uses it.
+type pages struct {
+	// open is empty on the main page.
+	open string
+	help bool
+	// input is the lit row of the main page, and choice the lit row of the
+	// songs, by its uid. Both are empty until somebody lights one.
+	input  string
+	choice string
+	song   *openedSong
+	// leaving has the songs that somebody closed before every take was written.
+	leaving []*openedSong
+
+	// note stands beside the clock until the next key, and complaint at the
+	// foot.
+	note           string
+	complaint      string
+	complaintUntil time.Time
+	// saidLate means that the page said that layers can be late.
+	saidLate bool
+
+	deafUntil time.Time
+	held      heldKey
+
+	ears ears
+	// heard is the input that somebody played last, and heardAt is when the
+	// levels came that the page has used.
+	heard   string
+	heardAt time.Time
+	idle    idleSong
+	// ended is the Recording that somebody ended here. The watch shows it a
+	// moment later.
+	ended string
+	// unwanted is the name of a Recording that was asked for, and whose song
+	// somebody closed before it was there.
+	unwanted string
+	// lastNumber keeps the runs, the loads, and the writes apart.
+	lastNumber int64
+
+	effects []effect
+}
+
+// action is what a key does now.
+type action func(f facts, k keyPress)
+
+// number returns a number that this program and the ones before it never used.
+func (p *pages) number(f facts) int64 {
+	p.lastNumber = max(p.lastNumber+1, f.now.UnixMilli())
+	return p.lastNumber
+}
+
+func (p *pages) do(e effect) { p.effects = append(p.effects, e) }
+
+func (p *pages) complain(f facts, text string) {
+	p.complaint, p.complaintUntil = text, f.now.Add(noteTime)
+}
+
+// id names the page for the queue of the keys.
+func (p *pages) id() string {
+	switch {
+	case p.song != nil:
+		return pageSong + " " + p.song.name
+	case p.open == pageSongs:
+		return pageSongs
+	}
+	return pageMain
+}
+
+// press does what a key does on the page that was open when somebody pressed
+// it.
+func (p *pages) press(f facts, k keyPress) []effect {
+	if k.page != p.id() {
+		return nil
+	}
+	p.idle.used(f.now)
+	name := keyNames[k.code]
+	if part := f.parts[k.code]; p.id() == pageMain && part != "" && !slices.Contains(mainKeys, name) {
+		p.do(flipPart{Name: part})
+		return p.settle(f)
+	}
+	act := p.actions(f)[name]
+	if act == nil || name == "digit" && !slices.Contains(p.digits(f), k.row()) || k.repeat && !p.held.goesOn(f.now, k.code, p.quickest()) {
+		return p.settle(f)
+	}
+	if !k.repeat {
+		p.held = heldKey{code: k.code, pause: firstPause}
+	}
+	p.note, p.complaint = "", ""
+	if name != "space" {
+		p.deafUntil = time.Time{}
+	}
+	if name != "/" && name != "esc" {
+		p.help = false
+	}
+	act(f, k)
+	return p.settle(f)
+}
+
+// tick follows the player, the recorder, and the levels. control calls it for
+// everything new, and at least every 50 ms while a song runs.
+func (p *pages) tick(f facts) []effect {
+	if !f.now.Before(p.complaintUntil) {
+		p.complaint = ""
+	}
+	p.restore(f)
+	levels, lasted := p.newLevels(f)
+	if p.song != nil {
+		p.song.refresh(f)
+		p.follow(f, levels, lasted)
+	}
+	p.endIdle(f, levels)
+	return p.settle(f)
+}
+
+// settle adds what follows from the new state, and returns the effects.
+func (p *pages) settle(f facts) []effect {
+	if p.song != nil {
+		commands := p.effects
+		p.effects = nil
+		p.tellPlayer(f)
+		// A run plays what is loaded, so the load comes first.
+		p.effects = append(p.effects, commands...)
+		p.song.write(p, f)
+	}
+	for _, song := range p.leaving {
+		song.write(p, f)
+	}
+	p.leaving = slices.DeleteFunc(p.leaving, func(s *openedSong) bool { return len(s.waiting) == 0 })
+	out := p.effects
+	p.effects = nil
+	return out
+}
+
+// newLevels returns the levels that no tick had, and the time that they stand
+// for. It also learns how loud a quiet input is.
+func (p *pages) newLevels(f facts) ([]heardLevel, time.Duration) {
+	if !f.levelsKnown() || !f.levelsAt.After(p.heardAt) {
+		return nil, 0
+	}
+	lasted := min(f.levelsAt.Sub(p.heardAt), 100*time.Millisecond)
+	p.heardAt = f.levelsAt
+	if taking := p.song != nil && p.song.taking(); !taking {
+		p.ears.hear(f.now, f.levels, p.song != nil && p.song.run != nil)
+		p.hearSomebody(f)
+	}
+	return f.levels, lasted
+}
+
+// hearSomebody remembers the input that somebody plays between the takes. The
+// row of the new layer has its name.
+func (p *pages) hearSomebody(f facts) {
+	loudest := surelyPlayed
+	for _, level := range f.levels {
+		at := slices.IndexFunc(f.inputs, func(r inputRow) bool { return !r.backing && r.has(level.name) })
+		if at >= 0 && level.peak > loudest {
+			loudest, p.heard = level.peak, f.inputs[at].name
+		}
+	}
+}
+
+// keys returns the keys that do something now, for the kernel.
+func (p *pages) keys(f facts) []uint16 {
+	actions := p.actions(f)
+	var codes []uint16
+	for code, name := range keyNames {
+		if name != "digit" && name != "space" && actions[name] != nil {
+			codes = append(codes, code)
+		}
+	}
+	for _, row := range p.digits(f) {
+		if code := uint16(firstDigit + row%10); !slices.Contains(codes, code) {
+			codes = append(codes, code)
+		}
+	}
+	if p.id() == pageMain {
+		for code := range f.parts {
+			if !slices.Contains(codes, code) {
+				codes = append(codes, code)
+			}
+		}
+	}
+	slices.Sort(codes)
+	return codes
+}
+
+// digits returns the rows that a digit can mute, from 0 to 19.
+func (p *pages) digits(f facts) []int {
+	var rows []int
+	switch {
+	case p.song != nil:
+		if p.song.pending != nil || p.deaf(f) {
+			return nil
+		}
+		for index := range p.song.heardSong().Spec.Layers {
+			rows = append(rows, index)
+		}
+	case p.open == pageSongs:
+	default:
+		for index, row := range f.inputs {
+			if row.mutable() {
+				rows = append(rows, index)
+			}
+		}
+	}
+	return slices.DeleteFunc(rows, func(row int) bool { return row >= 20 })
+}
+
+// actions returns what each key does now, by its name.
+func (p *pages) actions(f facts) map[string]action {
+	switch {
+	case p.song != nil:
+		return p.songActions(f)
+	case p.open == pageSongs:
+		return p.songsActions(f)
+	}
+	return p.mainActions(f)
+}
+
+func (p *pages) toggleHelp(facts, keyPress) { p.help = !p.help }
+
+// heldKey slows down a key that somebody holds, and lets it get faster.
+type heldKey struct {
+	code  uint16
+	pause time.Duration
+	next  time.Time
+}
+
+const (
+	firstPause        = 260 * time.Millisecond
+	shortPause        = 55 * time.Millisecond
+	shortPauseRunning = 180 * time.Millisecond
+)
+
+// goesOn reports whether a repeat of the kernel counts.
+func (h *heldKey) goesOn(now time.Time, code uint16, shortest time.Duration) bool {
+	if h.code != code || now.Before(h.next) {
+		return false
+	}
+	h.pause = max(shortest, h.pause*93/100)
+	h.next = now.Add(h.pause)
+	return true
+}
+
+// quickest is slower while a song plays, because each step is a jump of the
+// player.
+func (p *pages) quickest() time.Duration {
+	if p.song != nil && p.song.run != nil {
+		return shortPauseRunning
+	}
+	return shortPause
+}
