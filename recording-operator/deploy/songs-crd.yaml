@@ -1,0 +1,360 @@
+# A `Song` is music that somebody records in layers: which stretches of which
+# Recordings it consists of, and what plays. The keys of a Recorder's screen
+# write the spec. The Go types are in recording/song.go, and recording/pieces.go
+# says which stretch of a file each layer plays.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: songs.recording.liken.sh
+spec:
+  group: recording.liken.sh
+  names:
+    kind: Song
+    listKind: SongList
+    plural: songs
+    singular: song
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Title
+          type: string
+          jsonPath: .spec.title
+        - name: Recorder
+          type: string
+          jsonPath: .spec.recorder
+        - name: Tempo
+          type: number
+          jsonPath: .spec.click.beatsPerMinute
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: Layers
+          type: string
+          jsonPath: .spec.layers[*].name
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            Music that somebody records in layers. Each layer is one musical
+            line, and each take of it is a stretch of a
+            [`Recording`](/docs/reference/recordings/). A `Song` has no sound
+            of its own. If you delete it, every file stays. The keys on the
+            screen of a `Recorder` create it and change it.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              description: >-
+                The layers, their takes, and the click. The keys on the screen
+                write it, and you can edit it with `kubectl`, for example to
+                name a layer. Leave a `Song` out of a repository that Flux
+                applies, because each apply takes back what somebody did with
+                the keys. Places in the song are frames at `sampleRate`, and
+                frame 0 is its start.
+              required: [recorder, sampleRate]
+              x-kubernetes-validations:
+                - rule: "self.recorder == oldSelf.recorder"
+                  message: "recorder can't change: create a new Song"
+                - rule: "self.sampleRate == oldSelf.sampleRate"
+                  message: "sampleRate can't change, because every place in the song would move"
+              properties:
+                recorder:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                  description: >-
+                    The name of the [`Recorder`](/docs/reference/recorders/) in
+                    the same namespace that plays the song and records its
+                    takes. It needs `spec.layers`. You can't change this field.
+                sampleRate:
+                  type: integer
+                  format: int64
+                  minimum: 8000
+                  maximum: 384000
+                  description: >-
+                    How many frames of the song are one second. The player
+                    converts a `Recording` with another rate. You can't change
+                    this field.
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  description: >-
+                    What the screen calls the song. If you leave it out, the
+                    screen shows the date.
+                click:
+                  type: object
+                  required: [beatsPerMinute]
+                  description: >-
+                    The metronome, which is in no file. If you leave it out, the
+                    song has no tempo, and 4 seconds without a click come before
+                    each take.
+                  x-kubernetes-validations:
+                    - rule: "self.unit == 4 ? self.beats != 6 : self.beats == 6"
+                      message: "beats and unit have to be 2/4, 3/4, 4/4, or 6/8"
+                  properties:
+                    beatsPerMinute:
+                      type: number
+                      minimum: 40
+                      maximum: 240
+                      description: >-
+                        How many clicks a minute has, from 40 to 240. In 6/8, a
+                        click is an eighth. Another tempo moves only the click,
+                        and the layers play as they are.
+                    beats:
+                      type: integer
+                      enum: [2, 3, 4, 6]
+                      default: 4
+                      description: "How many clicks a bar has: 2, 3, 4, or 6."
+                    unit:
+                      type: integer
+                      enum: [4, 8]
+                      default: 4
+                      description: "The note that a click stands for: 4, or 8 with 6 beats."
+                    muted:
+                      type: boolean
+                      default: false
+                      description: "Whether nobody hears the click. A count-in is heard all the same."
+                    countInBars:
+                      type: integer
+                      minimum: 0
+                      maximum: 2
+                      default: 1
+                      description: "How many bars the click counts before a take, from 0 to 2."
+                grid:
+                  type: object
+                  required: [beatsPerMinute]
+                  description: >-
+                    The tempo that the layers were played to, with beat 1 at the
+                    start. The first layer decides it. Absent when that one had
+                    no click and no count-in. The song then has no bars.
+                  properties:
+                    beatsPerMinute:
+                      type: number
+                      minimum: 40
+                      maximum: 240
+                      description: "How many clicks a minute had."
+                flags:
+                  type: array
+                  maxItems: 128
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [letter]
+                  description: "Places in the song that the keys go to, such as the chorus."
+                  items:
+                    type: object
+                    required: [letter, at]
+                    properties:
+                      letter:
+                        type: string
+                        maxLength: 2
+                        pattern: '^[A-Z]{1,2}$'
+                        description: >-
+                          What identifies the flag: `A` to `Z`, and then `AA` and
+                          so on. The keys give each new flag the letter after the
+                          last one.
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        description: >-
+                          What the screen calls the place, such as `chorus`. If
+                          you leave it out, the screen shows the letter.
+                      at:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: "The frame of the song."
+                layers:
+                  type: array
+                  maxItems: 64
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [id]
+                  description: "The musical lines, in the order of the rows on the screen."
+                  items:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        type: string
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                        description: "What the takes call the layer, such as `l1`."
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        description: >-
+                          What the screen calls the layer. A new one has the name
+                          of its input, such as `guitar 2`.
+                      take:
+                        type: string
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                        description: >-
+                          The `id` of the take that plays. If you leave it out,
+                          the layer is silent.
+                      muted:
+                        type: boolean
+                        default: false
+                        description: >-
+                          Whether nobody hears the layer. While a layer is in
+                          solo, this has no effect.
+                      soloed:
+                        type: boolean
+                        default: false
+                        description: >-
+                          Whether the layer is in solo. While one or more are,
+                          only those are heard, also the muted ones among them.
+                          The click goes on.
+                takes:
+                  type: array
+                  maxItems: 512
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [id]
+                  description: >-
+                    Every attempt at a layer, also the ones that don't play. If
+                    you remove one, its sound stays in the files, but the screen
+                    can't find it any more.
+                  items:
+                    type: object
+                    required: [id, number, layer, inputs, recording, from, at]
+                    x-kubernetes-validations:
+                      - rule: "self.recording == oldSelf.recording"
+                        message: "the recording of a take can't change"
+                      - rule: "!has(self.over) || self.over != self.id"
+                        message: "a take can't be over itself"
+                    properties:
+                      id:
+                        type: string
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                        description: "What the other fields call the take, such as `t1`."
+                      number:
+                        type: integer
+                        minimum: 1
+                        maximum: 9999
+                        description: >-
+                          The number on the screen. The takes of a layer count
+                          from 1, and no number is given twice.
+                      layer:
+                        type: string
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                        description: "The `id` of the layer."
+                      inputs:
+                        type: array
+                        minItems: 1
+                        maxItems: 64
+                        x-kubernetes-list-type: set
+                        description: >-
+                          The tracks of the `Recording` that the take plays, by
+                          the names in its `status.snapshot.tracks`. Several are
+                          one sound, such as the two sides of a pair or the
+                          microphones of a drum kit. Change it when the screen
+                          chose the wrong input.
+                        items:
+                          type: string
+                          minLength: 1
+                          maxLength: 63
+                      recording:
+                        type: object
+                        required: [name, uid]
+                        description: "The `Recording` whose files have the sound. It can't change."
+                        properties:
+                          name:
+                            type: string
+                            minLength: 1
+                            maxLength: 253
+                            description: "The name of the `Recording`."
+                          uid:
+                            type: string
+                            minLength: 1
+                            maxLength: 63
+                            pattern: '^[A-Za-z0-9]([-A-Za-z0-9]*[A-Za-z0-9])?$'
+                            description: "The `metadata.uid` of the `Recording`, which its files have in the outbox."
+                      from:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: >-
+                          The first frame of the take in the files, at the rate
+                          of the `Recording`.
+                      frames:
+                        type: integer
+                        format: int64
+                        minimum: 1
+                        description: >-
+                          How long the take is, in frames of the files. Absent
+                          while somebody plays it. A take that never got an end
+                          stops at the next take of its `Recording`, or with the
+                          `Recording`.
+                      at:
+                        type: integer
+                        format: int64
+                        description: >-
+                          The frame of the song at which the take begins. It is
+                          negative when somebody began in the count-in.
+                      over:
+                        type: string
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                        description: >-
+                          The `id` of another take that this one replaces a
+                          stretch of. The layer plays the other take before and
+                          after this one.
+                      thrownAway:
+                        type: boolean
+                        description: >-
+                          Whether the take is hidden. Its sound stays, and the
+                          screen can bring it back.
+            status:
+              type: object
+              description: "Where the sound of the takes is. The operator writes it."
+              properties:
+                recordings:
+                  type: array
+                  maxItems: 512
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [uid]
+                  description: >-
+                    The `Recording`s that the takes name. An entry stays when
+                    somebody deletes the `Recording`, because the files can
+                    outlast it.
+                  items:
+                    type: object
+                    required: [name, uid]
+                    properties:
+                      name:
+                        type: string
+                        description: "The name of the `Recording`."
+                      uid:
+                        type: string
+                        description: "The `metadata.uid` of the `Recording`."
+                      sampleRate:
+                        type: integer
+                        format: int64
+                        description: "The rate of its files, in Hz. Absent until the recorder has audio."
+                      frames:
+                        type: integer
+                        format: int64
+                        description: "How long each of its files is. Absent until the session is over."
+                      archive:
+                        type: object
+                        required: [claimName, directory]
+                        description: >-
+                          Where the archive has the files. Absent while they are
+                          only in the outbox.
+                        properties:
+                          claimName:
+                            type: string
+                            description: "The name of the `PersistentVolumeClaim`."
+                          directory:
+                            type: string
+                            description: "The directory of the session on that volume."

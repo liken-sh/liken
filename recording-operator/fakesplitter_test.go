@@ -19,14 +19,14 @@ import (
 
 // The lines of the splitter's state.jsonl, in the order of the file.
 const (
-	songLineLoading = iota
-	songLineSilent
-	songLineStarting
-	songLinePlaying
-	songLinePlayingOn
-	songLineLate
-	songLineFailed
-	songLineNoModel
+	backingLineLoading = iota
+	backingLineSilent
+	backingLineStarting
+	backingLinePlaying
+	backingLinePlayingOn
+	backingLineLate
+	backingLineFailed
+	backingLineNoModel
 )
 
 type fakeSplitter struct {
@@ -52,7 +52,7 @@ func newFakeSplitter(t *testing.T) *fakeSplitter {
 		t.Fatalf("reading the splitter's examples: %v", err)
 	}
 	s := &fakeSplitter{lines: strings.Split(strings.TrimSpace(string(body)), "\n"), changed: make(chan struct{})}
-	s.current = s.lines[songLineSilent]
+	s.current = s.lines[backingLineSilent]
 	return s
 }
 

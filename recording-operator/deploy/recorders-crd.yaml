@@ -57,9 +57,9 @@ spec:
               type: object
               description: >-
                 What the next session records, and the screen. A new `Recording`
-                copies every field but `screen`, `live`, `tuner`, and
-                `playAlong`, so an edit doesn't change a session that has
-                started.
+                copies every field but `screen`, `live`, `tuner`,
+                `playAlong`, and `layers`, so an edit doesn't change a session
+                that has started.
               required: [studio, outbox, archive]
               # The screen shows the sessions of this Studio. With another
               # one, a session that is running would have no screen and no key.
@@ -301,9 +301,41 @@ spec:
                         type: string
                         minLength: 1
                         maxLength: 63
+                layers:
+                  type: object
+                  required: [backingTrack]
+                  description: >-
+                    Lets somebody record a [`Song`](/docs/reference/songs/) in
+                    layers with the keys on the screen: a guitar, then a voice
+                    over it. The operator runs one more pod, the player, which
+                    plays the earlier layers and a click into the mixer. It has
+                    no effect without `screen`. If you leave it out, the screen
+                    has no songs.
+                  properties:
+                    backingTrack:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      description: >-
+                        The name of one of the
+                        [`backingTracks`](https://liken.sh/studio/docs/reference/studios/)
+                        of the `Studio`, whose `returns` the player plays on. It
+                        can be the one of `playAlong`, and it needs no
+                        `channels`.
+                    roundTrip:
+                      type: string
+                      maxLength: 16
+                      pattern: '^[0-9]{1,3}(\.[0-9]{1,3})?ms$'
+                      description: >-
+                        How long a sound takes from the player through the mixer
+                        and back into a file, beyond the delay that PipeWire
+                        knows, in milliseconds, such as `6.08ms`. `recorder
+                        measure` finds it. If you leave it out, a layer can be
+                        some milliseconds late, and the screen says so.
             status:
               type: object
-              description: "How the screen, the listener, and the splitter are doing. The operator writes it."
+              description: "How the screen, the listener, the splitter, and the player are doing. The operator writes it."
               properties:
                 listenerAddress:
                   type: string
@@ -315,6 +347,11 @@ spec:
                   description: >-
                     Where the splitter serves its state, such as
                     `10.42.0.19:8080`. Absent while no splitter runs.
+                playerAddress:
+                  type: string
+                  description: >-
+                    Where the player of the layers serves its state, such as
+                    `10.42.0.20:8080`. Absent while no player runs.
                 playAlong:
                   type: object
                   required: [image, model, node, resourceClaimName, parts]
@@ -365,7 +402,9 @@ spec:
                     `True` while the screen may listen to a `Source` of the
                     `Studio`, and absent without `tuner`. `PlayAlongReady` is
                     `True` while the splitter can split a song, and absent
-                    while playing along is off. The guide
+                    while playing along is off. `LayersReady` is `True` while
+                    the player can play the layers of a song, and absent without
+                    `layers`. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready)
                     explains the reasons.
                   items:

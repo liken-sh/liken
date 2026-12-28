@@ -1,0 +1,42 @@
+{
+  "uid": "5b0e6a1c-77d2-4b57-9a0e-3f4d5c6b7a80",
+  "name": "practice-2026-12-21-191502",
+  "studio": "practice-room",
+  "directory": "practice-room/2026-12-21-1915",
+  "tracks": [
+    { "name": "guitar", "channel": 9 },
+    { "name": "overhead-left", "channel": 3 },
+    { "name": "overhead-right", "channel": 4 },
+    { "name": "vocal", "channel": 11 }
+  ],
+  "wiring": {
+    "source": "node-1-usb-1397-00d4-usb-audio-capture",
+    "mixer": "rack",
+    "channels": [
+      { "number": 3, "name": "overhead-left" },
+      { "number": 4, "name": "overhead-right" },
+      { "number": 9, "name": "guitar" },
+      { "number": 11, "name": "vocal" }
+    ]
+  },
+  "groups": [],
+  "markers": [],
+  "song": {
+    "name": "practice-2026-12-21-190110",
+    "title": "Harbor Lights",
+    "sampleRate": 48000,
+    "beatsPerMinute": 96,
+    "beats": 4,
+    "unit": 4,
+    "flags": [
+      { "letter": "A", "name": "chorus", "at": 960000 },
+      { "letter": "B", "at": 1440000 }
+    ],
+    "takes": [
+      { "id": "t1", "number": 1, "layer": "l1", "name": "guitar", "inputs": ["guitar"], "from": 960000, "frames": 2304000, "at": 0, "plays": true },
+      { "id": "t2", "number": 1, "layer": "l2", "name": "vocal", "inputs": ["vocal"], "from": 4800000, "frames": 2424000, "at": -120000, "plays": false },
+      { "id": "t3", "number": 2, "layer": "l2", "name": "vocal", "inputs": ["vocal"], "from": 9600000, "frames": 480000, "at": 960000, "over": "t2", "plays": true },
+      { "id": "t4", "number": 1, "layer": "l3", "name": "overheads", "inputs": ["overhead-left", "overhead-right"], "from": 354000000, "at": 0, "plays": true }
+    ]
+  }
+}

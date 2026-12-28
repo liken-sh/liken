@@ -119,6 +119,9 @@ func (c *cluster) splitterWish(r *recording.Recorder, play *recording.PlayAlong)
 	if track.Returns == nil {
 		return because(reasonNoReturn, "The backing track %s of the Studio %s has no returns, so the song can't come back to the mixer", play.BackingTrack, r.Spec.Studio)
 	}
+	if len(track.Channels) == 0 && noChannels(&from, play.BackingTrack) {
+		return because(reasonNoChannels, "The backing track %s of the Studio %s has no channels, so nobody can play a song on it", play.BackingTrack, r.Spec.Studio)
+	}
 	ready, _ := conditions.Find(from.Status.Conditions, studio.ConditionBackingTracksReady)
 	if track.Returns.Sink == "" || len(track.Channels) == 0 || ready.Status != conditions.True && ready.Reason == reasonSinkNotReady {
 		return because(reasonReturnNotReady, "The song can't come back to the mixer. The Studio %s says: %s", r.Spec.Studio, ready.Message)
@@ -191,14 +194,20 @@ func (o *operator) splitterReport(r *recording.Recorder, c *cluster) (splitterRe
 		report.why = &waiting{reasonSplitterUnreachable, fmt.Sprintf("The splitter in the pod %s doesn't answer the operator: %v", p.Name, said.failure)}
 	case said.state == nil:
 		report.why = &waiting{reasonSplitterStarting, fmt.Sprintf("The splitter in the pod %s hasn't answered yet", p.Name)}
-	case said.state.State == songLoading:
+	case said.state.State == backingLoading:
 		report.why = &waiting{reasonSplitterStarting, "The splitter is loading the model"}
-	case said.state.State == songFailed:
+	case said.state.State == backingFailed:
 		report.why = &waiting{reasonSplitterFailed, "The splitter can't split a song: " + said.state.Message}
 	default:
 		report.notes = c.playAlongNotes(r, *said.state)
 	}
 	return report, nil
+}
+
+// noChannels tells a backing track that only plays from one whose channels
+// the Studio can't find now.
+func noChannels(from *studio.Studio, name string) bool {
+	return slices.ContainsFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool { return t.Name == name && len(t.Channels) == 0 })
 }
 
 // playAlongNotes returns what a person has to know although the splitter works.
@@ -207,7 +216,7 @@ func (o *operator) splitterReport(r *recording.Recorder, c *cluster) (splitterRe
 func (c *cluster) playAlongNotes(r *recording.Recorder, state splitterState) string {
 	var notes []string
 	for _, name := range r.Spec.PlayAlong.Without {
-		if !slices.ContainsFunc(state.Parts, func(p songPart) bool { return p.Name == name }) {
+		if !slices.ContainsFunc(state.Parts, func(p backingPart) bool { return p.Name == name }) {
 			notes = append(notes, fmt.Sprintf("The model %s has no part named %q, which playAlong.without has", state.Model, name))
 		}
 	}
@@ -235,7 +244,7 @@ func (o *operator) reportPlayAlong(r *recording.Recorder, report splitterReport)
 		if s.PlayAlong != nil && s.PlayAlong.Image != image {
 			s.PlayAlong = nil
 		}
-		if report.state != nil && report.state.State != songFailed && len(report.state.Parts) > 0 {
+		if report.state != nil && report.state.State != backingFailed && len(report.state.Parts) > 0 {
 			s.PlayAlong = &recording.PlayAlongStatus{Image: image, Model: report.state.Model, Node: recording.PlayAlongNode, Parts: report.state.ofModel()}
 		}
 		if s.PlayAlong != nil && report.claim != "" {

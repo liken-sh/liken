@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	// songSilence is how long the splitter can say nothing before control
+	// backingSilence is how long the splitter can say nothing before control
 	// connects again. It sends a line at least each second.
-	songSilence = 3 * time.Second
+	backingSilence = 3 * time.Second
 
 	// withoutTimeout limits one PUT of the parts, and withoutRetry is the wait
 	// after one that failed. Nothing tells a client when it works again.
@@ -27,8 +27,8 @@ const (
 	withoutRetry   = time.Second
 )
 
-// songFeed follows one splitter until it is stopped.
-type songFeed struct {
+// backingFeed follows one splitter until it is stopped.
+type backingFeed struct {
 	address string
 	stop    context.CancelFunc
 	log     func(string)
@@ -39,7 +39,7 @@ type songFeed struct {
 	// state is nil while the splitter doesn't answer.
 	state *splitterState
 	// heard and song have the peaks since the last call of take.
-	heard, song loudness
+	heard, backing loudness
 	// without is what the Recorder says, or nil before anybody said it.
 	without *[]string
 	// sent is the last body that the splitter accepted. It is empty after a
@@ -50,13 +50,13 @@ type songFeed struct {
 	connection int
 }
 
-func startSong(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, address string, changed func(), log func(string)) *songFeed {
+func startBacking(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, address string, changed func(), log func(string)) *backingFeed {
 	ctx, cancel := context.WithCancel(ctx)
 	asked, ask := wakeups()
-	f := &songFeed{address: address, stop: cancel, log: log, ask: ask}
-	stream := lineStream{program: componentSplitter, transport: transport, address: address, path: "/state", silence: songSilence, ended: func() {
+	f := &backingFeed{address: address, stop: cancel, log: log, ask: ask}
+	stream := lineStream{program: componentSplitter, transport: transport, address: address, path: "/state", silence: backingSilence, ended: func() {
 		f.mu.Lock()
-		f.state, f.sent, f.heard, f.song = nil, nil, loudness{}, loudness{}
+		f.state, f.sent, f.heard, f.backing = nil, nil, loudness{}, loudness{}
 		f.connection++
 		f.mu.Unlock()
 		changed()
@@ -70,7 +70,7 @@ func startSong(ctx context.Context, running *sync.WaitGroup, transport http.Roun
 			f.mu.Lock()
 			f.state = &state
 			f.heard.add(measured(state.Heard.levels(), nil))
-			f.song.add(measured(state.Song.levels(), nil))
+			f.backing.add(measured(state.Backing.levels(), nil))
 			f.mu.Unlock()
 			ask()
 			changed()
@@ -94,21 +94,21 @@ func (s sides) levels() []float64 {
 
 // take returns what the splitter said last, and the peaks since the last line
 // of the screen.
-func (f *songFeed) take() (state *splitterState, heard, song []float64) {
+func (f *backingFeed) take() (state *splitterState, heard, backing []float64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.state, slices.Clone(f.heard.peaks), slices.Clone(f.song.peaks)
+	return f.state, slices.Clone(f.heard.peaks), slices.Clone(f.backing.peaks)
 }
 
 // shown starts the peaks of the next line of the screen.
-func (f *songFeed) shown() {
+func (f *backingFeed) shown() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.heard.shown, f.song.shown = true, true
+	f.heard.shown, f.backing.shown = true, true
 }
 
 // leaveOut says which parts nobody hears. It returns at once.
-func (f *songFeed) leaveOut(without []string) {
+func (f *backingFeed) leaveOut(without []string) {
 	f.mu.Lock()
 	f.without = &without
 	f.mu.Unlock()
@@ -118,7 +118,7 @@ func (f *songFeed) leaveOut(without []string) {
 // unsent returns the body to send and the connection that it is for, or nil
 // when the splitter has it. The splitter refuses a name that its model doesn't
 // have, so those stay out.
-func (f *songFeed) unsent() ([]byte, int) {
+func (f *backingFeed) unsent() ([]byte, int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.state == nil || len(f.state.Parts) == 0 || f.without == nil {
@@ -139,7 +139,7 @@ func (f *songFeed) unsent() ([]byte, int) {
 
 // accepted keeps what the splitter has. connection is the one that the body
 // was sent during, because a new one can be to a splitter that restarted.
-func (f *songFeed) accepted(connection int, body []byte) {
+func (f *backingFeed) accepted(connection int, body []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.connection == connection {
@@ -149,7 +149,7 @@ func (f *songFeed) accepted(connection int, body []byte) {
 
 // sendParts sends the parts once for each connection, and whenever they
 // change.
-func (f *songFeed) sendParts(ctx context.Context, transport http.RoundTripper, asked <-chan struct{}) {
+func (f *backingFeed) sendParts(ctx context.Context, transport http.RoundTripper, asked <-chan struct{}) {
 	logged := ""
 	for {
 		body, connection := f.unsent()

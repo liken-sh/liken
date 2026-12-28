@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	songLoading = "loading"
-	songFailed  = "failed"
+	backingLoading = "loading"
+	backingFailed  = "failed"
 
 	// splitterSilence is how long the splitter can say nothing before its
 	// reader connects again. It sends a line at least each second.
@@ -35,16 +35,16 @@ type splitterState struct {
 	Model string   `json:"model"`
 	// Parts has the parts of the model in its order. It is empty when the
 	// splitter can't read the model.
-	Parts []songPart `json:"parts"`
-	// Song is the whole song and Heard is what is left of it, both at the
+	Parts []backingPart `json:"parts"`
+	// Backing is the whole song and Heard is what is left of it, both at the
 	// time when the sound goes out.
-	Song  sides `json:"song"`
-	Heard sides `json:"heard"`
+	Backing sides `json:"song"`
+	Heard   sides `json:"heard"`
 }
 
-// songPart is a part of the model. Out means that nobody hears it, which is
+// backingPart is a part of the model. Out means that nobody hears it, which is
 // true some time after the Recorder says so.
-type songPart struct {
+type backingPart struct {
 	recording.PlayAlongPart
 	Out bool `json:"out"`
 }
@@ -76,7 +76,7 @@ func readSplitterState(line []byte) (splitterState, error) {
 }
 
 // works reports whether the splitter has its model and can split a song.
-func (s splitterState) works() bool { return s.State != songLoading && s.State != songFailed }
+func (s splitterState) works() bool { return s.State != backingLoading && s.State != backingFailed }
 
 // differs reports whether the operator has to do something about the change.
 // Whether the song plays and which parts are out is only for the screen.

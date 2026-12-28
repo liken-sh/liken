@@ -14,10 +14,10 @@ import (
 )
 
 // The recorder reads this file, and its own example is the same one.
-func TestTheSessionFileOfTheSong(t *testing.T) {
+func TestTheSessionFileOfTheBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.cluster.runs = []jobRun{archives(t)}
 		w.disarm()
 		got, want := w.session(t), sessionFile{}
@@ -37,11 +37,11 @@ func TestTheSessionFileOfTheSong(t *testing.T) {
 
 // A recorder of an earlier release can't read a gap log with a clock, so the
 // other sessions keep a log that it can.
-func TestOnlyASessionWithASongLogsItsClock(t *testing.T) {
+func TestOnlyASessionWithABackingTrackLogsItsClock(t *testing.T) {
 	plain := tuesdayPractice()
 	plain.Status.Snapshot = &recording.Snapshot{}
-	with := tuesdayPractice(withSong)
-	with.Status.Snapshot = &recording.Snapshot{PlayAlong: &recording.SongSource{}}
+	with := tuesdayPractice(withBacking)
+	with.Status.Snapshot = &recording.Snapshot{PlayAlong: &recording.BackingSource{}}
 	for _, c := range []struct {
 		name string
 		of   recording.Recording
@@ -62,7 +62,7 @@ func TestOnlyASessionWithASongLogsItsClock(t *testing.T) {
 func TestTheStatusHasEachChoiceOfParts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		start := w.recording(t).Status.PlayAlong.Without[0].Time
 		for _, without := range [][]any{{"guitar", "vocals"}, {}} {
 			w.wait(time.Minute)
@@ -93,7 +93,7 @@ func (w *world) choose(parts ...any) {
 func TestWhatSomebodyTypesIsntInTheStatus(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.wait(time.Minute)
 		for _, parts := range [][]any{{}, {"guitar"}, {"guitar", "vocals"}, {"vocals"}, {}, {"vocals"}, {"guitar"}} {
 			w.choose(parts...)
@@ -113,7 +113,7 @@ func TestWhatSomebodyTypesIsntInTheStatus(t *testing.T) {
 func TestAChoiceThatIsTakenBackAtOnceIsntInTheStatus(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.choose()
 		w.wait(second)
 		w.choose("vocals")
@@ -124,27 +124,27 @@ func TestAChoiceThatIsTakenBackAtOnceIsntInTheStatus(t *testing.T) {
 	})
 }
 
-func TestASessionStartsWithoutItsSong(t *testing.T) {
+func TestASessionStartsWithoutItsBackingTrack(t *testing.T) {
 	cases := []struct {
 		name  string
 		offer func(*world)
 		words string
 	}{
 		{"no Recorder", func(*world) {}, "has no Recorder named practice"},
-		{"no splitter", func(w *world) { w.offerSong(func(r *recording.Recorder) { r.Status.PlayAlong = nil }) }, "wasn't ready"},
+		{"no splitter", func(w *world) { w.offerBacking(func(r *recording.Recorder) { r.Status.PlayAlong = nil }) }, "wasn't ready"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
 				c.offer(w)
-				w.record(t, withSong)
-				w.offerSong()
+				w.record(t, withBacking)
+				w.offerBacking()
 				w.wait(time.Minute)
 				r := w.recording(t)
 				expect(t, r, conditionCapturing, conditions.True, reasonSavingAudio)
 				expect(t, r, conditionPlayAlongCaptured, conditions.False, reasonSplitterNotReady, c.words)
-				if w.api.exists(podsKind, songKey) {
+				if w.api.exists(podsKind, backingKey) {
 					t.Error("the song has a pod, want none in this session")
 				}
 				w.cluster.runs = []jobRun{archives(t)}
@@ -158,7 +158,7 @@ func TestASessionStartsWithoutItsSong(t *testing.T) {
 	}
 }
 
-func TestTheTracksOfASong(t *testing.T) {
+func TestTheTracksOfABackingTrack(t *testing.T) {
 	cases := []struct {
 		name  string
 		parts []string
@@ -171,7 +171,7 @@ func TestTheTracksOfASong(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var got []string
-			for _, track := range songTracks(&recording.SongSource{Parts: c.parts}) {
+			for _, track := range backingTracks(&recording.BackingSource{Parts: c.parts}) {
 				got = append(got, fmt.Sprint(track.Number), track.Name)
 			}
 			if joined := strings.Join(got, " "); joined != c.want {
@@ -181,17 +181,17 @@ func TestTheTracksOfASong(t *testing.T) {
 	}
 }
 
-func TestTheSchemaKeepsWhatTheOperatorWritesAboutASong(t *testing.T) {
+func TestTheSchemaKeepsWhatTheOperatorWritesAboutABackingTrack(t *testing.T) {
 	cases := []struct {
-		name string
-		song func(*testing.T) jobRun
-	}{{"archived", archivesSong}, {"failed", func(*testing.T) jobRun { return failsToCopy() }}}
+		name    string
+		backing func(*testing.T) jobRun
+	}{{"archived", archivesBacking}, {"failed", func(*testing.T) jobRun { return failsToCopy() }}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.recordSong(t)
-				w.cluster.runs = []jobRun{archives(t), c.song(t)}
+				w.recordBacking(t)
+				w.cluster.runs = []jobRun{archives(t), c.backing(t)}
 				w.disarm()
 				expectNothingPruned(t, clone(w.recording(t)))
 			})
@@ -199,7 +199,7 @@ func TestTheSchemaKeepsWhatTheOperatorWritesAboutASong(t *testing.T) {
 	}
 }
 
-func TestTheSongOfARecordingCantChange(t *testing.T) {
+func TestTheBackingTrackOfARecordingCantChange(t *testing.T) {
 	const with = minimalSpec + ", playAlong: {recorder: practice}"
 	cases := []struct{ name, before, after, want string }{
 		{"the same", with, with, ""},
@@ -214,11 +214,11 @@ func TestTheSongOfARecordingCantChange(t *testing.T) {
 	}
 }
 
-func TestTheKeyStartsASessionWithTheSong(t *testing.T) {
+func TestTheKeyStartsASessionWithTheBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.startSession()
-		var got []*recording.SongOf
+		var got []*recording.BackingOf
 		r.api.mu.Lock()
 		for _, each := range r.api.objects[recordingsKind] {
 			got = append(got, convert[recording.Recording](t, each).Spec.PlayAlong)

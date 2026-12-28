@@ -16,16 +16,16 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// newSongRoom starts a room that has a phone and a splitter, whose screen never
+// newBackingRoom starts a room that has a phone and a splitter, whose screen never
 // goes dark. The sound of the phone isn't part of a session.
-func newSongRoom(t *testing.T, changes ...func(*world)) *room {
+func newBackingRoom(t *testing.T, changes ...func(*world)) *room {
 	t.Helper()
 	r := newRoom(t, append([]func(*world){func(w *world) {
 		w.addPhone()
 		w.api.edit(recordersKind, practiceKey, func(r object) {
 			spec := r["spec"].(object)
 			spec["screen"] = object{"resourceClaimTemplateName": screenTemplate, "darkAfter": "0s"}
-			spec["playAlong"] = object{"backingTrack": "phone", "model": object{"image": songModel}}
+			spec["playAlong"] = object{"backingTrack": "phone", "model": object{"image": backingModel}}
 		})
 	}}, changes...)...)
 	r.startSplitterPod(t, splitterRuns())
@@ -51,7 +51,7 @@ func (r *room) expectWithout(t *testing.T, want ...string) {
 
 func TestALetterTakesAPartOutAndBringsItBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.typeLetter("v")
 		wait(second)
 		r.expectWithout(t, "vocals")
@@ -88,7 +88,7 @@ func TestPressesInARowAllCount(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t)
+				r := newBackingRoom(t)
 				r.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["playAlong"].(object)["without"] = c.start })
 				wait(second)
 				r.api.freeze(true)
@@ -108,20 +108,20 @@ func TestPressesInARowAllCount(t *testing.T) {
 // The screen shows what the cluster has, and not what somebody asked for.
 func TestTheScreenShowsAPartOutOnlyWhenTheClusterDoes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.network.fail(syscall.ECONNREFUSED)
 		r.typeLetter("v")
 		wait(second)
-		if song := r.picture(t).PlayAlong; song != nil && len(song.Parts) > 0 && song.Parts[0].Out {
-			t.Errorf("the screen shows %+v as out, and the patch failed", song.Parts[0])
+		if backing := r.picture(t).PlayAlong; backing != nil && len(backing.Parts) > 0 && backing.Parts[0].Out {
+			t.Errorf("the screen shows %+v as out, and the patch failed", backing.Parts[0])
 		}
 		r.network.fail(nil)
 		wait(10 * second)
 		r.expectWithout(t)
 		r.typeLetter("v")
 		wait(second)
-		if song := r.picture(t).PlayAlong; song == nil || !song.Parts[0].Out {
-			t.Errorf("the screen shows %+v, want the vocals out", song)
+		if backing := r.picture(t).PlayAlong; backing == nil || !backing.Parts[0].Out {
+			t.Errorf("the screen shows %+v, want the vocals out", backing)
 		}
 	})
 }
@@ -129,7 +129,7 @@ func TestTheScreenShowsAPartOutOnlyWhenTheClusterDoes(t *testing.T) {
 // kubectl and the keys change the same field.
 func TestSomebodyElseCanTakeAPartOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.typeLetter("v")
 		wait(second)
 		r.api.edit(recordersKind, practiceKey, func(r object) {
@@ -154,8 +154,8 @@ func TestWhichKeysTheKernelSends(t *testing.T) {
 		want string
 	}{
 		{"a splitter that works", nil, "bdgopv"},
-		{"a splitter that is loading", func(r *room) { r.recorders.splitter.says(songLineLoading) }, "bdgopv"},
-		{"a splitter without a model", func(r *room) { r.recorders.splitter.says(songLineNoModel) }, ""},
+		{"a splitter that is loading", func(r *room) { r.recorders.splitter.says(backingLineLoading) }, "bdgopv"},
+		{"a splitter without a model", func(r *room) { r.recorders.splitter.says(backingLineNoModel) }, ""},
 		{"a splitter that is gone", func(r *room) { r.recorders.splitter.change(func() { r.recorders.splitter.down = true }) }, ""},
 		{"play along is off", off, ""},
 		{"a keyboard that came back", func(r *room) {
@@ -173,7 +173,7 @@ func TestWhichKeysTheKernelSends(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t)
+				r := newBackingRoom(t)
 				orNothing(c.act)(r)
 				wait(4 * second)
 				sent, space := r.lettersSent()
@@ -197,7 +197,7 @@ func TestARoomWithoutPlayAlongReadsOnlyTheSpaceBar(t *testing.T) {
 // A kernel that refuses the mask sends every key, or none of the letters.
 func TestALetterThatNobodyAskedForDoesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.fakeKeyboard.mu.Lock()
 		for index := range r.fakeKeyboard.mask {
 			r.fakeKeyboard.mask[index] = 0xff
@@ -215,15 +215,15 @@ func TestALetterThatNobodyAskedForDoesNothing(t *testing.T) {
 }
 
 // Nothing that belongs to the song may be in the way of the space bar.
-func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheSong(t *testing.T) {
+func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheBackingTrack(t *testing.T) {
 	cases := []struct {
 		name string
 		act  func(*room)
 	}{
-		{"the model loads", func(r *room) { r.recorders.splitter.says(songLineLoading) }},
-		{"a song plays", func(r *room) { r.recorders.splitter.says(songLinePlaying) }},
-		{"the song is late", func(r *room) { r.recorders.splitter.says(songLineLate) }},
-		{"the splitter failed", func(r *room) { r.recorders.splitter.says(songLineFailed) }},
+		{"the model loads", func(r *room) { r.recorders.splitter.says(backingLineLoading) }},
+		{"a song plays", func(r *room) { r.recorders.splitter.says(backingLinePlaying) }},
+		{"the song is late", func(r *room) { r.recorders.splitter.says(backingLineLate) }},
+		{"the splitter failed", func(r *room) { r.recorders.splitter.says(backingLineFailed) }},
 		{"the splitter is gone", func(r *room) { r.recorders.splitter.change(func() { r.recorders.splitter.down = true }) }},
 		{"the splitter never answers a PUT", func(r *room) {
 			r.recorders.splitter.change(func() { r.recorders.splitter.hangs = true })
@@ -240,7 +240,7 @@ func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheSong(t *testing.T) {
 			r.fakeKeyboard.mu.Lock()
 			r.fakeKeyboard.refuses = true
 			r.fakeKeyboard.mu.Unlock()
-			r.recorders.splitter.says(songLineNoModel)
+			r.recorders.splitter.says(backingLineNoModel)
 		}},
 		{"many letters", func(r *room) {
 			for range 3 * letterRoom {
@@ -251,7 +251,7 @@ func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheSong(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t)
+				r := newBackingRoom(t)
 				c.act(r)
 				synctest.Wait()
 				r.tap()
@@ -269,7 +269,7 @@ func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheSong(t *testing.T) {
 // The answer to a letter's patch can be minutes away.
 func TestAPatchThatHangsDoesNotDelayTheSpaceBar(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.network.loseAnswers(true)
 		r.typeLetter("v")
 		r.network.loseAnswers(false)
@@ -322,7 +322,7 @@ func TestALetterNeverTouchesASession(t *testing.T) {
 		}
 	}
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		letters(r)
 		r.expectRecordings(t, 0, 0)
 		r.startSession()
@@ -341,7 +341,7 @@ func TestALetterNeverTouchesASession(t *testing.T) {
 // second after one.
 func TestTheSpaceBarWorksRightAfterALetter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.typeLetter("v")
 		r.tap()
 		r.expectRecordings(t, 1, 1)
@@ -350,7 +350,7 @@ func TestTheSpaceBarWorksRightAfterALetter(t *testing.T) {
 
 func TestTheSplitterGetsThePartsAfterItRestarts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		s := r.recorders.splitter
 		if got := s.puts(); len(got) != 1 || got[0] != "[]" {
 			t.Errorf("the splitter got %q, want one empty list, because it waits for it", got)
@@ -375,7 +375,7 @@ func TestTheSplitterGetsThePartsAfterItRestarts(t *testing.T) {
 
 func TestAPutThatFailsIsSentAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		s := r.recorders.splitter
 		s.change(func() { s.refuses = true })
 		r.typeLetter("d")
@@ -397,7 +397,7 @@ func TestAPutThatFailsIsSentAgain(t *testing.T) {
 // would leave out nothing.
 func TestTheSplitterGetsOnlyThePartsOfItsModel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t, func(w *world) {
+		r := newBackingRoom(t, func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(r object) {
 				r["spec"].(object)["playAlong"].(object)["without"] = []any{"kazoo", "bass"}
 			})
@@ -413,7 +413,7 @@ func TestNoKeyIsLogged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var lines []string
 		l := presser{client: nil, log: func(line string) { lines = append(lines, line) }}
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		l.client, l.namespace, l.recorder = apiclient.New(apiservertest.Host, r.api.server.Client(), ""), namespace, "gone"
 		if l.leaveOut(t.Context(), "uid", []string{"vocals"}) != nil {
 			t.Error("the patch of a Recorder that is gone worked")
@@ -427,7 +427,7 @@ func TestNoKeyIsLogged(t *testing.T) {
 // The person at the keyboard sees that the key works.
 func TestALetterLightsADarkScreen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t, darkAfter("1m"))
+		r := newBackingRoom(t, darkAfter("1m"))
 		wait(2 * time.Minute)
 		r.expectDark(t)
 		r.typeLetter("v")

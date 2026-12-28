@@ -67,6 +67,134 @@ pub struct Line {
     /// Only a `Recorder` that splits a song into its parts has it.
     #[serde(rename = "playAlong", deserialize_with = "known")]
     pub play_along: Option<PlayAlong>,
+    /// The page that is open. An older `control` never sends it, and the screen
+    /// then shows the main page without its keys.
+    #[serde(deserialize_with = "known")]
+    pub page: Option<Page>,
+}
+
+/// The page that is open, with its rows and its keys.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Page {
+    pub name: PageName,
+    /// Absent on the main page.
+    pub header: Option<Header>,
+    /// Somebody plays a take now, after its count-in.
+    #[serde(default)]
+    pub taking: bool,
+    #[serde(default)]
+    pub rows: Vec<Row>,
+    /// Only on the page of a song.
+    pub chart: Option<Chart>,
+    /// The number of a count-in or a lead-in.
+    pub count: Option<Count>,
+    #[serde(default)]
+    pub foot: Vec<Hint>,
+    /// The list of all keys. While it is there, it has the place of the rows.
+    pub help: Option<Vec<Hint>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PageName {
+    Main,
+    Songs,
+    Song,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Header {
+    pub state: String,
+    pub fact: Option<String>,
+    pub quiet: bool,
+    /// What the space bar does.
+    pub action: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Row {
+    pub kind: RowKind,
+    pub cap: Option<String>,
+    pub name: String,
+    pub print: Vec<String>,
+    /// Keys in the small print that change this row.
+    pub caps: Vec<String>,
+    pub note: Option<String>,
+    /// The tracks of the line whose sound the row shows.
+    pub tracks: Vec<String>,
+    /// What `GET /waves` calls the wave of the row.
+    pub wave: Option<String>,
+    /// Where the take that is being played begins, in seconds of the song.
+    pub take_from: Option<f64>,
+    pub lit: bool,
+    pub muted: bool,
+    pub soloed: bool,
+    pub dim: bool,
+    pub thrown_away: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RowKind {
+    Input,
+    Song,
+    Session,
+    Click,
+    Layer,
+    New,
+    /// A kind that this program doesn't know.
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// The whole song, with its times in seconds from its start.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chart {
+    pub from: f64,
+    pub to: f64,
+    /// What is heard at the time of the line. It moves on while the song runs.
+    pub position: f64,
+    #[serde(default)]
+    pub runs: bool,
+    /// Where the next take begins.
+    pub place: f64,
+    #[serde(default)]
+    pub places: Vec<Place>,
+    pub bars: Option<Bars>,
+    /// The frames of a second, for `GET /waves`.
+    pub sample_rate: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Place {
+    pub at: f64,
+    pub label: String,
+}
+
+/// A bar line, and the time from one to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Bars {
+    pub at: f64,
+    pub seconds: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Count {
+    pub number: u32,
+    pub words: String,
+    #[serde(default)]
+    pub dim: bool,
+}
+
+/// Some keys and what they do.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Hint {
+    pub keys: String,
+    pub does: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -135,12 +263,12 @@ pub struct Tuner {
 pub struct PlayAlong {
     /// The tracks of the song as it comes in.
     pub tracks: Vec<String>,
-    pub state: Song,
+    pub state: PlayAlongState,
     /// Why the song can't be split, when its state is `failed`.
     pub message: Option<String>,
     /// How much later than its tracks the song is heard, in seconds.
     pub delay: Option<f64>,
-    pub parts: Vec<SongPart>,
+    pub parts: Vec<PlayAlongPart>,
     pub heard: Option<Heard>,
     /// A recorder is saving what is heard.
     pub saved: bool,
@@ -159,7 +287,7 @@ pub struct Heard {
 /// A part of the song, such as its vocals.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
-pub struct SongPart {
+pub struct PlayAlongPart {
     pub name: String,
     pub key: String,
     /// Somebody turned it off.
@@ -168,7 +296,7 @@ pub struct SongPart {
 
 /// What happens to the song.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Song {
+pub enum PlayAlongState {
     Loading,
     Silent,
     /// It plays, and nobody hears it yet.
@@ -183,7 +311,7 @@ pub enum Song {
     Other,
 }
 
-impl<'de> Deserialize<'de> for Song {
+impl<'de> Deserialize<'de> for PlayAlongState {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         Ok(match String::deserialize(from)?.as_str() {
             "loading" => Self::Loading,
@@ -403,6 +531,58 @@ mod tests {
         assert_eq!(read.last.unwrap().state, LastState::Saved);
     }
 
+    fn page(example: &str) -> Page {
+        line(example).page.expect("the line has a page")
+    }
+
+    #[test]
+    fn a_page_has_its_rows_and_its_keys() {
+        let page = page(include_str!("../testdata/page-song-take-over.json"));
+        assert_eq!((page.name, page.taking), (PageName::Song, true));
+        let header = page.header.unwrap();
+        assert_eq!(header.state, "Recording");
+        assert_eq!(header.fact.as_deref(), Some("guitar 2, take 3"));
+        assert_eq!(header.action.as_deref(), Some("stop"));
+        let kinds: Vec<RowKind> = page.rows.iter().map(|row| row.kind).collect();
+        assert_eq!(kinds, [RowKind::Click, RowKind::Layer, RowKind::Layer]);
+        let played = &page.rows[2];
+        assert_eq!((played.take_from, played.lit), (Some(24.0), true));
+        assert_eq!(played.wave.as_deref(), Some("l2-7"));
+        let chart = page.chart.unwrap();
+        assert_eq!(
+            (chart.position, chart.runs, chart.place),
+            (27.9, true, 24.0)
+        );
+        assert_eq!(chart.bars.unwrap().seconds, 2.4);
+        assert_eq!(chart.places[1].label, "chorus");
+        assert_eq!(page.foot[0].keys, "backspace");
+    }
+
+    #[test]
+    fn a_count_in_has_its_number_and_a_page_can_have_a_list_of_keys() {
+        let count = page(include_str!("../testdata/page-song-count-in.json"));
+        assert_eq!(count.count.unwrap().number, 4);
+        assert!(!count.taking);
+        let help = page(include_str!("../testdata/page-main-help.json"));
+        assert_eq!(help.help.unwrap()[0].does, "record the room");
+    }
+
+    #[test]
+    fn a_page_that_makes_no_sense_is_absent_and_the_line_still_counts() {
+        for page in [
+            "null",
+            "5",
+            "{}",
+            r#"{"name":"mixdown"}"#,
+            r#"{"name":"song","chart":{}}"#,
+        ] {
+            let read = line(&format!(r#"{{"state":"ready","page":{page}}}"#));
+            assert_eq!((read.state, read.page), (State::Ready, None), "{page}");
+        }
+        let read = line(r#"{"state":"ready","page":{"name":"song","rows":[{"kind":"fader"}]}}"#);
+        assert_eq!(read.page.unwrap().rows[0].kind, RowKind::Other);
+    }
+
     #[test]
     fn a_null_is_the_same_as_an_absent_field() {
         let read = line(r#"{"state":"ready","message":null,"session":null,"last":null}"#);
@@ -425,18 +605,21 @@ mod tests {
 
     #[test]
     fn a_line_has_the_song_and_its_parts() {
-        let song = |rest: &str| {
+        let backing = |rest: &str| {
             let text = format!(
                 r#"{{"state":"ready","playAlong":{{"tracks":["phone-left","phone-right"]{rest}}}}}"#
             );
             line(&text).play_along.unwrap()
         };
-        let playing = song(
+        let playing = backing(
             r#","state":"playing","delay":6.5,"saved":true,"heard":{"left":-10.2,"right":null},
             "parts":[{"name":"vocals","key":"V","out":true},{"name":"bass","key":"B","out":false}]"#,
         );
         assert_eq!(playing.tracks, ["phone-left", "phone-right"]);
-        assert_eq!((playing.state, playing.delay), (Song::Playing, Some(6.5)));
+        assert_eq!(
+            (playing.state, playing.delay),
+            (PlayAlongState::Playing, Some(6.5))
+        );
         let heard = playing.heard.unwrap();
         assert_eq!(heard.left, Some(-10.2));
         assert_eq!(heard.right, Some(f64::NEG_INFINITY), "silence");
@@ -444,22 +627,22 @@ mod tests {
         assert_eq!(parts, [("V", true), ("B", false)]);
         assert!(playing.saved);
 
-        assert_eq!(song("").heard, None, "nobody measured it");
+        assert_eq!(backing("").heard, None, "nobody measured it");
         for (word, state) in [
-            ("loading", Song::Loading),
-            ("silent", Song::Silent),
-            ("starting", Song::Starting),
-            ("late", Song::Late),
-            ("failed", Song::Failed),
-            ("rewinding", Song::Other),
+            ("loading", PlayAlongState::Loading),
+            ("silent", PlayAlongState::Silent),
+            ("starting", PlayAlongState::Starting),
+            ("late", PlayAlongState::Late),
+            ("failed", PlayAlongState::Failed),
+            ("rewinding", PlayAlongState::Other),
         ] {
-            assert_eq!(song(&format!(r#","state":"{word}""#)).state, state);
+            assert_eq!(backing(&format!(r#","state":"{word}""#)).state, state);
         }
     }
 
     #[test]
     fn a_song_that_makes_no_sense_is_absent_and_the_line_still_counts() {
-        for song in [
+        for backing in [
             "null",
             "true",
             r#"{"tracks":"phone"}"#,
@@ -467,11 +650,11 @@ mod tests {
             r#"{"tracks":["phone"],"heard":{"left":"loud"}}"#,
             r#"{"tracks":["phone"],"state":4}"#,
         ] {
-            let read = line(&format!(r#"{{"state":"ready","playAlong":{song}}}"#));
+            let read = line(&format!(r#"{{"state":"ready","playAlong":{backing}}}"#));
             assert_eq!(
                 (read.state, read.play_along),
                 (State::Ready, None),
-                "{song}"
+                "{backing}"
             );
         }
     }

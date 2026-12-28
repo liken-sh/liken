@@ -108,7 +108,7 @@ func (o *operator) clearRetry(r *recording.Recording) error {
 func (o *operator) discard(r *recording.Recording) error {
 	if r.Status.Archive.Markers != "" {
 		// The archive has every track, so the outbox has none to delete.
-		return o.discardSong(r)
+		return o.discardBacking(r)
 	}
 	archive, err := o.jobs.get(r.Metadata.Namespace, childName(r, commandArchive))
 	if err != nil {
@@ -129,5 +129,5 @@ func (o *operator) discard(r *recording.Recording) error {
 	if err != nil || result == nil {
 		return err
 	}
-	return o.discardSong(r)
+	return o.discardBacking(r)
 }

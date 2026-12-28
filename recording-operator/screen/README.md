@@ -231,6 +231,8 @@ example of every state, and the tests of both programs read those files.
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
 | `unsaved` | An older session, with the same fields as `last`. Its `state` is `failed`, or `saving` with a `message` |
 
+| `page` | The page that is open, its rows, and its keys. See [The page and its keys](#the-page-and-its-keys) |
+
 The screen pairs adjacent inputs named `X-left` and `X-right` and the
 two returns of an instrument. It uses the parts supplied by control and
 assumes a pitch bend range of two semitones each way. Patch changes are
@@ -261,6 +263,124 @@ splitter doesn't answer. Otherwise the line of the parts would go and the rows
 would move. Without `tracks`, the screen keeps the place and the parts of the
 line before, as it keeps the inputs. During a session the place stays in any
 case.
+
+### The page and its keys
+
+`control` reads the keyboard, so it decides which page is open, what the keys do,
+and which row is lit. All of that is in `page`. The files `testdata/page-*` have an
+example of each page and state.
+
+`page` is in addition to everything else in the line. A line for a song has the
+`state`, the `session`, and the `tracks` that it would have without the song. So
+an older screen ignores `page`, and shows the room and whether it is being saved.
+Without `page`, or with one that it can't read, the screen shows the main page
+without key caps and without the foot's hints, as it did before this field.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | `main`, `songs`, or `song` |
+| `header.state` | The first words of the header, such as `Between takes`. The main page has no `header`, and the words come from `state` |
+| `header.fact` | One fact beside the clock: the title or the date, the take, or a note such as `nothing was heard, no take` |
+| `header.quiet` | `true` draws the fact in grey |
+| `header.action` | What the space bar does. Absent when it does nothing |
+| `taking` | `true` during a take, after its count-in |
+| `rows[]` | The rows, in their order |
+| `chart` | The whole song. Only on `song` |
+| `count` | The number of a count-in or a lead-in, in the place of the tuner's letter |
+| `foot[]` | The hints at the foot. Each has `keys`, and `does` says what they do |
+| `help[]` | The list of all keys, with the same fields. While it is there, the list has the place of the rows |
+
+**The frame** follows `state` first. Only `recording` has a red one. It is the full
+frame on the main page and with `taking`, and a thin one on the page of a song
+without `taking`, because the room is being saved between the takes. With
+`interrupted`, `stopping`, and `unknown`, the header and the frame are those of the
+main page, whatever `page` says.
+
+**Keys** are written as the page prints them, with a space between two. `←`, `→`, `↑`
+and `↓` are arrows, and `–` stands for `to`. Everything else is a key cap. Each key has
+one place at the foot, on every page, and nothing moves there when another one comes
+or goes:
+
+| From the left edge, of 1920 | Keys |
+| --- | --- |
+| 60 | `enter` |
+| 290 | `backspace`, `↑ ↓`, `− =` |
+| 540 | `b` |
+| 730 | `← →`, `m`, `r`, `g` |
+| 990 | `f`, `n`, `s`, `k` |
+| 1400 | `esc`, `c` |
+| 1860, at the right | `/` |
+
+`control` never sends two keys for one place. A `message` comes before the hints and
+takes the whole foot, except the place of `/`.
+
+A **row** has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `input`, `song`, `session`, `click`, `layer`, or `new`. A row of another kind is drawn with its name only |
+| `cap` | The key that mutes the row, such as `1`, `⇧1` for the eleventh, or `C` |
+| `name` | The name |
+| `print[]` | The small print. When it doesn't fit, the last piece is left out first |
+| `caps[]` | Keys in the small print that change this row: `I` for the other input and `T` for the next take |
+| `note` | Words at the right edge of a song in the list, such as `3 layers` |
+| `tracks[]` | The names in `tracks[]` of the line whose sound the row shows |
+| `wave` | A name for the wave of a layer. See below |
+| `takeFrom` | Only in the row of the take that is being played: its place in the song, in seconds |
+| `lit` | At most one row is lit |
+| `muted`, `soloed` | The badges |
+| `dim` | Nobody hears the row |
+| `thrownAway` | The take is thrown away. The words are in the place of the badges |
+
+- On `main`, there is one `input` row for each input, pair, or group of tracks that has a
+  key. The screen draws the traces, the parts of an instrument, the line of the parts
+  of a song, and the faults as it always did. It finds the row for a trace by
+  `tracks`, and the notes of an instrument show the badge of its sound too.
+- On `song`, the first row is the click, then come the layers, and the last one is
+  `new`: the layer that somebody would record next. It has `tracks` when `control` hears
+  who plays.
+- On `songs`, no row has a `wave`, because the player reads one song at a time.
+- When the rows don't fit, the screen scrolls so that the lit one is in sight. The
+  click stays.
+
+**The chart** of a song has its times in seconds from the start of the song:
+
+| Field | Meaning |
+| --- | --- |
+| `from`, `to` | What the chart shows. `to` is 60, 120, and so on |
+| `position` | The place that is heard at `now`, or `place` when nothing plays. It is negative in the count-in of a take from the start. The clock in the header shows it, and never less than 0 |
+| `runs` | `true` while it plays. The screen then counts on between lines |
+| `place` | Where the next take begins |
+| `places[]` | `at` and `label` of the places that the arrows go to: the start, the flags, and the end |
+| `bars` | A bar line is `at`, and one after each `seconds`. Absent in a song without bars |
+| `sampleRate` | The frames of a second, for `GET /waves` |
+
+`count.number` is the beat, or the number of seconds that are left. `count.words` are
+`last bar`, `2 bars`, `seconds`, or `second`. `count.dim` is `true` before the last bar.
+`control` sends a line at each beat.
+
+The live sound of a take is at `position` minus its age, because the player hears
+the song and plays at the same moment. In a row with `takeFrom`, it is green from
+there on, and what the layer played before is pale after `position`.
+
+#### `GET /waves`
+
+The screen gets the wave of a layer from
+`http://127.0.0.1:8081/waves?wave=l1-4&from=0&step=1500&count=1920`, beside the
+stream, as it gets `/overview`. `wave` is the text in the row. `from` and `step` are in
+frames, and `step` is at least 480. `control` passes the request to the player and the
+answer back, so
+[the contract of the player](../recorder/PLAYER.md#get-waves) has the lines.
+A line comes when the player has read that far, and a later line replaces an
+earlier one for the same place.
+
+- Another text in `wave` means another wave. The screen keeps the old one until the
+  new one comes, and drops what no row names.
+- It asks again for the same `wave` when `step` changes with the chart, and 2 seconds after an
+  answer that ended early or had the status 503. The player sends no event for a file
+  that is there again.
+- The status is 404 for a `wave` that `control` doesn't know any more. The next line has
+  another one.
 
 An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. An explicit null peak means silence.

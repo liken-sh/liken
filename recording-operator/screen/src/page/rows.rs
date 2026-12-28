@@ -93,7 +93,7 @@ pub struct Row {
     /// The tracks of a row of sound.
     pub tracks: Vec<usize>,
     /// The tracks are a song that is split.
-    pub song: bool,
+    pub backing: bool,
     /// The instrument and the MIDI channels of a row of notes.
     pub notes: Option<(String, Channels)>,
 }
@@ -119,7 +119,7 @@ impl Channels {
 pub struct Slots {
     session: bool,
     inputs: Vec<(String, Option<usize>)>,
-    song: Option<usize>,
+    backing: Option<usize>,
 }
 
 impl Slots {
@@ -134,7 +134,7 @@ impl Slots {
         let new = Self {
             session: line.session.is_some(),
             // The sides of a pair with other names have a row each.
-            song: inputs
+            backing: inputs
                 .iter()
                 .rposition(|input| !sides(line, &input.tracks).is_empty()),
             inputs: inputs.into_iter().map(slots).collect(),
@@ -147,7 +147,7 @@ impl Slots {
         };
         match old {
             Some(old) if old.session && new.session && names(old) == names(&new) => Self {
-                song: new.song.or(old.song),
+                backing: new.backing.or(old.backing),
                 ..old.clone()
             },
             _ => new,
@@ -156,7 +156,7 @@ impl Slots {
 
     pub fn lay(&self, height: f32) -> Grid {
         let parts: Vec<_> = self.inputs.iter().map(|(_, parts)| *parts).collect();
-        grid::lay(&parts, self.song, height)
+        grid::lay(&parts, self.backing, height)
     }
 }
 
@@ -257,14 +257,17 @@ pub fn sounds<'a>(studio: &'a Studio, tracks: &[usize]) -> Vec<&'a Sound> {
 /// The sides of the song that these tracks bring in, when the line has one
 /// that is split. The only track of a song has both sides.
 fn sides(line: &Line, tracks: &[usize]) -> Vec<usize> {
-    let Some(song) = &line.play_along else {
+    let Some(backing) = &line.play_along else {
         return Vec::new();
     };
     let side = |i: &usize| {
         let name = &line.tracks.get(*i)?.name;
-        song.tracks.iter().position(|track| track == name)
+        backing.tracks.iter().position(|track| track == name)
     };
-    match (tracks.iter().filter_map(side).collect(), song.tracks.len()) {
+    match (
+        tracks.iter().filter_map(side).collect(),
+        backing.tracks.len(),
+    ) {
         (sides, 1) if sides == [0] => vec![0, 1],
         (sides, _) => sides,
     }
@@ -276,8 +279,8 @@ pub fn shown<'a>(studio: &'a Studio, tracks: &[usize]) -> Vec<&'a Sound> {
     match &sides(studio.line(), tracks)[..] {
         [] => sounds(studio, tracks),
         sides => {
-            let song = sides.iter().filter_map(|i| studio.history.song.get(*i));
-            song.collect()
+            let backing = sides.iter().filter_map(|i| studio.history.backing.get(*i));
+            backing.collect()
         }
     }
 }
@@ -312,7 +315,7 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 bright: shown.iter().any(|sound| sound.plays(now)),
                 alarm,
                 tracks: input.tracks.clone(),
-                song: !sides(line, &input.tracks).is_empty(),
+                backing: !sides(line, &input.tracks).is_empty(),
                 notes: None,
             }
         }
@@ -340,7 +343,7 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 bright,
                 alarm: None,
                 tracks: Vec::new(),
-                song: false,
+                backing: false,
                 notes: Some((input.name.clone(), channels)),
             }
         }
@@ -386,7 +389,12 @@ mod tests {
 
     /// The name, the level and the brightness of each row, and the row above
     /// the line of the parts.
-    fn song(tracks: &[&str], of: &[&str], own: f64, heard: [f64; 2]) -> (Vec<Row>, Option<String>) {
+    fn backing(
+        tracks: &[&str],
+        of: &[&str],
+        own: f64,
+        heard: [f64; 2],
+    ) -> (Vec<Row>, Option<String>) {
         let mut studio = Studio::default();
         let track = |name: &&str| serde_json::json!({"name": name, "peak": own});
         let line = serde_json::json!({
@@ -441,7 +449,7 @@ mod tests {
             (&["mic"], &pair, [-9., -9.], &["−20"], None),
             (&["mic"], &[], [-9., -9.], &["−20"], None),
         ] {
-            let (rows, strip) = song(tracks, of, -20., heard);
+            let (rows, strip) = backing(tracks, of, -20., heard);
             let got: Vec<_> = rows.iter().map(|row| row.value.as_str()).collect();
             assert_eq!(got, levels, "{tracks:?}");
             assert_eq!(strip.as_deref(), above, "{tracks:?}");
@@ -458,19 +466,19 @@ mod tests {
     #[test]
     fn a_song_clips_where_it_comes_in() {
         let pair = ["phone-left", "phone-right"];
-        assert_eq!(song(&pair, &pair, 0., [-9., -9.]).0[0].value, "clip");
-        assert_eq!(song(&pair, &pair, -20., [0., 0.]).0[0].value, "0");
+        assert_eq!(backing(&pair, &pair, 0., [-9., -9.]).0[0].value, "clip");
+        assert_eq!(backing(&pair, &pair, -20., [0., 0.]).0[0].value, "0");
     }
 
     /// A session has no tracks for a moment, and `control` can learn of a song
     /// while one runs.
     #[test]
     fn a_session_keeps_the_line_of_its_song() {
-        let line = |song: bool| {
+        let line = |backing: bool| {
             let mut line = serde_json::json!({
                 "state": "recording", "session": {"name": "a"}, "tracks": [{"name": "phone"}],
             });
-            if song {
+            if backing {
                 line["playAlong"] = serde_json::json!({"tracks": ["phone"]});
             }
             contract::read(&line.to_string()).unwrap()
@@ -542,7 +550,7 @@ mod tests {
             )
         };
         let (idle, saving) = (organ(false), organ(true));
-        let song = [
+        let backing = [
             ("ready", "", &*idle),
             ("starting", "a", ""),
             ("recording", "a", ""),
@@ -550,7 +558,7 @@ mod tests {
             ("stopping", "a", ""),
             ("ready", "", &*idle),
         ];
-        for ((state, name, rest), at) in song.into_iter().zip(0..) {
+        for ((state, name, rest), at) in backing.into_iter().zip(0..) {
             let at = f64::from(at);
             let session = match name {
                 "" => String::new(),

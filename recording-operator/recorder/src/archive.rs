@@ -270,6 +270,7 @@ impl Archiver<'_> {
             }
         }
         self.archive_notes(audio, &mut notes);
+        self.archive_overview();
         let name = summary::FILE_NAME.to_owned();
         match self.write_summary(audio, &sums, &notes) {
             Ok(()) => self.report.archived.push(name),
@@ -298,6 +299,24 @@ impl Archiver<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Copies the overview beside the tracks. Everything in it is in the audio
+    /// too, so a failure never keeps a session from being archived.
+    fn archive_overview(&mut self) {
+        let name = overview::FILE_NAME;
+        let local = self.source.join(name);
+        let target = self.target.join(name);
+        let partial = self.target.join(format!(".{name}.partial"));
+        if target.exists() {
+            // A crash can have stopped the last run before it removed this.
+            let _ = copy::remove_if_exists(&partial);
+        } else if local.exists()
+            && let Err((_, message)) = self.copy_track(&local, &partial, &target, name)
+        {
+            eprintln!("recorder: {message}");
+            let _ = copy::remove_if_exists(&partial);
+        }
     }
 
     /// Returns the sum of the local file, or `None` when an earlier run

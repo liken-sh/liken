@@ -208,8 +208,8 @@ func (c *control) sentLive(now time.Time) {
 	if c.notes != nil {
 		c.notes.read(func(book *notebook) { book.sent(now) })
 	}
-	if c.song != nil {
-		c.song.shown()
+	if c.backing != nil {
+		c.backing.shown()
 	}
 }
 
@@ -226,7 +226,7 @@ type activity struct {
 // a wind chime or of a voice in the next room must not light the screen, so
 // it only keeps a lit one on.
 func (c *control) activity(now time.Time) activity {
-	found := activity{sounds: c.songSounds()}
+	found := activity{sounds: c.backingSounds()}
 	for channel := range c.view.inputs {
 		peak, known := c.peakOf(channel, now)
 		limit := soundStarts

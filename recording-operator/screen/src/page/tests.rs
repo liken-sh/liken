@@ -11,7 +11,7 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
         bright: false,
         alarm: None,
         tracks: Vec::new(),
-        song: false,
+        backing: false,
         notes: None,
     }
 }

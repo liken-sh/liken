@@ -109,12 +109,12 @@ impl Studio {
         if matches!(line.state, State::Ready | State::Unknown) {
             return;
         }
-        let (tracks, instruments, song) = self.inputs.clone();
+        let (tracks, instruments, backing) = self.inputs.clone();
         line.play_along = line.play_along.take().or_else(|| {
-            song.map(|song| PlayAlong {
+            backing.map(|backing| PlayAlong {
                 heard: None,
                 saved: false,
-                ..song
+                ..backing
             })
         });
         let quiet = |track: Track| Track {

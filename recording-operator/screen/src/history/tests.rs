@@ -399,7 +399,7 @@ fn only_a_loss_that_control_reports_is_a_loss() {
 #[test]
 fn a_session_begins_and_ends_with_the_sound_before_it() {
     let mut studio = Studio::default();
-    let song: [(&str, Option<f64>, &str); 6] = [
+    let backing: [(&str, Option<f64>, &str); 6] = [
         ("ready", None, VOICE),
         ("starting", Some(0.0), ""),
         ("starting", Some(0.0), VOICE),
@@ -407,7 +407,7 @@ fn a_session_begins_and_ends_with_the_sound_before_it() {
         ("stopping", Some(1.0), ""),
         ("ready", None, VOICE),
     ];
-    for (step, (state, seconds, rest)) in song.into_iter().enumerate() {
+    for (step, (state, seconds, rest)) in backing.into_iter().enumerate() {
         let now = 100.0 + step as f64 / 2.0;
         let rest = seconds.map(session).unwrap_or_default() + rest;
         line(&mut studio, now, state, &rest);

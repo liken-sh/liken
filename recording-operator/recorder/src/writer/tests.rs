@@ -245,6 +245,32 @@ fn losses_of_two_kinds_before_one_block_are_logged_one_after_the_other() {
     assert_eq!((state.gaps, state.gap_frames, state.frames), (2, 250, 450));
 }
 
+/// The clock counts the frames of a jump and not those of an overrun, and the
+/// files have both.
+#[test]
+fn the_state_says_which_frame_belongs_to_the_clock() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut studio = Studio::new(&directory);
+    assert_eq!(studio.state(None).clock, None);
+    studio.play_blocks(1);
+    let first = studio.state(None).clock.unwrap();
+    assert_eq!((first.id, first.cookie, first.frame), (7, 9, 100));
+    studio.miss(200);
+    studio.play_blocks(1);
+    let after_a_jump = studio.state(None).clock.unwrap();
+    assert_eq!(
+        after_a_jump.frame - after_a_jump.position,
+        first.frame - first.position
+    );
+    studio.overrun(50);
+    studio.play_blocks(1);
+    let after_an_overrun = studio.state(None).clock.unwrap();
+    assert_eq!(
+        after_an_overrun.frame - after_an_overrun.position,
+        first.frame - first.position + 50
+    );
+}
+
 #[test]
 fn a_replacement_continues_the_files_after_the_time_that_nothing_recorded() {
     let directory = tempfile::tempdir().unwrap();
@@ -867,13 +893,13 @@ fn audio_that_a_failed_sync_lost_leaves_the_overview_too() {
 
 /// Another recorder of the same interface, whose files line up with those
 /// of the studio's.
-struct Song {
+struct PlayAlongState {
     writer: Writer<LimitedDisk>,
     disk: LimitedDisk,
     cookie: u32,
 }
 
-impl Song {
+impl PlayAlongState {
     fn new(directory: &tempfile::TempDir, session: &Studio, cookie: u32) -> Self {
         let disk = LimitedDisk::with_free(u64::MAX);
         let outbox = Outbox::open(disk.clone(), directory.path(), &["song.wav".into()]).unwrap();
@@ -923,20 +949,20 @@ fn files_that_line_up_with_a_session_have_its_first_frame_and_its_time() {
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
     let mut session = Studio::new(&directories[0]);
     session.play_blocks(5);
-    let mut song = Song::new(&directories[1], &session, 9);
+    let mut backing = PlayAlongState::new(&directories[1], &session, 9);
     for _ in 0..3 {
-        song.play_with(&mut session);
+        backing.play_with(&mut session);
     }
-    song.writer.finish(0).unwrap();
+    backing.writer.finish(0).unwrap();
     session.finish();
 
-    let [ours, theirs] = [&song.writer, &session.writer].map(|writer| {
+    let [ours, theirs] = [&backing.writer, &session.writer].map(|writer| {
         let start = writer.outbox.log().start().unwrap();
         (start.started_at, start.sample_rate)
     });
     assert_eq!(ours, theirs);
     assert_eq!(
-        song.gaps(),
+        backing.gaps(),
         [gap(0, 500, Cause::RecorderStopped, true)],
         "the time before the song's recorder"
     );
@@ -951,18 +977,18 @@ fn audio_from_before_the_first_frame_of_the_session_is_left_out() {
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
     let mut session = Studio::new(&directories[0]);
     session.play_blocks(5);
-    let mut song = Song::new(&directories[1], &session, 9);
+    let mut backing = PlayAlongState::new(&directories[1], &session, 9);
     // The first frame of the session is two blocks after the song's first
     // block.
-    let start = &mut song.writer.align_to.as_mut().unwrap().start;
+    let start = &mut backing.writer.align_to.as_mut().unwrap().start;
     start.clock.as_mut().unwrap().position += 2 * BLOCK;
     start.clock.as_mut().unwrap().nanoseconds += 200_000_000;
     let another = tempfile::tempdir().unwrap();
     let mut other = Studio::new(&another);
     for _ in 0..4 {
-        song.play_with(&mut other);
+        backing.play_with(&mut other);
     }
-    assert_eq!((song.gaps(), song.writer.end), (vec![], 2 * BLOCK));
+    assert_eq!((backing.gaps(), backing.writer.end), (vec![], 2 * BLOCK));
 }
 
 #[test]
@@ -970,9 +996,9 @@ fn files_line_up_by_the_time_when_pipewire_started_again() {
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
     let mut session = Studio::new(&directories[0]);
     session.play_blocks(5);
-    let mut song = Song::new(&directories[1], &session, 10);
-    song.play_with(&mut session);
-    assert_eq!(song.gaps(), [gap(0, 500, Cause::RecorderStopped, false)]);
+    let mut backing = PlayAlongState::new(&directories[1], &session, 10);
+    backing.play_with(&mut session);
+    assert_eq!(backing.gaps(), [gap(0, 500, Cause::RecorderStopped, false)]);
 }
 
 #[test]
@@ -980,14 +1006,14 @@ fn files_line_up_after_an_overrun_in_the_session() {
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
     let mut session = Studio::new(&directories[0]);
     session.play_blocks(5);
-    let mut song = Song::new(&directories[1], &session, 9);
+    let mut backing = PlayAlongState::new(&directories[1], &session, 9);
     // It is too short for the time to tell.
     session.overrun(50);
     session.play_blocks(1);
-    song.play_with(&mut session);
-    song.writer.finish(0).unwrap();
+    backing.play_with(&mut session);
+    backing.writer.finish(0).unwrap();
     session.finish();
-    assert_eq!(song.gaps(), [gap(0, 650, Cause::RecorderStopped, false)]);
+    assert_eq!(backing.gaps(), [gap(0, 650, Cause::RecorderStopped, false)]);
     let kick = reader::samples(&directories[0].path().join("kick.wav"));
     let heard = reader::samples(&directories[1].path().join("song.wav"));
     assert_eq!(heard[650..], kick[650..]);
@@ -1010,11 +1036,11 @@ fn an_estimate_of_no_time_is_in_the_log_too() {
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
     let mut session = Studio::new(&directories[0]);
     session.play_blocks(1);
-    let mut song = Song::new(&directories[1], &session, 10);
+    let mut backing = PlayAlongState::new(&directories[1], &session, 10);
     let another = tempfile::tempdir().unwrap();
     let mut other = Studio::new(&another);
-    song.play_with(&mut other);
-    assert_eq!(song.gaps(), [gap(0, 0, Cause::RecorderStopped, false)]);
+    backing.play_with(&mut other);
+    assert_eq!(backing.gaps(), [gap(0, 0, Cause::RecorderStopped, false)]);
 }
 
 #[test]
@@ -1022,13 +1048,13 @@ fn a_recorder_leaves_the_space_that_another_session_needs_and_resumes_when_there
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
     let mut session = Studio::new(&directories[0]);
     session.play_blocks(1);
-    let mut song = Song::new(&directories[1], &session, 9);
-    song.writer.keep_free = 100_000;
-    song.play_with(&mut session);
-    song.writer.sync(session.now());
-    song.disk.free.set(99_999);
-    song.play_with(&mut session);
-    let state = song.writer.state(None, Some(99_999));
+    let mut backing = PlayAlongState::new(&directories[1], &session, 9);
+    backing.writer.keep_free = 100_000;
+    backing.play_with(&mut session);
+    backing.writer.sync(session.now());
+    backing.disk.free.set(99_999);
+    backing.play_with(&mut session);
+    let state = backing.writer.state(None, Some(99_999));
     assert_eq!(
         (state.capturing, state.reason, state.message.as_deref()),
         (
@@ -1040,17 +1066,17 @@ fn a_recorder_leaves_the_space_that_another_session_needs_and_resumes_when_there
         )
     );
     // It needs ten seconds of audio more than what it leaves.
-    song.disk.free.set(129_999);
+    backing.disk.free.set(129_999);
     for _ in 0..10 {
-        song.play_with(&mut session);
+        backing.play_with(&mut session);
     }
-    assert!(!song.writer.state(None, None).capturing);
-    song.disk.free.set(200_000);
+    assert!(!backing.writer.state(None, None).capturing);
+    backing.disk.free.set(200_000);
     for _ in 0..12 {
-        song.play_with(&mut session);
+        backing.play_with(&mut session);
     }
-    assert!(song.writer.state(None, None).capturing);
-    let lost = song.gaps()[1];
+    assert!(backing.writer.state(None, None).capturing);
+    let lost = backing.gaps()[1];
     assert_eq!(
         (lost.offset, lost.cause, lost.exact),
         (200, Cause::OutboxFull, true)

@@ -37,10 +37,10 @@ type fakeRecorders struct {
 
 	mu      sync.Mutex
 	current string
-	// song is the last line of the recorders that save a song, and songDown
+	// backing is the last line of the recorders that save a song, and backingDown
 	// refuses the connections to them.
-	song     string
-	songDown bool
+	backing     string
+	backingDown bool
 	// levels is the last line of GET /levels.
 	levels string
 	// notes is the last line of the listener's GET /notes, and history is
@@ -59,7 +59,7 @@ type fakeRecorders struct {
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
 	f := &fakeRecorders{lines: strings.Split(strings.TrimSpace(readTestdata(t, "state.jsonl")), "\n"), changed: make(chan struct{}), levels: `{"peaks":[]}`}
-	f.current, f.song = f.lines[lineConnecting], f.lines[lineConnecting]
+	f.current, f.backing = f.lines[lineConnecting], f.lines[lineConnecting]
 	f.splitter = newFakeSplitter(t)
 	f.server = apiservertest.Start(t, f)
 	return f
@@ -69,7 +69,7 @@ func startFakeRecorders(t *testing.T) *fakeRecorders {
 // listen yet.
 func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Lock()
-	down := f.down || f.songDown && savesTheSong(r.URL.Host)
+	down := f.down || f.backingDown && savesTheBacking(r.URL.Host)
 	f.mu.Unlock()
 	if down {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
@@ -77,8 +77,8 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f.server.RoundTrip(r)
 }
 
-// savesTheSong reports whether the pod at an address is a song's recorder.
-func savesTheSong(address string) bool { return strings.Contains(address, "-"+songSuffix+":") }
+// savesTheBacking reports whether the pod at an address is a song's recorder.
+func savesTheBacking(address string) bool { return strings.Contains(address, "-"+backingSuffix+":") }
 
 func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.Contains(r.Host, "-splitter") {
@@ -113,8 +113,8 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for {
 		f.mu.Lock()
 		line, changed, down, silent := f.current, f.changed, f.down, f.silent
-		if savesTheSong(r.Host) {
-			line, down = f.song, down || f.songDown
+		if savesTheBacking(r.Host) {
+			line, down = f.backing, down || f.backingDown
 		}
 		f.mu.Unlock()
 		if down {

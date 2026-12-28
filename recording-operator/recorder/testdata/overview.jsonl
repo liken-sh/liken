@@ -1,0 +1,4 @@
+{"tracks":{"second":0,"peaks":[-6.0,null,null,-60.5],"means":[-18.2,null,null,-71.0]}}
+{"tracks":{"second":1,"peaks":[-5.5,-20.1,-21.4,null],"means":[-17.9,-34.0,-35.2,null]}}
+{"notes":{"second":1,"instrument":"synth","channel":1,"down":[[60,500],[64,250]]}}
+{"tracks":{"second":1,"peaks":[-5.5,-18.9,-21.4,null],"means":[-17.9,-33.6,-35.2,null]}}

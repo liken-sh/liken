@@ -1,0 +1,13 @@
+{"now":1200.5,"state":"idle"}
+{"now":1312.25,"state":"loading","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":9}
+{"now":2040.25,"state":"ready","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":9,"missing":[{"layer":"l2","message":"The archive has no file practice-room/2026-12-21-1915/kick.wav"}]}
+{"now":5140.75,"state":"listening","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":9,"run":"r1","at":4800}
+{"now":9140.75,"state":"listening","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":9,"run":"r1","at":964800,"anchors":[{"at":0,"id":52,"cookie":3405691582,"position":61680000,"doubt":0.4},{"at":960000,"id":52,"cookie":3405691582,"position":61872000,"doubt":2.1}]}
+{"now":12140.75,"state":"stopped","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":9,"run":"r1","at":1108800,"anchors":[{"at":0,"id":52,"cookie":3405691582,"position":61680000,"doubt":0.4},{"at":960000,"id":52,"cookie":3405691582,"position":61872000,"doubt":0.4}]}
+{"now":15509.5,"state":"countIn","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":10,"run":"r2","at":-97500}
+{"now":19190.75,"state":"taking","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":10,"run":"r2","at":79200,"anchors":[{"at":-120000,"id":52,"cookie":3405691582,"position":62160000,"doubt":0.2}]}
+{"now":31390.75,"state":"taking","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":10,"run":"r2","at":664800,"anchors":[{"at":-120000,"id":52,"cookie":3405691582,"position":62160000,"doubt":0.1}],"dropouts":[{"layer":"l2","from":576000,"to":624000,"cause":"fileLate"}]}
+{"now":38502.25,"state":"taking","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":10,"run":"r2","at":1005120,"anchors":[{"at":-120000,"id":52,"cookie":3405691582,"position":62160000,"doubt":0.1},{"at":961024,"id":52,"cookie":3405691582,"position":63242048,"doubt":0.6}],"dropouts":[{"layer":"l2","from":576000,"to":624000,"cause":"fileLate"},{"from":960000,"to":961024,"cause":"underrun"}]}
+{"now":44187.25,"state":"stopped","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":10,"run":"r2","at":1278000,"anchors":[{"at":-120000,"id":52,"cookie":3405691582,"position":62160000,"doubt":0.1},{"at":961024,"id":52,"cookie":3405691582,"position":63242048,"doubt":0.1}],"dropouts":[{"layer":"l2","from":576000,"to":624000,"cause":"fileLate"},{"from":960000,"to":961024,"cause":"underrun"}]}
+{"now":46210.5,"state":"leadIn","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":11,"run":"r4","at":792000}
+{"now":47800.25,"state":"failed","message":"The Sink liken.audio.card0-pcm0p is gone. Check that the mixer is on","song":"9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20","generation":11,"run":"r4","at":867120}

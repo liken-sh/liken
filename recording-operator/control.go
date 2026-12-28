@@ -134,12 +134,12 @@ type control struct {
 	unheardWhy   string
 	unheardSince time.Time
 
-	// song is nil while no splitter has an address. songSince is when it was
-	// last heard of, and songPlays whether there is a song.
-	song        *songFeed
-	songSince   time.Time
-	songPlays   bool
-	keysOfParts partKeys
+	// backing is nil while no splitter has an address. backingSince is when it was
+	// last heard of, and backingPlays whether there is a song.
+	backing      *backingFeed
+	backingSince time.Time
+	backingPlays bool
+	keysOfParts  partKeys
 
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and
@@ -250,7 +250,7 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		case <-news:
 			c.hear()
 			c.hearLive()
-			c.hearSong()
+			c.hearBacking()
 		case <-beat.C:
 			c.look(ctx, tell)
 			repeat = true

@@ -61,7 +61,10 @@ type picture struct {
 	// Tuner comes with every state but unknown.
 	Tuner *picturedTuner `json:"tuner,omitempty"`
 	// PlayAlong comes with every state but unknown.
-	PlayAlong *picturedSong `json:"playAlong,omitempty"`
+	PlayAlong *picturedBacking `json:"playAlong,omitempty"`
+	// Page is the page that is open. A screen without it shows the rest of the
+	// line, which is why a page never replaces another field.
+	Page *picturedPage `json:"page,omitempty"`
 }
 
 type picturedSession struct {

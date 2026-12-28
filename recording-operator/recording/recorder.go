@@ -31,8 +31,8 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen, Live, Tuner, and PlayAlong, so an edit applies to the next
-// session.
+// field but Screen, Live, Tuner, PlayAlong, and Layers, so an edit applies to
+// the next session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
 	Channels Channels `json:"channels,omitzero"`
@@ -49,6 +49,35 @@ type RecorderSpec struct {
 	Tuner  *Tuner  `json:"tuner,omitempty"`
 
 	PlayAlong *PlayAlong `json:"playAlong,omitempty"`
+
+	Layers *Layers `json:"layers,omitempty"`
+}
+
+// Layers lets somebody record a Song in layers. PlaysLayers reads it.
+type Layers struct {
+	// BackingTrack is the name of a backing track of the Studio, whose returns
+	// the layers play on. It needs no channels.
+	BackingTrack string `json:"backingTrack"`
+
+	// RoundTrip is a Go duration in milliseconds, such as 6.08ms. Late reads
+	// it.
+	RoundTrip string `json:"roundTrip,omitempty"`
+}
+
+// PlaysLayers returns the settings for songs in layers, and nil when they are
+// off. They need a screen, because its keys are what records a layer.
+func (s RecorderSpec) PlaysLayers() *Layers {
+	if s.Screen == nil || s.Layers == nil || s.Layers.BackingTrack == "" {
+		return nil
+	}
+	return s.Layers
+}
+
+// Late returns how much later than PipeWire says a sound comes back through
+// the converters of the mixer, and false when nobody has measured it.
+func (l Layers) Late() (time.Duration, bool) {
+	late, err := time.ParseDuration(l.RoundTrip)
+	return late, err == nil && late >= 0
 }
 
 // PlayAlong takes parts out of a song that plays, so that somebody in the room
@@ -152,7 +181,7 @@ func (s RecorderSpec) DarkTime() (time.Duration, bool) {
 }
 
 // RecorderStatus is what the operator knows about the screen, the listener,
-// and the splitter.
+// the splitter, and the player.
 type RecorderStatus struct {
 	// ListenerAddress is where the listener serves the notes, as ip:port.
 	// It is empty while no listener runs.
@@ -161,6 +190,10 @@ type RecorderStatus struct {
 	// SplitterAddress is where the splitter serves its state, as ip:port. It
 	// is empty while no splitter runs.
 	SplitterAddress string `json:"splitterAddress,omitempty"`
+
+	// PlayerAddress is where the player of the layers serves its state, as
+	// ip:port. It is empty while no player runs.
+	PlayerAddress string `json:"playerAddress,omitempty"`
 
 	// PlayAlong is absent until the splitter has read the model of the spec.
 	PlayAlong *PlayAlongStatus `json:"playAlong,omitempty"`

@@ -11,9 +11,9 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-// songSuffix is what the names and the uid of the song's objects and its
+// backingSuffix is what the names and the uid of the song's objects and its
 // directory add to the session's.
-const songSuffix = "play-along"
+const backingSuffix = "play-along"
 
 // fileSet is one of the two sets of files.
 type fileSet struct {
@@ -48,19 +48,21 @@ var ofSession = fileSet{
 	key: func(r *recording.Recording) string { return r.Metadata.UID },
 }
 
-var ofSong = fileSet{
-	noun: "song", prefix: songSuffix + "-", condition: conditionPlayAlongCaptured, hasAudio: songHasAudio,
+var ofBacking = fileSet{
+	noun: "song", prefix: backingSuffix + "-", condition: conditionPlayAlongCaptured, hasAudio: backingHasAudio,
 	progress: func(s *recording.Status) *recording.Archive { return &s.PlayAlong.Archive },
-	files:    func(r *recording.Recording) []string { return archivedFiles(songTracks(r.Status.Snapshot.PlayAlong)) },
+	files: func(r *recording.Recording) []string {
+		return archivedFiles(backingTracks(r.Status.Snapshot.PlayAlong))
+	},
 	// The recorder of a song can end before it makes the directory, and then
 	// there is no song to miss. Its Job must not keep the Recording for that.
-	hasDirectory: songHasAudio,
-	key:          songUID,
+	hasDirectory: backingHasAudio,
+	key:          backingUID,
 }
 
-// songUID identifies the song's directory in the outbox, and its recorder in
+// backingUID identifies the song's directory in the outbox, and its recorder in
 // the memory of the operator.
-func songUID(r *recording.Recording) string { return r.Metadata.UID + "-" + songSuffix }
+func backingUID(r *recording.Recording) string { return r.Metadata.UID + "-" + backingSuffix }
 
 func (f fileSet) job(r *recording.Recording, command string) string {
 	return childName(r, f.prefix+command)

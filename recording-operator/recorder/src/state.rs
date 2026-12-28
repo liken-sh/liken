@@ -85,6 +85,35 @@ impl InstrumentState {
 /// The instruments of a session, by name.
 pub type Notes = BTreeMap<String, InstrumentState>;
 
+/// A moment on the clock of PipeWire's graph, and the frame of the files that
+/// belongs to it. Both are the end of the last block that was saved.
+///
+/// `frame` minus `position` stays the same for as long as the files and the
+/// clock run together, so one line is enough to place any frame. The difference
+/// changes with a gap whose length is an estimate, and with a new clock.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FilesClock {
+    /// The clock of the graph's driver, as in [`crate::gaps::Clock`].
+    pub id: u32,
+    pub cookie: u32,
+    /// In frames at the sample rate of the session.
+    pub position: u64,
+    /// The same moment on `CLOCK_MONOTONIC`.
+    pub nanoseconds: u64,
+    /// The first frame of the files after that moment.
+    pub frame: u64,
+}
+
+impl FilesClock {
+    /// The clock without its progress. Two moments of one run are the same
+    /// here.
+    fn run(self) -> (u32, u32, i128) {
+        let offset = i128::from(self.frame) - i128::from(self.position);
+        (self.id, self.cookie, offset)
+    }
+}
+
 /// One line of `GET /state`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -108,6 +137,9 @@ pub struct State {
     /// Absent when the outbox can't be read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outbox_free_bytes: Option<u64>,
+    /// Absent until this recorder has saved a block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock: Option<FilesClock>,
     /// Absent when the session has no instruments. The [`Board`] adds this,
     /// because another thread than the audio's knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,6 +159,7 @@ impl State {
             gaps: 0,
             gap_frames: 0,
             outbox_free_bytes: None,
+            clock: None,
             notes: None,
         }
     }
@@ -137,9 +170,11 @@ impl State {
         let without_progress = |state: &Self| Self {
             frames: 0,
             outbox_free_bytes: None,
+            clock: None,
             ..state.clone()
         };
-        without_progress(self) != without_progress(other)
+        let run = |state: &Self| state.clock.map(FilesClock::run);
+        run(self) != run(other) || without_progress(self) != without_progress(other)
     }
 }
 
@@ -347,6 +382,35 @@ mod tests {
         };
         assert!(!progress.differs_from(&state));
         assert!(gap.differs_from(&state));
+    }
+
+    #[test]
+    fn a_clock_that_runs_with_the_files_is_no_news() {
+        let first = FilesClock {
+            id: 52,
+            cookie: 7,
+            position: 1000,
+            nanoseconds: 5,
+            frame: 24,
+        };
+        let at = |clock| State {
+            clock,
+            ..State::not_capturing(Reason::Connecting, "Waiting")
+        };
+        let later = |frame| FilesClock {
+            position: 3000,
+            nanoseconds: 9,
+            frame,
+            ..first
+        };
+        for (clock, news) in [
+            (Some(later(2024)), false),
+            (Some(later(2025)), true),
+            (Some(FilesClock { cookie: 8, ..first }), true),
+            (None, true),
+        ] {
+            assert_eq!(at(clock).differs_from(&at(Some(first))), news, "{clock:?}");
+        }
     }
 
     #[test]

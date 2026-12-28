@@ -41,6 +41,7 @@ type Metadata struct {
 	Generation        int64             `json:"generation,omitempty"`
 	Annotations       map[string]string `json:"annotations,omitempty"`
 	Finalizers        []string          `json:"finalizers,omitempty"`
+	CreationTimestamp *time.Time        `json:"creationTimestamp,omitempty"`
 	DeletionTimestamp *time.Time        `json:"deletionTimestamp,omitempty"`
 }
 
@@ -103,7 +104,11 @@ type Spec struct {
 
 	Markers []Marker `json:"markers,omitempty"`
 
-	PlayAlong *SongOf `json:"playAlong,omitempty"`
+	PlayAlong *BackingOf `json:"playAlong,omitempty"`
+
+	// Song is the name of the Song in the same namespace that the session
+	// records takes for. It is empty for every other session.
+	Song string `json:"song,omitempty"`
 }
 
 // TimeLimit returns how long after its first sample the session ends by
@@ -174,7 +179,7 @@ type Status struct {
 
 	Archive Archive `json:"archive,omitzero"`
 
-	PlayAlong Song `json:"playAlong,omitzero"`
+	PlayAlong Backing `json:"playAlong,omitzero"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
@@ -215,7 +220,7 @@ type Snapshot struct {
 	Instruments []Instrument `json:"instruments,omitempty"`
 
 	// PlayAlong is nil for a session that doesn't save the song.
-	PlayAlong *SongSource `json:"playAlong,omitempty"`
+	PlayAlong *BackingSource `json:"playAlong,omitempty"`
 }
 
 // Track is a channel that the session records.

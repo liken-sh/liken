@@ -10,7 +10,7 @@ use super::{
     pen::{self, Side::*},
 };
 use crate::{
-    contract::{Line, Song, SongPart},
+    contract::{Line, PlayAlongPart, PlayAlongState},
     look::{self, amber, muted},
     words::{Sentence, Tone},
 };
@@ -20,47 +20,49 @@ pub struct Parts {
     place: Strip,
     /// Why nobody hears the song, or not as usual.
     says: Option<Sentence>,
-    parts: Vec<SongPart>,
+    parts: Vec<PlayAlongPart>,
 }
 
 impl Parts {
     pub fn of(line: &Line, grid: &Grid) -> Option<Self> {
         let place = grid.strip?;
-        let song = line.play_along.as_ref();
-        let says = song.and_then(says);
+        let backing = line.play_along.as_ref();
+        let says = backing.and_then(says);
         // Nobody can choose a part of a song that isn't split, so its place
         // has the reason.
-        let parts = song.filter(|song| song.state != Song::Failed);
+        let parts = backing.filter(|backing| backing.state != PlayAlongState::Failed);
         Some(Self {
             place,
             says,
-            parts: parts.map(|song| song.parts.clone()).unwrap_or_default(),
+            parts: parts
+                .map(|backing| backing.parts.clone())
+                .unwrap_or_default(),
         })
     }
 }
 
 /// What a player has to know about the song. A song that plays as usual and
 /// one that is silent need no words.
-fn says(song: &crate::contract::PlayAlong) -> Option<Sentence> {
+fn says(backing: &crate::contract::PlayAlong) -> Option<Sentence> {
     let quiet = |text: String| Sentence {
         text,
         tone: Tone::Quiet,
     };
-    match song.state {
-        Song::Loading => Some(quiet("not ready for a song yet".into())),
-        Song::Starting => Some(quiet(match song.delay {
+    match backing.state {
+        PlayAlongState::Loading => Some(quiet("not ready for a song yet".into())),
+        PlayAlongState::Starting => Some(quiet(match backing.delay {
             Some(delay) => format!("heard after {} s", delay.max(1.).ceil()),
             None => "heard in a few seconds".into(),
         })),
-        Song::Late => Some(quiet("catching up".into())),
-        Song::Failed => Some(Sentence {
-            text: song.message.clone().unwrap_or_else(|| {
+        PlayAlongState::Late => Some(quiet("catching up".into())),
+        PlayAlongState::Failed => Some(Sentence {
+            text: backing.message.clone().unwrap_or_else(|| {
                 "The song can't be heard. The condition PlayAlongReady of the Recorder says why"
                     .into()
             }),
             tone: Tone::Warning,
         }),
-        Song::Silent | Song::Playing | Song::Other => None,
+        PlayAlongState::Silent | PlayAlongState::Playing | PlayAlongState::Other => None,
     }
 }
 
@@ -78,7 +80,7 @@ fn cap(size: f32) -> (f32, f32) {
 
 /// The size of the parts in this room, the distance between them, and their
 /// names. A name loses its middle only when the smallest size is too large.
-fn spread(parts: &[SongPart], usual: f32, room: f32) -> (f32, f32, Vec<String>) {
+fn spread(parts: &[PlayAlongPart], usual: f32, room: f32) -> (f32, f32, Vec<String>) {
     let names = || parts.iter().map(|part| part.name.clone());
     let widest = |size: f32| {
         let widths = names().map(|name| pen::width(&name, size));
@@ -168,22 +170,30 @@ mod tests {
     #[test]
     fn only_a_song_that_is_not_heard_as_usual_has_words() {
         for (state, delay, want) in [
-            (Song::Loading, None, Some("not ready for a song yet")),
-            (Song::Silent, Some(6.5), None),
-            (Song::Starting, Some(6.5), Some("heard after 7 s")),
-            (Song::Starting, Some(0.), Some("heard after 1 s")),
-            (Song::Starting, None, Some("heard in a few seconds")),
-            (Song::Playing, Some(6.5), None),
-            (Song::Late, Some(12.), Some("catching up")),
-            (Song::Other, None, None),
+            (
+                PlayAlongState::Loading,
+                None,
+                Some("not ready for a song yet"),
+            ),
+            (PlayAlongState::Silent, Some(6.5), None),
+            (PlayAlongState::Starting, Some(6.5), Some("heard after 7 s")),
+            (PlayAlongState::Starting, Some(0.), Some("heard after 1 s")),
+            (
+                PlayAlongState::Starting,
+                None,
+                Some("heard in a few seconds"),
+            ),
+            (PlayAlongState::Playing, Some(6.5), None),
+            (PlayAlongState::Late, Some(12.), Some("catching up")),
+            (PlayAlongState::Other, None, None),
         ] {
-            let song = PlayAlong {
+            let backing = PlayAlong {
                 state,
                 delay,
                 message: Some("No".into()),
                 ..PlayAlong::default()
             };
-            let got = says(&song);
+            let got = says(&backing);
             let tone = got.as_ref().map(|says| says.tone);
             assert_eq!(tone, want.map(|_| Tone::Quiet), "{state:?}");
             assert_eq!(got.map(|says| says.text).as_deref(), want, "{state:?}");
@@ -193,12 +203,12 @@ mod tests {
     #[test]
     fn a_failure_has_its_message_or_says_where_the_reason_is() {
         let says = |message: Option<&str>| {
-            let song = PlayAlong {
-                state: Song::Failed,
+            let backing = PlayAlong {
+                state: PlayAlongState::Failed,
                 message: message.map(Into::into),
                 ..PlayAlong::default()
             };
-            says(&song).unwrap()
+            says(&backing).unwrap()
         };
         let model = says(Some("The model has no weights"));
         assert_eq!(model.text, "The model has no weights");
@@ -206,10 +216,10 @@ mod tests {
         assert!(says(None).text.contains("PlayAlongReady"));
     }
 
-    fn named(names: &[&str]) -> Vec<SongPart> {
-        let part = |name: &&str| SongPart {
+    fn named(names: &[&str]) -> Vec<PlayAlongPart> {
+        let part = |name: &&str| PlayAlongPart {
             name: name.to_string(),
-            ..SongPart::default()
+            ..PlayAlongPart::default()
         };
         names.iter().map(part).collect()
     }

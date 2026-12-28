@@ -25,6 +25,7 @@ var (
 	podsResource       = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
 	jobsResource       = schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}
 	recordersResource  = schema.GroupVersionResource{Group: recording.APIGroup, Version: "v1alpha1", Resource: "recorders"}
+	songsResource      = schema.GroupVersionResource{Group: recording.APIGroup, Version: "v1alpha1", Resource: "songs"}
 	claimsResource     = schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaims"}
 
 	deploymentsResource     = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}

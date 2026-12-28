@@ -36,10 +36,11 @@ import (
 const (
 	recordingsCRD = "deploy/recordings-crd.yaml"
 	recordersCRD  = "deploy/recorders-crd.yaml"
+	songsCRD      = "deploy/songs-crd.yaml"
 )
 
 // crdOf has the CRD of each kind.
-var crdOf = map[string]string{recording.Kind: recordingsCRD, recording.RecorderKind: recordersCRD}
+var crdOf = map[string]string{recording.Kind: recordingsCRD, recording.RecorderKind: recordersCRD, recording.SongKind: songsCRD}
 
 func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
 	t.Helper()
@@ -66,6 +67,7 @@ func TestTheAPIServerAcceptsTheCRDs(t *testing.T) {
 	cases := []struct{ path, kind, plural string }{
 		{recordingsCRD, recording.Kind, recordingsResource.Resource},
 		{recordersCRD, recording.RecorderKind, recordersResource.Resource},
+		{songsCRD, recording.SongKind, songsResource.Resource},
 	}
 	for _, c := range cases {
 		t.Run(c.kind, func(t *testing.T) {
@@ -107,7 +109,7 @@ func structuralSchema(t *testing.T, path string) *structuralschema.Structural {
 	return structural
 }
 
-// validateObject checks a Recording or a Recorder as the API server does,
+// validateObject checks a Recording, a Recorder, or a Song as the API server does,
 // with the defaults filled in. old is the object before an update, or nil for a
 // create.
 func validateObject(t *testing.T, next, old map[string]any) field.ErrorList {
@@ -201,6 +203,9 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 		{"another time zone", full, strings.Replace(full, "UTC", "Europe/Paris", 1), "timeZone can't change"},
 		{"a time zone added", minimalSpec, minimalSpec + ", timeZone: UTC", "timeZone can't change"},
 		{"a time zone removed", minimalSpec + ", timeZone: UTC", minimalSpec, "timeZone can't change"},
+		{"a song added", minimalSpec, minimalSpec + ", song: harbor-lights", "song can't change"},
+		{"a song removed", minimalSpec + ", song: harbor-lights", minimalSpec, "song can't change"},
+		{"another song", minimalSpec + ", song: harbor-lights", minimalSpec + ", song: boathouse-lamp", "song can't change"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -230,6 +235,10 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"a backing track with a name that no Studio can have", minimalSpec + ", playAlong: {backingTrack: My Phone}", "backingTrack"},
 		{"a model without an image", minimalSpec + ", playAlong: {model: {image: ''}}", "image"},
 		{"a part without a name", minimalSpec + ", playAlong: {without: ['']}", "without"},
+		{"layers", minimalSpec + ", layers: {backingTrack: phone, roundTrip: 6.08ms}", ""},
+		{"layers that nobody measured", minimalSpec + ", layers: {backingTrack: phone}", ""},
+		{"layers without returns to play on", minimalSpec + ", layers: {roundTrip: 6ms}", "backingTrack"},
+		{"a round trip in another unit", minimalSpec + ", layers: {backingTrack: phone, roundTrip: 6us}", "roundTrip"},
 		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
 		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
 	}
@@ -301,11 +310,11 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // A field of a Recorder's session that a Recording doesn't have would get
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
-	created := practice(showing(true, true), tuning, playingAlong)
+	created := practice(showing(true, true), tuning, playingAlong, layering)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner", "playAlong"} {
+	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers"} {
 		delete(settings, field)
 		if held, copied := next["spec"].(object)[field]; copied {
 			t.Errorf("the Recording has %s, %v", field, held)

@@ -1,0 +1,101 @@
+package main
+
+// The page that is open on the screen, with its rows and its keys. The screen's
+// README.md is the contract, and screen/testdata has an example of each page.
+
+// The pages.
+const (
+	pageMain  = "main"
+	pageSongs = "songs"
+	pageSong  = "song"
+)
+
+// The kinds of a row.
+const (
+	rowInput   = "input"
+	rowSong    = "song"
+	rowSession = "session"
+	rowClick   = "click"
+	rowLayer   = "layer"
+	rowNew     = "new"
+)
+
+type picturedPage struct {
+	Name string `json:"name"`
+	// Header is nil on the main page.
+	Header *picturedHeader `json:"header,omitempty"`
+	// Taking means that somebody plays a take now, after its count-in.
+	Taking bool           `json:"taking,omitempty"`
+	Rows   []picturedRow  `json:"rows"`
+	Chart  *picturedChart `json:"chart,omitempty"`
+	Count  *picturedCount `json:"count,omitempty"`
+	Foot   []picturedHint `json:"foot"`
+	Help   []picturedHint `json:"help,omitempty"`
+}
+
+type picturedHeader struct {
+	State string `json:"state"`
+	Fact  string `json:"fact,omitempty"`
+	Quiet bool   `json:"quiet,omitempty"`
+	// Action is what the space bar does.
+	Action string `json:"action,omitempty"`
+}
+
+type picturedRow struct {
+	Kind  string   `json:"kind"`
+	Cap   string   `json:"cap,omitempty"`
+	Name  string   `json:"name"`
+	Print []string `json:"print,omitempty"`
+	// Caps are keys in the small print that change this row.
+	Caps []string `json:"caps,omitempty"`
+	Note string   `json:"note,omitempty"`
+	// Tracks are the tracks of the line whose sound the row shows.
+	Tracks []string `json:"tracks,omitempty"`
+	// Wave is what the screen asks GET /waves for. It changes when the sound
+	// of the layer does.
+	Wave string `json:"wave,omitempty"`
+	// TakeFrom is where the take that is being played begins, in seconds of
+	// the song.
+	TakeFrom   *float64 `json:"takeFrom,omitempty"`
+	Lit        bool     `json:"lit,omitempty"`
+	Muted      bool     `json:"muted,omitempty"`
+	Soloed     bool     `json:"soloed,omitempty"`
+	Dim        bool     `json:"dim,omitempty"`
+	ThrownAway bool     `json:"thrownAway,omitempty"`
+}
+
+// picturedChart is the whole song, with its times in seconds from its start.
+type picturedChart struct {
+	From       float64 `json:"from"`
+	To         float64 `json:"to"`
+	SampleRate int64   `json:"sampleRate"`
+	// Position is what is heard at the time of the line, and Place where the
+	// next take begins.
+	Position float64         `json:"position"`
+	Place    float64         `json:"place"`
+	Runs     bool            `json:"runs,omitempty"`
+	Places   []picturedPlace `json:"places"`
+	Bars     *picturedBars   `json:"bars,omitempty"`
+}
+
+type picturedPlace struct {
+	At    float64 `json:"at"`
+	Label string  `json:"label"`
+}
+
+// picturedBars has one bar line, and the time from one to the next.
+type picturedBars struct {
+	At      float64 `json:"at"`
+	Seconds float64 `json:"seconds"`
+}
+
+type picturedCount struct {
+	Number int    `json:"number"`
+	Words  string `json:"words"`
+	Dim    bool   `json:"dim,omitempty"`
+}
+
+type picturedHint struct {
+	Keys string `json:"keys"`
+	Does string `json:"does"`
+}

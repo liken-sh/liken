@@ -16,6 +16,8 @@ exactly those files, and the operator's tests can use the same ones.
 | `recorder archive` | Moves a finished session to the archive and reports each file |
 | `recorder discard` | Deletes a session from the outbox, and never touches the archive |
 | `recorder listen` | Serves `GET /notes` until `SIGTERM`, and saves nothing |
+| `recorder play` | Plays the layers of a song until `SIGTERM`. [`PLAYER.md`](PLAYER.md) has its contract |
+| `recorder measure` | Finds how long a sound takes through the mixer. It is in the same file |
 
 | Flag | Command | Default |
 | --- | --- | --- |
@@ -150,6 +152,31 @@ With `alignTo`, `record` waits until the gap log of that session has its first
 line, and never writes to that session's directory. [Another session's first
 frame](#another-sessions-first-frame) says how it finds the place.
 
+### The song in layers
+
+A session with takes of a `Song` has `song`, as in
+[`testdata/session-layers.json`](testdata/session-layers.json). Only `archive`
+uses it, for `session.yaml`. It has the `Song` as it was at the end of the session.
+A place in the song is a frame at the song's own `sampleRate`.
+
+| Field | Rule |
+| --- | --- |
+| `song.name`, `song.title` | The name of the `Song`, and its title if it has one |
+| `song.sampleRate` | Required |
+| `song.beatsPerMinute`, `song.beats`, `song.unit` | The tempo that the layers were played to. Absent in a song without a grid |
+| `song.flags[]` | `letter`, `name` if it has one, and its place `at` |
+| `song.takes[]` | The takes that are in these files, without the ones that are thrown away |
+| `takes[].id`, `takes[].number` | What the `Song` calls the take, and its number in its layer |
+| `takes[].layer`, `takes[].name` | The id of the layer, and its name |
+| `takes[].inputs` | The names of tracks |
+| `takes[].from`, `takes[].frames` | The stretch of the files, in their frames. Without `frames`, the take ends with the files |
+| `takes[].at` | Its place in the song. It can be negative |
+| `takes[].over` | The id of the take that it replaces a stretch of. That one can be in the files of another session |
+| `takes[].plays` | Whether the layer plays this take |
+
+A release from before this field refuses the file. So the file of a session
+without a song never has it.
+
 ## The outbox
 
 A session has one directory, `<outbox>/<uid>/`. `record` creates it when it
@@ -164,7 +191,7 @@ starts, so a session that recorded nothing has one too:
   before its last sync.
 - **`notes.jsonl`**: the log of the notes, when the session has instruments.
 - **`overview.jsonl`**: what `GET /overview` has, for a recorder that starts
-  later.
+  later and for the archive.
 - **`lock`**: a file that the running program has locked with `flock`.
 
 Every command refuses a session's directory that is a symbolic link or
@@ -317,6 +344,7 @@ every 10 seconds, so that it finds out about a client that left.
 | `sampleRate` | Absent until there is audio |
 | `gaps`, `gapFrames` | The number of gaps, and their total length |
 | `outboxFreeBytes` | Absent when the outbox can't be read |
+| `clock` | Which frame of the files belongs to which moment. Absent until this recorder has saved audio |
 | `notes` | Each instrument by its name. Absent when the session has none |
 
 | Reason | Meaning |
@@ -350,6 +378,26 @@ stream with an empty chunk. A stream that ends without one was cut off.
 
 At most 16 clients can read the state at one time. Another one gets the
 status 503.
+
+### The clock in the state
+
+`clock` has the end of the last block that was saved, on PipeWire's clock and in
+the files. The player of a song's layers needs it, because that program knows
+only the clock ([`PLAYER.md`](PLAYER.md#where-a-take-belongs)).
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The clock that drives PipeWire's graph |
+| `cookie` | The run of PipeWire. After a restart, it has another one |
+| `position` | That clock, in frames |
+| `nanoseconds` | The same moment on `CLOCK_MONOTONIC` |
+| `frame` | The first frame of the files after that moment |
+
+Any other frame has the same distance from `frame` as its position from
+`position`. That holds until a line has another `id`, another `cookie`, or another
+difference between `frame` and `position`. Such a line comes at once. It follows a
+gap whose length the recorder had to estimate, and an overrun of the sound card,
+which the clock doesn't count.
 
 ### The notes in the state
 
@@ -506,6 +554,22 @@ edited since then fails with `NameConflict`, and the run leaves it as it
 is. The check doesn't read the audio. To find changed audio in a file of the
 same length, compare the file with its `sha256` in `session.yaml`.
 
+### The overview in the archive
+
+`archive` copies `overview.jsonl` too, for a program that shows an old session at
+once. [`testdata/overview.jsonl`](testdata/overview.jsonl) is an example, and has
+these lines:
+
+| Line | What it has |
+| --- | --- |
+| `tracks` | For one `second`, the `peaks` and `means` in dBFS. They are in the order of `tracks` in `session.yaml`. `null` is silence |
+| `notes` | For one `second`, `instrument`, and MIDI `channel`, each note that was `down` and for how many milliseconds |
+
+A later line replaces an earlier one for the same second. The last line can be cut
+off after a crash, so skip one that you can't read. The file can end before the
+session does, and a session from before this release has none. When the copy fails,
+the log says so, and the session is archived all the same.
+
 ### The MIDI files
 
 After the tracks, `archive` writes `<instrument>.mid` for each instrument. It
@@ -628,6 +692,11 @@ away from its place. `archive` reads the session's gaps from the `session.yaml`
 in the directory above, so archive the session first. Without that file,
 `exact` is false. Each entry of `without` has its `offset`, like a marker, and a
 time from before the audio has the offset 0.
+
+A session with takes of a song has `song`, as in
+[`testdata/session-layers.yaml`](testdata/session-layers.yaml). An audio workstation
+can place each take with it: `offset` is where the take starts in its `files`, and
+`at` is where it starts in the song.
 
 ### The report
 

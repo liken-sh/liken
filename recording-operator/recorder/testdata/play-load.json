@@ -1,0 +1,46 @@
+{
+  "song": "9d3c1f7e-0a44-4c7e-8a51-2b1f6f0f1d20",
+  "generation": 9,
+  "sampleRate": 48000,
+  "recordings": [
+    { "uid": "5b0e6a1c-77d2-4b57-9a0e-3f4d5c6b7a80", "sampleRate": 48000, "frames": 14400000 },
+    { "uid": "c41d2e90-5f3b-4d18-b7a6-0e9f8a7b6c5d", "sampleRate": 44100, "frames": 26460000, "directory": "practice-room/2026-12-21-1915" }
+  ],
+  "layers": [
+    {
+      "id": "l1",
+      "pieces": [
+        {
+          "recording": "5b0e6a1c-77d2-4b57-9a0e-3f4d5c6b7a80",
+          "tracks": [{ "name": "guitar", "left": 1, "right": 1 }],
+          "from": 960000, "frames": 960000, "at": 0
+        },
+        {
+          "recording": "5b0e6a1c-77d2-4b57-9a0e-3f4d5c6b7a80",
+          "tracks": [{ "name": "guitar", "left": 1, "right": 1 }],
+          "from": 9600000, "frames": 480000, "at": 960000
+        },
+        {
+          "recording": "5b0e6a1c-77d2-4b57-9a0e-3f4d5c6b7a80",
+          "tracks": [{ "name": "guitar", "left": 1, "right": 1 }],
+          "from": 2400000, "frames": 864000, "at": 1440000
+        }
+      ]
+    },
+    {
+      "id": "l2",
+      "pieces": [
+        {
+          "recording": "c41d2e90-5f3b-4d18-b7a6-0e9f8a7b6c5d",
+          "tracks": [
+            { "name": "kick", "left": 1, "right": 1 },
+            { "name": "overhead-left", "left": 1, "right": 0 },
+            { "name": "overhead-right", "left": 0, "right": 1 }
+          ],
+          "from": 882000, "frames": 2116800, "at": -48000
+        }
+      ]
+    },
+    { "id": "l3", "pieces": [] }
+  ]
+}

@@ -142,10 +142,10 @@ func (c *control) pressLetter(ctx context.Context, code uint16) {
 // out.
 func (c *control) parts() map[uint16]string {
 	names := map[uint16]string{}
-	if c.song == nil {
+	if c.backing == nil {
 		return names
 	}
-	state, _, _ := c.song.take()
+	state, _, _ := c.backing.take()
 	if state == nil {
 		return names
 	}

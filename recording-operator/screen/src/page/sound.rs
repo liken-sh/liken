@@ -152,7 +152,7 @@ impl Sheet<'_> {
             }
         }
         // The label warns about what comes in. A song is heard later.
-        if row.song {
+        if row.backing {
             let own = super::rows::sounds(self.studio, &row.tracks);
             samples = louder(&own, lane.first());
         }

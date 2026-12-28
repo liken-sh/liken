@@ -32,7 +32,7 @@ pub struct History {
     pub tracks: BTreeMap<String, Sound>,
     /// The sides of a song as the player hears it, without the parts that are
     /// out and some seconds after its tracks.
-    pub song: [Sound; 2],
+    pub backing: [Sound; 2],
     pub score: Score,
     pub turn: Turn,
     /// The start and the length of each loss, in seconds of the session.
@@ -178,8 +178,10 @@ impl History {
             _ => self.unsaved_since.or(Some(now)),
         };
         self.score.hear(line, self.start.is_some(), now);
-        let song = line.play_along.as_ref();
-        let heard = song.and_then(|song| song.heard).unwrap_or_default();
+        let backing = line.play_along.as_ref();
+        let heard = backing
+            .and_then(|backing| backing.heard)
+            .unwrap_or_default();
         let heard = [heard.left, heard.right];
         let peaks = line.tracks.iter().map(|track| track.peak).chain(heard);
         let loudest = peaks.flatten().fold(f64::NEG_INFINITY, f64::max);
@@ -189,8 +191,8 @@ impl History {
         if self.score.active() || loudest > -70. {
             self.last_detail = Some(now);
         }
-        let song_saved = saves && song.is_some_and(|song| song.saved);
-        for (sound, peak) in self.song.iter_mut().zip(heard) {
+        let song_saved = saves && backing.is_some_and(|backing| backing.saved);
+        for (sound, peak) in self.backing.iter_mut().zip(heard) {
             let side = Track {
                 peak,
                 ..Track::default()

@@ -12,8 +12,8 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// song returns the song of the last line.
-func (r *room) song(t *testing.T) picturedSong {
+// backing returns the song of the last line.
+func (r *room) backing(t *testing.T) picturedBacking {
 	t.Helper()
 	got := r.picture(t).PlayAlong
 	if got == nil {
@@ -30,7 +30,7 @@ func leavesOut(parts ...any) func(*world) {
 }
 
 // The song in each example of the screen is what a room shows.
-func TestTheExamplesOfTheSong(t *testing.T) {
+func TestTheExamplesOfTheBackingTrack(t *testing.T) {
 	says := func(line int) func(*testing.T, *room) {
 		return func(_ *testing.T, r *room) { r.recorders.splitter.says(line) }
 	}
@@ -38,26 +38,26 @@ func TestTheExamplesOfTheSong(t *testing.T) {
 		file string
 		act  func(*testing.T, *room)
 	}{
-		{"ready-play-along", says(songLinePlaying)},
-		{"ready-play-along-silent", says(songLineSilent)},
-		{"ready-play-along-starting", says(songLineStarting)},
-		{"ready-play-along-late", says(songLineLate)},
-		{"ready-play-along-loading", says(songLineLoading)},
-		{"ready-play-along-failed", says(songLineFailed)},
+		{"ready-play-along", says(backingLinePlaying)},
+		{"ready-play-along-silent", says(backingLineSilent)},
+		{"ready-play-along-starting", says(backingLineStarting)},
+		{"ready-play-along-late", says(backingLineLate)},
+		{"ready-play-along-loading", says(backingLineLoading)},
+		{"ready-play-along-failed", says(backingLineFailed)},
 		{"recording-play-along", func(t *testing.T, r *room) {
-			says(songLinePlaying)(t, r)
+			says(backingLinePlaying)(t, r)
 			r.startSession()
-			r.saveSong()
+			r.saveBacking()
 		}},
 	}
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {
 			want := clone(readExample(t, c.file+".json").PlayAlong)
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t, leavesOut("vocals", "guitar"))
+				r := newBackingRoom(t, leavesOut("vocals", "guitar"))
 				c.act(t, r)
 				wait(100 * time.Millisecond)
-				got := clone(r.song(t))
+				got := clone(r.backing(t))
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("the song is\n%v\nwant\n%v", got, want)
 				}
@@ -66,14 +66,14 @@ func TestTheExamplesOfTheSong(t *testing.T) {
 	}
 }
 
-// saveSong lets the recorder of the session's song capture audio.
-func (r *room) saveSong() {
-	r.recorders.change(func() { r.recorders.song = r.recorders.lines[lineCapturing] })
+// saveBacking lets the recorder of the session's song capture audio.
+func (r *room) saveBacking() {
+	r.recorders.change(func() { r.recorders.backing = r.recorders.lines[lineCapturing] })
 	wait(second)
 }
 
 // Green means that somebody can hear the song again later.
-func TestTheSongIsSavedOnlyWhileARecorderSavesIt(t *testing.T) {
+func TestTheBackingTrackIsSavedOnlyWhileARecorderSavesIt(t *testing.T) {
 	cases := []struct {
 		name string
 		act  func(*room)
@@ -83,21 +83,21 @@ func TestTheSongIsSavedOnlyWhileARecorderSavesIt(t *testing.T) {
 		{"a session without the song", (*room).startSession, false},
 		{"a session with the song", func(r *room) {
 			r.startSession()
-			r.saveSong()
+			r.saveBacking()
 		}, true},
 		{"a session that ended", func(r *room) {
 			r.startSession()
-			r.saveSong()
+			r.saveBacking()
 			r.tap()
 		}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t)
+				r := newBackingRoom(t)
 				c.act(r)
 				wait(second)
-				if got := r.song(t); got.Saved != c.want {
+				if got := r.backing(t); got.Saved != c.want {
 					t.Errorf("saved is %v, want %v", got.Saved, c.want)
 				}
 			})
@@ -114,26 +114,26 @@ func TestWhatTheScreenSaysWithoutASplitter(t *testing.T) {
 	}{
 		{"a return that is missing", func(_ *testing.T, r *room) {
 			r.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Returns, s.Status.BackingTracks[0].Returns = nil, nil })
-		}, songFailed, "can't come back to the mixer"},
+		}, backingFailed, "can't come back to the mixer"},
 		{"a splitter that restarts", func(_ *testing.T, r *room) {
 			r.recorders.splitter.change(func() { r.recorders.splitter.down = true })
-		}, songLoading, ""},
+		}, backingLoading, ""},
 		{"a splitter that stays away", func(_ *testing.T, r *room) {
 			r.recorders.splitter.change(func() { r.recorders.splitter.down = true })
 			wait(splitterPatience + second)
-		}, songFailed, "The splitter doesn't answer, so the keys can't change the song"},
+		}, backingFailed, "The splitter doesn't answer, so the keys can't change the song"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t, leavesOut("vocals"))
+				r := newBackingRoom(t, leavesOut("vocals"))
 				c.act(t, r)
 				wait(2 * second)
-				got := r.song(t)
+				got := r.backing(t)
 				if got.State != c.state || !strings.Contains(got.Message, c.words) || c.words == "" && got.Message != "" {
 					t.Errorf("the song is %+v, want %s with %q", got, c.state, c.words)
 				}
-				if len(got.Parts) != 6 || got.Parts[0] != (picturedSongPart{Name: "vocals", Key: "V", Out: true}) {
+				if len(got.Parts) != 6 || got.Parts[0] != (picturedBackingPart{Name: "vocals", Key: "V", Out: true}) {
 					t.Errorf("the parts are %+v, want the ones in the status, or the rows of the screen move", got.Parts)
 				}
 				if sent, space := r.lettersSent(); sent != "" || !space {
@@ -152,18 +152,18 @@ func TestWhatTheScreenSaysWithoutASplitter(t *testing.T) {
 // splitter has it too.
 func TestAPartIsOutWhenTheSplitterSaysSo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		s := r.recorders.splitter
 		s.change(func() { s.hangs = true })
 		r.typeLetter("v")
 		wait(second)
 		r.expectWithout(t, "vocals")
-		if part := r.song(t).Parts[0]; part.Name != "vocals" || part.Out {
+		if part := r.backing(t).Parts[0]; part.Name != "vocals" || part.Out {
 			t.Errorf("the screen shows %+v, want vocals that are still heard", part)
 		}
 		s.change(func() { s.hangs = false })
 		wait(withoutTimeout + withoutRetry + second)
-		if part := r.song(t).Parts[0]; !part.Out {
+		if part := r.backing(t).Parts[0]; !part.Out {
 			t.Errorf("the screen shows %+v, want it out", part)
 		}
 	})
@@ -181,14 +181,14 @@ func TestAPartThatIsOutIsNoNewsForTheOperator(t *testing.T) {
 // The screen shows only the name of a part without a key.
 func TestAPartWithoutALetterHasNoKeyOnTheScreen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		s := r.recorders.splitter
 		s.change(func() {
-			s.current = songLine(object{"parts": []any{object{"name": "strings", "key": "s"}, object{"name": "digit", "key": "1"}, object{"name": "none"}}})
+			s.current = backingLine(object{"parts": []any{object{"name": "strings", "key": "s"}, object{"name": "digit", "key": "1"}, object{"name": "none"}}})
 		})
 		wait(second)
-		want := []picturedSongPart{{Name: "strings", Key: "S"}, {Name: "digit"}, {Name: "none"}}
-		if got := r.song(t).Parts; !slices.Equal(got, want) {
+		want := []picturedBackingPart{{Name: "strings", Key: "S"}, {Name: "digit"}, {Name: "none"}}
+		if got := r.backing(t).Parts; !slices.Equal(got, want) {
 			t.Errorf("the parts are %+v, want %+v", got, want)
 		}
 	})
@@ -196,7 +196,7 @@ func TestAPartWithoutALetterHasNoKeyOnTheScreen(t *testing.T) {
 
 // The screen shows the message as it is, so it says by itself that nobody hears
 // the song. The splitter's own words don't.
-func TestTheMessageOfASongThatFailed(t *testing.T) {
+func TestTheMessageOfABackingTrackThatFailed(t *testing.T) {
 	cases := []struct{ name, said, want string }{
 		{"a cause", "PipeWire has no node named mixer", "The song can't be heard, because PipeWire has no node named mixer"},
 		{"a step that failed", "reading /model/model.json: No such file", "The song can't be heard. The splitter says: reading /model/model.json: No such file"},
@@ -206,11 +206,11 @@ func TestTheMessageOfASongThatFailed(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				r := newSongRoom(t)
+				r := newBackingRoom(t)
 				s := r.recorders.splitter
-				s.change(func() { s.current = songLine(object{"state": songFailed, "message": c.said}) })
+				s.change(func() { s.current = backingLine(object{"state": backingFailed, "message": c.said}) })
 				wait(second)
-				if got := r.song(t); got.State != songFailed || got.Message != c.want {
+				if got := r.backing(t); got.State != backingFailed || got.Message != c.want {
 					t.Errorf("the song is %+v, want failed with %q", got, c.want)
 				}
 			})
@@ -219,9 +219,9 @@ func TestTheMessageOfASongThatFailed(t *testing.T) {
 }
 
 // A line with tracks and without the song would move the rows of the screen.
-func TestTheSongStaysWhileTheSessionIsUnknown(t *testing.T) {
+func TestTheBackingTrackStaysWhileTheSessionIsUnknown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.startSession()
 		r.recorders.setDown(true)
 		wait(capturingContact + second)
@@ -240,7 +240,7 @@ func TestALineWithoutPlayAlong(t *testing.T) {
 		}
 	})
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		r.api.server.SetDown(true)
 		wait(2 * second)
 		r.expectPicture(t, stateUnknown)
@@ -250,8 +250,8 @@ func TestALineWithoutPlayAlong(t *testing.T) {
 	})
 }
 
-// songLine returns a silent line of the splitter with other values.
-func songLine(changes object) string {
+// backingLine returns a silent line of the splitter with other values.
+func backingLine(changes object) string {
 	line := object{"state": "silent", "model": "htdemucs_6s", "parts": []any{object{"name": "vocals", "key": "v"}}}
 	merge(line, changes)
 	body, _ := json.Marshal(line)
@@ -260,18 +260,18 @@ func songLine(changes object) string {
 
 // The splitter sends up to twenty lines a second, and a screen that gets fewer
 // must not lose the highest level.
-func TestTheLevelOfTheSongIsTheHighestSinceTheLineBefore(t *testing.T) {
+func TestTheLevelOfTheBackingTrackIsTheHighestSinceTheLineBefore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t)
+		r := newBackingRoom(t)
 		s := r.recorders.splitter
 		for _, level := range []float64{-30, -6, -30} {
 			s.change(func() {
-				s.current = songLine(object{"state": "playing", "heard": object{"left": level, "right": nil}})
+				s.current = backingLine(object{"state": "playing", "heard": object{"left": level, "right": nil}})
 			})
 			wait(5 * time.Millisecond)
 		}
 		wait(lineGap)
-		heard := r.song(t).Heard
+		heard := r.backing(t).Heard
 		if heard == nil || heard.Left == nil || *heard.Left != -6 || heard.Right != nil {
 			t.Errorf("the level is %s, want -6 on the left and silence on the right", r.line(t))
 		}
@@ -279,17 +279,17 @@ func TestTheLevelOfTheSongIsTheHighestSinceTheLineBefore(t *testing.T) {
 }
 
 // A song from a phone sounds like any other sound that isn't an instrument.
-func TestASongKeepsALitScreenOn(t *testing.T) {
+func TestABackingTrackKeepsALitScreenOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t, darkAfter("1m"))
+		r := newBackingRoom(t, darkAfter("1m"))
 		s := r.recorders.splitter
-		s.says(songLinePlaying)
+		s.says(backingLinePlaying)
 		wait(5 * time.Minute)
 		r.expectLit(t, stateReady)
-		s.says(songLineSilent)
+		s.says(backingLineSilent)
 		wait(time.Minute + 2*second)
 		r.expectDark(t)
-		s.says(songLinePlaying)
+		s.says(backingLinePlaying)
 		wait(time.Minute)
 		r.expectDark(t)
 	})
@@ -297,10 +297,10 @@ func TestASongKeepsALitScreenOn(t *testing.T) {
 
 func TestAFailedSplitterLightsNoScreen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r := newSongRoom(t, darkAfter("1m"))
+		r := newBackingRoom(t, darkAfter("1m"))
 		wait(2 * time.Minute)
 		r.expectDark(t)
-		r.recorders.splitter.says(songLineFailed)
+		r.recorders.splitter.says(backingLineFailed)
 		wait(5 * second)
 		r.expectDark(t)
 	})

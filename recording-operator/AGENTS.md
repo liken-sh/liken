@@ -175,6 +175,10 @@ People play or stop playing because of what the screen says:
 
 ## Finding things
 
+- `recording/song.go` has the kind `Song`. `recording/pieces.go` finds which part of
+  which take plays, and `recording/bars.go` has the bars and the count-in.
+- `playerstate.go` has what the operator sends to the player and reads from it, and
+  `recorder/PLAYER.md` is the contract. `page.go` has the page that the screen shows.
 - `snapshot.go` decides when a session can start, and what it records.
 - `capture.go` is an armed session, and `finish.go` is one that ended.
 - `sessionjob.go` starts the `Job`s and decides when to try again.
@@ -202,8 +206,9 @@ People play or stop playing because of what the screen says:
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,
   `playalongscreen.go` adds the song to a line, `playalongfeed.go` has the
   connections, and `playalongkeys.go` the letters.
-- `songcapture.go` has the song's pod, `songsession.go` its tracks and its
-  session file, and `songarchive.go` its end. `songfiles.go` has the two sets of
+- `backingcapture.go` has the pod that saves the song of `spec.playAlong`,
+  `backingsession.go` its tracks and its session file, and `backingarchive.go`
+  its end. `backingfiles.go` has the two sets of
   files that one session can have, which the code of the `Job`s takes.
 - `synthesizer.go` has the fields of `midi-operator`'s `Synthesizer` that
   this program reads. Its Go types are in a `package main`.

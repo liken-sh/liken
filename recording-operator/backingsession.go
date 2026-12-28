@@ -13,16 +13,16 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-// addSong puts the song into a new snapshot, and returns the condition that
+// addBacking puts the song into a new snapshot, and returns the condition that
 // says so, or why the session starts without the song. A session never waits
 // for one.
-func (c *cluster) addSong(r *recording.Recording, taken *recording.Snapshot) []conditions.Condition {
+func (c *cluster) addBacking(r *recording.Recording, taken *recording.Snapshot) []conditions.Condition {
 	if r.Spec.PlayAlong == nil {
 		return nil
 	}
 	name := r.Spec.PlayAlong.Recorder
 	without := func(why string) []conditions.Condition {
-		return []conditions.Condition{ofSong.failed(waiting{reasonSplitterNotReady, why + ", so the session started without the song. Its tracks aren't affected"})}
+		return []conditions.Condition{ofBacking.failed(waiting{reasonSplitterNotReady, why + ", so the session started without the song. Its tracks aren't affected"})}
 	}
 	from, found := c.recorders[r.Metadata.Namespace+"/"+name]
 	if !found {
@@ -32,21 +32,21 @@ func (c *cluster) addSong(r *recording.Recording, taken *recording.Snapshot) []c
 	if offered == nil || offered.Node == "" || offered.ResourceClaimName == "" {
 		return without(fmt.Sprintf("The splitter of the Recorder %s wasn't ready", name))
 	}
-	taken.PlayAlong = &recording.SongSource{Model: offered.Model, Node: offered.Node, ResourceClaimName: offered.ResourceClaimName, Parts: []string{}}
+	taken.PlayAlong = &recording.BackingSource{Model: offered.Model, Node: offered.Node, ResourceClaimName: offered.ResourceClaimName, Parts: []string{}}
 	for _, part := range offered.Parts {
 		taken.PlayAlong.Parts = append(taken.PlayAlong.Parts, part.Name)
 	}
-	return []conditions.Condition{songPending("The recording of the song starts once the session has audio")}
+	return []conditions.Condition{backingPending("The recording of the song starts once the session has audio")}
 }
 
-func songPending(why string) conditions.Condition {
+func backingPending(why string) conditions.Condition {
 	return conditions.Condition{Type: conditionPlayAlongCaptured, Status: conditions.Unknown, Reason: reasonSongPending, Message: why}
 }
 
-// songTracks returns the tracks of a song: both sides of the whole song, and
+// backingTracks returns the tracks of a song: both sides of the whole song, and
 // then of each part. The recorder refuses a whole file for one name that it
 // can't use, so this leaves out such a part. The others keep their channels.
-func songTracks(from *recording.SongSource) []recording.Track {
+func backingTracks(from *recording.BackingSource) []recording.Track {
 	if from == nil {
 		return nil
 	}
@@ -68,7 +68,7 @@ func savedTracks(r *recording.Recording) int {
 	if held, _ := conditions.Find(r.Status.Conditions, conditionPlayAlongCaptured); held.Reason == recorderOutboxReserved {
 		return len(r.Status.Snapshot.Tracks)
 	}
-	return len(r.Status.Snapshot.Tracks) + len(songTracks(r.Status.Snapshot.PlayAlong))
+	return len(r.Status.Snapshot.Tracks) + len(backingTracks(r.Status.Snapshot.PlayAlong))
 }
 
 // keptSpace is the space in the outbox that the song's recorder leaves to the
@@ -82,27 +82,27 @@ type keptSpace struct {
 // stops at that point, so that it never ends a session.
 const keptFor = time.Hour
 
-// songSession returns the file for the song's recorder and its discard.
-func songSession(r *recording.Recording) sessionFile {
+// backingSession returns the file for the song's recorder and its discard.
+func backingSession(r *recording.Recording) sessionFile {
 	from := r.Status.Snapshot.PlayAlong
 	file := sessionFile{
-		UID: songUID(r), Name: r.Metadata.Name, Studio: r.Spec.Studio, Directory: recorderSession(r, nil).Directory + "/" + songSuffix,
+		UID: backingUID(r), Name: r.Metadata.Name, Studio: r.Spec.Studio, Directory: recorderSession(r, nil).Directory + "/" + backingSuffix,
 		Tracks: []sessionTrack{}, Groups: []recording.Group{}, Markers: []recording.Marker{},
 		Wiring: sessionWiring{Source: from.Node, Channels: []recording.Channel{}},
 		Node:   from.Node, AlignTo: r.Metadata.UID,
 		KeepFree: &keptSpace{Tracks: len(r.Status.Snapshot.Tracks), Seconds: int(keptFor / time.Second)},
 	}
-	for _, track := range songTracks(from) {
+	for _, track := range backingTracks(from) {
 		file.Tracks = append(file.Tracks, sessionTrack{Name: track.Name, Channel: track.Number})
 		file.Wiring.Channels = append(file.Wiring.Channels, recording.Channel{Number: track.Number, Name: track.Name})
 	}
 	return file
 }
 
-// songArchiveSession returns the file for the Job that archives the song. It
+// backingArchiveSession returns the file for the Job that archives the song. It
 // has what session.yaml says about the song.
-func songArchiveSession(r *recording.Recording) sessionFile {
-	file := songSession(r)
+func backingArchiveSession(r *recording.Recording) sessionFile {
+	file := backingSession(r)
 	file.Directory, file.Model = r.Status.PlayAlong.Archive.Directory, r.Status.Snapshot.PlayAlong.Model
 	for _, each := range r.Status.PlayAlong.Without {
 		file.Without = append(file.Without, recording.Without{Time: each.Time, Parts: list(each.Parts)})

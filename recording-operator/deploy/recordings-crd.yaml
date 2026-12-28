@@ -92,6 +92,10 @@ spec:
                   message: "timeZone can't change: create a new Recording"
                 - rule: "has(self.playAlong) == has(oldSelf.playAlong) && (!has(self.playAlong) || self.playAlong == oldSelf.playAlong)"
                   message: "playAlong can't change: create a new Recording"
+                - rule: "has(self.song) == has(oldSelf.song) && (!has(self.song) || self.song == oldSelf.song)"
+                  message: "song can't change: create a new Recording"
+                - rule: "!has(self.song) || !has(self.playAlong)"
+                  message: "a session for a song can't save playAlong too: leave one of them out"
               properties:
                 studio:
                   type: string
@@ -245,6 +249,18 @@ spec:
                         splitter isn't ready when the session starts, the session
                         starts without the song, and the condition
                         `PlayAlongCaptured` says so.
+                song:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                  description: >-
+                    The name of a [`Song`](/docs/reference/songs/) in the same
+                    namespace that the session records takes for. The keys on
+                    the screen set it. A session like that goes on between the
+                    takes, and ends after 30 minutes in which nobody played and
+                    nobody pressed a key. It can't have `playAlong`. If you leave
+                    it out, only a person or `maxDuration` ends the session.
             status:
               type: object
               description: "How the session is going. The operator writes it."

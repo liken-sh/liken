@@ -123,8 +123,8 @@ func tunedChannels(from *studio.Studio, r *recording.Recorder) ([]studio.WiredCh
 	if slices.ContainsFunc(channels, func(w studio.WiredChannel) bool { return w.Source != channels[0].Source }) {
 		return nil, errors.New("the channels are on several interfaces")
 	}
-	songs := from.Spec.BackingChannelNames()
-	channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(songs, w.Name) })
+	backing := from.Spec.BackingChannelNames()
+	channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(backing, w.Name) })
 	for _, instrument := range from.Spec.Instruments {
 		for _, name := range instrument.Returns {
 			// A wrong name is a fault of the Studio, and takes nothing away.

@@ -26,6 +26,10 @@ const (
 	// song.
 	conditionPlayAlongReady = "PlayAlongReady"
 
+	// conditionLayersReady is only on a Recorder that plays the layers of a
+	// Song.
+	conditionLayersReady = "LayersReady"
+
 	// conditionPlayAlongCaptured is only on a Recording that saves the song
 	// with it.
 	conditionPlayAlongCaptured = "PlayAlongCaptured"
@@ -126,8 +130,8 @@ const (
 	reasonNoSource   = "NoSource"
 )
 
-// The reasons of PlayAlongReady, beside AccessMissing and the ones that it
-// shares with ScreenReady and Capturing.
+// The reasons of PlayAlongReady, beside AccessMissing, NoChannels, and the ones
+// that it shares with ScreenReady and Capturing.
 const (
 	reasonPlayAlongReady       = "PlayAlongReady"
 	reasonBackingTrackNotFound = "BackingTrackNotFound"

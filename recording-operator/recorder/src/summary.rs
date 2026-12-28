@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::gaps::{Cause, Gap};
-use crate::session::{Group, Part, Role, Session, Wiring};
+use crate::session::{Group, Part, Role, Session, Song, Wiring};
 use crate::timeline::Timeline;
 
 /// The name of the summary in the archive directory.
@@ -204,6 +204,8 @@ struct Summary<'a> {
     model: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     without: Vec<WithoutEntry<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    song: Option<SongEntry<'a>>,
     gaps: Vec<GapEntry>,
     wiring: &'a Wiring,
 }
@@ -279,6 +281,111 @@ struct WithoutEntry<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct SongEntry<'a> {
+    name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+    sample_rate: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beats_per_minute: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beats: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unit: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    flags: Vec<FlagEntry<'a>>,
+    takes: Vec<TakeEntry<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FlagEntry<'a> {
+    letter: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+    at: String,
+    at_frames: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TakeEntry<'a> {
+    id: &'a str,
+    /// The name of the layer, for a person. Two layers can have one name.
+    layer: &'a str,
+    layer_id: &'a str,
+    number: u32,
+    plays: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    over: Option<&'a str>,
+    files: Vec<String>,
+    offset: String,
+    offset_frames: u64,
+    length: String,
+    length_frames: u64,
+    /// The place in the song.
+    at: String,
+    at_frames: i64,
+}
+
+impl<'a> SongEntry<'a> {
+    fn new(song: &'a Song, audio: &Audio) -> Self {
+        let time = |frames| hours_minutes_seconds(frames, audio.sample_rate);
+        let place = |frames: i64| {
+            let sign = if frames < 0 { "-" } else { "" };
+            let from_the_start = hours_minutes_seconds(frames.unsigned_abs(), song.sample_rate);
+            format!("{sign}{from_the_start}")
+        };
+        Self {
+            name: &song.name,
+            title: song.title.as_deref(),
+            sample_rate: song.sample_rate,
+            beats_per_minute: song.beats_per_minute,
+            beats: song.beats,
+            unit: song.unit,
+            flags: song
+                .flags
+                .iter()
+                .map(|flag| FlagEntry {
+                    letter: &flag.letter,
+                    name: flag.name.as_deref(),
+                    at: place(flag.at),
+                    at_frames: flag.at,
+                })
+                .collect(),
+            takes: song
+                .takes
+                .iter()
+                .map(|take| {
+                    let left = audio.frames.saturating_sub(take.from);
+                    let frames = take.frames.unwrap_or(left).min(left);
+                    TakeEntry {
+                        id: &take.id,
+                        layer: &take.name,
+                        layer_id: &take.layer,
+                        number: take.number,
+                        plays: take.plays,
+                        over: take.over.as_deref(),
+                        files: take
+                            .inputs
+                            .iter()
+                            .map(|name| format!("{name}.wav"))
+                            .collect(),
+                        offset: time(take.from),
+                        offset_frames: take.from,
+                        length: time(frames),
+                        length_frames: frames,
+                        at: place(take.at),
+                        at_frames: take.at,
+                    }
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct GapEntry {
     offset: String,
     offset_frames: u64,
@@ -304,6 +411,13 @@ const ALIGNED_EXPLANATION: &str = "\
 # These files have the same first frame as the files of the session in the
 # directory above. When `exact` is false, some of the audio can be a few
 # milliseconds away from its place.
+";
+
+/// What a summary with the takes of a song says too.
+const SONG_EXPLANATION: &str = "\
+# A take is a stretch of these files. `offset` is its start in them, and `at`
+# its place in the song. The ones that play make the song. A take that is
+# `over` another one replaces a stretch of it.
 ";
 
 /// Writes the summary of a session.
@@ -406,6 +520,10 @@ pub fn write(
                 }
             })
             .collect(),
+        song: session
+            .song
+            .as_ref()
+            .map(|song| SongEntry::new(song, audio)),
         gaps: gaps
             .iter()
             .map(|gap| GapEntry {
@@ -429,7 +547,8 @@ pub fn write(
         Alignment::None => "",
         _ => ALIGNED_EXPLANATION,
     };
-    Ok(format!("{EXPLANATION}{more}{aligned}{yaml}").into_bytes())
+    let song = session.song.as_ref().map_or("", |_| SONG_EXPLANATION);
+    Ok(format!("{EXPLANATION}{more}{aligned}{song}{yaml}").into_bytes())
 }
 
 /// The form in which an audio editor shows a time, such as `1:02:03.456`.
@@ -451,7 +570,7 @@ mod tests {
     use crate::copy;
     use crate::gaps::Line;
     use crate::session::Marker;
-    use crate::session::tests::{EXAMPLE, OF_A_SONG, WITH_INSTRUMENTS};
+    use crate::session::tests::{EXAMPLE, OF_A_BACKING_TRACK, WITH_INSTRUMENTS, WITH_LAYERS};
     use crate::wav;
 
     /// The audio that testdata/gaps.jsonl describes, from a sound card that
@@ -568,9 +687,9 @@ mod tests {
 
     #[test]
     fn the_summary_of_a_song_says_what_was_out_and_how_it_lines_up() {
-        let session = Session::parse(OF_A_SONG).unwrap();
+        let session = Session::parse(OF_A_BACKING_TRACK).unwrap();
         // The splitter started two seconds after the session.
-        let song = Audio {
+        let backing = Audio {
             gaps: vec![Gap {
                 offset: 0,
                 frames: 96_000,
@@ -580,12 +699,31 @@ mod tests {
             ..audio()
         };
         let sums = sums_of(&session);
-        let alignment = Alignment::new(&song.gaps, Some(&audio().gaps[..1]));
-        let written = write(&session, &song, &sums, &NotesSums::new(), alignment).unwrap();
+        let alignment = Alignment::new(&backing.gaps, Some(&audio().gaps[..1]));
+        let written = write(&session, &backing, &sums, &NotesSums::new(), alignment).unwrap();
         assert_eq!(
             String::from_utf8(written).unwrap(),
             include_str!("../testdata/session-play-along.yaml")
         );
+    }
+
+    #[test]
+    fn the_summary_of_a_session_with_a_song_says_where_each_take_belongs() {
+        let session = Session::parse(WITH_LAYERS).unwrap();
+        let sums = sums_of(&session);
+        let written = write(
+            &session,
+            &audio(),
+            &sums,
+            &NotesSums::new(),
+            Alignment::None,
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(written.clone()).unwrap(),
+            include_str!("../testdata/session-layers.yaml")
+        );
+        assert_eq!(parse(&written).unwrap().sums, sums);
     }
 
     #[test]

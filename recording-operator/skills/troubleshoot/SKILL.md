@@ -539,6 +539,7 @@ effect on the space bar or a session.
 | --- | --- |
 | `PlayAlongReady` | The splitter works. Read the end of the message: it has the warnings of the `Studio`, such as a return channel that still listens to its jack, and the names in `without` that the model doesn't have. |
 | `BackingTrackNotFound` | The `Studio` has no backing track with the name in `playAlong.backingTrack`. [Add it](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track), or correct the name. |
+| `NoChannels` | The backing track has only `returns`, for the layers of a song. To play along to a song from a phone, add the `channels` that the phone arrives on to the `Studio`. |
 | `NoReturn` | The backing track has no `returns`, so the song can't come back to the mixer. Add them to the `Studio`. |
 | `ReturnNotReady` | The `Studio` can't find a playback device for the return, or nothing can claim it. The message has the words of its `BackingTracksReady` condition. Often the mixer is off. [The guide of `studio-operator`](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-backing-tracks-arent-ready) has every cause. |
 | `SourceNotReady` | The `Source` of the mixer has no PipeWire node now. Turn the mixer on and check its USB cable. If your `audio-operator` doesn't write `status.nodeName`, update it. |

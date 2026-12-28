@@ -3,8 +3,9 @@
 //!
 //! [`Tracks`] has how loud each track was, and [`Notes`] which keys were
 //! down. The recorder also appends both to a [`journal`](crate::journal) in
-//! the outbox, so they survive a restart. The archive doesn't keep them,
-//! because the files have the same in full.
+//! the outbox, so they survive a restart. The archive keeps that file, because
+//! a program that opens an old session needs it at once, and reading all of the
+//! audio takes minutes.
 
 mod notes;
 mod tracks;
@@ -108,6 +109,14 @@ mod tests {
     use serde_json::{Value, json};
 
     pub const EXAMPLE: &str = include_str!("../testdata/overview.json");
+
+    #[test]
+    fn the_example_of_the_journal_is_what_the_recorder_writes() {
+        for line in include_str!("../testdata/overview.jsonl").lines() {
+            let read: Line = serde_json::from_str(line).unwrap();
+            assert_eq!(serde_json::to_string(&read).unwrap(), line);
+        }
+    }
 
     /// Four seconds of two tracks at 1000 Hz, with half a second missing.
     fn tracks() -> Tracks {

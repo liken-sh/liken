@@ -21,7 +21,7 @@ func (o *operator) finish(r *recording.Recording, c *cluster) error {
 	delete(o.replaced, r.Metadata.UID)
 	// A fault of the song is returned after the session's own steps, which
 	// don't wait for it.
-	fault := o.stopSong(r)
+	fault := o.stopBacking(r)
 	return errors.Join(o.finishSession(r, c), fault)
 }
 
@@ -34,10 +34,10 @@ func (o *operator) finishSession(r *recording.Recording, c *cluster) error {
 		if deleting(r) {
 			return o.removeFinalizer(r)
 		}
-		if err := o.update(r, nil, nothingRecorded(r)...); err != nil || !hasSong(r) {
+		if err := o.update(r, nil, nothingRecorded(r)...); err != nil || !hasBacking(r) {
 			return err
 		}
-		return o.noSong(r)
+		return o.noBacking(r)
 	}
 	if deleting(r) && r.Metadata.Annotations[annotationDiscardAudio] == "true" {
 		return o.namespaceGone(r, o.discard(r))
@@ -133,7 +133,7 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 	// a Job too.
 	now, _ := conditions.Find(r.Status.Conditions, conditionArchived)
 	if written && now.Status == conditions.True {
-		if done, err := o.archiveSong(r); err != nil || !done {
+		if done, err := o.archiveBacking(r); err != nil || !done {
 			return err
 		}
 		if err := o.clearRetry(r); err != nil {

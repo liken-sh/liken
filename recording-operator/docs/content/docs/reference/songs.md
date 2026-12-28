@@ -1,0 +1,123 @@
+---
+title: Song
+weight: 30
+toc: true
+---
+
+<!-- Generated from deploy/songs-crd.yaml by crdref. Do not edit. -->
+
+# `Song`
+
+Music that somebody records in layers. Each layer is one musical line, and each take of it is a stretch of a [`Recording`](/docs/reference/recordings/). A `Song` has no sound of its own. If you delete it, every file stays. The keys on the screen of a `Recorder` create it and change it.
+
+## spec
+
+The layers, their takes, and the click. The keys on the screen write it, and you can edit it with `kubectl`, for example to name a layer. Leave a `Song` out of a repository that Flux applies, because each apply takes back what somebody did with the keys. Places in the song are frames at `sampleRate`, and frame 0 is its start.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spec--recorder"></span>`recorder` | string | yes | The name of the [`Recorder`](/docs/reference/recorders/) in the same namespace that plays the song and records its takes. It needs `spec.layers`. You can't change this field. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+| <span id="spec--samplerate"></span>`sampleRate` | integer | yes | How many frames of the song are one second. The player converts a `Recording` with another rate. You can't change this field. |
+| <span id="spec--title"></span>`title` | string | no | What the screen calls the song. If you leave it out, the screen shows the date. |
+| <span id="spec--click"></span>`click` | [object](#specclick) | no | The metronome, which is in no file. If you leave it out, the song has no tempo, and 4 seconds without a click come before each take. |
+| <span id="spec--grid"></span>`grid` | [object](#specgrid) | no | The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars. |
+| <span id="spec--flags"></span>`flags` | [\[\]object](#specflags) | no | Places in the song that the keys go to, such as the chorus. |
+| <span id="spec--layers"></span>`layers` | [\[\]object](#speclayers) | no | The musical lines, in the order of the rows on the screen. |
+| <span id="spec--takes"></span>`takes` | [\[\]object](#spectakes) | no | Every attempt at a layer, also the ones that don't play. If you remove one, its sound stays in the files, but the screen can't find it any more. |
+
+### spec.click
+
+The metronome, which is in no file. If you leave it out, the song has no tempo, and 4 seconds without a click come before each take.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclick--beatsperminute"></span>`beatsPerMinute` | number | yes | How many clicks a minute has, from 40 to 240. In 6/8, a click is an eighth. Another tempo moves only the click, and the layers play as they are. |
+| <span id="specclick--beats"></span>`beats` | integer | no | How many clicks a bar has: 2, 3, 4, or 6. One of: `2`, `3`, `4`, `6`. Default: `4`. |
+| <span id="specclick--unit"></span>`unit` | integer | no | The note that a click stands for: 4, or 8 with 6 beats. One of: `4`, `8`. Default: `4`. |
+| <span id="specclick--muted"></span>`muted` | boolean | no | Whether nobody hears the click. A count-in is heard all the same. Default: `false`. |
+| <span id="specclick--countinbars"></span>`countInBars` | integer | no | How many bars the click counts before a take, from 0 to 2. Default: `1`. |
+
+### spec.grid
+
+The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specgrid--beatsperminute"></span>`beatsPerMinute` | number | yes | How many clicks a minute had. |
+
+### spec.flags[]
+
+Places in the song that the keys go to, such as the chorus.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specflags--letter"></span>`letter` | string | yes | What identifies the flag: `A` to `Z`, and then `AA` and so on. The keys give each new flag the letter after the last one. Pattern: `^[A-Z]{1,2}$`. |
+| <span id="specflags--name"></span>`name` | string | no | What the screen calls the place, such as `chorus`. If you leave it out, the screen shows the letter. |
+| <span id="specflags--at"></span>`at` | integer | yes | The frame of the song. |
+
+### spec.layers[]
+
+The musical lines, in the order of the rows on the screen.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="speclayers--id"></span>`id` | string | yes | What the takes call the layer, such as `l1`. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="speclayers--name"></span>`name` | string | yes | What the screen calls the layer. A new one has the name of its input, such as `guitar 2`. |
+| <span id="speclayers--take"></span>`take` | string | no | The `id` of the take that plays. If you leave it out, the layer is silent. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="speclayers--muted"></span>`muted` | boolean | no | Whether nobody hears the layer. While a layer is in solo, this has no effect. Default: `false`. |
+| <span id="speclayers--soloed"></span>`soloed` | boolean | no | Whether the layer is in solo. While one or more are, only those are heard, also the muted ones among them. The click goes on. Default: `false`. |
+
+### spec.takes[]
+
+Every attempt at a layer, also the ones that don't play. If you remove one, its sound stays in the files, but the screen can't find it any more.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spectakes--id"></span>`id` | string | yes | What the other fields call the take, such as `t1`. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="spectakes--number"></span>`number` | integer | yes | The number on the screen. The takes of a layer count from 1, and no number is given twice. |
+| <span id="spectakes--layer"></span>`layer` | string | yes | The `id` of the layer. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="spectakes--inputs"></span>`inputs` | []string | yes | The tracks of the `Recording` that the take plays, by the names in its `status.snapshot.tracks`. Several are one sound, such as the two sides of a pair or the microphones of a drum kit. Change it when the screen chose the wrong input. |
+| <span id="spectakes--recording"></span>`recording` | [object](#spectakesrecording) | yes | The `Recording` whose files have the sound. It can't change. |
+| <span id="spectakes--from"></span>`from` | integer | yes | The first frame of the take in the files, at the rate of the `Recording`. |
+| <span id="spectakes--frames"></span>`frames` | integer | no | How long the take is, in frames of the files. Absent while somebody plays it. A take that never got an end stops at the next take of its `Recording`, or with the `Recording`. |
+| <span id="spectakes--at"></span>`at` | integer | yes | The frame of the song at which the take begins. It is negative when somebody began in the count-in. |
+| <span id="spectakes--over"></span>`over` | string | no | The `id` of another take that this one replaces a stretch of. The layer plays the other take before and after this one. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="spectakes--thrownaway"></span>`thrownAway` | boolean | no | Whether the take is hidden. Its sound stays, and the screen can bring it back. |
+
+#### spec.takes[].recording
+
+The `Recording` whose files have the sound. It can't change.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spectakesrecording--name"></span>`name` | string | yes | The name of the `Recording`. |
+| <span id="spectakesrecording--uid"></span>`uid` | string | yes | The `metadata.uid` of the `Recording`, which its files have in the outbox. Pattern: `^[A-Za-z0-9]([-A-Za-z0-9]*[A-Za-z0-9])?$`. |
+
+## status
+
+Where the sound of the takes is. The operator writes it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--recordings"></span>`recordings` | [\[\]object](#statusrecordings) | no | The `Recording`s that the takes name. An entry stays when somebody deletes the `Recording`, because the files can outlast it. |
+
+### status.recordings[]
+
+The `Recording`s that the takes name. An entry stays when somebody deletes the `Recording`, because the files can outlast it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusrecordings--name"></span>`name` | string | yes | The name of the `Recording`. |
+| <span id="statusrecordings--uid"></span>`uid` | string | yes | The `metadata.uid` of the `Recording`. |
+| <span id="statusrecordings--samplerate"></span>`sampleRate` | integer | no | The rate of its files, in Hz. Absent until the recorder has audio. |
+| <span id="statusrecordings--frames"></span>`frames` | integer | no | How long each of its files is. Absent until the session is over. |
+| <span id="statusrecordings--archive"></span>`archive` | [object](#statusrecordingsarchive) | no | Where the archive has the files. Absent while they are only in the outbox. |
+
+#### status.recordings[].archive
+
+Where the archive has the files. Absent while they are only in the outbox.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusrecordingsarchive--claimname"></span>`claimName` | string | yes | The name of the `PersistentVolumeClaim`. |
+| <span id="statusrecordingsarchive--directory"></span>`directory` | string | yes | The directory of the session on that volume. |

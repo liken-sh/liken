@@ -113,7 +113,7 @@ func (o *operator) pass(ctx context.Context) error {
 	existing := map[string]bool{}
 	for index := range recordings {
 		existing[recordings[index].Metadata.UID] = true
-		existing[songUID(&recordings[index])] = true
+		existing[backingUID(&recordings[index])] = true
 	}
 	o.readers.keepOnly(existing)
 	forget(o.replaced, existing)
@@ -194,5 +194,5 @@ func (o *operator) settle(r *recording.Recording, c *cluster) error {
 	}
 	// The song comes last, so that no fault of it keeps the session from a
 	// step.
-	return o.captureSong(r, c)
+	return o.captureBacking(r, c)
 }

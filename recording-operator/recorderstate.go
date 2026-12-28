@@ -51,6 +51,9 @@ type recorderState struct {
 	Gaps            int        `json:"gaps"`
 	GapFrames       int64      `json:"gapFrames"`
 	OutboxFreeBytes *int64     `json:"outboxFreeBytes,omitempty"`
+	// Clock is nil until the recorder has saved audio, and with a recorder
+	// from before the layers of a song.
+	Clock *filesClock `json:"clock,omitempty"`
 	// Notes has the instruments of the session file by their names.
 	Notes map[string]noteState `json:"notes,omitempty"`
 }

@@ -13,49 +13,51 @@ import (
 )
 
 const (
-	songKey        = recordingKey + "-play-along"
-	songArchiveKey = recordingKey + "-play-along-archive"
-	songDiscardKey = recordingKey + "-play-along-discard"
-	songDirectory  = "practice-room/2026-12-21-1915/play-along"
+	backingKey        = recordingKey + "-play-along"
+	backingArchiveKey = recordingKey + "-play-along-archive"
+	backingDiscardKey = recordingKey + "-play-along-discard"
+	backingDirectory  = "practice-room/2026-12-21-1915/play-along"
 
 	// The claim of the splitter for the Sink, which the song's pod shares.
 	sinkClaim    = "practice-splitter-1a2b3c4d"
 	sinkClaimKey = namespace + "/" + sinkClaim
 )
 
-func withSong(r *recording.Recording) { r.Spec.PlayAlong = &recording.SongOf{Recorder: recorderName} }
+func withBacking(r *recording.Recording) {
+	r.Spec.PlayAlong = &recording.BackingOf{Recorder: recorderName}
+}
 
-// offerSong creates the Recorder with what its splitter offers, and the claim
+// offerBacking creates the Recorder with what its splitter offers, and the claim
 // of the splitter. It has no splitter pod, because these tests are about the
 // session.
-func (w *world) offerSong(changes ...func(*recording.Recorder)) {
+func (w *world) offerBacking(changes ...func(*recording.Recorder)) {
 	w.api.change(func(*fakeAPI) { w.cluster.ports[sinkSelector] = true })
 	w.api.put(claimsKind, object{"metadata": object{"name": sinkClaim, "namespace": namespace, "labels": object{labelManagedBy: componentName}}, "spec": object{"devices": object{"requests": []any{
 		object{"name": sinkRequest, "exactly": object{"selectors": []any{object{"cel": object{"expression": sinkSelector}}}}},
 	}}}})
 	w.api.put(recordersKind, practice(append([]func(*recording.Recorder){playingAlong, func(r *recording.Recorder) {
 		r.Spec.PlayAlong.Without = []string{"vocals"}
-		r.Status.PlayAlong = &recording.PlayAlongStatus{Image: songModel, Model: "htdemucs_6s", Node: recording.PlayAlongNode, ResourceClaimName: sinkClaim,
+		r.Status.PlayAlong = &recording.PlayAlongStatus{Image: backingModel, Model: "htdemucs_6s", Node: recording.PlayAlongNode, ResourceClaimName: sinkClaim,
 			Parts: []recording.PlayAlongPart{{Name: "vocals", Key: "v"}, {Name: "guitar", Key: "g"}}}
 	}}, changes...)...))
 }
 
-// recordSong lets a session and its song capture audio.
-func (w *world) recordSong(t *testing.T, changes ...func(*recording.Recording)) {
+// recordBacking lets a session and its song capture audio.
+func (w *world) recordBacking(t *testing.T, changes ...func(*recording.Recording)) {
 	t.Helper()
-	w.offerSong()
-	w.record(t, append([]func(*recording.Recording){withSong}, changes...)...)
-	w.songSays(lineCapturing)
+	w.offerBacking()
+	w.record(t, append([]func(*recording.Recording){withBacking}, changes...)...)
+	w.backingSays(lineCapturing)
 }
 
-func (w *world) songSays(line int) {
-	w.recorders.change(func() { w.recorders.song = w.recorders.lines[line] })
+func (w *world) backingSays(line int) {
+	w.recorders.change(func() { w.recorders.backing = w.recorders.lines[line] })
 	w.wait(second)
 }
 
-// songPodIs sets the status that the kubelet gives the song's pod.
-func (w *world) songPodIs(status object) {
-	w.api.edit(podsKind, songKey, func(p object) { p["status"] = status })
+// backingPodIs sets the status that the kubelet gives the song's pod.
+func (w *world) backingPodIs(status object) {
+	w.api.edit(podsKind, backingKey, func(p object) { p["status"] = status })
 	w.wait(second)
 }
 
@@ -71,18 +73,18 @@ func (w *world) expectSessionArchived(t *testing.T) {
 	}
 }
 
-func TestASessionSavesItsSong(t *testing.T) {
+func TestASessionSavesItsBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerSong()
-		w.arm(t, withSong)
+		w.offerBacking()
+		w.arm(t, withBacking)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.Unknown, reasonSongPending)
-		if w.api.exists(podsKind, songKey) {
+		if w.api.exists(podsKind, backingKey) {
 			t.Error("the song's pod exists before the session has audio")
 		}
 
 		w.say(lineCapturing)
-		pod := stored[pod](t, w.api, podsKind, songKey)
+		pod := stored[pod](t, w.api, podsKind, backingKey)
 		if claim := *pod.Spec.ResourceClaims[0].ResourceClaimName; claim != sinkClaim || len(pod.Spec.ResourceClaims) != 1 {
 			t.Errorf("the song's pod has the claims %+v, want the splitter's", pod.Spec.ResourceClaims)
 		}
@@ -95,21 +97,21 @@ func TestASessionSavesItsSong(t *testing.T) {
 		if claim := pod.Spec.Volumes[1].PersistentVolumeClaim.ClaimName; claim != outboxClaim {
 			t.Errorf("the song's pod writes to %s, want the session's outbox", claim)
 		}
-		w.songSays(lineCapturing)
+		w.backingSays(lineCapturing)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.True, reasonSavingSong, "6 tracks")
 
-		w.cluster.runs = []jobRun{archives(t), archivesSong(t)}
+		w.cluster.runs = []jobRun{archives(t), archivesBacking(t)}
 		w.disarm()
 		w.expectSessionArchived(t)
 		r := w.recording(t)
-		expect(t, r, conditionPlayAlongCaptured, conditions.True, reasonFilesVerified, "6 tracks", songDirectory, "of silence in 3 gaps")
-		if got := r.Status.PlayAlong.Archive.Directory; got != songDirectory {
-			t.Errorf("the song's directory is %q, want %q", got, songDirectory)
+		expect(t, r, conditionPlayAlongCaptured, conditions.True, reasonFilesVerified, "6 tracks", backingDirectory, "of silence in 3 gaps")
+		if got := r.Status.PlayAlong.Archive.Directory; got != backingDirectory {
+			t.Errorf("the song's directory is %q, want %q", got, backingDirectory)
 		}
 		if got := w.commands(); got != "archive archive" {
 			t.Errorf("the Jobs ran %q, want one for the session and one for the song", got)
 		}
-		for _, key := range []string{recorderKey, songKey} {
+		for _, key := range []string{recorderKey, backingKey} {
 			if w.api.exists(podsKind, key) {
 				t.Errorf("the pod %s still exists", key)
 			}
@@ -122,7 +124,7 @@ func TestASessionSavesItsSong(t *testing.T) {
 
 // None of this reaches the session: it saves its audio, and the archive gets
 // it.
-func TestNoFaultOfTheSongReachesTheSession(t *testing.T) {
+func TestNoFaultOfTheBackingTrackReachesTheSession(t *testing.T) {
 	waits := func(reason string, last object) object {
 		return object{"phase": "Running", "podIP": "music.pod", "containerStatuses": []any{object{
 			"name": recorderContainer, "state": object{"waiting": object{"reason": reason, "message": "back-off 10s"}}, "lastState": last,
@@ -135,28 +137,28 @@ func TestNoFaultOfTheSongReachesTheSession(t *testing.T) {
 		reason string
 	}{
 		{"the scheduler can't place its pod", func(w *world) {
-			w.songPodIs(object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}}})
+			w.backingPodIs(object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}}})
 		}, conditions.False, reasonUnschedulable},
-		{"its image is missing", func(w *world) { w.songPodIs(waits("ErrImagePull", object{})) }, conditions.False, reasonContainerWaiting},
+		{"its image is missing", func(w *world) { w.backingPodIs(waits("ErrImagePull", object{})) }, conditions.False, reasonContainerWaiting},
 		{"it crashes in a loop", func(w *world) {
-			w.songPodIs(waits("CrashLoopBackOff", object{"terminated": object{"exitCode": 1, "message": "no session file"}}))
+			w.backingPodIs(waits("CrashLoopBackOff", object{"terminated": object{"exitCode": 1, "message": "no session file"}}))
 		}, conditions.False, reasonRecorderRestarting},
 		{"it doesn't answer", func(w *world) {
-			w.recorders.change(func() { w.recorders.songDown = true })
+			w.recorders.change(func() { w.recorders.backingDown = true })
 			w.wait(time.Minute)
 		}, conditions.Unknown, reasonRecorderUnreachable},
-		{"the splitter's node never appears", func(w *world) { w.songSays(lineConnecting) }, conditions.False, "Connecting"},
-		{"the splitter's node disappears", func(w *world) { w.songSays(lineSignalLost) }, conditions.False, "SignalLost"},
-		{"the disk gets short", func(w *world) { w.songSays(lineOutboxReserved) }, conditions.False, "OutboxReserved"},
+		{"the splitter's node never appears", func(w *world) { w.backingSays(lineConnecting) }, conditions.False, "Connecting"},
+		{"the splitter's node disappears", func(w *world) { w.backingSays(lineSignalLost) }, conditions.False, "SignalLost"},
+		{"the disk gets short", func(w *world) { w.backingSays(lineOutboxReserved) }, conditions.False, "OutboxReserved"},
 		{"the kubelet ends its pod", func(w *world) {
-			w.songPodIs(object{"phase": "Failed", "reason": "Evicted", "message": "The node was low on resource: memory."})
+			w.backingPodIs(object{"phase": "Failed", "reason": "Evicted", "message": "The node was low on resource: memory."})
 		}, conditions.False, reasonRecorderEnded},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.recordSong(t)
+				w.recordBacking(t)
 				before := w.recording(t)
 				c.fault(w)
 				r := w.recording(t)
@@ -177,12 +179,12 @@ func TestNoFaultOfTheSongReachesTheSession(t *testing.T) {
 
 // The kubelet can be gone with the song's pod on it. Only the song waits for
 // that pod.
-func TestAPodOfTheSongThatHangsHoldsOnlyTheSong(t *testing.T) {
+func TestAPodOfTheBackingTrackThatHangsHoldsOnlyTheBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
-		w.cluster.lingers[songKey] = true
-		w.cluster.runs = []jobRun{archives(t), archivesSong(t)}
+		w.recordBacking(t)
+		w.cluster.lingers[backingKey] = true
+		w.cluster.runs = []jobRun{archives(t), archivesBacking(t)}
 		w.disarm()
 		w.expectSessionArchived(t)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, reasonRecorderStopping, recordingName+"-play-along")
@@ -194,7 +196,7 @@ func TestAPodOfTheSongThatHangsHoldsOnlyTheSong(t *testing.T) {
 		w.say(lineCapturing)
 		expect(t, w.choir(t), conditionCapturing, conditions.True, reasonSavingAudio)
 
-		w.api.remove(podsKind, songKey)
+		w.api.remove(podsKind, backingKey)
 		w.wait(second)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.True, reasonFilesVerified)
 	})
@@ -211,20 +213,20 @@ func (w *world) encore(t *testing.T) recording.Recording {
 }
 
 // Both songs come from one splitter, and several pods can use one claim.
-func TestTheNextSongDoesntWaitForAPodThatHangs(t *testing.T) {
+func TestTheNextBackingTrackDoesntWaitForAPodThatHangs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
-		w.cluster.lingers[songKey] = true
+		w.recordBacking(t)
+		w.cluster.lingers[backingKey] = true
 		w.cluster.runs = []jobRun{archives(t)}
 		w.disarm()
-		w.api.put(recordingsKind, tuesdayPractice(withSong, encore))
+		w.api.put(recordingsKind, tuesdayPractice(withBacking, encore))
 		w.wait(second)
 		w.wait(second)
 		next := w.encore(t)
 		expect(t, next, conditionCapturing, conditions.True, reasonSavingAudio)
 		expect(t, next, conditionPlayAlongCaptured, conditions.True, reasonSavingSong)
-		if !w.api.exists(podsKind, songKey) {
+		if !w.api.exists(podsKind, backingKey) {
 			t.Error("the pod of the first song is gone, want both at once")
 		}
 	})
@@ -233,7 +235,7 @@ func TestTheNextSongDoesntWaitForAPodThatHangs(t *testing.T) {
 // The splitter's claim goes when somebody turns playing along off, or sends
 // the song back on other channels. Kubernetes keeps it until no pod uses it,
 // and the next splitter needs its Sink, so the song's pod has to let go of it.
-func TestASongEndsWithTheSplittersClaim(t *testing.T) {
+func TestABackingTrackEndsWithTheSplittersClaim(t *testing.T) {
 	deleting := func(w *world) {
 		w.api.edit(claimsKind, sinkClaimKey, func(c object) {
 			meta(c)["finalizers"], meta(c)["deletionTimestamp"] = []any{"resource.kubernetes.io/delete-protection"}, "2026-12-22T00:15:00Z"
@@ -251,16 +253,16 @@ func TestASongEndsWithTheSplittersClaim(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.offerSong()
+				w.offerBacking()
 				c.before(w)
-				w.record(t, withSong)
-				w.songSays(lineCapturing)
+				w.record(t, withBacking)
+				w.backingSays(lineCapturing)
 				c.during(w)
 				w.wait(second)
 				r := w.recording(t)
 				expect(t, r, conditionPlayAlongCaptured, conditions.False, reasonSplitterNotReady, sinkClaim)
 				expect(t, r, conditionCapturing, conditions.True, reasonSavingAudio)
-				if w.api.exists(podsKind, songKey) {
+				if w.api.exists(podsKind, backingKey) {
 					t.Error("the song's pod still uses the claim")
 				}
 			})
@@ -269,15 +271,15 @@ func TestASongEndsWithTheSplittersClaim(t *testing.T) {
 }
 
 // A new splitter for the same channels has a claim of the same name.
-func TestASongGoesOnWithTheNextClaimOfTheSplitter(t *testing.T) {
+func TestABackingTrackGoesOnWithTheNextClaimOfTheSplitter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.api.remove(claimsKind, sinkClaimKey)
 		w.wait(second)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, reasonSplitterNotReady)
-		w.offerSong()
-		w.songSays(lineCapturing)
+		w.offerBacking()
+		w.backingSays(lineCapturing)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.True, reasonSavingSong)
 	})
 }
@@ -289,9 +291,9 @@ func TestAnOutboxForOnePodIsTheSessions(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(volumesKind, object{"metadata": object{"name": outboxClaim, "namespace": namespace},
 			"spec": object{"accessModes": []any{string(corev1.ReadWriteOncePod)}}})
-		w.recordSong(t)
+		w.recordBacking(t)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, reasonOutboxNotShared, outboxClaim)
-		if w.api.exists(podsKind, songKey) {
+		if w.api.exists(podsKind, backingKey) {
 			t.Error("the song has a pod")
 		}
 		w.cluster.runs = []jobRun{archives(t)}
@@ -302,10 +304,10 @@ func TestAnOutboxForOnePodIsTheSessions(t *testing.T) {
 
 // The tracks of the song fill the same disk, so the warning has to come
 // earlier.
-func TestTheFreeSpaceCountsTheSong(t *testing.T) {
+func TestTheFreeSpaceCountsTheBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.saysFree(2 * time.Hour)
 		if got := w.eventsOf(eventOutboxLow); len(got) != 1 || !strings.Contains(got[0], "room for 48 minutes of audio") {
 			t.Errorf("the Events are %q, want one Warning with 48 minutes", got)
@@ -314,16 +316,16 @@ func TestTheFreeSpaceCountsTheSong(t *testing.T) {
 }
 
 // A song that stopped to leave space to the session takes none.
-func TestTheFreeSpaceLeavesOutASongThatStoppedForIt(t *testing.T) {
+func TestTheFreeSpaceLeavesOutABackingTrackThatStoppedForIt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
-		w.songSays(lineOutboxReserved)
+		w.recordBacking(t)
+		w.backingSays(lineOutboxReserved)
 		w.saysFree(2 * time.Hour)
 		if got := w.eventsOf(eventOutboxLow); len(got) != 0 {
 			t.Errorf("the Events are %q, want none with room for two hours", got)
 		}
-		w.songSays(lineCapturing)
+		w.backingSays(lineCapturing)
 		w.saysFree(119 * time.Minute)
 		if got := w.eventsOf(eventOutboxLow); len(got) != 1 {
 			t.Errorf("the Events are %q, want one Warning after the song goes on", got)
@@ -331,10 +333,10 @@ func TestTheFreeSpaceLeavesOutASongThatStoppedForIt(t *testing.T) {
 	})
 }
 
-func TestASongThatIsSavedWritesNothing(t *testing.T) {
+func TestABackingTrackThatIsSavedWritesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		before := w.recording(t).Metadata.ResourceVersion
 		w.wait(time.Hour)
 		if after := w.recording(t).Metadata.ResourceVersion; after != before {
@@ -346,11 +348,11 @@ func TestASongThatIsSavedWritesNothing(t *testing.T) {
 }
 
 // A quota can leave room for the session's pod alone.
-func TestARefusedPodOfTheSong(t *testing.T) {
+func TestARefusedPodOfTheBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerSong()
-		w.arm(t, withSong)
+		w.offerBacking()
+		w.arm(t, withBacking)
 		w.api.change(func(a *fakeAPI) { a.overQuota[podsKind] = true })
 		w.say(lineCapturing)
 		r := w.recording(t)
@@ -361,22 +363,22 @@ func TestARefusedPodOfTheSong(t *testing.T) {
 		}
 		w.api.change(func(a *fakeAPI) { a.overQuota = map[string]bool{} })
 		w.wait(maxRefusalDelay)
-		w.songSays(lineCapturing)
+		w.backingSays(lineCapturing)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.True, reasonSavingSong)
 	})
 }
 
 // The kubelet starts no pod again that it ended, and the session goes on
 // without a new one of its own.
-func TestAPodOfTheSongThatTheKubeletEndedIsReplaced(t *testing.T) {
+func TestAPodOfTheBackingTrackThatTheKubeletEndedIsReplaced(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.wait(10 * time.Minute)
-		w.songPodIs(object{"phase": "Failed", "reason": "Evicted", "message": "The node was low on resource: memory."})
+		w.backingPodIs(object{"phase": "Failed", "reason": "Evicted", "message": "The node was low on resource: memory."})
 		w.wait(second)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.True, reasonSavingSong)
-		if got := w.api.count("create pods " + songKey); got != 2 {
+		if got := w.api.count("create pods " + backingKey); got != 2 {
 			t.Errorf("the operator created %d pods for the song, want 2", got)
 		}
 		if got := w.api.count("create pods " + recorderKey); got != 1 {
@@ -385,17 +387,17 @@ func TestAPodOfTheSongThatTheKubeletEndedIsReplaced(t *testing.T) {
 	})
 }
 
-func TestAForeignPodWithTheNameOfTheSongsStays(t *testing.T) {
+func TestAForeignPodWithTheNameOfTheBackingTracksStays(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerSong()
+		w.offerBacking()
 		w.api.put(podsKind, object{"metadata": object{"name": recordingName + "-play-along", "namespace": namespace}, "spec": object{}, "status": object{}})
-		w.record(t, withSong)
+		w.record(t, withBacking)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, reasonNameTaken, recordingName+"-play-along")
 		w.cluster.runs = []jobRun{archives(t)}
 		w.disarm()
 		w.expectSessionArchived(t)
-		if !w.api.exists(podsKind, songKey) {
+		if !w.api.exists(podsKind, backingKey) {
 			t.Error("the operator deleted a pod that isn't its own")
 		}
 	})

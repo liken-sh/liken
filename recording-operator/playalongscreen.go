@@ -34,16 +34,16 @@ const (
 // order of the model.
 var partOrder = []string{"vocals", "guitar", "drums", "bass", "piano", "other"}
 
-// picturedSong is absent for a Recorder that doesn't take parts out of a song.
-type picturedSong struct {
+// picturedBacking is absent for a Recorder that doesn't take parts out of a song.
+type picturedBacking struct {
 	// Tracks are the channels on which the song comes in, the left one first.
 	Tracks []string `json:"tracks,omitempty"`
 	State  string   `json:"state"`
 	// Message says why the song can't be split.
 	Message string `json:"message,omitempty"`
 	// Delay is how many seconds after its tracks the song is heard.
-	Delay *float64           `json:"delay,omitempty"`
-	Parts []picturedSongPart `json:"parts,omitempty"`
+	Delay *float64              `json:"delay,omitempty"`
+	Parts []picturedBackingPart `json:"parts,omitempty"`
 	// Heard has the highest levels of what is left of the song since the line
 	// before.
 	Heard *sides `json:"heard,omitempty"`
@@ -58,17 +58,17 @@ func (c *control) lookPlayAlong(ctx context.Context) {
 	if play != nil {
 		address = c.seen.recorder.Status.SplitterAddress
 	}
-	if c.song != nil && c.song.address != address {
-		c.song.stop()
-		c.song = nil
+	if c.backing != nil && c.backing.address != address {
+		c.backing.stop()
+		c.backing = nil
 	}
-	if c.song == nil && address != "" {
-		c.song, c.songSince = startSong(ctx, &c.live, c.transport, address, c.tell, c.log), time.Now()
+	if c.backing == nil && address != "" {
+		c.backing, c.backingSince = startBacking(ctx, &c.live, c.transport, address, c.tell, c.log), time.Now()
 	}
-	if c.song != nil {
-		c.song.leaveOut(play.Without)
+	if c.backing != nil {
+		c.backing.leaveOut(play.Without)
 	}
-	c.hearSong()
+	c.hearBacking()
 }
 
 func (c *control) playsAlong() *recording.PlayAlong {
@@ -78,26 +78,26 @@ func (c *control) playsAlong() *recording.PlayAlong {
 	return c.seen.recorder.Spec.PlaysAlong()
 }
 
-// hearSong follows the splitter's word about its parts. While it says nothing,
+// hearBacking follows the splitter's word about its parts. While it says nothing,
 // no letter does anything, and the keyboard sends none.
-func (c *control) hearSong() {
+func (c *control) hearBacking() {
 	var codes []uint16
 	for code := range c.parts() {
 		codes = append(codes, code)
 	}
 	c.letters.allow(codes)
-	if c.song != nil {
-		if state, _, _ := c.song.take(); state != nil {
-			c.songSince = time.Now()
+	if c.backing != nil {
+		if state, _, _ := c.backing.take(); state != nil {
+			c.backingSince = time.Now()
 		}
 	}
 }
 
-// songFailure returns what the screen says about the message of a splitter that
+// backingFailure returns what the screen says about the message of a splitter that
 // failed. The screen shows it as it is, so it has to say that nobody hears the
 // song. The splitter sends either a sentence, or the step that failed and its
 // error.
-func songFailure(said string) string {
+func backingFailure(said string) string {
 	first, _ := utf8.DecodeRuneInString(said)
 	if said == "" {
 		return ""
@@ -120,7 +120,7 @@ func (c *control) drawPlayAlong(p *picture, now time.Time) {
 	if play == nil || p.State == stateUnknown && len(p.Tracks) == 0 {
 		return
 	}
-	drawn := &picturedSong{State: songLoading}
+	drawn := &picturedBacking{State: backingLoading}
 	p.PlayAlong = drawn
 	if from := c.wired(); from != nil {
 		at := slices.IndexFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool { return t.Name == play.BackingTrack })
@@ -130,55 +130,55 @@ func (c *control) drawPlayAlong(p *picture, now time.Time) {
 	}
 	var state *splitterState
 	var heard []float64
-	if c.song != nil {
-		state, heard, _ = c.song.take()
+	if c.backing != nil {
+		state, heard, _ = c.backing.take()
 	}
 	if state == nil {
 		// The status keeps the parts of the last splitter with this model, and
 		// the spec has what the next one gets.
 		if known := c.seen.recorder.Status.PlayAlong; known != nil {
-			var parts []songPart
+			var parts []backingPart
 			for _, part := range known.Parts {
-				parts = append(parts, songPart{part, slices.Contains(play.Without, part.Name)})
+				parts = append(parts, backingPart{part, slices.Contains(play.Without, part.Name)})
 			}
 			drawn.Parts = pictureParts(parts)
 		}
 		ready, _ := conditions.Find(c.seen.recorder.Status.Conditions, conditionPlayAlongReady)
 		switch {
-		case c.song != nil:
+		case c.backing != nil:
 			// The condition can be about the keys alone then.
-			if now.Sub(c.songSince) >= splitterPatience {
-				drawn.State, drawn.Message = songFailed, messageNoSplitter
+			if now.Sub(c.backingSince) >= splitterPatience {
+				drawn.State, drawn.Message = backingFailed, messageNoSplitter
 			}
 		case ready.Status == conditions.False && !ordinary[ready.Reason]:
-			drawn.State, drawn.Message = songFailed, messageCantHear+ready.Message
+			drawn.State, drawn.Message = backingFailed, messageCantHear+ready.Message
 		}
 		return
 	}
 	drawn.State, drawn.Delay = state.State, state.Delay
-	if state.State == songFailed {
-		drawn.Message = songFailure(state.Message)
+	if state.State == backingFailed {
+		drawn.Message = backingFailure(state.Message)
 	}
 	drawn.Parts = pictureParts(state.Parts)
-	if state.State != songFailed && len(heard) == 2 {
+	if state.State != backingFailed && len(heard) == 2 {
 		drawn.Heard = &sides{Left: audible(heard[0]), Right: audible(heard[1])}
 	}
-	drawn.Saved = c.reachable && (p.State == stateRecording || p.State == stateInterrupted) && isSongSaved(c.seen.shown)
+	drawn.Saved = c.reachable && (p.State == stateRecording || p.State == stateInterrupted) && isBackingSaved(c.seen.shown)
 }
 
-// picturedSongPart is a part of the song. Out means that nobody hears it.
-type picturedSongPart struct {
+// picturedBackingPart is a part of the song. Out means that nobody hears it.
+type picturedBackingPart struct {
 	Name string `json:"name"`
 	Key  string `json:"key,omitempty"`
 	Out  bool   `json:"out"`
 }
 
-func pictureParts(parts []songPart) []picturedSongPart {
-	var drawn []picturedSongPart
+func pictureParts(parts []backingPart) []picturedBackingPart {
+	var drawn []picturedBackingPart
 	for _, part := range parts {
-		drawn = append(drawn, picturedSongPart{Name: part.Name, Key: strings.ToUpper(part.Key), Out: part.Out})
+		drawn = append(drawn, picturedBackingPart{Name: part.Name, Key: strings.ToUpper(part.Key), Out: part.Out})
 	}
-	slices.SortStableFunc(drawn, func(a, b picturedSongPart) int { return cmp.Compare(placeOf(a.Name), placeOf(b.Name)) })
+	slices.SortStableFunc(drawn, func(a, b picturedBackingPart) int { return cmp.Compare(placeOf(a.Name), placeOf(b.Name)) })
 	return drawn
 }
 
@@ -197,8 +197,8 @@ func audible(level float64) *float64 {
 	return new(tenth(level))
 }
 
-// isSongSaved reports whether the second recorder of a session saves the song.
-func isSongSaved(r *recording.Recording) bool {
+// isBackingSaved reports whether the second recorder of a session saves the song.
+func isBackingSaved(r *recording.Recording) bool {
 	if r == nil || !r.Active() {
 		return false
 	}
@@ -206,18 +206,18 @@ func isSongSaved(r *recording.Recording) bool {
 	return saves.Status == conditions.True
 }
 
-// songSounds reports whether a song plays. It keeps a lit screen on, as any
+// backingSounds reports whether a song plays. It keeps a lit screen on, as any
 // other sound does that isn't an instrument's.
-func (c *control) songSounds() bool {
-	if c.song == nil {
-		c.songPlays = false
+func (c *control) backingSounds() bool {
+	if c.backing == nil {
+		c.backingPlays = false
 		return false
 	}
 	limit := soundStarts
-	if c.songPlays {
+	if c.backingPlays {
 		limit = soundEnds
 	}
-	state, _, song := c.song.take()
-	c.songPlays = state != nil && slices.ContainsFunc(song, func(peak float64) bool { return peak >= limit })
-	return c.songPlays
+	state, _, backing := c.backing.take()
+	c.backingPlays = state != nil && slices.ContainsFunc(backing, func(peak float64) bool { return peak >= limit })
+	return c.backingPlays
 }

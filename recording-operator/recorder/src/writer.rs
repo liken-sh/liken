@@ -15,7 +15,7 @@ use crate::clock::{Arrival, Detector, Loss};
 use crate::gaps::{self, Cause, Clock, Gap, Start, uncovered};
 use crate::outbox::{Outbox, later};
 use crate::samples::{SAMPLE_BYTES, encode};
-use crate::state::{Reason, State};
+use crate::state::{FilesClock, Reason, State};
 use crate::volume::Volume;
 
 /// How long to wait before trying a failed outbox again, in nanoseconds
@@ -91,6 +91,8 @@ pub struct Writer<V: Volume> {
     /// Whether the log's start gets the place of the first block on
     /// PipeWire's clock.
     log_clock: bool,
+    /// Where the last block that was saved is on PipeWire's clock.
+    clock: Option<FilesClock>,
     /// The space that this session leaves to others, in bytes.
     keep_free: u64,
     /// Whether to look at the free space before the next block. Reading it
@@ -117,6 +119,7 @@ impl<V: Volume> Writer<V> {
             outbox,
             align_to: None,
             log_clock: false,
+            clock: None,
             keep_free: 0,
             check_space: true,
             beside: None,
@@ -196,6 +199,7 @@ impl<V: Volume> Writer<V> {
             match self.save(arrival.frames, samples, first) {
                 Ok(()) => {
                     self.saved_until = self.ends_at;
+                    self.clock = clock.map(|clock| self.place_of(clock));
                     if let Some(beside) = &self.beside {
                         beside.saved(Saved {
                             anchor: Anchor {
@@ -558,6 +562,18 @@ impl<V: Volume> Writer<V> {
         self.outbox.free_bytes().ok()
     }
 
+    /// PipeWire reads its clock when a cycle starts, and the block of that
+    /// cycle ends there. So the reading belongs to the frame after the block.
+    fn place_of(&self, clock: Clock) -> FilesClock {
+        FilesClock {
+            id: clock.id,
+            cookie: clock.cookie,
+            position: clock.position,
+            nanoseconds: clock.nanoseconds,
+            frame: self.end,
+        }
+    }
+
     /// The state of the session. `waiting` says why no audio arrives, and
     /// is `None` while it does. `free` is what
     /// [`free_bytes`](Self::free_bytes) returned.
@@ -592,6 +608,7 @@ impl<V: Volume> Writer<V> {
             gaps: gaps().count() as u64,
             gap_frames: gaps().map(|gap| gap.frames).sum(),
             outbox_free_bytes: free,
+            clock: self.clock,
             notes: None,
         }
     }

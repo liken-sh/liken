@@ -11,14 +11,14 @@ import (
 	"github.com/liken-sh/liken/kubernetes/conditions"
 )
 
-// archivesSong returns a run that archived the song.
-func archivesSong(t *testing.T) jobRun {
+// archivesBacking returns a run that archived the song.
+func archivesBacking(t *testing.T) jobRun {
 	t.Helper()
 	var report map[string]any
 	if err := json.Unmarshal([]byte(archives(t).message), &report); err != nil {
 		t.Fatalf("decoding the recorder's example: %v", err)
 	}
-	report["directory"] = songDirectory
+	report["directory"] = backingDirectory
 	report["archived"] = strings.Fields("song-left.wav song-right.wav vocals-left.wav vocals-right.wav guitar-left.wav guitar-right.wav session.yaml")
 	message, err := json.Marshal(report)
 	if err != nil {
@@ -27,10 +27,10 @@ func archivesSong(t *testing.T) jobRun {
 	return jobRun{message: string(message)}
 }
 
-func TestTheArchiveOfTheSongFails(t *testing.T) {
+func TestTheArchiveOfTheBackingTrackFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.cluster.runs = []jobRun{archives(t), conflicts(t)}
 		w.disarm()
 		w.wait(24 * time.Hour)
@@ -40,7 +40,7 @@ func TestTheArchiveOfTheSongFails(t *testing.T) {
 		if failure := r.Status.PlayAlong.Archive.Failure; failure == nil || failure.Attempts != 1 {
 			t.Errorf("the song's failure is %+v, want one attempt", failure)
 		}
-		w.cluster.runs = []jobRun{archivesSong(t)}
+		w.cluster.runs = []jobRun{archivesBacking(t)}
 		w.annotate(annotationRetryArchive, "true")
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.True, reasonFilesVerified)
 		if got := w.commands(); got != "archive archive archive" {
@@ -50,11 +50,11 @@ func TestTheArchiveOfTheSongFails(t *testing.T) {
 }
 
 // The two retries of a session count apart.
-func TestTheArchiveOfTheSongIsRepeated(t *testing.T) {
+func TestTheArchiveOfTheBackingTrackIsRepeated(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
-		w.cluster.runs = []jobRun{archives(t), failsToCopy(), archivesSong(t)}
+		w.recordBacking(t)
+		w.cluster.runs = []jobRun{archives(t), failsToCopy(), archivesBacking(t)}
 		w.disarm()
 		w.expectSessionArchived(t)
 		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, "CopyFailed")
@@ -63,12 +63,12 @@ func TestTheArchiveOfTheSongIsRepeated(t *testing.T) {
 	})
 }
 
-func TestASongWithoutAudioIsNothingToArchive(t *testing.T) {
+func TestABackingTrackWithoutAudioIsNothingToArchive(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerSong()
-		w.record(t, withSong)
-		w.cluster.runs = []jobRun{archives(t), {message: strings.Replace(recordsNothing(t).message, "practice-room/2026-12-21-1915", songDirectory, 1)}}
+		w.offerBacking()
+		w.record(t, withBacking)
+		w.cluster.runs = []jobRun{archives(t), {message: strings.Replace(recordsNothing(t).message, "practice-room/2026-12-21-1915", backingDirectory, 1)}}
 		w.disarm()
 		w.expectSessionArchived(t)
 		r := w.recording(t)
@@ -80,12 +80,12 @@ func TestASongWithoutAudioIsNothingToArchive(t *testing.T) {
 }
 
 // Another Recording can have the interface for as long as this one is armed.
-func TestASessionThatNeverStartedHasNoSong(t *testing.T) {
+func TestASessionThatNeverStartedHasNoBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerSong()
+		w.offerBacking()
 		w.record(t)
-		w.api.put(recordingsKind, tuesdayPractice(withSong, encore))
+		w.api.put(recordingsKind, tuesdayPractice(withBacking, encore))
 		w.wait(second)
 		expect(t, w.encore(t), conditionPlayAlongCaptured, conditions.Unknown, reasonSongPending)
 		w.api.edit(recordingsKind, encoreKey, func(r object) { r["spec"].(object)["armed"] = false })
@@ -96,21 +96,21 @@ func TestASessionThatNeverStartedHasNoSong(t *testing.T) {
 }
 
 // Deleting a Recording keeps its audio, and that is so for the song too.
-func TestADeletedRecordingArchivesItsSong(t *testing.T) {
+func TestADeletedRecordingArchivesItsBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.recordSong(t)
+		w.recordBacking(t)
 		w.cluster.runs = []jobRun{archives(t)}
 		w.delete()
 		expect(t, w.recording(t), conditionArchived, conditions.True, reasonFilesVerified)
-		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, reasonCopying, "moving the song to "+songDirectory)
-		w.cluster.finishJob(songArchiveKey, archivesSong(t))
+		expect(t, w.recording(t), conditionPlayAlongCaptured, conditions.False, reasonCopying, "moving the song to "+backingDirectory)
+		w.cluster.finishJob(backingArchiveKey, archivesBacking(t))
 		w.wait(second)
 		w.gone(t)
 	})
 }
 
-func TestADiscardDeletesTheSongToo(t *testing.T) {
+func TestADiscardDeletesTheBackingTrackToo(t *testing.T) {
 	cases := []struct {
 		name    string
 		before  func(*testing.T, *world)
@@ -126,7 +126,7 @@ func TestADiscardDeletesTheSongToo(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.recordSong(t)
+				w.recordBacking(t)
 				c.before(t, w)
 				w.cluster.runs = []jobRun{{}, {}}
 				w.annotate(annotationDiscardAudio, "true")

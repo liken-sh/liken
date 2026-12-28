@@ -1,0 +1,6 @@
+{"do":"listen","run":"r1","from":0,"beatOne":0}
+{"do":"jump","run":"r1","from":960000,"beatOne":0}
+{"do":"stop","run":"r1"}
+{"do":"take","run":"r2","from":-120000,"at":0,"beatOne":0}
+{"do":"take","run":"r3","from":720000,"at":960000,"beatOne":0,"silent":"l1"}
+{"do":"take","run":"r4","from":768000,"at":960000,"beatOne":960000}

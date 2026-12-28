@@ -37,12 +37,75 @@ type sessionFile struct {
 	// what the song's recorder needs to line up its files.
 	LogClock bool `json:"logClock,omitempty"`
 
-	// The others are only in the file of a song (songsession.go).
+	// The others are only in the file of a song (backingsession.go).
 	Node     string              `json:"node,omitempty"`
 	AlignTo  string              `json:"alignTo,omitempty"`
 	KeepFree *keptSpace          `json:"keepFree,omitempty"`
 	Model    string              `json:"model,omitempty"`
 	Without  []recording.Without `json:"without,omitempty"`
+
+	// Song is only in the file of a session with a song in layers, and only
+	// the archive reads it.
+	Song *sessionSong `json:"song,omitempty"`
+}
+
+// sessionSong is the Song of a session as it was at the end. Its takes are the
+// ones that are in the files of this session.
+type sessionSong struct {
+	Name           string           `json:"name"`
+	Title          string           `json:"title,omitempty"`
+	SampleRate     int64            `json:"sampleRate"`
+	BeatsPerMinute float64          `json:"beatsPerMinute,omitempty"`
+	Beats          int              `json:"beats,omitempty"`
+	Unit           int              `json:"unit,omitempty"`
+	Flags          []recording.Flag `json:"flags,omitempty"`
+	Takes          []sessionTake    `json:"takes"`
+}
+
+type sessionTake struct {
+	ID     string `json:"id"`
+	Number int    `json:"number"`
+	// Layer is the id of the layer, and Name what the screen calls it.
+	Layer  string   `json:"layer"`
+	Name   string   `json:"name"`
+	Inputs []string `json:"inputs"`
+	From   int64    `json:"from"`
+	// Frames is nil for a take that ends with the files.
+	Frames *int64 `json:"frames,omitempty"`
+	At     int64  `json:"at"`
+	Over   string `json:"over,omitempty"`
+	Plays  bool   `json:"plays"`
+}
+
+// songInSession returns what the session file of this Recording says about a
+// song, and nil when no take of the song is in its files.
+func songInSession(song *recording.Song, uid string) *sessionSong {
+	file := &sessionSong{Name: song.Metadata.Name, Title: song.Spec.Title, SampleRate: song.Spec.SampleRate, Flags: song.Spec.Flags, Takes: []sessionTake{}}
+	if grid, click := song.Spec.Grid, song.Spec.Click; grid != nil {
+		file.BeatsPerMinute = grid.BeatsPerMinute
+		if click != nil {
+			file.Beats, file.Unit = click.Beats, click.Unit
+		}
+	}
+	for _, take := range song.Spec.Takes {
+		at := slices.IndexFunc(song.Spec.Layers, func(l recording.Layer) bool { return l.ID == take.Layer })
+		if take.Recording.UID != uid || take.ThrownAway || at < 0 {
+			continue
+		}
+		held := sessionTake{
+			ID: take.ID, Number: take.Number, Layer: take.Layer, Name: song.Spec.Layers[at].Name,
+			Inputs: take.Inputs, From: take.From, At: take.At, Over: take.Over, Plays: song.Spec.Layers[at].Take == take.ID,
+		}
+		if end, known := song.End(&take); known {
+			frames := end - take.From
+			held.Frames = &frames
+		}
+		file.Takes = append(file.Takes, held)
+	}
+	if len(file.Takes) == 0 {
+		return nil
+	}
+	return file
 }
 
 type sessionInstrument struct {
@@ -140,7 +203,7 @@ func list[T any](items []T) []T {
 // claims.
 func recorderSession(r *recording.Recording, ports []recording.Port) sessionFile {
 	file := sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil).with(r.Status.Snapshot.Instruments, ports)
-	file.LogClock = hasSong(r)
+	file.LogClock = hasBacking(r)
 	return file
 }
 

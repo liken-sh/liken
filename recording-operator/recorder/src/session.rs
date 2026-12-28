@@ -49,6 +49,63 @@ pub struct Session {
     /// Which parts of the song nobody heard, from each time on.
     #[serde(default)]
     pub without: Vec<Without>,
+    /// The song that the session has takes for.
+    #[serde(default)]
+    pub song: Option<Song>,
+}
+
+/// A song that somebody records in layers, as it was at the end of the
+/// session. Only `session.yaml` has it. Places in the song are frames at its
+/// own rate.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Song {
+    pub name: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    pub sample_rate: u32,
+    /// The tempo that the layers were played to, with the first beat of a bar
+    /// at the start. Absent in a song without a grid.
+    #[serde(default)]
+    pub beats_per_minute: Option<f64>,
+    #[serde(default)]
+    pub beats: Option<u32>,
+    #[serde(default)]
+    pub unit: Option<u32>,
+    #[serde(default)]
+    pub flags: Vec<Flag>,
+    /// The takes that are in these files, in the order of the song's.
+    #[serde(default)]
+    pub takes: Vec<Take>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Flag {
+    pub letter: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub at: i64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Take {
+    pub id: String,
+    pub number: u32,
+    /// The id of the layer, and its name on the screen.
+    pub layer: String,
+    pub name: String,
+    pub inputs: Vec<String>,
+    pub from: u64,
+    /// Absent for a take that nobody ended. It then ends with the files.
+    #[serde(default)]
+    pub frames: Option<u64>,
+    pub at: i64,
+    #[serde(default)]
+    pub over: Option<String>,
+    /// Whether the layer plays this take.
+    pub plays: bool,
 }
 
 /// The space for some audio at the sample rate of the session.
@@ -169,9 +226,16 @@ pub struct Part {
     pub patch: Option<String>,
 }
 
-/// Why a session file can't be used. No retry can fix it.
+/// Why a session file, or a request to the player, can't be used. No retry can
+/// fix it.
 #[derive(Debug, PartialEq)]
 pub struct Invalid(String);
+
+impl Invalid {
+    pub fn new(why: impl Into<String>) -> Self {
+        Self(why.into())
+    }
+}
 
 impl std::error::Error for Invalid {}
 
@@ -205,12 +269,7 @@ impl Session {
                 "alignTo: got {other:?}, want the UID of another session"
             )));
         }
-        let directory = Path::new(&self.directory);
-        let plain = directory.components().all(|part| match part {
-            Component::Normal(name) => !name.as_encoded_bytes().starts_with(b"."),
-            _ => false,
-        });
-        if self.directory.is_empty() || !plain {
+        if !is_directory(&self.directory) {
             return Err(Invalid(format!(
                 "directory: got {:?}, want a relative path in which no part starts with a dot",
                 self.directory
@@ -238,6 +297,9 @@ impl Session {
                     "tracks[{index}].channel: got 0, want 1 or more, because channels count from 1"
                 )));
             }
+        }
+        if self.song.as_ref().is_some_and(|song| song.sample_rate == 0) {
+            return Err(Invalid("song.sampleRate: got 0, want a rate".into()));
         }
         self.validate_instruments()
     }
@@ -272,9 +334,19 @@ impl Session {
     }
 }
 
+/// Whether the text is a path below another directory, in which no part starts
+/// with a dot.
+pub fn is_directory(text: &str) -> bool {
+    let plain = Path::new(text).components().all(|part| match part {
+        Component::Normal(name) => !name.as_encoded_bytes().starts_with(b"."),
+        _ => false,
+    });
+    !text.is_empty() && plain
+}
+
 /// Whether the text is a DNS label (RFC 1123), which holds no path
 /// separator and no dot.
-fn is_label(text: &str) -> bool {
+pub fn is_label(text: &str) -> bool {
     let inner = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-';
     (1..=63).contains(&text.len())
         && text.bytes().all(inner)
@@ -288,7 +360,8 @@ pub mod tests {
     use serde_json::{Value, json};
 
     pub const EXAMPLE: &[u8] = include_bytes!("../testdata/session.json");
-    pub const OF_A_SONG: &[u8] = include_bytes!("../testdata/session-play-along.json");
+    pub const OF_A_BACKING_TRACK: &[u8] = include_bytes!("../testdata/session-play-along.json");
+    pub const WITH_LAYERS: &[u8] = include_bytes!("../testdata/session-layers.json");
     pub const WITH_INSTRUMENTS: &[u8] = include_bytes!("../testdata/session-instruments.json");
 
     /// The example with one value replaced. The path is a JSON pointer.
@@ -330,13 +403,16 @@ pub mod tests {
     #[test]
     fn the_example_of_a_song_belongs_to_the_first_example() {
         let session = Session::parse(EXAMPLE).unwrap();
-        let song = Session::parse(OF_A_SONG).unwrap();
-        assert_eq!(song.align_to.as_ref(), Some(&session.uid));
-        assert_eq!(song.uid, format!("{}-play-along", session.uid));
-        assert_eq!(song.directory, format!("{}/play-along", session.directory));
-        assert_eq!(song.node.as_deref(), Some("liken.play-along"));
-        assert_eq!(song.keep_free.unwrap().bytes(48_000), 2_073_600_000);
-        assert_eq!(song.without[1].parts, ["vocals", "guitar"]);
+        let backing = Session::parse(OF_A_BACKING_TRACK).unwrap();
+        assert_eq!(backing.align_to.as_ref(), Some(&session.uid));
+        assert_eq!(backing.uid, format!("{}-play-along", session.uid));
+        assert_eq!(
+            backing.directory,
+            format!("{}/play-along", session.directory)
+        );
+        assert_eq!(backing.node.as_deref(), Some("liken.play-along"));
+        assert_eq!(backing.keep_free.unwrap().bytes(48_000), 2_073_600_000);
+        assert_eq!(backing.without[1].parts, ["vocals", "guitar"]);
     }
 
     #[test]
@@ -352,16 +428,28 @@ pub mod tests {
     }
 
     #[test]
+    fn the_example_of_a_song_in_layers_has_its_takes() {
+        let song = Session::parse(WITH_LAYERS).unwrap().song.unwrap();
+        assert_eq!((song.takes.len(), song.flags.len()), (4, 2));
+        assert_eq!(song.takes[1].at, -120_000);
+        assert_eq!(song.takes[2].over.as_deref(), Some("t2"));
+        assert_eq!(song.takes[3].frames, None);
+        let mut without_a_rate: Value = serde_json::from_slice(WITH_LAYERS).unwrap();
+        without_a_rate["song"]["sampleRate"] = json!(0);
+        assert!(Session::parse(without_a_rate.to_string().as_bytes()).is_err());
+    }
+
+    #[test]
     fn a_song_without_a_node_or_a_session_of_its_own_is_refused() {
-        let uid = serde_json::from_slice::<Value>(OF_A_SONG).unwrap()["uid"].clone();
+        let uid = serde_json::from_slice::<Value>(OF_A_BACKING_TRACK).unwrap()["uid"].clone();
         for (field, value) in [
             ("node", json!("")),
             ("alignTo", json!("../6f1c8a52")),
             ("alignTo", uid),
         ] {
-            let mut song: Value = serde_json::from_slice(OF_A_SONG).unwrap();
-            song[field] = value.clone();
-            let error = Session::parse(&serde_json::to_vec(&song).unwrap()).unwrap_err();
+            let mut backing: Value = serde_json::from_slice(OF_A_BACKING_TRACK).unwrap();
+            backing[field] = value.clone();
+            let error = Session::parse(&serde_json::to_vec(&backing).unwrap()).unwrap_err();
             assert!(
                 error.to_string().starts_with(field),
                 "{field} = {value}: got {error}"

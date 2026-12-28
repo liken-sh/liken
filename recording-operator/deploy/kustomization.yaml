@@ -1,6 +1,6 @@
-# The kustomize base for recording-operator: the Recording and Recorder
-# resource definitions, and the operator that runs the recorders, the
-# screens, and the splitters.
+# The kustomize base for recording-operator: the Recording, Recorder, and
+# Song resource definitions, and the operator that runs the recorders, the
+# screens, the splitters, and the players.
 #
 # The cluster owner applies this base. `liken` does not apply or
 # reference it. Use it from your own GitOps repository with your own
@@ -23,6 +23,7 @@ transformers:
 resources:
   - recordings-crd.yaml
   - recorders-crd.yaml
+  - songs-crd.yaml
   - rbac.yaml
   - operator.yaml
 

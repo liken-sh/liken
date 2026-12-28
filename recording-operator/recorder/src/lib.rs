@@ -9,7 +9,8 @@
 //!
 //! [`beside`] is all that the writer tells anyone else. From there, a thread
 //! of its own keeps the [`notes`] of the [`midi`] ports and the [`overview`]
-//! of the session. [`listen`] is a command that only serves notes.
+//! of the session. [`listen`] is a command that only serves notes, and
+//! [`player`] one that plays the layers of a song.
 
 pub mod align;
 pub mod archive;
@@ -31,6 +32,7 @@ pub mod midi;
 pub mod notes;
 pub mod outbox;
 pub mod overview;
+pub mod player;
 pub mod record;
 pub mod report;
 pub mod ring;

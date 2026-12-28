@@ -19,8 +19,8 @@ import (
 const (
 	splitterKey  = practiceKey + "-splitter"
 	partsKey     = practiceKey + "-parts"
-	songModel    = "registry.example.com/htdemucs-6s:1"
-	songNode     = "liken.audio.card0-pcm0c"
+	backingModel = "registry.example.com/htdemucs-6s:1"
+	backingNode  = "liken.audio.card0-pcm0c"
 	sinkSelector = `device.attributes["audio.liken.sh"].?product.orValue("") == "00d4"`
 )
 
@@ -47,11 +47,11 @@ func withPhone(s *studio.Studio) {
 func (w *world) addPhone(changes ...func(*studio.Studio)) {
 	w.api.change(func(*fakeAPI) { w.cluster.ports[sinkSelector] = true })
 	w.api.put(studiosKind, practiceRoom(append([]func(*studio.Studio){withPhone}, changes...)...))
-	w.api.put(sourcesKind, readySource(func(s *audioSource) { s.Status.NodeName = songNode }))
+	w.api.put(sourcesKind, readySource(func(s *audioSource) { s.Status.NodeName = backingNode }))
 }
 
 func playingAlong(r *recording.Recorder) {
-	r.Spec.PlayAlong = &recording.PlayAlong{BackingTrack: "phone", Model: recording.PlayAlongModel{Image: songModel}}
+	r.Spec.PlayAlong = &recording.PlayAlong{BackingTrack: "phone", Model: recording.PlayAlongModel{Image: backingModel}}
 }
 
 // startSplitterPod creates the pod that the Deployment controller would. It is
@@ -101,13 +101,13 @@ func (w *world) claimsFor(t *testing.T, component string) []resourceClaim {
 	return claims
 }
 
-func TestTheSplitterPlaysTheSongBack(t *testing.T) {
+func TestTheSplitterPlaysTheBackingTrackBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
 		pod := stored[deployment](t, w.api, deploymentsKind, splitterKey).Spec.Template.Spec
 		container := pod.Containers[0]
-		want := strings.Fields("run --model /model --source-node " + songNode + " --in 17,18 --return 15,16 --port 8080 --threads 5")
+		want := strings.Fields("run --model /model --source-node " + backingNode + " --in 17,18 --return 15,16 --port 8080 --threads 5")
 		if container.Image != testSplitterImage || !slices.Equal(container.Args, want) {
 			t.Errorf("the container runs %s %q, want %s %q", container.Image, container.Args, testSplitterImage, want)
 		}
@@ -128,7 +128,7 @@ func TestTheSplitterPlaysTheSongBack(t *testing.T) {
 			t.Errorf("the address of the splitter is %q, want %q", r.Status.SplitterAddress, want)
 		}
 		status := r.Status.PlayAlong
-		if status == nil || status.Image != songModel || status.Model != "htdemucs_6s" || status.Node != "liken.play-along" || len(status.Parts) != 6 || status.Parts[3] != (recording.PlayAlongPart{Name: "vocals", Key: "v"}) {
+		if status == nil || status.Image != backingModel || status.Model != "htdemucs_6s" || status.Node != "liken.play-along" || len(status.Parts) != 6 || status.Parts[3] != (recording.PlayAlongPart{Name: "vocals", Key: "v"}) {
 			t.Errorf("the status has %+v, want the model of the splitter", status)
 		}
 		if status.ResourceClaimName != claims[0].Name {
@@ -153,7 +153,7 @@ func TestTheSplittersPodIsConfined(t *testing.T) {
 		if !*held.ReadOnlyRootFilesystem || *held.AllowPrivilegeEscalation || !slices.Equal(held.Capabilities.Drop, []corev1.Capability{"ALL"}) {
 			t.Errorf("the container runs with %+v, want nothing that it can write or gain", held)
 		}
-		if len(pod.Volumes) != 1 || pod.Volumes[0].Image == nil || pod.Volumes[0].Image.Reference != songModel || !pod.Containers[0].VolumeMounts[0].ReadOnly {
+		if len(pod.Volumes) != 1 || pod.Volumes[0].Image == nil || pod.Volumes[0].Image.Reference != backingModel || !pod.Containers[0].VolumeMounts[0].ReadOnly {
 			t.Errorf("the pod has the volumes %+v, want only the image of the model", pod.Volumes)
 		}
 	})
@@ -230,6 +230,11 @@ func TestWhatPlayingAlongMisses(t *testing.T) {
 		{"no return", func(w *world) {
 			w.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Returns, s.Status.BackingTracks[0].Returns = nil, nil })
 		}, reasonNoReturn, "can't come back to the mixer"},
+		{"no channels", func(w *world) {
+			w.addPhone(func(s *studio.Studio) {
+				s.Spec.BackingTracks[0].Channels, s.Status.BackingTracks[0].Channels = nil, nil
+			})
+		}, reasonNoChannels, "nobody can play a song on it"},
 		{"no Sink", func(w *world) {
 			w.addPhone(returnsNothing("NoSink", "The Mixer has no Sink", func(r *studio.BackingReturnsStatus) { r.Sink, r.Selector, r.Node = "", "", "" }))
 		}, reasonReturnNotReady, "The Mixer has no Sink"},
@@ -280,12 +285,12 @@ func TestWhatTheSplittersPodSays(t *testing.T) {
 		reason string
 		words  string
 	}{
-		{"an image that doesn't pull", waits("ImagePullBackOff", pull), songLineSilent, reasonContainerWaiting, pull},
-		{"a pod that starts", waits("ContainerCreating", ""), songLineSilent, reasonSplitterStarting, "is starting"},
-		{"no node with the Sink", object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "3 cannot allocate all claims"}}}, songLineSilent, reasonUnschedulable, "3 cannot allocate all claims"},
-		{"a model that loads", splitterRuns(), songLineLoading, reasonSplitterStarting, "loading"},
-		{"a splitter that failed", splitterRuns(), songLineFailed, reasonSplitterFailed, "PipeWire has no node"},
-		{"an image without a model", splitterRuns(), songLineNoModel, reasonSplitterFailed, "model.json"},
+		{"an image that doesn't pull", waits("ImagePullBackOff", pull), backingLineSilent, reasonContainerWaiting, pull},
+		{"a pod that starts", waits("ContainerCreating", ""), backingLineSilent, reasonSplitterStarting, "is starting"},
+		{"no node with the Sink", object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "3 cannot allocate all claims"}}}, backingLineSilent, reasonUnschedulable, "3 cannot allocate all claims"},
+		{"a model that loads", splitterRuns(), backingLineLoading, reasonSplitterStarting, "loading"},
+		{"a splitter that failed", splitterRuns(), backingLineFailed, reasonSplitterFailed, "PipeWire has no node"},
+		{"an image without a model", splitterRuns(), backingLineNoModel, reasonSplitterFailed, "model.json"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -322,12 +327,12 @@ func TestASplitterThatStopsAnsweringIsUnreachable(t *testing.T) {
 
 // A song that plays sends twenty lines a second, and starts and stops all the
 // time.
-func TestASongWritesNothingToTheStatus(t *testing.T) {
+func TestABackingTrackWritesNothingToTheStatus(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
 		before := w.api.count("status recorders")
-		for _, line := range []int{songLineStarting, songLinePlaying, songLinePlayingOn, songLineLate, songLineSilent} {
+		for _, line := range []int{backingLineStarting, backingLinePlaying, backingLinePlayingOn, backingLineLate, backingLineSilent} {
 			w.recorders.splitter.says(line)
 			w.wait(10 * second)
 		}
@@ -423,7 +428,7 @@ func TestTheScreenMayChangeOnlyItsOwnRecorder(t *testing.T) {
 }
 
 // The song plays without the keys, and the screen has to say so.
-func TestARefusedRoleKeepsTheSong(t *testing.T) {
+func TestARefusedRoleKeepsTheBackingTrack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[rolesKind] = true
