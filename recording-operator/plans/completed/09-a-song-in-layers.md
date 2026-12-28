@@ -1,6 +1,9 @@
 # 09, A song in layers
 
-Proposed on 2026-12-28. Nothing is built.
+Proposed and built on 2026-12-28. The player was proved on a private PipeWire with a
+virtual mixer: six takes landed 0.000 ms from their place, and the session had no gap.
+The rule for who played was checked against the levels of three real sessions. Still to
+run on a real mixer: the round trip with a cable, and an evening with the keyboard.
 
 One person plays a rhythm guitar, then a second one over it, then sings, then
 adds a bass. Each time they hear what they played before. Today a session is one
@@ -116,7 +119,7 @@ spec:
 ```
 
 A `Studio` without a phone names a backing track that has only `returns`
-([`studio-operator` plan 03](../../studio-operator/plans/completed/03-mute-an-input.md)).
+([`studio-operator` plan 03](../../../studio-operator/plans/completed/03-mute-an-input.md)).
 
 - **It shares the claim for the `Sink` with the splitter,** and PipeWire adds their
   sound. The claim keeps the name that it has today, which is a hash of the

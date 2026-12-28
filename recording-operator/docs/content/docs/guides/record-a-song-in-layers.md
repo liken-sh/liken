@@ -108,7 +108,7 @@ and closes the list again.
 3. Press the space bar. The recorder starts, which takes some seconds the first
    time. Then a big number counts one bar. **Play on the next 1.**
 4. Press the space bar to stop. The new row has the name of the input that you
-   played, such as `guitar`.
+   played, such as `guitar`, or of both when you sang and played at once.
 5. Press `enter` to listen. When you stop, the song goes back to the place where
    you started.
 6. If you want to play it again, press `backspace`. That records a new take of the
@@ -159,9 +159,10 @@ Every attempt with sound becomes a numbered take. Nothing deletes one.
 - **`X`** throws the take away, and the layer plays the last one that is left. A
   second press brings it back.
 - **`I`** gives the take another input. The page chooses the input that got
-  loudest, which can be wrong when a microphone hears a neighbor. Press `I` until
-  the row has the right one. That works later too, because all inputs were
-  recorded.
+  loudest, and each one that was nearly as loud for some seconds. That can be wrong
+  when a microphone hears a neighbor. After a take with a voice and a guitar, the
+  first press leaves only one of them. Press `I` until the row has the right ones.
+  That works later too, because all inputs were recorded.
 
 A take that nobody played isn't one, and the header says
 `nothing was heard, no take`.
@@ -223,7 +224,8 @@ later.
 
 The list also has the last 8 sessions that are in the archive and belong to no
 song. When you open one, each input with sound becomes a layer. That can take a
-moment.
+moment. The space bar opens it and records the next layer as soon as it is ready,
+and the header says `Starting` until then.
 
 Nothing is written until you change something or record a take. From then on, it is
 a song in the list. It has no tempo, because nobody played to a click.
@@ -335,8 +337,9 @@ The next take uses it. The takes that you have stay where they are.
 | `The layers can be some milliseconds late, because nobody has measured the round trip` | [Measure it](#measure-the-round-trip). The page says it once for each start of the screen. |
 | `This take can be some milliseconds late, because the player hasn't compared the clocks yet` | The take is saved. Listen to it, and record it again if it is late. |
 | `The take is cancelled`, with a reason | Nothing of it is in the song. The recorder or the player wasn't ready in 20 seconds, or another session has the mixer. When that is over, press the key again. |
-| `Nobody can hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song, and a take that runs goes on. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
+| `Nobody can hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
 | `The take isn't in the song yet`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
+| `files missing`, in the row of a layer | The files of its session aren't in the outbox or the archive, so the layer is silent. |
 | `The recording ended during the take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
 | `The recording ended, because nobody played for 30 minutes` | The song is still open. The next take starts another session. |
 | `Nobody knows which inputs of the session have sound`, with a reason | The old session has no layers yet. The archive or the player doesn't answer. |

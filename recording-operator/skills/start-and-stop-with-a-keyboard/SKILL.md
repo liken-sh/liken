@@ -538,6 +538,9 @@ the `tap` of an input is `POST` or ends in `+M`, or when the mixer hasn't report
 the key does nothing, and the foot of the screen says why.
 [Check the tap points](https://liken.sh/studio/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record)
 shows where to find it. A row whose mute the mixer doesn't report has no key.
+Neither has the row of a phone whose song you
+[play along to](https://liken.sh/recording/docs/guides/play-along/). The mixer mutes that input on purpose,
+because you hear the song from the splitter.
 
 **Somebody who types on this keyboard can mute a microphone.** Nothing logs which
 key it was. There is no solo here, because the solo of a mixer changes only its

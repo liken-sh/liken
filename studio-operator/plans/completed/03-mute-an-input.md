@@ -4,7 +4,7 @@ Proposed and built on 2026-12-28. A fake mixer proved it. No real mixer has been
 with it yet, and no API server has evaluated the admission policy.
 
 The studio's screen gets a key that mutes an input
-([`recording-operator` plan 09](../../../recording-operator/plans/09-a-song-in-layers.md)).
+([`recording-operator` plan 09](../../../recording-operator/plans/completed/09-a-song-in-layers.md)).
 People hear their inputs through the mixer, so only the mixer can mute one. Until
 now, no driver changes a setting of a mixer. This plan allows one exception, and
 only this one.
