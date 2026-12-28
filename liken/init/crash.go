@@ -246,7 +246,10 @@ var syslogPrefixRE = regexp.MustCompile(`^<\d+>\[\s*\d+\.\d+\] ?`)
 
 // crashMessage returns the line of the dump that best says what
 // happened. It prefers the "Kernel panic" line, then a "BUG:" line,
-// then an "Oops:" line, and otherwise the first non-empty line. The
+// then an "Oops:" line, and otherwise the first non-empty line. It
+// skips liken's own lines when it looks for those three, because the
+// boot after a crash prints that crash's summary to the kernel log
+// (settleCrashRecords), and a second crash dumps that line too. The
 // kernel can write arbitrary bytes into a panic message, and the
 // result is written to a YAML file and to the Kubernetes API, so the
 // result has only printable characters and is at most crashMessageCap
@@ -261,6 +264,9 @@ func crashMessage(text string) string {
 	}
 	for _, marker := range []string{"Kernel panic - not syncing:", "BUG:", "Oops:"} {
 		for _, line := range lines {
+			if strings.HasPrefix(line, "liken: ") {
+				continue
+			}
 			if idx := strings.Index(line, marker); idx >= 0 {
 				return sanitizeCrashMessage(line[idx:])
 			}

@@ -117,6 +117,43 @@ func TestCrashMessageFallsBackToTheBugLine(t *testing.T) {
 	}
 }
 
+// The boot after a crash prints the crash's summary to the kernel log,
+// so a second crash in that boot leaves a dump that has both.
+func TestCrashMessageIgnoresTheSummaryOfAnEarlierCrash(t *testing.T) {
+	cases := []struct {
+		name string
+		dump string
+		want string
+	}{
+		{
+			"two panics",
+			"<6>[    1.743568] liken: crash: last kernel Panic at 2026-12-27T23:37:25Z: Kernel panic - not syncing: sysrq triggered crash (records: /crash/1)\n" +
+				"<4>[    1.758882] Oops: divide error: 0000 [#1] SMP NOPTI\n" +
+				"<0>[    2.288043] Kernel panic - not syncing: Fatal exception",
+			"Kernel panic - not syncing: Fatal exception",
+		},
+		{
+			"an oops after a panic",
+			"<6>[    1.743568] liken: crash: last kernel Panic at 2026-12-27T23:37:25Z: Kernel panic - not syncing: sysrq triggered crash (records: /crash/1)\n" +
+				"<4>[    1.758882] Oops: divide error: 0000 [#1] SMP NOPTI",
+			"Oops: divide error: 0000 [#1] SMP NOPTI",
+		},
+		{
+			"a lockup, whose line does not start with BUG",
+			"<6>[    1.743568] liken: crash: last kernel Oops at 2026-12-27T23:37:25Z: BUG: unable to handle page fault (records: /crash/1)\n" +
+				"<0>[   48.100000] watchdog: BUG: soft lockup - CPU#1 stuck for 22s!",
+			"BUG: soft lockup - CPU#1 stuck for 22s!",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := crashMessage(c.dump); got != c.want {
+				t.Errorf("crashMessage returned %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestCrashMessageFallsBackToTheFirstLine(t *testing.T) {
 	msg := crashMessage("<6>[   12.0] nothing here says panic or BUG\n<6>[   12.1] more")
 	if msg != "nothing here says panic or BUG" {
