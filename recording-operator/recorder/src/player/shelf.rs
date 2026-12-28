@@ -43,12 +43,24 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-enum Slot {
+/// What is there of a block, and what a thread does with it next.
+#[derive(Default)]
+struct Slot {
+    stretch: Option<Arc<Stretch>>,
+    work: Work,
+}
+
+#[derive(Default)]
+enum Work {
     /// A thread is on it.
+    #[default]
     Reading,
     /// The outbox doesn't have all of its files.
     InArchive,
-    Ready(Arc<Stretch>, Instant),
+    Done,
+    /// Something was missing. A thread looks again after this moment, or at
+    /// once.
+    Again(Option<Instant>),
 }
 
 /// One layer as it was loaded.
@@ -121,7 +133,7 @@ impl Strip {
         let slots = lock(&self.slots);
         let mut block = place.div_euclid(BLOCK);
         while block * BLOCK < end {
-            let is_there = matches!(slots.get(&block), Some(Slot::Ready(..)));
+            let is_there = slots.get(&block).is_some_and(|slot| slot.stretch.is_some());
             if !is_there && self.has_sound(block) {
                 return (block * BLOCK - place).max(0) as u64;
             }
@@ -146,10 +158,7 @@ impl Strip {
     }
 
     pub fn block(&self, block: i64) -> Option<Arc<Stretch>> {
-        match lock(&self.slots).get(&block) {
-            Some(Slot::Ready(stretch, _)) => Some(Arc::clone(stretch)),
-            _ => None,
-        }
+        lock(&self.slots).get(&block)?.stretch.clone()
     }
 
     /// The places in a stretch at which a file is missing.
@@ -201,23 +210,24 @@ impl Plan {
         (AHEAD.as_secs_f64() * f64::from(self.sample_rate) / BLOCK as f64).ceil() as i64
     }
 
-    /// The next block that a reader of this store can do, and how far away it
-    /// is.
-    fn nearest(&self, strip: &Strip, store: Store, now: Instant) -> Option<i64> {
+    /// The next block that a reader of this store can do. One that already has a
+    /// part of its sound can wait, and the flag says so.
+    fn nearest(&self, strip: &Strip, store: Store, now: Instant) -> Option<(bool, i64)> {
         let slots = lock(&strip.slots);
         let first = self.place.div_euclid(BLOCK);
-        (first..=first + self.blocks_ahead())
-            .filter(|block| strip.has_sound(*block))
-            .find(|block| match slots.get(block) {
-                None => store == Store::Outbox,
-                Some(Slot::InArchive) => store == Store::Archive,
-                Some(Slot::Ready(stretch, read_at)) => {
-                    store == Store::Outbox
-                        && !stretch.missing.is_empty()
-                        && now.duration_since(*read_at) >= RETRY
-                }
-                Some(Slot::Reading) => false,
+        let blocks = (first..=first + self.blocks_ahead()).filter(|block| strip.has_sound(*block));
+        let is_next = |work: &Work| match work {
+            Work::InArchive => store == Store::Archive,
+            Work::Again(None) => store == Store::Outbox,
+            Work::Again(Some(at)) => store == Store::Outbox && *at <= now,
+            Work::Reading | Work::Done => false,
+        };
+        blocks
+            .filter_map(|block| match slots.get(&block) {
+                None => (store == Store::Outbox).then_some((false, block)),
+                Some(slot) => is_next(&slot.work).then_some((slot.stretch.is_some(), block)),
             })
+            .min()
     }
 
     /// Takes the most urgent work.
@@ -238,12 +248,12 @@ impl Plan {
         if let Some(strip) = unchecked {
             return Some(Job::Check(Arc::clone(strip)));
         }
-        let (strip, block) = self
+        let (strip, (_, block)) = self
             .strips
             .iter()
             .filter_map(|strip| Some((strip, self.nearest(strip, store, now)?)))
-            .min_by_key(|(_, block)| *block)?;
-        lock(&strip.slots).insert(block, Slot::Reading);
+            .min_by_key(|(_, next)| *next)?;
+        lock(&strip.slots).entry(block).or_default().work = Work::Reading;
         Some(Job::Block(Arc::clone(strip), block))
     }
 
@@ -256,7 +266,7 @@ impl Plan {
         };
         for strip in &self.strips {
             lock(&strip.slots).retain(|block, slot| {
-                matches!(slot, Slot::Reading)
+                matches!(slot.work, Work::Reading)
                     || near(*block, self.place, ahead)
                     || self
                         .fading
@@ -317,9 +327,11 @@ impl Shelf {
                         return Arc::new(strip);
                     };
                     // A file can be in the archive now that nobody had before.
-                    lock(&old.slots).retain(|_, slot| {
-                    !matches!(slot, Slot::Ready(stretch, _) if !stretch.missing.is_empty())
-                });
+                    for slot in lock(&old.slots).values_mut() {
+                        if let Work::Again(at) = &mut slot.work {
+                            *at = None;
+                        }
+                    }
                     if !lock(&old.checks).faults.is_empty() {
                         *lock(&old.checks) = Checks::default();
                     }
@@ -493,11 +505,20 @@ impl Shelf {
         match job {
             Job::Check(strip) => self.check(strip, store, directories),
             Job::Block(strip, block) => {
-                let slot = self.block(strip, *block, store, directories, renderer);
-                if let Slot::Ready(stretch, _) = &slot {
-                    lock(&strip.checks).look(*block, !stretch.missing.is_empty());
+                let found = self.block(strip, *block, store, directories, renderer);
+                let is_missing = found.as_ref().map(|stretch| !stretch.missing.is_empty());
+                if let Some(is_missing) = is_missing {
+                    lock(&strip.checks).look(*block, is_missing);
                 }
-                lock(&strip.slots).insert(*block, slot);
+                let mut slots = lock(&strip.slots);
+                let slot = slots.entry(*block).or_default();
+                slot.work = match is_missing {
+                    None => Work::InArchive,
+                    Some(true) => Work::Again(Some(Instant::now() + RETRY)),
+                    Some(false) => Work::Done,
+                };
+                // What was there plays until this one is.
+                slot.stretch = found.map(Arc::new).or(slot.stretch.take());
             }
         }
     }
@@ -551,6 +572,7 @@ impl Shelf {
         }
     }
 
+    /// Reads a block, or returns `None` when only a reader of the archive can.
     fn block(
         &self,
         strip: &Strip,
@@ -558,7 +580,7 @@ impl Shelf {
         store: Store,
         directories: &HashMap<String, Option<String>>,
         renderer: &mut Renderer,
-    ) -> Slot {
+    ) -> Option<Stretch> {
         let mut is_elsewhere = false;
         let mut read = |cut: &Cut, track: &Track, first: u64, samples: &mut [f32]| {
             if is_elsewhere {
@@ -586,10 +608,19 @@ impl Shelf {
         };
         let stretch = renderer.render(&strip.cuts, block * BLOCK, BLOCK as usize, &mut read);
         if is_elsewhere {
-            return Slot::InArchive;
+            return None;
         }
-        Slot::Ready(Arc::new(stretch), Instant::now())
+        Some(stretch)
     }
+}
+
+/// Lets every other thread have the CPU first, for work that only the screen
+/// waits for. It lasts until the thread ends.
+pub fn yield_the_cpu() {
+    /// The highest number is 19, and a thread begins with 0.
+    const LATER: i32 = 15;
+    // On Linux, this changes the calling thread only, and needs no privilege.
+    let _ = rustix::process::setpriority_process(None, LATER);
 }
 
 /// Lets a recorder that writes to the same disk go first. The kernel ignores
@@ -771,6 +802,62 @@ mod tests {
         assert_eq!(sample(&strips[0], 10_000), Some(0.5));
     }
 
+    /// A layer with a track that is there and one that isn't.
+    fn half() -> Load {
+        let mut song = load(vec![piece(0, 48_000, 0)]);
+        let tracks = &mut song.layers[0].pieces[0].tracks;
+        tracks.push(tracks[0].clone());
+        tracks[1].name = "vocal".into();
+        song
+    }
+
+    #[test]
+    fn what_a_layer_has_stays_while_a_thread_reads_it_again() {
+        let rig = rig(Store::Archive);
+        let strips = rig.shelf.load(&half(), 0);
+        rig.shelf.read_all();
+        assert_eq!(sample(&strips[0], 10_000), Some(0.5));
+        for store in [Store::Outbox, Store::Archive] {
+            let later = Instant::now() + RETRY;
+            let job = lock(&rig.shelf.shared.0).next(store, later);
+            assert!(matches!(job, Some(Job::Block(_, 0))));
+            assert_eq!(sample(&strips[0], 10_000), Some(0.5));
+            assert!(strips[0].available(0) > 0);
+            let mut renderer = Renderer::new(48_000);
+            let directories = Arc::clone(&lock(&rig.shelf.shared.0).directories);
+            rig.shelf
+                .work(&job.unwrap(), store, &directories, &mut renderer);
+            assert_eq!(sample(&strips[0], 10_000), Some(0.5));
+        }
+    }
+
+    #[test]
+    fn a_load_keeps_what_a_layer_has_until_it_is_read_again() {
+        let rig = rig(Store::Archive);
+        rig.shelf.load(&half(), 0);
+        rig.shelf.read_all();
+        let strips = rig.shelf.load(&half(), 0);
+        assert_eq!(sample(&strips[0], 10_000), Some(0.5));
+        let samples = vec![0.25; 96_000];
+        rig.disk
+            .track(Store::Archive, DIRECTORY, "vocal", 48_000, &samples);
+        rig.shelf.read_all();
+        assert_eq!(sample(&strips[0], 10_000), Some(0.75));
+    }
+
+    #[test]
+    fn a_block_that_nobody_has_comes_before_one_with_something_missing() {
+        let rig = rig(Store::Outbox);
+        let mut song = half();
+        song.layers[0].pieces[0].frames = 30 * 48_000;
+        rig.shelf.load(&song, 0);
+        rig.shelf.read_all();
+        rig.shelf.look(5 * 48_000, None);
+        let later = Instant::now() + RETRY;
+        let job = lock(&rig.shelf.shared.0).next(Store::Outbox, later);
+        assert!(matches!(job, Some(Job::Block(_, block)) if block > 30));
+    }
+
     #[test]
     fn a_file_that_is_too_short_is_said() {
         let rig = rig(Store::Outbox);
@@ -783,6 +870,18 @@ mod tests {
             message.contains("has only 1920000 of 1968000 frames"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_thread_that_yields_is_the_only_one_that_waits() {
+        let nice = || rustix::process::getpriority_process(None).unwrap();
+        let before = nice();
+        let yielded = thread::spawn(move || {
+            yield_the_cpu();
+            nice()
+        });
+        assert_eq!(yielded.join().unwrap(), 15);
+        assert_eq!(nice(), before);
     }
 
     #[test]

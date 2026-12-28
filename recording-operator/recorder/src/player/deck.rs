@@ -529,12 +529,17 @@ impl Deck {
     fn write(&mut self, from: u64) {
         let taken = self.tape.taken();
         let lead = self.frames(LEAD).max(4 * self.tape.cycle()).min(Tape::MOST);
-        // When the mixdown was held up, the Sink took frames that weren't there.
-        // They are lost, and what comes next is written behind the edge.
         let from = if self.written < taken {
+            // The mixdown was held up, and the Sink took frames that weren't
+            // there. The ones up to the edge come too soon for a sound, and the
+            // tape still has old ones in their slots.
+            let missed = self.edge.saturating_sub(taken);
+            self.tape.write(taken, &vec![[0.0; 2]; missed as usize]);
+            self.drop_all(taken, self.edge, Cause::Underrun);
             self.edge
         } else {
-            from
+            // Nothing may stay unwritten before the change.
+            from.min(self.written)
         };
         let to = (taken + lead).max(self.edge + 1);
         if from >= to {
@@ -830,6 +835,24 @@ pub(super) mod tests {
             self.now += CYCLE * 1_000_000_000 / 48_000;
         }
 
+        /// The Sink takes cycles, and the mixdown doesn't run.
+        fn stall(&mut self, cycles: u64) {
+            for _ in 0..cycles {
+                let reading = Reading {
+                    clock_id: 60,
+                    position: self.clock,
+                    rate: 48_000,
+                    nanoseconds: self.now,
+                    duration: CYCLE,
+                    delay: 0,
+                };
+                let out = self.reel.play(CYCLE as usize, reading);
+                self.out.extend(out);
+                self.clock += CYCLE;
+                self.now += CYCLE * 1_000_000_000 / 48_000;
+            }
+        }
+
         fn state(&self) -> State {
             match self.deck.board.next(0, Duration::ZERO) {
                 Next::State(_, state) => *state,
@@ -934,7 +957,7 @@ pub(super) mod tests {
         assert_eq!(state.dropouts, []);
         // The sound never stops between the two.
         let first = rig.first_sound().unwrap() + 300;
-        assert!(rig.out[first..].iter().all(|frame| frame[0] > 0.45));
+        assert!(rig.out[first..].iter().all(|frame| frame[0] > 0.225));
     }
 
     #[test]
@@ -1098,21 +1121,7 @@ pub(super) mod tests {
         let mut rig = loaded(whole(50));
         rig.play(take("r1", 0, 0)).unwrap();
         rig.run(1.5);
-        // The mixdown doesn't run for 0.4 seconds.
-        for _ in 0..20 {
-            let reading = Reading {
-                clock_id: 60,
-                position: rig.clock,
-                rate: 48_000,
-                nanoseconds: rig.now,
-                duration: CYCLE,
-                delay: 0,
-            };
-            let out = rig.reel.play(CYCLE as usize, reading);
-            rig.out.extend(out);
-            rig.clock += CYCLE;
-            rig.now += CYCLE * 1_000_000_000 / 48_000;
-        }
+        rig.stall(20);
         rig.run(1.5);
         let state = rig.state();
         assert_eq!(state.dropouts.len(), 1, "{:?}", state.dropouts);
@@ -1121,6 +1130,34 @@ pub(super) mod tests {
         assert!((9_000..13_000).contains(&length), "{length}");
         // The song went on, so the take is still at one place.
         assert_eq!(state.anchors.len(), 1);
+        assert!(rig.out.last().unwrap()[0] > 0.0);
+    }
+
+    #[test]
+    fn a_stall_never_plays_what_the_tape_had_before() {
+        let mut rig = loaded(whole(2));
+        rig.play(take("r1", 0, 0)).unwrap();
+        // The tape comes around after 2.7 seconds. So the slots that come next
+        // have the layer from then, and the song is silent here.
+        rig.run(3.7);
+        let from = rig.out.len();
+        rig.stall(15);
+        rig.run(0.5);
+        let loud = rig.out[from..].iter().position(|frame| frame[0] != 0.0);
+        assert_eq!(loud, None);
+        let state = rig.state();
+        assert_eq!(state.dropouts.len(), 1, "{:?}", state.dropouts);
+    }
+
+    #[test]
+    fn the_sink_can_pass_the_edge_while_the_mixdown_writes() {
+        let mut rig = loaded(whole(50));
+        rig.play(take("r1", 0, 0)).unwrap();
+        rig.run(1.0);
+        rig.stall(15);
+        rig.deck.write(rig.deck.written);
+        rig.run(1.0);
+        assert_eq!(rig.state().dropouts.len(), 1);
         assert!(rig.out.last().unwrap()[0] > 0.0);
     }
 

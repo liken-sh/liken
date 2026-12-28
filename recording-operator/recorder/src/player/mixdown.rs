@@ -17,6 +17,33 @@ use crate::player::tape::Frame;
 /// How long a change of the mix takes, in seconds.
 const RAMP_SECONDS: f64 = 0.01;
 
+/// How loud a layer with the level 1 is. Several layers with normal headroom
+/// then fit below [`KNEE`].
+const LAYERS: f32 = 0.5;
+
+/// Up to this level, everything goes out as it is. Above it, the sound gets
+/// louder more and more slowly, and never reaches [`CEILING`]. The rest of full
+/// scale is for a song that the splitter plays on the same Sink.
+const KNEE: f32 = 0.5;
+const CEILING: f32 = 0.75;
+
+/// Presses a sample together. The curve has no corner, and each sample depends
+/// on itself only, so nothing clicks and nothing comes later.
+fn limit(sample: f32) -> f32 {
+    let over = sample.abs() - KNEE;
+    if over <= 0.0 {
+        return sample;
+    }
+    let room = CEILING - KNEE;
+    // A file with a sample that is no number is silent there.
+    let level = KNEE + room * over / (room + over);
+    if level.is_finite() {
+        level.copysign(sample)
+    } else {
+        0.0
+    }
+}
+
 /// The most frames that are rendered in one step.
 const STEP: usize = 1_024;
 
@@ -412,14 +439,8 @@ impl Mixdown {
             for pass in &self.passes {
                 self.render_pass(pass, first, out, &mut gains[..out.len()]);
             }
-            // This goes to a mixer and its speakers, so the sum of loud layers
-            // stays in full scale, and a broken file is silent.
             for sample in out.iter_mut().flatten() {
-                *sample = if sample.is_finite() {
-                    sample.clamp(-1.0, 1.0)
-                } else {
-                    0.0
-                };
+                *sample = limit(*sample);
             }
         }
     }
@@ -452,7 +473,7 @@ impl Mixdown {
             if curves.iter().any(|c| c.constant(first, end) == Some(0.0)) {
                 continue;
             }
-            gains.fill(1.0);
+            gains.fill(LAYERS);
             for curve in curves {
                 curve.apply(first, gains);
             }
@@ -671,7 +692,7 @@ mod tests {
         rig.start(SECOND as i64, None);
         rig.play(SECOND);
         // The file is louder on the left.
-        assert_eq!(rig.out[10_000], [0.75, 0.375]);
+        assert_eq!(rig.out[10_000], [0.375, 0.1875]);
         assert_eq!(rig.left(0), 0.0);
     }
 
@@ -683,7 +704,7 @@ mod tests {
         rig.play(5_000);
         rig.mix(heard(&[("l1", 0.0)]));
         rig.play(5_000);
-        assert_eq!((rig.left(5_000), rig.left(5_240)), (0.5, 0.25));
+        assert_eq!((rig.left(5_000), rig.left(5_240)), (0.25, 0.125));
         assert_eq!(rig.left(5_480), 0.0);
         assert!(rig.largest_step() < 0.003, "{}", rig.largest_step());
     }
@@ -710,10 +731,10 @@ mod tests {
         rig.start(3 * SECOND as i64, None);
         rig.play(3_000);
         // The two cross over.
-        assert!((rig.left(3_120) - 0.5).abs() < 1e-6);
+        assert!((rig.left(3_120) - 0.25).abs() < 1e-6);
         rig.mixdown.end_at(6_000, Some(8_000));
         rig.play(3_000);
-        assert_eq!((rig.left(8_000), rig.left(8_240)), (0.5, 0.0));
+        assert_eq!((rig.left(8_000), rig.left(8_240)), (0.25, 0.0));
         rig.start(SECOND as i64, None);
         rig.play(1_000);
         rig.mixdown.stop(10_000);
@@ -734,7 +755,7 @@ mod tests {
         };
         rig.start(48_000, Some(take));
         rig.play(10_000);
-        assert_eq!((rig.left(5_000), rig.left(5_240)), (0.75, 0.25));
+        assert_eq!((rig.left(5_000), rig.left(5_240)), (0.375, 0.125));
         assert!(rig.largest_step() < 0.004);
     }
 
@@ -797,12 +818,12 @@ mod tests {
         let first = there as i64 - 240;
         assert_eq!((lost[0].from, lost[0].cause), (first, Cause::FileLate));
         assert_eq!(lost.last().unwrap().to, there as i64 + 15_000);
-        assert_eq!((rig.left(4_760), rig.left(5_000)), (0.5, 0.0));
+        assert_eq!((rig.left(4_760), rig.left(5_000)), (0.25, 0.0));
 
         rig.shelf.look(there as i64, None);
         rig.shelf.read_all();
         assert_eq!(rig.play(5_000), []);
-        assert_eq!(rig.left(24_000), 0.5);
+        assert_eq!(rig.left(24_000), 0.25);
         assert!(rig.largest_step() < 0.003);
     }
 
@@ -841,24 +862,43 @@ mod tests {
         rig.load(&load(vec![changed, whole("l2")]));
         rig.play(5_000);
         // The files aren't there yet, so the old one goes on.
-        assert_eq!(rig.left(9_999), 0.75);
+        assert_eq!(rig.left(9_999), 0.375);
         rig.shelf.read_all();
         rig.play(5_000);
-        assert_eq!(rig.left(14_999), 0.5);
+        assert_eq!(rig.left(14_999), 0.25);
         rig.load(&load(vec![whole("l3")]));
         rig.shelf.read_all();
         rig.play(5_000);
-        assert_eq!(rig.left(19_999), 0.25);
+        assert_eq!(rig.left(19_999), 0.125);
         assert!(rig.largest_step() < 0.005, "{}", rig.largest_step());
         assert_eq!(rig.mixdown.voices.len(), 1);
     }
 
     #[test]
-    fn loud_layers_stay_in_full_scale() {
-        let mut rig = rig(&load(vec![whole("l1"), whole("l2"), whole("l3")]));
-        rig.mix(heard(&[("l1", 1.0), ("l2", 1.0), ("l3", 1.0)]));
-        rig.start(SECOND as i64, None);
-        rig.play(5_000);
-        assert_eq!(rig.left(4_000), 1.0);
+    fn a_sample_that_is_no_number_is_silent() {
+        let broken = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+        assert_eq!(broken.map(limit), [0.0; 3]);
+    }
+
+    #[test]
+    fn loud_layers_are_pressed_together_and_never_cut_off() {
+        let ids = ["l1", "l2", "l3", "l4", "l5", "l6"];
+        let mut before = 0.0;
+        for count in 1..=ids.len() {
+            let layers: Vec<Layer> = ids[..count].iter().map(|id| whole(id)).collect();
+            let mut rig = rig(&load(layers));
+            rig.mix(heard(&ids.map(|id| (id, 1.0))));
+            rig.start(SECOND as i64, None);
+            rig.play(2_000);
+            let level = rig.left(1_500);
+            // Two layers at -6 dBFS go through as they are.
+            if count <= 2 {
+                assert_eq!(level, 0.25 * count as f32);
+            }
+            // One more is always a little louder, and there is room above it.
+            assert!(level > before && level < 0.75, "{count}: {level}");
+            assert!(rig.largest_step() < 0.007, "{}", rig.largest_step());
+            before = level;
+        }
     }
 }

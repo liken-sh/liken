@@ -29,7 +29,7 @@ def click(rate, hertz):
         turn = math.tau * hertz * time
         body = math.sin(turn) * math.exp(-130 * time)
         knock = 0.4 * math.sin(2.72 * turn) * math.exp(-300 * time)
-        samples.append(min(time / 0.0004, 1) * (body + knock) * 0.6)
+        samples.append(min(time / 0.0004, 1) * (body + knock) * 0.21)
     return samples
 
 

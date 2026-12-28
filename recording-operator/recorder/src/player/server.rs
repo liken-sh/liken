@@ -14,7 +14,7 @@ use crate::http::{
 use crate::player::board::{Board, Next};
 use crate::player::contract::{Command, Load, Mix};
 use crate::player::deck::{Deck, Refused};
-use crate::player::shelf::{Shelf, yield_the_disk};
+use crate::player::shelf::{Shelf, yield_the_cpu, yield_the_disk};
 use crate::player::sounds;
 use crate::player::waves;
 use crate::session::Invalid;
@@ -180,6 +180,7 @@ impl Server {
             );
         };
         yield_the_disk();
+        yield_the_cpu();
         let Some(found) = sounds::find(self.shelf.files(), &request) else {
             let why = "The session is neither in the outbox nor in the archive".into();
             return answer(&mut connect(), ("404 Not Found", why));
@@ -204,6 +205,7 @@ impl Server {
             return answer(&mut connect(), (BUSY, "16 clients read already".into()));
         };
         yield_the_disk();
+        yield_the_cpu();
         send_head(&mut connect(), JSON_LINES)?;
         waves::stream(&self.shelf, &strip, &request, |line| {
             send_line(&mut connect(), line)

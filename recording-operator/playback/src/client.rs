@@ -376,6 +376,8 @@ struct Connection<'a> {
     _registry_listener: pw::registry::Listener,
     _core_listener: pw::core::Listener,
     registry: pw::registry::RegistryRc,
+    /// The log says that there is no profiler.
+    is_deaf: Cell<bool>,
 }
 
 impl<'a> Connection<'a> {
@@ -432,6 +434,7 @@ impl<'a> Connection<'a> {
             _registry_listener: registry_listener,
             _core_listener: core_listener,
             registry,
+            is_deaf: Cell::new(false),
         })
     }
 
@@ -538,10 +541,17 @@ impl<'a> Connection<'a> {
         };
         let news = self.news.borrow();
         clocks.look(news.graph.node(&clocks.device), news.cookie);
-        if profiler.is_none()
-            && let Some(id) = news.profiler
-        {
-            *profiler = Profiler::bind(&self.registry, id, clocks.clone());
+        if profiler.is_some() {
+            return;
+        }
+        *profiler = news
+            .profiler
+            .and_then(|id| Profiler::bind(&self.registry, id, clocks.clone()));
+        if profiler.is_none() && !self.is_deaf.replace(true) {
+            eprintln!(
+                "{}: this PipeWire has no profiler, so the clock of {} is unknown. A take gets its place from the time of day only, and can land late. Load libpipewire-module-profiler in PipeWire",
+                self.kept.name, clocks.device
+            );
         }
     }
 

@@ -105,6 +105,10 @@ replaces the mix before, and applies within 50 ms.
 | `click.beats`, `click.unit` | The time signature. The first beat of a bar has a higher click. In 6/8, the fourth one is a little higher too |
 | `click.muted` | Whether nobody hears the click. A count-in is heard all the same |
 
+The player halves the sum of the layers, so that several of them have space beside
+the click. Above -6 dBFS, it presses the sound together more and more, and nothing
+that goes out is above -2.5 dBFS. The click has peaks of about -12 dBFS.
+
 Mute and solo aren't in here. `control` turns them into these numbers, also for the
 layer that somebody is playing now. Another tempo moves the clicks that come, and
 no layer. The answers are 204 and 400, as for `/load`. A mix before the first load

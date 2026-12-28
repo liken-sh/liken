@@ -33,11 +33,14 @@ const (
 
 	// Eight stereo layers took 49 MiB, and 76 MiB with the page cache. The request
 	// covers a song with many more, because the kubelet evicts a pod first that
-	// uses more than it requested. The CPU request is
-	// below the one of the session's recorder, so the kernel runs that one first
-	// on a busy CPU. There is no CPU limit, because a throttled player is silent
-	// for a moment.
-	playerCPU         = "100m"
+	// uses more than it requested.
+	//
+	// The same layers took 0.03 of a CPU. On a busy CPU, the request is the
+	// player's share of the time, so it's higher than that: a player that waits
+	// for 200 ms is silent for a moment. It's below the one of the session's
+	// recorder, which gets the larger share. There is no CPU limit, because a
+	// throttled player would be silent too.
+	playerCPU         = "250m"
 	playerMemory      = "128Mi"
 	playerMemoryLimit = "512Mi"
 )

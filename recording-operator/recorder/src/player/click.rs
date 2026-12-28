@@ -5,8 +5,9 @@ use crate::player::contract::Click;
 /// How long one click sounds, in seconds.
 const LENGTH: f64 = 0.045;
 
-/// How loud the click is beside a layer.
-const LEVEL: f64 = 0.75;
+/// The factor for a highest sample of about 0.25, which is -12 dBFS. An input
+/// that was recorded with normal headroom is as loud.
+const LEVEL: f64 = 0.21;
 
 /// The frequencies of the first beat of a bar, of the others, and of the
 /// fourth one in 6/8. The first is a fifth above the others.
@@ -27,7 +28,7 @@ impl Sounds {
                     let attack = (time / 0.0004).min(1.0);
                     let body = turn.sin() * (-130.0 * time).exp();
                     let knock = 0.4 * (2.72 * turn).sin() * (-300.0 * time).exp();
-                    (attack * (body + knock) * 0.8 * LEVEL) as f32
+                    (attack * (body + knock) * LEVEL) as f32
                 })
                 .collect()
         }))
@@ -163,9 +164,18 @@ mod tests {
         let [first, other, fourth] = [0, 1, 2].map(|sound| turns(sounds.get(sound)));
         assert!(first > fourth && fourth > other, "{first} {fourth} {other}");
         for sound in 0..3 {
-            let highest = sounds.get(sound).iter().fold(0.0f32, |h, s| h.max(s.abs()));
-            assert!((0.4..0.9).contains(&highest), "{highest}");
             assert!(sounds.get(sound)[2_159].abs() < 0.003);
+        }
+    }
+
+    #[test]
+    fn a_click_is_as_loud_as_an_input_with_headroom() {
+        for rate in [44_100, 48_000, 96_000] {
+            let sounds = Sounds::new(rate);
+            for sound in 0..3 {
+                let peak = sounds.get(sound).iter().fold(0f32, |m, s| m.max(s.abs()));
+                assert!((0.21..0.27).contains(&peak), "{peak}");
+            }
         }
     }
 }
