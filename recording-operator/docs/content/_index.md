@@ -23,10 +23,15 @@ Start here:
 * [Record a session](/docs/guides/record-a-session/) from start to end.
 * [Start and stop with a keyboard](/docs/guides/start-and-stop-with-a-keyboard/),
   with a screen that shows whether the room is being recorded.
+* [Play along to a song](/docs/guides/play-along/) from a phone, without the part
+  that you play yourself.
+* [Record a song in layers](/docs/guides/record-a-song-in-layers/), one part over
+  the other.
 * [Troubleshoot a session](/docs/guides/troubleshoot/) that waits, has
   gaps, or isn't archived.
-* Reference: every field of a [`Recording`](/docs/reference/recordings/) and
-  a [`Recorder`](/docs/reference/recorders/).
+* Reference: every field of a [`Recording`](/docs/reference/recordings/), a
+  [`Recorder`](/docs/reference/recorders/), and a
+  [`Song`](/docs/reference/songs/).
 
 Two other operators come first. [`audio-operator`](https://liken.sh/audio/)
 publishes the audio interface, and

@@ -226,3 +226,8 @@ If Flux or `kubectl apply` owns the manifest, take `playAlong` out of it. The
 field `without` can stay behind in the `Recorder`, and has no effect alone.
 
 Then unmute the phone's channels on the mixer, or you don't hear the song at all.
+
+## Record your own song
+
+To play over your own music, [record a song in layers](/docs/guides/record-a-song-in-layers/).
+It can use the same return channels of the mixer.

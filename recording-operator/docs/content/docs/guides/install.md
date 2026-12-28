@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Install recording-operator and the Recording and Recorder resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders and the splitter of a song, and the tuner to reach audio-api, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording or Recorder objects, when kubectl reports no resource type recordings or recorders, or when Capturing is Unknown with RecorderUnreachable on every session."
+description: "Install recording-operator and the Recording, Recorder, and Song resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders and the splitter and the player of a song, and the tuner to reach audio-api, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording, Recorder, or Song objects, when kubectl reports no resource type recordings, recorders, or songs, or when Capturing is Unknown with RecorderUnreachable on every session."
 ---
 
 # Install the operator
@@ -52,7 +52,7 @@ images:
     newTag: <version>
 ```
 
-The recorder, the listener, the screen, and the splitter run at the same version as
+The recorder, the listener, the screen, the splitter, and the player run at the same version as
 the operator, so this entry pins all of their images. Don't leave it out. The base names the tag `:latest`, and a
 machine that already has a `:latest` of the recorder's image keeps using
 that one. After an upgrade, an old recorder could then get a session file
@@ -61,15 +61,20 @@ that it doesn't understand.
 Apply it with `kubectl apply -k` and the directory of your
 kustomization. The base puts these in the cluster:
 
-- the `Recording` and `Recorder` resource definitions, which are both
+- the `Recording`, `Recorder`, and `Song` resource definitions, which are all
   namespaced;
+- the `PriorityClass` `recorder-player`, for the pod that plays the
+  [layers of a song](/docs/guides/record-a-song-in-layers/). Its priority is -10,
+  below the 0 of a pod without a class, so on a full machine a session takes the
+  place of that pod. That pod never takes the place of another one;
 - the `recording-operator` `Deployment`, with one replica, and its
   `ServiceAccount` in `liken-system`;
 - a `ClusterRole` that lets the operator read every `Recording`,
   `Studio`, `Source`, and `Synthesizer`, write the status, the annotations, and the
   finalizer of a `Recording`, post `Event`s, create, read, and delete
   `Pod`s, `Job`s, and `ResourceClaim`s, create and delete `ConfigMap`s,
-  and check whether a `PersistentVolumeClaim` exists, in every namespace.
+  and read a `PersistentVolumeClaim`, in every namespace.
+  For the layers of a song, it also reads every `Song` and writes its status.
   For the screen of a `Recorder`, it also lets the operator write the
   status of a `Recorder`, and create, read, replace, and delete
   `Deployment`s, `ServiceAccount`s, and `RoleBinding`s. For the keys that take
@@ -79,7 +84,10 @@ kustomization. The base puts these in the cluster:
   allows `get` on `sources/audio`, the sound of every `Source`, because
   Kubernetes lets the operator give the screens only what it has itself. The
   operator never listens. It can also create pods that claim any audio
-  interface, so its token gives access to the sound in any case;
+  interface, so its token gives access to the sound in any case. For the mutes, it
+  allows reading every `Mixer` and `patch` on its status for the same reason. A
+  policy of `studio-operator` lets that `patch` change
+  [only the commands](https://liken.sh/studio/docs/guides/mute-an-input/#let-a-program-mute-inputs);
 - the `ClusterRole` `recorder-control`, which the operator binds to the
   `ServiceAccount` of a screen, in the namespace of its `Recorder`. It
   allows a screen to read the
@@ -99,8 +107,16 @@ kustomization. The base puts these in the cluster:
   the operator adds the `ServiceAccount` of its screen, and `get` on
   `sources/audio` for the `Source`s of its `Studio`. Don't add `rules` or
   `subjects` to these two in your kustomization, or each apply takes the
-  access away. `recorder-control`, `recorder-live`, and `recorder-tuner` are
-  the only `ClusterRole`s that the operator can bind;
+  access away;
+- the `ClusterRole` `recorder-layers`. When a `Recorder` has
+  [`spec.layers`](/docs/guides/record-a-song-in-layers/), the operator binds it to
+  the `ServiceAccount` of its screen, in the namespace of the `Recorder`. It allows
+  reading, creating, and changing the `Song`s there;
+- the `ClusterRole` `recorder-mute` and a `ClusterRoleBinding` of the same name,
+  which are both empty like `recorder-tuner`. When a `Recorder` has `spec.layers`,
+  the operator adds its screen, and the access to mute the inputs of the `Mixer`s
+  of its `Studio`. All of these screens share the role, so each one can mute the
+  `Mixer`s of the others. Don't add `rules` or `subjects` to these two either;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `recording-operator`.
 
@@ -376,6 +392,47 @@ The splitter has no password. Anyone who can reach its port can see whether a
 song plays, and choose which parts are out. It connects to nothing itself, so it
 needs no rule for outgoing traffic.
 
+### Let the operator and the screen reach the player
+
+This matters only for a `Recorder` with
+[`spec.layers`](/docs/guides/record-a-song-in-layers/). The operator reads the state
+of the player on TCP port 8080. The screen tells it what to play, and reads the
+state and the waves of the layers. If a policy denies incoming traffic in the
+namespace of your studio, allow both:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-player
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: player
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: liken-system
+          podSelector:
+            matchLabels:
+              app: recording-operator
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: recording-operator
+              app.kubernetes.io/component: screen
+      ports:
+        - { protocol: TCP, port: 8080 }
+```
+
+The player has no password. Anyone who can reach its port can play any session of
+the outbox and the archive into the room, and see the waves, but can't download the
+sound or change a file. The player connects to nothing itself, so it needs no rule
+for outgoing traffic.
+
 ### Let the tuner reach audio-api
 
 This matters only for a `Recorder` with
@@ -443,7 +500,8 @@ from its own registry, at its own tag. So if you change the operator's tag,
 theirs change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>`
 runs `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
 `ghcr.io/liken-sh/recording-operator-screen:<tag>`, and
-`ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The model that splits a
+`ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The player of a song's
+layers uses the recorder's image. The model that splits a
 song is in an image of its own, which `spec.playAlong.model.image` of a
 `Recorder` names.
 
@@ -526,6 +584,14 @@ Then delete the base, which removes the operator and the definitions. If
 you delete the base first, nothing is left to archive a session or to
 remove a `Recording`'s finalizer, and the definition of `Recording` stays in the
 cluster until you do that yourself.
+
+**This also deletes every `Song`,** and with it which take of which layer plays.
+The sound stays in the archive, and `session.yaml` has the takes as they were at the
+end of each session. To look up the later changes too, save the songs first:
+
+```sh
+kubectl get songs --all-namespaces -o yaml > songs.yaml
+```
 
 The archived files and both volume claims stay. The operator creates its
 `Lease` itself, so delete it with

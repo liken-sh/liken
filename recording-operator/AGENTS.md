@@ -3,12 +3,14 @@
 `recording-operator` is a Go Kubernetes operator, and `recorder/` is the
 Rust program that its pods and `Job`s run. `screen/` is the Rust program
 that draws a studio's state on a monitor, and `splitter/` the one that takes
-parts out of a song. `README.md` says what they are
+parts out of a song. `playback/` is the Rust crate that plays on a mixer, for the
+splitter and for the player in `recorder/`. `README.md` says what they are
 for.
 
 `recorder/README.md` is the contract between the operator and the recorder,
-`screen/README.md` is the one between `control` and the screen, and
-`splitter/README.md` the one of the splitter with both. The `testdata/` of
+`recorder/PLAYER.md` the one of the player with the operator and `control`,
+`screen/README.md` the one between `control` and the screen, and
+`splitter/README.md` the one of the splitter with the operator and `control`. The `testdata/` of
 each has an example of everything that passes between the two programs. The
 tests of both sides read those examples, so change them together.
 
@@ -164,7 +166,7 @@ People play or stop playing because of what the screen says:
 - **A level from the mixer is never on the screen of a session that records
   or is interrupted.** It would say that audio is being saved
   (`drawLive` in `livescreen.go`).
-- **Without `spec.live` and `spec.tuner`, nothing listens between
+- **Without `spec.live`, `spec.tuner`, and `spec.playAlong`, nothing listens between
   sessions.** With `spec.live`, no sound is captured either, only levels and
   notes, and the manual says so. The tuner does receive the sound, and nothing
   in `control` may write it anywhere or keep more than the detector needs.

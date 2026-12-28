@@ -1,7 +1,7 @@
 ---
 title: Start and stop with a keyboard
 weight: 25
-description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show the levels and the recording state, when somebody asks what the frame, the colors, or a label of the screen mean, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, or when the space bar does nothing."
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show the levels and the recording state, when somebody asks what the frame, the colors, or a label of the screen mean, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, when a key should mute an input of the mixer, or when the space bar does nothing."
 ---
 
 # Start and stop with a keyboard
@@ -159,7 +159,7 @@ Choose more than your longest session. Without the field, the limit is
 and `0s` means never.
 
 You can edit every field but `studio`. An edit applies to the next
-session, and one of `screen.darkAfter`, `live`, `playAlong`, or
+session, and one of `screen.darkAfter`, `live`, `playAlong`, `layers`, or
 `tuner.referenceHertz` to the running screen at once. Only another
 `screen.resourceClaimTemplateName`, and adding or removing `tuner`, restart
 the pod. For another `Studio`, create another `Recorder`.
@@ -511,6 +511,36 @@ the sound:
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":null}}'
 ```
+
+### Mute an input of the mixer
+
+With [`spec.layers`](/docs/guides/record-a-song-in-layers/), the keyboard can mute the
+inputs of a [`Mixer`](https://liken.sh/studio/docs/guides/connect-a-mixer/), on Ready
+and during a session:
+
+| Key | What it does |
+| --- | --- |
+| `1` to `0`, and with shift | Mutes the row with that number, or ends its mute. With shift, the digits are the rows 11 to 20. |
+| `↑` `↓` | Lights another row. |
+| `M` | Mutes the lit row, or ends its mute. |
+| `enter` | Opens [your songs](/docs/guides/record-a-song-in-layers/). It does nothing during a session. |
+| `/` | Shows all keys, and closes the list. |
+
+The key presses the mute button of the mixer, so everybody stops hearing the input.
+A row with several inputs, such as a drum kit that is a group of the `Studio`, is
+muted as a whole. The `mute` beside its name is what the mixer reports. So it is also
+right when somebody presses the button on the mixer.
+
+**The recording doesn't change.** A muted input is saved as before, and its wave
+stays green. For that, the mixer has to take the sound for USB before the mute. When
+the `tap` of an input is `POST` or ends in `+M`, or when the mixer hasn't reported it,
+the key does nothing, and the foot of the screen says why.
+[Check the tap points](https://liken.sh/studio/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record)
+shows where to find it. A row whose mute the mixer doesn't report has no key.
+
+**Somebody who types on this keyboard can mute a microphone.** Nothing logs which
+key it was. There is no solo here, because the solo of a mixer changes only its
+headphones.
 
 ### When the screen goes dark
 

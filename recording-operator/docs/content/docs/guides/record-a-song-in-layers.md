@@ -1,0 +1,353 @@
+---
+title: Record a song in layers
+weight: 28
+description: "Record a song one part at a time with the keyboard of a Recorder's screen: a guitar, then a voice over it, then a bass, each one played over the ones before. Covers spec.layers of a Recorder, two mixer channels that are fed from USB, the click, its tempo and the count-in, new takes and new layers, flags, mute and solo, opening an old session as a song, headphones, the files, and measuring the round trip with recorder measure and a cable. Use when somebody wants to overdub, multitrack, or build up a song alone, when a layer sounds late, when a take got the wrong input, when nobody hears the layers, or when the page of a song shows a message."
+---
+
+# Record a song in layers
+
+When you finish this guide, you can play a guitar, sing over it, and then add a
+bass, and hear everything that you played before while you play. You need only
+the keyboard of the studio.
+
+You need:
+
+- a [`Recorder` with a screen](/docs/guides/start-and-stop-with-a-keyboard/). A
+  layer can be any input that its sessions record;
+- a mixer with USB playback that is a
+  [`Mixer`](https://liken.sh/studio/docs/guides/connect-a-mixer/), with two
+  channels that nothing is plugged into. The earlier layers and the click come
+  back on them. If you [play along to a song](/docs/guides/play-along/), you can
+  use the same two;
+- on the machine that has the mixer, a quarter of a processor and 128 MiB of memory
+  that no other pod requests;
+- an outbox and an archive whose access mode isn't `ReadWriteOncePod`, because one
+  more pod reads them;
+- `audio-operator` with a `DeviceClass` for playback, which
+  [its install guide](https://liken.sh/audio/docs/guides/install/) calls
+  `audio-sink`.
+
+## 1. Name the return
+
+The program that plays the layers needs a backing track of the `Studio` with
+`returns`. If you have one for a phone, use that one. Otherwise add one that has
+only `returns`:
+
+```yaml
+apiVersion: studio.liken.sh/v1alpha1
+kind: Studio
+metadata:
+  name: practice-room
+  namespace: music
+spec:
+  sources:
+    - mixer: rack
+      channels:
+        - { number: 5, name: guitar }
+        - { number: 6, name: bass }
+        - { number: 11, name: vocal }
+  backingTracks:
+    - name: layers
+      returns: { mixer: rack, channels: [15, 16] }
+```
+
+The sessions have to record from the same mixer. Two interfaces have two clocks,
+and the layers would drift apart.
+
+On the mixer, switch the inputs 15 and 16 to USB, as
+[Set the mixer](https://liken.sh/studio/docs/guides/describe-the-wiring/#set-the-mixer)
+shows, and turn their faders up. These faders set how loud you hear the layers.
+All layers and the click share them.
+
+## 2. Turn it on
+
+Add `layers` to the `Recorder`:
+
+```yaml
+apiVersion: recording.liken.sh/v1alpha1
+kind: Recorder
+metadata:
+  name: practice
+  namespace: music
+spec:
+  studio: practice-room
+  outbox: { claimName: recording-outbox }
+  archive: { claimName: recordings }
+  timeZone: America/New_York
+  screen:
+    resourceClaimTemplateName: practice-screen
+  layers:
+    backingTrack: layers
+```
+
+Then wait for the player, the pod that plays the layers:
+
+```sh
+kubectl -n music wait recorder/practice --for=condition=LayersReady --timeout=2m
+kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type=="LayersReady")].message}{"\n"}'
+```
+
+Read the message also when the condition is `True`, because it ends with the
+warnings about the mixer. If it doesn't become `True`,
+[The layers of a song don't work](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work)
+has every reason. If a `NetworkPolicy` in the namespace denies incoming traffic,
+[let the operator and the screen reach the player](/docs/guides/install/#let-the-operator-and-the-screen-reach-the-player).
+
+Now [measure the round trip](#measure-the-round-trip) once. You can record without
+it, but each layer can then be some milliseconds late.
+
+## 3. Record the first song
+
+The foot of the screen shows the keys that help most now. `/` shows all of them,
+and closes the list again.
+
+1. On Ready, press `enter`. The screen lists your songs and the last sessions. Go
+   to `new song` with `↑`, and press `enter`.
+2. The first row is the click. Tap the tempo with `B`, or change it with `-` and
+   `=`. `enter` lets you hear it, and stops it again.
+3. Press the space bar. The recorder starts, which takes some seconds the first
+   time. Then a big number counts one bar. **Play on the next 1.**
+4. Press the space bar to stop. The new row has the name of the input that you
+   played, such as `guitar`.
+5. Press `enter` to listen. When you stop, the song goes back to the place where
+   you started.
+6. If you want to play it again, press `backspace`. That records a new take of the
+   lit layer, and keeps the one before. During a take, `backspace` keeps what you
+   played and counts in again.
+7. Press the space bar to record the next layer over it. This take ends by itself
+   when the other layers are over and you have played nothing for 4 seconds. You
+   can also stop it with the space bar.
+8. Press `esc` when you are done. The first press ends the recording of the room,
+   and the second one closes the song.
+
+**The room is recorded from the first take until you press `esc`,** also between
+the takes, so that the next one can start at once. The screen has a thin red frame
+all that time, and a thick one during a take. If you forget it, the recording ends
+after 30 minutes without a key, a take, or a sound above -45 dBFS. The time limit
+of the `Recorder`, `maxDuration`, applies too.
+
+## The keys of a song
+
+A key is a place on the keyboard. On a keyboard with another layout than the US
+one, it is the key at the place where a US keyboard has the letter.
+
+| Key | What it does |
+| --- | --- |
+| space | Records a new layer from this place, or stops. In a count-in in which you played nothing, it cancels the take. |
+| `enter` | Listens from this place, or stops. |
+| `backspace` | Records a new take of the lit layer. During a take, it starts over. |
+| `↑` `↓` | Lights another row. |
+| `←` `→` | Moves by a bar, or by a second in a song without a tempo. Hold it to go faster. |
+| shift with `←` or `→` | Goes to the flag before or after. |
+| `home` | Goes to the start. |
+| `F`, `N` | Puts a flag here or removes it, and gives it the next name. |
+| `1` to `0`, and with shift | Mutes the layer with that number, or ends its mute. With shift, the digits are the layers 11 to 20. |
+| `M`, `S` | Mutes the lit row, and puts the lit layer in solo. |
+| `C` | Mutes the click, or lets you hear it. |
+| `-` `=`, `B`, `R`, `K`, `G` | [The click](#the-click). |
+| `T`, `X`, `I` | [The take of the lit layer](#takes): the next one, throw it away, another input. |
+| `esc` | Ends the recording of the room, and then closes the song. |
+
+During a take, only the space bar, `backspace`, `↑`, `↓`, and the keys for mute,
+solo, and the click work.
+
+### Takes
+
+Every attempt with sound becomes a numbered take. Nothing deletes one.
+
+- **`T`** plays the next take of the lit layer.
+- **`X`** throws the take away, and the layer plays the last one that is left. A
+  second press brings it back.
+- **`I`** gives the take another input. The page chooses the input that got
+  loudest, which can be wrong when a microphone hears a neighbor. Press `I` until
+  the row has the right one. That works later too, because all inputs were
+  recorded.
+
+A take that nobody played isn't one, and the header says
+`nothing was heard, no take`.
+
+### Flags, and a part of a take
+
+Go to a place, or press the key while you listen, and set a flag with `F`. In a
+song with a tempo, it goes to the nearest bar. `N` names the flag at this place:
+`verse`, `chorus`, `bridge`, `solo`, or `outro`.
+
+To play only the chorus again, go to its flag, light the layer, and press
+`backspace`. You hear the old take during the count-in, and the new one replaces it
+from the flag to your last sound. After that, the old take goes on.
+
+### Mute and solo
+
+Mute and solo change what you hear, and nothing else. While a layer is in solo, you
+hear only the layers in solo, also the muted ones among them. The click goes on. A
+layer that you just played isn't muted, and joins a solo that is on.
+
+An input that you
+[muted on the main page](/docs/guides/start-and-stop-with-a-keyboard/#mute-an-input-of-the-mixer)
+stays muted in a song. The row of the new layer then shows the mute. While you
+record a new layer, `M` on its row ends the mute.
+
+### The click
+
+| Key | What it does |
+| --- | --- |
+| `B` | Tap the tempo, at least twice. |
+| `-` `=` | Makes the click slower or faster by 1, and with shift by 10. It goes from 40 to 240 beats per minute. |
+| `R` | The beats of a bar: 4/4, 3/4, 6/8, or 2/4. In 6/8, a click is an eighth. |
+| `K` | The count-in: 1 bar, 2 bars, or off. |
+| `C` | Mutes the click. You still hear the count-in. |
+| `G` | Goes back to the tempo that the layers were played to. |
+
+The first layer decides whether the song has a tempo. It has one when you heard a
+click or a count-in. If you mute the click and turn the count-in off before the
+first take, the song has none, and 4 seconds of silence come before each take after
+that.
+
+**Another tempo moves only the click.** The layers play as you played them. The row
+of the click then shows both tempos.
+
+## Use headphones for microphones
+
+You hear yourself through the mixer, and the layers come back through it. The
+click is in no file. But a microphone records what it hears in the room, and that
+includes the layers and the click from a loudspeaker. Nobody can take them out
+later.
+
+- **With a microphone in the room, use headphones.** For a voice, an acoustic
+  guitar, or drums, turn the loudspeakers down.
+- **With a cable into the mixer, loudspeakers are fine,** as for a synthesizer, or a
+  bass without an amplifier. Mute the open microphones on the main page if you want.
+  They are recorded all the same, and a layer has only the input that you played.
+
+## Open an old session as a song
+
+The list also has the last 8 sessions that are in the archive and belong to no
+song. When you open one, each input with sound becomes a layer. That can take a
+moment.
+
+Nothing is written until you change something or record a take. From then on, it is
+a song in the list. It has no tempo, because nobody played to a click.
+
+## What is saved
+
+An evening is one session, a `Recording` such as `practice-2026-12-28-200100`. It
+goes to the archive as [every session](/docs/guides/record-a-session/#5-find-the-files)
+does, with all of the inputs from the first take to `esc`. It takes the same space
+as any session of that length, and it doesn't save a song that you
+[play along to](/docs/guides/play-along/#what-a-session-saves).
+
+The song is a [`Song`](/docs/reference/songs/), which has no sound of its own. It
+says which stretch of which session each take is:
+
+```sh
+kubectl -n music get songs
+```
+
+- **Keep the files of the sessions.** A layer whose files are gone is silent. You
+  can delete a `Recording` that is archived, because the `Song` remembers its
+  directory.
+- **To find the takes without the cluster,** read `song.takes` in the
+  `session.yaml` of the session. `from` and `frames` are the stretch of the tracks,
+  and `at` is its place in the song, all in samples. It has the takes as they were
+  at the end of the session, without the ones that you threw away. Later changes are
+  only in the `Song`.
+- **Leave a `Song` out of a repository that Flux applies.** Each apply would take
+  back what somebody did with the keys.
+
+The page can't type, so give a song a title, or a layer another name, with
+`kubectl`. The first layer is number 0:
+
+```sh
+kubectl -n music patch song practice-2026-12-28-200100 --type=merge -p '{"spec":{"title":"Harbor Lights"}}'
+kubectl -n music patch song practice-2026-12-28-200100 --type=json -p '[{"op":"replace","path":"/spec/layers/0/name","value":"rhythm guitar"}]'
+```
+
+## Measure the round trip
+
+The converters and the USB of the mixer take some milliseconds that no program can
+know. Measure them once with a cable, and again after you change the mixer or its
+sample rate.
+
+**Do this while no session runs and no song is open.** The command plays eight short
+chirps on the return, and a session would record them.
+
+1. Connect an output of the mixer that has the return in it to a free input, such as
+   input 5. Turn off the phantom power of that input, **and mute it on the mixer**.
+   Otherwise its sound goes out again, and the loop can howl. Turn the loudspeakers
+   down.
+2. Print the claim, the image, and the arguments of the player:
+
+   ```sh
+   kubectl -n music get deployment practice-player -o jsonpath='{.spec.template.spec.resourceClaims[0].resourceClaimName}{"\n"}{.spec.template.spec.containers[0].image}{"\n"}{.spec.template.spec.containers[0].args}{"\n"}'
+   ```
+
+3. Put them into this pod. `--source-node` and `--return` are the same as in the
+   arguments of the player. `--in` is the channel that the cable goes to, with its
+   `number` in the `Studio`:
+
+   ```yaml
+   apiVersion: v1
+   kind: Pod
+   metadata:
+     name: measure-round-trip
+     namespace: music
+   spec:
+     restartPolicy: Never
+     resourceClaims:
+       - name: sink
+         resourceClaimName: <claim>
+     containers:
+       - name: measure
+         image: <image>
+         args: [measure, --source-node, <node>, --return, "15,16", --in, "5"]
+         resources:
+           claims:
+             - name: sink
+   ```
+
+4. Apply it, and read the result. It takes less than a minute:
+
+   ```sh
+   kubectl -n music wait pod/measure-round-trip --for=jsonpath='{.status.phase}'=Succeeded --timeout=1m
+   kubectl -n music logs measure-round-trip
+   ```
+
+   ```json
+   {"roundTrip":"6.08ms","bursts":8,"spread":"0.04ms"}
+   ```
+
+   If the pod fails, its log says why. Most often too few of the chirps came back,
+   so check the cable, the fader of the return, and the gain of the input.
+5. Write the result into the `Recorder`, or into its manifest if Flux owns it. Then
+   delete the pod, remove the cable, and end the mute:
+
+   ```sh
+   kubectl -n music patch recorder practice --type=merge -p '{"spec":{"layers":{"roundTrip":"6.08ms"}}}'
+   kubectl -n music delete pod measure-round-trip
+   ```
+
+The next take uses it. The takes that you have stay where they are.
+
+## When the page says that something is wrong
+
+| The page says | What to do |
+| --- | --- |
+| `The layers can be some milliseconds late, because nobody has measured the round trip` | [Measure it](#measure-the-round-trip). The page says it once for each start of the screen. |
+| `This take can be some milliseconds late, because the player hasn't compared the clocks yet` | The take is saved. Listen to it, and record it again if it is late. |
+| `The take is cancelled`, with a reason | Nothing of it is in the song. The recorder or the player wasn't ready in 20 seconds, or another session has the mixer. When that is over, press the key again. |
+| `Nobody can hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song, and a take that runs goes on. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
+| `The take isn't in the song yet`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
+| `The recording ended during the take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
+| `The recording ended, because nobody played for 30 minutes` | The song is still open. The next take starts another session. |
+| `Nobody knows which inputs of the session have sound`, with a reason | The old session has no layers yet. The archive or the player doesn't answer. |
+
+## Turn it off
+
+Remove `layers`. The operator removes the player, and the page of the songs is gone.
+Every `Song` and every file stays:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"layers":null}}'
+```
+
+If Flux or `kubectl apply` owns the manifest, take `layers` out of it.

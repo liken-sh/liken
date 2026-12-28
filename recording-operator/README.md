@@ -17,7 +17,7 @@ It depends on [`audio-operator`](../audio-operator/), which publishes the
 audio interface as a device that a pod can
 [claim](https://liken.sh/docs/concepts/claiming-hardware/), and on
 [`studio-operator`](../studio-operator/), whose `Studio` has the names of
-the channels. It mixes nothing and plays nothing back.
+the channels.
 
 A [`Recorder`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/)
 can show the state of the studio on a monitor, with the last seconds of sound
@@ -31,6 +31,11 @@ the room can
 [play that part](https://liken.sh/recording/docs/guides/play-along/). A session
 then also saves the song and each of its parts, in time with its own tracks. A
 fault of the song never costs one of those tracks.
+
+The keyboard can also
+[record a song in layers](https://liken.sh/recording/docs/guides/record-a-song-in-layers/):
+a guitar, then a voice over it, then a bass. A program plays the earlier layers and a
+click back into the mixer. Every take stays, and no key deletes sound.
 
 If the `Studio` names an instrument that plays over MIDI, a session also
 saves its notes, as a MIDI file that lines up with the audio. That needs
@@ -54,7 +59,12 @@ loudest player. Its pod then listens to the microphones all the time through
 the sound. `TunerReady` says whether it may. With `spec.playAlong`, one more pod
 listens to the channels of a phone all the time, splits the song into its parts,
 and plays the ones that are left back to the mixer. `PlayAlongReady` says whether
-it can.
+it can. With `spec.layers`, a pod plays the layers of a `Song`, and `LayersReady`
+says whether it can.
+
+A `Song` is music that somebody recorded in layers, also namespaced. It has the
+layers, the click, and every take. A take names a stretch of a `Recording`, so a
+`Song` has no sound of its own, and deleting one deletes no file.
 
 ## A session
 

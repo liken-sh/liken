@@ -392,6 +392,11 @@ namespace that is being deleted. So it lets the `Recording`s go.
 
 ## The session ended by itself
 
+The session of a [song in layers](/docs/guides/record-a-song-in-layers/) ends after
+30 minutes in which nobody pressed a key or played. Its reason is `Disarmed`, and
+the next take starts another one. Any other session ends by itself only at its time
+limit.
+
 `Capturing` is `False` with the reason `TimeLimitReached` when a session
 has lasted for its `spec.maxDuration`, counted from the first sample. The
 operator archives it like any other. It leaves `spec.armed` as it is, and a
@@ -584,7 +589,7 @@ If `PlayAlongReady` is `True` and something is still wrong:
 
 ### The layers of a song don't work
 
-With `spec.layers`, the operator runs the player, a pod that plays the earlier
+With [`spec.layers`](/docs/guides/record-a-song-in-layers/), the operator runs the player, a pod that plays the earlier
 layers of a [`Song`](/docs/reference/songs/) into the mixer. The condition
 `LayersReady` of the `Recorder` says whether it works. Nothing here has an effect
 on the space bar or a session.
@@ -601,7 +606,7 @@ on the space bar or a session.
 | `ContainerWaiting` | The kubelet can't start the container, and the message has its reason. |
 | `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The player has a lower priority than a session, so on a full machine it waits. |
 | `PlayerFailed` | The player runs and can't play, and the message has its own words. Often the mixer is off. |
-| `PlayerUnreachable` | The operator can't read the player's state. A `NetworkPolicy` that keeps the operator from port 8080 of the player is the usual cause. |
+| `PlayerUnreachable` | The operator can't read the player's state. A `NetworkPolicy` that [doesn't let it](/docs/guides/install/#let-the-operator-and-the-screen-reach-the-player) is the usual cause. |
 | `SongKindMissing` | The cluster has no `Song` kind. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
 | `AccessMissing` | The operator may not read `Song`s. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
 | `ScreenStarting` | The screen has no `ServiceAccount` yet, so its keys can't save a song. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
@@ -611,6 +616,27 @@ on the space bar or a session.
 kubectl -n music describe pod -l app.kubernetes.io/component=player
 kubectl -n music logs deployment/practice-player
 ```
+
+If `LayersReady` is `True` and something is still wrong:
+
+- **Nobody hears the layers.** Look at the mixer: the return channels have to take
+  their sound from [USB](/docs/guides/record-a-song-in-layers/#1-name-the-return),
+  with the fader up.
+- **One layer is silent.** Look for its mute, for a solo on another layer, and for a
+  take that is thrown away. If there is none, its files are gone from the archive.
+  The page doesn't say that.
+- **A layer is late.** [Measure the round
+  trip](/docs/guides/record-a-song-in-layers/#measure-the-round-trip).
+- **A layer has the wrong sound.** Light it and press `I` until its row has the right
+  input.
+- **The page says that the player doesn't answer.** A `NetworkPolicy` can keep the
+  screen from [reaching
+  it](/docs/guides/install/#let-the-operator-and-the-screen-reach-the-player).
+- **`enter` does nothing on Ready.** The screen can't read the `Song`s. Apply the
+  [base](/docs/guides/install/#1-apply-the-base) of the operator's version again.
+
+A key that [mutes an input](/docs/guides/start-and-stop-with-a-keyboard/#mute-an-input-of-the-mixer)
+has faults of its own, and the foot of the screen says what is wrong.
 
 ### The screen is dark or shows Unknown
 

@@ -33,8 +33,9 @@ sound. That needs [`midi-operator`](../midi-operator/).
   resolve, and `Ready` says whether one pod can reach every interface.
   For a studio with MIDI instruments, `InstrumentsReady` says whether
   their ports are there. For a studio with backing tracks, which are
-  songs that people play along to, `BackingTracksReady` says whether
-  each return has its playback device.
+  songs that people play along to or the return for a song that they
+  record in layers, `BackingTracksReady` says whether each return has
+  its playback device.
 - A `Mixer` is a mixing console, cluster-scoped. It selects the
   mixer's audio interface and gives its network address. The condition
   `Reachable` says whether the mixer answers.

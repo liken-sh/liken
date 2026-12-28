@@ -1,7 +1,7 @@
 ---
 title: Describe the wiring
 weight: 30
-description: "Write a Studio that names what is plugged into each channel of one or more audio interfaces, group the channels, join a synthesizer's MIDI ports to the channels of its sound, find which channel a cable uses, name the channels of a backing track such as a song from a phone and the return channels that send it back, and read the WiringValid, Ready, InstrumentsReady, and BackingTracksReady conditions. Use when setting up a studio for recording, when the notes of a keyboard belong with a recording, when people play along to a song, when a cable moved, when a Studio shows NoSink, SeveralSinks, NoMatch, SeveralMatches, SelectorError, SourcesOnSeveralNodes, or MidiPortNotFound, or before recording from two interfaces at once."
+description: "Write a Studio that names what is plugged into each channel of one or more audio interfaces, group the channels, join a synthesizer's MIDI ports to the channels of its sound, find which channel a cable uses, name the channels of a backing track such as a song from a phone and the return channels that send it back, or only the return channels for the layers of a song, and read the WiringValid, Ready, InstrumentsReady, and BackingTracksReady conditions. Use when setting up a studio for recording, when the notes of a keyboard belong with a recording, when people play along to a song, when a cable moved, when a Studio shows NoSink, SeveralSinks, NoMatch, SeveralMatches, SelectorError, SourcesOnSeveralNodes, or MidiPortNotFound, or before recording from two interfaces at once."
 ---
 
 # Describe the wiring
@@ -236,11 +236,10 @@ spec:
 ```
 
 - **`channels`** has one or two channels of the studio by name, with the
-  left one first. A group isn't allowed. Leave it out for a track that only
-  a program plays, such as the layers of a song that somebody records. Such
-  a track needs `returns`.
-- **`returns`** is optional for a track with `channels`. `mixer` is the `Mixer` that has the track's
-  channels, because a program takes the song from the interface that it
+  left one first. A group isn't allowed. A track that only a program plays
+  has [none](#a-backing-track-without-channels).
+- **`returns`** is optional for a track with `channels`. `mixer` is the
+  `Mixer` that has the track's channels, because a program takes the song from the interface that it
   sends it back to. `channels` has the numbers of the USB channels on
   which the program plays, one for each channel of the track. Choose
   numbers that nothing is plugged into. They are numbers and not names,
@@ -273,6 +272,23 @@ status:
 A program that plays the song back puts `class` and `selector` into its
 own `ResourceClaim`.
 
+### A backing track without channels
+
+Some songs come from a program and not from a phone. For example,
+[`recording-operator`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/)
+plays the earlier layers of a song while somebody records the next one.
+Such a track has only `returns`:
+
+```yaml
+  backingTracks:
+    - name: layers
+      returns: { mixer: rack, channels: [15, 16] }
+```
+
+`returns.channels` has one or two numbers, with the left one first. If the
+studio also has a track for a phone with `returns`, you need no second one,
+because both programs can play on the same return.
+
 ### Set the mixer
 
 The operator can't switch an input to USB, and it mutes one only when
@@ -284,7 +300,8 @@ settings yourself.
    Edit, select input 15, and on its **Channel** tab click **USB**. Do
    the same for input 16. An input takes the USB channel of its own
    number, unless someone changed it.
-2. **Mute the track's own channels,** `phone-left` and `phone-right`.
+2. **Mute the track's own channels,** `phone-left` and `phone-right`. A
+   track without `channels` has none to mute.
    Otherwise everyone hears the song twice, some seconds apart. A mute
    also tells the two ways to play apart: muted to play along, and open
    for the plain song when the computer is off.

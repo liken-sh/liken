@@ -194,6 +194,11 @@ lasts about 6.5 hours with the song and 10.7 hours without it.
 The outbox claim must let two pods of one machine use it, as `ReadWriteOnce` and
 `ReadWriteMany` do. With `ReadWriteOncePod`, sessions have no song.
 
+## Record one part over the other
+
+A session is one performance. To play over what you recorded before,
+[record a song in layers](https://liken.sh/recording/docs/guides/record-a-song-in-layers/).
+
 ## 4. Disarm
 
 ```sh
