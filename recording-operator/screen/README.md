@@ -281,7 +281,7 @@ without key caps and without the foot's hints, as it did before this field.
 | --- | --- |
 | `name` | `main`, `songs`, or `song` |
 | `header.state` | The first words of the header, such as `Between takes`. The main page has no `header`, and the words come from `state` |
-| `header.fact` | One fact beside the clock: the title or the date, the take, or a note such as `nothing was heard, no take` |
+| `header.fact` | One fact beside the clock: the title or the date, the take, a note such as `nothing was heard, no take`, or in a take after the last layer `your layers end at 0:47` |
 | `header.quiet` | `true` draws the fact in grey |
 | `header.action` | What the space bar does. Absent when it does nothing |
 | `taking` | `true` during a take, after its count-in |

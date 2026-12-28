@@ -80,20 +80,6 @@ func readKeys(keyboard io.Reader, heard func(keyPress)) error {
 	}
 }
 
-// readPresses calls press each time somebody presses the space bar, and letter
-// with the code of any other key.
-func readPresses(keyboard io.Reader, press func(), letter func(code uint16)) error {
-	return readKeys(keyboard, func(k keyPress) {
-		switch {
-		case k.repeat:
-		case k.code == spaceBar:
-			press()
-		default:
-			letter(k.code)
-		}
-	})
-}
-
 // keyboardNode is an input device that has a space bar.
 type keyboardNode interface {
 	io.ReadCloser
@@ -106,11 +92,8 @@ type keyboardNode interface {
 // several nodes, and only one of them reports a press.
 type keyboard struct {
 	open func() []keyboardNode
-	// press runs for each press, and found whenever the keyboard is there
-	// or gone.
-	press   func()
-	letters *letters
-	// keys gets every key when it is set, and press and letters get none.
+	// keys gets every key, and found runs whenever the keyboard is there or
+	// gone.
 	keys  *keyQueue
 	found func(bool)
 	log   func(string)
@@ -138,21 +121,14 @@ func (k keyboard) run(ctx context.Context) {
 // read returns after the first node fails and every node is closed.
 func (k keyboard) read(ctx context.Context, nodes []keyboardNode) error {
 	failed := make(chan error, len(nodes))
-	read, codes, changed := func(node io.Reader) error { return readKeys(node, k.keys.add) }, k.keys.codes, (<-chan struct{})(nil)
-	if k.keys == nil {
-		read = func(node io.Reader) error { return readPresses(node, k.press, k.letters.press) }
-		codes, changed = k.letters.codes, k.letters.changed
-	} else {
-		changed = k.keys.changed
-	}
 	for _, node := range nodes {
-		go func() { failed <- read(node) }()
+		go func() { failed <- readKeys(node, k.keys.add) }()
 	}
 	var first error
 	ended := 0
 	var allowed []uint16
 	for waits := true; waits; {
-		if wanted := codes(); !slices.Equal(wanted, allowed) {
+		if wanted := k.keys.codes(); !slices.Equal(wanted, allowed) {
 			allowed = wanted
 			k.allow(nodes, wanted)
 		}
@@ -161,7 +137,7 @@ func (k keyboard) read(ctx context.Context, nodes []keyboardNode) error {
 			ended, waits = 1, false
 		case <-ctx.Done():
 			waits = false
-		case <-changed:
+		case <-k.keys.changed:
 		}
 	}
 	for _, node := range nodes {

@@ -112,7 +112,7 @@ func (l *listening) expectAnswers(t *testing.T, want ...string) {
 	}
 }
 
-// sent has the PUTs as "take r2", and "load" and "mix".
+// sent has the requests as "take r2", and "load", "mix", and "unload".
 func (l *listening) sent() []string {
 	var list []string
 	for _, request := range l.puts("") {
@@ -121,6 +121,9 @@ func (l *listening) sent() []string {
 			var command playerCommand
 			_ = json.Unmarshal([]byte(request.body), &command)
 			name = command.Do + " " + command.Run
+		}
+		if name == "load" && request.body == "" {
+			name = "unload"
 		}
 		list = append(list, name)
 	}
@@ -349,6 +352,37 @@ func TestAFailedSongIsSentAgain(t *testing.T) {
 	})
 }
 
+func TestASongThatSomebodyLeftIsUnloaded(t *testing.T) {
+	unload := func(l *listening) { l.feed.unload() }
+	cases := []struct {
+		name  string
+		steps []func(*listening)
+		want  []string
+	}{
+		{"once", []func(*listening){unload}, []string{"load", "mix", "unload"}},
+		{"and again for the next connection", []func(*listening){unload, func(l *listening) { l.cut() }}, []string{"load", "mix", "unload", "unload"}},
+		{"while the player was gone", []func(*listening){func(l *listening) { l.kill() }, unload, func(l *listening) { l.revive() }}, []string{"load", "mix", "unload"}},
+		{"another song", []func(*listening){unload, func(l *listening) { l.feed.load(aSong(2, "l1")) }}, []string{"load", "mix", "unload", "load"}},
+		{"by the control before this one", []func(*listening){func(l *listening) {
+			l.feed.connect("")
+			next := newPlayerFeed(l.feed.ctx, l.feed.running, l.feed.transport, func() {}, func(string) {})
+			next.connect(fakePlayerAddress)
+		}}, []string{"load", "mix", "unload"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				l := newLoaded(t)
+				for _, step := range c.steps {
+					step(l)
+					wait(3 * second)
+				}
+				l.expectSent(t, c.want...)
+			})
+		})
+	}
+}
+
 func TestAfterTheConnectionTheSongAndTheMixGoOutAgainAndNoCommand(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
@@ -374,19 +408,12 @@ func TestThePlayerDiesInTheMiddleOfATake(t *testing.T) {
 		l.kill()
 		synctest.Wait()
 		heard := l.hear(t)
-		if heard.connected || heard.state.State != playerTaking || time.Since(heard.heardAt) > 50*time.Millisecond {
+		if heard.connected || heard.state.State != playerTaking || time.Since(heard.heardAt) > 50*time.Millisecond || *heard.state.At < 117600 || len(heard.state.Anchors) != 1 {
 			t.Errorf("after the end of the player, control has %+v", heard)
 		}
 		l.revive()
 		wait(3 * second)
 		l.expectState(t, playerReady)
-		last := l.feed.ofRun("r1")
-		if last == nil || *last.At < 117600 || len(last.Anchors) != 1 {
-			t.Errorf("the last line of the run is %+v", last)
-		}
-		if l.feed.ofRun("r0") != nil {
-			t.Error("there is a line of a run that never was")
-		}
 	})
 }
 

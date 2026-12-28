@@ -41,11 +41,11 @@ func TestWhatCountsAsAPress(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := 0
-			if err := readPresses(bytes.NewReader(bytes.Join(c.records, nil)), func() { got++ }, func(uint16) {}); !errors.Is(err, io.EOF) {
+			presses := newKeyQueue()
+			if err := readKeys(bytes.NewReader(bytes.Join(c.records, nil)), func(k keyPress) { presses.add(k) }); !errors.Is(err, io.EOF) {
 				t.Errorf("the reader ended with %v, want the error of the node", err)
 			}
-			if got != c.want {
+			if got := len(all(presses)); got != c.want {
 				t.Errorf("counted %d presses, want %d", got, c.want)
 			}
 		})
@@ -163,12 +163,12 @@ func TestEveryMaskHasTheSpaceBarAndTheShiftKeys(t *testing.T) {
 
 func TestAKeyboardThatComesBackWorksAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		fake, presses, found := &fakeKeyboard{}, atomic.Int32{}, atomic.Bool{}
+		fake, presses, found := &fakeKeyboard{}, newKeyQueue(), atomic.Bool{}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			keyboard{open: fake.open, press: func() { presses.Add(1) }, letters: newLetters(), found: found.Store, log: func(string) {}}.run(ctx)
+			keyboard{open: fake.open, keys: presses, found: found.Store, log: func(string) {}}.run(ctx)
 		}()
 		synctest.Wait()
 		fake.tap()
@@ -180,7 +180,7 @@ func TestAKeyboardThatComesBackWorksAgain(t *testing.T) {
 		fake.setAbsent(false)
 		wait(reopenDelay)
 		fake.tap()
-		if got := presses.Load(); got != 2 {
+		if got := len(all(presses)); got != 2 {
 			t.Errorf("counted %d presses, want one before and one after", got)
 		}
 		cancel()

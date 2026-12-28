@@ -34,10 +34,6 @@ const (
 	// commandLimit is how long a command can take from the key to its answer. A
 	// take that starts later would surprise people.
 	commandLimit = 3 * time.Second
-
-	// keptRuns is how many runs have their last line kept. The place of a take
-	// comes from the line of its run, also when another run has begun.
-	keptRuns = 8
 )
 
 // playerOutcome is what became of a command.
@@ -88,7 +84,7 @@ type playerBody struct {
 	asked <-chan struct{}
 	ask   func()
 
-	// body is nil before anybody wanted one, and number counts the bodies.
+	// body is nil while nobody wants one, and number counts the bodies.
 	body   []byte
 	number int
 	// answered is the number of the last body that this connection's player
@@ -127,8 +123,6 @@ type playerFeed struct {
 
 	state   *playerState
 	heardAt time.Time
-	// runs has the last line of each run, the newest at the end.
-	runs    []playerState
 	answers []playerAnswer
 
 	song, mix playerBody
@@ -218,13 +212,12 @@ func (f *playerFeed) disconnect() {
 
 func (f *playerFeed) hear(state playerState) {
 	f.state, f.heardAt = &state, time.Now()
-	if state.Run != "" {
-		f.runs = slices.DeleteFunc(f.runs, func(s playerState) bool { return s.Run == state.Run })
-		f.runs = append(f.runs, state)
-		f.runs = f.runs[max(len(f.runs)-keptRuns, 0):]
-	}
 	if !f.connected {
 		f.connected = true
+		if f.song.body == nil && state.Song != "" {
+			// The song is from the control before this one.
+			f.song.number++
+		}
 		f.song.ask()
 		f.mix.ask()
 	}
@@ -248,24 +241,20 @@ func (f *playerFeed) take() playerHearing {
 	return heard
 }
 
-// ofRun returns the last line about a run, or nil. It stays after the player is
-// gone.
-func (f *playerFeed) ofRun(run string) *playerState {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, state := range f.runs {
-		if state.Run == run {
-			return &state
-		}
-	}
-	return nil
-}
-
 // load says which song the player has to have, and mixes what people hear. Both
 // return at once.
 func (f *playerFeed) load(song playerLoad) { f.want(&f.song, song) }
 
 func (f *playerFeed) mixes(mix playerMix) { f.want(&f.mix, mix) }
+
+// unload says that the player has to have no song. It returns at once.
+func (f *playerFeed) unload() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.song.body, f.mix.body = nil, nil
+	f.song.number++
+	f.song.ask()
+}
 
 func (f *playerFeed) want(wish *playerBody, value any) {
 	body, _ := json.Marshal(value)
@@ -347,7 +336,7 @@ func (f *playerFeed) send(ctx context.Context, address string, command playerCom
 		return playerGone, ""
 	}
 	body, _ := json.Marshal(command)
-	status, said, err := putPlayer(ctx, f.transport, address, "/play", body, limit)
+	status, said, err := askPlayer(ctx, f.transport, address, http.MethodPut, "/play", body, limit)
 	f.note("/play", said, status, err)
 	switch {
 	case err != nil:
@@ -456,16 +445,21 @@ func (f *playerFeed) hinders(next waitingCommand) (playerOutcome, string) {
 }
 
 // keepSending sends the song or the mix once for each connection, and whenever
-// it changes. A body that a newer one replaced before it went out never does.
+// it changes. Without a song, it unloads the one that the player has. A body that
+// a newer one replaced before it went out never does.
 func (f *playerFeed) keepSending(wish *playerBody) {
 	for f.ctx.Err() == nil {
 		f.mu.Lock()
 		body, number, connection, requests, address := wish.body, wish.number, f.connection, f.requests, f.address
-		idle := !f.connected || wish.answered == number
+		idle := !f.connected || wish.answered == number || body == nil && wish == &f.mix
 		f.mu.Unlock()
 		var again <-chan time.Time
 		if !idle {
-			status, said, err := putPlayer(requests, f.transport, address, wish.path, body, playerTimeout)
+			method := http.MethodPut
+			if body == nil {
+				method = http.MethodDelete
+			}
+			status, said, err := askPlayer(requests, f.transport, address, method, wish.path, body, playerTimeout)
 			f.note(wish.path, said, status, err)
 			if err == nil && (status/100 == 2 || status == http.StatusBadRequest) {
 				f.mu.Lock()
@@ -493,9 +487,9 @@ func (f *playerFeed) note(path, said string, status int, err error) {
 	text := ""
 	switch {
 	case err != nil && f.ctx.Err() == nil:
-		text = fmt.Sprintf("sending PUT %s to the player: %v", path, err)
+		text = fmt.Sprintf("sending %s to the player: %v", path, err)
 	case err == nil && status/100 != 2:
-		text = fmt.Sprintf("the player answered PUT %s with %d: %s", path, status, said)
+		text = fmt.Sprintf("the player answered %s with %d: %s", path, status, said)
 	}
 	f.mu.Lock()
 	last := f.logged[path]
@@ -506,11 +500,11 @@ func (f *playerFeed) note(path, said string, status int, err error) {
 	}
 }
 
-// putPlayer returns the status and, for a refusal, what the player said.
-func putPlayer(ctx context.Context, transport http.RoundTripper, address, path string, body []byte, limit time.Duration) (int, string, error) {
+// askPlayer returns the status and, for a refusal, what the player said.
+func askPlayer(ctx context.Context, transport http.RoundTripper, address, method, path string, body []byte, limit time.Duration) (int, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://"+address+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, method, "http://"+address+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, "", err
 	}

@@ -104,6 +104,9 @@ func runControl() error {
 	c := newControl(client, recorderTransport(), openKeyboards, namespace, recorder, func(line string) {
 		fmt.Fprintf(os.Stderr, "recording-operator control: %s\n", line)
 	})
+	patient := recorderTransport()
+	patient.ResponseHeaderTimeout = soundsPatience
+	c.patient = patient
 	go func() {
 		if err := c.serve(ctx, listener); err != nil {
 			fmt.Fprintf(os.Stderr, "recording-operator control: serving the screen: %v\n", err)
@@ -117,7 +120,7 @@ func runControl() error {
 // recorderTransport connects to the recorders' pods. The deadlines bound
 // only the connection and the headers, because the body is a stream that
 // lasts as long as the session.
-func recorderTransport() http.RoundTripper {
+func recorderTransport() *http.Transport {
 	return &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 		ResponseHeaderTimeout: 10 * time.Second,

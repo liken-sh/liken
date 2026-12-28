@@ -151,9 +151,8 @@ func (p *pages) follow(f facts, levels []heardLevel, lasted time.Duration) {
 		return
 	}
 	mine := f.player != nil && f.player.Run == r.id
-	plays := mine && (f.player.State == playerListening || f.player.State == playerCountIn || f.player.State == playerLeadIn || f.player.State == playerTaking)
 	switch {
-	case plays:
+	case mine && plays(f.player):
 		r.begun, r.said = true, f.now
 		r.where = s.position(f)
 	case !r.begun && !mine:
@@ -175,6 +174,61 @@ func (p *pages) follow(f facts, levels []heardLevel, lasted time.Duration) {
 	if r.take {
 		p.followTake(f, levels, lasted)
 	}
+}
+
+// refused takes the reason why the player doesn't play a run. An answer for a run
+// that plays already is about nothing.
+func (p *pages) refused(f facts, id, why string) []effect {
+	if p.song != nil && p.song.run != nil && p.song.run.id == id && !p.song.run.begun {
+		p.stopRun(f)
+		p.complain(f, why)
+	}
+	return p.settle(f)
+}
+
+// stopFailed makes quiet send the stop again, if the player still plays that run.
+func (p *pages) stopFailed(id string) {
+	if p.quieted == id {
+		p.quieted = ""
+	}
+}
+
+// quiet stops a run that nobody follows. The player goes on alone when control
+// starts again in the middle of a take.
+func (p *pages) quiet(f facts) {
+	if f.player == nil || !plays(f.player) || f.player.Run == p.quieted || p.song != nil && p.song.run != nil {
+		return
+	}
+	p.do(playerCommand{Do: playStop, Run: f.player.Run})
+}
+
+func plays(player *playerState) bool {
+	switch player.State {
+	case playerListening, playerCountIn, playerLeadIn, playerTaking:
+		return true
+	}
+	return false
+}
+
+// busy reports whether somebody listens or waits for a take.
+func (p *pages) busy() bool { return p.song != nil && (p.song.run != nil || p.song.pending != nil) }
+
+// due returns the time until the next tick, and false when nothing moves. A tick
+// comes with each beat of a count-in, because the page shows its number.
+func (p *pages) due(f facts) (time.Duration, bool) {
+	if p.song == nil || p.song.run == nil {
+		return 0, false
+	}
+	s, r := p.song, p.song.run
+	next := lineGap
+	if click := s.base.Spec.Click; r.take && !r.inside && click != nil {
+		rate := float64(s.base.Spec.SampleRate)
+		beat := rate * 60 / s.view().Spec.Click.BeatsPerMinute
+		beats := float64(s.position(f)-r.beatOne) / beat
+		left := (math.Floor(beats+earlyBeat) + 1 - earlyBeat - beats) * beat / rate
+		next = min(next, time.Duration(math.Ceil(left*float64(time.Second/time.Millisecond)))*time.Millisecond)
+	}
+	return max(next, time.Millisecond), true
 }
 
 // endedItself follows a run that ended by itself.

@@ -5,9 +5,8 @@ package main
 // there: the splitter gets the new list, and the screen shows it. So a letter
 // and kubectl do the same.
 //
-// The space bar comes first. A letter goes to the loop of control through a
-// channel of its own, and is dropped when that is full, so no letter can hold
-// up the reader of the keyboard. The requests run beside the loop.
+// The space bar comes first. A letter is dropped when too many keys wait
+// (keyqueue.go), and its requests run beside the loop.
 
 import (
 	"context"
@@ -15,7 +14,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"sync/atomic"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
@@ -25,54 +23,7 @@ const (
 	// not the manager of the manifest that a person applied, so an apply of a
 	// manifest without the field leaves the choice alone.
 	partsFieldManager = "recording-operator-keys"
-
-	// letterRoom is how many letters can wait for the loop. The loop never
-	// waits for anything, so it takes one within milliseconds.
-	letterRoom = 16
 )
-
-// letters are the keys, beside the space bar, that control reads now, and what
-// they do. The loop sets them, and the reader of the keyboard uses them.
-type letters struct {
-	allowed atomic.Pointer[[]uint16]
-	// changed wakes the reader, which tells the kernel.
-	changed chan struct{}
-	pressed chan uint16
-}
-
-func newLetters() *letters {
-	l := &letters{changed: make(chan struct{}, 1), pressed: make(chan uint16, letterRoom)}
-	l.allowed.Store(new([]uint16))
-	return l
-}
-
-// codes returns the keys in order, without the space bar.
-func (l *letters) codes() []uint16 { return *l.allowed.Load() }
-
-// allow sets the keys. It returns at once.
-func (l *letters) allow(codes []uint16) {
-	slices.Sort(codes)
-	if slices.Equal(codes, l.codes()) {
-		return
-	}
-	l.allowed.Store(&codes)
-	select {
-	case l.changed <- struct{}{}:
-	default:
-	}
-}
-
-// press hands a key to the loop, unless it isn't one of the letters. It returns
-// at once.
-func (l *letters) press(code uint16) {
-	if !slices.Contains(l.codes(), code) {
-		return
-	}
-	select {
-	case l.pressed <- code:
-	default:
-	}
-}
 
 // partChoice is the parts that are out in one version of a Recorder.
 type partChoice struct {
@@ -117,14 +68,12 @@ type partKeys struct {
 // partAnswer is the result of one request, and nil when it failed.
 type partAnswer struct{ written *partChoice }
 
-// pressLetter takes a part out or brings it back.
-func (c *control) pressLetter(ctx context.Context, code uint16) {
-	name := c.parts()[code]
-	if name == "" || !c.reachable {
-		// The screen shows no letters, or can be out of date.
+// flipPart takes a part out or brings it back.
+func (c *control) flipPart(ctx context.Context, name string) {
+	if !c.reachable {
+		// The screen can be out of date.
 		return
 	}
-	c.dark.lightUp()
 	c.keysOfParts.waiting = append(c.keysOfParts.waiting, name)
 	c.sendLetters(ctx)
 }

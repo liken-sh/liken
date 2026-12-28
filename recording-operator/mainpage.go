@@ -66,7 +66,7 @@ func (p *pages) muteRow(f facts, row inputRow) {
 		p.complain(f, why)
 		return
 	}
-	muted := !row.muted()
+	muted := row.mutedNext()
 	var commands []muteInputs
 	for _, track := range row.tracks {
 		at := slices.IndexFunc(commands, func(m muteInputs) bool { return m.Mixer == track.mixer })

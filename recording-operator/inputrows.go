@@ -34,6 +34,9 @@ type inputTrack struct {
 	// muted is nil until the mixer reported it, and tap is empty until then.
 	muted *bool
 	tap   studio.Capture
+	// wanted is what a key asked for, until the mixer did it. It is nil without
+	// such a key.
+	wanted *bool
 }
 
 func (r inputRow) names() []string {
@@ -64,6 +67,12 @@ func (r inputRow) mutable() bool {
 // muted reports whether nobody hears the row.
 func (r inputRow) muted() bool {
 	return len(r.tracks) > 0 && !slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return t.muted == nil || !*t.muted })
+}
+
+// mutedNext returns what the next key does: the opposite of the last one, also when
+// the mixer hasn't done that yet.
+func (r inputRow) mutedNext() bool {
+	return slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return !*cmp.Or(t.wanted, t.muted) })
 }
 
 // unsafe returns why a mute would also change what is saved, or an empty

@@ -142,15 +142,13 @@ func (s *openedSong) waveOf(song *recording.Song, layer recording.Layer) string 
 	return fmt.Sprintf("%s-%d", layer.ID, held.version)
 }
 
-// layerOfWave returns the layer that a wave belongs to, for GET /waves.
-func (p *pages) layerOfWave(name string) (layer string, known bool) {
-	if p.song == nil {
-		return "", false
-	}
-	for id, wave := range p.song.waves {
-		if fmt.Sprintf("%s-%d", id, wave.version) == name {
-			return id, true
+// layersOfWaves returns the layer of each wave that a row names, for GET /waves.
+func (p *pages) layersOfWaves() map[string]string {
+	layers := map[string]string{}
+	if p.song != nil {
+		for id, wave := range p.song.waves {
+			layers[fmt.Sprintf("%s-%d", id, wave.version)] = id
 		}
 	}
-	return "", false
+	return layers
 }

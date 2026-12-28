@@ -99,7 +99,16 @@ func (p *pages) escape(f facts, _ keyPress) {
 	if !s.asked.IsZero() && f.room.shown == nil || f.room.shown != nil && f.room.shown.Metadata.Name != s.askedName {
 		p.unwanted = s.askedName
 	}
-	p.leaving = append(p.leaving, s)
+	p.closeSong(f)
+}
+
+// closeSong leaves the song. What isn't written yet still will be.
+func (p *pages) closeSong(f facts) {
+	if p.song.run != nil {
+		p.stopRun(f)
+	}
+	p.do(unloadPlayer{})
+	p.leaving = append(p.leaving, p.song)
 	p.song, p.open = nil, pageMain
 }
 

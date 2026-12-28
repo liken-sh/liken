@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -21,6 +22,11 @@ type fakeNetwork struct {
 	err    error
 	// oneWay carries each write to the API server and loses its answer.
 	oneWay bool
+	// writes has each request that changes something and that arrived, such as
+	// "PATCH songs/harbor".
+	writes []string
+	// asked has the kinds that control asked for.
+	asked map[string]bool
 }
 
 // reach leads to another API server from now on.
@@ -49,6 +55,16 @@ func (n *fakeNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	resource, _, name, _ := splitPath(r.URL.Path)
+	n.mu.Lock()
+	if n.asked == nil {
+		n.asked = map[string]bool{}
+	}
+	n.asked[resource] = true
+	if r.Method != http.MethodGet {
+		n.writes = append(n.writes, strings.TrimSuffix(r.Method+" "+resource+"/"+name, "/"))
+	}
+	n.mu.Unlock()
 	response, err := server.RoundTrip(r)
 	if err == nil && oneWay && r.Method != http.MethodGet {
 		_ = response.Body.Close()

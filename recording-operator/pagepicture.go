@@ -14,9 +14,9 @@ const shortestChart = 60
 // draw returns the page, and the message for the foot. An empty message leaves
 // the one of the room.
 func (p *pages) draw(f facts) (*picturedPage, string) {
-	message := p.complaint
-	if !f.now.Before(p.complaintUntil) {
-		message = ""
+	message := f.unwritten
+	if f.now.Before(p.complaintUntil) && p.complaint != "" {
+		message = p.complaint
 	}
 	switch {
 	case p.song != nil:
@@ -26,6 +26,9 @@ func (p *pages) draw(f facts) (*picturedPage, string) {
 				why = f.player.Message
 			}
 			message = "Nobody can hear the layers. " + why
+		}
+		if message == "" && p.song.session != nil {
+			message = f.noSounds
 		}
 		return p.drawSong(f), message
 	case p.open == pageSongs:
@@ -90,6 +93,10 @@ func (p *pages) header(f facts, song *recording.Song, actions map[string]action)
 	switch {
 	case p.note != "":
 		head.Fact = p.note
+	case s.taking() && s.run.over > 0 && s.position(f) >= s.run.over:
+		// People go on after the last layer, and wonder why it is silent.
+		end := float64(s.run.over) / float64(song.Spec.SampleRate)
+		head.Fact, head.Quiet = "your layers end at "+playingTime(end), true
 	case job != nil:
 		head.Fact = p.jobName(f, song, job) + ", " + takeWords(job.number)
 	case s.session != nil:
@@ -194,6 +201,9 @@ func (s *openedSong) chart(f facts, song *recording.Song) *picturedChart {
 	return chart
 }
 
+// earlyBeat is how much of a beat the number comes before it.
+const earlyBeat = .02
+
 // count returns the number before a take: the beat, or the seconds that are left.
 func (s *openedSong) count(f facts, song *recording.Song) *picturedCount {
 	if !s.taking() || s.run.inside {
@@ -211,7 +221,7 @@ func (s *openedSong) count(f facts, song *recording.Song) *picturedCount {
 	beat := float64(song.Spec.SampleRate) * 60 / click.BeatsPerMinute
 	beatOf := func(place int64) float64 { return float64(place-r.beatOne) / beat }
 	last := int(math.Ceil(beatOf(r.at)-.01)) - 1
-	now := min(last, max(int(math.Floor(beatOf(position)+.02)), int(math.Round(beatOf(r.from)))))
+	now := min(last, max(int(math.Floor(beatOf(position)+earlyBeat)), int(math.Round(beatOf(r.from)))))
 	bar := int(math.Floor(float64(now) / float64(click.Beats)))
 	left := int(math.Ceil(beatOf(r.at)/float64(click.Beats)-1e-6)) - bar
 	count := &picturedCount{Number: (now%click.Beats+click.Beats)%click.Beats + 1, Words: "last bar"}

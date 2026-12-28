@@ -27,7 +27,7 @@ type screenServer struct {
 	changed chan struct{}
 
 	overview *overview
-	// waves is nil while nothing plays the layers of a song.
+	// waves is nil when nothing plays the layers of a song.
 	waves *waves
 }
 

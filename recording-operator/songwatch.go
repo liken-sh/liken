@@ -79,13 +79,3 @@ func seenOf(watched *informer.Collection) kindSeen {
 	}
 	return kindThere
 }
-
-// openSong returns the name of the Song that the session on the screen records
-// takes for, and an empty name without one. After a restart, control finds the
-// open song in this way.
-func (s sight) openSong() string {
-	if r := s.active(); r != nil {
-		return r.Spec.Song
-	}
-	return ""
-}

@@ -183,6 +183,11 @@ func (p presser) create(client *apiclient.Client, from *recording.Recorder, at t
 	if from.Spec.PlaysAlong() != nil {
 		wanted.Spec.PlayAlong = &recording.BackingOf{Recorder: from.Metadata.Name}
 	}
+	return p.send(client, wanted)
+}
+
+// send creates a Recording.
+func (p presser) send(client *apiclient.Client, wanted *recording.Recording) answer {
 	body, err := json.Marshal(wanted)
 	if err != nil {
 		return answer{complaint: complain(err)}
@@ -191,8 +196,7 @@ func (p presser) create(client *apiclient.Client, from *recording.Recorder, at t
 	if err := createObject(client, recording.RecordingsIn(p.namespace), "Recording "+name, body, nil); err != nil {
 		p.log(fmt.Sprintf("creating the Recording %s: %v", name, err))
 		result := answer{complaint: complain(err)}
-		var refused *refusedCreate
-		if !errors.As(err, &refused) && !errors.Is(err, apiclient.ErrConflict) {
+		if !inTheWay(err) {
 			// The Recording can exist although the answer got lost.
 			result.created = name
 		}
@@ -200,6 +204,12 @@ func (p presser) create(client *apiclient.Client, from *recording.Recorder, at t
 	}
 	p.log(fmt.Sprintf("a key press created the Recording %s", name))
 	return answer{created: name}
+}
+
+// inTheWay reports whether the API server refused a create for good.
+func inTheWay(err error) bool {
+	var refused *refusedCreate
+	return errors.As(err, &refused) || errors.Is(err, apiclient.ErrConflict)
 }
 
 // complain returns what the screen says about a press that failed.

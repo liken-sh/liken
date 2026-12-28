@@ -68,7 +68,7 @@ type keyQueue struct {
 }
 
 func newKeyQueue() *keyQueue {
-	return &keyQueue{changed: make(chan struct{}, 1), ready: make(chan struct{}, 1)}
+	return &keyQueue{changed: make(chan struct{}, 1), ready: make(chan struct{}, 1), page: pageMain}
 }
 
 // want says which page is open, and which keys do something on it.

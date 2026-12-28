@@ -9,6 +9,9 @@ const (
 	// songForgotten is how long a room can be empty.
 	songForgotten = 30 * time.Minute
 
+	// stopAgain is the wait after a stop that failed.
+	stopAgain = time.Minute
+
 	// somebodyThere is in dBFS. A sound from there on is a person.
 	somebodyThere = -45.0
 )

@@ -29,7 +29,7 @@ type darkness struct {
 func (d *darkness) lightUp() { d.since = time.Time{} }
 
 // covers reports whether the screen is black instead of showing p. waits
-// means that the result of a press is still to come.
+// means that the result of a press is still to come, or that a song plays.
 func (d *darkness) covers(p picture, r *recording.Recorder, waits bool, does activity, now time.Time) bool {
 	d.due = nil
 	if r == nil || waits || !p.idle() {

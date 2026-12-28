@@ -1,10 +1,7 @@
 package main
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"syscall"
@@ -243,7 +240,7 @@ func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheBackingTrack(t *testin
 			r.recorders.splitter.says(backingLineNoModel)
 		}},
 		{"many letters", func(r *room) {
-			for range 3 * letterRoom {
+			for range 3 * keyRoom {
 				r.typeLetter("g")
 			}
 		}},
@@ -284,34 +281,6 @@ func TestAPatchThatHangsDoesNotDelayTheSpaceBar(t *testing.T) {
 		wait(second)
 		r.expectWithout(t, "vocals", "guitar")
 	})
-}
-
-// The reader of the keyboard must not wait for a loop that is busy.
-func TestLettersThatNobodyTakesDoNotHoldUpTheSpaceBar(t *testing.T) {
-	l := newLetters()
-	l.allow([]uint16{keyCodes["v"]})
-	var typed []byte
-	for range 10 * letterRoom {
-		typed = append(typed, keyRecord(keyEvent, keyCodes["v"], keyPressed)...)
-	}
-	typed = append(typed, keyRecord(keyEvent, keyCodes["x"], keyPressed)...)
-	typed = append(typed, keyRecord(keyEvent, spaceBar, keyPressed)...)
-	presses := 0
-	if err := readPresses(bytes.NewReader(typed), func() { presses++ }, l.press); !errors.Is(err, io.EOF) {
-		t.Errorf("the reader ended with %v, want the end of the keys", err)
-	}
-	if presses != 1 || len(l.pressed) != letterRoom {
-		t.Errorf("counted %d presses and %d letters, want 1 and the %d that have room", presses, len(l.pressed), letterRoom)
-	}
-}
-
-func TestOnlyALetterOfThePartsReachesTheLoop(t *testing.T) {
-	l := newLetters()
-	l.allow([]uint16{keyCodes["v"]})
-	l.press(keyCodes["x"])
-	if len(l.pressed) != 0 {
-		t.Error("a key that is no part's reached the loop")
-	}
 }
 
 func TestALetterNeverTouchesASession(t *testing.T) {

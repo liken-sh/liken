@@ -94,8 +94,8 @@ func (w backingWait) left(delay *float64, now time.Time) *float64 {
 	return new(max(tenth(left), 0.1))
 }
 
-// lookPlayAlong starts and stops what follows the splitter, tells it which
-// parts are out, and says which letters the keyboard may send.
+// lookPlayAlong starts and stops what follows the splitter, and tells it which
+// parts are out.
 func (c *control) lookPlayAlong(ctx context.Context) {
 	address, play := "", c.playsAlong()
 	if play != nil {
@@ -121,14 +121,8 @@ func (c *control) playsAlong() *recording.PlayAlong {
 	return c.seen.recorder.Spec.PlaysAlong()
 }
 
-// hearBacking follows the splitter's word about its parts. While it says nothing,
-// no letter does anything, and the keyboard sends none.
+// hearBacking notes when the splitter said something.
 func (c *control) hearBacking() {
-	var codes []uint16
-	for code := range c.parts() {
-		codes = append(codes, code)
-	}
-	c.letters.allow(codes)
 	said := ""
 	if c.backing != nil {
 		if state, _, _ := c.backing.take(); state != nil {

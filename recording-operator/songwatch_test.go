@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
-	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
@@ -124,29 +123,6 @@ func TestTheSpaceBarRecordsWithoutTheSongs(t *testing.T) {
 				r.expectRecordings(t, 1, 1)
 				r.expectPicture(t, stateRecording)
 			})
-		})
-	}
-}
-
-func TestTheOpenSongIsTheOneOfTheSession(t *testing.T) {
-	of := func(armed bool) *recording.Recording {
-		r := tuesdayPractice(func(r *recording.Recording) { r.Spec.Armed, r.Spec.Song = &armed, writtenName })
-		return &r
-	}
-	cases := []struct {
-		name  string
-		shown *recording.Recording
-		want  string
-	}{
-		{"no session", nil, ""},
-		{"a session", of(true), writtenName},
-		{"a session that is over", of(false), ""},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := (sight{shown: c.shown}).openSong(); got != c.want {
-				t.Errorf("the open song is %q, want %q", got, c.want)
-			}
 		})
 	}
 }

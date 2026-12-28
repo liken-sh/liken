@@ -211,14 +211,14 @@ func TestTheWaveOfALayerChangesOnlyWithItsSound(t *testing.T) {
 	if wave() != first {
 		t.Error("a mute changes the wave")
 	}
-	if layer, known := e.p.layerOfWave(first); layer != "l1" || !known {
+	if layer := e.p.layersOfWaves()[first]; layer != "l1" {
 		t.Errorf("the wave %s is of the layer %q, want l1", first, layer)
 	}
 	e.key("i")
 	if wave() == first {
 		t.Error("another input has the same wave")
 	}
-	if _, known := e.p.layerOfWave(first); known {
+	if _, known := e.p.layersOfWaves()[first]; known {
 		t.Error("the old wave is still known")
 	}
 }

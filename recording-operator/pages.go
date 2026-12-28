@@ -61,6 +61,8 @@ type pages struct {
 	// unwanted is the name of a Recording that was asked for, and whose song
 	// somebody closed before it was there.
 	unwanted string
+	// quieted is the last run that got a stop.
+	quieted string
 	// lastNumber keeps the runs, the loads, and the writes apart.
 	lastNumber int64
 
@@ -76,7 +78,12 @@ func (p *pages) number(f facts) int64 {
 	return p.lastNumber
 }
 
-func (p *pages) do(e effect) { p.effects = append(p.effects, e) }
+func (p *pages) do(e effect) {
+	if command, is := e.(playerCommand); is && command.Do == playStop {
+		p.quieted = command.Run
+	}
+	p.effects = append(p.effects, e)
+}
 
 func (p *pages) complain(f facts, text string) {
 	p.complaint, p.complaintUntil = text, f.now.Add(noteTime)
@@ -124,12 +131,20 @@ func (p *pages) press(f facts, k keyPress) []effect {
 }
 
 // tick follows the player, the recorder, and the levels. control calls it for
-// everything new, and at least every 50 ms while a song runs.
+// everything new, and when due says so.
 func (p *pages) tick(f facts) []effect {
 	if !f.now.Before(p.complaintUntil) {
 		p.complaint = ""
 	}
+	if !f.asksForLayers() {
+		if p.song != nil {
+			p.closeSong(f)
+		}
+		p.open = pageMain
+		return p.settle(f)
+	}
 	p.restore(f)
+	p.quiet(f)
 	levels, lasted := p.newLevels(f)
 	if p.song != nil {
 		p.song.refresh(f)

@@ -49,6 +49,8 @@ type room struct {
 	mixers *behringertest.Network
 	// screen sends a request to control as the other container does.
 	screen *http.Client
+	// endControl ends the program, and returns when it is gone.
+	endControl func()
 
 	mu    sync.Mutex
 	lines []string
@@ -89,10 +91,11 @@ func (r *room) startControl(t *testing.T) {
 	client := &http.Client{Transport: &http.Transport{DialContext: listener.dial, DisableKeepAlives: true}}
 	r.screen = client
 	running.Go(func() { r.watchScreen(ctx, client) })
-	t.Cleanup(func() {
+	r.endControl = func() {
 		cancel()
 		running.Wait()
-	})
+	}
+	t.Cleanup(r.endControl)
 	synctest.Wait()
 }
 

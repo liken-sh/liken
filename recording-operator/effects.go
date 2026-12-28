@@ -43,6 +43,9 @@ type startRecording struct {
 // the same name.
 type stopRecording struct{ Name, UID string }
 
+// unloadPlayer closes the song in the player, because somebody left it.
+type unloadPlayer struct{}
+
 // writeSong changes a Song, or creates it. Only one is under way at a time. The
 // next one comes after songAnswer.
 type writeSong struct {

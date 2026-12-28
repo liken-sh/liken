@@ -172,6 +172,24 @@ func (c *control) drawTuner(p *picture, now time.Time) {
 	c.noted = noted
 }
 
+// pitchesNow returns the notes of the tuner in hertz, by the channel.
+func (c *control) pitchesNow(now time.Time) map[string]float64 {
+	pitches := map[string]float64{}
+	if c.tuner == nil {
+		return pitches
+	}
+	heard := c.tuner.take()
+	if now.Sub(heard.at) > pitchContact {
+		return pitches
+	}
+	for index, hertz := range heard.pitches {
+		if hertz > 0 {
+			pitches[c.tuner.wish.channels[index].Name] = hertz
+		}
+	}
+	return pitches
+}
+
 // pitchOf names a pitch. before is the last note of the channel, or zero.
 func pitchOf(hertz, reference float64, before int) picturedPitch {
 	exact := 69 + 12*math.Log2(hertz/reference)

@@ -411,3 +411,32 @@ func TestTheKeysThatTheKernelSends(t *testing.T) {
 		})
 	}
 }
+
+// The other layers are silent from there on, so somebody wants to know why.
+func TestATakeThatGoesPastTheOtherLayersSaysWhereTheyEnd(t *testing.T) {
+	cases := []struct {
+		name   string
+		layers []string
+		until  float64
+		want   string
+		quiet  bool
+	}{
+		{"before the end", []string{"guitar"}, 47, "vocal, take 1", false},
+		{"past the end", []string{"guitar"}, 48, "your layers end at 0:47", true},
+		{"no other layer", nil, 48, "vocal, take 1", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			song := withChorus(c.layers...)
+			e := opened(t, song).saving()
+			e.key("space")
+			e.until(0)
+			e.loud["vocal"] = -20
+			e.until(c.until)
+			page, _ := e.p.draw(e.f)
+			if got := page.Header; got.Fact != c.want || got.Quiet != c.quiet {
+				t.Errorf("the header is %+v, want %q", got, c.want)
+			}
+		})
+	}
+}

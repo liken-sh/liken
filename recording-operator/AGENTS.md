@@ -60,15 +60,30 @@ the files of both line up. Only the session file of a session with a song has
 read such a log or such a file, so roll the operator back only after every session
 with a song is archived.
 
+With `spec.layers`, people record a song in layers. One more pod, the player, plays
+the layers and a click into the mixer (`recorder/PLAYER.md`). `control` opens a song
+on a page of the screen, sends the player what to play, and writes each take to a
+`Song`. The room is recorded from the first take until somebody presses esc, so a
+take is only two places in the files of a `Recording`. The player says when a place
+of the song was heard, and the recorder which frame that was. No audio is copied or
+deleted for a `Song`, and a take that somebody throws away stays in it.
+
+The pages only decide. Facts and a key go in, and effects and the page for the
+screen come out (`pages.go`). `pagescreen.go` collects the facts, and carries out the
+effects in their order. So the tests of the pages need no network, and
+`layeredevening_test.go` has the same with everything that `control` talks to.
+
 ## Rules that protect the audio
 
 A session can't be repeated, so check a change against these:
 
 - **Only a person or a time limit ends a session.** `deadline` in
-  `timelimit.go` is the only thing that ends one without a person. It has
+  `timelimit.go` is the only thing in the operator that ends one without a person. It has
   no answer for a limit that is absent, zero, or unreadable, or before the
   first sample, and the session then goes on. `status.endedAt` is set once,
-  and a session that has it never starts again.
+  and a session that has it never starts again. `control` has one more limit, for the
+  `Recording` of a song that everybody left: 30 minutes without a key, a take, or a
+  sound (`idlesong.go`). While nobody knows the levels, that time doesn't pass.
 - **Only one process writes to a session's directory.** The archive
   starts after the recorder's pod is gone, and a discard after the pods
   of the archive are gone.
@@ -120,8 +135,8 @@ People play or stop playing because of what the screen says:
   the recorder doesn't answer, the state is `unknown` (`picture.go`).
 - **The state comes from the cluster, never from the key.** A press that
   was lost is then visible.
-- **The screen is black only when it would say Ready and nothing else.**
-  `control` decides that (`dark.go`), and the screen stays lit when the two
+- **The screen is black only when it would say Ready and nothing else.** It stays lit
+  while a song plays or a take waits. `control` decides that (`dark.go`), and the screen stays lit when the two
   don't understand each other. A press lights the screen before anything
   answers, and there is no key that only wakes it, because that press would
   lose a take.
@@ -157,15 +172,35 @@ People play or stop playing because of what the screen says:
   result of `tunerfeed.go` and never waits for it. A stream that ends, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
   state, no complaint, no light on a dark screen.
-- **A letter never gets in the way of the space bar.** The letters of the parts
-  have a channel of their own, which drops a letter when it is full, so the
-  reader of the keyboard never waits for the loop (`playalongkeys.go`). Their
-  requests run beside the loop. A letter creates and ends no session, and doesn't
-  count as a press.
+- **No key gets in the way of the space bar.** All keys wait in one queue, in the
+  order of the presses. It drops a key when it is full, but never the space bar, so
+  the reader of the keyboard never waits for the loop (`keyqueue.go`). The requests
+  of the keys run beside the loop. On the main page, only the space bar creates and
+  ends a session.
+- **A key belongs to the page that was open when somebody pressed it.** The queue
+  notes the page with the key. A key for another page does nothing, because the same
+  key can throw a take away there.
 - **The kernel sends only the keys that do something now.** A person can type a
   password on this keyboard. A mask replaces the one before it, so each has the
-  space bar (`keyMask` in `keyboard.go`). The letters are in it only while the
-  splitter says which parts it has. No key and no part is logged.
+  space bar (`keyMask` in `keyboard.go`). A page has one list of what can be done
+  now, and the mask, the foot of the page, and a press all come from it (`pages.go`).
+  No key, no part, and no input that a key muted is logged.
+- **The keys write four things and nothing else:** a `Recording`, the parts in
+  `spec.playAlong.without` of their own `Recorder`, the `Song`s of its namespace, and
+  the mutes in `status.commands` of a `Mixer` that its `Studio` names. The operator
+  gives the access (`partsaccess.go`, `layersaccess.go`).
+- **An edit of a `Song` sets a value and never flips one.** It can run twice, on a
+  newer version of the `Song` or after an answer that got lost (`songwriter.go`).
+- **A mute on the page is the mixer's.** The page shows what the mixer reports, and
+  `control` keeps no mute of its own (`mutes.go`).
+- **No attempt with sound is lost.** The rule in `whoplays.go` can name the wrong
+  input, so it only chooses the name of a take, and the key i repairs it. Without the
+  API server, the takes wait and the page says so. After the player died, the take
+  ends where it was heard last.
+- **A `Recorder` without `spec.layers` has none of this.** Its line has no page, and
+  `control` watches no `Song` for it, and a `Mixer` only for `spec.live`. With `spec.layers`, the
+  space bar of the main page needs neither of them, nor the player.
+  `TestTheSpaceBarNeedsNoSong` and `TestARecorderWithoutLayersHasNoneOfIt` check it.
 - **The splitter never gets in the way of a session.** The loop never waits for
   it. One that fails changes `playAlong` in the line and nothing else, as for the
   tuner.
@@ -177,8 +212,27 @@ People play or stop playing because of what the screen says:
 
 - `recording/song.go` has the kind `Song`. `recording/pieces.go` finds which part of
   which take plays, and `recording/bars.go` has the bars and the count-in.
-- `playerstate.go` has what the operator sends to the player and reads from it, and
+- `playerstate.go` has what passes between `control` and the player, and
   `recorder/PLAYER.md` is the contract. `page.go` has the page that the screen shows.
+- For `spec.layers`, `layers.go` writes `LayersReady`, `player.go` is the player's pod,
+  `layervolumes.go` what it mounts, and `songs.go` writes `status.recordings` of a
+  `Song`.
+- `keyqueue.go` has the keys, and `pages.go` hands them to the page that is open:
+  `mainpage.go`, `songspage.go` with the list of the songs, or a song. `pagefacts.go`
+  has what a page knows, `effects.go` what it can ask for, and `pagepicture.go` draws it.
+- `openedsong.go` is the song that is open, also an old session without a `Song`.
+  `songkeys.go` and `takekeys.go` have its keys, `songedits.go` the changes of its
+  spec, `songrows.go` its rows, `songsound.go` what people hear, and `songhelp.go` the
+  help.
+- `songrun.go` follows a listening or a take, and `songtake.go` is a take.
+  `takekept.go` decides what stays of an attempt, `takeplace.go` where it is in the
+  files, and `whoplays.go` who played.
+- `inputrows.go` makes the rows of the inputs from the wiring and the mixer.
+- `pagescreen.go` joins the pages to the loop of `control`. `songroom.go` starts and
+  ends the `Recording` of a song, `songwatch.go` watches the `Song`s and the
+  `Mixer`s, `songwriter.go` writes the `Song`s, and `mutes.go` the mutes.
+- `playerfeed.go` has the connection to the player, `waves.go` passes its waves on to
+  the screen, and `sounds.go` asks it which inputs of an old session have sound.
 - `snapshot.go` decides when a session can start, and what it records.
 - `capture.go` is an armed session, and `finish.go` is one that ended.
 - `sessionjob.go` starts the `Job`s and decides when to try again.
@@ -220,5 +274,9 @@ People play or stop playing because of what the screen says:
   it doesn't know, so add it there first.
 - `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
   controller, `fakerecorder_test.go` as the recorders, `fakesplitter_test.go`
-  as the splitter, and `fakeaudio_test.go` as `audio-api`. The tests of the
-  key write the kernel's records to a pipe.
+  as the splitter, `fakeplayer_test.go` as the player, and `fakeaudio_test.go` as
+  `audio-api`. The tests of the key write the kernel's records to a pipe.
+- `layeredroom_test.go` is a room in which people record a song in layers. It checks
+  that a take has everything that somebody played.
+- `whoplayssession_test.go` runs the rule of `whoplays.go` on the files of a real
+  session. Its header has the command.

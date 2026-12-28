@@ -25,8 +25,10 @@ type facts struct {
 	// sessions has the sessions that a person can open (openSessions).
 	sessions []recording.Recording
 	// sounds has, by the UID of a session, where each of its tracks has sound.
-	// A session is missing until somebody knows.
-	sounds map[string]map[string]soundSpan
+	// A session is missing until somebody knows, and noSounds says why when nobody
+	// can find it out.
+	sounds   map[string]map[string]soundSpan
+	noSounds string
 
 	room savedRoom
 	// sampleRate is the rate of the inputs, and of a new song.
@@ -46,6 +48,9 @@ type facts struct {
 	player   *playerState
 	playerAt time.Time
 	noPlayer string
+
+	// unwritten says why a take of the open song isn't in its Song yet.
+	unwritten string
 
 	// parts has the name of each part of a song that somebody plays along to, by
 	// its key.
@@ -96,8 +101,10 @@ func (f facts) late() (time.Duration, bool) {
 }
 
 // layers reports whether the Recorder records songs in layers.
-func (f facts) layers() bool {
-	return f.recorder != nil && f.recorder.Spec.PlaysLayers() != nil && !f.noSongs
+func (f facts) layers() bool { return f.asksForLayers() && !f.noSongs }
+
+func (f facts) asksForLayers() bool {
+	return f.recorder != nil && f.recorder.Spec.PlaysLayers() != nil
 }
 
 // levelsKnown reports whether anybody measures the inputs now.

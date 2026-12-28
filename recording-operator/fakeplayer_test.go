@@ -34,7 +34,7 @@ const (
 	anchorTime = 32 * 1024 * time.Second / 48000
 )
 
-// fakeRequest is a PUT that arrived.
+// fakeRequest is a PUT that arrived, or a DELETE, which has no body.
 type fakeRequest struct {
 	path, body string
 	at         time.Time
@@ -69,6 +69,10 @@ type fakePlayer struct {
 	sinkGone string
 	// waves answers GET /waves. It is waveOfExample until a test sets another.
 	waves http.HandlerFunc
+	// sounds has the answer of GET /sounds by the uid of the session. asked has
+	// the query of each of these requests.
+	sounds map[string]string
+	asked  []string
 
 	song    *playerLoad
 	readyAt time.Time
@@ -88,7 +92,7 @@ type fakePlayer struct {
 // newFakePlayer answers when something hands it a request.
 func newFakePlayer(t *testing.T) *fakePlayer {
 	t.Helper()
-	p := &fakePlayer{lines: linesOf(t, "play-state.jsonl"), born: time.Now(), changed: make(chan struct{}), slow: map[string]time.Duration{}, hangs: map[string]bool{}, refuses: map[string]int{}}
+	p := &fakePlayer{lines: linesOf(t, "play-state.jsonl"), born: time.Now(), changed: make(chan struct{}), slow: map[string]time.Duration{}, hangs: map[string]bool{}, refuses: map[string]int{}, sounds: map[string]string{}}
 	p.waves = p.waveOfExample
 	return p
 }
@@ -191,10 +195,32 @@ func (p *fakePlayer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer := p.waves
 		p.mu.Unlock()
 		answer(w, r)
-	case "PUT /load", "PUT /mix", "PUT /play":
+	case "GET /sounds":
+		p.serveSounds(w, r)
+	case "PUT /load", "PUT /mix", "PUT /play", "DELETE /load":
 		p.put(w, r)
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+func (p *fakePlayer) serveSounds(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.asked = append(p.asked, r.URL.RawQuery)
+	slow, refuses, answer := p.slow["/sounds"], p.refuses["/sounds"], p.sounds[r.URL.Query().Get("recording")]
+	p.mu.Unlock()
+	select {
+	case <-time.After(slow):
+	case <-r.Context().Done():
+		return
+	}
+	switch {
+	case refuses != 0:
+		http.Error(w, "the test refuses it", refuses)
+	case answer == "":
+		http.Error(w, "no such session", http.StatusNotFound)
+	default:
+		_, _ = fmt.Fprint(w, answer)
 	}
 }
 
@@ -344,7 +370,15 @@ func (p *fakePlayer) put(w http.ResponseWriter, r *http.Request) {
 	}
 	status, message := refuses, "the test refuses it"
 	if refuses == 0 {
-		p.change(func() { status, message = p.carryOut(r.URL.Path, string(body), time.Now()) })
+		p.change(func() {
+			if r.Method == http.MethodDelete {
+				p.end(time.Now())
+				p.song, p.run, p.anchors, p.dropouts = nil, nil, nil, nil
+				status = http.StatusNoContent
+				return
+			}
+			status, message = p.carryOut(r.URL.Path, string(body), time.Now())
+		})
 	}
 	if hangs {
 		<-r.Context().Done()

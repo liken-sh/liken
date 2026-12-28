@@ -109,9 +109,10 @@ func (s *openedSong) baseOf(song *recording.Song, layer recording.Layer, at int6
 	return take.ID
 }
 
-// canRecord is false while another session is being recorded.
+// canRecord is false while another session is being recorded. The recorder of this
+// song goes on also while no new session could start.
 func (p *pages) canRecord(f facts) bool {
-	return !f.room.blocked && (f.room.shown == nil || !f.room.shown.Active() || f.room.keepsFor(p.song.name))
+	return f.room.keepsFor(p.song.name) || !f.room.blocked && (f.room.shown == nil || !f.room.shown.Active())
 }
 
 // canBegin reports whether the room is being saved and the player can play.
@@ -163,6 +164,18 @@ func (p *pages) recordingFailed(f facts, why string) {
 		if p.song.pending != nil {
 			p.cancel()
 		}
+	}
+	p.complain(f, why)
+}
+
+// stoppingFailed takes the reason why a stopRecording ended nothing. The room is
+// still being saved, so the page of its song comes back.
+func (p *pages) stoppingFailed(f facts, uid, why string) {
+	if p.ended == uid {
+		p.ended = ""
+	}
+	if p.idle.ended == uid {
+		p.idle.ended, p.idle.since = "", f.now.Add(stopAgain-songForgotten)
 	}
 	p.complain(f, why)
 }

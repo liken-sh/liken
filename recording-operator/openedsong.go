@@ -136,6 +136,9 @@ func emptySong(f facts, name string) recording.Song {
 // when somebody knows which inputs have sound (facts.sounds).
 func (p *pages) openSession(f facts, session recording.Recording) {
 	song := emptySong(f, session.Metadata.Name)
+	if rate := session.Status.SampleRate; rate > 0 {
+		song.Spec.SampleRate = rate
+	}
 	song.Spec.Title = f.date(bornAt(session.Metadata))
 	p.openSong(f, song)
 	p.song.fresh, p.song.session = false, &session
@@ -185,7 +188,8 @@ func (p *pages) restore(f facts) {
 		p.ended, p.unwanted = held.Metadata.UID, ""
 		p.do(stopRecording{Name: held.Metadata.Name, UID: held.Metadata.UID})
 	}
-	if p.song != nil || held == nil || !held.Active() || held.Spec.Song == "" || held.Metadata.UID == p.ended || f.recorder == nil {
+	if p.song != nil || held == nil || !held.Active() || held.Spec.Song == "" || held.Metadata.UID == p.ended || f.noSongs {
+		// Without the Songs, nobody knows whether this one has takes already.
 		return
 	}
 	at := slices.IndexFunc(f.songs, func(s recording.Song) bool { return s.Metadata.Name == held.Spec.Song })
@@ -265,9 +269,10 @@ func (s *openedSong) refresh(f facts) {
 		return song.Metadata.Name == s.name && (!s.known || song.Metadata.UID == s.base.Metadata.UID)
 	})
 	switch {
-	case at >= 0 && !s.known && s.sent == 0 && len(s.waiting) > 0:
-		// The answer to our create was lost.
-		s.known = true
+	case at >= 0 && !s.known && s.sent == 0:
+		// The answer to our create was lost, or the watch showed the Recording of a
+		// song before the Song.
+		s.known, s.fresh = true, false
 		s.accept(f.songs[at])
 	case at >= 0 && s.known:
 		s.seen = true

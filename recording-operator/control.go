@@ -89,14 +89,19 @@ type control struct {
 	dial dialer
 	// audio is where the tuner gets its sound.
 	audio audioAccess
+	// patient is for the answers of the player that take minutes.
+	patient http.RoundTripper
 
-	keys         chan struct{}
+	// keys has the keys that somebody pressed, and pages says what they do.
+	keys         *keyQueue
+	pages        *pages
 	answers      chan answer
-	letters      *letters
 	partAnswers  chan partAnswer
+	roomAnswers  chan roomAnswer
 	keyboardLost atomic.Bool
 	requests     sync.WaitGroup
 	overview     *overview
+	waves        *waves
 
 	// live has what runs for the live view. began is the zero of every time
 	// in a line.
@@ -114,6 +119,18 @@ type control struct {
 	feed      *recorderFeed
 	heard     hearing
 	loud      loudness
+	// newLevels are the last ones of the recorder, and newLevelsAt is when they
+	// came.
+	newLevels   []heardLevel
+	newLevelsAt time.Time
+
+	// layers is nil until the Recorder asks for songs in layers. known has what
+	// the pages know from the watches, roomWish is a Recording that a take waits
+	// for, and nextTick wakes the loop while a song runs.
+	layers   *layerKit
+	known    facts
+	roomWish *roomWish
+	nextTick <-chan time.Time
 
 	watches  *liveWatches
 	view     liveView
@@ -169,14 +186,17 @@ type control struct {
 
 func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard func() []keyboardNode, namespace, recorder string, log func(string)) *control {
 	history := &overview{transport: transport}
-	return &control{
-		namespace: namespace, recorder: recorder, transport: transport, keyboard: keyboard, log: log,
+	c := &control{
+		namespace: namespace, recorder: recorder, transport: transport, patient: transport, keyboard: keyboard, log: log,
 		audio:   clusterAudio(),
 		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
 		screen:  newScreenServer(history), overview: history, began: time.Now(),
 		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{},
-		keys: make(chan struct{}), answers: make(chan answer, 1), letters: newLetters(), partAnswers: make(chan partAnswer, 1),
+		keys: newKeyQueue(), pages: &pages{}, answers: make(chan answer, 1), partAnswers: make(chan partAnswer, 1), roomAnswers: make(chan roomAnswer),
+		waves: newWaves(transport), known: facts{noSongs: true},
 	}
+	c.screen.waves = c.waves
+	return c
 }
 
 // serve answers the screen until ctx ends.
@@ -208,14 +228,7 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 	var reading sync.WaitGroup
 	reading.Go(func() {
 		keyboard{
-			open: c.keyboard, log: c.log,
-			press: func() {
-				select {
-				case c.keys <- struct{}{}:
-				case <-ctx.Done():
-				}
-			},
-			letters: c.letters,
+			open: c.keyboard, log: c.log, keys: c.keys,
 			found: func(found bool) {
 				if c.keyboardLost.Swap(!found) == found {
 					signal()
@@ -227,6 +240,9 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		cancel()
 		if c.watches != nil {
 			c.watches.done()
+		}
+		if c.layers != nil && c.layers.watches != nil {
+			c.layers.watches.done()
 		}
 		c.live.Wait()
 		if c.feed != nil {
@@ -243,6 +259,8 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 	defer beat.Stop()
 	for {
 		repeat := false
+		var key *keyPress
+		var room *roomAnswer
 		select {
 		case <-ctx.Done():
 			return
@@ -257,15 +275,19 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 			repeat = true
 		case <-c.dark.due:
 		case <-c.due:
-		case <-c.keys:
-			c.press(ctx)
+		case <-c.nextTick:
+		case <-c.keys.ready:
+			if next, waits := c.keys.next(); waits {
+				key = &next
+			}
+		case answered := <-c.roomAnswers:
+			room = &answered
 		case result := <-c.answers:
 			c.receive(result)
-		case code := <-c.letters.pressed:
-			c.pressLetter(ctx, code)
 		case result := <-c.partAnswers:
 			c.receiveLetters(ctx, result)
 		}
+		c.turnPages(ctx, key, room)
 		c.show(repeat)
 	}
 }
@@ -294,6 +316,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.lookLive(ctx)
 	c.lookTuner(ctx)
 	c.lookPlayAlong(ctx)
+	c.lookLayers(ctx)
 }
 
 // listen follows the recorder of the shown session.
@@ -320,7 +343,7 @@ func (c *control) listen(ctx context.Context, news func()) {
 	}
 	if c.feed != nil && c.feed.address != address {
 		c.feed.stop()
-		c.feed, c.loud = nil, loudness{}
+		c.feed, c.loud, c.newLevels, c.newLevelsAt = nil, loudness{}, nil, time.Time{}
 	}
 	if c.feed == nil && address != "" {
 		c.feed = startFeed(ctx, c.transport, address, tracks, news)
@@ -337,6 +360,7 @@ func (c *control) hear() {
 		var levels loudness
 		c.heard, levels = c.feed.take()
 		c.loud.add(levels)
+		c.keepLevels(levels)
 		for track, peak := range c.loud.peaks {
 			c.heard.peaks = append(c.heard.peaks, tenth(peak))
 			if rms, known := c.loud.rms(track); known {
@@ -350,6 +374,30 @@ func (c *control) hear() {
 	}
 }
 
+// keepLevels notes the levels that arrived since the last look, by the names of
+// their tracks.
+func (c *control) keepLevels(levels loudness) {
+	if c.seen.shown == nil || c.seen.shown.Status.Snapshot == nil {
+		return
+	}
+	tracks := c.seen.shown.Status.Snapshot.Tracks
+	if len(levels.peaks) == 0 || len(levels.peaks) != len(tracks) {
+		return
+	}
+	c.newLevels, c.newLevelsAt = nil, c.heard.peaksAt
+	for index, peak := range levels.peaks {
+		c.newLevels = append(c.newLevels, heardLevel{tracks[index].Name, peak})
+	}
+}
+
+// moment returns what a picture depends on beside the objects and the recorder.
+func (c *control) moment(now time.Time) moment {
+	return moment{
+		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
+		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(),
+	}
+}
+
 // show sends the picture when it is a new one, and when repeat is true. A
 // change of the levels or the notes waits for lineGap after the last line,
 // and on a dark screen for the next repeat. Every other change goes out at
@@ -359,14 +407,13 @@ func (c *control) show(repeat bool) {
 	if now.After(c.complaintUntil) {
 		c.complaint, c.cantStart = "", false
 	}
-	next := draw(c.seen, c.heard, moment{
-		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
-		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(),
-	})
+	next := draw(c.seen, c.heard, c.moment(now))
 	c.drawLive(&next, now)
 	c.drawTuner(&next, now)
 	c.drawPlayAlong(&next, now)
-	next.Dark = c.dark.covers(next, c.seen.recorder, c.pressed != nil && c.pressed.waits(), c.activity(now), now)
+	c.drawPage(&next, now)
+	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy()
+	next.Dark = c.dark.covers(next, c.seen.recorder, waits, c.activity(now), now)
 
 	c.due = nil
 	steady, line := c.encode(next.steady()), c.encode(next.at(0))
@@ -425,14 +472,17 @@ func (p picture) steady() picture {
 		p.PlayAlong = new(*p.PlayAlong)
 		p.PlayAlong.Delay, p.PlayAlong.Left, p.PlayAlong.Heard = nil, nil, nil
 	}
+	if p.Page != nil && p.Page.Chart != nil {
+		p.Page = new(*p.Page)
+		p.Page.Chart = new(*p.Page.Chart)
+		p.Page.Chart.Position = 0
+	}
 	return p
 }
 
 // press starts the requests of a press, unless it comes right after another
-// one or the result of the last one isn't there yet. It lights a dark screen
-// in every case, because a person has to see that the key works.
+// one or the result of the last one isn't there yet.
 func (c *control) press(ctx context.Context) {
-	c.dark.lightUp()
 	now := time.Now()
 	if c.pressed != nil && c.pressed.waits() || !c.lastPress.IsZero() && now.Sub(c.lastPress) < bounce {
 		return
