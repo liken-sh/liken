@@ -16,12 +16,18 @@ import (
 // fakeNetwork is the connection between control and the API server. While
 // it fails, no request arrives, and each one ends with the same error.
 type fakeNetwork struct {
+	mu     sync.Mutex
 	server *apiservertest.Server
-
-	mu  sync.Mutex
-	err error
+	err    error
 	// oneWay carries each write to the API server and loses its answer.
 	oneWay bool
+}
+
+// reach leads to another API server from now on.
+func (n *fakeNetwork) reach(server *apiservertest.Server) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.server = server
 }
 
 func (n *fakeNetwork) loseAnswers(lose bool) {
@@ -38,12 +44,12 @@ func (n *fakeNetwork) fail(err error) {
 
 func (n *fakeNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 	n.mu.Lock()
-	err, oneWay := n.err, n.oneWay
+	err, oneWay, server := n.err, n.oneWay, n.server
 	n.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	response, err := n.server.RoundTrip(r)
+	response, err := server.RoundTrip(r)
 	if err == nil && oneWay && r.Method != http.MethodGet {
 		_ = response.Body.Close()
 		<-r.Context().Done()

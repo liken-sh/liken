@@ -109,6 +109,10 @@ type fakeAPI struct {
 	// as it does when the writer would grant what it doesn't have.
 	protected map[string]bool
 
+	// pruned has the fields that the CRD of a kind doesn't have, such as
+	// "mixers commands". A patch of the status loses them.
+	pruned map[string]bool
+
 	// requests has each write that succeeded, such as "create pods
 	// music/tuesday-practice-recorder".
 	requests []string
@@ -490,6 +494,19 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 			break
 		}
 		a.requestDelete(resource, key)
+	case status && r.Method == http.MethodPatch:
+		next := clone(held)
+		if _, given := next["status"].(object); !given {
+			next["status"] = object{}
+		}
+		for field, value := range sent["status"].(object) {
+			if !a.pruned[resource+" "+field] {
+				merge(next["status"].(object), object{field: value})
+			}
+		}
+		held = a.store(resource, key, next, "MODIFIED")
+		a.requests = append(a.requests, "patch the status of "+resource+" "+key)
+		a.patchedBy = append(a.patchedBy, r.URL.Query().Get("fieldManager"))
 	case status:
 		if meta(sent)["resourceVersion"] != meta(held)["resourceVersion"] {
 			w.WriteHeader(http.StatusConflict)
