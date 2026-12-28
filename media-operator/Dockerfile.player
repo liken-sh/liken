@@ -29,11 +29,19 @@ COPY *.go ./
 # The api role embeds openapi.json at compile time.
 COPY openapi.json ./
 COPY edl/ ./edl/
+COPY subtitlefonts/ ./subtitlefonts/
 # These are the flags that the operator image's Dockerfile uses for its
 # own build of /media-operator-pod, so both images run the same program.
 # The `pod` build tag leaves out client-go's leader election, which only
 # the operator needs.
 RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod .
+# libass draws the scripts whose fonts declare a tall box in small
+# letters, so the image has changed copies of those fonts.
+# subtitlefonts/main.go describes the change.
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /subtitlefonts ./subtitlefonts
+COPY --from=fonts /usr/share/fonts/noto/ /noto/
+COPY --from=brand fonts/NotoSans-Regular.ttf /house.ttf
+RUN mkdir /copies && /subtitlefonts /house.ttf /noto /copies
 # License notices for the Go standard library and each linked module.
 COPY --from=notices go.sh /
 RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
@@ -47,6 +55,11 @@ FROM mpv
 # comes before any other, so each image on the same base shares one copy of
 # the fonts on a node.
 COPY --link --from=fonts / /
+
+# Each copy replaces the font of the same name, so fontconfig finds one
+# font for each script.
+COPY --from=build /copies/ /usr/share/fonts/noto/
+COPY subtitlefonts/copyright /usr/share/doc/subtitlefonts/copyright
 
 # The base images start from scratch and have no CA bundle. The player
 # runs mpv with --tls-verify=yes, so without the trust component's

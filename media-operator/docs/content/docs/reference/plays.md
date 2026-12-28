@@ -303,8 +303,10 @@ The style is the same in every `Play`, whatever the subtitle mode,
 because a person can turn subtitles on from the on-screen display. It
 is Noto Sans in white, with a black outline and no shadow. For a
 character that Noto Sans does not have, such as a Japanese or an Arabic
-one, `mpv` uses the Noto font of that script. No field of a `Play`, a
-`Player`, or a `MediaPreferences` changes the style.
+one, `mpv` uses the Noto font of that script, in the same size. Scripts
+that put letters under each other, such as Tibetan, Burmese, and
+Javanese, are a sixth smaller, so that two lines do not touch. No field
+of a `Play`, a `Player`, or a `MediaPreferences` changes the style.
 
 How a track takes the style depends on its kind:
 

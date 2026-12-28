@@ -34,7 +34,8 @@ docker export "$container" | tar -t > "$work/image-files.txt"
 docker rm "$container" > /dev/null
 # local.conf puts the fonts that libass falls back to in order. Without it,
 # a subtitle in Arabic draws small or in the wrong font.
-for file in media-operator-pod etc/fonts/local.conf; do
+for file in media-operator-pod etc/fonts/local.conf \
+  usr/share/doc/subtitlefonts/copyright; do
   grep -qx "$file" "$work/image-files.txt" \
     || { echo "the player image has no /$file"; exit 1; }
 done

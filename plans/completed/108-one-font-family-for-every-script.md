@@ -73,6 +73,16 @@ libass asks fontconfig for a fallback font. `mpv` draws an emoji from an
 outline font, in one color. A video file can attach fonts of its own,
 and those still win over ours.
 
+**The player's image has changed copies of 39 fonts.** libass scales each
+fallback font by its own line box, so a script with a tall one drew small
+beside Latin: at 0.80 of the size in Devanagari, and at 0.54 in Tibetan,
+which is too small to read from a couch. libass has no option for it. The
+image build writes the line box of Noto Sans into those fonts, and changes
+nothing else in them. A script that stacks its letters gets a box that is
+0.28 of the font size deeper, because its lines touched in the box of Noto
+Sans, and it draws at 0.84. Arabic also has a second font with a short line
+box, Noto Sans Arabic UI, which the player uses.
+
 **`people-operator` draws initials from the same files.** It draws the
 picture of a person who has none, in Go, from the first letters of the
 name. Its image copies `fonts` too, and the operator reads the file of
@@ -107,10 +117,6 @@ browser's monospace font.
 - An emoji does not fade with the text around it, and rotated text draws
   none, because the renderer of the toolkit draws color glyphs on a path
   of their own.
-- libass scales each fallback font by its own line box, so a subtitle in
-  a script with a tall one, such as Devanagari, is smaller than one in
-  Latin. Arabic has a second font with a shorter line box, Noto Sans
-  Arabic UI, which the player uses.
 - A screen could take the form of a Han character from the original
   language of the title.
 - No font here has every Han character. Unicode has about 103,000, and

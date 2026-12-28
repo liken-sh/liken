@@ -1,8 +1,9 @@
 # The build context holds only what Dockerfile.player copies, so a
 # change to any other file does not rebuild this image. The Go build
 # reads the module files, the root package's Go sources,
-# `openapi.json`, which the package embeds, and `edl/`. The final stage
-# copies the test pattern files in `patterns/` and `fontconfig/`.
+# `openapi.json`, which the package embeds, `edl/`, and `subtitlefonts/`.
+# The final stage copies the test pattern files in `patterns/`,
+# `fontconfig/`, and the notice in `subtitlefonts/`.
 *
 !go.mod
 !go.sum
@@ -10,6 +11,7 @@
 !openapi.json
 !edl/
 !fontconfig/
+!subtitlefonts/
 !patterns/*.mkv
 # go build reads no test file or testdata.
 **/*_test.go

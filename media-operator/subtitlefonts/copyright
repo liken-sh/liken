@@ -1,0 +1,8 @@
+liken changed some of the fonts under /usr/share/fonts/noto in this
+image: each one whose OS/2 table declares a taller usWinAscent plus
+usWinDescent than Noto Sans. Those two numbers and the checksums are
+different from the file that the Noto project publishes, so that a
+subtitle in the font is as large as one in Noto Sans. The letters are
+the same. /usr/share/doc/fonts/copyright has the copyright notices and
+the license of the fonts, the SIL Open Font License, Version 1.1, which
+also covers the changed files.
