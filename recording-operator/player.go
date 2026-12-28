@@ -31,14 +31,14 @@ const (
 	// is below the 0 of a recorder's pod.
 	playerPriority = "recorder-player"
 
-	// The player reads at least 10 seconds ahead, which is 2 MB for each track
-	// at 48 kHz. The request covers a song with many layers, because the kubelet
-	// evicts a pod first that uses more than it requested. The CPU request is
+	// Eight stereo layers took 49 MiB, and 76 MiB with the page cache. The request
+	// covers a song with many more, because the kubelet evicts a pod first that
+	// uses more than it requested. The CPU request is
 	// below the one of the session's recorder, so the kernel runs that one first
 	// on a busy CPU. There is no CPU limit, because a throttled player is silent
 	// for a moment.
 	playerCPU         = "100m"
-	playerMemory      = "256Mi"
+	playerMemory      = "128Mi"
 	playerMemoryLimit = "512Mi"
 )
 
