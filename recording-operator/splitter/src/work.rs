@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use crate::desk::{Desk, Loading};
 use crate::model::Model;
-use crate::resample::Resampler;
 use crate::timing::Step;
+use playback::resample::Resampler;
 
 /// How long to wait before loading a model again after a failure. Nothing
 /// says when the memory or the file that was missing is there.

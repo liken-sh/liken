@@ -27,15 +27,20 @@ pub fn encode(samples: &[f32], bytes: &mut Vec<u8>) {
     }
 }
 
+/// How PipeWire makes a float from a 24-bit sample: S24_TO_F32 in
+/// spa/plugins/audioconvert/fmt-ops.h.
+pub fn from_24_bit(sample: i32) -> f32 {
+    sample as f32 * (1.0 / SCALE)
+}
+
+/// Reads one sample of a WAV file's data.
+pub fn decode([low, middle, high]: [u8; 3]) -> f32 {
+    from_24_bit(i32::from_le_bytes([0, low, middle, high]) >> 8)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// How PipeWire makes a float from a 24-bit sample: S24_TO_F32 in
-    /// spa/plugins/audioconvert/fmt-ops.h.
-    fn from_24_bit(sample: i32) -> f32 {
-        sample as f32 * (1.0 / 8_388_608.0)
-    }
 
     #[test]
     fn every_24_bit_value_survives_the_round_trip() {
@@ -68,5 +73,7 @@ mod tests {
         let mut bytes = vec![9; 4];
         encode(&[from_24_bit(0x01_2345), from_24_bit(-2)], &mut bytes);
         assert_eq!(bytes, [0x45, 0x23, 0x01, 0xfe, 0xff, 0xff]);
+        let samples = bytes.as_chunks::<3>().0.iter().map(|b| decode(*b));
+        assert!(samples.eq([from_24_bit(0x01_2345), from_24_bit(-2)]));
     }
 }

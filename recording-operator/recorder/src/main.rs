@@ -20,6 +20,8 @@ use recorder::lock::Lock;
 use recorder::midi::ports::{Devices, Ports, Wake};
 use recorder::notes::keeper;
 use recorder::outbox::Outbox;
+use recorder::player::command::{self as player, Flags as PlayerFlags};
+use recorder::player::measure;
 use recorder::record::{Recording, Stop};
 use recorder::report::Report;
 use recorder::ring::{self, Consumer};
@@ -32,7 +34,8 @@ use recorder::{archive, discard, overview};
 
 const USAGE: &str = "\
 Records the tracks of a session from PipeWire, and archives or discards them.
-Also serves the notes of MIDI ports without a session.
+Also serves the notes of MIDI ports without a session, and plays the layers of a
+song on a mixer.
 
 Usage:
   recorder record [flags]   Record until SIGTERM. The source is the node that
@@ -43,22 +46,34 @@ Usage:
                             SIGTERM, and save nothing. An example is
                             keys=MIDI_DEVICE_KEYS, where the variable
                             MIDI_DEVICE_KEYS has the path of the device.
+  recorder play [flags]     Play the layers of a song on the Sink that
+                            PIPEWIRE_NODE names, until SIGTERM.
+  recorder measure [flags]  Measure how long a sound takes from the return of
+                            that Sink to an input of the Source.
 
 Flags:
   --session PATH  The session file (default /etc/recorder/session.json)
   --outbox PATH   The directory with a directory for each session
                   (default /outbox)
-  --archive PATH  archive: the root of the archive (default /archive)
+  --archive PATH  archive, play: the root of the archive (default /archive)
   --port NUMBER   record: the port of GET /state, GET /levels, and
                   GET /overview. listen: the port of GET /notes
-                  (default 8080)
-  --report PATH   Where the report of archive or discard, or the reason of a failure,
+                  play: the port of its requests (default 8080)
+  --source-node NAME
+                  play, measure: the PipeWire node of the Source that is
+                  recorded. Required
+  --return CHANNELS
+                  play, measure: the Sink's one or two channels to play on, such
+                  as 15,16. Required
+  --in CHANNEL    measure: the channel of the Source that the sound comes back
+                  on. Required
+  --report PATH   Where the report of archive, discard, or measure, or the reason of a failure,
                   goes (default /dev/termination-log)
   --help          Show this text
 
 Exit status:
-  0  The recording was stopped and saved, everything is archived, or the
-     session is deleted
+  0  The recording was stopped and saved, everything is archived, the
+     session is deleted, the player was stopped, or the time is measured
   1  A failure that another run can fix
   2  The command line, the environment, or the session file is wrong
   3  A failure of the archive that only a person can fix
@@ -129,9 +144,12 @@ fn main() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
+    if command == "play" || command == "measure" {
+        return play_or_measure(&command, &rest);
+    }
     if !["record", "archive", "discard", "listen"].contains(&command.as_str()) {
         eprintln!(
-            "recorder: got command {command:?}, want record, archive, discard, or listen\n\n{USAGE}"
+            "recorder: got command {command:?}, want record, archive, discard, listen, play, or measure\n\n{USAGE}"
         );
         return ExitCode::from(2);
     }
@@ -160,6 +178,52 @@ fn main() -> ExitCode {
             eprintln!("recorder: {message}");
             write_report(&flags.report, &message);
             ExitCode::from(status)
+        }
+    }
+}
+
+/// Runs one of the two commands that play on a Sink.
+fn play_or_measure(command: &str, arguments: &[String]) -> ExitCode {
+    let sink = env::var("PIPEWIRE_NODE").unwrap_or_default();
+    // libpipewire would send every stream to this node.
+    // SAFETY: no other thread runs yet that could read the environment.
+    unsafe { env::remove_var("PIPEWIRE_NODE") };
+    let is_play = command == "play";
+    let flags = if is_play {
+        PlayerFlags::of_play(arguments)
+    } else {
+        PlayerFlags::of_measure(arguments)
+    };
+    let flags = match flags {
+        Ok(flags) => flags,
+        Err(message) => {
+            eprintln!("recorder: {message}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    if sink.is_empty() {
+        eprintln!("recorder: PIPEWIRE_NODE is not set: the container needs a claim for a Sink");
+        return ExitCode::from(2);
+    }
+    let report = flags.report.clone();
+    let result = if is_play {
+        // Every thread inherits this, so it comes before the first of them.
+        let signals = block_signals();
+        player::play(flags, sink, || wait_for_signal(&signals))
+            .map_err(|error| format!("starting the player: {error}"))
+    } else {
+        measure::run(flags.cable(sink)).map(|measured| {
+            let json = serde_json::to_string(&measured).unwrap_or_default();
+            write_report(&report, &json);
+            let _ = writeln!(io::stdout(), "{json}");
+        })
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("recorder: {message}");
+            write_report(&report, &message);
+            ExitCode::from(1)
         }
     }
 }

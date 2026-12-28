@@ -82,6 +82,7 @@ mod tests {
                 position: 500_000 + cycle * 960,
                 rate: 48_000,
                 nanoseconds,
+                ..Reading::default()
             };
             let off = (cycle as i64 % 3 - 1) * noise;
             let played = Played {

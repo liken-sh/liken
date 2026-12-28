@@ -700,6 +700,16 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: cargo
+    directory: /recording-operator/playback
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+  - package-ecosystem: cargo
     directory: /recording-operator/recorder
     schedule:
       interval: monthly

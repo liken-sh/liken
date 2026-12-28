@@ -1,7 +1,7 @@
-//! Converts audio between the rate of PipeWire's graph and the model's.
+//! Converts audio from one sample rate to another.
 //!
-//! Each step converts a whole window from scratch, so there is no state that
-//! could drift: sample `k` of the output is at exactly `k * from / to` of the
+//! Each call converts a stretch from scratch, so there is no state that could
+//! drift: sample `k` of the output is at exactly `k * from / to` of the
 //! input. The filter is symmetric, so it delays nothing. A part can then be
 //! subtracted from the song that it came from.
 
@@ -19,7 +19,6 @@ pub struct Resampler {
     /// The input advances by `step / phases` samples for each output sample.
     phases: usize,
     step: usize,
-    /// The input samples on each side that an output sample needs.
     half: usize,
     /// `2 * half` weights for each phase.
     weights: Vec<f32>,
@@ -51,6 +50,17 @@ impl Resampler {
             half,
             weights,
         }
+    }
+
+    /// After how many samples of the output, and of the input, the two begin
+    /// at the same moment again.
+    pub fn period(&self) -> (usize, usize) {
+        (self.phases, self.step)
+    }
+
+    /// The input samples on each side that an output sample needs.
+    pub fn reach(&self) -> usize {
+        self.half
     }
 
     /// Fills `output` with the samples from `first` on. Outside of `input`,

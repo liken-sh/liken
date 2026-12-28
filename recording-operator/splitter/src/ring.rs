@@ -10,23 +10,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+pub use playback::client::Reading;
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 
 /// The blocks that a ring holds. PipeWire's shortest cycle is 16 frames by
 /// default, which gives a second at 48 kHz, and its usual ones are much
 /// longer.
 const BLOCKS: usize = 4096;
-
-/// PipeWire's clock at the start of a cycle.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Reading {
-    pub clock_id: u32,
-    /// The frames since the clock started.
-    pub position: u64,
-    pub rate: u32,
-    /// `CLOCK_MONOTONIC` at that position.
-    pub nanoseconds: u64,
-}
 
 /// What travels beside the samples of a block.
 #[derive(Clone, Copy, Debug, PartialEq)]

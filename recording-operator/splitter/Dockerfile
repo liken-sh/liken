@@ -42,15 +42,20 @@ WORKDIR /src
 # `rust` image, so rust-toolchain.toml stays out: rustup would download
 # the components that only the tests need.
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src \
+# The crate playback is a path dependency outside this directory, and has the
+# same path relative to /src here.
+COPY --from=playback Cargo.toml Cargo.lock /playback/
+RUN mkdir -p src /playback/src \
     && echo 'fn main() {}' > src/main.rs \
-    && : > src/lib.rs
+    && : > src/lib.rs \
+    && : > /playback/src/lib.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo auditable build --release --locked
 
 FROM deps AS build
 COPY src/ src/
+COPY --from=playback src/ /playback/src/
 COPY --from=notices cargo.sh /
 # touch makes the sources newer than the stub build, so cargo compiles
 # them again. cargo.sh copies the license files of the standard library
@@ -58,7 +63,7 @@ COPY --from=notices cargo.sh /
 # a cache mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs \
+    touch src/main.rs src/lib.rs /playback/src/lib.rs \
     && cargo auditable build --release --locked \
     && cp target/release/splitter /splitter \
     && sh /cargo.sh /notices

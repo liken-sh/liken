@@ -173,13 +173,13 @@ are there.
 | State | Meaning |
 | --- | --- |
 | `idle` | Nothing is loaded |
-| `loading` | The files aren't ready |
+| `loading` | The files aren't ready, or a run waits for its files |
 | `ready` | The song can play |
 | `listening` | It plays |
 | `countIn` | A take runs, and `at` is before its place. The click counts |
 | `leadIn` | The same without a tempo |
 | `taking` | A take runs, and somebody plays |
-| `stopped` | The run is over |
+| `stopped` | The run is over. After another load, the state is `ready` again |
 | `failed` | The player can't play, and `message` says why. It keeps trying |
 
 | `cause` | What happened |

@@ -3,7 +3,8 @@
 # moves the finished files to an archive.
 #
 # The library has everything except the two commands' process setup, so
-# the tests cover it without a pod. Only src/capture.rs calls PipeWire.
+# the tests cover it without a pod. Only src/capture.rs calls PipeWire, and
+# for the player the crate playback.
 [package]
 name = "recorder"
 version = "0.1.0"
@@ -24,6 +25,12 @@ path = "src/main.rs"
 name = "signal"
 path = "smoke/signal.rs"
 
+# The mixer of the player's smoke check. The recorder's image doesn't ship it
+# either.
+[[example]]
+name = "mixer"
+path = "smoke/mixer.rs"
+
 [dependencies]
 # jiff reads and writes the RFC 3339 times in the session file, the gap
 # log, and session.yaml. Every time is in UTC, so the binary needs no
@@ -31,6 +38,9 @@ path = "smoke/signal.rs"
 jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
 libc = "=0.2.192"
 pipewire = "=0.10.1"
+# The player's streams to the mixer, which the splitter has too. The recorder's
+# own stream is in src/capture.rs.
+playback = { path = "../playback" }
 # The ring between PipeWire's realtime thread and the thread that writes
 # files. Its producer never allocates, locks, or makes a system call.
 rtrb = "=0.4.1"
@@ -53,3 +63,7 @@ resolver = "3"
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# The tests of the player render whole songs, which takes minutes without this.
+[profile.dev]
+opt-level = 2

@@ -1,0 +1,24 @@
+# The code that the splitter and the player of the recorder share: streams
+# that stay linked to the channels of a mixer, the clock of an input that
+# nothing here is linked to, and the conversion of a sample rate.
+#
+# Only src/client.rs and src/profiler.rs call PipeWire, so the tests need no
+# daemon.
+[package]
+name = "playback"
+version = "0.1.0"
+edition = "2024"
+
+# The versions match those of the splitter and the recorder, because `ci
+# pins` fails when two copies of a crate version disagree.
+[dependencies]
+pipewire = "=0.10.1"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The tests resample whole windows, which takes minutes without this.
+[profile.dev]
+opt-level = 2

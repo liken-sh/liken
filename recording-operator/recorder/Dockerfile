@@ -46,16 +46,21 @@ WORKDIR /src
 # `rust` image, so rust-toolchain.toml stays out: rustup would download
 # the components that only the tests need.
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src smoke \
+# The crate playback is a path dependency outside this directory, and has the
+# same path relative to /src here.
+COPY --from=playback Cargo.toml Cargo.lock /playback/
+RUN mkdir -p src smoke /playback/src \
     && echo 'fn main() {}' > src/main.rs \
     && : > src/lib.rs \
-    && echo 'fn main() {}' > smoke/signal.rs
+    && : > /playback/src/lib.rs \
+    && echo 'fn main() {}' | tee smoke/signal.rs > smoke/mixer.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo auditable build --release --locked
 
 FROM deps AS build
 COPY src/ src/
+COPY --from=playback src/ /playback/src/
 COPY --from=notices cargo.sh /
 # touch makes the sources newer than the stub build, so cargo compiles
 # them again. cargo.sh copies the license files of the standard library
@@ -63,7 +68,7 @@ COPY --from=notices cargo.sh /
 # a cache mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs \
+    touch src/main.rs src/lib.rs /playback/src/lib.rs \
     && cargo auditable build --release --locked \
     && cp target/release/recorder /recorder \
     && sh /cargo.sh /notices
@@ -99,17 +104,17 @@ USER 1000:1000
 RUN ["/recorder", "--help"]
 ENTRYPOINT ["/recorder"]
 
-# The virtual source of the smoke check, on the recorder's image so that
+# The virtual source and the virtual mixer of the smoke checks, on the recorder's image so that
 # it uses the same client library. No release publishes this stage.
 FROM build AS build-smoke
-COPY smoke/signal.rs smoke/slow_disk.c smoke/
+COPY smoke/signal.rs smoke/mixer.rs smoke/slow_disk.c smoke/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch smoke/signal.rs \
-    && cargo auditable build --release --locked --example signal \
-    && cp target/release/examples/signal /signal \
+    touch smoke/signal.rs smoke/mixer.rs \
+    && cargo auditable build --release --locked --example signal --example mixer \
+    && cp target/release/examples/signal target/release/examples/mixer / \
     && cc -shared -fPIC -O2 -Wall -Werror -o /slow_disk.so smoke/slow_disk.c
 
 FROM recorder AS smoke
-COPY --from=build-smoke /signal /slow_disk.so /
+COPY --from=build-smoke /signal /mixer /slow_disk.so /
 ENTRYPOINT ["/signal"]

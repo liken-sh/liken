@@ -21,11 +21,13 @@ exactly those files, and the operator's tests can use the same ones.
 
 | Flag | Command | Default |
 | --- | --- | --- |
-| `--session PATH` | all but `listen` | `/etc/recorder/session.json` |
-| `--outbox PATH` | all but `listen` | `/outbox` |
-| `--archive PATH` | `archive` | `/archive` |
-| `--port NUMBER` | `record`, `listen` | `8080` |
-| `--report PATH` | all | `/dev/termination-log` |
+| `--session PATH` | `record`, `archive`, `discard` | `/etc/recorder/session.json` |
+| `--outbox PATH` | all but `listen` and `measure` | `/outbox` |
+| `--archive PATH` | `archive`, `play` | `/archive` |
+| `--port NUMBER` | `record`, `listen`, `play` | `8080` |
+| `--report PATH` | all but `play` | `/dev/termination-log` |
+| `--source-node NAME`, `--return CHANNELS` | `play`, `measure` | Required |
+| `--in CHANNEL` | `measure` | Required |
 
 `record` reads the name of the source's node from `PIPEWIRE_NODE`, and
 the path of PipeWire's socket from `PIPEWIRE_REMOTE`. The claim for the
@@ -758,8 +760,10 @@ only with `OutboxLocked` or `OutboxFailed`, and exits with status 1.
 ## Working on it
 
 `make test` runs the checks that CI runs. It needs PipeWire's headers and
-libclang, but no daemon. `src/capture.rs` is the only module that calls
-PipeWire, and no test covers it, so run `smoke/run.sh` after changing it.
+libclang, but no daemon. `src/capture.rs` is the only module of the recorder that
+calls PipeWire, and no test covers it, so run `smoke/run.sh` after changing it.
+The player calls PipeWire through the crate `../playback`, which the splitter uses
+too. Run `smoke/play.sh` after a change to that crate or to `src/player/`.
 The script records a known signal through a real PipeWire in containers,
 and compares every sample. No test opens a real MIDI device: a FIFO stands in
 for it, with the frames that the kernel makes. From the repository's root:
@@ -771,4 +775,17 @@ docker buildx bake audio-operator recording-operator-recorder --load
 The script's third argument is the `audio-operator` image, because the
 recorder's own image has only PipeWire's client library. The `smoke`
 stage of the `Dockerfile` has the program that plays the signal. Build it
-with the same contexts and arguments as the `recorder` stage.
+with the same contexts and arguments as the `recorder` stage:
+
+```sh
+docker buildx bake recording-operator-recorder --load \
+  --set recording-operator-recorder.target=smoke \
+  --set recording-operator-recorder.tags=recorder-smoke
+recording-operator/recorder/smoke/play.sh <recorder image> recorder-smoke <audio-operator image>
+```
+
+`smoke/play.sh` plays clicks and layers with `recorder play` through a virtual mixer
+while `recorder record` records them. It prints how far each sound is from the
+place that the anchors give, the round trip that `recorder measure` finds, and the
+memory and CPU of a song with 8 layers. The virtual mixer has a cable of exactly
+50 ms and a clock for each side.

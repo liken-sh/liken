@@ -8,6 +8,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use playback::client::Trouble;
+
 use crate::align::{Align, Played};
 use crate::desk::{Desk, Late, Loading, Look};
 use crate::gains::Gains;
@@ -71,31 +73,6 @@ impl Without {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
-    }
-}
-
-/// What is wrong with the connection to PipeWire, if anything is.
-#[derive(Clone, Default)]
-pub struct Trouble(Arc<Mutex<Option<String>>>);
-
-impl Trouble {
-    pub fn get(&self) -> Option<String> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    pub fn set(&self, trouble: Option<String>) {
-        let mut current = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if *current != trouble {
-            let message = trouble.as_deref();
-            eprintln!(
-                "splitter: {}",
-                message.unwrap_or("the Source and the Sink are linked")
-            );
-            *current = trouble;
-        }
     }
 }
 
@@ -444,7 +421,7 @@ mod tests {
             played: played_reader,
         };
         let desk = Desk::new(RATE, model.window_seconds(), 6, 1e-3);
-        let (without, trouble) = (Without::new(&model), Trouble::default());
+        let (without, trouble) = (Without::new(&model), Trouble::new("splitter", ""));
         let board = Board::default();
         let worker = Worker::new(desk.clone(), Half, (RATE, model.window), 6);
         let now = Instant::now();
@@ -491,6 +468,7 @@ mod tests {
                     position: self.position,
                     rate: RATE,
                     nanoseconds: self.clock,
+                    ..Reading::default()
                 };
                 let left: Vec<f32> = (self.position..self.position + BLOCK).map(&song).collect();
                 self.phone.push(reading, &left, &left);
@@ -648,6 +626,7 @@ mod tests {
                 position: rig.position,
                 rate: RATE,
                 nanoseconds: rig.clock,
+                ..Reading::default()
             };
             rig.phone.push(reading, &[0.5; 160], &[0.5; 160]);
             rig.feeder.turn(rig.now);
@@ -661,6 +640,7 @@ mod tests {
                 position: rig.position,
                 rate: RATE,
                 nanoseconds: rig.clock,
+                ..Reading::default()
             };
             rig.phone.push(reading, &[0.5; 160], &[0.5; 160]);
             rig.feeder.turn(rig.now);
@@ -718,6 +698,7 @@ mod tests {
             position: rig.position,
             rate: 2 * RATE,
             nanoseconds: rig.clock,
+            ..Reading::default()
         };
         rig.phone.push(reading, &[0.5; 160], &[0.5; 160]);
         rig.now += Duration::from_secs(3);

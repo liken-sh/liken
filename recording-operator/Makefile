@@ -54,11 +54,12 @@ test-docs:
 # `make -C recorder test`, and `make -C screen test` wrote, and it runs no test, so a failure to
 # render the report fails no test. coverage is a tool of the docs module,
 # so the command runs from docs/.
-COVERAGE_INPUTS := coverage.out coverage-recorder.xml coverage-screen.xml coverage-splitter.xml
+COVERAGE_INPUTS := coverage.out coverage-playback.xml coverage-recorder.xml coverage-screen.xml coverage-splitter.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title recording-operator -root .. \
-		-label Go -label "Rust (recorder)" -label "Rust (screen)" \
+		-label Go -label "Rust (playback)" -label "Rust (recorder)" \
+		-label "Rust (screen)" -label "Rust (splitter)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))

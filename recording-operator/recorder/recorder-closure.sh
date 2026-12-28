@@ -19,7 +19,8 @@ out=$1
 # is listed. The modules are the ones that client.conf names for a
 # client that opens a stream. client.conf marks rt as optional. With
 # it, the data thread asks for realtime priority, and runs at normal
-# priority when the pod may not have it.
+# priority when the pod may not have it. The player loads profiler itself, to
+# hear the clock of the Source.
 #
 # The recorder binary links libpipewire and libgcc_s, which the C
 # library loads for a panic's stack trace. audioconvert is the converter
@@ -33,6 +34,7 @@ $lib/pipewire-0.3/libpipewire-module-adapter.so
 $lib/pipewire-0.3/libpipewire-module-client-device.so
 $lib/pipewire-0.3/libpipewire-module-client-node.so
 $lib/pipewire-0.3/libpipewire-module-metadata.so
+$lib/pipewire-0.3/libpipewire-module-profiler.so
 $lib/pipewire-0.3/libpipewire-module-protocol-native.so
 $lib/pipewire-0.3/libpipewire-module-rt.so
 $lib/pipewire-0.3/libpipewire-module-session-manager.so

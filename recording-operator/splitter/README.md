@@ -211,7 +211,8 @@ requests during it.
 floor. The tests need no PipeWire, no OpenVINO, and no model: a fake whose parts
 are fixed shares of the song stands in for the model.
 
-No test covers `src/client.rs` or `src/engine.rs`. After a change to one of them
+No test covers `src/client.rs`, `src/engine.rs`, or the PipeWire client in
+`../playback`, which the recorder's player uses too. After a change to one of them
 or to the image, run the smoke check by hand. It plays 40 seconds of noise
 through the splitter in a PipeWire of its own, with a model whose parts are known
 shares of the song, and compares every sample. Then it kills the splitter four

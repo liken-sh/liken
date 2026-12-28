@@ -24,7 +24,8 @@ libc = "=0.2.192"
 # runtime-linking opens libopenvino_c.so when the model loads, so the build
 # and the tests need no OpenVINO.
 openvino = { version = "=0.11.2", features = ["runtime-linking"] }
-pipewire = "=0.10.1"
+# The streams to the mixer, which the player in recorder/ has too.
+playback = { path = "../playback" }
 # The rings between PipeWire's realtime thread and the other threads. Their
 # ends never allocate, lock, or make a system call.
 rtrb = "=0.4.1"

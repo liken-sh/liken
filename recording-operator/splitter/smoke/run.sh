@@ -9,8 +9,8 @@
 #   <recorder image>        built from the target recording-operator-recorder
 #   <audio-operator image>  the PipeWire and WirePlumber daemons, and pw-cat
 #
-# Run this by hand after a change to src/client.rs, src/engine.rs, or the
-# image. No test in `cargo test` covers them. It needs docker, curl, jq, and
+# Run this by hand after a change to src/client.rs, ../playback, src/engine.rs,
+# or the image. No test in `cargo test` covers them. It needs docker, curl, jq, and
 # python3, and 1 GB in $TMPDIR. shares.py writes the model, whose parts are
 # known shares of the song.
 #

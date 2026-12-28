@@ -56,6 +56,17 @@ timeout = 30
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-splitter.xml"]
 
+# cargo fmt, clippy, and the tests of the crate that the recorder's player and
+# the splitter share, with their coverage floor.
+[[jobs]]
+name = "rust-playback"
+toolchain = "rust"
+dir = "playback"
+run = "make test"
+timeout = 30
+apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
+coverage = ["coverage-playback.xml"]
+
 # cargo fmt, clippy, and the screen's tests with their coverage floor.
 # The tests open the window under cage, a Wayland compositor, on its
 # headless backend with Mesa's software Vulkan driver.
@@ -73,8 +84,8 @@ coverage = ["coverage-screen.xml"]
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job and the three rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-splitter", "cargo-fmt-screen"]
+# The go job and the four rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-playback", "cargo-fmt-splitter", "cargo-fmt-screen"]
 
 [outputs]
 deploy = "deploy"
@@ -99,7 +110,7 @@ description = "recorder, which saves each channel of an audio interface to its o
 context = "recorder"
 file = "recorder/Dockerfile"
 target = "recorder"
-contexts = { builder = "vulkan", notices = "notices", toolchains = "toolchains" }
+contexts = { builder = "vulkan", notices = "notices", playback = "recording-operator/playback", toolchains = "toolchains" }
 versions = { SNAPSHOT = "vulkan" }
 
 # The splitter's pod runs this image. The model isn't in it: the pod mounts
@@ -111,7 +122,7 @@ name = "recording-operator-splitter"
 description = "splitter, which takes a singer or an instrument out of a song while it plays."
 context = "splitter"
 file = "splitter/Dockerfile"
-contexts = { builder = "vulkan", manifest = "toolchains/manifest", notices = "notices", toolchains = "toolchains" }
+contexts = { builder = "vulkan", manifest = "toolchains/manifest", notices = "notices", playback = "recording-operator/playback", toolchains = "toolchains" }
 versions = { SNAPSHOT = "vulkan" }
 
 # The container screen in the pod of a Recorder runs this image. The build

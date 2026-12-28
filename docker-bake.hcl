@@ -1533,6 +1533,7 @@ target "recording-operator-recorder" {
     "builder" = "vulkan"
     "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
     "notices" = "notices"
+    "playback" = "recording-operator/playback"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "toolchains" = "toolchains"
   }
@@ -1556,6 +1557,7 @@ target "recording-operator-splitter" {
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "manifest" = "toolchains/manifest"
     "notices" = "notices"
+    "playback" = "recording-operator/playback"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "toolchains" = "toolchains"
   }

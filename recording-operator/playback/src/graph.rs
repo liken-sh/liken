@@ -1,9 +1,9 @@
-//! What the splitter knows of PipeWire's graph: the nodes, their ports, and
+//! What a client knows of PipeWire's graph: the nodes, their ports, and
 //! the links between them.
 //!
-//! WirePlumber links the splitter's streams to the Source and the Sink. The
-//! splitter checks each link, because a port without one delivers silence,
-//! and a wrong one splits another instrument or plays on another output.
+//! WirePlumber links each stream to its device. The client checks each link,
+//! because a port without one delivers silence, and a wrong one hears another
+//! instrument or plays on another output.
 
 use std::collections::BTreeMap;
 

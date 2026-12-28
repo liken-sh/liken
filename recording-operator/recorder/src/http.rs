@@ -25,7 +25,7 @@ const MOST_READERS: usize = 16;
 /// How long a client may take to send its whole request, or to accept a
 /// whole line. A client that sends one byte at a time would otherwise keep
 /// its connection, and a few of them would keep every other reader out.
-const PATIENCE: Duration = Duration::from_secs(10);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
 
 /// How many bytes of levels the kernel may keep for a reader that is too
 /// slow. By default it keeps up to 4 MiB for each connection. Those count
@@ -48,11 +48,11 @@ pub fn listen(port: u16) -> io::Result<TcpListener> {
 
 /// Counts the connections that do one thing.
 #[derive(Clone, Default)]
-struct Readers(Arc<(Mutex<usize>, Condvar)>);
+pub(crate) struct Readers(Arc<(Mutex<usize>, Condvar)>);
 
 impl Readers {
     /// Counts one more, or returns `None` when there are too many.
-    fn enter(&self) -> Option<Reader> {
+    pub(crate) fn enter(&self) -> Option<Reader> {
         let mut count = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
         if *count >= MOST_READERS {
             return None;
@@ -61,8 +61,12 @@ impl Readers {
         Some(Reader(self.clone()))
     }
 
+    pub(crate) fn count(&self) -> usize {
+        *self.0.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Waits until every connection has ended, for at most `limit`.
-    fn wait(&self, limit: Duration) {
+    pub(crate) fn wait(&self, limit: Duration) {
         let count = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = self
             .0
@@ -71,7 +75,7 @@ impl Readers {
     }
 }
 
-struct Reader(Readers);
+pub(crate) struct Reader(Readers);
 
 impl Drop for Reader {
     fn drop(&mut self) {
@@ -205,13 +209,13 @@ impl Server {
 }
 
 /// A connection on which everything must be done by a moment.
-struct Timed<'a> {
+pub(crate) struct Timed<'a> {
     connection: &'a TcpStream,
     until: Instant,
 }
 
 impl<'a> Timed<'a> {
-    fn new(connection: &'a TcpStream) -> Self {
+    pub(crate) fn new(connection: &'a TcpStream) -> Self {
         Self {
             connection,
             until: Instant::now() + PATIENCE,
@@ -259,7 +263,7 @@ fn read_request(connection: impl Read) -> io::Result<String> {
     Ok(first.trim_end().to_owned())
 }
 
-const BUSY: &str = "503 Service Unavailable";
+pub(crate) const BUSY: &str = "503 Service Unavailable";
 
 fn refuse(connection: &mut impl Write, status: &str) -> io::Result<()> {
     write!(
@@ -268,9 +272,9 @@ fn refuse(connection: &mut impl Write, status: &str) -> io::Result<()> {
     )
 }
 
-const JSON_LINES: &str = "application/x-ndjson";
+pub(crate) const JSON_LINES: &str = "application/x-ndjson";
 
-fn send_head(connection: &mut impl Write, content_type: &str) -> io::Result<()> {
+pub(crate) fn send_head(connection: &mut impl Write, content_type: &str) -> io::Result<()> {
     // One write, so the head isn't split into packets.
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nCache-Control: no-store\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
@@ -279,7 +283,7 @@ fn send_head(connection: &mut impl Write, content_type: &str) -> io::Result<()> 
 }
 
 /// Sends one line in a chunk of its own.
-fn send_line(connection: &mut impl Write, line: &impl Serialize) -> io::Result<()> {
+pub(crate) fn send_line(connection: &mut impl Write, line: &impl Serialize) -> io::Result<()> {
     let mut line = serde_json::to_vec(line)?;
     line.push(b'\n');
     send_chunk(connection, &line)
@@ -296,7 +300,7 @@ fn send_chunk(connection: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
 /// Ends a stream. One that ends without this last, empty chunk was cut
 /// off, so the client can tell a recorder that died from one that
 /// finished.
-fn send_end(connection: &mut impl Write) -> io::Result<()> {
+pub(crate) fn send_end(connection: &mut impl Write) -> io::Result<()> {
     connection.write_all(b"0\r\n\r\n")
 }
 

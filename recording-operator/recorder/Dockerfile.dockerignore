@@ -6,4 +6,5 @@
 !recorder-closure.sh
 !src/
 !smoke/signal.rs
+!smoke/mixer.rs
 !smoke/slow_disk.c

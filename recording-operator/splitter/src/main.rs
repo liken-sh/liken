@@ -5,10 +5,11 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 use std::{env, io, mem, ptr, thread};
 
-use splitter::client::{self, Client, Target};
+use playback::client::{Client, Trouble};
+use splitter::client::{self, Target};
 use splitter::desk::Desk;
 use splitter::engine::Engine;
-use splitter::feed::{self, Feeder, Trouble, Without};
+use splitter::feed::{self, Feeder, Without};
 use splitter::http::{self, Server};
 use splitter::model::Model;
 use splitter::state::{Board, Condition, Line};
@@ -252,7 +253,7 @@ fn start(
         parts,
         10f32.powf(flags.silence / 20.0),
     );
-    let trouble = Trouble::default();
+    let trouble = Trouble::new("splitter", "the Source and the Sink are linked");
     let ends = feed::Ends {
         phone: phone_reader,
         sink: sink_writer,
@@ -292,7 +293,7 @@ fn start(
         node,
         played,
     };
-    Client::start(target, ends, trouble).map_err(failed("starting the PipeWire client"))
+    client::start(target, ends, trouble).map_err(failed("starting the PipeWire client"))
 }
 
 /// Lowers the priority of this thread. The threads that it starts inherit
