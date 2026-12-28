@@ -268,6 +268,10 @@ pub struct PlayAlong {
     pub message: Option<String>,
     /// How much later than its tracks the song is heard, in seconds.
     pub delay: Option<f64>,
+    /// In how many seconds the song is heard, at the time of the line. An older
+    /// `control` never sends it, and one that began later than the song doesn't
+    /// know it.
+    pub left: Option<f64>,
     pub parts: Vec<PlayAlongPart>,
     pub heard: Option<Heard>,
     /// A recorder is saving what is heard.

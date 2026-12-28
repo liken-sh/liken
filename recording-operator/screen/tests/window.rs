@@ -217,6 +217,71 @@ fn a_ready_screen_draws_nothing_while_nothing_changes() {
     );
 }
 
+/// Serves this example every second, and a wave for each layer that it names, as
+/// `control` does.
+fn control_with_waves(name: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("binding a port");
+    let url = format!("http://{}/screen", listener.local_addr().unwrap());
+    let line = example(name);
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let (mut client, line) = (client.expect("accepting the screen"), line.clone());
+            std::thread::spawn(move || {
+                let mut bytes = [0; 1024];
+                let n = client.read(&mut bytes).expect("reading the request");
+                if bytes[..n].starts_with(b"GET /screen ") {
+                    return serve(client, &line, 20);
+                }
+                let peaks = vec!["-12.5"; 400].join(",");
+                let wave = format!("{{\"from\":0,\"peaks\":[{peaks}]}}\n");
+                let answer = match &bytes[..n] {
+                    ask if ask.starts_with(b"GET /waves?wave=l") => {
+                        format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{wave}")
+                    }
+                    _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".into(),
+                };
+                let _ = client.write_all(answer.as_bytes());
+            });
+        }
+    });
+    url
+}
+
+/// A song is open between the takes, sometimes for an hour, and the recorder on
+/// the same machine is saving the room.
+#[test]
+fn a_song_gets_its_waves_and_then_costs_nothing() {
+    let workspace = Workspace::new("song");
+    let url = control_with_waves("page-song-nothing-heard");
+
+    let run = run(
+        &workspace,
+        &[
+            "--url",
+            &url,
+            "--capture",
+            &workspace.0.to_string_lossy(),
+            "--capture-at",
+            "8",
+            "--quit-after",
+            "10",
+        ],
+        &[],
+    );
+
+    assert_eq!(run.exit, "0", "{}", workspace.read("log"));
+    let picture = workspace.picture("008.00.png");
+    // The ends of the first layer, above its rule.
+    for x in [530, 1850] {
+        assert_eq!(picture.get_pixel(x, 530).0, [0x56, 0x61, 0x6c], "at {x}");
+    }
+    assert!(
+        run.cpu < 3.0,
+        "the program used {} s of CPU time in 10 s",
+        run.cpu
+    );
+}
+
 /// No Linux build of wgpu has the backend that this names, so the window
 /// gets no surface. A loop that polled would use as much CPU time as the
 /// grace period is long.

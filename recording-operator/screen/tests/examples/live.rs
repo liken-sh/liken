@@ -52,7 +52,7 @@ fn the_frame_and_the_color_of_the_sound_follow_the_last_line() {
 
 /// Time only this thread building the page. Leave out Vulkan readback,
 /// PNG compression, and time spent waiting for other tests to run.
-fn cpu_time() -> std::time::Duration {
+pub fn cpu_time() -> std::time::Duration {
     let mut time = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,

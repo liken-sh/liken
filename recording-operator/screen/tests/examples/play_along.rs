@@ -130,6 +130,53 @@ fn each_state_of_a_song_changes_only_its_row_and_its_line() {
     }
 }
 
+/// The song comes in, and the player waits for it. The screen counts between two
+/// lines, and only the words and their bar change.
+#[test]
+fn the_seconds_until_the_song_is_heard_count_down() {
+    let mut line = read("ready-play-along-starting");
+    line["playAlong"]["delay"] = json!(8);
+    line["playAlong"]["left"] = json!(8);
+    let mut studio = Studio::new(LAPTOP);
+    let hear = |studio: &mut Studio, ahead: f64, left: f64| {
+        let mut line = line.clone();
+        line["now"] = json!(line["now"].as_f64().unwrap() + 1000. * ahead);
+        line["playAlong"]["left"] = json!(left);
+        studio.replay(&line.to_string(), None);
+    };
+    let pictures = [7, 4, 1].map(|left| {
+        // A second passes without a line.
+        hear(&mut studio, f64::from(7 - left), f64::from(left) + 1.);
+        studio.wait(1);
+        studio.draw(&format!("countdown-{left}"))
+    });
+    let bar: Area = [283, 790, 193, 14];
+    let lengths = pictures.iter().map(|picture| {
+        let bar = area(picture, bar);
+        let row = (0..193).filter(|x| bar.get_pixel(*x, 8).0[1] > 90);
+        row.count() as f32
+    });
+    let lengths: Vec<f32> = lengths.collect();
+    // The bar of a song that is heard after 8 s, with 1, 4 and 7 of them over.
+    assert!(lengths[0] > 15., "{lengths:?}");
+    assert!((lengths[1] / lengths[0] - 4.).abs() < 0.2, "{lengths:?}");
+    assert!((lengths[2] / lengths[0] - 7.).abs() < 0.3, "{lengths:?}");
+    for picture in &pictures {
+        let key: Area = [500, 773, 1360, 44];
+        assert!(area(picture, key) == area(&pictures[0], key));
+    }
+
+    // A line that is a little off changes nothing, and a longer delay does.
+    let mut wait = |ahead: f64, left: f64| {
+        hear(&mut studio, ahead, left);
+        studio.draw("countdown-again")
+    };
+    let words: Area = [46, 773, 440, 44];
+    let usual = area(&wait(7.4, 0.6), words);
+    assert!(usual == area(&wait(7.4, 0.8), words));
+    assert!(usual != area(&wait(7.4, 4.6), words));
+}
+
 /// A key changes the look of its part, and moves nothing.
 #[test]
 fn a_part_that_goes_out_changes_only_its_own_place() {

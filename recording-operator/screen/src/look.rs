@@ -51,6 +51,18 @@ pub const UNSAVED_HOT: Color = Color::from_rgb8(0xc4, 0xc9, 0xcf);
 /// A part of a song that is out. It says by itself that nobody hears it.
 pub const OUT: Color = UNSAVED;
 
+/// The sound of a layer. It is saved, and no more than that happens to it now.
+pub const PLAYED: Color = Color::from_rgb8(0x56, 0x61, 0x6c);
+pub const PLAYED_HOT: Color = Color::from_rgb8(0x74, 0x81, 0x8d);
+
+/// The text of a row that nobody hears.
+pub const DIM: Color = Color::from_rgb8(0x8a, 0x91, 0x99);
+
+/// The band behind the lit row.
+pub fn lit(ground: Color) -> Color {
+    mix(muted(), ground, 0.13)
+}
+
 pub fn mix(a: Color, b: Color, amount: f32) -> Color {
     let channel = |x: f32, y: f32| y + (x - y) * amount * a.a;
     Color::from_rgb(channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b))
@@ -87,6 +99,9 @@ mod tests {
             ("muted text", muted(), page, 4.5),
             ("muted text on Ready", muted(), ready, 4.5),
             ("dark on amber", page, amber(), 4.5),
+            ("dim text", DIM, page, 4.5),
+            ("dim text in the lit row", DIM, lit(page), 4.),
+            ("muted text in the lit row", muted(), lit(page), 4.5),
         ];
         for (name, text, ground, want) in cases {
             let got = contrast(text, ground);

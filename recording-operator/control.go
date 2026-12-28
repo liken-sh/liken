@@ -139,6 +139,7 @@ type control struct {
 	backing      *backingFeed
 	backingSince time.Time
 	backingPlays bool
+	backingWait  backingWait
 	keysOfParts  partKeys
 
 	// about is the UID of the shown session and whether it is active, since
@@ -422,7 +423,7 @@ func (p picture) steady() picture {
 	}
 	if p.PlayAlong != nil {
 		p.PlayAlong = new(*p.PlayAlong)
-		p.PlayAlong.Delay, p.PlayAlong.Heard = nil, nil
+		p.PlayAlong.Delay, p.PlayAlong.Left, p.PlayAlong.Heard = nil, nil, nil
 	}
 	return p
 }

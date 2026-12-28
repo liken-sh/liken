@@ -81,6 +81,17 @@ impl Studio {
         }
     }
 
+    /// Hears something else than a line.
+    pub fn hear(&mut self, heard: &Heard) {
+        self.client.hear(heard, self.now);
+    }
+
+    /// How long the screen would sleep now, in seconds.
+    pub fn next_frame(&self) -> Option<f64> {
+        let next = self.client.next_frame(self.now)?;
+        Some(((next - self.now) * 1000.).round() / 1000.)
+    }
+
     /// Lets time pass without a line.
     pub fn wait(&mut self, seconds: u32) {
         self.now += f64::from(seconds);

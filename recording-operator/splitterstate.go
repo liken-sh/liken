@@ -14,8 +14,10 @@ import (
 )
 
 const (
-	backingLoading = "loading"
-	backingFailed  = "failed"
+	backingLoading  = "loading"
+	backingStarting = "starting"
+	backingLate     = "late"
+	backingFailed   = "failed"
 )
 
 // splitterState is one line of the stream.

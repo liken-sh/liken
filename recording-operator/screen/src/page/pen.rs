@@ -162,9 +162,23 @@ impl super::Sheet<'_> {
         color: Color,
         room: f32,
     ) {
+        self.name_from(frame, position, text, (24., size), color, room);
+    }
+
+    /// A name in the largest size that fits, from `least` on. Below that it
+    /// loses its middle.
+    pub fn name_from(
+        &self,
+        frame: &mut super::Canvas,
+        position: (f32, f32),
+        text: &str,
+        (least, size): (f32, f32),
+        color: Color,
+        room: f32,
+    ) {
         let wide = width(text, size);
         let size = if wide > room {
-            (size * room / wide).floor().max(24.).min(size)
+            (size * room / wide).floor().max(least).min(size)
         } else {
             size
         };

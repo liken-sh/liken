@@ -4,7 +4,7 @@ use serde_json::json;
 
 fn row(name: &str, small: &[&str], value: &str) -> Row {
     Row {
-        place: grid::lay(&[None], None, 1080.).rows.remove(0),
+        place: grid::lay(&[None], None, 1080. - grid::FOOT).rows.remove(0),
         name: name.into(),
         small: small.iter().map(ToString::to_string).collect(),
         value: value.into(),
@@ -13,6 +13,7 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
         tracks: Vec::new(),
         backing: false,
         notes: None,
+        mark: None,
     }
 }
 
@@ -23,7 +24,7 @@ const LABELS: [(usize, f32); 2] = [(3, 416.), (32, 290.)];
 fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
     liken_iced::font::load();
     for (inputs, room) in LABELS {
-        let grid = grid::lay(&vec![None; inputs], None, 1080.);
+        let grid = grid::lay(&vec![None; inputs], None, 1080. - grid::FOOT);
         for name in ["bass", "overhead", "backing-vocal", "a-longer-name-of-one"] {
             let quiet = small_print(&row(name, &["17·18"], ""), &grid, room);
             for level in 0..40 {
@@ -45,7 +46,7 @@ fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
 #[test]
 fn a_long_name_or_a_fault_has_no_small_print() {
     liken_iced::font::load();
-    let grid = grid::lay(&[None; 32], None, 1080.);
+    let grid = grid::lay(&[None; 32], None, 1080. - grid::FOOT);
     let shown = |row: &Row| small_print(row, &grid, LABELS[1].1).is_some();
     assert!(shown(&row("vocal", &["17·18"], "−7")));
     assert!(!shown(&row("vocal", &[], "−7")));
@@ -69,7 +70,7 @@ fn a_long_name_or_a_fault_has_no_small_print() {
 #[test]
 fn small_print_without_room_loses_its_least_useful_pieces() {
     liken_iced::font::load();
-    let grid = grid::lay(&[None; 32], None, 1080.);
+    let grid = grid::lay(&[None; 32], None, 1080. - grid::FOOT);
     let shown = |name: &str, small: &[&str], value: &str| {
         small_print(&row(name, small, value), &grid, LABELS[1].1).map(|(_, small)| small)
     };
@@ -211,7 +212,7 @@ fn a_quiet_ready_page_has_every_sentence_whole() {
             let page = Page::of(&studio, layout, 1., None);
             let sentences = &page.fixed.words.sentences;
             assert_eq!(sentences.len(), count, "{name}");
-            let written = page.fixed.written(&layout);
+            let written = page.fixed.foot(&layout).written;
             assert!(
                 foot::whole(&written, sentences),
                 "{name}, {inputs}: {written:#?}"
@@ -245,7 +246,7 @@ fn the_sentences_go_to_the_foot_when_somebody_plays() {
     let playing = page(&studio, 2.);
     assert_eq!((quiet.fixed.raised, playing.fixed.raised), (true, false));
     assert!(quiet.fixed.grid == playing.fixed.grid);
-    let foot = playing.fixed.written(&layout);
+    let foot = playing.fixed.foot(&layout).written;
     assert!(foot.iter().all(|one| one.at.y > playing.fixed.grid.bottom));
 
     // With few inputs, the foot has room for all of them.

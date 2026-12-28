@@ -2,6 +2,7 @@
 //! page when the page changes.
 
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use iced_wgpu::Renderer;
@@ -12,6 +13,7 @@ use crate::dark;
 use crate::harness::{Screen, Waker};
 use crate::look;
 use crate::page::{Layers, Layout, Page, Picture};
+use crate::song::{self, Fetch};
 use crate::stream::{self, Event, Heard};
 use crate::studio::Studio;
 
@@ -19,6 +21,8 @@ pub struct Client {
     /// Where `control` serves the stream.
     url: String,
     heard: Option<Receiver<Event>>,
+    /// Reads the waves of the song that is open.
+    fetch: Option<Fetch>,
     studio: Studio,
     layout: Layout,
     page: Page,
@@ -33,6 +37,7 @@ impl Client {
         Self {
             url,
             heard: None,
+            fetch: None,
             page: Page::of(&studio, layout, 0.0, None),
             studio,
             layout,
@@ -71,7 +76,22 @@ impl Screen for Client {
 
     fn wake_by(&mut self, wake: Waker) {
         let (sender, receiver) = channel();
-        stream::follow(self.url.clone(), sender, wake);
+        // The loop has one way to wake it, and the stream and the waves need it.
+        let wake = Arc::new(Mutex::new(wake));
+        let wake = move || wake.lock().unwrap_or_else(PoisonError::into_inner)();
+        let (waves, awake) = (sender.clone(), wake.clone());
+        let pass = move |piece| {
+            let event = Event {
+                at: Instant::now(),
+                heard: Heard::Wave(piece),
+            };
+            let received = waves.send(event).is_ok();
+            awake();
+            received
+        };
+        let address = self.url.trim_end_matches("/screen").to_owned() + "/waves";
+        self.fetch = Some(Fetch::new(address, Box::new(pass)));
+        stream::follow(self.url.clone(), sender, Box::new(wake));
         self.heard = Some(receiver);
     }
 
@@ -82,7 +102,14 @@ impl Screen for Client {
             let age = now.saturating_duration_since(event.at);
             self.studio.hear(&event.heard, at - age.as_secs_f64());
         }
-        !events.is_empty() && self.turn(at)
+        if events.is_empty() {
+            return false;
+        }
+        if let Some(fetch) = &self.fetch {
+            let page = song::open(self.studio.line());
+            fetch.want(page.map(song::wanted).unwrap_or_default());
+        }
+        self.turn(at)
     }
 
     fn resize(&mut self, size: Size) {

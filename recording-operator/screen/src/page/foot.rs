@@ -4,6 +4,7 @@ use iced_winit::core::{Color, Point, Size};
 
 use super::{
     Canvas, Layout, Sheet,
+    hints::{self, Foot},
     lane::LEFT,
     pen::{self, Side::Left},
 };
@@ -12,7 +13,7 @@ use crate::{
     words::{Sentence, Tone},
 };
 
-const SIZE: f32 = 26.;
+pub const SIZE: f32 = 26.;
 
 /// The color of a sentence of this tone.
 pub fn color(tone: Tone) -> Color {
@@ -70,10 +71,49 @@ pub fn lay(sentences: &[Sentence], layout: &Layout, top: f32) -> Vec<Written> {
     written
 }
 
+/// The size of a sentence that needs two lines at the foot of a page with keys.
+const SMALL: f32 = 20.;
+
+/// The sentences of a page with keys, one after the other on the line of the
+/// keys, between these edges. When the first one is too long, it is smaller and
+/// has two lines for itself.
+pub fn line(sentences: &[Sentence], layout: &Layout, (left, right): (f32, f32)) -> Vec<Written> {
+    let base = hints::base(layout);
+    let mut x = left;
+    let mut written = Vec::new();
+    for sentence in sentences {
+        let width = right - x;
+        let one = Size::new(width, look::line_box(SIZE) + 0.1);
+        let two = Size::new(width, 2. * look::line_box(SMALL) + 0.1);
+        let (size, room, top) = if pen::fit(&sentence.text, &[SIZE, SMALL], one) == SIZE {
+            (SIZE, one, base - SIZE)
+        } else if written.is_empty() {
+            (SMALL, two, base - 0.3 * SIZE - look::line_box(SMALL))
+        } else if width >= 200. {
+            (SIZE, one, base - SIZE)
+        } else {
+            break;
+        };
+        let text = pen::start(&sentence.text, size, room);
+        x += pen::measure(&text, size, width).width + 40.;
+        written.push(Written {
+            text,
+            at: Point::new(right - width, top),
+            size,
+            width,
+            tone: sentence.tone,
+        });
+    }
+    written
+}
+
 impl Sheet<'_> {
-    pub fn written(&self, f: &mut Canvas) {
+    /// The sentences and the keys.
+    pub fn foot(&self, f: &mut Canvas) {
         let u = self.layout.unit;
-        for sentence in self.p.fixed.written(&self.layout) {
+        let Foot { written, hints } = self.p.fixed.foot(&self.layout);
+        self.hints(f, &hints);
+        for sentence in written {
             pen::write(
                 f,
                 sentence.text,

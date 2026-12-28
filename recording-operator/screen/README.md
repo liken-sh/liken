@@ -136,7 +136,7 @@ usual:
 | --- | --- |
 | `loading` | `not ready for a song yet` |
 | `silent` and `playing` | Nothing. This is how it should be |
-| `starting` | `heard after 7 s`, which is the `delay` rounded up, or `heard in a few seconds` without one |
+| `starting` | `you'll hear it in 7`, then 6 and so on, and a thin bar that fills. After 1 comes `you'll hear it soon`, when the song is more than a second late. Without `left`, `heard after 7 s`, which is the `delay` rounded up, or `heard in a few seconds` |
 | `late` | `catching up` |
 | `failed` | The message, in amber, in place of the parts. Without one, that the condition `PlayAlongReady` says why |
 
@@ -223,6 +223,7 @@ example of every state, and the tests of both programs read those files.
 | `playAlong.state` | `loading`, `silent`, `starting`, `playing`, `late`, or `failed` |
 | `playAlong.message` | With `failed`, a sentence that says what is wrong: that nobody hears the song, and why, or that the splitter doesn't answer, so the keys can't change the song. The screen shows it as it is, and ignores it with another state |
 | `playAlong.delay` | How many seconds after its tracks the song is heard |
+| `playAlong.left` | In how many seconds the song is heard, at the time of the line. Only with `starting`, and only when `control` saw the start of the song. It is 0 when the song is more than a second late. The screen counts on between two lines |
 | `playAlong.parts[]` | The `name` of each part, its `key` as it is printed on the keyboard, if it has one, and `out`, which is `true` while the song plays without it. The screen keeps this order. `control` sends vocals, guitar, drums, bass, piano, other, and then any more |
 | `playAlong.heard` | The highest level of what the player hears since the line before, as `left` and `right` in dBFS. The row of the song shows it in place of `tracks[].peak`. A null side is silence. Without the field, the row has no level |
 | `playAlong.saved` | `true` while a recorder saves what is heard. It counts only with the state `recording` |
@@ -312,7 +313,15 @@ or goes:
 | 1860, at the right | `/` |
 
 `control` never sends two keys for one place. A `message` comes before the hints and
-takes the whole foot, except the place of `/`.
+takes the whole foot, except the place of `/`. So does every other sentence about
+something wrong, such as a session that isn't saved. On a quiet main page these
+go to the place of the chart, and the keys stay.
+
+With `page`, the foot of the main page is 20 px higher, and the rows get that much less
+room.
+
+When the inputs need two columns, the badges are the letters `M` and `S`, because a
+word would hide the name.
 
 A **row** has these fields:
 

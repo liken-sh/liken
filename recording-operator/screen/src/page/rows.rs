@@ -1,6 +1,9 @@
 //! What stands in each row: an input, the return of an instrument, or the
 //! parts of an instrument above its return.
-use super::grid::{self, Grid, Kind};
+use super::{
+    caps::Badges,
+    grid::{self, Grid, Kind},
+};
 use crate::{
     contract::{self, Instrument, Line},
     elapsed,
@@ -96,6 +99,104 @@ pub struct Row {
     pub backing: bool,
     /// The instrument and the MIDI channels of a row of notes.
     pub notes: Option<(String, Channels)>,
+    /// What the keyboard does with the row. An older `control` doesn't say it.
+    pub mark: Option<Mark>,
+}
+
+/// The key of a row and its badge.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Mark {
+    pub cap: Option<String>,
+    pub lit: bool,
+    pub dim: bool,
+    pub badges: Badges,
+}
+
+/// The rows of the page that is open, to find the one of an input.
+struct Marks<'a> {
+    rows: &'a [contract::Row],
+    solos: bool,
+    short: bool,
+}
+
+impl<'a> Marks<'a> {
+    fn of(line: &'a Line, grid: &Grid) -> Option<Self> {
+        let page = line.page.as_ref()?;
+        Some(Self {
+            rows: &page.rows,
+            solos: page.rows.iter().any(|row| row.soloed),
+            short: grid.columns > 1,
+        })
+    }
+
+    /// The row with this input, and the names of its tracks.
+    fn row(&self, line: &Line, input: &Input) -> (Option<&'a contract::Row>, Vec<String>) {
+        let tracks = input.tracks.iter().filter_map(|i| line.tracks.get(*i));
+        let names: Vec<_> = tracks.map(|track| track.name.clone()).collect();
+        let mut rows = self.rows.iter();
+        let row = rows.find(|row| row.tracks.iter().any(|track| names.contains(track)));
+        (row, names)
+    }
+
+    /// The mark of an input. A group of inputs has one key, at its first one.
+    fn mark(&self, line: &Line, inputs: &[Input], i: usize) -> Mark {
+        let (Some(row), names) = self.row(line, &inputs[i]) else {
+            return Mark::default();
+        };
+        let of_row = |input: &Input| {
+            let mut tracks = input.tracks.iter().filter_map(|i| line.tracks.get(*i));
+            tracks.any(|track| row.tracks.contains(&track.name))
+        };
+        let is_first = !names.is_empty() && !inputs[..i].iter().any(of_row);
+        Mark {
+            cap: row.cap.clone().filter(|_| is_first),
+            lit: row.lit,
+            dim: row.dim,
+            badges: Badges {
+                muted: row.muted,
+                soloed: row.soloed,
+                solos: self.solos,
+                short: self.short,
+            },
+        }
+    }
+
+    /// Where the sound of an input comes from. `control` says it when the row is
+    /// only this input.
+    fn print(&self, line: &Line, input: &Input) -> String {
+        match self.row(line, input) {
+            (Some(row), names) if row.tracks == names && !row.print.is_empty() => {
+                row.print.join(" · ")
+            }
+            _ if input.numbers.is_empty() => String::new(),
+            _ => format!("in {}", input.numbers),
+        }
+    }
+}
+
+/// The level of some tracks together, or what is wrong with one of them.
+pub fn level_of(studio: &Studio, tracks: &[String], now: f64) -> (String, Option<Alarm>) {
+    let history = &studio.history;
+    let sounds: Vec<_> = tracks
+        .iter()
+        .filter_map(|name| history.tracks.get(name))
+        .collect();
+    let session = history.start.is_some();
+    let peak = sounds.iter().filter_map(|sound| sound.in_view(now));
+    value(
+        dead_side(&sounds, now),
+        sounds.iter().any(|sound| sound.clips(session, now)),
+        peak.reduce(f64::max),
+    )
+}
+
+/// A fault comes before a clip, and a clip before the level.
+fn value(fault: Option<String>, clips: bool, peak: Option<f64>) -> (String, Option<Alarm>) {
+    match fault {
+        Some(fault) => (fault, Some(Alarm::Fault)),
+        None if clips => ("clip".into(), Some(Alarm::Clip)),
+        None => (level(peak), None),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -154,9 +255,9 @@ impl Slots {
         }
     }
 
-    pub fn lay(&self, height: f32) -> Grid {
+    pub fn lay(&self, bottom: f32) -> Grid {
         let parts: Vec<_> = self.inputs.iter().map(|(_, parts)| *parts).collect();
-        grid::lay(&parts, self.backing, height)
+        grid::lay(&parts, self.backing, bottom)
     }
 }
 
@@ -289,6 +390,8 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
     let history = &studio.history;
     let line = studio.line();
     let inputs = mixer(line);
+    let marks = Marks::of(line, grid);
+    let mark = |i: usize| Some(marks.as_ref()?.mark(line, &inputs, i));
     let row = |place: &grid::Row| match place.kind {
         Kind::Sound(i) => {
             let input = &inputs[i];
@@ -302,21 +405,22 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 input.instrument.is_some() && history.score.no_sound(&input.name, session, now);
             let fault = dead_side(&sounds, now).or(mute.then(|| "no sound".into()));
             let clips = sounds.iter().any(|sound| sound.clips(session, now));
-            let (value, alarm) = match fault {
-                Some(fault) => (fault, Some(Alarm::Fault)),
-                None if clips => ("clip".into(), Some(Alarm::Clip)),
-                None => (level(peak), None),
+            let (value, alarm) = value(fault, clips, peak);
+            let numbers = match &marks {
+                Some(marks) => marks.print(line, input),
+                None => input.numbers.clone(),
             };
             Row {
                 place: place.clone(),
                 name: input.name.clone(),
-                small: pieces([&input.numbers, set]),
+                small: pieces([&numbers, set]),
                 value,
                 bright: shown.iter().any(|sound| sound.plays(now)),
                 alarm,
                 tracks: input.tracks.clone(),
                 backing: !sides(line, &input.tracks).is_empty(),
                 notes: None,
+                mark: mark(i),
             }
         }
         Kind::Notes(i, slot) => {
@@ -345,6 +449,8 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 tracks: Vec::new(),
                 backing: false,
                 notes: Some((input.name.clone(), channels)),
+                // The key is at the sound.
+                mark: mark(i).map(|mark| Mark { cap: None, ..mark }),
             }
         }
     };
@@ -403,7 +509,7 @@ mod tests {
         });
         studio.hear(&Heard::Line(line.to_string()), 1.);
         let slots = Slots::of(studio.line(), None);
-        let grid = slots.lay(1080.);
+        let grid = slots.lay(1080. - grid::FOOT);
         let rows = rows(&studio, &slots, &grid, 1.);
         let above = grid.strip.map(|strip| {
             let mut above = rows.iter().rev();
@@ -483,7 +589,7 @@ mod tests {
             }
             contract::read(&line.to_string()).unwrap()
         };
-        let place = |slots: &Slots| slots.lay(1080.).strip.is_some();
+        let place = |slots: &Slots| slots.lay(1080. - grid::FOOT).strip.is_some();
         let with = Slots::of(&line(true), None);
         let without = Slots::of(&line(false), None);
         assert_eq!((place(&with), place(&without)), (true, false));
@@ -567,7 +673,7 @@ mod tests {
             let line = format!(r#"{{"state":"{state}"{session}{rest}}}"#);
             studio.hear(&Heard::Line(line), at);
             let now = Slots::of(studio.line(), slots.as_ref());
-            let rows = rows(&studio, &now, &now.lay(1080.), at);
+            let rows = rows(&studio, &now, &now.lay(1080. - grid::FOOT), at);
             let names: Vec<_> = rows
                 .iter()
                 .map(|row| (row.name.as_str(), row.small.join(" · ")))
@@ -623,7 +729,7 @@ mod tests {
             let mut studio = Studio::default();
             studio.hear(&Heard::Line(line_text(false, patches)), 1.);
             let slots = Slots::of(studio.line(), None);
-            let rows = rows(&studio, &slots, &slots.lay(1080.), 1.);
+            let rows = rows(&studio, &slots, &slots.lay(1080. - grid::FOOT), 1.);
             rows.last().unwrap().small.join(" · ")
         };
         assert_eq!(small(&["Reed", "Choir"]), "Evening");
@@ -663,7 +769,7 @@ mod tests {
             }
         }
         let slots = Slots::of(studio.line(), None);
-        let grid = slots.lay(1080.);
+        let grid = slots.lay(1080. - grid::FOOT);
         rows(&studio, &slots, &grid, f64::from(now - 1))
     }
 

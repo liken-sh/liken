@@ -3,7 +3,7 @@
 //!
 //! The state is always a word, so nobody has to know what a color means.
 
-use crate::contract::{Last, LastState, Line};
+use crate::contract::{Header, Last, LastState, Line, PageName};
 use crate::elapsed;
 use crate::studio::{Doubt, Status, Studio};
 
@@ -14,13 +14,19 @@ pub struct Words {
     pub status: Status,
     /// Nobody plays, so the header has room for the last session.
     pub quiet: bool,
-    pub state: &'static str,
+    /// The page says Not ready.
+    pub blocked: bool,
+    /// `control` wrote the header, for a page of the songs.
+    pub named: bool,
+    /// The room is saved, and nobody plays a take. The frame is thin then.
+    pub between: bool,
+    pub state: String,
     /// What the state means, beside it.
     pub fact: Option<Sentence>,
     /// What is wrong with the whole room, the most important first.
     pub tiles: Vec<Tile>,
     /// What the space bar does.
-    pub action: Option<&'static str>,
+    pub action: Option<String>,
     /// Everything else, the most important first.
     pub sentences: Vec<Sentence>,
 }
@@ -76,21 +82,60 @@ impl Words {
         let status = studio.status(at);
         let line = studio.line();
         let quiet = status == Status::Ready && (blocked(line) || !studio.history.flowing(at));
-        Self {
+        let words = Self {
             status,
             quiet,
-            state: state(status, line),
+            blocked: status == Status::Ready && blocked(line),
+            named: false,
+            between: false,
+            state: state(status, line).into(),
             fact: fact(status, studio, quiet, at),
             tiles: tiles(status, studio),
-            action: action(status, line),
+            action: action(status, line).map(Into::into),
             sentences: sentences(status, studio, quiet, at),
+        };
+        match header(status, line) {
+            Some(header) => words.of_a_song(header, line),
+            None => words,
         }
     }
 
-    /// The page says Not ready.
-    pub fn blocked(&self) -> bool {
-        self.status == Status::Ready && self.action.is_none()
+    /// The same for the pages of the songs, whose header `control` writes. What
+    /// is wrong with a session is a tile there, and the main page says more. The
+    /// foot has the keys then.
+    fn of_a_song(self, header: &Header, line: &Line) -> Self {
+        let tone = if header.quiet {
+            Tone::Quiet
+        } else {
+            Tone::Plain
+        };
+        let taking = line.page.as_ref().is_some_and(|page| page.taking);
+        Self {
+            quiet: false,
+            blocked: false,
+            named: true,
+            between: self.status == Status::Recording && !taking,
+            state: header.state.clone(),
+            fact: header.fact.as_ref().map(|fact| tone.say(fact)),
+            action: header.action.clone(),
+            sentences: line
+                .message
+                .iter()
+                .map(|text| Tone::Warning.say(text))
+                .collect(),
+            ..self
+        }
     }
+}
+
+/// The header that `control` writes for the page that is open. A session that is
+/// interrupted, one that stops, and a doubt have the one of the main page.
+fn header(status: Status, line: &Line) -> Option<&Header> {
+    let page = line.page.as_ref().filter(|page| {
+        page.name != PageName::Main
+            && matches!(status, Status::Ready | Status::Starting | Status::Recording)
+    })?;
+    page.header.as_ref()
 }
 
 /// Whether the space bar can't start a session. The studio then has no
@@ -579,7 +624,8 @@ mod tests {
         ];
         for (state, name, action) in cases {
             let words = after(&in_state(state, ""));
-            assert_eq!((words.state, words.action), (name, action), "{state}");
+            let got = (words.state.as_str(), words.action.as_deref());
+            assert_eq!(got, (name, action), "{state}");
         }
     }
 
@@ -587,12 +633,13 @@ mod tests {
     fn a_studio_that_cannot_record_does_not_look_ready() {
         let words = |rest: &str| {
             let words = after(&format!(r#"{{"state":"ready"{rest}}}"#));
-            (words.state, words.action)
+            assert_eq!(words.blocked, words.action.is_none());
+            words.state
         };
-        let ready = ("Ready", Some("record"));
+        let ready = "Ready";
         let tracks = r#","tracks":[{"name":"kick"}]"#;
         let message = r#","message":"The mixer is off""#;
-        assert_eq!(words(message), ("Not ready", None));
+        assert_eq!(words(message), "Not ready");
         assert_eq!(words(&format!("{message}{tracks}")), ready);
         assert_eq!(words(tracks), ready);
     }

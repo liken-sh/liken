@@ -19,6 +19,12 @@ use crate::{
 const BAND: f32 = 96.;
 const SIDE: f32 = 28.;
 
+/// The width of a frame that says only that the room is being saved.
+const THIN: f32 = 8.;
+
+/// The least space between the state and the clock.
+const APART: f32 = 32.;
+
 /// The length of a dash with the gap after it, and the part that is filled.
 const DASH: f32 = 160.;
 const FILLED: f32 = 0.6;
@@ -55,7 +61,7 @@ fn key(right: f32, action: &str) -> (f32, f32) {
 /// the page, and gives the size of the others. The state and what it means
 /// always have their room.
 pub fn arrange(words: &mut Words, clock: Option<&str>, layout: &Layout) -> f32 {
-    let right = match words.action {
+    let right = match &words.action {
         Some(action) => key(layout.right(), action).1 - 40.,
         None => layout.right(),
     };
@@ -89,6 +95,14 @@ impl Sheet<'_> {
         let (width, height) = (self.layout.size.width / u, self.layout.size.height / u);
         match self.p.status() {
             Status::Ready | Status::Starting => {}
+            Status::Recording if self.p.fixed.words.between => {
+                for x in [0., width - THIN] {
+                    self.rect(f, x, 0., THIN, height, look::RED);
+                }
+                for y in [0., height - THIN] {
+                    self.rect(f, 0., y, width, THIN, look::RED);
+                }
+            }
             Status::Recording => {
                 let red = look::RED;
                 self.rect(f, 0., 0., width, BAND, red);
@@ -119,14 +133,14 @@ impl Sheet<'_> {
         let words = &fixed.words;
         // The ground of the header, and the colors of its text.
         let (ground, ink, soft) = match words.status {
-            Status::Recording => (look::RED, Color::WHITE, Color::WHITE),
+            Status::Recording if !words.between => (look::RED, Color::WHITE, Color::WHITE),
             Status::Interrupted => (amber(), self.ground, self.ground),
             _ => (self.ground, text(), muted()),
         };
         let dashed = matches!(words.status, Status::Stopping | Status::Unknown(_));
         let base = if dashed { 88. } else { 72. };
         let mut left = LEFT;
-        if words.status == Status::Recording {
+        if ground == look::RED {
             let u = self.layout.unit;
             let dot = Rectangle {
                 x: LEFT * u,
@@ -137,10 +151,12 @@ impl Sheet<'_> {
             f.fill(&look::rounded(dot, 15. * u), ink);
             left += 44.;
         }
-        let state = if words.blocked() { amber() } else { ink };
-        self.text(f, (left, base), words.state, 64., state, Left);
+        let state = if words.blocked { amber() } else { ink };
+        // A state that control wrote can be longer than those of the screen.
+        let room = CLOCK - APART - left;
+        self.name(f, (left, base), &words.state, 64., state, room);
 
-        let right = match words.action {
+        let right = match &words.action {
             Some(action) => self.key(f, action, base - 12., (ground, ink, soft)) - 40.,
             None => self.layout.right(),
         };

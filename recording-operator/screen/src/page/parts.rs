@@ -11,7 +11,8 @@ use super::{
 };
 use crate::{
     contract::{Line, PlayAlongPart, PlayAlongState},
-    look::{self, amber, muted},
+    look::{self, amber, mix, muted},
+    studio::Studio,
     words::{Sentence, Tone},
 };
 
@@ -23,11 +24,50 @@ pub struct Parts {
     parts: Vec<PlayAlongPart>,
 }
 
+/// The time until a song is heard that comes in already.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wait {
+    /// In how many seconds the song is heard, or less than 0 when it is late.
+    left: f64,
+    whole: f64,
+}
+
+/// A song can be this late, in seconds, before the words are less exact.
+const LATE: f64 = 1.;
+
+impl Wait {
+    /// Nobody knows it with an older `control`, or with one that began to run
+    /// after the song did.
+    pub fn of(studio: &Studio, now: f64) -> Option<Self> {
+        let backing = studio.line().play_along.as_ref()?;
+        let due = studio.heard_from()?;
+        Some(Self {
+            left: due - now,
+            whole: backing.delay?.max(1.),
+        })
+    }
+
+    /// The part of the wait that is over, from 0 to 1.
+    pub fn over(&self) -> f32 {
+        (1. - self.left / self.whole).clamp(0., 1.) as f32
+    }
+
+    fn words(&self) -> String {
+        if self.left <= -LATE {
+            return "you'll hear it soon".into();
+        }
+        format!("{WAITS} {}", self.left.ceil().max(1.))
+    }
+}
+
+/// The words before the number of seconds.
+const WAITS: &str = "you'll hear it in";
+
 impl Parts {
-    pub fn of(line: &Line, grid: &Grid) -> Option<Self> {
+    pub fn of(line: &Line, grid: &Grid, wait: Option<Wait>) -> Option<Self> {
         let place = grid.strip?;
         let backing = line.play_along.as_ref();
-        let says = backing.and_then(says);
+        let says = backing.and_then(|backing| says(backing, wait));
         // Nobody can choose a part of a song that isn't split, so its place
         // has the reason.
         let parts = backing.filter(|backing| backing.state != PlayAlongState::Failed);
@@ -43,16 +83,17 @@ impl Parts {
 
 /// What a player has to know about the song. A song that plays as usual and
 /// one that is silent need no words.
-fn says(backing: &crate::contract::PlayAlong) -> Option<Sentence> {
+fn says(backing: &crate::contract::PlayAlong, wait: Option<Wait>) -> Option<Sentence> {
     let quiet = |text: String| Sentence {
         text,
         tone: Tone::Quiet,
     };
     match backing.state {
         PlayAlongState::Loading => Some(quiet("not ready for a song yet".into())),
-        PlayAlongState::Starting => Some(quiet(match backing.delay {
-            Some(delay) => format!("heard after {} s", delay.max(1.).ceil()),
-            None => "heard in a few seconds".into(),
+        PlayAlongState::Starting => Some(quiet(match (wait, backing.delay) {
+            (Some(wait), _) => wait.words(),
+            (None, Some(delay)) => format!("heard after {} s", delay.max(1.).ceil()),
+            (None, None) => "heard in a few seconds".into(),
         })),
         PlayAlongState::Late => Some(quiet("catching up".into())),
         PlayAlongState::Failed => Some(Sentence {
@@ -110,6 +151,23 @@ impl Sheet<'_> {
     fn clear(&self, f: &mut Canvas, place: &Strip, x: f32, width: f32) {
         let (top, height) = (place.top + 2., place.height - 4.);
         self.rect(f, x - 4., top, width + 8., height, self.ground);
+    }
+
+    /// How much of the wait for the song is over, as a bar after its words. It
+    /// begins after the widest number, so it stays where it is.
+    pub fn waited(&self, f: &mut Canvas) {
+        let (Some(Parts { place, .. }), Some(part)) = (&self.p.fixed.parts, self.p.waited) else {
+            return;
+        };
+        let lane = Lane::of(&self.layout, &self.p.fixed.grid, place.column, self.p.now);
+        let words = pen::width(&format!("{WAITS} 00"), place.text);
+        let left = lane.left + words + 0.6 * place.text;
+        let width = lane.number - left;
+        let high = 0.14 * place.text;
+        let y = place.top + place.height / 2. + 0.1 * place.text;
+        let color = |strength| mix(muted(), self.ground, strength);
+        self.rect(f, left, y, width, high, color(0.25));
+        self.rect(f, left, y, width * part, high, color(0.75));
     }
 
     pub fn parts(&self, f: &mut Canvas) {
@@ -193,10 +251,31 @@ mod tests {
                 message: Some("No".into()),
                 ..PlayAlong::default()
             };
-            let got = says(&backing);
+            let got = says(&backing, None);
             let tone = got.as_ref().map(|says| says.tone);
             assert_eq!(tone, want.map(|_| Tone::Quiet), "{state:?}");
             assert_eq!(got.map(|says| says.text).as_deref(), want, "{state:?}");
+        }
+    }
+
+    #[test]
+    fn the_seconds_until_a_song_is_heard_go_down_to_one() {
+        let backing = PlayAlong {
+            state: PlayAlongState::Starting,
+            delay: Some(8.),
+            ..PlayAlong::default()
+        };
+        for (left, words, over) in [
+            (8., "you'll hear it in 8", 0.),
+            (6.1, "you'll hear it in 7", 0.2375),
+            (6., "you'll hear it in 6", 0.25),
+            (0.4, "you'll hear it in 1", 0.95),
+            (-0.4, "you'll hear it in 1", 1.),
+            (-1., "you'll hear it soon", 1.),
+        ] {
+            let wait = Wait { left, whole: 8. };
+            assert_eq!(says(&backing, Some(wait)).unwrap().text, words);
+            assert!((wait.over() - over).abs() < 1e-4, "{left}");
         }
     }
 
@@ -208,7 +287,7 @@ mod tests {
                 message: message.map(Into::into),
                 ..PlayAlong::default()
             };
-            says(&backing).unwrap()
+            says(&backing, None).unwrap()
         };
         let model = says(Some("The model has no weights"));
         assert_eq!(model.text, "The model has no weights");

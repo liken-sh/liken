@@ -85,7 +85,18 @@ impl Sheet<'_> {
     /// larger than below the rows.
     pub fn blocked(&self, f: &mut Canvas) {
         let u = self.layout.unit;
-        let mut bottom = self.layout.size.height / u - 36.;
+        // The keys have the foot, because the songs are there also without a mixer.
+        let hints = self
+            .p
+            .fixed
+            .hints
+            .as_ref()
+            .filter(|hints| !hints.is_empty());
+        if let Some(hints) = hints {
+            self.hints(f, &super::hints::share(&[], hints, &self.layout).hints);
+        }
+        let below = if hints.is_some() { 108. } else { 36. };
+        let mut bottom = self.layout.size.height / u - below;
         let width = (self.layout.right() - LEFT).min(1792.);
         for sentence in self.p.fixed.words.sentences.iter().rev() {
             let one = Size::new(width, 44.);

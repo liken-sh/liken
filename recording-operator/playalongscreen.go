@@ -42,13 +42,56 @@ type picturedBacking struct {
 	// Message says why the song can't be split.
 	Message string `json:"message,omitempty"`
 	// Delay is how many seconds after its tracks the song is heard.
-	Delay *float64              `json:"delay,omitempty"`
+	Delay *float64 `json:"delay,omitempty"`
+	// Left is in how many seconds the song is heard. It comes only while the
+	// song starts, and only when control saw the start.
+	Left  *float64              `json:"left,omitempty"`
 	Parts []picturedBackingPart `json:"parts,omitempty"`
 	// Heard has the highest levels of what is left of the song since the line
 	// before.
 	Heard *sides `json:"heard,omitempty"`
 	// Saved is whether the song is being saved with the session.
 	Saved bool `json:"saved,omitempty"`
+}
+
+// backingWait is what control knows about when the song began to come in. The
+// splitter says that the song starts, and not since when.
+type backingWait struct {
+	state string
+	// since is zero when the song was already coming in as control connected.
+	since time.Time
+}
+
+// overdue is how long a song can be late before the screen no longer says that it
+// is heard in a second. The splitter rounds the delay.
+const overdue = time.Second
+
+// follow takes the state that the splitter is in now, or "" while it doesn't
+// answer.
+func (w *backingWait) follow(state string, now time.Time) {
+	switch {
+	case state == w.state:
+		return
+	case w.state == backingStarting && state == backingLate, w.state == backingLate && state == backingStarting:
+		// A slow machine doesn't change when the song came in.
+		now = w.since
+	case state == backingLate, w.state == "":
+		now = time.Time{}
+	}
+	*w = backingWait{state: state, since: now}
+}
+
+// left returns in how many seconds the song is heard that comes in after this
+// delay. The song goes on in a pause, so a pause doesn't stop the wait.
+func (w backingWait) left(delay *float64, now time.Time) *float64 {
+	if w.state != backingStarting || w.since.IsZero() || delay == nil {
+		return nil
+	}
+	left := *delay - now.Sub(w.since).Seconds()
+	if left <= -overdue.Seconds() {
+		return new(0.0)
+	}
+	return new(max(tenth(left), 0.1))
 }
 
 // lookPlayAlong starts and stops what follows the splitter, tells it which
@@ -86,11 +129,13 @@ func (c *control) hearBacking() {
 		codes = append(codes, code)
 	}
 	c.letters.allow(codes)
+	said := ""
 	if c.backing != nil {
 		if state, _, _ := c.backing.take(); state != nil {
-			c.backingSince = time.Now()
+			c.backingSince, said = time.Now(), state.State
 		}
 	}
+	c.backingWait.follow(said, time.Now())
 }
 
 // backingFailure returns what the screen says about the message of a splitter that
@@ -155,7 +200,7 @@ func (c *control) drawPlayAlong(p *picture, now time.Time) {
 		}
 		return
 	}
-	drawn.State, drawn.Delay = state.State, state.Delay
+	drawn.State, drawn.Delay, drawn.Left = state.State, state.Delay, c.backingWait.left(state.Delay, now)
 	if state.State == backingFailed {
 		drawn.Message = backingFailure(state.Message)
 	}

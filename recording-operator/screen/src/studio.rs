@@ -1,9 +1,10 @@
 //! What the screen knows about the studio: the last line, when it arrived,
 //! and what the lines before it said.
 
-use crate::contract::{self, Instrument, Line, PlayAlong, State, Track};
+use crate::contract::{self, Instrument, Line, PageName, PlayAlong, PlayAlongState, State, Track};
 use crate::elapsed::Elapsed;
 use crate::history::History;
+use crate::song::{self, Song};
 use crate::stream::Heard;
 
 /// How long the last line counts, in seconds. `control` repeats its line
@@ -51,8 +52,15 @@ pub struct Studio {
     /// The last inputs and instruments that `control` named, and the song that
     /// came with them.
     inputs: (Vec<Track>, Vec<Instrument>, Option<PlayAlong>),
+    /// When the song is heard that comes in now, in seconds of control's clock.
+    song_due: Option<f64>,
     pub history: History,
+    pub song: Song,
 }
+
+/// A line that disagrees with the count of the screen by less than this, in
+/// seconds, doesn't change it. A number would go back for a moment.
+const DISAGREES: f64 = 0.3;
 
 impl Default for Studio {
     fn default() -> Self {
@@ -62,7 +70,9 @@ impl Default for Studio {
             doubt: Some(Doubt::NothingYet),
             elapsed: None,
             inputs: Default::default(),
+            song_due: None,
             history: History::default(),
+            song: Song::default(),
         }
     }
 }
@@ -72,6 +82,7 @@ impl Studio {
     pub fn hear(&mut self, heard: &Heard, at: f64) {
         match heard {
             Heard::Overview(past) => self.history.merge(past),
+            Heard::Wave(piece) => self.song.waves.merge(piece),
             Heard::Line(text) => match contract::read(text) {
                 Ok(line) => self.take(line, at),
                 Err(error) => {
@@ -156,9 +167,34 @@ impl Studio {
         };
 
         self.history.hear(&line, at, self.elapsed);
+        let now = line.now.map_or(at, |ms| ms / 1000.0);
+        self.song.hear(&line, now);
+        self.expect(&line, now);
         self.line = line;
         self.heard_at = at;
         self.doubt = None;
+    }
+
+    /// Keeps the time at which the song is heard. A line without the tracks can
+    /// have no seconds, and the wait goes on.
+    fn expect(&mut self, line: &Line, now: f64) {
+        let backing = line.play_along.as_ref();
+        let starts = backing.filter(|backing| backing.state == PlayAlongState::Starting);
+        let Some(backing) = starts else {
+            self.song_due = None;
+            return;
+        };
+        let Some(left) = backing.left.filter(|_| !line.tracks.is_empty()) else {
+            return;
+        };
+        let due = if left > 0. { now + left } else { now - 1. };
+        let agrees = |old: &f64| (old - due).abs() < DISAGREES || left <= 0. && *old <= due;
+        self.song_due = self.song_due.filter(agrees).or(Some(due));
+    }
+
+    /// When the song is heard that comes in now, in seconds of control's clock.
+    pub fn heard_from(&self) -> Option<f64> {
+        self.song_due
     }
 
     pub fn status(&self, at: f64) -> Status {
@@ -206,6 +242,21 @@ impl Studio {
         {
             return None;
         }
+        let silence = self.heard_at + SILENCE;
+        if self.counts() {
+            return Some(at);
+        }
+        if self.names_its_header() {
+            // Between the takes nothing moves for minutes, and a song that runs
+            // moves by less than a pixel in most frames.
+            if self.history.moves(at) {
+                return Some(at);
+            }
+            let song = song::open(&self.line).and_then(|page| page.chart.as_ref());
+            let runs = song.filter(|chart| chart.runs);
+            let next = runs.map(|chart| at + self.song.next_step(chart, self.history.now(at)));
+            return Some(next.map_or(silence, |next| next.min(silence)));
+        }
         // The traces scroll at the harness frame rate.
         if self.history.scrolling(at)
             && (matches!(
@@ -217,9 +268,24 @@ impl Studio {
         {
             return Some(at);
         }
-        let silence = Some(self.heard_at + SILENCE);
         let clock = self.elapsed.and_then(|elapsed| elapsed.next_change(at));
-        clock.into_iter().chain(silence).min_by(f64::total_cmp)
+        clock
+            .into_iter()
+            .chain(Some(silence))
+            .min_by(f64::total_cmp)
+    }
+
+    /// The page counts the seconds until a song is heard.
+    fn counts(&self) -> bool {
+        self.song_due.is_some() && !self.line.dark && !self.names_its_header()
+    }
+
+    /// The page is one of the songs, and nothing is wrong with the session. Then
+    /// the traces of the inputs aren't on it.
+    fn names_its_header(&self) -> bool {
+        let states = [State::Ready, State::Starting, State::Recording];
+        let page = self.line.page.as_ref();
+        page.is_some_and(|page| page.name != PageName::Main) && states.contains(&self.line.state)
     }
 }
 

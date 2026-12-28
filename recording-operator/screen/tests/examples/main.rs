@@ -9,6 +9,7 @@ mod dark;
 mod live;
 mod melody;
 mod older;
+mod page;
 mod pitch;
 mod play_along;
 mod song;

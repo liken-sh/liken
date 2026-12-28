@@ -51,9 +51,12 @@ pub struct Grid {
 }
 
 /// The place under the rows for the numbers of the time axis and a sentence.
-const FOOT: f32 = 112.;
+pub const FOOT: f32 = 112.;
 
-const TUNER: (f32, f32) = (122., 330.);
+/// The same with the keys of the page in it.
+pub const KEYS: f32 = 132.;
+
+pub const TUNER: (f32, f32) = (122., 330.);
 const LOW_TUNER: (f32, f32) = (112., 160.);
 
 /// A row that is any lower needs small text.
@@ -102,10 +105,9 @@ fn list(inputs: &[Option<usize>], backing: Option<usize>, strip: f32) -> Vec<Ite
     list
 }
 
-/// Lays out these inputs on a page of this height. `song` is the place in the
-/// list of the input whose parts have a line under it.
-pub fn lay(inputs: &[Option<usize>], backing: Option<usize>, height: f32) -> Grid {
-    let bottom = height - FOOT;
+/// Lays out these inputs above `bottom`. `backing` is the place in the list of the
+/// input whose parts have a line under it.
+pub fn lay(inputs: &[Option<usize>], backing: Option<usize>, bottom: f32) -> Grid {
     // The height of a row when these rows go into one column.
     let fit = |items: &[Item], top: f32| {
         let gaps: f32 = items.iter().map(|item| item.above + item.below).sum();
@@ -181,7 +183,7 @@ mod tests {
 
     #[test]
     fn seven_inputs_and_a_synthesizer_fill_the_usual_page() {
-        let grid = lay(&studio(7, Some(1)), None, 1080.);
+        let grid = lay(&studio(7, Some(1)), None, 1080. - FOOT);
         assert_eq!((grid.dense, grid.columns, grid.text), (false, 1, 36.));
         assert_eq!(grid.rows[0].top, 452.);
         assert_eq!(grid.rows[7].height, 2. * grid.rows[0].height);
@@ -206,7 +208,7 @@ mod tests {
             .flat_map(|case| backings(case.0).map(|backing| (case, backing)));
         for (&(inputs, parts, columns), backing) in cases {
             for height in [1080., 2240.] {
-                let grid = lay(&studio(inputs, parts), backing, height);
+                let grid = lay(&studio(inputs, parts), backing, height - FOOT);
                 let name = format!("{inputs} inputs and {parts:?} parts on {height}, {backing:?}");
                 if height == 1080. {
                     assert_eq!(grid.columns, columns, "{name}");
@@ -233,7 +235,7 @@ mod tests {
             (30, Some(16), 3, 30.),
         ] {
             let name = format!("{inputs} inputs and {parts:?} parts");
-            let grid = lay(&studio(inputs, parts), Some(backing), 1080.);
+            let grid = lay(&studio(inputs, parts), Some(backing), 1080. - FOOT);
             let strip = grid.strip.unwrap();
             assert_eq!(strip.height, height, "{name}");
             let row = &grid.rows[backing];
@@ -247,7 +249,7 @@ mod tests {
             let end = strip.top + strip.height;
             assert!(next.is_none_or(|next| next.top >= end), "{name}");
             assert!(end <= grid.bottom, "{name}");
-            let without = lay(&studio(inputs, parts), None, 1080.);
+            let without = lay(&studio(inputs, parts), None, 1080. - FOOT);
             assert_eq!(without.strip, None);
             assert!(row.height <= without.rows[backing].height, "{name}");
         }
@@ -255,7 +257,7 @@ mod tests {
 
     #[test]
     fn rows_of_a_column_do_not_overlap() {
-        let grid = lay(&studio(30, Some(16)), None, 1080.);
+        let grid = lay(&studio(30, Some(16)), None, 1080. - FOOT);
         for [above, below] in grid.rows.array_windows() {
             assert!(
                 above.column < below.column || above.top + above.height <= below.top + 0.01,
@@ -273,14 +275,14 @@ mod tests {
             (15, None, true),
             (14, Some(8), true),
         ] {
-            let grid = lay(&studio(inputs, parts), None, 1080.);
+            let grid = lay(&studio(inputs, parts), None, 1080. - FOOT);
             assert_eq!(grid.dense, dense, "{inputs} inputs and {parts:?} parts");
         }
     }
 
     #[test]
     fn a_studio_without_inputs_has_the_tuner_alone() {
-        let grid = lay(&[], None, 1080.);
+        let grid = lay(&[], None, 1080. - FOOT);
         assert!(grid.rows.is_empty());
         assert_eq!(grid.tuner, TUNER);
     }

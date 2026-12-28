@@ -13,6 +13,7 @@ use super::{
     sound::stroke,
 };
 use crate::{
+    contract::Count,
     history::{ATTACK, DROPOUT, Note, Pitch, Reading, Tuned},
     look::{mix, muted, text},
 };
@@ -125,14 +126,14 @@ impl Sheet<'_> {
 
     fn said(&self, name: &str, pitch: &Pitch) -> Option<Said> {
         let reading = pitch.reading(self.p.now)?;
-        let track = |row: &&super::rows::Row| {
-            let tracks = &self.studio.line().tracks;
-            let mut names = row.tracks.iter().filter_map(|i| tracks.get(*i));
+        let line = self.studio.line();
+        let mut inputs = super::rows::mixer(line).into_iter();
+        let input = inputs.find(|input| {
+            let mut names = input.tracks.iter().filter_map(|i| line.tracks.get(*i));
             names.any(|track| track.name == name)
-        };
-        let row = self.p.fixed.rows.iter().find(track);
+        });
         Some(Said {
-            who: row.map_or(name, |row| &row.name).into(),
+            who: input.map_or(name.into(), |input| input.name),
             reading,
             letter: lean::letter(pitch.notes.back()?, &reading),
             last: pitch.over(self.p.now),
@@ -155,9 +156,34 @@ impl Sheet<'_> {
         for note in &pitch.notes {
             self.trace(f, &place, &lane, note);
         }
+        if self.p.count.is_some() {
+            return;
+        }
         if let Some(said) = self.said(name, pitch) {
             self.reading(f, &place, &lane, &said);
         }
+    }
+
+    /// The number of a count-in, in the place of the letter. A player looks
+    /// there before a take.
+    pub fn count(&self, f: &mut Canvas, count: &Count) {
+        let place = self.tuner_place();
+        let lane = Lane::whole(&self.layout, self.p.now);
+        let (number, words) = match count.dim {
+            true => (mix(muted(), self.ground, 0.75), muted()),
+            false => (text(), text()),
+        };
+        let (large, small) = if place.dense { (64., 26.) } else { (218., 36.) };
+        let digits = count.number.to_string();
+        self.text(f, (LEFT, place.base), digits, large, number, Left);
+        self.text(
+            f,
+            (lane.number, place.base),
+            &*count.words,
+            small,
+            words,
+            Right,
+        );
     }
 
     /// The line of a note that is in tune, and the band around it.

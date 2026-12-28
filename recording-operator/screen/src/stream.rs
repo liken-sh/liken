@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use crate::contract::{Session, State};
 use crate::harness::Waker;
 use crate::overview::Overview;
+use crate::song::Piece;
 use std::sync::{Arc, Mutex};
 
 /// Where `control` serves the stream, on the loopback address of the pod.
@@ -34,6 +35,8 @@ const LONGEST: usize = 1024 * 1024;
 pub enum Heard {
     Line(String),
     Overview(Box<Overview>),
+    /// A part of the wave of a layer.
+    Wave(Piece),
     /// The stream ended, or a connection didn't open.
     End,
     /// The server had nothing to say for [`TIMEOUT`], so this side ended the

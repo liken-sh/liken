@@ -65,7 +65,7 @@ fn spans(samples: &[Sample]) -> Vec<(bool, Vec<(f64, f64)>)> {
 }
 
 /// The parts of a line above `edge`, where a smaller y is higher.
-fn above(line: &[Point], edge: f32) -> Vec<Vec<Point>> {
+pub fn above(line: &[Point], edge: f32) -> Vec<Vec<Point>> {
     let mut parts: Vec<Vec<Point>> = Vec::new();
     let mut open = false;
     for [a, b] in line.array_windows() {
@@ -92,7 +92,7 @@ fn above(line: &[Point], edge: f32) -> Vec<Vec<Point>> {
 const STEPS: usize = 12;
 
 /// Fills the space between a line and its base.
-fn area(f: &mut Canvas, line: &[Point], base: f32, color: Color) {
+pub fn area(f: &mut Canvas, line: &[Point], base: f32, color: Color) {
     for from in (0..line.len() - 1).step_by(STEPS) {
         let part = &line[from..line.len().min(from + STEPS + 1)];
         let path = Path::new(|path| {

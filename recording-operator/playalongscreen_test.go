@@ -72,6 +72,66 @@ func (r *room) saveBacking() {
 	wait(second)
 }
 
+// expectLeft checks in how many seconds the last line says that the song is heard.
+// The line can be a second old. A negative number means that it says none.
+func (r *room) expectLeft(t *testing.T, want float64) {
+	t.Helper()
+	got := r.backing(t).Left
+	if got == nil && want < 0 {
+		return
+	}
+	if got == nil || want < 0 || *got < want-0.11 || *got > want+1.01 {
+		t.Errorf("the line is %s, want %.1f seconds left", r.line(t), want)
+	}
+}
+
+func startingAfter(delay float64) string {
+	return backingLine(object{"state": backingStarting, "delay": delay})
+}
+
+func TestTheSecondsUntilASongIsHeard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBackingRoom(t)
+		s := r.recorders.splitter
+		say := func(line string) { s.change(func() { s.current = line }); wait(100 * time.Millisecond) }
+		say(startingAfter(8))
+		r.expectLeft(t, 7.9)
+		wait(3 * second)
+		r.expectLeft(t, 4.9)
+		say(startingAfter(10))
+		r.expectLeft(t, 6.8)
+		wait(6700 * time.Millisecond)
+		r.expectLeft(t, 0.1)
+		wait(2 * second)
+		r.expectLeft(t, 0)
+		say(backingLine(object{"state": backingLate}))
+		r.expectLeft(t, -1)
+		say(startingAfter(12))
+		r.expectLeft(t, 0.1)
+		say(backingLine(object{"state": "playing", "delay": 10}))
+		r.expectLeft(t, -1)
+		say(backingLine(object{}))
+		say(startingAfter(8))
+		r.expectLeft(t, 7.9)
+	})
+}
+
+// Nobody told a new control when the song began, so it says only the delay.
+func TestAControlThatStartsDuringTheWaitSaysNoSeconds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newBackingRoom(t)
+		s := r.recorders.splitter
+		s.change(func() { s.down = true })
+		wait(2 * second)
+		s.change(func() { s.current, s.down = startingAfter(8), false })
+		wait(5 * second)
+		if got := r.backing(t); got.State != backingStarting || got.Delay == nil {
+			t.Fatalf("the line is %s, want a song that starts", r.line(t))
+		}
+		r.expectLeft(t, -1)
+	})
+}
+
 // Green means that somebody can hear the song again later.
 func TestTheBackingTrackIsSavedOnlyWhileARecorderSavesIt(t *testing.T) {
 	cases := []struct {

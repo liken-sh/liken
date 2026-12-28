@@ -167,7 +167,7 @@ The screen says what happens to the song:
 | --- | --- |
 | Nothing | The song plays, or the phone is silent. |
 | `not ready for a song yet` | The splitter is starting. |
-| `heard after 7 s` | The song has started on the phone, and you hear it soon. |
+| `you'll hear it in 7` | The song has started on the phone, and you hear it soon. |
 | `catching up` | The machine was too slow for a moment, and the song goes on when it can. If this happens often, another program needs the processors. |
 | A sentence in amber | Something is wrong, and it says what. Often nobody hears the song. If the splitter doesn't answer the screen, the whole song can play, and the keys do nothing. |
 

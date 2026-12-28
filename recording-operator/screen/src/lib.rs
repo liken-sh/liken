@@ -13,6 +13,7 @@ pub mod meter;
 pub mod overview;
 pub mod page;
 pub mod score;
+pub mod song;
 pub mod stream;
 pub mod studio;
 pub mod words;
