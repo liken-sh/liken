@@ -10,7 +10,7 @@ pub const LEFT: f32 = 60.;
 
 /// The right edge of the levels when the rows are all below each other. A row has
 /// room for a key, a name with its number, a badge, and a level.
-const NUMBER: f32 = 516.;
+const NUMBER: f32 = FROM - 22.;
 
 /// The start of the time axis on every page whose rows are all below each other.
 pub const FROM: f32 = 560.;

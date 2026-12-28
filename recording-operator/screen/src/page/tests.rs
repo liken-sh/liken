@@ -141,6 +141,28 @@ fn a_muted_input_in_two_columns_has_its_whole_name() {
     assert!(pen::width("overhead", 26.) <= room, "{room}");
 }
 
+/// The mixer mutes most microphones when nobody plays, and that is when a person
+/// checks which input each one is in.
+#[test]
+fn a_muted_input_in_one_column_has_its_number() {
+    liken_iced::font::load();
+    let (grid, room) = label(8);
+    assert_eq!(grid.columns, 1);
+    let badges = caps::Badges {
+        muted: true,
+        ..caps::Badges::default()
+    };
+    let room = room - caps::indent(grid.text) - badges.width(grid.text);
+    for name in ["drum-center", "bass-cabinet"] {
+        let shown = small_print(&row(name, &["in 10"], ""), &grid, room);
+        assert_eq!(
+            shown.map(|(_, small)| small).as_deref(),
+            Some("in 10"),
+            "{name}"
+        );
+    }
+}
+
 fn page(studio: &Studio, at: f64) -> Page {
     Page::of(studio, Layout::new(Size::new(1920., 1080.)), at, None)
 }
