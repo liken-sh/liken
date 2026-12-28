@@ -22,7 +22,7 @@ use studio_screen::look;
 
 /// The right edge of the levels, and the start of the time axis, on a page whose
 /// rows are all below each other.
-const NUMBER: u32 = 516;
+const NUMBER: u32 = 538;
 const FROM: u32 = 560;
 
 /// What the edge of the surface looks like.

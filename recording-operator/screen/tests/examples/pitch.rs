@@ -291,12 +291,13 @@ fn the_bar_shows_the_level_and_whether_it_is_saved() {
         );
         assert!(part(&quiet, BAR).all(|pixel| pixel == quiet.get_pixel(60, 421)));
     }
-    // The width is 470, and the scale has -20 dBFS at the half.
+    // The scale has -20 dBFS at the half of the bar.
+    let middle = (NUMBER - 46) / 2;
     assert_eq!(ends[..3], ends[3..]);
     let [(half, half_tick), (loud, loud_tick), (fell, highest)] = ends[..3] else {
         panic!("{ends:?}");
     };
-    assert_eq!((half + 4, half_tick), (235, 235));
+    assert_eq!((half + 4, half_tick), (middle, middle));
     assert!(loud > 415 && loud_tick == loud + 4, "{ends:?}");
     assert!(fell < 153 && highest > fell + 100, "{ends:?}");
 }
