@@ -7,9 +7,14 @@ it, /docs/guides/install/ on the media manual would open the OS
 manual's install guide. A link to another host, a protocol-relative
 link, a relative link, and a fragment pass through as written. The
 Markdown version keeps the link as written, because Hugo renders it
-from RawContent. */ -}}
+from RawContent.
+
+The empty comment at the end removes the newline that ends this file. A
+browser draws a newline as a space, which would come between a link and
+the comma or the period after it. */ -}}
 {{- $dest := .Destination -}}
 {{- if and (hasPrefix $dest "/") (not (hasPrefix $dest "//")) -}}
 {{- $dest = relURL (strings.TrimPrefix "/" $dest) -}}
 {{- end -}}
 <a href="{{ $dest }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text }}</a>
+{{- /* */ -}}

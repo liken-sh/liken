@@ -106,10 +106,14 @@ skills:
 # link check in linkcheck resolves every internal link in the manual,
 # and the generated pages are both link sources and link targets, so
 # the tests need them in place first.
+#
+# The tests also read files outside this module, the CRDs and the theme,
+# and Go does not run a test again for a change to such a file. -count=1
+# runs them each time.
 test: $(GENERATED)
 	go vet ./...
 	go tool staticcheck ./...
-	go test ./...
+	go test -count=1 ./...
 
 # clean removes everything the build produced. Hugo's own bytes are
 # not here to remove: the Go module cache holds them, outside the
