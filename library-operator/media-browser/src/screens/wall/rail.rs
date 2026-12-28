@@ -134,7 +134,7 @@ pub fn focused(region: Rectangle, bars: &[Jump], query: &Query, cell: usize) -> 
 fn pressed(frame: &mut canvas::Frame<Renderer>, cell: Rectangle, word: &str) {
     let bounds = sort_box(cell);
     frame.fill(&rounded(bounds, ROUND), Ink::black().track);
-    let shown = text::cut(word, Typeface::regular(look::HEADING), bounds.height);
+    let shown = text::measured_cut(word, Typeface::regular(look::HEADING), bounds.height);
     text::downward(frame, &shown, bounds, look::HEADING, Ink::black().text);
 }
 
@@ -356,11 +356,7 @@ fn fitted(units: Vec<Unit>, region: Rectangle) -> Vec<Unit> {
 // The longest label of these units, which is the one the rail has
 // to hold.
 fn longest(units: &[Unit]) -> &str {
-    units
-        .iter()
-        .max_by_key(|unit| unit.label.chars().count())
-        .map(|unit| unit.label.as_str())
-        .unwrap_or_default()
+    rail::longest(units.iter().map(|unit| unit.label.as_str()))
 }
 
 // The two units of a genre wall in its leading order: the run

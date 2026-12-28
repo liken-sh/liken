@@ -13,7 +13,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::{Sized, measured, measured_cut, wrapped};
+use super::{Sized, measured, measured_cut, script, wrapped};
 use crate::look::Typeface;
 
 /// The content broken into at most `cap` lines of this width in this
@@ -34,10 +34,20 @@ pub fn clamped(content: &str, face: Typeface, width: f32, cap: usize) -> Vec<Str
 
 // The last line of a block that goes on past it.
 fn ended(line: &str, face: Typeface, width: f32) -> String {
-    if let Some(end) = sentence_end(line) {
-        return line[..end].to_string();
+    match sentence_end(line).max(script::stop(line)) {
+        Some(end) => line[..end].to_string(),
+        None => ellipsis(line, face, width),
     }
-    let mut words: Vec<&str> = line.split(' ').collect();
+}
+
+/// The line cut after the last whole word that fits beside an ellipsis. A
+/// line of a script that writes no space between two words is cut after its
+/// last character that fits.
+pub fn ellipsis(line: &str, face: Typeface, width: f32) -> String {
+    let mut words: Vec<&str> = match line.chars().any(script::unspaced) {
+        true => vec![line],
+        false => line.split(' ').collect(),
+    };
     while words.len() > 1 {
         let kept = ellipsed(&words.join(" "));
         if measured(&kept, face) <= width {
@@ -49,7 +59,7 @@ fn ended(line: &str, face: Typeface, width: f32) -> String {
     let kept = ellipsed(words[0]);
     match measured(&kept, face) <= width {
         true => kept,
-        false => measured_cut(words[0], face, width),
+        false => measured_cut(&kept, face, width),
     }
 }
 
@@ -57,7 +67,9 @@ fn ended(line: &str, face: Typeface, width: f32) -> String {
 // at the end of the kept words would read as part of the ellipsis, so
 // it is dropped.
 fn ellipsed(kept: &str) -> String {
-    let trimmed = kept.trim_end_matches([',', ';', ':', ' ', '-', '\u{2013}', '\u{2014}']);
+    let trimmed = kept.trim_end_matches([
+        ',', ';', ':', ' ', '-', '\u{2013}', '\u{2014}', '、', '，', '،',
+    ]);
     format!("{trimmed}\u{2026}")
 }
 

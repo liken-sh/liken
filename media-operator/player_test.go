@@ -29,7 +29,7 @@ func TestPlayerArgvBuildsMPVsCommand(t *testing.T) {
 				"--ao=pipewire", "--input-ipc-server=/tmp/test-mpv.sock",
 				"--osc=no",
 				"--load-console=no",
-				"--osd-font=Source Sans 3",
+				"--osd-font=Noto Sans",
 				"--input-conf=memory://CLOSE_WIN quit 7",
 				"--wayland-app-id=liken-media-video",
 				"--tls-verify=yes",
@@ -50,7 +50,7 @@ func TestPlayerArgvBuildsMPVsCommand(t *testing.T) {
 				"--ao=pipewire", "--input-ipc-server=/tmp/test-mpv.sock",
 				"--osc=no",
 				"--load-console=no",
-				"--osd-font=Source Sans 3",
+				"--osd-font=Noto Sans",
 				"--input-conf=memory://CLOSE_WIN quit 7",
 				"--wayland-app-id=liken-media-video",
 				"--tls-verify=yes",
@@ -72,7 +72,7 @@ func TestPlayerArgvBuildsMPVsCommand(t *testing.T) {
 				"--ao=pipewire", "--input-ipc-server=/tmp/test-mpv.sock",
 				"--osc=no",
 				"--load-console=no",
-				"--osd-font=Source Sans 3",
+				"--osd-font=Noto Sans",
 				"--input-conf=memory://CLOSE_WIN quit 7",
 				"--wayland-app-id=liken-media-video",
 				"--tls-verify=yes",
@@ -90,7 +90,7 @@ func TestPlayerArgvBuildsMPVsCommand(t *testing.T) {
 				"--ao=pipewire", "--input-ipc-server=/tmp/test-mpv.sock",
 				"--osc=no",
 				"--load-console=no",
-				"--osd-font=Source Sans 3",
+				"--osd-font=Noto Sans",
 				"--input-conf=memory://CLOSE_WIN quit 7",
 				"--wayland-app-id=liken-media-video",
 				"--tls-verify=yes",
@@ -109,7 +109,7 @@ func TestPlayerArgvBuildsMPVsCommand(t *testing.T) {
 				"--ao=pipewire", "--input-ipc-server=/tmp/test-mpv.sock",
 				"--osc=no",
 				"--load-console=no",
-				"--osd-font=Source Sans 3",
+				"--osd-font=Noto Sans",
 				"--input-conf=memory://CLOSE_WIN quit 7",
 				"--wayland-app-id=liken-media-video",
 				"--tls-verify=yes",
@@ -137,13 +137,13 @@ func TestPlayerArgvKeepsAnOptionWithSpacesAsOneArgument(t *testing.T) {
 	useSocket(t, "/tmp/test-mpv.sock")
 	t.Setenv(playStartVariable, "")
 	t.Setenv(playerVerboseVariable, "")
-	t.Setenv(playerOptionsVariable, "--alang=en\n--sub-font=Source Sans 3\n--sub-font-size=38")
+	t.Setenv(playerOptionsVariable, "--alang=en\n--sub-font=Noto Sans\n--sub-font-size=43.5")
 
 	argv, err := playerArgv([]string{"/media/0/film.mkv"}, nil)
 	mustSucceed(t, err)
 
 	mustMatchAll(t, argv[len(argv)-5:], []string{
-		"--alang=en", "--sub-font=Source Sans 3", "--sub-font-size=38", "--", "/media/0/film.mkv",
+		"--alang=en", "--sub-font=Noto Sans", "--sub-font-size=43.5", "--", "/media/0/film.mkv",
 	})
 	mustMatch(t, argv[0], mpv)
 }

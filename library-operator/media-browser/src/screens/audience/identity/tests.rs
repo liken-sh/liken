@@ -270,7 +270,11 @@ fn a_hexagon_has_six_corners_at_the_markers_radius() {
 fn the_block_is_under_the_pickers_link() {
     let unit = den();
     let block = drawn(&unit);
-    let link = link(bounds(), &crate::screens::audience::tiles(4, 0), NOBODY);
+    let link = link(
+        bounds(),
+        &crate::screens::audience::tiles(4, 0, bounds().width),
+        NOBODY,
+    );
 
     let top = block.header.at.y - line_box(block.header.size);
 

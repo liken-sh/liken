@@ -1695,6 +1695,7 @@ name = "liken-iced"
 version = "0.1.0"
 dependencies = [
  "iced_widget",
+ "unicode-script",
 ]
 
 [[package]]
@@ -1863,6 +1864,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-normalization",
+ "unicode-script",
 ]
 
 [[package]]

@@ -98,7 +98,12 @@ type world struct {
 // startWorld runs the operator until the test ends. The caller must be
 // in a synctest bubble.
 func startWorld(t *testing.T) *world {
-	w := &world{api: startFakeAPI(t), pictures: startPictureServer(t)}
+	return startWorldOn(t, startFakeAPI(t))
+}
+
+// startWorldOn is startWorld with an API server that already has objects.
+func startWorldOn(t *testing.T, api *fakeAPI) *world {
+	w := &world{api: api, pictures: startPictureServer(t)}
 	client := apiclient.New(apiservertest.Host, w.api.server.Client(), "").WithContext(t.Context())
 	watcher, err := dynamic.NewForConfig(w.api.server.Config())
 	if err != nil {
@@ -111,6 +116,7 @@ func startWorld(t *testing.T) *world {
 	bakers := &bakers{client: client, image: image, namespace: operatorNS}
 	recorder := events.New(t.Context(), client, component, events.Options{Instance: operatorPodName, Log: io.Discard})
 	operator := newOperator(client, w.pictures.server, bakers, recorder)
+	operator.fonts = testFonts
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

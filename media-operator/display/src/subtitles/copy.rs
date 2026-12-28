@@ -198,6 +198,8 @@ pub fn time(ms: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::cue::{Rest, margin};
+    use super::super::placement::ass_rest;
     use super::*;
 
     fn scope() -> Screen {
@@ -248,11 +250,16 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("Dialogue:"))
             .collect();
+        let margin = margin(&converted::rest(&scope()), &scope(), 0.0, 2);
+        assert_ne!(margin, 0);
         assert_eq!(
             events,
             [
-                "Dialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,One line",
-                "Dialogue: 0,0:00:02.50,0:00:04.00,Default,,0,0,6,,The first line\\Nand the second",
+                "Dialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,One line".to_string(),
+                format!(
+                    "Dialogue: 0,0:00:02.50,0:00:04.00,Default,,0,0,{margin},,\
+                     The first line\\Nand the second"
+                ),
             ]
         );
         assert!(script.contains("\nPlayResX: 691\nPlayResY: 288\n"));
@@ -299,7 +306,20 @@ mod tests {
             .filter_map(|line| line.strip_prefix("Dialogue: "))
             .map(|event| event.split(',').nth(7).unwrap_or_default())
             .collect();
-        assert_eq!(margins, ["1", "0", "30", "0", "0"]);
+        let rest = Rest {
+            play_res_y: 288,
+            margin_v: 13,
+            sub_pos: ass_rest(
+                &Script {
+                    play_res_y: 288,
+                    margin_v: 13,
+                },
+                &scope(),
+            ),
+        };
+        let free = margin(&rest, &scope(), 0.0, 2).to_string();
+        assert_ne!(free, "0");
+        assert_eq!(margins, [free.as_str(), "0", "30", "0", "0"]);
         assert!(script.starts_with("[Script Info]\nScriptType"));
         assert_eq!(script.matches("[Script Info]").count(), 1);
     }

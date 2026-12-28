@@ -204,6 +204,17 @@ fn a_name_stands_over_its_first_dot_in_the_gutter_beside_its_line() {
     assert_eq!(box_of.center_x(), name_x(strip, 1));
 }
 
+// The mark of a focused card reaches into the gap between the strip and the
+// cards, beside the names of the last lane. The letters of a turned line end
+// on its baseline, which the font has 0.388 of the size past the middle.
+#[test]
+fn the_names_of_the_last_lane_stand_clear_of_the_mark_of_a_card() {
+    let (strip, _) = strip(8);
+    let cards = strip.x + 3.0 * PITCH + wall::GAP;
+    let letters = name_x(strip, 2) + 0.388 * NAME;
+    assert!(letters + 1.5 <= cards - crate::views::REACH, "{letters}");
+}
+
 #[test]
 fn a_name_covers_no_dot_of_its_own_lane_and_none_of_the_next() {
     let (strip, tops) = strip(8);

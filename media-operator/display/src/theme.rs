@@ -1,4 +1,4 @@
-//! The palette, type scale, timings, and layout constants. Every other
+//! The palette, type sizes, timings, and layout constants. Every other
 //! module draws through these, so a change to the look happens here.
 
 use std::time::Duration;
@@ -125,32 +125,28 @@ pub const IDLE_HIDE: Duration = Duration::from_secs(4);
 /// key press that raises the OSD after that shows the card again.
 pub const CARD_HIDE: Duration = Duration::from_secs(5);
 
-/// The type scale, in canvas pixels, large enough to read from across a
+/// The type sizes, in canvas pixels, large enough to read from across a
 /// room at 1080p. Each number is a line box height, the value an ASS `\fs`
 /// tag takes. [`type_size`] converts it to the font size that iced takes.
-pub mod type_scale {
-    pub const TITLE: f32 = 64.0;
-    pub const LABEL: f32 = 40.0;
-    pub const SMALL: f32 = 34.0;
-    pub const TINY: f32 = 28.0;
-}
-
-/// The bounding height of `SourceSans3-Regular.otf`, the font that the
-/// brand crate carries, divided by its em: `usWinAscent` plus
-/// `usWinDescent` from its `OS/2` table, 1326 units, over `unitsPerEm` from
-/// its `head` table, 1000.
 ///
-/// libass scales a font so that its bounding height equals the `\fs`
-/// size, so a `\fs` number is a line box height in canvas pixels. iced
-/// takes a size per em, which is that height divided by this ratio.
-const FACE_METRIC: f32 = 1326.0 / 1000.0;
+/// The sizes that the idle screen and the media browser draw with too come
+/// from `liken-iced`, so the clock does not change size when one program
+/// replaces another on the screen.
+pub mod type_scale {
+    use liken_iced::screen::{self, line_box};
 
-/// Returns the font size whose line box is `height` canvas pixels tall.
-/// The canvas anchors a line to its line box, so a line placed by its top
-/// or bottom edge has its baseline where libass would put it.
-pub fn type_size(height: f32) -> f32 {
-    height / FACE_METRIC
+    pub const TITLE: f32 = line_box(48.0);
+    pub const LABEL: f32 = line_box(screen::LABEL);
+    /// The words of the control strip and of the track panels.
+    pub const CONTROL: f32 = line_box(28.7);
+    pub const SMALL: f32 = screen::SMALL_BOX;
+    pub const TINY: f32 = line_box(screen::TINY);
 }
+
+/// The font size whose line box is `height` canvas pixels tall. The canvas
+/// anchors a line to its line box, so a line placed by its top or bottom
+/// edge has its baseline where libass would put it.
+pub use liken_iced::screen::type_size;
 
 /// The underline that marks the focus. The control strip's focused stop
 /// and a track panel's focused row both draw it, so the two look the same. It
@@ -200,6 +196,7 @@ pub const LINE_PITCH: f32 = type_scale::SMALL + 12.0;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use liken_iced::screen;
 
     #[test]
     fn the_palette_matches_the_brand_tokens() {
@@ -246,10 +243,15 @@ mod tests {
 
     #[test]
     fn a_type_size_is_its_line_box_through_the_face_metric() {
-        assert!((type_size(type_scale::SMALL) - 25.641).abs() < 0.001);
-        assert!((type_size(type_scale::TINY) - 21.116).abs() < 0.001);
-        assert!((type_size(type_scale::LABEL) - 30.166).abs() < 0.001);
-        assert!((type_size(type_scale::TITLE) - 48.265).abs() < 0.001);
+        for (line, size) in [
+            (type_scale::TITLE, 48.0),
+            (type_scale::LABEL, screen::LABEL),
+            (type_scale::CONTROL, 28.7),
+            (type_scale::SMALL, screen::SMALL),
+            (type_scale::TINY, screen::TINY),
+        ] {
+            assert!((type_size(line) - size).abs() < 0.001, "{size}");
+        }
     }
 
     #[test]

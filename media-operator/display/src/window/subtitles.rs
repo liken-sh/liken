@@ -76,8 +76,10 @@ mod tests {
 
     use super::super::tests::{OFFER, block, display, message, property, sent, settle};
     use super::super::{Display, Message};
+    use crate::film::{Screen, Track};
     use crate::subtitles::lift::lifted;
-    use crate::subtitles::placement::Lift;
+    use crate::subtitles::measurement::Measurement;
+    use crate::subtitles::placement::{Lift, Values, place};
 
     const REST: f64 = 100.0;
 
@@ -323,6 +325,30 @@ mod tests {
         let _ = display.update(message);
     }
 
+    /// The placement of the PGS track that `deliver` sends. The tests of
+    /// `placement` check its numbers.
+    fn pgs() -> Values {
+        let track = Track {
+            codec: Some("hdmv_pgs_subtitle".to_string()),
+            ..Track::default()
+        };
+        let screen = Screen {
+            width: 1920,
+            height: 1080,
+            top: 138,
+            bottom: 138,
+            ..Screen::default()
+        };
+        let measurement = Measurement {
+            canvas_height: 1080,
+            line_height: 61,
+            ink_bottom: 918,
+        };
+        place(&track, None, Some(&screen), Some(measurement))
+            .expect("a placement")
+            .values
+    }
+
     /// Every property that the display sent, with each value in order.
     fn placing(commands: &mut broadcast::Receiver<String>) -> Vec<(&'static str, Vec<Value>)> {
         let lines = sent(commands);
@@ -361,8 +387,8 @@ mod tests {
                 placing(&mut commands),
                 [
                     ("stretch-image-subs-to-screen", vec![json!(true)]),
-                    ("sub-scale", vec![json!(0.7541)]),
-                    ("sub-pos", vec![json!(111.157)]),
+                    ("sub-scale", vec![json!(pgs().scale)]),
+                    ("sub-pos", vec![json!(pgs().rest)]),
                 ],
                 "after the inputs in the order {order:?}"
             );
@@ -426,7 +452,7 @@ mod tests {
         assert_eq!(
             positions(&sent(&mut commands)).last(),
             Some(&rounded(lifted(
-                111.157,
+                pgs().rest,
                 Lift::Rows,
                 crate::scrim::BOTTOM_START
             )))
@@ -434,6 +460,6 @@ mod tests {
         let armed = display.idle.armed.expect("a summon arms the idle window");
         let _ = display.update(Message::Hide(armed));
         settle(&mut display);
-        assert_eq!(positions(&sent(&mut commands)).last(), Some(&111.157));
+        assert_eq!(positions(&sent(&mut commands)).last(), Some(&pgs().rest));
     }
 }

@@ -240,7 +240,7 @@ MPV=(mpv --load-scripts=no
   --keepaspect-window=no
   --osc=no
   --load-console=no
-  --osd-font="Source Sans 3"
+  --osd-font="Noto Sans"
   --volume-max=100
   --start="$start"
   --input-conf="$CONF"

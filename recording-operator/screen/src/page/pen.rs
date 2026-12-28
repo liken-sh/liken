@@ -10,20 +10,33 @@ use liken_iced::font;
 
 use crate::look;
 
-/// The size of `content` when it is broken into lines of at most `width`.
-pub fn measure(content: &str, size: f32, width: f32) -> Size {
+/// Shapes a text the way the canvas draws it, in lines of at most `width`.
+fn shape(content: &str, size: f32, width: f32) -> Paragraph {
     Paragraph::with_text(text::Text {
         content,
         bounds: Size::new(width, f32::INFINITY),
         size: Pixels(size),
-        line_height: LineHeight::Absolute(Pixels(look::line_box(size))),
+        line_height: LineHeight::Absolute(Pixels(look::leading(size))),
         font: font::REGULAR,
         align_x: Alignment::Left,
         align_y: Vertical::Top,
         shaping: Shaping::Advanced,
         wrapping: Wrapping::Word,
     })
-    .min_bounds()
+}
+
+/// The size of `content` when it is broken into lines of at most `width`.
+pub fn measure(content: &str, size: f32, width: f32) -> Size {
+    shape(content, size, width).min_bounds()
+}
+
+/// How far the baseline of the first line is below the top of a text. A
+/// Japanese or a Korean font has it lower than the brand's, so a name in one
+/// of them needs its own to be on one line with the text beside it.
+pub fn baseline(content: &str, size: f32) -> f32 {
+    let line = shape(content, size, f32::INFINITY);
+    let first = line.buffer().layout_runs().next();
+    first.map_or(size, |line| line.line_y)
 }
 
 /// The largest of these sizes at which `content` fits into `room`, or the
@@ -109,7 +122,7 @@ pub fn write(
         max_width: width,
         color,
         size: Pixels(size),
-        line_height: LineHeight::Absolute(Pixels(look::line_box(size))),
+        line_height: LineHeight::Absolute(Pixels(look::leading(size))),
         font: font::REGULAR,
         align_x: match side {
             Side::Left => Alignment::Left,
@@ -132,6 +145,7 @@ pub fn width(text: &str, size: f32) -> f32 {
 }
 
 impl super::Sheet<'_> {
+    /// Draws one line of text with its baseline at `position.1`.
     pub fn text(
         &self,
         frame: &mut super::Canvas,
@@ -142,10 +156,12 @@ impl super::Sheet<'_> {
         side: Side,
     ) {
         let u = self.layout.unit;
+        let content = content.into();
+        let top = position.1 * u - baseline(&content, size * u);
         write(
             frame,
             content,
-            Point::new(position.0 * u, (position.1 - size) * u),
+            Point::new(position.0 * u, top),
             side,
             size * u,
             f32::INFINITY,
@@ -193,9 +209,34 @@ impl super::Sheet<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced_widget::graphics::text::font_system;
 
     fn width(text: &str) -> f32 {
         measure(text, 20.0, f32::INFINITY).width
+    }
+
+    /// A line has the same space above and below its font. Of 1000, Noto Sans has 1069
+    /// above the baseline and 293 below it, and the Japanese font has 1160 and 288.
+    #[test]
+    fn a_line_has_the_baseline_of_its_tallest_font() {
+        let subset = include_bytes!("../../../../brand/iced/tests/fonts/NotoSansCJKjp-subset.otf");
+        let mut fonts = font_system().write().unwrap();
+        fonts.load_font(subset.as_slice().into());
+        drop(fonts);
+        font::load();
+        let middle = |above: f32, below: f32| (look::leading(1.) + above - below) / 2.;
+        let [latin, japanese] = [middle(1.069, 0.293), middle(1.16, 0.288)];
+        let both = middle(1.16, 0.293);
+        for (text, want) in [
+            ("bass 8", latin),
+            ("東京物語", japanese),
+            ("東京物語 8", both),
+        ] {
+            for size in [20., 36., 218.] {
+                let got = baseline(text, size) / size;
+                assert!((got - want).abs() < 0.002, "{text}: {got} is not {want}");
+            }
+        }
     }
 
     #[test]

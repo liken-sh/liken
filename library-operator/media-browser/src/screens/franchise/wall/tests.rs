@@ -840,7 +840,7 @@ fn the_art_stops_at_the_cap_so_a_page_shows_about_two_and_a_half_cards() {
 #[test]
 fn a_title_takes_two_lines_and_the_second_ends_in_an_ellipsis() {
     let width = 200.0;
-    let room = text::fits(Typeface::regular(look::NAME), width);
+    let drawn = |line: &str| text::measured(line, Typeface::regular(look::NAME));
     assert_eq!(
         titled("A Film", width),
         ("A Film".to_string(), String::new())
@@ -848,7 +848,7 @@ fn a_title_takes_two_lines_and_the_second_ends_in_an_ellipsis() {
 
     let two = "The Specimen Saga: Part I The Marsh Awakens";
     let (first, second) = titled(two, width);
-    assert!(first.chars().count() <= room);
+    assert!(drawn(&first) <= width);
     assert!(!second.is_empty());
     assert!(!first.ends_with(' '));
     assert!(two.starts_with(&first));
@@ -856,15 +856,15 @@ fn a_title_takes_two_lines_and_the_second_ends_in_an_ellipsis() {
     let long: String = "wordy ".repeat(20);
     let (_, cut) = titled(&long, width);
     assert!(cut.ends_with('\u{2026}'));
-    assert!(cut.chars().count() <= room);
+    assert!(drawn(&cut) <= width);
 }
 
 #[test]
 fn a_title_of_one_long_word_breaks_where_the_line_ends() {
     let width = 60.0;
-    let room = text::fits(Typeface::regular(look::NAME), width);
-    let (first, second) = titled(&"a".repeat(room * 3), width);
-    assert_eq!(first.chars().count(), room);
+    let (first, second) = titled(&"a".repeat(30), width);
+    assert!(text::measured(&first, Typeface::regular(look::NAME)) <= width);
+    assert!(text::measured(&format!("{first}a"), Typeface::regular(look::NAME)) > width);
     assert!(second.ends_with('\u{2026}'));
 }
 

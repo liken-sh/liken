@@ -3,7 +3,7 @@
 // a dark stroke, so small dark words are semibold there. A view takes one pen
 // from the page's ink, so it can't use the dark color and leave the weight.
 
-use iced_winit::core::font::{Style, Weight};
+use iced_winit::core::font::Weight;
 use iced_winit::core::{Color, Font};
 
 use super::{FONT, ITALIC, SEMIBOLD, TITLE};
@@ -81,16 +81,6 @@ impl Typeface {
     /// The italic face, which has one weight on every page.
     pub const fn italic(size: f32) -> Self {
         Self { size, font: ITALIC }
-    }
-
-    /// The face a line in this one is measured in: the regular face for the
-    /// italic, which is a hair narrower, so a cut that fits the regular face
-    /// fits the italic.
-    pub fn measure(self) -> Self {
-        match self.font.style {
-            Style::Italic | Style::Oblique => Self::regular(self.size),
-            Style::Normal => self,
-        }
     }
 
     /// What a cache keeps a measure in this face by.

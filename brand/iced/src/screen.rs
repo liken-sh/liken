@@ -7,10 +7,10 @@
 //! program draws with is here, and a value that belongs to one screen stays
 //! with its program.
 //!
-//! Every length is in canvas pixels. The sizes and opacities equal ASS
-//! values, because the player's display in `media-operator/display` states
-//! its own in those units. ASS alpha counts transparency, so an alpha byte
-//! `a` is the opacity `(255 - a) / 255`.
+//! Every length is in canvas pixels. The opacities equal ASS values, because
+//! the player's display in `media-operator/display` states its own in those
+//! units. ASS alpha counts transparency, so an alpha byte `a` is the opacity
+//! `(255 - a) / 255`.
 
 use iced_widget::canvas::Path;
 use iced_widget::core::{Color, Rectangle};
@@ -42,14 +42,15 @@ pub const MARGIN_X: f32 = 96.0;
 /// against them, such as the clock.
 pub const MARGIN_Y: f32 = 90.0;
 
-/// The bounding height of `SourceSans3-Regular.otf` divided by its em:
-/// `usWinAscent` 1000 plus `usWinDescent` 326 from the `OS/2` table, over
-/// `unitsPerEm` 1000 from the `head` table.
+/// The bounding height of `NotoSans-Regular.ttf` divided by its em:
+/// `usWinAscent` 1124 plus `usWinDescent` 395 from the `OS/2` table, over
+/// `unitsPerEm` 1000 from the `head` table. The italic and the semibold
+/// faces have the same one.
 ///
 /// libass scales a font so that its bounding height equals the `\fs` size.
 /// So an `\fs` number is the height of a line box in canvas pixels, and the
 /// font size that iced takes is that height divided by this ratio.
-pub const FACE_METRIC: f32 = 1326.0 / 1000.0;
+pub const FACE_METRIC: f32 = 1519.0 / 1000.0;
 
 /// The height of the line box of font size `size`, which is also the ASS
 /// `\fs` of that size.
@@ -63,22 +64,17 @@ pub const fn type_size(height: f32) -> f32 {
     height / FACE_METRIC
 }
 
-/// The font size of a name over a list. It is `type_size` of `\fs40`,
-/// rounded to a whole pixel.
+/// The font size of a name over a list.
 pub const LABEL: f32 = 30.0;
 
-/// The font size of the clock and of the lines around it. It is
-/// `type_size` of [`SMALL_BOX`], rounded to a whole pixel.
+/// The font size of the clock and of the lines around it.
 pub const SMALL: f32 = 26.0;
 
-/// The smallest type of these screens. It is `type_size` of `\fs28`, rounded
-/// to a whole pixel.
+/// The smallest type of these screens.
 pub const TINY: f32 = 21.0;
 
-/// The line box of the clock, `\fs34`. It is written out and not computed
-/// as `line_box(SMALL)`, because `SMALL` is rounded to a whole pixel, so
-/// its line box can differ from 34 by up to half of [`FACE_METRIC`].
-pub const SMALL_BOX: f32 = 34.0;
+/// The line box of the clock and of the lines around it.
+pub const SMALL_BOX: f32 = line_box(SMALL);
 
 /// The color of text: the dark scheme's `--ink`.
 pub fn text() -> Color {

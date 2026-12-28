@@ -37,6 +37,13 @@ modification time and size, so an unchanged picture causes no status
 write. A new value of the annotation `people.liken.sh/check-avatar`
 on the `Person` makes the operator read the picture at once.
 
+The operator draws the initials of a `Person` with no picture. The
+brand's font is in the binary, and the fonts of the scripts that it does
+not have are files from the [`fonts`](../fonts/) component in the image.
+A drawing has a mark with a version in it (`initials.go`). When a change
+to the drawing must reach the drawings that are already in a status,
+raise that version, and the operator draws each of them again once.
+
 `people-operator` reads no other operator's resources. An operator
 that refers to a `Person` depends on this CRD and on nothing else in
 this component.

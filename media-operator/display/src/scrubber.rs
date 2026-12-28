@@ -437,6 +437,13 @@ fn time_line(at: f64, duration: f64) -> String {
     [fmt(at), phrase].join(crate::header::BETWEEN)
 }
 
+/// The y where the figures of the current time start. A figure is 0.714 of the
+/// font size tall, and its baseline is 0.395 over the foot of the line box.
+#[cfg(test)]
+pub fn figures_top() -> f32 {
+    TOP_Y - (0.395 + 0.714) * liken_iced::screen::LABEL
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -679,14 +686,14 @@ mod tests {
         assert_eq!(bar.time.content, "20:00");
         assert_eq!(bar.time.at, Point::new(442.0, 910.0));
         assert_eq!(bar.time.anchor, Anchor::BottomCentre);
-        assert_eq!(bar.time.size, 40.0);
+        assert_eq!(bar.time.size, theme::type_scale::LABEL);
         assert_eq!(bar.time.color.a, theme::alpha::OPAQUE);
 
         let chapter = bar.chapter.expect("a chaptered film has a chapter line");
         assert_eq!(chapter.content, "The road   \u{00B7}   2 of 3");
         assert_eq!(chapter.at, Point::new(96.0, 946.0));
         assert_eq!(chapter.anchor, Anchor::TopLeft);
-        assert_eq!(chapter.size, 34.0);
+        assert_eq!(chapter.size, theme::type_scale::SMALL);
         assert_eq!(chapter.color, theme::color::QUIET);
 
         assert_eq!(bar.times.content, "20:00  \u{00B7}  1h 20m left");

@@ -25,6 +25,7 @@ pub mod upnext;
 pub mod volume;
 pub mod wall;
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::convert::Infallible;
 
@@ -592,6 +593,9 @@ pub struct Item {
     /// their `Person` names, the newest first. The card draws them in place
     /// of the words it leads with.
     pub by: Vec<String>,
+    /// Whether the second line is the title that a search matched, which can
+    /// be a long one.
+    pub matched: bool,
     /// The line of dialogue a search found the work by. The card is then
     /// the frame of that moment with the line under it, and a press opens
     /// the page at the line.
@@ -679,7 +683,7 @@ impl Item {
         let numbers = slot
             .episode
             .as_ref()
-            .map(|place| format!("S{:02} · E{:02}", place.season, place.episode))
+            .map(|place| facts::numbered(place.season, place.episode))
             .unwrap_or_default();
         let series = slot
             .episode
@@ -802,6 +806,7 @@ impl Item {
             franchise: None,
             aside: slot.aside,
             by: slot.recommenders,
+            matched: !slot.matched.is_empty(),
             said: slot.said,
         }
     }
@@ -810,6 +815,7 @@ impl Item {
     /// each at the size it draws at, so the smaller second line keeps
     /// the words the first would have lost.
     pub fn fit(&mut self, band: f32) {
+        let under = card::under_room(band);
         self.fitted = match &self.said {
             // The cut keeps the words the search met, wherever in the line
             // they are.
@@ -824,27 +830,35 @@ impl Item {
             // way to it.
             (Some(_), Some((title, time))) => {
                 let time = format!("{}{time}", facts::BETWEEN);
-                let room = band - card::under_width(&time);
+                let room = under - card::under_width(&time);
                 format!("{}{time}", card::under_cut(title, room))
             }
-            // The strip of what somebody recommended is there for the faces, so
-            // under them a fact that does not fit goes whole.
-            _ if !self.by.is_empty() => card::under_cut(whole_facts(&self.under, band), band),
-            _ => card::under_cut(&self.under, band),
+            // A title that matched a search is why the card is there, so it
+            // keeps as much of its text as fits.
+            _ if self.matched => card::under_cut(&self.under, under),
+            // A fact that does not fit goes whole, so no card ends on a part of
+            // a rating.
+            _ => card::under_cut(&whole_facts(&self.under, under), under),
         };
     }
 }
 
 // The run of whole facts that fits this band, with the facts that do not fit
-// dropped from the end. The first fact always stays.
-fn whole_facts(facts: &str, band: f32) -> &str {
+// dropped from the end. The first fact always stays. A run that is too wide
+// by a few pixels draws with less space around its dots, so a film keeps its
+// rating under a poster.
+fn whole_facts(facts: &str, band: f32) -> Cow<'_, str> {
     let mut kept = facts;
     while card::under_width(kept) > band
         && let Some((shorter, _)) = kept.rsplit_once(facts::BETWEEN)
     {
+        let closer = facts::closer(kept);
+        if card::under_width(&closer) <= band {
+            return closer.into();
+        }
         kept = shorter;
     }
-    kept
+    kept.into()
 }
 
 /// Every card of a strip, cut at the read to the band its own ratio
@@ -966,8 +980,8 @@ impl Card for Item {
         &self.under
     }
 
-    fn line_fitting(&self, chars: usize) -> &str {
-        self.line.fitting(chars)
+    fn line_fitting(&self, fits: &dyn Fn(&str) -> bool) -> &str {
+        self.line.fitting(fits)
     }
 
     fn by(&self) -> &[String] {
@@ -1078,8 +1092,8 @@ mod tests {
             },
         );
         assert_eq!(item.caption(), "Segment 04");
-        assert_eq!(item.line.words(), "Serial 03 · S03 · E04");
-        assert_eq!(item.under(), "Serial 03 · S03 · E04 · 46m");
+        assert_eq!(item.line.words(), "Serial 03 · S03\u{a0}·\u{a0}E04");
+        assert_eq!(item.under(), "Serial 03 · S03\u{a0}·\u{a0}E04 · 46m");
         assert_eq!(item.ratio(), STILL);
         assert_eq!(item.kind, "episodes");
     }
@@ -1108,8 +1122,8 @@ mod tests {
             },
         );
         assert_eq!(item.caption(), "Segment 08");
-        assert_eq!(item.under(), "Serial 03 · S04 · E08 · 52m");
-        assert_eq!(item.line.words(), "Serial 03 · S04 · E08");
+        assert_eq!(item.under(), "Serial 03 · S04\u{a0}·\u{a0}E08 · 52m");
+        assert_eq!(item.line.words(), "Serial 03 · S04\u{a0}·\u{a0}E08");
         assert_eq!(item.ratio(), STILL);
         assert_eq!(item.new_episodes(), 2);
     }
@@ -1170,15 +1184,17 @@ mod tests {
                 ..specimen()
             },
         );
-        item.fit(200.0);
+        item.fit(210.0);
         assert!(item.fitted().ends_with('\u{2026}'));
         assert!(
             crate::views::text::measured(
                 item.fitted(),
                 crate::look::Typeface::regular(crate::look::CAPTION)
-            ) <= 200.0
+            ) <= 210.0
         );
         assert_eq!(item.under_fitted(), item.under());
+        item.fit(150.0);
+        assert_eq!(item.under_fitted(), "1987 \u{b7} 1h 37m");
     }
 
     #[test]
@@ -1240,7 +1256,7 @@ mod tests {
             },
         );
         assert_eq!(item.caption(), "Specimen 0001");
-        assert_eq!(item.line_fitting(80), "Specimen 0001 · 1987");
+        assert_eq!(fitting(&item, 80), "Specimen 0001 · 1987");
         assert_eq!(item.under(), "Director, as The Part · 1987");
     }
 
@@ -1374,7 +1390,79 @@ mod tests {
             tomatometer: 100,
         }
         .words();
-        assert_eq!(card::under_cut(&words, strip::caption_width(POSTER)), words);
+        let band = card::under_room(strip::caption_width(POSTER));
+        assert!(whole_facts(&words, band).ends_with("Critics 100"));
+    }
+
+    // A band that holds the season and not the episode leaves out both numbers,
+    // because a season alone does not say which episode the card is.
+    #[test]
+    fn a_card_too_narrow_for_the_episode_does_not_name_the_season_alone() {
+        let mut item = Item::of(
+            &library(),
+            Slot {
+                episode: Some(crate::catalog::InSeries {
+                    series: "series:1".into(),
+                    name: "The Lamplighters".into(),
+                    season: 1,
+                    episode: 5,
+                }),
+                ..specimen()
+            },
+        );
+        let season = card::under_width("The Lamplighters \u{b7} S01");
+        item.fit(season);
+        assert_eq!(item.under_fitted(), "The Lamplighters");
+        item.fit(season + 80.0);
+        assert!(
+            item.under_fitted().contains("E05"),
+            "{}",
+            item.under_fitted()
+        );
+    }
+
+    // The second line of a search hit names the episode that matched, so a
+    // long title of an episode is cut and does not go whole.
+    #[test]
+    fn a_hit_shows_the_start_of_a_long_title_of_an_episode() {
+        let mut item = Item::of(
+            &library(),
+            Slot {
+                matched: "S01 \u{b7} E05 \u{b7} A Very Long Goodbye to the Lamplighters".into(),
+                ..specimen()
+            },
+        );
+        item.fit(250.0);
+        let under = item.under_fitted();
+        assert!(under.starts_with("S01 \u{b7} E05 \u{b7} A Very"), "{under}");
+        assert!(under.ends_with('\u{2026}'), "{under}");
+    }
+
+    // The year, the runtime, and the rating of a film stay together under a
+    // poster of a strip, with less space around the dots where they need it.
+    #[test]
+    fn a_film_keeps_its_rating_under_the_poster_of_a_strip() {
+        for (rating, under) in [
+            ("R", "1987 \u{b7} 1h 37m \u{b7} R"),
+            (
+                "PG-13",
+                "1987\u{200a}\u{b7}\u{200a}1h 37m\u{200a}\u{b7}\u{200a}PG-13",
+            ),
+            (
+                "TV-MA",
+                "1987\u{200a}\u{b7}\u{200a}1h 37m\u{200a}\u{b7}\u{200a}TV-MA",
+            ),
+        ] {
+            let mut item = Item::of(
+                &library(),
+                Slot {
+                    rating: rating.into(),
+                    ..specimen()
+                },
+            );
+            item.fit(strip::caption_width(POSTER));
+            assert_eq!(item.under_fitted(), under);
+        }
     }
 
     // The strip of what somebody recommended draws whole facts under the
@@ -1551,17 +1639,19 @@ mod tests {
         assert!(!Item::of(&library(), serial()).leads_with_tagline());
     }
 
+    // The facts that a band of this many characters holds.
+    fn fitting(item: &Item, room: usize) -> &str {
+        item.line_fitting(&|line| line.chars().count() <= room)
+    }
+
     #[test]
     fn a_narrow_band_drops_a_slot_s_facts_from_the_end() {
         let item = Item::of(&library(), specimen());
-        assert_eq!(
-            item.line_fitting(37),
-            "Specimen 0001 · 1987 · 1h 37m · PG-13"
-        );
-        assert_eq!(item.line_fitting(36), "Specimen 0001 · 1987 · 1h 37m");
-        assert_eq!(item.line_fitting(24), "Specimen 0001 · 1987");
-        assert_eq!(item.line_fitting(19), "Specimen 0001");
-        assert_eq!(item.line_fitting(4), "Specimen 0001");
+        assert_eq!(fitting(&item, 37), "Specimen 0001 · 1987 · 1h 37m · PG-13");
+        assert_eq!(fitting(&item, 36), "Specimen 0001 · 1987 · 1h 37m");
+        assert_eq!(fitting(&item, 24), "Specimen 0001 · 1987");
+        assert_eq!(fitting(&item, 19), "Specimen 0001");
+        assert_eq!(fitting(&item, 4), "Specimen 0001");
     }
 
     #[test]
@@ -1588,7 +1678,7 @@ mod tests {
             },
         );
         assert_eq!(item.line.words(), "Specimen 0002");
-        assert_eq!(item.line_fitting(4), "Specimen 0002");
+        assert_eq!(fitting(&item, 4), "Specimen 0002");
     }
 
     #[test]

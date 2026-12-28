@@ -54,7 +54,12 @@ const HUES: [f32; 8] = [20.0, 65.0, 110.0, 155.0, 200.0, 245.0, 290.0, 335.0];
 // the gutter between the dots of two lanes.
 const NAME: f32 = look::RUN_NAME;
 const NAME_GAP: f32 = 8.0;
-const NAME_ROOM: f32 = PITCH - 2.0 * DOT;
+const NAME_ROOM: f32 = PITCH - 2.0 * DOT - 2.0 * NAME_SHIFT;
+
+// How far a name stands from the middle of that gutter, toward its own line.
+// The capitals of a name fill the gutter, and the names of the last lane are
+// beside the cards, where the mark of a focused card would touch them.
+const NAME_SHIFT: f32 = 2.0;
 
 /// One universe's line on the strip: the rows it reaches, the lane it
 /// draws in, the hue it takes, and the name it carries. `universe` is
@@ -146,12 +151,12 @@ pub fn line_x(strip: Rectangle, lane: usize) -> f32 {
     strip.x + lane as f32 * PITCH + PITCH / 2.0
 }
 
-/// Where one lane's name stands across the strip: the middle of the
+/// Where one lane's name stands across the strip: near the middle of the
 /// gutter right of its line. The name covers no dot of its own lane and
 /// none of the next, and it draws in its line's own color, which is what
 /// ties the two together.
 pub fn name_x(strip: Rectangle, lane: usize) -> f32 {
-    line_x(strip, lane) + PITCH / 2.0
+    line_x(strip, lane) + PITCH / 2.0 - NAME_SHIFT
 }
 
 /// The color of a line: the palette's hue at the shared lightness and
@@ -314,7 +319,7 @@ pub fn draw(
         }
     }
     for run in runs {
-        let shown = text::cut(&run.name, Typeface::regular(NAME), strip.height);
+        let shown = text::measured_cut(&run.name, Typeface::regular(NAME), strip.height);
         let Some(at) = name_box(
             strip,
             run,

@@ -21,7 +21,7 @@ use std::time::Duration;
 use iced::Point;
 use jiff::ZonedDateTime;
 
-use crate::canvas::{Anchor, Canvas, Line};
+use crate::canvas::{Anchor, Canvas, Line, measure};
 use crate::film::Film;
 use crate::theme;
 
@@ -83,6 +83,13 @@ pub fn runtime(seconds: i64) -> Option<String> {
 /// A film of 2:05:59 reads "2h 6m".
 pub fn length(seconds: f64) -> Option<String> {
     runtime(((seconds.max(0.0) / 60.0 + 0.5).floor() as i64) * 60)
+}
+
+/// The left edge of the clock and the end time, at the widest that the two
+/// can be. The figures are all one width, so the edge does not move from
+/// minute to minute, and text that ends at it does not change either.
+pub fn left(canvas: &Canvas) -> f32 {
+    canvas.right() - measure("ends 12:00 pm", theme::type_scale::SMALL)
 }
 
 /// The clock, and under it the end time when the film has a positive
@@ -161,7 +168,7 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].at, Point::new(1824.0, 90.0));
         assert_eq!(lines[0].anchor, Anchor::TopRight);
-        assert_eq!(lines[0].size, 34.0);
+        assert_eq!(lines[0].size, theme::type_scale::SMALL);
         assert_eq!(lines[0].color.a, theme::alpha::OPAQUE);
         assert_eq!(lines[0].content, "3:01 pm");
     }
@@ -180,7 +187,7 @@ mod tests {
         assert_eq!(lines[1].content, "ends 4:37 pm");
         assert_eq!(lines[1].at, Point::new(1824.0, 90.0 + theme::LINE_PITCH));
         assert_eq!(lines[1].anchor, Anchor::TopRight);
-        assert_eq!(lines[1].size, 34.0);
+        assert_eq!(lines[1].size, theme::type_scale::SMALL);
         assert_eq!(lines[1].color, theme::color::QUIET);
     }
 

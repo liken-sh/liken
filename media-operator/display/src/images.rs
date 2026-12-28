@@ -59,7 +59,7 @@ mod tests {
         assert_eq!(lines[0].content, "3 of 7");
         assert_eq!(lines[0].at, Point::new(960.0, 928.0));
         assert_eq!(lines[0].anchor, Anchor::Centre);
-        assert_eq!(lines[0].size, 34.0);
+        assert_eq!(lines[0].size, theme::type_scale::SMALL);
     }
 
     #[test]

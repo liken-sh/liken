@@ -227,7 +227,7 @@ fn a_new_person_joins_the_picker_and_the_choice_stays() {
     browser.relist(people);
 
     let picker = browser.recommending.picker.as_ref().expect("it is up");
-    assert_eq!(picker.tiles().count, 3);
+    assert_eq!(picker.people(), 3);
     assert_eq!(picker.chosen(), names(&["bo"]));
 }
 

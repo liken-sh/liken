@@ -26,9 +26,12 @@ pub const HEIGHT: f32 = HEADING + HEADSHOT + FOOT + CAPTIONS;
 // The height the heading takes over the headshots.
 const HEADING: f32 = 46.0;
 
-// The gap between two headshots, wider than the focus mark
-// reaches.
-const GAP: f32 = 26.0;
+// The gap between two headshots. A name draws a little wider than its
+// headshot, and the gap is what gives a name of two ordinary words the
+// room to draw whole. A taller headshot would give it the room too, and
+// would push every row under the stripe down. Ten people and the edge of the
+// next one show on a 1920 screen, and that edge says that the row goes on.
+const GAP: f32 = 42.0;
 
 // The space between a headshot and the first caption line under
 // it.
@@ -156,13 +159,13 @@ pub fn draw<T: Card, A: Art>(
         // The second line draws the way a card's does, small, faint, and
         // italic, so a headshot and a poster read as one.
         let italic = Typeface::italic(look::FACE);
-        let detail = cut(person.detail(), italic.measure());
+        let detail = cut(person.detail(), italic);
         text::faced(frame, &detail, under(name), italic, ink.faint.color);
     }
 }
 
 // The least space between two captions side by side.
-const CLEAR: f32 = 14.0;
+const CLEAR: f32 = 11.0;
 
 // The band the first caption line draws in, under the headshot. It is a
 // little wider than the headshot, and clear of its neighbour's.
@@ -183,6 +186,8 @@ fn under(band: Rectangle) -> Rectangle {
 
 #[cfg(test)]
 mod tests {
+    use iced_winit::core::font::Weight;
+
     use super::*;
     use crate::views::{REACH, strip};
 
@@ -209,7 +214,7 @@ mod tests {
     fn a_caption_is_cut_inside_its_own_column_and_clear_of_the_next() {
         let first = captioned(slot(region(), 4, None, 0));
         let second = captioned(slot(region(), 4, None, 1));
-        assert!(second.x - (first.x + first.width) >= 12.0);
+        assert!(second.x - (first.x + first.width) >= 11.0);
         for line in [
             "Wilhelmina Wainwright",
             "MMMMMMMMMMMMMMMM",
@@ -221,6 +226,28 @@ mod tests {
                 "{cut}"
             );
         }
+    }
+
+    // The names of ordinary length on one row, in both weights a page draws
+    // them in.
+    #[test]
+    fn a_name_of_two_ordinary_words_draws_whole() {
+        let band = captioned(slot(region(), 4, None, 0));
+        for weight in [Weight::Normal, Weight::Semibold] {
+            let face = Typeface::upright(look::FACE, weight);
+            for name in ["Anna Lindqvist", "Celeste Moreau", "Robert Wiene"] {
+                assert_eq!(text::measured_cut(name, face, band.width), name);
+            }
+        }
+    }
+
+    // The row is the width of the content of a 1920 screen.
+    #[test]
+    fn a_row_shows_ten_whole_people_and_the_edge_of_the_next() {
+        let content = crate::views::screen::region(area(0.0, 0.0, 1920.0, 1080.0));
+        let tenth = slot(content, 60, None, 9);
+        assert!(tenth.x + tenth.width <= content.x + content.width);
+        assert!(slot(content, 60, None, 10).x < content.x + content.width);
     }
 
     #[test]

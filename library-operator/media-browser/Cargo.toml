@@ -90,6 +90,10 @@ media-screen = { path = "../../media-screen" }
 # The search fold decomposes every string (NFD) and drops the combining
 # marks, so "Brévelle" answers to "brevelle".
 unicode-normalization = "=0.1.26"
+# unicode-script names the script of a character, for the lines of a text in
+# a script with taller letters or with no space between two words. liken-iced
+# already builds this version, so naming it here adds no crate to the build.
+unicode-script = "=0.5.9"
 # metrics is the facade milestone 65 puts behind every gauge and
 # histogram in the crate, so the recording call sites name nothing about
 # where the numbers go.

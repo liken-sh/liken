@@ -173,12 +173,14 @@ impl Frame {
 /// the right column is empty, where a wrapped clock would run on.
 #[tokio::test]
 async fn text_never_wraps_whatever_the_output() {
+    let ends = theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL;
     for (width, height) in [(960, 540), (1920, 1080), (3840, 2160)] {
         let mut overlay = Overlay::on(Size::new(width as f32, height as f32));
         overlay.press(&["summon"]);
         let frame = overlay.frame();
         let at = |x: u32, y: u32| (x * width / 1920, y * width / 1920);
-        let ((x, clock), (_, under), (wide, tall)) = (at(1600, 90), at(1600, 176), at(300, 80));
+        let ((x, clock), (_, under), (wide, tall)) =
+            (at(1600, 90), at(1600, ends.ceil() as u32), at(300, 80));
         assert!(frame.has_text(x, clock, wide, tall), "no clock at {width}");
         assert!(!frame.has_text(x, under, wide, tall), "wrapped at {width}");
     }
@@ -186,6 +188,8 @@ async fn text_never_wraps_whatever_the_output() {
 
 #[tokio::test]
 async fn the_receiver_can_draw_its_own_indicator_without_a_second_bar() {
+    // The middle of the row, in rows of the half-size output.
+    let row = (crate::volume::MID_Y / 2.0) as u32;
     let mut overlay = Overlay::new();
     overlay.send(words(&["volume-changed", "0.25", "no", "no"]));
     assert!(overlay.frame().clear());
@@ -194,16 +198,17 @@ async fn the_receiver_can_draw_its_own_indicator_without_a_second_bar() {
     let quiet = overlay.frame();
     assert!(quiet.clear_below(150));
     // Probe the fill and the track on either side of the quarter mark.
-    assert!(quiet.green(775, 111) > quiet.green(835, 111));
+    assert!(quiet.green(775, row) > quiet.green(835, row));
 
     overlay.send(words(&["volume-changed", "0.8", "no", "yes"]));
     let loud = overlay.frame();
-    assert!(loud.green(835, 111) > quiet.green(835, 111));
+    assert!(loud.green(835, row) > quiet.green(835, row));
 
     overlay.send(words(&["volume-changed", "0.8", "yes", "yes"]));
     let muted = overlay.frame();
-    assert_eq!(loud.green(835, 111), muted.green(835, 111));
-    assert_ne!(loud.crop(736, 98, 21, 25), muted.crop(736, 98, 21, 25));
+    assert_eq!(loud.green(835, row), muted.green(835, row));
+    let icon = |frame: &Frame| frame.crop(736, row - 13, 21, 25);
+    assert_ne!(icon(&loud), icon(&muted));
     overlay.send(Message::HideRow(overlay.display.row.armed.unwrap()));
     assert!(overlay.frame().clear());
 }

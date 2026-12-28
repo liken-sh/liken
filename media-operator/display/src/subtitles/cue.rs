@@ -11,28 +11,17 @@
 //! its letterbox bars in the frame has. `media-operator` plan 50 adds the
 //! black rows inside the frame.
 
+use super::house::{BOX_BELOW_INK, LINE_INK, LINE_PITCH};
 use super::placement::{SCREEN_ROWS, ass_rest};
 use super::script::Script;
 use crate::film::Screen;
 
-/// The rows of a 1080-row screen that one line of house text inks, from
-/// the top of a capital to the foot of a descender, and the rows from the
-/// top of one line to the top of the next. mpv 0.41.0 drew them so in the
-/// house style of `pod.go`.
-const LINE_INK: f64 = 44.0;
-const LINE_PITCH: f64 = 57.0;
-
-/// The rows between the end of a cue's line box and the foot of a
-/// descender in its last line.
-const BOX_BELOW_INK: f64 = 4.0;
-
 /// The rows of black that the bar must leave above and below the ink of
 /// a cue to hold it, and the rows that a raised cue ends above the
-/// picture. 12 rows keeps the outline of the top line off the picture,
-/// and every film of about 2.31:1 or wider then has a bar that holds two
-/// lines. A film of 2.20:1 has a bar of 104 rows, which is less than the
-/// 101 rows of ink of two lines.
-const SPACE: f64 = 12.0;
+/// picture. 10 rows keeps the outline of the top line off the picture,
+/// and the bar of a 2.35:1 film, 131 rows, then holds two lines. The bar of
+/// a 2.20:1 film, 104 rows, does not.
+const SPACE: f64 = 10.0;
 
 /// The number of lines of an event's text: one more than its hard line
 /// breaks, `\N`. A soft break, `\n`, breaks a line only in a wrapping
@@ -177,46 +166,74 @@ mod tests {
         super::super::copy::converted::rest(screen)
     }
 
-    /// The rows are those of plan 49. A bar of 140 or 138 rows holds two
-    /// lines, so the cue is centred in it. A bar of 104 rows does not, so
-    /// the cue ends 12 rows above the picture. A bar of 21 rows is below a
-    /// cue that already ends on the picture, so it keeps the style's
-    /// margin.
+    /// Where a cue goes.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Place {
+        /// It rests where a cue of one line does, with the style's margin.
+        Rests,
+        /// Its ink is centred in the bar.
+        InTheBar,
+        /// Its ink ends `SPACE` above the picture's lower edge.
+        AboveTheBar,
+    }
+
+    /// Checks the place of a cue of `lines` lines on `screen`, from the rows
+    /// where libass draws it with its margin. A margin is a whole number of
+    /// rows of `PlayResY`, so a cue can be half of one from its place.
+    #[track_caller]
+    fn check(name: &str, rest: &Rest, screen: &Screen, encoded: f64, lines: usize, want: Place) {
+        let margin = margin(rest, screen, encoded, lines);
+        if want == Place::Rests {
+            assert_eq!(margin, 0, "{name}");
+            return;
+        }
+        assert_ne!(margin, 0, "{name}");
+        let step = picture(screen) / f64::from(rest.play_res_y);
+        let foot = rest.row(screen, f64::from(margin)) - BOX_BELOW_INK;
+        let head = foot - LINE_INK - LINE_PITCH * (lines - 1) as f64;
+        let edge = SCREEN_ROWS - bar(screen, encoded);
+        let off = match want {
+            Place::InTheBar => (head - edge) - (SCREEN_ROWS - foot),
+            _ => 2.0 * (edge - SPACE - foot),
+        };
+        assert!(
+            off.abs() <= step + 0.1,
+            "{name}: the ink is rows {head} to {foot}, and the bar starts at {edge}"
+        );
+    }
+
+    /// A bar of 131 rows or more holds two lines, so the cue is centred in
+    /// it. A bar of 104 rows does not, so the cue ends above the picture's
+    /// edge. A bar of 21 rows is below a cue that already ends on the
+    /// picture, so it keeps the style's margin.
     #[test]
     fn a_cue_of_several_lines_goes_in_the_bar_or_above_it() {
         let cases = [
-            ("two lines on 1920x800", 800, 2, 6),
-            ("two lines on 1920x804", 804, 2, 5),
-            ("two lines on 1920x872", 872, 2, 37),
-            ("two lines on 1920x1038", 1038, 2, 0),
-            ("two lines at full height", 1080, 2, 0),
-            ("three lines on 1920x800", 800, 3, 53),
-            ("one line on 1920x800", 800, 1, 0),
+            ("two lines on 1920x800", 800, 2, Place::InTheBar),
+            ("two lines on 1920x804", 804, 2, Place::InTheBar),
+            ("two lines on 1920x818", 818, 2, Place::InTheBar),
+            ("two lines on 1920x872", 872, 2, Place::AboveTheBar),
+            ("two lines on 1920x1038", 1038, 2, Place::Rests),
+            ("two lines at full height", 1080, 2, Place::Rests),
+            ("three lines on 1920x800", 800, 3, Place::AboveTheBar),
+            ("one line on 1920x800", 800, 1, Place::Rests),
         ];
         for (name, picture, lines, want) in cases {
             let screen = letterboxed(picture);
-            assert_eq!(
-                margin(&converted(&screen), &screen, 0.0, lines),
-                want,
-                "{name}"
-            );
+            check(name, &converted(&screen), &screen, 0.0, lines, want);
         }
     }
 
     #[test]
     fn an_ass_cue_takes_its_margin_from_its_own_header() {
         let cases = [
-            ("two lines on 1920x800", 800, 2, -14),
-            ("two lines on 1920x872", 872, 2, 81),
-            ("one line on 1920x800", 800, 1, 0),
+            ("two lines on 1920x800", 800, 2, Place::InTheBar),
+            ("two lines on 1920x872", 872, 2, Place::AboveTheBar),
+            ("one line on 1920x800", 800, 1, Place::Rests),
         ];
         for (name, picture, lines, want) in cases {
             let screen = letterboxed(picture);
-            assert_eq!(
-                margin(&Rest::ass(&ASS, &screen), &screen, 0.0, lines),
-                want,
-                "{name}"
-            );
+            check(name, &Rest::ass(&ASS, &screen), &screen, 0.0, lines, want);
         }
     }
 
@@ -242,7 +259,7 @@ mod tests {
     }
 
     /// The rows of plan 50. The black rows below the active area add to the
-    /// bar that mpv draws, so a bar of 132 or more rows holds two lines and
+    /// bar that mpv draws, so a bar of 131 or more rows holds two lines and
     /// the cue is centred in it. A frame whose area is the whole frame, and
     /// a frame with no area, keep the margins of plan 49.
     #[test]
@@ -253,57 +270,53 @@ mod tests {
                 drawing(1920, 1080, 1920, 1080),
                 below(1080, 138, 804),
                 2,
-                4,
+                Place::InTheBar,
             ),
             (
                 "a 1920x804 area of a 1920x1080 frame on a 3840x2160 screen",
                 drawing(3840, 2160, 1920, 1080),
                 below(1080, 138, 804),
                 2,
-                4,
+                Place::InTheBar,
             ),
             (
                 "a 1920x817 area of a 1920x1080 frame on a 3840x2160 screen",
                 drawing(3840, 2160, 1920, 1080),
                 below(1080, 131, 817),
                 2,
-                3,
+                Place::InTheBar,
             ),
             (
                 "a 1920x800 area of a 1920x872 frame between bars",
                 drawing(1920, 1080, 1920, 872),
                 below(872, 36, 800),
                 2,
-                5,
+                Place::InTheBar,
             ),
             (
                 "an area that is the whole frame",
                 drawing(1920, 1080, 1920, 1080),
                 below(1080, 0, 1080),
                 2,
-                0,
+                Place::Rests,
             ),
             (
                 "a frame with no area",
                 drawing(1920, 1080, 1920, 1080),
                 0.0,
                 2,
-                0,
+                Place::Rests,
             ),
             (
                 "one line in the black rows of a frame",
                 drawing(3840, 2160, 1920, 1080),
                 below(1080, 131, 817),
                 1,
-                0,
+                Place::Rests,
             ),
         ];
         for (name, screen, encoded, lines, want) in cases {
-            assert_eq!(
-                margin(&converted(&screen), &screen, encoded, lines),
-                want,
-                "{name}"
-            );
+            check(name, &converted(&screen), &screen, encoded, lines, want);
         }
     }
 
@@ -319,6 +332,10 @@ mod tests {
             left: 0,
             right: 0,
         };
-        assert_eq!(margin(&converted(&screen), &screen, 0.0, 2), 6);
+        let smaller = letterboxed(800);
+        assert_eq!(
+            margin(&converted(&screen), &screen, 0.0, 2),
+            margin(&converted(&smaller), &smaller, 0.0, 2)
+        );
     }
 }

@@ -187,7 +187,6 @@ fn a_wall_in_title_order_names_letters_then_ranges() {
         (
             "letters fit",
             vec![("Alpha", 20), ("Bravo", 20), ("Charlie", 20)],
-            (3, "A"),
             vec!["A", "B", "C"],
         ),
         (
@@ -204,21 +203,23 @@ fn a_wall_in_title_order_names_letters_then_ranges() {
                 ("India", 6),
                 ("Juliett", 6),
             ],
-            (3, "A\u{2013}C"),
             vec!["A\u{2013}C", "D\u{2013}F", "G\u{2013}J"],
         ),
         (
             "an article and a digit",
             vec![("2001 Specimen", 20), ("The Alpha", 20), ("Bravo", 20)],
-            (3, "A"),
             vec!["#", "A", "B"],
         ),
     ];
 
-    for (name, runs, (count, label), want) in cases {
+    for (name, runs, want) in cases {
         let query = library(Sort::Title);
         let items = titled_wall(&runs);
-        let region = room(count, label, &query);
+        // The rail tries ranges of two letters before ranges of three, and the
+        // widest of those names, G to H, sets how many bars it tries next.
+        let tried = want.iter().copied().chain(["G\u{2013}H"]);
+        let widest = rail::longest(tried);
+        let region = room(want.len(), widest, &query);
         assert_eq!(labels(&bars(&items, &query, region)), want, "{name}");
     }
 }
@@ -401,7 +402,7 @@ fn a_genre_wall_in_a_plain_order_names_that_order() {
         labels(&bars(
             &items,
             &genre(GenreSort::By(Sort::Title)),
-            room(2, "A", &library(Sort::Title))
+            room(2, "B", &library(Sort::Title))
         )),
         ["A", "B"]
     );
@@ -447,7 +448,7 @@ fn every_bar_covers_a_stretch_of_rows_and_the_bars_cover_them_all() {
 fn a_bar_that_starts_inside_a_row_holds_its_own_first_item() {
     let query = library(Sort::Title);
     let items = titled_wall(&[("Alpha", 20), ("Bravo", 20), ("Charlie", 20)]);
-    let bars = bars(&items, &query, room(3, "A", &query));
+    let bars = bars(&items, &query, room(3, "B", &query));
 
     assert_eq!(labels(&bars), ["A", "B", "C"]);
     assert_eq!(bars[1].item, 20);

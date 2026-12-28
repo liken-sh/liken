@@ -53,11 +53,16 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM vulkan
 
+# The fonts that draw what the brand's embedded font does not have, such as
+# Japanese, Arabic, and emoji. The copy is the first layer over the base, so
+# the images that do the same share one layer on a node.
+COPY --link --from=fonts / /
+
 COPY --from=build /src/target/release/studio-screen /studio-screen
 COPY --from=build /notices /
 # The SIL Open Font License requires the license to ship with the embedded
 # faces.
-COPY --from=brand fonts/LICENSE.md /usr/share/doc/source-sans-3/LICENSE.md
+COPY --from=brand fonts/LICENSE.md /usr/share/doc/noto-sans/LICENSE.md
 
 # The user of the pod that recording-operator creates.
 USER 1000:1000

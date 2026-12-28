@@ -5,7 +5,7 @@ name = "library-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "kubernetes", "media-screen", "mqtt-operator", "notices", "sqlite-operator", "toolchains", "trust", "vulkan"]
+components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mqtt-operator", "notices", "sqlite-operator", "toolchains", "trust", "vulkan"]
 
 [docs]
 prefix = "library"

@@ -28,13 +28,24 @@ pub fn height(lines: usize) -> f32 {
     }
 }
 
-/// The band the second line draws in: right under the first, and as tall
-/// as the smaller size it draws at.
+// How far the second line may run past each end of the first one's band.
+// The facts of a film fill the width of a poster almost exactly, and these
+// few pixels keep its rating on the line. The second line is smaller and
+// faint, so it needs less space beside it than the first.
+const UNDER_REACH: f32 = 3.0;
+
+/// The room the second line has under a first line in a band of this width.
+pub fn under_room(band: f32) -> f32 {
+    band + 2.0 * UNDER_REACH
+}
+
+/// The band the second line draws in: right under the first, a little
+/// wider, and as tall as the smaller size it draws at.
 pub fn under(band: Rectangle) -> Rectangle {
     area(
-        band.x,
+        band.x - UNDER_REACH,
         band.y + band.height,
-        band.width,
+        under_room(band.width),
         text::height(1, look::FACE),
     )
 }
@@ -50,15 +61,14 @@ pub fn fits(caption: &str, width: f32) -> bool {
 }
 
 /// The second line cut by the shaper to the same band at its own smaller
-/// size. The measure runs in the roman face: the italic the line draws in
-/// is a hair narrower, so a cut that fits the roman fits the italic.
+/// size, in the italic face it draws in.
 pub fn under_cut(line: &str, width: f32) -> String {
-    text::measured_cut(line, Typeface::regular(look::FACE), width)
+    text::measured_cut(line, Typeface::italic(look::FACE), width)
 }
 
 /// The width of a second line that is not cut.
 pub fn under_width(line: &str) -> f32 {
-    text::measured(line, Typeface::regular(look::FACE))
+    text::measured(line, Typeface::italic(look::FACE))
 }
 
 /// Draw one card's two lines: the first in the band it is given, and the
@@ -92,8 +102,8 @@ pub fn draw<T: Card>(
 
 // The first line of a card as it draws, and its face. A tagline is the film's
 // own words and draws in the italic face; a title draws in the upright one of
-// the page. The read's cut measures in the regular face, which is a hair wider
-// than the italic, so a tagline draws as the read cut it.
+// the page. The read's cut measures in the regular face, which is wider than the
+// italic, so a tagline draws as the read cut it.
 fn first<'a>(card: &'a impl Card, ink: &Ink, width: f32) -> (Cow<'a, str>, Typeface) {
     if card.leads_with_tagline() {
         return (card.fitted().into(), Typeface::italic(look::CAPTION));
@@ -136,8 +146,8 @@ mod tests {
     fn the_second_line_stands_under_the_first_at_the_smaller_size() {
         let band = area(10.0, 20.0, BAND, text::height(1, look::CAPTION));
         let under = under(band);
-        assert_eq!(under.x, band.x);
-        assert_eq!(under.width, band.width);
+        assert_eq!(under.center_x(), band.center_x());
+        assert_eq!(under.width, under_room(band.width));
         assert_eq!(under.y, band.y + band.height);
         assert_eq!(under.height, text::height(1, look::FACE));
         assert_eq!(band.height + under.height, height(2));
@@ -151,7 +161,7 @@ mod tests {
         assert!(first.ends_with('\u{2026}'));
         assert!(second.ends_with('\u{2026}'));
         assert!(text::measured(&first, Typeface::regular(look::CAPTION)) <= BAND);
-        assert!(text::measured(&second, Typeface::regular(look::FACE)) <= BAND);
+        assert!(under_width(&second) <= BAND);
         assert!(second.chars().count() >= first.chars().count());
         assert_eq!(cut("Film one", BAND), "Film one");
         assert_eq!(under_cut("1987 · 1h 37m", BAND), "1987 · 1h 37m");

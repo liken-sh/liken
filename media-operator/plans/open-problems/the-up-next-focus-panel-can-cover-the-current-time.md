@@ -9,8 +9,10 @@ column's right end, "from y 870 down to the bar, and the focus panel
 has to end above it". `FOCUS_BOTTOM`, the bottom edge of the focus
 panel, is 882. The scrubber's line box for the current time starts at
 `scrubber::TOP`, which is `theme::BAR_Y` (928) minus `TIME_ABOVE` (18)
-minus `theme::type_scale::LABEL` (40), so 870. The panel and the time
-overlap by 12 pixels when both draw at the same x.
+minus `theme::type_scale::LABEL`. When this was recorded, `LABEL` was 40
+and the row was 870, so the panel and the time overlapped by 12 pixels
+when both drew at the same x. `LABEL` is now 45.6 in Noto Sans, so the
+overlap is 18 pixels.
 
 `upnext.rs` says the box around the up-next label spans y 824 to 870,
 so 870 is also another element's edge, and the comment may name the

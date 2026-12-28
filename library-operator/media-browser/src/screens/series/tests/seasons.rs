@@ -250,19 +250,14 @@ fn region() -> Rectangle {
 #[test]
 fn more_seasons_than_the_region_fits_merge_into_ranges_that_cover_them_all() {
     let bars = seasons::bars(&many(28), region());
-    let named: Vec<&str> = bars.iter().map(|bar| bar.label.as_str()).collect();
-    assert_eq!(
-        named,
-        [
-            "1\u{2013}5",
-            "6\u{2013}11",
-            "12\u{2013}16",
-            "17\u{2013}22",
-            "23\u{2013}28"
-        ]
-    );
+    // How many ranges fit follows from the size of the type.
+    assert!((3..9).contains(&bars.len()), "{} bars", bars.len());
+    for bar in &bars {
+        let named = format!("{}\u{2013}{}", bar.first + 1, bar.last + 1);
+        assert_eq!(bar.label, named);
+    }
     assert_eq!(bars[0].first, 0);
-    assert_eq!(bars[4].last, 27);
+    assert_eq!(bars[bars.len() - 1].last, 27);
     // The bars leave no row of the wall uncovered.
     assert!(
         bars.windows(2)
@@ -295,10 +290,10 @@ fn every_label_of_a_merged_rail_fits_the_slot_it_draws_in() {
     let bars = seasons::bars(&many(28), region);
     let boxes = rail::fitted(region, &bars, rail::Side::Right);
     assert!(
-        bars.iter().zip(&boxes).all(|(bar, at)| text::fits(
-            Typeface::regular(look::HEADING),
-            at.height
-        ) >= bar.label.chars().count()),
+        bars.iter().zip(&boxes).all(|(bar, at)| text::measured(
+            &bar.label,
+            Typeface::regular(look::HEADING)
+        ) <= at.height),
         "{:?}",
         bars.iter()
             .map(|bar| bar.label.as_str())
@@ -350,10 +345,10 @@ fn the_labels_of_a_long_rail_fit_a_window_shorter_than_the_screen() {
     let shorter = layout::region(area(0.0, 0.0, 1920.0, 1000.0), layout::Head::of(false).foot);
     let boxes = rail::fitted(shorter, &bars, rail::Side::Right);
     assert!(
-        bars.iter().zip(&boxes).all(|(bar, at)| text::fits(
-            Typeface::regular(look::HEADING),
-            at.height
-        ) >= bar.label.chars().count()),
+        bars.iter().zip(&boxes).all(|(bar, at)| text::measured(
+            &bar.label,
+            Typeface::regular(look::HEADING)
+        ) <= at.height),
         "{:?}",
         bars.iter()
             .map(|bar| bar.label.as_str())

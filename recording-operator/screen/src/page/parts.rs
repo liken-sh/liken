@@ -183,7 +183,7 @@ impl Sheet<'_> {
                 Tone::Warning => (lane.to, amber()),
                 _ => (lane.number, muted()),
             };
-            let room = Size::new(end - lane.left, look::line_box(usual) + 0.1);
+            let room = Size::new(end - lane.left, look::leading(usual) + 0.1);
             let size = pen::fit(&says.text, &[usual, 0.8 * usual], room);
             let text = pen::start(&says.text, size, room);
             self.clear(f, place, lane.left, pen::width(&text, size));
@@ -222,7 +222,10 @@ impl Sheet<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::{Layout, grid},
+        *,
+    };
     use crate::contract::PlayAlong;
 
     #[test]
@@ -305,22 +308,39 @@ mod tests {
 
     const SIX: [&str; 6] = ["vocals", "guitar", "drums", "bass", "piano", "other"];
 
-    /// Each words has the room of the levels, and each part its own.
+    /// The labels and the traces of one column of rows and of two, and the size of
+    /// the text under them.
+    fn strips() -> [(f32, f32, f32); 2] {
+        [4, 32].map(|inputs| {
+            let grid = grid::lay(&vec![None; inputs], Some(0), 1080. - grid::KEYS);
+            let layout = Layout::new(Size::new(1920., 1080.));
+            let lane = Lane::of(&layout, &grid, 0, 0.);
+            let text = grid.strip.unwrap().text;
+            (lane.number - lane.left, lane.to - lane.from, text)
+        })
+    }
+
+    /// The words have the room of the levels, and each part its own. A name loses
+    /// its middle only when it has no room at the smallest size.
     #[test]
     fn the_words_and_the_parts_fit_beside_each_other() {
         liken_iced::font::load();
         let long = ["backing vocals", "electric guitar", "percussion"].repeat(4);
-        for (names, usual, room, size) in [
-            (&SIX[..], 28., 1340., 28.),
-            (&SIX[..], 20., 558., 18.),
-            (&SIX[..1], 28., 1340., 28.),
-            (&[], 28., 1340., 28.),
-            (&[SIX, SIX].concat()[..], 28., 1340., 22.),
-            (&long[..], 20., 558., 16.),
+        let [(label, wide, usual), (low_label, narrow, low)] = strips();
+        for (names, usual, room, is_usual, whole) in [
+            (&SIX[..], usual, wide, true, true),
+            (&SIX[..], low, narrow, false, true),
+            (&SIX[..1], usual, wide, true, true),
+            (&[], usual, wide, true, true),
+            (&[SIX, SIX].concat()[..], usual, wide, false, true),
+            (&long[..], low, narrow, false, false),
         ] {
             let parts = named(names);
             let (got, step, shown) = spread(&parts, usual, room);
-            assert_eq!(got, size, "{names:?}");
+            assert!((SMALLEST..=usual).contains(&got), "{got} for {names:?}");
+            assert_eq!(got == usual, is_usual, "{got} for {names:?}");
+            assert_eq!(shown == names, whole, "{shown:?} at {got}");
+            assert!(whole || got == SMALLEST, "{names:?}");
             assert!(step <= STEP);
             assert_eq!(shown.len(), names.len());
             for (i, name) in shown.iter().enumerate() {
@@ -331,14 +351,15 @@ mod tests {
             }
         }
         for text in ["not ready for a song yet", "heard in a few seconds"] {
-            assert!(pen::width(text, 28.) < 416., "{text}");
-            assert!(pen::width(text, 20.) < 290., "{text}");
+            assert!(pen::width(text, usual) < label, "{text}");
+            assert!(pen::width(text, low) < low_label, "{text}");
         }
     }
 
     #[test]
     fn six_parts_are_as_far_apart_as_usual() {
         liken_iced::font::load();
-        assert_eq!(spread(&named(&SIX), 28., 1340.).1, STEP);
+        let [(_, room, usual), _] = strips();
+        assert_eq!(spread(&named(&SIX), usual, room).1, STEP);
     }
 }

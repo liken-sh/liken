@@ -236,7 +236,9 @@ release and the date of upstream's files. `htdemucs` is the
 weights of a model that splits a song into parts, and its version
 names the model's form and the date of the file. `trust` pins the
 CA bundle that the OS build uses, and that every image that verifies
-TLS uses, so one bump updates all of them. A change to a base's recipe
+TLS uses, so one bump updates all of them. `fonts` pins the fonts that
+each image that draws text copies, and its version is the date of the
+Noto release. A change to a base's recipe
 needs a new revision, and so does each pinned component that builds
 on that base.
 

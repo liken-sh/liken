@@ -272,7 +272,7 @@ fn a_song_gets_its_waves_and_then_costs_nothing() {
     assert_eq!(run.exit, "0", "{}", workspace.read("log"));
     let picture = workspace.picture("008.00.png");
     // The ends of the first layer, above its rule.
-    for x in [530, 1850] {
+    for x in [570, 1850] {
         assert_eq!(picture.get_pixel(x, 530).0, [0x56, 0x61, 0x6c], "at {x}");
     }
     assert!(

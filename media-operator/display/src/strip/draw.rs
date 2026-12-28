@@ -19,9 +19,9 @@ use crate::listing::{self, Row, Value};
 use crate::motion;
 use crate::theme;
 
-/// The line box of the panel's and the strip's words, a font of 29
-/// pixels, and of their smaller words, a font of 25.6 pixels.
-const TYPE: f32 = 38.5;
+/// The line box of the panel's and the strip's words, and of their smaller
+/// words.
+const TYPE: f32 = theme::type_scale::CONTROL;
 const SMALL: f32 = theme::type_scale::SMALL;
 /// The space between the centre line and the words either side of it.
 const GUTTER: f32 = 24.0;
@@ -197,11 +197,16 @@ fn centred(x: f32, y: f32, width: f32, height: f32, color: Color) -> Mark {
     bar(x - width / 2.0, y - height / 2.0, width, height, color)
 }
 
+/// The distance from the middle of a line to the top of its underline, as a
+/// share of the font size. The foot of a descender is 0.605 of the font size
+/// under the middle of the line box.
+const UNDERLINE_DROP: f32 = 0.7;
+
 /// The focus underline under words that run from `left` for `width` on
 /// a line centred on `y`.
 fn bar_under(left: f32, y: f32, width: f32) -> Rectangle {
     Rectangle::new(
-        Point::new(left, y + 0.62 * theme::type_size(TYPE)),
+        Point::new(left, y + UNDERLINE_DROP * theme::type_size(TYPE)),
         Size::new(width, theme::underline::THICKNESS),
     )
 }

@@ -28,11 +28,11 @@ use iced_winit::core::alignment::Vertical;
 use iced_winit::core::text::{Alignment, LineHeight, Shaping};
 use iced_winit::core::{Color, Font, Pixels, Point, Rectangle};
 pub use liken_iced::screen::{DIM, TRACK_OPACITY};
-use liken_iced::screen::{LABEL, line_box, type_size};
+use liken_iced::screen::{LABEL, line_box};
 use media_screen::status::{Component, Status};
 
 use crate::look::{self, Ink};
-use crate::views::{clock, rounded, screen};
+use crate::views::{rounded, screen};
 
 /// What the block names: the unit, and its parts in the order the status
 /// lists them. The browser keeps this much of the last status, because the
@@ -66,13 +66,12 @@ impl Unit {
 // reads as the title of the list.
 const HEADER_SIZE: f32 = LABEL;
 
-/// The line box a part's name draws in. It is four pixels under the
-/// clock's box, which is the idle screen's small box, so the parts read a
-/// little lighter than the clock.
-pub const ITEM_BOX: f32 = clock::BOX - 4.0;
+// The type size a part's name draws at. It is a little less than the
+// clock's, so the parts read slightly lighter than the clock.
+const ITEM_SIZE: f32 = 22.6;
 
-// The type size a part's name draws at.
-const ITEM_SIZE: f32 = type_size(ITEM_BOX);
+/// The line box a part's name draws in.
+pub const ITEM_BOX: f32 = line_box(ITEM_SIZE);
 
 /// The drop from one part's line to the next: 1.1 line boxes.
 pub const ITEM_STEP: f32 = 1.1 * ITEM_BOX;

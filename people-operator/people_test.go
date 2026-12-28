@@ -275,7 +275,7 @@ func TestOperatorStatusPassesTheSchema(t *testing.T) {
 		checked: "again",
 		reason:  reasonFetched,
 		reading: reading{thumbnail: "data:image/jpeg;base64,/9j/", version: pictureVersion{ETag: `"one"`, LastModified: "Tue, 29 Sep 2026 14:02:11 GMT"}},
-	}, time.Date(2026, 9, 30, 19, 0, 0, 0, time.UTC))
+	}, testFonts, time.Date(2026, 9, 30, 19, 0, 0, 0, time.UTC))
 
 	var object map[string]any
 	if err := json.Unmarshal(mustJSON(p), &object); err != nil {

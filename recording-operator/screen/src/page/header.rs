@@ -6,7 +6,7 @@ use iced_winit::core::{Color, Rectangle, Size};
 
 use super::{
     Canvas, Layout, Sheet,
-    lane::LEFT,
+    lane::{FROM, LEFT},
     pen::{self, Side::*},
 };
 use crate::{
@@ -30,7 +30,7 @@ const DASH: f32 = 160.;
 const FILLED: f32 = 0.6;
 
 /// The left edge of the clock, over the start of the time axis.
-const CLOCK: f32 = 520.;
+const CLOCK: f32 = FROM;
 
 /// The dashes along a side of this length. Both ends have one, so that the
 /// corners are filled.
@@ -238,7 +238,7 @@ impl Sheet<'_> {
             f.fill(&look::rounded(shape, 6. * u), dark);
             let line = (4. * u).max(1.);
             f.fill(&look::rounded(shape.shrink(line), 3. * u), ground);
-            let base = middle + size / 3.;
+            let base = look::centered(middle, size);
             self.text(f, (x - width / 2., base), &shown.text, size, ink, Center);
             x -= width + 16.;
         }
@@ -251,7 +251,8 @@ mod tests {
     use super::*;
     use crate::{stream::Heard, studio::Studio};
 
-    /// The state wins, and a fault without room is at the start of the foot.
+    /// The state wins. The first faults are in the header as far as it has room, and
+    /// the next one is at the start of the foot.
     #[test]
     fn a_fault_is_in_the_header_or_below_the_page() {
         liken_iced::font::load();
@@ -265,25 +266,49 @@ mod tests {
             studio.hear(&Heard::Line(line), 0.0);
             studio
         };
-        let cable = "The cable is out";
-        for (width, height, state, muted, header, foot) in [
-            (1920., 1080., "recording", false, 3, cable),
-            (1920., 1080., "recording", true, 3, "Audio lost 3 times"),
-            (1920., 1080., "interrupted", false, 1, "Audio lost 3 times"),
-            (1366., 768., "interrupted", false, 1, "Audio lost 3 times"),
-            (1080., 1920., "interrupted", false, 0, "20 min of disk left"),
-            (1080., 1920., "stopping", false, 1, "Audio lost 3 times"),
+        let time = "1:11:40";
+        // The number of tiles that the header has room for.
+        for (width, height, state, muted, tiles) in [
+            (1920., 1080., "recording", false, 2),
+            (1920., 1080., "recording", true, 2),
+            (1920., 1080., "interrupted", false, 1),
+            (1366., 768., "interrupted", false, 1),
+            (1080., 1920., "interrupted", false, 0),
+            (1080., 1920., "stopping", false, 0),
         ] {
             let studio = studio(state, muted);
             let layout = Layout::new(Size::new(width, height));
-            let mut words = Words::of(&studio, 0.5);
-            let all = words.tiles.len();
-            arrange(&mut words, Some("1:11:40"), &layout);
+            let all = Words::of(&studio, 0.5);
+            let mut words = all.clone();
+            let size = arrange(&mut words, Some(time), &layout);
             let name = format!("{state} at {width}: {words:?}");
-            assert_eq!(words.tiles.len(), header, "{name}");
-            assert_eq!(words.sentences[0].text, foot, "{name}");
-            let said = words.sentences.iter().filter(|s| s.tone == Tone::Warning);
-            assert!(said.count() + header >= all, "{name}");
+
+            let shown = words.tiles.len();
+            assert_eq!(shown, tiles, "{name}");
+            assert_eq!(words.tiles, all.tiles[..shown], "{name}");
+            let below = all.tiles[shown..].iter().filter_map(Tile::sentence);
+            let foot: Vec<_> = below.chain(all.sentences.clone()).collect();
+            assert_eq!(words.sentences, foot, "{name}");
+
+            // What is in the header, from the right to the left.
+            let key = words.action.as_deref();
+            let right = key.map_or(layout.right(), |does| self::key(layout.right(), does).1);
+            let left = |tiles: &[Tile], size: f32| {
+                right - tiles.iter().map(|one| tile(one, size)).sum::<f32>()
+            };
+            let fact = words.fact.as_ref().filter(|fact| fact.tone != Tone::Quiet);
+            let fact = fact.map_or(0., |fact| pen::width(&fact.text, FACT[0]));
+            let end = CLOCK + pen::width(time, 64.) + fact;
+            assert!(
+                shown == 0 || end + 40. <= left(&words.tiles, size),
+                "{name}"
+            );
+            if let Some(more) = all.tiles.get(..=shown) {
+                assert!(
+                    end + 100. > left(more, TILES[1]),
+                    "room for one more: {name}"
+                );
+            }
         }
     }
 

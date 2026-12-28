@@ -27,7 +27,7 @@ fn families(info: &fontdb::FaceInfo) -> Vec<String> {
 
 #[test]
 fn the_embedded_regular_file_is_the_family_in_the_normal_style() {
-    let info = face(font::REGULAR_OTF);
+    let info = face(font::REGULAR_TTF);
 
     assert!(families(&info).contains(&font::FAMILY.to_string()));
     assert_eq!(info.style, fontdb::Style::Normal);
@@ -35,7 +35,7 @@ fn the_embedded_regular_file_is_the_family_in_the_normal_style() {
 
 #[test]
 fn the_embedded_italic_file_is_the_family_in_the_italic_style() {
-    let info = face(font::ITALIC_OTF);
+    let info = face(font::ITALIC_TTF);
 
     assert!(families(&info).contains(&font::FAMILY.to_string()));
     assert_eq!(info.style, fontdb::Style::Italic);
@@ -43,7 +43,7 @@ fn the_embedded_italic_file_is_the_family_in_the_italic_style() {
 
 #[test]
 fn the_embedded_semibold_file_is_the_family_upright_at_the_semibold_weight() {
-    let info = face(font::SEMIBOLD_OTF);
+    let info = face(font::SEMIBOLD_TTF);
 
     assert!(families(&info).contains(&font::FAMILY.to_string()));
     assert_eq!(info.style, fontdb::Style::Normal);
@@ -70,20 +70,42 @@ fn load_adds_the_three_faces_to_the_shared_font_system() {
     assert!(faces.contains(&(fontdb::Style::Normal, fontdb::Weight::SEMIBOLD)));
 }
 
-// The width that the shaper sets these words at in this font.
-fn width(font: Font) -> f32 {
-    Paragraph::with_text(Text {
-        content: "Every program draws these words",
+const PROSE: &str = "Under orders from an evil magician, a sleepwalker is sent out at night \
+                     to commit murder in a small town at the edge of the mountains. A spy goes \
+                     to the city, meets a priest who reads the cards, and learns that one man \
+                     runs the trade.";
+
+// The width that the shaper sets this text at in this font, as a share of
+// the font size.
+fn width(content: &str, font: Font) -> f32 {
+    let size = 25.0;
+    let line = Paragraph::with_text(Text {
+        content,
         bounds: Size::INFINITE,
-        size: Pixels(25.0),
+        size: Pixels(size),
         line_height: LineHeight::default(),
         font,
         align_x: Alignment::Left,
         align_y: Vertical::Top,
         shaping: Shaping::Advanced,
         wrapping: Wrapping::None,
-    })
-    .min_width()
+    });
+    line.min_width() / size
+}
+
+#[test]
+fn the_average_advances_are_those_of_prose() {
+    font::load();
+    let characters = PROSE.chars().count() as f32;
+
+    let regular = width(PROSE, font::REGULAR) / characters;
+    let semibold = width(PROSE, font::SEMIBOLD) / characters;
+
+    assert!((font::ADVANCE / regular - 1.0).abs() < 0.02, "{regular}");
+    assert!(
+        (font::SEMIBOLD_ADVANCE / semibold - 1.0).abs() < 0.02,
+        "{semibold}"
+    );
 }
 
 // The programs that never ask for the semibold face load it too. Each of the
@@ -93,9 +115,9 @@ fn width(font: Font) -> f32 {
 fn each_font_draws_its_own_face_with_all_three_loaded() {
     font::load();
 
-    let regular = width(font::REGULAR);
-    assert!(width(font::SEMIBOLD) > regular * 1.02);
-    assert!(width(font::ITALIC) < regular * 0.99);
+    let regular = width(PROSE, font::REGULAR);
+    assert!(width(PROSE, font::SEMIBOLD) > regular * 1.02);
+    assert!(width(PROSE, font::ITALIC) < regular * 0.99);
 }
 
 #[test]

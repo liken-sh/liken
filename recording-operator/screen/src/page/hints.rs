@@ -28,8 +28,8 @@ fn place(keys: &str) -> Option<f32> {
         "enter" => 60.,
         "backspace" | "↑ ↓" | "− =" => 290.,
         "b" => 540.,
-        "← →" | "m" | "r" | "g" => 730.,
-        "f" | "n" | "s" | "k" => 990.,
+        "← →" | "m" | "r" | "g" => 790.,
+        "f" | "n" | "s" | "k" => 1030.,
         "esc" | "c" => 1400.,
         _ => return None,
     })
@@ -190,6 +190,41 @@ mod tests {
             }
             let mut whole = placed.iter().map(|hint| &hint.does);
             assert!(whole.all(|does| page.foot.iter().any(|hint| hint.does == *does)));
+        }
+    }
+
+    /// The hint of a new take says which layer it is for, and a second layer of an
+    /// input has a number after its name.
+    #[test]
+    fn a_new_take_has_the_whole_name_of_its_layer() {
+        liken_iced::font::load();
+        let layout = Layout::new(Size::new(1920., 1080.));
+        let song = hints(include_str!("../../testdata/page-song-layer-lit.json"));
+        for name in [
+            "backing-vocal",
+            "backing-vocal 2",
+            "エレキギター",
+            "エレキギター 2",
+        ] {
+            let mut song = song.clone();
+            let take = song.iter_mut().find(|hint| hint.keys == "backspace");
+            let does = format!("new take: {name}");
+            take.unwrap().does.clone_from(&does);
+            // The test has no Japanese font. A character of one is as wide as its size.
+            let wide = name.chars().filter(|c| !c.is_ascii()).count();
+            let ascii: String = does.chars().filter(char::is_ascii).collect();
+            let width = pen::width(&ascii, SIZE) + wide as f32 * SIZE;
+
+            let placed = lay(&song, &layout);
+            let i = placed.iter().position(|hint| hint.keys == "backspace");
+            let [take, next] = &placed[i.unwrap()..][..2] else {
+                panic!("{placed:?}");
+            };
+            let end = take.x + caps::width("backspace", SIZE) + GAP + width;
+            assert!(end + 24. <= next.x, "{name} ends at {end} of {}", next.x);
+            if wide == 0 {
+                assert_eq!(take.does, does);
+            }
         }
     }
 

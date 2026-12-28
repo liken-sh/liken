@@ -4,7 +4,7 @@ name = "media-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "kubernetes", "media-screen", "mpv", "mqtt-operator", "notices", "toolchains", "trust", "vaapi", "vulkan"]
+components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mpv", "mqtt-operator", "notices", "toolchains", "trust", "vaapi", "vulkan"]
 
 [docs]
 prefix = "media"
@@ -61,12 +61,9 @@ deploy = "deploy"
 # module and mqtt-operator as build contexts, because go.mod replaces
 # them with ../kubernetes and ../mqtt-operator. The screen images build from the Rust workspace alone.
 #
-# The player and screen images install a fallback font from the Debian
-# snapshot that the base images use. So they take the vulkan directory,
-# which has snapshot.sh, as the build context `builder`, and vulkan's
-# version as the snapshot date. The screen images also take toolchains
-# as a build context, for the cargo-auditable that
-# toolchains/cargo-auditable/fetch.sh pins.
+# The player and screen images copy the image of the fonts component. The
+# screen images also take toolchains as a build context, for the
+# cargo-auditable that toolchains/cargo-auditable/fetch.sh pins.
 [[outputs.images]]
 name = "media-operator"
 description = "media-operator, and the pod build of the same program that each sidecar runs."
@@ -78,8 +75,7 @@ contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notic
 name = "media-operator-player"
 description = "mpv, the brand's fonts, and media-operator's player shim, for the pod that plays a film on a Player's screen."
 file = "Dockerfile.player"
-contexts = { brand = "brand", builder = "vulkan", kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
-versions = { SNAPSHOT = "vulkan" }
+contexts = { brand = "brand", kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 smoke = "media-operator/smoke/media-operator-player.sh"
 
 [[outputs.images]]
@@ -87,8 +83,7 @@ name = "media-operator-idle"
 description = "The idle screen that a Player shows while nothing plays, on the vulkan image."
 file = "Dockerfile.screen"
 target = "idle"
-contexts = { brand = "brand", builder = "vulkan", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
-versions = { SNAPSHOT = "vulkan" }
+contexts = { brand = "brand", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
 smoke = "media-operator/smoke/media-operator-idle.sh"
 
 [[outputs.images]]
@@ -96,8 +91,7 @@ name = "media-operator-display"
 description = "The display that media-operator draws over a playing film, with the scrubber, the clock, the track panels, and what plays next, on the vulkan image."
 file = "Dockerfile.screen"
 target = "display"
-contexts = { brand = "brand", builder = "vulkan", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
-versions = { SNAPSHOT = "vulkan" }
+contexts = { brand = "brand", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
 smoke = "media-operator/smoke/media-operator-display.sh"
 
 [[outputs.images]]

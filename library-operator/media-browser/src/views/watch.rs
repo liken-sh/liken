@@ -540,6 +540,7 @@ mod tests {
         let line = line(status, &[], marks);
         Line {
             row: Row {
+                after: buttons::reach(&["Play"]),
                 status: Stands::OnTheRow,
                 ..line.row
             },
@@ -614,7 +615,7 @@ mod tests {
     #[test]
     fn the_status_on_the_row_keeps_its_place_before_the_time_it_ends() {
         let cases = [
-            ("Not started", true, true),
+            ("Watched", true, true),
             ("Not started, a longer line", false, true),
             (
                 "1:08:00 watched and an hour and more remaining",

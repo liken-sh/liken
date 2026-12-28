@@ -15,6 +15,10 @@ edition = "2024"
 # crate per build, so two different exact pins fail to resolve, and a
 # bump changes every manifest in one commit.
 [dependencies]
+# The crate gives the text shaper its order of fallback fonts, and the
+# shaper asks for it by the Script type of this crate, which it does not
+# export. The release is the one that the shaper resolves to.
+unicode-script = "=0.5.9"
 iced_widget = { version = "=0.14.2", default-features = false, features = [
     "canvas",
 ] }

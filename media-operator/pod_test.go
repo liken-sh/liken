@@ -475,7 +475,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			name:  "no preference passes only the house style",
 			prefs: resolvedPreferences{},
 			want: []string{
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -485,7 +485,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			prefs: resolvedPreferences{AudioLanguages: []string{"en", "ja"}},
 			want: []string{
 				"--alang=en,ja", "--subs-match-os-language=no",
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -495,7 +495,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			prefs: resolvedPreferences{SubtitleLanguages: []string{"en"}},
 			want: []string{
 				"--slang=en", "--subs-match-os-language=no",
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -506,7 +506,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			want: []string{
 				"--sub-visibility=yes", "--subs-with-matching-audio=yes", "--subs-fallback-forced=no",
 				"--reset-on-next-file=sid", "--subs-match-os-language=no",
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -516,7 +516,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			prefs: resolvedPreferences{Subtitles: subtitlesOff},
 			want: []string{
 				"--sid=no", "--subs-match-os-language=no",
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -526,7 +526,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			prefs: resolvedPreferences{Subtitles: subtitlesAuto},
 			want: []string{
 				"--subs-with-matching-audio=forced", "--reset-on-next-file=sid", "--subs-match-os-language=no",
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -542,7 +542,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 				"--alang=ja", "--slang=en",
 				"--sub-visibility=yes", "--subs-with-matching-audio=yes", "--subs-fallback-forced=no",
 				"--reset-on-next-file=sid", "--subs-match-os-language=no",
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -551,7 +551,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 			name:  "a stated empty list passes no flag for that field",
 			prefs: resolvedPreferences{AudioLanguages: []string{}},
 			want: []string{
-				"--sub-font=Source Sans 3", "--sub-font-size=38", "--sub-color=#FFFFFFFF",
+				"--sub-font=Noto Sans", "--sub-font-size=" + houseSubtitleSize, "--sub-color=#FFFFFFFF",
 				"--sub-outline-color=#FF000000", "--sub-outline-size=1.65", "--sub-shadow-offset=0",
 				"--sub-margin-y=34", "--sub-margin-x=19",
 			},
@@ -585,7 +585,7 @@ func TestBuildPodCarriesTheResolvedOptions(t *testing.T) {
 
 // houseStyleLines is the house subtitle style as the options variable
 // carries it, one option on each line.
-const houseStyleLines = "--sub-font=Source Sans 3\n--sub-font-size=38\n--sub-color=#FFFFFFFF\n" +
+const houseStyleLines = "--sub-font=Noto Sans\n--sub-font-size=" + houseSubtitleSize + "\n--sub-color=#FFFFFFFF\n" +
 	"--sub-outline-color=#FF000000\n--sub-outline-size=1.65\n--sub-shadow-offset=0\n" +
 	"--sub-margin-y=34\n--sub-margin-x=19"
 

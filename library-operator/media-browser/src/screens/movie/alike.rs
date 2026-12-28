@@ -226,8 +226,8 @@ mod tests {
 
     #[test]
     fn a_card_leads_with_the_people_it_shares_and_keeps_its_title_as_its_name() {
-        let item = sharing(&["Ada Lin", "Bram Oke"]);
-        assert_eq!(item.fitted, "Ada Lin, Bram Oke");
+        let item = sharing(&["Ada Lin", "Bo Oke"]);
+        assert_eq!(item.fitted, "Ada Lin, Bo Oke");
         assert_eq!(item.under, "1987");
         assert_eq!(item.name, "Film one");
         assert!(!item.tagline);
@@ -236,8 +236,8 @@ mod tests {
     #[test]
     fn a_name_the_card_has_no_room_for_is_dropped_whole() {
         let long = "Wilhelmina Wainwright";
-        let item = sharing(&["Ada Lin", "Bram Oke", long]);
-        assert_eq!(item.fitted, "Ada Lin, Bram Oke");
+        let item = sharing(&["Ada Lin", "Bo Oke", long]);
+        assert_eq!(item.fitted, "Ada Lin, Bo Oke");
         let item = sharing(&["Ada Lin", long]);
         assert_eq!(item.fitted, "Ada Lin");
     }
@@ -263,12 +263,25 @@ mod tests {
         assert_eq!(like.members[0].library, "screening/films");
     }
 
-    // The two names fill the band to the last few pixels in the regular face, so
-    // the semibold card names one person, and names both again on a dark page.
+    // A name that fills the band after the first one to the last few pixels in
+    // the regular face.
+    fn filling() -> String {
+        let face = Typeface::regular(look::CAPTION);
+        let band = strip::caption_width(POSTER);
+        let fits = |name: &String| text::measured(&format!("Ada Lin, {name}"), face) <= band;
+        (0..)
+            .map(|more| format!("Bo {}", "i".repeat(more)))
+            .take_while(fits)
+            .last()
+            .expect("a short name fits")
+    }
+
+    // The semibold card has no room for the second name, and the card names both
+    // again on a dark page.
     #[test]
     fn a_card_names_whole_people_in_the_weight_it_draws_in() {
         let mut film = alike("one", 5, 7.0);
-        film.shared = vec!["Ada Lin".into(), "Celeste Mair".into()];
+        film.shared = vec!["Ada Lin".into(), filling()];
         let both = film.shared.join(", ");
         let mut like = Like::of(vec![film]).expect("one candidate");
         let cases = [

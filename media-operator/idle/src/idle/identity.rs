@@ -36,12 +36,13 @@ const LEFT: f32 = look::MARGIN_X;
 /// title of the list.
 const HEADER_SIZE: f32 = look::LABEL;
 
-/// The line box height of a part's name, in canvas pixels. It is 4 less
-/// than `look::SMALL_BOX`, so the parts read slightly lighter than other
-/// small text. Most distances below are fractions of this height.
-const ITEM_BOX: f32 = look::SMALL_BOX - 4.0;
+/// The font size of a part's name. It is a little less than `look::SMALL`,
+/// so the parts read slightly lighter than other small text.
+const ITEM_SIZE: f32 = 22.6;
 
-const ITEM_SIZE: f32 = look::type_size(ITEM_BOX);
+/// The line box height of a part's name, in canvas pixels. Most distances
+/// below are fractions of this height.
+const ITEM_BOX: f32 = look::line_box(ITEM_SIZE);
 
 const ITEM_STEP: f32 = 1.1 * ITEM_BOX;
 
@@ -550,17 +551,17 @@ mod tests {
 
     #[test]
     fn the_block_measures_in_line_boxes_and_draws_at_the_size_that_box_states() {
-        // The line box is 30 pixels, which is a 22.6 pixel font size.
         // The marker radius is a fifth of the box, and its center is 0.42
         // of the box above the line's anchor.
-        assert_close(ITEM_BOX, 30.0, 0.1);
-        assert_close(ITEM_SIZE, 22.6, 0.1);
-        assert_close(MARKER_R, 6.0, 0.1);
-        assert_close(MARKER_RISE, 12.6, 0.1);
-        // The bar is two characters (2 x 22.6 pixels) long and an eighth
-        // of the line box tall.
-        assert_close(BAR_LENGTH, 45.2, 0.2);
-        assert_close(BAR_HEIGHT, 3.75, 0.01);
+        assert_close(ITEM_BOX, look::line_box(ITEM_SIZE), 0.01);
+        assert_close(MARKER_R, ITEM_BOX / 5.0, 0.01);
+        assert_close(MARKER_RISE, 0.42 * ITEM_BOX, 0.01);
+        // The bar is two characters long and an eighth of the line box tall.
+        assert_close(BAR_LENGTH, 2.0 * ITEM_SIZE, 0.01);
+        assert_close(BAR_HEIGHT, ITEM_BOX / 8.0, 0.01);
+        // The parts read lighter than other small text, and the name of the
+        // unit reads heavier.
+        const { assert!(ITEM_SIZE < look::SMALL && look::SMALL < HEADER_SIZE) };
     }
 
     #[test]
@@ -760,19 +761,18 @@ mod tests {
 
     #[test]
     fn the_parts_stack_upward_from_the_bottom_margin() {
-        // One step is 1.1 of the 30 pixel line box, which is 33.
-        assert_close(item_y(990.0, 0), 990.0, 0.2);
-        assert_close(item_y(990.0, 1), 957.0, 0.2);
-        assert_close(item_y(990.0, 2), 924.0, 0.2);
+        // One step is 1.1 of the line box.
+        assert_close(item_y(990.0, 0), 990.0, 0.01);
+        assert_close(item_y(990.0, 1), 990.0 - 1.1 * ITEM_BOX, 0.01);
+        assert_close(item_y(990.0, 2), 990.0 - 2.2 * ITEM_BOX, 0.01);
     }
 
     #[test]
     fn the_header_is_a_wider_step_above_the_first_part() {
-        // The header step is 1.3 of the line box, which is 39 pixels and
-        // 6 more than a step between two parts.
-        assert_close(header_y(990.0, 3), 924.0 - 39.0, 0.2);
-        assert_close(header_y(990.0, 1), 990.0 - 39.0, 0.2);
-        assert_close(header_y(990.0, 0), 990.0, 0.2);
+        // The header step is 1.3 of the line box.
+        assert_close(header_y(990.0, 3), 990.0 - 3.5 * ITEM_BOX, 0.01);
+        assert_close(header_y(990.0, 1), 990.0 - 1.3 * ITEM_BOX, 0.01);
+        assert_close(header_y(990.0, 0), 990.0, 0.01);
     }
 
     fn unit(part: Part) -> Unit {

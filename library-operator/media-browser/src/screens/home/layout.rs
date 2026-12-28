@@ -8,8 +8,10 @@ use iced_winit::core::Rectangle;
 use super::{Block, Home};
 use crate::views::{area, banner, screen, strip, wall};
 
-// The space between two strips.
-const GAP: f32 = 28.0;
+// The space between two strips. A 1080 screen at rest shows the banner, the
+// first strip, and the heading of the second one whole, with no more room
+// than this.
+const GAP: f32 = 27.0;
 
 // The height one row takes on a page this tall.
 fn height(block: &Block, page: f32) -> f32 {
@@ -108,8 +110,9 @@ impl Layout {
 mod tests {
     use super::super::{Row, Strip};
     use super::*;
+    use crate::look;
     use crate::sample::Catalog;
-    use crate::views::band;
+    use crate::views::{band, text};
 
     const PAGE: f32 = 1080.0;
 
@@ -133,6 +136,18 @@ mod tests {
         let first = layout.tops[1].expect("the released strip holds slots");
         assert_eq!(banner, wall::HEAD);
         assert_eq!(first, banner + banner::height(PAGE) + GAP);
+    }
+
+    // The heading of the second strip is the last thing on the page at rest,
+    // and it says that there is more under it, so no part of it is cut.
+    #[test]
+    fn the_heading_of_the_second_strip_stands_whole_on_the_page_at_rest() {
+        let home = home();
+        let region = Layout::of(&home, PAGE)
+            .region(&home, 2, 0.0, FRAME)
+            .expect("the second strip has a region");
+        let foot = region.y + text::height(1, look::HEADING);
+        assert!(foot <= PAGE - 3.0, "the heading ends at {foot}");
     }
 
     #[test]
@@ -196,7 +211,8 @@ mod tests {
         let region = layout
             .region(&home, 2, offset, FRAME)
             .expect("the second strip has a region");
-        assert_eq!(region.y, band::HEIGHT + wall::HEAD);
+        let rest = band::HEIGHT + wall::HEAD;
+        assert!((region.y - rest).abs() < 0.01, "{region:?} at {rest}");
     }
 
     #[test]

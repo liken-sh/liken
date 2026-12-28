@@ -8,6 +8,17 @@ use crate::history::SHOWN;
 /// The left edge of the names.
 pub const LEFT: f32 = 60.;
 
+/// The right edge of the levels when the rows are all below each other. A row has
+/// room for a key, a name with its number, a badge, and a level.
+const NUMBER: f32 = 516.;
+
+/// The start of the time axis on every page whose rows are all below each other.
+pub const FROM: f32 = 560.;
+
+/// The width of a label with its level when the rows are in two columns. The name of
+/// most inputs fits in it beside a key and a badge.
+const LABEL: f32 = 330.;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Lane {
     unit: f32,
@@ -25,8 +36,8 @@ impl Lane {
         Self {
             unit: layout.unit,
             left: LEFT,
-            number: 476.,
-            from: 520.,
+            number: NUMBER,
+            from: FROM,
             to: layout.right(),
             now,
         }
@@ -42,8 +53,8 @@ impl Lane {
         let left = whole.left + column as f32 * (width + 60.);
         Self {
             left,
-            number: left + 290.,
-            from: left + 312.,
+            number: left + LABEL,
+            from: left + LABEL + 22.,
             to: left + width,
             ..whole
         }

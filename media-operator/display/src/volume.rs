@@ -38,7 +38,7 @@ const PAD_Y: f32 = 12.0;
 const SURFACE_R: f32 = 14.0;
 
 /// The bar and the glyph are centered vertically on the number's line.
-const MID_Y: f32 = ROW_Y + theme::type_scale::SMALL / 2.0;
+pub(crate) const MID_Y: f32 = ROW_Y + theme::type_scale::SMALL / 2.0;
 const BAR_TOP: f32 = MID_Y - BAR_H / 2.0;
 const GLYPH_TOP: f32 = MID_Y - GLYPH_H / 2.0;
 const SURFACE_Y: f32 = ROW_Y - PAD_Y;
@@ -403,19 +403,27 @@ mod tests {
     fn the_surface_covers_the_three_parts_and_the_padding() {
         let surface = shown(0.4).surface(&canvas());
         assert_eq!(surface.x, 1454.0);
-        assert_eq!(surface.y, 194.0);
         assert_eq!(surface.width, 394.0);
-        assert_eq!(surface.height, 58.0);
+        let clock_end = theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL;
+        assert_eq!(surface.y, clock_end + theme::CARD_ROOM);
+        let number = shown(0.4).number(&canvas());
+        assert_eq!(surface.y, number.at.y - 12.0);
+        assert_eq!(surface.height, number.size + 24.0);
     }
 
     #[test]
     fn the_bar_centres_on_the_numbers_line() {
         let track = shown(0.4).track(&canvas());
         assert_eq!(track.x, 1520.0);
-        assert_eq!(track.y, 217.0);
         assert_eq!(track.width, 220.0);
         assert_eq!(track.height, 12.0);
-        assert_eq!(shown(0.4).glyph_at(&canvas()), Point::new(1478.0, 208.0));
+        let number = shown(0.4).number(&canvas());
+        let middle = number.at.y + number.size / 2.0;
+        assert_eq!(track.y + 6.0, middle);
+        assert_eq!(
+            shown(0.4).glyph_at(&canvas()),
+            Point::new(1478.0, middle - 15.0)
+        );
     }
 
     #[test]
@@ -443,7 +451,7 @@ mod tests {
         ] {
             let number = shown(level).number(&canvas());
             assert_eq!(number.content, reading);
-            assert_eq!(number.at, Point::new(1824.0, 206.0));
+            assert_eq!(number.at, Point::new(1824.0, ROW_Y));
             assert_eq!(number.anchor, Anchor::TopRight);
             assert_eq!(number.size, theme::type_scale::SMALL);
         }

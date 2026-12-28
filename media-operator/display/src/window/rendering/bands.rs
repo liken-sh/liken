@@ -113,7 +113,7 @@ fn cast() -> Message {
 async fn a_card_is_solid() {
     type Case = (&'static str, Vec<Message>, (u32, u32));
     let cases: [Case; 4] = [
-        ("the cast row", vec![message("summon"), cast()], (190, 390)),
+        ("the cast row", vec![message("summon"), cast()], (190, 385)),
         (
             "the cast row after its last person has gone",
             vec![
@@ -121,12 +121,12 @@ async fn a_card_is_solid() {
                 cast(),
                 property("time-pos", json!(1215.0)),
             ],
-            (190, 390),
+            (190, 385),
         ),
         (
             "the volume",
             vec![words(&["volume-changed", "0.4", "no", "yes"])],
-            (730, 111),
+            (730, (crate::volume::MID_Y / 2.0) as u32),
         ),
         (
             "the up-next card",

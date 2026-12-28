@@ -29,10 +29,10 @@ var mpvBinary = "mpv"
 // reported.
 const compositorLostExit = 7
 
-// overlayFont is the font family of mpv's on-screen display.
-// Dockerfile.player installs it from brand/fonts, and the idle screen
-// uses the same family.
-const overlayFont = "Source Sans 3"
+// brandFont is the font family of the subtitles and of mpv's on-screen
+// display. Dockerfile.player installs it from brand/fonts, and the idle
+// screen uses the same family.
+const brandFont = "Noto Sans"
 
 // videoAppID is the Wayland app_id of mpv's window. The pod's display
 // container arranges the claim's surfaces by app_id, and its own window
@@ -102,7 +102,7 @@ func playerArgv(items []string, blocks []json.RawMessage) ([]string, error) {
 		"--input-ipc-server=" + mpvSocketPath,
 		"--osc=no",
 		"--load-console=no",
-		"--osd-font=" + overlayFont,
+		"--osd-font=" + brandFont,
 		// memory:// is an inline config file, so nothing is written to
 		// a root filesystem that may be read-only.
 		"--input-conf=memory://CLOSE_WIN quit " + strconv.Itoa(compositorLostExit),

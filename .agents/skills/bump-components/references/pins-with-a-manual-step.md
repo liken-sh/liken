@@ -22,3 +22,9 @@ Each of these scripts needs a step that no section of the skill gives.
   until you write the new links into `pin.toml` and the `Dockerfile`.
   After the bump, compare `data/NOTICE` and the sizes in `README.md`
   with upstream's documentation.
+- **`fonts/latest.sh`** prints the name of each new Noto family that is
+  not a sans, and does not add it. Decide whether it is the only font of
+  its script. Then add its entry to `fonts/pin.toml`, or add its name to
+  `skipped` in the script. The bump stops when the key of Unifont's
+  maintainer has expired, and the comment at the top of the script says
+  where to get it again.

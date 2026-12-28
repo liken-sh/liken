@@ -7,8 +7,10 @@ use tokio::sync::broadcast;
 use super::super::tests::{display, property, sent};
 use super::super::{Display, Message};
 use super::Copied;
+use crate::film::Screen;
 use crate::subtitles::copy::source::Why;
-use crate::subtitles::copy::{Copy, Dialogue};
+use crate::subtitles::copy::{Copy, Dialogue, converted};
+use crate::subtitles::cue::margin;
 
 const PATH: &str = "/media/0/a-film.mkv";
 
@@ -115,6 +117,27 @@ fn script(file: &str) -> String {
     std::fs::read_to_string(file).expect("reading the copy")
 }
 
+/// The part of the copy's script that has the cue of two lines, with the
+/// margin that moves it on `screen`. `encoded` is the share of the frame that
+/// is black below its active area.
+fn second(screen: &Screen, encoded: f64) -> String {
+    let margin = margin(&converted::rest(screen), screen, encoded, 2);
+    assert_ne!(margin, 0, "the cue keeps the style's margin");
+    format!(",Default,,0,0,{margin},,The first\\Nand the second\n")
+}
+
+/// A 1920x1080 screen with a bar of `bar` rows at the top and the bottom.
+fn letterboxed(bar: i64) -> Screen {
+    Screen {
+        width: 1920,
+        height: 1080,
+        top: bar,
+        bottom: bar,
+        left: 0,
+        right: 0,
+    }
+}
+
 /// The copy goes to mpv as a file beside mpv's socket, selected, with the
 /// original's title and language. The file's name names the original. Its
 /// cue of two lines has a margin of its own, and its cue of one line keeps
@@ -146,7 +169,7 @@ fn a_ready_copy_is_added_and_selected() {
     );
     assert!(script.starts_with("[Script Info]\n"));
     assert!(script.contains("Dialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,One line\n"));
-    assert!(script.contains(",Default,,0,0,6,,The first\\Nand the second\n"));
+    assert!(script.contains(&second(&letterboxed(140), 0.0)));
 }
 
 /// While mpv draws the copy, the track panel shows the original once, as
@@ -212,7 +235,7 @@ fn a_new_screen_replaces_the_copy() {
         json!({ "w": 1920, "h": 1080, "mt": 104, "mb": 104, "ml": 0, "mr": 0 }),
     ));
     let new = added(&commands(sent(&mut receiver)));
-    assert!(script(&new).contains(",Default,,0,0,37,,The first\\Nand the second\n"));
+    assert!(script(&new).contains(&second(&letterboxed(104), 0.0)));
     assert_eq!(
         files(&dir.0),
         [
@@ -411,7 +434,7 @@ fn a_cue_of_two_lines_takes_the_margin_of_the_black_rows_of_the_frame() {
             "activeArea":{"left":0,"top":138,"width":1920,"height":804}}]}"#
             .to_string(),
     ])));
-    let second = script(&added(&commands(sent(&mut receiver))));
-    assert!(second.contains(",Default,,0,0,4,,The first\\Nand the second\n"));
-    assert!(second.contains("Dialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,One line\n"));
+    let last = script(&added(&commands(sent(&mut receiver))));
+    assert!(last.contains(&second(&letterboxed(0), 138.0 / 1080.0)));
+    assert!(last.contains("Dialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,One line\n"));
 }

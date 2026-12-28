@@ -76,7 +76,7 @@ impl Sheet<'_> {
             if row.lit {
                 self.band(f, (LEFT - 14., right + 14.), y, TALL);
             }
-            let base = y + TALL / 2. + 0.33 * 36.;
+            let base = look::centered(y + TALL / 2., 36.);
             let note = row.note.as_deref().unwrap_or_default();
             self.text(f, (right, base), note, 26., muted(), Right);
             let room = right - LEFT - pen::width(note, 26.) - 40.;

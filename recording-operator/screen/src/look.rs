@@ -8,9 +8,25 @@
 
 use iced_winit::core::Color;
 use liken_iced::palette;
-pub use liken_iced::screen::{line_box, muted, rounded, text};
+pub use liken_iced::screen::{muted, rounded, text};
 
 use crate::studio::Status;
+
+/// The distance between the lines of a text of this size. The line box that
+/// `liken-iced` has for libass has room for the tallest letters of every
+/// language. A sentence here has two or three lines in a low place, and is
+/// easier to read when they are closer.
+pub const fn leading(size: f32) -> f32 {
+    1.32 * size
+}
+
+/// The height of a capital or a digit, as a share of the font size.
+pub const CAPITAL: f32 = 0.714;
+
+/// The baseline of a line of this size whose capitals are around this middle.
+pub const fn centered(middle: f32, size: f32) -> f32 {
+    middle + CAPITAL / 2. * size
+}
 
 /// The background. While a session is active it is the brand's dark
 /// `--page`. The Ready screen is darker, because it is on for days in a

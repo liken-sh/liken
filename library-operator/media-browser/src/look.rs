@@ -99,14 +99,13 @@ pub fn plate() -> Color {
     Color::from_rgba(0.0, 0.0, 0.0, 0.9)
 }
 
-/// One step of the type scale. Every line of text the browser draws is at
+/// One of the sizes of the type. Every line of text the browser draws is at
 /// one of these five sizes, in logical pixels, so two kinds of text
 /// either differ by a step a person sees from a couch or match.
 ///
-/// The smallest step is the floor. It is the smallest type the player's
-/// overlay draws: a line box of 28 rows through the face's metric, 21
-/// pixels. So no text in the browser is smaller than the text a person
-/// reads over a film.
+/// The smallest step is the floor. It is the smallest type that the
+/// player's overlay draws. So no text in the browser is smaller than the
+/// text a person reads over a film.
 ///
 /// The clock and the person picker keep their own sizes, because each
 /// matches a line box that the player and the idle screen draw at, and
@@ -496,7 +495,7 @@ mod tests {
 
     #[test]
     fn no_role_draws_under_the_overlays_smallest_type() {
-        assert_eq!(Step::Caption.size(), 21.0);
+        assert_eq!(Step::Caption.size(), screen::TINY);
         for (role, size) in ROLES {
             assert!(size >= Step::Caption.size(), "{role} draws at {size}");
         }

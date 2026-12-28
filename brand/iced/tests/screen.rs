@@ -1,8 +1,10 @@
 //! The values that more than one screen draws with.
 
 use iced_widget::core::{Color, Point, Rectangle, Size};
-use liken_iced::palette;
+use iced_widget::graphics::text::cosmic_text::skrifa::FontRef;
+use iced_widget::graphics::text::cosmic_text::skrifa::raw::TableProvider;
 use liken_iced::screen::*;
+use liken_iced::{font, palette};
 
 #[test]
 fn the_canvas_is_1080_high_and_as_wide_as_the_surface_makes_it() {
@@ -25,11 +27,17 @@ fn a_type_size_and_its_line_box_convert_to_each_other() {
     assert!((type_size(line_box(SMALL)) - SMALL).abs() < 0.001);
 }
 
+// libass measures the box of a line from the same three numbers.
 #[test]
-fn the_type_sizes_fill_the_line_boxes_of_the_players_display() {
-    assert_eq!(LABEL, type_size(40.0).round());
-    assert_eq!(SMALL, type_size(SMALL_BOX).round());
-    assert_eq!(TINY, type_size(28.0).round());
+fn the_line_box_is_the_one_that_each_font_file_states() {
+    for file in [font::REGULAR_TTF, font::ITALIC_TTF, font::SEMIBOLD_TTF] {
+        let face = FontRef::new(file).expect("the embedded font file");
+        let os2 = face.os2().expect("the OS/2 table");
+        let em = face.head().expect("the head table").units_per_em();
+        let height = os2.us_win_ascent() + os2.us_win_descent();
+
+        assert_eq!(FACE_METRIC, f32::from(height) / f32::from(em));
+    }
 }
 
 #[test]

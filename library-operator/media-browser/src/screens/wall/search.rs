@@ -7,7 +7,7 @@ use std::convert::Infallible;
 
 use iced_wgpu::Renderer;
 use iced_widget::canvas;
-use iced_winit::core::{Point, Rectangle, Theme, mouse};
+use iced_winit::core::{Rectangle, Theme, mouse};
 
 use super::dialogue::Lines;
 use super::{Focus, Step, Wall};
@@ -15,7 +15,7 @@ use crate::catalog::{Query, Source};
 use crate::screens::Screen;
 use crate::views::band;
 use crate::views::field::{self, TextField};
-use crate::views::keyboard::{self, Keyboard};
+use crate::views::keyboard::{self, Grid, Keyboard};
 
 /// What a wall over a `Search` holds. A wall that types always has a
 /// field and has a grid only while the grid is shown, so the type says
@@ -184,10 +184,9 @@ fn step(changed: bool) -> Step {
     }
 }
 
-// Where the grid's first cell goes: centered across the frame, a space
-// under the band.
-pub(super) fn grid_at(width: f32) -> Point {
-    Point::new((width - keyboard::width()) / 2.0, band::HEIGHT + GRID_TOP)
+// Where the grid goes: centered across the frame, a space under the band.
+pub(super) fn grid_at(width: f32) -> Grid {
+    Grid::centered(width, band::HEIGHT + GRID_TOP)
 }
 
 // The space over the grid and the space under it, before the slots.
@@ -214,8 +213,7 @@ mod tests {
 
     #[test]
     fn the_shown_grid_stands_between_the_band_and_the_slots() {
-        let at = grid_at(WIDTH);
-        assert_eq!(at.x + keyboard::width(), WIDTH - at.x);
+        let at = grid_at(WIDTH).cell(0);
         assert!(at.y > band::HEIGHT);
 
         let under = region(

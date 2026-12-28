@@ -43,13 +43,14 @@ pub fn link_height() -> f32 {
     text::height(1, look::CAPTION) + 2.0 * LINK_PAD
 }
 
-/// The tiles of a picker over this many people, with focus on or last on
-/// this one.
-pub fn tiles(people: usize, focus: usize) -> Tiles {
+/// The tiles of a picker over this many people on a frame of this width, with
+/// focus on or last on this one.
+pub fn tiles(people: usize, focus: usize, width: f32) -> Tiles {
     Tiles {
         count: people,
         words: text::height(1, look::CAPTION),
         focus,
+        width,
     }
 }
 
@@ -178,9 +179,14 @@ impl Picker {
         picker
     }
 
-    /// The tiles of the picker: one per known person.
-    pub fn tiles(&self) -> Tiles {
-        tiles(self.chosen.len(), self.tile)
+    /// How many people the picker offers.
+    pub fn people(&self) -> usize {
+        self.chosen.len()
+    }
+
+    /// The tiles of the picker on a frame of this width: one per known person.
+    pub fn tiles(&self, width: f32) -> Tiles {
+        tiles(self.people(), self.tile, width)
     }
 
     /// What holds focus: one tile of the row, or the link.
@@ -219,11 +225,11 @@ impl Picker {
     /// link, and up returns to the tile focus left. Enter on the link, back,
     /// and the people key all answer whichever people are chosen. The people
     /// key raised the picker, so the same button closes it without a walk to
-    /// the link.
-    pub fn key(&mut self, name: &str) -> Option<Vec<usize>> {
+    /// the link. The width of the frame says which people are in one row.
+    pub fn key(&mut self, name: &str, width: f32) -> Option<Vec<usize>> {
         match (name, self.on_link) {
             ("left" | "right" | "up" | "down", false) => {
-                match tiles::moved(self.chosen.len(), self.tile, name) {
+                match self.tiles(width).moved(name) {
                     Some(tile) => self.tile = tile,
                     None => self.on_link = true,
                 }
@@ -275,8 +281,8 @@ impl Layer<'_> {
     /// own; the browser's outline goes around this box, over the picker.
     pub fn focused(&self, bounds: Rectangle) -> Rectangle {
         match self.picker.focus() {
-            Focus::Tile(index) => tile(bounds, &self.picker.tiles(), index),
-            Focus::Link => link(bounds, &self.picker.tiles(), self.picker.word()),
+            Focus::Tile(index) => tile(bounds, &self.picker.tiles(bounds.width), index),
+            Focus::Link => link(bounds, &self.picker.tiles(bounds.width), self.picker.word()),
         }
     }
 
@@ -309,7 +315,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let tiles = self.picker.tiles();
+        let tiles = self.picker.tiles(bounds.width);
         frame.fill_rectangle(bounds.position(), extent(bounds), look::picker_shade());
         identity::draw(&mut frame, self.unit, bounds);
         text::centered(
@@ -326,6 +332,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
                 tile(bounds, &tiles, index),
                 self.face(index),
                 self.caption(index),
+                tiles.name(tile(bounds, &tiles, index)),
                 self.picker.holds(index),
             );
         }

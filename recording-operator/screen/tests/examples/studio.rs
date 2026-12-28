@@ -1,9 +1,10 @@
 //! A studio whose screen is drawn into a picture.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 
 use iced_wgpu::Renderer;
+use iced_widget::graphics::text::font_system;
 use iced_winit::core::renderer::{self, Headless};
 use iced_winit::core::{Font, Pixels, Rectangle, Size, Theme, mouse};
 use iced_winit::runtime::user_interface::{Cache, UserInterface};
@@ -49,6 +50,23 @@ impl Drop for Graphics {
     }
 }
 
+/// Loads the fonts as the program does, with small ones for Japanese and Korean
+/// in the place of the ones of the image.
+fn load_fonts() {
+    static FALLBACK: Once = Once::new();
+    let fallback: [&'static [u8]; 2] = [
+        include_bytes!("../../../../brand/iced/tests/fonts/NotoSansCJKjp-subset.otf"),
+        include_bytes!("../../../../brand/iced/tests/fonts/NotoSansCJKkr-subset.otf"),
+    ];
+    FALLBACK.call_once(|| {
+        let mut fonts = font_system().write().expect("locking the font system");
+        for font in fallback {
+            fonts.load_font(font.into());
+        }
+    });
+    liken_iced::font::load();
+}
+
 pub struct Studio {
     client: Client,
     graphics: Graphics,
@@ -58,7 +76,7 @@ pub struct Studio {
 
 impl Studio {
     pub fn new(surface: (u32, u32)) -> Self {
-        liken_iced::font::load();
+        load_fonts();
         let graphics = Graphics::new();
         let mut client = Client::new(String::new());
         client.resize(Size::new(surface.0 as f32, surface.1 as f32));

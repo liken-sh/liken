@@ -83,7 +83,7 @@ fn the_link_sends_the_people_who_are_chosen_and_back_changes_nothing() {
     ];
     for (had, presses, word, ended) in cases {
         let mut picker = three(had);
-        let last = presses.split(' ').map(|key| picker.key(key)).last();
+        let last = presses.split(' ').map(|key| picker.key(key, 1920.0)).last();
 
         assert_eq!(picker.word(), word, "{presses}");
         assert_eq!(last.flatten(), ended, "{presses}");
@@ -94,7 +94,7 @@ fn the_link_sends_the_people_who_are_chosen_and_back_changes_nothing() {
 fn a_key_that_means_something_elsewhere_changes_nothing_here() {
     for key in ["people", "home", "q"] {
         let mut picker = three(&["cy"]);
-        assert_eq!(picker.key(key), None);
+        assert_eq!(picker.key(key, 1920.0), None);
         assert_eq!(picker, three(&["cy"]));
     }
 }
@@ -103,7 +103,7 @@ fn a_key_that_means_something_elsewhere_changes_nothing_here() {
 fn a_changed_list_keeps_who_was_chosen_and_who_has_focus() {
     let mut before = three(&[]);
     for key in ["enter", "right", "enter"] {
-        before.key(key);
+        before.key(key, 1920.0);
     }
     let after = [
         ("al", Got::Nothing),
@@ -127,7 +127,7 @@ fn the_picker_fits_the_frame_with_any_number_of_people() {
             .map(|name| (name.as_str(), Got::Nothing))
             .collect();
         let picker = picker(&away, &[]);
-        let tiles = picker.tiles();
+        let tiles = picker.tiles(1920.0);
         let placed = placed(FRAME, &tiles);
         let foot = placed.link + link_height();
 
@@ -155,7 +155,7 @@ fn the_outline_goes_around_the_focused_tile_and_then_the_link() {
         .focused(FRAME)
     };
     let tile = around(&picker);
-    picker.key("down");
+    picker.key("down", 1920.0);
     let link = around(&picker);
 
     assert_eq!((tile.width, tile.height), (tiles::CIRCLE, tiles::CIRCLE));

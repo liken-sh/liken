@@ -212,8 +212,9 @@ mod tests {
         Row::new(area(96.0, 528.0, 1728.0, 552.0))
     }
 
+    // A poster gives up a pixel or so where the lines under it are taller.
     fn near(one: f32, other: f32) -> bool {
-        (one - other).abs() < 0.05
+        (one - other).abs() < 1.5
     }
 
     #[test]

@@ -301,9 +301,10 @@ real height.
 
 The style is the same in every `Play`, whatever the subtitle mode,
 because a person can turn subtitles on from the on-screen display. It
-is Source Sans 3 at `mpv`'s size 38, in white with a black outline of
-1.65 and no shadow. No field of a `Play`, a `Player`, or a
-`MediaPreferences` changes it.
+is Noto Sans in white, with a black outline and no shadow. For a
+character that Noto Sans does not have, such as a Japanese or an Arabic
+one, `mpv` uses the Noto font of that script. No field of a `Play`, a
+`Player`, or a `MediaPreferences` changes the style.
 
 How a track takes the style depends on its kind:
 

@@ -6,7 +6,7 @@ name = "people-operator"
 license = "MIT"
 
 [depends]
-components = ["kubernetes", "notices", "toolchains", "trust"]
+components = ["brand", "fonts", "kubernetes", "notices", "toolchains", "trust"]
 
 [docs]
 prefix = "people"
@@ -38,11 +38,12 @@ skip = ["gofmt", "go-vet", "go-mod-tidy"]
 [outputs]
 deploy = "deploy"
 
-# go.mod replaces the kubernetes module with ../kubernetes, so the
-# image build needs that directory as a build context. The notices
-# context holds the script that copies the license files.
+# go.mod replaces the kubernetes and brand modules with ../kubernetes
+# and ../brand, so the image build needs those directories as build
+# contexts. The notices context holds the script that copies the license
+# files.
 [[outputs.images]]
 name = "people-operator"
 description = "people-operator, which keeps the Person objects of a cluster and decodes their pictures."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { brand = "brand", kubernetes = "kubernetes", notices = "notices" }

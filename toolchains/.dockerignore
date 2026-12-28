@@ -1,0 +1,9 @@
+# An image that takes toolchains/ as a build context reads only the pin
+# library and the fetch script of cargo-auditable. Everything else stays
+# out, so that a bump of images.toml or an edit of latest.sh does not
+# change the recipe of a pinned component, such as fonts, that reads
+# the library. The context toolchains/manifest is a directory of its
+# own, and this file does not filter it.
+*
+!pin.sh
+!cargo-auditable/fetch.sh

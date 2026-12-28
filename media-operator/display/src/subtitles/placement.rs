@@ -2,6 +2,7 @@
 //! selected subtitle track on the house row at the house size, for each
 //! kind of track. `media-operator` plan 46 derives the arithmetic.
 
+use super::house;
 use super::measurement::Measurement;
 use super::script::Script;
 use crate::film::{Screen, Track};
@@ -123,20 +124,20 @@ pub(super) const HOUSE_ROW: f64 = 1032.0;
 /// The rows of the screen that the arithmetic is written for.
 pub(super) const SCREEN_ROWS: f64 = 1080.0;
 
-/// The house line is 45 rows tall on a 1080-row screen, and mpv's integer
-/// steps draw a shrunk line one row short, so the shrink aims one row
-/// taller.
-const HOUSE_LINE: f64 = 46.0;
+/// The height of the house line with its outline, on a 1080-row screen. The
+/// bitmap of an image track has its outline too. mpv's integer steps draw a
+/// shrunk line one row short, so the shrink aims one row taller.
+const HOUSE_LINE: f64 = house::LINE_OUTLINED + 1.0;
 
 /// The image arithmetic of plan 46 moves a cue by
-/// `1030 × rows − inkBottom + (1 − scale) × lineHeight ÷ 2` canvas rows,
-/// where 1030 is the row after the house line's last row, 1029, with the
-/// one row that mpv's integer steps remove. `scale × lineHeight ÷ 2` is
+/// `end × rows − inkBottom + (1 − scale) × lineHeight ÷ 2` canvas rows,
+/// where `end` is the row after the house line's last row, with the one row
+/// that mpv's integer steps remove. `scale × lineHeight ÷ 2` is
 /// `HOUSE_LINE ÷ 2 × rows`, so the move is
-/// `(1030 − 23) × rows − inkBottom + lineHeight ÷ 2`. The display computes
-/// that form, because on a 1080-row canvas it is exact in a float, and a
-/// move of an exact half row then rounds the same way every time.
-const MOVE_ROWS: f64 = 1030.0 - HOUSE_LINE / 2.0;
+/// `(end − HOUSE_LINE ÷ 2) × rows − inkBottom + lineHeight ÷ 2`. The display
+/// computes that form, because on a 1080-row canvas it is exact in a float,
+/// and a move of an exact half row then rounds the same way every time.
+const MOVE_ROWS: f64 = house::OUTLINE_END + 1.0 - HOUSE_LINE / 2.0;
 
 /// The shape of the screens that the image arithmetic holds on, and how
 /// far from it a screen can be.
@@ -385,41 +386,58 @@ mod tests {
         }
     }
 
-    /// The rows are tracks of `final-table.md`, with the `sub-pos` of the
-    /// plan's arithmetic. On a 1080-row canvas with an odd line height the
-    /// move is a whole row and a half, and the display rounds it up.
+    /// The height of a one-line cue of a measured track and the row after its
+    /// last row, on a 1080-row screen, as mpv draws it with `values`. mpv
+    /// moves the bitmap by a whole number of canvas rows and then shrinks it
+    /// around its own centre.
+    fn drawn(measurement: Measurement, values: Values) -> (f64, f64) {
+        let canvas = f64::from(measurement.canvas_height);
+        let line = f64::from(measurement.line_height);
+        let moved = ((values.rest - 100.0) / 100.0 * canvas).trunc();
+        let centre = f64::from(measurement.ink_bottom) + moved - line / 2.0;
+        let rows = SCREEN_ROWS / canvas;
+        let height = values.scale * line;
+        (height * rows, (centre + height / 2.0) * rows)
+    }
+
+    /// The measurements are tracks of plan 46's mock-up. A canvas of 480 rows
+    /// can only be moved in steps of more than two rows of the screen.
     #[test]
     fn a_measured_pgs_track_is_shrunk_and_moved_to_the_house_row() {
         let cases = [
-            (measured(1080, 61, 918), 0.7541, 111.157),
-            (measured(1080, 62, 928), 0.7419, 110.231),
-            (measured(1080, 59, 975), 0.7797, 105.787),
-            (measured(1080, 51, 965), 0.902, 106.343),
-            (measured(1080, 73, 961), 0.6301, 107.731),
-            (measured(1080, 61, 995), 0.7541, 104.028),
-            (measured(480, 31, 434), 0.6595, 106.146),
-            (measured(480, 35, 429), 0.5841, 107.604),
-            (measured(480, 26, 413), 0.7863, 110.104),
+            measured(1080, 61, 918),
+            measured(1080, 62, 928),
+            measured(1080, 59, 975),
+            measured(1080, 51, 965),
+            measured(1080, 73, 961),
+            measured(1080, 61, 995),
+            measured(480, 31, 434),
+            measured(480, 35, 429),
+            measured(480, 26, 413),
         ];
-        for (measurement, scale, rest) in cases {
+        for measurement in cases {
+            let placement = place(
+                &track("hdmv_pgs_subtitle"),
+                None,
+                Some(&letterboxed(804)),
+                Some(measurement),
+            )
+            .expect("a placement");
             assert_eq!(
-                place(
-                    &track("hdmv_pgs_subtitle"),
-                    None,
-                    Some(&letterboxed(804)),
-                    Some(measurement)
-                ),
-                Some(Placement {
-                    values: Values {
-                        ass_override: Override::Scale,
-                        stretch: true,
-                        scale,
-                        rest,
-                    },
-                    lift: Lift::Rows,
-                    unplaced: None,
-                }),
-                "{measurement:?}"
+                (placement.values.ass_override, placement.values.stretch),
+                (Override::Scale, true)
+            );
+            assert_eq!((placement.lift, placement.unplaced), (Lift::Rows, None));
+
+            let (height, end) = drawn(measurement, placement.values);
+            let step = SCREEN_ROWS / f64::from(measurement.canvas_height);
+            assert!(
+                (height - house::LINE_OUTLINED - 1.0).abs() < 0.1,
+                "{measurement:?}: a line of {height} rows"
+            );
+            assert!(
+                (end - house::OUTLINE_END - 1.0).abs() <= step / 2.0 + 0.1,
+                "{measurement:?}: a line that ends at {end}"
             );
         }
     }
@@ -449,13 +467,8 @@ mod tests {
                 Some(measured(480, 31, 434)),
             );
             assert_eq!(
-                placement.map(|placement| placement.values),
-                Some(Values {
-                    ass_override: Override::Scale,
-                    stretch,
-                    scale: 0.6595,
-                    rest: 106.146,
-                }),
+                placement.map(|placement| placement.values.stretch),
+                Some(stretch),
                 "{name}"
             );
         }

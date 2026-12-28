@@ -9,6 +9,7 @@
 use super::{COLUMNS, Focus, Season};
 use crate::art::Shape;
 use crate::look;
+use crate::views::clock;
 use crate::views::footing;
 use crate::views::{
     REACH, area, byline, card, clip_marked, divider::TIGHT, people, ratings, screen, scroll, stack,
@@ -24,12 +25,12 @@ pub use crate::screens::movie::{REST, VIEWPORT_TOP};
 /// The top of each block of the header, from the top of the frame. The header
 /// is one height on every series, so each block has one place, whether or not
 /// the blocks over it draw anything.
-pub const LOGO: f32 = 65.0;
+pub const LOGO: f32 = clock::middle() - LOGO_HEIGHT / 2.0;
 pub const FACTS: f32 = 159.0;
 pub const RATINGS: f32 = 198.0;
 const EPISODE: f32 = 245.0;
 const AIRED: f32 = 278.0;
-const PLOT: f32 = 319.0;
+const PLOT: f32 = 316.0;
 const PLAY: f32 = 430.0;
 const HEAD: f32 = 540.0;
 

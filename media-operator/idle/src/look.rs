@@ -1,4 +1,4 @@
-// The colors, type scale, and margins of the idle screen. `liken-iced` has
+// The colors, type sizes, and margins of the idle screen. `liken-iced` has
 // the ones that the other full-screen programs draw with too. The rest are
 // the ones that only this screen has.
 
@@ -8,7 +8,7 @@ use iced_winit::core::text::{Alignment, LineHeight};
 use iced_winit::core::{Color, Font, Pixels, Point};
 pub use liken_iced::screen::{
     CANVAS_HEIGHT, DIM, LABEL, MARGIN_X, MARGIN_Y, SMALL, SMALL_BOX, SURFACE, TINY, TRACK_OPACITY,
-    canvas_width, faded, fill, line_box, muted, rounded, text, track, type_size,
+    canvas_width, faded, fill, line_box, muted, rounded, text, track,
 };
 
 /// The color that every frame and every capture is cleared to. It is

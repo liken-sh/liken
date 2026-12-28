@@ -129,6 +129,7 @@ pub(super) fn crowded(focus: Focus) -> Movie {
                 franchise: None,
                 aside: false,
                 by: Vec::new(),
+                matched: false,
                 said: None,
             }],
             current: 0,
@@ -209,23 +210,30 @@ fn the_art_has_left_the_frame_when_the_first_row_comes_to_rest() {
     );
 }
 
-// The places the approved picture has at 1920 by 1080, on a film with a
-// tagline and a plot of four lines.
+// The blocks of a film with a tagline and a plot of four lines follow one
+// another with the page's own spaces, and leave the first row the lower part
+// of a 1080 frame.
 #[test]
-fn every_block_stands_where_the_approved_page_has_it() {
+fn every_block_stands_a_space_under_the_one_before_it() {
     let blocks = blocks(&crowded(Focus::Buttons(0)));
+    assert_eq!(blocks.plot.height, text::height(4, look::PLOT));
     let tops = [
-        (blocks.title, 67.0),
-        (blocks.facts, 169.0),
-        (blocks.ratings, 210.0),
-        (blocks.tagline, 251.0),
-        (blocks.plot, 292.0),
-        (blocks.buttons, 440.0),
-        (blocks.stripes[0], 597.0),
+        (blocks.title, LOGO_TOP),
+        (blocks.facts, FACTS_TOP),
+        (blocks.ratings, blocks.facts.bottom() + GAP),
+        (blocks.tagline, blocks.ratings.bottom() + GAP),
+        (blocks.plot, blocks.tagline.bottom() + GAP),
+        (blocks.buttons, blocks.plot.bottom() + ROW_LEAD),
+        (
+            blocks.stripes[0],
+            (blocks.buttons.bottom() + STATUS_TAIL).max(ROWS_TOP),
+        ),
     ];
     for (block, top) in tops {
-        assert!((block.top - top).abs() < 1.0, "{block:?} at {top}");
+        assert!((block.top - top).abs() < 0.01, "{block:?} at {top}");
     }
+    assert!(blocks.title.bottom() < FACTS_TOP);
+    assert!(blocks.stripes[0].bottom() <= HEIGHT);
 }
 
 #[test]
@@ -286,9 +294,8 @@ fn the_top_of_every_focused_row_rests_at_one_line_at_any_height() {
                 Focus::Stripe(stripe, _) => blocks.stripes[stripe],
                 _ => blocks.strip.expect("the crowded page holds a set"),
             };
-            assert_eq!(
-                block.top - offset,
-                REST,
+            assert!(
+                (block.top - offset - REST).abs() < 0.01,
                 "{focus:?} at {height}: {block:?} at {offset}"
             );
         }
@@ -585,8 +592,15 @@ fn the_last_studio_stands_inside_its_block_in_the_weight_of_the_page() {
 // buttons under it go down by one line.
 #[test]
 fn the_buttons_stand_under_the_plot_in_the_weight_of_the_page() {
+    let lines =
+        |plot: &str, weight| text::lines(plot, Typeface::upright(look::PLOT, weight), COLUMN);
+    let plot = (1..)
+        .map(|words| "a ".repeat(words))
+        .find(|plot| lines(plot, Weight::Semibold) > 3)
+        .expect("a plot of four lines in semibold");
+    assert_eq!(lines(&plot, Weight::Normal), 3);
     let mut movie = Movie {
-        plot: "word ".repeat(35),
+        plot,
         ..crowded(Focus::Buttons(0))
     };
     let regular = blocks(&movie);
@@ -766,5 +780,5 @@ fn a_long_tagline_takes_the_lines_it_draws_and_the_plot_gives_them_up() {
     let long = blocks(&movie);
     assert_eq!(long.tagline.height, text::height(2, look::TAGLINE));
     assert_eq!(long.plot.top, long.tagline.bottom() + GAP);
-    assert_eq!(long.plot.bottom(), short.plot.bottom());
+    assert!((long.plot.bottom() - short.plot.bottom()).abs() < 0.01);
 }

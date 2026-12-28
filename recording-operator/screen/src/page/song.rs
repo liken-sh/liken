@@ -352,7 +352,7 @@ impl Sheet<'_> {
         let lane = self.song_lane();
         let (height, size, small) = song.sizes;
         let under = self.under(row.lit);
-        let base = y + height / 2. + 0.33 * size;
+        let base = look::centered(y + height / 2., size);
         let x = LEFT + caps::indent(size);
         // The next layer is only a possibility until somebody plays it.
         let color = match row.kind {
@@ -595,7 +595,7 @@ mod tests {
     #[test]
     fn the_bars_of_a_long_song_are_as_far_apart_as_those_of_a_short_one() {
         for (to, step, count) in [(60., 2.4, 25), (240., 4.8, 50), (960., 19.2, 50)] {
-            let lines = bars(&chart(to, 0., &[]), 1340.);
+            let lines = bars(&chart(to, 0., &[]), 1300.);
             assert_eq!(lines.len(), count, "{to}");
             assert!((lines[1].0 - lines[0].0 - step).abs() < 1e-6, "{to}");
             let high: Vec<_> = lines.iter().map(|(_, high)| *high).collect();
@@ -603,7 +603,7 @@ mod tests {
         }
         let mut free = chart(60., 0., &[]);
         free.bars = None;
-        assert!(bars(&free, 1340.).is_empty());
+        assert!(bars(&free, 1300.).is_empty());
     }
 
     #[test]
@@ -617,7 +617,7 @@ mod tests {
         ];
         let shown = |place: f64| {
             let chart = chart(60., place, &places);
-            let labels = labels(&chart, |at| 520. + 1340. * (at / 60.) as f32);
+            let labels = labels(&chart, |at| 560. + 1300. * (at / 60.) as f32);
             let words = labels.into_iter().map(|(x, side, label, here)| {
                 let right = match side {
                     Left => x + pen::width(&label, 26.),

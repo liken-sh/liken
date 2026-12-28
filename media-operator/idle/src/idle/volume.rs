@@ -378,8 +378,7 @@ mod tests {
     fn the_row_is_two_line_pitches_below_the_top_margin() {
         let row = row(&Layout::for_surface(Size::new(1920.0, 1080.0)));
         assert_eq!(row.number.x, RIGHT);
-        // The top margin is 90, and `look::LINE_PITCH` is 46.
-        assert!((row.number.y - 182.0).abs() < 0.2, "{}", row.number.y);
+        assert_eq!(row.number.y, look::MARGIN_Y + 2.0 * look::LINE_PITCH);
         assert_eq!(row.bar.x, RIGHT - 84.0 - 220.0);
         assert_eq!(row.icon.x, row.bar.x - 16.0 - 26.0);
     }

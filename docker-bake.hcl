@@ -59,6 +59,10 @@ variable "PUBLISHED_FFMPEG" {
   default = ""
 }
 
+variable "PUBLISHED_FONTS" {
+  default = ""
+}
+
 variable "PUBLISHED_MPV" {
   default = ""
 }
@@ -145,6 +149,7 @@ group "default" {
     "equipment-operator",
     "firmware-operator",
     "firmware-operator-scan",
+    "fonts",
     "git-csi-driver",
     "htdemucs-6s",
     "mqtt-operator",
@@ -1011,6 +1016,27 @@ target "firmware-operator-scan" {
   cache-to   = CACHE_WRITE == "firmware-operator-scan" ? ["type=registry,ref=ghcr.io/liken-sh/firmware-operator-scan:buildcache,mode=max,ignore-error=true"] : []
 }
 
+target "fonts" {
+  description = "A Noto font for every script, Noto Sans CJK, Noto Color Emoji, and GNU Unifont, for an image that draws text."
+  context    = "fonts"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "manifest" = "toolchains/manifest"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = "20261201"
+  }
+  tags       = ["ghcr.io/liken-sh/fonts:20261201-1"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/fonts:buildcache", "type=registry,ref=ghcr.io/liken-sh/fonts:buildcache-20261201-1"]
+  cache-to = concat(
+    CACHE_WRITE == "fonts" ? ["type=registry,ref=ghcr.io/liken-sh/fonts:buildcache,mode=max,ignore-error=true"] : [],
+    BRANCH_CACHE == "fonts" && CACHE_WRITE == "" ? ["type=registry,ref=ghcr.io/liken-sh/fonts:buildcache-20261201-1,mode=max,ignore-error=true"] : [],
+  )
+}
+
 target "git-csi-driver" {
   description = "git-csi-driver, which mounts a git repository as a Kubernetes volume, with the git and ssh that it runs."
   context    = "git-csi-driver"
@@ -1161,6 +1187,7 @@ target "library-operator-media-browser" {
   platforms  = ["linux/amd64"]
   contexts = {
     "brand" = "brand"
+    "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
     "media-screen" = "media-screen"
     "notices" = "notices"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
@@ -1301,8 +1328,7 @@ target "media-operator-player" {
   platforms  = ["linux/amd64"]
   contexts = {
     "brand" = "brand"
-    "builder" = "vulkan"
-    "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
+    "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "kubernetes" = "kubernetes"
     "mpv" = PUBLISHED_MPV != "" ? "docker-image://${PUBLISHED_MPV}" : "target:mpv"
@@ -1312,7 +1338,6 @@ target "media-operator-player" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261226"
   }
   tags       = ["ghcr.io/liken-sh/media-operator-player:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-player:buildcache"]
@@ -1327,8 +1352,7 @@ target "media-operator-idle" {
   platforms  = ["linux/amd64"]
   contexts = {
     "brand" = "brand"
-    "builder" = "vulkan"
-    "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
+    "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
     "media-screen" = "media-screen"
     "notices" = "notices"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
@@ -1337,7 +1361,6 @@ target "media-operator-idle" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261226"
   }
   tags       = ["ghcr.io/liken-sh/media-operator-idle:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-idle:buildcache"]
@@ -1352,8 +1375,7 @@ target "media-operator-display" {
   platforms  = ["linux/amd64"]
   contexts = {
     "brand" = "brand"
-    "builder" = "vulkan"
-    "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
+    "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
     "media-screen" = "media-screen"
     "notices" = "notices"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
@@ -1362,7 +1384,6 @@ target "media-operator-display" {
   }
   args = {
     VERSION = VERSION
-    SNAPSHOT = "20261226"
   }
   tags       = ["ghcr.io/liken-sh/media-operator-display:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-display:buildcache"]
@@ -1455,6 +1476,8 @@ target "people-operator" {
   dockerfile = "Dockerfile"
   platforms  = ["linux/amd64"]
   contexts = {
+    "brand" = "brand"
+    "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "kubernetes" = "kubernetes"
     "notices" = "notices"
@@ -1577,6 +1600,7 @@ target "recording-operator-screen" {
   platforms  = ["linux/amd64"]
   contexts = {
     "brand" = "brand"
+    "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
     "notices" = "notices"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "toolchains" = "toolchains"

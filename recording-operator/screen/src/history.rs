@@ -20,8 +20,9 @@ use crate::meter::FLOOR;
 use crate::overview::Overview;
 use crate::score::Score;
 
-/// The length of the page's time axis, in seconds.
-pub const SHOWN: f64 = 13.4;
+/// The length of the page's time axis, in seconds. A page that is 1920 wide has
+/// 100 pixels for each.
+pub const SHOWN: f64 = 13.;
 
 /// How long a detail is kept, in seconds. It is a little more than the page
 /// shows, because the line at the left edge starts outside of it.

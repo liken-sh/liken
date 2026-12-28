@@ -199,17 +199,24 @@ func buildPod(
 	return pod
 }
 
+// houseSubtitleSize is the size of a subtitle's line box, in rows of a
+// 720-row screen. It is the house font size, 28.65, times the 1.519 that a
+// line box of Noto Sans is of its font size, rounded to a half. The display
+// places the cues for this size, and a test in
+// display/src/subtitles/house.rs fails when the two differ.
+const houseSubtitleSize = "43.5"
+
 // houseSubtitleStyle is the style of every subtitle that mpv draws from
-// text, in every Play. Each value except the font is mpv's own default,
-// and the font is the one that `sans-serif` gives in the player image.
-// The options state them so that a new mpv default or a new font in the
-// image does not change the style. The margin of 34 puts the last line
+// text, in every Play. The font is the one that `sans-serif` gives in the
+// player image. Each value except the font and its size is mpv's own
+// default. The options state them so that a new mpv default or a new font
+// in the image does not change the style. The margin of 34 puts the last line
 // of a cue 34 scaled pixels above the bottom of the screen, which is the
 // row that the display moves the other kinds of track to
 // (media-operator plan 46).
 var houseSubtitleStyle = []string{
-	"--sub-font=Source Sans 3",
-	"--sub-font-size=38",
+	"--sub-font=" + brandFont,
+	"--sub-font-size=" + houseSubtitleSize,
 	"--sub-color=#FFFFFFFF",
 	"--sub-outline-color=#FF000000",
 	"--sub-outline-size=1.65",

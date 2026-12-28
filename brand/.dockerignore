@@ -1,17 +1,23 @@
-# What an image build receives from brand/. Four images take this
-# directory as the build context named brand: media-operator's player,
-# idle, and display images, and library-operator's media browser. They
-# copy the liken-iced crate's manifest and sources, the mark and the
-# stylesheet that the crate reads when it compiles, and the fonts.
+# What an image build receives from brand/. The images that draw a screen
+# take this directory as the build context named brand: media-operator's
+# player, idle, and display images, library-operator's media browser, and
+# recording-operator's screen. They copy the liken-iced crate's manifest
+# and sources, the mark and the stylesheet that the crate reads when it
+# compiles, and the fonts. people-operator's image copies the Go module
+# files and the Go package in fonts/, which embeds a font.
 #
 # So this file keeps those paths and leaves out every other path: the
 # Hugo theme, the writing rules, the site tools, their tests, and what a
-# workstation writes, such as the gigabytes of iced/target/. The CI
-# generator reads this file too, and rebuilds the four images only for
-# a change to a path that it keeps. A Dockerfile that copies another
+# workstation writes, such as the gigabytes of iced/target/. It also
+# leaves out fonts/web/, because only the websites use the web fonts.
+# The CI generator reads this file too, and rebuilds these images only
+# for a change to a path that it keeps. A Dockerfile that copies another
 # path from brand fails until the path is added here.
 *
 !fonts/
+fonts/web/
+!go.mod
+!go.sum
 !iced/Cargo.toml
 !iced/Cargo.lock
 !iced/src/

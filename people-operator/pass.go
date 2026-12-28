@@ -34,6 +34,10 @@ type operator struct {
 	// sources maps each URI scheme that the operator reads in its own
 	// process to its reader (source.go).
 	sources map[string]source
+
+	// fonts has the fonts of the scripts that the brand's font does not
+	// have (letterfont.go).
+	fonts fontDirectory
 }
 
 func newOperator(client *apiclient.Client, transport http.RoundTripper, bakers *bakers, recorder *events.Recorder) *operator {
@@ -47,6 +51,7 @@ func newOperator(client *apiclient.Client, transport http.RoundTripper, bakers *
 			schemeHTTP:  fetch,
 			schemeData:  dataSource{},
 		},
+		fonts: imageFonts,
 	}
 }
 
@@ -190,7 +195,7 @@ func (o *operator) writeOutcome(p *person, out outcome) error {
 	var changed change
 	written, err := informer.SettleStatus[person](o.client, o.people.Versions, personPath(p.Metadata.Name), p, func(held *person) bool {
 		var next personStatus
-		next, changed = composeStatus(held, out, now)
+		next, changed = composeStatus(held, out, o.fonts, now)
 		if !statusChanged(held.Status, next) {
 			return false
 		}

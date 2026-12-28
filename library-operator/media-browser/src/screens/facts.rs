@@ -10,6 +10,25 @@ pub mod rating;
 // The separator between two facts on one line.
 pub const BETWEEN: &str = " · ";
 
+/// The same dot with hair spaces around it, for a line that is a few pixels
+/// too wide for its band.
+pub const CLOSER: &str = "\u{200a}·\u{200a}";
+
+// The dot between the numbers of a season and an episode. Its spaces do not
+// break, and it is not the separator of two facts, so the numbers are one fact
+// and a short band leaves out both or neither.
+const TIED: &str = "\u{a0}·\u{a0}";
+
+/// The numbers of an episode as one fact, such as `S01 · E05`.
+pub fn numbered(season: i64, episode: i64) -> String {
+    format!("S{season:02}{TIED}E{episode:02}")
+}
+
+/// A line with less space around each of its dots.
+pub fn closer(line: &str) -> String {
+    line.replace(BETWEEN, CLOSER).replace(TIED, CLOSER)
+}
+
 /// The word a card reads a kind as. The catalog's series library and a
 /// franchise file's series entry carry the same kind word; everything
 /// else a card draws is a film.
@@ -243,15 +262,8 @@ pub fn joined(parts: &[&str]) -> String {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Line {
     words: String,
-    cuts: Vec<Cut>,
-}
-
-// Where one run of whole facts ends: the bytes it takes, and the
-// characters the width estimate counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Cut {
-    bytes: usize,
-    chars: usize,
+    // Where each run of whole facts ends, in bytes.
+    cuts: Vec<usize>,
 }
 
 impl Line {
@@ -264,10 +276,7 @@ impl Line {
                 words.push_str(BETWEEN);
             }
             words.push_str(part);
-            cuts.push(Cut {
-                bytes: words.len(),
-                chars: words.chars().count(),
-            });
+            cuts.push(words.len());
         }
         Self { words, cuts }
     }
@@ -277,15 +286,13 @@ impl Line {
         &self.words
     }
 
-    /// The longest run of whole facts that this many characters hold,
-    /// dropping facts from the end. The first fact is the floor, and the
-    /// band clips it where even that is longer.
-    pub fn fitting(&self, chars: usize) -> &str {
-        let cut = self.cuts.iter().rev().find(|cut| cut.chars <= chars);
-        match cut.or(self.cuts.first()) {
-            Some(cut) => &self.words[..cut.bytes],
-            None => "",
-        }
+    /// The longest run of whole facts that `fits`, dropping facts from the
+    /// end. The first fact is the floor, and the band cuts it where even
+    /// that is longer.
+    pub fn fitting(&self, fits: impl Fn(&str) -> bool) -> &str {
+        let runs = self.cuts.iter().map(|cut| &self.words[..*cut]);
+        let first = runs.clone().next().unwrap_or_default();
+        runs.rev().find(|run| fits(run)).unwrap_or(first)
     }
 }
 
@@ -378,7 +385,10 @@ mod tests {
         parts.extend(facts.iter().map(String::as_str));
         let line = Line::of(&parts);
         assert_eq!(line.words(), "Live and Let Die · 1973 · 1h 37m · PG");
-        assert_eq!(line.fitting(30), "Live and Let Die · 1973");
+        assert_eq!(
+            line.fitting(|run| run.len() <= 30),
+            "Live and Let Die · 1973"
+        );
     }
 
     #[test]
@@ -521,7 +531,7 @@ mod tests {
     #[test]
     fn a_line_that_carries_no_facts_is_empty_at_any_width() {
         assert_eq!(Line::of(&["", ""]).words(), "");
-        assert_eq!(Line::of(&["", ""]).fitting(40), "");
+        assert_eq!(Line::of(&["", ""]).fitting(|_| true), "");
     }
 
     #[test]

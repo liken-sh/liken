@@ -2,8 +2,8 @@
 //! left half of the screen, the display draws the next work in this column
 //! on the right half, in place of the corner card. It shows the same art and
 //! lines as the card: the reason, the title, the detail, and the time the
-//! next work would end. Each line is one step larger on the type scale than
-//! on the card, because the column is read from across the room.
+//! next work would end. Each line is one step larger than on the card,
+//! because the column is read from across the room.
 
 use iced::{Color, Point, Rectangle, Size};
 use jiff::ZonedDateTime;
@@ -14,25 +14,22 @@ use crate::theme;
 
 /// The art box, 16:9 and as wide as the column.
 pub(super) const ART: Size = Size::new(704.0, 396.0);
-/// The top of the art, just below the clock's end time, whose line box ends
-/// at y 170. The positions are fixed from the bottom up: near the credits the
-/// scrubber draws the current time under the column's right end, from y 870
-/// down to the bar, and the focus panel has to end above it. So a new line
-/// in the column moves the lines above it and the art up.
-const ART_Y: f32 = 176.0;
-const _: () = assert!(ART_Y >= theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL);
-/// The top of each line under the art. The 12 in `ENDS_DROP` is the gap that
-/// `theme::LINE_PITCH` puts between lines.
-const REASON_Y: f32 = 628.0;
-const TITLE_Y: f32 = 676.0;
-const DETAIL_Y: f32 = 764.0;
-const ENDS_Y: f32 = DETAIL_Y + ENDS_DROP;
-const ENDS_DROP: f32 = theme::type_scale::LABEL + 12.0;
+/// The top of the art, 6 below the line box of the clock's end time.
+const ART_Y: f32 = (theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL + 6.0).ceil();
+/// The top of each line under the art, with 12 between two line boxes and 8
+/// between the reason and the title. The lines are placed from the bottom
+/// up: near the credits the scrubber draws the current time under the
+/// column's right end, and the focus panel has to end above it. So a new
+/// line in the column moves the lines above it up.
+const REASON_Y: f32 = (TITLE_Y - 8.0 - theme::type_scale::SMALL).floor();
+const TITLE_Y: f32 = (DETAIL_Y - 12.0 - theme::type_scale::TITLE).floor();
+const DETAIL_Y: f32 = (ENDS_Y - 12.0 - theme::type_scale::LABEL).floor();
+const ENDS_Y: f32 = (FOCUS_BOTTOM - 26.0 - theme::type_scale::LABEL).floor();
+const _: () = assert!(REASON_Y >= ART_Y + ART.height + 24.0);
 /// How far the focus panel extends past the column on the left, the right,
 /// and the top. `FOCUS_BOTTOM` sets its bottom edge.
 const FOCUS_PAD: f32 = 16.0;
 const FOCUS_BOTTOM: f32 = 882.0;
-const _: () = assert!(ENDS_Y + theme::type_scale::LABEL + FOCUS_PAD <= FOCUS_BOTTOM);
 
 /// The column's left edge. The column ends at the right margin.
 pub(super) fn left(canvas: &Canvas) -> f32 {
@@ -158,22 +155,32 @@ mod tests {
         assert_eq!(left(&canvas) + ART.width, canvas.right());
     }
 
+    /// The clock, the art, and the four lines are one stack in which nothing
+    /// covers another part, and the focus panel holds all but the clock.
     #[test]
-    fn the_lines_are_placed_at_their_fixed_positions() {
+    fn the_lines_stack_between_the_art_and_the_foot_of_the_panel() {
         let canvas = Canvas::default();
-        let placed: Vec<(String, f32, f32)> = lines(&canvas, &offer(), &evening())
-            .into_iter()
-            .map(|line| (line.content.clone(), line.at.x, line.at.y))
+        let lines = lines(&canvas, &offer(), &evening());
+        let words: Vec<(&str, f32)> = lines
+            .iter()
+            .map(|line| (line.content.as_str(), line.at.x))
             .collect();
         assert_eq!(
-            placed,
+            words,
             [
-                ("NEXT IN HARBOR LIGHTS · S02".to_string(), 1120.0, 628.0),
-                ("E05 · The Long Tide".to_string(), 1120.0, 676.0),
-                ("Harbor Lights · S02".to_string(), 1120.0, 764.0),
-                ("45m · ends at 11:15 pm".to_string(), 1120.0, 816.0),
+                ("NEXT IN HARBOR LIGHTS · S02", 1120.0),
+                ("E05 · The Long Tide", 1120.0),
+                ("Harbor Lights · S02", 1120.0),
+                ("45m · ends at 11:15 pm", 1120.0),
             ]
         );
+        let clock_end = theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL;
+        assert!(clock_end <= ART_Y);
+        assert!(ART_Y + ART.height <= lines[0].at.y);
+        for pair in lines.windows(2) {
+            assert!(pair[0].at.y + pair[0].size <= pair[1].at.y);
+        }
+        assert!(lines[3].at.y + lines[3].size + FOCUS_PAD <= FOCUS_BOTTOM);
     }
 
     #[test]
@@ -202,14 +209,7 @@ mod tests {
             .iter()
             .map(|line| line.at.y)
             .collect();
-        assert_eq!(rows, [628.0, 676.0, 764.0]);
-    }
-
-    #[test]
-    fn the_art_top_and_the_focus_panel_bottom_keep_their_positions() {
-        assert_eq!(ART_Y, 176.0);
-        assert_eq!(FOCUS_BOTTOM, 882.0);
-        assert_eq!(ENDS_Y, 816.0);
+        assert_eq!(rows, [REASON_Y, TITLE_Y, DETAIL_Y]);
     }
 
     #[test]
@@ -224,6 +224,6 @@ mod tests {
         let canvas = Canvas::default();
         let plate = Rectangle::new(Point::new(left(&canvas), ART_Y), ART);
         let bounds = centred(&canvas, plate, Size::new(264.0, 396.0));
-        assert_eq!(bounds.position(), Point::new(1340.0, 176.0));
+        assert_eq!(bounds.position(), Point::new(1340.0, ART_Y));
     }
 }

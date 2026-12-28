@@ -9,7 +9,8 @@ use iced_winit::core::text::Alignment;
 use iced_winit::core::{Point, Rectangle};
 
 use super::footing::Footing;
-use super::{Tone, area, curtain, label, paint, text};
+use super::text::{self, script};
+use super::{Tone, area, curtain, label, paint};
 use crate::art::{Art, Image, Shown};
 use crate::look::{Pen, Typeface};
 
@@ -78,7 +79,10 @@ pub fn title<A: Art>(
         frame,
         label(
             &text::measured_cut(head.name, Typeface::regular(size), head.width),
-            Point::new(head.at.x, head.at.center_y()),
+            Point::new(
+                head.at.x,
+                head.at.center_y() + script::sink(head.name) * size,
+            ),
             size,
             pen(footing),
             Alignment::Left,
@@ -116,9 +120,11 @@ const LARGEST: f32 = 76.0;
 const SMALLEST: f32 = 32.0;
 const STEP: f32 = 2.0;
 
-// The largest size this name fits its width at, on one line.
+// The largest size this name fits its width at, on one line. The letters of a
+// tall script such as Tibetan start smaller, so they take no more height than
+// the largest title in Latin letters.
 fn size(name: &str, width: f32) -> f32 {
-    let mut size = LARGEST;
+    let mut size = LARGEST * text::LEADING / script::leading(name);
     while size > SMALLEST && text::measured(name, Typeface::regular(size)) > width {
         size -= STEP;
     }
@@ -201,6 +207,14 @@ mod tests {
             assert_eq!(pen(&footing).face(size), Typeface::regular(size));
         }
         assert_eq!(pen(&footing).color, footing.ink.text.color);
+    }
+
+    #[test]
+    fn a_title_of_a_tall_script_takes_the_height_of_a_latin_one() {
+        for name in ["བོད", "หมอ", "\u{627}\u{644}"] {
+            let taken = size(name, 700.0) * script::leading(name);
+            assert!((taken - LARGEST * text::LEADING).abs() < 0.01, "{name}");
+        }
     }
 
     #[test]

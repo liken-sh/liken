@@ -35,7 +35,7 @@ const GAP: f32 = 26.0;
 // The least space between the captions of two neighbouring slots. A
 // caption may run a little past its slot's edges into the gap, but two
 // long captions that each took half the gap would read as one line.
-const CLEAR: f32 = 16.0;
+pub const CLEAR: f32 = 16.0;
 
 // The space between a slot and the caption line under it, wider than
 // the mark reaches.
@@ -648,10 +648,8 @@ mod tests {
         let slots = placed(&members, false);
         let region = area(0.0, 0.0, 1000.0, height(2));
         let band = caption_band(slot(region, &slots, 0.0, 0));
-        assert_eq!(
-            band.y + band.height + card::under(band).height,
-            region.y + HEADING + POSTER + FOOT + card::height(2)
-        );
+        let foot = band.y + band.height + card::under(band).height;
+        assert!((foot - (region.y + region.height)).abs() < 0.01, "{foot}");
     }
 
     #[test]

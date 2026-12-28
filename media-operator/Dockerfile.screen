@@ -83,20 +83,6 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo auditable build --release --locked -p media-display \
     && sh /cargo.sh /notices -p media-display
 
-# fonts-droid-fallback supplies Chinese, Japanese, and Korean glyphs.
-# Both screens show text that users write, and Source Sans 3 has none of
-# those characters, so without a fallback each one draws as a blank box.
-# The runtime images have no package manager, so this stage installs the
-# package from the same Debian snapshot as the vulkan base. snapshot.sh
-# comes from the `builder` build context, which is the vulkan directory,
-# and SNAPSHOT is vulkan's version.
-FROM debian AS fonts
-ARG SNAPSHOT
-COPY --from=builder snapshot.sh snapshot.sha256 /
-RUN sh /snapshot.sh "$SNAPSHOT" \
-    && apt-get install -y --no-install-recommends fonts-droid-fallback \
-    && rm -rf /var/lib/apt/lists/*
-
 # The idle image runs the Rust client that draws the idle screen. It is
 # separate from the operator's scratch image because the client needs a
 # graphics stack.
@@ -108,18 +94,20 @@ RUN sh /snapshot.sh "$SNAPSHOT" \
 # compositor image builds on the same base, so a node that runs both
 # stores one copy of Mesa.
 #
-# The binary embeds the brand's faces. The toolkit finds every other
-# face, such as the fallback fonts, in /usr/share/fonts.
+# The binary embeds the brand's faces, which have the Latin, Greek, and
+# Cyrillic scripts. The toolkit finds the font of every other script in
+# /usr/share/fonts, and liken-iced gives the order.
 FROM vulkan AS idle
 
-COPY --from=fonts /usr/share/fonts/truetype/droid /usr/share/fonts/truetype/droid
-COPY --from=fonts /usr/share/doc/fonts-droid-fallback/copyright /usr/share/doc/fonts-droid-fallback/copyright
+# This copy comes before any other, so each image on the same base shares
+# one copy of the fonts on a node.
+COPY --link --from=fonts / /
 
 COPY --from=build-idle /src/target/release/idle-screen /idle-screen
 COPY --from=build-idle /notices /
 # The SIL Open Font License requires the license to ship with the
 # embedded faces.
-COPY --from=brand fonts/LICENSE.md /usr/share/doc/source-sans-3/LICENSE.md
+COPY --from=brand fonts/LICENSE.md /usr/share/doc/noto-sans/LICENSE.md
 
 # Runs the binary at build time. --help opens no window and needs no
 # compositor, so this proves that the linked libraries resolve and the
@@ -136,18 +124,13 @@ ENTRYPOINT ["/idle-screen"]
 # over the film, on the same base as the idle image.
 FROM vulkan AS display
 
-COPY --from=fonts /usr/share/fonts/truetype/droid /usr/share/fonts/truetype/droid
-COPY --from=fonts /usr/share/doc/fonts-droid-fallback/copyright /usr/share/doc/fonts-droid-fallback/copyright
-
-# The binary embeds the same faces. The files in /usr/share/fonts
-# make the family resolve when the toolkit looks it up by name.
-COPY --from=brand fonts/SourceSans3-Regular.otf \
-     fonts/SourceSans3-It.otf \
-     fonts/LICENSE.md \
-     /usr/share/fonts/opentype/source-sans-3/
+# As in the idle image, the fonts come before any other copy.
+COPY --link --from=fonts / /
 
 COPY --from=build-display /src/target/release/media-display /media-display
 COPY --from=build-display /notices /
+# As in the idle image, the license ships with the embedded faces.
+COPY --from=brand fonts/LICENSE.md /usr/share/doc/noto-sans/LICENSE.md
 
 # The display binary has no flag that prints and exits, so this build
 # step runs the loader's --list mode, which fails when a linked library

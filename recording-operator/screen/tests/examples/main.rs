@@ -8,6 +8,7 @@
 mod dark;
 mod live;
 mod melody;
+mod names;
 mod older;
 mod page;
 mod pitch;
@@ -18,6 +19,11 @@ mod studio;
 use image::Rgb;
 use studio::{LAPTOP, RACK, Studio, example, tracks};
 use studio_screen::look;
+
+/// The right edge of the levels, and the start of the time axis, on a page whose
+/// rows are all below each other.
+const NUMBER: u32 = 516;
+const FROM: u32 = 560;
 
 /// What the edge of the surface looks like.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -469,7 +469,7 @@ impl Sheet<'_> {
                 (color, ground)
             }
         };
-        let base = top + height / 2. + 0.33 * grid.text;
+        let base = look::centered(top + height / 2., grid.text);
         let value = pen::width(&row.value, grid.text);
         let gap = if row.value.is_empty() { 0. } else { 14. };
         let mut left = lane.left;

@@ -30,8 +30,8 @@ use crate::views::across::Across;
 use crate::views::footing::{self, Footing};
 use crate::views::ink;
 use crate::views::{
-    area, band, buttons, byline, card, curtain, header, people, ratings, screen, strip, text,
-    watch as line,
+    area, band, buttons, byline, card, clock, curtain, header, people, ratings, screen, strip,
+    text, watch as line,
 };
 
 // The width of the column of text. The page keeps its own color this far, and
@@ -47,7 +47,7 @@ const MARKS_WIDTH: f32 = 1060.0;
 // is.
 const LOGO_WIDTH: f32 = 460.0;
 const LOGO_HEIGHT: f32 = 80.0;
-const LOGO_TOP: f32 = 67.0;
+const LOGO_TOP: f32 = clock::middle() - LOGO_HEIGHT / 2.0;
 
 // The top of the first line under the logo.
 const FACTS_TOP: f32 = 169.0;

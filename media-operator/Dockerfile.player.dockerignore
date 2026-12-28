@@ -2,13 +2,14 @@
 # change to any other file does not rebuild this image. The Go build
 # reads the module files, the root package's Go sources,
 # `openapi.json`, which the package embeds, and `edl/`. The final stage
-# copies the test pattern files in `patterns/`.
+# copies the test pattern files in `patterns/` and `fontconfig/`.
 *
 !go.mod
 !go.sum
 !*.go
 !openapi.json
 !edl/
+!fontconfig/
 !patterns/*.mkv
 # go build reads no test file or testdata.
 **/*_test.go

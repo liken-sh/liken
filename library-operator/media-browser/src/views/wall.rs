@@ -19,7 +19,7 @@ use iced_winit::core::Rectangle;
 use super::{Card, area, asked, card, pictured, progress, scroll, text};
 use crate::art::Art;
 use crate::audience::faces::Faces;
-use crate::look::{self, Ink, Pen, Typeface};
+use crate::look::{self, Ink, Pen};
 
 /// The column count of a wall of posters, fixed so focus movement is a function of
 /// the index alone and never of the window size.
@@ -61,9 +61,11 @@ pub const POSTER_SHARE: f32 = 0.84;
 
 // The space between a slot and the line under it, and the space under
 // that line before the next row. Both are wider than the mark reaches, so
-// no mark ever touches a caption or the row above.
-const GAP: f32 = 12.0;
-const FOOT: f32 = 14.0;
+// no mark ever touches a caption or the row above. They are no wider than
+// that needs, because a 1080 screen shows two rows of posters, and the last
+// line under the second one has to stand clear of the screen's edge.
+const GAP: f32 = 11.0;
+const FOOT: f32 = 12.0;
 
 /// The wall's cell measures, derived from the viewport width, the slot
 /// ratio, and the column count.
@@ -115,7 +117,12 @@ pub fn below(lines: usize) -> f32 {
 /// line centred past both of the cell's edges, and the clip cuts off its
 /// first and last letters.
 pub fn band(region: Rectangle, columns: usize) -> f32 {
-    cells(region.width, POSTER, columns).width
+    caption_width(&cells(region.width, POSTER, columns))
+}
+
+/// The width of the caption band of one of these cells.
+pub fn caption_width(cells: &Cells) -> f32 {
+    cells.width - super::strip::CLEAR
 }
 
 /// A cell is wider than the art inside it, by the gutter that holds the
@@ -144,12 +151,13 @@ pub fn slot(cells: &Cells, index: usize, offset: f32, columns: usize) -> Rectang
 }
 
 /// The band one slot's caption draws in: one line, under the slot and
-/// inside its own cell, so no caption ever runs under a neighbour's.
+/// inside its own cell, with the space of a strip's captions between it and
+/// its neighbour's.
 pub fn caption(cells: &Cells, slot: Rectangle) -> Rectangle {
     area(
-        slot.center_x() - cells.width / 2.0,
+        slot.center_x() - caption_width(cells) / 2.0,
         slot.y + slot.height + GAP,
-        cells.width,
+        caption_width(cells),
         text::height(1, look::CAPTION),
     )
 }
@@ -161,23 +169,13 @@ pub fn under(cells: &Cells, slot: Rectangle) -> Rectangle {
 
 /// The words and the pen one slot's caption draws in: the slot's own
 /// line, muted, and the facts of the slot that holds focus, bright. The
-/// focused slot draws the whole facts that fit the band's character
-/// estimate, so the caption never cuts inside a fact.
-pub fn captioned<'a, T: Card>(
-    ink: &Ink,
-    item: &'a T,
-    focused: bool,
-    chars: usize,
-) -> (&'a str, Pen) {
+/// focused slot draws the whole facts that fit a band this wide, so the
+/// caption never cuts inside a fact.
+pub fn captioned<'a, T: Card>(ink: &Ink, item: &'a T, focused: bool, width: f32) -> (&'a str, Pen) {
     match focused {
-        true => (item.line_fitting(chars), ink.text),
+        true => (item.line_fitting(&|line| card::fits(line, width)), ink.text),
         false => (item.caption(), ink.muted),
     }
-}
-
-/// How many characters one caption band holds.
-pub fn caption_fits(cells: &Cells) -> usize {
-    text::fits(Typeface::regular(look::CAPTION), cells.width)
 }
 
 /// The offset that keeps the focused row of a whole wall centered in a
@@ -232,7 +230,6 @@ pub fn draw<T: Card, A: Art>(
     grid: &Grid<'_, T>,
 ) {
     let cells = lined(grid.region.width, grid.ratio, grid.columns, grid.lines);
-    let chars = caption_fits(&cells);
     let range = scroll::visible(
         grid.offset,
         grid.region.height,
@@ -289,7 +286,7 @@ pub fn draw<T: Card, A: Art>(
         }
         match grid.lines {
             1 => {
-                let (content, color) = captioned(ink, item, focused, chars);
+                let (content, color) = captioned(ink, item, focused, band.width);
                 written(frame, band, content, color);
             }
             _ => card::draw(frame, ink, item, band, grid.faces),
@@ -345,6 +342,7 @@ fn library_of<'a, T: Card>(item: &'a T, grid: &'a str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::look::Typeface;
     use crate::views::{REACH, marked, underlined};
 
     // The two walls this screen draws: posters six across, and episode
@@ -363,8 +361,8 @@ mod tests {
             NAME
         }
 
-        fn line_fitting(&self, chars: usize) -> &str {
-            match LINE.chars().count() <= chars {
+        fn line_fitting(&self, fits: &dyn Fn(&str) -> bool) -> &str {
+            match fits(LINE) {
                 true => LINE,
                 false => NAME,
             }
@@ -450,8 +448,8 @@ mod tests {
         let caption = caption(&cells, slot);
         let under = under(&cells, slot);
         assert_eq!(under.y, caption.y + caption.height);
-        assert_eq!(under.x, caption.x);
-        assert_eq!(under.width, caption.width);
+        assert!((under.center_x() - caption.center_x()).abs() < 0.01);
+        assert!(under.width < cells.width);
     }
 
     #[test]
@@ -511,7 +509,7 @@ mod tests {
             let slot = slot(&cells, 0, 0.0, columns);
             let band = caption(&cells, slot);
             assert_eq!(band.height, text::height(1, look::CAPTION));
-            assert_eq!(band.width, cells.width);
+            assert!(band.width < cells.width);
             assert!(band.y > slot.y + slot.height);
         }
     }
@@ -528,40 +526,51 @@ mod tests {
         }
     }
 
+    // A wall at rest on a 1080 screen shows two rows of posters. The last
+    // line under the second one ends where it did when the page was drawn,
+    // about nine pixels over the edge.
     #[test]
-    fn a_caption_stays_inside_its_own_cell() {
+    fn the_lines_of_the_second_row_stand_off_the_foot_of_the_screen() {
+        let content = crate::views::screen::region(area(0.0, 0.0, 1920.0, 1080.0));
+        let grid = columned(content, COLUMNS);
+        let cells = lined(grid.width, POSTER, COLUMNS, 2);
+        let last = under(&cells, slot(&cells, COLUMNS, 0.0, COLUMNS));
+        let foot = crate::views::band::HEIGHT + HEAD + last.y + last.height;
+        assert!(foot <= 1080.0 - 8.5, "the last line ends at {foot}");
+    }
+
+    #[test]
+    fn a_caption_stays_clear_of_its_neighbours() {
         let cells = cells(1920.0, POSTER, COLUMNS);
         let first = caption(&cells, slot(&cells, 0, 0.0, COLUMNS));
-        assert_eq!(first.x, 0.0);
-        let last = caption(&cells, slot(&cells, COLUMNS - 1, 0.0, COLUMNS));
-        assert_eq!(last.x + last.width, 1920.0);
+        let next = caption(&cells, slot(&cells, 1, 0.0, COLUMNS));
+        let between = next.x - (first.x + first.width);
+        assert!((between - super::super::strip::CLEAR).abs() < 0.01);
+    }
+
+    // The width of the whole line.
+    fn drawn() -> f32 {
+        text::measured(LINE, Typeface::regular(look::CAPTION))
     }
 
     #[test]
     fn the_focused_caption_is_bright_and_carries_the_facts() {
-        let (content, color) = captioned(&Ink::black(), &Slot, true, LINE.chars().count());
+        let (content, color) = captioned(&Ink::black(), &Slot, true, drawn());
         assert_eq!(content, LINE);
         assert_eq!(color, Ink::black().text);
     }
 
     #[test]
     fn a_focused_caption_wider_than_its_band_gives_facts_up() {
-        let (content, _) = captioned(&Ink::black(), &Slot, true, LINE.chars().count() - 1);
+        let (content, _) = captioned(&Ink::black(), &Slot, true, drawn() - 1.0);
         assert_eq!(content, NAME);
     }
 
     #[test]
     fn every_other_caption_is_muted_and_carries_the_name() {
-        let (content, color) = captioned(&Ink::black(), &Slot, false, 0);
+        let (content, color) = captioned(&Ink::black(), &Slot, false, 0.0);
         assert_eq!(content, NAME);
         assert_eq!(color, Ink::black().muted);
-    }
-
-    #[test]
-    fn a_wider_cell_holds_more_of_the_focused_line() {
-        let posters = caption_fits(&cells(1920.0, POSTER, COLUMNS));
-        assert_eq!(posters, text::fits(Typeface::regular(look::CAPTION), 320.0));
-        assert!(caption_fits(&cells(1920.0, STILL, 4)) > posters);
     }
 
     #[test]

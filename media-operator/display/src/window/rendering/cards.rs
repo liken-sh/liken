@@ -239,9 +239,10 @@ async fn the_up_next_picture_has_the_cards_corners() {
     let frame = overlay.frame();
     let grey = |x: u32, y: u32| frame.0.get_pixel(x, y)[0] > 150;
     let left = EDGES.1 - 440;
-    assert!(grey(left + 40, 342), "no picture");
+    let top = crate::upnext::CARD_TOP as u32;
+    assert!(grey(left + 40, top + 4), "no picture");
     for x in [left + 1, EDGES.1 - 2] {
-        assert!(!grey(x, 340), "a square corner at {x}");
-        assert!(grey(x, 400), "the picture stops short at {x}");
+        assert!(!grey(x, top + 2), "a square corner at {x}");
+        assert!(grey(x, top + 62), "the picture stops short at {x}");
     }
 }

@@ -73,6 +73,16 @@ fn the_playback_row_and_its_bar_fit_inside_the_header() {
     }
 }
 
+// The focus mark stands outside the first button, and the plot over it can
+// take every line the header gives it.
+#[test]
+fn a_plot_of_every_line_stands_clear_of_the_lines_around_it() {
+    let head = Head::of(false);
+    let foot = head.plot + text::height(PLOT_LINES, look::PLOT);
+    assert!(foot + 3.0 <= head.play - REACH, "{foot} meets the mark");
+    assert!(head.aired + text::height(1, look::FACTS) + 3.0 <= head.plot);
+}
+
 // The ground scrolls with the header, a little faster. The art ends a little
 // under the header at rest, never reaches further over the rows than that, and
 // is gone when the first row comes to rest under the clock.
@@ -90,10 +100,9 @@ fn the_art_of_the_page_has_left_the_frame_when_a_row_comes_to_rest() {
 
 #[test]
 fn a_still_carries_the_two_lines_of_a_card_under_it() {
-    assert_eq!(
-        cells().height,
-        wall::cells(WIDTH, wall::STILL, COLUMNS).height + text::height(1, look::FACE)
-    );
+    let one = wall::cells(WIDTH, wall::STILL, COLUMNS).height;
+    let more = cells().height - one;
+    assert!((more - text::height(1, look::FACE)).abs() < 0.01, "{more}");
 }
 
 #[test]

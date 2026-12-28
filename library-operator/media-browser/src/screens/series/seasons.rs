@@ -143,11 +143,7 @@ fn labels(seasons: &[Season], count: usize) -> Vec<String> {
 
 // The longest label, which is the one the rail has to hold.
 fn longest(labels: &[String]) -> &str {
-    labels
-        .iter()
-        .max_by_key(|label| label.chars().count())
-        .map(String::as_str)
-        .unwrap_or_default()
+    rail::longest(labels.iter().map(String::as_str))
 }
 
 // The seasons one bar of a rail of `count` bars covers, as the first and

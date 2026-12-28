@@ -408,8 +408,7 @@ mod tests {
         assert!(skip.draws_outside(false));
     }
 
-    /// The button has room over row 880, where the figures of the scrubber's
-    /// time label start.
+    /// The button has room over the figures of the scrubber's time label.
     #[test]
     fn the_button_is_on_the_chips_row_at_the_left_margin() {
         let cases = [
@@ -420,16 +419,16 @@ mod tests {
         for (kind, words) in cases {
             let line = pill_line(kind);
             assert_eq!(line.content, words);
-            assert_eq!(line.at, Point::new(96.0, 833.0));
+            assert_eq!(line.at, Point::new(96.0, CHIP_Y + CHIP_H / 2.0));
             assert_eq!(line.anchor, Anchor::Left);
             assert_eq!(line.size, theme::type_scale::TINY);
 
             let shape = pill_box(kind);
             assert_eq!(shape.x, 72.0);
-            assert_eq!(shape.y, 810.0);
-            assert_eq!(shape.height, 46.0);
+            assert_eq!(shape.y, CHIP_Y - 9.0);
+            assert_eq!(shape.height, CHIP_H + 18.0);
             assert_eq!(shape.center().y, line.at.y, "the label centres in the box");
-            assert!(shape.y + shape.height + theme::CARD_ROOM <= 880.0);
+            assert!(shape.y + shape.height + theme::CARD_ROOM <= crate::scrubber::figures_top());
             let room = measure(words, theme::type_scale::TINY) + 48.0;
             assert!((shape.width - room).abs() < 0.01);
         }

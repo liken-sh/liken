@@ -12,7 +12,10 @@ points to and writes a 256 by 256 pixel square thumbnail of it to
 `status.thumbnail`. Every screen draws that field, so a new picture
 appears on every screen without a restart. A `Person` with no picture
 gets a thumbnail of their initials in white, on a background color
-that the operator picks from the `Person`'s name.
+that the operator picks from the `Person`'s name. The initials are the
+first letter of `spec.nickname`, or of the first and the last word of
+`spec.displayName`, and the name can be in any script. An Arabic or
+Hebrew name has its first initial on the right.
 
 ## Name the picture
 

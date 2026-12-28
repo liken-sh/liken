@@ -17,6 +17,7 @@ use iced::{Point, Size};
 use crate::canvas::Canvas;
 use crate::film::Film;
 use crate::presentation::Presentation;
+use crate::scrubber;
 use crate::theme;
 
 pub mod bitmap;
@@ -31,7 +32,7 @@ use trickplay::Sheets;
 /// The largest box the logo can fill, in canvas coordinates. It starts
 /// at the title line and is about as tall as that line, so the second
 /// line below it stays clear.
-const LOGO_MAX_W: f32 = 760.0;
+pub(crate) const LOGO_MAX_W: f32 = 760.0;
 const LOGO_MAX_H: f32 = 110.0;
 
 /// The box a scrub thumbnail fits in, in canvas coordinates. The
@@ -41,7 +42,7 @@ const TILE_H: f32 = 220.0;
 
 /// The y coordinate of the thumbnail's bottom edge, above the time
 /// label and the scrub bar.
-const TILE_BOTTOM_Y: f32 = 860.0;
+const TILE_BOTTOM_Y: f32 = scrubber::TOP.floor() - 10.0;
 /// The y coordinate of the top of the tallest thumbnail. Subtitles move
 /// above it while a thumbnail shows.
 pub const TILE_TOP: f32 = TILE_BOTTOM_Y - TILE_H;
@@ -1237,9 +1238,9 @@ mod tests {
     fn the_tile_is_centered_on_the_playhead_and_clamped_to_the_screen() {
         let tile = picture(360, 220).expect("a tile");
         for (cursor, at) in [
-            (960.0, Point::new(780.0, 640.0)),
-            (96.0, Point::new(0.0, 640.0)),
-            (1824.0, Point::new(1560.0, 640.0)),
+            (960.0, Point::new(780.0, TILE_TOP)),
+            (96.0, Point::new(0.0, TILE_TOP)),
+            (1824.0, Point::new(1560.0, TILE_TOP)),
         ] {
             assert_eq!(tile_at(&canvas(), &tile, cursor), at, "at {cursor}");
         }

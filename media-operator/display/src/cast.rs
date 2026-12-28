@@ -39,6 +39,7 @@ use std::collections::hash_map::Entry;
 
 use iced::{Point, Rectangle, Size};
 use jiff::civil::Date;
+use liken_iced::screen::line_box;
 use serde_json::Value;
 
 use crate::art::Art;
@@ -46,6 +47,7 @@ use crate::canvas::{Anchor, Brush, Canvas, Line, clip};
 use crate::film::Film;
 use crate::header::BETWEEN;
 use crate::theme;
+use crate::upnext::CHIP_TOP;
 
 /// The size of the portrait, which the decoded image fills.
 pub const PORTRAIT_W: f32 = 57.0;
@@ -53,12 +55,12 @@ pub const PORTRAIT_H: f32 = 76.0;
 
 /// The card's text sizes. The row shows while the film plays, so its text is
 /// smaller than the control bar's, and the cards cover less of the picture.
-const NAME_SIZE: f32 = 30.0;
-const LINE_SIZE: f32 = 24.0;
+const NAME_SIZE: f32 = line_box(22.6);
+const LINE_SIZE: f32 = line_box(18.1);
 
 /// The size of one card and the space between two cards. The card is wide
 /// enough for a long name and for the ages line at these text sizes.
-const CARD_W: f32 = 330.0;
+const CARD_W: f32 = 362.0;
 const CARD_H: f32 = PORTRAIT_H + 2.0 * PAD;
 const GAP: f32 = 14.0;
 const PAD: f32 = 8.0;
@@ -67,8 +69,8 @@ const TEXT_GAP: f32 = 12.0;
 /// The top edge of the cards and of the heading. The cards end above the
 /// skip control and the up-next chip, so the row stays in place when either
 /// one appears.
-const ROW_TOP: f32 = 682.0;
-const HEADING_Y: f32 = 646.0;
+const ROW_TOP: f32 = CHIP_TOP - theme::CARD_ROOM - INSET - CARD_H;
+const HEADING_Y: f32 = (ROW_TOP - 4.0 - theme::type_scale::TINY).floor();
 /// The highest y that the row draws at, the top of the heading.
 pub const TOP: f32 = HEADING_Y - INSET;
 /// The space over the heading and under the people on the row's card.
@@ -80,10 +82,11 @@ const SIDE: f32 = theme::CARD_PAD_X - PAD;
 const ROW_X: f32 = theme::MARGIN_X - PAD;
 const HEADING: &str = "In this scene";
 
-/// The offset from the card's top edge to the top of each line of text.
-const NAME_Y: f32 = 5.0;
-const CHARACTER_Y: f32 = 34.0;
-const AGES_Y: f32 = 58.0;
+/// The offset from the card's top edge to the top of each line of text. The
+/// three lines are one block in the middle of the card.
+const NAME_Y: f32 = (CARD_H - NAME_SIZE - 2.0 * LINE_SIZE) / 2.0;
+const CHARACTER_Y: f32 = NAME_Y + NAME_SIZE;
+const AGES_Y: f32 = CHARACTER_Y + LINE_SIZE;
 
 /// The least strength of the portrait of a person who has left the picture.
 const DIMMEST: f32 = 0.25;
@@ -950,6 +953,21 @@ mod tests {
         );
         assert_eq!(ages(&jane, None, today).as_deref(), Some("60 today"));
         assert_eq!(ages(&Person::default(), released, today), None);
+    }
+
+    /// The longest ages line of a real person fits in a card whole, because a
+    /// cut one loses the year.
+    #[test]
+    fn the_longest_ages_line_fits_in_a_card() {
+        let person = Person {
+            born: Some(date(1900, 1, 1)),
+            died: Some(date(2008, 8, 8)),
+            ..Person::default()
+        };
+        let line = ages(&person, Some(date(2008, 1, 2)), date(2026, 1, 1)).unwrap();
+        assert_eq!(line, "108 in this film  \u{00B7}  passed in 2008");
+        let room = CARD_W - PORTRAIT_W - TEXT_GAP - 2.0 * PAD;
+        assert_eq!(clip(&line, LINE_SIZE, room), line);
     }
 
     #[test]

@@ -470,6 +470,7 @@ fn library_item(entry: LibraryEntry) -> Item {
         franchise: None,
         aside: false,
         by: Vec::new(),
+        matched: false,
         said: None,
     }
 }
@@ -502,6 +503,7 @@ fn genre_item(entry: GenreEntry) -> Item {
         franchise: None,
         aside: false,
         by: Vec::new(),
+        matched: false,
         said: None,
     }
 }
@@ -552,6 +554,7 @@ fn franchise_item(entry: FranchiseEntry) -> Item {
         franchise: None,
         aside: false,
         by: Vec::new(),
+        matched: false,
         said: None,
     }
 }
@@ -679,10 +682,8 @@ mod tests {
             ) <= band
         );
         assert!(
-            crate::views::text::measured(
-                &items[0].under_fitted,
-                crate::look::Typeface::regular(crate::look::FACE)
-            ) <= band
+            crate::views::card::under_width(&items[0].under_fitted)
+                <= crate::views::card::under_room(band)
         );
     }
 

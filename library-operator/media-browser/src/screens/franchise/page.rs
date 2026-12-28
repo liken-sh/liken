@@ -475,7 +475,7 @@ fn thin(frame: &mut canvas::Frame<Renderer>, cell: &Cell, bounds: Rectangle) {
                 .with_width(width)
         },
     );
-    let title = text::cut(
+    let title = text::measured_cut(
         &cell.name,
         Typeface::regular(look::DETAIL),
         bounds.width / 2.0,
@@ -718,7 +718,7 @@ mod tests {
             ("Wardens of S.T.O.N.E.", "2027"),
             ("A Franchise Entry Whose Name Runs On", ""),
         ] {
-            let title = text::cut(name, Typeface::regular(look::DETAIL), row.width / 2.0);
+            let title = text::measured_cut(name, Typeface::regular(look::DETAIL), row.width / 2.0);
             let (_, at) = thin_words(&title, row);
             let (note, band) = thin_note("Coming 15 December 2027", facts, at, row);
             assert_eq!(note, "Coming 15 December 2027", "{name}");
@@ -739,7 +739,7 @@ mod tests {
     #[test]
     fn a_note_the_room_beside_the_title_cannot_hold_is_cut_by_the_shaper() {
         let row = area(100.0, 200.0, 250.0, wall::THIN);
-        let title = text::cut(
+        let title = text::measured_cut(
             "Tidewards",
             Typeface::regular(look::DETAIL),
             row.width / 2.0,

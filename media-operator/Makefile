@@ -94,7 +94,7 @@ patterns/%.mkv:
 # shown on the screen.
 SPEAKERS := FL:Front_left FC:Center FR:Front_right SR:Side_right \
 	BR:Back_right BL:Back_left SL:Side_left LFE:Subwoofer
-SPEAKER_FONT := ../brand/fonts/SourceSans3-Regular.otf
+SPEAKER_FONT := ../brand/fonts/NotoSans-Regular.ttf
 
 patterns/speakers-1280x720.mkv: $(SPEAKER_FONT)
 	work=$$(mktemp -d) && trap 'rm -rf "$$work"' EXIT && \

@@ -19,16 +19,16 @@ use crate::look::{self, Ink, Typeface};
 /// The height the band takes off the top of the frame. A screen's rows
 /// start at its bottom edge. The strip draws the clock over the band. A
 /// row that reached the clock's line would scroll under the reading. So
-/// the band holds that line and the air under it.
-pub const HEIGHT: f32 = screen::MARGIN_Y + clock::BOX + AIR;
-
-// The air between the clock's line and the first row of a screen.
-const AIR: f32 = 30.0;
+/// the band holds that line and the air under it. The height is a number of
+/// its own and does not follow the clock's line box, because every row of
+/// every wall stands under it, and a font with a taller box would push the
+/// last line of a wall onto the bottom edge of the screen.
+pub const HEIGHT: f32 = 154.0;
 
 /// How far the heading rises over the band's line to make room for a
 /// note under it, and how far under that line the note sits.
-const RISE: f32 = 11.0;
-const DROP: f32 = 13.0;
+const RISE: f32 = 12.0;
+const DROP: f32 = 14.0;
 
 /// Draw the band. `heading` is what the screen is about, and `note` is
 /// the one line under it, or nothing.
@@ -61,7 +61,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, heading: &str, note
         crate::views::ink::ink(
             frame,
             label(
-                &text::cut(note, Typeface::regular(look::CAPTION), width / 2.0),
+                &text::measured_cut(note, Typeface::regular(look::CAPTION), width / 2.0),
                 Point::new(screen::MARGIN_X, clock::middle() + DROP),
                 look::CAPTION,
                 Ink::black().faint,
@@ -111,10 +111,21 @@ pub fn layer<'a>(heading: &'a str, note: &'a str) -> Element<'a, Infallible, The
 mod tests {
     use super::*;
 
+    // The letters under the heading's baseline, such as a p, end a little
+    // over the capitals of the note. The font has the baseline 0.388 of the
+    // size under the middle of a line, a p 0.24 under the baseline, and a
+    // capital 0.714 over it.
+    #[test]
+    fn a_note_stands_clear_of_the_letters_of_the_heading() {
+        let heading = (0.388 + 0.24) * look::NAME - RISE;
+        let note = (0.388 - 0.714) * look::CAPTION + DROP;
+        assert!(note - heading >= 3.0, "{}", note - heading);
+    }
+
     // A row that reached the clock's line would scroll under the
     // reading, so the band holds the whole line box and the air under it.
     #[test]
     fn the_band_clears_the_clock_s_line() {
-        const { assert!(HEIGHT > screen::MARGIN_Y + clock::BOX) };
+        const { assert!(HEIGHT >= screen::MARGIN_Y + clock::BOX + 20.0) };
     }
 }

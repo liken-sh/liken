@@ -66,7 +66,7 @@ impl Song {
 /// The shortest step of the position that somebody can see, in seconds. It is a
 /// pixel of the chart on a page that is 1920 wide.
 pub fn step(chart: &Chart) -> f64 {
-    (chart.to - chart.from).max(1.) / 1340.
+    (chart.to - chart.from).max(1.) / 1300.
 }
 
 /// The page of a song, when it is the one that is open.

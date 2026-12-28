@@ -32,6 +32,7 @@
 
 pub mod copy;
 pub mod cue;
+pub mod house;
 pub mod lift;
 pub mod measurement;
 pub mod placement;

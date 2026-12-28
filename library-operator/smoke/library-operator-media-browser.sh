@@ -19,6 +19,8 @@ image=$1
 # as notices/check.sh describes.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
   usr/share/doc/rust/COPYRIGHT-library.html \
-  usr/share/doc/source-sans-3/LICENSE.md
+  usr/share/doc/noto-sans/LICENSE.md \
+  usr/share/doc/fonts/copyright \
+  usr/share/doc/liken/fonts.cdx.json
 
 docker run --rm "$image" --help

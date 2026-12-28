@@ -9,8 +9,8 @@ use studio_screen::song::{self, COUNT, Piece};
 use studio_screen::stream::Heard;
 
 use crate::live::cpu_time;
-use crate::pixels;
 use crate::studio::{LAPTOP, RACK, Studio, example, examples, tracks};
+use crate::{FROM, NUMBER, pixels};
 
 fn read(name: &str) -> Value {
     serde_json::from_str(&example(name)).unwrap()
@@ -91,8 +91,8 @@ fn played(line: &Value) -> Studio {
 }
 
 /// The rows of a song and the chart beside them.
-const LABELS: [u32; 4] = [46, 452, 440, 466];
-const CHART: [u32; 4] = [520, 452, 1340, 466];
+const LABELS: [u32; 4] = [46, 452, 480, 466];
+const CHART: [u32; 4] = [FROM, 452, 1860 - FROM, 466];
 
 fn area(picture: &RgbImage, [x, y, width, height]: [u32; 4]) -> RgbImage {
     image::imageops::crop_imm(picture, x, y, width, height).to_image()
@@ -127,7 +127,7 @@ fn the_colors_of_a_song_say_what_is_saved_now() {
 /// The position of the chart, from the white line across the lowest row.
 fn position(picture: &RgbImage) -> Option<u32> {
     let bright = |x: &u32| picture.get_pixel(*x, 900).0[1] > 200;
-    (520..1860).find(bright)
+    (FROM..1860).find(bright)
 }
 
 /// `control` sends a line only when something changes.
@@ -137,8 +137,8 @@ fn the_position_runs_on_between_two_lines() {
     let before = position(&studio.draw("runs")).unwrap();
     studio.wait(2);
     let after = position(&studio.draw("runs")).unwrap();
-    // A minute has 1340 pixels.
-    assert!((43..=46).contains(&(after - before)), "{before} to {after}");
+    // A minute has 1300 pixels.
+    assert!((42..=45).contains(&(after - before)), "{before} to {after}");
 }
 
 /// A song can be open for hours, also while the room is being saved.
@@ -209,7 +209,7 @@ fn a_take_over_a_layer_leaves_it_pale_after_the_position() {
         .unwrap() as u32;
     let from = rows[row as usize]["takeFrom"].as_f64().unwrap();
     let to = line["page"]["chart"]["position"].as_f64().unwrap();
-    let x = |at: f64| 520 + (at / 60. * 1340.) as u32;
+    let x = |at: f64| FROM + (at / 60. * 1300.) as u32;
     let part = |left: u32, right: u32| {
         let place = [left + 4, 452 + row * 42 + 2, right - left - 8, 38];
         let part = area(&picture, place);
@@ -286,9 +286,9 @@ fn a_long_state_stays_clear_of_the_clock() {
         let mut studio = Studio::new(LAPTOP);
         studio.hear_until(&line.to_string(), 1);
         let picture = studio.draw("state");
-        let written = pixels(&area(&picture, [60, 20, 400, 60]), look::text());
+        let written = pixels(&area(&picture, [60, 20, 440, 60]), look::text());
         assert!(written > 1000, "{state}: {written}");
-        let gap = area(&picture, [492, 12, 26, 80]);
+        let gap = area(&picture, [FROM - 28, 12, 26, 80]);
         let ground = gap.get_pixel(0, 0);
         assert!(gap.pixels().all(|pixel| pixel == ground), "{state}");
     }
@@ -297,26 +297,78 @@ fn a_long_state_stays_clear_of_the_clock() {
 /// A key, a badge or a lit row must not hide a name that was whole without them.
 #[test]
 fn an_input_with_a_key_and_a_badge_keeps_its_place() {
-    let picture = |row: Value| {
+    let picture = |i: usize, row: Value| {
         let mut line = read("page-main-ready");
         for (field, value) in row.as_object().unwrap() {
-            line["page"]["rows"][1][field] = value.clone();
+            line["page"]["rows"][i][field] = value.clone();
         }
         let mut studio = Studio::new(LAPTOP);
         studio.hear_until(&line.to_string(), 1);
         studio.draw("input")
     };
-    let usual = picture(json!({}));
-    let muted = picture(json!({"muted": true}));
-    assert!(usual != muted);
-    let other = |y, height| {
-        let place = [0, y, 1920, height];
-        assert!(area(&usual, place) == area(&muted, place));
+    // The second one is the widest, with the numbers of two inputs after its name.
+    for i in [1, 2] {
+        let usual = picture(i, json!({}));
+        let muted = picture(i, json!({"muted": true}));
+        assert!(usual != muted);
+        let top = 452 + 80 * i as u32;
+        let other = |y, height| {
+            let place = [0, y, 1920, height];
+            assert!(area(&usual, place) == area(&muted, place), "{i}");
+        };
+        other(0, top);
+        other(top + 80, 1000 - top);
+        let name = [46, top, 322, 80];
+        assert!(area(&usual, name) == area(&muted, name), "{i}");
+    }
+}
+
+/// The columns of a label with ink in them, without the padding of its row.
+fn ink(picture: &RgbImage, top: u32, height: u32) -> Vec<u32> {
+    let row = area(picture, [50, top + 4, NUMBER - 50, height - 8]);
+    let ground = i32::from(row.get_pixel(0, 0).0[1]);
+    let ink =
+        |x: &u32| (0..row.height()).any(|y| i32::from(row.get_pixel(*x, y).0[1]) > ground + 25);
+    (0..row.width()).filter(ink).map(|x| x + 50).collect()
+}
+
+/// An input with two numbers and a badge has the widest label of the main page. The
+/// badge must not look like a part of the numbers.
+#[test]
+fn the_numbers_of_a_muted_pair_stand_clear_of_its_badge() {
+    let draw = |muted: bool| {
+        let mut line = read("page-main-recording");
+        let row = &mut line["page"]["rows"][2];
+        assert_eq!(row["name"], json!("overhead"));
+        assert_eq!(row["print"], json!(["in 3·4"]));
+        row["muted"] = json!(muted);
+        let mut studio = Studio::new(LAPTOP);
+        studio.hear_until(&line.to_string(), 1);
+        ink(&studio.draw("muted-pair"), 612, 80)
     };
-    other(0, 532);
-    other(612, 468);
-    let name = [46, 532, 250, 80];
-    assert!(area(&usual, name) == area(&muted, name));
+    let (usual, muted) = (draw(false), draw(true));
+    let badge = *muted.iter().find(|x| !usual.contains(x)).expect("a badge");
+    let numbers = *usual.iter().rfind(|x| **x < badge).unwrap();
+    assert!(numbers > 300, "the numbers end at {numbers}");
+    assert!(badge - numbers >= 40, "{numbers} to {badge}");
+}
+
+/// A sound with a long name has its channel and also its place in the synthesizer.
+#[test]
+fn a_sound_with_a_long_name_has_its_channel_and_its_place() {
+    let mut line = read("ready-play-along-starting");
+    let mut draw = |bank: &str| {
+        let part = &mut line["instruments"][0]["parts"][0];
+        assert_eq!(part["patch"], json!("Slow Copper Pad"));
+        part["bank"] = json!(bank);
+        let mut studio = Studio::new(LAPTOP);
+        studio.hear_until(&line.to_string(), 1);
+        ink(&studio.draw("long-sound"), 831, 44)
+    };
+    let whole = *draw("PR-C 47").last().unwrap();
+    let channel = *draw("").last().unwrap();
+    assert!(channel + 60 < whole, "{channel} to {whole}");
+    assert!(whole + 20 < NUMBER, "it ends at {whole}");
 }
 
 /// The rows of the main page for all inputs of this line, as `control` makes them.

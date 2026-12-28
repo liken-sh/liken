@@ -15,7 +15,7 @@ use super::{
 use crate::{
     contract::Count,
     history::{ATTACK, DROPOUT, Note, Pitch, Reading, Tuned},
-    look::{mix, muted, text},
+    look::{self, mix, muted, text},
 };
 
 /// How far the band around the middle reaches, in cents.
@@ -273,9 +273,11 @@ impl Sheet<'_> {
                 x += 0.37 * size * 0.8 + 5.;
             }
         } else {
-            // The accidental is above the octave, so both are near the letter.
-            let above = base - 0.42 * size;
-            self.accidental(f, (x, above), accidental, 1.3 * small, color);
+            // The accidental is above the octave, so both are near the letter. The top
+            // of a flat is level with the top of the letter.
+            let sign = 1.3 * small;
+            let above = base - look::CAPITAL * size + note::FLAT * sign;
+            self.accidental(f, (x, above), accidental, sign, color);
         }
         self.text(f, (x, base), octave, small, color, Left);
     }

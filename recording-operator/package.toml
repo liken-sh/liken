@@ -10,9 +10,10 @@ license = "MIT"
 # library from the Debian snapshot, so they take the vulkan directory as
 # the context builder, for snapshot.sh, and vulkan's version as the
 # snapshot date. The screen's image runs on the vulkan base, and the
-# screen draws with brand's liken-iced crate and its fonts.
+# screen draws with brand's liken-iced crate and its font, and with the
+# image of fonts for every other script.
 [depends]
-components = ["brand", "kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
+components = ["brand", "fonts", "kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
 
 [docs]
 prefix = "recording"
@@ -133,3 +134,4 @@ description = "studio-screen, which shows on a monitor whether a studio is being
 context = "screen"
 file = "screen/Dockerfile"
 contexts = { brand = "brand", notices = "notices", toolchains = "toolchains" }
+smoke = "recording-operator/smoke/recording-operator-screen.sh"

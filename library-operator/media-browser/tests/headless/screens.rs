@@ -622,7 +622,7 @@ fn page_brightness(name: &str, status: Option<&str>) -> u8 {
 fn a_level_on_the_bus_draws_the_volume_row() {
     let frame = a_level_of("volume", "{\"level\":0.4,\"muted\":false}");
 
-    paints(&frame, BAR, media_browser::look::Ink::black().accent);
+    paints(&frame, bar(), media_browser::look::Ink::black().accent);
 }
 
 // The muted flag draws on the glyph alone, so the bar still fills to the
@@ -631,8 +631,12 @@ fn a_level_on_the_bus_draws_the_volume_row() {
 fn a_muted_level_draws_the_slash_on_the_glyph() {
     let frame = a_level_of("muted", "{\"level\":0.4,\"muted\":true}");
 
-    paints(&frame, BAR, media_browser::look::Ink::black().accent);
-    paints(&frame, GLYPH, media_browser::look::Ink::black().muted.color);
+    paints(&frame, bar(), media_browser::look::Ink::black().accent);
+    paints(
+        &frame,
+        glyph(),
+        media_browser::look::Ink::black().muted.color,
+    );
 }
 
 // The topic the operator names for a unit whose level it relays.
@@ -642,10 +646,21 @@ const VOLUME_TOPIC: &str = "liken/media/players/house/den/volume";
 // are read at. The row is in the top right corner: the number's box ends
 // on the screen's side margin, the bar is the 220 before the 84 the
 // number reserves, and a level of 0.4 fills the first 88 of it.
-// The glyph is 26 wide and 16 to the left of the bar, and the point
-// below is inside the speaker's driver box.
-const BAR: (u32, u32) = (1564, 74);
-const GLYPH: (u32, u32) = (1491, 75);
+// The glyph is 26 wide and 16 to the left of the bar, and its point is
+// inside the speaker's driver box, clear of the outline of the slash. Both
+// parts stand on the middle of the number's line, 56 from the top.
+fn on_the_row(x: u32, under: f32) -> (u32, u32) {
+    let line = media_browser::views::text::height(1, media_browser::look::ROW_NAME);
+    (x, (56.0 + line / 2.0 + under) as u32)
+}
+
+fn bar() -> (u32, u32) {
+    on_the_row(1564, 1.0)
+}
+
+fn glyph() -> (u32, u32) {
+    on_the_row(1491, 2.0)
+}
 
 // The broker sends one press on subscription. Capture the middle of
 // the four-second hold so the row has faded in and has yet to fade out.

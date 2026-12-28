@@ -128,6 +128,15 @@ pub fn cursor(bounds: Rectangle, text: &str) -> Rectangle {
     area(after, bounds.y + (bounds.height - SIZE) / 2.0, CURSOR, SIZE)
 }
 
+// The top left of the text's line, which stands on the middle of the box as
+// the cursor and the icon do.
+fn text_at(bounds: Rectangle) -> Point {
+    Point::new(
+        bounds.x + lead(),
+        bounds.center_y() - text::height(1, SIZE) / 2.0,
+    )
+}
+
 /// Draw the field in the strip of a frame this wide.
 pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, field: &TextField) {
     let bounds = bounds(width);
@@ -137,7 +146,7 @@ pub fn draw(frame: &mut canvas::Frame<Renderer>, width: f32, field: &TextField) 
     text::line(
         frame,
         field.text(),
-        Point::new(bounds.x + lead(), bar.y),
+        text_at(bounds),
         SIZE,
         Ink::black().text,
         bounds.width - lead() - PAD,
@@ -217,6 +226,14 @@ mod tests {
         assert_eq!(icon.x, bounds.x + PAD);
         assert!(icon.x + icon.width < bounds.x + lead());
         assert_eq!(icon.center_y(), bounds.center_y());
+    }
+
+    #[test]
+    fn the_line_of_the_text_stands_on_the_middle_of_the_box() {
+        let bounds = bounds(1920.0);
+        let middle = text_at(bounds).y + text::height(1, SIZE) / 2.0;
+        assert!((middle - bounds.center_y()).abs() < 0.01, "{middle}");
+        assert!((cursor(bounds, "").center_y() - middle).abs() < 0.01);
     }
 
     #[test]

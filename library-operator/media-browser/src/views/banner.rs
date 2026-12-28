@@ -60,19 +60,22 @@ pub fn height(page: f32) -> f32 {
 
 // The least the frame can be: the space over the head, the head, the
 // facts line, the genres line, the ratings row, the tagline, the gaps
-// between them, and the indicator row over the foot. Every size here is
-// a fixed number of pixels, so a page under about 967 pixels tall takes
-// this and not the share, and the column never runs into the indicators.
+// between them, and the indicator row over the foot. The frame is one
+// height for every title, so the genres and the tagline count as tall as
+// the tallest script draws them. The facts are figures, so they count as one
+// plain line. Every size here is a fixed number of pixels, so a page under
+// about 1070 pixels tall takes this and not the
+// share, and the column never runs into the indicators.
 fn least() -> f32 {
     TOP + LOGO_HEIGHT
         + LOGO_GAP
         + text::height(1, look::FACTS)
         + GAP
-        + text::height(1, look::FACTS)
+        + text::tallest(1, look::FACTS)
         + GAP
         + ratings::HEIGHT
         + GAP
-        + text::height(TAGLINE_LINES, look::TAGLINE)
+        + text::tallest(TAGLINE_LINES, look::TAGLINE)
         + INDICATOR_HEIGHT
         + FOOT
 }
@@ -202,7 +205,7 @@ pub fn draw<A: Art>(
     // many of them never pushes the blocks under it down.
     let taken = text::block(
         frame,
-        &text::cut(banner.genres, Typeface::regular(look::FACTS), column),
+        &text::measured_cut(banner.genres, Typeface::regular(look::FACTS), column),
         stack.at(),
         look::FACTS,
         ink.muted,
@@ -274,7 +277,7 @@ mod tests {
 
     #[test]
     fn a_short_page_gives_the_frame_the_height_its_text_needs() {
-        assert_eq!(height(720.0), 389.0);
+        assert_eq!(height(720.0), least().ceil());
         assert!(height(720.0) > 720.0 * SHARE);
     }
 
@@ -290,31 +293,39 @@ mod tests {
         assert!(first.y > region.y + region.height / 2.0);
     }
 
-    // The tallest the text column gets: the head, the facts line, the
-    // genres line, the ratings row, the tagline, and a gap between each
-    // two of them.
-    fn column() -> f32 {
+    // The text column of a title that has every line and a tagline that runs
+    // past its last one: the head, the facts line, the genres line, the
+    // ratings row, the tagline, and a gap between each two of them.
+    fn column(words: &str) -> f32 {
+        let line = |size, cap| {
+            let words = words.repeat(cap * 40);
+            text::block_height(&words, Typeface::regular(size), COLUMN, cap)
+        };
         TOP + LOGO_HEIGHT
             + LOGO_GAP
             + text::height(1, look::FACTS)
             + GAP
-            + text::height(1, look::FACTS)
+            + line(look::FACTS, 1)
             + GAP
             + ratings::HEIGHT
             + GAP
-            + text::height(TAGLINE_LINES, look::TAGLINE)
+            + line(look::TAGLINE, TAGLINE_LINES)
     }
 
     // The room the frame leaves between the foot of the text column and
     // the indicator row on a page this tall.
-    fn room(page: f32) -> f32 {
+    fn room(page: f32, words: &str) -> f32 {
         let region = area(32.0, 104.0, 1856.0, height(page));
-        indicator(region, 0).y - (region.y + column())
+        indicator(region, 0).y - (region.y + column(words))
     }
 
     #[test]
     fn the_text_and_the_indicators_stay_clear_of_each_other() {
-        assert!(room(1080.0) >= 0.0, "at 1080p: {}", room(1080.0));
-        assert!(room(720.0) >= 0.0, "at 720p: {}", room(720.0));
+        for words in ["words ", "བོད་སྐད་ ", "ภาษาไทย "] {
+            for page in [1080.0, 720.0] {
+                let room = room(page, words);
+                assert!(room >= 0.0, "{words} at {page}: {room}");
+            }
+        }
     }
 }

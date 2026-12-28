@@ -88,11 +88,12 @@ impl<S: Source, A: Art> Browser<S, A> {
     // One press on the picker. Its line names the person the press chose or
     // took out, as the person picker's line does.
     pub(super) fn on_recommend(&mut self, name: &str) {
+        let width = self.bounds().width;
         let Some(picker) = &mut self.recommending.picker else {
             return;
         };
         let before = picker.chosen();
-        match picker.key(name) {
+        match picker.key(name, width) {
             Some(Answer::Left) => {
                 self.recommending.picker = None;
                 self.did("left the picker of who would like it, and recommended nothing");

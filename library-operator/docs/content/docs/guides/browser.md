@@ -233,6 +233,25 @@ in its place when a film starts or ends. A 4K TV has [an output scale of
 there as on a 1080-line TV, with more detail. A screen between the two,
 such as 2560 by 1440, shows more rows of the page.
 
+### Titles in other languages
+
+A title, a tagline, a plot, a name, or an episode draws in the script that
+its `.nfo` file has, and one line can mix scripts. The browser's image has
+the fonts for them, so there is nothing to install or configure. A character
+that has one form in Japan and another in China or Korea draws in the
+Japanese form.
+
+A plot in Arabic, Burmese, Thai, or Tibetan shows fewer lines than one in
+English, because the letters of these scripts are taller and the lines are
+further apart.
+
+### The two lines under a poster
+
+The line under a title holds its facts, such as `1987 · 1h 37m · PG-13`. A
+poster in a row of the home page is narrower than one on a wall, so its
+line can be too short for every fact. The last facts that do not fit are
+then left out whole. The title's page has them all.
+
 ### The order of a wall
 
 The rail of a library's wall, a genre's, a subgenre's, a season's, and a

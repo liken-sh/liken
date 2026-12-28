@@ -301,8 +301,8 @@ fn a_page_with_a_pitch_moves_until_the_trace_has_left() {
         send(&mut studio, f64::from(second), &line(second * 1000, note));
     }
     assert_eq!(studio.next_change(2.0), Some(2.0));
-    send(&mut studio, 17.0, &line(17_000, ""));
-    assert_eq!(studio.next_change(17.0), Some(17.0));
+    send(&mut studio, 16.9, &line(16_900, ""));
+    assert_eq!(studio.next_change(16.9), Some(16.9));
     send(&mut studio, 18.0, &line(18_000, ""));
     assert_eq!(studio.next_change(18.0), Some(23.0));
 }

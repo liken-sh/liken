@@ -177,7 +177,8 @@ fn a_long_list_keeps_the_panel_low_and_its_height_fixed() {
 }
 
 /// The edge lines name the languages scrolled out of view, each once, and
-/// the playing language keeps its dot.
+/// the playing language keeps its dot. The names that do not fit are the last
+/// ones, and a count stands for them.
 #[test]
 fn the_edge_lines_name_the_hidden_languages() {
     let picture = picture(CENTRE, &open(&long(), &[Action::Down; 12]), 0);
@@ -188,24 +189,27 @@ fn the_edge_lines_name_the_hidden_languages() {
         .filter(|line| line.size == SMALL && line.content != " \u{b7} " && line.content != "PGS")
         .map(|line| line.content.as_str())
         .collect();
-    assert_eq!(
-        words,
-        vec![
-            "sooner",
-            "later",
-            "Off",
-            "English",
-            "Chinese",
-            "Dutch",
-            "French",
-            "German",
-            "Italian",
-            "Japanese",
-            "Korean",
-            "Polish",
-            "and 3 more"
-        ]
-    );
+    let (count, named) = words.split_last().expect("the edge lines");
+    let all = [
+        "sooner",
+        "later",
+        "Off",
+        "English",
+        "Chinese",
+        "Dutch",
+        "French",
+        "German",
+        "Italian",
+        "Japanese",
+        "Korean",
+        "Polish",
+        "Portuguese",
+        "Spanish",
+        "Swedish",
+    ];
+    assert_eq!(named, &all[..named.len()]);
+    assert!(named.len() > 10, "{named:?}");
+    assert_eq!(*count, format!("and {} more", all.len() - named.len()));
     let arrows = picture
         .marks
         .iter()

@@ -19,7 +19,8 @@ image=$1
 # (notices/check.sh).
 "$(dirname "$0")/../../notices/check.sh" "$image" \
   usr/share/doc/rust/COPYRIGHT-library.html \
-  usr/share/doc/fonts-droid-fallback/copyright
+  usr/share/doc/fonts/copyright \
+  usr/share/doc/noto-sans/LICENSE.md
 
 docker run --rm --entrypoint /lib64/ld-linux-x86-64.so.2 \
   "$image" \

@@ -1,5 +1,5 @@
 //! The parts of the name of a note, such as F♯4. The brand's font has neither a sharp nor
-//! a flat, and the image has no other font, so this draws both.
+//! a flat, and those of another font don't match its letters, so this draws both.
 use iced_widget::canvas::{Path, path::Builder};
 use iced_winit::core::{Color, Point};
 
@@ -38,18 +38,21 @@ pub fn parts(key: u8) -> (&'static str, Accidental, String) {
     (letter, accidental, octave)
 }
 
-/// Where the ink of a letter begins and ends, for a size of 1.
+/// Where the ink of a letter of the brand's font begins and ends, for a size of 1.
 pub fn ink(letter: &str) -> (f32, f32) {
     match letter {
-        "A" => (0.003, 0.541),
-        "B" => (0.09, 0.548),
-        "C" => (0.052, 0.538),
-        "D" => (0.09, 0.564),
-        "E" => (0.09, 0.478),
-        "F" => (0.09, 0.468),
-        _ => (0.052, 0.55),
+        "A" => (0., 0.638),
+        "B" => (0.097, 0.596),
+        "C" => (0.061, 0.601),
+        "D" => (0.097, 0.669),
+        "E" => (0.097, 0.496),
+        "F" => (0.097, 0.496),
+        _ => (0.061, 0.654),
     }
 }
+
+/// The height of a flat, for a size of 1.
+pub const FLAT: f32 = 0.76;
 
 /// Finds the point at this place on the baseline, for a size of 1.
 type At<'a> = &'a dyn Fn(f32, f32) -> Point;
@@ -102,9 +105,9 @@ impl Sheet<'_> {
                 self.rect(
                     f,
                     x + 0.04 * size,
-                    base - 0.76 * size,
+                    base - FLAT * size,
                     stem,
-                    0.76 * size,
+                    FLAT * size,
                     color,
                 );
                 // The bowl is one curve inside another.

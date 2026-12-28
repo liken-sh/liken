@@ -7,7 +7,7 @@ use studio_screen::look;
 
 use crate::Kind::Red;
 use crate::studio::{LAPTOP, RACK, Studio, example};
-use crate::{Edge, edge, pixels};
+use crate::{Edge, NUMBER, edge, pixels};
 
 /// A level that moves like music, from the lowest to the highest.
 fn music(now: u32, low: f64, high: f64, speed: f64) -> f64 {
@@ -109,8 +109,8 @@ fn each_state_of_a_song_changes_only_its_row_and_its_line() {
     assert_eq!(edge(recording), Edge::Closed(Red));
     assert_eq!(names(recording), names(first));
 
-    let words: Area = [46, 773, 440, 44];
-    let parts: Area = [500, 773, 1360, 44];
+    let words: Area = [46, 773, 480, 44];
+    let parts: Area = [540, 773, 1320, 44];
     let empty = Rgb([0; 3]);
     let ink = |picture: &RgbImage, place| {
         let place = area(picture, place);
@@ -150,10 +150,10 @@ fn the_seconds_until_the_song_is_heard_count_down() {
         studio.wait(1);
         studio.draw(&format!("countdown-{left}"))
     });
-    let bar: Area = [283, 790, 193, 14];
+    let bar: Area = [283, 790, 233, 14];
     let lengths = pictures.iter().map(|picture| {
         let bar = area(picture, bar);
-        let row = (0..193).filter(|x| bar.get_pixel(*x, 8).0[1] > 90);
+        let row = (0..233).filter(|x| bar.get_pixel(*x, 8).0[1] > 90);
         row.count() as f32
     });
     let lengths: Vec<f32> = lengths.collect();
@@ -162,7 +162,7 @@ fn the_seconds_until_the_song_is_heard_count_down() {
     assert!((lengths[1] / lengths[0] - 4.).abs() < 0.2, "{lengths:?}");
     assert!((lengths[2] / lengths[0] - 7.).abs() < 0.3, "{lengths:?}");
     for picture in &pictures {
-        let key: Area = [500, 773, 1360, 44];
+        let key: Area = [540, 773, 1320, 44];
         assert!(area(picture, key) == area(&pictures[0], key));
     }
 
@@ -171,7 +171,7 @@ fn the_seconds_until_the_song_is_heard_count_down() {
         hear(&mut studio, ahead, left);
         studio.draw("countdown-again")
     };
-    let words: Area = [46, 773, 440, 44];
+    let words: Area = [46, 773, 480, 44];
     let usual = area(&wait(7.4, 0.6), words);
     assert!(usual == area(&wait(7.4, 0.8), words));
     assert!(usual != area(&wait(7.4, 4.6), words));
@@ -225,7 +225,7 @@ fn the_wave_of_a_song_is_what_the_player_hears() {
             (green, grey),
             "{name}"
         );
-        let level: Area = [420, 727, 60, 43];
+        let level: Area = [NUMBER - 56, 727, 60, 43];
         assert_eq!(colored(&picture, level, look::text()) > 20, green || grey);
     }
 }

@@ -7,7 +7,7 @@ use studio_screen::look;
 
 use crate::Kind::{Amber, Red};
 use crate::studio::{LAPTOP, RACK, Studio, example};
-use crate::{Edge, edge, melody, pixels, song};
+use crate::{Edge, FROM, NUMBER, edge, melody, pixels, song};
 
 /// A studio that heard an example until this millisecond of its clock.
 fn playing(surface: (u32, u32), name: &str, until: f64) -> Studio {
@@ -43,8 +43,8 @@ fn lean(picture: &RgbImage, of: Part) -> [i32; 2] {
 /// chart, and the bar with the level.
 const LETTER: Part = (46..262, 195..407);
 const TRACE: Part = (1660..1860, 160..440);
-const CHART: Part = (520..1860, 104..450);
-const BAR: Part = (46..476, 419..425);
+const CHART: Part = (FROM..1860, 104..450);
+const BAR: Part = (46..NUMBER, 419..425);
 
 #[test]
 fn a_trumpet_has_its_pitch_on_ready_and_during_a_session() {
@@ -78,7 +78,7 @@ fn a_flat_note_is_red_a_sharp_one_blue_and_one_in_tune_white() {
     let look = |example: &str, until: f64, name: &str| {
         let picture = playing(LAPTOP, example, until).draw(name);
         // The number and the words are white with every note.
-        let words = lean(&picture, (300..476, 300..400));
+        let words = lean(&picture, (300..NUMBER, 300..400));
         assert!(words.iter().all(|lean| *lean < 20), "{name}: {words:?}");
         let now = (1840..1860, CHART.1);
         [LETTER, now].map(|part| lean(&picture, part))
@@ -124,6 +124,83 @@ fn line(now: u32, state: &str, peak: f64, pitch: Option<(u8, f64)>) -> String {
         line["session"] = json!({"name": "evening", "seconds": f64::from(now) / 1000.});
     }
     line.to_string()
+}
+
+/// The runs of columns with ink in a part of a picture, as their edges.
+fn runs(picture: &RgbImage, (x, y): Part) -> Vec<(u32, u32)> {
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for x in x.filter(|x| light(picture, *x..*x + 1, y.clone()) > 0) {
+        match runs.last_mut() {
+            Some((_, end)) if *end == x => *end = x + 1,
+            _ => runs.push((x, x + 1)),
+        }
+    }
+    runs
+}
+
+/// The letters have different widths, and somebody reads the octave from across
+/// the room.
+#[test]
+fn the_octave_and_the_accidental_stand_clear_of_every_letter() {
+    const BASE: u32 = 391;
+    let [low, high] = [BASE - 48..BASE + 2, BASE - 156..BASE - 60];
+    for (key, accidental) in [
+        (60, false),
+        (61, true),
+        (62, false),
+        (63, true),
+        (64, false),
+        (65, false),
+        (66, true),
+        (67, false),
+        (68, true),
+        (69, false),
+        (70, true),
+        (71, false),
+    ] {
+        let mut studio = Studio::new(LAPTOP);
+        for step in 0..20 {
+            let line = line(1000 + step * 50, "ready", -12., Some((key, 0.)));
+            studio.replay(&line, None);
+        }
+        let picture = studio.draw(&format!("letter-{key}"));
+        let is_clear = |part: &std::ops::Range<u32>| {
+            let runs = runs(&picture, (46..300, part.clone()));
+            let [.., letter, sign] = runs[..] else {
+                panic!("{key}: {runs:?}");
+            };
+            let wide = sign.1 - sign.0;
+            assert!((12..36).contains(&wide), "{key}: {runs:?}");
+            assert!(sign.0 - letter.1 >= 6, "{key}: {runs:?}");
+        };
+        is_clear(&low);
+        if accidental {
+            is_clear(&high);
+        }
+        // The letter stands on the line of the words beside it.
+        assert_eq!(light(&picture, 46..300, BASE + 5..BASE + 20), 0, "{key}");
+        assert!(light(&picture, 46..300, BASE - 5..BASE) > 20, "{key}");
+    }
+}
+
+/// The stem of a flat is as high as the letter before it.
+#[test]
+fn a_flat_ends_at_the_top_of_its_letter() {
+    let mut studio = Studio::new(LAPTOP);
+    for step in 0..20 {
+        let line = line(1000 + step * 50, "ready", -12., Some((68, 0.)));
+        studio.replay(&line, None);
+    }
+    let picture = studio.draw("flat-top");
+    let runs = runs(&picture, (46..300, 200..320));
+    let [letter, flat] = runs[..] else {
+        panic!("{runs:?}");
+    };
+    let top = |(from, to)| {
+        let is_lit = |y: &u32| light(&picture, from..to, *y..*y + 1) > 0;
+        (200..320).find(is_lit).unwrap()
+    };
+    assert!(top(letter).abs_diff(top(flat)) <= 1, "{runs:?}");
 }
 
 #[test]
@@ -207,17 +284,21 @@ fn the_bar_shows_the_level_and_whether_it_is_saved() {
             ends.push((filled, tick));
         }
         let quiet = draw(9000, -74., None);
-        assert_eq!(end(&quiet, look::RULE), 430, "only the track is left");
+        assert_eq!(
+            end(&quiet, look::RULE),
+            NUMBER - 46,
+            "only the track is left"
+        );
         assert!(part(&quiet, BAR).all(|pixel| pixel == quiet.get_pixel(60, 421)));
     }
-    // The width is 430, and the scale has -20 dBFS at the half.
+    // The width is 470, and the scale has -20 dBFS at the half.
     assert_eq!(ends[..3], ends[3..]);
     let [(half, half_tick), (loud, loud_tick), (fell, highest)] = ends[..3] else {
         panic!("{ends:?}");
     };
-    assert_eq!((half + 4, half_tick), (215, 215));
-    assert!(loud > 380 && loud_tick == loud + 4, "{ends:?}");
-    assert!(fell < 140 && highest > fell + 100, "{ends:?}");
+    assert_eq!((half + 4, half_tick), (235, 235));
+    assert!(loud > 415 && loud_tick == loud + 4, "{ends:?}");
+    assert!(fell < 153 && highest > fell + 100, "{ends:?}");
 }
 
 /// A session that stopped saves nothing more, also of a sound that falls.
@@ -266,7 +347,7 @@ fn a_reading_fades_and_leaves() {
             .flat_map(|x| (LETTER.1).map(move |y| (x, y)))
             .map(|(x, y)| picture.get_pixel(x, y).0[0])
             .max();
-        (brightest, light(&picture, 420..476, 120..150) > 100)
+        (brightest, light(&picture, LAST.0, LAST.1) > 100)
     };
     let sounding = look(None, "guitar-ends");
     let (over, gone) = (
@@ -480,7 +561,7 @@ fn plays(studio: &mut Studio, from: u32, lines: u32, cents: Option<f64>) {
 }
 
 /// The place of the word `last`.
-const LAST: Part = (420..476, 120..150);
+const LAST: Part = (460..NUMBER, 120..150);
 
 #[test]
 fn a_note_that_is_plucked_again_keeps_its_color() {
@@ -502,7 +583,7 @@ fn a_moment_without_a_pitch_does_not_dim_the_reading() {
     let sounding = studio.draw("dropout-before");
     plays(&mut studio, 2500, 3, None);
     let hole = studio.draw("dropout");
-    for area in [LETTER, LAST, (300..476, 300..400)] {
+    for area in [LETTER, LAST, (300..NUMBER, 300..400)] {
         assert!(part(&sounding, area.clone()).eq(part(&hole, area)));
     }
     plays(&mut studio, 2650, 2, None);

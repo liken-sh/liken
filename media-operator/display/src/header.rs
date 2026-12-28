@@ -18,7 +18,7 @@
 use iced::Point;
 use serde_json::Value;
 
-use crate::canvas::{Anchor, Line};
+use crate::canvas::{Anchor, Canvas, Line, clip};
 use crate::clock;
 use crate::film::Film;
 use crate::presentation::Presentation;
@@ -27,11 +27,13 @@ use crate::theme;
 const LEFT: f32 = theme::MARGIN_X;
 const TOP_Y: f32 = theme::MARGIN_Y;
 /// Y of the line under the title when there is no logo.
-const SECOND_Y: f32 = TOP_Y + 82.0;
+const SECOND_Y: f32 = TOP_Y + theme::type_scale::TITLE + 18.0;
 /// The gap between the bottom of a logo and the line under it.
 const SECOND_GAP: f32 = 26.0;
+/// The least space between the end of a line and the clock's left edge.
+const CLOCK_GAP: f32 = 48.0;
 /// The distance from one line under a music title to the next.
-const MUSIC_LINE_GAP: f32 = 46.0;
+const MUSIC_LINE_GAP: f32 = theme::LINE_PITCH;
 
 /// Separates two fields on one line: two spaces, a middle dot, two spaces.
 pub const BETWEEN: &str = "  \u{00B7}  ";
@@ -171,11 +173,18 @@ fn second_y(logo: Option<f32>) -> f32 {
 
 /// Builds the header's text lines for the current item. `logo` is the height
 /// in canvas units that the drawn logo covers, when there is one. A line
-/// whose fields are all missing is left out.
-pub fn lines(presentation: &Presentation, film: &Film, logo: Option<f32>) -> Vec<Line> {
+/// whose fields are all missing is left out, and a line that would run into
+/// the clock ends in an ellipsis.
+pub fn lines(
+    canvas: &Canvas,
+    presentation: &Presentation,
+    film: &Film,
+    logo: Option<f32>,
+) -> Vec<Line> {
+    let room = clock::left(canvas) - CLOCK_GAP - LEFT;
     let title = |content: String, y: f32| {
         Line::new(
-            content,
+            clip(&content, theme::type_scale::TITLE, room),
             Point::new(LEFT, y),
             Anchor::TopLeft,
             theme::type_scale::TITLE,
@@ -184,7 +193,7 @@ pub fn lines(presentation: &Presentation, film: &Film, logo: Option<f32>) -> Vec
     };
     let under = |content: String, y: f32| {
         Line::new(
-            content,
+            clip(&content, theme::type_scale::SMALL, room),
             Point::new(LEFT, y),
             Anchor::TopLeft,
             theme::type_scale::SMALL,
@@ -235,7 +244,13 @@ pub fn lines(presentation: &Presentation, film: &Film, logo: Option<f32>) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::canvas::measure;
+    use crate::theme::type_scale::{SMALL, TITLE};
+    use iced::Size;
     use serde_json::json;
+
+    /// The line under a title starts 18 below the title's line box.
+    const UNDER: Point = Point::new(96.0, 90.0 + TITLE + 18.0);
 
     fn shown(block: &str, film: &Film) -> Vec<(String, Point, f32)> {
         with_logo(block, film, None)
@@ -244,7 +259,7 @@ mod tests {
     fn with_logo(block: &str, film: &Film, logo: Option<f32>) -> Vec<(String, Point, f32)> {
         let mut presentation = Presentation::default();
         presentation.receive(block);
-        lines(&presentation, film, logo)
+        lines(&Canvas::default(), &presentation, film, logo)
             .into_iter()
             .map(|line| (line.content, line.at, line.size))
             .collect()
@@ -255,8 +270,8 @@ mod tests {
         assert_eq!(
             shown(r#"{"title":"A Film","year":2014}"#, &Film::default()),
             vec![
-                ("A Film".to_string(), Point::new(96.0, 90.0), 64.0),
-                ("2014".to_string(), Point::new(96.0, 172.0), 34.0),
+                ("A Film".to_string(), Point::new(96.0, 90.0), TITLE),
+                ("2014".to_string(), UNDER, SMALL),
             ]
         );
     }
@@ -270,12 +285,8 @@ mod tests {
         assert_eq!(
             shown(r#"{"title":"A Film","year":2008}"#, &film),
             vec![
-                ("A Film".to_string(), Point::new(96.0, 90.0), 64.0),
-                (
-                    "2008  \u{00B7}  2h 6m".to_string(),
-                    Point::new(96.0, 172.0),
-                    34.0
-                ),
+                ("A Film".to_string(), Point::new(96.0, 90.0), TITLE),
+                ("2008  \u{00B7}  2h 6m".to_string(), UNDER, SMALL),
             ]
         );
         assert_eq!(
@@ -288,7 +299,7 @@ mod tests {
     fn a_film_with_no_year_reads_its_title_alone() {
         assert_eq!(
             shown(r#"{"title":"A Film"}"#, &Film::default()),
-            vec![("A Film".to_string(), Point::new(96.0, 90.0), 64.0)]
+            vec![("A Film".to_string(), Point::new(96.0, 90.0), TITLE)]
         );
     }
 
@@ -300,7 +311,7 @@ mod tests {
         film.apply("media-title", &json!("the-file.mkv"));
         assert_eq!(
             shown("{}", &film),
-            vec![("the-file.mkv".to_string(), Point::new(96.0, 90.0), 64.0)]
+            vec![("the-file.mkv".to_string(), Point::new(96.0, 90.0), TITLE)]
         );
         assert!(shown("{}", &Film::default()).is_empty());
     }
@@ -314,12 +325,12 @@ mod tests {
                 &Film::default()
             ),
             vec![
-                ("A Show".to_string(), Point::new(96.0, 90.0), 64.0),
+                ("A Show".to_string(), Point::new(96.0, 90.0), TITLE),
                 (
                     "Season 2  \u{00B7}  Episode 7  \u{00B7}  The One  \u{00B7}  March 5, 2017"
                         .to_string(),
-                    Point::new(96.0, 172.0),
-                    34.0
+                    UNDER,
+                    SMALL
                 ),
             ]
         );
@@ -335,8 +346,8 @@ mod tests {
                 &Film::default()
             ),
             vec![
-                ("A Show".to_string(), Point::new(96.0, 90.0), 64.0),
-                ("Episode 7".to_string(), Point::new(96.0, 172.0), 34.0),
+                ("A Show".to_string(), Point::new(96.0, 90.0), TITLE),
+                ("Episode 7".to_string(), UNDER, SMALL),
             ]
         );
         assert_eq!(
@@ -367,7 +378,7 @@ mod tests {
         for (block, want) in cases {
             assert_eq!(
                 shown(block, &Film::default()).get(1),
-                Some(&(want.to_string(), Point::new(96.0, 172.0), 34.0)),
+                Some(&(want.to_string(), UNDER, SMALL)),
                 "{block}"
             );
         }
@@ -381,7 +392,7 @@ mod tests {
                 &Film::default(),
                 Some(110.0)
             ),
-            vec![("Trailer".to_string(), Point::new(96.0, 226.0), 34.0)]
+            vec![("Trailer".to_string(), Point::new(96.0, 226.0), SMALL)]
         );
     }
 
@@ -395,12 +406,12 @@ mod tests {
                 &film
             ),
             vec![
-                ("A Song".to_string(), Point::new(96.0, 90.0), 64.0),
-                ("The Band".to_string(), Point::new(96.0, 172.0), 34.0),
+                ("A Song".to_string(), Point::new(96.0, 90.0), TITLE),
+                ("The Band".to_string(), UNDER, SMALL),
                 (
                     "A Record  \u{00B7}  1979".to_string(),
-                    Point::new(96.0, 218.0),
-                    34.0
+                    Point::new(96.0, UNDER.y + theme::LINE_PITCH),
+                    SMALL
                 ),
             ]
         );
@@ -411,7 +422,7 @@ mod tests {
     fn a_music_item_falls_back_to_the_items_title() {
         assert_eq!(
             shown(r#"{"type":"music","title":"A Record"}"#, &Film::default()),
-            vec![("A Record".to_string(), Point::new(96.0, 90.0), 64.0)]
+            vec![("A Record".to_string(), Point::new(96.0, 90.0), TITLE)]
         );
     }
 
@@ -423,7 +434,7 @@ mod tests {
                 &Film::default(),
                 Some(96.0)
             ),
-            vec![("2014".to_string(), Point::new(96.0, 212.0), 34.0)]
+            vec![("2014".to_string(), Point::new(96.0, 212.0), SMALL)]
         );
     }
 
@@ -435,7 +446,7 @@ mod tests {
                 &Film::default(),
                 Some(110.0)
             ),
-            vec![("Episode 7".to_string(), Point::new(96.0, 226.0), 34.0)]
+            vec![("Episode 7".to_string(), Point::new(96.0, 226.0), SMALL)]
         );
     }
 
@@ -448,6 +459,43 @@ mod tests {
             1
         );
         assert!(shown(r#"{"year":2014}"#, &Film::default()).is_empty());
+    }
+
+    /// A long title, a long episode title, and a long album each end before
+    /// the clock and the end time, and so does the widest logo. Every canvas
+    /// is 1080 rows tall, so a 4:3 screen has less room.
+    #[test]
+    fn a_long_line_ends_before_the_clock() {
+        let now: jiff::ZonedDateTime = "2026-12-28T10:44:00-05:00[America/New_York]"
+            .parse()
+            .unwrap();
+        let long = "The Remarkable Voyage of the Harbor Bell and Her Crew \
+            Around the World and Home Again Before the Winter Ice";
+        let blocks = [
+            json!({"title": long, "year": 1926}),
+            json!({"hint": "series", "series": long, "season": 1, "episodeTitle": long}),
+            json!({"type": "music", "title": long, "artist": long, "album": long}),
+        ];
+        let mut film = Film::default();
+        film.apply("duration", &json!(7200.0));
+        film.apply("time-pos", &json!(0.0));
+
+        for size in [Size::new(1920.0, 1080.0), Size::new(1440.0, 1080.0)] {
+            let canvas = Canvas::for_output(size);
+            let clock = clock::lines(&canvas, &film, &now)
+                .iter()
+                .map(|line| line.at.x - measure(&line.content, line.size))
+                .fold(f32::MAX, f32::min);
+            assert!(LEFT + crate::art::LOGO_MAX_W + 24.0 <= clock, "a logo");
+            for block in &blocks {
+                let mut presentation = Presentation::default();
+                presentation.receive(&block.to_string());
+                for line in lines(&canvas, &presentation, &film, None) {
+                    let end = line.at.x + measure(&line.content, line.size);
+                    assert!(end + 24.0 <= clock, "{size:?}: {end}, clock {clock}");
+                }
+            }
+        }
     }
 
     #[test]

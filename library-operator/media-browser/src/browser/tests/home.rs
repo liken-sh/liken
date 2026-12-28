@@ -72,7 +72,10 @@ fn the_page_holds_the_two_recency_strips_over_the_libraries() {
     assert_eq!(released.lines, 2);
     assert_eq!(released.items.len(), 2);
     assert_eq!(released.items[0].caption, "Segment 2");
-    assert_eq!(released.items[0].under, "The Serial · S01 · E02 · 46m");
+    assert_eq!(
+        released.items[0].under,
+        "The Serial · S01\u{a0}·\u{a0}E02 · 46m"
+    );
     assert_eq!(released.items[0].art, "s1e2.jpg");
     assert_eq!(released.items[1].caption, "The Serial");
     let added = strips[1];

@@ -17,14 +17,17 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
     }
 }
 
-/// The widths of the label with one column of rows and with two.
-const LABELS: [(usize, f32); 2] = [(3, 416.), (32, 290.)];
+/// The grid of this many inputs, and the width of its labels.
+fn label(inputs: usize) -> (Grid, f32) {
+    let grid = grid::lay(&vec![None; inputs], None, 1080. - grid::FOOT);
+    let lane = Lane::of(&Layout::new(Size::new(1920., 1080.)), &grid, 0, 0.);
+    (grid, lane.number - lane.left)
+}
 
 #[test]
 fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
     liken_iced::font::load();
-    for (inputs, room) in LABELS {
-        let grid = grid::lay(&vec![None; inputs], None, 1080. - grid::FOOT);
+    for (grid, room) in [label(3), label(32)] {
         for name in ["bass", "overhead", "backing-vocal", "a-longer-name-of-one"] {
             let quiet = small_print(&row(name, &["17·18"], ""), &grid, room);
             for level in 0..40 {
@@ -46,8 +49,8 @@ fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
 #[test]
 fn a_long_name_or_a_fault_has_no_small_print() {
     liken_iced::font::load();
-    let grid = grid::lay(&[None; 32], None, 1080. - grid::FOOT);
-    let shown = |row: &Row| small_print(row, &grid, LABELS[1].1).is_some();
+    let (grid, room) = label(32);
+    let shown = |row: &Row| small_print(row, &grid, room).is_some();
     assert!(shown(&row("vocal", &["17·18"], "−7")));
     assert!(!shown(&row("vocal", &[], "−7")));
     assert!(!shown(&row("second-guitar-amplifier", &["17·18"], "")));
@@ -70,30 +73,72 @@ fn a_long_name_or_a_fault_has_no_small_print() {
 #[test]
 fn small_print_without_room_loses_its_least_useful_pieces() {
     liken_iced::font::load();
-    let grid = grid::lay(&[None; 32], None, 1080. - grid::FOOT);
-    let shown = |name: &str, small: &[&str], value: &str| {
-        small_print(&row(name, small, value), &grid, LABELS[1].1).map(|(_, small)| small)
-    };
-    let sound = ["17·18", "Harbor Set"];
-    let part = ["ch 12", "PR-A 12"];
-    for (name, small, want) in [
-        ("keys", sound, Some("17·18 · Harbor Set")),
-        ("overhead", sound, Some("17·18")),
-        ("second-guitar-amplifier", sound, None),
-        ("Reed", part, Some("ch 12 · PR-A 12")),
+    let (grid, _) = label(32);
+    let level = GAP + pen::width(WIDEST, grid.text);
+    for (name, small, notes) in [
+        ("overhead", ["17·18", "Harbor Set"], false),
+        ("Reed", ["ch 12", "PR-A 12"], true),
     ] {
-        assert_eq!(shown(name, &small, "").as_deref(), want, "{name}");
-        assert_eq!(shown(name, &small, "−7").as_deref(), want, "{name}");
-    }
-    let notes = |name: &str| {
-        let row = Row {
-            notes: Some(("organ".into(), rows::Channels::All)),
-            ..row(name, &part, "")
+        let both = small.join(" · ");
+        // The room that the name needs with this print. A row of notes has no level.
+        let needed = |print: &str| {
+            let level = if notes { 0. } else { level };
+            pen::width(name, grid.text) + GAP + pen::width(print, grid.small) + level
         };
-        small_print(&row, &grid, LABELS[1].1).map(|(_, small)| small)
+        for (room, want) in [
+            (needed(&both) + 0.1, Some(&*both)),
+            (needed(&both) - 0.1, Some(small[0])),
+            (needed(small[0]) + 0.1, Some(small[0])),
+            (needed(small[0]) - 0.1, None),
+        ] {
+            for value in if notes { &[""][..] } else { &["", "−7"] } {
+                let row = Row {
+                    notes: notes.then(|| ("organ".into(), rows::Channels::All)),
+                    ..row(name, &small, value)
+                };
+                let shown = small_print(&row, &grid, room).map(|(_, small)| small);
+                assert_eq!(shown.as_deref(), want, "{name} in {room}");
+            }
+        }
+    }
+}
+
+/// The labels of two columns have less room than those of one.
+#[test]
+fn a_short_name_in_two_columns_has_all_of_its_small_print() {
+    liken_iced::font::load();
+    let (grid, room) = label(32);
+    assert_eq!(grid.columns, 2);
+    let keys = row("keys", &["17·18", "Harbor Set"], "−7");
+    let shown = small_print(&keys, &grid, room).map(|(_, small)| small);
+    assert_eq!(shown.as_deref(), Some("17·18 · Harbor Set"));
+}
+
+/// Two microphones can differ only in the middle of their names, so a mute never
+/// takes letters from one.
+#[test]
+fn a_muted_input_in_two_columns_has_its_whole_name() {
+    liken_iced::font::load();
+    let (grid, room) = label(32);
+    let badges = caps::Badges {
+        muted: true,
+        solos: true,
+        short: true,
+        ..caps::Badges::default()
     };
-    assert_eq!(notes("Low Tide").as_deref(), Some("ch 12 · PR-A 12"));
-    assert_eq!(notes("Glass Harbor").as_deref(), Some("ch 12"));
+    let level = pen::width(WIDEST, grid.text) + 14.;
+    let room = room - caps::indent(grid.text) - level - badges.width(grid.text);
+    let least = 16.;
+    for name in [
+        "overhead",
+        "snare-bottom",
+        "backing-vocal",
+        "guitar-amplifier",
+    ] {
+        assert!(pen::width(name, least) <= room, "{name} in {room}");
+    }
+    // One of a usual length is not much smaller than without the mute.
+    assert!(pen::width("overhead", 26.) <= room, "{room}");
 }
 
 fn page(studio: &Studio, at: f64) -> Page {

@@ -38,33 +38,20 @@ RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operat
 COPY --from=notices go.sh /
 RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
 
-# fonts-droid-fallback draws Chinese, Japanese, and Korean, which Source
-# Sans 3 does not, so a title or a track name in those scripts does not
-# render as empty boxes. The full Noto CJK family is much larger. The
-# runtime image has no package manager, so this stage installs the
-# package from the Debian snapshot that the base images use. The
-# `builder` build context is the vulkan directory, which holds
-# snapshot.sh. package.toml sets SNAPSHOT to the vulkan component's
-# version, which is the date of that snapshot.
-FROM debian AS fonts
-ARG SNAPSHOT
-COPY --from=builder snapshot.sh snapshot.sha256 /
-RUN sh /snapshot.sh "$SNAPSHOT" \
-    && apt-get install -y --no-install-recommends fonts-droid-fallback \
-    && rm -rf /var/lib/apt/lists/*
-
 # The mpv base image builds on the ffmpeg, vaapi, and vulkan images. The
 # compositor's image also builds on vulkan, so a node that runs both
 # stores one copy of Mesa.
 FROM mpv
 
+# A font for every script that the brand's font does not have. This copy
+# comes before any other, so each image on the same base shares one copy of
+# the fonts on a node.
+COPY --link --from=fonts / /
+
 # The base images start from scratch and have no CA bundle. The player
 # runs mpv with --tls-verify=yes, so without the trust component's
 # bundle every https:// URL would fail.
 COPY --from=trust / /
-
-COPY --from=fonts /usr/share/fonts/truetype/droid /usr/share/fonts/truetype/droid
-COPY --from=fonts /usr/share/doc/fonts-droid-fallback/copyright /usr/share/doc/fonts-droid-fallback/copyright
 
 COPY --from=build /media-operator-pod /media-operator-pod
 COPY --from=build /notices /
@@ -76,10 +63,15 @@ COPY patterns/*.mkv /usr/share/liken/patterns/
 
 # fontconfig finds the brand's faces under /usr/share/fonts, so libass
 # uses them with no font package and no font cache step.
-COPY --from=brand fonts/SourceSans3-Regular.otf \
-     fonts/SourceSans3-It.otf \
+COPY --from=brand fonts/NotoSans-Regular.ttf \
+     fonts/NotoSans-Italic.ttf \
+     fonts/NotoSans-SemiBold.ttf \
      fonts/LICENSE.md \
-     /usr/share/fonts/opentype/source-sans-3/
+     /usr/share/fonts/truetype/noto-sans/
+
+# libass asks fontconfig for the font of a character that the subtitle's
+# font does not have. This file gives the order.
+COPY fontconfig/local.conf /etc/fonts/local.conf
 
 # The player mode builds mpv's arguments from the environment that the
 # operator sets and then execs mpv. So mpv is the container's main

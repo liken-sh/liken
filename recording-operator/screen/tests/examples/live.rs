@@ -3,7 +3,7 @@
 
 use crate::song;
 use crate::studio::{LAPTOP, Studio};
-use crate::{Edge, Kind, edge, pixels};
+use crate::{Edge, FROM, Kind, NUMBER, edge, pixels};
 use studio_screen::look;
 
 #[test]
@@ -139,7 +139,7 @@ fn labels(picture: &image::RgbImage) -> Vec<[u32; 3]> {
     let mut labels: Vec<[u32; 3]> = Vec::new();
     for y in 452..970 {
         let ink = |x: &u32| i32::from(picture.get_pixel(*x, y).0[1]) - ground > 40;
-        let Some(right) = (50..410).filter(ink).max() else {
+        let Some(right) = (50..NUMBER - 66).filter(ink).max() else {
             continue;
         };
         match labels.last_mut() {
@@ -216,7 +216,7 @@ fn no_row_moves_when_somebody_plays() {
     };
     let rules = |picture: &image::RgbImage| -> Vec<u32> {
         let [r, g, b, _] = look::RULE.into_rgba8();
-        let quiet = |y: &u32| (530..850).all(|x| picture.get_pixel(x, *y).0 == [r, g, b]);
+        let quiet = |y: &u32| (570..850).all(|x| picture.get_pixel(x, *y).0 == [r, g, b]);
         (450..1000).filter(quiet).collect()
     };
     let silent = rules(&picture([-90., -90., -90.]));
@@ -274,8 +274,8 @@ fn a_full_page_tells_its_faults_in_the_place_of_the_chart() {
     let area = |picture: &image::RgbImage, [x, y, width, height]: [u32; 4]| {
         image::imageops::crop_imm(picture, x, y, width, height).to_image()
     };
-    let (chart, foot) = ([520, 110, 1340, 340], [0, 1010, 1920, 70]);
-    let (rows, bar) = ([0, 452, 1920, 560], [46, 410, 440, 20]);
+    let (chart, foot) = ([FROM, 110, 1860 - FROM, 340], [0, 1010, 1920, 70]);
+    let (rows, bar) = ([0, 452, 1920, 560], [46, 410, 480, 20]);
     for (name, faults) in [
         ("fault-two-sessions", &sessions[..]),
         ("fault-all-at-once", &all[..]),

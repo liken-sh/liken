@@ -9,11 +9,11 @@ use crate::canvas::{Brush, Canvas};
 use crate::theme::CANVAS_HEIGHT;
 
 /// The top band is whole down to 170 and gone at 420. The line under a title
-/// ends at 206, and the line under a logo ends at 260.
+/// ends near 220, and the line under a logo ends near 265.
 const TOP_WHOLE: f32 = 170.0;
 const TOP_END: f32 = 420.0;
 /// The bottom band starts at 650 and is whole from 960, under the bar. The
-/// time over the bar starts at 870.
+/// time over the bar starts near 864.
 pub const BOTTOM_START: f32 = 650.0;
 const BOTTOM_WHOLE: f32 = 960.0;
 

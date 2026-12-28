@@ -34,11 +34,14 @@ type outcome struct {
 
 // needsRead reports whether a Person's status is out of date with its
 // spec: it has no thumbnail, it was read from a different source or
-// for a different check-avatar value, or its condition observed an
-// earlier generation. The generation check redraws the initials after
-// the person changes their name.
+// for a different check-avatar value, its condition observed an earlier
+// generation, or its thumbnail is initials that an earlier release drew.
+// The generation check redraws the initials after the person changes
+// their name. The new drawing has the mark of this release, so an earlier
+// drawing causes one status write.
 func needsRead(p *person) bool {
 	return p.Status.Thumbnail == "" ||
+		isEarlierInitials(p.Status.Thumbnail) ||
 		p.Spec.Avatar != p.Status.Avatar.Source ||
 		p.checkRequest() != p.Status.Avatar.Checked ||
 		p.Metadata.Generation != p.Status.ready().ObservedGeneration
@@ -65,7 +68,7 @@ func hasPicture(p *person) bool {
 // composeStatus returns the status that an outcome gives a Person, and
 // what changed. now becomes the condition's lastTransitionTime when its
 // status changes.
-func composeStatus(p *person, out outcome, now time.Time) (personStatus, change) {
+func composeStatus(p *person, out outcome, fonts fontDirectory, now time.Time) (personStatus, change) {
 	next := p.Status
 	next.Avatar = avatarState{Source: out.source, Checked: out.checked}
 	ready := condition{Type: avatarReady, Status: conditions.True, ObservedGeneration: p.Metadata.Generation}
@@ -83,11 +86,11 @@ func composeStatus(p *person, out outcome, now time.Time) (personStatus, change)
 			}
 			ready.Message = "status.thumbnail keeps the last good picture: " + out.err.Error()
 		} else {
-			next.Thumbnail = drawInitials(p)
+			next.Thumbnail = drawInitials(p, fonts)
 			ready.Message = "status.thumbnail shows the initials: " + out.err.Error()
 		}
 	case out.initials:
-		next.Thumbnail, ready.Reason = drawInitials(p), reasonInitials
+		next.Thumbnail, ready.Reason = drawInitials(p, fonts), reasonInitials
 	case out.reading.unchanged:
 		next.Avatar = withVersion(next.Avatar, out.reading.version)
 		ready.Reason = out.reason

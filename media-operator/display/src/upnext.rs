@@ -15,36 +15,40 @@ use crate::canvas::{Anchor, Brush, Canvas, Line, clip, measure};
 use crate::clock;
 use crate::fade::{Clock, Fade, Hide};
 use crate::film::Film;
+use crate::scrubber;
 use crate::theme;
 
 /// The card is 440 canvas pixels wide, with its right edge one padding
-/// past the right margin. It is 458 pixels tall (the art and four text rows), so it
-/// spans y 338 to 796. That ends above the row where the scrubber draws
-/// its time label, so the card never covers the scrubber.
+/// past the right margin. It holds the art and four rows of text, and it
+/// ends above the row where the scrubber draws its time label, so the card
+/// never covers the scrubber.
 pub const CARD_W: f32 = 440.0;
-const CARD_TOP: f32 = 338.0;
+const CARD_BOTTOM: f32 = 796.0;
+pub(crate) const CARD_TOP: f32 = CARD_BOTTOM - CARD_H;
 pub const ART_H: f32 = 248.0;
 const PAD_Y: f32 = 16.0;
 /// The distance from the top of each text row of the card to the top of
 /// the next row, sized for the type of that row.
-const REASON_PITCH: f32 = 40.0;
-const TITLE_PITCH: f32 = 54.0;
-const DETAIL_PITCH: f32 = 42.0;
-const ENDS_H: f32 = 42.0;
+const REASON_PITCH: f32 = (theme::type_scale::TINY + 8.0).round();
+const TITLE_PITCH: f32 = (theme::type_scale::LABEL + 8.0).round();
+const DETAIL_PITCH: f32 = (theme::type_scale::SMALL + 4.0).round();
+const ENDS_H: f32 = DETAIL_PITCH;
 /// The card keeps a row for every line, even when the block leaves the
 /// line out, so every offer draws a card of the same size.
 const CARD_H: f32 = ART_H + PAD_Y + REASON_PITCH + TITLE_PITCH + DETAIL_PITCH + ENDS_H + PAD_Y;
 
 /// The chip is over the scrubber's time label, at the right end. `CHIP_Y`
-/// is the top of the chip's line box and `CHIP_H` is the height of that
-/// line box. The box around the line spans y 810 to 856, with
-/// the same padding above and below the line, so it has `CARD_ROOM` over
-/// the figures of the time label. The skip control uses the same
-/// dimensions.
-pub(crate) const CHIP_Y: f32 = 819.0;
-pub(crate) const CHIP_H: f32 = theme::type_scale::TINY;
+/// is the top of the chip's line and `CHIP_H` is the height of that line, in
+/// whole canvas pixels. The box around the line has the same padding above
+/// and below it. The box ends 13 above the time label's line box, whose
+/// figures start 11 or more under its top, so the box has `CARD_ROOM` over
+/// the figures. The skip control uses the same dimensions.
+pub(crate) const CHIP_Y: f32 = CHIP_TOP + CHIP_PAD_Y;
+pub(crate) const CHIP_H: f32 = theme::type_scale::TINY.ceil();
 pub(crate) const CHIP_PAD_X: f32 = theme::CARD_PAD_X;
 pub(crate) const CHIP_PAD_Y: f32 = 9.0;
+/// The top of the box around the chip's line.
+pub(crate) const CHIP_TOP: f32 = scrubber::TOP.floor() - 13.0 - CHIP_H - 2.0 * CHIP_PAD_Y;
 /// Half the box height, so the chip has round ends and reads as a
 /// button. A card has smaller corners.
 pub(crate) const CHIP_R: f32 = (CHIP_H + 2.0 * CHIP_PAD_Y) / 2.0;
@@ -657,9 +661,6 @@ mod tests {
     const RIGHT: f32 = 1824.0;
     const CARD_X: f32 = 1408.0;
     const TEXT_X: f32 = 1432.0;
-    /// The row where the scrubber's own text starts, which the offer must
-    /// stay above.
-    const FLOOR: f32 = 844.0;
 
     fn film(duration: f64) -> Film {
         let mut film = Film::default();
@@ -753,7 +754,7 @@ mod tests {
 
         let line = upnext.chip_line(&canvas(), false);
         assert_eq!(line.content, "Up next  E05 \u{b7} The Long Tide");
-        assert_eq!(line.at, Point::new(RIGHT, 833.0));
+        assert_eq!(line.at, Point::new(RIGHT, CHIP_Y + CHIP_H / 2.0));
         assert_eq!(line.anchor, Anchor::Right);
         assert_eq!(line.size, theme::type_scale::TINY);
         assert_eq!(line.color, theme::color::muted());
@@ -783,8 +784,8 @@ mod tests {
         );
         assert!((panel.width - (label + 48.0)).abs() < 0.01);
         assert!((panel.x - (RIGHT + 24.0 - panel.width)).abs() < 0.01);
-        assert_eq!(panel.y, 810.0);
-        assert_eq!(panel.height, 46.0);
+        assert_eq!(panel.y, CHIP_Y - 9.0);
+        assert_eq!(panel.height, CHIP_H + 18.0);
         assert_eq!(
             panel.center().y,
             upnext.chip_line(&canvas(), false).at.y,
@@ -794,8 +795,8 @@ mod tests {
 
     #[test]
     fn the_chip_corner_radius_is_half_its_height() {
-        assert_eq!(CHIP_R, 23.0);
-        assert_eq!(CHIP_H, theme::type_scale::TINY);
+        assert_eq!(CHIP_R, CHIP_H / 2.0 + 9.0);
+        assert_eq!(CHIP_H, theme::type_scale::TINY.ceil());
     }
 
     /// A longer title moves the panel's left edge left by the added
@@ -812,14 +813,13 @@ mod tests {
         assert!((long.x + long.width - (short.x + short.width)).abs() < 0.01);
     }
 
-    /// The chip has room over the figures of the scrubber's time label, which
-    /// start 10 rows under the top of their line box.
+    /// The chip has room over the figures of the scrubber's time label.
     #[test]
     fn the_chip_clears_the_time_label_row() {
         let mut upnext = UpNext::default();
         upnext.receive(OFFER);
         let panel = upnext.chip_panel(&canvas());
-        assert!(panel.y + panel.height + theme::CARD_ROOM <= 880.0);
+        assert!(panel.y + panel.height + theme::CARD_ROOM <= scrubber::figures_top());
     }
 
     /// The card rises at whichever amount leaves less time. A four-hour film
@@ -957,11 +957,10 @@ mod tests {
         let upnext = risen();
         let box_ = upnext.card_box(&canvas());
         assert_eq!(box_.x, CARD_X);
-        assert_eq!(box_.y, 338.0);
         assert_eq!(box_.width, 440.0);
-        assert_eq!(box_.height, 458.0);
+        assert_eq!(box_.y + box_.height, 796.0);
         assert_eq!(box_.x + box_.width, RIGHT + 24.0);
-        assert!(box_.y + box_.height <= FLOOR);
+        assert!(box_.y + box_.height + theme::CARD_ROOM <= scrubber::TOP);
     }
 
     #[test]
@@ -969,13 +968,13 @@ mod tests {
         let upnext = risen();
         let plate = upnext.art_plate(&canvas());
         assert_eq!(plate.x, CARD_X);
-        assert_eq!(plate.y, 338.0);
+        assert_eq!(plate.y, upnext.card_box(&canvas()).y);
         assert_eq!(plate.width, 440.0);
         assert_eq!(plate.height, 248.0);
     }
 
-    /// The first row starts one padding below the art, and each row
-    /// starts one pitch below the row above it.
+    /// The first row starts one padding below the art. No line box reaches
+    /// the row under it, and the last one ends inside the card's padding.
     #[test]
     fn the_card_stacks_its_four_lines_under_the_art() {
         let upnext = risen();
@@ -983,27 +982,29 @@ mod tests {
 
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[0].content, "NEXT IN HARBOR LIGHTS \u{b7} S02");
-        assert_eq!(lines[0].at, Point::new(TEXT_X, 602.0));
+        assert_eq!(lines[0].at, Point::new(TEXT_X, CARD_TOP + 248.0 + 16.0));
         assert_eq!(lines[0].size, theme::type_scale::TINY);
         assert_eq!(lines[0].color, theme::color::muted());
 
         assert_eq!(lines[1].content, "E05 \u{b7} The Long Tide");
-        assert_eq!(lines[1].at, Point::new(TEXT_X, 642.0));
         assert_eq!(lines[1].size, theme::type_scale::LABEL);
         assert_eq!(lines[1].color, theme::color::text());
 
         assert_eq!(lines[2].content, "Harbor Lights \u{b7} S02 \u{b7} 45 min");
-        assert_eq!(lines[2].at, Point::new(TEXT_X, 696.0));
         assert_eq!(lines[2].size, theme::type_scale::SMALL);
         assert_eq!(lines[2].color, theme::color::muted());
 
         assert_eq!(lines[3].content, "45m \u{b7} ends at 11:15 pm");
-        assert_eq!(lines[3].at, Point::new(TEXT_X, 738.0));
         assert_eq!(lines[3].size, theme::type_scale::SMALL);
         assert_eq!(lines[3].color, theme::color::muted());
         for line in &lines {
             assert_eq!(line.anchor, Anchor::TopLeft);
+            assert_eq!(line.at.x, TEXT_X);
         }
+        for pair in lines.windows(2) {
+            assert!(pair[0].at.y + pair[0].size <= pair[1].at.y);
+        }
+        assert!(lines[3].at.y + lines[3].size <= 796.0 - 16.0);
     }
 
     /// A block with one line draws only that line, on its own row.
@@ -1013,7 +1014,7 @@ mod tests {
         upnext.receive(r#"{"title":"E05"}"#);
         let lines = upnext.card_lines(&canvas(), &evening());
         assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0].at.y, 642.0);
+        assert_eq!(lines[0].at, risen().card_lines(&canvas(), &evening())[1].at);
     }
 
     /// The line is the remaining seconds as hours and minutes, then the
@@ -1088,8 +1089,8 @@ mod tests {
                 "a card line for {text:?} starts with Ends, want none"
             );
             assert_eq!(
-                upnext.card_box(&canvas()).height,
-                458.0,
+                upnext.card_box(&canvas()),
+                risen().card_box(&canvas()),
                 "card height for {text:?}"
             );
         }
@@ -1302,7 +1303,7 @@ mod tests {
         let upnext = risen();
         let bounds = upnext.art_bounds(&canvas(), Size::new(300.0, 248.0));
         assert_eq!(bounds.x, CARD_X + (440.0 - 300.0) / 2.0);
-        assert_eq!(bounds.y, 338.0);
+        assert_eq!(bounds.y, CARD_TOP);
         assert_eq!(bounds.width, 300.0);
         assert_eq!(bounds.height, 248.0);
     }

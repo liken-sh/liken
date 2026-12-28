@@ -2,14 +2,21 @@ module github.com/liken-sh/liken/people-operator
 
 go 1.27.5
 
-replace github.com/liken-sh/liken/kubernetes => ../kubernetes
+replace (
+	github.com/liken-sh/liken/brand => ../brand
+	github.com/liken-sh/liken/kubernetes => ../kubernetes
+)
 
 require (
-	// The client, the watch, and the cache that the operators share. The
-	// module is in this repository, and the replace above builds against
-	// the copy in the tree, so no version of it is published.
+	// The brand's font, which draws a person's initials. This module and
+	// the kubernetes module are in this repository, and the replaces above
+	// build against the copies in the tree, so no version of either is
+	// published.
+	github.com/liken-sh/liken/brand v0.0.0
+	// The client, the watch, and the cache that the operators share.
 	github.com/liken-sh/liken/kubernetes v0.0.0
 	golang.org/x/image v0.49.0
+	golang.org/x/text v0.45.0
 	k8s.io/apiextensions-apiserver v0.37.4
 	k8s.io/apimachinery v0.37.4
 	k8s.io/client-go v0.37.4
@@ -95,7 +102,6 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260819154853-08b0e4226688 // indirect

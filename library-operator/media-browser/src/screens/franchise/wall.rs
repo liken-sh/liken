@@ -133,26 +133,20 @@ pub fn card_height(art: f32) -> f32 {
 }
 
 /// One entry's title as the two lines beside its art, at the name size.
-/// The first line breaks on a word where the width holds one, and the
-/// second ends in an ellipsis where the title runs past it.
+/// The first line breaks where the shaper breaks it, and the second ends in
+/// an ellipsis where the title runs past it.
 pub fn titled(name: &str, width: f32) -> (String, String) {
-    let room = text::fits(Typeface::regular(look::NAME), width).max(1);
-    if name.chars().count() <= room {
+    let face = Typeface::regular(look::NAME);
+    let lines = text::wrapped(name, face, width);
+    let Some((first, rest)) = lines.split_first().filter(|(_, rest)| !rest.is_empty()) else {
         return (name.to_string(), String::new());
-    }
-    let at = name
-        .char_indices()
-        .nth(room)
-        .map_or(name.len(), |(index, _)| index);
-    let broken = name[..at]
-        .rfind(' ')
-        .map_or(room, |space| name[..space].chars().count());
-    let first: String = name.chars().take(broken).collect();
-    let rest: String = name.chars().skip(broken).collect();
-    (
-        first.trim_end().to_string(),
-        text::cut(rest.trim_start(), Typeface::regular(look::NAME), width),
-    )
+    };
+    // A line of a title in Japanese joins the next one with no space.
+    let rest = match name.starts_with(&format!("{first} ")) {
+        true => name[first.len()..].trim_start(),
+        false => name.strip_prefix(first.as_str()).unwrap_or(&rest[0]),
+    };
+    (first.clone(), text::measured_cut(rest, face, width))
 }
 
 /// One entry as the wall draws it. `universes` is the index of every

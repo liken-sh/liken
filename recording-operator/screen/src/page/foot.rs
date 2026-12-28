@@ -44,7 +44,7 @@ pub fn whole(written: &[Written], sentences: &[Sentence]) -> bool {
 /// other in it, and the most important one is first.
 pub fn lay(sentences: &[Sentence], layout: &Layout, top: f32) -> Vec<Written> {
     let bottom = layout.height() - 32.;
-    let line = look::line_box(SIZE);
+    let line = look::leading(SIZE);
     let lines = ((bottom - top + 0.1) / line) as usize;
     let (mut x, mut y) = (LEFT, bottom - lines as f32 * line);
     let mut written = Vec::new();
@@ -83,18 +83,22 @@ pub fn line(sentences: &[Sentence], layout: &Layout, (left, right): (f32, f32)) 
     let mut written = Vec::new();
     for sentence in sentences {
         let width = right - x;
-        let one = Size::new(width, look::line_box(SIZE) + 0.1);
-        let two = Size::new(width, 2. * look::line_box(SMALL) + 0.1);
-        let (size, room, top) = if pen::fit(&sentence.text, &[SIZE, SMALL], one) == SIZE {
-            (SIZE, one, base - SIZE)
+        let one = Size::new(width, look::leading(SIZE) + 0.1);
+        let two = Size::new(width, 2. * look::leading(SMALL) + 0.1);
+        let (size, room, first) = if pen::fit(&sentence.text, &[SIZE, SMALL], one) == SIZE {
+            (SIZE, one, base)
         } else if written.is_empty() {
-            (SMALL, two, base - 0.3 * SIZE - look::line_box(SMALL))
+            // Both lines together have the same middle as one large line.
+            let middle = base - look::CAPITAL / 2. * SIZE;
+            let first = look::centered(middle, SMALL) - look::leading(SMALL) / 2.;
+            (SMALL, two, first)
         } else if width >= 200. {
-            (SIZE, one, base - SIZE)
+            (SIZE, one, base)
         } else {
             break;
         };
         let text = pen::start(&sentence.text, size, room);
+        let top = first - pen::baseline(&text, size);
         x += pen::measure(&text, size, width).width + 40.;
         written.push(Written {
             text,

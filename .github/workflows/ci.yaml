@@ -274,6 +274,7 @@ jobs:
             --skip display-operator/
             --skip equipment-operator/
             --skip firmware-operator/
+            --skip fonts/
             --skip git-csi-driver/
             --skip htdemucs/
             --skip media-screen/
@@ -1263,6 +1264,42 @@ jobs:
       security-events: write
       id-token: write
 
+  fonts:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['fonts'].check }}
+    uses: ./.github/workflows/component-fonts.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['fonts'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['fonts'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['fonts'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['fonts'].jobs) }}
+      images: ${{ toJSON(fromJSON(needs.plan.outputs.components)['fonts'].images) }}
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
+  fonts-publish:
+    needs: [plan, fonts, toolchains, trivy-db]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['fonts'].publish != 'none' }}
+    uses: ./.github/workflows/component-fonts.yaml
+    with:
+      stage: publish
+      dryrun: false
+      version: ${{ fromJSON(needs.plan.outputs.components)['fonts'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['fonts'].publish }}
+      jobs: '[]'
+      images: '[]'
+      bases: ${{ needs.plan.outputs.bases }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+
   git-csi-driver:
     needs: [plan, trust, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['git-csi-driver'].check }}
@@ -1423,7 +1460,7 @@ jobs:
       id-token: write
 
   library-operator:
-    needs: [plan, ffmpeg, trust, vulkan]
+    needs: [plan, ffmpeg, fonts, trust, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['library-operator'].check }}
     uses: ./.github/workflows/component-library-operator.yaml
     with:
@@ -1441,7 +1478,7 @@ jobs:
       id-token: write
 
   library-operator-publish:
-    needs: [plan, library-operator, brand, ffmpeg, kubernetes, media-screen, mqtt-operator, notices, sqlite-operator, toolchains, trust, vaapi, vulkan, trivy-db]
+    needs: [plan, library-operator, brand, ffmpeg, fonts, kubernetes, media-screen, mqtt-operator, notices, sqlite-operator, toolchains, trust, vaapi, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['library-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-library-operator.yaml
     with:
@@ -1529,7 +1566,7 @@ jobs:
       id-token: write
 
   media-operator:
-    needs: [plan, ffmpeg, mpv, trust, vaapi, vulkan]
+    needs: [plan, ffmpeg, fonts, mpv, trust, vaapi, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['media-operator'].check }}
     uses: ./.github/workflows/component-media-operator.yaml
     with:
@@ -1547,7 +1584,7 @@ jobs:
       id-token: write
 
   media-operator-publish:
-    needs: [plan, media-operator, brand, ffmpeg, kubernetes, media-screen, mpv, mqtt-operator, notices, toolchains, trust, vaapi, vulkan, trivy-db]
+    needs: [plan, media-operator, brand, ffmpeg, fonts, kubernetes, media-screen, mpv, mqtt-operator, notices, toolchains, trust, vaapi, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['media-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-media-operator.yaml
     with:
@@ -1601,7 +1638,7 @@ jobs:
       id-token: write
 
   people-operator:
-    needs: [plan, trust]
+    needs: [plan, fonts, trust]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['people-operator'].check }}
     uses: ./.github/workflows/component-people-operator.yaml
     with:
@@ -1619,7 +1656,7 @@ jobs:
       id-token: write
 
   people-operator-publish:
-    needs: [plan, people-operator, kubernetes, notices, toolchains, trust, trivy-db]
+    needs: [plan, people-operator, brand, fonts, kubernetes, notices, toolchains, trust, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['people-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-people-operator.yaml
     with:
@@ -1709,7 +1746,7 @@ jobs:
       id-token: write
 
   recording-operator:
-    needs: [plan, vulkan]
+    needs: [plan, fonts, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['recording-operator'].check }}
     uses: ./.github/workflows/component-recording-operator.yaml
     with:
@@ -1727,7 +1764,7 @@ jobs:
       id-token: write
 
   recording-operator-publish:
-    needs: [plan, recording-operator, brand, kubernetes, notices, studio-operator, toolchains, vulkan, trivy-db]
+    needs: [plan, recording-operator, brand, fonts, kubernetes, notices, studio-operator, toolchains, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['recording-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-recording-operator.yaml
     with:
@@ -1836,7 +1873,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, git-csi-driver, htdemucs, media-screen, mqtt-operator, sqlite-operator, library-operator, liken, mpv, media-operator, midi-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
+    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, fonts, git-csi-driver, htdemucs, media-screen, mqtt-operator, sqlite-operator, library-operator, liken, mpv, media-operator, midi-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -2230,7 +2267,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, git-csi-driver, git-csi-driver-publish, htdemucs, htdemucs-publish, media-screen, mqtt-operator, mqtt-operator-publish, sqlite-operator, sqlite-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, midi-operator, midi-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
+    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, fonts, fonts-publish, git-csi-driver, git-csi-driver-publish, htdemucs, htdemucs-publish, media-screen, mqtt-operator, mqtt-operator-publish, sqlite-operator, sqlite-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, midi-operator, midi-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

@@ -73,7 +73,7 @@ pub fn left(width: f32) -> f32 {
 /// from the top margin by the box's top edge. This toolkit centres a
 /// line on the point it is given. So the same line is half a box lower
 /// here. The strip's other parts take this line as well.
-pub fn middle() -> f32 {
+pub const fn middle() -> f32 {
     screen::MARGIN_Y + BOX / 2.0
 }
 
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn the_clock_sits_on_the_line_the_player_hangs_its_reading_from() {
-        assert_eq!(middle(), 107.0);
+        assert_eq!(middle(), 90.0 + 26.0 * 1.519 / 2.0);
     }
 
     #[test]

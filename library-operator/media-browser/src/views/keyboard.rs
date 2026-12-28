@@ -7,7 +7,7 @@ use iced_wgpu::Renderer;
 use iced_widget::canvas;
 use iced_winit::core::{Point, Rectangle};
 
-use super::{area, rounded, text};
+use super::{area, rounded, screen, text};
 use crate::focus;
 use crate::look::{self, Ink};
 
@@ -91,9 +91,9 @@ impl Keyboard {
 
 // One cell's width and height, the gap between two, and the radius a
 // cell rounds by. A cell has to hold "backspace", the widest word shown,
-// at the control size, and ten cells have to fit under the band on a
-// 1920-wide frame.
-const CELL: f32 = 96.0;
+// at the control size. Ten such cells fit between the side margins of a 16:9
+// and a 4:3 frame. The cells of a narrower frame share the room it has.
+const CELL: f32 = 112.0;
 const HEIGHT: f32 = 72.0;
 const GAP: f32 = 12.0;
 const RADIUS: f32 = 8.0;
@@ -104,26 +104,48 @@ fn rows() -> usize {
     CELLS.len().div_ceil(COLUMNS)
 }
 
-/// The width of the whole grid, which the caller centers it by.
-pub fn width() -> f32 {
-    COLUMNS as f32 * CELL + (COLUMNS - 1) as f32 * GAP
-}
-
 /// The height of the whole grid.
 pub fn height() -> f32 {
     rows() as f32 * HEIGHT + (rows() - 1) as f32 * GAP
 }
 
-/// One cell's box, in a grid whose first cell's corner is `at`.
-pub fn cell(at: Point, index: usize) -> Rectangle {
-    let column = (index % COLUMNS) as f32;
-    let row = (index / COLUMNS) as f32;
-    area(
-        at.x + column * (CELL + GAP),
-        at.y + row * (HEIGHT + GAP),
-        CELL,
-        HEIGHT,
-    )
+/// Where the grid draws: the corner of its first cell, and the width of a
+/// cell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grid {
+    at: Point,
+    cell: f32,
+}
+
+impl Grid {
+    /// The grid in the middle of a frame of this width, with its top here.
+    pub fn centered(width: f32, top: f32) -> Self {
+        let gaps = (COLUMNS - 1) as f32 * GAP;
+        let room = width - 2.0 * screen::MARGIN_X - gaps;
+        let cell = CELL.min(room / COLUMNS as f32);
+        let across = COLUMNS as f32 * cell + gaps;
+        Self {
+            at: Point::new((width - across) / 2.0, top),
+            cell,
+        }
+    }
+
+    /// One cell's box. The last cell keeps its full width on a narrow frame,
+    /// because its word is the widest one and no cell is beside it.
+    pub fn cell(&self, index: usize) -> Rectangle {
+        let column = (index % COLUMNS) as f32;
+        let row = (index / COLUMNS) as f32;
+        let width = match index + 1 == CELLS.len() {
+            true => CELL,
+            false => self.cell,
+        };
+        area(
+            self.at.x + column * (self.cell + GAP),
+            self.at.y + row * (HEIGHT + GAP),
+            width,
+            HEIGHT,
+        )
+    }
 }
 
 /// The label a cell shows. The space is the one cell whose word is not
@@ -136,17 +158,17 @@ pub fn shown(word: &str) -> &str {
 }
 
 impl Keyboard {
-    /// The box of the cell that holds focus, in a grid whose first cell's
-    /// corner is `at`, which the browser's focus outline goes around.
-    pub fn focused(&self, at: Point) -> Rectangle {
-        cell(at, self.focus)
+    /// The box of the cell of this grid that holds focus, which the browser's
+    /// focus outline goes around.
+    pub fn focused(&self, grid: Grid) -> Rectangle {
+        grid.cell(self.focus)
     }
 }
 
-/// Draw the grid with its first cell's corner at `at`.
-pub fn draw(frame: &mut canvas::Frame<Renderer>, at: Point) {
+/// Draw every cell of the grid.
+pub fn draw(frame: &mut canvas::Frame<Renderer>, grid: Grid) {
     for (index, word) in CELLS.iter().enumerate() {
-        let bounds = cell(at, index);
+        let bounds = grid.cell(index);
         frame.fill(&rounded(bounds, RADIUS), look::slot());
         text::centered(
             frame,
@@ -260,36 +282,55 @@ mod tests {
         assert_eq!(shown("backspace"), "backspace");
     }
 
+    // The grid of a 1920-wide frame.
+    fn grid() -> Grid {
+        Grid::centered(1920.0, 400.0)
+    }
+
     #[test]
     fn the_cells_sit_in_their_column_and_row() {
-        let at = Point::new(120.0, 400.0);
-        let first = cell(at, 0);
-        assert_eq!(first.x, at.x);
-        assert_eq!(first.y, at.y);
+        let first = grid().cell(0);
+        assert_eq!(first.y, 400.0);
         assert_eq!(first.width, CELL);
         assert_eq!(first.height, HEIGHT);
 
-        let beside = cell(at, 1);
+        let beside = grid().cell(1);
         assert_eq!(beside.x, first.x + CELL + GAP);
         assert_eq!(beside.y, first.y);
 
-        let below = cell(at, COLUMNS);
+        let below = grid().cell(COLUMNS);
         assert_eq!(below.x, first.x);
         assert_eq!(below.y, first.y + HEIGHT + GAP);
     }
 
     #[test]
-    fn the_grid_is_as_wide_and_as_tall_as_the_cells_it_holds() {
+    fn the_grid_is_as_tall_as_the_cells_it_holds() {
         assert_eq!(rows(), 4);
-        let last = cell(Point::ORIGIN, COLUMNS - 1);
-        assert_eq!(width(), last.x + last.width);
-        let bottom = cell(Point::ORIGIN, CELLS.len() - 1);
-        assert_eq!(height(), bottom.y + bottom.height);
+        let bottom = grid().cell(CELLS.len() - 1);
+        assert_eq!(400.0 + height(), bottom.y + bottom.height);
+    }
+
+    // The frames of a 16:9, a 4:3, a 5:4, and a portrait screen.
+    #[test]
+    fn the_grid_is_in_the_middle_of_every_frame_inside_its_side_margins() {
+        for width in [1920.0, 1440.0, 1350.0, 1080.0] {
+            let grid = Grid::centered(width, 400.0);
+            let first = grid.cell(0);
+            let last = grid.cell(COLUMNS - 1);
+            let right = width - last.x - last.width;
+            assert!((first.x - right).abs() < 0.01, "{width}");
+            assert!(first.x >= screen::MARGIN_X - 0.01, "{width}: {}", first.x);
+        }
+    }
+
+    #[test]
+    fn the_cells_of_a_4_3_frame_are_as_wide_as_those_of_a_16_9_one() {
+        assert_eq!(Grid::centered(1440.0, 400.0).cell(0).width, CELL);
     }
 
     #[test]
     fn a_cells_word_draws_on_one_line_inside_the_cell() {
-        let cell = cell(Point::new(0.0, 0.0), 0);
+        let cell = grid().cell(0);
         let band = band(cell);
         assert_eq!(band.height, text::height(1, look::CONTROL));
         assert_eq!(band.width, cell.width);
@@ -299,12 +340,12 @@ mod tests {
 
     #[test]
     fn the_widest_word_a_cell_shows_fits_inside_it() {
-        for word in CELLS {
-            assert!(
-                text::measured(shown(word), look::Typeface::regular(look::CONTROL)) < CELL,
-                "{}",
-                shown(word)
-            );
+        for width in [1920.0, 1080.0] {
+            let grid = Grid::centered(width, 400.0);
+            for (index, word) in CELLS.iter().enumerate() {
+                let words = text::measured(shown(word), look::Typeface::regular(look::CONTROL));
+                assert!(words < grid.cell(index).width, "{} at {width}", shown(word));
+            }
         }
     }
 }

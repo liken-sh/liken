@@ -1,0 +1,9 @@
+# The build reads only the Dockerfile, the notice it copies, and the
+# fetch script with its manifest. The bump script, its key, and the
+# checks stay out of the build context, so a change to them needs no
+# new revision.
+*
+!Dockerfile
+!copyright
+!fetch.sh
+!pin.toml

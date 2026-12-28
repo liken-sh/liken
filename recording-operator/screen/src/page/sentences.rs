@@ -36,7 +36,7 @@ pub fn fill(sentences: &[Sentence], place: Rectangle) -> Vec<Written> {
     let size = SIZES.into_iter().find(|size| left(*size) >= least);
     let size = size.unwrap_or(SIZES[3]);
     let apart = left(size).clamp(CLOSE, APART);
-    let line = look::line_box(size) + apart;
+    let line = look::leading(size) + apart;
     let mut y = place.y;
     let written = sentences.iter().enumerate().map(|(i, sentence)| {
         let after = line * (sentences.len() - i - 1) as f32;
@@ -101,7 +101,7 @@ impl Sheet<'_> {
         for sentence in self.p.fixed.words.sentences.iter().rev() {
             let one = Size::new(width, 44.);
             let size = pen::fit(&sentence.text, &SIZES, one);
-            let room = Size::new(width, 2. * look::line_box(size) + 0.1);
+            let room = Size::new(width, 2. * look::leading(size) + 0.1);
             let text = pen::start(&sentence.text, size, room);
             bottom -= pen::measure(&text, size, width).height + 6.;
             let at = Point::new(LEFT * u, bottom * u);

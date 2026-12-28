@@ -1,0 +1,38 @@
+# The fonts that an image of liken needs to draw any script, besides Noto
+# Sans, the font of the brand: a Noto font for each other script, a second
+# one of Arabic for subtitles, Noto Color Emoji, and GNU Unifont as the
+# last resort. Each image that draws text copies them.
+[package]
+name = "fonts"
+# The date of the Noto monthly release, as YYYYMMDD. latest.sh --bump
+# writes it here and in pin.toml. A bump of another font alone raises
+# the revision.
+version = "20261201"
+revision = 1
+# The license of the build files in this directory. The fonts are under
+# the OFL 1.1, as copyright says.
+license = "MIT"
+
+# Each one is a label of the image, sh.liken.upstream.<name>.
+[package.upstream]
+noto = "2026.12.01"
+noto-cjk = "2.004"
+noto-emoji = "v2026-09-24-unicode18_0"
+unifont = "18.0.02"
+
+# The build runs on the Go image of toolchains, which also builds
+# image-sbom from toolchains/manifest. It takes toolchains itself as a
+# context for pin.sh, the library that fetch.sh reads.
+[depends]
+components = ["toolchains"]
+
+# shellcheck and the whitespace checks, from .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+
+[[outputs.images]]
+name = "fonts"
+description = "A Noto font for every script, Noto Sans CJK, Noto Color Emoji, and GNU Unifont, for an image that draws text."
+contexts = { manifest = "toolchains/manifest", toolchains = "toolchains" }
+smoke = "fonts/smoke/fonts.sh"

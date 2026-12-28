@@ -58,6 +58,9 @@ type fakeAPI struct {
 	// 503, as an API server does while it restarts.
 	refusals int
 
+	// written is the count of the status writes that succeeded.
+	written int
+
 	// absent holds the namespaces that do not exist. A pod create in one
 	// of them returns 404.
 	absent map[string]bool
@@ -331,6 +334,7 @@ func (a *fakeAPI) writeStatus(w http.ResponseWriter, r *http.Request, name strin
 	next := clone(current)
 	next["status"] = written["status"]
 	stored := a.store(peoplePath, name, next, "MODIFIED")
+	a.written++
 	if a.afterStatusWrite != nil {
 		a.afterStatusWrite()
 	}
@@ -443,6 +447,27 @@ func (a *fakeAPI) putPerson(p person) {
 		delete(object, "status")
 	}
 	a.store(peoplePath, p.Metadata.Name, object, kind)
+}
+
+// putPersonWithStatus creates a Person with the status that an earlier
+// operator process wrote.
+func (a *fakeAPI) putPersonWithStatus(p person) {
+	a.putPerson(p)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	object := clone(a.objects[peoplePath][p.Metadata.Name])
+	var status map[string]any
+	body, _ := json.Marshal(p.Status)
+	_ = json.Unmarshal(body, &status)
+	object["status"] = status
+	a.store(peoplePath, p.Metadata.Name, object, "MODIFIED")
+}
+
+// statusWrites returns the count of the status writes that succeeded.
+func (a *fakeAPI) statusWrites() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.written
 }
 
 // person returns the stored Person.

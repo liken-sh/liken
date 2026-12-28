@@ -10,14 +10,17 @@
 // the faintest edge of a letter.
 
 use iced_winit::core::Color;
+use media_browser::look;
+use media_browser::views::{buttons, people, text};
 
 use super::*;
 
 // The box of one kind of text on the film's page, in the pixels of a frame of
 // 1920 by 1080, and the least contrast its strokes may have. Each floor is
-// between the most that the regular face in the inks of a card draws on any of
-// these pages and the least that the page's own pens draw. The parts are
-// italic, and only their ink is darker.
+// under what the page's own pens draw on every one of these pages. It is over
+// what the regular weight draws on at least one page, and over what the inks
+// of a card draw in it on all of them. The parts are italic, which has no
+// semibold, so only a lighter ink fails their floor.
 struct Kind {
     name: &'static str,
     across: (u32, u32),
@@ -25,20 +28,38 @@ struct Kind {
     floor: f32,
 }
 
-const KINDS: [Kind; 6] = [
-    kind("facts", (96, 796), (169, 202), 6.0),
-    kind("plot", (96, 796), (251, 383), 7.2),
-    kind("status", (96, 796), (500, 529), 5.7),
-    kind("heading", (96, 200), (559, 588), 5.4),
-    kind("name", (96, 382), (812, 838), 6.6),
-    kind("part", (96, 382), (840, 866), 4.9),
-];
+// The kinds of text from the top of the page down, each in the lines it takes
+// at the size of the type.
+fn kinds() -> [Kind; 6] {
+    let plot = 169.0 + line(look::FACTS) + GAP + line(look::TAGLINE) + GAP;
+    let buttons = plot + text::height(4, look::PLOT) + 16.0;
+    let status = buttons + buttons::HEIGHT + 32.0;
+    // The first row stands no higher than 558, and lower under a taller plot.
+    let heading = (status + 48.0 + 9.0).max(558.0);
+    let name = heading + 46.0 + people::HEADSHOT + 12.0;
+    let part = name + line(look::FACE);
+    [
+        kind("facts", (96, 796), 169.0, line(look::FACTS), 6.8),
+        kind("plot", (96, 796), plot, text::height(4, look::PLOT), 7.5),
+        kind("status", (96, 796), status, line(look::STATUS), 6.5),
+        kind("heading", (96, 200), heading, line(look::HEADING), 6.2),
+        kind("name", (96, 382), name, line(look::FACE), 7.0),
+        kind("part", (96, 382), part, line(look::FACE), 5.1),
+    ]
+}
 
-const fn kind(name: &'static str, across: (u32, u32), down: (u32, u32), floor: f32) -> Kind {
+// The space between two blocks of the page.
+const GAP: f32 = 8.0;
+
+fn line(size: f32) -> f32 {
+    text::height(1, size)
+}
+
+fn kind(name: &'static str, across: (u32, u32), top: f32, height: f32, floor: f32) -> Kind {
     Kind {
         name,
         across,
-        down,
+        down: (top as u32, (top + height) as u32),
         floor,
     }
 }
@@ -57,7 +78,7 @@ const EDGES: [(&str, [u8; 3]); 6] = [
 fn small_text_on_a_pale_page_draws_strokes_a_person_can_read() {
     for (hue, edge) in EDGES {
         let page = film_over(hue, edge);
-        for kind in &KINDS {
+        for kind in &kinds() {
             let (name, floor) = (kind.name, kind.floor);
             let drawn = stroke_contrast(&page, kind);
             assert!(drawn >= floor, "{hue}, {name}: {drawn:.2} under {floor}");

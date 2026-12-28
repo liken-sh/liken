@@ -38,7 +38,7 @@ pub enum Anchor {
 }
 
 /// One line of text: its content, an anchor position in canvas units, a
-/// size from the type scale, and a colour whose alpha sets its opacity.
+/// size from `theme::type_scale`, and a colour whose alpha sets its opacity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
     pub content: String,

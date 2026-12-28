@@ -182,11 +182,12 @@ impl<S: Source, A: Art> Browser<S, A> {
     // and says which of the two the press did. A line of everyone still
     // chosen would name the people the press left alone.
     fn on_picker(&mut self, name: &str) {
+        let width = self.bounds().width;
         let Some(picker) = &mut self.picker else {
             return;
         };
         let before = picked(picker);
-        match picker.key(name) {
+        match picker.key(name, width) {
             Some(chosen) => self.answered(chosen),
             None => {
                 let after = picked(picker);
@@ -237,7 +238,7 @@ impl<S: Source, A: Art> Browser<S, A> {
 
 // The people a picker holds chosen, by their index in the known list.
 fn picked(picker: &crate::screens::audience::Picker) -> Vec<usize> {
-    (0..picker.tiles().count)
+    (0..picker.people())
         .filter(|index| picker.holds(*index))
         .collect()
 }

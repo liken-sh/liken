@@ -723,6 +723,7 @@ impl Display {
 
         let logo = self.art.logo();
         let head = header::lines(
+            &canvas,
             &self.presentation,
             &self.film,
             logo.map(|logo| logo.canvas_height(&canvas)),
@@ -1140,6 +1141,10 @@ fn minutes() -> impl iced::futures::Stream<Item = Message> {
 /// `main` first waits for mpv to report a position, so this window is
 /// created after mpv's.
 pub fn run(ipc: Ipc) -> iced::Result {
+    // The brand's faces are in the binary, and the fonts of the other scripts
+    // are in the image. This call also gives the order in which the text
+    // shaper tries those fonts.
+    liken_iced::font::load();
     iced::application(
         // At startup the display reads the window's size and scale
         // factor once, so it has the real surface before its first
@@ -1191,10 +1196,6 @@ pub fn run(ipc: Ipc) -> iced::Result {
     // the arranger's link first and then exits, so the link's thread
     // never reads a connection that winit already closed.
     .exit_on_close_request(false)
-    // The fonts are embedded in the binary, so every `liken` display
-    // draws the same typeface whatever fonts the image has installed.
-    .font(liken_iced::font::REGULAR_OTF)
-    .font(liken_iced::font::ITALIC_OTF)
     .default_font(liken_iced::font::REGULAR)
     .title("liken display")
     // `Brush` rasterizes every shape into a picture with antialiased

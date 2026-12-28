@@ -1,0 +1,1342 @@
+# The fonts of the image, one entry for each file. fetch.sh downloads
+# them, image-sbom writes the image's SBOM record from them, and
+# latest.sh --bump writes the version, url, sha256, and purl.
+# toolchains/pin.sh describes each field. The name of an entry is the
+# name of the font's file in the image, without its extension.
+#
+# The type is library, because syft drops a component of the type data
+# or file from an image's SBOM. NVD lists no CPE for these fonts.
+
+# The Chinese, Japanese, and Korean characters, in one collection of five
+# regional families.
+[NotoSansCJK-Regular]
+version = "2.004"
+url = "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTC/NotoSansCJK-Regular.ttc"
+sha256 = "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+purl = "pkg:github/notofonts/noto-cjk@Sans2.004#Sans/OTC/NotoSansCJK-Regular.ttc"
+license = "OFL-1.1"
+type = "library"
+
+# The build that has a bitmap of each emoji, in the table CBDT. The
+# renderer of liken's screens draws no COLRv1 emoji.
+[NotoColorEmoji]
+version = "v2026-09-24-unicode18_0"
+url = "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts/NotoColorEmoji.ttf"
+sha256 = "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44"
+purl = "pkg:github/googlefonts/noto-emoji@v2026-09-24-unicode18_0#2D/fonts/NotoColorEmoji.ttf"
+license = "OFL-1.1"
+type = "library"
+
+# GNU Unifont, the last resort. The first font has the characters up to
+# U+FFFF, and the second has the ones above.
+[unifont]
+version = "18.0.02"
+url = "https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/unifont-18.0.02.otf"
+sha256 = "0ff8da810d395c4211187c4a2dcb5e0daf93a97e175ffc68f1a96d99d622a8e7"
+purl = "pkg:generic/unifont@18.0.02?download_url=https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/unifont-18.0.02.otf&checksum=sha256:0ff8da810d395c4211187c4a2dcb5e0daf93a97e175ffc68f1a96d99d622a8e7"
+license = "OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0"
+type = "library"
+
+[unifont_upper]
+version = "18.0.02"
+url = "https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/unifont_upper-18.0.02.otf"
+sha256 = "3d2b61b5f5b30cd161932f5d0dd6c66a65bcb8e3a25d2430aebe21f2f875140d"
+purl = "pkg:generic/unifont_upper@18.0.02?download_url=https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/unifont_upper-18.0.02.otf&checksum=sha256:3d2b61b5f5b30cd161932f5d0dd6c66a65bcb8e3a25d2430aebe21f2f875140d"
+license = "OFL-1.1 OR GPL-2.0-or-later WITH Font-exception-2.0"
+type = "library"
+
+# A script that has no Noto Sans, from Noto Serif. All the fonts from
+# here on are from one monthly release of Noto. The family Noto Sans
+# itself, for the Latin, Greek, and Cyrillic scripts, is in
+# brand/fonts/.
+[NotoSerifAhom-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifAhom/unhinted/ttf/NotoSerifAhom-Regular.ttf"
+sha256 = "8153650d7fc1362a40b6cb355291e1d2718d82835790cd542a2521cba53c8fd4"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifAhom/unhinted/ttf/NotoSerifAhom-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifDivesAkuru-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifDivesAkuru/unhinted/ttf/NotoSerifDivesAkuru-Regular.ttf"
+sha256 = "330cbe918a0cf52cc3e1eaa27114a077466d680af7819867b85cb27b64a2b07d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifDivesAkuru/unhinted/ttf/NotoSerifDivesAkuru-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifDogra-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifDogra/unhinted/ttf/NotoSerifDogra-Regular.ttf"
+sha256 = "f2a5287a3b9d0a9a833c80b6c037fc998bc70544ee5f91f0245869013e171ae3"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifDogra/unhinted/ttf/NotoSerifDogra-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifKhitanSmallScript-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifKhitanSmallScript/unhinted/ttf/NotoSerifKhitanSmallScript-Regular.ttf"
+sha256 = "53434afa8313ffb127235c1b0b9a9eb396b8f831a75bcf111e8887eff20ebf57"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifKhitanSmallScript/unhinted/ttf/NotoSerifKhitanSmallScript-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifMakasar-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifMakasar/unhinted/ttf/NotoSerifMakasar-Regular.ttf"
+sha256 = "59f80cf2f403ada5b38d0d03fa59bf68acdc48165dc35b39817bcaf951f1015a"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifMakasar/unhinted/ttf/NotoSerifMakasar-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifNPHmong-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifNPHmong/unhinted/ttf/NotoSerifNPHmong-Regular.ttf"
+sha256 = "e9b64378074f005e35de1a563a05aba00c2de83116d5e923532a77b2d9a37b2f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifNPHmong/unhinted/ttf/NotoSerifNPHmong-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifOldUyghur-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifOldUyghur/unhinted/ttf/NotoSerifOldUyghur-Regular.ttf"
+sha256 = "43dbcace1c1cdaea006a6d7d7c9d9b3486125b438b0419d1408ca64c93cc7539"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifOldUyghur/unhinted/ttf/NotoSerifOldUyghur-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifOttomanSiyaq-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifOttomanSiyaq/unhinted/ttf/NotoSerifOttomanSiyaq-Regular.ttf"
+sha256 = "bbbe47b57cd6145e63d084e2b62d84c6dcfde2fbce9cc3512c48c367ced44654"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifOttomanSiyaq/unhinted/ttf/NotoSerifOttomanSiyaq-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifTangut-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifTangut/unhinted/ttf/NotoSerifTangut-Regular.ttf"
+sha256 = "edcc5b7727fa4d1345d2fca93305c8b90ad88d4975152d4aed79564c9117db91"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifTangut/unhinted/ttf/NotoSerifTangut-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifTibetan-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifTibetan/unhinted/ttf/NotoSerifTibetan-Regular.ttf"
+sha256 = "7292b2c76cf5c9b81e5362d88e0cb0a16b9d92827f86f945203014b049fd2fc5"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifTibetan/unhinted/ttf/NotoSerifTibetan-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifTodhri-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifTodhri/unhinted/ttf/NotoSerifTodhri-Regular.ttf"
+sha256 = "4ded6e98752b13363cf01dad267efdd9481d556b9f2d5291ddcbda7fc7342727"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifTodhri/unhinted/ttf/NotoSerifTodhri-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifToto-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifToto/unhinted/ttf/NotoSerifToto-Regular.ttf"
+sha256 = "d0e8fa7de36fec052bb7074b8d705acf5bf2d451148610f4c2f97214b7e759b2"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifToto/unhinted/ttf/NotoSerifToto-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSerifYezidi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifYezidi/unhinted/ttf/NotoSerifYezidi-Regular.ttf"
+sha256 = "b222255b6e83acf0569734741b143eb0bfc3b0f7b18e06f31cf7cc9e52d251e7"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSerifYezidi/unhinted/ttf/NotoSerifYezidi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+# Every other script, from its Noto Sans. latest.sh --bump adds a new
+# family at the end.
+
+[NotoSansAdlam-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansAdlam/unhinted/ttf/NotoSansAdlam-Regular.ttf"
+sha256 = "e723b210127ffd4aa2f467c3d417d0764168296c9457ca42e498c7258956f2ce"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansAdlam/unhinted/ttf/NotoSansAdlam-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansAnatolianHieroglyphs-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansAnatolianHieroglyphs/unhinted/ttf/NotoSansAnatolianHieroglyphs-Regular.ttf"
+sha256 = "42d15a8dbf397f967f23f662a57990c269137002f52ca5087c444c1465da0dd2"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansAnatolianHieroglyphs/unhinted/ttf/NotoSansAnatolianHieroglyphs-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansArabic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansArabic/unhinted/ttf/NotoSansArabic-Regular.ttf"
+sha256 = "bd86ca02f087d7f3c3788ba458fb6b73744c7639ed276b8d870dba6def6c40d0"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansArabic/unhinted/ttf/NotoSansArabic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+# The second font of Arabic, for subtitles. arabic_ui in latest.sh says why.
+[NotoSansArabicUI-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansArabicUI/unhinted/ttf/NotoSansArabicUI-Regular.ttf"
+sha256 = "f4fe1866a64cba1e8b8d08a67cd29070f919edf778ca5de983c1f2a690fc953b"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansArabicUI/unhinted/ttf/NotoSansArabicUI-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansArmenian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansArmenian/unhinted/ttf/NotoSansArmenian-Regular.ttf"
+sha256 = "73bde9f3c63aa5ed39236e8a2837224605210a98b54d65724676c0119fcaa24c"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansArmenian/unhinted/ttf/NotoSansArmenian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansAvestan-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansAvestan/unhinted/ttf/NotoSansAvestan-Regular.ttf"
+sha256 = "ef45f335aa9dd2d3feecd52ee4195dfe509a6f17dfb06f31c7b955724feb734f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansAvestan/unhinted/ttf/NotoSansAvestan-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBalinese-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBalinese/unhinted/ttf/NotoSansBalinese-Regular.ttf"
+sha256 = "cee58a184e7e00c4332087ac01870a69ac52fd5fa17ea3783ac728c945af1827"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBalinese/unhinted/ttf/NotoSansBalinese-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBamum-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBamum/unhinted/ttf/NotoSansBamum-Regular.ttf"
+sha256 = "cdcda48acdf2bf3d39accd6b3ba8d4a61a34df5e80c58e10366a346c97388ec6"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBamum/unhinted/ttf/NotoSansBamum-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBassaVah-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBassaVah/unhinted/ttf/NotoSansBassaVah-Regular.ttf"
+sha256 = "7d8e76424575d11c8bd1e749e3c88bed1849a7d7678afe9f4792534f6672e110"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBassaVah/unhinted/ttf/NotoSansBassaVah-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBatak-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBatak/unhinted/ttf/NotoSansBatak-Regular.ttf"
+sha256 = "e92e4bffffc64f7265ca9da1097e8b8be31fb963b8148edd06d1a22e1a449160"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBatak/unhinted/ttf/NotoSansBatak-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBengali-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBengali/unhinted/ttf/NotoSansBengali-Regular.ttf"
+sha256 = "5dceda02816fece18ea6796f474f5d3170f1d862f21b1e809cdc94b1caa4b6ec"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBengali/unhinted/ttf/NotoSansBengali-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBhaiksuki-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBhaiksuki/unhinted/ttf/NotoSansBhaiksuki-Regular.ttf"
+sha256 = "da638c47aecc6d7fdb945ce98ddcddbbe8a141e4bfbaf34380254e70f1b239ff"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBhaiksuki/unhinted/ttf/NotoSansBhaiksuki-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBrahmi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBrahmi/unhinted/ttf/NotoSansBrahmi-Regular.ttf"
+sha256 = "5607e874c4793381e22ba7800b748de43f801829e6b9b49f7b7b2cc3973027f6"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBrahmi/unhinted/ttf/NotoSansBrahmi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBuginese-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBuginese/unhinted/ttf/NotoSansBuginese-Regular.ttf"
+sha256 = "bc005e5bec25e6f80514023397c620850f766783f194316c341a14db610ad36f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBuginese/unhinted/ttf/NotoSansBuginese-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansBuhid-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBuhid/unhinted/ttf/NotoSansBuhid-Regular.ttf"
+sha256 = "c617e108d7b95c105cfe8cccf3113b25c05b06466c21e44d2595e57d608e9718"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansBuhid/unhinted/ttf/NotoSansBuhid-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCanadianAboriginal-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCanadianAboriginal/unhinted/ttf/NotoSansCanadianAboriginal-Regular.ttf"
+sha256 = "dc212a1c1cd2d9c30d954b3fbda0abfbd2e30273032a3d4352e1a8644f50e39a"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCanadianAboriginal/unhinted/ttf/NotoSansCanadianAboriginal-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCarian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCarian/unhinted/ttf/NotoSansCarian-Regular.ttf"
+sha256 = "51684a2abf9bdb8a2709e4792d7577aa80ac7d31d505735b5d6750406f11b43d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCarian/unhinted/ttf/NotoSansCarian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCaucasianAlbanian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCaucasianAlbanian/unhinted/ttf/NotoSansCaucasianAlbanian-Regular.ttf"
+sha256 = "8bd42b9e9a852e38dfc7d6821d8c939697886e691e15cf644d1eccc40f7ac2b4"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCaucasianAlbanian/unhinted/ttf/NotoSansCaucasianAlbanian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansChakma-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansChakma/unhinted/ttf/NotoSansChakma-Regular.ttf"
+sha256 = "dc9af5661f93742f3c8ae5ae524268c77d915c8e1c70d02e37a5b57dca97d34e"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansChakma/unhinted/ttf/NotoSansChakma-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCham-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCham/unhinted/ttf/NotoSansCham-Regular.ttf"
+sha256 = "d48a34e02b4096eb3f2e008b74459789540598c2274d65fc53012517d0b08d92"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCham/unhinted/ttf/NotoSansCham-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCherokee-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCherokee/unhinted/ttf/NotoSansCherokee-Regular.ttf"
+sha256 = "4460410f1a089f79af329d5d26e09381ba553a05baa7c1f3c352fc43bb96878d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCherokee/unhinted/ttf/NotoSansCherokee-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansChorasmian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansChorasmian/unhinted/ttf/NotoSansChorasmian-Regular.ttf"
+sha256 = "9d5a0971077f541748b88fa93f8a01c21f6089aaf7fe446b6bd9f20e5300edef"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansChorasmian/unhinted/ttf/NotoSansChorasmian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCoptic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCoptic/unhinted/ttf/NotoSansCoptic-Regular.ttf"
+sha256 = "37712bf2c7e2d0b9597769663a7b7db97a7845a34ae1bff85d8285a45a4771c0"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCoptic/unhinted/ttf/NotoSansCoptic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCuneiform-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCuneiform/unhinted/ttf/NotoSansCuneiform-Regular.ttf"
+sha256 = "e287671738e7f686d4f5ad2166a03d66ee4f6eb6c087aa47778fe2039f84f2cc"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCuneiform/unhinted/ttf/NotoSansCuneiform-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCypriot-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCypriot/unhinted/ttf/NotoSansCypriot-Regular.ttf"
+sha256 = "23f97e6a1d6f64d464e6a209e607da9e2b1fc3b2aab39ffe285371df72d70723"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCypriot/unhinted/ttf/NotoSansCypriot-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansCyproMinoan-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansCyproMinoan/unhinted/ttf/NotoSansCyproMinoan-Regular.ttf"
+sha256 = "cdf993c13853889cad11d6f840d6cf8926ce28b0e6dd1fbfd6305f538fef43e3"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansCyproMinoan/unhinted/ttf/NotoSansCyproMinoan-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansDeseret-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansDeseret/unhinted/ttf/NotoSansDeseret-Regular.ttf"
+sha256 = "0813aa095d67ca91a8741cc30e08ad0bda57e3444ce5240c9fc1821a7a978d70"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansDeseret/unhinted/ttf/NotoSansDeseret-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansDevanagari-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansDevanagari/unhinted/ttf/NotoSansDevanagari-Regular.ttf"
+sha256 = "9c7d935139ea6a1e6ad9dbac4f6d27ece1e04bca8123c8888d00a0f9df4724cd"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansDevanagari/unhinted/ttf/NotoSansDevanagari-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansDuployan-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansDuployan/unhinted/ttf/NotoSansDuployan-Regular.ttf"
+sha256 = "969d84fe2f971de6bc7bf9b25698a63019967ca2739e4ec9ddb7e355aebbe0f5"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansDuployan/unhinted/ttf/NotoSansDuployan-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansEgyptianHieroglyphs-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansEgyptianHieroglyphs/unhinted/ttf/NotoSansEgyptianHieroglyphs-Regular.ttf"
+sha256 = "38a33a230624671eebedce95bd4237f7b3b2bb1fa25688ff959bed4070a1ea95"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansEgyptianHieroglyphs/unhinted/ttf/NotoSansEgyptianHieroglyphs-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansElbasan-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansElbasan/unhinted/ttf/NotoSansElbasan-Regular.ttf"
+sha256 = "4c0703284483476a1077ae50b93976573197a9e673193bb2eb7202bf6e2f3446"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansElbasan/unhinted/ttf/NotoSansElbasan-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansElymaic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansElymaic/unhinted/ttf/NotoSansElymaic-Regular.ttf"
+sha256 = "29571749fede39715b09cbadbfedcac089acf33475137a0aac7addd91d333181"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansElymaic/unhinted/ttf/NotoSansElymaic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansEthiopic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansEthiopic/unhinted/ttf/NotoSansEthiopic-Regular.ttf"
+sha256 = "86b9c07c049e68438388d00a34033fa28cabeef91b26e1bbed67512d360166d4"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansEthiopic/unhinted/ttf/NotoSansEthiopic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGeorgian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGeorgian/unhinted/ttf/NotoSansGeorgian-Regular.ttf"
+sha256 = "f4b229b126859725b75031dd8c051335d20c85e4eb6d525af28f3e83e471baa4"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGeorgian/unhinted/ttf/NotoSansGeorgian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGlagolitic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGlagolitic/unhinted/ttf/NotoSansGlagolitic-Regular.ttf"
+sha256 = "bff02d40f6854f3e1c8bc2825277876f29b79a95c1ab26acf973237d8b17883e"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGlagolitic/unhinted/ttf/NotoSansGlagolitic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGothic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGothic/unhinted/ttf/NotoSansGothic-Regular.ttf"
+sha256 = "244b01edb423d34cd4e4ee3b10ff442adafb6debc1e69bd268efae0ec917c0f1"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGothic/unhinted/ttf/NotoSansGothic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGrantha-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGrantha/unhinted/ttf/NotoSansGrantha-Regular.ttf"
+sha256 = "8b1ee1ea887d181bd68fe41792c75feabe387f8e663da51348233a2193ab277f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGrantha/unhinted/ttf/NotoSansGrantha-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGujarati-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGujarati/unhinted/ttf/NotoSansGujarati-Regular.ttf"
+sha256 = "18727143b8eadade0a59dca80959ef784bf8d55e07285d1b4096594dbf829f0a"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGujarati/unhinted/ttf/NotoSansGujarati-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGunjalaGondi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGunjalaGondi/unhinted/ttf/NotoSansGunjalaGondi-Regular.ttf"
+sha256 = "a95ad487aa1249e0fb2a52c0f760c5e539d345c55afb72f714f616b046a3a762"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGunjalaGondi/unhinted/ttf/NotoSansGunjalaGondi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansGurmukhi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGurmukhi/unhinted/ttf/NotoSansGurmukhi-Regular.ttf"
+sha256 = "2454c944fda799d2861f11c03e492c453e33083dd1e8d99bd6baac8de71ad0f0"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansGurmukhi/unhinted/ttf/NotoSansGurmukhi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansHanifiRohingya-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansHanifiRohingya/unhinted/ttf/NotoSansHanifiRohingya-Regular.ttf"
+sha256 = "d0ac376c8eefb67d3df502b81248c9f2c340385016398c6ccd7b14dcf82a4b44"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansHanifiRohingya/unhinted/ttf/NotoSansHanifiRohingya-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansHanunoo-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansHanunoo/unhinted/ttf/NotoSansHanunoo-Regular.ttf"
+sha256 = "00c44c4375203825b1a2e2ad489291f6695724c7340418c725be919581a55d5d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansHanunoo/unhinted/ttf/NotoSansHanunoo-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansHatran-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansHatran/unhinted/ttf/NotoSansHatran-Regular.ttf"
+sha256 = "fe2ef794621b1f9a491c027a5537b6c6f96db5a30ff561cfb2a7cb037e843403"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansHatran/unhinted/ttf/NotoSansHatran-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansHebrew-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansHebrew/unhinted/ttf/NotoSansHebrew-Regular.ttf"
+sha256 = "04272f5600d0ec816d31d0df73b23aa8d3501ea359ebe820da31c11ffcf00853"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansHebrew/unhinted/ttf/NotoSansHebrew-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansImperialAramaic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansImperialAramaic/unhinted/ttf/NotoSansImperialAramaic-Regular.ttf"
+sha256 = "5b3bd3e7b17591a957bdb22fd411202e37badecabe6386a1b419e60116e3199f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansImperialAramaic/unhinted/ttf/NotoSansImperialAramaic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansIndicSiyaqNumbers-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansIndicSiyaqNumbers/unhinted/ttf/NotoSansIndicSiyaqNumbers-Regular.ttf"
+sha256 = "5cf6d646800be777ca5fa822ff26101aa714c339b1eb8ca21629882014336e7f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansIndicSiyaqNumbers/unhinted/ttf/NotoSansIndicSiyaqNumbers-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansInscriptionalPahlavi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansInscriptionalPahlavi/unhinted/ttf/NotoSansInscriptionalPahlavi-Regular.ttf"
+sha256 = "1776a4a688e99a5c9720058e798fb82775b5763d57553f8912ef0fed3433ccbc"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansInscriptionalPahlavi/unhinted/ttf/NotoSansInscriptionalPahlavi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansInscriptionalParthian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansInscriptionalParthian/unhinted/ttf/NotoSansInscriptionalParthian-Regular.ttf"
+sha256 = "70c2c24e5442cf4ae70af6b8274fccedc4807317fa7c3cf78272349c35bfb506"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansInscriptionalParthian/unhinted/ttf/NotoSansInscriptionalParthian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansJavanese-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansJavanese/unhinted/ttf/NotoSansJavanese-Regular.ttf"
+sha256 = "016f43b042c0b01e29688f71607e5d6fdb0effef6fc7aa3aa8eae6b4427fdca8"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansJavanese/unhinted/ttf/NotoSansJavanese-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKaithi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKaithi/unhinted/ttf/NotoSansKaithi-Regular.ttf"
+sha256 = "ba33fd78d18df942260c53df4080254901aa7c3b69678c7571d680bf063a5e2d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKaithi/unhinted/ttf/NotoSansKaithi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKannada-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKannada/unhinted/ttf/NotoSansKannada-Regular.ttf"
+sha256 = "2870274619c2a4abe5d6b11fcb7c4a372eba765b6b7881d459b0eb0a609a68eb"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKannada/unhinted/ttf/NotoSansKannada-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKawi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKawi/unhinted/ttf/NotoSansKawi-Regular.ttf"
+sha256 = "a39966194d54a22e284f381ff3d39b5b6739bb8dc1132cce3fe1dafc985d9981"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKawi/unhinted/ttf/NotoSansKawi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKayahLi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKayahLi/unhinted/ttf/NotoSansKayahLi-Regular.ttf"
+sha256 = "b4ed32acfe50f0019f55b5440a6ea67cc3806b9f9522d542391ecc9beb5d4772"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKayahLi/unhinted/ttf/NotoSansKayahLi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKharoshthi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKharoshthi/unhinted/ttf/NotoSansKharoshthi-Regular.ttf"
+sha256 = "c1f02de3088c06cbe8824f8c92707e34fd56593a7a0e3a33b92288b558b93e76"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKharoshthi/unhinted/ttf/NotoSansKharoshthi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKhmer-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKhmer/unhinted/ttf/NotoSansKhmer-Regular.ttf"
+sha256 = "60c10dbfae33a44f1897cd939789bd173aedb7c7dc0a9af389a737e33cb7e548"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKhmer/unhinted/ttf/NotoSansKhmer-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKhojki-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKhojki/unhinted/ttf/NotoSansKhojki-Regular.ttf"
+sha256 = "763f5d2042c2816ccf43b48372b25d31275788bfe7edd6f24643b83497980a26"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKhojki/unhinted/ttf/NotoSansKhojki-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansKhudawadi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKhudawadi/unhinted/ttf/NotoSansKhudawadi-Regular.ttf"
+sha256 = "9efe023882dd36fbf7d838a7c5ec30e1b22a44f9733af8209dc7b8b30fdd0711"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansKhudawadi/unhinted/ttf/NotoSansKhudawadi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLao-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLao/unhinted/ttf/NotoSansLao-Regular.ttf"
+sha256 = "d3976b0ac08702c54999ff42eae295d1597fd73b44e0c57d7f4917524e18afbe"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLao/unhinted/ttf/NotoSansLao-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLepcha-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLepcha/unhinted/ttf/NotoSansLepcha-Regular.ttf"
+sha256 = "e3f52772d537a0156efa2dbfb7057f154485990df555ef15bd37e5046907dee6"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLepcha/unhinted/ttf/NotoSansLepcha-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLimbu-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLimbu/unhinted/ttf/NotoSansLimbu-Regular.ttf"
+sha256 = "5cea5d0f2a089c36ea24e8481f65a2aff5d4b0890db440326cea2c808f82d582"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLimbu/unhinted/ttf/NotoSansLimbu-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLinearA-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLinearA/unhinted/ttf/NotoSansLinearA-Regular.ttf"
+sha256 = "d02555d4ac3b990d8078c7aa83cb38e95ea25860383b2071dba7c39279569dce"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLinearA/unhinted/ttf/NotoSansLinearA-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLinearB-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLinearB/unhinted/ttf/NotoSansLinearB-Regular.ttf"
+sha256 = "122f80a3b0a582b175fbd7cc3c30d8fba36b9bb965316f85ee9e9afe9415de4e"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLinearB/unhinted/ttf/NotoSansLinearB-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLisu-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLisu/unhinted/ttf/NotoSansLisu-Regular.ttf"
+sha256 = "61bbab80b823643a4db2ec31c1f64167dd023fc85b245f0f53de4cdbb853e849"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLisu/unhinted/ttf/NotoSansLisu-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLycian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLycian/unhinted/ttf/NotoSansLycian-Regular.ttf"
+sha256 = "917624bc78331f84dd338eab83f21e0cdddd91ef94a2bb6f1dfff631fb3e634d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLycian/unhinted/ttf/NotoSansLycian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansLydian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansLydian/unhinted/ttf/NotoSansLydian-Regular.ttf"
+sha256 = "6dbc48fbf04ae04021c78273492dbab284eb8ffc2cd12fd3d0b61813b123162b"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansLydian/unhinted/ttf/NotoSansLydian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMahajani-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMahajani/unhinted/ttf/NotoSansMahajani-Regular.ttf"
+sha256 = "b1d815db4fccdf7053d798d0c98a5a40574529ac9b1bcf08050c47edabaac079"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMahajani/unhinted/ttf/NotoSansMahajani-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMalayalam-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMalayalam/unhinted/ttf/NotoSansMalayalam-Regular.ttf"
+sha256 = "cc39bb1f7d63b582a2aec1abf2469a43b805a3523a27e0a0eee8cd32702541d5"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMalayalam/unhinted/ttf/NotoSansMalayalam-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMandaic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMandaic/unhinted/ttf/NotoSansMandaic-Regular.ttf"
+sha256 = "a4b3656eda324e5d895abdef3796b56e96bff04818b07c0298b85c1e5f061c85"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMandaic/unhinted/ttf/NotoSansMandaic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansManichaean-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansManichaean/unhinted/ttf/NotoSansManichaean-Regular.ttf"
+sha256 = "8d4b476b91110463e44d6eb91885b4457167598a6566f39bdbe13208e3460256"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansManichaean/unhinted/ttf/NotoSansManichaean-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMarchen-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMarchen/unhinted/ttf/NotoSansMarchen-Regular.ttf"
+sha256 = "fb40b1294e8f7f4e93f9276b2c3d2972a2643511394eb3db806e0e257b62b893"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMarchen/unhinted/ttf/NotoSansMarchen-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMasaramGondi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMasaramGondi/unhinted/ttf/NotoSansMasaramGondi-Regular.ttf"
+sha256 = "da26087eb956e722a316a531a42f9f1ee8f8b60bf1a313c5763d71361c729c80"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMasaramGondi/unhinted/ttf/NotoSansMasaramGondi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMath-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMath/unhinted/ttf/NotoSansMath-Regular.ttf"
+sha256 = "b127e84699212b6b2ef50aff58e0ebebeec04ffe6db1b9eb9e209c8c3d97b4aa"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMath/unhinted/ttf/NotoSansMath-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMayanNumerals-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMayanNumerals/unhinted/ttf/NotoSansMayanNumerals-Regular.ttf"
+sha256 = "ba50b51c3e404a5bb64ccc89fed3d6737c2379deeb7428e24c2bb9f6b52585cf"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMayanNumerals/unhinted/ttf/NotoSansMayanNumerals-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMedefaidrin-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMedefaidrin/unhinted/ttf/NotoSansMedefaidrin-Regular.ttf"
+sha256 = "4c0c75d21179cf4064275febe19948c4142ce9922e5c7b6d14ca949af917c383"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMedefaidrin/unhinted/ttf/NotoSansMedefaidrin-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMeeteiMayek-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMeeteiMayek/unhinted/ttf/NotoSansMeeteiMayek-Regular.ttf"
+sha256 = "2b66fa8f6a094d50a55b5db6385567f2252b1a89e765a9c30c8b66c5bdf466fa"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMeeteiMayek/unhinted/ttf/NotoSansMeeteiMayek-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMendeKikakui-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMendeKikakui/unhinted/ttf/NotoSansMendeKikakui-Regular.ttf"
+sha256 = "b102ac61dfe23f1f8344559ff38f4a5e99837edc66a65b6431c630d74d5d2dc1"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMendeKikakui/unhinted/ttf/NotoSansMendeKikakui-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMeroitic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMeroitic/unhinted/ttf/NotoSansMeroitic-Regular.ttf"
+sha256 = "2baf503fa5c041fd025493de311e45b8680c9f0bb471a8a2418aa4e47a4b7edb"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMeroitic/unhinted/ttf/NotoSansMeroitic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMiao-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMiao/unhinted/ttf/NotoSansMiao-Regular.ttf"
+sha256 = "d8cb66dfa18893b9eb525f204d7225d8d7ee675eb2140164aa0e583f51c52936"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMiao/unhinted/ttf/NotoSansMiao-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansModi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansModi/unhinted/ttf/NotoSansModi-Regular.ttf"
+sha256 = "d4515137b7da6ede55d1b0fb2bb34ac83822f847b8243a4960709c67739bce48"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansModi/unhinted/ttf/NotoSansModi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMongolian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMongolian/unhinted/ttf/NotoSansMongolian-Regular.ttf"
+sha256 = "2986e50b7c66b7cbc42a0d82cc8143697a25ef56e134fe19adfd685c5f4ea57f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMongolian/unhinted/ttf/NotoSansMongolian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMro-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMro/unhinted/ttf/NotoSansMro-Regular.ttf"
+sha256 = "7751f55ca7a4648cb08def4be602de973a5783bcd7a67e302c5b186eaccf3821"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMro/unhinted/ttf/NotoSansMro-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMultani-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMultani/unhinted/ttf/NotoSansMultani-Regular.ttf"
+sha256 = "aaf2224f8be8042764e7d6f38331c95918459d416fa3cdb7b60260cdfc0630d5"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMultani/unhinted/ttf/NotoSansMultani-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansMyanmar-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMyanmar/unhinted/ttf/NotoSansMyanmar-Regular.ttf"
+sha256 = "f4be6ef43871516d8347c5217a2033991b8ecda2dd1200007c2fb431a66d64db"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansMyanmar/unhinted/ttf/NotoSansMyanmar-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNKo-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNKo/unhinted/ttf/NotoSansNKo-Regular.ttf"
+sha256 = "72107ca6885331147fb0ca4d7a71f96e6b3e989a75d66ef979a96966b28f8526"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNKo/unhinted/ttf/NotoSansNKo-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNabataean-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNabataean/unhinted/ttf/NotoSansNabataean-Regular.ttf"
+sha256 = "7ce0e1a9d18e15b1a7925a6e10ec8681e6fee131eb5536e80b0e7d7f3d2e2e33"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNabataean/unhinted/ttf/NotoSansNabataean-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNagMundari-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNagMundari/unhinted/ttf/NotoSansNagMundari-Regular.ttf"
+sha256 = "9a5453c6749680e2fa4b21335aca32077dea6476f71e4c406a8650bf72eaac40"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNagMundari/unhinted/ttf/NotoSansNagMundari-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNandinagari-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNandinagari/unhinted/ttf/NotoSansNandinagari-Regular.ttf"
+sha256 = "8a8aec2e37aec3e34c0601fc61c4b54ec9e3facb1b62bc3e18b7910df1ffd442"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNandinagari/unhinted/ttf/NotoSansNandinagari-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNewTaiLue-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNewTaiLue/unhinted/ttf/NotoSansNewTaiLue-Regular.ttf"
+sha256 = "8fbdf8c1ad04aad87ba087069db7b7ec6194e251522da01489fe28a73153aec9"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNewTaiLue/unhinted/ttf/NotoSansNewTaiLue-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNewa-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNewa/unhinted/ttf/NotoSansNewa-Regular.ttf"
+sha256 = "b772e089e2298380589f8cdea1f53da9e8ad0aa3e2edbaaaeb8704cd5072309c"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNewa/unhinted/ttf/NotoSansNewa-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansNushu-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansNushu/unhinted/ttf/NotoSansNushu-Regular.ttf"
+sha256 = "1a596b0a53d4352e92aefe9f462b29461a70cb6705f38bb2c9ff2fdead35e0c4"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansNushu/unhinted/ttf/NotoSansNushu-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOgham-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOgham/unhinted/ttf/NotoSansOgham-Regular.ttf"
+sha256 = "05bc7419c03f7346b9a4199fd7b6cfc29dbf7f9b27f6a769ccff482f6dd242d6"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOgham/unhinted/ttf/NotoSansOgham-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOlChiki-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOlChiki/unhinted/ttf/NotoSansOlChiki-Regular.ttf"
+sha256 = "47cff9f151ef1eeffb79f1bf2fb303896e1f817a2b14dcdb23b9acb649cc55ce"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOlChiki/unhinted/ttf/NotoSansOlChiki-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldHungarian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldHungarian/unhinted/ttf/NotoSansOldHungarian-Regular.ttf"
+sha256 = "eb429f5e054e264205f20264aac9e1df1afaf2f9fb51f404e28d850e563dd87c"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldHungarian/unhinted/ttf/NotoSansOldHungarian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldItalic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldItalic/unhinted/ttf/NotoSansOldItalic-Regular.ttf"
+sha256 = "71ceb944bcbb377b2684110fb700cf8274e9064c7043354baca00c8e9bb939da"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldItalic/unhinted/ttf/NotoSansOldItalic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldNorthArabian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldNorthArabian/unhinted/ttf/NotoSansOldNorthArabian-Regular.ttf"
+sha256 = "807b2d62cd2a99986bd9f17a56f0a5e93c720eb223bee3dda47a126a9b7365b3"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldNorthArabian/unhinted/ttf/NotoSansOldNorthArabian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldPermic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldPermic/unhinted/ttf/NotoSansOldPermic-Regular.ttf"
+sha256 = "e3a949984a83c0d8b37ba44f82857f2ca1e2c23ae91e7d11cfd414039d356abf"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldPermic/unhinted/ttf/NotoSansOldPermic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldPersian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldPersian/unhinted/ttf/NotoSansOldPersian-Regular.ttf"
+sha256 = "9dd27b6ae6aec1a8a79e4778dfb2d7371a1a342635b9bbba2a7b32c7671d936c"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldPersian/unhinted/ttf/NotoSansOldPersian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldSogdian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldSogdian/unhinted/ttf/NotoSansOldSogdian-Regular.ttf"
+sha256 = "a3b8c9799aab7b9b9170b6eb4955e8d8c58e52c37266faaca168d9fbaea65fec"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldSogdian/unhinted/ttf/NotoSansOldSogdian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldSouthArabian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldSouthArabian/unhinted/ttf/NotoSansOldSouthArabian-Regular.ttf"
+sha256 = "a4b93a852a42903fe8537f2d365e6121f0099506907ae9bdb4c6426d8bfccd8a"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldSouthArabian/unhinted/ttf/NotoSansOldSouthArabian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOldTurkic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOldTurkic/unhinted/ttf/NotoSansOldTurkic-Regular.ttf"
+sha256 = "48618c6966523002d336fbad247b01d26ccfa084d93cf7d029784980ea1162c8"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOldTurkic/unhinted/ttf/NotoSansOldTurkic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOriya-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOriya/unhinted/ttf/NotoSansOriya-Regular.ttf"
+sha256 = "a16645d056017927406546aa78e4ce15e782fd8783467267b75450453d007415"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOriya/unhinted/ttf/NotoSansOriya-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOsage-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOsage/unhinted/ttf/NotoSansOsage-Regular.ttf"
+sha256 = "c40ee76873264230f5052e3609dc2069ba77b13782652e156bc1af1fa9005f19"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOsage/unhinted/ttf/NotoSansOsage-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansOsmanya-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOsmanya/unhinted/ttf/NotoSansOsmanya-Regular.ttf"
+sha256 = "70f7728a382ef1aa6974e7cd66e6eb7b1ca433742d27747e143c139bca64d097"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansOsmanya/unhinted/ttf/NotoSansOsmanya-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansPahawhHmong-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansPahawhHmong/unhinted/ttf/NotoSansPahawhHmong-Regular.ttf"
+sha256 = "5282a795a69ccf857dee740255293c6eaadc14d0d2744d69a54ea604bfc82814"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansPahawhHmong/unhinted/ttf/NotoSansPahawhHmong-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansPalmyrene-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansPalmyrene/unhinted/ttf/NotoSansPalmyrene-Regular.ttf"
+sha256 = "22796645aff3c6eca0fc0d329aa5f2a9cd760402af19260e5bcdf325989a19e4"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansPalmyrene/unhinted/ttf/NotoSansPalmyrene-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansPauCinHau-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansPauCinHau/unhinted/ttf/NotoSansPauCinHau-Regular.ttf"
+sha256 = "e86c01e4f3a893853ab01aaebf03fb44bf1f7e1dbd9d4d2f799b8ef4a4211e06"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansPauCinHau/unhinted/ttf/NotoSansPauCinHau-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansPhagsPa-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansPhagsPa/unhinted/ttf/NotoSansPhagsPa-Regular.ttf"
+sha256 = "ad1d57202a3d71241822d984d53b4f458a89fa403c73e56010ea65fb367a9299"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansPhagsPa/unhinted/ttf/NotoSansPhagsPa-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansPhoenician-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansPhoenician/unhinted/ttf/NotoSansPhoenician-Regular.ttf"
+sha256 = "2634eebf43388ca27d9079c8b2fcae53eb026af46ba166ef4c977392f862219f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansPhoenician/unhinted/ttf/NotoSansPhoenician-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansPsalterPahlavi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansPsalterPahlavi/unhinted/ttf/NotoSansPsalterPahlavi-Regular.ttf"
+sha256 = "24e4b484f2d59453af1f01b90c422d0d21ed9fd137acb8f4b576c3be99f266e8"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansPsalterPahlavi/unhinted/ttf/NotoSansPsalterPahlavi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansRejang-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansRejang/unhinted/ttf/NotoSansRejang-Regular.ttf"
+sha256 = "ac84f549caba39e85d0d22a62f4fcf7dcacdf263d01527eb44388e96ce58d785"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansRejang/unhinted/ttf/NotoSansRejang-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansRunic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansRunic/unhinted/ttf/NotoSansRunic-Regular.ttf"
+sha256 = "3510a352a373b87ebc4564109903a833d9f8239251601189f5f0719b9b389acf"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansRunic/unhinted/ttf/NotoSansRunic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSamaritan-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSamaritan/unhinted/ttf/NotoSansSamaritan-Regular.ttf"
+sha256 = "03d28559df8c63f62311222b8bf568855b6175e7bbf2a8456af0811b54877395"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSamaritan/unhinted/ttf/NotoSansSamaritan-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSaurashtra-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSaurashtra/unhinted/ttf/NotoSansSaurashtra-Regular.ttf"
+sha256 = "3fe489f7eb2e7b235f24e05a4403777d3b2c9ad735deecafe05303bb4716d2d2"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSaurashtra/unhinted/ttf/NotoSansSaurashtra-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSharada-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSharada/unhinted/ttf/NotoSansSharada-Regular.ttf"
+sha256 = "18642acfd4e849da32c5205ba7f55b9d946abc47292c24d88bfeecefb9430e8f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSharada/unhinted/ttf/NotoSansSharada-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansShavian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansShavian/unhinted/ttf/NotoSansShavian-Regular.ttf"
+sha256 = "d438d0b0df1fc1a70738418da70815336fa3b417b96323af7b9e3a678b9a5d56"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansShavian/unhinted/ttf/NotoSansShavian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSiddham-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSiddham/unhinted/ttf/NotoSansSiddham-Regular.ttf"
+sha256 = "eec5b7fffcee0a05f68d6cf390048bc90e8f6e0ec67590bfa1059f37175b3a02"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSiddham/unhinted/ttf/NotoSansSiddham-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSignWriting-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSignWriting/unhinted/ttf/NotoSansSignWriting-Regular.ttf"
+sha256 = "40fc556a170e3d22ecf943a610bee9efe3200d50604f17b0e25207f6535daad5"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSignWriting/unhinted/ttf/NotoSansSignWriting-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSinhala-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSinhala/unhinted/ttf/NotoSansSinhala-Regular.ttf"
+sha256 = "46d5b54952a624e6e3981e0968aecc5464f3b1081131dd7a1fcd42fbf7966471"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSinhala/unhinted/ttf/NotoSansSinhala-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSogdian-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSogdian/unhinted/ttf/NotoSansSogdian-Regular.ttf"
+sha256 = "d549e30091f1039520f8e4aa372576a6174c7d7d6182d48e145deae10b287e15"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSogdian/unhinted/ttf/NotoSansSogdian-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSoraSompeng-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSoraSompeng/unhinted/ttf/NotoSansSoraSompeng-Regular.ttf"
+sha256 = "387b007c076d16255f8e336ea2a6c3e1daa131528c1c05ef6bf0477ace32b132"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSoraSompeng/unhinted/ttf/NotoSansSoraSompeng-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSoyombo-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSoyombo/unhinted/ttf/NotoSansSoyombo-Regular.ttf"
+sha256 = "e8bea2a22cc0502ce995b1615bb1c7d63598646458142e23b2386578bf7c3e50"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSoyombo/unhinted/ttf/NotoSansSoyombo-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSundanese-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSundanese/unhinted/ttf/NotoSansSundanese-Regular.ttf"
+sha256 = "509e8c42367fab9d06dfcbd0327fd9512149812609c7f500c7b159ed17c5fe05"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSundanese/unhinted/ttf/NotoSansSundanese-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSunuwar-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSunuwar/unhinted/ttf/NotoSansSunuwar-Regular.ttf"
+sha256 = "0d66add3f652f618c9ed996efb1b425a515231b313881b4c06b2e1c6d0700525"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSunuwar/unhinted/ttf/NotoSansSunuwar-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSylotiNagri-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSylotiNagri/unhinted/ttf/NotoSansSylotiNagri-Regular.ttf"
+sha256 = "4b594b82bb7481e9154cbc8eb7fcdbd02748c73cbc7c40790961044033ceb946"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSylotiNagri/unhinted/ttf/NotoSansSylotiNagri-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSymbols-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSymbols/unhinted/ttf/NotoSansSymbols-Regular.ttf"
+sha256 = "6eea9cb4cd39269ea9f95ba5c2735f80ae74049dfc9e1a7c932a5cfc8f0c3030"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSymbols/unhinted/ttf/NotoSansSymbols-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSymbols2-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSymbols2/unhinted/ttf/NotoSansSymbols2-Regular.ttf"
+sha256 = "c4a0a80f0041ce4be81e2478faad22776d23edb98ae3f0d19bd37044820ecf9d"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSymbols2/unhinted/ttf/NotoSansSymbols2-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansSyriac-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSyriac/unhinted/ttf/NotoSansSyriac-Regular.ttf"
+sha256 = "1ec0391c549b5e63e4f8d810b4485a64c5551445bfb2bdbf309ce8368bef9d4c"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansSyriac/unhinted/ttf/NotoSansSyriac-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTagalog-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTagalog/unhinted/ttf/NotoSansTagalog-Regular.ttf"
+sha256 = "69087a0b8ad9a405b065aefefe0c298d9aa7f61b0de345566baf282c9e8282e0"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTagalog/unhinted/ttf/NotoSansTagalog-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTagbanwa-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTagbanwa/unhinted/ttf/NotoSansTagbanwa-Regular.ttf"
+sha256 = "7907b4a45f437347ff9f17bf3738f63a89bf42aec614f391eebdb11f4d3d518b"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTagbanwa/unhinted/ttf/NotoSansTagbanwa-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTaiLe-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTaiLe/unhinted/ttf/NotoSansTaiLe-Regular.ttf"
+sha256 = "34263113e4d53e377faeaafc53d2c7b142a0e344e190b9de7b185a66756c4631"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTaiLe/unhinted/ttf/NotoSansTaiLe-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTaiTham-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTaiTham/unhinted/ttf/NotoSansTaiTham-Regular.ttf"
+sha256 = "f07591d877c315027d1e8945143c6aed351f43561af1b102364ad9ea70d47d2f"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTaiTham/unhinted/ttf/NotoSansTaiTham-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTaiViet-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTaiViet/unhinted/ttf/NotoSansTaiViet-Regular.ttf"
+sha256 = "6857db6428a228ee990a511dfb931fb74b99568e26e71afc12942bf6bbe56450"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTaiViet/unhinted/ttf/NotoSansTaiViet-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTakri-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTakri/unhinted/ttf/NotoSansTakri-Regular.ttf"
+sha256 = "c14fb3d442ee9330d54d22aed37a9ee78ec4038055faa195d62661e4bb9988f9"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTakri/unhinted/ttf/NotoSansTakri-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTamil-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTamil/unhinted/ttf/NotoSansTamil-Regular.ttf"
+sha256 = "6634d9cc97a726e670df41281dd32b167a6b9b71f2036e19671ff08fdde0c292"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTamil/unhinted/ttf/NotoSansTamil-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTamilSupplement-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTamilSupplement/unhinted/ttf/NotoSansTamilSupplement-Regular.ttf"
+sha256 = "1350e640b73f1cd62bb3d94e5d7e4f0ac9ff32ac64ff11fcf829099151ff86c8"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTamilSupplement/unhinted/ttf/NotoSansTamilSupplement-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTangsa-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTangsa/unhinted/ttf/NotoSansTangsa-Regular.ttf"
+sha256 = "38d92ec4dbba7a23966c2de72736224f94d02e5fb2b4d839344e732cdf3a4cad"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTangsa/unhinted/ttf/NotoSansTangsa-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTelugu-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTelugu/unhinted/ttf/NotoSansTelugu-Regular.ttf"
+sha256 = "dcb86a5da09365a2d73d725e429403dca988e6d50c1b1d564579a25dbc18bd29"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTelugu/unhinted/ttf/NotoSansTelugu-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansThaana-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansThaana/unhinted/ttf/NotoSansThaana-Regular.ttf"
+sha256 = "7543935bdcef770c9d3dd54222651b29040e5ec82f3bc58542392b2c7a9cbd3c"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansThaana/unhinted/ttf/NotoSansThaana-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansThai-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansThai/unhinted/ttf/NotoSansThai-Regular.ttf"
+sha256 = "d4303fe9c63ebb72759ca8b6d2040c8ae81689f7d08d7b91c656154382b49313"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansThai/unhinted/ttf/NotoSansThai-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTifinagh-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTifinagh/unhinted/ttf/NotoSansTifinagh-Regular.ttf"
+sha256 = "bfc82bcdf511b49a1579023610a7aeb98256b7d8dab5cb0c75d7a09eac2d5431"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTifinagh/unhinted/ttf/NotoSansTifinagh-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansTirhuta-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTirhuta/unhinted/ttf/NotoSansTirhuta-Regular.ttf"
+sha256 = "3e3afdd9e75a3170565686f97d9b2024b77ef471000527275949a051c124011b"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansTirhuta/unhinted/ttf/NotoSansTirhuta-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansUgaritic-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansUgaritic/unhinted/ttf/NotoSansUgaritic-Regular.ttf"
+sha256 = "971c2b4cc83996eb42b69f4da755f5f17abbf7de809edcf2dd97904d84899fb1"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansUgaritic/unhinted/ttf/NotoSansUgaritic-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansVai-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansVai/unhinted/ttf/NotoSansVai-Regular.ttf"
+sha256 = "ea03a953e2c578c56e17c5baa2e717e9ef0218ccb4ab221c11ec0604814377b3"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansVai/unhinted/ttf/NotoSansVai-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansVithkuqi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansVithkuqi/unhinted/ttf/NotoSansVithkuqi-Regular.ttf"
+sha256 = "599b581fdd5456aec9330bbb39a6f4ef72296c8e321dd87894868188b14bf894"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansVithkuqi/unhinted/ttf/NotoSansVithkuqi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansWancho-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansWancho/unhinted/ttf/NotoSansWancho-Regular.ttf"
+sha256 = "01668a00c1c7a3a65f6269c27c3295c09aa714a7677914bba137ebf18e7918a7"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansWancho/unhinted/ttf/NotoSansWancho-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansWarangCiti-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansWarangCiti/unhinted/ttf/NotoSansWarangCiti-Regular.ttf"
+sha256 = "faac53f5072d5b682f347c620d30068530a707a032c127359b6c55647700f3aa"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansWarangCiti/unhinted/ttf/NotoSansWarangCiti-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansYi-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansYi/unhinted/ttf/NotoSansYi-Regular.ttf"
+sha256 = "ab2c82578a368ad99e08ec4b299303c7f16830768df7278605d382fa1d0ee14b"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansYi/unhinted/ttf/NotoSansYi-Regular.ttf"
+license = "OFL-1.1"
+type = "library"
+
+[NotoSansZanabazarSquare-Regular]
+version = "2026.12.01"
+url = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansZanabazarSquare/unhinted/ttf/NotoSansZanabazarSquare-Regular.ttf"
+sha256 = "52f57958db04b118f4e8a61ab19d0a8da4cd3a29421fbce9e04f8a463ee1fc0b"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#fonts/NotoSansZanabazarSquare/unhinted/ttf/NotoSansZanabazarSquare-Regular.ttf"
+license = "OFL-1.1"
+type = "library"

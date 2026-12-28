@@ -128,8 +128,9 @@ impl Picker {
     }
 
     /// Fold one press. The answer is what the press ended with, or nothing
-    /// while the picker still stands.
-    pub fn key(&mut self, name: &str) -> Option<Answer> {
+    /// while the picker still stands. The width of the frame says which people
+    /// are in one row.
+    pub fn key(&mut self, name: &str, width: f32) -> Option<Answer> {
         match (name, self.on_link) {
             ("escape" | "backspace", _) => return Some(Answer::Left),
             ("enter", true) => return Some(Answer::Chose(self.chosen())),
@@ -139,23 +140,28 @@ impl Picker {
                 }
             }
             ("up", true) => self.on_link = false,
-            ("left" | "right" | "up" | "down", false) => {
-                match tiles::moved(self.offers.len(), self.tile, name) {
-                    Some(tile) => self.tile = tile,
-                    None => self.on_link = true,
-                }
-            }
+            ("left" | "right" | "up" | "down", false) => match self.tiles(width).moved(name) {
+                Some(tile) => self.tile = tile,
+                None => self.on_link = true,
+            },
             _ => {}
         }
         None
     }
 
-    /// The tiles, with a name and how far the person got under each.
-    pub fn tiles(&self) -> Tiles {
+    /// How many people the picker offers.
+    pub fn people(&self) -> usize {
+        self.offers.len()
+    }
+
+    /// The tiles on a frame of this width, with a name and how far the person
+    /// got under each.
+    pub fn tiles(&self, width: f32) -> Tiles {
         Tiles {
-            count: self.offers.len(),
+            count: self.people(),
             words: text::height(1, look::CAPTION) + text::height(1, look::FACE),
             focus: self.tile,
+            width,
         }
     }
 }
@@ -194,8 +200,7 @@ fn placed(bounds: Rectangle, tiles: &Tiles) -> Placed {
 }
 
 // The band how far a person got draws in, under their name.
-fn got_at(tile: Rectangle) -> Rectangle {
-    let name = tiles::name(tile);
+fn got_at(name: Rectangle) -> Rectangle {
     area(
         name.x,
         name.y + name.height,
@@ -216,7 +221,7 @@ impl Layer<'_> {
     /// The box the browser's outline goes around at these bounds: the focused
     /// tile, or the link.
     pub fn focused(&self, bounds: Rectangle) -> Rectangle {
-        let tiles = self.picker.tiles();
+        let tiles = self.picker.tiles(bounds.width);
         let placed = placed(bounds, &tiles);
         match self.picker.on_link || tiles.count == 0 {
             true => link_at(bounds, placed.link, self.picker.word()),
@@ -248,7 +253,7 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         frame.fill_rectangle(bounds.position(), extent(bounds), look::picker_shade());
         let picker = self.picker;
-        let tiles = picker.tiles();
+        let tiles = picker.tiles(bounds.width);
         let placed = placed(bounds, &tiles);
         text::shown(
             &mut frame,
@@ -273,12 +278,13 @@ impl canvas::Program<Infallible, Theme, Renderer> for Layer<'_> {
                 at,
                 self.faces.face(&self.viewer(&offer.person), tiles::FACE),
                 self.faces.called(&offer.person),
+                tiles.name(at),
                 offer.chosen,
             );
             text::faced(
                 &mut frame,
                 &offer.got,
-                got_at(at),
+                got_at(tiles.name(at)),
                 Typeface::italic(look::FACE),
                 Ink::black().faint.color,
             );

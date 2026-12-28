@@ -64,8 +64,8 @@ pub const EDGE: f32 = look::MARK_GAP + look::MARK + 4.0;
 // The radius the bars are drawn with.
 const ROUND: f32 = 8.0;
 
-// The room the label's box holds past the length the average advance
-// measures, so the shaper's own line always fits inside it.
+// The room the label's box holds past the length of the label, so the words
+// stand clear of both ends of the bar.
 const SLACK: f32 = 24.0;
 
 /// The width a rail of these bars takes, and none where it holds no
@@ -122,8 +122,16 @@ fn lane_x(region: Rectangle, lane: f32, side: Side) -> f32 {
 pub fn fits(region: Rectangle, longest: &str) -> usize {
     holding(
         region.height * TOLERANCE,
-        text::width(longest, Typeface::regular(look::HEADING)) + SLACK + GAP,
+        text::measured(longest, Typeface::regular(look::HEADING)) + SLACK + GAP,
     )
+}
+
+/// The label of these that draws the longest, which a rail must hold.
+pub fn longest<'a>(labels: impl Iterator<Item = &'a str>) -> &'a str {
+    let drawn = |label: &str| text::measured(label, Typeface::regular(look::HEADING));
+    labels
+        .max_by(|one, other| drawn(one).total_cmp(&drawn(other)))
+        .unwrap_or_default()
 }
 
 // The labels are fitted against nine tenths of the region. A caller
@@ -257,11 +265,11 @@ fn written(
     region: Rectangle,
     content: &str,
 ) {
-    let shown = text::cut(content, Typeface::regular(look::HEADING), bounds.height);
+    let shown = text::measured_cut(content, Typeface::regular(look::HEADING), bounds.height);
     let at = label_box(
         bounds,
         region,
-        text::width(&shown, Typeface::regular(look::HEADING)) + SLACK,
+        text::measured(&shown, Typeface::regular(look::HEADING)) + SLACK,
     );
     text::downward(frame, &shown, at, look::HEADING, Ink::black().text);
 }

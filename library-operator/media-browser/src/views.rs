@@ -153,8 +153,8 @@ pub trait Card {
     }
 
     /// The line under the focused slot of a wall, drawn bright: the whole
-    /// facts of the row that fit in this many characters.
-    fn line_fitting(&self, _chars: usize) -> &str {
+    /// facts of the row that fit the slot's band.
+    fn line_fitting(&self, _fits: &dyn Fn(&str) -> bool) -> &str {
         self.caption()
     }
 
@@ -662,7 +662,7 @@ mod tests {
         assert_eq!(Named.under(), "");
         assert_eq!(Named.caption(), "A Title");
         assert!(!Named.leads_with_tagline());
-        assert_eq!(Named.line_fitting(3), "A Title");
+        assert_eq!(Named.line_fitting(&|_| false), "A Title");
         assert_eq!(Named.new_episodes(), 0);
         assert_eq!(Named.ratio(), wall::POSTER);
     }

@@ -100,14 +100,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # too, because Rust's standard library has no time zones.
 #
 # The bake file at the top of the repository gives this build the vulkan
-# image of the same commit as the named context vulkan.
+# and fonts images of the same commit as the named contexts vulkan and
+# fonts.
 FROM vulkan
+
+# The fonts that draw what the brand's embedded font does not have, such as
+# Japanese, Arabic, and emoji. The copy is the first layer over the base, so
+# the images that do the same share one layer on a node.
+COPY --link --from=fonts / /
 
 COPY --from=build /src/target/release/media-browser /media-browser
 COPY --from=build /notices /
 # The binary embeds the brand's faces, and their license, the SIL Open
 # Font License, asks that it travel with them.
-COPY --from=brand fonts/LICENSE.md /usr/share/doc/source-sans-3/LICENSE.md
+COPY --from=brand fonts/LICENSE.md /usr/share/doc/noto-sans/LICENSE.md
 
 # The binary is the container's own process, so the kubelet sends it the
 # signal and carries its exit code out as the pod's outcome.

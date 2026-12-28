@@ -108,6 +108,8 @@ machine at a time. Each component's README links to its manual on
   from the Debian packages of one snapshot date.
 - [`trust/`](trust/) pins Mozilla's CA bundle, which the OS and each
   image that verifies TLS use.
+- [`fonts/`](fonts/) pins a font for every script, which the images
+  that draw text use.
 - [`notices/`](notices/) copies the license notices of the Go modules
   and Rust crates in an image into that image.
 - [`toolchains/`](toolchains/) pins each outside image that a build

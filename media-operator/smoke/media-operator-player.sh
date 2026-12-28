@@ -10,7 +10,7 @@
 # The CI runner has no GPU, Wayland, or PipeWire, so the check cannot
 # play anything. It checks the files of the image instead: mpv must
 # load its libraries and print its version, and /media-operator-pod
-# must exist.
+# and the font configuration must exist.
 set -euo pipefail
 
 image=$1
@@ -19,7 +19,8 @@ image=$1
 # (notices/check.sh).
 "$(dirname "$0")/../../notices/check.sh" "$image" \
   usr/share/doc/go/LICENSE \
-  usr/share/doc/fonts-droid-fallback/copyright
+  usr/share/doc/fonts/copyright \
+  usr/share/fonts/truetype/noto-sans/LICENSE.md
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -31,5 +32,9 @@ docker run --rm --entrypoint /usr/bin/mpv "$image" --version
 container=$(docker create "$image")
 docker export "$container" | tar -t > "$work/image-files.txt"
 docker rm "$container" > /dev/null
-grep -qx 'media-operator-pod' "$work/image-files.txt" \
-  || { echo "the player image has no /media-operator-pod"; exit 1; }
+# local.conf puts the fonts that libass falls back to in order. Without it,
+# a subtitle in Arabic draws small or in the wrong font.
+for file in media-operator-pod etc/fonts/local.conf; do
+  grep -qx "$file" "$work/image-files.txt" \
+    || { echo "the player image has no /$file"; exit 1; }
+done
