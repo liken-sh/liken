@@ -241,6 +241,29 @@ The two lines have to have the same `id` and the same `cookie`. If they don't,
 - When there is no entry, or `doubt` is more than 3 ms, the take keeps the place
   that `now` gives, and the page says that it can be late.
 
+## `DELETE /load`
+
+Unloads the song, ends what plays, and closes the stream to the `Sink`. The state is
+`idle` afterwards, and the answer is 204, also when nothing was loaded. `control` sends
+it when somebody leaves the page of a song.
+
+## `GET /sounds`
+
+`GET /sounds?recording=<uid>&directory=<directory>` says where each file of a session
+has sound, so that `control` can make a layer of each input when somebody opens an old
+session as a song. Nothing has to be loaded. `directory` is below `--archive`, and absent
+while the archive doesn't have the session. The answer is JSON, as in
+[`testdata/play-sounds.json`](testdata/play-sounds.json).
+
+| Field | What it is |
+| --- | --- |
+| `sampleRate`, `frames` | The rate and the length of the files |
+| `sounds` | By the name of each file with sound in it, its first and last stretch of a second: `from` and `to`, in frames of the files. A second counts from -45 dBFS on |
+
+It reads `overview.jsonl`, and the files themselves for a session without one. The status
+is 400 for a name that would leave its directory, 404 when the session isn't there, and
+503 when it already reads two sessions.
+
 ## `GET /waves`
 
 `GET /waves?layer=l1&from=0&step=4800&count=600` has the wave of one layer for the
