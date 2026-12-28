@@ -62,18 +62,17 @@ func (p *pages) songFoot(f facts, page *picturedPage, song *recording.Song, acti
 	page.hint(true, "/", "keys")
 }
 
-func (p *pages) songHelp(f facts, song *recording.Song) []picturedHint {
+// closedActions are the actions as they are without the help, because esc only
+// closes that.
+func (p *pages) closedActions(f facts) map[string]action {
+	closed := *p
+	closed.help = false
+	return closed.songActions(f)
+}
+
+// songHelp says what each key does now.
+func (p *pages) songHelp(f facts, song *recording.Song) []keyWords {
 	s := p.song
-	sound := []picturedHint{}
-	if rows := p.digits(f); len(rows) > 0 {
-		sound = append(sound, picturedHint{digitCaps(rows), "mute that layer, or hear it"})
-	}
-	sound = append(sound, picturedHint{"m", "mute the lit layer"}, picturedHint{"s", "solo the lit layer"})
-	click := picturedHint{"c", "mute the click, or hear it"}
-	light := picturedHint{"↑ ↓", "light another row"}
-	if s.playing() != nil {
-		return append([]picturedHint{{"space", "stop"}, {"backspace", "keep this take and start over"}, light, click}, sound...)
-	}
 	_, has := song.Bars()
 	step, flag, leaves := "1 s", "put a flag here, or remove it", "close the song"
 	if has {
@@ -82,14 +81,31 @@ func (p *pages) songHelp(f facts, song *recording.Song) []picturedHint {
 	if p.savesRoom(f) {
 		leaves = "stop saving the room"
 	}
-	return slices.Concat([]picturedHint{
-		{"space", "record a new layer"}, {"backspace", "new take of the lit layer"}, {"enter", "listen, or stop"},
-		{"← →", "move by " + step + ", hold to go faster"}, {"shift ← →", "to the flag before or after"}, {"home", "to the start"},
-		{"f", flag}, {"n", "the next name for the flag"}, light, click, {"b", "tap the tempo"}, {"− =", "the tempo. With shift, by 10"},
-		{"r", "beats of a bar: 4/4, 3/4, 6/8, 2/4"}, {"k", "count-in: 1 bar, 2 bars or off"}, {"g", "back to the tempo of the layers"},
-	}, sound, []picturedHint{
-		{"t", "its next take"}, {"x", "throw its take away, or bring it back"}, {"i", "its other input"}, {"esc", leaves},
-	})
+	again, plays := "new take of the lit layer", "listen"
+	switch {
+	case s.taking() && s.run.inside:
+		again = "keep this take and start over"
+	case s.taking():
+		again = "start over"
+	case s.run != nil:
+		plays = "stop"
+	}
+	mute, solo := "mute the lit layer, or hear it", "solo the lit layer"
+	switch s.lit {
+	case litClick:
+		mute = "mute the click, or hear it"
+	case litNew:
+		mute, solo = "mute its input at the mixer", "solo the new layer"
+	}
+	return []keyWords{
+		{"space", "space", p.spaceWords(song)}, {"backspace", "backspace", again}, {"enter", "enter", plays},
+		{"left", "← →", "move by " + step + ", hold to go faster"}, {"left", "shift ← →", "to the flag before or after"}, {"home", "home", "to the start"},
+		{"f", "f", flag}, {"n", "n", "the next name for the flag"}, {"up", "↑ ↓", "light another row"}, {"c", "c", "mute the click, or hear it"},
+		{"b", "b", "tap the tempo"}, {"-", "− =", "the tempo. With shift, by 10"},
+		{"r", "r", "beats of a bar: 4/4, 3/4, 6/8, 2/4"}, {"k", "k", "count-in: 1 bar, 2 bars or off"}, {"g", "g", "back to the tempo of the layers"},
+		{"digit", digitCaps(p.digits(f)), "mute that layer, or hear it"}, {"m", "m", mute}, {"s", "s", solo},
+		{"t", "t", "its next take"}, {"x", "x", "throw its take away, or bring it back"}, {"i", "i", "its other input"}, {"esc", "esc", leaves},
+	}
 }
 
 // partCaps returns the letters of the parts of a song, as the help prints them.

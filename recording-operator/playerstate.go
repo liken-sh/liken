@@ -174,8 +174,8 @@ func (a playerAnchor) frameOf(place int64, files filesClock, fileRate, songRate 
 // loadOf returns what the player loads for a song. frames has the length of the
 // files of a session that is still being recorded, by its uid. mounted is the
 // claim of the archive that the player's pod mounts, and sides says how loud a
-// track is on each side.
-func loadOf(song *recording.Song, frames map[string]int64, mounted string, sides func(track recording.TakeRecording, name string) (left, right float64)) playerLoad {
+// track of a take is on each side.
+func loadOf(song *recording.Song, frames map[string]int64, mounted string, sides func(take *recording.Take, name string) (left, right float64)) playerLoad {
 	load := playerLoad{Song: song.Metadata.UID, Generation: song.Metadata.Generation, SampleRate: song.Spec.SampleRate, Recordings: []playerRecording{}, Layers: []playerLayer{}}
 	for _, layer := range song.Spec.Layers {
 		held := playerLayer{ID: layer.ID, Pieces: []playerPiece{}}
@@ -186,7 +186,7 @@ func loadOf(song *recording.Song, frames map[string]int64, mounted string, sides
 			from := piece.Take.Recording
 			next := playerPiece{Recording: from.UID, From: piece.From, Frames: piece.Frames, At: piece.At, Tracks: []playerTrack{}}
 			for _, name := range piece.Take.Inputs {
-				left, right := sides(from, name)
+				left, right := sides(piece.Take, name)
 				next.Tracks = append(next.Tracks, playerTrack{Name: name, Left: left, Right: right})
 			}
 			held.Pieces = append(held.Pieces, next)

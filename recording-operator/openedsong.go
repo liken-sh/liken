@@ -58,6 +58,9 @@ type openedSong struct {
 	// last is the take that just ended. The player knows its place better a
 	// moment later.
 	last *run
+	// begins is when somebody asked for a take of a session whose layers nobody
+	// knows yet. It is zero without that.
+	begins time.Time
 	// asked is when a Recording was asked for, and askedName its name.
 	asked     time.Time
 	askedName string
@@ -68,9 +71,10 @@ type openedSong struct {
 	// undo has the take that x threw away, by its layer.
 	undo map[string]string
 	// played has the rows that somebody played in a take, the first one first,
-	// and halves the takes that one attempt became. A take from before this
+	// chosen the layers whose inputs a key said, and halves the takes that one attempt became. A take from before this
 	// program started has neither.
-	played map[string][]string
+	played map[string]heardRows
+	chosen map[string]bool
 	halves map[string][]string
 	// notes has the pitches of the takes that were played here.
 	notes map[string][]playedNote
@@ -95,7 +99,7 @@ func (p *pages) openSong(f facts, song recording.Song) {
 	}
 	s := &openedSong{
 		name: song.Metadata.Name, key: key, base: *copyOf(song), known: song.Metadata.UID != "", fresh: song.Metadata.UID == "",
-		joined: map[string]bool{}, undo: map[string]string{}, played: map[string][]string{}, halves: map[string][]string{}, cuts: map[string]int64{}, notes: map[string][]playedNote{},
+		joined: map[string]bool{}, undo: map[string]string{}, played: map[string]heardRows{}, chosen: map[string]bool{}, halves: map[string][]string{}, cuts: map[string]int64{}, notes: map[string][]playedNote{},
 		waves: map[string]layerWave{}, newest: p.number(f), lit: litClick,
 	}
 	if layers := song.Spec.Layers; len(layers) > 0 {

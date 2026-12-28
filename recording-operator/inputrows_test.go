@@ -99,9 +99,17 @@ func TestTheMainPageMutesOnTheMixer(t *testing.T) {
 			e.key("1")
 		}, nil},
 		{"a mixer without commands", func(e *evening) {
-			e.f.inputs[0].tracks[0].muted = nil
+			for _, row := range e.f.inputs {
+				for index := range row.tracks {
+					row.tracks[index].muted = nil
+				}
+			}
 			e.key("1", "m")
 		}, nil},
+		{"an input that nobody can mute has no number", func(e *evening) {
+			e.f.inputs[0].tracks[0].muted = nil
+			e.key("1")
+		}, []muteInputs{{"desk", []string{"10"}, true}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -191,5 +199,29 @@ func TestTheCapsOfTheRows(t *testing.T) {
 		if got := digitCaps([]int{0, last}); got != want {
 			t.Errorf("the rows up to %d have the keys %q, want %q", last, got, want)
 		}
+	}
+}
+
+func TestTheSplitterPlaysABackingTrackWithReturns(t *testing.T) {
+	cases := []struct {
+		name    string
+		returns *studio.BackingReturns
+		play    *recording.PlayAlong
+		want    bool
+	}{
+		{"with returns", &studio.BackingReturns{Mixer: "desk", Channels: []int{1, 2}}, &recording.PlayAlong{BackingTrack: "phone"}, true},
+		{"without returns", nil, &recording.PlayAlong{BackingTrack: "phone"}, false},
+		{"another track", &studio.BackingReturns{Mixer: "desk"}, &recording.PlayAlong{BackingTrack: "tablet"}, false},
+		{"nobody plays along", &studio.BackingReturns{Mixer: "desk"}, nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			from := &studio.Studio{Spec: studio.StudioSpec{BackingTracks: []studio.BackingTrack{{Name: "phone", Returns: c.returns}}}}
+			rows := []inputRow{{name: "guitar"}, {name: "phone", backing: true}}
+			markSplit(rows, from, c.play)
+			if rows[0].split || rows[1].split != c.want {
+				t.Errorf("the rows are %+v, want the splitter to play the phone: %v", rows, c.want)
+			}
+		})
 	}
 }

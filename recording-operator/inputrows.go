@@ -22,6 +22,9 @@ type inputRow struct {
 	// backing is true for a song that people play along to. Nobody records a
 	// layer with it.
 	backing bool
+	// split means that the splitter plays the song on the returns. Its input is
+	// muted then, because people would hear the song twice, so no key changes that.
+	split bool
 }
 
 // inputTrack is one input of the audio interface.
@@ -61,12 +64,12 @@ func (r inputRow) print() string {
 // mutable reports whether the mixer can mute the row. Without that, the row has
 // no key.
 func (r inputRow) mutable() bool {
-	return len(r.tracks) > 0 && !slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return t.input == "" || t.muted == nil })
+	return !r.split && len(r.tracks) > 0 && !slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return t.input == "" || t.muted == nil })
 }
 
 // muted reports whether nobody hears the row.
 func (r inputRow) muted() bool {
-	return len(r.tracks) > 0 && !slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return t.muted == nil || !*t.muted })
+	return !r.split && len(r.tracks) > 0 && !slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return t.muted == nil || !*t.muted })
 }
 
 // mutedNext returns what the next key does: the opposite of the last one, also when
@@ -107,6 +110,18 @@ func inputRows(tracks []recording.Track, from *studio.Studio, mixers []studio.Mi
 		}
 	}
 	return rows
+}
+
+// markSplit marks the backing track that the splitter of a Recorder plays.
+func markSplit(rows []inputRow, from *studio.Studio, play *recording.PlayAlong) {
+	if from == nil || play == nil {
+		return
+	}
+	for index, row := range rows {
+		rows[index].split = row.backing && row.name == play.BackingTrack && slices.ContainsFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool {
+			return t.Name == row.name && t.Returns != nil
+		})
+	}
 }
 
 // inputUnit is a set of tracks that belong together.

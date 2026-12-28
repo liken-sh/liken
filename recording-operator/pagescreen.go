@@ -106,6 +106,7 @@ func (c *control) knownSongs(kit *layerKit) facts {
 		tracks = shown.Status.Snapshot.Tracks
 	}
 	f.inputs = inputRows(tracks, c.wired(), kit.watches.rack)
+	markSplit(f.inputs, c.wired(), c.playsAlong())
 	return f
 }
 

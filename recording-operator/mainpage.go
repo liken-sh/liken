@@ -15,16 +15,16 @@ var mainKeys = []string{"space", "enter", "up", "down", "digit", "m", "/", "esc"
 
 func (p *pages) mainActions(f facts) map[string]action {
 	actions := map[string]action{"space": func(facts, keyPress) { p.do(pressRoom{}) }}
-	mutable := slices.ContainsFunc(f.inputs, inputRow.mutable)
+	mutable := f.mutableRows()
 	if canOpenSongs(f) {
 		actions["enter"] = p.openSongs
 	}
-	if mutable {
+	if len(mutable) > 1 {
 		actions["up"], actions["down"] = p.lightInput(-1), p.lightInput(1)
-		actions["digit"] = func(f facts, k keyPress) { p.muteRow(f, f.inputs[k.row()]) }
-		if row := p.litInput(f); row != nil && row.mutable() {
-			actions["m"] = func(f facts, _ keyPress) { p.muteRow(f, *row) }
-		}
+	}
+	if row := p.litInput(f); row != nil {
+		actions["digit"] = func(f facts, k keyPress) { p.muteRow(f, mutable[k.row()]) }
+		actions["m"] = func(f facts, _ keyPress) { p.muteRow(f, *row) }
 	}
 	if len(actions) > 1 {
 		actions["/"] = p.toggleHelp
@@ -41,22 +41,31 @@ func canOpenSongs(f facts) bool {
 	return f.layers() && !f.pressing && (f.room.shown == nil || !f.room.shown.Active())
 }
 
+// mutableRows returns the rows that the keys can light and mute.
+func (f facts) mutableRows() []inputRow {
+	return slices.DeleteFunc(slices.Clone(f.inputs), func(r inputRow) bool { return !r.mutable() })
+}
+
 // litInput returns the lit row, which is the first one until somebody moves.
 func (p *pages) litInput(f facts) *inputRow {
-	if row := f.row(p.input); row != nil {
+	if row := f.row(p.input); row != nil && row.mutable() {
 		return row
 	}
-	if len(f.inputs) == 0 {
+	rows := f.mutableRows()
+	if len(rows) == 0 {
 		return nil
 	}
-	return &f.inputs[0]
+	return &rows[0]
 }
 
 func (p *pages) lightInput(by int) action {
 	return func(f facts, _ keyPress) {
-		lit := p.litInput(f)
-		at := slices.IndexFunc(f.inputs, func(r inputRow) bool { return r.name == lit.name })
-		p.input = f.inputs[min(max(at+by, 0), len(f.inputs)-1)].name
+		lit, rows := p.litInput(f), f.mutableRows()
+		if lit == nil {
+			return
+		}
+		at := slices.IndexFunc(rows, func(r inputRow) bool { return r.name == lit.name })
+		p.input = rows[min(max(at+by, 0), len(rows)-1)].name
 	}
 }
 
@@ -92,11 +101,13 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	}
 	page := &picturedPage{Name: pageMain, Rows: []picturedRow{}, Foot: []picturedHint{}}
 	lit := p.litInput(f)
-	for index, row := range f.inputs {
+	number := 0
+	for _, row := range f.inputs {
 		drawn := picturedRow{Kind: rowInput, Name: row.name, Print: []string{row.print()}, Tracks: row.names(), Muted: row.muted()}
 		if row.mutable() {
-			drawn.Cap = digitCap(index)
+			drawn.Cap = digitCap(number)
 			drawn.Lit = row.name == lit.name
+			number++
 		}
 		page.Rows = append(page.Rows, drawn)
 	}
@@ -105,24 +116,22 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	page.hint(actions["m"] != nil, "m", "mute")
 	page.hint(true, "/", "keys")
 	if p.help {
-		page.explain(p.mainHelp(f, actions))
+		page.explain(actions, p.mainHelp(f))
 	}
 	return page
 }
 
-func (p *pages) mainHelp(f facts, actions map[string]action) []picturedHint {
-	list := []picturedHint{{"space", "record the room"}}
+func (p *pages) mainHelp(f facts) []keyWords {
+	space := "record the room"
 	if f.room.shown != nil && f.room.shown.Active() {
-		list = []picturedHint{{"space", "stop"}}
+		space = "stop"
 	}
-	if actions["enter"] != nil {
-		list = append(list, picturedHint{"enter", "your songs and sessions"})
-	}
-	if actions["up"] != nil {
-		list = append(list, picturedHint{"↑ ↓", "light another input"}, picturedHint{digitCaps(p.digits(f)), "mute that input, or hear it"}, picturedHint{"m", "mute the lit input"})
+	list := []keyWords{
+		{"space", "space", space}, {"enter", "enter", "your songs and sessions"}, {"up", "↑ ↓", "light another input"},
+		{"digit", digitCaps(p.digits(f)), "mute that input, or hear it"}, {"m", "m", "mute the lit input, or hear it"},
 	}
 	if letters := partCaps(f.parts); letters != "" {
-		list = append(list, picturedHint{letters, "a part of the song that plays"})
+		list = append(list, keyWords{"", letters, "a part of the song that plays"})
 	}
 	return list
 }

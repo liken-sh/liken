@@ -138,7 +138,8 @@ func TestTheAPIServerGoesAwayInTheMiddleOfATake(t *testing.T) {
 	})
 }
 
-// The take ends where the player did, and the room is still being saved.
+// Somebody plays on without the layers. The room is still being saved, so the take
+// ends when they say so.
 func TestThePlayerDiesAndTheTakeIsThere(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
@@ -148,13 +149,17 @@ func TestThePlayerDiesAndTheTakeIsThere(t *testing.T) {
 		r.until(t, "a take", isTaking)
 		r.plays(4*second, "vocal")
 		r.recorders.player.kill()
-		r.goOn(5 * second)
-		r.expectSong(t, "| kick *1:0.0+5 | vocal *1:0.0+4 ")
-		r.expectRecordings(t, 1, 1)
+		r.plays(3*second, "vocal")
+		r.expectPicture(t, stateRecording, "The take goes on, and nobody can hear the layers")
 		r.recorders.player.revive()
-		r.goOn(5 * second)
+		r.plays(3*second, "vocal")
+		r.goOn(second)
+		r.key("space")
+		r.goOn(second)
+		r.expectSong(t, "| kick *1:0.0+5 | vocal *1:0.0+10 ")
+		r.expectRecordings(t, 1, 1)
 		r.takeOf(t, "space", 5*second, "overhead-left", "overhead-right")
-		r.expectSong(t, "| kick *1:0.0+5 | vocal *1:0.0+4 | overheads *1:0.0+5 ")
+		r.expectSong(t, "| kick *1:0.0+5 | vocal *1:0.0+10 | overheads *1:0.0+5 ")
 		r.expectNothingLost(t)
 	})
 }

@@ -43,12 +43,12 @@ func (p *pages) tellPlayer(f facts) {
 }
 
 // sideOf puts the two tracks of a pair on their sides, and any other one in the
-// middle.
-func sideOf(_ recording.TakeRecording, name string) (left, right float64) {
-	switch {
-	case strings.HasSuffix(name, "-left"):
+// middle. One side of a pair alone is in the middle too.
+func sideOf(take *recording.Take, name string) (left, right float64) {
+	if base, is := strings.CutSuffix(name, "-left"); is && slices.Contains(take.Inputs, base+"-right") {
 		return 1, 0
-	case strings.HasSuffix(name, "-right"):
+	}
+	if base, is := strings.CutSuffix(name, "-right"); is && slices.Contains(take.Inputs, base+"-left") {
 		return 0, 1
 	}
 	return 1, 1

@@ -169,8 +169,10 @@ says once that layers can be some milliseconds late.
 The take gets the inputs that somebody played. `control` compares the levels of all
 tracks during the take with what each one had before it. It takes the input that
 rose most, and then the whole pair, instrument, or group of the `Studio` that the
-input belongs to, so three drum microphones are one layer. An input that has the
-note of a louder one is what a microphone hears of its neighbor, and doesn't count.
+input belongs to, so three drum microphones are one layer. An input that was nearly
+as loud for some seconds is in the take too, such as the voice of somebody who sings
+and plays the guitar. An input that has the note of a louder one is what a
+microphone hears of its neighbor, and doesn't count.
 The tuner alone can't decide this: it has no answer for drums and synthesizers. The
 page names the input, and `i` changes it, also afterwards. The rule has to pass on
 the tracks of real sessions before the page uses it.

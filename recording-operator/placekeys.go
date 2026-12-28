@@ -83,7 +83,7 @@ func (p *pages) placeActions(actions map[string]action) {
 	if s.run != nil || s.place > 0 {
 		actions["home"] = func(f facts, _ keyPress) { p.goTo(f, 0) }
 	}
-	if here := flagAt(song, s.place); here != nil {
+	if here := flagAt(song, s.place); here != nil && s.run == nil {
 		actions["n"] = func(f facts, _ keyPress) {
 			next := ""
 			if at := slices.Index(flagNames, here.Name); at+1 < len(flagNames) {

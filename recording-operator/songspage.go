@@ -94,7 +94,7 @@ func (p *pages) songsActions(f facts) map[string]action {
 			p.open = pageMain
 		},
 	}
-	if !f.room.blocked {
+	if f.room.free() {
 		actions["space"] = func(f facts, _ keyPress) {
 			p.openChoice(f)
 			p.deafUntil = f.now.Add(twicePressed)
@@ -138,9 +138,9 @@ func (p *pages) drawSongs(f facts) *picturedPage {
 	page.hint(true, "esc", "back")
 	page.hint(true, "/", "keys")
 	if p.help {
-		page.explain([]picturedHint{
-			{"enter", "open the lit song or session"}, {"space", "open it and record a new layer"},
-			{"↑ ↓", "light another"}, {"esc", "back"},
+		page.explain(actions, []keyWords{
+			{"enter", "enter", "open the lit song or session"}, {"space", "space", "open it and record a new layer"},
+			{"up", "↑ ↓", "light another"}, {"esc", "esc", "back"},
 		})
 	}
 	return page

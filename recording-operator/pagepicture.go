@@ -21,11 +21,10 @@ func (p *pages) draw(f facts) (*picturedPage, string) {
 	switch {
 	case p.song != nil:
 		if p.deaf(f) {
-			why := f.noPlayer
-			if f.player != nil {
-				why = f.player.Message
-			}
-			message = "Nobody can hear the layers. " + why
+			message = "Nobody can hear the layers. " + p.whyDeaf(f)
+		}
+		if s := p.song; s.taking() && s.run.alone && (f.player != nil || f.now.Sub(s.run.said) >= lostPatience) {
+			message = "The take goes on, and nobody can hear the layers. " + p.whyDeaf(f)
 		}
 		if message == "" && p.song.session != nil {
 			message = f.noSounds
@@ -37,15 +36,34 @@ func (p *pages) draw(f facts) (*picturedPage, string) {
 	return p.drawMain(f), message
 }
 
+func (p *pages) whyDeaf(f facts) string {
+	switch {
+	case f.player != nil && f.player.Message != "":
+		return f.player.Message
+	case f.noPlayer != "":
+		return f.noPlayer
+	}
+	return "The player doesn't answer"
+}
+
 func (page *picturedPage) hint(works bool, keys, does string) {
 	if works {
 		page.Foot = append(page.Foot, picturedHint{keys, does})
 	}
 }
 
-// explain puts the list of all keys in the place of the rows.
-func (page *picturedPage) explain(list []picturedHint) {
-	page.Help = list
+// keyWords is what the help says about a key. key is its name in actions, or empty
+// for one that isn't there. shown is what the help prints.
+type keyWords struct{ key, shown, does string }
+
+// explain puts the list of the keys that work now in the place of the rows.
+func (page *picturedPage) explain(actions map[string]action, list []keyWords) {
+	page.Help = []picturedHint{}
+	for _, each := range list {
+		if each.key == "" || actions[each.key] != nil {
+			page.Help = append(page.Help, picturedHint{each.shown, each.does})
+		}
+	}
 	page.Foot = []picturedHint{{"esc", "close"}, {"/", "close"}}
 }
 
@@ -54,9 +72,9 @@ func (p *pages) drawSong(f facts) *picturedPage {
 	song := s.heardSong()
 	actions := p.songActions(f)
 	page := &picturedPage{Name: pageSong, Header: p.header(f, song, actions), Taking: s.taking() && s.run.inside, Foot: []picturedHint{}}
-	page.Rows = append(page.Rows, p.clickRow(f, song))
+	page.Rows = append(page.Rows, p.clickRow(f, song, actions))
 	for index, layer := range song.Spec.Layers {
-		page.Rows = append(page.Rows, p.layerRow(f, song, layer, index))
+		page.Rows = append(page.Rows, p.layerRow(f, song, layer, index, actions))
 	}
 	if job := s.playing(); job == nil || job.fresh {
 		page.Rows = append(page.Rows, p.freshRow(f, song, job))
@@ -65,7 +83,7 @@ func (p *pages) drawSong(f facts) *picturedPage {
 	page.Count = s.count(f, song)
 	p.songFoot(f, page, song, actions)
 	if p.help {
-		page.explain(p.songHelp(f, song))
+		page.explain(p.closedActions(f), p.songHelp(f, song))
 	}
 	return page
 }
@@ -81,7 +99,7 @@ func (p *pages) header(f facts, song *recording.Song, actions map[string]action)
 		head.State = "Count-in"
 	case s.taking():
 		head.State = "Lead-in"
-	case s.pending != nil:
+	case s.pending != nil, !s.begins.IsZero():
 		head.State = "Starting"
 	case s.run != nil:
 		head.State = "Listening"
@@ -138,13 +156,17 @@ func (p *pages) freshName(f facts, song *recording.Song) string {
 	if len(rows) == 0 {
 		return "new layer"
 	}
-	return layerName(song, rows[0].name, "")
+	var names []string
+	for _, row := range rows {
+		names = append(names, row.name)
+	}
+	return layerName(song, f.inputOf(f.tracksOfRows(names)), "")
 }
 
 func (p *pages) spaceWords(song *recording.Song) string {
 	s := p.song
 	switch {
-	case s.pending != nil, s.taking() && !s.run.inside && !s.run.sounded(s.run.early):
+	case s.pending != nil, !s.begins.IsZero(), s.taking() && !s.run.inside && !s.run.sounded(s.run.early):
 		return "cancel"
 	case s.run != nil:
 		return "stop"

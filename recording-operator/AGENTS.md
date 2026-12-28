@@ -197,8 +197,12 @@ People play or stop playing because of what the screen says:
   `control` keeps no mute of its own (`mutes.go`).
 - **No attempt with sound is lost.** The rule in `whoplays.go` can name the wrong
   input, so it only chooses the name of a take, and the key i repairs it. Without the
-  API server, the takes wait and the page says so. After the player died, the take
-  ends where it was heard last.
+  API server, the takes wait and the page says so. When the player dies during a
+  take, the take goes on by the recorder's clock until a key ends it (`goesOnAlone`).
+  Before the two programs compared their clocks, it ends where it was heard last.
+- **A page offers only keys that do something.** The foot, the help, the caps, and the
+  keys that the kernel sends come from the same `actions`. `pagekeys_test.go` presses
+  each key of each example, so a new state of a page gets an entry there.
 - **A `Recorder` without `spec.layers` has none of this.** Its line has no page, and
   `control` watches no `Song` for it, and a `Mixer` only for `spec.live`. With `spec.layers`, the
   space bar of the main page needs neither of them, nor the player.

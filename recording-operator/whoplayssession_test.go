@@ -9,7 +9,8 @@ package main
 // The directory is the one of a session, in the outbox or in the archive: the WAV
 // files or overview.jsonl, and session.json or session.yaml. WHO_PLAYED can also
 // be the overview itself, which has only one level a second. The stretches are in
-// seconds of the files. The minute before each one is the quiet room, as in control.
+// seconds of the files. WHO_PLAYED_BACKING is the name of a backing track, which the
+// files don't have. The minute before each one is the quiet room, as in control.
 
 import (
 	"bufio"
@@ -36,7 +37,7 @@ func TestWhoPlayedInASession(t *testing.T) {
 	if path == "" {
 		t.Skip("WHO_PLAYED has no session")
 	}
-	answer, err := whoPlayedAt(path, stretches)
+	answer, err := whoPlayedAt(path, stretches, os.Getenv("WHO_PLAYED_BACKING"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,7 @@ type filesOfSession interface {
 	step() time.Duration
 }
 
-func whoPlayedAt(path, stretches string) (string, error) {
+func whoPlayedAt(path, stretches, backing string) (string, error) {
 	directory, overview := path, ""
 	if strings.HasSuffix(path, ".jsonl") {
 		directory, overview = filepath.Dir(path), path
@@ -59,6 +60,9 @@ func whoPlayedAt(path, stretches string) (string, error) {
 	tracks, rows, err := inputsOf(directory)
 	if err != nil {
 		return "", err
+	}
+	for index := range rows {
+		rows[index].backing = rows[index].name == backing
 	}
 	var files filesOfSession = wavFiles{directory, tracks}
 	if _, err := os.Stat(filepath.Join(directory, tracks[0].Name+".wav")); err != nil && overview == "" {
@@ -79,7 +83,11 @@ func whoPlayedAt(path, stretches string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&lines, "%s: %s\n", stretch, strings.Join(whoPlayed(rows, heard), ", "))
+		take, also := whoPlayed(rows, heard)
+		fmt.Fprintf(&lines, "%s: %s\n", stretch, strings.Join(take, ", "))
+		if len(also) > 0 {
+			fmt.Fprintf(&lines, "    also %s\n", strings.Join(also, ", "))
+		}
 		for _, row := range rows {
 			for _, track := range row.names() {
 				held := heard.of(track)
@@ -333,7 +341,7 @@ func TestWhoPlayedReadsTheFilesOfASession(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			path := filepath.Join(smallSession(t, c.extension), c.path)
-			answer, err := whoPlayedAt(path, "5-10 12-18 18-20")
+			answer, err := whoPlayedAt(path, "5-10 12-18 18-20", "phone")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -294,12 +294,6 @@ func TestATakeThatWaitsForTheRecorder(t *testing.T) {
 			e.startedAt = e.f.now.Add(time.Hour)
 			e.wait(20 * time.Second)
 		}, "stopped at 0.0 >click"},
-		{"started over", func(e *evening) {
-			e.startedAt = e.f.now.Add(25 * time.Second)
-			e.wait(15 * time.Second)
-			e.key("backspace")
-			e.wait(12 * time.Second)
-		}, "taking at 0.0"},
 		{"and there is no recorder", func(e *evening) { e.p.recordingFailed(e.f, "No room") }, "stopped at 0.0 >click"},
 	}
 	for _, c := range cases {
@@ -326,14 +320,10 @@ func TestATakeOutlivesWhatFails(t *testing.T) {
 		name string
 		do   func(e *evening)
 	}{
-		{"the player is gone", func(e *evening) {
-			e.silent, e.f.player = true, nil
-			e.wait(5 * time.Second)
-		}},
-		{"the player can't play", func(e *evening) {
+		{"another load came before control saw the end", func(e *evening) {
 			e.silent = true
 			at := e.f.player.At
-			e.said(playerFailed)
+			e.said(playerReady)
 			e.f.player.At = at
 			e.wait(time.Second)
 		}},
@@ -353,6 +343,116 @@ func TestATakeOutlivesWhatFails(t *testing.T) {
 				t.Errorf("the song is\n%s\nwant\n%s", got, want)
 			}
 		})
+	}
+}
+
+// The musician doesn't have to notice that the player is gone. What they play then is
+// at its place, because the recorder's clock goes on.
+func TestATakeGoesOnWithoutItsPlayer(t *testing.T) {
+	cases := []struct {
+		name    string
+		do      func(e *evening)
+		message string
+	}{
+		{"the player is gone", func(e *evening) { e.f.player = nil }, "The take goes on, and nobody can hear the layers. The player doesn't answer"},
+		{"the player comes back without the run", func(e *evening) { e.f.player = &playerState{State: playerReady} }, "The take goes on, and nobody can hear the layers. The player doesn't answer"},
+		{"the player can't play", func(e *evening) {
+			e.said(playerFailed)
+			e.f.player.Message = "The Sink is gone"
+		}, "The take goes on, and nobody can hear the layers. The Sink is gone"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := guitarThen(t)
+			e.key("space")
+			e.until(0)
+			e.plays(3*time.Second, "bass")
+			e.silent = true
+			c.do(e)
+			e.wait(4 * time.Second)
+			page, message := e.p.draw(e.f)
+			if page.Header.State != "Recording" || message != c.message {
+				t.Errorf("the page has %s with the message %q, want a take with %q", page.Header.State, message, c.message)
+			}
+			e.plays(3*time.Second, "bass")
+			e.key("space")
+			if got, want := e.log(), "stopped at 0.0 | guitar *1:0.0–20.1 | >bass *1:0.0–10.0"; got != want {
+				t.Errorf("the song is\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// Without an anchor, nobody knows where the take goes on. What was played before is
+// kept, at the place that the last lines of the two programs say.
+func TestThePlayerIsGoneBeforeItComparedTheClocks(t *testing.T) {
+	e := guitarThen(t)
+	e.key("space")
+	e.anchors = nil
+	e.until(0)
+	e.plays(3*time.Second, "bass")
+	e.silent, e.f.player = true, nil
+	e.wait(5 * time.Second)
+	if got, want := e.log(), "stopped at 0.0 | guitar *1:0.0–20.1 | >bass *1:0.0–3.0"; got != want {
+		t.Errorf("the song is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The Sink comes back, and the player says that its run is over. The take isn't.
+func TestATakeGoesOnAfterThePlayerIsBack(t *testing.T) {
+	e := guitarThen(t)
+	e.key("space")
+	e.until(0)
+	e.plays(3*time.Second, "bass")
+	e.silent = true
+	at := e.f.player.At
+	e.said(playerFailed)
+	e.f.player.At = at
+	e.plays(2*time.Second, "bass")
+	e.said(playerStopped)
+	e.f.player.At = at
+	e.plays(2*time.Second, "bass")
+	e.key("space")
+	if got, want := e.log(), "stopped at 0.0 | guitar *1:0.0–20.1 | >bass *1:0.0–7.0"; got != want {
+		t.Errorf("the song is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A connection that breaks for a moment is no news, because the player plays on.
+func TestABreakOfTheConnectionInATake(t *testing.T) {
+	e := guitarThen(t)
+	e.key("space")
+	e.until(0)
+	e.plays(3*time.Second, "bass")
+	line := e.f.player
+	e.silent, e.f.player = true, nil
+	e.wait(500 * time.Millisecond)
+	if _, message := e.p.draw(e.f); message != "" {
+		t.Errorf("the message is %q after half a second", message)
+	}
+	e.silent, e.f.player = false, line
+	e.plays(2*time.Second, "bass")
+	e.key("space")
+	if got, want := e.log(), "stopped at 0.0 | guitar *1:0.0–20.1 | >bass *1:0.0–5.5"; got != want {
+		t.Errorf("the song is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The player compared the clocks for longer when it stopped, and a load was sent
+// right after that.
+func TestThePlaceGetsBetterAlsoAfterAnotherLoad(t *testing.T) {
+	e := guitarThen(t)
+	e.key("space")
+	e.until(0)
+	e.plays(3*time.Second, "bass")
+	e.key("space")
+	take := e.song().Spec.Takes[1]
+	e.anchors = []playerAnchor{{At: e.anchors[0].At, ID: 52, Cookie: eveningClock, Position: e.anchors[0].Position + 12, Doubt: .1}}
+	e.silent = true
+	e.said(playerReady)
+	e.wait(100 * time.Millisecond)
+	if got := e.song().Spec.Takes[1].From; got != take.From+12 {
+		t.Errorf("the take begins at the frame %d, want %d", got, take.From+12)
 	}
 }
 

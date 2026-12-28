@@ -16,9 +16,10 @@ func (p *pages) songActions(f facts) map[string]action {
 	s := p.song
 	actions := map[string]action{"/": p.toggleHelp}
 	switch {
+	case !s.begins.IsZero():
+		actions["space"] = p.space
 	case s.pending != nil:
 		actions["space"] = p.space
-		actions["backspace"] = func(f facts, _ keyPress) { p.startOver(f) }
 		p.soundActions(f, actions)
 	case p.deaf(f):
 		actions["esc"] = p.escape
@@ -74,6 +75,8 @@ func (p *pages) space(f facts, _ keyPress) {
 	}
 	p.deafUntil = f.now.Add(twicePressed)
 	switch {
+	case !p.song.begins.IsZero():
+		p.song.begins = time.Time{}
 	case p.song.pending != nil:
 		p.cancel()
 	case p.song.run != nil:
@@ -129,6 +132,9 @@ func (p *pages) lightActions(actions map[string]action) {
 	if s.taking() && s.run.fresh {
 		rows = append(rows, litNew)
 	}
+	if len(rows) < 2 {
+		return
+	}
 	light := func(by int) action {
 		return func(facts, keyPress) {
 			at := max(0, slices.Index(rows, s.lit))
@@ -177,7 +183,7 @@ func (r *run) current() tally {
 func (p *pages) soundActions(f facts, actions map[string]action) {
 	s := p.song
 	song := s.heardSong()
-	if s.pending == nil {
+	if len(song.Spec.Layers) > 0 {
 		actions["digit"] = func(f facts, k keyPress) {
 			layer := song.Spec.Layers[k.row()]
 			s.edit(f, muteLayer(layer.ID, !layer.Muted))

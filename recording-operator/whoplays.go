@@ -10,7 +10,9 @@ package main
 //  2. Of those, the one that rose most is the take: how far it rose, added up
 //     over the whole attempt. It is compared with what it had while the song
 //     played and nobody recorded, because a microphone also hears the loudspeakers.
-//  3. An input that has the notes of an earlier layer hears the loudspeakers. It
+//  3. Somebody who sings and plays at once is in the take with both. An input that
+//     was nearly as loud as the first one for some seconds belongs to it.
+//  4. An input that has the notes of an earlier layer hears the loudspeakers. It
 //     loses against any other one.
 //
 // The key i repairs a wrong answer, so a doubt never loses a take.
@@ -35,8 +37,16 @@ const (
 	// on.
 	surelyPlayed = -40.0
 
-	// An input beside the first one counts when it sounded this long, and isn't
-	// this much quieter. A microphone hears its neighbor more quietly.
+	// An input belongs to the take with the first one when it isn't this many
+	// decibels quieter, for this many seconds or for a fifth of a shorter take. The
+	// first one is measured by its usual loud second, which four of five aren't
+	// above. In real sessions, a voice beside a guitar was at most 12 dB quieter, and
+	// the guitar alone at least 15 dB quieter in the vocal microphone.
+	besideQuieter = 12.0
+	besideSeconds = 8
+
+	// Any other input is named as one that also sounded when it did so for this
+	// long, and isn't this much quieter.
 	alsoPlayed  = 500 * time.Millisecond
 	alsoQuieter = 15.0
 
@@ -131,8 +141,30 @@ type trackTally struct {
 	// notes counts the pitches, and echoes the ones that an earlier layer has at
 	// the same place.
 	notes, echoes int
+	// seconds has what each second of the attempt had, and filled is how much time
+	// is in them.
+	seconds []heardSecond
+	filled  time.Duration
 	// last is the last place in the song at which the track wasn't quiet.
 	last int64
+}
+
+// heardSecond is the highest level in one second. up means that somebody played,
+// and rose that it was also louder than what the input has beside the song.
+type heardSecond struct {
+	top      float64
+	up, rose bool
+}
+
+// add takes the level of a line that stands for a time.
+func (t *trackTally) add(peak float64, up, rose bool, lasted time.Duration) {
+	at := int(t.filled / time.Second)
+	for len(t.seconds) <= at {
+		t.seconds = append(t.seconds, heardSecond{top: math.Inf(-1)})
+	}
+	held := &t.seconds[at]
+	held.top, held.up, held.rose = max(held.top, peak), held.up || up, held.rose || rose
+	t.filled += lasted
 }
 
 func (t tally) of(track string) *trackTally {
@@ -148,6 +180,7 @@ func (t tally) hear(e *ears, levels []heardLevel, lasted time.Duration, place in
 		held := t.of(level.name)
 		quiet, beside := e.quiet(level.name), e.beside(level.name)
 		held.top = max(held.top, level.peak)
+		held.add(level.peak, level.peak >= quiet+playedRise, level.peak >= max(quiet, beside)+playedRise, lasted)
 		if level.peak >= quiet+playedRise/2 {
 			held.last = max(held.last, place)
 		}
@@ -182,15 +215,17 @@ func isSameNote(a, b float64) bool {
 	return math.Abs(octaves-math.Round(octaves))*1200 <= sameNote
 }
 
-// whoPlayed returns the names of the rows that somebody played, the one that
-// rose most first. The list is empty when nobody did.
-func whoPlayed(rows []inputRow, heard tally) []string {
+// whoPlayed returns the names of the rows that belong to the take, the one that
+// rose most first, and the ones that only sounded beside it. Both are empty when
+// nobody played.
+func whoPlayed(rows []inputRow, heard tally) (take, also []string) {
 	type score struct {
 		name             string
 		rose, roseInRoom float64
 		up               time.Duration
 		top              float64
 		echo             bool
+		seconds          []heardSecond
 	}
 	var scores []score
 	for _, row := range rows {
@@ -203,6 +238,7 @@ func whoPlayed(rows []inputRow, heard tally) []string {
 			}
 			each.rose, each.roseInRoom = max(each.rose, held.rose), max(each.roseInRoom, held.roseInRoom)
 			each.up, each.top = max(each.up, held.up), max(each.top, held.top)
+			each.seconds = louder(each.seconds, held.seconds)
 			notes, echoes = notes+held.notes, echoes+held.echoes
 		}
 		each.echo = notes >= echoNotes && float64(echoes) >= echoShare*float64(notes)
@@ -214,16 +250,62 @@ func whoPlayed(rows []inputRow, heard tally) []string {
 		// Somebody can also play an earlier layer again, note for note.
 		scores = slices.DeleteFunc(scores, func(s score) bool { return s.echo })
 	}
+	if len(scores) == 0 {
+		return nil, nil
+	}
 	slices.SortStableFunc(scores, func(a, b score) int {
 		return cmp.Or(cmp.Compare(b.rose, a.rose), cmp.Compare(b.roseInRoom, a.roseInRoom))
 	})
-	var names []string
-	for index, each := range scores {
-		if index == 0 || each.up >= alsoPlayed && each.top >= scores[0].top-alsoQuieter {
-			names = append(names, each.name)
+	var sounded []heardSecond
+	for _, each := range scores {
+		sounded = louder(sounded, each.seconds)
+	}
+	first := scores[0]
+	take = []string{first.name}
+	for _, each := range scores[1:] {
+		switch {
+		case playedBeside(first.seconds, each.seconds, sounded):
+			take = append(take, each.name)
+		case each.up >= alsoPlayed && each.top >= first.top-alsoQuieter:
+			also = append(also, each.name)
 		}
 	}
-	return names
+	return take, also
+}
+
+// playedBeside reports whether an input was nearly as loud as the first one for
+// long enough. sounded says in which seconds anybody played. A microphone that
+// only hears its neighbor never gets that near, except when the neighbor has one
+// loud moment, so each second is also compared with the same one of the first.
+func playedBeside(first, other, sounded []heardSecond) bool {
+	var tops []float64
+	for at, second := range sounded {
+		if second.up {
+			tops = append(tops, first[at].top)
+		}
+	}
+	if len(tops) == 0 {
+		return false
+	}
+	slices.Sort(tops)
+	usual := tops[(len(tops)-1)*4/5]
+	near := 0
+	for at, second := range other {
+		if second.rose && second.top > max(usual, first[at].top)-besideQuieter {
+			near++
+		}
+	}
+	return near >= min(besideSeconds, max(1, (len(tops)+4)/5))
+}
+
+// louder joins the seconds of two inputs. Every track gets each line, so they
+// have the same seconds.
+func louder(a, b []heardSecond) []heardSecond {
+	joined := slices.Clone(b)
+	for at := range min(len(a), len(b)) {
+		joined[at] = heardSecond{top: max(a[at].top, b[at].top), up: a[at].up || b[at].up, rose: a[at].rose || b[at].rose}
+	}
+	return joined
 }
 
 // leadIn is what the inputs had before the place of a take. Somebody who begins

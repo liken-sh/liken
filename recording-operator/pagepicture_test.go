@@ -76,13 +76,14 @@ func theLitLayer(t *testing.T) *evening {
 	song.Spec.Takes = append(song.Spec.Takes, early, oldTake("t6", "l2", 3, 47.4, "guitar"))
 	song.Spec.Layers[1].Take = "t5"
 	e := opened(t, song).saving().waves(map[string]int64{"l1": 4, "l2": 12, "l3": 9})
-	e.p.song.played["t5"] = []string{"guitar", "overhead"}
+	e.p.song.played["t5"] = heardRows{[]string{"guitar"}, []string{"overhead"}}
 	e.key("up", "shift+right")
 	return e
 }
 
-func TestTheExamplesOfThePages(t *testing.T) {
-	cases := map[string]func(t *testing.T) *evening{
+// examplePages has the evening of each example.
+func examplePages() map[string]func(t *testing.T) *evening {
+	return map[string]func(t *testing.T) *evening{
 		"main-ready": newEvening,
 		"main-help": func(t *testing.T) *evening {
 			e := newEvening(t)
@@ -223,6 +224,10 @@ func TestTheExamplesOfThePages(t *testing.T) {
 			return e
 		},
 	}
+}
+
+func TestTheExamplesOfThePages(t *testing.T) {
+	cases := examplePages()
 	// The message of any other example is the one of the room.
 	messages := map[string]string{
 		"main-mute-refused":  "A mute of bass would also silence its recording, because the mixer sends it over USB after the mute",
@@ -399,7 +404,7 @@ func TestTheKeysThatTheKernelSends(t *testing.T) {
 			e := newSongOpened(t)
 			e.key("space")
 			return e
-		}, "backspace s c /"},
+		}, "s c /"},
 		{"a song", func(t *testing.T) *evening { return opened(t, withChorus("guitar")) }, "esc digit - = backspace r i enter s f k x c b m / up left right down"},
 	}
 	for _, c := range cases {

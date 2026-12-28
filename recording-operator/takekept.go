@@ -12,21 +12,29 @@ import (
 // decay is what stays of a take after its last sound.
 const decay = 100 * time.Millisecond
 
+// heardRows are the rows of a take, and the ones that sounded beside it.
+type heardRows struct{ take, also []string }
+
+func (h heardRows) all() []string { return append(slices.Clone(h.take), h.also...) }
+
 // played returns the rows that somebody played in an attempt. The first list is
 // the take, and the second one what sounded beside it.
 func (r *run) played(f facts, heard tally) (rows, also []string) {
-	found := whoPlayed(f.inputs, heard)
-	if len(found) == 0 {
+	rows, also = whoPlayed(f.inputs, heard)
+	if len(rows) == 0 {
 		return r.rows, nil
 	}
-	rows = found[:1]
-	if !r.fresh {
-		mine := slices.DeleteFunc(slices.Clone(r.rows), func(name string) bool { return !slices.Contains(found, name) })
-		if len(mine) > 0 {
-			rows = mine
-		}
+	found := append(slices.Clone(rows), also...)
+	among := func(names []string) []string {
+		return slices.DeleteFunc(slices.Clone(r.rows), func(name string) bool { return !slices.Contains(names, name) })
 	}
-	return rows, slices.DeleteFunc(slices.Clone(found), func(name string) bool { return slices.Contains(rows, name) })
+	// A new take of a layer has its inputs, also when another one was louder.
+	// Somebody who sings along this time is in it, unless a key said which inputs
+	// the layer has.
+	if mine := among(found); !r.fresh && len(mine) > 0 && (r.chosen || len(among(rows)) == 0) {
+		rows = mine
+	}
+	return rows, slices.DeleteFunc(found, func(name string) bool { return slices.Contains(rows, name) })
 }
 
 // tracks returns the inputs of a take with these rows. A layer whose input isn't
@@ -48,21 +56,21 @@ func (r *run) tracks(f facts, rows []string) []string {
 }
 
 // write puts the take into the song as soon as somebody played and its place is
-// known, and again after each break of a clock. A program that dies then loses
-// nothing.
+// known, and again after each break of a clock and with each other input. A program
+// that dies then loses nothing.
 func (p *pages) write(f facts, r *run) {
 	if r.measured && !r.heard() {
 		return
 	}
 	kept, _, ok := p.keep(f, r, r.where, false)
-	if ok && len(kept.takes) > len(r.ids) {
+	if ok && (len(kept.takes) > len(r.ids) || !slices.Equal(kept.takes[0].Inputs, r.wrote)) {
 		p.keepTakes(r, kept)
 	}
 }
 
 func (p *pages) keepTakes(r *run, kept keptTake) {
 	kept.again = len(r.ids) > 0
-	r.ids = nil
+	r.ids, r.wrote = nil, kept.takes[0].Inputs
 	for _, take := range kept.takes {
 		r.ids = append(r.ids, take.ID)
 	}
@@ -74,7 +82,7 @@ func (p *pages) finish(f facts, end int64) {
 	s := p.song
 	r := s.run
 	r.end = end
-	kept, also, ok := p.keep(f, r, end, true)
+	kept, heard, ok := p.keep(f, r, end, true)
 	s.run = nil
 	if !ok {
 		s.lit = r.lit
@@ -89,7 +97,7 @@ func (p *pages) finish(f facts, end int64) {
 	delete(s.undo, r.layer)
 	for _, id := range r.ids {
 		s.halves[id] = r.ids
-		s.played[id] = also
+		s.played[id] = heard
 		s.notes[id] = slices.DeleteFunc(slices.Clone(r.notes), func(n playedNote) bool { return !slices.Contains(kept.takes[0].Inputs, n.track) })
 	}
 	_, measured := f.late()
@@ -102,9 +110,9 @@ func (p *pages) finish(f facts, end int64) {
 	}
 }
 
-// keep returns an attempt as its takes, the rows that somebody played, and false
+// keep returns an attempt as its takes, what somebody played, and false
 // when there is nothing to keep. done is false while somebody still plays.
-func (p *pages) keep(f facts, r *run, end int64, done bool) (keptTake, []string, bool) {
+func (p *pages) keep(f facts, r *run, end int64, done bool) (keptTake, heardRows, bool) {
 	s := p.song
 	rate := s.base.Spec.SampleRate
 	heard, stopped := r.tally, end <= r.at
@@ -119,7 +127,7 @@ func (p *pages) keep(f facts, r *run, end int64, done bool) (keptTake, []string,
 		begin = early
 	}
 	if len(tracks) == 0 || stopped && !before || !stopped && r.measured && !r.sounded(heard) {
-		return keptTake{}, nil, false
+		return keptTake{}, heardRows{}, false
 	}
 	if done && r.measured {
 		last := begin
@@ -133,7 +141,7 @@ func (p *pages) keep(f facts, r *run, end int64, done bool) (keptTake, []string,
 	song := s.view()
 	kept := keptTake{layer: recording.Layer{ID: r.layer, Soloed: r.soloed}, fresh: r.fresh, takes: r.takes(f, song, tracks, begin, end, done)}
 	if len(kept.takes) == 0 {
-		return keptTake{}, nil, false
+		return keptTake{}, heardRows{}, false
 	}
 	kept.layer.Name = layerName(song, f.inputOf(tracks), r.layer)
 	kept.layer.Take = kept.takes[len(kept.takes)-1].ID
@@ -144,19 +152,24 @@ func (p *pages) keep(f facts, r *run, end int64, done bool) (keptTake, []string,
 			kept.noTempo = done
 		}
 	}
-	return kept, append(slices.Clone(rows), also...), true
+	return kept, heardRows{rows, also}, true
 }
 
 // takes returns the stretches of the files as takes, each one over the one
 // before it.
 func (r *run) takes(f facts, song *recording.Song, tracks []string, begin, end int64, done bool) []recording.Take {
 	parts := r.placing.stretches(begin, end)
-	if len(parts) == 0 && len(r.placing.clocks) > 0 && f.player != nil {
+	if len(parts) == 0 && len(r.placing.clocks) > 0 {
 		// The two programs have no clock in common. A take that is a little late is
-		// better than none.
+		// better than none, also when the player is gone since.
 		where := r.placing
-		if anchor, known := anchorByTime(*f.player, where.clocks[len(where.clocks)-1], where.fileRate); known {
-			where.anchors = []playerAnchor{anchor}
+		if f.player != nil && f.player.Run == r.id {
+			if anchor, known := anchorByTime(*f.player, where.clocks[len(where.clocks)-1], where.fileRate); known {
+				r.placing.guess = &anchor
+			}
+		}
+		if r.placing.guess != nil {
+			where.anchors = []playerAnchor{*r.placing.guess}
 			parts = where.stretches(begin, end)
 		}
 	}
@@ -181,10 +194,11 @@ func (r *run) takes(f facts, song *recording.Song, tracks []string, begin, end i
 }
 
 // refine puts the last take at the place that the player knows after its end. It
-// compared the clocks for longer then.
+// compared the clocks for longer then. A new load can come before control saw the
+// end, and the state is another one than stopped then.
 func (s *openedSong) refine(f facts) {
 	r := s.last
-	if r == nil || f.player == nil || f.player.Run != r.id || f.player.State != playerStopped {
+	if r == nil || r.alone || f.player == nil || f.player.Run != r.id || plays(f.player) {
 		return
 	}
 	s.last = nil

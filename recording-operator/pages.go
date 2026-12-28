@@ -148,6 +148,7 @@ func (p *pages) tick(f facts) []effect {
 	levels, lasted := p.newLevels(f)
 	if p.song != nil {
 		p.song.refresh(f)
+		p.beginLate(f)
 		p.follow(f, levels, lasted)
 	}
 	p.endIdle(f, levels)
@@ -225,12 +226,13 @@ func (p *pages) keys(f facts) []uint16 {
 	return codes
 }
 
-// digits returns the rows that a digit can mute, from 0 to 19.
+// digits returns the rows that a digit can mute, from 0 to 19. On the main page, a
+// row that nobody can mute has no number.
 func (p *pages) digits(f facts) []int {
 	var rows []int
 	switch {
 	case p.song != nil:
-		if p.song.pending != nil || p.deaf(f) {
+		if p.deaf(f) {
 			return nil
 		}
 		for index := range p.song.heardSong().Spec.Layers {
@@ -238,10 +240,8 @@ func (p *pages) digits(f facts) []int {
 		}
 	case p.open == pageSongs:
 	default:
-		for index, row := range f.inputs {
-			if row.mutable() {
-				rows = append(rows, index)
-			}
+		for index := range f.mutableRows() {
+			rows = append(rows, index)
 		}
 	}
 	return slices.DeleteFunc(rows, func(row int) bool { return row >= 20 })

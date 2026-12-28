@@ -83,6 +83,9 @@ func (r savedRoom) keepsFor(song string) bool {
 	return r.shown != nil && r.shown.Active() && r.shown.Spec.Song != "" && r.shown.Spec.Song == song
 }
 
+// free reports whether a new session can start.
+func (r savedRoom) free() bool { return !r.blocked && (r.shown == nil || !r.shown.Active()) }
+
 // clock returns the recorder's clock while it saves audio.
 func (r savedRoom) clock() *filesClock {
 	if r.saved == nil || !r.saved.Capturing || r.state != stateRecording {
@@ -124,8 +127,8 @@ func (f facts) row(name string) *inputRow {
 // tracksOfRows returns the tracks of some rows, in the order of the rows.
 func (f facts) tracksOfRows(names []string) []string {
 	var tracks []string
-	for _, name := range names {
-		if row := f.row(name); row != nil {
+	for _, row := range f.inputs {
+		if slices.Contains(names, row.name) {
 			tracks = append(tracks, row.names()...)
 		}
 	}

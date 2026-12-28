@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -220,6 +222,31 @@ func TestTheWaveOfALayerChangesOnlyWithItsSound(t *testing.T) {
 	}
 	if _, known := e.p.layersOfWaves()[first]; known {
 		t.Error("the old wave is still known")
+	}
+}
+
+// One side of a pair alone would be silent on the other side.
+func TestTheSidesOfATake(t *testing.T) {
+	cases := []struct {
+		inputs []string
+		want   string
+	}{
+		{[]string{"drum-left", "drum-right"}, "drum-left 1 0, drum-right 0 1"},
+		{[]string{"drum-left", "kick"}, "drum-left 1 1, kick 1 1"},
+		{[]string{"drum-left", "over-right"}, "drum-left 1 1, over-right 1 1"},
+		{[]string{"over-right", "vocal", "over-left"}, "over-right 0 1, vocal 1 1, over-left 1 0"},
+	}
+	for _, c := range cases {
+		t.Run(strings.Join(c.inputs, " and "), func(t *testing.T) {
+			var got []string
+			for _, name := range c.inputs {
+				left, right := sideOf(&recording.Take{Inputs: c.inputs}, name)
+				got = append(got, fmt.Sprintf("%s %g %g", name, left, right))
+			}
+			if text := strings.Join(got, ", "); text != c.want {
+				t.Errorf("the sides are %s, want %s", text, c.want)
+			}
+		})
 	}
 }
 

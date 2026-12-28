@@ -83,9 +83,9 @@ func (p *pages) throwOrBringBack(f facts, song *recording.Song, layer recording.
 	s.edit(f, change(edits))
 }
 
-// otherInput returns the tracks that the key i gives a take: first each input
-// that somebody played in it, then all of those together, and then every other
-// one. So the key can always reach the right one.
+// otherInput returns the tracks that the key i gives a take: first the ones that it
+// got at its end, then each input that somebody played in it, then all of those
+// together, and then every other one. So the key can always reach the right one.
 func (p *pages) otherInput(f facts, take recording.Take) []string {
 	var options [][]string
 	add := func(names []string) {
@@ -94,7 +94,11 @@ func (p *pages) otherInput(f facts, take recording.Take) []string {
 			options = append(options, tracks)
 		}
 	}
-	played := p.song.played[take.ID]
+	heard := p.song.played[take.ID]
+	played := heard.all()
+	if len(played) > 0 {
+		add(heard.take)
+	}
 	for _, name := range played {
 		add([]string{name})
 	}
@@ -119,6 +123,7 @@ func sameSet(a, b []string) bool {
 
 func (p *pages) changeInput(f facts, song *recording.Song, layer recording.Layer, take recording.Take, tracks []string) {
 	s := p.song
+	s.chosen[layer.ID] = true
 	halves := s.halves[take.ID]
 	if len(halves) == 0 {
 		halves = []string{take.ID}

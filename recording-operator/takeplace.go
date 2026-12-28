@@ -27,6 +27,9 @@ type placing struct {
 	clocks             []filesClock
 	fileRate, songRate int64
 	late               time.Duration
+	// guess is the last anchor by the time of the lines. It counts while the two
+	// programs have no clock in common.
+	guess *playerAnchor
 }
 
 // stretch is a part of an attempt in which no clock had a break.

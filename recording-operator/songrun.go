@@ -24,6 +24,9 @@ const (
 	// longestLine is the age at which the place in the last line of the player
 	// doesn't count on any more.
 	longestLine = time.Second
+
+	// longestSaved is the same for the last frame of the recorder.
+	longestSaved = 2 * time.Second
 )
 
 // run is a listening or a take.
@@ -51,6 +54,15 @@ type run struct {
 	first bool
 	// rows and inputs are what the layer had so far, or what somebody played last.
 	rows, inputs []string
+	// chosen means that a key said which inputs the layer has, and wrote has the
+	// inputs of the take as it is in the Song.
+	chosen bool
+	wrote  []string
+	// alone means that the player is gone in the middle of a take, and the recorder
+	// says where it is. frame is the last one that it said, and frameAt when.
+	alone   bool
+	frame   int64
+	frameAt time.Time
 	// lit is the row that was lit before.
 	lit    string
 	soloed bool
@@ -129,6 +141,9 @@ func (s *openedSong) position(f facts) int64 {
 	if s.run == nil {
 		return s.place
 	}
+	if s.run.alone {
+		return s.run.where
+	}
 	if since := f.now.Sub(s.run.jumped); since < jumpTime {
 		return s.run.at + framesIn(since, s.base.Spec.SampleRate)
 	}
@@ -153,18 +168,21 @@ func (p *pages) follow(f facts, levels []heardLevel, lasted time.Duration) {
 	mine := f.player != nil && f.player.Run == r.id
 	switch {
 	case mine && plays(f.player):
-		r.begun, r.said = true, f.now
+		r.begun, r.said, r.alone = true, f.now, false
 		r.where = s.position(f)
-	case !r.begun && !mine:
+	case !r.begun && (!mine || f.player.State != playerStopped && f.player.State != playerFailed):
+		// The player can also still load.
 		if f.now.Sub(r.sent) >= startPatience {
 			p.stopRun(f)
 			p.complain(f, "The player didn't start. Try again")
 		}
 		return
+	case (r.alone || !mine || f.player.State == playerFailed) && r.goesOnAlone(f):
+		// Nobody hears the layers, and somebody can still play. So only a key ends
+		// the take.
 	case f.player == nil && f.now.Sub(r.said) < lostPatience:
-	case mine && f.player.State != playerStopped && f.player.State != playerFailed:
-		return // The player loads.
 	default:
+		// After another load, the state isn't stopped but ready.
 		if mine && f.player.At != nil {
 			r.where = *f.player.At
 		}
@@ -174,6 +192,27 @@ func (p *pages) follow(f facts, levels []heardLevel, lasted time.Duration) {
 	if r.take {
 		p.followTake(f, levels, lasted)
 	}
+}
+
+// goesOnAlone follows a take by the clock of the recorder, from the last anchor of
+// the player. It returns false when the two had no clock in common, and in the
+// count-in, because nobody hears that any more.
+func (r *run) goesOnAlone(f facts) bool {
+	clock, where := f.room.clock(), r.placing
+	if !r.take || !r.inside || !where.compared() {
+		return false
+	}
+	if clock != nil && clock.Frame != r.frame {
+		r.frame, r.frameAt = clock.Frame, f.now
+	}
+	files := where.clocks[len(where.clocks)-1]
+	place, known := where.anchors[len(where.anchors)-1].placeOf(r.frame, files, where.fileRate, where.songRate, where.late)
+	if !known || r.frame == 0 {
+		return false
+	}
+	r.alone = true
+	r.where = max(r.where, place+framesIn(min(f.now.Sub(r.frameAt), longestSaved), where.songRate))
+	return true
 }
 
 // refused takes the reason why the player doesn't play a run. An answer for a run
@@ -211,7 +250,9 @@ func plays(player *playerState) bool {
 }
 
 // busy reports whether somebody listens or waits for a take.
-func (p *pages) busy() bool { return p.song != nil && (p.song.run != nil || p.song.pending != nil) }
+func (p *pages) busy() bool {
+	return p.song != nil && (p.song.run != nil || p.song.pending != nil || !p.song.begins.IsZero())
+}
 
 // due returns the time until the next tick, and false when nothing moves. A tick
 // comes with each beat of a count-in, because the page shows its number.

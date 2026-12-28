@@ -29,7 +29,11 @@ func (p *pages) record(f facts, layer string) { p.attempt(f, layer, nil) }
 // attempt is record, and again has the attempt that somebody starts over.
 func (p *pages) attempt(f facts, layer string, again *run) {
 	s := p.song
-	if s.session != nil || !p.canRecord(f) {
+	if !p.canRecord(f) {
+		return
+	}
+	if s.session != nil {
+		s.begins = f.now
 		return
 	}
 	song := s.heardSong()
@@ -41,7 +45,7 @@ func (p *pages) attempt(f facts, layer string, again *run) {
 		r.lit = again.lit
 	}
 	if held := layerIn(song, layer); held != nil {
-		r.before, r.number = held.Take, lastNumber(song, layer)+1
+		r.before, r.number, r.chosen = held.Take, lastNumber(song, layer)+1, s.chosen[layer]
 		if take := song.Take(held.Take); take != nil {
 			r.inputs = take.Inputs
 			r.rows = f.rowsOfTracks(take.Inputs)
@@ -109,10 +113,38 @@ func (s *openedSong) baseOf(song *recording.Song, layer recording.Layer, at int6
 	return take.ID
 }
 
+// beginLate begins the take that somebody asked for on the list, as soon as the
+// layers of the session are there. It comes in time or never, as every take.
+func (p *pages) beginLate(f facts) {
+	s := p.song
+	why := ""
+	switch {
+	case s.begins.IsZero():
+		return
+	case s.session == nil:
+		s.begins = time.Time{}
+		p.record(f, "")
+		return
+	case p.deaf(f):
+		s.begins = time.Time{} // The page says why.
+		return
+	case f.noSounds != "":
+		why = f.noSounds
+	case !p.canRecord(f):
+		why = "The take is cancelled, because no session can start now"
+	case f.now.Sub(s.begins) >= takeExpires:
+		why = "The take is cancelled, because nobody knew within 20 seconds which inputs of the session have sound"
+	default:
+		return
+	}
+	s.begins = time.Time{}
+	p.complain(f, why)
+}
+
 // canRecord is false while another session is being recorded. The recorder of this
 // song goes on also while no new session could start.
 func (p *pages) canRecord(f facts) bool {
-	return f.room.keepsFor(p.song.name) || !f.room.blocked && (f.room.shown == nil || !f.room.shown.Active())
+	return f.room.keepsFor(p.song.name) || f.room.free()
 }
 
 // canBegin reports whether the room is being saved and the player can play.
@@ -188,11 +220,14 @@ func (p *pages) followTake(f facts, levels []heardLevel, lasted time.Duration) {
 		p.complain(f, "The recording ended during the take")
 		return
 	}
-	if f.player != nil && f.player.Run == r.id {
+	if f.player != nil && f.player.Run == r.id && !r.alone {
 		r.placing.anchors = f.player.Anchors
 	}
 	if clock := f.room.clock(); clock != nil {
 		r.placing.hearClock(*clock)
+		if clock.Frame != r.frame {
+			r.frame, r.frameAt = clock.Frame, f.now
+		}
 	}
 	r.inside = r.inside || r.where >= r.at
 	if click := s.view().Spec.Click; r.inside && click != nil && !click.Muted {
@@ -271,11 +306,6 @@ func (p *pages) endAlone(f facts) {
 // startOver keeps what somebody played, and counts in again for the same layer.
 func (p *pages) startOver(f facts) {
 	s := p.song
-	if s.pending != nil {
-		held := s.pending
-		held.sent = f.now
-		return
-	}
 	r := s.run
 	p.stopRun(f)
 	for _, id := range r.ids {

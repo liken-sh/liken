@@ -195,12 +195,13 @@ func (e *evening) press(do muteInputs) {
 }
 
 func (e *evening) play(do playerCommand) {
-	switch do.Do {
-	case playStop:
+	switch {
+	case e.f.player == nil:
+	case do.Do == playStop:
 		at := e.f.player.At
 		e.said(playerStopped)
 		e.f.player.At = at
-	case playJump:
+	case do.Do == playJump:
 		e.command.From, e.playedAt = do.From, e.f.now
 	default:
 		e.command, e.playedAt = do, e.f.now

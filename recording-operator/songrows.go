@@ -18,9 +18,12 @@ func takeWords(number int) string { return "take " + strconv.Itoa(number) }
 
 // clickRow is lit only when the keys can do something with it, as every row. It
 // never says muted during a count-in, because people hear those clicks.
-func (p *pages) clickRow(f facts, song *recording.Song) picturedRow {
+func (p *pages) clickRow(f facts, song *recording.Song, actions map[string]action) picturedRow {
 	s := p.song
-	row := picturedRow{Kind: rowClick, Cap: "C", Name: "click", Lit: s.lit == litClick && !p.deaf(f)}
+	row := picturedRow{Kind: rowClick, Name: "click", Lit: s.lit == litClick && !p.deaf(f)}
+	if actions["c"] != nil {
+		row.Cap = "C"
+	}
 	click, grid := song.Spec.Click, song.Spec.Grid
 	switch {
 	case len(s.taps) == 1 && s.tapping(f.now) && !s.taking():
@@ -43,9 +46,12 @@ func tempoWords(beatsPerMinute float64) string {
 
 func meterWords(click *recording.Click) string { return fmt.Sprintf("%d/%d", click.Beats, click.Unit) }
 
-func (p *pages) layerRow(f facts, song *recording.Song, layer recording.Layer, index int) picturedRow {
+func (p *pages) layerRow(f facts, song *recording.Song, layer recording.Layer, index int, actions map[string]action) picturedRow {
 	s := p.song
-	row := picturedRow{Kind: rowLayer, Cap: digitCap(index), Name: layer.Name, Wave: s.waveOf(song, layer), Lit: s.lit == layer.ID && !p.deaf(f)}
+	row := picturedRow{Kind: rowLayer, Name: layer.Name, Wave: s.waveOf(song, layer), Lit: s.lit == layer.ID && !p.deaf(f)}
+	if slices.Contains(p.digits(f), index) {
+		row.Cap = digitCap(index)
+	}
 	if s.taking() && s.run.layer == layer.ID {
 		return p.replacedRow(f, song, row)
 	}
@@ -66,13 +72,14 @@ func (p *pages) layerRow(f facts, song *recording.Song, layer recording.Layer, i
 	}
 	add(f.printOf(take.Inputs) != "", f.printOf(take.Inputs))
 	settled := row.Lit && !s.taking() && s.pending == nil
-	others := slices.DeleteFunc(slices.Clone(s.played[take.ID]), func(name string) bool {
+	others := slices.DeleteFunc(s.played[take.ID].all(), func(name string) bool {
 		row := f.row(name)
 		return row == nil || slices.ContainsFunc(take.Inputs, row.has)
 	})
 	for _, name := range others {
 		add(row.Lit, "also "+name)
 	}
+	add(s.misses(f, layer.ID), "files missing")
 	begins := seconds(take.At, song)
 	add(begins < -.25, "from −"+playingTime(math.Ceil(-begins)))
 	takes := len(takesOf(song, layer.ID))
@@ -82,13 +89,18 @@ func (p *pages) layerRow(f facts, song *recording.Song, layer recording.Layer, i
 	case takes > 1:
 		add(true, takeWords(take.Number))
 	}
-	if settled && len(s.played[take.ID]) > 1 {
+	if settled && actions["i"] != nil {
 		row.Caps = append(row.Caps, "I")
 	}
-	if settled && takes > 1 {
+	if settled && actions["t"] != nil {
 		row.Caps = append(row.Caps, "T")
 	}
 	return row
+}
+
+// misses reports whether the player can't find all files of a layer.
+func (s *openedSong) misses(f facts, layer string) bool {
+	return f.player != nil && f.player.Song == s.key && slices.ContainsFunc(f.player.Missing, func(m playerMissing) bool { return m.Layer == layer })
 }
 
 // replacedRow is the row of a layer whose next take somebody plays.

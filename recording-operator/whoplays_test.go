@@ -41,19 +41,26 @@ func TestWhoPlayedInATake(t *testing.T) {
 		// layer.
 		notes  map[string]float64
 		layers []float64
-		want   []string
+		// want is the take, and also what sounded beside it.
+		want, also []string
 	}{
 		{name: "nobody", take: []stretchOfSound{quiet}},
 		{name: "one input", take: []stretchOfSound{{5 * time.Second, peaks{"guitar": -20}}}, want: []string{"guitar"}},
 		{name: "two at once, the louder one first", take: []stretchOfSound{{5 * time.Second, peaks{"guitar": -20, "vocal": -14}}}, want: []string{"vocal", "guitar"}},
 		{name: "a guitar that the vocal microphone hears", take: []stretchOfSound{{5 * time.Second, peaks{"guitar": -14, "vocal": -34}}}, want: []string{"guitar"}},
+		{name: "a voice that is a little below the guitar", take: []stretchOfSound{{5 * time.Second, peaks{"guitar": -14, "vocal": -25}}}, want: []string{"guitar", "vocal"}},
+		{name: "one loud moment of the guitar in the vocal microphone", take: []stretchOfSound{{5 * time.Second, peaks{"guitar": -20, "vocal": -42}}, {time.Second, peaks{"guitar": -6, "vocal": -28}}, {5 * time.Second, peaks{"guitar": -20, "vocal": -42}}}, want: []string{"guitar"}},
+		{name: "somebody who sings in the last part of a long take", take: []stretchOfSound{{70 * time.Second, peaks{"guitar": -16, "vocal": -40}}, {10 * time.Second, peaks{"guitar": -16, "vocal": -22}}}, want: []string{"guitar", "vocal"}},
+		{name: "a few words in a long take", take: []stretchOfSound{{70 * time.Second, peaks{"guitar": -16, "vocal": -40}}, {4 * time.Second, peaks{"guitar": -16, "vocal": -22}}}, want: []string{"guitar"}, also: []string{"vocal"}},
+		{name: "a take with long pauses", take: []stretchOfSound{{4 * time.Second, peaks{"guitar": -16, "vocal": -22}}, {60 * time.Second, nil}}, want: []string{"guitar", "vocal"}},
+		{name: "a backing track is louder than everybody", take: []stretchOfSound{{5 * time.Second, peaks{"phone": -3, "guitar": -20, "vocal": -24}}}, want: []string{"guitar", "vocal"}},
 		{name: "a quiet input", take: []stretchOfSound{{5 * time.Second, peaks{"bass": -50}}}, want: []string{"bass"}},
 		{name: "a short knock beside a long take", take: []stretchOfSound{{200 * time.Millisecond, peaks{"vocal": -10}}, {5 * time.Second, peaks{"bass": -20}}}, want: []string{"bass"}},
 		{name: "a pair", take: []stretchOfSound{{5 * time.Second, peaks{"overhead-left": -20, "overhead-right": -30}}}, want: []string{"overhead"}},
 		{
 			name: "loudspeakers in a microphone that stands open",
 			song: []stretchOfSound{{5 * time.Second, peaks{"vocal": -30}}},
-			take: []stretchOfSound{{5 * time.Second, peaks{"vocal": -30, "bass": -28}}}, want: []string{"bass", "vocal"},
+			take: []stretchOfSound{{5 * time.Second, peaks{"vocal": -30, "bass": -28}}}, want: []string{"bass"}, also: []string{"vocal"},
 		},
 		{
 			name: "loudspeakers louder than the player, with the notes of a layer",
@@ -85,8 +92,8 @@ func TestWhoPlayedInATake(t *testing.T) {
 					}
 				}
 			}
-			if got := whoPlayed(deskInputs(), heard); !slices.Equal(got, c.want) {
-				t.Errorf("heard %v, want %v", got, c.want)
+			if got, also := whoPlayed(deskInputs(), heard); !slices.Equal(got, c.want) || !slices.Equal(also, c.also) {
+				t.Errorf("heard %v and also %v, want %v and %v", got, also, c.want, c.also)
 			}
 		})
 	}
@@ -108,7 +115,7 @@ func TestSomebodyWhoPractisesDoesNotMakeTheRoomLoud(t *testing.T) {
 
 func TestTheBackingTrackIsNeverALayer(t *testing.T) {
 	heard := tally{"phone": {rose: 100, up: time.Minute, top: -10}}
-	if got := whoPlayed([]inputRow{{name: "phone", tracks: []inputTrack{{name: "phone"}}, backing: true}}, heard); len(got) != 0 {
+	if got, _ := whoPlayed([]inputRow{{name: "phone", tracks: []inputTrack{{name: "phone"}}, backing: true}}, heard); len(got) != 0 {
 		t.Errorf("heard %v, want nobody", got)
 	}
 }

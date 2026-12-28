@@ -239,22 +239,29 @@ func TestWhoIsHeard(t *testing.T) {
 func TestTheOtherInputOfATake(t *testing.T) {
 	cases := []struct {
 		name  string
+		vocal float64
 		keys  []string
 		want  []string
 		named string
 	}{
-		{"as it was heard", nil, []string{"guitar"}, "guitar"},
-		{"the one that also sounded", []string{"i"}, []string{"vocal"}, "vocal"},
-		{"both", []string{"i", "i"}, []string{"guitar", "vocal"}, "guitar + vocal"},
-		{"one that nobody heard", []string{"i", "i", "i"}, []string{"bass"}, "bass"},
-		{"and round again", []string{"i", "i", "i", "i", "i"}, []string{"guitar"}, "guitar"},
+		{"as it was heard", -34, nil, []string{"guitar"}, "guitar"},
+		{"the one that also sounded", -34, []string{"i"}, []string{"vocal"}, "vocal"},
+		{"both", -34, []string{"i", "i"}, []string{"guitar", "vocal"}, "guitar + vocal"},
+		{"one that nobody heard", -34, []string{"i", "i", "i"}, []string{"bass"}, "bass"},
+		{"and round again", -34, []string{"i", "i", "i", "i", "i"}, []string{"guitar"}, "guitar"},
+		{"somebody who sings and plays", -28, nil, []string{"guitar", "vocal"}, "guitar + vocal"},
+		{"the first one alone", -28, []string{"i"}, []string{"guitar"}, "guitar"},
+		{"the other one alone", -28, []string{"i", "i"}, []string{"vocal"}, "vocal"},
+		{"one of the others", -28, []string{"i", "i", "i"}, []string{"bass"}, "bass"},
+		{"and round to both", -28, []string{"i", "i", "i", "i", "i"}, []string{"guitar", "vocal"}, "guitar + vocal"},
+		{"a voice that is louder than the guitar", -14, nil, []string{"guitar", "vocal"}, "guitar + vocal"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newSongOpened(t)
 			e.key("space")
 			e.until(0)
-			e.loud["vocal"] = -28
+			e.loud["vocal"] = c.vocal
 			e.loud["guitar"] = -20
 			e.wait(3 * time.Second)
 			e.key("space")
@@ -264,6 +271,63 @@ func TestTheOtherInputOfATake(t *testing.T) {
 				t.Errorf("the layer %s has the inputs %v, want %s with %v", song.Spec.Layers[0].Name, got, c.named, c.want)
 			}
 		})
+	}
+}
+
+// A new take has what somebody played this time. When a key said which inputs the
+// layer has, it has those.
+func TestSomebodySingsAlongInTheNextTake(t *testing.T) {
+	cases := []struct {
+		name string
+		keys []string
+		want []string
+	}{
+		{"the first take was the guitar", nil, []string{"guitar", "vocal"}},
+		{"somebody chose the guitar", []string{"i", "i", "i", "i"}, []string{"guitar"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := opened(t, withChorus("guitar"))
+			e.key(c.keys...)
+			e.key("backspace")
+			e.until(0)
+			e.loud["guitar"], e.loud["vocal"] = -20, -24
+			e.wait(3 * time.Second)
+			e.key("space")
+			song := e.song()
+			if got := song.Take(song.Spec.Layers[0].Take); got.Number != 2 || !slices.Equal(got.Inputs, c.want) {
+				t.Errorf("the take is %+v, want the inputs %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Two inputs are both in the middle, and the page names them in every place.
+func TestATakeOfSomebodyWhoSingsAndPlays(t *testing.T) {
+	e := opened(t, withChorus("bass")).saving()
+	e.key("space")
+	e.until(0)
+	e.loud["guitar"] = -20
+	e.wait(3 * time.Second)
+	e.loud["vocal"] = -18
+	e.wait(4 * time.Second)
+	page, _ := e.p.draw(e.f)
+	row := page.Rows[2]
+	if page.Header.Fact != "guitar + vocal, take 1" || row.Name != "guitar + vocal" || row.Print[0] != "in 9·11" || !slices.Equal(row.Tracks, []string{"guitar", "vocal"}) {
+		t.Errorf("the page says %q, with the row %+v", page.Header.Fact, row)
+	}
+	// A program that dies now leaves a take with both.
+	if song := e.song(); !slices.Equal(song.Spec.Takes[1].Inputs, []string{"guitar", "vocal"}) {
+		t.Errorf("the take has %v before its end", song.Spec.Takes[1].Inputs)
+	}
+	e.key("space")
+	page, _ = e.p.draw(e.f)
+	if row := page.Rows[2]; row.Name != "guitar + vocal" || row.Print[0] != "in 9·11" {
+		t.Errorf("the row is %+v after the take", row)
+	}
+	want := []playerTrack{{Name: "guitar", Left: 1, Right: 1}, {Name: "vocal", Left: 1, Right: 1}}
+	if got := e.load.Layers[1].Pieces[0].Tracks; !slices.Equal(got, want) {
+		t.Errorf("the player has %+v, want both in the middle", got)
 	}
 }
 

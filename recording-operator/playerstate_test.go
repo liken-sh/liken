@@ -138,7 +138,7 @@ func TestThePlayerLoadsWhatEachLayerPlays(t *testing.T) {
 			{Name: old.Name, UID: old.UID, SampleRate: 44_100, Frames: 26_460_000, Archive: &recording.SongArchive{ClaimName: "recordings", Directory: "practice-room/2026-12-21-1915"}},
 		}},
 	}
-	sides := func(_ recording.TakeRecording, name string) (float64, float64) {
+	sides := func(_ *recording.Take, name string) (float64, float64) {
 		switch {
 		case strings.HasSuffix(name, "-left"):
 			return 1, 0
