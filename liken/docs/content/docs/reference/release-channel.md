@@ -41,6 +41,7 @@ fleet](/docs/guides/upgrade/) gives the steps that use it.
     index.html                 the index pages, one at the root, one in
                                each release, and one in sources/
     favicon.ico                the icon browsers request
+    brand/fonts/               the fonts of the pages, and their license
 
 ## Versions
 

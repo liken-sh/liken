@@ -130,9 +130,11 @@ func Index(source string, keys []string, etags map[string]string, outDir string,
 
 // page is what every template needs, whichever page it renders. The
 // stylesheet and the mark are inlined rather than linked: a channel
-// page must render whole with no request to any other site, so a
-// page here fetches nothing (the stylesheet section of
-// brand/theme.md says more).
+// page must render whole with no request to any other site (the
+// stylesheet section of brand/theme.md says more). The one thing that
+// a page fetches is the web fonts that the stylesheet names, from
+// /brand/fonts/ on the channel itself. publish.sh uploads them. A page
+// is readable without them, in the reader's system font.
 type page struct {
 	Title      string
 	Stylesheet template.CSS

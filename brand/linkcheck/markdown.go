@@ -1,11 +1,11 @@
 package linkcheck
 
 // The link check reads the manual's Markdown the way Hugo's renderer,
-// Goldmark, does: front matter and fenced code contain no headings and
+// Goldmark, does: front matter and code blocks contain no headings and
 // no links, a heading's id comes from its rendered text, and a
 // repeated heading gets a numbered id. This file parses only the
-// Markdown that the manual uses: ATX headings, inline links, and
-// backtick fences.
+// Markdown that the manual uses: ATX headings, inline links, and code
+// blocks, in a fence or indented.
 
 import (
 	"fmt"
@@ -24,6 +24,15 @@ var (
 	underscoreEmphasis = regexp.MustCompile(`(^|[\s(])_+([^_]+?)_+($|[\s).,:;!?])`)
 
 	atxHeading = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*$`)
+
+	// A fence of code: three or more backticks or tildes. The text after
+	// the opening fence names the language. Text with a backtick in it is
+	// a code span and not a fence.
+	fence = regexp.MustCompile("^\\s*(`{3,}|~{3,})([^`]*)$")
+
+	// The start of a list item. Text indented under one is a part of the
+	// item, so it is not a code block.
+	listItem = regexp.MustCompile(`^ {0,3}(?:[-*+]|\d+[.)])\s`)
 
 	// The generated reference pages put a raw-HTML span with an id in
 	// each field's table row, so a link can point at one field. Those
@@ -58,8 +67,10 @@ func stripInline(s string) string {
 }
 
 // proseLines returns the lines of a page that the renderer reads as
-// Markdown. It leaves out the front matter, the fenced code blocks,
-// and the fence lines.
+// Markdown. It leaves out the front matter and the code blocks. A code
+// block is the lines between two fences, or the lines indented by four
+// spaces after a blank line. An indented block in a list item stays in
+// the result, because only its depth in the item says whether it is code.
 func proseLines(page []byte) []string {
 	lines := strings.Split(string(page), "\n")
 	if len(lines) > 0 && lines[0] == "---" {
@@ -71,17 +82,89 @@ func proseLines(page []byte) []string {
 		}
 	}
 	var prose []string
-	inFence := false
+	open := ""
+	inList, afterBlank, inIndented := false, true, false
 	for _, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			inFence = !inFence
+		mark := fence.FindStringSubmatch(line)
+		if open != "" {
+			// Only a fence of the same character, at least as long and
+			// with no text after it, closes the block.
+			if mark != nil && strings.HasPrefix(mark[1], open) && strings.TrimSpace(mark[2]) == "" {
+				open = ""
+			}
 			continue
 		}
-		if !inFence {
+		if mark != nil {
+			open = mark[1]
+			continue
+		}
+		blank := strings.TrimSpace(line) == ""
+		indented := strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
+		switch {
+		case blank:
+		case indented:
+			inIndented = !inList && (afterBlank || inIndented)
+		default:
+			inIndented = false
+			inList = listItem.MatchString(line) || inList && strings.HasPrefix(line, " ")
+		}
+		afterBlank = blank
+		if blank || !inIndented {
 			prose = append(prose, line)
 		}
 	}
 	return prose
+}
+
+// frontMatterTitle matches a title in a page's front matter. The site
+// draws it in the sidebar and in the breadcrumbs.
+var frontMatterTitle = regexp.MustCompile(`(?m)^(?:linkTitle|title):(.*)$`)
+
+// drawnText returns the titles of a page and its Markdown without the
+// parts that the site does not draw in its text font: code, and the
+// target of each link. The result still has HTML elements and entities.
+func drawnText(page []byte) string {
+	var titles strings.Builder
+	if rest, ok := strings.CutPrefix(string(page), "---\n"); ok {
+		frontMatter, _, _ := strings.Cut(rest, "\n---\n")
+		for _, m := range frontMatterTitle.FindAllStringSubmatch(frontMatter, -1) {
+			titles.WriteString(m[1] + "\n")
+		}
+	}
+	prose := linkTarget.ReplaceAllString(strings.Join(proseLines(page), "\n"), "]")
+	return titles.String() + dropCodeSpans(prose)
+}
+
+// dropCodeSpans removes each code span: a run of backticks, the text after
+// it, and the next run of the same length in the same paragraph. A run
+// with no such partner is text.
+func dropCodeSpans(text string) string {
+	var out strings.Builder
+	for {
+		start := strings.IndexByte(text, '`')
+		if start < 0 {
+			out.WriteString(text)
+			return out.String()
+		}
+		out.WriteString(text[:start])
+		rest := strings.TrimLeft(text[start:], "`")
+		mark := text[start : len(text)-len(rest)]
+		text = rest
+		paragraph, _, _ := strings.Cut(rest, "\n\n")
+		for at := 0; at < len(paragraph); {
+			next := strings.IndexByte(paragraph[at:], '`')
+			if next < 0 {
+				break
+			}
+			at += next
+			run := len(paragraph[at:]) - len(strings.TrimLeft(paragraph[at:], "`"))
+			at += run
+			if run == len(mark) {
+				text = rest[at:]
+				break
+			}
+		}
+	}
 }
 
 // pageAnchors returns every id that the rendered page defines, from

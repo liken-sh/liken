@@ -7,15 +7,19 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/liken-sh/liken/brand/webfont"
 )
 
 // CheckManual checks every absolute link in the Markdown files under
 // contentRoot against the pages and their heading ids, so a broken
-// link fails a test before the site is published. It returns one
-// message for each broken link, or one message when the content tree
-// cannot be read. exceptions lists the link paths that
-// have no content file, such as a file that the deploy writes or that
-// a module mount serves.
+// link fails a test before the site is published. It also checks that
+// the web fonts of the sites have every character of each page's text,
+// which package webfont explains. It returns one message for each broken
+// link and for each page with a character that the fonts do not have, or
+// one message when the content tree cannot be read. exceptions lists the
+// link paths that have no content file, such as a file that the deploy
+// writes or that a module mount serves.
 func CheckManual(contentRoot string, exceptions []string) []string {
 	excepted := make(map[string]bool, len(exceptions))
 	for _, path := range exceptions {
@@ -36,6 +40,9 @@ func CheckManual(contentRoot string, exceptions []string) []string {
 			if err := resolveTarget(pages, excepted, target); err != nil {
 				problems = append(problems, fmt.Sprintf("%s links %s: %v", file, target, err))
 			}
+		}
+		if missing := webfont.MissingFromHTML(drawnText(pages[file])); missing != nil {
+			problems = append(problems, webfont.Problem(file, missing))
 		}
 	}
 	return problems

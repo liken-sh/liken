@@ -11,10 +11,12 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/liken-sh/liken/brand/webfont"
 	"github.com/liken-sh/liken/liken/machine"
 	"sigs.k8s.io/yaml"
 )
@@ -175,12 +177,12 @@ func TestIndexIgnoresKeysThatAreNotReleases(t *testing.T) {
 	dir := t.TempDir()
 
 	var out bytes.Buffer
-	if err := Index(source, append(keys, "robots.txt", "notes/scratch.txt"), nil, dir, &out); err != nil {
+	if err := Index(source, append(keys, "robots.txt", "notes/scratch.txt", "brand/fonts/LICENSE.txt"), nil, dir, &out); err != nil {
 		t.Fatalf("indexing the channel: %v", err)
 	}
 
 	page := pageAt(t, dir, "index.html")
-	if strings.Contains(page, "scratch") || strings.Contains(page, "robots") {
+	if strings.Contains(page, "scratch") || strings.Contains(page, "robots") || strings.Contains(page, "LICENSE.txt") {
 		t.Errorf("the front page lists something that is not a release:\n%s", page)
 	}
 }
@@ -203,6 +205,58 @@ func TestIndexGroupsTheSourceMirror(t *testing.T) {
 		"xtables", `href="/sources/xtables/v0.15.2/iptables-1.8.11.tar.xz"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the sources page does not carry %q:\n%s", want, page)
+		}
+	}
+}
+
+// everyPage renders each kind of page that a channel has, and returns
+// them by their paths.
+func everyPage(t *testing.T) map[string]string {
+	t.Helper()
+	source, channel, keys := servedReleases(t, "2026.07.14-001", "2026.07.15-001")
+	keys = append(keys, "sources/kernel/7.1.2/config",
+		notedRelease(t, channel, "2026.07.15-001", "- Fix a thing\n"))
+	dir := t.TempDir()
+	if err := Index(source, keys, nil, dir, nil); err != nil {
+		t.Fatalf("indexing the channel: %v", err)
+	}
+	pages := map[string]string{}
+	for _, path := range []string{"index.html", "sources/index.html", "2026.07.14-001/index.html", "2026.07.15-001/index.html"} {
+		pages[path] = pageAt(t, dir, path)
+	}
+	return pages
+}
+
+// urlPattern matches what a page's stylesheet loads.
+var urlPattern = regexp.MustCompile(`url\("?([^")]*)"?\)`)
+
+// The channel must render when liken.sh is down, so a page loads its
+// fonts from the channel. publish.sh uploads every file of
+// brand/static/brand/fonts/ under the same path, so a font that is there
+// is a font that the channel has.
+func TestIndexPagesLoadOnlyTheFontsThatTheChannelHas(t *testing.T) {
+	for path, page := range everyPage(t) {
+		urls := urlPattern.FindAllStringSubmatch(page, -1)
+		if len(urls) == 0 {
+			t.Errorf("%s loads no font", path)
+		}
+		for _, url := range urls {
+			name, ok := strings.CutPrefix(url[1], "/brand/fonts/")
+			if !ok {
+				t.Errorf("%s loads %s, which is not in the channel's /brand/fonts/", path, url[1])
+				continue
+			}
+			if _, err := os.Stat(filepath.Join("../../brand/static/brand/fonts", name)); err != nil {
+				t.Errorf("%s loads a font that publish.sh does not upload: %v", path, err)
+			}
+		}
+	}
+}
+
+func TestTheWebFontsHaveTheTextOfTheIndexPages(t *testing.T) {
+	for path, page := range everyPage(t) {
+		if missing := webfont.MissingFromHTML(page); missing != nil {
+			t.Error(webfont.Problem(path, missing))
 		}
 	}
 }

@@ -16,9 +16,11 @@
 // number.
 //
 // The manual's site and the release channel publish the page, so it is
-// one file: it inlines the shared stylesheet, requests nothing over the
-// network, and runs no JavaScript. It starts with a summary of each
-// input, then a table of every file, then each source file with
+// one file: it inlines the shared stylesheet and runs no JavaScript. The
+// one thing that it loads is the web fonts, which both sites serve at
+// /brand/fonts/. A page that you open from a file has no such path, and
+// draws its text in the system's font. The page starts with a summary of
+// each input, then a table of every file, then each source file with
 // numbered lines, colored to show which lines the tests ran. A site
 // that serves the page at /coverage.html sets the theme's coverage
 // parameter, and every page's footer then links to it.

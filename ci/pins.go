@@ -47,6 +47,9 @@ import (
 //   - the SPDX_SCHEMA_SHA256 of each Dockerfile with the
 //     spdx_schema_sha256 table of liken/userland/fetch.sh, so the
 //     image's SBOM and the OS's SBOM use the same SPDX license list.
+//   - the Noto release of fonts/pin.toml with the one that
+//     brand/fonts/web/make.py names, because a screen draws one line of
+//     text with fonts from both directories.
 //
 // It also fails on a Dockerfile that names an outside image by its full
 // reference, and on a shell script that runs an image by digest,
@@ -70,6 +73,10 @@ func checkPins(root string) ([]string, error) {
 		return nil, err
 	}
 	schemas, err := userlandSchemas(root)
+	if err != nil {
+		return nil, err
+	}
+	noto, err := notoReleases(root)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +132,7 @@ func checkPins(root string) ([]string, error) {
 	findings = append(findings, protocols.drift("the Wayland protocol")...)
 	findings = append(findings, closures.drift("the closure library")...)
 	findings = append(findings, buildroots.drift("the buildroot pin")...)
+	findings = append(findings, noto.drift("the font release")...)
 	return findings, nil
 }
 
@@ -154,6 +162,30 @@ func userlandBuildroot(root string) (versions, error) {
 	}
 	pins.add("buildroot", commit+" sha256:"+digest, "liken/userland/VERSION")
 	return pins, nil
+}
+
+// notoRelease matches the line that names a Noto release in each file.
+var notoRelease = map[string]*regexp.Regexp{
+	"fonts/pin.toml":          regexp.MustCompile(`(?m)^purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-([0-9.]+)#`),
+	"brand/fonts/web/make.py": regexp.MustCompile(`(?m)^RELEASE = "noto-monthly-release-([0-9.]+)"$`),
+}
+
+// notoReleases returns the Noto release that each file of notoRelease
+// names.
+func notoReleases(root string) (versions, error) {
+	releases := versions{}
+	for file, pattern := range notoRelease {
+		data, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			return nil, err
+		}
+		m := pattern.FindSubmatch(data)
+		if m == nil {
+			return nil, fmt.Errorf("%s names no Noto release", file)
+		}
+		releases.add("noto", string(m[1]), file)
+	}
+	return releases, nil
 }
 
 // userlandSchemas returns the spdx_schema_sha256 table of

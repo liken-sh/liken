@@ -139,15 +139,16 @@ before the upload of `release.yaml`. `liken/releases/publish.sh`
 uploads in this order:
 
 1. The corresponding sources, under `sources/`.
-2. The artifacts, the signature bundles, and `coverage.html`, under
+2. The web fonts of the pages, under `brand/fonts/`.
+3. The artifacts, the signature bundles, and `coverage.html`, under
    `<version>/`.
-3. `<version>/release.yaml`.
-4. `channel.yaml`, which names the newest release, and
+4. `<version>/release.yaml`.
+5. `channel.yaml`, which names the newest release, and
    `favicon.ico`.
-5. A fetch of `release.yaml` from the channel, which it compares with
+6. A fetch of `release.yaml` from the channel, which it compares with
    the built file, and a check that `channel.yaml` names this release.
-6. `<version>/notes.md`.
-7. The index pages.
+7. `<version>/notes.md`.
+8. The index pages.
 
 The script stops at its start with "release `<version>` is already
 published; releases are immutable" when `release.yaml` is on the
@@ -163,9 +164,9 @@ in the log for the upload of `release.yaml` to
   `Cluster` can adopt it by its digest, but a rerun stops at the
   guard. The publish of the next release writes `channel.yaml` again,
   and it renders every index page and uploads each one that differs
-  from the channel, so a failure in step 4 or 7 is repaired by the
+  from the channel, so a failure in step 5 or 8 is repaired by the
   next tag. Until then, `channel.yaml` does not name this release
-  when step 4 failed. No step writes `notes.md` of this version again.
+  when step 5 failed. No step writes `notes.md` of this version again.
   Report which step failed, and ask the maintainer.
 
 ## 6. Verify

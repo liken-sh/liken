@@ -105,6 +105,25 @@ else
   echo "every source is already on the channel"
 fi
 
+# The web fonts go up before every page that refers to them: the coverage
+# report in the release's directory and the index pages. The pages take
+# the fonts from the channel and not from liken.sh, so that they need no
+# other site (brand/liken.css). No machine reads a font, and no digest in
+# a release document names one. The name of each font has a part of its
+# own digest, so a new font gets a new name, and this run can only write
+# the same bytes again under an old one. Nothing deletes an old font,
+# because the coverage report of an old release still refers to it.
+(
+  cd ../brand/static/brand/fonts
+  for font in *.woff2; do
+    s3cmd put --acl-public --no-progress --mime-type=font/woff2 \
+      "$font" "$BUCKET/brand/fonts/$font"
+  done
+  s3cmd put --acl-public --no-progress \
+    --mime-type="text/plain; charset=utf-8" \
+    LICENSE.txt "$BUCKET/brand/fonts/LICENSE.txt"
+)
+
 # The artifacts go first and the document last: release.yaml is how
 # anyone discovers the artifacts, so until it lands, the half-uploaded
 # release does not exist yet. The loop reads the directory, so the

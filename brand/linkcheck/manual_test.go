@@ -41,3 +41,16 @@ func TestCheckManualAcceptsAnExceptedAsset(t *testing.T) {
 		t.Errorf("the problems are %v, want none", problems)
 	}
 }
+
+// A browser draws a character that no web font has in a font of the
+// reader's system. Code is in the browser's own font, so its characters
+// are not in the message.
+func TestCheckManualReportsACharacterThatNoWebFontHas(t *testing.T) {
+	problems := CheckManual("testdata/font", nil)
+	want := []string{
+		"_index.md has text that the web fonts cannot draw: 東 (U+6771). Write the text without it, or add a font that has it, as \"The web fonts\" in brand/theme.md describes",
+	}
+	if !slices.Equal(problems, want) {
+		t.Errorf("the problems are %v, want %v", problems, want)
+	}
+}

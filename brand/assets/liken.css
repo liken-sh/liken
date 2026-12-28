@@ -9,12 +9,74 @@
  * channel, so its pages must render when liken.sh is down, for example
  * while an operator picks a release to roll back to.
  *
+ * The text is in Noto Sans, the font of the project's screens. The font
+ * files are too large to inline, so they are the one thing that a page
+ * loads. Every site serves them at the same path on its own host, the
+ * release channel included, so no page needs another site for them.
+ * Until a font arrives, and when it never does, the text is in the
+ * reader's system font. Code is in the browser's monospace font.
+ *
+ * The rules name no font that is installed on the reader's machine with
+ * local(). An installed Noto Sans can be an older version, or can have
+ * only one weight, and the browser would use it without a check.
+ *
  * The colors come from the mark (mark.md). The link green is the
  * darkest green of the mark on a light page and the palest on a dark
  * one. --warm is the mark's orange, darkened on a light page so that
  * it is legible as text. The theme uses it for an HTTP method that
  * changes state.
  */
+
+/* fonts/web/make.py writes the rules from here to the end mark. */
+@font-face {
+  font-family: "Noto Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/brand/fonts/noto-sans-latin.1f9598a5.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-2064, U+2066-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/brand/fonts/noto-sans-latin-italic.3abe078b.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-2064, U+2066-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/brand/fonts/noto-sans-extended.da9c817e.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03E1, U+03F0-052F, U+10FB, U+1AB0-1AC0, U+1AC5, U+1AC7-1ACE, U+1C80-1C88, U+1D00-1DF9, U+1DFB-1F15, U+1F18-1F1D, U+1F20-1F45, U+1F48-1F4D, U+1F50-1F57, U+1F59, U+1F5B, U+1F5D, U+1F5F-1F7D, U+1F80-1FB4, U+1FB6-1FC4, U+1FC6-1FD3, U+1FD6-1FDB, U+1FDD-1FEF, U+1FF2-1FF4, U+1FF6-1FFE, U+2070-2071, U+2074-208E, U+2090-209C, U+20A0-20AB, U+20AD-20C0, U+20F0, U+2100-2121, U+2123-215F, U+2183-2184, U+2189, U+25CC, U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7CA, U+A7D0-A7D1, U+A7D3, U+A7D5-A7D9, U+A7F2-A7FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FFFC, U+10780-10785, U+10787-107B0, U+107B2-107BA, U+1DF00-1DF1E;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/brand/fonts/noto-sans-extended-italic.fa9d15b5.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03E1, U+03F0-052F, U+1AB0-1AC0, U+1AC5, U+1AC7-1ACE, U+1C80-1C88, U+1D00-1DF9, U+1DFB-1F15, U+1F18-1F1D, U+1F20-1F45, U+1F48-1F4D, U+1F50-1F57, U+1F59, U+1F5B, U+1F5D, U+1F5F-1F7D, U+1F80-1FB4, U+1FB6-1FC4, U+1FC6-1FD3, U+1FD6-1FDB, U+1FDD-1FEF, U+1FF2-1FF4, U+1FF6-1FFE, U+2070-2071, U+2074-208E, U+2090-209C, U+20A0-20AB, U+20AD-20BF, U+20F0, U+2100-2121, U+2123-215F, U+2184, U+2189, U+25CC, U+2C60-2C7F, U+2DE0-2E5D, U+A640-A69F, U+A700-A7CA, U+A7D0-A7D1, U+A7D3, U+A7D5-A7D9, U+A7F2-A7FF, U+A92E, U+AB30-AB6B, U+FB00-FB06, U+FE00, U+FE20-FE2F, U+FFFC, U+10780-10785, U+10787-107B0, U+107B2-107BA, U+1DF00-1DF1E;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/brand/fonts/noto-sans-symbols.e0e014c1.woff2") format("woff2");
+  unicode-range: U+2190-2199, U+266D-266F;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/brand/fonts/noto-sans-symbols.e0e014c1.woff2") format("woff2");
+  unicode-range: U+2190-2199, U+266D-266F;
+}
+/* The end of the rules that fonts/web/make.py writes. */
 
 :root {
   --page: #fff;
@@ -52,10 +114,12 @@ body {
   max-width: var(--measure);
   margin: 2rem auto 4rem;
   padding: 0 1rem;
-  /* 17px. The measure is in rem, so the column width does not change
-     with this size. */
-  font-size: 1.0625rem;
-  font-family: system-ui, sans-serif;
+  /* 16px, unless the reader's browser has another default. Noto Sans is
+     wide and its lowercase is tall, so a larger size gives short lines.
+     The measure is in rem, so the column width does not change with this
+     size. */
+  font-size: 1rem;
+  font-family: "Noto Sans", system-ui, sans-serif;
   line-height: 1.6;
   color: var(--ink);
   background: var(--page);

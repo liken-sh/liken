@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/liken-sh/liken/brand/webfont"
 )
 
 // fixtureReport renders the report for the fixture Go profile and the
@@ -124,8 +126,10 @@ func TestRenderCollapsesAFullyCoveredFile(t *testing.T) {
 	}
 }
 
-// The report must render with no other file, so it has no script,
-// linked stylesheet, image, or external URL.
+// The report must be readable with no other file, so it has no script,
+// linked stylesheet, image, or external URL. The web fonts that its
+// stylesheet names are the one thing that it loads, from the site that
+// serves it, and without them its text is in the system's font.
 func TestRenderIsSelfContained(t *testing.T) {
 	page := fixtureReport(t)
 	for _, forbidden := range []string{"<script", "<link", "<img", "url(http"} {
@@ -135,6 +139,12 @@ func TestRenderIsSelfContained(t *testing.T) {
 	}
 	if !strings.Contains(page, "--link:") {
 		t.Error("the page does not inline the shared stylesheet")
+	}
+}
+
+func TestTheWebFontsHaveTheTextOfTheReport(t *testing.T) {
+	if missing := webfont.MissingFromHTML(fixtureReport(t)); missing != nil {
+		t.Error(webfont.Problem("the coverage report", missing))
 	}
 }
 

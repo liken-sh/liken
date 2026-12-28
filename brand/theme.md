@@ -44,7 +44,8 @@ The theme's `static/` tree merges into the site's output, so every
 site serves the same URLs: `/favicon.ico` and `/icon.svg` for
 browsers, and `/brand/liken.svg` and `/brand/liken.png` for anyone
 who needs the mark at a stable address. [`mark.md`](mark.md) says
-how `make` writes these files from `liken.svg`.
+how `make` writes these files from `liken.svg`. The
+[web fonts](#the-web-fonts) and their license are in `/brand/fonts/`.
 
 ## The stylesheet
 
@@ -57,7 +58,8 @@ A machine needs to reach the release channel to upgrade even when
 the cluster is down. We host the release pages in object storage
 outside the cluster. Loading a stylesheet from liken.sh would make
 those pages depend on the website again, so every page includes
-the CSS inline. The stylesheet has no separate URL.
+the CSS inline. The stylesheet has no separate URL. The web fonts are
+the only files that it loads, and each site has its own copy of them.
 
 The Hugo theme inlines the copy in `assets/`. The pages of the release
 channel read the original through the `brand` Go package, because a
@@ -66,6 +68,59 @@ Go program can embed only files from its own module. Edit only
 layout rule for one site in that site. For example, the manual's
 sidebar is styled in `layouts/baseof.html`, and the digest column of
 the release channel in `liken/releases/page.html.tmpl`.
+
+## The web fonts
+
+All the text of the sites is in Noto Sans, the font of the screens.
+Code is the exception: it uses the browser's monospace font. The
+stylesheet has a `@font-face` rule for each style of each file, and the
+rule lists the characters that the file has. The browser reads those
+lists and downloads only the files that a page needs:
+
+| File | Has | Downloaded for |
+| --- | --- | --- |
+| `noto-sans-latin` | the characters of an English page | every page |
+| `noto-sans-latin-italic` | the same, in italic | a page with italic text |
+| `noto-sans-symbols` | arrows and a few signs of music, from Noto Sans Symbols | a page with one of them, such as the arrow after an outside link |
+| `noto-sans-extended`, `noto-sans-extended-italic` | the rest of the Latin script, Greek, and Cyrillic | a page with one of those characters |
+
+Each file has the weights from 400 to 700. Noto Sans Symbols has no
+italic, so a symbol in italic text is upright.
+
+The rules name each font by its path from the root, such as
+`/brand/fonts/noto-sans-latin.<digest>.woff2`. On liken.sh, every
+manual therefore uses the one copy at the root, and a reader downloads
+it once. When you preview one manual by itself with `make -C docs
+serve`, a manual that is served under a prefix has no copy at the root,
+and its text is in your system's font. `make preview` at the top of the
+repository shows the fonts. The release channel has its own copy, which
+`liken/releases/publish.sh` uploads.
+
+Until a font arrives, the page uses the reader's system font. The page
+does not preload the font, because on a slow connection the preload
+delayed the first text by more than it hurried the font.
+
+To make the files again, for example from a newer release of Noto, edit
+the release and the digests in `fonts/web/make.py` and run
+`make web-fonts`. It needs `uv` and the network. Commit the fonts, the
+copies in `static/`, and both copies of the stylesheet.
+
+A browser draws a character that no file has in a font of the reader's
+system. So the tests of every manual, the theme, the release channel,
+and the coverage report fail on such a character. The message names the
+page and the character. Code is not checked, because it is not in Noto
+Sans. There are two ways to fix the page:
+
+- Write the text without the character. Do this for most characters,
+  such as `≥` or an emoji.
+- Add the character. When Noto Sans Symbols has it, add it to `SYMBOLS`
+  in `fonts/web/make.py`. Otherwise add an entry to `main()` there for
+  another font of the same Noto release, with only the characters that a
+  page uses. Then run `make web-fonts`.
+
+The license of Noto allows a changed font to keep its name, because
+Noto reserves no font name. It requires the license with each copy, so
+`static/brand/fonts/LICENSE.txt` is beside the fonts.
 
 ## The nav and the sidebar
 

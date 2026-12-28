@@ -87,3 +87,27 @@ func TestInternalLinksFindsAbsoluteTargets(t *testing.T) {
 		t.Errorf("internalLinks = %v, want %v", got, want)
 	}
 }
+
+func TestDrawnTextLeavesOutCodeAndLinkTargets(t *testing.T) {
+	for page, want := range map[string]string{
+		"---\ntitle: A\nlinkTitle: B\nweight: 1\n---\ntext\n": " A\n B\ntext\n",
+		"---\nweight: 1\n---\ntext\n\ntitle: C\n":             "text\n\ntitle: C\n",
+		"a `code` b ``co`de`` c":                              "a  b  c",
+		"a `code that\nwraps` b":                              "a  b",
+		"a lone ` mark\n\nand another ` mark":                 "a lone  mark\n\nand another  mark",
+		"a ``mark ` of two":                                   "a mark  of two",
+		"```sh\ncode\n```\ntext":                              "text",
+		"[a link](/docs/) here":                               "[a link] here",
+		"~~~\n├── b\n~~~\ntext":                               "text",
+		"````md\n```\n├── b\n```\n````\ntext":                 "text",
+		"```\n~~~\n├── b\n```\ntext":                          "text",
+		"files:\n\n    ├── b\n\n      └── c\n\ntext":          "files:\n\n\n\ntext",
+		"a paragraph\n    that wraps":                         "a paragraph\n    that wraps",
+		"- an item\n\n    and its text\n\ntext":               "- an item\n\n    and its text\n\ntext",
+		"1. an item\n\ntext\n\n    ├── b":                     "1. an item\n\ntext\n",
+	} {
+		if got := drawnText([]byte(page)); got != want {
+			t.Errorf("the drawn text of %q is %q, want %q", page, got, want)
+		}
+	}
+}

@@ -5,6 +5,9 @@
 # inside it. After you change the mark or the stylesheet, run `make`
 # and commit what changes. CI runs only the test targets.
 #
+# fonts/web/ has the web fonts of the sites, which are copied into
+# static/ too. Run `make web-fonts` to make them again.
+#
 # rsvg-convert (from librsvg) rasterizes the mark, and ImageMagick
 # packs the .ico file.
 
@@ -12,9 +15,14 @@
 # does not take a partly written file as current.
 .DELETE_ON_ERROR:
 
+WEB_FONTS := $(wildcard fonts/web/*.woff2)
+
+FONT_COPIES := static/brand/fonts/LICENSE.txt \
+               $(WEB_FONTS:fonts/web/%=static/brand/fonts/%)
+
 COPIES := static/favicon.ico static/icon.svg \
           static/brand/liken.svg static/brand/liken.png \
-          assets/liken.css
+          $(FONT_COPIES) assets/liken.css
 
 all: favicon.ico liken.png $(COPIES)
 
@@ -53,9 +61,30 @@ static/brand/liken.png: liken.png
 	mkdir -p static/brand
 	cp $< $@
 
+# The license requires its text and the copyright notice with every copy
+# of the fonts, so each site serves them beside the font files.
+static/brand/fonts/LICENSE.txt: fonts/LICENSE.md
+	mkdir -p static/brand/fonts
+	cp $< $@
+
+static/brand/fonts/%.woff2: fonts/web/%.woff2
+	mkdir -p static/brand/fonts
+	cp $< $@
+
 assets/liken.css: liken.css
 	mkdir -p assets
 	cp $< $@
+
+# Downloads Noto's fonts, makes the web fonts from them, and writes the
+# @font-face rules in liken.css. It needs uv and the network. A changed
+# font has a new name, so the recipe deletes the copies of the old ones.
+# The second make reads the names of the new files.
+web-fonts:
+	uv run --script fonts/web/make.py
+	rm -f static/brand/fonts/*.woff2
+	$(MAKE) font-copies
+
+font-copies: $(FONT_COPIES) assets/liken.css
 
 # staticcheck and go-test-coverage are tool dependencies in go.mod.
 
@@ -80,4 +109,4 @@ test-go:
 test-rust:
 	$(MAKE) -C iced test
 
-.PHONY: all test test-go test-rust
+.PHONY: all web-fonts font-copies test test-go test-rust

@@ -62,6 +62,9 @@ func pinsTree(t *testing.T, changes map[string]string) string {
 		"liken/userland/VERSION":             "abc\n",
 		"liken/userland/fetch.sh":            "source \"$here/../../toolchains/pin.sh\"\ndeclare -A buildroot_sha256=(\n    [\"abc\"]=\"111\"\n    [\"old\"]=\"000\"\n)\ndeclare -A spdx_schema_sha256=(\n    [\"1.6.2\"]=\"333\"\n)\n",
 		"liken/userland/latest.sh":           "source \"$here/../../toolchains/pin.sh\"\n",
+		"fonts/pin.toml":                     "[a]\nversion = \"2026.12.01\"\nurl = \"https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/a.ttf\"\nsha256 = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\npurl = \"pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2026.12.01#a.ttf\"\nlicense = \"OFL-1.1\"\ntype = \"library\"\n",
+		"fonts/latest.sh":                    "source \"$here/../toolchains/pin.sh\"\n",
+		"brand/fonts/web/make.py":            "RELEASE = \"noto-monthly-release-2026.12.01\"\n",
 		"d/Dockerfile":                       "FROM buildroot AS daemons\nARG BUILDROOT_COMMIT=abc\nARG BUILDROOT_SHA256=111\nARG SPDX_SCHEMA_VERSION=1.6.2\nARG SPDX_SCHEMA_SHA256=333\n",
 		// A script that reads its image from images.toml passes, even
 		// when a comment quotes an image reference.
@@ -72,8 +75,10 @@ func pinsTree(t *testing.T, changes map[string]string) string {
 		tree[name] = text
 	}
 	root := writeTree(t, tree)
-	if err := os.Chmod(filepath.Join(root, "liken/userland/latest.sh"), 0o755); err != nil {
-		t.Fatalf("making liken/userland/latest.sh executable: %v", err)
+	for _, script := range []string{"liken/userland/latest.sh", "fonts/latest.sh"} {
+		if err := os.Chmod(filepath.Join(root, script), 0o755); err != nil {
+			t.Fatalf("making %s executable: %v", script, err)
+		}
 	}
 	return root
 }
@@ -138,6 +143,8 @@ func TestADriftedPinIsFound(t *testing.T) {
 			"the buildroot pin buildroot has 2 versions: abc sha256:111 in liken/userland/VERSION; old sha256:000 in d/Dockerfile"},
 		"a buildroot digest in a Dockerfile": {"d/Dockerfile", "FROM buildroot AS daemons\nARG BUILDROOT_COMMIT=abc\nARG BUILDROOT_SHA256=222\n",
 			"the buildroot pin buildroot has 2 versions: abc sha256:111 in liken/userland/VERSION; abc sha256:222 in d/Dockerfile"},
+		"a Noto release": {"fonts/pin.toml", "[a]\nversion = \"2027.01.01\"\nurl = \"https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2027.01.01/a.ttf\"\nsha256 = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\npurl = \"pkg:github/notofonts/notofonts.github.io@noto-monthly-release-2027.01.01#a.ttf\"\nlicense = \"OFL-1.1\"\ntype = \"library\"\n",
+			"the font release noto has 2 versions: 2026.12.01 in brand/fonts/web/make.py; 2027.01.01 in fonts/pin.toml"},
 		"an SPDX schema digest in a Dockerfile": {"d/Dockerfile", "FROM buildroot AS daemons\nARG BUILDROOT_COMMIT=abc\nARG BUILDROOT_SHA256=111\nARG SPDX_SCHEMA_VERSION=1.6.2\nARG SPDX_SCHEMA_SHA256=444\n",
 			"d/Dockerfile fetches the SPDX schema 1.6.2 by sha256:444, and the spdx_schema_sha256 table of liken/userland/fetch.sh pins sha256:333"},
 		"an SPDX schema that userland does not pin": {"d/Dockerfile", "FROM buildroot AS daemons\nARG BUILDROOT_COMMIT=abc\nARG BUILDROOT_SHA256=111\nARG SPDX_SCHEMA_VERSION=1.7.0\nARG SPDX_SCHEMA_SHA256=333\n",

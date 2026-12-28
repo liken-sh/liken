@@ -1,5 +1,5 @@
 // Package linkcheck checks the internal links of a manual built with
-// Hugo.
+// Hugo, and that the web fonts have the characters of its text.
 //
 // Manual pages link to each other, and often to one section of a
 // generated reference page. Such a link ends in a heading id that
