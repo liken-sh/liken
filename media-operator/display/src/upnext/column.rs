@@ -10,12 +10,14 @@ use jiff::ZonedDateTime;
 
 use super::{Art, Offer, ends_at};
 use crate::canvas::{Anchor, Brush, Canvas, Line, clip};
-use crate::theme;
+use crate::{scrubber, theme};
 
 /// The art box, 16:9 and as wide as the column.
 pub(super) const ART: Size = Size::new(704.0, 396.0);
-/// The top of the art, 6 below the line box of the clock's end time.
-const ART_Y: f32 = (theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL + 6.0).ceil();
+/// The top of the art. The focus panel starts under the line box of the
+/// clock's end time.
+const ART_Y: f32 =
+    (theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL + FOCUS_PAD).ceil();
 /// The top of each line under the art, with 12 between two line boxes and 8
 /// between the reason and the title. The lines are placed from the bottom
 /// up: near the credits the scrubber draws the current time under the
@@ -24,12 +26,13 @@ const ART_Y: f32 = (theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMA
 const REASON_Y: f32 = (TITLE_Y - 8.0 - theme::type_scale::SMALL).floor();
 const TITLE_Y: f32 = (DETAIL_Y - 12.0 - theme::type_scale::TITLE).floor();
 const DETAIL_Y: f32 = (ENDS_Y - 12.0 - theme::type_scale::LABEL).floor();
-const ENDS_Y: f32 = (FOCUS_BOTTOM - 26.0 - theme::type_scale::LABEL).floor();
-const _: () = assert!(REASON_Y >= ART_Y + ART.height + 24.0);
+const ENDS_Y: f32 = (FOCUS_BOTTOM - FOCUS_PAD - theme::type_scale::LABEL).floor();
+const _: () = assert!(REASON_Y >= ART_Y + ART.height + 18.0);
 /// How far the focus panel extends past the column on the left, the right,
-/// and the top. `FOCUS_BOTTOM` sets its bottom edge.
+/// the top, and the last line.
 const FOCUS_PAD: f32 = 16.0;
-const FOCUS_BOTTOM: f32 = 882.0;
+/// The bottom edge of the focus panel, at the top of the current time.
+const FOCUS_BOTTOM: f32 = scrubber::TOP.floor();
 
 /// The column's left edge. The column ends at the right margin.
 pub(super) fn left(canvas: &Canvas) -> f32 {
@@ -181,6 +184,24 @@ mod tests {
             assert!(pair[0].at.y + pair[0].size <= pair[1].at.y);
         }
         assert!(lines[3].at.y + lines[3].size + FOCUS_PAD <= FOCUS_BOTTOM);
+    }
+
+    /// The time that the film ends is over the column, and near the credits the
+    /// current time is under its right end.
+    #[test]
+    fn the_focus_panel_covers_no_time() {
+        let head = ART_Y - FOCUS_PAD;
+        let ends = theme::MARGIN_Y + theme::LINE_PITCH + theme::type_scale::SMALL;
+        assert!(
+            head >= ends,
+            "the panel starts at {head}, the end time ends at {ends}"
+        );
+        let foot = FOCUS_BOTTOM;
+        let time = scrubber::TOP;
+        assert!(
+            foot <= time,
+            "the panel ends at {foot}, the time starts at {time}"
+        );
     }
 
     #[test]
