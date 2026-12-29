@@ -139,8 +139,8 @@ func (p *pages) mainHelp(f facts) []keyWords {
 		space = "stop"
 	}
 	list := []keyWords{
-		{"space", "space", space}, {"enter", "enter", "your songs and sessions"}, {"up", "↑ ↓", "light another input"},
-		{"digit", digitCaps(p.digits(f)), "mute that input, or hear it"}, {"m", "m", "mute the lit input, or hear it"},
+		{"space", "space", space}, {"enter", "enter", "your songs and sessions"}, {"up", "↑ ↓", "select another input"},
+		{"digit", digitCaps(p.digits(f)), "mute that input, or hear it"}, {"m", "m", "mute the selected input, or hear it"},
 		{"s", "s", "hear the phone at once, or without its parts"},
 	}
 	if letters := partCaps(f.parts); letters != "" {

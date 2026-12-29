@@ -139,8 +139,8 @@ func (p *pages) drawSongs(f facts) *picturedPage {
 	page.hint(true, "/", "keys")
 	if p.help {
 		page.explain(actions, []keyWords{
-			{"enter", "enter", "open the lit song or session"}, {"space", "space", "open it and record a new layer"},
-			{"up", "↑ ↓", "light another"}, {"esc", "esc", "back"},
+			{"enter", "enter", "open the selected song or session"}, {"space", "space", "open it and record a new layer"},
+			{"up", "↑ ↓", "select another"}, {"esc", "esc", "back"},
 		})
 	}
 	return page

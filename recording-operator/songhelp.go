@@ -81,7 +81,7 @@ func (p *pages) songHelp(f facts, song *recording.Song) []keyWords {
 	if p.savesRoom(f) {
 		leaves = "stop saving the room"
 	}
-	again, plays := "new take of the lit layer", "listen"
+	again, plays := "new take of the selected layer", "listen"
 	switch {
 	case s.taking() && s.run.inside:
 		again = "keep this take and start over"
@@ -90,7 +90,7 @@ func (p *pages) songHelp(f facts, song *recording.Song) []keyWords {
 	case s.run != nil:
 		plays = "stop"
 	}
-	mute, solo := "mute the lit layer, or hear it", "solo the lit layer"
+	mute, solo := "mute the selected layer, or hear it", "solo the selected layer"
 	switch s.lit {
 	case litClick:
 		mute = "mute the click, or hear it"
@@ -100,7 +100,7 @@ func (p *pages) songHelp(f facts, song *recording.Song) []keyWords {
 	return []keyWords{
 		{"space", "space", p.spaceWords(song)}, {"backspace", "backspace", again}, {"enter", "enter", plays},
 		{"left", "← →", "move by " + step + ", hold to go faster"}, {"left", "shift ← →", "to the flag before or after"}, {"home", "home", "to the start"},
-		{"f", "f", flag}, {"n", "n", "the next name for the flag"}, {"up", "↑ ↓", "light another row"}, {"c", "c", "mute the click, or hear it"},
+		{"f", "f", flag}, {"n", "n", "the next name for the flag"}, {"up", "↑ ↓", "select another row"}, {"c", "c", "mute the click, or hear it"},
 		{"b", "b", "tap the tempo"}, {"-", "− =", "the tempo. With shift, by 10"},
 		{"r", "r", "beats of a bar: 4/4, 3/4, 6/8, 2/4"}, {"k", "k", "count-in: 1 bar, 2 bars or off"}, {"g", "g", "back to the tempo of the layers"},
 		{"digit", digitCaps(p.digits(f)), "mute that layer, or hear it"}, {"m", "m", mute}, {"s", "s", solo},

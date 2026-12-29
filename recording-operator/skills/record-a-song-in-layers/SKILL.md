@@ -115,7 +115,7 @@ and closes the list again.
 5. Press `enter` to listen. When you stop, the song goes back to the place where
    you started.
 6. If you want to play it again, press `backspace`. That records a new take of the
-   lit layer, and keeps the one before. During a take, `backspace` keeps what you
+   selected layer, and keeps the one before. During a take, `backspace` keeps what you
    played and counts in again.
 7. Press the space bar to record the next layer over it. This take ends by itself
    when the other layers are over and you have played nothing for 4 seconds. You
@@ -138,17 +138,17 @@ one, it is the key at the place where a US keyboard has the letter.
 | --- | --- |
 | space | Records a new layer from this place, or stops. In a count-in in which you played nothing, it cancels the take. |
 | `enter` | Listens from this place, or stops. |
-| `backspace` | Records a new take of the lit layer. During a take, it starts over. |
-| `↑` `↓` | Lights another row. |
+| `backspace` | Records a new take of the selected layer. During a take, it starts over. |
+| `↑` `↓` | Selects another row. |
 | `←` `→` | Moves by a bar, or by a second in a song without a tempo. Hold it to go faster. |
 | shift with `←` or `→` | Goes to the flag before or after. |
 | `home` | Goes to the start. |
 | `F`, `N` | Puts a flag here or removes it, and gives it the next name. |
 | `1` to `0`, and with shift | Mutes the layer with that number, or ends its mute. With shift, the digits are the layers 11 to 20. |
-| `M`, `S` | Mutes the lit row, and puts the lit layer in solo. |
+| `M`, `S` | Mutes the selected row, and puts the selected layer in solo. |
 | `C` | Mutes the click, or lets you hear it. |
 | `-` `=`, `B`, `R`, `K`, `G` | [The click](#the-click). |
-| `T`, `X`, `I` | [The take of the lit layer](#takes): the next one, throw it away, another input. |
+| `T`, `X`, `I` | [The take of the selected layer](#takes): the next one, throw it away, another input. |
 | `esc` | Ends the recording of the room, and then closes the song. |
 
 During a take, only the space bar, `backspace`, `↑`, `↓`, and the keys for mute,
@@ -158,7 +158,7 @@ solo, and the click work.
 
 Every attempt with sound becomes a numbered take. Nothing deletes one.
 
-- **`T`** plays the next take of the lit layer.
+- **`T`** plays the next take of the selected layer.
 - **`X`** throws the take away, and the layer plays the last one that is left. A
   second press brings it back.
 - **`I`** gives the take another input. The page chooses the input that got
@@ -176,7 +176,7 @@ Go to a place, or press the key while you listen, and set a flag with `F`. In a
 song with a tempo, it goes to the nearest bar. `N` names the flag at this place:
 `verse`, `chorus`, `bridge`, `solo`, or `outro`.
 
-To play only the chorus again, go to its flag, light the layer, and press
+To play only the chorus again, go to its flag, select the layer, and press
 `backspace`. You hear the old take during the count-in, and the new one replaces it
 from the flag to your last sound. After that, the old take goes on.
 

@@ -643,7 +643,7 @@ If `LayersReady` is `True` and something is still wrong:
   The page doesn't say that.
 - **A layer is late.** [Measure the round
   trip](https://liken.sh/recording/docs/guides/record-a-song-in-layers/#measure-the-round-trip).
-- **A layer has the wrong sound.** Light it and press `I` until its row has the right
+- **A layer has the wrong sound.** Select it and press `I` until its row has the right
   input.
 - **The page says that the player doesn't answer.** A `NetworkPolicy` can keep the
   screen from [reaching
