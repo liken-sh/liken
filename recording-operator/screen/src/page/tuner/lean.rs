@@ -40,13 +40,13 @@ fn color(depth: f64) -> Color {
     mix(full, text(), depth.abs() as f32)
 }
 
-/// The color of the letter of a note that sounds. The words beside it follow
-/// `tuned`, so a note that they call in tune is white.
+/// The color of the letter of a note that sounds. The number beside it follows
+/// `tuned`, so a note without a number is white.
 pub fn letter(note: &Note, reading: &Reading) -> Color {
     let now = note.last();
     let off = reading.tuned.filter(|tuned| *tuned != Tuned::In);
-    // In the attack of a note that is played again, the number and the words
-    // are still those of the one before it.
+    // In the attack of a note that is played again, the number is still that of
+    // the one before it.
     let cents = note.mean(now).or(reading.cents);
     let Some((cents, _)) = cents.zip(off) else {
         return text();
@@ -109,9 +109,9 @@ mod tests {
         for (cents, want) in [
             (-40., FLAT),
             (-22., FLAT),
-            (-5., text()),
+            (-4., text()),
             (0., text()),
-            (5., text()),
+            (4., text()),
             (22., SHARP),
             (40., SHARP),
         ] {
@@ -129,9 +129,9 @@ mod tests {
         }
     }
 
-    /// The words let go of a note a little later than they take it.
+    /// A note stays in tune for a little longer than it takes to get there.
     #[test]
-    fn a_note_that_the_words_call_in_tune_is_white() {
+    fn a_note_without_a_number_is_white() {
         let mut note = Note::new(69, 0., 7.);
         (1..40).for_each(|line| note.push(f64::from(line) / 20., 7.));
         let said = |tuned| letter(&note, &reading(0., 7., tuned));
@@ -140,7 +140,7 @@ mod tests {
         assert_eq!(said(None), text());
     }
 
-    /// The words stay with the note before, and the color with the words.
+    /// The number stays with the note before, and the color with the number.
     #[test]
     fn a_note_that_is_played_again_keeps_its_color() {
         for lines in 0..=20 {

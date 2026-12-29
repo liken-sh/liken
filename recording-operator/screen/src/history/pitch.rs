@@ -58,7 +58,7 @@ pub struct Reading {
     /// When this note began, or the first of several notes of one key in a
     /// row. The color of the letter comes from then on.
     pub since: f64,
-    /// How the words call these cents.
+    /// Whether the note is in tune. A note that is has no number on the page.
     pub tuned: Option<Tuned>,
 }
 

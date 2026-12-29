@@ -31,8 +31,12 @@ const FADES: f64 = 1.5;
 /// flicker.
 const SHORT: f64 = 0.25;
 
-/// The size of the number of cents, and of the words and the name beside the letter of
-/// a high tuner.
+/// The size of the letter of a high tuner and of a low one. The number of a count-in
+/// has the same size in a high one.
+const LETTER: f32 = 260.;
+const LOW_LETTER: f32 = 75.;
+
+/// The size of the number of cents, and of the name and the words of a high tuner.
 const CENTS: f32 = 58.;
 const WORDS: f32 = 33.;
 
@@ -58,7 +62,7 @@ impl Place {
             (14., 24., 30.)
         };
         let middle = top + height / 2. + below;
-        // The words of a low tuner are below the letter and not beside it.
+        // The name in a low tuner is below the letter and not above it.
         let (base, bar) = if dense { (8., 62.) } else { (90., 118.) };
         Self {
             top,
@@ -89,22 +93,17 @@ struct Said {
     last: bool,
 }
 
-/// A number of cents with its sign.
-fn signed(cents: f64) -> String {
-    match cents.round() as i32 {
-        0 => "0".into(),
-        n if n < 0 => format!("−{}", -n),
-        n => format!("+{n}"),
-    }
-}
-
-/// The words under the number.
-fn words(tuned: Option<Tuned>) -> &'static str {
-    match tuned {
-        Some(Tuned::In) => "in tune",
-        Some(Tuned::Sharp) => "cents sharp",
-        Some(Tuned::Flat) => "cents flat",
-        None => "",
+/// How many cents a note is off, with the sign. A note in tune has no number.
+fn error(reading: &Reading) -> String {
+    let off = reading.tuned.is_some_and(|tuned| tuned != Tuned::In);
+    match reading
+        .cents
+        .filter(|_| off)
+        .map(|cents| cents.round() as i32)
+    {
+        None => String::new(),
+        Some(n) if n < 0 => format!("−{}", -n),
+        Some(n) => format!("+{n}"),
     }
 }
 
@@ -181,7 +180,7 @@ impl Sheet<'_> {
         let (large, small) = if place.dense {
             (64., 26.)
         } else {
-            (218., WORDS)
+            (LETTER, WORDS)
         };
         let digits = count.number.to_string();
         self.text(f, (LEFT, place.base), digits, large, number, Left);
@@ -242,19 +241,15 @@ impl Sheet<'_> {
             (said.letter, text())
         };
         self.letter(f, place, said.reading.key, letter);
-        let number = said.reading.cents.map(signed).unwrap_or_default();
-        let words = words(said.reading.tuned);
         let (top, base) = (place.top + 22., place.base);
+        let number = error(&said.reading);
+        self.text(f, (lane.number, base), number, CENTS, color, Right);
         if place.dense {
-            self.text(f, (lane.number, base), number, CENTS, color, Right);
-            self.text(f, (lane.number, base + 40.), words, 26., color, Right);
             self.name(f, (LEFT, base + 40.), &said.who, 26., color, 200.);
             if said.last {
                 self.text(f, (lane.number, base - 60.), "last", 26., text(), Right);
             }
         } else {
-            self.text(f, (lane.number, base - 48.), number, CENTS, color, Right);
-            self.text(f, (lane.number, base), words, WORDS, color, Right);
             self.name(f, (LEFT, top), &said.who, WORDS, color, 320.);
             if said.last {
                 self.text(f, (lane.number, top), "last", WORDS, text(), Right);
@@ -266,9 +261,9 @@ impl Sheet<'_> {
     /// whoever else plays.
     fn letter(&self, f: &mut Canvas, place: &Place, key: u8, color: Color) {
         let (size, small, gap) = if place.dense {
-            (64., 36., 6.)
+            (LOW_LETTER, 42., 7.)
         } else {
-            (218., 51., 10.)
+            (LETTER, 60., 12.)
         };
         let base = place.base;
         let (letter, accidental, octave) = note::parts(key);
@@ -344,9 +339,15 @@ mod tests {
     }
 
     #[test]
-    fn a_number_has_its_sign() {
-        for (cents, want) in [(-0.4, "0"), (-14.2, "−14"), (4.6, "+5")] {
-            assert_eq!(signed(cents), want);
+    fn only_a_note_that_is_off_has_a_number() {
+        for (cents, want) in [(-14.2, "−14"), (-2.4, ""), (0., ""), (2.4, ""), (4.6, "+5")] {
+            let reading = Reading {
+                key: 69,
+                since: 0.,
+                cents: Some(cents),
+                tuned: Some(Tuned::of(cents, None)),
+            };
+            assert_eq!(error(&reading), want, "{cents}");
         }
     }
 }

@@ -166,11 +166,10 @@ silence, or at once when the reading of the first one is gone.
   and 0.7 seconds after its start, so a fast run doesn't flash. A note that is
   played again keeps the color, as it keeps the number.
 - **The number** is the mean of the last 0.4 seconds, so a vibrato is read at
-  its middle. It changes 4 times a second.
-- **The words** are `in tune` within 5 cents. They stay until the note is more
-  than 7 cents off, and the letter is white for as long. When the pitch crosses
-  one of these edges, the number and the words change at once, so they never
-  contradict the color.
+  its middle. It changes 4 times a second. A note within 2 cents is in tune and
+  has no number, and stays so until it is more than 3 cents off. When the pitch
+  crosses one of these edges, the number changes at once, so it never
+  contradicts the color.
 - **The trace** runs along a middle line, which is the nearest note in tune.
   Above it the pitch is sharp and below it flat. It is the mean of the pitch,
   and each place of it has the color of its error. The band is 5 cents wide on

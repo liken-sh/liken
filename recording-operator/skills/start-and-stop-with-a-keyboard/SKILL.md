@@ -408,10 +408,10 @@ half a second.
   is red, a sharp one is blue, and a note in tune is white. The further off it
   is, the deeper the color. A semitone has 100 cents, and from 22 cents on the
   color is full. It takes a moment to come, so a run of fast notes stays white.
-- **The number** is how many cents the note is sharp or flat. It is the mean of
-  the last 0.4 seconds, so a vibrato is measured at its middle. Within 5 cents
-  the screen says `in tune`, and it says so until the note is more than 7 cents
-  off.
+- **The number** is how many cents the note is sharp, as in `+12`, or flat, as in
+  `−12`. It is the mean of the last 0.4 seconds, so a vibrato is measured at its
+  middle. A note within 2 cents is in tune and has no number. The number comes
+  back when the note is more than 3 cents off.
 - **The bar** under the letter is how loud you play. It is green while your
   sound is being saved, and grey when nobody saves it. The light mark is the
   highest level of the last moments. On Ready, the bar needs
@@ -425,7 +425,7 @@ half a second.
   you can look up after you played.
 
 **To tune a guitar,** play one string, let the others rest, and turn the peg
-until the letter is white and the screen says `in tune`.
+until the letter is white and has no number beside it.
 
 **To practice the intonation of a trumpet or a violin,** play a long note
 with your eyes away from the screen, and listen. Then look at the line before
