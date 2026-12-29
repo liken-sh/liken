@@ -179,7 +179,7 @@ func (c *control) noPlayer(now time.Time) string {
 	case kit.address == "" && ready.Message != "":
 		return ready.Message
 	}
-	return "The player doesn't answer"
+	return "The player isn't responding"
 }
 
 // turnPages hands the pages what is new, and the key that somebody pressed, or
@@ -255,13 +255,13 @@ func (c *control) hearLayers(ctx context.Context, now time.Time) {
 func playerFault(a playerAnswer) string {
 	switch a.outcome {
 	case playerRefused, playerNotNow:
-		return "The player can't play this. It says: " + a.message
+		return "Can't play this: " + a.message
 	case playerNoSink:
-		return "Nobody can hear the layers. " + a.message
+		return "You can't hear the layers. " + a.message
 	case playerGone:
-		return "The player didn't answer. Try again"
+		return "The player didn't respond. Try again"
 	case playerSlow:
-		return "The player didn't get the song in time. Try again"
+		return "The song took too long to load. Try again"
 	}
 	return ""
 }
@@ -278,7 +278,7 @@ func (c *control) carryOut(ctx context.Context, effects []effect) {
 		case muteInputs:
 			c.rack.mutes.press(do.Mixer, do.Inputs, do.Muted)
 		case startRecording:
-			c.roomWish = &roomWish{startRecording: do, why: "The take is cancelled, because the recorder wasn't ready within 20 seconds"}
+			c.roomWish = &roomWish{startRecording: do, why: "Take canceled: the recorder wasn't ready in time"}
 		case stopRecording:
 			c.stopRoom(ctx, do)
 		case writeSong:

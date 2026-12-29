@@ -182,7 +182,7 @@ func TestWhatTheScreenSaysWithoutASplitter(t *testing.T) {
 		{"a splitter that stays away", func(_ *testing.T, r *room) {
 			r.recorders.splitter.change(func() { r.recorders.splitter.down = true })
 			wait(splitterPatience + second)
-		}, backingFailed, "The splitter doesn't answer, so the keys can't change the song"},
+		}, backingFailed, "The splitter isn't responding"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -259,9 +259,9 @@ func TestAPartWithoutALetterHasNoKeyOnTheScreen(t *testing.T) {
 // the song. The splitter's own words don't.
 func TestTheMessageOfABackingTrackThatFailed(t *testing.T) {
 	cases := []struct{ name, said, want string }{
-		{"a cause", "PipeWire has no node named mixer", "The song can't be heard, because PipeWire has no node named mixer"},
-		{"a step that failed", "reading /model/model.json: No such file", "The song can't be heard. The splitter says: reading /model/model.json: No such file"},
-		{"a cause with an article", "The PipeWire client can't start", "The song can't be heard, because the PipeWire client can't start"},
+		{"a cause", "PipeWire has no node named mixer", "Can't play the song. PipeWire has no node named mixer"},
+		{"a step that failed", "reading /model/model.json: No such file", "Can't play the song: reading /model/model.json: No such file"},
+		{"a cause with an article", "The PipeWire client can't start", "Can't play the song. The PipeWire client can't start"},
 		{"no cause", "", ""},
 	}
 	for _, c := range cases {

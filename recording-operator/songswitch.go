@@ -101,9 +101,9 @@ func (r inputRow) deafens() string {
 	for _, track := range r.tracks {
 		switch {
 		case track.tap.Tap == "":
-			return fmt.Sprintf("A mute of %s could silence the splitter too, because the mixer hasn't said where its USB tap is. Check the tap at the mixer", r.name)
+			return fmt.Sprintf("Can't mute %s from here. It might cut off the splitter too. Check its USB tap at the mixer", r.name)
 		case track.tap.FollowsMute():
-			return fmt.Sprintf("A mute of %s would silence the splitter too, because its USB tap is after the mute. Move the tap before the mute", r.name)
+			return fmt.Sprintf("Can't mute %s from here. It would cut off the splitter too. Move its USB tap before the mute", r.name)
 		}
 	}
 	return ""
@@ -122,9 +122,9 @@ func (s songSwitch) otherWay() string {
 func (p *pages) silence(f facts) string {
 	switch {
 	case p.song != nil && p.song.run != nil && f.layersAt.silent():
-		return "The mixer mutes " + f.layersAt.name + ", so nobody can hear the layers and the click"
+		return "You can't hear the layers or click because " + f.layersAt.name + " is muted at the mixer"
 	case p.id() == pageMain && f.splits && f.song.playback.silent():
-		return "The mixer mutes " + f.song.playback.name + ", so nobody can hear the song"
+		return "You can't hear the song because " + f.song.playback.name + " is muted at the mixer"
 	}
 	return ""
 }

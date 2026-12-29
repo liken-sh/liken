@@ -236,7 +236,7 @@ fn no_row_moves_when_somebody_plays() {
 fn a_full_page_tells_its_faults_in_the_place_of_the_chart() {
     let (lines, _) = song::example("recording-rig");
     let rig: serde_json::Value = serde_json::from_str(lines.lines().next().unwrap()).unwrap();
-    let full = "The next try is at 19:35. The file server of the archive has no space left";
+    let full = "Trying again at 19:35. The file server of the archive has no space left";
     let failed = |directory: &str, message: &str| {
         let directory = format!("2031-04-{directory}");
         serde_json::json!({"state": "failed", "directory": directory, "message": message})
@@ -246,7 +246,7 @@ fn a_full_page_tells_its_faults_in_the_place_of_the_chart() {
         ("unsaved", failed("02T18-05-morning", full)),
     ];
     let press = "The key press started nothing. The mixer didn't answer within 5 seconds";
-    let tuner = "The tuner can't listen. Its pod has no access to the microphone";
+    let tuner = "The tuner isn't working. Its pod has no access to the microphone";
     let tuner = serde_json::json!({"state": "failed", "message": tuner});
     let mut all = sessions.to_vec();
     all.extend([("message", press.into()), ("tuner", tuner)]);

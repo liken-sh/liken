@@ -90,8 +90,8 @@ kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type
 
 Read the message also when the condition is `True`, because it ends with the
 warnings about the mixer. When the mixer mutes the playback while a song plays, the
-screen says so too, as in `The mixer mutes computer, so nobody can hear the layers and
-the click`. If it doesn't become `True`,
+screen says so too, as in `You can't hear the layers or click because computer is muted
+at the mixer`. If it doesn't become `True`,
 [The layers of a song don't work](https://liken.sh/recording/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work)
 has every reason. If a `NetworkPolicy` in the namespace denies incoming traffic,
 [let the operator and the screen reach the player](https://liken.sh/recording/docs/guides/install/#let-the-operator-and-the-screen-reach-the-player).
@@ -337,15 +337,15 @@ The next take uses it. The takes that you have stay where they are.
 
 | The page says | What to do |
 | --- | --- |
-| `The layers can be some milliseconds late, because nobody has measured the round trip` | [Measure it](#measure-the-round-trip). The page says it once for each start of the screen. |
-| `This take can be some milliseconds late, because the player hasn't compared the clocks yet` | The take is saved. Listen to it, and record it again if it is late. |
-| `The take is cancelled`, with a reason | Nothing of it is in the song. The recorder or the player wasn't ready in 20 seconds, or another session has the mixer. When that is over, press the key again. |
-| `Nobody can hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](https://liken.sh/recording/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
-| `The take isn't in the song yet`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
+| `Layers may be slightly out of time until you measure the round trip` | [Measure it](#measure-the-round-trip). The page says it once for each start of the screen. |
+| `This take may be slightly out of time` | The player hasn't compared its clock with the recorder's yet, so the take can be some milliseconds late. It is saved. Listen to it, and record it again if it is late. |
+| `Take canceled`, with a reason | Nothing of it is in the song. The recorder or the player wasn't ready in 20 seconds, the last session was still finishing, or another session has the mixer. When that is over, press the key again. |
+| `You can't hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](https://liken.sh/recording/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
+| `Your take isn't in the song yet`, or `Your take couldn't be added to the song`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
 | `files missing`, in the row of a layer | The files of its session aren't in the outbox or the archive, so the layer is silent. |
-| `The recording ended during the take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
-| `The recording ended, because nobody played for 30 minutes` | The song is still open. The next take starts another session. |
-| `Nobody knows which inputs of the session have sound`, with a reason | The old session has no layers yet. The archive or the player doesn't answer. |
+| `The recording stopped during your take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
+| `Recording stopped after 30 minutes without playing` | The song is still open. The next take starts another session. |
+| `Couldn't tell which inputs have sound`, with a reason | The old session has no layers yet. The archive or the player doesn't answer. |
 
 ## Turn it off
 

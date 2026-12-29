@@ -192,7 +192,7 @@ of the two channels is muted, you still hear the phone, and `S` mutes both.
 On the way to the split song, `S` also ends the mute of the inputs that take the
 playback's channels. It never mutes them, because the layers of a song and the click
 are there too. If the mixer mutes them while the song is split, the screen says so,
-as in `The mixer mutes computer, so nobody can hear the song`.
+as in `You can't hear the song because computer is muted at the mixer`.
 
 The screen has no key `S` until the `Mixer` reports the mutes of the phone's
 channels. The splitter keeps its mode until then, and one that has just started
@@ -214,7 +214,8 @@ The screen says what happens to the song:
 | `not ready for a song yet` | The splitter is starting. |
 | `you'll hear it in 7` | The song has started on the phone, and you hear it soon. |
 | `catching up` | The machine was too slow for a moment, and the song goes on when it can. If this happens often, another program needs the processors. |
-| A sentence in amber | Something is wrong, and it says what. Often nobody hears the song. If the splitter doesn't answer the screen, the whole song can play, and the keys do nothing. |
+| `The splitter isn't responding` | The whole song can still play, and the keys do nothing. |
+| `Can't play the song`, with a reason | You don't hear the song until that is fixed. |
 
 While you hear the phone itself, the word `direct` is in the row of the phone, and
 the line of the parts is dim. It still shows which ones are out when the song is

@@ -21,10 +21,10 @@ func (p *pages) draw(f facts) (*picturedPage, string) {
 	switch {
 	case p.song != nil:
 		if p.deaf(f) {
-			message = "Nobody can hear the layers. " + p.whyDeaf(f)
+			message = "You can't hear the layers. " + p.whyDeaf(f)
 		}
 		if s := p.song; s.taking() && s.run.alone && (f.player != nil || f.now.Sub(s.run.said) >= lostPatience) {
-			message = "The take goes on, and nobody can hear the layers. " + p.whyDeaf(f)
+			message = "Still recording, but you can't hear the layers. " + p.whyDeaf(f)
 		}
 		if message == "" && p.song.session != nil {
 			message = f.noSounds
@@ -43,7 +43,7 @@ func (p *pages) whyDeaf(f facts) string {
 	case f.noPlayer != "":
 		return f.noPlayer
 	}
-	return "The player doesn't answer"
+	return "The player isn't responding"
 }
 
 func (page *picturedPage) hint(works bool, keys, does string) {

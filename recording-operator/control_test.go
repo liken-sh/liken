@@ -354,7 +354,7 @@ func TestAPressWhileTheAPIServerIsAwayIsNeverSentLater(t *testing.T) {
 		r.expectPicture(t, stateUnknown, messageNoAPIServer)
 		r.tap()
 		wait(pressTimeout)
-		r.expectPicture(t, stateUnknown, "had no effect", "Press it again")
+		r.expectPicture(t, stateUnknown, "That didn't go through")
 		r.api.server.SetDown(false)
 		wait(2 * time.Minute)
 		r.expectRecordings(t, 0, 0)
@@ -372,7 +372,7 @@ func TestALostAnswerDoesntStartASecondSession(t *testing.T) {
 		r.api.change(func(a *fakeAPI) { a.mute, a.frozen = true, true })
 		r.tap()
 		wait(pressTimeout + second)
-		r.expectPicture(t, stateReady, "had no effect")
+		r.expectPicture(t, stateReady, "That didn't go through")
 		r.api.change(func(a *fakeAPI) { a.mute = false })
 		r.tap()
 		wait(second)
@@ -413,7 +413,7 @@ func TestASecondPressAfterALostStopStartsNothing(t *testing.T) {
 		r.api.freeze(true)
 		r.tap()
 		wait(pressTimeout + second)
-		if got := r.picture(t).Message; !strings.Contains(got, "Press it again") {
+		if got := r.picture(t).Message; !strings.Contains(got, "Try again") {
 			t.Errorf("the message is %q, want it to ask for another press", got)
 		}
 		r.network.loseAnswers(false)
@@ -484,7 +484,7 @@ func TestASessionThatNobodyPicksUp(t *testing.T) {
 			t.Errorf("the message is %q, want none at first", got)
 		}
 		wait(patience)
-		r.expectPicture(t, stateStarting, "The operator hasn't picked up the session yet")
+		r.expectPicture(t, stateStarting, "Waiting for the recording to start")
 	})
 }
 
@@ -494,7 +494,7 @@ func TestARefusedPressIsExplained(t *testing.T) {
 		r.api.change(func(a *fakeAPI) { a.overQuota[recordingsKind] = true })
 		r.tap()
 		wait(second)
-		r.expectPicture(t, stateReady, "had no effect", "exceeded quota")
+		r.expectPicture(t, stateReady, "That didn't work", "exceeded quota")
 		wait(complaintTime)
 		if got := r.picture(t).Message; got != "" {
 			t.Errorf("the message is %q, want it gone after %s", got, complaintTime)

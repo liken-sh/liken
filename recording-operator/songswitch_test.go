@@ -53,8 +53,8 @@ func TestTheKeySChoosesBetweenThePhoneAndTheSplitSong(t *testing.T) {
 		{"direct, with a tap after the mute", false, func(e *evening) {
 			e.f.song.phone.tracks[0].tap.Tap = "POST"
 			e.f.song.playback.channels[0][0].muted = new(true)
-		}, nil, "A mute of phone would silence the splitter too, because its USB tap is after the mute. Move the tap before the mute"},
-		{"direct, with a tap that the mixer hasn't reported", false, func(e *evening) { e.f.song.phone.tracks[1].tap.Tap = "" }, nil, "A mute of phone could silence the splitter too, because the mixer hasn't said where its USB tap is. Check the tap at the mixer"},
+		}, nil, "Can't mute phone from here. It would cut off the splitter too. Move its USB tap before the mute"},
+		{"direct, with a tap that the mixer hasn't reported", false, func(e *evening) { e.f.song.phone.tracks[1].tap.Tap = "" }, nil, "Can't mute phone from here. It might cut off the splitter too. Check its USB tap at the mixer"},
 		{"split, with a tap after the mute", true, func(e *evening) { e.f.song.phone.tracks[0].tap.Tap = "POST" }, []muteInputs{phone(false)}, ""},
 		{"direct, while a press for the split song waits", false, func(e *evening) {
 			e.f.song.phone.tracks[0].wanted, e.f.song.phone.tracks[1].wanted = new(true), new(true)
@@ -127,7 +127,7 @@ func TestWhatTheMixerSaysAboutThePhone(t *testing.T) {
 }
 
 func TestWhoHearsAMutedPlayback(t *testing.T) {
-	const song, layers = "The mixer mutes computer, so nobody can hear the song", "The mixer mutes computer, so nobody can hear the layers and the click"
+	const song, layers = "You can't hear the song because computer is muted at the mixer", "You can't hear the layers or click because computer is muted at the mixer"
 	muted := playbackInputs{"computer", [][]inputTrack{{{muted: new(true)}}, {{muted: new(true)}}}}
 	half := playbackInputs{"computer", [][]inputTrack{{{muted: new(true)}}, {{muted: new(false)}}}}
 	unmuting := playbackInputs{"computer", [][]inputTrack{{{muted: new(true), wanted: new(false)}}, {{muted: new(true), wanted: new(false)}}}}
@@ -349,7 +349,7 @@ func TestTheScreenSaysThatAMutedPlaybackSilencesTheSong(t *testing.T) {
 		}
 		r.recorders.splitter.says(backingLinePlaying)
 		wait(second)
-		if got, want := r.picture(t).Message, "The mixer mutes computer, so nobody can hear the song"; got != want {
+		if got, want := r.picture(t).Message, "You can't hear the song because computer is muted at the mixer"; got != want {
 			t.Errorf("the message is %q, want %q", got, want)
 		}
 	})

@@ -87,9 +87,9 @@ func (r inputRow) unsafe() string {
 	for _, track := range r.tracks {
 		switch {
 		case track.tap.Tap == "":
-			return fmt.Sprintf("A mute of %s could also silence its recording, because the mixer hasn't said where it takes the sound for USB", r.name)
+			return fmt.Sprintf("Can't mute %s from here. It might silence the recording too", r.name)
 		case track.tap.FollowsMute():
-			return fmt.Sprintf("A mute of %s would also silence its recording, because the mixer sends it over USB after the mute", r.name)
+			return fmt.Sprintf("Can't mute %s from here. It would silence the recording too", r.name)
 		}
 	}
 	return ""

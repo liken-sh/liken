@@ -132,7 +132,7 @@ func (s *soundFinder) ask(ctx context.Context, address, uid, directory string) b
 // request returns the sounds, or why there are none. final means that another
 // request would get the same answer.
 func (s *soundFinder) request(ctx context.Context, address, uid, directory string) (found map[string]soundSpan, why string, final bool) {
-	const failure = "Nobody knows which inputs of the session have sound, because "
+	const failure = "Couldn't tell which inputs have sound: "
 	ctx, cancel := context.WithTimeout(ctx, soundsPatience)
 	defer cancel()
 	query := url.Values{"recording": {uid}}
@@ -145,22 +145,22 @@ func (s *soundFinder) request(ctx context.Context, address, uid, directory strin
 	}
 	response, err := s.transport.RoundTrip(request)
 	if err != nil {
-		return nil, failure + "the player doesn't answer", false
+		return nil, failure + "the player isn't responding", false
 	}
 	defer func() { _ = response.Body.Close() }()
 	switch response.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return nil, failure + "the archive doesn't have it", true
+		return nil, failure + "it isn't in the archive", true
 	case http.StatusServiceUnavailable:
-		return nil, failure + "the player reads other sessions now", false
+		return nil, failure + "the player is busy", false
 	default:
 		said, _ := io.ReadAll(io.LimitReader(response.Body, 512))
 		return nil, fmt.Sprintf("%sthe player answered with %s: %s", failure, response.Status, strings.TrimSpace(string(said))), response.StatusCode == http.StatusBadRequest
 	}
 	var said sessionSounds
 	if err := json.NewDecoder(response.Body).Decode(&said); err != nil {
-		return nil, failure + "the player's answer ended early", false
+		return nil, failure + "the reply was cut off", false
 	}
 	found = map[string]soundSpan{}
 	for track, span := range said.Sounds {

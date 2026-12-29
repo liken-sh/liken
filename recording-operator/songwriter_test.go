@@ -310,7 +310,7 @@ func TestTheEditOfATakeSurvivesAnAPIServerThatIsAway(t *testing.T) {
 		d.expect(t, " 96 [t1]", " 96 []")
 		d.expectFailures(t, noAnswer, noAnswer)
 		wait(10 * time.Minute)
-		if got := d.writer.trouble(writtenName); got != "The take isn't in the song yet, because the API server doesn't answer" {
+		if got := d.writer.trouble(writtenName); got != "Your take isn't in the song yet. Can't reach the cluster" {
 			t.Errorf("control says %q", got)
 		}
 		d.network.fail(nil)
@@ -362,8 +362,8 @@ func TestARefusedEdit(t *testing.T) {
 		d.editTake(takes("t1"))
 		wait(second)
 		d.expect(t, " 96 [t1]", " 96 []")
-		d.expectFailures(t, "The key press had no effect. The API server refused it: Song x is invalid: spec.click.beatsPerMinute: must be at most 240")
-		if got := d.writer.trouble(writtenName); !strings.HasPrefix(got, "The take isn't in the song yet, because the API server refuses it: Song x") {
+		d.expectFailures(t, "That didn't work: Song x is invalid: spec.click.beatsPerMinute: must be at most 240")
+		if got := d.writer.trouble(writtenName); !strings.HasPrefix(got, "Your take couldn't be added to the song: Song x") {
 			t.Errorf("control says %q", got)
 		}
 		d.network.reach(d.api.server)
@@ -373,7 +373,7 @@ func TestARefusedEdit(t *testing.T) {
 }
 
 func TestASongThatSomebodyDeleted(t *testing.T) {
-	const gone = "The Song " + writtenName + " is gone, so nothing can change it"
+	const gone = "This song was deleted"
 	replace := func(d *songDesk) {
 		d.api.remove(songsKind, writtenKey)
 		next := aNewSong()
@@ -439,7 +439,7 @@ func TestANameThatAnotherSongHas(t *testing.T) {
 		d.create(aNewSong())
 		d.edit(tempo(120))
 		synctest.Wait()
-		const taken = "The key press had no effect. The API server refused the Song " + writtenName + ": another Song has that name"
+		const taken = "That didn't work: the API server refused the Song " + writtenName + ": another Song has that name"
 		d.expectFailures(t, taken, taken)
 		d.expect(t, "nothing", " 96 []")
 	})

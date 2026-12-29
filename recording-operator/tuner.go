@@ -29,8 +29,8 @@ const (
 	// turned the mixer on.
 	tunerPatience = 10 * time.Second
 
-	messageCantListen    = "The tuner can't listen. "
-	messageNothingToTune = "The tuner has nothing to follow, because every channel of the session carries an instrument or a backing track of the Studio"
+	messageCantListen    = "The tuner isn't working. "
+	messageNothingToTune = "No free input for the tuner to listen to"
 )
 
 // picturedTuner is absent for a Recorder without a tuner.

@@ -47,7 +47,7 @@ func (c *control) startRoom(ctx context.Context, f facts) {
 		c.roomWish = nil
 		c.pages.recordingFailed(f, wish.why)
 	case c.reachable && f.room.shown != nil && !f.room.shown.Active():
-		wish.why = "The take is cancelled, because the last session hasn't ended yet"
+		wish.why = "Take canceled: the last session is still finishing"
 	case !f.now.Before(wish.next):
 		wish.sending = true
 		asked := wish.startRecording
@@ -120,16 +120,16 @@ func (p presser) recordFor(ctx context.Context, do startRecording) roomAnswer {
 		// Only the answer of the last request got lost.
 		return result
 	case now.active() != nil:
-		result.complaint = "The take is cancelled, because another session is being recorded"
+		result.complaint = "Take canceled: something else is recording"
 		return result
 	case now.shown != nil:
-		result.complaint, result.later = "The take is cancelled, because the last session hasn't ended yet", true
+		result.complaint, result.later = "Take canceled: the last session is still finishing", true
 		return result
 	case now.recorder == nil:
-		result.complaint = "The Recorder of this screen doesn't exist any more"
+		result.complaint = "This screen's Recorder was deleted"
 		return result
 	case now.blocked != "":
-		result.complaint = "The take is cancelled. " + now.blocked
+		result.complaint = "Take canceled. " + now.blocked
 		return result
 	}
 	wanted := now.recorder.NewRecording(do.Name)

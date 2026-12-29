@@ -103,10 +103,10 @@ func (p *pages) finish(f facts, end int64) {
 	_, measured := f.late()
 	switch {
 	case !r.placing.sure() || !r.placing.compared():
-		p.complain(f, "This take can be some milliseconds late, because the player hasn't compared the clocks yet")
+		p.complain(f, "This take may be slightly out of time")
 	case !measured && !p.saidLate:
 		p.saidLate = true
-		p.complain(f, "The layers can be some milliseconds late, because nobody has measured the round trip")
+		p.complain(f, "Layers may be slightly out of time until you measure the round trip")
 	}
 }
 

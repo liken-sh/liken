@@ -45,5 +45,5 @@ func (p *pages) endIdle(f facts, levels []heardLevel) {
 	p.idle.ended = held.Metadata.UID
 	p.ended = held.Metadata.UID
 	p.do(stopRecording{Name: held.Metadata.Name, UID: held.Metadata.UID})
-	p.complain(f, "The recording ended, because nobody played for 30 minutes")
+	p.complain(f, "Recording stopped after 30 minutes without playing")
 }

@@ -126,8 +126,8 @@ func TestOneKeyMutesThreeMicrophonesWithOnePatch(t *testing.T) {
 
 func TestWhatBecomesOfAMute(t *testing.T) {
 	const (
-		again   = "The key press had no effect, because the API server didn't answer. Press it again"
-		tooLate = "Nobody knows whether the key press had an effect, because studio-operator didn't answer. Look at the mixer"
+		again   = "That didn't go through. Try again"
+		tooLate = "Not sure that worked. Check the mixer"
 	)
 	fails := func(reason string) func(*testing.T, *desk) {
 		return func(t *testing.T, d *desk) { d.answers(t, studio.ResultFailed, reason) }
@@ -140,20 +140,22 @@ func TestWhatBecomesOfAMute(t *testing.T) {
 		// at is when the screen says it.
 		at   time.Duration
 		want string
+		// cause is what the log says, because the screen doesn't.
+		cause string
 	}{
-		{"the mixer is off", func(*desk) {}, fails(studio.ReasonUnreachable), 0, "The key press had no effect, because the mixer doesn't answer"},
-		{"the mixer is silent", func(*desk) {}, fails(studio.ReasonNotConfirmed), 0, "Nobody knows whether the key press had an effect, because the mixer didn't confirm it. Look at the mixer"},
-		{"a wrong input", func(*desk) {}, fails(studio.ReasonUnknownInput), 0, "The key press had no effect, because the mixer has no such input"},
-		{"a late command", func(*desk) {}, fails(studio.ReasonExpired), 0, "The key press had no effect, because it reached studio-operator too late. Press it again"},
-		{"a new reason", func(*desk) {}, fails("Locked"), 0, `The key press had no effect. studio-operator says "Locked"`},
-		{"no studio-operator", func(*desk) {}, nothing, muteLimit, tooLate},
+		{"the mixer is off", func(*desk) {}, fails(studio.ReasonUnreachable), 0, "The mixer isn't responding", `studio-operator says "Unreachable"`},
+		{"the mixer is silent", func(*desk) {}, fails(studio.ReasonNotConfirmed), 0, "Not sure that worked. Check the mixer", `studio-operator says "NotConfirmed"`},
+		{"a wrong input", func(*desk) {}, fails(studio.ReasonUnknownInput), 0, "The mixer doesn't have that input", `studio-operator says "UnknownInput"`},
+		{"a late command", func(*desk) {}, fails(studio.ReasonExpired), 0, again, `studio-operator says "Expired"`},
+		{"a new reason", func(*desk) {}, fails("Locked"), 0, `That didn't work: studio-operator says "Locked"`, `studio-operator says "Locked"`},
+		{"no studio-operator", func(*desk) {}, nothing, muteLimit, tooLate, "studio-operator didn't answer"},
 		{"no permission", func(d *desk) { d.api.forbidden[mixersKind] = true }, func(_ *testing.T, d *desk) {
 			d.api.change(func(a *fakeAPI) { a.forbidden[mixersKind] = false })
-		}, 0, "FORBIDDEN"},
-		{"an old CRD", func(d *desk) { d.api.pruned = map[string]bool{"mixers commands": true} }, nothing, 0, "The key press had no effect, because the studio-operator of this cluster is too old to mute an input"},
-		{"no API server", func(d *desk) { d.network.fail(syscall.ECONNREFUSED) }, nothing, muteLimit, again},
-		{"a fault of the API server", func(d *desk) { d.api.refusals = 1 }, nothing, muteLimit, again},
-		{"a lost answer", func(d *desk) { d.network.loseAnswers(true) }, nothing, muteLimit, tooLate},
+		}, 0, again, "the API server refused it with 403"},
+		{"an old CRD", func(d *desk) { d.api.pruned = map[string]bool{"mixers commands": true} }, nothing, 0, "Update studio-operator to mute from here", "its CRD has no status.commands"},
+		{"no API server", func(d *desk) { d.network.fail(syscall.ECONNREFUSED) }, nothing, muteLimit, again, "the API server didn't answer"},
+		{"a fault of the API server", func(d *desk) { d.api.refusals = 1 }, nothing, muteLimit, again, "the API server didn't answer"},
+		{"a lost answer", func(d *desk) { d.network.loseAnswers(true) }, nothing, muteLimit, tooLate, "studio-operator didn't answer"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -170,10 +172,13 @@ func TestWhatBecomesOfAMute(t *testing.T) {
 					wait(1)
 				}
 				got := d.look(t)
-				if len(got) != 1 || !reflect.DeepEqual(got[0].inputs, []string{"9"}) || c.want != "FORBIDDEN" && got[0].message != c.want || !strings.Contains(got[0].message, "key press") {
+				if len(got) != 1 || !reflect.DeepEqual(got[0].inputs, []string{"9"}) || got[0].message != c.want {
 					t.Errorf("the faults are %q, want %q", got, c.want)
 				}
 				d.expectNothingWaits(t)
+				if log := strings.Join(d.logs, "\n"); !strings.Contains(log, c.cause) {
+					t.Errorf("the log is %q, want the cause %q", log, c.cause)
+				}
 				for _, line := range d.logs {
 					if strings.Contains(line, "9") {
 						t.Errorf("the log names the input: %s", line)
@@ -197,7 +202,7 @@ func TestTheLogDoesNotSayWhichInputTheAPIServerRefused(t *testing.T) {
 		if want := []string{"muting at the Mixer rack: the API server refused it with 422"}; !slices.Equal(d.logs, want) {
 			t.Errorf("the log is %q, want %q", d.logs, want)
 		}
-		d.expectFaults(t, muteFault{rackKey, []string{"9"}, "The key press had no effect. The API server refused it: Mixer rack is invalid: status.commands.mute.9.at"})
+		d.expectFaults(t, muteFault{rackKey, []string{"9"}, "That didn't work: Mixer rack is invalid: status.commands.mute.9.at"})
 	})
 }
 
@@ -206,7 +211,7 @@ func TestAMixerThatIsGone(t *testing.T) {
 		d := newDesk(t)
 		d.mutes.press("attic", []string{studio.AuxInputKey}, true)
 		synctest.Wait()
-		d.expectFaults(t, muteFault{"attic", []string{studio.AuxInputKey}, "The key press had no effect, because the cluster has no Mixer named attic"})
+		d.expectFaults(t, muteFault{"attic", []string{studio.AuxInputKey}, "There's no Mixer named attic"})
 	})
 }
 

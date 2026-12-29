@@ -169,7 +169,7 @@ func TestATunerWithoutAChannelSaysSo(t *testing.T) {
 		r := newTunedRoom(t, nil, func(w *world) {
 			w.addSynth(func(s *studio.Studio) { s.Spec.Instruments[0].Returns = []string{"drums", "vocal"} })
 		})
-		r.expectTuner(t, tunerFailed, "nothing to follow")
+		r.expectTuner(t, tunerFailed, "No free input")
 		r.expectPicture(t, stateReady)
 		if _, asked := r.audio.streams(); asked != 0 {
 			t.Errorf("the tuner asked %d times for sound that it doesn't need", asked)
@@ -325,7 +325,7 @@ func TestATunerWhileTheStudioIsntReady(t *testing.T) {
 		wait(5 * second)
 		r.expectTuner(t, tunerStarting)
 		wait(10 * time.Minute)
-		r.expectTuner(t, tunerFailed, "The tuner can't listen. ", "Turn the mixer on")
+		r.expectTuner(t, tunerFailed, "The tuner isn't working. ", "Turn the mixer on")
 		if _, asked := r.audio.streams(); asked != 1 {
 			t.Errorf("the tuner asked %d times for a mixer that is off, want only the first time", asked)
 		}
@@ -343,12 +343,12 @@ func TestATunerThatStartsWithoutAReadyStudio(t *testing.T) {
 		change func(*studio.Studio)
 		want   []string
 	}{
-		{"the mixer is off", mixerOff, []string{"The tuner can't listen. The audio interface of practice-room isn't available", "Turn the mixer on"}},
+		{"the mixer is off", mixerOff, []string{"The tuner isn't working. The audio interface of practice-room isn't available", "Turn the mixer on"}},
 		{"another reason", func(s *studio.Studio) {
 			s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason, s.Status.Conditions[0].Message = "False", "SeveralMatches", "Two Sources match rack"
-		}, []string{"The tuner can't listen. ", "SeveralMatches: Two Sources match rack"}},
-		{"no condition yet", func(s *studio.Studio) { s.Status = studio.StudioStatus{} }, []string{"The tuner can't listen. ", "hasn't written its Ready condition yet"}},
-		{"a channel that isn't there", func(s *studio.Studio) { s.Spec.Groups = nil }, []string{"The tuner can't listen. ", "drums"}},
+		}, []string{"The tuner isn't working. ", "SeveralMatches: Two Sources match rack"}},
+		{"no condition yet", func(s *studio.Studio) { s.Status = studio.StudioStatus{} }, []string{"The tuner isn't working. ", "hasn't written its Ready condition yet"}},
+		{"a channel that isn't there", func(s *studio.Studio) { s.Spec.Groups = nil }, []string{"The tuner isn't working. ", "drums"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -501,12 +501,12 @@ kubectl -n liken-system rollout status deployment/audio-api
 kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
 ```
 
-If the `Studio` isn't ready for 10 seconds, the line says "The tuner can't
-listen" and why, such as that the mixer is off. The tuner starts by itself when
+If the `Studio` isn't ready for 10 seconds, the line says "The tuner
+isn't working" and why, such as that the mixer is off. The tuner starts by itself when
 the `Studio` is ready.
 
-The line can also say that the tuner has nothing to follow, because every
-channel of the session carries an instrument or a backing track of the `Studio`. Then add a
+The line can also say "No free input for the tuner to listen to". Every channel of
+the session carries an instrument or a backing track of the `Studio` then. Add a
 microphone to `spec.channels` of the `Recorder`.
 
 The screen's container `control` listens, so its log can say more:
@@ -589,7 +589,7 @@ If `PlayAlongReady` is `True` and something is still wrong:
   `Reachable` condition of the `Mixer`. If that is `True`, apply the
   [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the operator's version again.
 - **A letter does nothing.** If the screen says `direct`, press `S` first. Look at
-  the keys on the screen, because each model has its own. If the screen says that the splitter doesn't answer, a
+  the keys on the screen, because each model has its own. If the screen says "The splitter isn't responding", a
   `NetworkPolicy` can keep the screen from [reaching
   it](https://liken.sh/recording/docs/guides/install/#let-the-operator-and-the-screen-reach-the-splitter).
   If nothing changes, the log of `control` has the answer of the API server:
@@ -645,7 +645,7 @@ If `LayersReady` is `True` and something is still wrong:
   trip](https://liken.sh/recording/docs/guides/record-a-song-in-layers/#measure-the-round-trip).
 - **A layer has the wrong sound.** Select it and press `I` until its row has the right
   input.
-- **The page says that the player doesn't answer.** A `NetworkPolicy` can keep the
+- **The page says "The player isn't responding".** A `NetworkPolicy` can keep the
   screen from [reaching
   it](https://liken.sh/recording/docs/guides/install/#let-the-operator-and-the-screen-reach-the-player).
 - **`enter` does nothing on Ready.** The screen can't read the `Song`s. Apply the
@@ -675,18 +675,18 @@ kubectl -n music logs deployment/practice-screen -c control
 kubectl -n music logs deployment/practice-screen -c screen
 ```
 
-- **Unknown, and the API server doesn't answer.** The machine has no
+- **Unknown, and "Can't reach the cluster".** The machine has no
   connection to the API server. A session that is running goes on without
   it. While the recorder still answers, the screen shows Recording, and says
-  that the space bar can't end the session. When the connection is back, the
+  that the space bar can't stop the recording. When the connection is back, the
   screen can take up to a minute.
-- **Unknown, and the recorder doesn't answer.** During a session, that is
+- **Unknown, and "The recorder isn't responding".** During a session, that is
   usually a `NetworkPolicy`.
   [Let the operator reach the recorders](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders)
   has the rule for the screen.
-- **Unknown, and the message is about the control container.** The two
+- **Unknown, and "Lost contact with the recorder's controls".** The two
   containers of the pod don't understand each other, or `control` doesn't run.
-  Look at its log.
+  The log of `screen` says which, and the log of `control` says why.
 - **Dark, also with `darkAfter: 0s`.** Look at the log of `screen`, and
   check that the `ResourceClaimTemplate` selects the monitor that you mean.
 - **Dark, and `screen` ended with exit code 8.** The window showed an old
@@ -699,7 +699,7 @@ kubectl -n music logs deployment/practice-screen -c screen
 
 It stays lit while it has something to say. Read the screen: a message in
 amber, such as that the mixer is off, or a session that is still being
-saved, isn't saved yet, or needs help, keeps it lit until that is over. So
+saved, isn't saved yet, or couldn't be saved, keeps it lit until that is over. So
 does `darkAfter: 0s`. With `spec.live` or `spec.tuner`,
 [sound in the room](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#when-the-screen-goes-dark)
 starts the time again.
@@ -748,7 +748,8 @@ At its foot, the screen shows what the session waits for, such as a
 `Source` that is [muted](#the-source-is-muted-or-scaled). The session starts by
 itself when that is over. To prevent that, press the space bar again.
 
-If the message says that the operator hasn't picked up the session yet, check that
+If the message is "Waiting for the recording to start", the operator hasn't picked up
+the session yet. Check that
 `recording-operator` runs, and read its log:
 
 ```sh
@@ -758,9 +759,9 @@ kubectl -n liken-system logs deployment/recording-operator
 
 ### The space bar does nothing
 
-The screen says why when it knows. After a press that failed, it says "The key
-press had no effect" and the cause for 30 seconds, and you can press again. "No
-keyboard with a space bar answers" means that the keyboard of the claim is
+The screen says why when it knows. After a press that failed, it says
+"That didn't go through" or "That didn't work" for 30 seconds, and you can press again.
+The log of `control` has the cause. "No keyboard found" means that the keyboard of the claim is
 unplugged or can't be read. If the screen says nothing:
 
 - **Is it the right keyboard?** Only the one in the claim works.

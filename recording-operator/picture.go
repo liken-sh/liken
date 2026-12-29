@@ -119,9 +119,9 @@ const (
 )
 
 const (
-	messageNoAPIServer = "The API server doesn't answer"
-	messageNoRecorder  = "The recorder doesn't answer, so it isn't known whether audio is being saved"
-	messageNoStart     = "The space bar can't start a session. "
+	messageNoAPIServer = "Can't reach the cluster"
+	messageNoRecorder  = "The recorder isn't responding. Your audio may not be saving"
+	messageNoStart     = "Can't record. "
 )
 
 // sight is what the API server says about the studio.
@@ -429,7 +429,7 @@ func draw(s sight, h hearing, m moment) picture {
 	case m.complaint != "":
 		p.Message = m.complaint
 	case p.Message == "" && m.keyboardLost:
-		p.Message = "No keyboard with a space bar answers, so the key has no effect"
+		p.Message = "No keyboard found"
 	}
 	return p
 }
@@ -439,7 +439,7 @@ func idleState(s sight, m moment) (state, message string) {
 	case !m.reachable:
 		return stateUnknown, messageNoAPIServer
 	case s.recorder == nil:
-		return stateUnknown, "The Recorder of this screen doesn't exist any more"
+		return stateUnknown, "This screen's Recorder was deleted"
 	case s.blocked != "":
 		return stateReady, messageNoStart + s.blocked
 	}
@@ -454,7 +454,7 @@ func sessionState(r *recording.Recording, h hearing, m moment) (state, message s
 	reported, _ := conditions.Find(r.Status.Conditions, conditionCapturing)
 	switch {
 	case !m.reachable && saves && r.Active():
-		return stateRecording, messageNoAPIServer + ", so the space bar can't end the session"
+		return stateRecording, messageNoAPIServer + ", so the space bar can't stop the recording"
 	case !m.reachable:
 		return stateUnknown, messageNoAPIServer
 	case !r.Active():
@@ -462,7 +462,7 @@ func sessionState(r *recording.Recording, h hearing, m moment) (state, message s
 			return stateStopping, ""
 		}
 		if r.Status.EndedAt == nil {
-			return stateStopping, "The operator hasn't stopped the recorder yet"
+			return stateStopping, "Waiting for the recording to stop"
 		}
 		archive, _ := conditions.Find(r.Status.Conditions, conditionArchived)
 		return stateStopping, archive.Message
@@ -481,7 +481,7 @@ func sessionState(r *recording.Recording, h hearing, m moment) (state, message s
 		return stateInterrupted, reported.Message
 	}
 	if reported.Reason == "" && m.now.Sub(m.since) >= patience {
-		return stateStarting, "The operator hasn't picked up the session yet"
+		return stateStarting, "Waiting for the recording to start"
 	}
 	return stateStarting, m.patient(reported.Reason, reported.Message)
 }
@@ -506,9 +506,9 @@ func warningOf(r *recording.Recording, h hearing, now time.Time) string {
 	case h.warnings.slow != "":
 		return h.warnings.slow
 	case h.warnings.low != "":
-		return "The outbox has space for less than an hour of audio"
+		return "Less than an hour of disk space left"
 	case limited && due.Sub(now) < limitWarning:
-		return fmt.Sprintf("The session ends at %s, when it reaches its limit of %s", clock(r, due), r.Spec.MaxDuration)
+		return fmt.Sprintf("Recording stops at %s, at the %s limit", clock(r, due), r.Spec.MaxDuration)
 	}
 	return ""
 }
@@ -550,11 +550,11 @@ func lastOf(r *recording.Recording, now time.Time) *picturedLast {
 	case found.retryAt != nil:
 		// The time comes first, because the screen cuts the end of a text
 		// that is too long for it.
-		tense := "is"
+		again := "Trying again"
 		if !now.Before(*found.retryAt) {
-			tense = "was due"
+			again = "Was due to try again"
 		}
-		last.Message = fmt.Sprintf("The next try %s at %s. %s", tense, clock(r, *found.retryAt), found.message)
+		last.Message = fmt.Sprintf("%s at %s. %s", again, clock(r, *found.retryAt), found.message)
 	default:
 		last.Message = found.message
 	}

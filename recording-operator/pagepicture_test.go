@@ -238,8 +238,8 @@ func TestTheExamplesOfThePages(t *testing.T) {
 	cases := examplePages()
 	// The message of any other example is the one of the room.
 	messages := map[string]string{
-		"main-mute-refused":  "A mute of bass would also silence its recording, because the mixer sends it over USB after the mute",
-		"song-player-failed": "Nobody can hear the layers. The Sink liken.audio.card0-pcm0p is gone. Check that the mixer is on",
+		"main-mute-refused":  "Can't mute bass from here. It would silence the recording too",
+		"song-player-failed": "You can't hear the layers. The Sink liken.audio.card0-pcm0p is gone. Check that the mixer is on",
 	}
 	examples, err := filepath.Glob("screen/testdata/page-*.json")
 	if err != nil || len(examples) != len(cases) {

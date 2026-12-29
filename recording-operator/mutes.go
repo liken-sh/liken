@@ -135,14 +135,21 @@ func (m *mutes) look(mixers []studio.Mixer) {
 			status = mixers[at].Status
 		}
 		failed := map[string][]string{}
+		causes := map[string]bool{}
 		for input, id := range each.commands {
-			outcome := each.outcome(status, input, id)
+			outcome, cause := each.outcome(status, input, id)
 			if outcome != muteWaits {
 				delete(each.commands, input)
 			}
 			if outcome != muteWaits && outcome != "" {
 				failed[outcome] = append(failed[outcome], input)
+				causes[cause] = true
 			}
+		}
+		// The screen has only what to do. The log has the cause, and never the
+		// input, because that would say which key somebody pressed.
+		for _, cause := range slices.Sorted(maps.Keys(causes)) {
+			m.log(fmt.Sprintf("muting at the Mixer %s: %s", each.mixer, cause))
 		}
 		for _, message := range slices.Sorted(maps.Keys(failed)) {
 			m.fail(each.mixer, failed[message], message)
@@ -154,49 +161,50 @@ func (m *mutes) look(mixers []studio.Mixer) {
 // muteWaits is the outcome of a command without a result.
 const muteWaits = "waits"
 
-// outcome returns what the screen says about one command, or an empty text when
-// the mixer did what it says or somebody else gave a newer one.
-func (p *mutePress) outcome(status studio.MixerStatus, input, id string) string {
+// outcome returns what the screen says about one command, and the cause for the
+// log. Both are empty when the mixer did what it says or somebody else gave a
+// newer one.
+func (p *mutePress) outcome(status studio.MixerStatus, input, id string) (message, cause string) {
 	if status.Commands != nil {
 		held := status.Commands.Mute[input].ID
 		if held == id {
 			p.arrived[input] = true
 		} else if p.arrived[input] {
-			return ""
+			return "", ""
 		}
 	}
 	if status.Results != nil {
 		if result := status.Results.Mute[input]; result.ID == id {
 			if result.Result == studio.ResultConfirmed {
-				return ""
+				return "", ""
 			}
-			return failedMute(result.Reason)
+			return failedMute(result.Reason), fmt.Sprintf("studio-operator says %q", result.Reason)
 		}
 	}
 	switch {
 	case time.Since(p.at) < muteLimit:
-		return muteWaits
+		return muteWaits, ""
 	case mutedAt(status, input) == p.muted && p.arrived[input]:
 		// The result got lost, and the mute didn't.
-		return ""
+		return "", ""
 	case !p.answered && !p.arrived[input]:
-		return "The key press had no effect, because the API server didn't answer. Press it again"
+		return noAnswer, "the API server didn't answer"
 	}
-	return "Nobody knows whether the key press had an effect, because studio-operator didn't answer. Look at the mixer"
+	return "Not sure that worked. Check the mixer", "studio-operator didn't answer"
 }
 
 func failedMute(reason string) string {
 	switch reason {
 	case studio.ReasonUnreachable:
-		return "The key press had no effect, because the mixer doesn't answer"
+		return "The mixer isn't responding"
 	case studio.ReasonNotConfirmed:
-		return "Nobody knows whether the key press had an effect, because the mixer didn't confirm it. Look at the mixer"
+		return "Not sure that worked. Check the mixer"
 	case studio.ReasonUnknownInput:
-		return "The key press had no effect, because the mixer has no such input"
+		return "The mixer doesn't have that input"
 	case studio.ReasonExpired:
-		return "The key press had no effect, because it reached studio-operator too late. Press it again"
+		return noAnswer
 	}
-	return "The key press had no effect. studio-operator says " + strconv.Quote(reason)
+	return "That didn't work: studio-operator says " + strconv.Quote(reason)
 }
 
 // mutedAt reports whether the mixer says that an input is muted.
@@ -284,7 +292,7 @@ func (m *mutes) send(ctx context.Context, mixer string, commands map[string]stud
 	switch {
 	case status == http.StatusNotFound:
 		m.log(fmt.Sprintf("muting at the Mixer %s: the cluster has no such Mixer", mixer))
-		return fmt.Sprintf("The key press had no effect, because the cluster has no Mixer named %s", mixer), true
+		return "There's no Mixer named " + mixer, true
 	case err != nil && refuses(status):
 		// The API server's message can have the input in it.
 		m.log(fmt.Sprintf("muting at the Mixer %s: the API server refused it with %d", mixer, status))
@@ -299,7 +307,7 @@ func (m *mutes) send(ctx context.Context, mixer string, commands map[string]stud
 	case written.Status.Commands == nil:
 		// The API server drops a field that the CRD doesn't have.
 		m.log(fmt.Sprintf("muting at the Mixer %s: its CRD has no status.commands. Apply the manifests of studio-operator again", mixer))
-		return "The key press had no effect, because the studio-operator of this cluster is too old to mute an input", true
+		return "Update studio-operator to mute from here", true
 	}
 	return "", true
 }

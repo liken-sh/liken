@@ -153,9 +153,9 @@ func TestAnOldSessionThatNobodyCanRead(t *testing.T) {
 		words string
 		rows  int
 	}{
-		{"not in the archive", func(p *fakePlayer) { p.sounds[recordingUID] = "" }, func(*fakePlayer) {}, "the archive doesn't have it", 2},
-		{"the player is busy", func(p *fakePlayer) { p.refuses["/sounds"] = http.StatusServiceUnavailable }, func(p *fakePlayer) { delete(p.refuses, "/sounds") }, "reads other sessions", 4},
-		{"half an answer", func(p *fakePlayer) { p.sounds[recordingUID] = oldSounds[:40] }, func(p *fakePlayer) { p.sounds[recordingUID] = oldSounds }, "ended early", 4},
+		{"not in the archive", func(p *fakePlayer) { p.sounds[recordingUID] = "" }, func(*fakePlayer) {}, "it isn't in the archive", 2},
+		{"the player is busy", func(p *fakePlayer) { p.refuses["/sounds"] = http.StatusServiceUnavailable }, func(p *fakePlayer) { delete(p.refuses, "/sounds") }, "the player is busy", 4},
+		{"half an answer", func(p *fakePlayer) { p.sounds[recordingUID] = oldSounds[:40] }, func(p *fakePlayer) { p.sounds[recordingUID] = oldSounds }, "the reply was cut off", 4},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -185,12 +185,12 @@ func TestATakeThatGetsNoRecording(t *testing.T) {
 		words   string
 		created int
 	}{
-		{"the API server is away", func(r *layeredRoom) { r.api.server.SetDown(true) }, "the API server didn't answer", 0},
+		{"the API server is away", func(r *layeredRoom) { r.api.server.SetDown(true) }, noAnswer, 0},
 		{"a quota", func(r *layeredRoom) { r.api.change(func(a *fakeAPI) { a.overQuota[recordingsKind] = true }) }, "exceeded quota", 0},
 		{"somebody else was faster", func(r *layeredRoom) {
 			r.api.freeze(true)
 			r.api.put(recordingsKind, tuesdayPractice())
-		}, "another session is being recorded", 1},
+		}, "something else is recording", 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -247,7 +247,7 @@ func TestAnEscThatDidNotArrive(t *testing.T) {
 		r.api.server.SetDown(true)
 		r.key("esc")
 		r.goOn(6 * second)
-		r.expectPicture(t, stateRecording, "API server didn't answer")
+		r.expectPicture(t, stateRecording, noAnswer)
 		r.api.server.SetDown(false)
 		r.goOn(40 * second)
 		r.expectRecordings(t, 1, 1)
@@ -266,10 +266,10 @@ func TestWhatThePlayerRefuses(t *testing.T) {
 		act   func(*fakePlayer)
 		words string
 	}{
-		{"the song", func(p *fakePlayer) { p.refuses["/load"] = http.StatusBadRequest }, "The player can't play this"},
-		{"the command", func(p *fakePlayer) { p.refuses["/play"] = http.StatusConflict }, "The player can't play this"},
-		{"no Sink", func(p *fakePlayer) { p.refuses["/play"] = http.StatusServiceUnavailable }, "Nobody can hear the layers"},
-		{"a song that takes long", func(p *fakePlayer) { p.slow["/load"] = 4 * second }, "didn't get the song in time"},
+		{"the song", func(p *fakePlayer) { p.refuses["/load"] = http.StatusBadRequest }, "Can't play this"},
+		{"the command", func(p *fakePlayer) { p.refuses["/play"] = http.StatusConflict }, "Can't play this"},
+		{"no Sink", func(p *fakePlayer) { p.refuses["/play"] = http.StatusServiceUnavailable }, "You can't hear the layers"},
+		{"a song that takes long", func(p *fakePlayer) { p.slow["/load"] = 4 * second }, "took too long to load"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -338,7 +338,7 @@ func TestAMuteThatTheMixerDidNotDoIsOnThePage(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.hit(keyNamed("3").code)
 		wait(muteLimit + second)
-		r.expectPicture(t, stateReady, "studio-operator didn't answer")
+		r.expectPicture(t, stateReady, "Not sure that worked")
 		if row := r.picture(t).Page.Rows[2]; row.Muted {
 			t.Errorf("the row is %+v, want what the mixer says", row)
 		}
@@ -386,7 +386,7 @@ func TestTheRoomIsNotSavedAnyMoreInTheMiddleOfATake(t *testing.T) {
 		{"the recorder starts again", func(r *layeredRoom, _ string) { r.recorders.say(lineConnecting) }, "", "| kick *1:0.0+9 "},
 		{"kubectl ends the session", func(r *layeredRoom, key string) {
 			r.api.edit(recordingsKind, key, func(o object) { o["spec"].(object)["armed"] = false })
-		}, "The recording ended during the take", "| kick *1:0.0+5 "},
+		}, "The recording stopped during your take", "| kick *1:0.0+5 "},
 		{"kubectl deletes the Song", func(r *layeredRoom, key string) { r.api.remove(songsKind, key) }, "", "| kick *1:0.0+9 "},
 	}
 	for _, c := range cases {

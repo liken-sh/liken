@@ -234,7 +234,7 @@ spec:
 
 - **`name`** is yours to choose. Name the entry after the machine that
   plays, because the screen of a `Recorder` uses the name in its messages,
-  as in `The mixer mutes computer`.
+  as in `You can't hear the song because computer is muted at the mixer`.
 - **`mixer`** is the name of a `Mixer`.
 - **`channels`** has the numbers of one or two USB channels, with the left
   one first. Choose numbers that nothing is plugged into. They are numbers

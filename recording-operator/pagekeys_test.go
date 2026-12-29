@@ -65,7 +65,7 @@ func morePages() map[string]func(t *testing.T) *evening {
 		},
 		"a take without its player": func(t *testing.T) *evening {
 			e := aTakeOfGuitar2(t)
-			e.silent, e.f.player, e.f.noPlayer = true, nil, "The player doesn't answer"
+			e.silent, e.f.player, e.f.noPlayer = true, nil, "The player isn't responding"
 			e.wait(5 * time.Second)
 			return e
 		},
@@ -259,9 +259,9 @@ func TestTheSpaceBarOnAnOldSession(t *testing.T) {
 		{"it takes too long", func(e *evening) {
 			e.wait(20 * time.Second)
 			e.f.sounds = sounds
-		}, "Ready", "The take is cancelled, because nobody knew within 20 seconds which inputs of the session have sound", 0},
+		}, "Ready", "Take canceled: couldn't tell which inputs have sound", 0},
 		{"the player dies", func(e *evening) {
-			e.silent, e.f.player, e.f.noPlayer = true, nil, "The player doesn't answer"
+			e.silent, e.f.player, e.f.noPlayer = true, nil, "The player isn't responding"
 			e.wait(time.Second)
 			e.silent, e.f.noPlayer, e.f.sounds = false, "", sounds
 			e.anchor()

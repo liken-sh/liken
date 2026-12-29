@@ -232,7 +232,7 @@ fn a_quiet_ready_page_is_one_picture() {
     assert_eq!(next, Some(23.), "only the end of the stream");
 }
 
-const FULL: &str = "The next try is at 19:35. The file server of the archive has no space left";
+const FULL: &str = "Trying again at 19:35. The file server of the archive has no space left";
 
 /// A Ready line with this many inputs, a synthesizer with five parts and a
 /// tuner, and with these faults.

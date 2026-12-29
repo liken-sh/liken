@@ -108,7 +108,7 @@ func TestWhatLightsADarkScreen(t *testing.T) {
 		{"a press that the API server refuses", func(r *room) {
 			r.api.change(func(a *fakeAPI) { a.overQuota[recordingsKind] = true })
 			r.tap()
-		}, stateReady, "had no effect"},
+		}, stateReady, "That didn't work"},
 		{"a session that somebody else starts", func(r *room) { r.api.put(recordingsKind, tuesdayPractice()) }, stateStarting, ""},
 		{"an API server that goes away", func(r *room) { r.api.server.SetDown(true); wait(second) }, stateUnknown, messageNoAPIServer},
 		{"a mixer that goes off", func(r *room) { r.api.put(studiosKind, practiceRoom(mixerOff)) }, stateReady, "Turn the mixer on"},
@@ -156,7 +156,7 @@ func TestTheScreenGoesDarkAgainAfterAPressThatFailed(t *testing.T) {
 		r.api.change(func(a *fakeAPI) { a.refusals = 1 })
 		r.tap()
 		wait(complaintTime)
-		r.expectLit(t, stateReady, "had no effect")
+		r.expectLit(t, stateReady, "That didn't go through")
 		r.expectRecordings(t, 0, 0)
 		wait(10 * time.Minute)
 		r.expectLit(t, stateReady)

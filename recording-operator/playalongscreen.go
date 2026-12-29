@@ -24,10 +24,10 @@ const (
 	// screen says so. A new pod takes a moment until it answers.
 	splitterPatience = 10 * time.Second
 
-	messageCantHear = "The song can't be heard. "
+	messageCantHear = "Can't play the song. "
 	// A splitter that nobody tells the parts plays the whole song, so this
 	// doesn't say that nobody hears it.
-	messageNoSplitter = "The splitter doesn't answer, so the keys can't change the song"
+	messageNoSplitter = "The splitter isn't responding"
 )
 
 // partOrder is the order of the parts on the screen. Any others follow in the
@@ -144,21 +144,17 @@ func (c *control) hearBacking() {
 }
 
 // backingFailure returns what the screen says about the message of a splitter that
-// failed. The screen shows it as it is, so it has to say that nobody hears the
-// song. The splitter sends either a sentence, or the step that failed and its
-// error.
+// failed. The screen shows it as it is, so it has to say that the song doesn't
+// play. The splitter sends either a sentence, or an error that starts lowercase.
 func backingFailure(said string) string {
 	first, _ := utf8.DecodeRuneInString(said)
-	if said == "" {
+	switch {
+	case said == "":
 		return ""
+	case unicode.IsUpper(first):
+		return messageCantHear + said
 	}
-	if !unicode.IsUpper(first) {
-		return messageCantHear + "The splitter says: " + said
-	}
-	if rest, article := strings.CutPrefix(said, "The "); article {
-		said = "the " + rest
-	}
-	return "The song can't be heard, because " + said
+	return strings.TrimSuffix(messageCantHear, ". ") + ": " + said
 }
 
 // drawPlayAlong adds the song to a picture that has the inputs, or that can

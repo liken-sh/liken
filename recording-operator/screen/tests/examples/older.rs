@@ -15,7 +15,7 @@ const LAST: [(&str, &str); 5] = [
 ];
 const OLDER: [(&str, &str); 2] = [("retrying", RETRYING), ("failed", FAILED)];
 
-const RETRYING: &str = r#""state":"saving","message":"The next try is at 19:35. Writing kick.wav: No space left on device (os error 28)""#;
+const RETRYING: &str = r#""state":"saving","message":"Trying again at 19:35. Writing kick.wav: No space left on device (os error 28)""#;
 const FAILED: &str = r#""state":"failed","message":"The archive already has another kick.wav""#;
 
 /// A Ready line with this last session, and with this older one.

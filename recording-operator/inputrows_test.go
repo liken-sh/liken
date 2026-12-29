@@ -90,7 +90,7 @@ func TestTheInstrumentsAreBelowTheOtherInputs(t *testing.T) {
 }
 
 func TestWhyAMuteIsUnsafe(t *testing.T) {
-	cases := map[string]string{"PRE": "", "POST": "A mute of vocal would also silence", "AIN+M": "A mute of vocal would also silence", "": "A mute of vocal could also silence"}
+	cases := map[string]string{"PRE": "", "POST": "Can't mute vocal from here. It would silence the recording", "AIN+M": "Can't mute vocal from here. It would silence the recording", "": "Can't mute vocal from here. It might silence the recording"}
 	for tap, want := range cases {
 		t.Run(tap, func(t *testing.T) {
 			row := deskInputs()[3]

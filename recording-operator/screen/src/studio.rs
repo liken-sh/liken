@@ -100,8 +100,14 @@ impl Studio {
             Heard::End | Heard::Silence if self.doubt.is_some() => {}
             // The reader and this clock both wait 5 seconds, and either can
             // be first.
-            Heard::End if at < self.heard_at + SILENCE => self.doubt = Some(Doubt::Lost),
-            Heard::End | Heard::Silence => self.doubt = Some(Doubt::Silent),
+            Heard::End if at < self.heard_at + SILENCE => {
+                eprintln!("studio-screen: `control` closed the connection");
+                self.doubt = Some(Doubt::Lost);
+            }
+            Heard::End | Heard::Silence => {
+                eprintln!("studio-screen: `control` has sent nothing for 5 seconds");
+                self.doubt = Some(Doubt::Silent);
+            }
         }
     }
 

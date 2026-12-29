@@ -333,7 +333,9 @@ func (w *songWriter) expire(name string) {
 	}
 }
 
-const noAnswer = "The key press had no effect, because the API server didn't answer. Press it again"
+// noAnswer is what the screen says about a key press that changed nothing, when
+// the same press can work a moment later. The log has the cause.
+const noAnswer = "That didn't go through. Try again"
 
 // end gives each edit the same result.
 func (w *songWriter) end(edits []*pendingEdit, result songResult) {
@@ -430,15 +432,15 @@ func (w *songWriter) settle(name string, edit *pendingEdit, result editResult) b
 		w.log(fmt.Sprintf("changing the Song %s: %s", name, apiMessage(result.err)))
 		complaint := complain(result.err)
 		if result.gone {
-			complaint = fmt.Sprintf("The Song %s is gone, so nothing can change it", name)
+			complaint = "This song was deleted"
 		}
 		w.end(held.edits, songResult{gone: result.gone, complaint: complaint})
 		held.edits, held.created, held.written, held.trouble = nil, nil, nil, ""
 		return true
 	case stays:
-		message := "The take isn't in the song yet, because the API server doesn't answer"
+		message := "Your take isn't in the song yet. Can't reach the cluster"
 		if result.refused {
-			message = "The take isn't in the song yet, because the API server refuses it: " + apiMessage(result.err)
+			message = "Your take couldn't be added to the song: " + apiMessage(result.err)
 		}
 		if held.trouble != message {
 			held.trouble = message

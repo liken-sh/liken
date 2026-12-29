@@ -299,10 +299,10 @@ the foot:
 | The screen says | Meaning |
 | --- | --- |
 | Last session saved, with a directory | Every track is verified in the archive. That stays true when you edit the markers later, also when `session.yaml` can't be written again. |
-| Saving the last session to the archive | Wait. |
-| The session isn't saved yet | Something keeps the files out of the archive, such as a file server that is full or doesn't answer. The operator tries again by itself. The screen says why, and the time of the next try when it knows it. |
-| The session needs help | Only a person can fix this. The screen says why. |
-| The last session has no audio | The session ended before any audio was saved, so there are no files. |
+| Saving the last session | Wait. |
+| A directory, and that it isn't saved yet | Something keeps the files out of the archive, such as a file server that is full or doesn't answer. The operator tries again by itself. The screen says why, and the time of the next try when it knows it. |
+| A directory, and that it couldn't be saved | Only a person can fix this. The screen says why. |
+| The last session was empty | The session ended before any audio was saved, so there are no files. |
 
 The screen names a session that isn't saved by its directory in the archive,
 which has the date and the time. It stays on the screen until it is saved or
@@ -311,7 +311,7 @@ newer sessions were saved. The screen then also says what became of the last
 session. When the last session isn't saved, the screen explains that
 one, and adds the line "An older session isn't saved either" with the
 directory of the older one. When several older ones aren't saved, you see one
-that needs help first. [A session isn't saved](https://liken.sh/recording/docs/guides/troubleshoot/#the-screen-says-that-a-session-isnt-saved)
+that only a person can fix first. [A session isn't saved](https://liken.sh/recording/docs/guides/troubleshoot/#the-screen-says-that-a-session-isnt-saved)
 shows how to find its `Recording`.
 
 ### Show what somebody plays
@@ -576,7 +576,7 @@ or Recording. That leaves a short `Recording`, which you can
 [delete](https://liken.sh/recording/docs/guides/record-a-session/#delete-a-session).
 
 The screen stays lit while a session is active, while a session is being
-saved, isn't saved yet, or needs help, while the state is Unknown, and while
+saved, isn't saved yet, or couldn't be saved, while the state is Unknown, and while
 there is a message, such as that the mixer is off. When one of these begins,
 a dark screen lights up, whoever started the session. The time starts again
 from the beginning when the last of them is over, and also when the pod

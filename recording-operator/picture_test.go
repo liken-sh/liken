@@ -61,7 +61,7 @@ func TestTheStateOfASession(t *testing.T) {
 		words   string
 	}{
 		{"saves audio", activeSession(), hears(second, saves), false, time.Hour, stateRecording, ""},
-		{"saves audio while the API server is away", activeSession(), hears(second, saves), true, time.Hour, stateRecording, "can't end the session"},
+		{"saves audio while the API server is away", activeSession(), hears(second, saves), true, time.Hour, stateRecording, "can't stop the recording"},
 		{"saves nothing while the API server is away", activeSession(), hears(second, stalls), true, time.Hour, stateUnknown, messageNoAPIServer},
 		{"has said nothing for a while", activeSession(), hears(6*second, saves), false, time.Hour, stateUnknown, messageNoRecorder},
 		{"saves nothing", activeSession(), hears(9*second, stalls), false, time.Hour, stateInterrupted, "The disk stalls"},
@@ -77,7 +77,7 @@ func TestTheStateOfASession(t *testing.T) {
 		{"waits for another session", activeSession(withoutAudio, withoutRecorder, reports(conditions.False, reasonSourceHeldByRecording, "Another Recording has it")), hearing{}, false, second, stateStarting, "Another Recording"},
 		{"stops", activeSession(ends), hears(second, saves), false, second, stateStopping, ""},
 		{"stops, and nobody knows", activeSession(ends), hears(second, saves), true, second, stateUnknown, messageNoAPIServer},
-		{"doesn't stop", activeSession(func(r *recording.Recording) { r.Spec.Armed = new(false) }), hears(second, saves), false, patience, stateStopping, "The operator hasn't stopped"},
+		{"doesn't stop", activeSession(func(r *recording.Recording) { r.Spec.Armed = new(false) }), hears(second, saves), false, patience, stateStopping, "Waiting for the recording to stop"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -134,7 +134,7 @@ func TestTheWarningsDuringASession(t *testing.T) {
 		{"nothing to say", activeSession(limit), time.Hour, outboxWarnings{}, ""},
 		{"a muted Source", activeSession(reports(conditions.False, reasonSourceMuted, "The Source is muted")), time.Hour, outboxWarnings{low: "x"}, "The Source is muted"},
 		{"a slow disk", activeSession(), time.Hour, outboxWarnings{slow: "The disk is slow"}, "The disk is slow"},
-		{"near the limit", activeSession(limit), 106 * time.Minute, outboxWarnings{}, "The session ends at 21:15, when it reaches its limit of 2h"},
+		{"near the limit", activeSession(limit), 106 * time.Minute, outboxWarnings{}, "Recording stops at 21:15, at the 2h limit"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -263,8 +263,8 @@ func TestWhatBecameOfASession(t *testing.T) {
 		{"saved", lastSaved, func(*recording.Recording) {}, lastSaved, ""},
 		{"being saved", lastSaving, unsaved(reasonCopying, "The Job is moving the session"), lastSaving, ""},
 		{"needs a person", lastFailed, func(*recording.Recording) {}, lastFailed, "The archive already has another kick.wav"},
-		{"is tried again later", lastFailed, fails(commandArchive, 20*time.Minute), lastSaving, "The next try is at 19:35. The archive is full"},
-		{"is being tried again", lastFailed, fails(commandArchive, -time.Minute), lastSaving, "The next try was due at 19:14. The archive is full"},
+		{"is tried again later", lastFailed, fails(commandArchive, 20*time.Minute), lastSaving, "Trying again at 19:35. The archive is full"},
+		{"is being tried again", lastFailed, fails(commandArchive, -time.Minute), lastSaving, "Was due to try again at 19:14. The archive is full"},
 		{"can't start its Job", lastSaving, unsaved(reasonContainerWaiting, "The share can't be mounted"), lastSaving, "The share can't be mounted"},
 		{"lost its outbox", lastSaving, unsaved(reasonOutboxMissing, "The outbox claim doesn't exist"), lastFailed, "The outbox claim doesn't exist"},
 		{"is being discarded", lastFailed, fails(commandDiscard, time.Minute), lastSaving, ""},
@@ -398,7 +398,7 @@ func TestTheScreenIsReadyAfterTheTimeLimit(t *testing.T) {
 			w.api.edit(recordersKind, practiceKey, func(p object) { p["spec"].(object)["maxDuration"] = "1m" })
 		})
 		r.startSession()
-		r.expectPicture(t, stateRecording, "limit of 1m")
+		r.expectPicture(t, stateRecording, "at the 1m limit")
 		wait(time.Minute)
 		r.expectPicture(t, stateReady)
 	})

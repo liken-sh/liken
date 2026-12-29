@@ -189,18 +189,17 @@ fn sentences(status: Status, studio: &Studio, quiet: bool, at: f64) -> Vec<Sente
             let live = unsaved_notes(line);
             let notes = (!live.is_empty()).then(|| {
                 let names = live.join(", ");
-                Tone::Warning.say(format!("Notes from {names} are not being saved"))
+                Tone::Warning.say(format!("Notes from {names} aren't being saved"))
             });
             // The message is about the whole session.
             warning.into_iter().chain(notes).collect()
         }
         Status::Interrupted => {
-            let ends = Tone::Quiet.say("Recording continues when the audio returns");
+            let ends = Tone::Quiet.say("Recording will resume when the audio comes back");
             warning.into_iter().chain([ends]).collect()
         }
         Status::Stopping => {
-            let ends =
-                Tone::Quiet.say("This room may still be recorded until this screen says Ready");
+            let ends = Tone::Quiet.say("This may still be recording until the screen says Ready");
             warning.into_iter().chain([ends]).collect()
         }
     };
@@ -288,19 +287,17 @@ fn lost(studio: &Studio) -> Option<String> {
 /// only the doubt that `control` told comes with its message.
 fn unknown(doubt: Doubt, line: &Line, stood_at: Option<&str>) -> Vec<Sentence> {
     let risk = match stood_at {
-        Some(_) => "A session may be running",
-        None => "This screen can't tell whether a session is running",
+        Some(_) => "This may be recording",
+        None => "Can't tell if this is recording",
     };
     let reason = match doubt {
         Doubt::Told => line.message.as_deref(),
-        Doubt::NothingYet => Some("Waiting for the control container of this pod to answer"),
-        Doubt::Lost => Some("The control container of this pod closed the connection"),
-        Doubt::Silent => Some("The control container of this pod has sent nothing for 5 seconds"),
-        Doubt::Unreadable => {
-            Some("The control container of this pod sent a line that this screen can't read")
+        Doubt::NothingYet => Some("Connecting to the recorder's controls"),
+        Doubt::Lost | Doubt::Silent | Doubt::Unreadable => {
+            Some("Lost contact with the recorder's controls")
         }
     };
-    let known = stood_at.map(|time| format!("The session's length was {time} at the last report"));
+    let known = stood_at.map(|time| format!("It was {time} long at last check"));
     [
         Some(Tone::Loud.say(risk)),
         reason.map(|text| Tone::Plain.say(text)),
@@ -343,24 +340,22 @@ fn older(line: &Line) -> Option<&Last> {
 /// session by its directory, which has the date and the time.
 fn open(last: &Last) -> Option<Sentence> {
     let session = match &last.directory {
-        Some(directory) => format!("The session {directory}"),
+        Some(directory) => directory.clone(),
         None => "A session".into(),
     };
     match (last.state, &last.message) {
-        (LastState::Saving, None) => {
-            Some(Tone::Quiet.say("Saving the last session to the archive"))
-        }
+        (LastState::Saving, None) => Some(Tone::Quiet.say("Saving the last session")),
         (LastState::Saving, Some(message)) => {
             Some(Tone::Warning.say(format!("{session} isn't saved yet. {message}")))
         }
         (LastState::Failed, message) => {
             let why = message
                 .as_deref()
-                .unwrap_or("The conditions of its Recording say why");
-            Some(Tone::Warning.say(format!("{session} needs help. {why}")))
+                .unwrap_or("Check the Recording's conditions");
+            Some(Tone::Warning.say(format!("{session} couldn't be saved. {why}")))
         }
         (LastState::Empty, _) => {
-            Some(Tone::Plain.say("The last session has no audio, so nothing was saved"))
+            Some(Tone::Plain.say("The last session was empty, so nothing was saved"))
         }
         (LastState::Saved | LastState::Other, _) => None,
     }
@@ -404,7 +399,7 @@ fn last(line: &Line) -> Option<Sentence> {
             Some(Tone::Quiet.say(named("Saving the last session")))
         }
         LastState::Empty if older(line).is_some() => {
-            Some(Tone::Warning.say("The last session has no audio"))
+            Some(Tone::Warning.say("The last session was empty"))
         }
         LastState::Saving => last.directory.as_ref().map(|name| Tone::Quiet.say(name)),
         LastState::Failed | LastState::Empty | LastState::Other => None,
@@ -495,10 +490,7 @@ mod tests {
                 "audio lost 2 times"
             ]
         );
-        assert_eq!(
-            texts(&after(line)),
-            ["Notes from piano are not being saved"]
-        );
+        assert_eq!(texts(&after(line)), ["Notes from piano aren't being saved"]);
     }
 
     #[test]
@@ -649,19 +641,13 @@ mod tests {
         let during = after(&format!(r#"{{"state":"unknown",{SESSION}}}"#));
         assert_eq!(
             texts(&during),
-            [
-                "A session may be running",
-                "The session's length was 1:23 at the last report"
-            ]
+            ["This may be recording", "It was 1:23 long at last check"]
         );
 
-        let idle = after(r#"{"state":"unknown","message":"The API server doesn't answer"}"#);
+        let idle = after(r#"{"state":"unknown","message":"Can't reach the cluster"}"#);
         assert_eq!(
             texts(&idle),
-            [
-                "This screen can't tell whether a session is running",
-                "The API server doesn't answer"
-            ]
+            ["Can't tell if this is recording", "Can't reach the cluster"]
         );
     }
 
@@ -675,25 +661,23 @@ mod tests {
         assert_eq!(
             texts(&Words::of(&studio, 1.0))[..2],
             [
-                "A session may be running",
-                "The control container of this pod closed the connection"
+                "This may be recording",
+                "Lost contact with the recorder's controls"
             ]
         );
     }
 
     #[test]
-    fn each_doubt_has_its_own_reason() {
-        let doubts = [
-            Doubt::NothingYet,
-            Doubt::Lost,
-            Doubt::Silent,
-            Doubt::Unreadable,
-        ];
-        let reasons: std::collections::HashSet<String> = doubts
-            .iter()
-            .map(|doubt| unknown(*doubt, &Line::default(), None)[1].text.clone())
-            .collect();
-        assert_eq!(reasons.len(), doubts.len());
+    fn a_lost_contact_is_not_the_first_connection() {
+        const LOST: &str = "Lost contact with the recorder's controls";
+        for (doubt, want) in [
+            (Doubt::NothingYet, "Connecting to the recorder's controls"),
+            (Doubt::Lost, LOST),
+            (Doubt::Silent, LOST),
+            (Doubt::Unreadable, LOST),
+        ] {
+            assert_eq!(unknown(doubt, &Line::default(), None)[1].text, want);
+        }
     }
 
     #[test]
@@ -722,32 +706,32 @@ mod tests {
             (r#"{"state":"saved"}"#, "", "Last session saved"),
             (
                 r#"{"state":"saving","directory":"a/b"}"#,
-                "Saving the last session to the archive",
+                "Saving the last session",
                 "a/b",
             ),
             (
                 r#"{"state":"failed","directory":"a/b"}"#,
-                "The session a/b needs help. The conditions of its Recording say why",
+                "a/b couldn't be saved. Check the Recording's conditions",
                 "",
             ),
             (
                 r#"{"state":"failed","directory":"a/b","message":"The archive is full"}"#,
-                "The session a/b needs help. The archive is full",
+                "a/b couldn't be saved. The archive is full",
                 "",
             ),
             (
                 r#"{"state":"failed","message":"The archive is full"}"#,
-                "A session needs help. The archive is full",
+                "A session couldn't be saved. The archive is full",
                 "",
             ),
             (
-                r#"{"state":"saving","directory":"a/b","message":"The next try is at 19:35. The archive is full"}"#,
-                "The session a/b isn't saved yet. The next try is at 19:35. The archive is full",
+                r#"{"state":"saving","directory":"a/b","message":"Trying again at 19:35. The archive is full"}"#,
+                "a/b isn't saved yet. Trying again at 19:35. The archive is full",
                 "",
             ),
             (
                 r#"{"state":"empty"}"#,
-                "The last session has no audio, so nothing was saved",
+                "The last session was empty, so nothing was saved",
                 "",
             ),
             (r#"{"state":"mixing","directory":"a/b"}"#, "", ""),
@@ -764,11 +748,11 @@ mod tests {
     /// save an older one looks for the fault.
     #[test]
     fn an_older_session_with_a_fault_hides_nothing_about_the_last_one() {
-        const FULL: &str = "The next try is at 19:35. The archive is full";
+        const FULL: &str = "Trying again at 19:35. The archive is full";
         let failed = format!(r#"{{"state":"failed","directory":"a/old","message":"{FULL}"}}"#);
         let retrying = format!(r#"{{"state":"saving","directory":"a/old","message":"{FULL}"}}"#);
-        let needs_help = format!("The session a/old needs help. {FULL}");
-        let not_yet = format!("The session a/old isn't saved yet. {FULL}");
+        let needs_help = format!("a/old couldn't be saved. {FULL}");
+        let not_yet = format!("a/old isn't saved yet. {FULL}");
         let either = "An older session isn't saved either: a/old";
         let saved = r#"{"state":"saved","directory":"a/new"}"#;
         let new_failed = r#"{"state":"failed","directory":"a/new","message":"No"}"#;
@@ -802,18 +786,18 @@ mod tests {
                 r#"{"state":"empty"}"#,
                 &failed,
                 vec![&*needs_help],
-                "The last session has no audio",
+                "The last session was empty",
             ),
             (
                 new_failed,
                 &retrying,
-                vec!["The session a/new needs help. No", either],
+                vec!["a/new couldn't be saved. No", either],
                 "",
             ),
             (
                 new_retrying,
                 &failed,
-                vec!["The session a/new isn't saved yet. No", either],
+                vec!["a/new isn't saved yet. No", either],
                 "",
             ),
             (r#"{"state":"mixing"}"#, &failed, vec![&*needs_help], ""),

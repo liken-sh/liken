@@ -283,7 +283,7 @@ func TestATakeWithoutAComparedClockSaysThatItCanBeLate(t *testing.T) {
 			e.plays(2*time.Second, "bass")
 			e.key("space")
 			_, message := e.p.draw(e.f)
-			if takes := e.song().Spec.Takes; len(takes) != 2 || !strings.HasPrefix(message, "This take can be") {
+			if takes := e.song().Spec.Takes; len(takes) != 2 || !strings.HasPrefix(message, "This take may be") {
 				t.Errorf("the song has %d takes with the message %q, want 2 and a warning", len(takes), message)
 			}
 		})
@@ -369,12 +369,12 @@ func TestATakeGoesOnWithoutItsPlayer(t *testing.T) {
 		do      func(e *evening)
 		message string
 	}{
-		{"the player is gone", func(e *evening) { e.f.player = nil }, "The take goes on, and nobody can hear the layers. The player doesn't answer"},
-		{"the player comes back without the run", func(e *evening) { e.f.player = &playerState{State: playerReady} }, "The take goes on, and nobody can hear the layers. The player doesn't answer"},
+		{"the player is gone", func(e *evening) { e.f.player = nil }, "Still recording, but you can't hear the layers. The player isn't responding"},
+		{"the player comes back without the run", func(e *evening) { e.f.player = &playerState{State: playerReady} }, "Still recording, but you can't hear the layers. The player isn't responding"},
 		{"the player can't play", func(e *evening) {
 			e.said(playerFailed)
 			e.f.player.Message = "The Sink is gone"
-		}, "The take goes on, and nobody can hear the layers. The Sink is gone"},
+		}, "Still recording, but you can't hear the layers. The Sink is gone"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

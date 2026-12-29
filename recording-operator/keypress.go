@@ -212,19 +212,17 @@ func inTheWay(err error) bool {
 	return errors.As(err, &refused) || errors.Is(err, apiclient.ErrConflict)
 }
 
-// complain returns what the screen says about a press that failed.
+// complain returns what the screen says about a press that failed. The caller
+// logs the error.
 func complain(err error) string {
 	var refused *refusedCreate
 	if errors.As(err, &refused) {
-		return "The key press had no effect. " + sentence(refused.Error())
+		return "That didn't work: " + refused.Error()
 	}
-	if errors.Is(err, apiclient.ErrConflict) {
-		return "The key press had no effect, because the Recording changed at the same moment. Press it again"
+	if message := apiMessage(err); !errors.Is(err, apiclient.ErrConflict) && message != err.Error() {
+		return "That didn't work: " + message
 	}
-	if message := apiMessage(err); message != err.Error() {
-		return "The key press had no effect. The API server refused it: " + message
-	}
-	return "The key press had no effect, because the API server didn't answer. Press it again"
+	return noAnswer
 }
 
 // sessionName returns the name of the session that starts at a time, such

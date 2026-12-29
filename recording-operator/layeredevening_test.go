@@ -150,7 +150,7 @@ func TestThePlayerDiesAndTheTakeIsThere(t *testing.T) {
 		r.plays(4*second, "vocal")
 		r.recorders.player.kill()
 		r.plays(3*second, "vocal")
-		r.expectPicture(t, stateRecording, "The take goes on, and nobody can hear the layers")
+		r.expectPicture(t, stateRecording, "Still recording, but you can't hear the layers")
 		r.recorders.player.revive()
 		r.plays(3*second, "vocal")
 		r.goOn(second)
@@ -201,7 +201,7 @@ func TestAForgottenSongStopsItsRecording(t *testing.T) {
 			wait(second)
 		}
 		r.expectRecordings(t, 1, 0)
-		r.expectPicture(t, stateReady, "nobody played for 30 minutes")
+		r.expectPicture(t, stateReady, "after 30 minutes without playing")
 	})
 }
 

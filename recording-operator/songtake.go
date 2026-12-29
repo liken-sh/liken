@@ -131,9 +131,9 @@ func (p *pages) beginLate(f facts) {
 	case f.noSounds != "":
 		why = f.noSounds
 	case !p.canRecord(f):
-		why = "The take is cancelled, because no session can start now"
+		why = "Take canceled: can't record right now"
 	case f.now.Sub(s.begins) >= takeExpires:
-		why = "The take is cancelled, because nobody knew within 20 seconds which inputs of the session have sound"
+		why = "Take canceled: couldn't tell which inputs have sound"
 	default:
 		return
 	}
@@ -181,7 +181,7 @@ func (p *pages) wait(f facts) {
 		p.begin(f, s.pending)
 	case f.now.Sub(s.pending.sent) >= takeExpires:
 		p.cancel()
-		p.complain(f, "The take is cancelled, because the recorder or the player wasn't ready within 20 seconds")
+		p.complain(f, "Take canceled: the recorder or player wasn't ready in time")
 	}
 }
 
@@ -217,7 +217,7 @@ func (p *pages) followTake(f facts, levels []heardLevel, lasted time.Duration) {
 	if f.room.shown == nil || f.room.shown.Metadata.UID != r.room.UID || !f.room.shown.Active() {
 		p.do(playerCommand{Do: playStop, Run: r.id})
 		p.finish(f, r.where)
-		p.complain(f, "The recording ended during the take")
+		p.complain(f, "The recording stopped during your take")
 		return
 	}
 	if f.player != nil && f.player.Run == r.id && !r.alone {

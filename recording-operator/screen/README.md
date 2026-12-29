@@ -227,7 +227,7 @@ example of every state, and the tests of both programs read those files.
 | `tuner.message` | Why the tuner can't listen. It comes only with `failed` |
 | `playAlong.tracks` | The one or two tracks of a song that is split, the left one first. The field `playAlong` is absent when the `Recorder` splits none |
 | `playAlong.state` | `loading`, `silent`, `starting`, `playing`, `late`, `direct`, or `failed`. With `direct`, people hear the tracks themselves |
-| `playAlong.message` | With `failed`, a sentence that says what is wrong: that nobody hears the song, and why, or that the splitter doesn't answer, so the keys can't change the song. The screen shows it as it is, and ignores it with another state |
+| `playAlong.message` | With `failed`, a sentence that says what is wrong: why the song can't play, or that the splitter isn't responding. The screen shows it as it is, and ignores it with another state |
 | `playAlong.delay` | How many seconds after its tracks the song is heard |
 | `playAlong.left` | In how many seconds the song is heard, at the time of the line. Only with `starting`, and only when `control` saw the start of the song. It is 0 when the song is more than a second late. The screen counts on between two lines |
 | `playAlong.parts[]` | The `name` of each part, its `key` as it is printed on the keyboard, if it has one, and `out`, which is `true` while the song plays without it. The screen keeps this order. `control` sends vocals, guitar, drums, bass, piano, other, and then any more |
@@ -416,9 +416,9 @@ the newest of those.
 
 | `last.state` | The screen says |
 | --- | --- |
-| `saving` | That the session is being saved. With a `message`, that it isn't saved yet, and the message, which starts with the time of the next try when there is one |
+| `saving` | That the session is being saved. With a `message`, that it isn't saved yet, and the message, which starts with the time when the operator tries again, if there is one |
 | `saved` | The directory, beside Ready or at the foot while somebody plays |
-| `failed` | That the session needs help, and the message |
+| `failed` | That the session couldn't be saved, and the message |
 | `empty` | That the session has no audio |
 
 With `unsaved`, both sessions are on the page:

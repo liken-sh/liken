@@ -101,8 +101,7 @@ fn says(backing: &crate::contract::PlayAlong, wait: Option<Wait>) -> Option<Sent
         PlayAlongState::Late => Some(quiet("catching up".into())),
         PlayAlongState::Failed => Some(Sentence {
             text: backing.message.clone().unwrap_or_else(|| {
-                "The song can't be heard. The condition PlayAlongReady of the Recorder says why"
-                    .into()
+                "Can't play the song. Check the Recorder's PlayAlongReady condition".into()
             }),
             tone: Tone::Warning,
         }),
