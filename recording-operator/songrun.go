@@ -262,9 +262,9 @@ func (p *pages) due(f facts) (time.Duration, bool) {
 	}
 	s, r := p.song, p.song.run
 	next := lineGap
-	if click := s.base.Spec.Click; r.take && !r.inside && click != nil {
+	if click := s.view().Spec.Click; r.take && !r.inside && click != nil {
 		rate := float64(s.base.Spec.SampleRate)
-		beat := rate * 60 / s.view().Spec.Click.BeatsPerMinute
+		beat := rate * 60 / click.BeatsPerMinute
 		beats := float64(s.position(f)-r.beatOne) / beat
 		left := (math.Floor(beats+earlyBeat) + 1 - earlyBeat - beats) * beat / rate
 		next = min(next, time.Duration(math.Ceil(left*float64(time.Second/time.Millisecond)))*time.Millisecond)

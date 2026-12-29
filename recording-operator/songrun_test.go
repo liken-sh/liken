@@ -210,6 +210,21 @@ func TestASongWithoutAClickHasNoTempoAfterItsFirstLayer(t *testing.T) {
 	}
 }
 
+// The first take decides that the song has no click, and the next one can begin
+// before the API server has that.
+func TestTheNextTakeOfASongWithoutAClickBeginsBeforeTheFirstOneIsWritten(t *testing.T) {
+	e := newSongOpened(t)
+	e.key("k", "k", "c", "space")
+	e.until(1)
+	e.plays(5*time.Second, "guitar")
+	e.holding = true
+	e.key("backspace")
+	e.wait(time.Second)
+	if next, moves := e.p.due(e.f); next != lineGap || !moves {
+		t.Errorf("the next tick comes in %v (%v), want %v, because the lead-in has no beats", next, moves, lineGap)
+	}
+}
+
 func TestABreakOfAClockMakesTwoTakes(t *testing.T) {
 	cases := []struct {
 		name   string
