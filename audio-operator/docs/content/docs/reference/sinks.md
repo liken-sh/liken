@@ -401,9 +401,11 @@ DAC. PipeWire's graph reports every node and device change. So a
 change that someone makes with a knob, a remote, or a speaker's own
 buttons appears in `observed` on the pass that the event starts. On
 that pass the operator writes a declared control or codec back to the
-hardware, and does not write a declared level back. The operator also
-runs a pass every 60 seconds, for a card whose control events it could
-not subscribe to and for a status write that failed.
+hardware, and does not write a declared level back.
+
+A pass also runs when the kernel reports that a sound card arrived or
+left, and every 60 seconds, for a card whose control events the operator
+could not subscribe to and for a status write that failed.
 
 ## The channel layout
 

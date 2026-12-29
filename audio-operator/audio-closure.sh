@@ -58,7 +58,8 @@ stdbuf=$(dpkg -L coreutils | grep '/libstdbuf\.so$')
 # variable that takes two pod restarts to set. pw-metadata reads and
 # writes the settings in the graph's metadata object, for example
 # clock.force-quantum. The operator runs pw-cli set-param to select a
-# Bluetooth codec and to set an endpoint's volume and mute.
+# Bluetooth codec and to set an endpoint's volume and mute, and pw-cli
+# send-command to suspend the nodes of a card that left or returned.
 # pw-top needs libncursesw and libtinfo, pw-cli needs libreadline, and
 # pw-metadata needs no other libraries.
 #

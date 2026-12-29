@@ -136,9 +136,13 @@ func TestWatchControlsReadsTheEventOfAWrite(t *testing.T) {
 	if err := card.writeControl("Master Playback Volume", "30"); err != nil {
 		t.Fatalf("writing the volume: %v", err)
 	}
-	event := <-events
-	if event.Name != "Master Playback Volume" || !event.valueChanged() {
-		t.Errorf("the event is %v, want a value change of Master Playback Volume", event)
+	select {
+	case event := <-events:
+		if event.Name != "Master Playback Volume" || !event.valueChanged() {
+			t.Errorf("the event is %v, want a value change of Master Playback Volume", event)
+		}
+	case <-time.After(testTimeout):
+		t.Fatal("the write sent no event to the subscriber")
 	}
 
 	cancel()

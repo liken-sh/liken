@@ -109,21 +109,36 @@ func watchControls(ctx context.Context, card int) (<-chan controlEvent, error) {
 // subscribeControlEvents opens a card's control device and subscribes
 // to its events.
 //
-// The descriptor is opened with O_NONBLOCK, so os.NewFile puts it in
-// the runtime's poller, and Close ends a read that is waiting. ioctl
-// keeps the descriptor in the poller.
+// The subscription comes before the descriptor enters the runtime's
+// poller. Until a file has subscribed, the kernel's snd_ctl_poll returns
+// before poll_wait (sound/core/control.c), so an epoll instance that
+// adds the file first is never woken: not by an event, and not when the
+// card leaves.
+//
+// os.NewFile puts a descriptor in the poller only when it is
+// non-blocking. So the ioctl runs on a blocking file, and a duplicate of
+// its descriptor, which has the same subscription, becomes non-blocking
+// and enters the poller. Close then ends a read that is waiting.
 func subscribeControlEvents(path string) (*os.File, error) {
-	descriptor, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	descriptor, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
 	device := os.NewFile(uintptr(descriptor), path)
+	defer device.Close()
 	subscribe := int32(1)
 	if err := ioctl(device, ctlIoctlSubscribeEvents, unsafe.Pointer(&subscribe)); err != nil {
-		device.Close()
 		return nil, err
 	}
-	return device, nil
+	polled, err := unix.FcntlInt(uintptr(descriptor), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("duplicating the descriptor: %w", err)
+	}
+	if err := unix.SetNonblock(polled, true); err != nil {
+		unix.Close(polled)
+		return nil, fmt.Errorf("making the descriptor non-blocking: %w", err)
+	}
+	return os.NewFile(uintptr(polled), path), nil
 }
 
 // readControlEvents reads records from an open control device and sends
@@ -174,8 +189,8 @@ func readControlEvents(ctx context.Context, card int, device *os.File) <-chan co
 // it starts the container, and it adds and removes none afterwards. So a
 // USB card that is plugged in later has no control node here, and no pass
 // finds it until the pod is replaced. The node of an unplugged card stays.
-// Its reader logs one error and stops, and the next pass can't open the
-// node to start another.
+// Its reader logs one error and stops, and no pass can open the node to
+// start another until a card with the same number is back.
 type cardWatchers struct {
 	ctx    context.Context
 	events chan controlEvent

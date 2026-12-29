@@ -237,7 +237,10 @@ Each pod claims every sound card on its node through the
 `liken.sh/unplugged`, the taint that `liken` adds to a device when it
 is unplugged while a claim has it. So when you unplug one USB card,
 PipeWire keeps playing on the other cards and the pod does not
-restart.
+restart. A stream on the unplugged card continues when you plug the
+card in again, as
+[Unplugging a USB card](https://liken.sh/audio/docs/reference/devices/#unplugging-a-usb-card)
+describes.
 
 A template's spec cannot change. If you installed the operator before
 the claim tolerated that taint, you have a template named `sound-card`

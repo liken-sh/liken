@@ -22,9 +22,10 @@ spec:
             allocationMode: All
             # machine-operator taints a card liken.sh/unplugged with
             # NoExecute when the card is unplugged while allocated.
-            # PipeWire drops a removed card on its own, so without this
-            # toleration, unplugging one USB card would evict the pod
-            # and silence the node's other cards.
+            # Without this toleration, unplugging one USB card would
+            # evict the pod and silence the node's other cards. PipeWire
+            # doesn't close a removed card while a stream is linked to
+            # it, so the operator suspends the card's nodes (replug.go).
             tolerations:
               - key: liken.sh/unplugged
                 operator: Exists

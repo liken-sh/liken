@@ -22,10 +22,11 @@ import (
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
-// run starts a pass on each wake from settled, and applies each new
-// status.commands.volume as it arrives. It returns nil when ctx ends,
-// and an error when the operator must exit so that the kubelet restarts
-// its container.
+// run starts a pass on each wake from settled, applies each new
+// status.commands.volume as it arrives, and closes the PCM devices of a
+// card that left as soon as the kernel reports it. It returns nil when
+// ctx ends, and an error when the operator must exit so that the kubelet
+// restarts its container.
 //
 // In main.go, wakes merges the event sources into one channel, and
 // settle turns each burst of events on it into one wake on settled.
@@ -55,6 +56,29 @@ func run(ctx context.Context, operator *reconciler, settled <-chan struct{}) err
 			if err := operator.pass(ctx); err != nil {
 				return err
 			}
+		case event, ok := <-operator.uevents:
+			if !ok {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return errors.New("the uevent socket closed while running")
+			}
+			// The graph read and each Suspend can wait for a PipeWire
+			// that doesn't respond, so they run once for a whole burst.
+			burst := queuedEvents(event, operator.uevents)
+			for _, event := range burst {
+				if event.notable() {
+					fmt.Printf("sound: %s %s\n", event.Action, event.DevPath)
+				}
+			}
+			operator.replugs.arrivals(burst)
+			// PipeWire retries a card that left in a loop that takes a
+			// full CPU core, so its nodes are suspended without waiting
+			// for settled. The pass suspends the nodes of a card that
+			// returned, because settled waits until the kernel has made
+			// all of the card's devices.
+			operator.suspendLostCards(ctx)
+			operator.requestPass()
 		case <-operator.volumeAsks:
 			// applyAsks writes each new level at once, without waiting
 			// for settled, because a level write does not change the
@@ -149,6 +173,12 @@ type reconciler struct {
 	// settled. Both are nil in a test that sends no volume request.
 	volumeAsks  <-chan struct{}
 	requestPass func()
+
+	// uevents receives each sound device that arrives or leaves, and
+	// replugs suspends the nodes of a card that left or returned. Both
+	// are nil in a test where no card moves.
+	uevents <-chan soundEvent
+	replugs *replugs
 
 	// readings is the registry that the metrics listener serves. A nil
 	// registry discards every call.
@@ -320,6 +350,7 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 	}
 	r.failedGraphReads = 0
 	r.readings.observationSucceeded(sourcePipeWire)
+	r.replugs.follow(ctx, graph)
 
 	// Each device name comes from the hardware's identity, so an
 	// endpoint whose identity cannot be read is left out of the slice
@@ -363,6 +394,17 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// suspendLostCards reads the graph for the ids of the nodes. A read that
+// fails suspends nothing, and the pass that follows tries again.
+func (r *reconciler) suspendLostCards(ctx context.Context) {
+	graph, err := r.graph(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reading PipeWire's graph to suspend the nodes of a card that left: %v\n", err)
+		return
+	}
+	r.replugs.suspendLost(ctx, graph)
 }
 
 func (r *reconciler) reportNamingFailures(unnamed []string) {

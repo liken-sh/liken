@@ -388,11 +388,7 @@ is declared, moving a cable needs no restart, and a card's PCM
 devices do not change after its driver binds.
 
 The pod gets the device nodes of its cards when it starts. A card that
-you plug in later is not in the slice until the pod is replaced. When
-you unplug a USB card and the machine has another device to publish,
-the endpoints of the card leave the slice, and the pod keeps running.
-[The taints](#the-taints) describes what happens when the card was the
-only one.
+you plug in later is not in the slice until the pod is replaced.
 
 Card profile switching is a job of WirePlumber's ALSA monitor, so
 the pod does not switch card profiles. Each sink's channel layout comes
@@ -404,6 +400,37 @@ PipeWire's software gain. The operator reads and writes the card's own
 mixer controls through the ALSA control interface, and shows them on
 the endpoint's [`Sink`](/docs/reference/sinks/) or
 [`Source`](/docs/reference/sources/).
+
+## Unplugging a USB card
+
+When you unplug a USB card, the kernel reports it to the operator, and
+the operator does this:
+
+1. It sends the command `Suspend` to the card's PipeWire nodes at once.
+   PipeWire then closes the card. Without the command, PipeWire 1.6
+   tries to recover the card for as long as a stream is linked to it,
+   which takes a full CPU core.
+2. It runs a pass within 10 seconds. The card's
+   [`Sink`](/docs/reference/sinks/) and
+   [`Source`](/docs/reference/sources/) then report `Connected` as
+   `False` with the reason `EndpointAbsent`, and `Ready` as `False` with
+   the reason `NoNode`.
+3. When the machine has another device to publish, the card's endpoints
+   leave the slice. [The taints](#the-taints) describes what happens
+   when the card was the only one.
+
+The pod and PipeWire keep running, so the other outputs keep playing. A
+stream that is linked to the card stays linked, and is silent.
+
+When you plug the card in again and it gets the same ALSA card number,
+the operator sends `Suspend` to its nodes once more. PipeWire opens the
+card again, and the linked streams continue. The endpoints return to the
+slice, and the conditions become `True`. The operator does the same for
+a card that left and returned before it could read that the card was
+gone.
+
+A card that returns with another card number is a new card to the
+operator, so it is not in the slice until the pod is replaced.
 
 ## The Bluetooth sinks
 

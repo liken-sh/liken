@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sync"
 	"testing"
 	"unsafe"
@@ -24,6 +26,11 @@ import (
 // device. The fake keeps the pipe's write end open and writes one
 // struct snd_ctl_event to it for each value that a write changes,
 // after a reader subscribed.
+//
+// The kernel's snd_ctl_poll returns before it calls poll_wait while the
+// reader has not subscribed. So a reader that adds its descriptor to an
+// epoll instance first, and subscribes later, never wakes. A pipe wakes
+// it in either order, so the fake sends no event to such a reader.
 type fakeCard struct {
 	mutex      sync.Mutex
 	elements   []*fakeElement
@@ -152,8 +159,12 @@ func fakeCards(t *testing.T, cards map[int][]*fakeElement) map[int]*fakeCard {
 		if err != nil {
 			return err
 		}
-		if err := raw.Control(func(uintptr) {}); err != nil {
+		polled := false
+		if err := raw.Control(func(descriptor uintptr) { polled = inAnEpoll(descriptor) }); err != nil {
 			return err
+		}
+		if request == ctlIoctlSubscribeEvents && polled {
+			return nil
 		}
 		return card.ioctl(request, argument)
 	}
@@ -164,6 +175,19 @@ func fakeCards(t *testing.T, cards map[int][]*fakeElement) map[int]*fakeCard {
 		sndDir = previous
 	})
 	return fakes
+}
+
+// inAnEpoll reports whether an epoll instance of this process has the
+// descriptor. The fdinfo of an epoll instance has one tfd line for each
+// descriptor in it.
+func inAnEpoll(descriptor uintptr) bool {
+	instances, _ := filepath.Glob("/proc/self/fdinfo/*")
+	entry := regexp.MustCompile(fmt.Sprintf(`(?m)^tfd:\s+%d\s`, descriptor))
+	return slices.ContainsFunc(instances, func(path string) bool {
+		// A descriptor that closed since the Glob has no file.
+		info, err := os.ReadFile(path)
+		return err == nil && entry.Match(info)
+	})
 }
 
 func (c *fakeCard) ioctl(request uintptr, argument unsafe.Pointer) error {

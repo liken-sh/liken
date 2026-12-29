@@ -23,7 +23,8 @@ to `bluetoothd` over the media bus, and registers the A2DP endpoint
 there.
 
 The `operator` container reads the PipeWire graph with `pw-dump -m`,
-the control devices of the cards, and the paired devices from BlueZ.
+the control devices of the cards, the kernel's uevents for cards that
+arrive and leave, and the paired devices from BlueZ.
 It applies each `spec` to PipeWire and to the controls of the card.
 It writes the `ResourceSlice` `<node>-audio.liken.sh`, the `status`
 of each `Sink` and `Source` on its node, and the CDI spec that mounts

@@ -56,8 +56,9 @@ const (
 	// wakes it. The tick covers a card whose control events could not
 	// be subscribed, and a write of the slice or a status that failed,
 	// because no event repeats either. Jack, ELD, and control changes
-	// arrive as control events, and the graph feed delivers every change
-	// in PipeWire's graph, so neither needs the tick.
+	// arrive as control events, a card that arrives or leaves sends a
+	// uevent, and the graph feed delivers every change in PipeWire's
+	// graph, so none of them needs the tick.
 	backstopInterval = 60 * time.Second
 
 	// maxFailedGraphReads is the number of PipeWire graph reads in a row
@@ -172,6 +173,13 @@ func operate() {
 		fatal("reading the declaration PipeWire loaded: %v", err)
 	}
 
+	// The uevent socket opens before the first read of the cards, so a
+	// card that leaves or returns during that read still sends an event.
+	uevents, err := listenForUevents(ctx)
+	if err != nil {
+		fatal("watching for the sound cards that arrive and leave: %v", err)
+	}
+
 	// When the claim includes a Bluetooth media bus, the operator also
 	// publishes the speakers that bluetoothd has paired. A bus that does
 	// not respond at startup exits the process, because the pod could
@@ -255,10 +263,13 @@ func operate() {
 		control:     newEndpointControl(client, resources, nodeName, claims, feed, readings),
 		volumeAsks:  volumeAsks,
 		requestPass: wake,
+		uevents:     uevents,
+		replugs:     newReplugs(suspendNode, wake),
 		// The hold wakes a pass when its wait for an empty ELD ends, so
 		// a monitor that stayed disconnected is published then.
 		monitors: newMonitorHold(wake),
 	}
+	operator.replugs.start(declared)
 	operator.watchSlice(ctx, watcher)
 	// A monitor whose hot plug detect is down when the operator starts
 	// has no earlier reading in this process, so the hold uses the ELDs
