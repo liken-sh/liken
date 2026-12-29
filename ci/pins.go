@@ -166,7 +166,7 @@ func userlandBuildroot(root string) (versions, error) {
 
 // notoRelease matches the line that names a Noto release in each file.
 var notoRelease = map[string]*regexp.Regexp{
-	"fonts/pin.toml":          regexp.MustCompile(`(?m)^purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-([0-9.]+)#`),
+	"fonts/pin.toml":          regexp.MustCompile(`(?m)^purl = "pkg:github/notofonts/notofonts\.github\.io@noto-monthly-release-([0-9.]+)#`),
 	"brand/fonts/web/make.py": regexp.MustCompile(`(?m)^RELEASE = "noto-monthly-release-([0-9.]+)"$`),
 }
 
