@@ -42,7 +42,6 @@ name = "rust"
 toolchain = "rust"
 dir = "recorder"
 run = "make test"
-timeout = 30
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-recorder.xml"]
 
@@ -53,7 +52,6 @@ name = "rust-splitter"
 toolchain = "rust"
 dir = "splitter"
 run = "make test"
-timeout = 30
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-splitter.xml"]
 
@@ -64,7 +62,6 @@ name = "rust-playback"
 toolchain = "rust"
 dir = "playback"
 run = "make test"
-timeout = 30
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-playback.xml"]
 
@@ -76,7 +73,7 @@ name = "rust-screen"
 toolchain = "rust"
 dir = "screen"
 run = "make test"
-timeout = 45
+timeout = 20
 env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-screen.xml"]

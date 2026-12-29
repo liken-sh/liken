@@ -130,9 +130,9 @@ type Image struct {
 	Aliases []string `toml:"aliases"`
 	// Timeout is the limit in minutes of the jobs that build the image,
 	// for a build that compiles a toolchain from source on a cache miss.
-	// It applies to the images job and to the publish job, which builds
-	// the image again. A job keeps the default when the default is
-	// larger.
+	// It applies to the image's own job and to the publish job of the
+	// component, which builds the image again. A job keeps the default
+	// when the default is larger.
 	Timeout int `toml:"timeout"`
 	// Smoke is a script, relative to the repository root, that checks
 	// the built image. It receives the image reference as its first

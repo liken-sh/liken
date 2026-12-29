@@ -12,7 +12,6 @@ prefix = "display"
 name = "go"
 toolchain = "go"
 run = "make test-go"
-timeout = 20
 coverage = ["coverage.out"]
 
 [[jobs]]

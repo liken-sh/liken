@@ -288,12 +288,8 @@ func componentData(root string, c *Component) (map[string]any, error) {
 		return nil, err
 	}
 	images := c.Outputs.Images
-	imageTimeout, publishTimeout := 45, 30
-	if c.Outputs.Channel {
-		publishTimeout = 40
-	}
+	publishTimeout := 20
 	for _, image := range images {
-		imageTimeout = max(imageTimeout, image.Timeout)
 		publishTimeout = max(publishTimeout, image.Timeout)
 	}
 	publishTimeout = max(publishTimeout, c.Outputs.Timeout)
@@ -310,7 +306,6 @@ func componentData(root string, c *Component) (map[string]any, error) {
 		"Jobs":           jobs,
 		"Images":         images,
 		"BuildKit":       buildkit,
-		"ImageTimeout":   imageTimeout,
 		"Publishes":      c.HasOutputs(),
 		"Channel":        c.Outputs.Channel,
 		"Deploy":         c.Outputs.Deploy,

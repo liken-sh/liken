@@ -245,12 +245,13 @@ jobs:{% range .Jobs %}
   # fails this one.
   #
   # The matrix comes from the plan: one entry for each image that runs,
-  # with whether it is pinned, whether it loads, and its smoke check.
+  # with whether it is pinned, whether it loads, its smoke check, and
+  # its time limit.
   images:
     name: ${{ matrix.image }}
     if: ${{ inputs.stage == 'check' && fromJSON(inputs.images)[0] != null }}
     runs-on: ubuntu-26.04
-    timeout-minutes: {% .ImageTimeout %}
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:

@@ -104,7 +104,7 @@ func TestAPublishedPinnedImageIsPulledAndCheckedNeverBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("planning the event: %v", err)
 	}
-	want := []ImageRun{{Image: "base", Pinned: true, Load: true, Smoke: "base/smoke/base.sh", Published: true}}
+	want := []ImageRun{{Image: "base", Pinned: true, Load: true, Smoke: "base/smoke/base.sh", Published: true, Timeout: 15}}
 	if d := decisions["base"]; !d.Check || d.Publish != publishNone || !reflect.DeepEqual(d.Images, want) {
 		t.Errorf("base is %+v, want a check, no publish, and images %+v", d, want)
 	}

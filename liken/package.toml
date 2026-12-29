@@ -88,7 +88,7 @@ run = "make test-docs"
 [[jobs]]
 name = "build"
 toolchain = "os"
-timeout = 120
+timeout = 75
 grype = true
 run = """
 make all
@@ -103,7 +103,7 @@ channel = true
 # The publish job builds the release with `make release`, which builds
 # the userland from source when the registry holds none for its inputs,
 # as the build job's limit above says.
-timeout = 120
+timeout = 75
 # deploy/monitoring is a kustomize Component that a fleet fetches by
 # git at a release tag. Nothing on the channel is built from it, so a
 # change to it does not release the OS. The change reaches fleets with

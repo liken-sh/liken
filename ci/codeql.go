@@ -38,10 +38,8 @@ const (
 	languagePython = "python"
 )
 
-// codeqlTimeout is the timeout of a derived job, in minutes. A CodeQL
-// analysis of an operator's Go module takes longer than the 15 minutes
-// that a job gets by default.
-const codeqlTimeout = 30
+// codeqlTimeout is the timeout of a derived job, in minutes.
+const codeqlTimeout = 15
 
 // languageSource is true for a file that the analysis of the language
 // reads. A Go analysis compiles the module, so it reads go.mod and

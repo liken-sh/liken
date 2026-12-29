@@ -216,7 +216,7 @@ jobs:
     # could not write to code scanning anyway.
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-go') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -292,7 +292,7 @@ jobs:
     # could not write to code scanning anyway.
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-python') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -347,12 +347,13 @@ jobs:
   # fails this one.
   #
   # The matrix comes from the plan: one entry for each image that runs,
-  # with whether it is pinned, whether it loads, and its smoke check.
+  # with whether it is pinned, whether it loads, its smoke check, and
+  # its time limit.
   images:
     name: ${{ matrix.image }}
     if: ${{ inputs.stage == 'check' && fromJSON(inputs.images)[0] != null }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
@@ -465,7 +466,7 @@ jobs:
   publish:
     if: ${{ inputs.stage == 'publish' || inputs.dryrun }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     # security-events: write uploads the Trivy scan of each image.
     # id-token: write lets cosign take the job's OIDC token and sign
     # each image keyless, with this workflow at its ref as the signer.

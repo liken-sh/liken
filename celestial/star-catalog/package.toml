@@ -32,7 +32,7 @@ toolchain = "prek"
 [outputs]
 # The publish job compresses and uploads up to 8.7 GB of
 # catalogs when the build cache does not have them.
-timeout = 90
+timeout = 30
 
 [[outputs.images]]
 name = "star-catalog-small"
@@ -57,7 +57,7 @@ target = "full"
 # When the build cache does not have the catalog, the job downloads
 # 6.2 GB, compresses it, uploads it to the cache, and loads the image for
 # the smoke check.
-timeout = 90
+timeout = 30
 license = "CC-BY-NC-3.0-IGO"
 contexts = { manifest = "toolchains/manifest" }
 smoke = "celestial/star-catalog/smoke/star-catalog.sh"

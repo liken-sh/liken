@@ -21,7 +21,15 @@ type ImageRun struct {
 	// is published with the tree's recipe. The job pulls that image and
 	// runs its smoke check, and builds nothing.
 	Published bool `json:"published"`
+	// Timeout is the limit in minutes of the job that builds the image.
+	Timeout int `json:"timeout"`
 }
+
+// imageTimeout is the limit in minutes of a job that builds one image.
+// A build with an empty layer cache takes less than this, so a job that
+// reaches the limit is stuck. An image that takes longer sets a timeout
+// in its package.toml.
+const imageTimeout = 15
 
 func everything(c *Component) ([]string, []ImageRun) {
 	var jobs []string
@@ -30,7 +38,8 @@ func everything(c *Component) ([]string, []ImageRun) {
 	}
 	var images []ImageRun
 	for _, image := range c.Outputs.Images {
-		images = append(images, ImageRun{Image: image.Name, Pinned: c.Pinned(), Load: len(image.Platforms) <= 1, Smoke: image.Smoke, Cache: image.CacheMount})
+		images = append(images, ImageRun{Image: image.Name, Pinned: c.Pinned(), Load: len(image.Platforms) <= 1, Smoke: image.Smoke, Cache: image.CacheMount,
+			Timeout: max(imageTimeout, image.Timeout)})
 	}
 	return jobs, images
 }

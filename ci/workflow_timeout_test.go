@@ -1,24 +1,25 @@
 package main
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
 
 // A build that compiles a toolchain from source runs longer than the
-// default limits of the images and publish jobs, so its image or its
-// channel output sets a timeout for those jobs. Without one, the jobs
-// keep the defaults.
+// default limit of the publish job, so its image or its channel output
+// sets a timeout for that job. Without one, the job keeps the default.
+// The images job takes the limit of each image from the plan's matrix.
 func TestABuildThatNeedsMoreTimeRaisesItsJobs(t *testing.T) {
 	cases := map[string]struct {
 		component, toml, images, publish string
 	}{
 		"the defaults": {"app",
 			"[package]\nname = \"app\"\n[[outputs.images]]\nname = \"app\"\ndescription = \"The app image.\"\n",
-			"    timeout-minutes: 45\n", "    timeout-minutes: 30\n"},
+			"    timeout-minutes: ${{ matrix.timeout }}\n", "    timeout-minutes: 20\n"},
 		"an image that names a timeout": {"app",
 			"[package]\nname = \"app\"\n[[outputs.images]]\nname = \"app\"\ndescription = \"The app image.\"\n[[outputs.images]]\nname = \"daemons\"\ndescription = \"The daemons image.\"\ntimeout = 100\n",
-			"    timeout-minutes: 100\n", "    timeout-minutes: 100\n"},
+			"    timeout-minutes: ${{ matrix.timeout }}\n", "    timeout-minutes: 100\n"},
 		"a channel that names a timeout": {"os",
 			"[package]\nname = \"os\"\n[outputs]\nchannel = true\ntimeout = 90\n",
 			"", "    timeout-minutes: 90\n"},
@@ -44,5 +45,21 @@ func TestABuildThatNeedsMoreTimeRaisesItsJobs(t *testing.T) {
 				t.Errorf("the publish job lacks %q, want it in:\n%s", c.publish, publish)
 			}
 		})
+	}
+}
+
+// One image that compiles for an hour raises only its own limit, so a
+// stuck build of a small image beside it still stops early.
+func TestEachImageHasItsOwnLimit(t *testing.T) {
+	c := &Component{}
+	c.Outputs.Images = []Image{{Name: "app"}, {Name: "daemons", Timeout: 100}, {Name: "small", Timeout: 5}}
+	_, images := everything(c)
+	got := map[string]int{}
+	for _, image := range images {
+		got[image.Image] = image.Timeout
+	}
+	want := map[string]int{"app": 15, "daemons": 100, "small": 15}
+	if !maps.Equal(got, want) {
+		t.Errorf("the limits of the images are %v, want %v", got, want)
 	}
 }

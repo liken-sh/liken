@@ -158,7 +158,7 @@ func TestThePlanWritesItsDecisionsAndItsDryRun(t *testing.T) {
 		t.Fatalf("reading the components line of the output: %v: %s", err, output)
 	}
 	if d := decisions["operator"]; !d.Check || d.Publish != publishNone || !reflect.DeepEqual(d.Jobs, []string{"check", "codeql-check"}) ||
-		!reflect.DeepEqual(d.Images, []ImageRun{{Image: "operator", Load: true}}) {
+		!reflect.DeepEqual(d.Images, []ImageRun{{Image: "operator", Load: true, Timeout: 15}}) {
 		t.Errorf("operator: %+v", d)
 	}
 	if !strings.Contains(output, `"base":{"check":false,"publish":"none","version":"","jobs":[],"images":[],"dryrun":false}`) {

@@ -16,7 +16,6 @@ prefix = "media"
 name = "go"
 toolchain = "go"
 run = "make test-go"
-timeout = 20
 coverage = ["coverage.out"]
 # Some tests run the real ffmpeg.
 apt = ["ffmpeg"]
@@ -35,7 +34,7 @@ run = "make test-docs"
 name = "rust"
 toolchain = "rust"
 run = "make test-rust"
-timeout = 45
+timeout = 20
 env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-idle-screen.xml", "coverage-display.xml"]

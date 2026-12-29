@@ -14,14 +14,14 @@ prefix = "library"
 # checks for races and writes the coverage profile, then the coverage
 # gate on that profile. .testcoverage.yml holds the floor.
 #
-# The limit of 25 minutes is temporary. The AGENTS.md at the root of the
+# The limit of 20 minutes is temporary. The AGENTS.md at the root of the
 # repository asks for fast tests, and the limit comes down when the tests
 # do. TEST_TIMEOUT in the Makefile is the limit of each package.
 [[jobs]]
 name = "go"
 toolchain = "go"
 run = "make test-go"
-timeout = 25
+timeout = 20
 coverage = ["coverage.out"]
 
 # The link check, the generated skills, and the site build.
@@ -38,7 +38,7 @@ name = "rust"
 toolchain = "rust"
 dir = "media-browser"
 run = "make test"
-timeout = 45
+timeout = 20
 env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-media-browser.xml"]
@@ -55,7 +55,6 @@ name = "rust-appearances"
 toolchain = "rust"
 dir = "appearances"
 run = "make test"
-timeout = 30
 
 # `titles`, the tool that finds where the end titles of a video start.
 # Its unit tests load no model and decode no video, so the job needs no
@@ -65,7 +64,6 @@ name = "rust-titles"
 toolchain = "rust"
 dir = "titles"
 run = "make test"
-timeout = 30
 
 # The hooks in .pre-commit-config.yaml: the formatters, the linters,
 # and the hygiene checks. The jobs above run the tests and the

@@ -208,7 +208,7 @@ jobs:
     # could not write to code scanning anyway.
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-go') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write

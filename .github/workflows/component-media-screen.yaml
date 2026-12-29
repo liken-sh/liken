@@ -65,7 +65,7 @@ jobs:
   rust:
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'rust') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: media-screen
@@ -137,7 +137,7 @@ jobs:
     # could not write to code scanning anyway.
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-rust') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write

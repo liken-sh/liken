@@ -16,7 +16,6 @@ components = ["notices", "toolchains"]
 name = "rust"
 toolchain = "rust"
 run = "make test-rust"
-timeout = 30
 coverage = ["coverage-sky.xml"]
 
 # gofmt, go vet, go mod tidy, and the client's tests with the race detector

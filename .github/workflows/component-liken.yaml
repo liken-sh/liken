@@ -360,7 +360,7 @@ jobs:
   build:
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'build') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 75
     # security-events: write uploads the grype scan of what the job
     # built, because upload-sarif writes the results with the job's
     # token. No other check job of the workflow holds it. A job's
@@ -451,7 +451,7 @@ jobs:
     # could not write to code scanning anyway.
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-go') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -527,7 +527,7 @@ jobs:
     # could not write to code scanning anyway.
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-python') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
       security-events: write
@@ -559,7 +559,7 @@ jobs:
   publish:
     if: ${{ inputs.stage == 'publish' || inputs.dryrun }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 75
     # id-token: write lets cosign take the job's OIDC token and sign
     # each file of the release keyless, with this workflow at its ref
     # as the signer. No other job of the workflow holds it.

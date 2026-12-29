@@ -18,14 +18,12 @@ exclude = ["messages.md", "names.md", "motion.md", "mark.md", "theme.md"]
 name = "go"
 toolchain = "go"
 run = "make test-go"
-timeout = 20
 
 [[jobs]]
 name = "rust"
 toolchain = "rust"
 dir = "iced"
 run = "make test"
-timeout = 45
 
 [[jobs]]
 name = "prek"

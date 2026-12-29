@@ -61,9 +61,10 @@ file = "bluetoothd/Dockerfile"
 # the image's SBOM.
 contexts = { kubernetes = "kubernetes", notices = "notices", userland = "liken/userland", manifest = "toolchains/manifest" }
 # When the layer cache misses, the build compiles buildroot's
-# cross-compiler, glib, dbus, and BlueZ from source. That takes longer
-# than the default timeout of the images and publish jobs.
-timeout = 120
+# cross-compiler, glib, dbus, and BlueZ from source. That takes more
+# than an hour, which is longer than the default limit of the image's
+# job and of the publish job.
+timeout = 90
 # The build keeps its compiler cache in a cache mount, and CI saves
 # the mount between runs, so a build after a buildroot bump recompiles
 # only what the bump changed.

@@ -73,7 +73,7 @@ func TestTheImagesMatrixMarksAnImageWithACacheMount(t *testing.T) {
 		t.Fatalf("loading the components: %v", err)
 	}
 	_, images := everything(components["app"])
-	if want := []ImageRun{{Image: "app", Load: true, Cache: true}}; !reflect.DeepEqual(images, want) {
+	if want := []ImageRun{{Image: "app", Load: true, Cache: true, Timeout: 15}}; !reflect.DeepEqual(images, want) {
 		t.Errorf("the matrix is %+v, want %+v", images, want)
 	}
 }
