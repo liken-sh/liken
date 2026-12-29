@@ -2,10 +2,8 @@
 
 Proposed and built on 2026-12-29.
 
-A drill with a hand-sent `Suspend` passed on `liken-1` on 2026-12-29, on the
-release without this change. The operator's own code passed a drill in a
-virtual machine. A drill of the fixed build on real hardware hasn't been
-run, and neither has one with a card that somebody pulls out by hand.
+The built operator passed a drill on `liken-1` on 2026-12-29. A drill with a
+card that somebody pulls out by hand hasn't been run.
 
 ## The problem
 
@@ -105,6 +103,18 @@ the USB device's `authorized` file in sysfs. The `Suspend` was sent by hand:
 | No `Suspend`, card away for 6 seconds | 12 seconds after the return, the loop wrote 795 lines in 5 seconds, and the node read `running` |
 | `Suspend` after the return | No more lines, and the same recorder read from the new card |
 | `Suspend` while the card was away | The loop stopped at once, and the node went to `error`. About 5 seconds after the return, the session manager opened the card again. A second `Suspend` made a gap of a few milliseconds |
+
+The same drill ran on the operator with this change, and nobody sent a
+command by hand:
+
+| Case | Result |
+|---|---|
+| Away for 6 seconds, then back | 6 lines in total, and the same recorder read from the new card |
+| Off and on with no wait | The same |
+| Off, on, and off again within 1.5 seconds | 6 lines in total, and the `Source` read `Connected=False` and `Ready=False` |
+| Back after that | No lines, the same recorder read from the new card, and the `Source` was `Ready` again |
+
+PipeWire and the operator ran without a restart through all four cases.
 
 In a virtual machine, with PipeWire 1.6.12, an emulated USB card, and a stream
 linked to it and to a second card, the operator's own loop sent the commands.
