@@ -31,7 +31,8 @@ Flags:
                       as 15,16. Required
   --model PATH        The directory with model.json and the weights
                       (default /model)
-  --port NUMBER       The port of GET /state and PUT /without (default 8080)
+  --port NUMBER       The port of GET /state, PUT /without, and PUT /direct
+                      (default 8080)
   --threads NUMBER    How many threads split the song (default 5)
   --silence DBFS      Below this level, the input is silent and no song plays
                       (default -60)
@@ -198,13 +199,22 @@ fn run(flags: Flags) -> Result<(), Failure> {
     let listener = http::listen(flags.port).map_err(failed("listening for HTTP requests"))?;
     let board = Board::default();
     let model = Model::read(&flags.model);
-    let without = model.as_ref().ok().map(Without::new);
-    let server = Server::new(board.clone(), without.clone());
+    let song = model.as_ref().ok().map(|model| {
+        let desk = Desk::new(
+            FIRST_RATE,
+            model.window_seconds(),
+            model.parts.len(),
+            10f32.powf(flags.silence / 20.0),
+        );
+        (Without::new(model), desk)
+    });
+    let (without, desk) = song.clone().unzip();
+    let server = Server::new(board.clone(), without, desk);
     let serving = server.clone();
     thread::spawn(move || serving.serve(&listener));
 
-    let client = match (model, without) {
-        (Ok(model), Some(without)) => Some(start(flags, sink, model, without, &board)?),
+    let client = match (model, song) {
+        (Ok(model), Some(song)) => Some(start(flags, sink, model, song, &board)?),
         (model, _) => {
             // Only another image can fix this, and a program that ends would
             // not say it to anyone who looks at the state.
@@ -237,7 +247,7 @@ fn start(
     flags: Flags,
     sink: String,
     model: Model,
-    without: Without,
+    (without, desk): (Without, Desk),
     board: &Board,
 ) -> Result<Client, Failure> {
     let failed =
@@ -247,12 +257,6 @@ fn start(
     let (sink_writer, sink_ring) = ring::outlet(2, RING);
     let (node_writer, node) = ring::outlet(2 + 2 * parts, RING);
     let (played, played_reader) = rtrb::RingBuffer::new(1024);
-    let desk = Desk::new(
-        FIRST_RATE,
-        model.window_seconds(),
-        parts,
-        10f32.powf(flags.silence / 20.0),
-    );
     let trouble = Trouble::new("splitter", "the Source and the Sink are linked");
     let ends = feed::Ends {
         phone: phone_reader,

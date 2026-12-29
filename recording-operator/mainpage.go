@@ -1,8 +1,9 @@
 package main
 
-// The keys of the main page: the space bar, the songs, and the mutes of the
-// inputs. A mute is the mixer's own, so the row shows what the mixer reports, and
-// not what somebody pressed here.
+// The keys of the main page: the space bar, the songs, the mutes of the inputs, and
+// the way to hear a song that people play along to (songswitch.go). A mute is the
+// mixer's own, so the row shows what the mixer reports, and not what somebody
+// pressed here.
 
 import (
 	"slices"
@@ -11,7 +12,7 @@ import (
 
 // mainKeys are the names of the keys that mean something on the main page. The
 // letter of a part of a song never takes one of them.
-var mainKeys = []string{"space", "enter", "up", "down", "digit", "m", "/", "esc"}
+var mainKeys = []string{"space", "enter", "up", "down", "digit", "m", "s", "/", "esc"}
 
 func (p *pages) mainActions(f facts) map[string]action {
 	actions := map[string]action{"space": func(facts, keyPress) { p.do(pressRoom{}) }}
@@ -25,6 +26,9 @@ func (p *pages) mainActions(f facts) map[string]action {
 	if row := p.litInput(f); row != nil {
 		actions["digit"] = func(f facts, k keyPress) { p.muteRow(f, mutable[k.row()]) }
 		actions["m"] = func(f facts, _ keyPress) { p.muteRow(f, *row) }
+	}
+	if f.song.phone.mutable() {
+		actions["s"] = p.switchSong
 	}
 	if len(actions) > 1 {
 		actions["/"] = p.toggleHelp
@@ -75,9 +79,14 @@ func (p *pages) muteRow(f facts, row inputRow) {
 		p.complain(f, why)
 		return
 	}
-	muted := row.mutedNext()
+	p.mute(row.tracks, row.mutedNext())
+}
+
+// mute asks each Mixer once for all of its inputs. Two tracks can be one input,
+// such as the two sides of an aux input.
+func (p *pages) mute(tracks []inputTrack, muted bool) {
 	var commands []muteInputs
-	for _, track := range row.tracks {
+	for _, track := range tracks {
 		at := slices.IndexFunc(commands, func(m muteInputs) bool { return m.Mixer == track.mixer })
 		if at < 0 {
 			at = len(commands)
@@ -114,6 +123,9 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	page.hint(actions["enter"] != nil, "enter", "songs")
 	page.hint(actions["up"] != nil, "↑ ↓", "input")
 	page.hint(actions["m"] != nil, "m", "mute")
+	if actions["s"] != nil {
+		page.hint(true, "s", f.song.otherWay())
+	}
 	page.hint(true, "/", "keys")
 	if p.help {
 		page.explain(actions, p.mainHelp(f))
@@ -129,6 +141,7 @@ func (p *pages) mainHelp(f facts) []keyWords {
 	list := []keyWords{
 		{"space", "space", space}, {"enter", "enter", "your songs and sessions"}, {"up", "↑ ↓", "light another input"},
 		{"digit", digitCaps(p.digits(f)), "mute that input, or hear it"}, {"m", "m", "mute the lit input, or hear it"},
+		{"s", "s", "hear the phone at once, or without its parts"},
 	}
 	if letters := partCaps(f.parts); letters != "" {
 		list = append(list, keyWords{"", letters, "a part of the song that plays"})

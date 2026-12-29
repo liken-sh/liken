@@ -42,8 +42,9 @@ pub fn place(layout: &Layout) -> (f32, f32) {
     (top, hints::base(layout) - BELOW)
 }
 
-/// The height of a song in the list.
+/// The height of a song in the list, and the size of its name.
 const TALL: f32 = 58.;
+const NAME: f32 = 33.;
 
 /// The songs and the sessions.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,13 +77,13 @@ impl Sheet<'_> {
             if row.lit {
                 self.band(f, (LEFT - 14., right + 14.), y, TALL);
             }
-            let base = look::centered(y + TALL / 2., 36.);
+            let base = look::centered(y + TALL / 2., NAME);
             let note = row.note.as_deref().unwrap_or_default();
             self.text(f, (right, base), note, 26., muted(), Right);
             let room = right - LEFT - pen::width(note, 26.) - 40.;
             let color = if row.lit { text() } else { muted() };
-            self.name(f, (LEFT, base), &row.name, 36., color, room);
-            let x = pen::width(&row.name, 36.) + 2. * GAP;
+            self.name(f, (LEFT, base), &row.name, NAME, color, room);
+            let x = pen::width(&row.name, NAME) + 2. * GAP;
             if let Some(small) = beginning(&row.print, 22., room - x) {
                 self.text(f, (LEFT + x, base), small, 22., muted(), Left);
             }

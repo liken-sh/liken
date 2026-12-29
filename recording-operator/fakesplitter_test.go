@@ -1,8 +1,8 @@
 package main
 
 // The splitter that answers in a test. It sends the lines of
-// splitter/testdata/state.jsonl, and takes the parts as splitter/README.md
-// says.
+// splitter/testdata/state.jsonl, and takes the parts and the mode as
+// splitter/README.md says.
 
 import (
 	"encoding/json"
@@ -27,6 +27,7 @@ const (
 	backingLineLate
 	backingLineFailed
 	backingLineNoModel
+	backingLineDirect
 )
 
 type fakeSplitter struct {
@@ -41,8 +42,11 @@ type fakeSplitter struct {
 	// out has the parts of the last PUT that it accepted since its start. It is
 	// nil before one, and its lines then say what the example says.
 	out []string
-	// got has the body of each PUT that it answered or that hangs.
-	got []string
+	// direct is the last mode that it accepted since its start.
+	direct bool
+	// got has the body of each PUT of the parts that it answered or that hangs,
+	// and asked every PUT with its path.
+	got, asked []string
 }
 
 func newFakeSplitter(t *testing.T) *fakeSplitter {
@@ -67,11 +71,18 @@ func (s *fakeSplitter) change(act func()) {
 // says sends one of the lines of the examples.
 func (s *fakeSplitter) says(line int) { s.change(func() { s.current = s.lines[line] }) }
 
-// puts returns the body of every PUT.
+// puts returns the body of every PUT of the parts.
 func (s *fakeSplitter) puts() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.got)
+}
+
+// orders returns every PUT with its path, in their order.
+func (s *fakeSplitter) orders() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.asked)
 }
 
 func (s *fakeSplitter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +91,8 @@ func (s *fakeSplitter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveState(w, r)
 	case "PUT /without":
 		s.take(w, r)
+	case "PUT /direct":
+		s.rest(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -90,7 +103,7 @@ func (s *fakeSplitter) serveState(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		line, changed, down := s.line(), s.changed, s.down
 		if down {
-			s.out = nil
+			s.out, s.direct = nil, false
 		}
 		s.mu.Unlock()
 		if down {
@@ -107,15 +120,25 @@ func (s *fakeSplitter) serveState(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// line returns the current line with the parts that are out.
+// line returns the current line with the parts that are out, or the one of a
+// splitter that rests.
 func (s *fakeSplitter) line() string {
 	var line object
-	if s.out == nil || json.Unmarshal([]byte(s.current), &line) != nil {
+	if s.out == nil && !s.direct || json.Unmarshal([]byte(s.current), &line) != nil {
 		return s.current
 	}
 	parts, _ := line["parts"].([]any)
 	for _, part := range parts {
-		part.(object)["out"] = slices.Contains(s.out, part.(object)["name"].(string))
+		if s.out != nil {
+			part.(object)["out"] = slices.Contains(s.out, part.(object)["name"].(string))
+		}
+		if s.direct {
+			part.(object)["peak"] = nil
+		}
+	}
+	if s.direct && line["state"] != backingLoading && line["state"] != backingFailed {
+		// The song is what arrives from the phone now, and stays.
+		line["state"], line["delay"], line["heard"] = backingDirect, nil, object{"left": nil, "right": nil}
 	}
 	body, _ := json.Marshal(line)
 	return string(body)
@@ -127,7 +150,7 @@ func (s *fakeSplitter) take(w http.ResponseWriter, r *http.Request) {
 	err := json.Unmarshal(body, &names)
 	s.mu.Lock()
 	hangs, refuses, current := s.hangs, s.refuses || s.down, s.current
-	s.got = append(s.got, string(body))
+	s.got, s.asked = append(s.got, string(body)), append(s.asked, "/without "+string(body))
 	s.mu.Unlock()
 	if hangs {
 		<-r.Context().Done()
@@ -138,5 +161,25 @@ func (s *fakeSplitter) take(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.change(func() { s.out = names })
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *fakeSplitter) rest(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	var direct bool
+	err := json.Unmarshal(body, &direct)
+	s.mu.Lock()
+	hangs, refuses := s.hangs, s.refuses || s.down
+	s.asked = append(s.asked, "/direct "+string(body))
+	s.mu.Unlock()
+	if hangs {
+		<-r.Context().Done()
+		return
+	}
+	if err != nil || refuses {
+		http.Error(w, "the body isn't true or false", http.StatusBadRequest)
+		return
+	}
+	s.change(func() { s.direct = direct })
 	w.WriteHeader(http.StatusNoContent)
 }

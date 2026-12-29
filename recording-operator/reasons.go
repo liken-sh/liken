@@ -130,13 +130,15 @@ const (
 	reasonNoSource   = "NoSource"
 )
 
-// The reasons of PlayAlongReady, beside AccessMissing, NoChannels, and the ones
-// that it shares with ScreenReady and Capturing.
+// The reasons of PlayAlongReady, beside AccessMissing and the ones that it shares
+// with ScreenReady and Capturing.
 const (
 	reasonPlayAlongReady       = "PlayAlongReady"
 	reasonBackingTrackNotFound = "BackingTrackNotFound"
-	reasonNoReturn             = "NoReturn"
-	reasonReturnNotReady       = "ReturnNotReady"
+	reasonBackingTrackNotReady = "BackingTrackNotReady"
+	reasonNoPlayback           = "NoPlayback"
+	reasonPlaybackNotFound     = "PlaybackNotFound"
+	reasonPlaybackNotReady     = "PlaybackNotReady"
 	reasonSourceNotReady       = "SourceNotReady"
 	reasonSplitterImageUnknown = "SplitterImageUnknown"
 	reasonSplitterStarting     = "SplitterStarting"

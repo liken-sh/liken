@@ -31,6 +31,11 @@ const FADES: f64 = 1.5;
 /// flicker.
 const SHORT: f64 = 0.25;
 
+/// The size of the number of cents, and of the words and the name beside the letter of
+/// a high tuner.
+const CENTS: f32 = 58.;
+const WORDS: f32 = 33.;
+
 /// The part of the page that the tuner has.
 struct Place {
     top: f32,
@@ -173,7 +178,11 @@ impl Sheet<'_> {
             true => (mix(muted(), self.ground, 0.75), muted()),
             false => (text(), text()),
         };
-        let (large, small) = if place.dense { (64., 26.) } else { (218., 36.) };
+        let (large, small) = if place.dense {
+            (64., 26.)
+        } else {
+            (218., WORDS)
+        };
         let digits = count.number.to_string();
         self.text(f, (LEFT, place.base), digits, large, number, Left);
         self.text(
@@ -237,18 +246,18 @@ impl Sheet<'_> {
         let words = words(said.reading.tuned);
         let (top, base) = (place.top + 22., place.base);
         if place.dense {
-            self.text(f, (lane.number, base), number, 64., color, Right);
+            self.text(f, (lane.number, base), number, CENTS, color, Right);
             self.text(f, (lane.number, base + 40.), words, 26., color, Right);
             self.name(f, (LEFT, base + 40.), &said.who, 26., color, 200.);
             if said.last {
                 self.text(f, (lane.number, base - 60.), "last", 26., text(), Right);
             }
         } else {
-            self.text(f, (lane.number, base - 52.), number, 64., color, Right);
-            self.text(f, (lane.number, base), words, 36., color, Right);
-            self.name(f, (LEFT, top), &said.who, 36., color, 320.);
+            self.text(f, (lane.number, base - 48.), number, CENTS, color, Right);
+            self.text(f, (lane.number, base), words, WORDS, color, Right);
+            self.name(f, (LEFT, top), &said.who, WORDS, color, 320.);
             if said.last {
-                self.text(f, (lane.number, top), "last", 36., text(), Right);
+                self.text(f, (lane.number, top), "last", WORDS, text(), Right);
             }
         }
     }

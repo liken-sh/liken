@@ -102,6 +102,14 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			e.f.room = savedRoom{state: stateRecording, shown: &recording.Recording{}}
 			return e
 		},
+		"main-split":  func(t *testing.T) *evening { return withPhoneMuted(t, true) },
+		"main-direct": func(t *testing.T) *evening { return withPhoneMuted(t, false) },
+		"main-recording-direct": func(t *testing.T) *evening {
+			e := withPhoneMuted(t, false)
+			e.key("down", "down", "down", "4")
+			e.f.room = savedRoom{state: stateRecording, shown: &recording.Recording{}}
+			return e
+		},
 		"songs": func(t *testing.T) *evening {
 			e := newEvening(t)
 			at := func(days int) *time.Time { return new(e.f.now.AddDate(0, 0, -days).Add(-time.Hour)) }

@@ -52,6 +52,12 @@ because a session needs the claim for the `Source`. The operator reads its
 keyboard patches it, and so can `kubectl`. The screen shows a part as out when the
 splitter says so, because a player can hear it until then.
 
+The mute of the phone at the mixer says whether people hear the phone itself or the
+split song, and nothing else stores that. So `control` derives it from the `Mixer`'s
+status and sends it as `PUT /direct`, also when somebody else changed the mute. The
+key `S` only writes the mutes. After each new connection, `/direct` goes before
+`/without`, because a splitter plays the song as soon as it has the parts.
+
 A session with `spec.playAlong` saves that song too. A second recorder does it,
 in a pod of its own with the session's outbox, and with a directory, a session
 file, and a `Job` of its own. It uses the splitter's claim, whose name is in the
@@ -235,8 +241,10 @@ People play or stop playing because of what the screen says:
   files, and `whoplays.go` who played.
 - `inputrows.go` makes the rows of the inputs from the wiring and the mixer.
 - `pagescreen.go` joins the pages to the loop of `control`. `songroom.go` starts and
-  ends the `Recording` of a song, `songwatch.go` watches the `Song`s and the
-  `Mixer`s, `songwriter.go` writes the `Song`s, and `mutes.go` the mutes.
+  ends the `Recording` of a song, `songwatch.go` watches the `Song`s, and
+  `songwriter.go` writes them.
+- `rack.go` watches the `Mixer`s and finds the inputs of a playback, `mutes.go` writes
+  the mutes, and `songswitch.go` has the key `S` and what the mixer says about it.
 - `playerfeed.go` has the connection to the player, `waves.go` passes its waves on to
   the screen, and `sounds.go` asks it which inputs of an old session have sound.
 - `snapshot.go` decides when a session can start, and what it records.

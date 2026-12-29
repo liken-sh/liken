@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 30
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it is heard twice, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it comes some seconds late, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -541,11 +541,12 @@ effect on the space bar or a session.
 
 | Reason | What to do |
 | --- | --- |
-| `PlayAlongReady` | The splitter works. Read the end of the message: it has the warnings of the `Studio`, such as a return channel that still listens to its jack, and the names in `without` that the model doesn't have. |
+| `PlayAlongReady` | The splitter works. Read the end of the message: it has the warnings of the `Studio`, such as a playback channel that the mixer mutes, the names in `without` that the model doesn't have, and why the key `S` can't mute the phone. |
 | `BackingTrackNotFound` | The `Studio` has no backing track with the name in `playAlong.backingTrack`. [Add it](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track), or correct the name. |
-| `NoChannels` | The backing track has only `returns`, for the layers of a song. To play along to a song from a phone, add the `channels` that the phone arrives on to the `Studio`. |
-| `NoReturn` | The backing track has no `returns`, so the song can't come back to the mixer. Add them to the `Studio`. |
-| `ReturnNotReady` | The `Studio` can't find a playback device for the return, or nothing can claim it. The message has the words of its `BackingTracksReady` condition. Often the mixer is off. [The guide of `studio-operator`](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-backing-tracks-arent-ready) has every cause. |
+| `BackingTrackNotReady` | The splitter can't hear the song, because the `Studio` can't find the channels of the backing track, or they aren't on the mixer of its `playback`. The message has the words of its `BackingTracksReady` condition, and [the guide of `studio-operator`](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-backing-tracks-arent-ready) has every cause. |
+| `NoPlayback` | The backing track has no `playback`, so the song can't come back to the mixer. [Add it](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track) to the `Studio`. |
+| `PlaybackNotFound` | The `Studio` has no entry of `playback` with that name. [Add it](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on), or correct the name. |
+| `PlaybackNotReady` | The `Studio` can't find a playback device for the entry, or nothing can claim it. The message has the words of its `PlaybackReady` condition. Often the mixer is off. [The guide of `studio-operator`](https://liken.sh/studio/docs/guides/describe-the-wiring/#when-the-playback-isnt-ready) has every cause. |
 | `SourceNotReady` | The `Source` of the mixer has no PipeWire node now. Turn the mixer on and check its USB cable. If your `audio-operator` doesn't write `status.nodeName`, update it. |
 | `StudioNotFound`, `StudioKindMissing`, `StudioNotReady` | As for [a session that waits](#the-session-waits-to-start). `StudioNotReady` is usually over in a moment, when `studio-operator` has read the last edit. |
 | `SplitterStarting` | Wait. The pod starts, or the splitter loads the model. If the pod doesn't start, the reason becomes `ContainerWaiting`. |
@@ -565,15 +566,29 @@ kubectl -n music logs deployment/practice-splitter
 
 If `PlayAlongReady` is `True` and something is still wrong:
 
-- **Nobody hears the song.** Start it on the phone, and wait 7 seconds. If the
-  screen shows a level for the song, the sound leaves the computer, so look at
-  the mixer: the return channels have to take their sound from
-  [USB](/docs/guides/play-along/#2-set-the-mixer), with the fader up. If the
-  screen shows none, nothing arrives from the phone. Its USB tap may be after the
-  mute.
-- **The song is heard twice.** Mute the phone's own channels on the mixer.
-- **A letter does nothing.** Look at the keys on the screen, because each model
-  has its own. If the screen says that the splitter doesn't answer, a
+- **Nobody hears the song.** If the screen says `direct`, you should hear the phone
+  itself, so look at the faders of its channels. Otherwise start the song on the
+  phone, and wait 7 seconds. If the screen shows a level for the song, the sound
+  leaves the computer, so look at the mixer: the playback channels have to take
+  their sound from [USB](/docs/guides/play-along/#2-set-the-mixer), with the fader
+  up. If the screen says that the mixer mutes them, press `S` twice, which ends that
+  mute. If the screen shows no level, nothing arrives from the phone. Its USB tap may
+  be after the mute.
+- **The song comes some seconds late.** That is the split song. Press `S` to hear
+  the phone itself.
+- **There is no key `S`.** The `Mixer` doesn't report the mutes of the phone's
+  channels. Look at its `status.inputs` and its `Reachable` condition.
+- **`S` does nothing, and the foot of the screen says why.** Either the USB tap of
+  the phone is after the mute, so
+  [move it](https://liken.sh/studio/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record), or the mute didn't work. A mute has [faults of its
+  own](https://liken.sh/studio/docs/guides/mute-an-input/).
+- **You hear the phone and the split song at once.** The splitter has started since
+  the screen last read the mutes of the `Mixer`, so nobody told it that the phone is
+  open, and it splits the song. Mute the phone's channels on the mixer. Look at the
+  `Reachable` condition of the `Mixer`. If that is `True`, apply the
+  [base](/docs/guides/install/#1-apply-the-base) of the operator's version again.
+- **A letter does nothing.** If the screen says `direct`, press `S` first. Look at
+  the keys on the screen, because each model has its own. If the screen says that the splitter doesn't answer, a
   `NetworkPolicy` can keep the screen from [reaching
   it](/docs/guides/install/#let-the-operator-and-the-screen-reach-the-splitter).
   If nothing changes, the log of `control` has the answer of the API server:
@@ -597,8 +612,8 @@ on the space bar or a session.
 | Reason | What to do |
 | --- | --- |
 | `LayersReady` | The player works. The end of the message says what else to look at: `layers.roundTrip` that nobody has measured, a key that can't mute an input of the mixer, or a warning of the `Studio`. |
-| `ClocksDiffer` | The player would play on another audio interface than the one that the `Recorder` records from. Each has a clock of its own, so the layers would drift apart. Name a backing track in `layers.backingTrack` whose `returns` are on the mixer that you record. |
-| `BackingTrackNotFound`, `NoReturn`, `ReturnNotReady`, `SourceNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), with the name in `layers.backingTrack`. |
+| `ClocksDiffer` | The player would play on another audio interface than the one that the `Recorder` records from. Each has a clock of its own, so the layers would drift apart. Name an entry of the `Studio`'s `playback` in `layers.playback` that is on the mixer that you record. |
+| `PlaybackNotFound`, `PlaybackNotReady`, `SourceNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), with the name in `layers.playback`. |
 | `StudioNotFound`, `StudioKindMissing`, `StudioNotReady`, `SeveralSources`, and the other reasons about channels | As for [a session that waits](#the-session-waits-to-start). |
 | `OutboxNotShared`, `ArchiveNotShared` | The claim has the access mode `ReadWriteOncePod`. The player would keep it from every session, so there is no player. Use a claim with another access mode, such as `ReadWriteOnce`. The operator looks again every minute. |
 | `OutboxMissing`, `ArchiveMissing` | The claim doesn't exist. Create it, or correct the name in the `Recorder`. The operator looks again every minute. |
@@ -619,9 +634,9 @@ kubectl -n music logs deployment/practice-player
 
 If `LayersReady` is `True` and something is still wrong:
 
-- **Nobody hears the layers.** Look at the mixer: the return channels have to take
-  their sound from [USB](/docs/guides/record-a-song-in-layers/#1-name-the-return),
-  with the fader up.
+- **Nobody hears the layers.** Look at the mixer: the playback channels have to take
+  their sound from [USB](/docs/guides/record-a-song-in-layers/#1-name-the-playback),
+  with the fader up. If the mixer mutes them, the screen says so while a song plays.
 - **One layer is silent.** Look for its mute, for a solo on another layer, and for a
   take that is thrown away. If there is none, its files are gone from the archive.
   The page doesn't say that.

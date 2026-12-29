@@ -11,7 +11,7 @@ import (
 )
 
 func layering(r *recording.Recorder) {
-	r.Spec.Layers = &recording.Layers{BackingTrack: "phone", RoundTrip: "6.08ms"}
+	r.Spec.Layers = &recording.Layers{Playback: "computer", RoundTrip: "6.08ms"}
 }
 
 // harborLights has every field of a Song.

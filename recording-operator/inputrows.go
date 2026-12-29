@@ -22,8 +22,8 @@ type inputRow struct {
 	// backing is true for a song that people play along to. Nobody records a
 	// layer with it.
 	backing bool
-	// split means that the splitter plays the song on the returns. Its input is
-	// muted then, because people would hear the song twice, so no key changes that.
+	// split means that the splitter can play the song. The mute of its input is
+	// then the choice between the two, so only the key S changes it (songswitch.go).
 	split bool
 }
 
@@ -41,6 +41,9 @@ type inputTrack struct {
 	// such a key.
 	wanted *bool
 }
+
+// mutedSoon returns the mute that a key asked for, or else what the mixer says.
+func (t inputTrack) mutedSoon() *bool { return cmp.Or(t.wanted, t.muted) }
 
 func (r inputRow) names() []string {
 	var names []string
@@ -75,7 +78,7 @@ func (r inputRow) muted() bool {
 // mutedNext returns what the next key does: the opposite of the last one, also when
 // the mixer hasn't done that yet.
 func (r inputRow) mutedNext() bool {
-	return slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return !*cmp.Or(t.wanted, t.muted) })
+	return slices.ContainsFunc(r.tracks, func(t inputTrack) bool { return !*t.mutedSoon() })
 }
 
 // unsafe returns why a mute would also change what is saved, or an empty
@@ -124,7 +127,7 @@ func markSplit(rows []inputRow, from *studio.Studio, play *recording.PlayAlong) 
 	}
 	for index, row := range rows {
 		rows[index].split = row.backing && row.name == play.BackingTrack && slices.ContainsFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool {
-			return t.Name == row.name && t.Returns != nil
+			return t.Name == row.name && t.Playback != ""
 		})
 	}
 }
@@ -265,6 +268,9 @@ func wiredInputs(from *studio.Studio, mixers []studio.Mixer) map[string]inputTra
 	return inputs
 }
 
+// inputKeyOf returns the key of an input with a number.
+func inputKeyOf(number int) string { return strconv.Itoa(number) }
+
 // inputKey returns the key of a channel's input in status.commands.mute of its
 // Mixer, or an empty string for another signal.
 func inputKey(reported studio.MixerStatus, channel int) string {
@@ -276,7 +282,7 @@ func inputKey(reported studio.MixerStatus, channel int) string {
 	case at < 0:
 		return ""
 	case reported.Behringer.USB[at].Input > 0:
-		return strconv.Itoa(reported.Behringer.USB[at].Input)
+		return inputKeyOf(reported.Behringer.USB[at].Input)
 	case strings.HasPrefix(reported.Behringer.USB[at].Signal, "Aux"):
 		return studio.AuxInputKey
 	}

@@ -163,9 +163,9 @@ func TestWhichKeysTheKernelSends(t *testing.T) {
 		}, "bdgopv"},
 		{"a model with other letters", func(r *room) {
 			r.recorders.splitter.change(func() {
-				r.recorders.splitter.current = `{"state":"silent","model":"m","parts":[{"name":"strings","key":"s"},{"name":"digit","key":"1"},{"name":"word","key":"xy"},{"name":"space","key":" "},{"name":"none"}]}`
+				r.recorders.splitter.current = `{"state":"silent","model":"m","parts":[{"name":"strings","key":"t"},{"name":"synth","key":"s"},{"name":"digit","key":"1"},{"name":"word","key":"xy"},{"name":"space","key":" "},{"name":"none"}]}`
 			})
-		}, "s"},
+		}, "t"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

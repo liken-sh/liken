@@ -1,5 +1,6 @@
-//! What the program serves: `GET /state`, a stream of JSON lines, and
-//! `PUT /without`, which says which parts are out.
+//! What the program serves: `GET /state`, a stream of JSON lines,
+//! `PUT /without`, which says which parts are out, and `PUT /direct`, which
+//! says whether people hear the phone itself.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
+use crate::desk::Desk;
 use crate::feed::Without;
 use crate::state::Board;
 
@@ -38,6 +40,8 @@ pub struct Server {
     board: Board,
     /// `None` when `model.json` can't be read, so that no part has a name.
     without: Option<Without>,
+    /// `None` when `model.json` can't be read, so that no song ever plays.
+    desk: Option<Desk>,
     clients: Clients,
 }
 
@@ -69,10 +73,11 @@ impl Drop for Client {
 }
 
 impl Server {
-    pub fn new(board: Board, without: Option<Without>) -> Self {
+    pub fn new(board: Board, without: Option<Without>, desk: Option<Desk>) -> Self {
         Self {
             board,
             without,
+            desk,
             clients: Clients::default(),
         }
     }
@@ -119,7 +124,27 @@ impl Server {
                 answer(&mut timed, status, &message)
             }
             (_, "/without") => answer(&mut timed, "405 Method Not Allowed\r\nAllow: PUT", ""),
+            ("PUT", "/direct") => {
+                let (status, message) = self.put_direct(&request.body);
+                answer(&mut timed, status, &message)
+            }
+            (_, "/direct") => answer(&mut timed, "405 Method Not Allowed\r\nAllow: PUT", ""),
             _ => answer(&mut timed, "404 Not Found", ""),
+        }
+    }
+
+    fn put_direct(&self, body: &[u8]) -> (&'static str, String) {
+        match serde_json::from_slice(body) {
+            Ok(direct) => {
+                if let Some(desk) = &self.desk {
+                    desk.set_direct(direct);
+                }
+                ("204 No Content", String::new())
+            }
+            Err(error) => {
+                let message = format!("reading true or false as JSON: {error}");
+                ("400 Bad Request", message)
+            }
         }
     }
 
@@ -277,7 +302,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let board = Board::default();
-        let server = Server::new(board.clone(), without);
+        let server = Server::new(board.clone(), without, None);
         thread::spawn(move || server.serve(&listener));
         (address, board)
     }
@@ -327,10 +352,38 @@ mod tests {
     }
 
     #[test]
+    fn a_put_changes_the_mode_and_a_wrong_one_does_not() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let desk = Desk::new(1_000, 7.8, 2, 1e-3);
+        let server = Server::new(Board::default(), example(), Some(desk.clone()));
+        thread::spawn(move || server.serve(&listener));
+        for (body, status, direct) in [
+            ("true", "204 No Content", true),
+            ("\"false\"", "400 Bad Request", true),
+            ("", "400 Bad Request", true),
+            ("false\n", "204 No Content", false),
+            ("1", "400 Bad Request", false),
+            ("[true]", "400 Bad Request", false),
+        ] {
+            let answer = ask(address, "PUT /direct", body);
+            assert!(
+                answer.starts_with(&format!("HTTP/1.1 {status}\r\n")),
+                "{answer}"
+            );
+            assert_eq!(answer.contains("true or false"), status.starts_with("400"));
+            assert_eq!(desk.look().direct, direct, "after {body:?}");
+        }
+    }
+
+    #[test]
     fn without_a_model_no_part_can_be_out() {
         let (address, _) = serve(None);
         let answer = ask(address, "PUT /without", "[]");
         assert!(answer.starts_with("HTTP/1.1 503 "), "{answer}");
+        // The mode needs no parts.
+        let answer = ask(address, "PUT /direct", "true");
+        assert!(answer.starts_with("HTTP/1.1 204 "), "{answer}");
     }
 
     #[test]
@@ -340,6 +393,7 @@ mod tests {
             ("GET /", "404 Not Found"),
             ("PUT /state", "405 Method Not Allowed\r\nAllow: GET"),
             ("GET /without", "405 Method Not Allowed\r\nAllow: PUT"),
+            ("POST /direct", "405 Method Not Allowed\r\nAllow: PUT"),
         ] {
             let answer = ask(address, request, "");
             assert!(

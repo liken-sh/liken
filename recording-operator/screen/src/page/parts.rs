@@ -22,6 +22,8 @@ pub struct Parts {
     /// Why nobody hears the song, or not as usual.
     says: Option<Sentence>,
     parts: Vec<PlayAlongPart>,
+    /// People hear the whole song as it comes in, so no key does anything.
+    rests: bool,
 }
 
 /// The time until a song is heard that comes in already.
@@ -77,12 +79,13 @@ impl Parts {
             parts: parts
                 .map(|backing| backing.parts.clone())
                 .unwrap_or_default(),
+            rests: backing.is_some_and(|backing| backing.state == PlayAlongState::Direct),
         })
     }
 }
 
 /// What a player has to know about the song. A song that plays as usual and
-/// one that is silent need no words.
+/// one that is silent need no words, and the row of a direct one has its word.
 fn says(backing: &crate::contract::PlayAlong, wait: Option<Wait>) -> Option<Sentence> {
     let quiet = |text: String| Sentence {
         text,
@@ -103,7 +106,10 @@ fn says(backing: &crate::contract::PlayAlong, wait: Option<Wait>) -> Option<Sent
             }),
             tone: Tone::Warning,
         }),
-        PlayAlongState::Silent | PlayAlongState::Playing | PlayAlongState::Other => None,
+        PlayAlongState::Silent
+        | PlayAlongState::Playing
+        | PlayAlongState::Direct
+        | PlayAlongState::Other => None,
     }
 }
 
@@ -172,9 +178,12 @@ impl Sheet<'_> {
 
     pub fn parts(&self, f: &mut Canvas) {
         let fixed = &self.p.fixed;
-        let Some(Parts { place, says, parts }) = &fixed.parts else {
+        let Some(line) = &fixed.parts else {
             return;
         };
+        let Parts {
+            place, says, parts, ..
+        } = line;
         let lane = Lane::of(&self.layout, &fixed.grid, place.column, self.p.now);
         let usual = place.text;
         let base = |size: f32| place.top + place.height / 2. + 0.39 * size;
@@ -194,7 +203,7 @@ impl Sheet<'_> {
         let u = self.layout.unit;
         for (i, (part, name)) in parts.iter().zip(names).enumerate() {
             let x = lane.from + i as f32 * step;
-            let (ink, edge) = match part.out {
+            let (ink, edge) = match part.out || line.rests {
                 true => (look::OUT, look::OUT),
                 false => (look::text(), muted()),
             };
@@ -205,11 +214,12 @@ impl Sheet<'_> {
                 width: wide * u,
                 height: 1.07 * size * u,
             };
-            if !part.key.is_empty() {
+            // The name stays in its place without the key.
+            if !part.key.is_empty() && !line.rests {
                 self.cap(f, key, (5., 1.8), edge, self.ground);
+                let letter = (x + wide / 2., base);
+                self.text(f, letter, &part.key, 0.74 * size, ink, Center);
             }
-            let letter = (x + wide / 2., base);
-            self.text(f, letter, &part.key, 0.74 * size, ink, Center);
             let width = pen::width(&name, size);
             self.clear(f, place, x + after, width);
             self.text(f, (x + after, base), name, size, ink, Left);
@@ -246,6 +256,7 @@ mod tests {
             ),
             (PlayAlongState::Playing, Some(6.5), None),
             (PlayAlongState::Late, Some(12.), Some("catching up")),
+            (PlayAlongState::Direct, None, None),
             (PlayAlongState::Other, None, None),
         ] {
             let backing = PlayAlong {

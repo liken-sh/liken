@@ -1,12 +1,12 @@
 package main
 
-// What the keys of a screen may do for a song in layers.
+// What the keys of a screen may do for a song in layers, and at the mixer.
 //
 // The Songs are in the namespace of the Recorder, so a RoleBinding there gives
 // the access to them. A Mixer belongs to the cluster. As for the tuners
 // (tuneraccess.go), one ClusterRole has the names of the Mixers that the screens
 // may mute, and the operator writes the names and the accounts. So a screen can
-// also mute the Mixers of another Recorder with spec.layers, and no others.
+// also mute the Mixers of another such Recorder, and no others.
 
 import (
 	"errors"
@@ -84,13 +84,13 @@ func muteRules(mixers []string) []rbacv1.PolicyRule {
 // still on its way.
 type muteAccess struct{ missing *waiting }
 
-// settleMuteAccess lets the screens with spec.layers mute the Mixers of their
+// settleMuteAccess lets the screens whose keys mute inputs mute the Mixers of their
 // Studios, and takes away every other access.
 func (o *operator) settleMuteAccess(recorders []recording.Recorder, c *cluster) (muteAccess, error) {
 	// As for the tuners, ask before the stores are read.
 	answered := o.watched.refusedMutes.Load() || o.watched.muteRole.Synced() && o.watched.muteBinding.Synced()
 	role, binding := heldAlone[clusterRole](o.watched.muteRole), heldAlone[clusterRoleBinding](o.watched.muteBinding)
-	screens := o.screensThat(recorders, func(s recording.RecorderSpec) bool { return s.PlaysLayers() != nil })
+	screens := o.screensThat(recorders, recording.RecorderSpec.MutesInputs)
 	var mixers []string
 	for _, each := range screens {
 		for _, entry := range c.studios[each.Metadata.Namespace+"/"+each.Spec.Studio].Spec.Sources {

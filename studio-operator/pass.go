@@ -145,6 +145,7 @@ func (o *operator) settleStudio(ctx context.Context, item *studio.Studio, mixers
 		// something about nothing.
 		gone := map[string]bool{
 			studio.ConditionInstrumentsReady:   len(held.Spec.Instruments) == 0,
+			studio.ConditionPlaybackReady:      len(held.Spec.Playback) == 0,
 			studio.ConditionBackingTracksReady: len(held.Spec.BackingTracks) == 0,
 		}
 		next.Conditions = slices.DeleteFunc(next.Conditions, func(c conditions.Condition) bool { return gone[c.Type] })

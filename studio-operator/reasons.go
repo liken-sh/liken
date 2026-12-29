@@ -54,15 +54,21 @@ const (
 	reasonPortsOnSeveralNodes     = "PortsOnSeveralNodes"
 )
 
-// The reasons of a Studio's BackingTracksReady condition. It also has the
-// ones of a selection, WiringInvalid, and MixerNotFound.
+// The reasons of a Studio's PlaybackReady condition. It also has the ones of
+// a selection, and MixerNotFound.
+const (
+	reasonPlaybackFound = "PlaybackFound"
+	reasonNoSink        = "NoSink"
+	reasonSeveralSinks  = "SeveralSinks"
+	reasonSinkNotReady  = "SinkNotReady"
+)
+
+// The reasons of a Studio's BackingTracksReady condition. It also has
+// WiringInvalid.
 const (
 	reasonBackingTracksFound = "BackingTracksFound"
 	reasonChannelNotFound    = "ChannelNotFound"
-	reasonChannelsNotOnMixer = "ChannelsNotOnReturnMixer"
-	reasonNoSink             = "NoSink"
-	reasonSeveralSinks       = "SeveralSinks"
-	reasonSinkNotReady       = "SinkNotReady"
+	reasonChannelsNotOnMixer = "ChannelsNotOnPlaybackMixer"
 )
 
 // The other reasons of a Mixer's Ready condition.

@@ -1,17 +1,15 @@
 package main
 
 import (
-	"context"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
-	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// follow starts the watches of a desk, as control does.
-func (d *songDesk) follow(t *testing.T) *songWatches {
+// follow starts the watch of a desk, as control does.
+func (d *songDesk) follow(t *testing.T) *songWatch {
 	t.Helper()
 	config := d.api.server.Config()
 	config.Transport = d.network
@@ -19,47 +17,28 @@ func (d *songDesk) follow(t *testing.T) *songWatches {
 	if err != nil {
 		t.Fatalf("building the watch client: %v", err)
 	}
-	watches := startSongWatches(t.Context(), watcher, namespace, func() {})
-	t.Cleanup(watches.done)
+	watch := startSongWatch(t.Context(), watcher, namespace, func() {})
+	t.Cleanup(watch.done)
 	wait(second)
-	return watches
+	return watch
 }
 
-func (d *songDesk) mutes(t *testing.T) *mutes {
-	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
-	m := newMutes(ctx, d.writer.running, d.writer.client, func() {}, func(string) {})
-	t.Cleanup(cancel)
-	return m
-}
-
-func TestTheWatchesBringTheSongAndTheResultOfAMute(t *testing.T) {
+func TestTheWatchBringsTheSong(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
-		muted := d.mutes(t)
-		d.api.put(mixersKind, object{"metadata": object{"name": rackKey}, "status": object{}})
-		watches := d.follow(t)
+		watch := d.follow(t)
 		d.create(aNewSong())
-		muted.press(rackKey, []string{"9"}, true)
 		synctest.Wait()
-		id := stored[studio.Mixer](t, d.api, mixersKind, rackKey).Status.Commands.Mute["9"].ID
-		d.api.edit(mixersKind, rackKey, func(m object) {
-			m["status"].(object)["results"] = object{"mute": object{"9": object{"id": id, "result": studio.ResultFailed, "reason": studio.ReasonUnreachable}}}
-		})
-		synctest.Wait()
-		if songs, mixers := watches.look(d.writer, muted); songs != kindThere || mixers != kindThere {
-			t.Errorf("the Songs are %s and the Mixers %s", songs, mixers)
+		if songs := watch.look(d.writer); songs != kindThere {
+			t.Errorf("the Songs are %s", songs)
 		}
 		if len(d.writer.songs) != 0 || d.writer.song(writtenName) == nil {
 			t.Error("the Song doesn't come from the watch")
 		}
-		if len(muted.take()) != 1 {
-			t.Error("control doesn't know that the mute failed")
-		}
 	})
 }
 
-func TestWhatControlKnowsWithoutTheKinds(t *testing.T) {
+func TestWhatControlKnowsWithoutTheKind(t *testing.T) {
 	cases := []struct {
 		name string
 		act  func(*fakeAPI, string)
@@ -74,9 +53,8 @@ func TestWhatControlKnowsWithoutTheKinds(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				d := newSongDesk(t)
 				c.act(d.api, songsKind)
-				watches := d.follow(t)
-				if songs, mixers := watches.look(d.writer, d.mutes(t)); songs != c.want || mixers != kindThere {
-					t.Errorf("the Songs are %s and the Mixers %s, want %s and %s", songs, mixers, c.want, kindThere)
+				if songs := d.follow(t).look(d.writer); songs != c.want {
+					t.Errorf("the Songs are %s, want %s", songs, c.want)
 				}
 			})
 		})
@@ -87,18 +65,17 @@ func TestWhatControlKnowsWithoutTheKinds(t *testing.T) {
 func TestASongStaysWhileTheWatchIsBehind(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
-		muted := d.mutes(t)
-		watches := d.follow(t)
-		watches.look(d.writer, muted)
+		watch := d.follow(t)
+		watch.look(d.writer)
 		d.api.server.SetDown(true)
 		wait(5 * second)
-		songs, _ := watches.look(d.writer, muted)
+		songs := watch.look(d.writer)
 		if songs != kindUnknown || d.writer.song(writtenName) == nil {
 			t.Errorf("the Songs are %s, and control has %s", songs, describe(d.writer.song(writtenName)))
 		}
 		d.api.server.SetDown(false)
 		wait(time.Minute)
-		if songs, _ := watches.look(d.writer, muted); songs != kindThere {
+		if songs := watch.look(d.writer); songs != kindThere {
 			t.Errorf("the Songs are %s after the API server came back", songs)
 		}
 	})

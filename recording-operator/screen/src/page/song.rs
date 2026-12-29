@@ -23,7 +23,7 @@ use crate::{
 
 /// The heights of a row, and the sizes of its text and its small print. The
 /// lower one is for a song whose rows don't fit otherwise.
-const TALL: (f32, f32, f32) = (42., 32., 18.);
+const TALL: (f32, f32, f32) = (42., 29., 18.);
 const LOW: (f32, f32, f32) = (29., 26., 16.);
 
 /// How much of the height of its row a wave can have.

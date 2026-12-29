@@ -56,6 +56,13 @@ type facts struct {
 	// its key.
 	parts map[uint16]string
 
+	// song is the way in which people hear the song that they play along to, and
+	// splits is true while the splitter has such a song.
+	song   songSwitch
+	splits bool
+	// layersAt is where people hear the layers of a song and the click.
+	layersAt playbackInputs
+
 	// pressing is true while the result of the space bar on the main page isn't
 	// there yet.
 	pressing bool

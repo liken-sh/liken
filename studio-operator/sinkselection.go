@@ -57,7 +57,7 @@ func text(value resourceapi.DeviceAttribute) string {
 }
 
 // sinkFound is the Sink on the card of a Source. problem is nil when
-// there is one and a claim can have it.
+// there is one and a claim can have it, and selector is empty otherwise.
 type sinkFound struct {
 	name, node, selector string
 	problem              *problem
@@ -85,7 +85,7 @@ func (f *finder) findSink(ctx context.Context, want studio.SourceSelector, class
 		for _, sink := range sinks {
 			names = append(names, sink.sinkName())
 		}
-		return sinkFound{problem: failed(reasonSeveralSinks, "The card of the Source %q has %d Sinks, and the returns need one: %s",
+		return sinkFound{problem: failed(reasonSeveralSinks, "The card of the Source %q has %d Sinks, and playback needs one: %s",
 			source.sourceName(), len(sinks), list(names))}
 	}
 	if missing := f.incompleteFor(sinks, audioDriver); len(missing) > 0 {
@@ -93,7 +93,7 @@ func (f *finder) findSink(ctx context.Context, want studio.SourceSelector, class
 	}
 	if len(sinks) == 0 {
 		return sinkFound{problem: failed(reasonNoSink,
-			"The card of the Source %q on the node %q has no Sink, so a program can't send the song back", source.sourceName(), source.node)}
+			"The card of the Source %q on the node %q has no Sink, so a program can't play anything on it", source.sourceName(), source.node)}
 	}
 
 	found := sinkFound{name: sinks[0].sinkName(), node: sinks[0].node}
@@ -110,6 +110,7 @@ func (f *finder) findSink(ctx context.Context, want studio.SourceSelector, class
 		}
 		found.problem = failed(reasonSinkNotReady, "A claim for the Sink %q would wait, because its device has the taints %s",
 			found.name, strings.Join(keys, ", "))
+		found.selector = ""
 	}
 	return found
 }

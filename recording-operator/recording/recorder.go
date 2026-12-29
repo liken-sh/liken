@@ -55,9 +55,9 @@ type RecorderSpec struct {
 
 // Layers lets somebody record a Song in layers. PlaysLayers reads it.
 type Layers struct {
-	// BackingTrack is the name of a backing track of the Studio, whose returns
-	// the layers play on. It needs no channels.
-	BackingTrack string `json:"backingTrack"`
+	// Playback is the name of an entry of the Studio's playback, on which the
+	// layers and the click play.
+	Playback string `json:"playback"`
 
 	// RoundTrip is a Go duration in milliseconds, such as 6.08ms. Late reads
 	// it.
@@ -67,11 +67,16 @@ type Layers struct {
 // PlaysLayers returns the settings for songs in layers, and nil when they are
 // off. They need a screen, because its keys are what records a layer.
 func (s RecorderSpec) PlaysLayers() *Layers {
-	if s.Screen == nil || s.Layers == nil || s.Layers.BackingTrack == "" {
+	if s.Screen == nil || s.Layers == nil || s.Layers.Playback == "" {
 		return nil
 	}
 	return s.Layers
 }
+
+// MutesInputs reports whether the keys of the screen mute inputs of a mixer: the
+// ones of the main page with layers, and the phone of a song that somebody plays
+// along to.
+func (s RecorderSpec) MutesInputs() bool { return s.PlaysLayers() != nil || s.PlaysAlong() != nil }
 
 // Late returns how much later than PipeWire says a sound comes back through
 // the converters of the mixer, and false when nobody has measured it.

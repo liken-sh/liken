@@ -145,6 +145,7 @@ func expectObject(t *testing.T, path string, object map[string]any, want string)
 func TestTheStudioSchema(t *testing.T) {
 	const channels = "channels: [{number: 1, name: kick}]"
 	const instrumentBase = "{sources: [{mixer: rack, " + channels + "}], "
+	const computer = "playback: [{name: computer, mixer: rack, channels: [15, 16]}]"
 	const instrument = "{sources: [{mixer: rack, " + channels + "}], instruments: ["
 	cases := []struct{ name, spec, want string }{
 		{"a mixer", "sources: [{mixer: rack, " + channels + "}]", ""},
@@ -156,15 +157,22 @@ func TestTheStudioSchema(t *testing.T) {
 		{"an instrument with both", instrument + "{name: synth, synthesizer: jv-2080, port: {selector: 'true'}}]}", "either synthesizer or port"},
 		{"a keyboard with the name of the instrument's port", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: in, selector: 'true'}]}]}", "own ports"},
 		{"a keyboard with no selector", instrument + "{name: synth, synthesizer: jv-2080, playedFrom: [{name: keys}]}]}", "selector"},
-		{"a backing track", instrumentBase + "backingTracks: [{name: phone, channels: [a, b], returns: {mixer: rack, channels: [15, 16]}}]}", ""},
-		{"a backing track that only a program plays", instrumentBase + "backingTracks: [{name: layers, returns: {mixer: rack, channels: [15, 16]}}]}", ""},
-		{"a backing track with neither", instrumentBase + "backingTracks: [{name: layers}]}", "channels, returns, or both"},
-		{"a backing track with no returns", instrumentBase + "backingTracks: [{name: phone, channels: [a]}]}", ""},
+		{"playback", instrumentBase + computer + "}", ""},
+		{"playback of one channel with a class", instrumentBase + "playback: [{name: click, mixer: rack, channels: [14], class: audio-return}]}", ""},
+		{"playback with no name", instrumentBase + "playback: [{mixer: rack, channels: [15]}]}", "name"},
+		{"playback with no mixer", instrumentBase + "playback: [{name: computer, channels: [15]}]}", "mixer"},
+		{"playback with no channels", instrumentBase + "playback: [{name: computer, mixer: rack}]}", "channels"},
+		{"three playback channels", instrumentBase + "playback: [{name: computer, mixer: rack, channels: [14, 15, 16]}]}", "channels"},
+		{"playback channel 0", instrumentBase + "playback: [{name: computer, mixer: rack, channels: [0]}]}", "greater than or equal to 1"},
+		{"a backing track", instrumentBase + computer + ", backingTracks: [{name: phone, channels: [a, b], playback: computer}]}", ""},
+		{"two backing tracks with one playback", instrumentBase + computer + ", backingTracks: [{name: phone, channels: [a, b], playback: computer}, {name: tablet, channels: [c, d], playback: computer}]}", ""},
+		{"a backing track with no playback", instrumentBase + "backingTracks: [{name: phone, channels: [a]}]}", ""},
+		{"a backing track with no channels", instrumentBase + computer + ", backingTracks: [{name: layers, playback: computer}]}", "channels"},
 		{"three channels", instrumentBase + "backingTracks: [{name: phone, channels: [a, b, c]}]}", "channels"},
 		{"no channels of a track", instrumentBase + "backingTracks: [{name: phone, channels: []}]}", "channels"},
-		{"one return for two channels", instrumentBase + "backingTracks: [{name: phone, channels: [a, b], returns: {mixer: rack, channels: [15]}}]}", "as many returns"},
-		{"returns with no mixer", instrumentBase + "backingTracks: [{name: phone, channels: [a], returns: {channels: [15]}}]}", "mixer"},
-		{"return 0", instrumentBase + "backingTracks: [{name: phone, channels: [a], returns: {mixer: rack, channels: [0]}}]}", "greater than or equal to 1"},
+		{"a playback that isn't there", instrumentBase + computer + ", backingTracks: [{name: phone, channels: [a, b], playback: tablet}]}", "is the name of an entry of playback"},
+		{"a playback in a studio with none", instrumentBase + "backingTracks: [{name: phone, channels: [a, b], playback: computer}]}", "is the name of an entry of playback"},
+		{"one channel and two of its playback", instrumentBase + computer + ", backingTracks: [{name: phone, channels: [a], playback: computer}]}", "as many channels as its playback"},
 		{"no sources", "sources: []", "sources"},
 		{"a mixer and a source", "sources: [{mixer: rack, name: desk, source: {class: a, selector: b}, " + channels + "}]", "either mixer or source"},
 		{"neither", "sources: [{" + channels + "}]", "either mixer or source"},

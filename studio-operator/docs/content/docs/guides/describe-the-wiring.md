@@ -1,7 +1,7 @@
 ---
 title: Describe the wiring
 weight: 30
-description: "Write a Studio that names what is plugged into each channel of one or more audio interfaces, group the channels, join a synthesizer's MIDI ports to the channels of its sound, find which channel a cable uses, name the channels of a backing track such as a song from a phone and the return channels that send it back, or only the return channels for the layers of a song, and read the WiringValid, Ready, InstrumentsReady, and BackingTracksReady conditions. Use when setting up a studio for recording, when the notes of a keyboard belong with a recording, when people play along to a song, when a cable moved, when a Studio shows NoSink, SeveralSinks, NoMatch, SeveralMatches, SelectorError, SourcesOnSeveralNodes, or MidiPortNotFound, or before recording from two interfaces at once."
+description: "Write a Studio that names what is plugged into each channel of one or more audio interfaces, group the channels, join a synthesizer's MIDI ports to the channels of its sound, find which channel a cable uses, name the USB channels of a mixer that a computer plays on, name the channels of a backing track such as a song from a phone, and read the WiringValid, Ready, InstrumentsReady, PlaybackReady, and BackingTracksReady conditions. Use when setting up a studio for recording, when the notes of a keyboard belong with a recording, when people play along to a song or record one in layers, when nobody hears what a program plays into the mixer, when a cable moved, when a Studio shows NoSink, SeveralSinks, NoMatch, SeveralMatches, SelectorError, SourcesOnSeveralNodes, or MidiPortNotFound, or before recording from two interfaces at once."
 ---
 
 # Describe the wiring
@@ -204,17 +204,13 @@ keyboard to the instrument. Each port also has a `class` and a
 `selector`. A program that records the notes puts these two into its own
 `ResourceClaim`. The selector is yours with the direction added.
 
-## Add a backing track
+## Name the channels that a computer plays on
 
-A backing track is a song that people play along to, from a phone, a
-computer, or a tab player. It arrives on one or two channels of your
-interface. When you name those channels in `backingTracks`, a program
-knows that they carry a song and not somebody who plays. For example, a
-tuner leaves them out.
-
-If your interface is a mixer with USB, a program can also send the song
-back to it, after it has changed it. `returns` names the channels for
-that:
+If your interface is a mixer with USB, a program can also play into it.
+For example,
+[`recording-operator`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/)
+plays the earlier layers of a song there while somebody records the next
+one. `playback` names the USB channels for that:
 
 ```yaml
 apiVersion: studio.liken.sh/v1alpha1
@@ -229,30 +225,88 @@ spec:
         - { number: 1, name: kick }
         - { number: 17, name: phone-left }
         - { number: 18, name: phone-right }
+  playback:
+    - name: computer
+      mixer: rack
+      channels: [15, 16]
+```
+
+- **`name`** is yours to choose. Name the entry after the machine that
+  plays, because the screen of a `Recorder` uses the name in its messages,
+  as in `The mixer mutes computer`.
+- **`mixer`** is the name of a `Mixer`.
+- **`channels`** has the numbers of one or two USB channels, with the left
+  one first. Choose numbers that nothing is plugged into. They are numbers
+  and not names, because the computer sends them to the mixer.
+
+Several programs can play on one entry, so most studios need only one.
+
+An entry needs the class `audio-sink`, which
+[`audio-operator`'s install guide](https://liken.sh/audio/docs/guides/install/)
+creates. If you use another class, put it in `class`. The operator finds
+the `Sink` on the same card as the `Mixer`'s `Source`:
+
+```sh
+kubectl -n music get studio practice-room -o jsonpath='{.status.playback}'
+```
+
+```yaml
+status:
+  playback:
+    - name: computer
+      sink: node-1-usb-1397-00d4-0123-usb-audio-playback
+      node: node-1
+      class: audio-sink
+      selector: device.attributes["audio.liken.sh"].?sink.orValue("") == "node-1-usb-1397-00d4-0123-usb-audio-playback"
+      channels: [15, 16]
+```
+
+A program that plays into the mixer puts `class` and `selector` into its
+own `ResourceClaim`. An entry without a `selector` can't be claimed now,
+and [`PlaybackReady`](#when-the-playback-isnt-ready) says why. The other
+entries still work.
+
+### Set the mixer
+
+The operator can't switch an input to USB, so you do that yourself. Each
+input of an X Air mixer takes its sound either from its jack or from a USB
+channel. In X AIR Edit, select input 15, and on its **Channel** tab click
+**USB**. Do the same for input 16. An input takes the USB channel of its
+own number, unless someone changed it. Then turn the faders of both up,
+and check that they aren't muted.
+
+The message of `PlaybackReady` names a channel that nobody hears, because
+no input of the mixer takes it or because the mixer mutes the input that
+does. The condition stays `True`, because you may want either.
+
+## Add a backing track
+
+A backing track is a song that people play along to, from a phone, a
+computer, or a tab player. It arrives on one or two channels of your
+interface. When you name those channels in `backingTracks`, a program
+knows that they carry a song and not somebody who plays. For example, a
+tuner leaves them out.
+
+```yaml
+  playback:
+    - name: computer
+      mixer: rack
+      channels: [15, 16]
   backingTracks:
     - name: phone
       channels: [phone-left, phone-right]
-      returns: { mixer: rack, channels: [15, 16] }
+      playback: computer
 ```
 
 - **`channels`** has one or two channels of the studio by name, with the
-  left one first. A group isn't allowed. A track that only a program plays
-  has [none](#a-backing-track-without-channels).
-- **`returns`** is optional for a track with `channels`. `mixer` is the
-  `Mixer` that has the track's channels, because a program takes the song from the interface that it
-  sends it back to. `channels` has the numbers of the USB channels on
-  which the program plays, one for each channel of the track. Choose
-  numbers that nothing is plugged into. They are numbers and not names,
-  because the computer sends them to the mixer.
+  left one first. A group isn't allowed.
+- **`playback`** is optional. It names the entry of `playback` on which a
+  program can play the song back after it has changed it, for example
+  [without the guitar](https://liken.sh/recording/docs/guides/play-along/).
+  The entry has to be on the `Mixer` that has the track's channels, because
+  a program takes the song from the interface that it sends it back to.
 
-The return needs the class `audio-sink`, which
-[`audio-operator`'s install guide](https://liken.sh/audio/docs/guides/install/)
-creates. If you use another class, put it in `returns.class`. The
-operator finds the `Sink` on the same card as the `Mixer`'s `Source`:
-
-```sh
-kubectl -n music get studio practice-room -o jsonpath='{.status.backingTracks}'
-```
+The status has the number and the source of each channel:
 
 ```yaml
 status:
@@ -261,58 +315,18 @@ status:
       channels:
         - { channel: phone-left, source: rack, number: 17 }
         - { channel: phone-right, source: rack, number: 18 }
-      returns:
-        sink: node-1-usb-1397-00d4-0123-usb-audio-playback
-        node: node-1
-        class: audio-sink
-        selector: device.attributes["audio.liken.sh"].?sink.orValue("") == "node-1-usb-1397-00d4-0123-usb-audio-playback"
-        channels: [15, 16]
 ```
 
-A program that plays the song back puts `class` and `selector` into its
-own `ResourceClaim`.
+Whoever plays along hears the song either from the phone itself or from
+the program, some seconds later. The mute of the track's own channels
+chooses between the two: open for the phone, and muted for the program.
+With `recording-operator`, one key changes it.
 
-### A backing track without channels
-
-Some songs come from a program and not from a phone. For example,
-[`recording-operator`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/)
-plays the earlier layers of a song while somebody records the next one.
-Such a track has only `returns`:
-
-```yaml
-  backingTracks:
-    - name: layers
-      returns: { mixer: rack, channels: [15, 16] }
-```
-
-`returns.channels` has one or two numbers, with the left one first. If the
-studio also has a track for a phone with `returns`, you need no second one,
-because both programs can play on the same return.
-
-### Set the mixer
-
-The operator can't switch an input to USB, and it mutes one only when
-somebody [asks for it](/docs/guides/mute-an-input/). So you make these two
-settings yourself.
-
-1. **Switch each return's input to USB.** Each input of an X Air mixer
-   takes its sound either from its jack or from a USB channel. In X AIR
-   Edit, select input 15, and on its **Channel** tab click **USB**. Do
-   the same for input 16. An input takes the USB channel of its own
-   number, unless someone changed it.
-2. **Mute the track's own channels,** `phone-left` and `phone-right`. A
-   track without `channels` has none to mute.
-   Otherwise everyone hears the song twice, some seconds apart. A mute
-   also tells the two ways to play apart: muted to play along, and open
-   for the plain song when the computer is off.
-
-The message of `BackingTracksReady` warns you about either one. It names
-a return channel that no input of the mixer takes, because nobody hears
-it, and a channel of the track that the mixer doesn't mute. It also
-warns when the USB tap of a muted channel follows the mute, because a
-program then captures silence. [Check the tap
+So the USB tap of these channels has to be before the mute. Otherwise the
+program gets silence while they are muted. The message of
+`BackingTracksReady` warns you about such a tap, and the condition stays
+`True`. [Check the tap
 points](/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record).
-The condition stays `True`, because you may want any of these settings.
 
 ## Two interfaces at once
 
@@ -386,25 +400,36 @@ is at fault. It uses the reasons above for a selector, and these:
 When the condition is `True` and you hear nothing, read its message. It
 names each keyboard that no `MidiConnection` joins to its instrument.
 
+## When the playback isn't ready
+
+A `Studio` with `playback` has another condition, `PlaybackReady`. It has
+no effect on `Ready`, so a missing playback device doesn't stop a
+recording. Its message says which entry is at fault. It uses the reasons
+above for a `Mixer`'s `Source` and for a selector, and these:
+
+| Reason | Meaning |
+| --- | --- |
+| `MixerNotFound` | No `Mixer` has the name in `mixer`. |
+| `NoSink` | The card of the `Mixer`'s `Source` has no playback device. Check that the interface has USB playback, and that `audio-operator` publishes it. |
+| `SeveralSinks` | The card has more than one `Sink`, and the message lists them. |
+| `SinkNotReady` | The `Sink` is there, but its device has a taint, so a claim for it would wait. The message names the taint. |
+| `NoMatch` | The class in `class` doesn't select the `Sink`. |
+| `PoolIncomplete` | `audio-operator` is still publishing its devices. The status is `Unknown`. |
+| `DeviceClassNotFound` | No `DeviceClass` has the name in `class`, or `audio-sink` when you leave it out. |
+
+When the condition is `True` and nobody hears the computer, read its
+message. It names each channel that the mixer mutes or that no input
+takes.
+
 ## When the backing tracks aren't ready
 
-A `Studio` with backing tracks has another condition,
-`BackingTracksReady`. It has no effect on `Ready`, so a missing return
-doesn't stop a recording. Its message says which track is at fault. It
-uses the reasons above for a `Mixer`'s `Source` and for a selector, and
-these:
+A `Studio` with backing tracks has the condition `BackingTracksReady`. It
+has no effect on `Ready` either:
 
 | Reason | Meaning |
 | --- | --- |
 | `ChannelNotFound` | `channels` has a name that isn't a channel of the studio. A group isn't one. |
-| `ChannelsNotOnReturnMixer` | A channel of the track is on another interface than the `Mixer` of `returns`. |
-| `MixerNotFound` | No `Mixer` has the name in `returns.mixer`. |
-| `NoSink` | The card of the `Mixer`'s `Source` has no playback device. Check that the interface has USB playback, and that `audio-operator` publishes it. |
-| `SeveralSinks` | The card has more than one `Sink`, and the message lists them. |
-| `SinkNotReady` | The `Sink` is there, but its device has a taint, so a claim for it would wait. The message names the taint. |
-| `NoMatch` | The class in `returns.class` doesn't select the `Sink`. |
-| `PoolIncomplete` | `audio-operator` is still publishing its devices. The status is `Unknown`. |
-| `DeviceClassNotFound` | No `DeviceClass` has the name in `returns.class`, or `audio-sink` when you leave it out. |
+| `ChannelsNotOnPlaybackMixer` | A channel of the track is on another interface than the `Mixer` of its `playback`. |
 
 ## When the mix changes a recording
 

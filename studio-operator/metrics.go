@@ -115,6 +115,8 @@ var (
 		"One while the Studio is Ready, zero while it is not or the operator can't tell.", []string{"namespace", "studio"}, nil)
 	instrumentsReadyGauge = prometheus.NewDesc("studio_instruments_ready",
 		"One while the instruments of the Studio are ready, zero while they are not. A Studio without instruments has none.", []string{"namespace", "studio"}, nil)
+	playbackReadyGauge = prometheus.NewDesc("studio_playback_ready",
+		"One while the playback channels of the Studio are ready, zero while they are not or the operator can't tell. A Studio without playback has none.", []string{"namespace", "studio"}, nil)
 	backingTracksReadyGauge = prometheus.NewDesc("studio_backing_tracks_ready",
 		"One while the backing tracks of the Studio are ready, zero while they are not or the operator can't tell. A Studio without backing tracks has none.", []string{"namespace", "studio"}, nil)
 	mixerReadyGauge = prometheus.NewDesc("studio_mixer_ready",
@@ -124,7 +126,7 @@ var (
 )
 
 func (s *states) Describe(out chan<- *prometheus.Desc) {
-	for _, gauge := range []*prometheus.Desc{studioReadyGauge, instrumentsReadyGauge, backingTracksReadyGauge, mixerReadyGauge, mixerReachableGauge} {
+	for _, gauge := range []*prometheus.Desc{studioReadyGauge, instrumentsReadyGauge, playbackReadyGauge, backingTracksReadyGauge, mixerReadyGauge, mixerReachableGauge} {
 		out <- gauge
 	}
 }
@@ -158,6 +160,7 @@ func (s *states) replace(mixers []studio.Mixer, studios []studio.Studio) {
 	for _, item := range studios {
 		add(studioReadyGauge, item.Status.Conditions, conditionReady, item.Metadata.Namespace, item.Metadata.Name)
 		add(instrumentsReadyGauge, item.Status.Conditions, studio.ConditionInstrumentsReady, item.Metadata.Namespace, item.Metadata.Name)
+		add(playbackReadyGauge, item.Status.Conditions, studio.ConditionPlaybackReady, item.Metadata.Namespace, item.Metadata.Name)
 		add(backingTracksReadyGauge, item.Status.Conditions, studio.ConditionBackingTracksReady, item.Metadata.Namespace, item.Metadata.Name)
 	}
 	s.mutex.Lock()

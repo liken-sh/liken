@@ -14,7 +14,7 @@ pub use turn::Turn;
 
 use std::collections::BTreeMap;
 
-use crate::contract::{Line, State, Track};
+use crate::contract::{Line, PlayAlong, PlayAlongState, State, Track};
 use crate::elapsed::Elapsed;
 use crate::meter::FLOOR;
 use crate::overview::Overview;
@@ -31,8 +31,8 @@ pub(crate) const KEPT: f64 = SHOWN + 2.0;
 #[derive(Default, Debug)]
 pub struct History {
     pub tracks: BTreeMap<String, Sound>,
-    /// The sides of a song as the player hears it, without the parts that are
-    /// out and some seconds after its tracks.
+    /// The sides of a song as the player hears it: without the parts that are
+    /// out and some seconds after its tracks, or its tracks themselves.
     pub backing: [Sound; 2],
     pub score: Score,
     pub turn: Turn,
@@ -180,10 +180,14 @@ impl History {
         };
         self.score.hear(line, self.start.is_some(), now);
         let backing = line.play_along.as_ref();
-        let heard = backing
-            .and_then(|backing| backing.heard)
-            .unwrap_or_default();
-        let heard = [heard.left, heard.right];
+        let direct = backing.filter(|backing| backing.state == PlayAlongState::Direct);
+        let heard = match direct {
+            Some(backing) => own(line, backing),
+            None => {
+                let heard = backing.and_then(|backing| backing.heard);
+                heard.map_or([None; 2], |heard| [heard.left, heard.right])
+            }
+        };
         let peaks = line.tracks.iter().map(|track| track.peak).chain(heard);
         let loudest = peaks.flatten().fold(f64::NEG_INFINITY, f64::max);
         if self.score.active() || loudest > FLOOR {
@@ -192,7 +196,9 @@ impl History {
         if self.score.active() || loudest > -70. {
             self.last_detail = Some(now);
         }
-        let song_saved = saves && backing.is_some_and(|backing| backing.saved);
+        // The session saves the tracks themselves.
+        let song_saved =
+            saves && (direct.is_some() || backing.is_some_and(|backing| backing.saved));
         for (sound, peak) in self.backing.iter_mut().zip(heard) {
             let side = Track {
                 peak,
@@ -236,6 +242,16 @@ impl History {
             let sound = self.tracks.entry(track.name.clone()).or_default();
             sound.merge(self.start, past.from, track);
         }
+    }
+}
+
+/// The peaks of a song as it comes in. A song with one track has it on both sides.
+fn own(line: &Line, backing: &PlayAlong) -> [Option<f64>; 2] {
+    let peak = |name: &String| line.tracks.iter().find(|track| track.name == *name)?.peak;
+    match &backing.tracks[..] {
+        [one] => [peak(one); 2],
+        [left, right, ..] => [peak(left), peak(right)],
+        [] => [None; 2],
     }
 }
 

@@ -1,21 +1,18 @@
 package main
 
-// The watches that a song in layers needs: the Songs of the namespace, and the
-// Mixers, whose status has the mutes. They are apart from the watches that the
-// space bar needs, so reachable in control.go doesn't depend on them. Without
-// them only the pages of the songs and the mutes are missing, for example in a
-// cluster whose CRDs or roles are older than this program.
+// The watch of the Songs of the namespace. It is apart from the watches that the
+// space bar needs, so reachable in control.go doesn't depend on it. Without it
+// only the pages of the songs are missing, for example in a cluster whose CRDs or
+// roles are older than this program.
 
 import (
 	"context"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/recording-operator/recording"
-	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 // kindSeen is what control knows about the objects of a kind.
@@ -30,44 +27,32 @@ const (
 	kindThere   kindSeen = "there"
 )
 
-type songWatches struct {
-	songs, mixers *informer.Collection
-	stop          context.CancelFunc
-	// rack has the Mixers as the watch showed them last.
-	rack []studio.Mixer
+type songWatch struct {
+	songs *informer.Collection
+	stop  context.CancelFunc
 }
 
-// startSongWatches calls signal after each change, as the other watches of
-// control do.
-func startSongWatches(ctx context.Context, watcher dynamic.Interface, namespace string, signal func()) *songWatches {
+// startSongWatch calls signal after each change, as the other watches of control
+// do.
+func startSongWatch(ctx context.Context, watcher dynamic.Interface, namespace string, signal func()) *songWatch {
 	ctx, cancel := context.WithCancel(ctx)
-	follow := func(resource schema.GroupVersionResource, namespace string) *informer.Collection {
-		return informer.Start(ctx, watcher, informer.Source{Resource: resource, Namespace: namespace},
-			informer.Options{Handler: anyChange(signal), Synced: signal, Recovered: signal, Absent: apierrors.IsNotFound, UnreadyOnWatchError: true})
-	}
-	return &songWatches{songs: follow(songsResource, namespace), mixers: follow(mixersResource, ""), stop: cancel}
+	return &songWatch{stop: cancel, songs: informer.Start(ctx, watcher, informer.Source{Resource: songsResource, Namespace: namespace},
+		informer.Options{Handler: anyChange(signal), Synced: signal, Recovered: signal, Absent: apierrors.IsNotFound, UnreadyOnWatchError: true})}
 }
 
-// done stops the watches and returns when both have ended.
-func (w *songWatches) done() {
+// done stops the watch and returns when it has ended.
+func (w *songWatch) done() {
 	w.stop()
 	<-w.songs.Done()
-	<-w.mixers.Done()
 }
 
-// look hands what the watches show to the writers. The loop of control calls it
-// with every look, also when nothing changed, because a mute without a result
-// has a time limit.
-func (w *songWatches) look(songs *songWriter, muted *mutes) (songKind, mixerKind kindSeen) {
-	songKind, mixerKind = seenOf(w.songs), seenOf(w.mixers)
-	if songKind != kindUnknown {
+// look hands what the watch shows to the writer.
+func (w *songWatch) look(songs *songWriter) kindSeen {
+	kind := seenOf(w.songs)
+	if kind != kindUnknown {
 		songs.see(informer.CachedList[recording.Song](w.songs.View()))
 	}
-	if mixerKind != kindUnknown {
-		w.rack = informer.CachedList[studio.Mixer](w.mixers.View())
-	}
-	muted.look(w.rack)
-	return songKind, mixerKind
+	return kind
 }
 
 func seenOf(watched *informer.Collection) kindSeen {

@@ -1,6 +1,6 @@
 package main
 
-// What the operator does for a Recorder with spec.layers. It finds the returns
+// What the operator does for a Recorder with spec.layers. It finds the playback
 // in the Studio, runs the player (player.go), lets the keys write Songs and mute
 // the inputs of the mixer (layersaccess.go), and writes LayersReady.
 //
@@ -99,48 +99,38 @@ func (o *operator) whileNotRefused(r *recording.Recorder, step func(*recording.R
 
 // playerWish finds what the player needs in the Studio.
 //
-// A layer keeps its place only while the return and the inputs run on one clock,
+// A layer keeps its place only while the playback and the inputs run on one clock,
 // which they do when they are two sides of one card. studio-operator looks for a
 // Sink on the card of the Mixer's Source. So the two are one card when the
-// sessions record from the Mixer that has the returns.
+// sessions record from the Mixer that has the playback.
 func (c *cluster) playerWish(r *recording.Recorder, layers *recording.Layers) (playerWish, *missing) {
 	const effect = "nobody can hear the layers of a song"
 	from, tracks, unknown := c.selectTracks(r.Metadata.Namespace, r.Spec.Studio, r.Spec.Channels)
 	if unknown != nil {
 		return playerWish{}, &missing{waiting: *unknown}
 	}
-	track, why := returnsOf(&from, layers.BackingTrack, effect)
+	out, mixer, why := playbackOf(&from, layers.Playback, effect)
 	if why != nil {
 		return playerWish{}, why
 	}
 	entry := tracks[0].Source
-	at := slices.IndexFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool { return t.Name == layers.BackingTrack })
-	if at < 0 || from.Spec.BackingTracks[at].Returns == nil {
-		// The status is about another spec.
-		return playerWish{}, &missing{waiting{reasonStudioNotReady, fmt.Sprintf("The Studio %s has just changed, and studio-operator hasn't read it yet", r.Spec.Studio)}, true}
-	}
-	recordsFrom := slices.ContainsFunc(from.Spec.Sources, func(e studio.SourceEntry) bool {
-		return e.EntryName() == entry && e.Mixer == from.Spec.BackingTracks[at].Returns.Mixer
-	})
+	recordsFrom := slices.ContainsFunc(from.Spec.Sources, func(e studio.SourceEntry) bool { return e.EntryName() == entry && e.Mixer == mixer })
 	if !recordsFrom {
 		return playerWish{}, &missing{waiting: waiting{reasonClocksDiffer, fmt.Sprintf(
-			"The backing track %s plays on the Mixer %s, and the Recorder records from %s. Each has a clock of its own, so the layers of a song would drift apart. Name a backing track in layers.backingTrack whose returns are on %s",
-			layers.BackingTrack, from.Spec.BackingTracks[at].Returns.Mixer, entry, entry)}}
-	}
-	if why := returnNotReady(&from, track, effect, false); why != nil {
-		return playerWish{}, why
+			"The playback %s is on the Mixer %s, and the Recorder records from %s. Each has a clock of its own, so the layers of a song would drift apart. Name an entry in layers.playback that is on %s",
+			layers.Playback, mixer, entry, entry)}}
 	}
 	resolved, _ := from.Status.SourceFor(entry)
-	if resolved.Node != track.Returns.Node {
+	if resolved.Node != out.Node {
 		return playerWish{}, &missing{waiting: waiting{reasonClocksDiffer, fmt.Sprintf(
 			"The Sink %s is on the node %q and the Source %q on the node %q, so they aren't one card. Each has a clock of its own, and the layers of a song would drift apart",
-			track.Returns.Sink, track.Returns.Node, resolved.Source, resolved.Node)}}
+			out.Sink, out.Node, resolved.Source, resolved.Node)}}
 	}
 	node := c.sources[resolved.Source].Status.NodeName
 	if node == "" {
 		return playerWish{}, &missing{waiting{reasonSourceNotReady, fmt.Sprintf("The Source of %s has no PipeWire node now, so the player can't find the place of a layer. Check that the mixer is on", entry)}, true}
 	}
-	return playerWish{sinkWish: sinkWish{track.Returns.Class, track.Returns.Selector}, sourceNode: node, returns: track.Returns.Channels}, nil
+	return playerWish{sinkWish: sinkWish{out.Class, out.Selector}, sourceNode: node, returns: out.Channels}, nil
 }
 
 // playerState returns the address of the player while it runs, and why it can't
@@ -175,7 +165,7 @@ func (o *operator) reportLayers(r *recording.Recorder, c *cluster, address strin
 	if mutes.missing != nil {
 		notes = append(notes, "The keys can't mute an input of the mixer: "+mutes.missing.message)
 	}
-	next.Message = strings.Join(append(notes, c.studioNotes(r)...), ". ")
+	next.Message = strings.Join(append(notes, c.studioNotes(r, studio.ConditionPlaybackReady)...), ". ")
 	if why != nil {
 		next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
 	}

@@ -5,7 +5,7 @@ use super::{
     grid::{self, Grid, Kind},
 };
 use crate::{
-    contract::{self, Instrument, Line},
+    contract::{self, Instrument, Line, PlayAlongState},
     elapsed,
     history::Sound,
     meter::PLAYED,
@@ -410,15 +410,18 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 Some(marks) => marks.print(line, input),
                 None => input.numbers.clone(),
             };
+            let backing = !sides(line, &input.tracks).is_empty();
+            let song = line.play_along.as_ref().filter(|_| backing);
+            let direct = song.is_some_and(|song| song.state == PlayAlongState::Direct);
             Row {
                 place: place.clone(),
                 name: input.name.clone(),
-                small: pieces([&numbers, set]),
+                small: pieces([if direct { "direct" } else { "" }, &numbers, set]),
                 value,
                 bright: shown.iter().any(|sound| sound.plays(now)),
                 alarm,
                 tracks: input.tracks.clone(),
-                backing: !sides(line, &input.tracks).is_empty(),
+                backing,
                 notes: None,
                 mark: mark(i),
             }
@@ -574,6 +577,43 @@ mod tests {
         let pair = ["phone-left", "phone-right"];
         assert_eq!(backing(&pair, &pair, 0., [-9., -9.]).0[0].value, "clip");
         assert_eq!(backing(&pair, &pair, -20., [0., 0.]).0[0].value, "0");
+    }
+
+    /// People hear the tracks themselves then, and a session saves them.
+    #[test]
+    fn a_song_that_is_heard_directly_has_its_own_level_and_says_so() {
+        for (state, value, small) in [
+            ("playing", "−9", "17·18"),
+            ("direct", "−20", "direct · 17·18"),
+        ] {
+            let mut studio = Studio::default();
+            let line = serde_json::json!({
+                "state": "recording", "session": {"name": "a", "seconds": 5},
+                "tracks": [
+                    {"name": "mic", "number": 1, "peak": -30},
+                    {"name": "phone-left", "number": 17, "peak": -24},
+                    {"name": "phone-right", "number": 18, "peak": -20},
+                ],
+                "playAlong": {
+                    "tracks": ["phone-left", "phone-right"], "state": state,
+                    "heard": {"left": -9, "right": -12}, "saved": false,
+                },
+            });
+            studio.hear(&Heard::Line(line.to_string()), 1.);
+            let slots = Slots::of(studio.line(), None);
+            let rows = rows(&studio, &slots, &slots.lay(1080. - grid::FOOT), 1.);
+            assert_eq!(rows[0].small, ["1"], "{state}");
+            assert_eq!(
+                (rows[1].value.as_str(), rows[1].small.join(" · ").as_str()),
+                (value, small)
+            );
+            let saved = studio
+                .history
+                .backing
+                .each_ref()
+                .map(|side| side.detail[0].saved);
+            assert_eq!(saved, [state == "direct"; 2], "{state}");
+        }
     }
 
     /// A session has no tracks for a moment, and `control` can learn of a song

@@ -38,6 +38,8 @@ pub struct Look {
     pub late: Option<Late>,
     /// There is sound that hasn't been played yet.
     pub coming: bool,
+    /// People hear the phone itself, and the splitter rests.
+    pub direct: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +82,11 @@ pub struct Live {
     late: Option<Late>,
     model: Loading,
     steps: VecDeque<Duration>,
+    /// People hear the phone itself. Nothing that arrives is split or played.
+    direct: bool,
+    /// The last frames of a song that ended because of that, faded out. They are
+    /// apart from the song, so another one can begin before they are played.
+    ending: VecDeque<f32>,
 }
 
 impl Live {
@@ -105,6 +112,8 @@ impl Live {
             late: None,
             model: Loading::Loading,
             steps: VecDeque::new(),
+            direct: false,
+            ending: VecDeque::new(),
         }
     }
 
@@ -120,7 +129,7 @@ impl Live {
         self.heard += samples.len() as u64 / 2;
         // Without a model, what is split already can still play to its end.
         let is_playing = !self.waiting && self.played < self.split_to;
-        if self.model != Loading::Loaded && !is_playing {
+        if self.direct || self.model != Loading::Loaded && !is_playing {
             self.start_over();
         } else if self.heard - self.played > self.timing.most_behind as u64 {
             self.start_over();
@@ -132,6 +141,24 @@ impl Live {
     fn start_over(&mut self) {
         (self.split_from, self.split_to, self.played) = (self.heard, self.heard, self.heard);
         self.waiting = true;
+    }
+
+    /// Ends the song with a fade, or begins with what arrives from now on.
+    fn set_direct(&mut self, direct: bool) {
+        if direct == self.direct {
+            return;
+        }
+        self.direct = direct;
+        if !self.waiting {
+            // The song fades out before the end of what is split.
+            let ready = (self.split_to - self.played).min(self.timing.fade as u64);
+            self.split_to = self.played + ready;
+            let mut ending = Vec::new();
+            self.play(ready as usize, &mut ending);
+            self.ending = ending.into();
+        }
+        self.start_over();
+        self.late = None;
     }
 
     /// How far behind the player has to be for the last steps.
@@ -157,6 +184,10 @@ impl Live {
         }
         if self.waiting || self.hold() {
             self.quiet += frames;
+            let count = self.ending.len().min(frames * width);
+            for (sample, last) in all[start..].iter_mut().zip(self.ending.drain(..count)) {
+                *sample = last;
+            }
             return;
         }
 
@@ -270,6 +301,7 @@ impl Desk {
             let mut new = Live::new(rate, self.0.window, live.parts, self.0.silence);
             new.model = live.model.clone();
             new.steps = std::mem::take(&mut live.steps);
+            new.direct = live.direct;
             *live = new;
         }
     }
@@ -284,6 +316,14 @@ impl Desk {
         let mut live = self.lock();
         live.start_over();
         live.late = None;
+        live.ending.clear();
+    }
+
+    /// Says whether people hear the phone itself. While they do, nothing plays
+    /// and no step runs. After that, the song begins with what arrives from this
+    /// moment on.
+    pub fn set_direct(&self, direct: bool) {
+        self.lock().set_direct(direct);
     }
 
     pub fn hear(&self, samples: &[f32]) {
@@ -303,6 +343,7 @@ impl Desk {
             expected: live.timing.seconds(live.delay() as u64),
             late: live.late,
             coming: live.sound_to > live.played,
+            direct: live.direct,
         }
     }
 
@@ -628,6 +669,27 @@ mod tests {
         let (step, ..) = rig.running.unwrap();
         rig.desk.finish(&step, None, None);
         assert_eq!(rig.desk.lock().split_to, 0);
+        rig.desk.set_direct(true);
+        rig.desk.change_rate(RATE);
+        assert!(rig.desk.look().direct);
+    }
+
+    /// The model runs for seconds, and nobody waits for it.
+    #[test]
+    fn a_step_that_runs_while_the_mode_changes_is_never_heard() {
+        let mut rig = rig();
+        rig.run(20.0, music, 2.0);
+        assert!(rig.running.is_some());
+        rig.desk.set_direct(true);
+        rig.desk.set_direct(false);
+        let from = rig.now;
+        let played = rig.output.len();
+        rig.run(20.0, |frame| if frame < from { 0.0 } else { 0.3 }, 2.0);
+        let mut heard = rig.output[played + 50..]
+            .iter()
+            .filter(|sample| **sample != 0.0);
+        assert!(heard.clone().count() > seconds(10.0));
+        assert!(heard.all(|sample| *sample <= 0.3));
     }
 
     #[test]

@@ -21,18 +21,14 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// reasonSinkNotReady is a reason of studio-operator's BackingTracksReady. The
-// status then has a Sink that no pod can have.
-const reasonSinkNotReady = "SinkNotReady"
-
-// settleReturns takes the splitter and the player of a Recorder one step
+// settlePlayback takes the splitter and the player of a Recorder one step
 // further. After that, it removes the claims for a Sink that neither of them
 // needs.
-func (o *operator) settleReturns(r *recording.Recorder, c *cluster, mutes muteAccess) error {
+func (o *operator) settlePlayback(r *recording.Recorder, c *cluster, mutes muteAccess) error {
 	if r.Metadata.DeletionTimestamp != nil {
 		return nil
 	}
-	ofSplitter, splitting := o.settlePlayAlong(r, c)
+	ofSplitter, splitting := o.settlePlayAlong(r, c, mutes)
 	ofPlayer, playing := o.settleLayers(r, c, mutes)
 	if err := errors.Join(splitting, playing); err != nil {
 		// What the programs need isn't known now.
@@ -43,7 +39,7 @@ func (o *operator) settleReturns(r *recording.Recorder, c *cluster, mutes muteAc
 
 // settlePlayAlong takes the splitter of a Recorder one step further, and
 // returns the claims that it needs.
-func (o *operator) settlePlayAlong(r *recording.Recorder, c *cluster) ([]string, error) {
+func (o *operator) settlePlayAlong(r *recording.Recorder, c *cluster, mutes muteAccess) ([]string, error) {
 	play := r.Spec.PlaysAlong()
 	if play == nil {
 		if err := o.removeSplitter(r); err != nil {
@@ -85,6 +81,10 @@ func (o *operator) settlePlayAlong(r *recording.Recorder, c *cluster) ([]string,
 		return nil, err
 	}
 	report.why = cmp.Or(locked, report.why)
+	if mutes.missing != nil {
+		note := "The key S can't change between the phone and the split song: " + mutes.missing.message
+		report.notes = strings.Join(slices.DeleteFunc([]string{report.notes, note}, func(each string) bool { return each == "" }), ". ")
+	}
 	return needed, o.reportPlayAlong(r, report)
 }
 
@@ -127,22 +127,35 @@ func (c *cluster) splitterWish(r *recording.Recorder, play *recording.PlayAlong)
 	if unknown != nil {
 		return splitterWish{}, &missing{waiting: *unknown}
 	}
+	at := slices.IndexFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool { return t.Name == play.BackingTrack })
+	if at < 0 {
+		return because(reasonBackingTrackNotFound, "The Studio %s has no backing track named %s", r.Spec.Studio, play.BackingTrack)
+	}
 	const effect = "the song can't come back to the mixer"
-	track, why := returnsOf(&from, play.BackingTrack, effect)
+	if from.Spec.BackingTracks[at].Playback == "" {
+		return because(reasonNoPlayback, "The backing track %s of the Studio %s has no playback, so %s", play.BackingTrack, r.Spec.Studio, effect)
+	}
+	out, mixer, why := playbackOf(&from, from.Spec.BackingTracks[at].Playback, effect)
 	if why != nil {
 		return splitterWish{}, why
 	}
-	if len(track.Channels) == 0 && noChannels(&from, play.BackingTrack) {
-		return because(reasonNoChannels, "The backing track %s of the Studio %s has no channels, so nobody can play a song on it", play.BackingTrack, r.Spec.Studio)
+	tracks, err := from.CurrentBackingTracks()
+	if err != nil {
+		return splitterWish{}, &missing{waiting{reasonStudioNotReady, sentence(err.Error())}, true}
 	}
-	if why := returnNotReady(&from, track, effect, len(track.Channels) == 0); why != nil {
-		return splitterWish{}, why
+	var channels []studio.BackingChannel
+	if at := slices.IndexFunc(tracks, func(t studio.BackingTrackStatus) bool { return t.Name == play.BackingTrack }); at >= 0 {
+		channels = tracks[at].Channels
 	}
-	wish := splitterWish{sinkWish: sinkWish{track.Returns.Class, track.Returns.Selector}, returns: track.Returns.Channels, model: play.Model.Image}
-	for _, channel := range track.Channels {
+	if len(channels) == 0 || slices.ContainsFunc(channels, func(c studio.BackingChannel) bool { return c.Source != mixer }) {
+		ready, _ := conditions.Find(from.Status.Conditions, studio.ConditionBackingTracksReady)
+		return because(reasonBackingTrackNotReady, "The splitter can't hear the song. The Studio %s says: %s", r.Spec.Studio, ready.Message)
+	}
+	wish := splitterWish{sinkWish: sinkWish{out.Class, out.Selector}, returns: out.Channels, model: play.Model.Image}
+	for _, channel := range channels {
 		wish.captures = append(wish.captures, channel.Number)
 	}
-	resolved, _ := from.Status.SourceFor(track.Channels[0].Source)
+	resolved, _ := from.Status.SourceFor(mixer)
 	wish.sourceNode = c.sources[resolved.Source].Status.NodeName
 	if wish.sourceNode == "" {
 		return splitterWish{}, &missing{waiting{reasonSourceNotReady, fmt.Sprintf("The Source of the backing track %s has no PipeWire node now, so the song can't be heard. Check that the mixer is on", play.BackingTrack)}, true}
@@ -150,32 +163,28 @@ func (c *cluster) splitterWish(r *recording.Recorder, play *recording.PlayAlong)
 	return wish, nil
 }
 
-// returnsOf finds a backing track that has returns. effect is what doesn't work
-// without them.
-func returnsOf(from *studio.Studio, name, effect string) (studio.BackingTrackStatus, *missing) {
-	tracks, err := from.CurrentBackingTracks()
+// playbackOf finds an entry of the Studio's playback that a pod can have, and
+// the name of its Mixer. effect is what doesn't work without it.
+func playbackOf(from *studio.Studio, name, effect string) (studio.PlaybackStatus, string, *missing) {
+	because := func(reason, message string, values ...any) (studio.PlaybackStatus, string, *missing) {
+		return studio.PlaybackStatus{}, "", &missing{waiting: waiting{reason, fmt.Sprintf(message, values...)}}
+	}
+	wanted := from.Spec.PlaybackNamed(name)
+	if wanted == nil {
+		return because(reasonPlaybackNotFound, "The Studio %s has no playback named %s, so %s", from.Metadata.Name, name, effect)
+	}
+	entries, err := from.CurrentPlayback()
 	if err != nil {
-		return studio.BackingTrackStatus{}, &missing{waiting{reasonStudioNotReady, sentence(err.Error())}, true}
+		return studio.PlaybackStatus{}, "", &missing{waiting{reasonStudioNotReady, sentence(err.Error())}, true}
 	}
-	at := slices.IndexFunc(tracks, func(t studio.BackingTrackStatus) bool { return t.Name == name })
-	if at < 0 {
-		return studio.BackingTrackStatus{}, &missing{waiting: waiting{reasonBackingTrackNotFound, fmt.Sprintf("The Studio %s has no backing track named %s", from.Metadata.Name, name)}}
+	at := slices.IndexFunc(entries, func(p studio.PlaybackStatus) bool { return p.Name == name })
+	if at < 0 || entries[at].Selector == "" {
+		// The condition is about all entries. Its message names each one that has a
+		// fault.
+		ready, _ := conditions.Find(from.Status.Conditions, studio.ConditionPlaybackReady)
+		return because(reasonPlaybackNotReady, "%s. The Studio %s says: %s", sentence(effect), from.Metadata.Name, ready.Message)
 	}
-	if tracks[at].Returns == nil {
-		return studio.BackingTrackStatus{}, &missing{waiting: waiting{reasonNoReturn, fmt.Sprintf("The backing track %s of the Studio %s has no returns, so %s", name, from.Metadata.Name, effect)}}
-	}
-	return tracks[at], nil
-}
-
-// returnNotReady returns why no pod can have the Sink of a backing track, or
-// nil. incomplete is true when something else of the track is missing, which the
-// condition of the Studio explains too.
-func returnNotReady(from *studio.Studio, track studio.BackingTrackStatus, effect string, incomplete bool) *missing {
-	ready, _ := conditions.Find(from.Status.Conditions, studio.ConditionBackingTracksReady)
-	if track.Returns.Sink != "" && !incomplete && (ready.Status == conditions.True || ready.Reason != reasonSinkNotReady) {
-		return nil
-	}
-	return &missing{waiting: waiting{reasonReturnNotReady, fmt.Sprintf("%s. The Studio %s says: %s", sentence(effect), from.Metadata.Name, ready.Message)}}
+	return entries[at], wanted.Mixer, nil
 }
 
 // claimsUsedBy returns the claims in the template of a Recorder's Deployment,
@@ -242,12 +251,6 @@ func (o *operator) splitterReport(r *recording.Recorder, c *cluster) (splitterRe
 	return report, nil
 }
 
-// noChannels tells a backing track that only plays from one whose channels
-// the Studio can't find now.
-func noChannels(from *studio.Studio, name string) bool {
-	return slices.ContainsFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool { return t.Name == name && len(t.Channels) == 0 })
-}
-
 // playAlongNotes returns what a person has to know although the splitter works.
 // studio-operator reads the switches and mutes of the mixer that decide what a
 // player hears, and says in its condition when one of them looks wrong.
@@ -258,17 +261,23 @@ func (c *cluster) playAlongNotes(r *recording.Recorder, state splitterState) str
 			notes = append(notes, fmt.Sprintf("The model %s has no part named %q, which playAlong.without has", state.Model, name))
 		}
 	}
-	return strings.Join(append(notes, c.studioNotes(r)...), ". ")
+	return strings.Join(append(notes, c.studioNotes(r, studio.ConditionBackingTracksReady, studio.ConditionPlaybackReady)...), ". ")
 }
 
-// studioNotes returns what the Studio says about its backing tracks while they
-// work.
-func (c *cluster) studioNotes(r *recording.Recorder) []string {
+// studioNotes returns what some conditions of the Studio say while the parts that
+// they are about work.
+func (c *cluster) studioNotes(r *recording.Recorder, kinds ...string) []string {
 	from := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]
-	if ready, _ := conditions.Find(from.Status.Conditions, studio.ConditionBackingTracksReady); ready.Message != "" {
-		return []string{fmt.Sprintf("The Studio %s says: %s", r.Spec.Studio, ready.Message)}
+	var notes []string
+	for _, kind := range kinds {
+		if ready, _ := conditions.Find(from.Status.Conditions, kind); ready.Message != "" {
+			notes = append(notes, ready.Message)
+		}
 	}
-	return nil
+	if len(notes) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("The Studio %s says: %s", r.Spec.Studio, strings.Join(notes, ". "))}
 }
 
 // reportPlayAlong writes what the splitter said about its model, its address,

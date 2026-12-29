@@ -7,7 +7,8 @@ later, without the parts that are out. A second output has the whole song and
 every part for a recorder.
 
 `recording-operator` runs it in a pod with a claim for the mixer's `Sink`.
-`control` reads its state for the screen and says which parts are out. The
+`control` reads its state for the screen, and says which parts are out and
+whether people hear the phone itself. The
 files in `testdata/` are examples of everything that passes between them, and
 the tests here and the operator's use the same ones.
 
@@ -116,7 +117,7 @@ thread was late. One at the end is normal when the `Source` goes away.
 ## `GET /state`
 
 A stream of JSON lines that lasts until the client leaves or the splitter ends.
-A line comes at most every 50 ms while the song plays, and once a second in
+A line comes at most every 50 ms while there is sound, and once a second in
 silence. [`testdata/state.jsonl`](testdata/state.jsonl) has an example of each
 state.
 
@@ -128,18 +129,20 @@ state.
 | `delay` | How many seconds after the phone the player hears the song. In `starting`, it's the delay that the splitter expects. `null` in every state but `starting` and `playing` |
 | `model` | The `name` in `model.json`, or `null` when the splitter can't read that file |
 | `parts[]` | The parts in the model's order, with `name`, `key`, `peak`, and whether the part is `out`. Empty when `model` is `null` |
-| `song` | The peaks of the whole song, `left` and `right` |
+| `song` | The peaks of the whole song, `left` and `right`. In `direct`, those of what arrives from the phone |
 | `heard` | The same for what the player hears |
 
 A peak is the highest sample since the line before, in dBFS. It's `null` below
 -80 dBFS, whatever `--silence` is. It belongs to the sound that goes out now, and not to the one that
-arrives. A client that reads slowly misses lines, and the next line then has the
-highest peaks of all that it missed. The `peak` of a part is how loud it is in
+arrives, except in `direct`, where the two have no delay between them. A client that
+reads slowly misses lines, and the next line then has the highest peaks of all that it
+missed since the last change to or from `direct`. The `peak` of a part is how loud it is in
 the song, also while it's out.
 
 | State | Meaning |
 | --- | --- |
 | `loading` | The model isn't ready, so nothing goes out |
+| `direct` | People hear the phone itself, and the splitter rests. See [`PUT /direct`](#put-direct) |
 | `silent` | No song plays, or it's below `--silence` |
 | `starting` | A song plays on the phone, and the player doesn't hear it yet |
 | `playing` | The player hears the song |
@@ -162,6 +165,32 @@ The splitter doesn't store the choice. After its start it plays nothing until
 the first `PUT`, or for 10 seconds, so that a restart doesn't let a voice
 through that was out. A client therefore has to send the choice again after each
 new connection to the splitter.
+
+## `PUT /direct`
+
+The body is the JSON `true` or `false`. With `true`, people hear the phone itself on
+the mixer, without the delay, so the splitter rests: it plays nothing, and the
+model doesn't run. The song fades out within 50 ms, about 80 ms after the request.
+The state is then `direct`, and `delay`, `heard`, and the `peak` of every part are
+`null`. `song` has the peaks of what arrives from the phone, so a client still knows
+that a song plays. `loading` and `failed` come before `direct`, and `song` is `null`
+in them.
+
+With `false`, the splitter splits what arrives from that moment on, as it does with a
+song that just began. So the state is `starting`, or `silent` without a song, and the
+song goes on after the delay, where it was when the request came. Nothing of it is
+lost or played twice. The model also hears the seconds before the request, as before
+any other piece, and nobody else does.
+
+| Status | Meaning |
+| --- | --- |
+| 204 | Done, also when the splitter was in this mode already. That changes nothing |
+| 400 | The body isn't `true` or `false`. Nothing changes, and the text says what is wrong |
+
+The request works in every state, also while the model loads. The splitter doesn't
+store the mode, and starts with `false`. A client therefore sends it again
+after each new connection, and before `PUT /without`, because the splitter plays
+nothing until that request or for 10 seconds.
 
 ## The model
 

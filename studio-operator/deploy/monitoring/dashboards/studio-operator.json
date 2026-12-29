@@ -195,6 +195,15 @@
           "expr": "studio_instruments_ready",
           "refId": "B",
           "legendFormat": "{{studio}} instruments"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "studio_playback_ready",
+          "refId": "C",
+          "legendFormat": "{{studio}} playback"
         }
       ]
     },

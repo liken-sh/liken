@@ -252,8 +252,8 @@ func TestACountInBeginsWithABeatOne(t *testing.T) {
 	}
 }
 
-func TestLayersNeedAScreenAndReturns(t *testing.T) {
-	layers, screen := &Layers{BackingTrack: "phone"}, &Screen{}
+func TestLayersNeedAScreenAndAPlayback(t *testing.T) {
+	layers, screen := &Layers{Playback: "computer"}, &Screen{}
 	cases := []struct {
 		name string
 		spec RecorderSpec
@@ -261,7 +261,7 @@ func TestLayersNeedAScreenAndReturns(t *testing.T) {
 	}{
 		{"both", RecorderSpec{Screen: screen, Layers: layers}, layers},
 		{"no screen", RecorderSpec{Layers: layers}, nil},
-		{"no returns", RecorderSpec{Screen: screen, Layers: &Layers{}}, nil},
+		{"no playback", RecorderSpec{Screen: screen, Layers: &Layers{}}, nil},
 		{"no layers", RecorderSpec{Screen: screen}, nil},
 	}
 	for _, c := range cases {

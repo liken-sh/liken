@@ -113,8 +113,8 @@ kustomization. The base puts these in the cluster:
   the `ServiceAccount` of its screen, in the namespace of the `Recorder`. It allows
   reading, creating, and changing the `Song`s there;
 - the `ClusterRole` `recorder-mute` and a `ClusterRoleBinding` of the same name,
-  which are both empty like `recorder-tuner`. When a `Recorder` has `spec.layers`,
-  the operator adds its screen, and the access to mute the inputs of the `Mixer`s
+  which are both empty like `recorder-tuner`. When a `Recorder` has `spec.layers`
+  or `spec.playAlong`, the operator adds its screen, and the access to mute the inputs of the `Mixer`s
   of its `Studio`. All of these screens share the role, so each one can mute the
   `Mixer`s of the others. Don't add `rules` or `subjects` to these two either;
 - a `Role` in `liken-system` that lets the operator create, read, and

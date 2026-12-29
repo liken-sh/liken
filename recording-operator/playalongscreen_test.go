@@ -44,6 +44,7 @@ func TestTheExamplesOfTheBackingTrack(t *testing.T) {
 		{"ready-play-along-late", says(backingLineLate)},
 		{"ready-play-along-loading", says(backingLineLoading)},
 		{"ready-play-along-failed", says(backingLineFailed)},
+		{"page-main-direct", says(backingLineDirect)},
 		{"recording-play-along", func(t *testing.T, r *room) {
 			says(backingLinePlaying)(t, r)
 			r.startSession()
@@ -172,8 +173,8 @@ func TestWhatTheScreenSaysWithoutASplitter(t *testing.T) {
 		state string
 		words string
 	}{
-		{"a return that is missing", func(_ *testing.T, r *room) {
-			r.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Returns, s.Status.BackingTracks[0].Returns = nil, nil })
+		{"a playback that is missing", func(_ *testing.T, r *room) {
+			r.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Playback = "" })
 		}, backingFailed, "can't come back to the mixer"},
 		{"a splitter that restarts", func(_ *testing.T, r *room) {
 			r.recorders.splitter.change(func() { r.recorders.splitter.down = true })
@@ -244,10 +245,10 @@ func TestAPartWithoutALetterHasNoKeyOnTheScreen(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
 		s.change(func() {
-			s.current = backingLine(object{"parts": []any{object{"name": "strings", "key": "s"}, object{"name": "digit", "key": "1"}, object{"name": "none"}}})
+			s.current = backingLine(object{"parts": []any{object{"name": "strings", "key": "t"}, object{"name": "synth", "key": "s"}, object{"name": "digit", "key": "1"}, object{"name": "none"}}})
 		})
 		wait(second)
-		want := []picturedBackingPart{{Name: "strings", Key: "S"}, {Name: "digit"}, {Name: "none"}}
+		want := []picturedBackingPart{{Name: "strings", Key: "T"}, {Name: "synth"}, {Name: "digit"}, {Name: "none"}}
 		if got := r.backing(t).Parts; !slices.Equal(got, want) {
 			t.Errorf("the parts are %+v, want %+v", got, want)
 		}

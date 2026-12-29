@@ -8,14 +8,23 @@ use super::{
 };
 use crate::look::{self, mix, muted, text};
 
+/// A name of the main page and one of a song are larger than this. The names of rows
+/// that are low aren't.
+const MAIN: f32 = 32.;
+const LOW: f32 = 26.;
+
 /// The cap at the left end of a row, for a text of this size.
 fn small(size: f32) -> f32 {
-    (0.8 * size).min(26.)
+    match size {
+        _ if size > MAIN => 26.,
+        _ if size > LOW => 25.6,
+        _ => 20.8,
+    }
 }
 
 /// How far the caps push the names of the rows to the right.
 pub fn indent(size: f32) -> f32 {
-    if size > 32. { 48. } else { 40. }
+    if size > MAIN { 48. } else { 40. }
 }
 
 /// The key that `⇧1` means together with shift.
@@ -68,7 +77,11 @@ pub fn width(keys: &str, size: f32) -> f32 {
 
 /// The size of a badge's text beside a name of this size.
 fn badge(size: f32) -> f32 {
-    (0.66 * size).round().clamp(18., 22.)
+    match size {
+        _ if size > MAIN => 22.,
+        _ if size > LOW => 21.,
+        _ => 18.,
+    }
 }
 
 /// The badges of a row. A row that has room for both has a column for each, so
@@ -307,7 +320,7 @@ mod tests {
 
     #[test]
     fn a_key_of_a_row_fits_before_the_name() {
-        for size in [26., 32., 36.] {
+        for size in [26., 29., 33.] {
             let wide = 1.62 * small(size);
             assert!(wide <= indent(size) + 2., "{wide} at {size}");
         }
@@ -332,7 +345,7 @@ mod tests {
                 solos,
                 short: false,
             };
-            badges.width(32.)
+            badges.width(29.)
         };
         assert_eq!(badges(false, false, true), 0.);
         assert_eq!(badges(true, false, true), badges(true, true, true));

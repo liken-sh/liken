@@ -539,12 +539,26 @@ the key does nothing, and the foot of the screen says why.
 [Check the tap points](https://liken.sh/studio/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record)
 shows where to find it. A row whose mute the mixer doesn't report has no key.
 Neither has the row of a phone whose song you
-[play along to](https://liken.sh/recording/docs/guides/play-along/). The mixer mutes that input on purpose,
-because you hear the song from the splitter.
+[play along to](https://liken.sh/recording/docs/guides/play-along/). Its mute chooses between the phone itself
+and the split song, and the key `S` changes it.
 
 **Somebody who types on this keyboard can mute a microphone.** Nothing logs which
 key it was. There is no solo here, because the solo of a mixer changes only its
 headphones.
+
+### Hear a song without its parts
+
+With [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), the keyboard has these keys, on
+Ready and during a session. They work without `spec.layers` too:
+
+| Key | What it does |
+| --- | --- |
+| `S` | Changes between the phone itself, which you hear at once, and the split song, which you hear some seconds later without the parts that are out. |
+| The letter of a part, such as `G` | Takes the part out of the split song, or brings it back. |
+
+`S` mutes the phone's channels on the mixer, or ends that mute. It does nothing to
+the recording. [Play along to a song](https://liken.sh/recording/docs/guides/play-along/#the-phone-or-the-split-song)
+has the details.
 
 ### When the screen goes dark
 
@@ -583,7 +597,7 @@ open microphone lights the screen. Speech and noise usually don't, because they
 don't hold one pitch.
 
 With [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), a song that plays keeps a lit
-screen on, and doesn't light a dark one. The letter of a part lights a dark
+screen on, also while you hear the phone itself, and doesn't light a dark one. The letter of a part lights a dark
 screen, so you see whether the part is out, and starts no recording.
 
 Sound counts from -45 dBFS on. On the levels of `spec.live`, it counts until it

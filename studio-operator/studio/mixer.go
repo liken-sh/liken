@@ -219,6 +219,18 @@ func (s MixerStatus) Muted(number int) *bool {
 	return nil
 }
 
+// InputsFrom returns the inputs that take their sound from a USB channel, which
+// is how people hear what a computer plays.
+func (s MixerStatus) InputsFrom(channel int) []MixerInput {
+	var inputs []MixerInput
+	for _, input := range s.Inputs {
+		if input.FromUSB == channel {
+			inputs = append(inputs, input)
+		}
+	}
+	return inputs
+}
+
 func (s MixerStatus) usbChannel(number int) (USBChannel, bool) {
 	if s.Behringer == nil {
 		return USBChannel{}, false

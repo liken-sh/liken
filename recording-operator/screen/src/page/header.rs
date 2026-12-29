@@ -42,9 +42,13 @@ fn dashes(length: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
+/// The size of the state and the clock, and of the key with what it does.
+const STATE: f32 = 58.;
+const KEY: f32 = 33.;
+
 /// The sizes of the sentence beside the state, and of the tiles.
-const FACT: [f32; 3] = [36., 30., 26.];
-const TILES: [f32; 2] = [36., 26.];
+const FACT: [f32; 3] = [33., 30., 26.];
+const TILES: [f32; 2] = [33., 26.];
 
 /// The width of a tile with the gap beside it.
 fn tile(tile: &Tile, size: f32) -> f32 {
@@ -53,8 +57,8 @@ fn tile(tile: &Tile, size: f32) -> f32 {
 
 /// The left edges of the label and of the space bar.
 fn key(right: f32, action: &str) -> (f32, f32) {
-    let label = right - pen::width(action, 36.);
-    (label, label - pen::width("space", 36.) - 48.)
+    let label = right - pen::width(action, KEY);
+    (label, label - pen::width("space", KEY) - 48.)
 }
 
 /// Moves the tiles that the header has no room for into the sentences below
@@ -65,7 +69,7 @@ pub fn arrange(words: &mut Words, clock: Option<&str>, layout: &Layout) -> f32 {
         Some(action) => key(layout.right(), action).1 - 40.,
         None => layout.right(),
     };
-    let clock = clock.map_or(0., |clock| pen::width(clock, 64.) + 40.);
+    let clock = clock.map_or(0., |clock| pen::width(clock, STATE) + 40.);
     // What became of the last session can lose its middle.
     let fact = words.fact.as_ref().filter(|fact| fact.tone != Tone::Quiet);
     let fact = fact.map_or(0., |fact| pen::width(&fact.text, FACT[0]) + 40.);
@@ -138,13 +142,13 @@ impl Sheet<'_> {
             _ => (self.ground, text(), muted()),
         };
         let dashed = matches!(words.status, Status::Stopping | Status::Unknown(_));
-        let base = if dashed { 88. } else { 72. };
+        let base = if dashed { 86. } else { 70. };
         let mut left = LEFT;
         if ground == look::RED {
             let u = self.layout.unit;
             let dot = Rectangle {
                 x: LEFT * u,
-                y: (base - 37.) * u,
+                y: (base - look::CAPITAL / 2. * STATE - 15.) * u,
                 width: 30. * u,
                 height: 30. * u,
             };
@@ -154,18 +158,18 @@ impl Sheet<'_> {
         let state = if words.blocked { amber() } else { ink };
         // A state that control wrote can be longer than those of the screen.
         let room = CLOCK - APART - left;
-        self.name(f, (left, base), &words.state, 64., state, room);
+        self.name(f, (left, base), &words.state, STATE, state, room);
 
         let right = match &words.action {
-            Some(action) => self.key(f, action, base - 12., (ground, ink, soft)) - 40.,
+            Some(action) => self.key(f, action, base - 11., (ground, ink, soft)) - 40.,
             None => self.layout.right(),
         };
         let mut x = CLOCK;
         if let Some(clock) = &fixed.clock {
-            self.text(f, (x, base), clock, 64., ink, Left);
-            x += pen::width(clock, 64.) + 40.;
+            self.text(f, (x, base), clock, STATE, ink, Left);
+            x += pen::width(clock, STATE) + 40.;
         }
-        let end = self.tiles(f, right, base - 24.);
+        let end = self.tiles(f, right, base - 22.);
         if let Some(fact) = &words.fact {
             let color = match fact.tone {
                 Tone::Warning => amber(),
@@ -188,15 +192,15 @@ impl Sheet<'_> {
     ) -> f32 {
         let u = self.layout.unit;
         let (label, x) = key(self.layout.right(), action);
-        self.text(f, (label, base), action, 36., soft, Left);
+        self.text(f, (label, base), action, KEY, soft, Left);
         let cap = Rectangle {
             x: x * u,
-            y: (base - 37.) * u,
+            y: (base - 34.) * u,
             width: (label - 16. - x) * u,
-            height: 52. * u,
+            height: 48. * u,
         };
         self.cap(f, cap, (8., 2.5), soft, ground);
-        self.text(f, (x + 16., base), "space", 36., ink, Left);
+        self.text(f, (x + 16., base), "space", KEY, ink, Left);
         x
     }
 
@@ -269,7 +273,7 @@ mod tests {
         let time = "1:11:40";
         // The number of tiles that the header has room for.
         for (width, height, state, muted, tiles) in [
-            (1920., 1080., "recording", false, 2),
+            (1920., 1080., "recording", false, 3),
             (1920., 1080., "recording", true, 2),
             (1920., 1080., "interrupted", false, 1),
             (1366., 768., "interrupted", false, 1),
@@ -298,7 +302,7 @@ mod tests {
             };
             let fact = words.fact.as_ref().filter(|fact| fact.tone != Tone::Quiet);
             let fact = fact.map_or(0., |fact| pen::width(&fact.text, FACT[0]));
-            let end = CLOCK + pen::width(time, 64.) + fact;
+            let end = CLOCK + pen::width(time, STATE) + fact;
             assert!(
                 shown == 0 || end + 40. <= left(&words.tiles, size),
                 "{name}"

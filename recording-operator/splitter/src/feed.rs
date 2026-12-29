@@ -114,6 +114,9 @@ pub struct Feeder {
     coming: VecDeque<Peaks>,
     /// The highest samples since the last line.
     highest: Vec<f32>,
+    /// The same for what arrives while people hear the phone itself, which is
+    /// then the song.
+    arrived: [f32; 2],
     /// When a player last heard a sound, and when one last waited.
     sounded: Option<Instant>,
     waited: Option<Instant>,
@@ -134,6 +137,7 @@ impl Feeder {
         Self {
             gains: Gains::new(model.parts.len(), rate),
             highest: vec![0.0; 4 + model.parts.len()],
+            arrived: [0.0; 2],
             model,
             ends,
             desk,
@@ -227,6 +231,13 @@ impl Feeder {
         }
         self.last = Some(*block);
         self.desk.hear(samples);
+        if self.desk.look().direct {
+            for frame in samples.as_chunks::<2>().0 {
+                for (highest, sample) in self.arrived.iter_mut().zip(frame) {
+                    *highest = highest.max(sample.abs());
+                }
+            }
+        }
 
         let frames = samples.len() / 2;
         let (mut all, mut heard) = (Vec::new(), Vec::new());
@@ -280,7 +291,16 @@ impl Feeder {
         if look.coming {
             self.waited = Some(now);
         }
+        if look.direct {
+            // The end of the song is still on the way to the Sink. It isn't news,
+            // and it says nothing about the next song.
+            self.waited = None;
+            self.highest.fill(0.0);
+        }
         let (state, message) = self.condition(&look, is_open, now);
+        if state == Condition::Direct {
+            self.highest[..2].copy_from_slice(&self.arrived);
+        }
         let peaks: Vec<Option<f64>> = self.highest.iter().copied().map(to_dbfs).collect();
         let sides = |at: usize| Sides {
             left: peaks[at],
@@ -319,6 +339,7 @@ impl Feeder {
             return;
         }
         self.highest.fill(0.0);
+        self.arrived.fill(0.0);
         self.said = Some((now, line.clone()));
         self.board.publish(line);
     }
@@ -333,8 +354,13 @@ impl Feeder {
         if look.model == Loading::Loading {
             return (Condition::Loading, Some("The model is loading".into()));
         }
+        if look.direct {
+            return (Condition::Direct, None);
+        }
         let is_recent = |at: Option<Instant>| at.is_some_and(|at| now.duration_since(at) < REST);
-        let (is_playing, is_coming) = (is_recent(self.sounded), is_recent(self.waited));
+        // Without a delay, the last sound was of the song before.
+        let is_playing = look.delay.is_some() && is_recent(self.sounded);
+        let is_coming = is_recent(self.waited);
         if let Some(late) = look.late.filter(|_| is_coming) {
             let message = match late {
                 Late::Waiting => "The machine was too slow, and the song waits for the next step",
@@ -403,6 +429,8 @@ mod tests {
         now: Instant,
         position: u64,
         clock: u64,
+        /// How many steps ran.
+        steps: usize,
         heard: Vec<f32>,
         saved: Vec<[f32; 14]>,
     }
@@ -440,6 +468,7 @@ mod tests {
             now,
             position: 1_000_000,
             clock: 1_000_000_000,
+            steps: 0,
             heard: Vec::new(),
             saved: Vec::new(),
         }
@@ -476,6 +505,7 @@ mod tests {
                 while let Some(step) = self.desk.next_step(Duration::ZERO) {
                     let parts = self.worker.split(&step).unwrap();
                     self.desk.finish(&step, parts.as_deref(), None);
+                    self.steps += 1;
                 }
                 self.take();
                 self.position += BLOCK;
@@ -648,6 +678,203 @@ mod tests {
         rig.now += Duration::from_secs(1);
         rig.feeder.turn(rig.now);
         assert!(rig.state().1.unwrap().contains("is lost"));
+    }
+
+    impl Rig {
+        /// Compares what is heard from a place on with the song from a moment on.
+        /// It begins with a fade.
+        fn assert_heard(&self, from: usize, moment: u64) {
+            let begins = self.heard[from..].iter().position(|sample| *sample != 0.0);
+            let heard = &self.heard[from + begins.expect("the song")..];
+            for (index, sample) in heard.iter().enumerate() {
+                let fade = ((index + 1) as f32 / 401.0).min(1.0);
+                let want = music(moment + index as u64) * fade;
+                assert!(
+                    (sample - want).abs() < 1e-4,
+                    "{sample}, not {want}: {index}"
+                );
+            }
+        }
+    }
+
+    /// The frames until a request is heard: what the rings have, and a fade.
+    const HEARD: usize = 640 + 400 + 2 * BLOCK as usize;
+
+    #[test]
+    fn after_the_phone_was_heard_directly_the_song_goes_on_from_that_moment() {
+        let mut rig = rig();
+        rig.load();
+        rig.put(&[]).unwrap();
+        rig.run(12.0, music);
+        assert_eq!(rig.state().0, Condition::Playing);
+        let (steps, from) = (rig.steps, rig.heard.len());
+
+        rig.desk.set_direct(true);
+        rig.run(7.0, music);
+        assert!(
+            rig.heard[from + HEARD..]
+                .iter()
+                .all(|sample| *sample == 0.0)
+        );
+        assert_eq!(rig.steps, steps);
+        let line = rig.line();
+        let quiet = Line::quiet(Condition::Direct, None);
+        assert_eq!(
+            (line.state, line.message, line.delay),
+            (quiet.state, None, None)
+        );
+        assert_eq!(line.heard, quiet.heard);
+        assert!(line.parts.iter().all(|part| part.peak.is_none()));
+
+        let (moment, from) = (rig.position, rig.heard.len());
+        rig.desk.set_direct(false);
+        rig.run(1.0, music);
+        assert_eq!(rig.state(), (Condition::Starting, None));
+        assert_eq!(rig.line().delay, Some(4.4));
+        rig.run(12.0, music);
+        assert_eq!(rig.state(), (Condition::Playing, None));
+        rig.assert_heard(from, moment);
+    }
+
+    #[test]
+    fn while_the_phone_is_heard_directly_the_song_has_the_peaks_that_arrive() {
+        let mut rig = rig();
+        rig.load();
+        rig.put(&[]).unwrap();
+        rig.run(12.0, |_| 0.25);
+        rig.desk.set_direct(true);
+        let song = |rig: &Rig| (rig.line().song.left, rig.line().song.right);
+        rig.run(0.1, |_| 0.5);
+        assert_eq!(song(&rig), (Some(-6.0), Some(-6.0)));
+
+        let mut seen = 0;
+        rig.board.next(&mut seen, Duration::ZERO);
+        let mut lines = |rig: &mut Rig, sample: f32| {
+            let before = seen;
+            rig.run(3.0, |_| sample);
+            rig.board.next(&mut seen, Duration::ZERO);
+            seen - before
+        };
+        // A block is 20 ms long, so a line comes with every third one.
+        assert_eq!(lines(&mut rig, 0.5), 50);
+        assert!(lines(&mut rig, 0.00005) <= 5);
+        assert_eq!(song(&rig), (None, None));
+    }
+
+    #[test]
+    fn after_the_change_back_the_song_has_no_peak_of_the_phone() {
+        let mut rig = rig();
+        rig.load();
+        rig.put(&[]).unwrap();
+        rig.desk.set_direct(true);
+        rig.run(1.0, |_| 0.5);
+        let mut seen = 0;
+        rig.board.next(&mut seen, Duration::ZERO);
+        // The last of these blocks come after the last line.
+        rig.run(0.1, |_| 0.5);
+        rig.desk.set_direct(false);
+        rig.run(1.0, |_| 0.5);
+        // This client also missed lines from before the change.
+        let line = rig.board.next(&mut seen, Duration::ZERO).unwrap();
+        assert_eq!(
+            (line.state, line.song),
+            (Condition::Starting, Sides::default())
+        );
+        rig.desk.set_direct(true);
+        rig.run(0.02, |_| 0.5);
+        rig.desk.set_direct(false);
+        for _ in 0..10 {
+            rig.run(0.02, |_| 0.5);
+            assert_eq!(
+                rig.line().state == Condition::Direct,
+                rig.line().song.left.is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn the_phone_can_be_heard_directly_before_the_model_is_loaded() {
+        let mut rig = rig();
+        rig.desk.set_direct(true);
+        rig.put(&[]).unwrap();
+        rig.run(1.0, music);
+        assert_eq!(rig.state().0, Condition::Loading);
+        rig.load();
+        rig.run(12.0, music);
+        assert_eq!(rig.state(), (Condition::Direct, None));
+        assert_eq!(rig.steps, 0);
+        assert!(rig.heard.iter().all(|sample| *sample == 0.0));
+        let (moment, from) = (rig.position, rig.heard.len());
+        rig.desk.set_direct(false);
+        rig.run(10.0, music);
+        rig.assert_heard(from, moment);
+        rig.desk.set_direct(true);
+        rig.trouble.set(Some("PipeWire has no node named x".into()));
+        rig.run(0.1, music);
+        assert_eq!(rig.state().0, Condition::Failed);
+    }
+
+    /// Somebody presses the key again and again. The end of the song still fades out,
+    /// and only the last press counts.
+    #[test]
+    fn a_change_of_mode_that_is_taken_back_at_once_starts_over_and_never_clicks() {
+        let mut rig = rig();
+        rig.load();
+        rig.put(&[]).unwrap();
+        rig.run(12.0, |_| 0.5);
+        let from = rig.heard.len();
+        for direct in [true, false, true, false, true, false] {
+            rig.desk.set_direct(direct);
+            rig.run(0.02, |_| 0.5);
+        }
+        // Between two blocks of audio, too.
+        rig.desk.set_direct(true);
+        rig.desk.set_direct(false);
+        let moment = rig.position;
+        rig.run(0.1, music);
+        assert_eq!(rig.state(), (Condition::Starting, None));
+        rig.run(12.0, music);
+        assert_eq!(rig.state(), (Condition::Playing, None));
+        let end = from + HEARD;
+        let edges = rig.heard[from..end].windows(2);
+        let edge = edges
+            .map(|pair| (pair[0] - pair[1]).abs())
+            .fold(0.0, f32::max);
+        assert!(edge < 0.5 / 400.0 + 1e-6, "an edge of {edge}");
+        rig.assert_heard(end, moment);
+    }
+
+    #[test]
+    fn a_part_that_goes_out_while_the_phone_is_heard_directly_is_never_heard() {
+        let mut rig = rig();
+        rig.load();
+        rig.put(&[]).unwrap();
+        rig.run(12.0, |_| 0.5);
+        rig.desk.set_direct(true);
+        rig.run(1.0, |_| 0.5);
+        rig.put(&["drums"]).unwrap();
+        rig.run(1.0, |_| 0.5);
+        let parts = rig.line().parts;
+        assert_eq!((parts[0].out, parts[1].out), (true, false));
+        let from = rig.heard.len();
+        rig.desk.set_direct(false);
+        rig.run(10.0, |_| 0.5);
+        let loudest = rig.heard[from..].iter().copied().fold(0.0, f32::max);
+        assert!((loudest - 0.25).abs() < 1e-6, "{loudest}");
+        assert!((rig.heard.last().unwrap() - 0.25).abs() < 1e-6);
+    }
+
+    /// `control` says the mode again after each new connection.
+    #[test]
+    fn the_same_mode_again_changes_nothing() {
+        let mut rig = rig();
+        rig.load();
+        rig.put(&[]).unwrap();
+        let moment = rig.position;
+        rig.run(8.0, music);
+        rig.desk.set_direct(false);
+        rig.run(8.0, music);
+        rig.assert_heard(0, moment);
     }
 
     #[test]

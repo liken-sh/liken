@@ -68,7 +68,8 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   sound of a synthesizer that plays several parts also has the name of the whole
   set, as in `8·9 · Harbor Set`. A part has its MIDI channel and the place of its
   sound in the synthesizer, as in `ch 1 · PR-A 12`. In Patch mode there is only
-  the place, because the stream has no channel then. The small print is the same
+  the place, because the stream has no channel then. A song that people hear
+  directly has the word `direct` before its numbers. The small print is otherwise the same
   in every state. When it doesn't fit between the name and the widest level, the
   last piece is left out, and then the one before it, also while there is no
   level.
@@ -125,6 +126,11 @@ silent.
   without the parts that are out, some seconds after it came in. So the wave
   lines up with the wave of the player. It is green while a recorder saves what
   is heard, and grey otherwise.
+- **`direct`** in the small print of that row means that people hear the phone itself,
+  at once and with every part. The wave and the level are then those of its tracks,
+  and the wave is green while a session saves them. The line of the parts is dim and
+  has no keys, because no part can go out. It still shows which ones are out when the
+  song is split again. No row moves.
 - **`clip` and `left silent`** in that row are about the sound that comes in,
   because the session saves that too. The red mark is at the time when it came
   in. A song that is heard at 0 dBFS is no fault.
@@ -136,6 +142,7 @@ usual:
 | --- | --- |
 | `loading` | `not ready for a song yet` |
 | `silent` and `playing` | Nothing. This is how it should be |
+| `direct` | Nothing. The word is in the row of the song |
 | `starting` | `you'll hear it in 7`, then 6 and so on, and a thin bar that fills. After 1 comes `you'll hear it soon`, when the song is more than a second late. Without `left`, `heard after 7 s`, which is the `delay` rounded up, or `heard in a few seconds` |
 | `late` | `catching up` |
 | `failed` | The message, in amber, in place of the parts. Without one, that the condition `PlayAlongReady` says why |
@@ -220,13 +227,13 @@ example of every state, and the tests of both programs read those files.
 | `tuner.reference` | The pitch of A4 in hertz |
 | `tuner.message` | Why the tuner can't listen. It comes only with `failed` |
 | `playAlong.tracks` | The one or two tracks of a song that is split, the left one first. The field `playAlong` is absent when the `Recorder` splits none |
-| `playAlong.state` | `loading`, `silent`, `starting`, `playing`, `late`, or `failed` |
+| `playAlong.state` | `loading`, `silent`, `starting`, `playing`, `late`, `direct`, or `failed`. With `direct`, people hear the tracks themselves |
 | `playAlong.message` | With `failed`, a sentence that says what is wrong: that nobody hears the song, and why, or that the splitter doesn't answer, so the keys can't change the song. The screen shows it as it is, and ignores it with another state |
 | `playAlong.delay` | How many seconds after its tracks the song is heard |
 | `playAlong.left` | In how many seconds the song is heard, at the time of the line. Only with `starting`, and only when `control` saw the start of the song. It is 0 when the song is more than a second late. The screen counts on between two lines |
 | `playAlong.parts[]` | The `name` of each part, its `key` as it is printed on the keyboard, if it has one, and `out`, which is `true` while the song plays without it. The screen keeps this order. `control` sends vocals, guitar, drums, bass, piano, other, and then any more |
-| `playAlong.heard` | The highest level of what the player hears since the line before, as `left` and `right` in dBFS. The row of the song shows it in place of `tracks[].peak`. A null side is silence. Without the field, the row has no level |
-| `playAlong.saved` | `true` while a recorder saves what is heard. It counts only with the state `recording` |
+| `playAlong.heard` | The highest level of what the player hears since the line before, as `left` and `right` in dBFS. The row of the song shows it in place of `tracks[].peak`, except with `direct`. A null side is silence. Without the field, the row has no level |
+| `playAlong.saved` | `true` while a recorder saves what is heard. It counts only with the state `recording`, and not with `direct` |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |
 | `last.directory` | The directory of that session in the archive |
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
@@ -311,6 +318,10 @@ or goes:
 | 1030 | `f`, `n`, `s`, `k` |
 | 1400 | `esc`, `c` |
 | 1860, at the right | `/` |
+
+On the main page, `s` changes how people hear a song: its hint is `direct` while the song
+is split, and `split` while people hear it directly. In the list of all keys, it is `hear the
+phone at once, or without its parts`.
 
 `control` never sends two keys for one place. A `message` comes before the hints and
 takes the whole foot, except the place of `/`. So does every other sentence about

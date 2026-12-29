@@ -115,9 +115,9 @@ jack. An input that takes a line input or nothing has no `preamp`.
 
 An input that takes its sound from a USB channel, and not from its
 jack, also has `fromUSB` with the number of that channel. `behringer.aux`
-has the name and the mute of the aux input. A `Studio` uses both to
-[check the channels of a backing
-track](/docs/guides/describe-the-wiring/#add-a-backing-track).
+has the name and the mute of the aux input. A `Studio` uses `fromUSB` to
+[check the channels that a computer plays
+on](/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on).
 
 A new name, a mute, or a new routing on the mixer appears here within
 seconds. A gain appears when it has rested for a second, so that turning

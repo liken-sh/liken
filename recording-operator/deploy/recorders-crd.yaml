@@ -255,8 +255,11 @@ spec:
                     while it plays, so that somebody in the room can play them.
                     The operator runs one more pod, the splitter, which reads
                     the song all the time, splits it, and sends it back to the
-                    mixer some seconds later without the parts in `without`. The
-                    screen shows the parts and a key for each. It is on when
+                    mixer some seconds later without the parts in `without`. It
+                    does so while the mixer mutes the channels of the backing
+                    track. While the mixer doesn't, people hear the phone itself,
+                    and the splitter rests. The screen shows the parts, a key
+                    for each, and the key `S`, which changes that mute. It is on when
                     `backingTrack` and `model.image` are set. It has no effect
                     without `screen`. See
                     [Play along to a song](/docs/guides/play-along/).
@@ -269,8 +272,8 @@ spec:
                       description: >-
                         The name of one of the
                         [`backingTracks`](https://liken.sh/studio/docs/reference/studios/)
-                        of the `Studio`. It needs `returns`, on which the song
-                        comes back.
+                        of the `Studio`. It needs a `playback`, on which the
+                        song comes back.
                     model:
                       type: object
                       description: "What splits the song."
@@ -303,7 +306,7 @@ spec:
                         maxLength: 63
                 layers:
                   type: object
-                  required: [backingTrack]
+                  required: [playback]
                   description: >-
                     Lets somebody record a [`Song`](/docs/reference/songs/) in
                     layers with the keys on the screen: a guitar, then a voice
@@ -312,17 +315,16 @@ spec:
                     no effect without `screen`. If you leave it out, the screen
                     has no songs.
                   properties:
-                    backingTrack:
+                    playback:
                       type: string
                       minLength: 1
                       maxLength: 63
                       pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
                       description: >-
                         The name of one of the
-                        [`backingTracks`](https://liken.sh/studio/docs/reference/studios/)
-                        of the `Studio`, whose `returns` the player plays on. It
-                        can be the one of `playAlong`, and it needs no
-                        `channels`.
+                        [`playback`](https://liken.sh/studio/docs/reference/studios/#spec--playback)
+                        entries of the `Studio`, on which the player plays. It
+                        can be the one of the backing track in `playAlong`.
                     roundTrip:
                       type: string
                       maxLength: 16

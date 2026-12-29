@@ -18,6 +18,8 @@ const LOWEST: f32 = 1e-4;
 #[serde(rename_all = "lowercase")]
 pub enum Condition {
     Loading,
+    /// People hear the phone itself, and the splitter rests.
+    Direct,
     Silent,
     Starting,
     Playing,
@@ -161,7 +163,11 @@ impl Board {
         *seen = lines.count;
         let mut newest = lines.newest.iter().rev();
         let mut line = newest.next()?.clone();
-        for earlier in newest.take(missed as usize - 1) {
+        // The peaks of the phone itself aren't those of the song that is split.
+        let is_direct = |line: &Line| line.state == Condition::Direct;
+        let mode = is_direct(&line);
+        let missed = newest.take(missed as usize - 1);
+        for earlier in missed.take_while(|earlier| is_direct(earlier) == mode) {
             line.add(earlier);
         }
         Some(line)
@@ -212,6 +218,14 @@ pub mod tests {
         (playing.song.left, playing.song.right) = (Some(-8.1), Some(-8.4));
         (playing.heard.left, playing.heard.right) = (Some(-10.2), Some(-10.0));
         assert_eq!(serde_json::to_string(&playing).unwrap(), examples[3]);
+
+        let mut direct = line(Condition::Direct, None);
+        direct.now = 81_332_000;
+        for part in &mut direct.parts {
+            part.out = ["vocals", "guitar"].contains(&part.name.as_str());
+        }
+        (direct.song.left, direct.song.right) = (Some(-8.1), Some(-8.4));
+        assert_eq!(serde_json::to_string(&direct).unwrap(), examples[8]);
     }
 
     #[test]
@@ -247,6 +261,25 @@ pub mod tests {
         assert_eq!(next(&mut seen), Some(None));
         board.close();
         assert_eq!(next(&mut 0), None);
+    }
+
+    #[test]
+    fn a_client_that_missed_the_change_of_the_mode_gets_no_peak_from_before() {
+        for (before, after) in [
+            (Condition::Direct, Condition::Starting),
+            (Condition::Playing, Condition::Direct),
+        ] {
+            let board = Board::default();
+            let mut seen = 0;
+            board.publish(line(before, None));
+            board.next(&mut seen, Duration::ZERO);
+            board.publish(line(before, Some(-3.0)));
+            board.publish(line(after, Some(-20.0)));
+            board.publish(line(after, None));
+            let newest = board.next(&mut seen, Duration::ZERO).unwrap();
+            assert_eq!(newest.song.left, Some(-20.0), "{before:?}, {after:?}");
+            assert_eq!(newest.parts[0].peak, Some(-20.0));
+        }
     }
 
     #[test]

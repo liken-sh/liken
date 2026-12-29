@@ -162,7 +162,7 @@ func TestThePlayerRunsFromTheRecordersImage(t *testing.T) {
 			t.Errorf("the pod has the class %q and the limits %v, want %s and only a memory limit", pod.PriorityClassName, container.Resources.Limits, playerPriority)
 		}
 		r := w.recorder(t)
-		expectLayers(t, r, conditions.True, reasonLayersReady, "phone comes back on the channels 15 and 16")
+		expectLayers(t, r, conditions.True, reasonLayersReady, "computer plays on the channels 15, 16")
 		if want := addressOf(playerKey+"-0") + ":8080"; r.Status.PlayerAddress != want {
 			t.Errorf("the address of the player is %q, want %q", r.Status.PlayerAddress, want)
 		}
@@ -198,11 +198,11 @@ func TestTheVolumesOfAPlayer(t *testing.T) {
 }
 
 // secondMixer adds a Mixer to the Studio that the Recorder doesn't record from,
-// and the phone comes back to that one.
+// and the computer plays on that one.
 func secondMixer(s *studio.Studio) {
 	s.Spec.Sources = append(s.Spec.Sources, studio.SourceEntry{Mixer: "booth", Channels: []studio.Channel{{Number: 1, Name: "talkback"}}})
 	s.Status.Sources = append(s.Status.Sources, studio.SourceStatus{Name: "booth", SelectedSource: studio.SelectedSource{Source: "another", Node: "node-1"}})
-	s.Spec.BackingTracks[0].Returns.Mixer = "booth"
+	s.Spec.Playback[0].Mixer = "booth"
 }
 
 func TestWhatThePlayerMisses(t *testing.T) {
@@ -221,11 +221,10 @@ func TestWhatThePlayerMisses(t *testing.T) {
 		reason string
 		words  string
 	}{
-		{"no backing track", func(*world) {}, reasonBackingTrackNotFound, "phone"},
-		{"no return", phone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Returns, s.Status.BackingTracks[0].Returns = nil, nil }), reasonNoReturn, "nobody can hear the layers"},
-		{"no Sink", phone(returnsNothing("NoSink", "The Mixer has no Sink", func(r *studio.BackingReturnsStatus) { r.Sink, r.Selector, r.Node = "", "", "" })), reasonReturnNotReady, "The Mixer has no Sink"},
-		{"returns on another Mixer", phone(secondMixer), reasonClocksDiffer, "has a clock of its own"},
-		{"a Sink on another node", phone(func(s *studio.Studio) { s.Status.BackingTracks[0].Returns.Node = "node-2" }), reasonClocksDiffer, "aren't one card"},
+		{"no entry with that name", func(*world) {}, reasonPlaybackNotFound, "no playback named computer"},
+		{"no Sink", phone(playsNothing("NoSink", "The Mixer has no Sink", noSink)), reasonPlaybackNotReady, "The Mixer has no Sink"},
+		{"a playback on another Mixer", phone(secondMixer), reasonClocksDiffer, "has a clock of its own"},
+		{"a Sink on another node", phone(func(s *studio.Studio) { s.Status.Playback[0].Node = "node-2" }), reasonClocksDiffer, "aren't one card"},
 		{"no Studio", func(w *world) { w.api.remove(studiosKind, namespace+"/"+studioName) }, reasonStudioNotFound, studioName},
 		{"a Source without a node", func(w *world) { w.addPhone(); w.api.put(sourcesKind, readySource()) }, reasonSourceNotReady, "PipeWire node"},
 		{"an outbox for one pod", alone(outboxClaim), reasonOutboxNotShared, "ReadWriteOncePod"},

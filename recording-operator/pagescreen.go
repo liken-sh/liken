@@ -4,8 +4,8 @@ package main
 // (pagefacts.go), hands them the keys, and carries out what they decide
 // (effects.go). Nothing here waits for a request.
 //
-// A Recorder without spec.layers has only the main page with the space bar and
-// the letters of the parts. Nothing of layerKit starts then.
+// A Recorder without spec.layers has only the main page with the space bar, the
+// letters of the parts, and the key S. Nothing of layerKit starts then.
 
 import (
 	"context"
@@ -22,15 +22,14 @@ const playerPatience = 10 * time.Second
 
 // layerKit is what a song in layers needs beside the session. It starts with the
 // first look at a Recorder that has spec.layers. When somebody removes that, only
-// the watches and the connection to the player end, because a take can still be on
+// the watch and the connection to the player end, because a take can still be on
 // its way to its Song.
 type layerKit struct {
 	songs  *songWriter
-	mutes  *mutes
 	player *playerFeed
 	sounds *soundFinder
-	// watches is nil while the Recorder doesn't ask for layers.
-	watches *songWatches
+	// watch is nil while the Recorder doesn't ask for layers.
+	watch *songWatch
 
 	// songsSeen means that the watch showed the Songs at least once.
 	songsSeen bool
@@ -48,10 +47,10 @@ func (c *control) lookLayers(ctx context.Context) {
 	if c.seen.recorder == nil || c.seen.recorder.Spec.PlaysLayers() == nil {
 		// The page that is open still needs the inputs, to end its take.
 		c.known = facts{noSongs: true, inputs: c.known.inputs}
-		if kit != nil && kit.watches != nil {
-			kit.watches.stop()
-			c.live.Go(kit.watches.done)
-			kit.watches, kit.songsSeen, kit.address = nil, false, ""
+		if kit != nil && kit.watch != nil {
+			kit.watch.stop()
+			c.live.Go(kit.watch.done)
+			kit.watch, kit.songsSeen, kit.address = nil, false, ""
 			kit.player.connect("")
 		}
 		return
@@ -59,16 +58,15 @@ func (c *control) lookLayers(ctx context.Context) {
 	if kit == nil {
 		kit = &layerKit{
 			songs:  newSongWriter(ctx, &c.live, c.presser.client, c.namespace, c.signal, c.log),
-			mutes:  newMutes(ctx, &c.live, c.presser.client, c.signal, c.log),
 			player: newPlayerFeed(ctx, &c.live, c.transport, c.tell, c.log),
 			sounds: newSoundFinder(ctx, &c.live, c.patient, c.tell, c.log),
 		}
 		c.layers = kit
 	}
-	if kit.watches == nil {
-		kit.watches, kit.heardAt = startSongWatches(ctx, c.watcher, c.namespace, c.signal), time.Now()
+	if kit.watch == nil {
+		kit.watch, kit.heardAt = startSongWatch(ctx, c.watcher, c.namespace, c.signal), time.Now()
 	}
-	kind, _ := kit.watches.look(kit.songs, kit.mutes)
+	kind := kit.watch.look(kit.songs)
 	kit.songsSeen = kind == kindThere || kind == kindUnknown && kit.songsSeen
 	kit.address = c.seen.recorder.Status.PlayerAddress
 	kit.player.connect(kit.address)
@@ -105,8 +103,9 @@ func (c *control) knownSongs(kit *layerKit) facts {
 	if shown := c.seen.shown; shown != nil && shown.Status.Snapshot != nil {
 		tracks = shown.Status.Snapshot.Tracks
 	}
-	f.inputs = inputRows(tracks, c.wired(), kit.watches.rack)
+	f.inputs = inputRows(tracks, c.wired(), c.rack.mixers)
 	markSplit(f.inputs, c.wired(), c.playsAlong())
+	f.layersAt = playbackAt(c.wired(), r.Spec.PlaysLayers().Playback, c.rack.mixers)
 	return f
 }
 
@@ -115,14 +114,17 @@ func (c *control) facts(now time.Time) facts {
 	f := c.known
 	f.now, f.recorder, f.parts = now, c.seen.recorder, c.parts()
 	f.pressing = c.pressed != nil && c.pressed.waits()
+	f.song, f.splits = c.song, c.splits()
+	f.song.phone.tracks, f.song.playback = c.rack.wanted(c.song.phone.tracks), c.song.playback.withWishes(&c.rack)
 	f.room = savedRoom{state: draw(c.seen, c.heard, c.moment(now)).State, blocked: c.seen.recorder == nil || c.seen.blocked != "", shown: c.seen.shown, saved: c.heard.current(now)}
-	if c.layers == nil || c.layers.watches == nil {
+	if c.layers == nil || c.layers.watch == nil {
 		return f
 	}
 	if saved := f.room.saved; saved != nil && saved.SampleRate > 0 {
 		f.sampleRate = saved.SampleRate
 	}
-	f.inputs = c.layers.wantedMutes(f.inputs)
+	f.inputs = c.rack.wantedRows(f.inputs)
+	f.layersAt = f.layersAt.withWishes(&c.rack)
 	f.levels, f.levelsAt = c.levelsOf(f.inputs, now)
 	f.pitches = c.pitchesNow(now)
 	f.player, f.playerAt = nil, c.layers.heard.heardAt
@@ -137,20 +139,6 @@ func (c *control) facts(now time.Time) facts {
 		}
 	}
 	return f
-}
-
-// wantedMutes adds the mutes that the mixer hasn't confirmed yet.
-func (k *layerKit) wantedMutes(rows []inputRow) []inputRow {
-	rows = slices.Clone(rows)
-	for index := range rows {
-		rows[index].tracks = slices.Clone(rows[index].tracks)
-		for at, track := range rows[index].tracks {
-			if muted, waits := k.mutes.wanted(track.mixer, track.input); waits {
-				rows[index].tracks[at].wanted = &muted
-			}
-		}
-	}
-	return rows
 }
 
 // levelsOf returns the newest levels of the recorder, and those of the mixer when
@@ -198,6 +186,7 @@ func (c *control) noPlayer(now time.Time) string {
 // nil.
 func (c *control) turnPages(ctx context.Context, key *keyPress, room *roomAnswer) {
 	now := time.Now()
+	c.hearMutes(now)
 	c.hearLayers(ctx, now)
 	if room != nil {
 		c.hearRoom(c.facts(now), *room)
@@ -209,7 +198,7 @@ func (c *control) turnPages(ctx context.Context, key *keyPress, room *roomAnswer
 	}
 	c.startRoom(ctx, c.facts(now))
 	c.carryOut(ctx, c.pages.tick(c.facts(now)))
-	if c.layers == nil || c.layers.watches == nil {
+	if c.layers == nil || c.layers.watch == nil {
 		c.known.inputs = nil
 	}
 
@@ -230,6 +219,16 @@ func (c *control) turnPages(ctx context.Context, key *keyPress, room *roomAnswer
 	c.layers.sounds.find(c.layers.address, session)
 }
 
+// hearMutes takes the faults of the mutes.
+func (c *control) hearMutes(now time.Time) {
+	if c.rack.mutes == nil {
+		return
+	}
+	for _, fault := range c.rack.mutes.take() {
+		c.pages.complain(c.facts(now), fault.message)
+	}
+}
+
 // hearLayers takes the results of the requests.
 func (c *control) hearLayers(ctx context.Context, now time.Time) {
 	kit := c.layers
@@ -242,9 +241,6 @@ func (c *control) hearLayers(ctx context.Context, now time.Time) {
 	}
 	for _, result := range kit.songs.take() {
 		c.carryOut(ctx, c.pages.answer(c.facts(now), songAnswer{ID: result.id, Song: result.song, Gone: result.gone, Complaint: result.complaint}))
-	}
-	for _, fault := range kit.mutes.take() {
-		c.pages.complain(c.facts(now), fault.message)
 	}
 	for _, each := range kit.heard.answers {
 		if why := playerFault(each); why != "" && each.command.Do != playStop {
@@ -280,7 +276,7 @@ func (c *control) carryOut(ctx context.Context, effects []effect) {
 		case flipPart:
 			c.flipPart(ctx, do.Name)
 		case muteInputs:
-			c.layers.mutes.press(do.Mixer, do.Inputs, do.Muted)
+			c.rack.mutes.press(do.Mixer, do.Inputs, do.Muted)
 		case startRecording:
 			c.roomWish = &roomWish{startRecording: do, why: "The take is cancelled, because the recorder wasn't ready within 20 seconds"}
 		case stopRecording:
@@ -308,11 +304,15 @@ func (c *control) writeSong(do writeSong) {
 }
 
 // drawPage adds the page to a picture. A message about a key comes before the one
-// of the room.
+// of the room, and one about a muted playback after it.
 func (c *control) drawPage(p *picture, now time.Time) {
-	page, message := c.pages.draw(c.facts(now))
+	f := c.facts(now)
+	page, message := c.pages.draw(f)
 	p.Page = page
 	if message != "" {
 		p.Message = message
+	}
+	if p.Message == "" {
+		p.Message = c.pages.silence(f)
 	}
 }

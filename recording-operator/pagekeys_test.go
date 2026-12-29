@@ -307,7 +307,7 @@ func TestTheOtherInputHasItsCap(t *testing.T) {
 	}
 }
 
-// The splitter plays the song on the returns while its input is muted.
+// The mute of the phone is the choice of the key S, so no digit changes it.
 func TestTheRowOfASongThatTheSplitterPlays(t *testing.T) {
 	e := newEvening(t)
 	e.f.inputs[1].split = true

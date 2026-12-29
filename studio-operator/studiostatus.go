@@ -45,9 +45,14 @@ func composeStudioStatus(ctx context.Context, spec studio.StudioSpec, mixers map
 		next.Instruments, ready = composeInstruments(ctx, spec.Instruments, wiring, next.Sources, find)
 		wanted = append(wanted, ready)
 	}
+	if len(spec.Playback) > 0 {
+		var ready conditions.Condition
+		next.Playback, ready = composePlayback(ctx, spec.Playback, mixers, find)
+		wanted = append(wanted, ready)
+	}
 	if len(spec.BackingTracks) > 0 {
 		var ready conditions.Condition
-		next.BackingTracks, ready = composeBackingTracks(ctx, spec.BackingTracks, wiring, mixers, find)
+		next.BackingTracks, ready = composeBackingTracks(spec, wiring, mixers)
 		wanted = append(wanted, ready)
 	}
 	return next, wanted

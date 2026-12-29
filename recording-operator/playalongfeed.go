@@ -1,8 +1,8 @@
 package main
 
-// The connections of control to the splitter: the state that the screen shows,
-// and the parts that are out. A goroutine sends the parts, and the loop of
-// control only says which ones it wants, so nothing here can delay a press.
+// The connections of control to the splitter: the state that the screen shows, and
+// what the splitter plays. A goroutine sends that, and the loop of control only
+// says what it wants, so nothing here can delay a press.
 
 import (
 	"bytes"
@@ -21,8 +21,8 @@ const (
 	// connects again. It sends a line at least each second.
 	backingSilence = 3 * time.Second
 
-	// withoutTimeout limits one PUT of the parts, and withoutRetry is the wait
-	// after one that failed. Nothing tells a client when it works again.
+	// withoutTimeout limits one PUT, and withoutRetry is the wait after one that
+	// failed. Nothing tells a client when it works again.
 	withoutTimeout = 5 * time.Second
 	withoutRetry   = time.Second
 )
@@ -32,7 +32,7 @@ type backingFeed struct {
 	address string
 	stop    context.CancelFunc
 	log     func(string)
-	// ask wakes the goroutine that sends the parts.
+	// ask wakes the goroutine that sends what the splitter plays.
 	ask func()
 
 	mu sync.Mutex
@@ -40,12 +40,14 @@ type backingFeed struct {
 	state *splitterState
 	// heard and song have the peaks since the last call of take.
 	heard, backing loudness
-	// without is what the Recorder says, or nil before anybody said it.
+	// direct is what the mixer says, and without what the Recorder says. Each is
+	// nil before anybody said it.
+	direct  *bool
 	without *[]string
-	// sent is the last body that the splitter accepted. It is empty after a
-	// new connection, because a splitter that restarted plays nothing until
-	// somebody tells it the parts.
-	sent []byte
+	// sent has the last body that the splitter accepted at each path. It is empty
+	// after a new connection, because a splitter that restarted plays nothing
+	// until somebody tells it the parts, and doesn't know that it has to rest.
+	sent map[string][]byte
 	// connection counts the connections that ended.
 	connection int
 }
@@ -77,7 +79,7 @@ func startBacking(ctx context.Context, running *sync.WaitGroup, transport http.R
 			return nil
 		})
 	})
-	running.Go(func() { f.sendParts(ctx, transport, asked) })
+	running.Go(func() { f.send(ctx, transport, asked) })
 	return f
 }
 
@@ -107,22 +109,53 @@ func (f *backingFeed) shown() {
 	f.heard.shown, f.backing.shown = true, true
 }
 
-// leaveOut says which parts nobody hears. It returns at once.
-func (f *backingFeed) leaveOut(without []string) {
+// tell says whether the splitter rests, because people hear the phone itself, and
+// which parts nobody hears otherwise. Without a direct, the splitter keeps the mode
+// that it has. A control that restarts would otherwise play the split song over an
+// open phone, until the mixer says something. It returns at once.
+func (f *backingFeed) tell(direct *bool, without []string) {
 	f.mu.Lock()
-	f.without = &without
+	f.direct, f.without = direct, &without
 	f.mu.Unlock()
 	f.ask()
 }
 
-// unsent returns the body to send and the connection that it is for, or nil
-// when the splitter has it. The splitter refuses a name that its model doesn't
-// have, so those stay out.
-func (f *backingFeed) unsent() ([]byte, int) {
+// splitterChange is one PUT. connection is the one that it is for.
+type splitterChange struct {
+	path       string
+	body       []byte
+	connection int
+}
+
+// The paths of the PUTs, as splitter/README.md has them.
+const (
+	pathDirect  = "/direct"
+	pathWithout = "/without"
+)
+
+// unsent returns what to send next, or nil when the splitter has everything. The
+// parts come second, because a splitter that has them plays the song. It refuses
+// a name that its model doesn't have, so those stay out.
+func (f *backingFeed) unsent() *splitterChange {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.state == nil || len(f.state.Parts) == 0 || f.without == nil {
-		return nil, 0
+	if f.state == nil || f.without == nil {
+		return nil
+	}
+	change := func(path string, wanted any) *splitterChange {
+		body, _ := json.Marshal(wanted)
+		if bytes.Equal(body, f.sent[path]) {
+			return nil
+		}
+		return &splitterChange{path, body, f.connection}
+	}
+	if f.direct != nil {
+		if next := change(pathDirect, *f.direct); next != nil {
+			return next
+		}
+	}
+	if len(f.state.Parts) == 0 {
+		return nil
 	}
 	names := []string{}
 	for _, part := range f.state.Parts {
@@ -130,30 +163,29 @@ func (f *backingFeed) unsent() ([]byte, int) {
 			names = append(names, part.Name)
 		}
 	}
-	body, _ := json.Marshal(names)
-	if bytes.Equal(body, f.sent) {
-		return nil, 0
-	}
-	return body, f.connection
+	return change(pathWithout, names)
 }
 
-// accepted keeps what the splitter has. connection is the one that the body
-// was sent during, because a new one can be to a splitter that restarted.
-func (f *backingFeed) accepted(connection int, body []byte) {
+// accepted keeps what the splitter has, unless there is a new connection, which
+// can be to a splitter that restarted.
+func (f *backingFeed) accepted(change splitterChange) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.connection == connection {
-		f.sent = body
+	if f.connection != change.connection {
+		return
 	}
+	if f.sent == nil {
+		f.sent = map[string][]byte{}
+	}
+	f.sent[change.path] = change.body
 }
 
-// sendParts sends the parts once for each connection, and whenever they
-// change.
-func (f *backingFeed) sendParts(ctx context.Context, transport http.RoundTripper, asked <-chan struct{}) {
+// send sends everything once for each connection, and whenever it changes.
+func (f *backingFeed) send(ctx context.Context, transport http.RoundTripper, asked <-chan struct{}) {
 	logged := ""
 	for {
-		body, connection := f.unsent()
-		if body == nil {
+		change := f.unsent()
+		if change == nil {
 			select {
 			case <-ctx.Done():
 				return
@@ -161,15 +193,15 @@ func (f *backingFeed) sendParts(ctx context.Context, transport http.RoundTripper
 			}
 			continue
 		}
-		err := putWithout(ctx, transport, f.address, body)
+		err := putChange(ctx, transport, f.address, *change)
 		if err == nil {
-			f.accepted(connection, body)
+			f.accepted(*change)
 			logged = ""
 			continue
 		}
 		if ctx.Err() == nil && err.Error() != logged {
 			logged = err.Error()
-			f.log("telling the splitter which parts are out: " + logged)
+			f.log("telling the splitter what to play: " + logged)
 		}
 		select {
 		case <-ctx.Done():
@@ -179,10 +211,10 @@ func (f *backingFeed) sendParts(ctx context.Context, transport http.RoundTripper
 	}
 }
 
-func putWithout(ctx context.Context, transport http.RoundTripper, address string, body []byte) error {
+func putChange(ctx context.Context, transport http.RoundTripper, address string, change splitterChange) error {
 	ctx, cancel := context.WithTimeout(ctx, withoutTimeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://"+address+"/without", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://"+address+change.path, bytes.NewReader(change.body))
 	if err != nil {
 		return err
 	}
@@ -194,7 +226,7 @@ func putWithout(ctx context.Context, transport http.RoundTripper, address string
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode/100 != 2 {
 		said, _ := io.ReadAll(io.LimitReader(response.Body, 512))
-		return fmt.Errorf("the splitter answered PUT /without with %s: %s", response.Status, bytes.TrimSpace(said))
+		return fmt.Errorf("the splitter answered PUT %s with %s: %s", change.path, response.Status, bytes.TrimSpace(said))
 	}
 	return nil
 }

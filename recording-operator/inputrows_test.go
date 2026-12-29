@@ -224,21 +224,21 @@ func TestTheCapsOfTheRows(t *testing.T) {
 	}
 }
 
-func TestTheSplitterPlaysABackingTrackWithReturns(t *testing.T) {
+func TestTheSplitterPlaysABackingTrackWithAPlayback(t *testing.T) {
 	cases := []struct {
-		name    string
-		returns *studio.BackingReturns
-		play    *recording.PlayAlong
-		want    bool
+		name     string
+		playback string
+		play     *recording.PlayAlong
+		want     bool
 	}{
-		{"with returns", &studio.BackingReturns{Mixer: "desk", Channels: []int{1, 2}}, &recording.PlayAlong{BackingTrack: "phone"}, true},
-		{"without returns", nil, &recording.PlayAlong{BackingTrack: "phone"}, false},
-		{"another track", &studio.BackingReturns{Mixer: "desk"}, &recording.PlayAlong{BackingTrack: "tablet"}, false},
-		{"nobody plays along", &studio.BackingReturns{Mixer: "desk"}, nil, false},
+		{"with a playback", "computer", &recording.PlayAlong{BackingTrack: "phone"}, true},
+		{"without a playback", "", &recording.PlayAlong{BackingTrack: "phone"}, false},
+		{"another track", "computer", &recording.PlayAlong{BackingTrack: "tablet"}, false},
+		{"nobody plays along", "computer", nil, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			from := &studio.Studio{Spec: studio.StudioSpec{BackingTracks: []studio.BackingTrack{{Name: "phone", Returns: c.returns}}}}
+			from := &studio.Studio{Spec: studio.StudioSpec{BackingTracks: []studio.BackingTrack{{Name: "phone", Playback: c.playback}}}}
 			rows := []inputRow{{name: "guitar"}, {name: "phone", backing: true}}
 			markSplit(rows, from, c.play)
 			if rows[0].split || rows[1].split != c.want {

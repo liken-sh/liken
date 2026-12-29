@@ -70,7 +70,7 @@ func newLayeredRoom(t *testing.T, changes ...func(*world)) *layeredRoom {
 func (r *layeredRoom) goOn(d time.Duration) {
 	for range int(d / (50 * time.Millisecond)) {
 		r.record()
-		r.mute()
+		r.muteAtTheMixer()
 		wait(50 * time.Millisecond)
 	}
 }
@@ -117,8 +117,8 @@ func (r *layeredRoom) frame() int64 {
 	return int64(math.Round(time.Since(r.savesFrom).Seconds() * 48000))
 }
 
-// mute is studio-operator with its mixer.
-func (r *layeredRoom) mute() {
+// muteAtTheMixer is studio-operator with its mixer.
+func (r *room) muteAtTheMixer() {
 	var held studio.Mixer
 	r.api.change(func(a *fakeAPI) {
 		body, _ := json.Marshal(a.objects[mixersKind][rackKey])

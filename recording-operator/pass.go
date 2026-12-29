@@ -166,7 +166,7 @@ func (o *operator) pass(ctx context.Context) error {
 			break
 		}
 		each := &recorders[index]
-		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners), o.settleReturns(each, c, mutes)); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.reportTuner(each, c, tuners), o.settlePlayback(each, c, mutes)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}

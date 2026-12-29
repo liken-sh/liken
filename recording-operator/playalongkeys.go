@@ -79,14 +79,14 @@ func (c *control) flipPart(ctx context.Context, name string) {
 }
 
 // parts returns the part of each letter while there is one that can be taken
-// out.
+// out. While people hear the phone itself, there is none.
 func (c *control) parts() map[uint16]string {
 	names := map[uint16]string{}
 	if c.backing == nil {
 		return names
 	}
 	state, _, _ := c.backing.take()
-	if state == nil {
+	if state == nil || state.State == backingDirect {
 		return names
 	}
 	for _, part := range state.Parts {

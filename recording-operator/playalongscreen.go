@@ -50,7 +50,8 @@ type picturedBacking struct {
 	// Heard has the highest levels of what is left of the song since the line
 	// before.
 	Heard *sides `json:"heard,omitempty"`
-	// Saved is whether the song is being saved with the session.
+	// Saved is whether the song is being saved with the session. A splitter that
+	// rests has nothing to save.
 	Saved bool `json:"saved,omitempty"`
 }
 
@@ -94,8 +95,8 @@ func (w backingWait) left(delay *float64, now time.Time) *float64 {
 	return new(max(tenth(left), 0.1))
 }
 
-// lookPlayAlong starts and stops what follows the splitter, and tells it which
-// parts are out.
+// lookPlayAlong starts and stops what follows the splitter, and tells it whether
+// people hear the phone itself, and which parts are out.
 func (c *control) lookPlayAlong(ctx context.Context) {
 	address, play := "", c.playsAlong()
 	if play != nil {
@@ -109,9 +110,19 @@ func (c *control) lookPlayAlong(ctx context.Context) {
 		c.backing, c.backingSince = startBacking(ctx, &c.live, c.transport, address, c.tell, c.log), time.Now()
 	}
 	if c.backing != nil {
-		c.backing.leaveOut(play.Without)
+		c.backing.tell(c.song.direct, play.Without)
 	}
 	c.hearBacking()
+}
+
+// splits reports whether the splitter has a song that people hear, or will in a
+// moment.
+func (c *control) splits() bool {
+	if c.backing == nil {
+		return false
+	}
+	state, _, _ := c.backing.take()
+	return state != nil && (state.State == backingStarting || state.State == backingPlaying || state.State == backingLate)
 }
 
 func (c *control) playsAlong() *recording.PlayAlong {
@@ -202,7 +213,7 @@ func (c *control) drawPlayAlong(p *picture, now time.Time) {
 	if state.State != backingFailed && len(heard) == 2 {
 		drawn.Heard = &sides{Left: audible(heard[0]), Right: audible(heard[1])}
 	}
-	drawn.Saved = c.reachable && (p.State == stateRecording || p.State == stateInterrupted) && isBackingSaved(c.seen.shown)
+	drawn.Saved = state.State != backingDirect && c.reachable && (p.State == stateRecording || p.State == stateInterrupted) && isBackingSaved(c.seen.shown)
 }
 
 // picturedBackingPart is a part of the song. Out means that nobody hears it.
@@ -215,7 +226,12 @@ type picturedBackingPart struct {
 func pictureParts(parts []backingPart) []picturedBackingPart {
 	var drawn []picturedBackingPart
 	for _, part := range parts {
-		drawn = append(drawn, picturedBackingPart{Name: part.Name, Key: strings.ToUpper(part.Key), Out: part.Out})
+		key := part.Key
+		if slices.Contains(mainKeys, key) {
+			// The key of the main page keeps its meaning.
+			key = ""
+		}
+		drawn = append(drawn, picturedBackingPart{Name: part.Name, Key: strings.ToUpper(key), Out: part.Out})
 	}
 	slices.SortStableFunc(drawn, func(a, b picturedBackingPart) int { return cmp.Compare(placeOf(a.Name), placeOf(b.Name)) })
 	return drawn

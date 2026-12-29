@@ -134,7 +134,7 @@ pub fn lay(inputs: &[Option<usize>], backing: Option<usize>, bottom: f32) -> Gri
     };
     let (left, right) = list.split_at(split);
     let unit = fit(left, top).min(fit(right, top)).min(HIGHEST);
-    let (text, small) = if unit >= TALL { (36., 20.) } else { (26., 16.) };
+    let (text, small) = if unit >= TALL { (33., 20.) } else { (26., 16.) };
     let mut grid = Grid {
         columns: if right.is_empty() { 1 } else { 2 },
         dense: tuner == LOW_TUNER,
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn seven_inputs_and_a_synthesizer_fill_the_usual_page() {
         let grid = lay(&studio(7, Some(1)), None, 1080. - FOOT);
-        assert_eq!((grid.dense, grid.columns, grid.text), (false, 1, 36.));
+        assert_eq!((grid.dense, grid.columns, grid.text), (false, 1, 33.));
         assert_eq!(grid.rows[0].top, 452.);
         assert_eq!(grid.rows[7].height, 2. * grid.rows[0].height);
         assert!((grid.bottom - 968.).abs() < 5., "{}", grid.bottom);

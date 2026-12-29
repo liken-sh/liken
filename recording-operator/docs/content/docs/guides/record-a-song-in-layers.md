@@ -27,11 +27,12 @@ You need:
   [its install guide](https://liken.sh/audio/docs/guides/install/) calls
   `audio-sink`.
 
-## 1. Name the return
+## 1. Name the playback
 
-The program that plays the layers needs a backing track of the `Studio` with
-`returns`. If you have one for a phone, use that one. Otherwise add one that has
-only `returns`:
+The program that plays the layers needs an entry in the
+[`playback`](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on)
+of the `Studio`, with two USB channels of the mixer. If you have one to play along
+to a song, use that one:
 
 ```yaml
 apiVersion: studio.liken.sh/v1alpha1
@@ -46,9 +47,8 @@ spec:
         - { number: 5, name: guitar }
         - { number: 6, name: bass }
         - { number: 11, name: vocal }
-  backingTracks:
-    - name: layers
-      returns: { mixer: rack, channels: [15, 16] }
+  playback:
+    - { name: computer, mixer: rack, channels: [15, 16] }
 ```
 
 The sessions have to record from the same mixer. Two interfaces have two clocks,
@@ -77,7 +77,7 @@ spec:
   screen:
     resourceClaimTemplateName: practice-screen
   layers:
-    backingTrack: layers
+    playback: computer
 ```
 
 Then wait for the player, the pod that plays the layers:
@@ -88,7 +88,9 @@ kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type
 ```
 
 Read the message also when the condition is `True`, because it ends with the
-warnings about the mixer. If it doesn't become `True`,
+warnings about the mixer. When the mixer mutes the playback while a song plays, the
+screen says so too, as in `The mixer mutes computer, so nobody can hear the layers and
+the click`. If it doesn't become `True`,
 [The layers of a song don't work](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work)
 has every reason. If a `NetworkPolicy` in the namespace denies incoming traffic,
 [let the operator and the screen reach the player](/docs/guides/install/#let-the-operator-and-the-screen-reach-the-player).
@@ -273,7 +275,7 @@ sample rate.
 **Do this while no session runs and no song is open.** The command plays eight short
 chirps on the return, and a session would record them.
 
-1. Connect an output of the mixer that has the return in it to a free input, such as
+1. Connect an output of the mixer that has the playback in it to a free input, such as
    input 5. Turn off the phantom power of that input, **and mute it on the mixer**.
    Otherwise its sound goes out again, and the loop can howl. Turn the loudspeakers
    down.

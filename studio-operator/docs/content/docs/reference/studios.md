@@ -19,7 +19,8 @@ The audio interfaces of the studio, the channels that have something plugged in,
 | <span id="spec--sources"></span>`sources` | [\[\]object](#specsources) | yes | The audio interfaces of the studio, in the order that you want their channels listed. Each entry has either a `mixer`, or a `name` and a `source` for an interface that isn't a `Mixer`. The studio is ready only when every interface is on the same node, because one pod must reach them all. |
 | <span id="spec--groups"></span>`groups` | [\[\]object](#specgroups) | no | Names for sets of channels, so that a recorder can take `drums` instead of a list. |
 | <span id="spec--instruments"></span>`instruments` | [\[\]object](#specinstruments) | no | The instruments that play notes over MIDI, so that a recorder can put the notes beside the sound. Leave it out if you record only audio. Without it, the studio has no `InstrumentsReady` condition. |
-| <span id="spec--backingtracks"></span>`backingTracks` | [\[\]object](#specbackingtracks) | no | The songs that people play along to, such as the one from a phone, and the channels that each one arrives on. A recorder leaves these channels out of its tuner, and a program can send the song back on the channels of `returns`. Without it, the studio has no `BackingTracksReady` condition. |
+| <span id="spec--playback"></span>`playback` | [\[\]object](#specplayback) | no | The channels of an interface that carry what a computer plays, such as a song without its vocals, the layers of a recording, or a click. Each program names an entry, and several programs can play on one. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on) shows how to set the mixer for it. Without it, the studio has no `PlaybackReady` condition. |
+| <span id="spec--backingtracks"></span>`backingTracks` | [\[\]object](#specbackingtracks) | no | The songs that people play along to, such as the one from a phone, and the channels that each one arrives on. A recorder leaves these channels out of its tuner, and a program can send the song back on the channels of its `playback`. Without it, the studio has no `BackingTracksReady` condition. |
 
 ### spec.sources[]
 
@@ -90,25 +91,26 @@ The ports whose notes play the instrument, such as the one of a keyboard. The op
 | <span id="specinstrumentsplayedfrom--class"></span>`class` | string | no | The name of a `DeviceClass` for the ports of `midi-operator`. [Its manual](https://liken.sh/midi/docs/guides/claim-a-port/#create-the-device-class) creates the default, `midi-port`. Default: `midi-port`. |
 | <span id="specinstrumentsplayedfrom--selector"></span>`selector` | string | yes | A CEL expression over the attributes of a port, as in a `ResourceClaim`, such as `device.attributes["midi.liken.sh"].vendor == "09e8"`. It must match exactly one `Source`. |
 
+### spec.playback[]
+
+The channels of an interface that carry what a computer plays, such as a song without its vocals, the layers of a recording, or a click. Each program names an entry, and several programs can play on one. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on) shows how to set the mixer for it. Without it, the studio has no `PlaybackReady` condition.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specplayback--name"></span>`name` | string | yes | Your name for the channels, such as `computer`. A screen uses it in its messages. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="specplayback--mixer"></span>`mixer` | string | yes | The name of the [`Mixer`](/docs/reference/mixers/) that plays them. |
+| <span id="specplayback--channels"></span>`channels` | []integer | yes | The numbers of the playback channels, such as `[15, 16]`, with the left one first. They are numbers, not names, because nothing is plugged in there. |
+| <span id="specplayback--class"></span>`class` | string | no | The name of a `DeviceClass` for the playback devices of `audio-operator`. [Its manual](https://liken.sh/audio/docs/guides/install/) creates the default, `audio-sink`. Default: `audio-sink`. |
+
 ### spec.backingTracks[]
 
-The songs that people play along to, such as the one from a phone, and the channels that each one arrives on. A recorder leaves these channels out of its tuner, and a program can send the song back on the channels of `returns`. Without it, the studio has no `BackingTracksReady` condition.
+The songs that people play along to, such as the one from a phone, and the channels that each one arrives on. A recorder leaves these channels out of its tuner, and a program can send the song back on the channels of its `playback`. Without it, the studio has no `BackingTracksReady` condition.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="specbackingtracks--name"></span>`name` | string | yes | Your name for the track, such as `phone`. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
-| <span id="specbackingtracks--channels"></span>`channels` | []string | no | The names of the channels of the studio that the song arrives on, with the left one first. A group isn't allowed. Leave it out for a track that only a program plays, such as the layers of a song that somebody records. It then needs `returns`. |
-| <span id="specbackingtracks--returns"></span>`returns` | [object](#specbackingtracksreturns) | no | Where a program can send the song back to the interface, on the channels of its playback side. Leave it out if no program plays the song back. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#add-a-backing-track) shows how to set the mixer for it. |
-
-#### spec.backingTracks[].returns
-
-Where a program can send the song back to the interface, on the channels of its playback side. Leave it out if no program plays the song back. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#add-a-backing-track) shows how to set the mixer for it.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| <span id="specbackingtracksreturns--mixer"></span>`mixer` | string | yes | The name of the [`Mixer`](/docs/reference/mixers/) that plays them. It is the one that has the track's channels. |
-| <span id="specbackingtracksreturns--channels"></span>`channels` | []integer | yes | The numbers of the playback channels, such as `[15, 16]`, with the left one first. A track with `channels` has as many returns as those. They are numbers, not names, because nothing is plugged in there. |
-| <span id="specbackingtracksreturns--class"></span>`class` | string | no | The name of a `DeviceClass` for the playback devices of `audio-operator`. [Its manual](https://liken.sh/audio/docs/guides/install/) creates the default, `audio-sink`. Default: `audio-sink`. |
+| <span id="specbackingtracks--channels"></span>`channels` | []string | yes | The names of the channels of the studio that the song arrives on, with the left one first. A group isn't allowed. |
+| <span id="specbackingtracks--playback"></span>`playback` | string | no | The name of the entry of `spec.playback` on which a program can send the song back. That entry is on the `Mixer` that has the track's channels, and has as many channels as the track. Leave it out if no program plays the song back. |
 
 ## status
 
@@ -119,8 +121,9 @@ What the operator found. Only `studio-operator` writes it.
 | <span id="status--sources"></span>`sources` | [\[\]object](#statussources) | no | The interface behind each entry of `spec.sources`, in the same order. |
 | <span id="status--groups"></span>`groups` | [\[\]object](#statusgroups) | no | The channels of each group, after the operator resolved the groups inside it. It is absent while `WiringValid` is `False`. |
 | <span id="status--instruments"></span>`instruments` | [\[\]object](#statusinstruments) | no | The ports and the channels behind each entry of `spec.instruments`, in the same order. |
-| <span id="status--backingtracks"></span>`backingTracks` | [\[\]object](#statusbackingtracks) | no | The channels and the `Sink` behind each entry of `spec.backingTracks`, in the same order. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. It is `Unknown` while the operator hasn't read the kinds of `midi-operator`. Only a studio with instruments has it, and it has no effect on `Ready`. `BackingTracksReady` is `True` when each backing track names channels of the studio, and each one with `returns` has one `Sink` that a claim can use. The message also warns about a setting of the mixer that keeps a player from hearing the return, or that lets them hear the song twice. Only a studio with backing tracks has it, and it has no effect on `Ready`. |
+| <span id="status--playback"></span>`playback` | [\[\]object](#statusplayback) | no | The `Sink` behind each entry of `spec.playback`, in the same order. |
+| <span id="status--backingtracks"></span>`backingTracks` | [\[\]object](#statusbackingtracks) | no | The channels of each entry of `spec.backingTracks`, in the same order. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. It is `Unknown` while the operator hasn't read the kinds of `midi-operator`. Only a studio with instruments has it, and it has no effect on `Ready`. `PlaybackReady` is `True` when each entry of `playback` has one `Sink` that a claim can use. The message also warns when nobody can hear a channel, because no input of the mixer takes it, or because the mixer mutes the input that does. Only a studio with `playback` has it, and it has no effect on `Ready`. `BackingTracksReady` is `True` when each backing track names channels of the studio, and they are on the `Mixer` of its `playback`. The message also warns when the mixer sends a muted channel over USB after its mute, because a program then captures silence. Only a studio with backing tracks has it, and it has no effect on `Ready`. |
 
 ### status.sources[]
 
@@ -191,19 +194,31 @@ The channels that carry the sound of the instrument, each once, in the order of 
 | <span id="statusinstrumentsreturns--source"></span>`source` | string | yes | The name of the entry of `spec.sources` that has the channel. |
 | <span id="statusinstrumentsreturns--number"></span>`number` | integer | yes | The number of the channel. |
 
+### status.playback[]
+
+The `Sink` behind each entry of `spec.playback`, in the same order.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusplayback--name"></span>`name` | string | yes | The name of the entry. |
+| <span id="statusplayback--sink"></span>`sink` | string | no | The name of the `Sink` of `audio-operator` on the card of the `Mixer`'s `Source`. It is absent until there is exactly one. |
+| <span id="statusplayback--node"></span>`node` | string | no | The name of the node that has the `Sink`. |
+| <span id="statusplayback--class"></span>`class` | string | yes | The `DeviceClass` of a claim for the `Sink`. |
+| <span id="statusplayback--selector"></span>`selector` | string | no | The CEL expression of a claim for the `Sink`. It is absent while no claim can have the `Sink`, for the reason in the condition `PlaybackReady`. |
+| <span id="statusplayback--channels"></span>`channels` | []integer | yes | The numbers of the playback channels, the left one first. |
+
 ### status.backingTracks[]
 
-The channels and the `Sink` behind each entry of `spec.backingTracks`, in the same order.
+The channels of each entry of `spec.backingTracks`, in the same order.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="statusbackingtracks--name"></span>`name` | string | yes | The name of the track. |
-| <span id="statusbackingtracks--channels"></span>`channels` | [\[\]object](#statusbackingtrackschannels) | no | The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio, and for a track that has only `returns`. |
-| <span id="statusbackingtracks--returns"></span>`returns` | [object](#statusbackingtracksreturns) | no | The `Sink` that a program plays the song back on. It is absent for a track with no `returns`. |
+| <span id="statusbackingtracks--channels"></span>`channels` | [\[\]object](#statusbackingtrackschannels) | no | The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio. |
 
 #### status.backingTracks[].channels[]
 
-The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio, and for a track that has only `returns`.
+The channels of the track, in the order of the spec. It is absent while a name isn't a channel of the studio.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -211,21 +226,9 @@ The channels of the track, in the order of the spec. It is absent while a name i
 | <span id="statusbackingtrackschannels--number"></span>`number` | integer | yes | The number of the channel. |
 | <span id="statusbackingtrackschannels--source"></span>`source` | string | yes | The name of the channel's entry of `spec.sources`. |
 
-#### status.backingTracks[].returns
-
-The `Sink` that a program plays the song back on. It is absent for a track with no `returns`.
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| <span id="statusbackingtracksreturns--sink"></span>`sink` | string | no | The name of the `Sink` of `audio-operator` on the card of the `Mixer`'s `Source`. It is absent until there is exactly one. |
-| <span id="statusbackingtracksreturns--node"></span>`node` | string | no | The name of the node that has the `Sink`. |
-| <span id="statusbackingtracksreturns--class"></span>`class` | string | yes | The `DeviceClass` of a claim for the `Sink`. |
-| <span id="statusbackingtracksreturns--selector"></span>`selector` | string | no | The CEL expression of a claim for the `Sink`. It is absent until the operator finds the `Sink`. |
-| <span id="statusbackingtracksreturns--channels"></span>`channels` | []integer | yes | The numbers of the playback channels, the left one first. |
-
 ### status.conditions[]
 
-`WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. It is `Unknown` while the operator hasn't read the kinds of `midi-operator`. Only a studio with instruments has it, and it has no effect on `Ready`. `BackingTracksReady` is `True` when each backing track names channels of the studio, and each one with `returns` has one `Sink` that a claim can use. The message also warns about a setting of the mixer that keeps a player from hearing the return, or that lets them hear the song twice. Only a studio with backing tracks has it, and it has no effect on `Ready`.
+`WiringValid` is `True` when every name is unique and every group resolves to channels. When it is `False`, the message names the entry at fault, and the reason is `RepeatedName`, `RepeatedNumber`, `RepeatedSource`, `UnknownMember`, or `GroupCycle`. `Ready` is `True` when the wiring is valid and every interface is a `Source` that exists, is ready, and is on the same node. The guide [Describe the wiring](/docs/guides/describe-the-wiring/#when-the-studio-isnt-ready) explains each reason. A mixer that doesn't answer has no effect on it, because the audio arrives over USB. The message names each channel that the mixer takes after a mute or a fader, because the mix then changes a recording. `InstrumentsReady` is `True` when every port of every instrument is found, on the same node as the audio, and every return is a channel or a group. It is `Unknown` while the operator hasn't read the kinds of `midi-operator`. Only a studio with instruments has it, and it has no effect on `Ready`. `PlaybackReady` is `True` when each entry of `playback` has one `Sink` that a claim can use. The message also warns when nobody can hear a channel, because no input of the mixer takes it, or because the mixer mutes the input that does. Only a studio with `playback` has it, and it has no effect on `Ready`. `BackingTracksReady` is `True` when each backing track names channels of the studio, and they are on the `Mixer` of its `playback`. The message also warns when the mixer sends a muted channel over USB after its mute, because a program then captures silence. Only a studio with backing tracks has it, and it has no effect on `Ready`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

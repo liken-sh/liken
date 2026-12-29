@@ -54,7 +54,7 @@ func newEvening(t *testing.T) *evening {
 	r := &recording.Recorder{Metadata: recording.Metadata{Name: "desk", Namespace: "music", UID: "desk-uid"}}
 	r.Spec.TimeZone = "UTC"
 	r.Spec.Screen = &recording.Screen{}
-	r.Spec.Layers = &recording.Layers{BackingTrack: "phone", RoundTrip: "6ms"}
+	r.Spec.Layers = &recording.Layers{Playback: "computer", RoundTrip: "6ms"}
 	e := &evening{t: t, p: &pages{}, loud: map[string]float64{}}
 	e.f = facts{now: time.Date(2026, 12, 21, 20, 1, 0, 0, time.UTC), recorder: r, sampleRate: songRate, mounted: "archive", inputs: deskInputs(), room: savedRoom{state: stateReady}}
 	e.anchor()
@@ -185,10 +185,14 @@ func (e *evening) carry(effects []effect) {
 }
 
 func (e *evening) press(do muteInputs) {
+	lists := append([][]inputTrack{e.f.song.phone.tracks}, e.f.song.playback.channels...)
 	for _, row := range e.f.inputs {
-		for index, track := range row.tracks {
+		lists = append(lists, row.tracks)
+	}
+	for _, tracks := range lists {
+		for index, track := range tracks {
 			if slices.Contains(do.Inputs, track.input) {
-				row.tracks[index].muted = &do.Muted
+				tracks[index].muted = &do.Muted
 			}
 		}
 	}

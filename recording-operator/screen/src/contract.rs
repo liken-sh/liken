@@ -308,6 +308,8 @@ pub enum PlayAlongState {
     Playing,
     /// The parts aren't ready in time.
     Late,
+    /// People hear its tracks themselves, at once and with every part.
+    Direct,
     Failed,
     /// A state that this program doesn't know. The screen then says nothing
     /// about it.
@@ -323,6 +325,7 @@ impl<'de> Deserialize<'de> for PlayAlongState {
             "starting" => Self::Starting,
             "playing" => Self::Playing,
             "late" => Self::Late,
+            "direct" => Self::Direct,
             "failed" => Self::Failed,
             _ => Self::Other,
         })
@@ -637,6 +640,7 @@ mod tests {
             ("silent", PlayAlongState::Silent),
             ("starting", PlayAlongState::Starting),
             ("late", PlayAlongState::Late),
+            ("direct", PlayAlongState::Direct),
             ("failed", PlayAlongState::Failed),
             ("rewinding", PlayAlongState::Other),
         ] {

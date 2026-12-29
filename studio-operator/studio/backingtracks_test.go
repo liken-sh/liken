@@ -48,34 +48,11 @@ func TestABackingTrackNamesOnlyChannels(t *testing.T) {
 	}
 }
 
-func TestABackingTrackThatOnlyAProgramPlaysHasNoChannels(t *testing.T) {
-	spec := phoneSpec()
-	wiring, err := Resolve(spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := wiring.BackingChannels(spec.BackingTracks[0]); got != nil || err != nil {
-		t.Errorf("the channels are %+v, %v, want none", got, err)
-	}
-	if got := spec.BackingChannelNames(); got != nil {
-		t.Errorf("the names are %v, want none", got)
-	}
-}
-
 func TestTheSpecHasTheNamesOfTheBackingChannels(t *testing.T) {
 	spec := phoneSpec("snare", "kick")
 	spec.BackingTracks = append(spec.BackingTracks, BackingTrack{Name: "tablet", Channels: []string{"kick", "vocal"}})
 	if got, want := spec.BackingChannelNames(), []string{"snare", "kick", "vocal"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the names are %v, want %v", got, want)
-	}
-}
-
-func TestAReturnHasTheClassOfASinkByDefault(t *testing.T) {
-	cases := []struct{ class, want string }{{"", "audio-sink"}, {"stage-sink", "stage-sink"}}
-	for _, c := range cases {
-		if got := (BackingReturns{Class: c.class}).ClassName(); got != c.want {
-			t.Errorf("the class of %q is %q, want %q", c.class, got, c.want)
-		}
 	}
 }
 

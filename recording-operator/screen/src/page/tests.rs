@@ -46,6 +46,20 @@ fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
     }
 }
 
+/// Beside a key, in one column of rows and in two.
+#[test]
+fn the_word_of_a_song_that_is_heard_directly_has_its_room() {
+    liken_iced::font::load();
+    for (grid, room) in [label(3), label(18), label(32)] {
+        let room = room - caps::indent(grid.text);
+        for name in ["phone", "computer"] {
+            let row = row(name, &["direct", "in 17·18"], "−7");
+            let (_, small) = small_print(&row, &grid, room).unwrap();
+            assert!(small.starts_with("direct"), "{name}: {small}");
+        }
+    }
+}
+
 #[test]
 fn a_long_name_or_a_fault_has_no_small_print() {
     liken_iced::font::load();

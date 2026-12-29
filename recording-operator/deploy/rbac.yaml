@@ -74,7 +74,7 @@ rules:
     resourceNames: [recorder-control, recorder-live, recorder-tuner, recorder-layers, recorder-mute]
     verbs: [bind]
   # The operator writes the subjects of these bindings: the screens with a live
-  # view, the ones with a tuner, and the ones that record a song in layers.
+  # view, the ones with a tuner, and the ones whose keys mute an input.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterrolebindings]
     resourceNames: [recorder-live, recorder-tuner, recorder-mute]
@@ -251,8 +251,10 @@ rules:
     resources: [songs]
     verbs: [get, list, watch, create, patch]
 ---
-# What `control` can also do while its Recorder has spec.layers: mute an input
-# of the mixer, so that nobody hears the instrument of a layer twice. The
+# What `control` can also do while its Recorder has spec.layers or
+# spec.playAlong: mute an input of the mixer. With layers, somebody can silence an
+# instrument that a layer already has. With a song that people play along to, the
+# mute of the phone chooses between the phone and the song without its parts. The
 # operator writes the rules, with the names of the Mixers, and the subjects of
 # the binding. Neither is in this file, as with recorder-tuner above.
 #

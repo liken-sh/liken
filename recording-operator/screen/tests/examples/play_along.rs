@@ -35,6 +35,13 @@ fn playing(surface: (u32, u32), line: &Value) -> Studio {
             }
         };
         moves(&mut line["tracks"][0]["peak"], 0.8);
+        if line["playAlong"]["state"] == json!("direct") {
+            for track in line["tracks"].as_array_mut().unwrap() {
+                if track["name"].as_str().unwrap().starts_with("phone") {
+                    moves(&mut track["peak"], 1.1);
+                }
+            }
+        }
         for side in ["left", "right"] {
             if line["playAlong"]["heard"].is_object() {
                 moves(&mut line["playAlong"]["heard"][side], 1.1);
@@ -127,6 +134,66 @@ fn each_state_of_a_song_changes_only_its_row_and_its_line() {
         // The reason of a failure has the place of the parts.
         let chosen = !name.ends_with("failed");
         assert_eq!(colored(picture, parts, look::OUT) > 500, chosen, "{name}");
+    }
+}
+
+/// The main page with the keys, and with a synthesizer that plays two parts when
+/// `synthesizer` is set.
+fn with_keys(name: &str, synthesizer: bool) -> Value {
+    let mut line = read(name);
+    if synthesizer {
+        let like = read("ready-play-along");
+        line["instruments"] = like["instruments"].clone();
+        let sides = like["tracks"].as_array().unwrap()[8..].to_vec();
+        line["tracks"].as_array_mut().unwrap().extend(sides);
+        let row = json!({
+            "kind": "input", "cap": "5", "name": "jv-2080", "print": ["in 7·8"],
+            "tracks": ["synth-left", "synth-right"],
+        });
+        line["page"]["rows"].as_array_mut().unwrap().push(row);
+    }
+    line
+}
+
+/// The lines of pixels that are different.
+fn changed(one: &RgbImage, other: &RgbImage) -> Vec<u32> {
+    let pixels = one.enumerate_pixels();
+    let mut lines: Vec<_> = pixels
+        .filter(|(x, y, pixel)| *pixel != other.get_pixel(*x, *y))
+        .map(|(_, y, _)| y)
+        .collect();
+    lines.dedup();
+    lines
+}
+
+/// People hear the phone at once, and then the song without its parts. The key at the
+/// foot has the name of the other mode, and only the song's row and line change.
+#[test]
+fn a_song_that_is_heard_directly_moves_nothing() {
+    for (synthesizer, row, below) in [(false, 772, 852), (true, 670, 725)] {
+        let name = |mode: &str| {
+            format!(
+                "mode-{mode}{}",
+                if synthesizer { "-synthesizer" } else { "" }
+            )
+        };
+        let draw = |mode: &str| {
+            let line = with_keys(&format!("page-main-{mode}"), synthesizer);
+            playing(LAPTOP, &line).draw(&name(mode))
+        };
+        let (split, direct) = (draw("split"), draw("direct"));
+        let foot = 985..1045;
+        let elsewhere = changed(&split, &direct)
+            .into_iter()
+            .find(|y| !(row..below + 46).contains(y) && !foot.contains(y));
+        assert_eq!(elsewhere, None, "{}", name("direct"));
+        // The names of the parts are dim, and none looks like it has a key.
+        let line: Area = [540, below + 1, 1320, 44];
+        assert!(colored(&split, line, look::text()) > 200);
+        assert_eq!(colored(&direct, line, look::text()), 0);
+        assert!(colored(&direct, line, look::OUT) > 500);
+        let label: Area = [46, row, 480, below - row];
+        assert!(colored(&direct, label, look::muted()) > colored(&split, label, look::muted()));
     }
 }
 

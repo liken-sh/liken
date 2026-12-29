@@ -16,8 +16,12 @@ import (
 const (
 	backingLoading  = "loading"
 	backingStarting = "starting"
+	backingPlaying  = "playing"
 	backingLate     = "late"
 	backingFailed   = "failed"
+	// backingDirect means that the splitter rests, because people hear the phone
+	// itself.
+	backingDirect = "direct"
 )
 
 // splitterState is one line of the stream.
@@ -31,7 +35,8 @@ type splitterState struct {
 	// splitter can't read the model.
 	Parts []backingPart `json:"parts"`
 	// Backing is the whole song and Heard is what is left of it, both at the
-	// time when the sound goes out.
+	// time when the sound goes out. In direct, Backing is what arrives from the
+	// phone now, and nobody hears it from the splitter.
 	Backing sides `json:"song"`
 	Heard   sides `json:"heard"`
 }

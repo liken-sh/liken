@@ -158,6 +158,9 @@ type control struct {
 	backingPlays bool
 	backingWait  backingWait
 	keysOfParts  partKeys
+	// rack has the Mixers, and song what they say about the two ways to hear a song.
+	rack rack
+	song songSwitch
 
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and
@@ -241,9 +244,10 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		if c.watches != nil {
 			c.watches.done()
 		}
-		if c.layers != nil && c.layers.watches != nil {
-			c.layers.watches.done()
+		if c.layers != nil && c.layers.watch != nil {
+			c.layers.watch.done()
 		}
+		c.rack.done()
 		c.live.Wait()
 		if c.feed != nil {
 			c.feed.stop()
@@ -315,6 +319,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.listen(ctx, news)
 	c.lookLive(ctx)
 	c.lookTuner(ctx)
+	c.lookSwitch(ctx)
 	c.lookPlayAlong(ctx)
 	c.lookLayers(ctx)
 }

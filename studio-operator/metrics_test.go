@@ -51,8 +51,10 @@ func TestEveryCounterStartsAtZero(t *testing.T) {
 	)
 }
 
-// withPlainTrack adds a backing track with no return to a Studio.
+// withPlainTrack adds a playback, and a backing track that doesn't use it, to a
+// Studio.
 func withPlainTrack(s studio.Studio) studio.Studio {
+	s.Spec.Playback = []studio.Playback{{Name: "computer", Mixer: "rack", Channels: []int{15, 16}}}
 	s.Spec.BackingTracks = []studio.BackingTrack{{Name: "phone", Channels: []string{"kick"}}}
 	return s
 }
@@ -69,6 +71,7 @@ func TestAScrapeHasTheStateOfEachObject(t *testing.T) {
 			`studio_ready{namespace="music",studio="practice-room"} 1`,
 			`studio_instruments_ready{namespace="music",studio="practice-room"} 1`,
 			`studio_backing_tracks_ready{namespace="music",studio="practice-room"} 1`,
+			`studio_playback_ready{namespace="music",studio="practice-room"} 0`,
 		)
 
 		w.plugIn(synthIn, synthOut)
@@ -84,7 +87,7 @@ func TestAScrapeHasTheStateOfEachObject(t *testing.T) {
 		w.waitForIdle()
 		body := scrape(t, w.metrics)
 		expectSamples(t, body, `studio_ready{namespace="music",studio="practice-room"} 0`)
-		for _, gone := range []string{"studio_instruments_ready{", "studio_backing_tracks_ready{", "studio_mixer_ready{", "studio_mixer_reachable{"} {
+		for _, gone := range []string{"studio_instruments_ready{", "studio_backing_tracks_ready{", "studio_playback_ready{", "studio_mixer_ready{", "studio_mixer_reachable{"} {
 			if strings.Contains(body, gone) {
 				t.Errorf("the scrape still has %s", gone)
 			}

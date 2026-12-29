@@ -1,7 +1,7 @@
 ---
 title: Play along to a song
 weight: 27
-description: "Take the vocals, the guitar, or another part out of a song that plays from a phone, so that somebody in the room can play or sing it, with spec.playAlong of a Recorder and a letter on the keyboard for each part. Covers the backing track of the Studio, the two switches and the mute on the mixer, the model that splits the song, the delay, what a session saves, another model, and turning it off. Use when somebody wants to play along to a song, practice a part over a record, make a karaoke version of a song live, or mute the guitar or the drums of a song, when nobody hears the song or it is heard twice, or when PlayAlongReady is False."
+description: "Take the vocals, the guitar, or another part out of a song that plays from a phone, so that somebody in the room can play or sing it, with spec.playAlong of a Recorder and a letter on the keyboard for each part. Covers the backing track and the playback of the Studio, the settings on the mixer, the key S that changes between the phone itself and the split song, the model that splits the song, the delay, what a session saves, another model, and turning it off. Use when somebody wants to play along to a song, practice a part over a record, make a karaoke version of a song live, or mute the guitar or the drums of a song, when a song from the phone is heard too late or not at all, or when PlayAlongReady is False."
 ---
 
 # Play along to a song
@@ -14,7 +14,8 @@ A program splits the song into its parts while it plays: vocals, guitar, drums,
 bass, piano, and the rest. It adds the parts that you want together again, and
 sends the result back to the mixer. That takes some seconds, so the song that
 you hear starts later than the phone does. Any song works, and the phone needs
-nothing.
+nothing. Another key changes between this and the phone itself, which you hear at
+once.
 
 You need:
 
@@ -39,30 +40,43 @@ it uses no other channel. Tell the people who use the room.
 
 ## 1. Name the backing track
 
-Add the phone's channels and the two channels on which the song comes back to
-the `Studio`, as
-[Add a backing track](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track)
-shows. This guide uses its example, a backing track with the name `phone`. Then
-wait until the `Studio` has found the return:
+Add three things to the `Studio`:
+
+- the phone's channels in `sources`;
+- the two USB channels on which the song comes back in
+  [`playback`](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on).
+  If you [record songs in layers](/docs/guides/record-a-song-in-layers/), use the
+  same entry;
+- a [backing track](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track)
+  with both.
+
+This guide uses the example of those pages, in which the phone is the backing
+track `phone`, and the song comes back on the playback `computer`. Then wait until
+the `Studio` has found everything:
 
 ```sh
+kubectl -n music wait studio/practice-room --for=condition=PlaybackReady --timeout=1m
 kubectl -n music wait studio/practice-room --for=condition=BackingTracksReady --timeout=1m
 ```
 
 ## 2. Set the mixer
 
-You make three settings on the mixer, because no operator changes the mix:
+You make these settings once, because no operator changes the routing of a mixer:
 
-1. **Switch both return channels to USB.** In the example, these are the inputs
-   15 and 16. An input that still listens to its jack plays nothing of the song.
-2. **Mute the phone's own channels.** Otherwise everybody hears the song twice,
-   some seconds apart.
-3. **Check that the USB tap of the phone's channels is before the mute.**
-   Otherwise the mute also silences what the program hears.
+1. **Switch both channels of the playback to USB,** and turn their faders up. In the
+   example, these are the inputs 15 and 16. An input that still listens to its jack
+   plays nothing of the song. [Set the
+   mixer](https://liken.sh/studio/docs/guides/describe-the-wiring/#set-the-mixer)
+   has the steps for an X Air mixer.
+2. **Turn the faders of the phone's channels up** as loud as the playback, so that
+   the song is as loud either way.
+3. **Check that the USB tap of the phone's channels is before the mute.** Otherwise
+   the mute also silences what the program hears, and the key `S` refuses to mute
+   them. [Check the tap
+   points](https://liken.sh/studio/docs/guides/connect-a-mixer/#5-check-the-tap-points-before-you-record)
+   shows where to find it.
 
-[Set the mixer](https://liken.sh/studio/docs/guides/describe-the-wiring/#set-the-mixer)
-has the steps for an X Air mixer. To hear the plain song without any of this,
-unmute the phone's channels.
+You don't mute the phone yourself. The key `S` does that.
 
 ## 3. Turn it on
 
@@ -114,11 +128,21 @@ If a `NetworkPolicy` in the namespace denies incoming traffic,
 
 ## 4. Play
 
-Start a song on the phone. The screen shows the parts under the row of the
+Start a song on the phone. You hear it at once, from the phone itself. The mixer
+doesn't mute the phone now, so the splitter rests, and the row of the phone says
+`direct`.
+
+**Press `S` to hear the song without its parts.** The key mutes the phone's channels
+on the mixer. Some seconds later, the splitter plays the song on from the place where
+it was. Press `S` again to go back to the phone. The foot of the screen says what the key does
+next: `split` or `direct`.
+
+The screen shows the parts under the row of the
 phone when the `Recorder` records its channels, which it does if
 `spec.channels` selects them or selects nothing. The keys work in either case.
 
-Press the letter of a part to take it out, and press it again to bring it back:
+While the song is split, press the letter of a part to take it out, and press it
+again to bring it back:
 
 | Key | Part |
 | --- | --- |
@@ -139,8 +163,8 @@ place on the keyboard. On a keyboard with another layout than the US one, it is
 the key at the place where a US keyboard has the letter.
 
 **The space bar works as before.** It starts and ends a session, whatever the
-splitter does. A letter never starts or ends one. The letters do nothing while
-the splitter doesn't answer.
+splitter does. No other key starts or ends one. The letters of the parts do nothing
+in `direct`, and while the splitter doesn't answer.
 
 `kubectl` can choose the parts too:
 
@@ -152,12 +176,34 @@ With `--field-manager`, the change counts as one of the keys. Without it, Flux
 takes over what `kubectl` wrote and removes `without` at its next reconcile. The
 names are in `status.playAlong.parts` of the `Recorder`.
 
+### The phone or the split song
+
+The mute of the phone's channels on the mixer is the only switch between the two:
+
+| The phone's channels | What you hear |
+| --- | --- |
+| Open | The phone itself, at once and with all of its parts. The splitter plays nothing, and the model doesn't run. |
+| Muted | The song from the splitter, some seconds later, without the parts that are out. |
+
+So you hear the song only once, whoever changes the mute: the key, the app of the
+mixer, or [`kubectl`](https://liken.sh/studio/docs/guides/mute-an-input/). If only one
+of the two channels is muted, you still hear the phone, and `S` mutes both.
+
+On the way to the split song, `S` also ends the mute of the inputs that take the
+playback's channels. It never mutes them, because the layers of a song and the click
+are there too. If the mixer mutes them while the song is split, the screen says so,
+as in `The mixer mutes computer, so nobody can hear the song`.
+
+The screen has no key `S` until the `Mixer` reports the mutes of the phone's
+channels. The splitter keeps its mode until then, and one that has just started
+splits the song.
+
 ### The delay
 
 The model needs some seconds of a song before it can split it. The song comes
 out of the speakers about 6 or 7 seconds after the phone starts it, and all of
-its parts are together. You play to what you hear, so the delay doesn't matter
-while you play. It matters at the phone: when you stop or skip a song there, the
+its parts are together. In `direct`, there is no delay. You play to what you hear, so
+the delay doesn't matter while you play. It matters at the phone: when you stop or skip a song there, the
 old one goes on for the same time.
 
 The screen says what happens to the song:
@@ -169,6 +215,10 @@ The screen says what happens to the song:
 | `you'll hear it in 7` | The song has started on the phone, and you hear it soon. |
 | `catching up` | The machine was too slow for a moment, and the song goes on when it can. If this happens often, another program needs the processors. |
 | A sentence in amber | Something is wrong, and it says what. Often nobody hears the song. If the splitter doesn't answer the screen, the whole song can play, and the keys do nothing. |
+
+While you hear the phone itself, the word `direct` is in the row of the phone, and
+the line of the parts is dim. It still shows which ones are out when the song is
+split again.
 
 ### What a split song sounds like
 
@@ -192,6 +242,13 @@ and when. A choice that lasted less than 2 seconds isn't in it, so it doesn't
 show what somebody typed on that keyboard. A fault of these files never costs a track of the session. The
 condition `PlayAlongCaptured` of the `Recording` says whether they are being
 saved, and the wave of the song on the screen is green while they are.
+
+While you hear the phone itself, there is nothing to split. The session still has
+all of these files, with silence for that time, so they stay in time with the tracks.
+Its `session.yaml` still lists the parts that were out by their keys, although you
+heard all of them, and doesn't say that you heard the phone. **To keep a song that you
+hear directly, record the phone's own channels** in `spec.channels`. The screen shows
+their wave then, and it is green while they are saved.
 
 The tuner leaves the channels of every backing track out, also while
 `playAlong` is off.
@@ -225,9 +282,10 @@ kubectl -n music patch recorder practice --type=merge -p '{"spec":{"playAlong":n
 If Flux or `kubectl apply` owns the manifest, take `playAlong` out of it. The
 field `without` can stay behind in the `Recorder`, and has no effect alone.
 
-Then unmute the phone's channels on the mixer, or you don't hear the song at all.
+If the mixer still mutes the phone's channels, unmute them, or you don't hear the song
+at all. Pressing `S` before you remove `playAlong` does the same.
 
 ## Record your own song
 
 To play over your own music, [record a song in layers](/docs/guides/record-a-song-in-layers/).
-It can use the same return channels of the mixer.
+It can use the same playback.

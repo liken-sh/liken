@@ -29,16 +29,22 @@ const (
 func withPhone(s *studio.Studio) {
 	s.Spec.Sources[0].Channels = append(s.Spec.Sources[0].Channels, studio.Channel{Number: 17, Name: "phone-left"}, studio.Channel{Number: 18, Name: "phone-right"})
 	s.Spec.BackingTracks = []studio.BackingTrack{{
-		Name: "phone", Channels: []string{"phone-left", "phone-right"}, Returns: &studio.BackingReturns{Mixer: "rack", Channels: []int{15, 16}},
+		Name: "phone", Channels: []string{"phone-left", "phone-right"}, Playback: "computer",
 	}}
+	s.Spec.Playback = []studio.Playback{{Name: "computer", Mixer: "rack", Channels: []int{15, 16}}}
 	s.Status.BackingTracks = []studio.BackingTrackStatus{{
 		Name:     "phone",
 		Channels: []studio.BackingChannel{{Channel: "phone-left", Number: 17, Source: "rack"}, {Channel: "phone-right", Number: 18, Source: "rack"}},
-		Returns:  &studio.BackingReturnsStatus{Sink: "node-1-usb-playback", Node: "node-1", Class: studio.DefaultSinkClass, Selector: sinkSelector, Channels: []int{15, 16}},
+	}}
+	s.Status.Playback = []studio.PlaybackStatus{{
+		Name: "computer", Sink: "node-1-usb-playback", Node: "node-1", Class: studio.DefaultSinkClass, Selector: sinkSelector, Channels: []int{15, 16},
 	}}
 	s.Status.Conditions = append(s.Status.Conditions, conditions.Condition{
 		Type: studio.ConditionBackingTracksReady, Status: conditions.True, ObservedGeneration: 1, Reason: "BackingTracksFound",
-		Message: "phone comes back on the channels 15 and 16",
+		Message: "phone is on phone-left, phone-right, and can come back on computer",
+	}, conditions.Condition{
+		Type: studio.ConditionPlaybackReady, Status: conditions.True, ObservedGeneration: 1, Reason: "PlaybackFound",
+		Message: "computer plays on the channels 15, 16",
 	})
 }
 
@@ -123,7 +129,7 @@ func TestTheSplitterPlaysTheBackingTrackBack(t *testing.T) {
 			t.Errorf("the pod uses the claim %s, want %s", *used, claims[0].Name)
 		}
 		r := w.recorder(t)
-		expectPlayAlong(t, r, conditions.True, reasonPlayAlongReady, "phone comes back on the channels 15 and 16")
+		expectPlayAlong(t, r, conditions.True, reasonPlayAlongReady, "computer plays on the channels 15, 16")
 		if want := addressOf(splitterKey+"-0") + ":8080"; r.Status.SplitterAddress != want {
 			t.Errorf("the address of the splitter is %q, want %q", r.Status.SplitterAddress, want)
 		}
@@ -207,14 +213,15 @@ func TestARecorderWithoutPlayAlongHasNoSplitter(t *testing.T) {
 	})
 }
 
-// returnsNothing is a Studio whose BackingTracksReady is False.
-func returnsNothing(reason, message string, change func(*studio.BackingReturnsStatus)) func(*studio.Studio) {
+// playsNothing is a Studio whose PlaybackReady is False.
+func playsNothing(reason, message string, change func(*studio.PlaybackStatus)) func(*studio.Studio) {
 	return func(s *studio.Studio) {
-		change(s.Status.BackingTracks[0].Returns)
-		last := &s.Status.Conditions[len(s.Status.Conditions)-1]
-		last.Status, last.Reason, last.Message = conditions.False, reason, message
+		change(&s.Status.Playback[0])
+		conditions.Set(&s.Status.Conditions, conditions.Condition{Type: studio.ConditionPlaybackReady, Status: conditions.False, ObservedGeneration: 1, Reason: reason, Message: message})
 	}
 }
+
+func noSink(p *studio.PlaybackStatus) { p.Sink, p.Selector, p.Node = "", "", "" }
 
 func TestWhatPlayingAlongMisses(t *testing.T) {
 	cases := []struct {
@@ -227,20 +234,24 @@ func TestWhatPlayingAlongMisses(t *testing.T) {
 			w.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Name, s.Status.BackingTracks[0].Name = "tape", "tape" })
 		}, reasonBackingTrackNotFound, "no backing track named phone"},
 		{"no backing tracks at all", func(*world) {}, reasonBackingTrackNotFound, "phone"},
-		{"no return", func(w *world) {
-			w.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Returns, s.Status.BackingTracks[0].Returns = nil, nil })
-		}, reasonNoReturn, "can't come back to the mixer"},
-		{"no channels", func(w *world) {
+		{"no playback", func(w *world) {
+			w.addPhone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Playback = "" })
+		}, reasonNoPlayback, "can't come back to the mixer"},
+		{"a channel that the Studio can't find", func(w *world) {
 			w.addPhone(func(s *studio.Studio) {
-				s.Spec.BackingTracks[0].Channels, s.Status.BackingTracks[0].Channels = nil, nil
+				s.Status.BackingTracks[0].Channels = nil
+				conditions.Set(&s.Status.Conditions, conditions.Condition{Type: studio.ConditionBackingTracksReady, Status: conditions.False, ObservedGeneration: 1, Reason: "ChannelNotFound", Message: "No channel is named phone-left"})
 			})
-		}, reasonNoChannels, "nobody can play a song on it"},
+		}, reasonBackingTrackNotReady, "No channel is named phone-left"},
+		{"channels on another mixer", func(w *world) {
+			w.addPhone(func(s *studio.Studio) { s.Status.BackingTracks[0].Channels[1].Source = "booth" })
+		}, reasonBackingTrackNotReady, "can't hear the song"},
 		{"no Sink", func(w *world) {
-			w.addPhone(returnsNothing("NoSink", "The Mixer has no Sink", func(r *studio.BackingReturnsStatus) { r.Sink, r.Selector, r.Node = "", "", "" }))
-		}, reasonReturnNotReady, "The Mixer has no Sink"},
+			w.addPhone(playsNothing("NoSink", "The Mixer has no Sink", noSink))
+		}, reasonPlaybackNotReady, "The Mixer has no Sink"},
 		{"a Sink that isn't ready", func(w *world) {
-			w.addPhone(returnsNothing("SinkNotReady", "The Sink is Absent", func(*studio.BackingReturnsStatus) {}))
-		}, reasonReturnNotReady, "The Sink is Absent"},
+			w.addPhone(playsNothing("SinkNotReady", "The Sink is Absent", func(p *studio.PlaybackStatus) { p.Selector = "" }))
+		}, reasonPlaybackNotReady, "The Sink is Absent"},
 		{"no Studio", func(w *world) { w.api.remove(studiosKind, namespace+"/"+studioName) }, reasonStudioNotFound, studioName},
 		{"a Studio that studio-operator hasn't read", func(w *world) {
 			w.addPhone(func(s *studio.Studio) { s.Status = studio.StudioStatus{} })

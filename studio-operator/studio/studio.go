@@ -99,6 +99,10 @@ type StudioSpec struct {
 	Groups      []Group       `json:"groups,omitempty"`
 	Instruments []Instrument  `json:"instruments,omitempty"`
 
+	// Playback names the channels that a computer plays on. Any number of
+	// programs can use one entry.
+	Playback []Playback `json:"playback,omitempty"`
+
 	BackingTracks []BackingTrack `json:"backingTracks,omitempty"`
 }
 
@@ -160,6 +164,10 @@ type StudioStatus struct {
 	// Instruments has one entry for each entry of spec.instruments, in
 	// the same order. Read it through Studio.CurrentInstruments.
 	Instruments []InstrumentStatus `json:"instruments,omitempty"`
+
+	// Playback has one entry for each entry of spec.playback, in the same
+	// order. Read it through Studio.CurrentPlayback.
+	Playback []PlaybackStatus `json:"playback,omitempty"`
 
 	// BackingTracks has one entry for each entry of spec.backingTracks,
 	// in the same order. Read it through Studio.CurrentBackingTracks.
