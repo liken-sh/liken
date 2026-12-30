@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/liken-sh/liken/midi-operator/clock"
 	"github.com/liken-sh/liken/midi-operator/drums/notation"
+	"github.com/liken-sh/liken/midi-operator/grid"
 )
 
 func ourPatterns(t *testing.T) []pattern {
@@ -151,5 +154,48 @@ func TestTheBassAndTheDrumsHaveTheSamePatterns(t *testing.T) {
 		if got, want := swingOf(bass[name]), swingOf(drums[name]); got != want {
 			t.Errorf("%s has %q, and the drums have %q", name, got, want)
 		}
+	}
+}
+
+// These five have a kick with a rhythm of its own, and the bass belongs there.
+// The test leaves out the other patterns, because a bass isn't wrong when it's
+// off the kick: a walking bass has a note on each beat, punk rock has eighths,
+// and a son clave has no kick.
+func TestTheBassMeetsTheKick(t *testing.T) {
+	const tickOfTheDrums = grid.TicksPerQuarterNote / clock.TicksPerQuarterNote
+	for _, name := range []string{"boogaloo", "linear-funk", "cowbell-funk", "tom-groove", "swung-funk"} {
+		t.Run(name, func(t *testing.T) {
+			all := ourPatterns(t)
+			p := all[slices.IndexFunc(all, func(p pattern) bool { return p.name == name })]
+			text, err := os.ReadFile(fmt.Sprintf("../drums/patterns/%s/%03d-%s.txt", p.style, p.program, p.name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			drums, err := notation.Parse(string(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			kicks := map[int]bool{}
+			for _, note := range drums.Notes {
+				if note.Key == 36 {
+					kicks[note.Start/tickOfTheDrums] = true
+				}
+			}
+			on, off := 0, 0
+			for bar := range drums.Bars() {
+				for _, each := range p.bars[bar%len(p.bars)] {
+					switch {
+					case each.step == noStep:
+					case kicks[bar*96*p.beats/p.unit+each.tick]:
+						on++
+					default:
+						off++
+					}
+				}
+			}
+			if on <= off {
+				t.Errorf("%d notes are on the kick and %d are off it", on, off)
+			}
+		})
 	}
 }

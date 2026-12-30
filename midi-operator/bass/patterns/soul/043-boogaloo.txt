@@ -1,2 +1,12 @@
+# The kick leaves beat 1 out in every other bar, and the bass keeps it.
 tempo 118
-like four-on-the-snare
+
+bars 1 3
+root   8.7- .... .... ....
+octave .... .... .... ..7-
+bar 2
+root  8.7. .... 8--- ....
+fifth .... ..6. .... ....
+bar 4
+root  8.7. .... 8--- ....
+fifth .... .... .... 7---
