@@ -1,0 +1,132 @@
+package main
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/liken-sh/liken/studio-operator/studio"
+)
+
+// sixteenParts is an instrument with a part on each MIDI channel, on which
+// somebody plays some channels now.
+func sixteenParts(playing ...int) picturedInstrument {
+	i := picturedInstrument{Name: "sound-module"}
+	for number := 1; number <= 16; number++ {
+		i.Parts = append(i.Parts, picturedPart{Number: number, Channel: number})
+	}
+	for _, channel := range playing {
+		i.Channels = append(i.Channels, heardChannel{Channel: channel, Notes: []heardNote{{number: 60}}})
+	}
+	return i
+}
+
+func shownParts(i picturedInstrument) string {
+	var numbers []int
+	for _, part := range i.Parts {
+		if !part.Idle {
+			numbers = append(numbers, part.Number)
+		}
+	}
+	return fmt.Sprint(numbers)
+}
+
+func TestOnlyThePartsThatSomethingPlaysHaveARow(t *testing.T) {
+	start := time.Date(2026, 12, 21, 20, 0, 0, 0, time.UTC)
+	drums := []sequencer{readySequencer("drums", 10, nil)}
+	elsewhere := []sequencer{readySequencer("drums", 10, nil)}
+	elsewhere[0].Spec.Plays.Synthesizer = "another"
+	selected := []sequencer{readySequencer("drums", 9, nil)}
+	selected[0].Spec.Plays.Synthesizer, selected[0].Spec.Plays.Selector = "", "true"
+	for name, c := range map[string]struct {
+		played     []int
+		after      time.Duration
+		sequencers []sequencer
+		keep       bool
+		want       string
+	}{
+		"nothing plays":              {nil, 0, nil, false, "[1]"},
+		"a keyboard":                 {[]int{3, 5}, 0, nil, false, "[3 5]"},
+		"a keyboard, a while ago":    {[]int{3}, 4 * time.Minute, nil, false, "[3]"},
+		"a keyboard, long ago":       {[]int{3}, 6 * time.Minute, nil, false, "[1]"},
+		"the same in a session":      {[]int{3}, 6 * time.Minute, nil, true, "[3]"},
+		"a Sequencer":                {nil, 0, drums, false, "[10]"},
+		"a Sequencer and a keyboard": {[]int{1}, 0, drums, false, "[1 10]"},
+		"a Sequencer elsewhere":      {nil, 0, elsewhere, false, "[1]"},
+		"a Sequencer by a selector":  {nil, 0, selected, false, "[9]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parts := playedParts{}
+			first := sixteenParts(c.played...)
+			parts.mark(&first, "sound-module", c.sequencers, c.keep, start)
+			for at := time.Second; at < c.after; at += time.Second {
+				between := sixteenParts()
+				parts.mark(&between, "sound-module", c.sequencers, c.keep, start.Add(at))
+			}
+			last := sixteenParts()
+			parts.mark(&last, "sound-module", c.sequencers, c.keep, start.Add(c.after))
+			if got := shownParts(last); got != c.want {
+				t.Errorf("the parts with a row are %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAnInstrumentWithFewPartsShowsThemAll(t *testing.T) {
+	few := sixteenParts(3)
+	few.Parts = few.Parts[:4]
+	playedParts{}.mark(&few, "sound-module", nil, false, time.Now())
+	if got := shownParts(few); got != "[1 2 3 4]" {
+		t.Errorf("the parts with a row are %s", got)
+	}
+}
+
+// Drums on a clock of their own sound too, and a program that only listens plays
+// nothing.
+func TestTheSequencersThatPlayAPart(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*sequencer)
+		want   string
+	}{
+		"on another clock":    {func(s *sequencer) { s.Spec.Clock = "another" }, "[10]"},
+		"by a selector":       {func(s *sequencer) { s.Spec.Plays.Synthesizer, s.Spec.Plays.Selector = "", "true" }, "[10]"},
+		"another synthesizer": {func(s *sequencer) { s.Spec.Plays.Synthesizer = "organ" }, "[1]"},
+		"without plays":       {func(s *sequencer) { s.Spec.Plays.Synthesizer = "" }, "[1]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			drums, i := readySequencer("drums", 10, nil), sixteenParts()
+			c.change(&drums)
+			playedParts{}.mark(&i, "sound-module", []sequencer{drums}, false, time.Now())
+			if got := shownParts(i); got != c.want {
+				t.Errorf("the parts with a row are %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// Only what a program plays is no sign of a person. A clock that nobody plays to stops
+// after a while, and one that only listens must not end it for somebody who plays.
+func TestWhoMakesASound(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*sequencer)
+		want   bool
+	}{
+		"the drums":                 {func(*sequencer) {}, false},
+		"drums on another clock":    {func(s *sequencer) { s.Spec.Clock = "another" }, false},
+		"a program that listens":    {func(s *sequencer) { s.Spec.Plays.Synthesizer = "" }, true},
+		"drums on another keyboard": {func(s *sequencer) { s.Spec.Plays.Synthesizer = "organ" }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now, drums := time.Now(), readySequencer("drums", 10, nil)
+			drums.Spec.Plays.Synthesizer = "jv-2080"
+			c.change(&drums)
+			r, room := practice(), practiceRoom(withSynth)
+			room.Metadata.Generation = 1
+			control := &control{newLevels: []heardLevel{{"overhead-left", -12}, {"vocal", -70}}, newLevelsAt: now}
+			control.seen.recorder, control.held.studios = &r, []studio.Studio{room}
+			if got := control.personSounds([]sequencer{drums}, now); got != c.want {
+				t.Errorf("a person plays: %v, want %v", got, c.want)
+			}
+		})
+	}
+}

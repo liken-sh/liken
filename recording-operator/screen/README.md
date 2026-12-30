@@ -78,7 +78,8 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   have no trace. The session may have all of that sound.
 - **A stereo pair** has one row, with the louder side at each instant.
 - **The parts of a synthesizer** stand above its sound. The height of a note
-  is its key and its thickness how hard it was struck. The notes that sound
+  is its key and its thickness how hard it was struck. An instrument with more than
+  4 parts has a row only for the ones that something plays. The notes that sound
   now are bright, a thin tail is what the pedal holds, and a bend bends the
   note. Drums are short marks.
 
@@ -183,7 +184,8 @@ silence, or at once when the reading of the first one is gone.
   the scale of the rows. It is green while that sound is saved and grey
   otherwise. It falls by 30 dB in a second. The light tick stays at the highest
   level for 1.2 seconds and then falls by 12 dB in a second. The bar has no
-  other color for a high level, because the row has that.
+  other color for a high level, because the row has that. It's away while the clock
+  runs, because below a beat it looks like the way through the bar.
 
 When a note ends, its reading stays for 3 seconds, dimmer and marked `last`. A
 dropout of less than 0.15 seconds doesn't end a note.
@@ -217,7 +219,7 @@ example of every state, and the tests of both programs read those files.
 | `tracks[].rms` | Mean power since the previous line in dBFS |
 | `instruments[]` | Each instrument's `name`, return `tracks`, `connected` flag, `playedFrom` ports, `selection` and patch `bank` |
 | `instruments[].saving` | `true` while the recorder saves this instrument's notes. A missing field means `false` |
-| `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode |
+| `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode. `idle` is `true` for a part that nothing plays, which has no row. `control` sends it only for an instrument with more than 4 parts, and never for all of them |
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
 | `tracks[].pitch.note` | The MIDI number of the nearest note, 69 for A4. `tracks[].pitch` is absent while the channel has no clear single pitch |
 | `tracks[].pitch.cents` | How far the pitch is above that note, from -50 to 50 |
@@ -233,6 +235,7 @@ example of every state, and the tests of both programs read those files.
 | `playAlong.parts[]` | The `name` of each part, its `key` as it is printed on the keyboard, if it has one, and `out`, which is `true` while the song plays without it. The screen keeps this order. `control` sends vocals, guitar, drums, bass, piano, other, and then any more |
 | `playAlong.heard` | The highest level of what the player hears since the line before, as `left` and `right` in dBFS. The row of the song shows it in place of `tracks[].peak`, except with `direct`. A null side is silence. Without the field, the row has no level |
 | `playAlong.saved` | `true` while a recorder saves what is heard. It counts only with the state `recording`, and not with `direct` |
+| `playAlong.rests` | `true` while the letters of the parts do nothing, because the clock of the room runs. The line of the parts is dim and has no keys then, as with `direct` |
 | `last.state` | `saving`, `saved`, `failed`, or `empty` |
 | `last.directory` | The directory of that session in the archive |
 | `last.message` | Why that session isn't in the archive. It comes with `failed`, and with `saving` when something went wrong |
@@ -339,7 +342,7 @@ A **row** has these fields:
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `input`, `song`, `session`, `click`, `layer`, or `new`. A row of another kind is drawn with its name only |
+| `kind` | `input`, `sequencer`, `song`, `session`, `click`, `layer`, or `new`. A row of another kind is drawn with its name only |
 | `cap` | The key that mutes the row, such as `1`, `⇧1` for the eleventh, or `C` |
 | `name` | The name |
 | `print[]` | The small print. When it doesn't fit, the last piece is left out first |
@@ -359,6 +362,11 @@ A **row** has these fields:
   key. The screen draws the traces, the parts of an instrument, the line of the parts
   of a song, and the faults as it always did. It finds the row for a trace by
   `tracks`, and the notes of an instrument show the badge of its sound too.
+- On `main`, the `sequencer` rows come last, one for each `Sequencer` that follows the
+  clock of the `Recorder`. `print[]` is what it plays and `note` why nobody hears it, both
+  where the other rows have their waves. The note is amber, and grey with `dim`, which
+  means that it passes by itself. The badge of such a row is its own mute and not the
+  mixer's.
 - On `song`, the first row is the click, then come the layers, and the last one is
   `new`: the layer that somebody would record next. It has `tracks` when `control` hears
   who plays.
@@ -370,6 +378,20 @@ A **row** has these fields:
 
 While a row has `typing`, `header.state` is `Naming`, the header has no action, and no
 row has a `cap`, because every key types.
+
+**The clock** of a room, `page.clock`, is on `main` while a beat runs. It has the place
+of the tuner's letter, and the chart of the pitch stays:
+
+| Field | Meaning |
+| --- | --- |
+| `clock.tempo` | The tempo and the meter, as words |
+| `clock.place` | `count-in`, `bar 5`, `last bar`, `starting`, or `playing` when nobody knows the bar |
+| `clock.beat` | The beat of the bar, from 1. Without it, `place` has the place of the large number |
+| `clock.countIn` | `true` in the bar before the first one. The number is then bright |
+
+`control` counts the beats itself between two lines of the conductor, and sends a line at
+each beat. So a number can be late by what the network takes, and the screen moves nothing
+between two beats. When the next bar doesn't come, the count stays at the last beat.
 
 **The chart** of a song has its times in seconds from the start of the song:
 

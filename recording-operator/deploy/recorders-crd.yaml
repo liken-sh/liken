@@ -429,8 +429,8 @@ spec:
                             description: >-
                               The key, by its name on a US keyboard. What it does
                               depends on the page that is open, and `/` shows the
-                              list. `j`, `[`, and `]` do nothing yet. In YAML, put
-                              `n` and the signs in quotes.
+                              list. `j`, `[`, and `]` need `spec.clock`. In YAML,
+                              put `n` and the signs in quotes.
                           label:
                             type: string
                             minLength: 1
@@ -539,6 +539,12 @@ spec:
                   description: >-
                     Where the player of the layers serves its state, such as
                     `10.42.0.20:8080`. Absent while no player runs.
+                conductorAddress:
+                  type: string
+                  description: >-
+                    Where the pod that sends the clock of `spec.clock` serves its
+                    state, such as `10.42.0.21:8080`. The screen reads the bar there.
+                    It's absent while no such pod runs.
                 playAlong:
                   type: object
                   required: [image, model, node, resourceClaimName, parts]

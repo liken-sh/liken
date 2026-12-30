@@ -18,6 +18,8 @@ const (
 	rowClick   = "click"
 	rowLayer   = "layer"
 	rowNew     = "new"
+
+	rowSequencer = "sequencer"
 )
 
 type picturedPage struct {
@@ -29,8 +31,10 @@ type picturedPage struct {
 	Rows   []picturedRow  `json:"rows"`
 	Chart  *picturedChart `json:"chart,omitempty"`
 	Count  *picturedCount `json:"count,omitempty"`
-	Foot   []picturedHint `json:"foot"`
-	Help   []picturedHint `json:"help,omitempty"`
+	// Clock is there while the clock of the room runs, on the main page only.
+	Clock *picturedClock `json:"clock,omitempty"`
+	Foot  []picturedHint `json:"foot"`
+	Help  []picturedHint `json:"help,omitempty"`
 }
 
 type picturedHeader struct {

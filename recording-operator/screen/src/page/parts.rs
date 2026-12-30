@@ -22,7 +22,8 @@ pub struct Parts {
     /// Why nobody hears the song, or not as usual.
     says: Option<Sentence>,
     parts: Vec<PlayAlongPart>,
-    /// People hear the whole song as it comes in, so no key does anything.
+    /// No key does anything: people hear the whole song as it comes in, or the clock
+    /// of the room runs and has the keys.
     rests: bool,
 }
 
@@ -79,7 +80,8 @@ impl Parts {
             parts: parts
                 .map(|backing| backing.parts.clone())
                 .unwrap_or_default(),
-            rests: backing.is_some_and(|backing| backing.state == PlayAlongState::Direct),
+            rests: backing
+                .is_some_and(|backing| backing.rests || backing.state == PlayAlongState::Direct),
         })
     }
 }
@@ -322,7 +324,7 @@ mod tests {
     /// the text under them.
     fn strips() -> [(f32, f32, f32); 2] {
         [4, 32].map(|inputs| {
-            let grid = grid::lay(&vec![None; inputs], Some(0), 1080. - grid::KEYS);
+            let grid = grid::lay(&vec![None; inputs], Some(0), 0, 1080. - grid::KEYS);
             let layout = Layout::new(Size::new(1920., 1080.));
             let lane = Lane::of(&layout, &grid, 0, 0.);
             let text = grid.strip.unwrap().text;

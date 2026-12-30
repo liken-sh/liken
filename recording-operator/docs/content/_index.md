@@ -27,6 +27,7 @@ Start here:
   that you play yourself.
 * [Record a song in layers](/docs/guides/record-a-song-in-layers/), one part over
   the other.
+* [Play with a click and drums](/docs/guides/play-with-drums/) that a synthesizer plays.
 * [Troubleshoot a session](/docs/guides/troubleshoot/) that waits, has
   gaps, or isn't archived.
 * Reference: every field of a [`Recording`](/docs/reference/recordings/), a

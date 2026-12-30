@@ -62,6 +62,9 @@ type fakeRecorders struct {
 	tuners *fakeTuners
 	// conductor answers in the pods whose name says so, once follow-clock runs.
 	conductor *fakeConductor
+	// clock is the last line of the conductor, and nothing answers while it is
+	// empty (clockscreen_test.go).
+	clock string
 }
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
@@ -84,7 +87,7 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 		down = f.tuners.at(r.URL.Host) == nil
 	}
 	if isConductor(r.URL.Host) {
-		down = f.conductor.program() == nil
+		down = f.conductor.program() == nil && f.clock == ""
 	}
 	if down {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
@@ -102,6 +105,10 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if isTuner(r.Host) {
 		f.tuners.ServeHTTP(w, r)
+		return
+	}
+	if isConductor(r.Host) && f.clock != "" {
+		f.serveClock(w, r)
 		return
 	}
 	if isConductor(r.Host) {

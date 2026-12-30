@@ -44,8 +44,12 @@ type evening struct {
 
 	// refusing makes every write fail, and holding keeps the answers back.
 	refusing, holding bool
-	held              []writeSong
-	did               []effect
+	// clockFrom is when the bar of the clock began, and a deafConductor does
+	// nothing (clockpage_test.go).
+	clockFrom     time.Time
+	deafConductor bool
+	held          []writeSong
+	did           []effect
 	// writes has each Song before and after a write, with nil before the first.
 	writes [][2]*recording.Song
 }
@@ -100,6 +104,7 @@ func (e *evening) wait(d time.Duration) {
 func (e *evening) step() {
 	e.roomGoesOn()
 	e.playerGoesOn()
+	e.clockGoesOn()
 	e.f.levels, e.f.levelsAt = nil, e.f.now
 	for _, row := range e.f.inputs {
 		for _, name := range row.names() {
@@ -174,6 +179,10 @@ func (e *evening) carry(effects []effect) {
 			e.f.room = savedRoom{state: stateReady}
 		case muteInputs:
 			e.press(do)
+		case writeClock:
+			e.writesClock(do)
+		case writeSequencer:
+			e.writesSequencer(do)
 		case writeSong:
 			if e.holding {
 				e.held = append(e.held, do)

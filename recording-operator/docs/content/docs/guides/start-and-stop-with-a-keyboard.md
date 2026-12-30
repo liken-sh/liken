@@ -350,6 +350,11 @@ and the place of the sound in the synthesizer, as in `ch 1 · PR-A 12`. A
 synthesizer that plays a single patch has only the place there. With a long
 name, the place is left out first.
 
+A synthesizer with more than 4 parts has a row only for each part that something
+plays: one that a keyboard played in the last 5 minutes, or the channel of a
+[`Sequencer`](/docs/guides/play-with-drums/). When nothing plays, the first part has a
+row until something does. Apart from that one, no row goes away during a session.
+
 A session keeps the number of rows that it started with. If you choose a sound
 with more parts, the last row takes the ones that are left, such as `3 more
 parts`.
@@ -564,6 +569,12 @@ Ready and during a session. They work without `spec.layers` too:
 the recording. [Play along to a song](/docs/guides/play-along/#the-phone-or-the-split-song)
 has the details.
 
+### Play with a click and drums
+
+With `spec.clock`, `J` starts a beat, and drums and a click play to it. They have rows
+below the inputs. [Play with a click and drums](/docs/guides/play-with-drums/) has the
+keys. They work without `spec.layers` too.
+
 ### Hit a pad in place of a key
 
 Somebody with a guitar in their hands hits a pad more easily than a key. With
@@ -592,18 +603,19 @@ rows of 4 pads that send the notes 36 to 43 from the lower left:
 | 1 | 36 | `left` | Back a bar |
 | 2 | 37 | `right` | On a bar |
 | 3 | 38 | `b` | Tap the tempo |
-| 4 | 39 | `]` | |
+| 4 | 39 | `]` | Play another drum pattern |
 | 5 | 40 | `space` | Record, or stop |
 | 6 | 41 | `enter` | Listen, or stop |
 | 7 | 42 | `backspace` | Take again |
-| 8 | 43 | `j` | |
+| 8 | 43 | `j` | Start the drums, or stop them |
 
 **The number that is printed on a pad is often not the number of its note.** `note` in
 `spec.pads.keys` is always the note, and `label` is what is printed.
 
 The keys other than `space` are for
 [songs in layers](/docs/guides/record-a-song-in-layers/), and `b` is also the bass of a
-[song that you play along to](/docs/guides/play-along/). `j`, `[`, and `]` do nothing yet.
+[song that you play along to](/docs/guides/play-along/). `j`, `[`, and `]`
+are for [drums and a click](/docs/guides/play-with-drums/).
 Press `/` on the computer keyboard for the list of all keys. Beside a key it says which pad
 does the same, such as `pad 5`, or `note 40` for a pad without a `label`.
 
@@ -770,6 +782,9 @@ don't hold one pitch.
 With [`spec.playAlong`](/docs/guides/play-along/), a song that plays keeps a lit
 screen on, also while you hear the phone itself, and doesn't light a dark one. The letter of a part lights a dark
 screen, so you see whether the part is out, and starts no recording.
+
+While the beat of [`spec.clock`](/docs/guides/play-with-drums/) runs, the screen stays
+on.
 
 Sound counts from -45 dBFS on. On the levels of `spec.live`, it counts until it
 falls below -55 dBFS.

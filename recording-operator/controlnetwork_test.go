@@ -22,6 +22,8 @@ type fakeNetwork struct {
 	err    error
 	// oneWay carries each write to the API server and loses its answer.
 	oneWay bool
+	// stuck holds each write back until its sender gives up.
+	stuck bool
 	// writes has each request that changes something and that arrived, such as
 	// "PATCH songs/harbor".
 	writes []string
@@ -42,6 +44,12 @@ func (n *fakeNetwork) loseAnswers(lose bool) {
 	n.oneWay = lose
 }
 
+func (n *fakeNetwork) holdWrites(hold bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.stuck = hold
+}
+
 func (n *fakeNetwork) fail(err error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -50,10 +58,14 @@ func (n *fakeNetwork) fail(err error) {
 
 func (n *fakeNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 	n.mu.Lock()
-	err, oneWay, server := n.err, n.oneWay, n.server
+	err, oneWay, stuck, server := n.err, n.oneWay, n.stuck, n.server
 	n.mu.Unlock()
 	if err != nil {
 		return nil, err
+	}
+	if stuck && r.Method != http.MethodGet {
+		<-r.Context().Done()
+		return nil, r.Context().Err()
 	}
 	resource, _, name, _ := splitPath(r.URL.Path)
 	n.mu.Lock()

@@ -89,8 +89,10 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs/status", "update"},
 		{studio.APIGroup, "mixers", "get"}, {studio.APIGroup, "mixers/status", "get"}, {studio.APIGroup, "mixers/status", "patch"},
 		{"audio.liken.sh", "sources/audio", "get"},
+		// The operator gives these to the pod of a screen, so it has to have them.
+		{sequencersGroup, "sequencers", "patch"}, {"rbac.authorization.k8s.io", "roles", "update"},
 	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, mixersResource, midiClocksResource} {
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, mixersResource, midiClocksResource, sequencersResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
 	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource} {

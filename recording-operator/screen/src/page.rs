@@ -1,5 +1,6 @@
 //! One page: a header, the tuner, and a row for everything that a studio
 //! has. All of it has its place from the start and keeps it.
+mod beat;
 mod caps;
 mod foot;
 mod grid;
@@ -20,7 +21,7 @@ mod tests;
 mod tuner;
 
 use crate::{
-    contract::{Count, Hint, PageName},
+    contract::{Clock, Count, Hint, PageName},
     dark, elapsed, look,
     studio::{Status, Studio},
     words::{Tone, Words},
@@ -160,6 +161,8 @@ pub struct Page {
     now: f64,
     revision: u64,
     count: Option<Count>,
+    /// Where the clock of the room is.
+    beat: Option<Clock>,
     /// How much of the wait for a song is over.
     waited: Option<f32>,
     /// The position in the song that is open, and the waves of its layers.
@@ -222,7 +225,7 @@ impl Page {
                 tile,
                 tuner: line.tuner.is_some() || studio.history.turn.holder.is_some(),
                 grid: match other {
-                    Some(_) => grid::lay(&[], None, bottom),
+                    Some(_) => grid::lay(&[], None, 0, bottom),
                     None => slots.lay(bottom),
                 },
                 rows: Vec::new(),
@@ -240,6 +243,7 @@ impl Page {
             now: 0.,
             revision: studio.history.revision,
             count: shown.and_then(|page| page.count.clone()),
+            beat: shown.and_then(|page| page.clock.clone()),
             waited: None,
             head,
             waves: song::Waves::default(),
@@ -518,6 +522,72 @@ impl Sheet<'_> {
         }
     }
 
+    /// What a `Sequencer` plays, and why nobody hears it, along the time axis.
+    fn plays(&self, f: &mut Canvas, row: &Row) {
+        let Some(plays) = &row.plays else {
+            return;
+        };
+        let lane = self.lane(row);
+        let is_lit = row.mark.as_ref().is_some_and(|mark| mark.lit);
+        let ground = if is_lit {
+            look::lit(self.ground)
+        } else {
+            self.ground
+        };
+        let usual = self.p.fixed.grid.text;
+        let middle = row.place.top + row.place.height / 2.;
+        let named = Some(&plays.pattern).filter(|pattern| !pattern.is_empty());
+        let words = [
+            named.map(|pattern| {
+                (
+                    pattern,
+                    if row.bright {
+                        look::text()
+                    } else {
+                        look::muted()
+                    },
+                )
+            }),
+            plays.why.as_ref().map(|why| {
+                (
+                    why,
+                    if plays.fault {
+                        look::amber()
+                    } else {
+                        look::muted()
+                    },
+                )
+            }),
+        ];
+        let wide = |size| {
+            let widths = words
+                .iter()
+                .flatten()
+                .map(|(text, _)| pen::width(text, size));
+            widths.sum::<f32>() + size
+        };
+        let sizes = [usual, 0.8 * usual, 0.65 * usual];
+        let fits = sizes
+            .into_iter()
+            .find(|size| wide(*size) <= lane.to - lane.from);
+        let size = fits.unwrap_or(sizes[2]);
+        let base = look::centered(middle, size);
+        // These rows have no time, so the lines of its axis end above them.
+        let (top, height) = (row.place.top + 1., row.place.height - 2.);
+        self.rect(f, lane.from, top, lane.to - lane.from + 1., height, ground);
+        let mut x = lane.from;
+        for (words, color) in words.into_iter().flatten() {
+            let words = pen::start(
+                words,
+                size,
+                Size::new(lane.to - x, look::leading(size) + 0.1),
+            );
+            let width = pen::width(&words, size);
+            self.text(f, (x, base), words, size, color, pen::Side::Left);
+            x += width + size;
+        }
+    }
+
     /// The ground of a label that says what is wrong. Gives its ink and its color.
     fn alarm(
         &self,
@@ -557,6 +627,7 @@ impl Sheet<'_> {
         self.axis(f);
         for row in &fixed.rows {
             self.label(f, row);
+            self.plays(f, row);
         }
         self.parts(f);
     }
@@ -569,6 +640,9 @@ impl Sheet<'_> {
         }
         if let Some(count) = &p.count {
             self.count(f, count);
+        }
+        if let Some(clock) = &p.beat {
+            self.clock(f, clock);
         }
         if let (Some(song), Some(head), None) = (&p.fixed.song, p.head, &p.fixed.help) {
             self.song_now(f, song, head);

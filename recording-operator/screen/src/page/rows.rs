@@ -5,7 +5,7 @@ use super::{
     grid::{self, Grid, Kind},
 };
 use crate::{
-    contract::{self, Instrument, Line, PlayAlongState},
+    contract::{self, Instrument, Line, PageName, PlayAlongState, RowKind},
     elapsed,
     history::Sound,
     meter::PLAYED,
@@ -99,8 +99,19 @@ pub struct Row {
     pub backing: bool,
     /// The instrument and the MIDI channels of a row of notes.
     pub notes: Option<(String, Channels)>,
+    /// What a `Sequencer` plays, in the place of a sound.
+    pub plays: Option<Plays>,
     /// What the keyboard does with the row. An older `control` doesn't say it.
     pub mark: Option<Mark>,
+}
+
+/// What a `Sequencer` plays, and why nobody hears it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plays {
+    pub pattern: String,
+    pub why: Option<String>,
+    /// Somebody has to do something about it.
+    pub fault: bool,
 }
 
 /// The key of a row and its badge.
@@ -221,6 +232,17 @@ pub struct Slots {
     session: bool,
     inputs: Vec<(String, Option<usize>)>,
     backing: Option<usize>,
+    /// How many rows the `Sequencer`s have.
+    sequencers: usize,
+}
+
+/// The rows of the `Sequencer`s of the main page.
+fn sequencers(line: &Line) -> Vec<&contract::Row> {
+    let page = line.page.iter();
+    let rows = page
+        .filter(|page| page.name == PageName::Main)
+        .flat_map(|page| &page.rows);
+    rows.filter(|row| row.kind == RowKind::Sequencer).collect()
 }
 
 impl Slots {
@@ -228,7 +250,7 @@ impl Slots {
     /// chooses another sound with more parts or fewer.
     pub fn of(line: &Line, old: Option<&Self>) -> Self {
         let slots = |input: Input| {
-            let parts = |i: usize| line.instruments[i].parts.len().max(1);
+            let parts = |i: usize| line.instruments[i].played().len().max(1);
             (input.name, input.instrument.map(parts))
         };
         let inputs = mixer(line);
@@ -239,6 +261,7 @@ impl Slots {
                 .iter()
                 .rposition(|input| !sides(line, &input.tracks).is_empty()),
             inputs: inputs.into_iter().map(slots).collect(),
+            sequencers: sequencers(line).len(),
         };
         let names = |slots: &Self| -> Vec<_> {
             let inputs = slots.inputs.iter();
@@ -249,6 +272,7 @@ impl Slots {
         match old {
             Some(old) if old.session && new.session && names(old) == names(&new) => Self {
                 backing: new.backing.or(old.backing),
+                sequencers: new.sequencers,
                 ..old.clone()
             },
             _ => new,
@@ -257,7 +281,7 @@ impl Slots {
 
     pub fn lay(&self, bottom: f32) -> Grid {
         let parts: Vec<_> = self.inputs.iter().map(|(_, parts)| *parts).collect();
-        grid::lay(&parts, self.backing, bottom)
+        grid::lay(&parts, self.backing, self.sequencers, bottom)
     }
 }
 
@@ -277,7 +301,7 @@ struct Part {
 
 /// The parts in the row of notes at `slot`.
 fn part(instrument: &Instrument, slot: usize, slots: usize) -> Part {
-    let parts = &instrument.parts;
+    let parts = instrument.played();
     let row = |name: &str, [channel, bank]: [&str; 2], channels| Part {
         name: name.into(),
         small: pieces([channel, bank]),
@@ -288,7 +312,7 @@ fn part(instrument: &Instrument, slot: usize, slots: usize) -> Part {
         channel => format!("ch {channel}"),
     };
     let empty = row("", ["", ""], Channels::Some(Vec::new()));
-    if parts.is_empty() || slots == 1 {
+    if parts.is_empty() || slots == 1 && !one_of_many(instrument) {
         let bank = instrument.bank.as_deref().unwrap_or_default();
         // Several parts have no channel in common.
         let one = match &parts[..] {
@@ -316,10 +340,16 @@ fn part(instrument: &Instrument, slot: usize, slots: usize) -> Part {
     }
 }
 
+/// Whether one part has a row, and others that nobody plays have none. The row then
+/// is about that part, and not about the set.
+fn one_of_many(instrument: &Instrument) -> bool {
+    instrument.played().len() == 1 && instrument.parts.len() > 1
+}
+
 /// The name of the parts of an instrument together. A row of notes that has it
 /// already says it first.
 fn set(instrument: &Instrument, slots: Option<usize>) -> &str {
-    let alone = instrument.parts.is_empty() || slots == Some(1);
+    let alone = instrument.parts.is_empty() || slots == Some(1) && !one_of_many(instrument);
     let name = instrument.selection.as_deref().filter(|_| !alone);
     name.unwrap_or_default()
 }
@@ -386,10 +416,43 @@ pub fn shown<'a>(studio: &'a Studio, tracks: &[usize]) -> Vec<&'a Sound> {
     }
 }
 
+/// The row of a `Sequencer`. Its sound is in the row of the instrument that it
+/// plays.
+fn sequencer(place: &grid::Row, row: &contract::Row, short: bool) -> Row {
+    Row {
+        place: place.clone(),
+        name: row.name.clone(),
+        small: Vec::new(),
+        value: String::new(),
+        bright: row.note.is_none() && !row.muted,
+        alarm: None,
+        tracks: Vec::new(),
+        backing: false,
+        notes: None,
+        plays: Some(Plays {
+            pattern: row.print.join(" · "),
+            why: row.note.clone(),
+            fault: !row.dim,
+        }),
+        mark: Some(Mark {
+            cap: row.cap.clone(),
+            lit: row.lit,
+            dim: false,
+            badges: Badges {
+                muted: row.muted,
+                soloed: false,
+                solos: false,
+                short,
+            },
+        }),
+    }
+}
+
 pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
     let history = &studio.history;
     let line = studio.line();
     let inputs = mixer(line);
+    let players = sequencers(line);
     let marks = Marks::of(line, grid);
     let mark = |i: usize| Some(marks.as_ref()?.mark(line, &inputs, i));
     let row = |place: &grid::Row| match place.kind {
@@ -423,9 +486,11 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 tracks: input.tracks.clone(),
                 backing,
                 notes: None,
+                plays: None,
                 mark: mark(i),
             }
         }
+        Kind::Sequencer(i) => sequencer(place, players[i], grid.columns > 1),
         Kind::Notes(i, slot) => {
             let input = &inputs[i];
             let instrument = &line.instruments[input.instrument.unwrap_or_default()];
@@ -452,6 +517,7 @@ pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
                 tracks: Vec::new(),
                 backing: false,
                 notes: Some((input.name.clone(), channels)),
+                plays: None,
                 // The key is at the sound.
                 mark: mark(i).map(|mark| Mark { cap: None, ..mark }),
             }

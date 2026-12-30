@@ -31,6 +31,20 @@ type muteInputs struct {
 	Muted  bool
 }
 
+// writeClock changes fields of the Recorder's spec.clock. A nil value takes the
+// field away. It is written when nothing else changed the clock for the time of
+// Quiet.
+type writeClock struct {
+	Fields map[string]any
+	Quiet  time.Duration
+}
+
+// writeSequencer changes fields of the spec of a Sequencer.
+type writeSequencer struct {
+	Name, UID string
+	Fields    map[string]any
+}
+
 // startRecording asks for a Recording that saves the room for a Song. It counts
 // only until Until, because nobody expects it later. pages.recordingFailed takes
 // a failure.

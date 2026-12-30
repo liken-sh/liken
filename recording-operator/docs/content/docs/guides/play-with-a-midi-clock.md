@@ -1,6 +1,6 @@
 ---
 title: Play with a MIDI clock
-weight: 29
+weight: 30
 description: "Start a MIDI clock that has the speed of the mixer, so that drum machines and sequencers play in time with what a studio records, with spec.clock of a Recorder and kubectl. Covers the MidiClock, the playback of the Studio, starting, changing the tempo and the meter, stopping at the end of the bar or at once, and what status.clock says. Use when somebody wants drums or a sequencer to play along in a studio, when a clock and a recording drift apart, or when ClockReady is False."
 ---
 

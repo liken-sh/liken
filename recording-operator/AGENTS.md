@@ -230,10 +230,17 @@ People play or stop playing because of what the screen says:
   No key, no part, and no input that a key muted is logged. The API server quotes a
   value that it refuses, so for a `Song` the log and the page get only the HTTP status
   (`songrefusal.go`).
-- **The keys write four things and nothing else:** a `Recording`, the parts in
-  `spec.playAlong.without` of their own `Recorder`, the `Song`s of its namespace, and
-  the mutes in `status.commands` of a `Mixer` that its `Studio` names. The operator
-  gives the access (`partsaccess.go`, `layersaccess.go`).
+- **The keys write six things and nothing else:** a `Recording`, the parts in
+  `spec.playAlong.without` and the fields of `spec.clock` of their own `Recorder`, the
+  `Song`s of its namespace, `pattern` and `muted` of the `Sequencer`s that follow its
+  clock, and the mutes in `status.commands` of a `Mixer` that its `Studio` names. The
+  operator gives the access (`partsaccess.go`, `layersaccess.go`, `clockaccess.go`).
+- **A key of the clock writes a value and never a change of one,** so it can arrive twice.
+  A start is the time of the press, and the conductor takes each time once. The page
+  shows the value at once, and forgets it when the write fails (`specwrites.go`).
+- **`control` tells the conductor and the sequencers nothing.** It reads their status, and
+  the bar from the conductor's `GET /state`. A beat on the page is for the eyes: it comes
+  over the network, and nothing may be timed by it (`clockhearing.go`).
 - **An edit of a `Song` sets a value and never flips one.** It can run twice, on a
   newer version of the `Song` or after an answer that got lost (`songwriter.go`).
 - **An edit of an old session waits until its inputs are known.** Before that, the `Song`
@@ -298,6 +305,13 @@ People play or stop playing because of what the screen says:
   the mutes, and `songswitch.go` has the key `S` and what the mixer says about it.
 - `playerfeed.go` has the connection to the player, `waves.go` passes its waves on to
   the screen, and `sounds.go` asks it which inputs of an old session have sound.
+- For `spec.clock`, `clockpage.go` has the keys and the rows of the main page,
+  `patternkeys.go` the brackets, which change several `Sequencer`s together,
+  `clockhearing.go` counts the beats of a bar, and `sequencer.go` has the fields of
+  `midi-operator`'s `Sequencer` that this program reads. `clockscreen.go` watches the
+  `Sequencer`s and joins all of it to the loop of `control`, `specwrites.go` sends the
+  changes, and `clockaccess.go` writes the `Role` for them.
+- `playedparts.go` decides which parts of a synthesizer have a row.
 - `snapshot.go` decides when a session can start, and what it records.
 - `capture.go` is an armed session, and `finish.go` is one that ended.
 - `sessionjob.go` starts the `Job`s and decides when to try again.

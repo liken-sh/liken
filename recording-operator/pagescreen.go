@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -116,6 +117,7 @@ func (c *control) facts(now time.Time) facts {
 	f.keyboardLost, f.keyboard = c.keyboardLost.Load(), c.keyboards.Load()
 	f.pressing = c.pressed != nil && c.pressed.waits()
 	f.song, f.splits = c.song, c.splits()
+	f.clock = c.clockNow(now)
 	f.song.phone.tracks, f.song.playback = c.rack.wanted(c.song.phone.tracks), c.song.playback.withWishes(&c.rack)
 	f.room = savedRoom{state: draw(c.seen, c.heard, c.moment(now)).State, blocked: c.seen.recorder == nil || c.seen.blocked != "", shown: c.seen.shown, saved: c.heard.current(now)}
 	if c.layers == nil || c.layers.watch == nil {
@@ -203,10 +205,17 @@ func (c *control) turnPages(ctx context.Context, key *keyPress, room *roomAnswer
 		c.known.inputs = nil
 	}
 
+	c.sendSpecs(ctx, now)
 	f := c.facts(now)
 	c.keys.want(c.pages.id(), c.pages.keys(f))
 	c.nextTick = nil
-	if left, moves := c.pages.due(f); moves {
+	left, moves := c.pages.due(f)
+	for _, next := range []func(time.Time) (time.Duration, bool){f.clock.heard().nextBeat, c.pages.clock.due, c.specs.next} {
+		if soon, waits := next(now); waits && (!moves || soon < left) {
+			left, moves = soon, true
+		}
+	}
+	if moves {
 		c.nextTick = time.After(left)
 	}
 	if c.layers == nil {
@@ -278,6 +287,10 @@ func (c *control) carryOut(ctx context.Context, effects []effect) {
 			c.flipPart(ctx, do.Name)
 		case muteInputs:
 			c.rack.mutes.press(do.Mixer, do.Inputs, do.Muted)
+		case writeClock:
+			c.writeClock(do, time.Now())
+		case writeSequencer:
+			c.writeSequencer(do, time.Now())
 		case startRecording:
 			c.roomWish = &roomWish{startRecording: do, why: "Take canceled: the recorder wasn't ready in time"}
 		case stopRecording:
@@ -310,6 +323,14 @@ func (c *control) drawPage(p *picture, now time.Time) {
 	f := c.facts(now)
 	page, message := c.pages.draw(f)
 	p.Page = page
+	if p.PlayAlong != nil && f.clock.wanted != nil {
+		p.PlayAlong.Rests = c.pages.clockGoes(f)
+		for index, part := range p.PlayAlong.Parts {
+			if slices.Contains(clockKeys, strings.ToLower(part.Key)) {
+				p.PlayAlong.Parts[index].Key = ""
+			}
+		}
+	}
 	if message != "" {
 		p.Message = message
 	}

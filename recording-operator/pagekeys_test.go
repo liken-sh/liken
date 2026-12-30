@@ -132,6 +132,7 @@ func keysOf(shown string) []string {
 	}
 	pairs := map[string][]string{
 		"↑ ↓": {"up", "down"}, "← →": {"left", "right"}, "shift ← →": {"shift+left", "shift+right"}, "− =": {"-", "="}, "shift f": {"shift+f"},
+		"[ ]": {"[", "]"}, "shift [ ]": {"shift+[", "shift+]"}, "shift − =": {"shift+-", "shift+="},
 	}
 	if pair := pairs[shown]; pair != nil {
 		return pair

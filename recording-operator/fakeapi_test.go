@@ -42,6 +42,7 @@ const (
 	midiClocksKind   = "midiclocks"
 	synthesizersKind = "synthesizers"
 	mixersKind       = "mixers"
+	sequencersKind   = "sequencers"
 	liveAccessKind   = "clusterrolebindings"
 	clusterRolesKind = "clusterroles"
 )
@@ -67,6 +68,7 @@ var kinds = map[string][2]string{
 	midiClocksKind:   {"midi.liken.sh/v1alpha1", "MidiClock"},
 	synthesizersKind: {"midi.liken.sh/v1alpha1", "Synthesizer"},
 	mixersKind:       {studio.APIVersion, studio.MixerKind},
+	sequencersKind:   {sequencersGroup + "/" + sequencersVersion, "Sequencer"},
 	liveAccessKind:   {"rbac.authorization.k8s.io/v1", "ClusterRoleBinding"},
 	clusterRolesKind: {"rbac.authorization.k8s.io/v1", "ClusterRole"},
 }
@@ -113,6 +115,8 @@ type fakeAPI struct {
 	// protected has the resources whose replacements the API server refuses,
 	// as it does when the writer would grant what it doesn't have.
 	protected map[string]bool
+	// refused counts those replacements.
+	refused int
 
 	// pruned has the fields that the CRD of a kind doesn't have, such as
 	// "mixers commands". A patch of the status loses them.
@@ -529,6 +533,7 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 			a.afterStatusWrite()
 		}
 	case r.Method == http.MethodPut && a.protected[resource]:
+		a.refused++
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = fmt.Fprintf(w, `{"kind":"Status","reason":"Forbidden","message":"%s is forbidden: attempting to grant RBAC permissions not currently held"}`, meta(sent)["name"])
 		return
@@ -542,7 +547,7 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		if resource == liveAccessKind {
 			next["subjects"] = sent["subjects"]
 		}
-		if resource == clusterRolesKind {
+		if resource == clusterRolesKind || resource == rolesKind {
 			next["rules"] = sent["rules"]
 		}
 		merge(meta(next), object{"annotations": meta(sent)["annotations"], "labels": meta(sent)["labels"]})

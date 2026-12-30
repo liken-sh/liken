@@ -33,6 +33,48 @@ var mainRecording = mainPage.with(keyList{
 	"up":    "input=overhead",
 })
 
+// The main page with a clock that stands, and with a click and drums that follow
+// it.
+var clockStands = mainPage.with(keyList{
+	"5": "Sequencer click: {\"muted\":true}",
+	"6": "Sequencer drums: {\"muted\":true}",
+	// There are two styles, so shift+[ is the same as [.
+	"[":       "Sequencer drums: {\"pattern\":\"medium-swing\"}",
+	"]":       "Sequencer drums: {\"pattern\":\"half-time\"}",
+	"shift+]": "Sequencer drums: {\"pattern\":\"medium-swing\"}",
+	"j":       "Recorder: clock{\"startAt\":\"now\",\"stopImmediately\":null}",
+})
+
+// The same page while the clock runs, at 96.
+var clockRuns = clockStands.with(keyList{
+	"j":       "Recorder: clock{\"startAt\":null}",
+	"-":       "Recorder: clock{\"beatsPerMinute\":95}",
+	"=":       "Recorder: clock{\"beatsPerMinute\":97}",
+	"shift+-": "Recorder: clock{\"beatsPerMinute\":86}",
+	"shift+=": "Recorder: clock{\"beatsPerMinute\":106}",
+	"b":       "clock taps=1",
+	"r":       "Recorder: clock{\"beats\":3,\"unit\":4}",
+})
+
+// The same page in a session, with a synthesizer, in 3/4. The drums are lit, and
+// play their only waltz.
+var clockRecording = clockRuns.with(keyList{
+	"5": "Mixer desk: inputs 13,14 muted=true",
+	"6": "Sequencer click: {\"muted\":true}",
+	"7": "Sequencer drums: {\"muted\":true}",
+	"m": "Sequencer drums: {\"muted\":true}",
+	"r": "Recorder: clock{\"beats\":6,\"unit\":8}",
+	"[": "", "]": "", "shift+]": "", "enter": "",
+	"down": "nothing", "up": "sequencer=click",
+})
+
+var clockAt100 = keyList{
+	"-":       "Recorder: clock{\"beatsPerMinute\":99}",
+	"=":       "Recorder: clock{\"beatsPerMinute\":101}",
+	"shift+-": "Recorder: clock{\"beatsPerMinute\":90}",
+	"shift+=": "Recorder: clock{\"beatsPerMinute\":110}",
+}
+
 // The keys of the tempo, for a song with a click at 100.
 var tempoKeys = keyList{
 	"-":       "player mix; Song: click.beatsPerMinute=99",
@@ -176,15 +218,42 @@ func fullField() keyList {
 
 func keysOfThePages() map[string]keyList {
 	return map[string]keyList{
-		"main-ready":                             mainPage,
-		"main-help":                              mainHelpKeys(),
-		"main-help-pads":                         mainHelpKeys(),
-		"main-pads-lost":                         mainPage,
-		"main-mute-refused":                      mainRefused(),
-		"main-recording":                         mainRecording,
-		"main-recording-direct":                  mainRecording.with(keyList{"s": "Mixer desk: inputs 17,18 muted=true"}),
-		"main-split":                             mainPage.with(keyList{"s": "Mixer desk: inputs 17,18 muted=false"}),
-		"main-direct":                            mainPage.with(keyList{"s": "Mixer desk: inputs 17,18 muted=true"}),
+		"main-ready":               mainPage,
+		"main-help":                mainHelpKeys(),
+		"main-help-pads":           mainHelpKeys(),
+		"main-pads-lost":           mainPage,
+		"main-mute-refused":        mainRefused(),
+		"main-recording":           mainRecording,
+		"main-recording-direct":    mainRecording.with(keyList{"s": "Mixer desk: inputs 17,18 muted=true"}),
+		"main-split":               mainPage.with(keyList{"s": "Mixer desk: inputs 17,18 muted=false"}),
+		"main-direct":              mainPage.with(keyList{"s": "Mixer desk: inputs 17,18 muted=true"}),
+		"main-clock-ready":         clockStands,
+		"main-clock-cant-start":    clockStands.with(keyList{"j": "complaint=The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in"}),
+		"main-clock-starting":      clockStands.with(keyList{"j": ""}),
+		"main-clock-count-in":      clockRuns.with(clockAt100),
+		"main-clock-running":       clockRuns.with(keyList{"5": "Sequencer click: {\"muted\":false}"}),
+		"main-clock-without-a-bar": clockRuns,
+		"main-clock-last-bar":      clockRuns.with(keyList{"j": ""}),
+		"main-clock-help":          clockHelpKeys(),
+		"main-clock-help-pads":     clockHelpKeys(),
+		"main-clock-song":          clockRuns.with(clockAt100).with(keyList{"s": "Mixer desk: inputs 17,18 muted=false"}),
+		"main-clock-parts": clockRuns.with(keyList{
+			"5": "Mixer desk: inputs 13,14 muted=true", "6": "Sequencer click: {\"muted\":true}", "7": "Sequencer drums: {\"muted\":true}",
+		}),
+		"main-clock-crowded": clockRuns.with(crowdedInputKeys()),
+		"main-clock-bass-help": clockHelpKeys().with(keyList{
+			"5": "Sequencer bass: {\"muted\":true}; help=false", "6": "Sequencer click: {\"muted\":true}; help=false", "7": "Sequencer drums: {\"muted\":true}; help=false",
+			"[":       "Sequencer bass: {\"pattern\":\"walking\"}; help=false",
+			"]":       "Sequencer bass: {\"pattern\":\"medium-swing\"}; Sequencer drums: {\"pattern\":\"medium-swing\"}; help=false",
+			"shift+[": "Sequencer bass: {\"pattern\":\"medium-swing\"}; Sequencer drums: {\"pattern\":\"medium-swing\"}; help=false", "shift+]": "",
+		}),
+		"main-clock-no-pattern": clockRuns.with(keyList{"[": "", "]": "", "shift+]": "", "r": "Recorder: clock{\"beats\":4,\"unit\":4}"}),
+		"main-clock-recording":  clockRecording,
+		"main-clock-not-ready": clockStands.with(keyList{
+			"7": "Sequencer piano: {\"muted\":true}", "shift+]": "",
+			"[": "Sequencer drums: {\"pattern\":\"slow-waltz\"}",
+			"]": "Sequencer drums: {\"pattern\":\"slow-waltz\"}",
+		}),
 		"the main page with the parts of a song": mainPage.with(keyList{"b": "flip the part bass", "g": "flip the part guitar"}),
 		"the main page with some mutes": {
 			"/": "help=true", "enter": "page=songs", "space": "press the room",
@@ -418,6 +487,28 @@ func mainHelpKeys() keyList {
 		"down": "help=false; input=bass", "enter": "page=songs",
 		"m": "Mixer desk: inputs 9 muted=true; help=false", "space": "press the room; help=false",
 	})
+}
+
+// Twelve more inputs come before the click and the drums.
+func crowdedInputKeys() keyList {
+	return keyList{
+		"5": "Mixer desk: inputs kick muted=true", "6": "Mixer desk: inputs snare muted=true",
+		"7": "Mixer desk: inputs tom-1 muted=true", "8": "Mixer desk: inputs tom-2 muted=true",
+		"9": "Mixer desk: inputs tom-3 muted=true", "0": "Mixer desk: inputs ride muted=true",
+		"shift+1": "Mixer desk: inputs room-1 muted=true", "shift+2": "Mixer desk: inputs room-2 muted=true",
+		"shift+3": "Mixer desk: inputs piano muted=true", "shift+4": "Mixer desk: inputs organ muted=true",
+		"shift+5": "Mixer desk: inputs acoustic muted=true", "shift+6": "Mixer desk: inputs talkback muted=true",
+		"shift+7": "Sequencer click: {\"muted\":true}", "shift+8": "Sequencer drums: {\"muted\":true}",
+	}
+}
+
+// The same for the clock.
+func clockHelpKeys() keyList {
+	keys := keyList{}
+	for key, does := range clockRuns {
+		keys[key] = does + "; help=false"
+	}
+	return keys.with(mainHelpKeys())
 }
 
 // The bass can't be muted, and its key says why.

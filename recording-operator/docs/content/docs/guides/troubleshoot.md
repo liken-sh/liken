@@ -1,6 +1,6 @@
 ---
 title: Troubleshoot a session
-weight: 30
+weight: 31
 description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, PadsReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the pads of a MIDI keyboard do nothing, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it comes some seconds late, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
@@ -737,6 +737,24 @@ starts again by itself, so set a new `startAt` after you repair what is wrong:
 kubectl -n music describe pod -l app.kubernetes.io/component=conductor
 kubectl -n music logs deployment/practice-conductor --all-containers
 ```
+
+### The drums or the click don't play
+
+The rows below the inputs and the key `J` are there with `spec.clock` of the `Recorder`.
+[Play with a click and drums](/docs/guides/play-with-drums/#when-it-doesnt-play) has what
+the screen says and what to do. Nothing here has an effect on the space bar or a session.
+
+- **No row, and `J` says that nothing plays on the clock.** The screen reads the
+  `Sequencer`s of its own namespace. Compare the `clock` in their `spec` with the name in
+  `spec.clock` of the `Recorder`.
+- **A key does nothing, and the foot says that the API server refused it.** The operator
+  gives the access in a `Role` named after the `Recorder`, such as `practice-clock-keys`.
+  Without `midi-operator`, or with older manifests of this operator, it can't create it,
+  and its log says why. Apply the [base](/docs/guides/install/#1-apply-the-base) of the
+  operator's version again.
+- **The screen says `playing` without a bar.** It can't reach the pod that sends the
+  beat. A `NetworkPolicy` that denies incoming traffic in the namespace is the usual cause.
+  The address is in `status.conductorAddress`.
 
 ### The screen is dark or shows Unknown
 

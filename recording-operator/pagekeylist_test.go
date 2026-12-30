@@ -198,6 +198,16 @@ func said(each effect) string {
 		return out
 	case writeSong:
 		return ""
+	case writeClock:
+		if at, is := do.Fields["startAt"].(string); is && at != "" {
+			do.Fields = maps.Clone(do.Fields)
+			do.Fields["startAt"] = "now"
+		}
+		body, _ := json.Marshal(do.Fields)
+		return "Recorder: clock" + string(body)
+	case writeSequencer:
+		body, _ := json.Marshal(do.Fields)
+		return "Sequencer " + do.Name + ": " + string(body)
 	}
 	return fmt.Sprintf("an effect without a name: %T", each)
 }
@@ -273,9 +283,15 @@ func changed(path string, before, after any) []string {
 func (e *evening) state() map[string]string {
 	p := e.p
 	out := map[string]string{"page": p.id(), "help": fmt.Sprint(p.help), "note": p.note, "complaint": p.complaint, "choice": p.choice}
-	if row := p.litInput(e.f); row != nil {
-		out["input"] = row.name
+	if rows := e.f.mainRows(); len(rows) > 0 {
+		switch lit := rows[p.litRow(rows)]; {
+		case lit.input != nil:
+			out["input"] = lit.input.name
+		default:
+			out["sequencer"] = lit.sequencer.Metadata.Name
+		}
 	}
+	out["clock taps"] = fmt.Sprint(len(p.clock.taps))
 	if p.field != nil {
 		out["text"] = p.field.text
 	}

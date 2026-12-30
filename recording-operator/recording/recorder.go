@@ -31,8 +31,8 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen, Live, Tuner, PlayAlong, Layers, Pads, and Clock, so an edit
-// applies to the next session.
+// field but Screen, Live, Tuner, PlayAlong, Layers, Pads, and Clock, so an edit applies
+// to the next session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
 	Channels Channels `json:"channels,omitzero"`
@@ -52,8 +52,7 @@ type RecorderSpec struct {
 
 	Layers *Layers `json:"layers,omitempty"`
 
-	Pads *Pads `json:"pads,omitempty"`
-
+	Pads  *Pads  `json:"pads,omitempty"`
 	Clock *Clock `json:"clock,omitempty"`
 }
 
@@ -208,6 +207,10 @@ type RecorderStatus struct {
 	// PlayerAddress is where the player of the layers serves its state, as
 	// ip:port. It is empty while no player runs.
 	PlayerAddress string `json:"playerAddress,omitempty"`
+
+	// ConductorAddress is where the conductor of the clock serves its state, as
+	// ip:port. It is empty while no conductor runs.
+	ConductorAddress string `json:"conductorAddress,omitempty"`
 
 	// PlayAlong is absent until the splitter has read the model of the spec.
 	PlayAlong *PlayAlongStatus `json:"playAlong,omitempty"`

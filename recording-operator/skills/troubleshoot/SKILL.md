@@ -739,6 +739,24 @@ kubectl -n music describe pod -l app.kubernetes.io/component=conductor
 kubectl -n music logs deployment/practice-conductor --all-containers
 ```
 
+### The drums or the click don't play
+
+The rows below the inputs and the key `J` are there with `spec.clock` of the `Recorder`.
+[Play with a click and drums](https://liken.sh/recording/docs/guides/play-with-drums/#when-it-doesnt-play) has what
+the screen says and what to do. Nothing here has an effect on the space bar or a session.
+
+- **No row, and `J` says that nothing plays on the clock.** The screen reads the
+  `Sequencer`s of its own namespace. Compare the `clock` in their `spec` with the name in
+  `spec.clock` of the `Recorder`.
+- **A key does nothing, and the foot says that the API server refused it.** The operator
+  gives the access in a `Role` named after the `Recorder`, such as `practice-clock-keys`.
+  Without `midi-operator`, or with older manifests of this operator, it can't create it,
+  and its log says why. Apply the [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the
+  operator's version again.
+- **The screen says `playing` without a bar.** It can't reach the pod that sends the
+  beat. A `NetworkPolicy` that denies incoming traffic in the namespace is the usual cause.
+  The address is in `status.conductorAddress`.
+
 ### The screen is dark or shows Unknown
 
 A screen that has shown Ready for 10 minutes

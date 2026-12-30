@@ -63,6 +63,9 @@ type facts struct {
 	// layersAt is where people hear the layers of a song and the click.
 	layersAt playbackInputs
 
+	// clock is what the Sequencers of the room follow.
+	clock clockFacts
+
 	// keyboardLost means that there is no keyboard, and keyboard counts the times
 	// that one was found.
 	keyboardLost bool

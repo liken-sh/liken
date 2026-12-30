@@ -67,7 +67,7 @@ rules:
   # operator can't write a permission into a Role that it doesn't have.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [roles]
-    verbs: [get, list, watch, create, delete]
+    verbs: [get, list, watch, create, update, delete]
   # RBAC refuses a RoleBinding to a role with permissions that its creator
   # doesn't have, unless the creator may bind that role. This rule names
   # its own roles, so the operator can't bind any other.
@@ -114,6 +114,13 @@ rules:
   - apiGroups: [midi.liken.sh]
     resources: [midiclocks]
     verbs: [list, watch]
+  # The Role of a Recorder with a screen and spec.clock lets the screen's pod
+  # read the Sequencers of its namespace, and patch the ones that follow its
+  # clock. The operator updates the names in that Role. It never patches a
+  # Sequencer itself, and has the verb because it can't give one that it lacks.
+  - apiGroups: [midi.liken.sh]
+    resources: [sequencers]
+    verbs: [list, watch, patch]
   # The wiring of a session comes from its Studio.
   - apiGroups: [studio.liken.sh]
     resources: [studios]

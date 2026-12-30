@@ -140,6 +140,7 @@ type control struct {
 	// padsWorked is when a hit of a pad last counted, or when control began to want
 	// the pads. It is zero without pads.
 	padsWorked time.Time
+	played     playedParts
 
 	// tuner is nil while there is nothing to hear or no tuner that could.
 	// tunedFrom is what a person calls the interface, noted has the last note of
@@ -166,6 +167,12 @@ type control struct {
 	// rack has the Mixers, and song what they say about the two ways to hear a song.
 	rack rack
 	song songSwitch
+
+	// clock has the Sequencers of the room and where its bar is, and specs what the
+	// keys change of both.
+	clock       clockKit
+	specs       specWrites
+	specAnswers chan specAnswer
 
 	// about is the UID of the shown session and whether it is active, since
 	// is when that began, and seconds and gaps are its last known length and
@@ -198,9 +205,9 @@ func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard 
 		namespace: namespace, recorder: recorder, transport: transport, patient: transport, keyboard: keyboard, log: log,
 		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
 		screen:  newScreenServer(history), overview: history, began: time.Now(),
-		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{},
+		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{}, played: playedParts{},
 		keys: newKeyQueue(), pages: &pages{}, answers: make(chan answer, 1), partAnswers: make(chan partAnswer, 1), roomAnswers: make(chan roomAnswer),
-		waves: newWaves(transport), known: facts{noSongs: true},
+		waves: newWaves(transport), known: facts{noSongs: true}, specs: specWrites{}, specAnswers: make(chan specAnswer),
 	}
 	c.screen.waves = c.waves
 	return c
@@ -255,6 +262,7 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 			c.layers.watch.done()
 		}
 		c.rack.done()
+		c.clock.done()
 		c.live.Wait()
 		if c.feed != nil {
 			c.feed.stop()
@@ -297,6 +305,8 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 			c.receive(result)
 		case result := <-c.partAnswers:
 			c.receiveLetters(ctx, result)
+		case result := <-c.specAnswers:
+			c.receiveSpec(result)
 		}
 		c.turnPages(ctx, key, room)
 		c.show(repeat)
@@ -329,6 +339,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.lookSwitch(ctx)
 	c.lookPlayAlong(ctx)
 	c.lookLayers(ctx)
+	c.lookClock(ctx)
 }
 
 // listen follows the recorder of the shown session.
@@ -424,7 +435,7 @@ func (c *control) show(repeat bool) {
 	c.drawTuner(&next, now)
 	c.drawPlayAlong(&next, now)
 	c.drawPage(&next, now)
-	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil
+	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil || c.pages.clockGoes(c.facts(now))
 	next.Dark = c.dark.covers(next, c.seen.recorder, waits, c.activity(now), now)
 
 	c.due = nil

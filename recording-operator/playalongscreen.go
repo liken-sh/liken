@@ -53,6 +53,9 @@ type picturedBacking struct {
 	// Saved is whether the song is being saved with the session. A splitter that
 	// rests has nothing to save.
 	Saved bool `json:"saved,omitempty"`
+	// Rests means that no letter takes a part out now, because the clock of the
+	// room runs and has the keys.
+	Rests bool `json:"rests,omitempty"`
 }
 
 // backingWait is what control knows about when the song began to come in. The

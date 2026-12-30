@@ -134,6 +134,9 @@ func (o *operator) pass(ctx context.Context) error {
 		existing[clockKey(&each)] = true
 		c.recorders[each.Metadata.Namespace+"/"+each.Metadata.Name] = &recorders[index]
 	}
+	for index := range recorders {
+		existing[clockAccessKey(&recorders[index])] = true
+	}
 	forget(o.refusals, existing)
 	forget(o.volumes, existing)
 	o.splitters.keepOnly(existing)
@@ -169,7 +172,7 @@ func (o *operator) pass(ctx context.Context) error {
 			break
 		}
 		each := &recorders[index]
-		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.settleTuner(each, c, tuners), o.settlePlayback(each, c, mutes)); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.settleTuner(each, c, tuners), o.settlePlayback(each, c, mutes), o.settleClockAccess(each)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}

@@ -1,6 +1,8 @@
 # 12, Play with sequencers
 
-Proposed on 2026-12-29. Build 1, the conductor, was built on 2026-12-29. The other three aren't.
+Proposed on 2026-12-29. Build 1, the conductor, and build 2, the page, were built on
+2026-12-29. The other two aren't. A room with a mixer and a synthesizer hasn't played with
+them yet.
 [Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea, and
 [`midi-operator` plan 02](../../midi-operator/plans/02-a-clock-and-sequencers.md) the
 clock and the kind `Sequencer`.
@@ -79,30 +81,56 @@ conductor's pod too.
 ## Build 2: the page
 
 The rows of the sequencers are below the inputs, one for each `Sequencer` that follows
-this clock in the `Recorder`'s namespace. They need `spec.layers`, as the rows of the
-inputs do.
+this clock in the `Recorder`'s namespace. They don't need `spec.layers`: a room without it
+has the rows of the sequencers and their keys, and no row of an input can be selected.
+While the clock runs, the beat, the bar, and the tempo have the place of the tuner's
+letter. The chart of the pitch goes on.
 
 ```
  Ready                                             space  record the room
+ 96 bpm · 4/4
+ 2        bar 5
  1  guitar     in 1         ~~~~~~~~
  2  vocal      in 9
- 3  drums      rock · straight eighths     96 bpm   4/4   bar 5
- J stop   [ ] pattern   − = tempo   B tap   R 4/4   / keys
+ 3  drums                   rock · straight eighths
+ − = tempo   B tap   R 4/4   [ ] pattern   J stop the clock   / keys
 ```
 
 | Key | What it writes |
 |---|---|
 | `J` | `clock.startAt`, or takes it away when `status.clock` says that the clock runs |
 | `−` `=`, `B`, `R` | The clock's tempo, by one or by tapping, and its meter. Only while it runs |
-| `[` `]` | `pattern` of the selected `Sequencer`, or of the first one. With shift, the next style |
+| `[` `]` | `pattern` of the selected `Sequencer`, or of several that go together. With shift, the next style |
 | `M`, a digit | `muted` of that `Sequencer` |
 
-- After a press, `J` waits for the status to change, for at most 5 seconds.
+- **The patterns of several programs go together.** A bass names its patterns after the drum
+  patterns that they are for. Without a selected `Sequencer`, `[` `]` go through the list of
+  the one that was changed last, or of the first one with styles. Every other one that plays
+  the same pattern and has the next one too moves with it, in the same bar unless the bar ends
+  between the writes. A selected one changes alone.
+- After a press, `J` waits for the status to change, for at most 5 seconds. A second press
+  within 0.7 seconds does nothing, as with the space bar.
+- A start that the conductor refuses is news only while `J` waits for it. A conductor that
+  begins in the morning refuses the start of the evening before, too.
+- The bar with the level is away while the clock runs. Below the beat it looks like the way
+  through the bar.
 - `B` can also be the bass of a phone song. `J` and `[` `]` come before a part of the song only
   with `spec.clock`, and `B` and `R` only while the clock runs. The line with the parts is dim
   then. The tempo is written once, after the last tap.
-- `control` only writes these fields. It sends nothing to the conductor or to a sequencer,
-  and a row shows what their status says.
+- A row shows the name of a pattern with a space for each hyphen, and the object keeps the
+  name. A `Sequencer` without `pattern` shows no words there.
+- `control` only writes these fields. It sends nothing to the conductor or to a sequencer.
+  A row shows a new value at once, and what the object says when the write failed.
+- The bar is in no status, because it changes too often. `control` reads it from the
+  conductor's `GET /state`, whose address is in `status.conductorAddress`, as the player's
+  is. It counts the beats from there with its own clock, and never past the end of the
+  bar. Without the conductor, the page says `playing`.
+- A `Role` for each `Recorder` names what the keys may patch: this `Recorder`, and the
+  `Sequencer`s that follow its clock. The operator changes the names when a `Sequencer`
+  comes or goes.
+- A synthesizer in Performance mode can have 16 parts. With more than 4, only the ones that
+  something plays have a row: the channel of a `Sequencer`, and one that a keyboard played in
+  the last 5 minutes.
 - An input and a `Sequencer` can have the same name, so the page tells rows apart by kind
   and name.
 - The screen stays lit while the clock runs. After 30 minutes without a key and without a
@@ -152,8 +180,8 @@ when they have every virtual cable. For that, `midi-operator` says how many cabl
 before a first `Sequencer` can exist, and keeps the first card for recordings. The operator then starts the recorder without its MIDI
 claim at once when there are too few, and `NotesCaptured` says why.
 
-`AGENTS.md` says that the keys write four things and nothing else. This plan adds the clock
-and the `Sequencer`, and `control` gets the right to patch those two.
+`AGENTS.md` lists what the keys write. This plan added the clock and the `Sequencer`, and
+`control` got the right to patch those two.
 
 ## What comes right after
 

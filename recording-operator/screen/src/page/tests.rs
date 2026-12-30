@@ -4,7 +4,9 @@ use serde_json::json;
 
 fn row(name: &str, small: &[&str], value: &str) -> Row {
     Row {
-        place: grid::lay(&[None], None, 1080. - grid::FOOT).rows.remove(0),
+        place: grid::lay(&[None], None, 0, 1080. - grid::FOOT)
+            .rows
+            .remove(0),
         name: name.into(),
         small: small.iter().map(ToString::to_string).collect(),
         value: value.into(),
@@ -13,13 +15,14 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
         tracks: Vec::new(),
         backing: false,
         notes: None,
+        plays: None,
         mark: None,
     }
 }
 
 /// The grid of this many inputs, and the width of its labels.
 fn label(inputs: usize) -> (Grid, f32) {
-    let grid = grid::lay(&vec![None; inputs], None, 1080. - grid::FOOT);
+    let grid = grid::lay(&vec![None; inputs], None, 0, 1080. - grid::FOOT);
     let lane = Lane::of(&Layout::new(Size::new(1920., 1080.)), &grid, 0, 0.);
     (grid, lane.number - lane.left)
 }

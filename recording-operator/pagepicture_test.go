@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,7 +107,7 @@ func namingGuitar2(t *testing.T) *evening {
 
 // examplePages has the evening of each example.
 func examplePages() map[string]func(t *testing.T) *evening {
-	return map[string]func(t *testing.T) *evening{
+	pages := map[string]func(t *testing.T) *evening{
 		"main-ready": newEvening,
 		"main-help": func(t *testing.T) *evening {
 			e := newEvening(t)
@@ -297,12 +298,16 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			return e
 		},
 	}
+	maps.Copy(pages, clockExamples())
+	return pages
 }
 
 func TestTheExamplesOfThePages(t *testing.T) {
 	cases := examplePages()
 	// The message of any other example is the one of the room.
 	messages := map[string]string{
+		"main-clock-cant-start": "The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in",
+
 		"main-mute-refused":  "Can't mute bass from here. It would silence the recording too",
 		"song-player-failed": "You can't hear the layers. The Sink liken.audio.card0-pcm0p is gone. Check that the mixer is on",
 	}

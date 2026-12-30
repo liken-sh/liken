@@ -74,6 +74,10 @@ type watched struct {
 	// API server refused to list them.
 	midiClocks    *informer.Collection
 	refusedClocks *atomic.Bool
+	// sequencers are only for the access of the keys, and refusedSequencers is true
+	// once the API server refused to list them.
+	sequencers        *informer.Collection
+	refusedSequencers *atomic.Bool
 
 	// refusedTuner is true once the API server refused to list the role or
 	// the binding of the tuners.
@@ -91,7 +95,7 @@ func (w watched) needed() []*informer.Collection {
 }
 
 func (w watched) all() []*informer.Collection {
-	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding, w.midiClocks)
+	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding, w.midiClocks, w.sequencers)
 }
 
 // synced reports whether every store that a pass needs is complete. A pass
@@ -169,6 +173,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 			},
 		})
 	}
+	refusedSequencers := &atomic.Bool{}
 	refusedTuner, refusedRoles, refusedSongs, refusedMutes := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
 	refusedClocks := &atomic.Bool{}
 	o.watched = watched{
@@ -189,6 +194,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		synthesizers: informer.Start(ctx, watcher, all(synthesizersResource), informer.Options{Synced: asked, Absent: apierrors.IsNotFound, ListFailed: func(error) { asked() }}),
 
 		askedSynthesizers: askedSynthesizers,
+
+		// The kind Sequencer is absent without midi-operator.
+		sequencers:        optional(all(sequencersResource), markHandler(signal, sequencerMark), refusedSequencers, apierrors.IsNotFound),
+		refusedSequencers: refusedSequencers,
 
 		liveAccess: follow(named(liveAccessResource, liveRole), anyChange(signal), nil),
 

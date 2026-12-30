@@ -34,7 +34,11 @@ type pages struct {
 	// songs, by its uid. Both are empty until somebody lights one.
 	input  string
 	choice string
-	song   *openedSong
+	// sequencer is the lit Sequencer of the main page. An input is lit while it is
+	// empty.
+	sequencer string
+	clock     roomClock
+	song      *openedSong
 	// field is the name that somebody types, and nil without one. After one that
 	// closed by itself, no key works until numbUntil.
 	field     *nameField
@@ -129,6 +133,7 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	}
 	p.idle.used(f.now)
 	naming := p.field != nil
+	p.clock.usedAt = f.now
 	p.checkField(f)
 	if k.pad && naming {
 		// Nobody types with a pad.
@@ -154,7 +159,7 @@ func (p *pages) press(f facts, k keyPress) []effect {
 		return p.settle(f)
 	}
 	name := keyNames[k.code]
-	if part := f.parts[k.code]; p.id() == pageMain && part != "" && !slices.Contains(mainKeys, name) {
+	if part := p.partOn(f, k.code); part != "" {
 		p.do(flipPart{Name: part})
 		return p.settle(f)
 	}
@@ -179,6 +184,27 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	return p.settle(f)
 }
 
+// partOn returns the part of a song that a key takes out or brings back now. The
+// keys of the clock come first, and no letter is a part while the clock runs.
+func (p *pages) partOn(f facts, code uint16) string {
+	name := keyNames[code]
+	if p.id() != pageMain || slices.Contains(mainKeys, name) || f.clock.wanted != nil && slices.Contains(clockKeys, name) || p.clockGoes(f) {
+		return ""
+	}
+	return f.parts[code]
+}
+
+// partsOn returns the parts whose letters do something now.
+func (p *pages) partsOn(f facts) map[uint16]string {
+	parts := map[uint16]string{}
+	for code := range f.parts {
+		if name := p.partOn(f, code); name != "" {
+			parts[code] = name
+		}
+	}
+	return parts
+}
+
 // repeats reports whether a key goes on while somebody holds it. In a field, only
 // backspace does.
 func (p *pages) repeats(code uint16) bool {
@@ -194,6 +220,7 @@ func (p *pages) tick(f facts) []effect {
 	if !f.now.Before(p.complaintUntil) {
 		p.complaint = ""
 	}
+	p.followClock(f)
 	if !f.asksForLayers() {
 		if p.song != nil {
 			p.closeSong(f)
@@ -280,7 +307,7 @@ func (p *pages) keys(f facts) []uint16 {
 	}
 	if p.id() == pageMain {
 		for code := range f.parts {
-			if !slices.Contains(codes, code) {
+			if p.partOn(f, code) != "" && !slices.Contains(codes, code) {
 				codes = append(codes, code)
 			}
 		}
@@ -306,7 +333,7 @@ func (p *pages) digits(f facts) []int {
 		}
 	case p.open == pageSongs:
 	default:
-		for index := range f.mutableRows() {
+		for index := range f.mainRows() {
 			rows = append(rows, index)
 		}
 	}

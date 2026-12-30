@@ -68,7 +68,7 @@ func (o *operator) settleClock(r *recording.Recorder, c *cluster) ([]string, err
 			return nil, err
 		}
 		return nil, o.updateRecorder(r, func(s *recording.RecorderStatus) {
-			s.Clock = nil
+			s.Clock, s.ConductorAddress = nil, ""
 			dropCondition(s, conditionClockReady)
 		})
 	}
@@ -78,7 +78,7 @@ func (o *operator) settleClock(r *recording.Recorder, c *cluster) ([]string, err
 		if err := errors.Join(o.removeConductor(r), o.removeClaims(r, componentConductor)); err != nil {
 			return nil, err
 		}
-		return nil, o.reportClock(r, wish, nil, &why.waiting)
+		return nil, o.reportClock(r, wish, nil, "", &why.waiting)
 	}
 	// A conductor that runs goes on while the answer is on its way.
 	needed := used
@@ -101,15 +101,16 @@ func (o *operator) settleClock(r *recording.Recorder, c *cluster) ([]string, err
 	if err := o.removeClaims(r, componentConductor, needed...); err != nil {
 		return nil, err
 	}
-	state, unready, err := o.conductorPodState(r, c, wanted)
+	state, address, unready, err := o.conductorPodState(r, c, wanted)
 	if err != nil {
 		return nil, err
 	}
-	return needed, o.reportClock(r, wish, state, cmp.Or(locked, unready))
+	return needed, o.reportClock(r, wish, state, address, cmp.Or(locked, unready))
 }
 
-// conductorPodState returns what the conductor said, or why it says nothing.
-func (o *operator) conductorPodState(r *recording.Recorder, c *cluster, wanted *recording.Clock) (*conductorState, *waiting, error) {
+// conductorPodState returns what the conductor said and where it says it, or why it
+// says nothing.
+func (o *operator) conductorPodState(r *recording.Recorder, c *cluster, wanted *recording.Clock) (*conductorState, string, *waiting, error) {
 	p, why, err := o.programPod(r, componentConductor, conductorName(r), followClockContainer, reasonConductorStarting)
 	if p != nil && why == nil {
 		why = o.cantStart(p, containerStatus(p, conductorContainer))
@@ -119,18 +120,19 @@ func (o *operator) conductorPodState(r *recording.Recorder, c *cluster, wanted *
 		if why != nil && why.reason == reasonUnschedulable {
 			why = cmp.Or(o.sentElsewhere(r, c, wanted), why)
 		}
-		return nil, why, err
+		return nil, "", why, err
 	}
-	said := o.conductors.read(r.Metadata.UID, recorderAddress(p))
+	address := recorderAddress(p)
+	said := o.conductors.read(r.Metadata.UID, address)
 	switch {
 	case said.failure != nil:
-		return nil, &waiting{reasonConductorUnreachable, fmt.Sprintf("The conductor in the pod %s doesn't answer the operator: %v", p.Name, said.failure)}, nil
+		return nil, address, &waiting{reasonConductorUnreachable, fmt.Sprintf("The conductor in the pod %s doesn't answer the operator: %v", p.Name, said.failure)}, nil
 	case said.state == nil:
-		return nil, &waiting{reasonConductorStarting, fmt.Sprintf("The conductor in the pod %s hasn't answered yet", p.Name)}, nil
+		return nil, address, &waiting{reasonConductorStarting, fmt.Sprintf("The conductor in the pod %s hasn't answered yet", p.Name)}, nil
 	case said.state.State == conductorConnecting:
-		return nil, &waiting{reasonConductorStarting, fmt.Sprintf("The conductor in the pod %s is starting: %s", p.Name, said.state.Message)}, nil
+		return nil, address, &waiting{reasonConductorStarting, fmt.Sprintf("The conductor in the pod %s is starting: %s", p.Name, said.state.Message)}, nil
 	}
-	return said.state, nil, nil
+	return said.state, address, nil, nil
 }
 
 // sentElsewhere returns who sends the MidiClock when this conductor can't have
@@ -158,14 +160,14 @@ func (o *operator) sentElsewhere(r *recording.Recorder, c *cluster, wanted *reco
 }
 
 // reportClock writes status.clock and ClockReady.
-func (o *operator) reportClock(r *recording.Recorder, wish conductorWish, state *conductorState, why *waiting) error {
+func (o *operator) reportClock(r *recording.Recorder, wish conductorWish, state *conductorState, address string, why *waiting) error {
 	next := conditions.Condition{Type: conditionClockReady, Status: conditions.True, Reason: reasonClockReady,
 		Message: fmt.Sprintf("The conductor can send the MidiClock %s at the speed of the Sink %s", wish.clock, wish.sink)}
 	if why != nil {
 		next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
 	}
 	return o.updateRecorder(r, func(s *recording.RecorderStatus) {
-		s.Clock = nil
+		s.Clock, s.ConductorAddress = nil, address
 		if state != nil {
 			s.Clock = state.status()
 		}

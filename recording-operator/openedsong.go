@@ -101,6 +101,7 @@ type openedSong struct {
 
 // openSong opens a song with its last layer lit.
 func (p *pages) openSong(f facts, song recording.Song) {
+	p.leaveClock(f)
 	p.open, p.help, p.song = pageSong, false, p.takeUp(f, song)
 	p.heard = ""
 }

@@ -93,7 +93,10 @@ kustomization. The base puts these in the cluster:
   interface, so its token gives access to the sound in any case. For the mutes, it
   allows reading every `Mixer` and `patch` on its status for the same reason. A
   policy of `studio-operator` lets that `patch` change
-  [only the commands](https://liken.sh/studio/docs/guides/mute-an-input/#let-a-program-mute-inputs);
+  [only the commands](https://liken.sh/studio/docs/guides/mute-an-input/#let-a-program-mute-inputs).
+  For the keys of [a click and drums](/docs/guides/play-with-drums/), it allows
+  replacing `Role`s, and reading and changing `Sequencer`s, which the operator gives to
+  a screen too and never changes itself;
 - the `ClusterRole` `recorder-control`, which the operator binds to the
   `ServiceAccount` of a screen, in the namespace of its `Recorder`. It
   allows a screen to read the
@@ -102,7 +105,9 @@ kustomization. The base puts these in the cluster:
   destroy audio that isn't archived yet. For a `Recorder` with
   [`spec.playAlong`](/docs/guides/play-along/), the operator creates one more
   `Role` in its namespace, which allows the screen to change that one
-  `Recorder`;
+  `Recorder`. For one with [`spec.clock`](/docs/guides/play-with-drums/), another `Role`
+  allows the same, reading the `Sequencer`s of the namespace, and changing the ones that
+  follow its clock;
 - the `ClusterRole` `recorder-live` and a `ClusterRoleBinding` of the same
   name. It allows reading every `Mixer` and `Synthesizer` of the cluster. The
   operator adds the `ServiceAccount` of each screen whose `Recorder` has
@@ -401,6 +406,36 @@ The splitter has no password. Anyone who can reach its port can see whether a
 song plays, and choose which parts are out. It connects to nothing itself, so it
 needs no rule for outgoing traffic.
 
+### Let the screen reach the clock
+
+This matters only for a `Recorder` with [`spec.clock`](/docs/guides/play-with-drums/).
+The screen reads the bar from the pod that sends the beat. Its pod has the labels of the
+other ones, with `app.kubernetes.io/component: conductor`:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-screen-reads-clock
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: conductor
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: recording-operator
+              app.kubernetes.io/component: screen
+      ports:
+        - { protocol: TCP, port: 8080 }
+```
+
+Without it, everything works, and the screen says `playing` in place of the bar.
+
 ### Let the operator and the screen reach the player
 
 This matters only for a `Recorder` with
@@ -446,8 +481,9 @@ for outgoing traffic.
 
 This matters only for a `Recorder` with
 [`spec.clock`](/docs/guides/play-with-a-midi-clock/). The operator reads what the clock
-does from the conductor, on TCP port 8080. Nothing else connects to it. If a policy
-denies incoming traffic in the namespace of your studio, allow that:
+does from the conductor, on TCP port 8080. The screen connects to
+it too, and has [a policy of its own](#let-the-screen-reach-the-clock). If a policy
+denies incoming traffic in the namespace of your studio, allow the operator's requests:
 
 ```yaml
 apiVersion: networking.k8s.io/v1

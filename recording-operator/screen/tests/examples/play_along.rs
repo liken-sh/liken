@@ -57,7 +57,7 @@ fn playing(surface: (u32, u32), line: &Value) -> Studio {
     studio
 }
 
-fn read(name: &str) -> Value {
+pub fn read(name: &str) -> Value {
     serde_json::from_str(&example(name)).unwrap()
 }
 
@@ -85,7 +85,7 @@ fn names(picture: &RgbImage) -> Vec<(u32, u32)> {
     names
 }
 
-type Area = [u32; 4];
+pub type Area = [u32; 4];
 
 fn area(picture: &RgbImage, [x, y, width, height]: Area) -> RgbImage {
     image::imageops::crop_imm(picture, x, y, width, height).to_image()
@@ -99,7 +99,7 @@ const ROW: Area = [46, 727, 1814, 43];
 const LINE: Area = [46, 773, 1814, 44];
 
 /// How many pixels of this place have this color.
-fn colored(picture: &RgbImage, of: Area, color: iced_winit::core::Color) -> usize {
+pub fn colored(picture: &RgbImage, of: Area, color: iced_winit::core::Color) -> usize {
     pixels(&area(picture, of), color)
 }
 
@@ -156,7 +156,7 @@ fn with_keys(name: &str, synthesizer: bool) -> Value {
 }
 
 /// The lines of pixels that are different.
-fn changed(one: &RgbImage, other: &RgbImage) -> Vec<u32> {
+pub fn changed(one: &RgbImage, other: &RgbImage) -> Vec<u32> {
     let pixels = one.enumerate_pixels();
     let mut lines: Vec<_> = pixels
         .filter(|(x, y, pixel)| *pixel != other.get_pixel(*x, *y))

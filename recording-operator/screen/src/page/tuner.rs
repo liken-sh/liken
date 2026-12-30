@@ -7,6 +7,7 @@ use iced_winit::core::Color;
 
 use super::{
     Canvas, Sheet,
+    grid::Grid,
     lane::{LEFT, Lane},
     note::{self, Accidental},
     pen::Side::*,
@@ -116,6 +117,11 @@ fn strength(over: Option<f64>) -> f32 {
     }
 }
 
+/// The baseline of what is large in the tuner.
+pub fn base(grid: &Grid) -> f32 {
+    Place::of(grid.tuner, grid.dense).base
+}
+
 impl Sheet<'_> {
     fn tuner_place(&self) -> Place {
         let grid = &self.p.fixed.grid;
@@ -144,8 +150,9 @@ impl Sheet<'_> {
         })
     }
 
-    /// Draws the chart and the track of the level at all times, and the player
-    /// in them. Nothing of it moves to another place.
+    /// Draws the chart and the track of the level, and the player in them. Nothing of
+    /// it moves to another place. The level is away while the clock runs, because below
+    /// a beat it looks like the way through the bar.
     pub fn tuner(&self, f: &mut Canvas) {
         let place = self.tuner_place();
         let lane = Lane::whole(&self.layout, self.p.now);
@@ -153,14 +160,16 @@ impl Sheet<'_> {
             self.chart(f, &place, &lane);
         }
         let player = self.player().filter(|_| !self.p.still);
-        self.level(f, &place, &lane, player.map(|(name, _)| name));
+        if self.p.beat.is_none() {
+            self.level(f, &place, &lane, player.map(|(name, _)| name));
+        }
         let Some((name, pitch)) = player else {
             return;
         };
         for note in &pitch.notes {
             self.trace(f, &place, &lane, note);
         }
-        if self.p.count.is_some() {
+        if self.p.count.is_some() || self.p.beat.is_some() {
             return;
         }
         if let Some(said) = self.said(name, pitch) {
@@ -316,7 +325,7 @@ mod tests {
             (vec![None; 80], 2560.),
         ];
         for (studio, height) in studios {
-            let grid = grid::lay(&studio, None, height);
+            let grid = grid::lay(&studio, None, 0, height);
             let place = Place::of(grid.tuner, grid.dense);
             let words = place.base + if grid.dense { 40. } else { 0. };
             let descent = if grid.dense { 8. } else { 11. };

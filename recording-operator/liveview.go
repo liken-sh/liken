@@ -141,6 +141,9 @@ type picturedPart struct {
 	Drums   bool   `json:"drums,omitempty"`
 	Level   *int   `json:"level,omitempty"`
 	Pan     *int   `json:"pan,omitempty"`
+	// Idle means that nothing plays the part, and that the instrument has too many
+	// parts to show them all (playedparts.go).
+	Idle bool `json:"idle,omitempty"`
 }
 
 // draw returns the instrument with its notes. book is nil when no listener

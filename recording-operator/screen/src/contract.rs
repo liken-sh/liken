@@ -91,6 +91,9 @@ pub struct Page {
     pub chart: Option<Chart>,
     /// The number of a count-in or a lead-in.
     pub count: Option<Count>,
+    /// Where the clock of the room is, while it runs. Only on the main page.
+    #[serde(default, deserialize_with = "known")]
+    pub clock: Option<Clock>,
     #[serde(default)]
     pub foot: Vec<Hint>,
     /// The list of all keys. While it is there, it has the place of the rows.
@@ -162,6 +165,8 @@ pub enum RowKind {
     Click,
     Layer,
     New,
+    /// A program that plays an instrument on the clock of the room.
+    Sequencer,
     /// A kind that this program doesn't know.
     #[default]
     #[serde(other)]
@@ -206,6 +211,21 @@ pub struct Count {
     pub words: String,
     #[serde(default)]
     pub dim: bool,
+}
+
+/// Where the clock of the room is.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Clock {
+    /// The tempo and the meter.
+    pub tempo: String,
+    /// The bar, or what the clock does.
+    pub place: String,
+    /// Absent while nobody knows it.
+    pub beat: Option<u32>,
+    /// The beats are counted for somebody who begins.
+    #[serde(default)]
+    pub count_in: bool,
 }
 
 /// Some keys and what they do.
@@ -297,6 +317,8 @@ pub struct PlayAlong {
     pub heard: Option<Heard>,
     /// A recorder is saving what is heard.
     pub saved: bool,
+    /// The letters of the parts do nothing now, because the clock of the room runs.
+    pub rests: bool,
 }
 
 /// What the player hears since the line before, in dBFS.
@@ -392,6 +414,13 @@ pub struct Instrument {
     pub channels: Vec<Channel>,
 }
 
+impl Instrument {
+    /// The parts that have a row.
+    pub fn played(&self) -> Vec<&Part> {
+        self.parts.iter().filter(|part| !part.idle).collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
 pub struct Part {
@@ -402,6 +431,9 @@ pub struct Part {
     pub level: u8,
     pub pan: i8,
     pub drums: bool,
+    /// Nobody plays it, and the instrument has so many parts that it has no row.
+    /// An older `control` never says it.
+    pub idle: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]

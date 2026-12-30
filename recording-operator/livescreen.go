@@ -156,6 +156,7 @@ func (c *control) drawLive(p *picture, now time.Time) {
 	if !c.view.shows.Notes {
 		return
 	}
+	keep := p.Session != nil || c.pages.clockGoes(c.facts(now))
 	for _, each := range c.view.instruments {
 		var drawn picturedInstrument
 		if c.notes == nil {
@@ -164,6 +165,9 @@ func (c *control) drawLive(p *picture, now time.Time) {
 			c.notes.read(func(book *notebook) { drawn = each.draw(book) })
 		}
 		drawn.Saving = savesNotes(c.seen.shown, c.heard.current(now), each)
+		if each.synthesizer != nil {
+			c.played.mark(&drawn, each.synthesizer.Metadata.Name, c.clock.all, keep, now)
+		}
 		p.Instruments = append(p.Instruments, drawn)
 	}
 }

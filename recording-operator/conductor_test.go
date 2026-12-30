@@ -56,9 +56,11 @@ func (w *world) clockRoom(t *testing.T, changes ...func(*recording.Recorder)) {
 	w.offerScreen(t, append([]func(*recording.Recorder){clocking}, changes...)...)
 }
 
-func clockSelector(t *testing.T) string {
+func clockSelector(t *testing.T) string { return clockSelectorOf(t, clockName) }
+
+func clockSelectorOf(t *testing.T, name string) string {
 	t.Helper()
-	return newClockClaim(new(practice()), clockName).Spec.Devices.Requests[0].Exactly.Selectors[0].CEL.Expression
+	return newClockClaim(new(practice()), name).Spec.Devices.Requests[0].Exactly.Selectors[0].CEL.Expression
 }
 
 // conduct runs the pod of the conductor too.
