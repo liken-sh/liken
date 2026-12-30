@@ -688,6 +688,11 @@ If you went back while a session was still running:
   song.** It refuses the session, or drops what the session knows about the clock of the
   files. Run the newer version again to archive it.
 
+A song keeps its bars on the sound after a moment that the session lost with the `breaks` of
+its takes. A `control` of `2026.12.30-006` or before doesn't know them, and removes them when
+somebody deletes or records a take. Copy such a song before you go back:
+`kubectl -n music get songs -o yaml > songs.yaml`.
+
 The recorder's image has to go with the operator, also if you set `RECORDER_IMAGE` yourself.
 A recorder before `2026.12.27-001` refuses a session with a clock, with a song to play along
 to, or for a song in layers, and records nothing. One before `2026.12.30-001` can't write the
