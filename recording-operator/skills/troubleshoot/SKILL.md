@@ -758,7 +758,7 @@ starts again by itself, so set a new `startAt` after you repair what is wrong.
 | `SinkLost` | The mixer went away, or stood still for more than half a second. |
 | `DeviceFailed` | The virtual MIDI port didn't open, or refused a message. Look at the `midi-operator-node` pod of that machine. |
 | `DeviceFull` | A program that follows the clock has stopped reading it, and the port is full. |
-| `Late` | The machine gave the conductor no time for half a second. Something else uses all of its processors. |
+| `Late` | The machine gave the conductor no time for half a second. Something else uses all of its processors. The log of the container `conductor` says how late the ticks were at most, and whether they have realtime priority. They have it when the mixer's playback is claimed through a `DeviceClass` that [allows realtime priority](https://liken.sh/audio/docs/guides/install/#allow-realtime-priority). |
 | `Ending` | The pod ended. |
 
 ```sh

@@ -1,13 +1,12 @@
 use super::*;
 
-use std::sync::mpsc::{Receiver, channel};
-
 use crate::conductor::contract::{Phase, State};
+use crate::player::tape::Bell;
 
 struct Room {
     _directory: tempfile::TempDir,
     server: Server,
-    commands: Receiver<Command>,
+    bell: Bell,
     client: UnixStream,
     lines: BufReader<UnixStream>,
 }
@@ -19,11 +18,10 @@ impl Room {
         // The socket of an earlier container is in the way.
         drop(UnixListener::bind(&path).unwrap());
         let listener = listen(&path).unwrap();
-        let (sender, commands) = channel();
+        let bell = Bell::new().unwrap();
         let server = Server {
             board: Board::default(),
-            commands: sender,
-            bell: Bell::new().unwrap(),
+            commands: Inbox::new(bell.clone()),
             readers: Readers::default(),
         };
         thread::spawn({
@@ -36,7 +34,7 @@ impl Room {
         Self {
             _directory: directory,
             server,
-            commands,
+            bell,
             client,
             lines,
         }
@@ -53,11 +51,11 @@ impl Room {
 fn a_client_gets_the_state_at_once_and_each_change() {
     let mut room = Room::new();
     assert_eq!(room.line(), "{\"state\":\"stopped\"}\n");
-    room.server.board.publish(State {
+    room.server.board.publish(Arc::new(State {
         state: Phase::Starting,
         run: Some("r1".into()),
         ..State::default()
-    });
+    }));
     assert_eq!(room.line(), "{\"state\":\"starting\",\"run\":\"r1\"}\n");
     room.server.board.close();
     assert_eq!(room.line(), "");
@@ -70,8 +68,9 @@ fn a_command_goes_to_the_desk_and_a_wrong_one_gets_an_answer() {
     room.client
         .write_all(b"{\"do\":\"start\"}\n{\"do\":\"stop\"}\n")
         .unwrap();
-    let command = room.commands.recv_timeout(PATIENCE);
-    assert_eq!(command, Ok(Command::Stop { now: false }));
+    room.bell.wait(PATIENCE);
+    let command = room.server.commands.take();
+    assert_eq!(command, Some(Command::Stop { now: false }));
     let refused = room.line();
     assert!(
         refused.starts_with("{\"refused\":\"missing field"),
@@ -92,7 +91,7 @@ fn a_client_that_leaves_is_forgotten() {
     room.client.shutdown(std::net::Shutdown::Both).unwrap();
     // The thread that writes hears of it at the next state.
     let gone = (0..1_000).any(|_| {
-        room.server.board.publish(State::default());
+        room.server.board.publish(Arc::default());
         room.server.readers.wait(Duration::from_millis(10));
         room.server.readers.count() == 0
     });

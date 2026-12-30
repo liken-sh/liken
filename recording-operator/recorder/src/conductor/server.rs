@@ -6,7 +6,6 @@ use std::net::Shutdown;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use std::{fs, thread};
@@ -15,8 +14,8 @@ use serde::Serialize;
 
 use crate::conductor::board::Board;
 use crate::conductor::contract::{Command, Refusal};
+use crate::conductor::inbox::Inbox;
 use crate::http::Readers;
-use crate::player::tape::Bell;
 
 /// The longest line that a client can send.
 const MOST_LINE_BYTES: u64 = 4096;
@@ -31,8 +30,7 @@ const REPEAT: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 pub struct Server {
     pub board: Board,
-    pub commands: Sender<Command>,
-    pub bell: Bell,
+    pub commands: Inbox,
     /// Counts the connections.
     pub(crate) readers: Readers,
 }
@@ -106,9 +104,7 @@ impl Server {
                         "conductor: got {}",
                         String::from_utf8_lossy(&line).trim_end()
                     );
-                    // The receiver is gone only when the program ends.
-                    let _ = self.commands.send(command);
-                    self.bell.ring();
+                    self.commands.send(command);
                 }
                 Err(error) => {
                     let refused = error.to_string();

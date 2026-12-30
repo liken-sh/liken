@@ -9,6 +9,7 @@ use playback::client::{Cycle, Reading, Tap, fill};
 use playback::pipewire::stream::Stream;
 
 use crate::player::tape::Bell;
+use crate::ring::written;
 
 /// The cycles that the conductor can be behind before it misses one.
 const CYCLES: usize = 1024;
@@ -35,8 +36,16 @@ pub struct Silence {
 }
 
 pub fn silence(bell: Bell) -> (Silence, rtrb::Consumer<Reading>) {
-    let (readings, heard) = rtrb::RingBuffer::new(CYCLES);
+    let (readings, heard) = written(CYCLES);
     (Silence { readings, bell }, heard)
+}
+
+impl Silence {
+    fn pass_on(&mut self, reading: Reading) {
+        // Without space, the conductor is stuck.
+        let _ = self.readings.push(reading);
+        self.bell.ring();
+    }
 }
 
 impl Tap for Silence {
@@ -44,9 +53,7 @@ impl Tap for Silence {
         fill(stream, |_, _| {});
         // A stream without a link can have the clock of another device.
         if let Some(reading) = cycle.reading.filter(|_| cycle.is_linked) {
-            // Without space, the conductor is stuck.
-            let _ = self.readings.push(reading);
-            self.bell.ring();
+            self.pass_on(reading);
         }
     }
 }
@@ -140,6 +147,7 @@ pub fn measure(clock: &mut Option<Clock>, reading: &Reading) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::realtime::assert_waits_for_no_memory;
 
     const CYCLE: u64 = 256;
 
@@ -158,6 +166,17 @@ mod tests {
 
     fn exact(frame: u64) -> f64 {
         1e15 + frame as f64 * 1e9 / (48_000.0 * 1.000_08)
+    }
+
+    #[test]
+    fn a_cycle_never_allocates_also_when_nobody_reads() {
+        let (mut silence, mut heard) = silence(Bell::new().unwrap());
+        let mut cycles = |numbers: std::ops::Range<u64>| {
+            numbers.for_each(|number| silence.pass_on(reading(number, 0)));
+        };
+        cycles(0..1);
+        assert_waits_for_no_memory(|| cycles(1..CYCLES as u64 + 9));
+        assert_eq!(std::iter::from_fn(|| heard.pop().ok()).count(), CYCLES);
     }
 
     #[test]

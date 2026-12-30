@@ -149,8 +149,14 @@ The sound that a program plays into the same frame leaves the interface one buff
 later. The conductor doesn't add that, because it differs between the programs. It is
 the same for every tick.
 
-A tick that is late goes out at once, and none is left out. The thread that sends has
-an ordinary priority.
+A tick that is late goes out at once, and none is left out. When the `DeviceClass` of the
+claim for the `Sink` allows realtime priority, the thread that sends has `SCHED_FIFO` 10,
+so it runs before every program with an ordinary priority. That is below PipeWire's
+threads. Otherwise, the thread has an ordinary priority too. The log says which.
+
+While the clock runs, the thread that sends waits for no lock of the other threads. When a
+client sends a command, or a reader takes the state, at the time of a tick, the tick goes
+out and the command or the state follows some milliseconds later.
 
 A break in the sound doesn't stop the band. The interface can lose a stretch of sound,
 or PipeWire can give the `Sink` another clock or another rate, or the stream can be gone

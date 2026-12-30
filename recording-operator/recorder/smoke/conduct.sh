@@ -14,7 +14,8 @@
 #
 # Nothing here can reach a sound card or a MIDI device. Docker gives the
 # containers no devices. A FIFO is the cable, and the Sink of smoke/mixer.rs has
-# a timer of the machine as its clock.
+# a timer of the machine as its clock. The conductor has the limit that a claim
+# gives it when its DeviceClass allows realtime priority.
 set -euo pipefail
 export LC_ALL=C
 
@@ -102,7 +103,7 @@ fi
 for cycle in ${CYCLES:-64 256 1024 2048}; do
   echo "=== cycles of $cycle frames"
   rm -f "$work/clock.sock"
-  start conductor --user "$(id -u):$(id -g)" --read-only \
+  start conductor --user "$(id -u):$(id -g)" --read-only --ulimit rtprio=83 \
     -e PIPEWIRE_NODE=smoke-mixer -e MIDI_DEVICE_CLOCK=/work/clock \
     -e PIPEWIRE_QUANTUM="$cycle/48000" \
     "$recorder" conduct --socket /work/clock.sock
@@ -117,7 +118,7 @@ done
 
 echo "=== breaks and faults"
 rm -f "$work/clock.sock"
-start conductor --user "$(id -u):$(id -g)" --read-only \
+start conductor --user "$(id -u):$(id -g)" --read-only --ulimit rtprio=83 \
   -e PIPEWIRE_NODE=smoke-mixer -e MIDI_DEVICE_CLOCK=/work/clock \
   "$recorder" conduct --socket /work/clock.sock
 echo "--- the clock of the Sink is another one"

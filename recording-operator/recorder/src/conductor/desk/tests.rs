@@ -1,10 +1,10 @@
 use super::*;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use crate::conductor::message::STOP;
+use crate::player::tape::Bell;
 
 const RATE: u32 = 48_000;
 const SECOND: u64 = 1_000_000_000;
@@ -46,7 +46,7 @@ struct Studio {
     now: Arc<AtomicU64>,
     /// When the desk wakes up, without a cycle.
     due: u64,
-    commands: Sender<Command>,
+    commands: Inbox,
     readings: rtrb::Producer<Reading>,
     is_open: Arc<AtomicBool>,
     sent: Sent,
@@ -70,11 +70,11 @@ impl Studio {
         let now = Arc::new(AtomicU64::new(time(0) as u64));
         let (sent, fault) = (Sent::default(), Fault::default());
         let is_open = Arc::new(AtomicBool::new(false));
-        let (commands, received) = channel();
+        let commands = Inbox::new(Bell::new().unwrap());
         let (readings, heard) = rtrb::RingBuffer::new(1024);
         let (trouble, board) = (Trouble::new("conductor", "fine"), Board::default());
         let desk = Desk::new(Room {
-            commands: received,
+            commands: commands.clone(),
             readings: heard,
             open: Box::new({
                 let (now, sent, fault) = (now.clone(), sent.clone(), Arc::clone(&fault));
@@ -127,7 +127,7 @@ impl Studio {
     }
 
     fn command(&mut self, command: Command) {
-        self.commands.send(command).unwrap();
+        self.commands.send(command);
         self.turn();
     }
 
@@ -612,6 +612,36 @@ fn a_new_tempo_and_a_new_clock_can_come_together() {
         .map(|c| (c.bar, c.beat, c.new_clock, c.tempo.beats_per_minute))
         .collect();
     assert_eq!(places, [(0, 1, false, 40.0), (1, 2, true, 60.0)]);
+}
+
+#[test]
+fn a_thread_that_has_a_lock_delays_no_tick_and_the_state_comes_after_it() {
+    let mut studio = Studio::new(256);
+    studio.start("r1", tempo(120.0, 4, 4));
+    studio.play_to(1);
+    let (board, commands) = (studio.board.clone(), studio.commands.clone());
+    let before = studio.ticks().len();
+    // A bar has 96 ticks and takes 2 seconds.
+    board.while_locked(|| studio.play(3.0));
+    commands.while_locked(|| studio.play(1.0));
+    assert_eq!(studio.ticks().len() - before, 192);
+    assert_eq!(studio.bar(), Some(3));
+
+    board.while_locked(|| studio.command(Command::Stop { now: true }));
+    assert_eq!(studio.state().state, Phase::Running);
+    studio.play(0.02);
+    assert_eq!(studio.state().state, Phase::Stopped);
+}
+
+#[test]
+fn the_last_state_waits_for_the_thread_that_has_the_lock() {
+    let mut studio = Studio::new(256);
+    studio.start("r1", tempo(120.0, 4, 4));
+    studio.play_to(1);
+    let board = studio.board.clone();
+    board.while_locked(|| studio.command(Command::Stop { now: true }));
+    studio.desk.close(studio.now());
+    assert_eq!(studio.state().state, Phase::Stopped);
 }
 
 #[test]

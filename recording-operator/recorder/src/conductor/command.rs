@@ -1,8 +1,8 @@
 //! The command line of `recorder conduct`, and its threads.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 use std::time::Duration;
 use std::{io, thread};
 
@@ -12,6 +12,7 @@ use playback::graph::Direction;
 use crate::conductor::board::Board;
 use crate::conductor::cable::{Cable, Device};
 use crate::conductor::desk::{Desk, Room};
+use crate::conductor::inbox::Inbox;
 use crate::conductor::server::{self, Server};
 use crate::conductor::sink::silence;
 use crate::http::Readers;
@@ -85,12 +86,12 @@ pub fn conduct(flags: Flags, wait: impl FnOnce()) -> io::Result<()> {
         clocks: None,
         trouble: trouble.clone(),
     })?);
-    let (sender, commands) = mpsc::channel();
+    let commands = Inbox::new(bell.clone());
     let board = Board::default();
     let opener = Arc::clone(&client);
     let device = flags.device;
     let mut desk = Desk::new(Room {
-        commands,
+        commands: commands.clone(),
         readings,
         open: Box::new(move || {
             Device::open(&device).map(|device| Box::new(device) as Box<dyn Cable>)
@@ -105,8 +106,7 @@ pub fn conduct(flags: Flags, wait: impl FnOnce()) -> io::Result<()> {
     });
     let server = Server {
         board: board.clone(),
-        commands: sender,
-        bell: bell.clone(),
+        commands,
         readers: Readers::default(),
     };
     let readers = server.readers.clone();
@@ -115,6 +115,8 @@ pub fn conduct(flags: Flags, wait: impl FnOnce()) -> io::Result<()> {
     let turning = thread::spawn({
         let (is_over, bell) = (Arc::clone(&is_over), bell.clone());
         move || {
+            let priority = if go_first() { "realtime" } else { "ordinary" };
+            eprintln!("conductor: the ticks go out with {priority} priority");
             while !is_over.load(Ordering::Relaxed) {
                 let rest = desk.turn(monotonic());
                 bell.wait(rest);
@@ -131,9 +133,39 @@ pub fn conduct(flags: Flags, wait: impl FnOnce()) -> io::Result<()> {
     Ok(())
 }
 
+/// Lets the calling thread run as soon as it wakes up, also while other programs
+/// keep every processor busy. It works only when the claim for the Sink is through
+/// a DeviceClass that allows realtime priority. Without that, this returns false,
+/// and the thread keeps its ordinary priority.
+fn go_first() -> bool {
+    /// PipeWire's threads have 83 and more, so a tick never holds up any sound.
+    const PRIORITY: libc::c_int = 10;
+    let wanted = libc::sched_param {
+        sched_priority: PRIORITY,
+    };
+    // A thread that this one starts has an ordinary priority.
+    let policy = libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK;
+    // SAFETY: the call reads a `sched_param` from the pointer, which is valid for
+    // it. The process 0 is the calling thread.
+    unsafe { libc::sched_setscheduler(0, policy, &raw const wanted) == 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_thread_that_asks_goes_first_and_it_knows_whether_it_may() {
+        // SAFETY: the call takes no pointer.
+        let policy = || unsafe { libc::sched_getscheduler(0) };
+        let before = policy();
+        let asked = thread::spawn(move || (go_first(), policy()));
+        let (may, first) = asked.join().unwrap();
+        // A machine that tests can refuse it, and then nothing changes.
+        assert_eq!(may, first == libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK);
+        assert!(may || first == before);
+        assert_eq!(policy(), before);
+    }
 
     fn parse(line: &str, claims: &[(&str, &str)]) -> Result<Flags, String> {
         let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();

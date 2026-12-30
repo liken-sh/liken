@@ -1,6 +1,6 @@
 //! Passes the newest state on to whoever reads it.
 
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::conductor::contract::State;
@@ -12,18 +12,40 @@ struct Shown {
     is_closed: bool,
 }
 
-/// The conductor holds the lock only to replace a pointer, so a reader that is
-/// slow never holds it up.
+/// Everybody holds the lock only for a pointer, so a reader that is slow holds
+/// nobody up. But a reader can lose its CPU while it has the lock, so the thread
+/// that sends the ticks publishes with [`Board::try_publish`].
 #[derive(Clone, Default)]
 pub struct Board(Arc<(Mutex<Shown>, Condvar)>);
 
 impl Board {
-    pub fn publish(&self, state: State) {
-        let state = Arc::new(state);
-        let mut shown = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
+    pub fn publish(&self, state: Arc<State>) {
+        let shown = self.0.0.lock().unwrap_or_else(PoisonError::into_inner);
+        self.show(shown, state);
+    }
+
+    /// Publishes a state unless another thread has the lock, and says whether it
+    /// did.
+    pub fn try_publish(&self, state: &Arc<State>) -> bool {
+        let Ok(shown) = self.0.0.try_lock() else {
+            return false;
+        };
+        self.show(shown, Arc::clone(state));
+        true
+    }
+
+    fn show(&self, mut shown: MutexGuard<'_, Shown>, state: Arc<State>) {
         shown.number += 1;
-        shown.state = state;
+        let old = std::mem::replace(&mut shown.state, state);
         self.0.1.notify_all();
+        drop(shown);
+        // This frees the state before, without the lock.
+        drop(old);
+    }
+
+    #[cfg(test)]
+    pub fn while_locked(&self, run: impl FnOnce()) {
+        crate::conductor::while_locked(&self.0.0, run);
     }
 
     pub fn close(&self) {

@@ -5,7 +5,7 @@
 //! due, and says how long nothing else will be.
 
 use std::io;
-use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 use std::time::Duration;
 
 use playback::client::{Reading, Trouble};
@@ -16,6 +16,7 @@ use crate::conductor::cable::Cable;
 use crate::conductor::contract::{
     Bar, Change, Command, Entry, Phase, Reason, RunEnd, State, Tempo,
 };
+use crate::conductor::inbox::Inbox;
 use crate::conductor::message::{START, TICK, bar_marker, time_signature};
 use crate::conductor::sink::{Clock, Heard, measure};
 
@@ -36,6 +37,10 @@ const LATEST: Duration = Duration::from_millis(500);
 /// The time between the first Bar Marker and the first tick, in nanoseconds.
 const LEAD: f64 = 20e6;
 
+/// How soon the desk publishes a state again that it couldn't. A reader has the
+/// lock only for a moment, but nothing says when it gives it back.
+const AGAIN: Duration = Duration::from_millis(10);
+
 /// The most changes that the state lists.
 const MOST_CHANGES: usize = 1_000;
 
@@ -47,7 +52,7 @@ pub type Stream = Box<dyn Fn(bool) + Send>;
 
 /// What the desk works with.
 pub struct Room {
-    pub commands: Receiver<Command>,
+    pub commands: Inbox,
     pub readings: rtrb::Consumer<Reading>,
     pub open: Open,
     pub stream: Stream,
@@ -95,7 +100,10 @@ impl Running {
         let time = self.clock.time(self.bars.next());
         self.bars.move_to(coming.rate, coming.frame(time));
         (self.clock, self.coming) = (coming, None);
-        eprintln!("conductor: the clock of the Sink began anew, and the ticks follow it");
+        // The tick of this beat goes out after this. eprintln! would wait for a
+        // thread that prints.
+        let line = b"conductor: the clock of the Sink began anew, and the ticks follow it\n";
+        let _ = rustix::io::write(io::stderr(), line);
         true
     }
 }
@@ -110,6 +118,8 @@ pub struct Desk {
     room: Room,
     now: Now,
     state: State,
+    /// The newest state, until it's published.
+    unpublished: Option<Arc<State>>,
     /// The bars and the changes that went out in this turn.
     news: Vec<News>,
 }
@@ -149,19 +159,31 @@ impl Lateness {
 
 impl Desk {
     pub fn new(room: Room) -> Self {
-        room.board.publish(State::default());
+        room.board.publish(Arc::default());
         Self {
             room,
             now: Now::Stopped,
             state: State::default(),
+            unpublished: None,
             news: Vec::new(),
         }
     }
 
     /// Does what is due at `now`, which is `CLOCK_MONOTONIC` in nanoseconds, and
     /// returns how long the next thing takes. A bell ends that wait early.
+    ///
+    /// The thread of this can have realtime priority, and the others don't. So
+    /// while the clock runs, this waits for no lock of the other threads.
     pub fn turn(&mut self, now: u64) -> Duration {
-        while let Ok(command) = self.room.commands.try_recv() {
+        let rest = self.work(now);
+        match self.pass_on() {
+            true => rest,
+            false => rest.min(AGAIN),
+        }
+    }
+
+    fn work(&mut self, now: u64) -> Duration {
+        while let Some(command) = self.room.commands.take() {
             self.obey(command, now);
         }
         let ended = match &mut self.now {
@@ -187,6 +209,10 @@ impl Desk {
         if !matches!(self.now, Now::Stopped) {
             let message = "The conductor's pod is ending".into();
             self.end(Some((Reason::Ending, message)), now);
+        }
+        // No tick follows, so this can wait.
+        if let Some(state) = self.unpublished.take() {
+            self.room.board.publish(state);
         }
     }
 
@@ -403,8 +429,16 @@ impl Desk {
         self.publish();
     }
 
-    fn publish(&self) {
-        self.room.board.publish(self.state.clone());
+    fn publish(&mut self) {
+        self.unpublished = Some(Arc::new(self.state.clone()));
+        self.pass_on();
+    }
+
+    /// Publishes what isn't yet, and says whether nothing is left.
+    fn pass_on(&mut self) -> bool {
+        let board = &self.room.board;
+        self.unpublished.take_if(|state| board.try_publish(state));
+        self.unpublished.is_none()
     }
 }
 
