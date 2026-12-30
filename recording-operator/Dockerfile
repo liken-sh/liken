@@ -15,14 +15,16 @@ WORKDIR /src
 # The module files are copied first, so a source edit reuses the
 # cached download layer.
 COPY go.mod go.sum ./
-# go.mod replaces two modules with directories next to this one, so the
+# go.mod replaces three modules with directories next to this one, so the
 # build takes each directory as a build context of the same name and
 # copies it next to /src. Of studio-operator, the binary links
-# only the packages behringer, mixer, and studio.
+# only the packages behringer, mixer, and studio, and of midi-operator only chord.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
+COPY --from=midi-operator go.mod go.sum /midi-operator/
 COPY --from=studio-operator go.mod go.sum /studio-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
+COPY --from=midi-operator chord /midi-operator/chord
 COPY --from=studio-operator behringer /studio-operator/behringer
 COPY --from=studio-operator mixer /studio-operator/mixer
 COPY --from=studio-operator studio /studio-operator/studio

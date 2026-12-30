@@ -107,9 +107,8 @@ impl Server {
                     self.commands.send(command);
                 }
                 Err(error) => {
-                    let refused = error.to_string();
-                    eprintln!("conductor: refused a line: {refused}");
-                    if send(out, &Refusal { refused }).is_err() {
+                    eprintln!("conductor: refused a line: {error}");
+                    if send(out, &Refusal::new(&line, &error)).is_err() {
                         return;
                     }
                 }

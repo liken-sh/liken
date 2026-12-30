@@ -1,6 +1,9 @@
 # 110, A chord loop that every Sequencer follows
 
-Proposed on 2026-12-30. Nothing is built.
+Proposed on 2026-12-30. On the same day, step 1 was built, and a part of step 2: the message on
+the clock, the drums that keep the bars of their pattern with the loop, and the bass that plays
+it. A person enters the loop with `kubectl`. Entering it on the page, learning it from the
+keyboard, and steps 3 to 5 are still open.
 
 Somebody plays Am, F, C, and G on a guitar, again and again. The drums and the bass of [root
 plan 109](109-many-pods-play-one-session.md) can play with them, but the bass follows only a
@@ -30,7 +33,7 @@ Three ways to fill the loop have one result, the same field. `kubectl` can write
   16](../recording-operator/plans/16-a-chord-loop-learned-by-ear.md)).
 - **From the clock to a `Sequencer`:** one short MIDI message for each bar, about a beat before
   it, on the cable that every `Sequencer` has already ([`midi-operator` plan
-  04](../midi-operator/plans/04-a-clock-that-says-the-chords.md)). It needs no other cable, no
+  04](../midi-operator/plans/completed/04-a-clock-that-says-the-chords.md)). It needs no other cable, no
   new claim, and no change of a `Sequencer` object. Somebody can write a `Sequencer` of their
   own from the description of that message and a MIDI library.
 

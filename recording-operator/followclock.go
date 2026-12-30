@@ -57,6 +57,11 @@ type conductorCommand struct {
 	Run string `json:"run,omitempty"`
 	*recording.Tempo
 	Now bool `json:"now,omitempty"`
+
+	// These are for a loop. clockloop.go makes them.
+	Bars   []loopChords `json:"bars,omitempty"`
+	Begins *loopRun     `json:"begins,omitempty"`
+	Learn  *loopLearn   `json:"learn,omitempty"`
 }
 
 func dialConductor(ctx context.Context) (net.Conn, error) {
@@ -89,6 +94,9 @@ type clockFollower struct {
 	// the tempo that it sent last.
 	taken string
 	asked recording.Tempo
+	// loop is the loop command that this connection had last, and empty while nobody
+	// knows which loop the conductor has. unreadable is why the last one had no chords.
+	loop, unreadable string
 	// isWaiting is true while the start of taken waits for the end of the bar in
 	// which the clock stops, and isHeard once the conductor named it.
 	isWaiting, isHeard bool
@@ -205,6 +213,7 @@ func (f *clockFollower) connect(ctx context.Context) error {
 func (f *clockFollower) hearConductor(line []byte) error {
 	var answer struct {
 		Refused string `json:"refused"`
+		Do      string `json:"do"`
 	}
 	if err := json.Unmarshal(line, &answer); err != nil {
 		return fmt.Errorf("decoding a line of the conductor: %w", err)
@@ -213,7 +222,9 @@ func (f *clockFollower) hearConductor(line []byte) error {
 	defer f.mu.Unlock()
 	if answer.Refused != "" {
 		f.log("The conductor refused a command: " + answer.Refused)
-		if !f.isHeard {
+		// The clock runs without a refused loop. An older conductor doesn't say what it
+		// refused.
+		if !f.isHeard && (answer.Do == "start" || answer.Do == "") {
 			f.refuse(reasonStartRefused, "The conductor refused the start: "+answer.Refused)
 		}
 		f.tell()
@@ -240,6 +251,10 @@ const conductorRestarted = "The conductor started again while the clock ran, and
 // conductor that started again has forgotten the last start, and names none.
 func (f *clockFollower) greet(said conductorState) {
 	f.asked = said.Tempo
+	f.loop = noLoopLine
+	if said.Loop {
+		f.loop = "" // The conductor compares the next one with its own.
+	}
 	switch {
 	case f.isWaiting && said.Run == "":
 		// The clock that it waited for is gone, and nobody knows for how long. The next
@@ -264,6 +279,8 @@ func (f *clockFollower) step() {
 	if !f.isRead || f.said == nil {
 		return
 	}
+	// It comes before a start, so the first bar has its chords.
+	f.passLoop()
 	if f.wanted == nil || f.wanted.StartAt == "" {
 		f.isWaiting = false
 		now := f.wanted != nil && f.wanted.StopImmediately
@@ -309,6 +326,28 @@ func (f *clockFollower) step() {
 	if f.said.isBusy() && f.said.State != conductorStopping && tempo != f.asked {
 		f.asked = tempo
 		f.send(conductorCommand{Do: "change", Tempo: &tempo})
+	}
+}
+
+// noLoopLine is the command for no loop.
+const noLoopLine = `{"do":"loop"}`
+
+// passLoop sends the loop when the conductor has another one. A loop that nobody can
+// read is none, because wrong chords are worse.
+func (f *clockFollower) passLoop() {
+	command, err := loopCommand(f.wanted)
+	why := ""
+	if err != nil {
+		why = "The clock runs without a chord loop: " + err.Error()
+		if why != f.unreadable {
+			f.log(why)
+		}
+	}
+	f.unreadable = why
+	line, _ := json.Marshal(command)
+	if string(line) != f.loop {
+		f.loop = string(line)
+		f.send(command)
 	}
 }
 

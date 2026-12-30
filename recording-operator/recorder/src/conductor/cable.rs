@@ -8,9 +8,10 @@ use std::path::Path;
 use crate::conductor::message::STOP;
 use crate::midi::device::{drop_output, prepare_output};
 
-/// What the kernel keeps when nobody takes the bytes: about four beats. More
-/// would only be old by the time that somebody gets it.
-const BUFFER_BYTES: usize = 128;
+/// What the kernel keeps when nobody takes the bytes. In a meter of two beats or more,
+/// that's about four quarter notes or more with a chord loop, and about eight without
+/// one. More would only be old by the time that somebody gets it.
+pub const BUFFER_BYTES: usize = 256;
 
 /// Where the messages go.
 pub trait Cable: Send {

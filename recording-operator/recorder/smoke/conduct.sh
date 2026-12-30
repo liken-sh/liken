@@ -10,7 +10,8 @@
 #
 # Run this by hand after a change to src/conductor/ or to ../playback. It needs
 # docker and python3. CPUS is the list of the processors for all containers, and
-# LOAD the number of programs that keep them busy.
+# LOAD the number of programs that keep them busy. The chord loop plays at each of
+# TEMPOS for SECONDS_EACH, first without and then with it.
 #
 # Nothing here can reach a sound card or a MIDI device. Docker gives the
 # containers no devices. A FIFO is the cable, and the Sink of smoke/mixer.rs has
@@ -115,6 +116,18 @@ for cycle in ${CYCLES:-64 256 1024 2048}; do
   [ "$(docker inspect -f '{{.State.ExitCode}}' "$run-conductor")" = 0 ] || fail "the exit status is wrong"
   docker rm "$run-conductor" > /dev/null
 done
+
+echo "=== a chord loop"
+rm -f "$work/clock.sock"
+start conductor --user "$(id -u):$(id -g)" --read-only --ulimit rtprio=83 \
+  -e PIPEWIRE_NODE=smoke-mixer -e MIDI_DEVICE_CLOCK=/work/clock \
+  "$recorder" conduct --socket /work/clock.sock
+for tempo in ${TEMPOS:-40 120 480}; do
+  python3 "$here/conduct.py" "$work" chords "$tempo" "${SECONDS_EACH:-30}" || fail "the ticks are wrong"
+done
+echo "The same runs in the log of the conductor:"
+docker logs "$run-conductor" 2>&1 | grep "ticks went out"
+docker rm -f "$run-conductor" > /dev/null
 
 echo "=== breaks and faults"
 rm -f "$work/clock.sock"

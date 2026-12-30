@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 use crate::conductor::message::STOP;
 use crate::player::tape::Bell;
 
+mod loops;
+
 const RATE: u32 = 48_000;
 const SECOND: u64 = 1_000_000_000;
 
@@ -19,16 +21,24 @@ type Sent = Arc<Mutex<Vec<(u64, Vec<u8>)>>>;
 
 type Fault = Arc<Mutex<Option<io::ErrorKind>>>;
 
+/// How many bytes still fit into the device when nobody takes them.
+type Free = Arc<Mutex<Option<usize>>>;
+
 struct Wire {
     now: Arc<AtomicU64>,
     sent: Sent,
     fault: Fault,
+    free: Free,
 }
 
 impl Cable for Wire {
     fn send(&mut self, message: &[u8]) -> io::Result<()> {
         if let Some(fault) = *self.fault.lock().unwrap() {
             return Err(fault.into());
+        }
+        if let Some(free) = self.free.lock().unwrap().as_mut() {
+            let left = free.checked_sub(message.len());
+            *free = left.ok_or(io::ErrorKind::WouldBlock)?;
         }
         let now = self.now.load(Ordering::Relaxed);
         self.sent.lock().unwrap().push((now, message.to_vec()));
@@ -51,6 +61,7 @@ struct Studio {
     is_open: Arc<AtomicBool>,
     sent: Sent,
     fault: Fault,
+    free: Free,
     trouble: Trouble,
     board: Board,
     /// The next cycle.
@@ -68,7 +79,7 @@ struct Studio {
 impl Studio {
     fn new(cycle: u64) -> Self {
         let now = Arc::new(AtomicU64::new(time(0) as u64));
-        let (sent, fault) = (Sent::default(), Fault::default());
+        let (sent, fault, free) = (Sent::default(), Fault::default(), Free::default());
         let is_open = Arc::new(AtomicBool::new(false));
         let commands = Inbox::new(Bell::new().unwrap());
         let (readings, heard) = rtrb::RingBuffer::new(1024);
@@ -77,13 +88,15 @@ impl Studio {
             commands: commands.clone(),
             readings: heard,
             open: Box::new({
-                let (now, sent, fault) = (now.clone(), sent.clone(), Arc::clone(&fault));
+                let (now, sent) = (now.clone(), sent.clone());
+                let (fault, free) = (Arc::clone(&fault), Arc::clone(&free));
                 move || match *fault.lock().unwrap() {
                     Some(fault) => Err(fault.into()),
                     None => Ok(Box::new(Wire {
                         now: now.clone(),
                         sent: sent.clone(),
                         fault: fault.clone(),
+                        free: free.clone(),
                     })),
                 }
             }),
@@ -104,6 +117,7 @@ impl Studio {
             is_open,
             sent,
             fault,
+            free,
             trouble,
             board,
             frame: 0,

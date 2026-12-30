@@ -13,11 +13,13 @@ use playback::client::{Reading, Trouble};
 use crate::conductor::bars::{Bars, Place};
 use crate::conductor::board::Board;
 use crate::conductor::cable::Cable;
+use crate::conductor::chords::Loop;
 use crate::conductor::contract::{
     Bar, Change, Command, Entry, Phase, Reason, RunEnd, State, Tempo,
 };
 use crate::conductor::inbox::Inbox;
-use crate::conductor::message::{START, TICK, bar_marker, time_signature};
+use crate::conductor::message::{START, TICK, bar_marker, loop_bar, time_signature};
+use crate::conductor::prompter::Prompter;
 use crate::conductor::sink::{Clock, Heard, measure};
 
 /// How long a start waits for the Sink. Nobody expects a clock that starts
@@ -82,6 +84,7 @@ struct Running {
     /// until then, so the ticks stay in time.
     coming: Option<Clock>,
     bars: Bars,
+    prompter: Prompter,
     is_stopping: bool,
     cable: Box<dyn Cable>,
     late: Lateness,
@@ -111,12 +114,14 @@ impl Running {
 enum Now {
     Stopped,
     Starting(Starting),
-    Running(Running),
+    Running(Box<Running>),
 }
 
 pub struct Desk {
     room: Room,
     now: Now,
+    /// The chords, also for the next run.
+    chords: Loop,
     state: State,
     /// The newest state, until it's published.
     unpublished: Option<Arc<State>>,
@@ -163,6 +168,7 @@ impl Desk {
         Self {
             room,
             now: Now::Stopped,
+            chords: Loop::default(),
             state: State::default(),
             unpublished: None,
             news: Vec::new(),
@@ -218,6 +224,16 @@ impl Desk {
 
     fn obey(&mut self, command: Command, now: u64) {
         match (command, &mut self.now) {
+            (Command::Loop(chords), now) => {
+                if let Now::Running(running) = now
+                    && chords != self.chords
+                {
+                    running.prompter.hurry(running.bars.bar());
+                }
+                self.chords = chords;
+                self.state.has_loop = self.chords != Loop::default();
+                self.publish();
+            }
             (Command::Start { run, tempo }, Now::Stopped) => {
                 if self.state.run.as_deref() != Some(&run) {
                     self.start(run, tempo, now);
@@ -241,6 +257,7 @@ impl Desk {
         self.state = State {
             state: Phase::Starting,
             run: Some(run),
+            has_loop: self.state.has_loop,
             changes: std::mem::take(&mut self.state.changes),
             ..State::default()
         };
@@ -291,15 +308,16 @@ impl Desk {
 
         self.state.state = Phase::Running;
         self.now = match std::mem::replace(&mut self.now, Now::Stopped) {
-            Now::Starting(starting) => Now::Running(Running {
+            Now::Starting(starting) => Now::Running(Box::new(Running {
                 clock,
                 heard: now,
                 coming: None,
                 bars,
+                prompter: Prompter::default(),
                 is_stopping: false,
                 cable: starting.cable,
                 late: Lateness::default(),
-            }),
+            })),
             other => other,
         };
         Ok(Duration::ZERO)
@@ -359,6 +377,22 @@ impl Desk {
                     sample_rate: running.clock.rate,
                     is_new_clock,
                 });
+            }
+            // The next tick is due after this. A message that has no room before it
+            // waits for a later tick.
+            let next = running.clock.time(running.bars.next()) as u64;
+            let rest = Duration::from_nanos(next.saturating_sub(now));
+            let run = self.state.run.as_deref().unwrap_or_default();
+            let said = running.prompter.next(
+                &self.chords,
+                run,
+                &running.bars,
+                &place,
+                rest,
+                running.is_stopping,
+            );
+            if let Some(bar) = said {
+                running.cable.send(&loop_bar(&bar)).map_err(refused)?;
             }
         }
     }

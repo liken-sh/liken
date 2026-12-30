@@ -139,9 +139,41 @@ Lets somebody start a [`MidiClock`](https://liken.sh/midi/docs/reference/midiclo
 | <span id="specclock--beatsperminute"></span>`beatsPerMinute` | number | no | The tempo, in beats of the meter, so it counts eighths in 6/8. While the clock runs, a new tempo counts from the next beat. The default is 100. |
 | <span id="specclock--beats"></span>`beats` | integer | no | How many beats a bar has, the upper number of the meter. While the clock runs, a new meter counts from the next bar. The default is 4. |
 | <span id="specclock--unit"></span>`unit` | integer | no | The note that is one beat, the lower number of the meter. The default is 4, a quarter note. One of: `2`, `4`, `8`, `16`. |
+| <span id="specclock--loop"></span>`loop` | [object](#specclockloop) | no | Chords that go around while the clock runs. The clock says them to every [`Sequencer`](https://liken.sh/midi/docs/reference/sequencers/), with the bar of the loop, a beat before each bar. The bass plays them, and the patterns of the drums and the bass begin with the loop. If you leave it out, the clock says no chords. The guide [Play with a MIDI clock](/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop) has an example. |
 | <span id="specclock--startat"></span>`startAt` | string | no | Starts the clock, with one bar of count-in. Set it to the present time, in RFC 3339 with an uppercase `T` and `Z`, such as `2026-12-29T20:14:07Z`. A time that is more than 10 seconds away from the present when it arrives starts nothing, so a machine that restarts doesn't start the clock. While the clock runs, another time changes nothing. Take the field away to stop the clock at the end of the bar. Pattern: `^[0-9]{4}-(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])T([01][0-9]\|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z\|[+-]([01][0-9]\|2[0-3]):[0-5][0-9])$`. |
 | <span id="specclock--stopimmediately"></span>`stopImmediately` | boolean | no | `true` stops the clock at once, without the rest of the bar. It counts only while `startAt` is absent. The default is `false`. |
 | <span id="specclock--sequencers"></span>`sequencers` | []string | no | The names of [`Sequencer`s](https://liken.sh/midi/docs/reference/sequencers/) in the order of their rows on the screen, such as `[drums, bass, click]`. The ones that you don't name come after them, by their names. A name that no `Sequencer` has changes nothing. Every `Sequencer` that follows the clock has a row, also without this list. |
+
+#### spec.clock.loop
+
+Chords that go around while the clock runs. The clock says them to every [`Sequencer`](https://liken.sh/midi/docs/reference/sequencers/), with the bar of the loop, a beat before each bar. The bass plays them, and the patterns of the drums and the bass begin with the loop. If you leave it out, the clock says no chords. The guide [Play with a MIDI clock](/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop) has an example.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclockloop--bars"></span>`bars` | []string | no | The chords of each bar, such as `Am` or `C/E`. Two chords with a space between them share the bar, and the second one begins in the middle, on beat 3 of 4. In an empty bar, `""`, the chord before goes on. While the clock runs, a change counts from the next beat or earlier, and the loop keeps its place. |
+| <span id="specclockloop--begins"></span>`begins` | [object](#specclockloopbegins) | no | The bar with which the loop begins, when that isn't bar 1. It counts for one start of the clock. After another start, the loop begins with bar 1. |
+| <span id="specclockloop--learn"></span>`learn` | [object](#specclocklooplearn) | no | Is there while somebody teaches a new loop. In the bars of the first round, the clock says that the loop isn't known yet, and the bass rests. Then the chords in `heard` go around, until somebody writes them to `bars` and takes `learn` away. `bars` stays as it was until then. |
+| <span id="specclockloop--off"></span>`off` | boolean | no | `true` keeps the loop, but the clock doesn't say it, so the bass follows the keyboard again. The default is `false`. |
+
+#### spec.clock.loop.begins
+
+The bar with which the loop begins, when that isn't bar 1. It counts for one start of the clock. After another start, the loop begins with bar 1.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclockloopbegins--startat"></span>`startAt` | string | yes | The `startAt` of the clock at that start, letter for letter. |
+| <span id="specclockloopbegins--bar"></span>`bar` | integer | yes | The number of the bar, counted from the start of the clock. |
+
+#### spec.clock.loop.learn
+
+Is there while somebody teaches a new loop. In the bars of the first round, the clock says that the loop isn't known yet, and the bass rests. Then the chords in `heard` go around, until somebody writes them to `bars` and takes `learn` away. `bars` stays as it was until then.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclocklooplearn--startat"></span>`startAt` | string | yes | The `startAt` of the clock at that start, letter for letter. |
+| <span id="specclocklooplearn--bar"></span>`bar` | integer | yes | The first bar of the new loop, counted from the start of the clock. |
+| <span id="specclocklooplearn--length"></span>`length` | integer | yes | How many bars the new loop has. |
+| <span id="specclocklooplearn--heard"></span>`heard` | []string | no | The chords of the bars that are over, as `bars` has them. A bar without an entry isn't known yet. |
 
 ## status
 

@@ -29,6 +29,7 @@ import (
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/runtime"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	celconfig "k8s.io/apiserver/pkg/apis/cel"
 	"sigs.k8s.io/yaml"
@@ -140,8 +141,13 @@ func validateObject(t *testing.T, next, old map[string]any) field.ErrorList {
 
 func withSpecYAML(t *testing.T, spec string) map[string]any {
 	t.Helper()
+	// The API server's decoder keeps 4 an integer, which the rules need.
 	var parsed map[string]any
-	if err := yaml.Unmarshal([]byte(spec), &parsed); err != nil {
+	data, err := yaml.YAMLToJSON([]byte(spec))
+	if err == nil {
+		err = utiljson.Unmarshal(data, &parsed)
+	}
+	if err != nil {
 		t.Fatalf("decoding the spec: %v", err)
 	}
 	return map[string]any{"apiVersion": recording.APIVersion, "kind": recording.Kind, "metadata": map[string]any{"name": "example"}, "spec": parsed}

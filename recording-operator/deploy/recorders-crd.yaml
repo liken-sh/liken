@@ -495,6 +495,125 @@ spec:
                       description: >-
                         The note that is one beat, the lower number of the
                         meter. The default is 4, a quarter note.
+                    loop:
+                      type: object
+                      description: >-
+                        Chords that go around while the clock runs. The clock
+                        says them to every
+                        [`Sequencer`](https://liken.sh/midi/docs/reference/sequencers/),
+                        with the bar of the loop, a beat before each bar. The
+                        bass plays them, and the patterns of the drums and the
+                        bass begin with the loop. If you leave it out, the clock
+                        says no chords. The guide [Play with a MIDI
+                        clock](/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop)
+                        has an example.
+                      # No field is required, as in the clock.
+                      properties:
+                        bars:
+                          type: array
+                          minItems: 1
+                          maxItems: 32
+                          # Two bars can have the same chord.
+                          x-kubernetes-list-type: atomic
+                          description: >-
+                            The chords of each bar, such as `Am` or `C/E`. Two
+                            chords with a space between them share the bar, and
+                            the second one begins in the middle, on beat 3 of 4.
+                            In an empty bar, `""`, the chord before goes on.
+                            While the clock runs, a change counts from the next
+                            beat or earlier, and the loop keeps its place.
+                          items:
+                            type: string
+                            maxLength: 32
+                            x-kubernetes-validations:
+                              # midi-operator/chord has the same list of names. A test compares them.
+                              - rule: >-
+                                  self == '' || (self.split(' ').size() <= 2 && self.split(' ').all(name,
+                                  name.matches(r'^[A-G][#b]?(m|5|7|m7|maj7|mmaj7|6|m6|sus4|sus2|7sus4|7sus2|6sus4|dim|dim7|m7b5|aug|7#5|maj7#5|7b5|7no3|maj|min|min7|M7|sus|7sus|\+|aug7|add9|madd9|69|m69|9|m9|maj9|9sus4|7b9|7#9|7#11|maj7#11|11|m11|13|m13|maj13)?(/[A-G][#b]?)?$')))
+                                messageExpression: >-
+                                  '"' + self + '" is no bar of a loop: want one
+                                  chord, two with one space between them, or an
+                                  empty text when the chord before goes on. A
+                                  chord is a letter from A to G, with # or b
+                                  after it if it needs one, and its kind, as in
+                                  Am, F#m7, C/E, or A5'
+                        begins:
+                          type: object
+                          x-kubernetes-map-type: atomic
+                          description: >-
+                            The bar with which the loop begins, when that isn't
+                            bar 1. It counts for one start of the clock. After
+                            another start, the loop begins with bar 1.
+                          required: [startAt, bar]
+                          properties:
+                            startAt:
+                              type: string
+                              maxLength: 64
+                              description: "The `startAt` of the clock at that start, letter for letter."
+                            bar:
+                              type: integer
+                              minimum: 1
+                              maximum: 8190
+                              description: "The number of the bar, counted from the start of the clock."
+                        learn:
+                          type: object
+                          x-kubernetes-map-type: atomic
+                          description: >-
+                            Is there while somebody teaches a new loop. In the
+                            bars of the first round, the clock says that the
+                            loop isn't known yet, and the bass rests. Then the
+                            chords in `heard` go around, until somebody writes
+                            them to `bars` and takes `learn` away. `bars` stays
+                            as it was until then.
+                          required: [startAt, bar, length]
+                          x-kubernetes-validations:
+                            - rule: "!has(self.heard) || self.heard.size() <= self.length"
+                              message: "heard has more bars than the loop: want at most length"
+                          properties:
+                            startAt:
+                              type: string
+                              maxLength: 64
+                              description: "The `startAt` of the clock at that start, letter for letter."
+                            bar:
+                              type: integer
+                              minimum: 1
+                              maximum: 8190
+                              description: "The first bar of the new loop, counted from the start of the clock."
+                            length:
+                              type: integer
+                              minimum: 1
+                              maximum: 32
+                              description: "How many bars the new loop has."
+                            heard:
+                              type: array
+                              maxItems: 32
+                              x-kubernetes-list-type: atomic
+                              description: >-
+                                The chords of the bars that are over, as `bars`
+                                has them. A bar without an entry isn't known
+                                yet.
+                              items:
+                                type: string
+                                maxLength: 32
+                                x-kubernetes-validations:
+                                  # midi-operator/chord has the same list of names. A test compares them.
+                                  - rule: >-
+                                      self == '' || (self.split(' ').size() <= 2 && self.split(' ').all(name,
+                                      name.matches(r'^[A-G][#b]?(m|5|7|m7|maj7|mmaj7|6|m6|sus4|sus2|7sus4|7sus2|6sus4|dim|dim7|m7b5|aug|7#5|maj7#5|7b5|7no3|maj|min|min7|M7|sus|7sus|\+|aug7|add9|madd9|69|m69|9|m9|maj9|9sus4|7b9|7#9|7#11|maj7#11|11|m11|13|m13|maj13)?(/[A-G][#b]?)?$')))
+                                    messageExpression: >-
+                                      '"' + self + '" is no bar of a loop: want
+                                      one chord, two with one space between
+                                      them, or an empty text when the chord
+                                      before goes on. A chord is a letter from A
+                                      to G, with # or b after it if it needs
+                                      one, and its kind, as in Am, F#m7, C/E, or
+                                      A5'
+                        off:
+                          type: boolean
+                          description: >-
+                            `true` keeps the loop, but the clock doesn't say it,
+                            so the bass follows the keyboard again. The default
+                            is `false`.
                     # The operator reads this with Go, as the time of a marker.
                     startAt:
                       type: string

@@ -13,7 +13,7 @@ license = "MIT"
 # screen draws with brand's liken-iced crate and its font, and with the
 # image of fonts for every other script.
 [depends]
-components = ["brand", "fonts", "kubernetes", "notices", "studio-operator", "toolchains", "vulkan"]
+components = ["brand", "fonts", "kubernetes", "midi-operator", "notices", "studio-operator", "toolchains", "vulkan"]
 
 [docs]
 prefix = "recording"
@@ -94,15 +94,15 @@ skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-playback", "ca
 [outputs]
 deploy = "deploy"
 
-# go.mod replaces the modules kubernetes and studio-operator with the
-# directories beside this one, so the image build needs both as build
+# go.mod replaces the modules kubernetes, midi-operator, and studio-operator
+# with the directories beside this one, so the image build needs them as build
 # contexts. The notices context holds the script that copies the license
 # files.
 [[outputs.images]]
 name = "recording-operator"
 description = "recording-operator, which records the sessions of a studio and archives them."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", notices = "notices", studio-operator = "studio-operator" }
+contexts = { kubernetes = "kubernetes", midi-operator = "midi-operator", notices = "notices", studio-operator = "studio-operator" }
 
 # The recorder's pod and the archive Job run this image. The stage
 # recorder isn't the last one, because the smoke check has a stage after

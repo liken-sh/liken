@@ -1764,7 +1764,7 @@ jobs:
       id-token: write
 
   recording-operator-publish:
-    needs: [plan, recording-operator, brand, fonts, kubernetes, notices, studio-operator, toolchains, vulkan, trivy-db]
+    needs: [plan, recording-operator, brand, fonts, kubernetes, midi-operator, notices, studio-operator, toolchains, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['recording-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-recording-operator.yaml
     with:

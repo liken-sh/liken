@@ -1589,6 +1589,7 @@ target "recording-operator" {
   contexts = {
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "kubernetes" = "kubernetes"
+    "midi-operator" = "midi-operator"
     "notices" = "notices"
     "studio-operator" = "studio-operator"
   }

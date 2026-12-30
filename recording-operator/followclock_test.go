@@ -458,7 +458,7 @@ func TestTheStatesOfTheExamples(t *testing.T) {
 		}
 	}
 	const run = " 2026-12-29T20:14:07Z"
-	want := []string{"stopped", "starting" + run, "running" + run, "running" + run, "running" + run, "stopping" + run, "stopped 2026-12-29T20:31:40Z SinkMissing"}
+	want := []string{"stopped", "stopped", "starting" + run, "running" + run, "running" + run, "running" + run, "stopping" + run, "stopped 2026-12-29T20:31:40Z SinkMissing"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the states are\n%q, want\n%q", got, want)
 	}

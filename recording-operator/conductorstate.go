@@ -29,6 +29,8 @@ type conductorState struct {
 	Run     string `json:"run,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Loop means that it has a chord loop.
+	Loop bool `json:"loop,omitempty"`
 	recording.Tempo
 	Bar *conductorBar `json:"bar,omitempty"`
 	// Changes has the newest one last. sessiontempo.go makes the tempo of a

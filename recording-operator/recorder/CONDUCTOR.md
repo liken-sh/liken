@@ -3,6 +3,7 @@
 `recorder conduct` sends a MIDI clock at the speed of an audio interface, so that
 sequencers and drum machines play in time with recorded layers. The messages are the
 ones of [`MidiClock`](../../midi-operator/plans/completed/02-a-clock-and-sequencers.md).
+When it has a chord loop, it also says the chords of each bar ahead of time.
 
 `recording-operator` runs it in a pod of its own, with the claims for the mixer's
 `Sink` and for the `Destination` of a `MidiClock`. A second container of the pod,
@@ -48,6 +49,7 @@ each line.
 | `start` | The clock starts, with one bar of count-in. While it runs, a `start` does nothing |
 | `change` | Another tempo counts from the next beat, and another meter from the next bar, with its tempo. When a change comes in the last tick of a bar, its meter waits for one bar more, because the followers have the meter of the next bar already |
 | `stop` | The clock stops at the end of the bar, or at once with `"now": true` |
+| `loop` | These are the chords from now on, for the run that plays and for each later one. The line has the whole loop, and without `bars` and `learn` there is none |
 
 | Field | What it is |
 | --- | --- |
@@ -58,8 +60,20 @@ each line.
 `change` has the last three fields, always together. This program doesn't know the time of
 day, so `follow-clock` decides whether a `startAt` is too old.
 
+| Field of `loop` | What it is |
+| --- | --- |
+| `bars[]` | The chords of each bar, at most 32 bars. Each bar has no chord, when the one before goes on, or one, or two. A chord is `[root, bass, third, fifth, seventh]`: the first two from 0 for C to 11 for B, and the others in half steps above the root, with 0 for a note that the chord doesn't have |
+| `begins` | The `run` and the number of the `bar` that is the first one of the loop. In any other run, that's bar 1 |
+| `learn` | The loop that somebody teaches: its `run`, its first `bar`, its `length`, and `heard[]` with its first bars as in `bars[]`. From its first bar on, it takes the place of `bars`. When its first round is over and nobody heard a chord, `bars` goes on in its old place |
+
+The names of the chords and `spec.clock.loop.off` stay with `follow-clock`. It sends a `loop`
+before a `start` and after each change, and also after a new connection when the state has
+`loop`. The same loop again changes nothing that the followers hear. A lone array for each
+chord keeps the longest loop below the 4096 bytes of a line.
+
 A line that isn't one of these changes nothing. The answer is one line with `refused`,
-which says why.
+which says why, and `do` with the command of that line. `do` is absent when the line has none
+that the program can read. A refused `loop` says nothing about a `start`.
 
 ### What the conductor sends
 
@@ -72,6 +86,7 @@ first tick of each bar, and every 10 seconds.
 | `state` | `stopped`, `starting` while the stream to the `Sink` opens, `running` from the first tick on, or `stopping` until the end of the bar |
 | `run` | The last `start`, also one that failed |
 | `reason`, `message` | Why the clock isn't running, when nobody stopped it. Absent otherwise |
+| `loop` | `true` when the program has a chord loop. Absent otherwise, as after a restart |
 | `beatsPerMinute`, `beats`, `unit` | What plays, and not what somebody asked for. Absent before the first tick of a run |
 | `bar` | The bar that plays, or the last one: its `number`, and the `position` and `nanoseconds` of its first tick. The count-in is the bar 0 |
 | `changes[]` | Each start, and each beat from which on the tempo, the meter, or the clock of the `Sink` was another one: `run`, `bar`, `beat` from 1, `position`, `nanoseconds`, `sampleRate`, `beatsPerMinute`, `beats`, and `unit`. The newest is the last, and only the last 1,000 are there |
@@ -133,8 +148,37 @@ Every end sends Stop, unless the MIDI device is gone.
    Signature and the Bar Marker of the next one, and before the bar 1 also Start.
 3. Stop, where the first tick of the next bar would be. The bar has no Bar Marker then.
 
+4. With a chord loop, the
+   [message about a bar](../../midi-operator/docs/content/docs/reference/clock-messages.md#the-chords-of-a-loop),
+   after the first tick of the last beat before that bar. Half a beat later comes the one for the
+   bar after it.
+
 After the bar 8190, the Bar Marker says "running, bar number unknown", because MIDI has no
-higher number.
+higher number. Such a bar has no message about its chords either.
+
+### The chords of a bar
+
+`src/conductor/chords.rs` says what a bar has, from its number alone. `src/conductor/prompter.rs`
+remembers what the followers know about the bar that plays and the next two. After each tick
+it compares the two, and says one bar again when they differ. So a new loop, a new meter,
+`off`, and a loop that comes back all work in the same way.
+
+The ticks never wait for such a message on the way out. It is a `write` of its own, after the
+tick's. On a real MIDI cable it takes 8 ms, though, and a tick that comes in the meantime waits
+in the cable. So the program sends none:
+
+- in the tick that has the Bar Marker of the next bar, and none within 9 ms of it or of another
+  message about chords
+- when the next tick is due in less than 9 ms, or in less than half a tick when ticks are
+  closer together than that. After a pause of the machine, the late ticks go out first
+- about a later bar while the clock stops at the end of this one
+
+Above about 310 quarter notes per minute, two ticks are closer together than the message is
+long, on a real cable. The tick after it is then late by up to 3 ms at 480, as it is after the
+Time Signature and the Bar Marker of each bar. A virtual cable has no such limit.
+
+The second chord of a bar begins at the beat after its middle: beat 3 of 4 and of 3, and beat
+4 of 6 and of 5. A bar of one beat has only the first.
 
 ## How it keeps the time
 
@@ -186,5 +230,15 @@ the clock first, for a quarter of a second and at least 8 cycles.
 The same check breaks the sound in the middle of a bar: it replaces the interface's
 clock, stops PipeWire for 0.2 seconds, and replaces the `Sink`. In each case all 864
 ticks came, and none was more than 5 ms from its time.
+
+On 2026-12-30 it ran three times without and three times with a chord loop that changed in
+each bar, for 30 seconds each, while the laptop compiled other programs. These are the times of
+the program itself, from its log:
+
+| Beats per minute | Messages in a run | Mean without and with them | Most without them | Most with them |
+| --- | --- | --- | --- | --- |
+| 40 | 15 | 0.02 to 0.03 ms, the same | 0.06 to 3.7 ms | 0.03 to 0.3 ms |
+| 120 | 55 | 0.02 to 0.03 ms, the same | 0.1 to 0.8 ms | 0.1 to 0.2 ms |
+| 480 | 235 | 0.03 to 0.05 ms, the same | 0.3 to 0.4 ms | 0.2 to 1.1 ms |
 
 We haven't measured it on a sound card or through a virtual MIDI cable yet.

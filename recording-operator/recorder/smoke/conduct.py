@@ -1,11 +1,14 @@
 """The other side of conduct.sh: follow-clock, and a program on the cable.
 
 Usage: conduct.py <directory> steady <bars>
+       conduct.py <directory> chords <beats per minute> <seconds>
        conduct.py <directory> broken <command>...
        conduct.py <directory> ending|gone <command>...
 
 steady plays that many bars with two tempos and two meters, and compares each
-tick with the frame that the state promises. broken runs the command in the
+tick with the frame that the state promises. chords plays one tempo without a
+loop and then with one that changes in each bar, and compares the ticks of the
+two. broken runs the command in the
 middle of a bar, and wants every tick at its time. A clock that counted the
 time of the break too is no new one. ending and gone run the command in
 the middle of a bar, and want a Stop.
@@ -100,6 +103,63 @@ def promised(changes, count):
     return frames
 
 
+def lateness(cable, conductor, begin):
+    """How long each tick came after its frame, in milliseconds."""
+    ticks = cable.times(TICK)
+    frames = promised(conductor.state["changes"][begin:], len(ticks))
+    # The clock of the Sink is a timer of this machine, so one number says where
+    # it began.
+    zero = statistics.median(bar["nanoseconds"] - bar["position"] * 1e9 / RATE for bar in conductor.bars)
+    assert len(frames) == len(ticks), "want the end after the last tick"
+    return [(at - zero - frame * 1e9 / RATE) / 1e6 for at, frame in zip(ticks, frames)]
+
+
+def describe(late):
+    late = sorted(late)
+    return (
+        f"least {late[0]:.3f}, median {statistics.median(late):.3f}, "
+        f"99% {late[int(len(late) * 0.99)]:.3f}, most {late[-1]:.3f}"
+    )
+
+
+def chords(cable, conductor, beats_per_minute, seconds):
+    a_minor, f, c, g = [9, 9, 3, 7, 0], [5, 5, 4, 7, 0], [0, 0, 4, 7, 0], [7, 7, 4, 7, 0]
+    bars = max(3, round(seconds * beats_per_minute / 60 / 4))
+    for has_loop in False, True:
+        cable.heard.clear()
+        conductor.bars.clear()
+        begin = len(conductor.state.get("changes", []))
+        loop = [[a_minor], [f], [c, g], []]
+        conductor.send(do="loop", bars=loop if has_loop else [])
+        conductor.start(beats_per_minute)
+        for bar in range(1, bars):
+            conductor.wait_for_bar(bar)
+            if has_loop:
+                # Three bars are said again after this, in ticks one after another.
+                loop.append(loop.pop(0))
+                conductor.send(do="loop", bars=loop)
+        conductor.send(do="stop")
+        conductor.wait(lambda state: state["state"] == "stopped")
+        assert "reason" not in conductor.state, conductor.state
+        time.sleep(0.1)
+        heard = bytes(byte for _, byte in cable.heard if byte < 0xF8)
+        messages = heard.count(b"\xf0\x7d\x6c\x6b\x01")
+        assert (messages > bars) if has_loop else (messages == 0), messages
+        late = lateness(cable, conductor, begin)
+        what = f"with {messages} messages" if has_loop else "without a loop"
+        print(f"{beats_per_minute} bpm, {len(late)} ticks {what}. After their frame, in ms: {describe(late)}")
+        if has_loop:
+            # The tick that a message follows, and the one after it.
+            starts = [index for index, (_, byte) in enumerate(cable.heard) if byte == 0x7D]
+            count, after = 0, []
+            for index, (_, byte) in enumerate(cable.heard):
+                count += byte == TICK
+                if starts and index == starts[0]:
+                    starts.pop(0)
+                    after.append(late[min(count, len(late) - 1)])
+            print(f"    the {len(after)} ticks right after a message: {describe(after)}")
+
+
 def steady(cable, conductor, bars):
     begin = len(conductor.state.get("changes", []))
     waited = conductor.start(120)
@@ -113,21 +173,15 @@ def steady(cable, conductor, bars):
     assert "reason" not in conductor.state, conductor.state
     time.sleep(0.1)
     ticks = cable.times(TICK)
-    frames = promised(conductor.state["changes"][begin:], len(ticks))
-    # The clock of the Sink is a timer of this machine, so one number says where
-    # it began.
-    zero = statistics.median(bar["nanoseconds"] - bar["position"] * 1e9 / RATE for bar in conductor.bars)
-    late = sorted((at - zero - frame * 1e9 / RATE) / 1e6 for at, frame in zip(ticks, frames))
-    assert len(frames) == len(ticks), "want the end after the last tick"
+    late = lateness(cable, conductor, begin)
     stop = cable.times(STOP)
     assert len(stop) == 1 and stop[0] > ticks[-1], "want one Stop at the end"
     assert len(cable.times(START)) == 1, "want one Start"
     print(
         f"{len(ticks)} ticks in {bars + 1} bars, the first line {waited:.0f} ms after the start. "
-        f"After their frame, in ms: least {late[0]:.3f}, median {statistics.median(late):.3f}, "
-        f"99% {late[int(len(late) * 0.99)]:.3f}, most {late[-1]:.3f}"
+        f"After their frame, in ms: {describe(late)}"
     )
-    assert late[0] > -0.5 and statistics.median(late) < 1, "want each tick close to its frame"
+    assert min(late) > -0.5 and statistics.median(late) < 1, "want each tick close to its frame"
 
 
 def broken(cable, conductor, command):
@@ -174,6 +228,8 @@ def main():
     conductor = Conductor(f"{directory}/clock.sock")
     if what == "steady":
         steady(cable, conductor, int(rest[0]))
+    elif what == "chords":
+        chords(cable, conductor, float(rest[0]), float(rest[1]))
     elif what == "broken":
         broken(cable, conductor, rest)
     else:

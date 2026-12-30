@@ -1,5 +1,7 @@
 //! Which frame each tick belongs to, and which bar and beat it is in.
 
+use std::time::Duration;
+
 use crate::conductor::contract::Tempo;
 
 /// The beats of a clock that runs, from the count-in on.
@@ -79,6 +81,31 @@ impl Bars {
     /// Whether the next tick begins a bar.
     pub fn begins_bar(&self) -> bool {
         self.tick == 0
+    }
+
+    /// The bar that the next tick is in.
+    pub fn bar(&self) -> i32 {
+        self.bar
+    }
+
+    /// The tempo that plays.
+    pub fn playing(&self) -> Tempo {
+        self.playing
+    }
+
+    /// The tempo and the meter of the next bar, unless somebody changes them.
+    pub fn wished(&self) -> Tempo {
+        self.wished
+    }
+
+    pub fn tick_length(&self) -> Duration {
+        let ticks = self.playing.beats_per_minute * f64::from(self.playing.ticks());
+        Duration::from_secs_f64(60.0 / ticks)
+    }
+
+    /// How many ticks of the bar are left.
+    pub fn ticks_left(&self) -> u32 {
+        self.playing.ticks() * u32::from(self.playing.beats) - self.tick
     }
 
     pub fn begins_beat(&self) -> bool {

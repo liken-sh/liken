@@ -93,6 +93,13 @@ which `startAt` starts the clock, and serves `GET /state`, which the operator wr
 `Sink`, so the beat stays with the recorded sound. The two talk through a Unix socket, so
 the clock starts and stops while the operator is gone.
 
+`spec.clock.loop` has chords that go around, which the conductor says to the `Sequencer`s
+before each bar. `follow-clock` turns their names into numbers with `chord/` of
+`midi-operator` (`clockloop.go`). The CRD has the same list of names, and
+`recorder/testdata/loop-messages.jsonl` the same messages as `clock/testdata/` there. A test
+compares each pair, so change both together. The conductor keeps the place, and a chord never
+makes a tick late: `prompter.rs` leaves a message out until there is room.
+
 A session that the space bar starts from such a `Recorder` names it in `spec.clock`. One for
 a take of a song doesn't, because the take follows the song's click. The operator then
 writes where the tempo of the clock is in the files, to `status.tempo`. The conductor says on

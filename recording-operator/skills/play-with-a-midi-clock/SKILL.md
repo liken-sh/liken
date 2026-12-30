@@ -1,6 +1,6 @@
 ---
 name: play-with-a-midi-clock
-description: "Start a MIDI clock that has the speed of the mixer, so that drum machines and sequencers play in time with what a studio records, with spec.clock of a Recorder and kubectl. Covers the MidiClock, the playback of the Studio, starting, changing the tempo and the meter, stopping at the end of the bar or at once, what status.clock says, and the tempo, the bars, and the notes of a recorded jam. Use when somebody wants drums or a sequencer to play along in a studio, when a clock and a recording drift apart, when somebody needs the tempo or the drum notes of a session, or when ClockReady is False."
+description: "Start a MIDI clock that has the speed of the mixer, so that drum machines and sequencers play in time with what a studio records, with spec.clock of a Recorder and kubectl. Covers the MidiClock, the playback of the Studio, starting, changing the tempo and the meter, stopping at the end of the bar or at once, a chord loop that the sequencers follow, what status.clock says, and the tempo, the bars, and the notes of a recorded jam. Use when somebody wants drums or a sequencer to play along in a studio, when a clock and a recording drift apart, when somebody needs the tempo or the drum notes of a session, when a bass should follow chords that go around, or when ClockReady is False."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/play-with-a-midi-clock/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -140,6 +140,49 @@ kubectl -n music patch recorder practice --type merge \
   --field-manager=recording-operator-keys \
   -p '{"spec":{"clock":{"startAt":null,"stopImmediately":true}}}'
 ```
+
+## Give the clock a chord loop
+
+The clock can say chords to the sequencers, so that a bass plays the changes of a song while
+both of your hands are busy. Write one text for each bar:
+
+```sh
+kubectl -n music patch recorder practice --type merge \
+  --field-manager=recording-operator-keys \
+  -p '{"spec":{"clock":{"loop":{"bars":["Am","F","C G",""]}}}}'
+```
+
+The four bars go around for as long as the clock runs, from its bar 1 on. `C G` is two chords
+in one bar, and the second one begins in the middle, on beat 3 of 4. In the empty bar, the
+chord before goes on, so here G plays for a bar and a half.
+
+- **Write chords as on a lead sheet:** a letter from A to G, with `#` or `b`, then the kind of
+  chord, and after a slash the lowest note. `Am`, `F#m7`, `Bbmaj7`, `Dsus4`, `Bm7b5`, and
+  `C/E` all work. A loop has at most 32 bars.
+- **`A` is A major.** If the chord has no third, write `A5`, so that no sequencer plays a
+  major third to a minor song.
+- **A 9, an 11, or a 13 is played as its seventh chord.** The message to the sequencers has the
+  root, the lowest note, the third, the fifth, and the seventh.
+- **You can change it while the clock runs.** The loop keeps its place, and the new chords count
+  from the next beat or earlier.
+- **It goes on when the operator or the API server is gone,** because the program that sends the
+  clock has the whole loop. The next start has it too.
+
+When you write more or fewer bars while the clock runs, the loop still counts from bar 1, so
+its place can jump. `begins` says which bar is its first one. For a loop that begins in bar 9
+of this start:
+
+```sh
+at=$(kubectl -n music get recorder practice -o jsonpath='{.spec.clock.startAt}')
+kubectl -n music patch recorder practice --type merge \
+  --field-manager=recording-operator-keys \
+  -p '{"spec":{"clock":{"loop":{"bars":["Dm","G","C"],"begins":{"startAt":"'$at'","bar":9}}}}}'
+```
+
+Set `off` to `true` to play without the loop for a while, and to `false` to have it back. To
+delete it, set `loop` to `null`. A sequencer that doesn't know the message plays as before.
+[Follow a chord loop](https://liken.sh/midi/docs/guides/follow-a-chord-loop/) says how to write
+one that does.
 
 ## Record a jam
 

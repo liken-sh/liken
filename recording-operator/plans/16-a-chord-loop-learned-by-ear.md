@@ -1,10 +1,12 @@
 # 16, A chord loop, learned by ear
 
-Proposed on 2026-12-30. Nothing is built.
+Proposed on 2026-12-30. On the same day, the field `spec.clock.loop` was built, and the conductor
+that says it on the clock. The page, the program that hears chords, and `status.chords` are
+still open.
 
 [Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
 idea, and [`midi-operator` plan
-04](../../midi-operator/plans/04-a-clock-that-says-the-chords.md) the message to the
+04](../../midi-operator/plans/completed/04-a-clock-that-says-the-chords.md) the message to the
 `Sequencer`s and what they play. This plan has the loop itself: where it is, how a person fills
 it, and the program that hears chords. That program also names the chord beside the tuner.
 

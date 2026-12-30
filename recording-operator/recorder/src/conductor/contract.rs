@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::conductor::chords::{Begins, Chord, Learn, Loop};
 use crate::session::Invalid;
 
 /// How fast the clock goes, and in which meter.
@@ -54,6 +55,7 @@ pub enum Command {
     Start { run: String, tempo: Tempo },
     Change { tempo: Tempo },
     Stop { now: bool },
+    Loop(Loop),
 }
 
 /// The same as JSON. serde can't refuse unknown fields beside a flattened
@@ -80,6 +82,12 @@ enum Line {
     Stop {
         #[serde(default)]
         now: bool,
+    },
+    Loop {
+        #[serde(default)]
+        bars: Vec<Vec<Chord>>,
+        begins: Option<Begins>,
+        learn: Option<Learn>,
     },
 }
 
@@ -112,11 +120,21 @@ impl Command {
                 },
             },
             Line::Stop { now } => Self::Stop { now },
+            Line::Loop {
+                bars,
+                begins,
+                learn,
+            } => Self::Loop(Loop {
+                bars,
+                begins,
+                learn,
+            }),
         };
         match &command {
             Self::Start { run, .. } if run.is_empty() => Err(Invalid::new("run: want a name")),
             Self::Start { tempo, .. } | Self::Change { tempo } => tempo.check().map(|()| command),
             Self::Stop { .. } => Ok(command),
+            Self::Loop(chords) => chords.check().map(|()| command),
         }
     }
 }
@@ -134,6 +152,9 @@ pub struct State {
     pub reason: Option<Reason>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The conductor has a chord loop, for this run or the next one.
+    #[serde(rename = "loop", default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_loop: bool,
     #[serde(flatten, default, skip_serializing_if = "Option::is_none")]
     pub tempo: Option<Tempo>,
     /// The bar that plays, or the last one.
@@ -221,9 +242,27 @@ pub enum Entry {
 }
 
 /// The conductor's answer to a line that it doesn't understand.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Refusal {
     pub refused: String,
+    /// What the line wanted, when it said that. A refused loop is no refused start.
+    #[serde(rename = "do", default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+}
+
+impl Refusal {
+    pub fn new(line: &[u8], why: &Invalid) -> Self {
+        #[derive(Deserialize)]
+        struct Wish {
+            r#do: String,
+        }
+        let wish = serde_json::from_slice::<Wish>(line);
+        Self {
+            refused: why.to_string(),
+            command: wish.ok().map(|wish| wish.r#do),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -242,6 +281,14 @@ mod tests {
             .collect();
         assert_eq!(commands[2], Command::Stop { now: false });
         assert_eq!(commands[3], Command::Stop { now: true });
+        for (command, line) in commands[4..].iter().zip(COMMANDS.lines().skip(4)) {
+            let Command::Loop(chords) = command else {
+                panic!("{line} is {command:?}");
+            };
+            let mut written = serde_json::to_value(chords).unwrap();
+            written["do"] = "loop".into();
+            assert_eq!(written, serde_json::from_str::<Value>(line).unwrap());
+        }
         for line in STATES.lines() {
             let value: Value = serde_json::from_str(line).unwrap();
             let written = match serde_json::from_str::<Refusal>(line) {
@@ -278,9 +325,16 @@ mod tests {
                 r#"{"do":"change","beatsPerMinute":96,"beats":0,"unit":4}"#,
                 "beats and unit: got 0/4",
             ),
+            (
+                r#"{"do":"loop","bars":[[[12,9,3,7,0]]]}"#,
+                "bars[0]: got 12 in a chord, want 0 to 11",
+            ),
         ] {
-            let refused = Command::parse(line.as_bytes()).unwrap_err().to_string();
-            assert!(refused.contains(why), "{line}: {refused}");
+            let error = Command::parse(line.as_bytes()).unwrap_err();
+            let refusal = Refusal::new(line.as_bytes(), &error);
+            assert!(refusal.refused.contains(why), "{line}: {refusal:?}");
+            let wanted = line.split('"').nth(3).map(str::to_owned);
+            assert_eq!(refusal.command, wanted);
         }
         let fastest = br#"{"do":"change","beatsPerMinute":480,"beats":6,"unit":8}"#;
         assert!(Command::parse(fastest).is_ok());

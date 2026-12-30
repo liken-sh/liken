@@ -4,12 +4,15 @@ go 1.27.5
 
 replace (
 	github.com/liken-sh/liken/kubernetes => ../kubernetes
+	github.com/liken-sh/liken/midi-operator => ../midi-operator
 	github.com/liken-sh/liken/studio-operator => ../studio-operator
 )
 
 require (
 	// The client, the watch, and the cache that the operators share.
 	github.com/liken-sh/liken/kubernetes v0.0.0-00010101000000-000000000000
+	// Only its package chord, which reads the names of chords.
+	github.com/liken-sh/liken/midi-operator v0.0.0-00010101000000-000000000000
 	github.com/liken-sh/liken/studio-operator v0.0.0-00010101000000-000000000000
 	k8s.io/api v0.37.4
 	k8s.io/apiextensions-apiserver v0.37.4
@@ -118,7 +121,7 @@ require (
 	golang.org/x/tools v0.54.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
-	google.golang.org/grpc v1.85.0 // indirect
+	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect

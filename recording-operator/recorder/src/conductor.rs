@@ -4,11 +4,13 @@
 pub mod bars;
 pub mod board;
 pub mod cable;
+pub mod chords;
 pub mod command;
 pub mod contract;
 pub mod desk;
 pub mod inbox;
 pub mod message;
+pub mod prompter;
 pub mod server;
 pub mod sink;
 

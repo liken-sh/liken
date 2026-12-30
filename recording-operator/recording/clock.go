@@ -16,6 +16,9 @@ type Clock struct {
 
 	Tempo
 
+	// Loop has the chords that the Sequencers follow.
+	Loop *Loop `json:"loop,omitempty"`
+
 	// StartAt is an RFC 3339 time. The clock starts when it's new and close to
 	// the present, and stops when somebody takes it away.
 	StartAt string `json:"startAt,omitempty"`

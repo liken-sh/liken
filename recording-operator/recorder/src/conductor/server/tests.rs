@@ -76,6 +76,7 @@ fn a_command_goes_to_the_desk_and_a_wrong_one_gets_an_answer() {
         refused.starts_with("{\"refused\":\"missing field"),
         "{refused}"
     );
+    assert!(refused.ends_with(",\"do\":\"start\"}\n"), "{refused}");
     room.client.write_all(&[b' '; 5_000]).unwrap();
     assert_eq!(
         room.line(),

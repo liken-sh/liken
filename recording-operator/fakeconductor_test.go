@@ -28,6 +28,8 @@ type fakeConductor struct {
 	got []string
 	// fails is the reason why each start fails, and refuses the answer to one.
 	fails, refuses string
+	// refusesLoop is the answer to each loop, and only to that.
+	refusesLoop string
 	// down refuses the connections and ends the open ones, and silent keeps them
 	// without a line.
 	down, silent bool
@@ -104,6 +106,10 @@ func (f *fakeConductor) obey(conn net.Conn) {
 			f.got = append(f.got, lines.Text())
 			f.act(command)
 		})
+		if command.Do == "loop" && f.refusesLoop != "" {
+			answer, _ := json.Marshal(map[string]string{"refused": f.refusesLoop, "do": "loop"})
+			go func() { _, _ = conn.Write(append(answer, '\n')) }() // A pipe has no buffer.
+		}
 	}
 }
 
@@ -116,7 +122,7 @@ func (f *fakeConductor) act(command conductorCommand) {
 		if f.state.isBusy() || command.Run == f.state.Run {
 			return
 		}
-		f.state = conductorState{State: conductorRunning, Run: command.Run, Tempo: *command.Tempo, Bar: &conductorBar{Position: 48000, Nanoseconds: 1}}
+		f.state = conductorState{State: conductorRunning, Run: command.Run, Loop: f.state.Loop, Tempo: *command.Tempo, Bar: &conductorBar{Position: 48000, Nanoseconds: 1}}
 		if f.fails != "" {
 			f.state = conductorState{State: conductorStopped, Run: command.Run, Reason: f.fails, Message: "PipeWire has no node named mixer"}
 		}
@@ -124,6 +130,8 @@ func (f *fakeConductor) act(command conductorCommand) {
 		if f.state.isBusy() {
 			f.state.Tempo = *command.Tempo
 		}
+	case "loop":
+		f.state.Loop = f.refusesLoop == "" && (len(command.Bars) > 0 || command.Learn != nil)
 	case "stop":
 		if f.state.isBusy() {
 			f.state.State = conductorStopping
