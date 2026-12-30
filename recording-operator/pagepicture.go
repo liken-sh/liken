@@ -51,7 +51,7 @@ func (p *pages) whyDeaf(f facts) string {
 
 func (page *picturedPage) hint(works bool, keys, does string) {
 	if works {
-		page.Foot = append(page.Foot, picturedHint{keys, does})
+		page.Foot = append(page.Foot, picturedHint{Keys: keys, Does: does})
 	}
 }
 
@@ -60,14 +60,14 @@ func (page *picturedPage) hint(works bool, keys, does string) {
 type keyWords struct{ key, shown, does string }
 
 // explain puts the list of the keys that work now in the place of the rows.
-func (page *picturedPage) explain(actions map[string]action, list []keyWords) {
+func (page *picturedPage) explain(f facts, actions map[string]action, list []keyWords) {
 	page.Help = []picturedHint{}
 	for _, each := range list {
 		if each.key == "" || actions[each.key] != nil {
-			page.Help = append(page.Help, picturedHint{each.shown, each.does})
+			page.Help = append(page.Help, picturedHint{each.shown, each.does, padWords(f.recorder, each.shown)})
 		}
 	}
-	page.Foot = []picturedHint{{"esc", "close"}, {"/", "close"}}
+	page.Foot = []picturedHint{{Keys: "esc", Does: "close"}, {Keys: "/", Does: "close"}}
 }
 
 func (p *pages) drawSong(f facts) *picturedPage {
@@ -92,7 +92,7 @@ func (p *pages) drawSong(f facts) *picturedPage {
 	}
 	p.songFoot(f, page, song, actions)
 	if p.help {
-		page.explain(p.closedActions(f), p.songHelp(f, song))
+		page.explain(f, p.closedActions(f), p.songHelp(f, song))
 	}
 	return page
 }

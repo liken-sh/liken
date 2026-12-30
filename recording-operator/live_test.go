@@ -217,7 +217,7 @@ func TestTwoInstrumentsShareAPort(t *testing.T) {
 	here, away := claimable(heardPorts([]studio.InstrumentStatus{
 		{Name: "synth", Ports: []studio.InstrumentPort{keys("node-1")}},
 		{Name: "organ", Ports: []studio.InstrumentPort{keys("node-1"), pads}},
-	}))
+	}), "")
 	if len(here) != 1 || here[0].request != "keys" || strings.Join(here[0].plays, " ") != "synth organ" {
 		t.Errorf("the listener claims %+v, want one port for both", here)
 	}

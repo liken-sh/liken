@@ -105,16 +105,21 @@ func (p *pages) setTempo(f facts, beatsPerMinute float64) {
 }
 
 // tap sets the tempo from the time between the taps.
-func (p *pages) tap(f facts, _ keyPress) {
+func (p *pages) tap(f facts, k keyPress) {
 	s := p.song
 	s.lit = litClick
-	if !s.tapping(f.now) {
+	at := k.when(f.now)
+	if last := len(s.taps) - 1; last >= 0 && at.Before(s.taps[last]) {
+		// Somebody else tapped on the keyboard since the hit.
+		return
+	}
+	if !s.tapping(at) {
 		s.taps = nil
 	}
-	s.taps = append(s.taps, f.now)
+	s.taps = append(s.taps, at)
 	s.taps = s.taps[max(0, len(s.taps)-tapsCount):]
 	if beats := len(s.taps) - 1; beats > 0 {
-		p.setTempo(f, float64(beats)*60/f.now.Sub(s.taps[0]).Seconds())
+		p.setTempo(f, float64(beats)*60/at.Sub(s.taps[0]).Seconds())
 	}
 }
 

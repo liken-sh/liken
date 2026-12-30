@@ -97,7 +97,7 @@ no take. If not, it is lost unless they look at the screen. That is why the time
 The rule becomes: "The space bar records or stops on every page. Only in an open field
 does it type, and no field is open in a take."
 
-A pad ([plan 14](../14-pads-as-keys.md)) never types. The pad for the space bar closes an open
+A pad ([plan 14](14-pads-as-keys.md)) never types. The pad for the space bar closes an open
 field, saves nothing of it, and records.
 
 ### Other keyboards

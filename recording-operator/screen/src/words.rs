@@ -233,6 +233,7 @@ fn tiles(status: Status, studio: &Studio) -> Vec<Tile> {
         let faults = [
             (line.muted, "muted, only silence is saved"),
             (line.no_keyboard, "no keyboard"),
+            (line.no_pads, "the pads don't work"),
         ];
         let present = faults.into_iter().filter(|(is, _)| *is);
         tiles.extend(present.map(|(_, text)| tile(text.into(), false)));
@@ -545,6 +546,12 @@ mod tests {
             ("recording", lost, vec!["no keyboard", "notes not saved"]),
             ("interrupted", lost, vec!["no keyboard"]),
             ("ready", lost, vec!["no keyboard"]),
+            ("ready", r#""no_pads":true"#, vec!["the pads don't work"]),
+            (
+                "recording",
+                r#""no_pads":true"#,
+                vec!["the pads don't work", "notes not saved"],
+            ),
             ("recording", r#""muted":false"#, vec!["notes not saved"]),
         ] {
             let session = match state {

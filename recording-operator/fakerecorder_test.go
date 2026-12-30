@@ -47,7 +47,9 @@ type fakeRecorders struct {
 	// the answer to GET /overview.
 	notes   string
 	history string
-	changed chan struct{}
+	// keyboard answers GET /notes in place of notes, when a test sets it.
+	keyboard func() string
+	changed  chan struct{}
 	// down refuses every connection, silent keeps an open one without any
 	// line, and opened counts the requests that got an answer.
 	down   bool
@@ -105,7 +107,12 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.serveEachSecond(w, r, func() string { return f.levels })
 		return
 	case "/notes":
-		f.serveEachSecond(w, r, func() string { return f.notes })
+		f.serveEachSecond(w, r, func() string {
+			if f.keyboard != nil {
+				return f.keyboard()
+			}
+			return f.notes
+		})
 		return
 	case "/overview":
 		f.mu.Lock()

@@ -258,9 +258,11 @@ draws only what it heard itself, so after a restart the traces begin at the
 right edge. It doesn't show `rms`, `means`, the markers, the pan and level of
 a part, `playedFrom`, or `tuner.reference`.
 
-The tiles `muted, only silence is saved` and `no keyboard` come from the
-fields `muted` and `no_keyboard`, because `message` has room for one fault
-only.
+The tiles `muted, only silence is saved`, `no keyboard`, and `the pads don't
+work` come from the fields `muted`, `no_keyboard`, and `no_pads`, because
+`message` has room for one fault only. For `no_pads` there is never a `message`.
+A message has the whole foot, and the keys go on working while a MIDI keyboard is
+off.
 
 With an older `control` the screen uses arrival times, and the rows on Ready
 have no levels.
@@ -295,7 +297,7 @@ without key caps and without the foot's hints, as it did before this field.
 | `chart` | The whole song. Only on `song` |
 | `count` | The number of a count-in or a lead-in, in the place of the tuner's letter |
 | `foot[]` | The hints at the foot. Each has `keys`, and `does` says what they do |
-| `help[]` | The list of all keys, with the same fields. While it is there, the list has the place of the rows |
+| `help[]` | The list of all keys, with the same fields, and with `pad` where a pad of the MIDI keyboard does the same, such as `pad 5`, or `note 40` for a pad without a label. While it is there, the list has the place of the rows |
 
 **The frame** follows `state` first. Only `recording` has a red one. It is the full
 frame on the main page and with `taking`, and a thin one on the page of a song

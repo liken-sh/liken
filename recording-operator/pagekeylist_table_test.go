@@ -178,6 +178,8 @@ func keysOfThePages() map[string]keyList {
 	return map[string]keyList{
 		"main-ready":                             mainPage,
 		"main-help":                              mainHelpKeys(),
+		"main-help-pads":                         mainHelpKeys(),
+		"main-pads-lost":                         mainPage,
 		"main-mute-refused":                      mainRefused(),
 		"main-recording":                         mainRecording,
 		"main-recording-direct":                  mainRecording.with(keyList{"s": "Mixer desk: inputs 17,18 muted=true"}),
@@ -243,8 +245,9 @@ func keysOfThePages() map[string]keyList {
 			"2":       "player mix; Song: layers.l2.muted=true",
 			"right":   "place=2.5",
 		}),
-		"song-tapping": atRestClickLit.with(keyList{"b": "player mix; Song: click.beatsPerMinute=240; taps=2"}),
-		"song-help":    songHelpKeys(),
+		"song-tapping":   atRestClickLit.with(keyList{"b": "player mix; Song: click.beatsPerMinute=240; taps=2"}),
+		"song-help":      songHelpKeys(),
+		"song-help-pads": songHelpKeys(),
 		"song-layer-lit": atSection.with(keyList{
 			"1": "player mix; Song: layers.l1.muted=false",
 			"c": "player mix; Song: click.muted=false",

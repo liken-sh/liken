@@ -51,6 +51,8 @@ pub struct Line {
     pub muted: bool,
     /// Nobody can press the space bar.
     pub no_keyboard: bool,
+    /// A pad of the MIDI keyboard doesn't do what its key does.
+    pub no_pads: bool,
     /// Asks for a black screen. An older `control` never sends it, and the
     /// screen then stays lit.
     pub dark: bool,
@@ -211,6 +213,9 @@ pub struct Count {
 pub struct Hint {
     pub keys: String,
     pub does: String,
+    /// Which pads do the same. Only the list of all keys has it.
+    #[serde(default)]
+    pub pad: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -594,7 +599,10 @@ mod tests {
         assert_eq!(count.count.unwrap().number, 4);
         assert!(!count.taking);
         let help = page(include_str!("../testdata/page-main-help.json"));
-        assert_eq!(help.help.unwrap()[0].does, "record the room");
+        let help = help.help.unwrap();
+        assert_eq!((&*help[0].does, &help[0].pad), ("record the room", &None));
+        let pads = page(include_str!("../testdata/page-main-help-pads.json"));
+        assert_eq!(pads.help.unwrap()[0].pad.as_deref(), Some("pad 5"));
     }
 
     #[test]

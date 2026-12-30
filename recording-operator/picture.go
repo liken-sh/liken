@@ -45,6 +45,9 @@ type picture struct {
 	// else at the same time.
 	Muted      bool `json:"muted,omitempty"`
 	NoKeyboard bool `json:"no_keyboard,omitempty"`
+	// NoPads means that a hit of a pad does nothing. The message stays for
+	// everything else, because the keys go on working.
+	NoPads bool `json:"no_pads,omitempty"`
 	// Dark asks for a black screen. The rest of the line is still the full
 	// picture, so a screen that doesn't know the field shows Ready.
 	Dark    bool             `json:"dark,omitempty"`
@@ -395,10 +398,11 @@ type moment struct {
 	// session. They stay when its recorder is gone.
 	seconds float64
 	gaps    int
-	// complaint is about a key press, and keyboardLost is true while
-	// nobody can press anything.
+	// complaint is about a key press, keyboardLost is true while nobody can
+	// press anything, and padsLost while no pad does what its key does.
 	complaint    string
 	keyboardLost bool
+	padsLost     bool
 	// cantStart is true when the complaint says that no session can start.
 	// The watch doesn't show that yet.
 	cantStart bool
@@ -424,7 +428,7 @@ func draw(s sight, h hearing, m moment) picture {
 			}
 		}
 	}
-	p.NoKeyboard = m.keyboardLost
+	p.NoKeyboard, p.NoPads = m.keyboardLost, m.padsLost
 	switch {
 	case m.complaint != "":
 		p.Message = m.complaint

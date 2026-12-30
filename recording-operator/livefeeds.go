@@ -65,21 +65,31 @@ const (
 	notesSilence = 3 * time.Second
 )
 
-// noteFeed keeps the notebook of one listener.
+// noteFeed keeps the notebook of one listener, and reads the pads. wired is nil
+// without pads.
 type noteFeed struct {
 	address string
+	wired   *padWiring
 	stop    context.CancelFunc
 
 	mu   sync.Mutex
 	book *notebook
+	pads padReader
 }
 
-func startNotes(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, address string, began time.Time, changed func()) *noteFeed {
+// startNotes calls hit for each pad that somebody hits. It holds the lock of the
+// feed, so hit must return at once.
+func startNotes(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, address string, wired *padWiring, began time.Time, hit func(keyPress), changed func()) *noteFeed {
 	ctx, cancel := context.WithCancel(ctx)
-	f := &noteFeed{address: address, stop: cancel, book: newNotebook(began)}
-	stream := lineStream{transport: transport, address: address, path: "/notes", silence: notesSilence, ended: func() {
+	f := &noteFeed{address: address, wired: wired, stop: cancel, book: newNotebook(began), pads: padReader{wired: wired, began: began}}
+	stream := lineStream{transport: transport, address: address, path: "/notes", silence: notesSilence, asks: func() {
+		f.mu.Lock()
+		f.pads.asks(time.Now())
+		f.mu.Unlock()
+	}, ended: func() {
 		f.mu.Lock()
 		f.book.close(time.Now())
+		f.pads.ends()
 		f.mu.Unlock()
 		changed()
 	}}
@@ -91,10 +101,21 @@ func startNotes(ctx context.Context, running *sync.WaitGroup, transport http.Rou
 				return err
 			}
 			f.mu.Lock()
-			f.book.hear(heard, arrival)
+			hits, err := f.pads.hear(&heard, arrival)
+			if err == nil {
+				f.book.hear(heard, arrival)
+			}
+			handOn(ctx, hits, hit)
+			if f.pads.open != nil {
+				time.AfterFunc(settled, func() {
+					f.mu.Lock()
+					defer f.mu.Unlock()
+					handOn(ctx, f.pads.settle(time.Now()), hit)
+				})
+			}
 			f.mu.Unlock()
 			changed()
-			return nil
+			return err
 		})
 	})
 	return f
@@ -105,6 +126,23 @@ func (f *noteFeed) read(act func(*notebook)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	act(f.book)
+}
+
+// handOn passes the hits on. A feed that was stopped can still have a line of a room that is
+// wired in another way now.
+func handOn(ctx context.Context, hits []keyPress, hit func(keyPress)) {
+	for _, each := range hits {
+		if ctx.Err() == nil {
+			hit(each)
+		}
+	}
+}
+
+// padsWork reports whether a hit would count now.
+func (f *noteFeed) padsWork() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pads.works
 }
 
 // keepMeters starts and stops feeds until there is one for each address.

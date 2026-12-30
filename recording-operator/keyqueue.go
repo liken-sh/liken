@@ -6,6 +6,7 @@ package main
 import (
 	"slices"
 	"sync"
+	"time"
 )
 
 const (
@@ -29,6 +30,7 @@ var keyNames = map[uint16]string{
 	1: "esc", 12: "-", 13: "=", 14: "backspace", 28: "enter", 53: "/", spaceBar: "space",
 	102: "home", 103: "up", 105: "left", 106: "right", 108: "down", 111: "delete",
 	2: "digit", 3: "digit", 4: "digit", 5: "digit", 6: "digit", 7: "digit", 8: "digit", 9: "digit", 10: "digit", 11: "digit",
+	26: "[", 27: "]", 36: "j",
 	19: "r", 20: "t", 23: "i", 31: "s", 33: "f", 34: "g", 37: "k", 45: "x", 46: "c", 48: "b", 49: "n", 50: "m",
 }
 
@@ -63,8 +65,11 @@ type keyQueue struct {
 	// loop.
 	changed, ready chan struct{}
 
-	mu      sync.Mutex
-	page    string
+	mu   sync.Mutex
+	page string
+	// before is the page that was open until since.
+	before  string
+	since   time.Time
 	wanted  []uint16
 	waiting []keyPress
 }
@@ -78,6 +83,9 @@ func (q *keyQueue) want(page string, codes []uint16) {
 	codes = slices.Sorted(slices.Values(codes))
 	q.mu.Lock()
 	same := slices.Equal(codes, q.wanted)
+	if page != q.page {
+		q.before, q.since = q.page, time.Now()
+	}
 	q.page, q.wanted = page, codes
 	q.mu.Unlock()
 	if !same {
@@ -93,7 +101,8 @@ func (q *keyQueue) codes() []uint16 {
 }
 
 // add takes a key from the keyboard. A kernel that refused the mask sends every
-// key, and the ones that nobody wants end here.
+// key, and the ones that nobody wants end here. A pad takes longer than a key to get
+// here, so the page can have changed since somebody hit it.
 func (q *keyQueue) add(k keyPress) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -101,6 +110,9 @@ func (q *keyQueue) add(k keyPress) {
 		return
 	}
 	k.page = q.page
+	if k.pad && k.at.Before(q.since) {
+		k.page = q.before
+	}
 	q.waiting = append(q.waiting, k)
 	wakeUp(q.ready)
 }

@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     contract::Hint,
-    look::muted,
+    look::{muted, text},
     words::{Sentence, Tone},
 };
 
@@ -150,6 +150,13 @@ impl Sheet<'_> {
             let end = self.hint_keys(f, (x, base), &hint.keys, size);
             let x = (x + 220.).max(end + GAP);
             self.text(f, (x, base), &*hint.does, size + 2., muted(), Left);
+            if let Some(pad) = &hint.pad {
+                let x = x + pen::width(&hint.does, size + 2.) + 2. * GAP;
+                // A key can have many pads, and the next column begins beside it.
+                let room = LEFT + (i / rows + 1) as f32 * column - GAP - x;
+                let size = (size + 2.) * (room / pen::width(pad, size + 2.)).clamp(0.5, 1.);
+                self.text(f, (x, base), &**pad, size, text(), Left);
+            }
         }
     }
 }

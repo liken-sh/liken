@@ -44,12 +44,24 @@ const (
 
 // keyPress is a key that somebody pressed. page is the page that was open then,
 // because a key means what the person saw. repeat is true for a press that the
-// kernel made because somebody still holds the key.
+// kernel made because somebody still holds the key. pad means that it is the hit of a
+// pad (pads.go), and at is when that was.
 type keyPress struct {
 	code   uint16
 	shift  bool
 	repeat bool
 	page   string
+	pad    bool
+	at     time.Time
+}
+
+// when is the time that a tap of a tempo counts at. A pad has the one of its hit, because
+// its line and the wait for a harder note come later. A key has no better one than now.
+func (k keyPress) when(now time.Time) time.Time {
+	if k.pad {
+		return k.at
+	}
+	return now
 }
 
 // readKeys calls heard for each key that somebody presses, until the reader

@@ -58,8 +58,8 @@ spec:
               description: >-
                 What the next session records, and the screen. A new `Recording`
                 copies every field but `screen`, `live`, `tuner`,
-                `playAlong`, and `layers`, so an edit doesn't change a session
-                that has started.
+                `playAlong`, `layers`, and `pads`, so an edit doesn't change a
+                session that has started.
               required: [studio, outbox, archive]
               # The screen shows the sessions of this Studio. With another
               # one, a session that is running would have no screen and no key.
@@ -337,6 +337,109 @@ spec:
                         knows, in milliseconds, such as `6.08ms`. `recorder
                         measure` finds it. If you leave it out, a layer can be
                         some milliseconds late, and the screen says so.
+                pads:
+                  type: object
+                  required: [port, channel]
+                  description: >-
+                    Lets the pads of a MIDI keyboard do what keys of the
+                    computer keyboard do, so that somebody with an instrument in
+                    their hands can hit "record". The operator runs the listener
+                    for it, which reads the keyboard all the time and takes one
+                    virtual cable, or none more when `live.notes` runs it
+                    already. The screen doesn't show the notes of these pads. It
+                    has no effect without `screen`. An edit applies to the
+                    running screen at once. See
+                    [Hit a pad in place of a key](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key).
+                  properties:
+                    port:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                      description: >-
+                        The name of the MIDI port that has the pads: a `name` in
+                        the
+                        [`playedFrom`](https://liken.sh/studio/docs/reference/studios/#specinstruments--playedfrom)
+                        of an instrument of the `Studio`.
+                    channel:
+                      type: integer
+                      minimum: 1
+                      maximum: 16
+                      description: >-
+                        The MIDI channel on which the pads send. It is 10 on most
+                        keyboards. A synthesizer often plays drums on channel 10,
+                        and then a pad is also a drum, so give the pads a channel
+                        that no part plays. With the channel of the piano keys, a
+                        low key does what a pad does.
+                    keys:
+                      type: array
+                      minItems: 1
+                      maxItems: 128
+                      x-kubernetes-list-type: map
+                      x-kubernetes-list-map-keys: [note]
+                      description: >-
+                        Which pad does what which key does. A list replaces the
+                        default as a whole. The default is for 8 pads in two rows
+                        that send the notes 36 to 43 from the lower left one: 40
+                        is `space`, 41 `enter`, 42 `backspace`, 43 `j`, 36
+                        `left`, 37 `right`, 38 `b`, and 39 `]`. Their labels are
+                        `1` to `8` in the order of the notes, so `space` is pad
+                        5. Several pads can have one key.
+                      items:
+                        type: object
+                        required: [note, key]
+                        properties:
+                          note:
+                            type: integer
+                            minimum: 0
+                            maximum: 127
+                            description: "The number of the MIDI note that the pad sends. It is often another one than the number that is printed on the pad."
+                          key:
+                            type: string
+                            # The names in keyNames of keyqueue.go, without the
+                            # digits.
+                            enum:
+                              - space
+                              - enter
+                              - backspace
+                              - delete
+                              - esc
+                              - home
+                              - up
+                              - down
+                              - left
+                              - right
+                              - "-"
+                              - "="
+                              - "/"
+                              - "["
+                              - "]"
+                              - b
+                              - c
+                              - f
+                              - g
+                              - i
+                              - j
+                              - k
+                              - m
+                              - "n"
+                              - r
+                              - s
+                              - t
+                              - x
+                            description: >-
+                              The key, by its name on a US keyboard. What it does
+                              depends on the page that is open, and `/` shows the
+                              list. `j`, `[`, and `]` do nothing yet. In YAML, put
+                              `n` and the signs in quotes.
+                          label:
+                            type: string
+                            minLength: 1
+                            maxLength: 4
+                            description: >-
+                              What is printed on the pad, such as `"5"`, in quotes.
+                              It is often another number than the one of the note.
+                              The list of keys on the page then says `pad 5`. If
+                              you leave it out, it says `note 40`.
             status:
               type: object
               description: "How the screen, the listener, the tuner, the splitter, and the player are doing. The operator writes it."
@@ -413,7 +516,8 @@ spec:
                     `True` while the splitter can split a song, and absent
                     while playing along is off. `LayersReady` is `True` while
                     the player can play the layers of a song, and absent without
-                    `layers`. The guide
+                    `layers`. `PadsReady` is `True` while the listener reads the
+                    port of the pads, and absent without `pads`. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready)
                     explains the reasons.
                   items:

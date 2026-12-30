@@ -114,7 +114,7 @@ notes, the phone and its parts, the songs, the layers, and the mutes.
 
 Three plans improve the page of today and need no clock, so they come before all of this:
 [names and sections](../recording-operator/plans/completed/11-names-and-sections-of-a-song.md),
-[pads as keys](../recording-operator/plans/14-pads-as-keys.md), and the tuner. The parts
+[pads as keys](../recording-operator/plans/completed/14-pads-as-keys.md), and the tuner. The parts
 after them, in their order:
 
 1. **[`midi-operator` plan 02](../midi-operator/plans/02-a-clock-and-sequencers.md):**
@@ -162,7 +162,7 @@ only the second one needs something new:
 - **Run the room.** A pad does what a key of the page does, such as record, listen, or start
   the jam. `control` already gets every note of the keyboard from the listener, so this
   needs no new program: [`recording-operator` plan
-  14](../recording-operator/plans/14-pads-as-keys.md).
+  14](../recording-operator/plans/completed/14-pads-as-keys.md).
 
 ## What `Instrument` still needs
 

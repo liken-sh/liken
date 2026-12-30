@@ -36,7 +36,8 @@ needs none.
 The notes of a session's instruments come from a second `ResourceClaim` of
 the recorder's pod. With `spec.live`, `control` also shows music between
 sessions. It reads the mixer's meters itself (`livefeeds.go`), and a pod of
-its own, the listener, reads the keyboards.
+its own, the listener, reads the keyboards. With `spec.pads`, the same listener reads
+the pads that do what keys do.
 
 With `spec.tuner`, one more pod, the tuner, streams the sound of the session's
 `Source` from `audio-api` and finds the pitch of the loudest channels. It is the
@@ -150,7 +151,8 @@ People play or stop playing because of what the screen says:
   the recorder doesn't answer, the state is `unknown` (`picture.go`).
 - **The state comes from the cluster, never from the key.** A press that
   was lost is then visible.
-- **The screen is black only when it would say Ready and nothing else.** It stays lit
+- **The screen is black only when it would say Ready and nothing else,** or that the pads
+  don't work, because a MIDI keyboard is often off for days. It stays lit
   while a song plays or a take waits. `control` decides that (`dark.go`), and the screen stays lit when the two
   don't understand each other. A press lights the screen before anything
   answers, and there is no key that only wakes it, because that press would
@@ -195,7 +197,7 @@ People play or stop playing because of what the screen says:
 - **The space bar records or stops on every page.** Only in an open field does it type,
   and no field is open in a take (`namefield.go`). A field that nobody types in closes
   after 30 seconds, and no key works for 2 seconds after that, because the next letter
-  could throw a take away.
+  could throw a take away. After a pad closed it, the space bar works at once.
 - **No key gets in the way of the space bar.** All keys wait in one queue, in the
   order of the presses. It drops a key when it is full, but never the space bar, so
   the reader of the keyboard never waits for the loop (`keyqueue.go`). The requests
@@ -204,6 +206,14 @@ People play or stop playing because of what the screen says:
 - **A key belongs to the page that was open when somebody pressed it.** The queue
   notes the page with the key. A key for another page does nothing, because the same
   key can throw a take away there.
+- **A pad is a key.** `pads.go` finds the hits in the listener's lines and puts each
+  into the queue of the keys, so no page has a rule for a pad except an open field
+  (`press` in `pages.go`). A pad can end a session, so these hits do nothing: an old one, a
+  late one, a repeated line, one that a later key press overtook, and for the keys in
+  `onceKeys` all of a roll but its first. A connection whose clock is in doubt begins
+  again. A hit is for the page that was open when somebody hit the pad. While a hit would do
+  nothing, the page says so, and goes dark all the same. A tempo takes its time from `when`
+  of the press.
 - **The kernel sends only the keys that do something now.** A person can type a
   password on this keyboard. A mask replaces the one before it, so each has the
   space bar (`keyMask` in `keyboard.go`). A page has one list of what can be done
@@ -284,7 +294,9 @@ People play or stop playing because of what the screen says:
   says which ports exist, and `notescondition.go` writes `NotesCaptured`.
 - `clusteraccess.go` writes the subjects of the bindings that every screen
   shares, and `tuneraccess.go` which `Source`s the tuners may hear.
-- `live.go` and `listener.go` create what `spec.live` needs. `liveview.go` is
+- `live.go` and `listener.go` create what `spec.live` and `spec.pads` need, and write
+  `LiveReady` and `PadsReady`. `pads.go` reads the pads, `recording/pads.go` has their
+  usual keys, and `padsroom_test.go` is a room with them. `liveview.go` is
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`
   translates the listener's times, and `overview.go` is `GET /overview`.

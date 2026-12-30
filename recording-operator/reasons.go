@@ -30,6 +30,9 @@ const (
 	// Song.
 	conditionLayersReady = "LayersReady"
 
+	// conditionPadsReady is only on a Recorder whose pads do what keys do.
+	conditionPadsReady = "PadsReady"
+
 	// conditionPlayAlongCaptured is only on a Recording that saves the song
 	// with it.
 	conditionPlayAlongCaptured = "PlayAlongCaptured"
@@ -122,6 +125,14 @@ const (
 	reasonLiveReady        = "LiveReady"
 	reasonListenerStarting = "ListenerStarting"
 	reasonAccessMissing    = "AccessMissing"
+)
+
+// The reasons of PadsReady, beside NoPorts, PortsMissing, ListenerStarting, and
+// the ones that it shares with ScreenReady.
+const (
+	reasonPadsReady     = "PadsReady"
+	reasonPortNotFound  = "PortNotFound"
+	reasonPortAmbiguous = "PortAmbiguous"
 )
 
 // The reasons of TunerReady, beside AccessMissing, StudioNotReady, and the ones

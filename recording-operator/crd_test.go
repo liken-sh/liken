@@ -8,9 +8,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -23,6 +25,7 @@ import (
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	celschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/defaulting"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/listtype"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -130,6 +133,7 @@ func validateObject(t *testing.T, next, old map[string]any) field.ErrorList {
 	}
 	ruled, _ := celschema.NewValidator(structural, true, celconfig.PerCallLimit).
 		Validate(t.Context(), field.NewPath(""), structural, next, before, celconfig.RuntimeCELCostBudget)
+	errs = append(errs, listtype.ValidateListSetsAndMaps(field.NewPath(""), structural, next)...)
 	return append(errs, ruled...)
 }
 
@@ -240,6 +244,16 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"layers without a playback", minimalSpec + ", layers: {roundTrip: 6ms}", "playback"},
 		{"layers on a backing track, as older releases had it", minimalSpec + ", layers: {backingTrack: phone}", "playback"},
 		{"a round trip in another unit", minimalSpec + ", layers: {playback: computer, roundTrip: 6us}", "roundTrip"},
+		{"pads with the usual keys", minimalSpec + ", pads: {port: keys, channel: 10}", ""},
+		{"pads with keys of their own", minimalSpec + `, pads: {port: keys, channel: 1, keys: [{note: 0, key: space}, {note: 127, key: "["}, {note: 60, key: space, label: "13"}]}`, ""},
+		{"pads without a port", minimalSpec + ", pads: {channel: 10}", "port"},
+		{"pads without a channel", minimalSpec + ", pads: {port: keys}", "channel"},
+		{"pads on a channel that MIDI doesn't have", minimalSpec + ", pads: {port: keys, channel: 17}", "channel"},
+		{"no pad has a key", minimalSpec + ", pads: {port: keys, channel: 10, keys: []}", "keys"},
+		{"a pad with two keys", minimalSpec + ", pads: {port: keys, channel: 10, keys: [{note: 40, key: space}, {note: 40, key: enter}]}", "keys"},
+		{"a note that MIDI doesn't have", minimalSpec + ", pads: {port: keys, channel: 10, keys: [{note: 128, key: space}]}", "note"},
+		{"a label that has no place on the page", minimalSpec + ", pads: {port: keys, channel: 10, keys: [{note: 40, key: space, label: record}]}", "label"},
+		{"a pad for a digit", minimalSpec + ", pads: {port: keys, channel: 10, keys: [{note: 40, key: \"1\"}]}", "key"},
 		{"no archive", "studio: practice-room, outbox: {claimName: a}", "archive"},
 		{"a limit without a unit", minimalSpec + `, maxDuration: "12"`, "maxDuration"},
 	}
@@ -298,6 +312,28 @@ func TestATunerUsesTheUsualPitchUnlessSomebodyChoseAnother(t *testing.T) {
 	}
 }
 
+// A key that the API server takes and control doesn't know would do nothing, and
+// nobody would hear why.
+func TestAPadCanHaveEveryKeyOfAPage(t *testing.T) {
+	names := slices.Collect(maps.Values(keyNames))
+	names = slices.DeleteFunc(names, func(name string) bool { return name == "digit" })
+	pads := structuralSchema(t, recordersCRD).Properties["spec"].Properties["pads"]
+	var accepted []string
+	for _, each := range pads.Properties["keys"].Items.Properties["key"].ValueValidation.Enum {
+		accepted = append(accepted, each.Object.(string))
+	}
+	slices.Sort(names)
+	slices.Sort(accepted)
+	if !slices.Equal(names, accepted) {
+		t.Errorf("a pad can have the keys\n%q\nand the pages know\n%q", accepted, names)
+	}
+	for _, pad := range (recording.Pads{}).Mapped() {
+		if !slices.Contains(accepted, pad.Key) {
+			t.Errorf("the default has the key %q, which nobody can write", pad.Key)
+		}
+	}
+}
+
 // Go has to read every limit that the API server accepts. Otherwise the
 // session would have no limit, and nobody would know.
 func TestGoReadsTheLongestTimeLimit(t *testing.T) {
@@ -311,11 +347,11 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // A field of a Recorder's session that a Recording doesn't have would get
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
-	created := practice(showing(true, true), tuning, playingAlong, layering)
+	created := practice(showing(true, true), tuning, playingAlong, layering, padded)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers"} {
+	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads"} {
 		delete(settings, field)
 		if held, copied := next["spec"].(object)[field]; copied {
 			t.Errorf("the Recording has %s, %v", field, held)

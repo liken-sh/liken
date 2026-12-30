@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"time"
 
@@ -78,16 +79,16 @@ func (c *control) lookLive(ctx context.Context) {
 	}
 	c.keepMeters(ctx, addresses, c.tell)
 
-	address := ""
-	if shows.Notes {
+	address, wired := "", wirePads(c.seen.recorder, c.wired())
+	if shows.Notes || wired != nil {
 		address = c.seen.recorder.Status.ListenerAddress
 	}
-	if c.notes != nil && c.notes.address != address {
+	if c.notes != nil && (c.notes.address != address || !reflect.DeepEqual(c.notes.wired, wired)) {
 		c.notes.stop()
 		c.notes = nil
 	}
 	if c.notes == nil && address != "" {
-		c.notes = startNotes(ctx, &c.live, c.transport, address, c.began, c.tell)
+		c.notes = startNotes(ctx, &c.live, c.transport, address, wired, c.began, c.keys.add, c.tell)
 	}
 	c.hearLive()
 }
@@ -244,7 +245,8 @@ func (c *control) activity(now time.Time) activity {
 			found.sounds = true
 		}
 	}
-	if c.notes != nil {
+	// With pads alone, the other keys of their keyboard light nothing.
+	if c.notes != nil && c.view.shows.Notes {
 		c.notes.read(func(book *notebook) {
 			if book.playedAt.After(c.playedAt) {
 				c.playedAt, found.plays = book.playedAt, true

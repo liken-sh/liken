@@ -1,6 +1,6 @@
 ---
 name: start-and-stop-with-a-keyboard
-description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show the levels and the recording state, when somebody asks what the frame, the colors, or a label of the screen mean, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, when a key should mute an input of the mixer, or when the space bar does nothing."
+description: "Set up a Recorder, which shows on a monitor whether a studio is being recorded and starts and stops a session with the space bar, from the DeviceClass and ResourceClaimTemplate for the monitor, the GPU, and the keyboard to the first session. Use when people in the room should start a recording without kubectl, when a laptop beside the mixer should show the levels and the recording state, when somebody asks what the frame, the colors, or a label of the screen mean, when a session needs a time limit, when the monitor should show the levels and the notes of a keyboard while nobody records, when the monitor should go dark between sessions, when the monitor should show the pitch of an instrument, as a tuner for a guitar or to practice the intonation of a trumpet, when a key should mute an input of the mixer, when the pads of a MIDI keyboard should start and stop a recording or do what other keys do, or when the space bar or a pad does nothing."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -160,7 +160,7 @@ Choose more than your longest session. Without the field, the limit is
 and `0s` means never.
 
 You can edit every field but `studio`. An edit applies to the next
-session, and one of `screen.darkAfter`, `live`, `playAlong`, `layers`, or
+session, and one of `screen.darkAfter`, `live`, `playAlong`, `layers`, `pads`, or
 `tuner.referenceHertz` to the running screen at once. Only another
 `screen.resourceClaimTemplateName` restarts
 the pod. For another `Studio`, create another `Recorder`.
@@ -241,6 +241,7 @@ does. A fault of the whole session gets a label there:
 | --- | --- |
 | `muted, only silence is saved` | The `Source` is muted, so the session has no sound. Set its `spec.mute` to `false`. |
 | `no keyboard` | No keyboard answers, so the space bar does nothing. |
+| `the pads don't work` | A hit of a [pad](#hit-a-pad-in-place-of-a-key) does nothing now. The space bar works. [The pads do nothing](https://liken.sh/recording/docs/guides/troubleshoot/#the-pads-do-nothing) says how to find the cause. |
 | `20 min of disk left` | The outbox has space for less than an hour of audio. |
 | `notes not saved` | The session doesn't save the notes of an instrument. The foot of the screen names it. The audio is saved. |
 | `0.4 s lost at 42:06` | The session lost audio, at this time of the session. After several losses, it is their total and the time of the last one. |
@@ -564,6 +565,172 @@ Ready and during a session. They work without `spec.layers` too:
 the recording. [Play along to a song](https://liken.sh/recording/docs/guides/play-along/#the-phone-or-the-split-song)
 has the details.
 
+### Hit a pad in place of a key
+
+Somebody with a guitar in their hands hits a pad more easily than a key. With
+`spec.pads`, the pads of a MIDI keyboard do what keys do. **A pad is a key and
+nothing more:** on each page it does what its key does there, and it does nothing
+when the key does nothing.
+
+The keyboard has to be in the
+[`playedFrom`](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi)
+of an instrument of the `Studio`, which needs
+[`midi-operator`](https://liken.sh/midi/docs/guides/install/). `port` is its `name`
+there. Most pads send on channel 10. **If your synthesizer plays drums on that
+channel,** first [give the pads another one](#pads-that-play-drums), such as 16, and
+write it here:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"pads":{"port":"keys","channel":10}}}'
+kubectl -n music wait recorder/practice --for=condition=PadsReady --timeout=2m
+```
+
+Without a list of your own, the pads are these keys. This fits a keyboard with two
+rows of 4 pads that send the notes 36 to 43 from the lower left:
+
+| Printed on the pad | Note | Key | On most pages |
+| --- | --- | --- | --- |
+| 1 | 36 | `left` | Back a bar |
+| 2 | 37 | `right` | On a bar |
+| 3 | 38 | `b` | Tap the tempo |
+| 4 | 39 | `]` | |
+| 5 | 40 | `space` | Record, or stop |
+| 6 | 41 | `enter` | Listen, or stop |
+| 7 | 42 | `backspace` | Take again |
+| 8 | 43 | `j` | |
+
+**The number that is printed on a pad is often not the number of its note.** `note` in
+`spec.pads.keys` is always the note, and `label` is what is printed.
+
+The keys other than `space` are for
+[songs in layers](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), and `b` is also the bass of a
+[song that you play along to](https://liken.sh/recording/docs/guides/play-along/). `j`, `[`, and `]` do nothing yet.
+Press `/` on the computer keyboard for the list of all keys. Beside a key it says which pad
+does the same, such as `pad 5`, or `note 40` for a pad without a `label`.
+
+#### Find the notes of your pads
+
+Keyboards differ, so check what yours sends. The listener knows every note. Connect to
+it:
+
+```sh
+kubectl -n music port-forward deploy/practice-listener 8080
+```
+
+In another terminal, print each note when it ends, and hit your pads one after the
+other. This needs [`jq`](https://jqlang.org). **A pad that is mapped already does what
+its key does,** so end the session if one starts:
+
+```sh
+curl -sN localhost:8080/notes | jq --unbuffered -r '
+  .ports[] | .name as $port | .channels[] | .channel as $channel |
+  .notes[] | select(.[3]) |
+  "port \($port)  channel \($channel)  note \(.[0])  velocity \(.[1])"'
+```
+
+```
+port keys  channel 10  note 40  velocity 96
+port keys  channel 10  note 41  velocity 88
+```
+
+Then write the channel and the notes that you saw. Your list replaces the default as a
+whole, and a pad that isn't in it does nothing on the page:
+
+```yaml
+spec:
+  pads:
+    port: keys
+    channel: 10
+    keys:
+      - { note: 48, key: space, label: "5" }
+      - { note: 49, key: enter, label: "6" }
+      - { note: 44, key: backspace, label: "1" }
+      - { note: 45, key: left, label: "2" }
+      - { note: 46, key: right, label: "3" }
+```
+
+[`spec.pads.keys`](https://liken.sh/recording/docs/reference/recorders/#specpadskeys) has the names of all keys.
+A label has at most 4 characters, and needs the quotes when it is a number.
+Several pads can have the same key. The digits have no name, so a pad can't mute a row
+by its number.
+
+What the command prints also shows these:
+
+- **The numbers change with a button of the keyboard.** Many keyboards have banks of
+  pads, and programs or presets that change the notes or the channel of the pads. Hit
+  the same pad in each one. Map the notes of each bank that you use, or stay in one.
+  When the pads stop working after somebody pressed such a button, look here first.
+- **A pad prints nothing.** Some pads send a controller or a program change, and only
+  a note counts. The editor of the keyboard's maker can usually change that.
+- **A pad prints a line only on every second hit.** It is a switch, which begins its note
+  with one hit and ends it with the next. Every second hit would do nothing, so
+  set it to momentary in the editor.
+- **A pad that you hold prints line after line.** The keyboard repeats the note, which is
+  often a button named Note Repeat. Turn it off. The pads for `space`, `backspace`,
+  `delete`, `x`, and `j` take only the first hit of such a roll, but one slower than 0.7
+  seconds a note still starts and ends recordings, and the other keys take each hit.
+- **The piano keys have the same channel as the pads.** Then a low piano key would also
+  stop a recording. Give the pads a channel of their own on the keyboard.
+
+#### What a hit does
+
+- **A hit counts once and at once, or never.** Holding a pad doesn't repeat it, and
+  pressing harder on it does nothing. When the network is slow and a hit comes a
+  second late, or after somebody pressed a key, it does nothing. Hit the pad again when the
+  screen shows no effect.
+- **After a hit of the pad for `space`, wait 0.7 seconds** before you hit it again. A hit
+  before that does nothing and starts the wait again, so drumming on the pad doesn't start and
+  end recordings. `backspace`, `delete`, `x`, and `j` have the same rule. The keys of
+  the computer keyboard don't have it.
+- **Of pads that sound within 0.05 seconds, only one counts.** A pad beside the one that you
+  hit can sound along. The hardest one within the first 0.01 seconds counts, and otherwise
+  the first. The pads without a key take part in this too.
+- **A tempo that you tap is exact.** The time of the hit counts, and not when it reached
+  the screen.
+- **While somebody types a name,** the pad for `space` closes the field without saving
+  the name, and records. The other pads do nothing. For 2 seconds after that, only the space
+  bar works on the computer keyboard, because the next letter of the name could throw a take
+  away.
+- **The pads with a key aren't music on the screen.** Their notes don't show there. The
+  MIDI file of a session still has them.
+
+#### Pads that play drums
+
+The synthesizer hears the pads too. While it plays a single patch, it usually listens to
+one channel, and pads on another one make no sound. With a set of several parts, such as
+a Performance, a drum part often plays channel 10, the channel of most pads. Then
+"record" is also a drum, which is on your recording, and whoever plays the drums on these
+pads starts and stops recordings.
+
+So use a channel for the pads that no part plays. There are two ways:
+
+- **Change the pads.** In the settings of the keyboard or its maker's editor, let the
+  pads send on a free channel, such as 16, and set `spec.pads.channel` to 16. With pad
+  banks that can have different channels, change one bank only. Then that bank has the
+  keys, and the other one still plays the drums on channel 10. A bank with other notes on the
+  same channel isn't enough, because a drum part plays most notes.
+- **Change the drum part.** In the synthesizer, give the drum part a free channel. The pads
+  stay on channel 10 and are silent, and nobody plays the drums from them.
+
+The screen shows the channel of each part as `ch 10` in the small print of its row when
+[`live.notes`](#show-what-somebody-plays) is on. Afterward, hit a pad with the volume up.
+You should hear nothing.
+
+Without `live.notes`, the listener reads only the port of the pads and takes one
+[virtual cable](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables).
+With it, the listener reads that port already, and the pads take no more. If a
+`NetworkPolicy` in the namespace denies incoming traffic,
+[let the screen reach the listener](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders).
+
+**When the pads can't work, the header says `the pads don't work`** after some
+seconds. The computer keyboard goes on, and the screen goes dark as usual. A pad does nothing
+then, also on a dark screen, so press a key to see why. Anyone who can reach the listener's port 8080
+can read the notes that somebody plays. To turn the pads off, remove `spec.pads`:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"pads":null}}'
+```
+
 ### When the screen goes dark
 
 After 10 minutes of Ready with nothing else to say, the whole screen
@@ -581,7 +748,8 @@ or Recording. That leaves a short `Recording`, which you can
 
 The screen stays lit while a session is active, while a session is being
 saved, isn't saved yet, or couldn't be saved, while the state is Unknown, and while
-there is a message, such as that the mixer is off. When one of these begins,
+there is a message, such as that the mixer is off. The label `the pads don't work` doesn't
+keep it lit, because a MIDI keyboard is often off between two evenings. When one of these begins,
 a dark screen lights up, whoever started the session. The time starts again
 from the beginning when the last of them is over, and also when the pod
 starts again.

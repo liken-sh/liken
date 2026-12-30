@@ -130,6 +130,11 @@ func pressed(t *testing.T, page func(t *testing.T) *evening) keyList {
 
 // asked presses a key, and says what went out and how the page changed.
 func asked(e *evening, key string) string {
+	return changedBy(e, func() { e.key(key) })
+}
+
+// changedBy says what went out after a press, and how the page changed.
+func changedBy(e *evening, press func()) string {
 	// The space bar is deaf for a moment after the one before.
 	e.p.deafUntil, e.p.complaint = time.Time{}, ""
 	before, did, writes := e.state(), len(e.did), len(e.writes)
@@ -138,7 +143,7 @@ func asked(e *evening, key string) string {
 	if song != nil && song.view().Metadata.UID == "" {
 		unwritten = plain(song.view().Spec)
 	}
-	e.key(key)
+	press()
 	var out []string
 	for _, each := range e.did[did:] {
 		out = append(out, said(each))

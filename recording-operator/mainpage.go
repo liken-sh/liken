@@ -128,7 +128,7 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	}
 	page.hint(true, "/", "keys")
 	if p.help {
-		page.explain(actions, p.mainHelp(f))
+		page.explain(f, actions, p.mainHelp(f))
 	}
 	return page
 }

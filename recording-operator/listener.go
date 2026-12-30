@@ -1,8 +1,8 @@
 package main
 
 // The listener of a Recorder, a pod that reads the MIDI ports of the
-// Studio's keyboards, so that the screen can show the notes. It writes
-// nothing. It is a pod of its own, because a pod that claims an unplugged
+// Studio's keyboards, so that the screen can show the notes and the pads can do what
+// keys do. It writes nothing. It is a pod of its own, because a pod that claims an unplugged
 // keyboard can't start, and the screen and the space bar must not depend on
 // one.
 
@@ -70,10 +70,9 @@ func heardPorts(instruments []studio.InstrumentStatus) []heardPort {
 }
 
 // claimable returns the ports that one pod can have now. A claim gets
-// devices of one machine, so the first port that is there decides it. away
-// has the names of the others.
-func claimable(ports []heardPort) (here []heardPort, away []string) {
-	node := ""
+// devices of one machine. That is node, or with an empty one, the machine of the
+// first port that is there. away has the names of the others.
+func claimable(ports []heardPort, node string) (here []heardPort, away []string) {
 	for _, port := range ports {
 		if node == "" {
 			node = port.node

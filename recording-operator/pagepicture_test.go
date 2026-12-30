@@ -277,6 +277,20 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			e.key("up", "/")
 			return e
 		},
+		// The line of this one has no_pads, and the page is as always.
+		"main-pads-lost": newEvening,
+		"main-help-pads": func(t *testing.T) *evening {
+			e := newEvening(t)
+			e.f.recorder.Spec.Pads = &recording.Pads{Port: "keys", Channel: 10}
+			e.key("/")
+			return e
+		},
+		"song-help-pads": func(t *testing.T) *evening {
+			e := opened(t, withChorus("guitar", "guitar 2")).waves(guitars)
+			e.f.recorder.Spec.Pads = &recording.Pads{Port: "keys", Channel: 10}
+			e.key("up", "/")
+			return e
+		},
 		"song-player-failed": func(t *testing.T) *evening {
 			e := opened(t, withChorus("guitar", "guitar 2")).waves(guitars)
 			e.f.player = &playerState{State: playerFailed, Message: "The Sink liken.audio.card0-pcm0p is gone. Check that the mixer is on"}

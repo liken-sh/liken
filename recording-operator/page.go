@@ -102,4 +102,6 @@ type picturedCount struct {
 type picturedHint struct {
 	Keys string `json:"keys"`
 	Does string `json:"does"`
+	// Pad says which pads do the same. Only the list of all keys has it.
+	Pad string `json:"pad,omitempty"`
 }

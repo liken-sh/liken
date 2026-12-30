@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 30
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it comes some seconds late, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, PadsReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the pads of a MIDI keyboard do nothing, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it comes some seconds late, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -461,6 +461,34 @@ kubectl -n music describe pod -l app.kubernetes.io/component=listener
 
 If the monitor is dark and a key doesn't light it, the notes don't reach the
 screen for one of these reasons. The space bar still works.
+
+### The pads do nothing
+
+[`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key)
+lets the pads of a MIDI keyboard do what keys do. The condition `PadsReady` says
+whether the listener reads them:
+
+```sh
+kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type=="PadsReady")]}'
+```
+
+| Reason | What to do |
+| --- | --- |
+| `PadsReady` | The pod of the listener runs. If the screen says `the pads don't work`, there are three causes. A `NetworkPolicy` keeps the screen from the listener. The listener can't open the port: `kubectl -n music logs deploy/practice-listener` says why. Or the network between the two machines is too slow, and an answer takes more than a quarter of a second. If the screen doesn't say it, the pads send other notes or another channel than `spec.pads` has: [find their notes](/docs/guides/start-and-stop-with-a-keyboard/#find-the-notes-of-your-pads). |
+| `PortNotFound` | No instrument of the `Studio` has a `playedFrom` with the name in `spec.pads.port`. Correct one of them. |
+| `PortAmbiguous` | Several devices have that name, on different instruments. Give the one with the pads a name of its own in the `Studio`, and use it in `spec.pads.port`. |
+| `PortsMissing` | The keyboard is off or unplugged. The pads work again when it is back. |
+| `NoPorts` | The `Studio` doesn't exist, or nothing is known of its instruments yet. The message has the cause. |
+| `ListenerStarting`, `Unschedulable`, `ContainerWaiting`, `CreateRefused`, `NameTaken` | As for the notes, above. |
+
+A pad also does nothing when its key does nothing on the open page. Press `/` for the
+list of the keys that do something now, with their pads. If the key works and the pad
+doesn't, it is the mapping.
+
+If a pad also plays a drum, or playing the drums starts a recording, the pads and a part
+of the synthesizer have the same channel.
+[Pads that play drums](/docs/guides/start-and-stop-with-a-keyboard/#pads-that-play-drums)
+says how to separate them.
 
 ### The tuner shows no pitch
 

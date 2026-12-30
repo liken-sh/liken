@@ -172,7 +172,7 @@ func (p *pages) checkField(f facts) {
 }
 
 func (p *pages) dropField(f facts, why string) {
-	p.field, p.numbUntil = nil, f.now.Add(stillTyping)
+	p.field, p.numbUntil, p.padClosed = nil, f.now.Add(stillTyping), false
 	if why != "" {
 		p.complain(f, why)
 	}

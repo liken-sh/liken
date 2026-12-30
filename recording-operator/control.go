@@ -137,6 +137,9 @@ type control struct {
 	notes    *noteFeed
 	sounding map[string]bool
 	playedAt time.Time
+	// padsWorked is when a hit of a pad last counted, or when control began to want
+	// the pads. It is zero without pads.
+	padsWorked time.Time
 
 	// tuner is nil while there is nothing to hear or no tuner that could.
 	// tunedFrom is what a person calls the interface, noted has the last note of
@@ -403,7 +406,7 @@ func (c *control) keepLevels(levels loudness) {
 func (c *control) moment(now time.Time) moment {
 	return moment{
 		now: now, reachable: c.reachable, since: c.since, seconds: c.seconds, gaps: c.gaps,
-		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(),
+		complaint: c.complaint, cantStart: c.cantStart, keyboardLost: c.keyboardLost.Load(), padsLost: c.padsLost(now),
 	}
 }
 

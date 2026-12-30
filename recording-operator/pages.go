@@ -39,6 +39,8 @@ type pages struct {
 	// closed by itself, no key works until numbUntil.
 	field     *nameField
 	numbUntil time.Time
+	// padClosed means that a pad closed the last field.
+	padClosed bool
 	// leaving has the songs that somebody closed before every take was written.
 	leaving []*openedSong
 
@@ -52,6 +54,8 @@ type pages struct {
 
 	deafUntil time.Time
 	held      heldKey
+	// actedAt is when somebody pressed the last key that did something.
+	actedAt time.Time
 
 	ears ears
 	// heard is the input that somebody played last, and heardAt is when the
@@ -118,9 +122,25 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	if k.page != p.id() {
 		return nil
 	}
+	if k.pad && k.at.Before(p.actedAt) {
+		// The hit waited in the network, and somebody pressed a key since. It was for
+		// what the page showed before that, and could end what the key began.
+		return p.settle(f)
+	}
 	p.idle.used(f.now)
+	naming := p.field != nil
 	p.checkField(f)
-	if f.now.Before(p.numbUntil) {
+	if k.pad && naming {
+		// Nobody types with a pad.
+		if k.code != spaceBar {
+			return p.settle(f)
+		}
+		p.dropField(f, "")
+		p.padClosed = true
+	}
+	// A pad is never the next letter of a name, and the space bar has to end what a pad
+	// began.
+	if !k.pad && f.now.Before(p.numbUntil) && !(k.code == spaceBar && p.padClosed) {
 		return p.settle(f)
 	}
 	if k.repeat && (!p.repeats(k.code) || !p.held.goesOn(f.now, k.code, p.quickest())) {
@@ -141,6 +161,9 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	act := p.actions(f)[name]
 	if act == nil || name == "digit" && !slices.Contains(p.digits(f), k.row()) {
 		return p.settle(f)
+	}
+	if !k.repeat {
+		p.actedAt = k.when(f.now)
 	}
 	p.note, p.complaint = "", ""
 	if name != "space" {

@@ -341,7 +341,8 @@ spec:
 ```
 
 If the `Recorder` has
-[`spec.live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays),
+[`spec.live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays)
+or [`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
 add a third policy that is like the second one, but with
 `app.kubernetes.io/component: listener` in its `podSelector`. If it has
 [`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch), add one

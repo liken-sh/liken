@@ -4,6 +4,7 @@ package main
 // of the screen's pod to the Mixers and Synthesizers (clusteraccess.go).
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"reflect"
@@ -36,21 +37,32 @@ func (o *operator) liveBinding() *clusterRoleBinding {
 	return heldAlone[clusterRoleBinding](o.watched.liveAccess)
 }
 
-// settleLive takes the listener of a Recorder one step further.
+// settleLive takes the listener of a Recorder one step further. The notes of the
+// screen and the pads share it.
 func (o *operator) settleLive(r *recording.Recorder, c *cluster) error {
 	if r.Metadata.DeletionTimestamp != nil {
 		return nil
 	}
-	shows := r.Spec.Shows()
-	if !shows.Notes {
+	report := liveReport{shows: r.Spec.Shows(), pads: r.Spec.ReadsPads()}
+	if !report.shows.Notes && report.pads == nil {
 		if err := o.removeListener(r); err != nil {
 			return err
 		}
-		return o.reportLive(r, shows, "", nil)
+		return o.reportLive(r, report)
 	}
 	from := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]
 	current, err := from.CurrentInstruments()
-	ports, away := claimable(heardPorts(current))
+	wanted := heardPorts(current)
+	node := ""
+	if report.pads != nil {
+		var padsPort heardPort
+		padsPort, report.noPads = portOfPads(wanted, r.Spec.Studio, report.pads.Port)
+		node = padsPort.node
+		if !report.shows.Notes {
+			wanted = []heardPort{padsPort}
+		}
+	}
+	ports, away := claimable(wanted, node)
 	if len(ports) == 0 {
 		if removed := o.removeListener(r); removed != nil {
 			return removed
@@ -58,31 +70,41 @@ func (o *operator) settleLive(r *recording.Recorder, c *cluster) error {
 		why := waiting{reasonNoPorts, fmt.Sprintf("The Studio %s has no MIDI port that plays an instrument now. The InstrumentsReady condition of the Studio says why", r.Spec.Studio)}
 		if err != nil {
 			why.message = sentence(err.Error())
+			report.noPads = &why
 		}
-		return o.reportLive(r, shows, "", &why)
+		report.noNotes = &why
+		return o.reportLive(r, report)
 	}
-	if o.refusedLately(r.Metadata.UID, conditionLiveReady) {
+	condition := conditionLiveReady
+	if !report.shows.Notes {
+		condition = conditionPadsReady
+	}
+	if o.refusedLately(r.Metadata.UID, condition) {
 		return nil
 	}
 	taken, err := o.ensureListener(r, ports)
 	if refused := refusalIn(err); refused != nil {
-		o.backOff(r.Metadata.UID, conditionLiveReady)
-		return o.reportLive(r, shows, "", refused)
+		o.backOff(r.Metadata.UID, condition)
+		return o.reportLive(r, report.without(refused))
 	}
 	if err != nil {
 		return err
 	}
-	if o.refusals[r.Metadata.UID].condition == conditionLiveReady {
+	if o.refusals[r.Metadata.UID].condition == condition {
 		delete(o.refusals, r.Metadata.UID)
 	}
 	if taken != nil {
-		return o.reportLive(r, shows, "", taken)
+		return o.reportLive(r, report.without(taken))
 	}
 	address, why := o.listenerState(r)
-	if why == nil && len(away) > 0 {
-		why = &waiting{reasonPortsMissing, "The screen shows notes, but these ports aren't there or are on another machine: " + strings.Join(away, ", ")}
+	if why != nil {
+		return o.reportLive(r, report.without(why))
 	}
-	return o.reportLive(r, shows, address, why)
+	report.address = address
+	if len(away) > 0 {
+		report.noNotes = &waiting{reasonPortsMissing, "The screen shows notes, but these ports aren't there or are on another machine: " + strings.Join(away, ", ")}
+	}
+	return o.reportLive(r, report)
 }
 
 // listenerState returns the address of the listener's pod, or why there is
@@ -105,24 +127,55 @@ func (o *operator) listenerState(r *recording.Recorder) (string, *waiting) {
 	return "", &waiting{reasonListenerStarting, fmt.Sprintf("The pod %s is starting", p.Name)}
 }
 
-// reportLive writes the address of the listener and LiveReady, a condition
-// that only a Recorder with a live screen has. why is nil when everything
-// that spec.live asks for is there.
-func (o *operator) reportLive(r *recording.Recorder, shows recording.Live, address string, why *waiting) error {
-	if shows == (recording.Live{}) {
-		return o.updateRecorder(r, func(s *recording.RecorderStatus) {
-			s.ListenerAddress = ""
+// liveReport is how the listener of a Recorder is doing, and what for.
+type liveReport struct {
+	shows   recording.Live
+	pads    *recording.Pads
+	address string
+	// noNotes and noPads are nil while there is everything that the notes and the
+	// pads need.
+	noNotes, noPads *waiting
+}
+
+// without is for a listener that isn't there. The pads can have a reason of their own.
+func (l liveReport) without(why *waiting) liveReport {
+	l.noNotes, l.noPads = why, cmp.Or(l.noPads, why)
+	return l
+}
+
+// reportLive writes the address of the listener, LiveReady, which only a Recorder
+// with a live screen has, and PadsReady, which only one with pads has.
+func (o *operator) reportLive(r *recording.Recorder, l liveReport) error {
+	var wanted []conditions.Condition
+	want := func(kind, reason, message string, why *waiting) {
+		next := conditions.Condition{Type: kind, Status: conditions.True, Reason: reason, Message: message}
+		if why != nil {
+			next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
+		}
+		wanted = append(wanted, next)
+	}
+	if l.shows != (recording.Live{}) {
+		why := l.noNotes
+		if !l.shows.Notes {
+			why = nil
+		}
+		if why == nil && o.liveBinding() == nil {
+			why = &waiting{reasonAccessMissing, fmt.Sprintf("The cluster has no ClusterRoleBinding %s, so the screen can't read the Mixer and the Synthesizer. Apply the operator's manifests of this release", liveRole)}
+		}
+		want(conditionLiveReady, reasonLiveReady, "The screen can show what spec.live asks for", why)
+	}
+	if l.pads != nil {
+		want(conditionPadsReady, reasonPadsReady, fmt.Sprintf("The listener reads the pads on the port %s", l.pads.Port), l.noPads)
+	}
+	return o.updateRecorder(r, func(s *recording.RecorderStatus) {
+		s.ListenerAddress = l.address
+		if l.shows == (recording.Live{}) {
 			dropCondition(s, conditionLiveReady)
-		})
-	}
-	next := conditions.Condition{Type: conditionLiveReady, Status: conditions.True, Reason: reasonLiveReady, Message: "The screen can show what spec.live asks for"}
-	if why == nil && o.liveBinding() == nil {
-		why = &waiting{reasonAccessMissing, fmt.Sprintf("The cluster has no ClusterRoleBinding %s, so the screen can't read the Mixer and the Synthesizer. Apply the operator's manifests of this release", liveRole)}
-	}
-	if why != nil {
-		next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
-	}
-	return o.updateRecorder(r, func(s *recording.RecorderStatus) { s.ListenerAddress = address }, next)
+		}
+		if l.pads == nil {
+			dropCondition(s, conditionPadsReady)
+		}
+	}, wanted...)
 }
 
 func dropCondition(s *recording.RecorderStatus, kind string) {

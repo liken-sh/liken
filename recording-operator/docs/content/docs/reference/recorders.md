@@ -12,7 +12,7 @@ The settings that every session of a studio repeats, with a screen that shows wh
 
 ## spec
 
-What the next session records, and the screen. A new `Recording` copies every field but `screen`, `live`, `tuner`, `playAlong`, and `layers`, so an edit doesn't change a session that has started.
+What the next session records, and the screen. A new `Recording` copies every field but `screen`, `live`, `tuner`, `playAlong`, `layers`, and `pads`, so an edit doesn't change a session that has started.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -27,6 +27,7 @@ What the next session records, and the screen. A new `Recording` copies every fi
 | <span id="spec--tuner"></span>`tuner` | [object](#spectuner) | no | With this field, the operator runs one more pod, the tuner, which listens to the microphones of the `Studio` all the time, also when nobody records and the screen is dark. It saves none of the sound, and only the pitch leaves its memory. The screen shows the note of the loudest player, how many cents it is off, and how it moved through the last seconds, on Ready and during a session. `tuner: {}` is enough to turn it on. If you leave it out, no pod of the `Recorder` has access to the microphones between sessions, unless it has `playAlong`. The sound comes from [`audio-api`](https://liken.sh/audio/docs/guides/listen/), and each `Recorder` takes one of the taps of the machine. `tuner` has no effect without `screen`. The pod gives its place on a full machine to a session. See [Show the pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch). |
 | <span id="spec--playalong"></span>`playAlong` | [object](#specplayalong) | no | Takes parts such as the vocals or the guitar out of a song while it plays, so that somebody in the room can play them. The operator runs one more pod, the splitter, which reads the song all the time, splits it, and sends it back to the mixer some seconds later without the parts in `without`. It does so while the mixer mutes the channels of the backing track. While the mixer doesn't, people hear the phone itself, and the splitter rests. The screen shows the parts, a key for each, and the key `S`, which changes that mute. It is on when `backingTrack` and `model.image` are set. It has no effect without `screen`. See [Play along to a song](/docs/guides/play-along/). |
 | <span id="spec--layers"></span>`layers` | [object](#speclayers) | no | Lets somebody record a [`Song`](/docs/reference/songs/) in layers with the keys on the screen: a guitar, then a voice over it. The operator runs one more pod, the player, which plays the earlier layers and a click into the mixer. It has no effect without `screen`. If you leave it out, the screen has no songs. |
+| <span id="spec--pads"></span>`pads` | [object](#specpads) | no | Lets the pads of a MIDI keyboard do what keys of the computer keyboard do, so that somebody with an instrument in their hands can hit "record". The operator runs the listener for it, which reads the keyboard all the time and takes one virtual cable, or none more when `live.notes` runs it already. The screen doesn't show the notes of these pads. It has no effect without `screen`. An edit applies to the running screen at once. See [Hit a pad in place of a key](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key). |
 
 ### spec.channels
 
@@ -106,6 +107,26 @@ Lets somebody record a [`Song`](/docs/reference/songs/) in layers with the keys 
 | <span id="speclayers--playback"></span>`playback` | string | yes | The name of one of the [`playback`](https://liken.sh/studio/docs/reference/studios/#spec--playback) entries of the `Studio`, on which the player plays. It can be the one of the backing track in `playAlong`. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
 | <span id="speclayers--roundtrip"></span>`roundTrip` | string | no | How long a sound takes from the player through the mixer and back into a file, beyond the delay that PipeWire knows, in milliseconds, such as `6.08ms`. `recorder measure` finds it. If you leave it out, a layer can be some milliseconds late, and the screen says so. Pattern: `^[0-9]{1,3}(\.[0-9]{1,3})?ms$`. |
 
+### spec.pads
+
+Lets the pads of a MIDI keyboard do what keys of the computer keyboard do, so that somebody with an instrument in their hands can hit "record". The operator runs the listener for it, which reads the keyboard all the time and takes one virtual cable, or none more when `live.notes` runs it already. The screen doesn't show the notes of these pads. It has no effect without `screen`. An edit applies to the running screen at once. See [Hit a pad in place of a key](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specpads--port"></span>`port` | string | yes | The name of the MIDI port that has the pads: a `name` in the [`playedFrom`](https://liken.sh/studio/docs/reference/studios/#specinstruments--playedfrom) of an instrument of the `Studio`. |
+| <span id="specpads--channel"></span>`channel` | integer | yes | The MIDI channel on which the pads send. It is 10 on most keyboards. A synthesizer often plays drums on channel 10, and then a pad is also a drum, so give the pads a channel that no part plays. With the channel of the piano keys, a low key does what a pad does. |
+| <span id="specpads--keys"></span>`keys` | [\[\]object](#specpadskeys) | no | Which pad does what which key does. A list replaces the default as a whole. The default is for 8 pads in two rows that send the notes 36 to 43 from the lower left one: 40 is `space`, 41 `enter`, 42 `backspace`, 43 `j`, 36 `left`, 37 `right`, 38 `b`, and 39 `]`. Their labels are `1` to `8` in the order of the notes, so `space` is pad 5. Several pads can have one key. |
+
+#### spec.pads.keys[]
+
+Which pad does what which key does. A list replaces the default as a whole. The default is for 8 pads in two rows that send the notes 36 to 43 from the lower left one: 40 is `space`, 41 `enter`, 42 `backspace`, 43 `j`, 36 `left`, 37 `right`, 38 `b`, and 39 `]`. Their labels are `1` to `8` in the order of the notes, so `space` is pad 5. Several pads can have one key.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specpadskeys--note"></span>`note` | integer | yes | The number of the MIDI note that the pad sends. It is often another one than the number that is printed on the pad. |
+| <span id="specpadskeys--key"></span>`key` | string | yes | The key, by its name on a US keyboard. What it does depends on the page that is open, and `/` shows the list. `j`, `[`, and `]` do nothing yet. In YAML, put `n` and the signs in quotes. One of: `space`, `enter`, `backspace`, `delete`, `esc`, `home`, `up`, `down`, `left`, `right`, `-`, `=`, `/`, `[`, `]`, `b`, `c`, `f`, `g`, `i`, `j`, `k`, `m`, `n`, `r`, `s`, `t`, `x`. |
+| <span id="specpadskeys--label"></span>`label` | string | no | What is printed on the pad, such as `"5"`, in quotes. It is often another number than the one of the note. The list of keys on the page then says `pad 5`. If you leave it out, it says `note 40`. |
+
 ## status
 
 How the screen, the listener, the tuner, the splitter, and the player are doing. The operator writes it.
@@ -117,7 +138,7 @@ How the screen, the listener, the tuner, the splitter, and the player are doing.
 | <span id="status--splitteraddress"></span>`splitterAddress` | string | no | Where the splitter serves its state, such as `10.42.0.19:8080`. Absent while no splitter runs. |
 | <span id="status--playeraddress"></span>`playerAddress` | string | no | Where the player of the layers serves its state, such as `10.42.0.20:8080`. Absent while no player runs. |
 | <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | What the splitter read from the model. Absent until it has read it, and without `playAlong` in the spec. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
 
 ### status.playAlong
 
@@ -142,7 +163,7 @@ The parts of a song, in the order of the model.
 
 ### status.conditions[]
 
-`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
+`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
