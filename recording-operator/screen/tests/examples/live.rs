@@ -35,11 +35,16 @@ fn the_frame_and_the_color_of_the_sound_follow_the_last_line() {
         studio.replay(&lines, overview.as_deref());
         let picture = studio.draw(name);
         assert_eq!(edge(&picture), want, "{name}");
-        // The names of the rows have greys of their own.
-        let (width, height) = picture.dimensions();
-        let traces = image::imageops::crop_imm(&picture, FROM, 0, width - FROM, height).to_image();
-        let saved = pixels(&traces, look::SAVED) > 1000;
-        let unsaved = pixels(&traces, look::UNSAVED) > 1000;
+        // The soft edges of letters have greys near the one of a wave, and a page with two
+        // columns has names everywhere. Only a wave has many pixels of exactly its color.
+        let drawn = |color: iced_winit::core::Color| {
+            let [r, g, b, _] = color.into_rgba8();
+            picture
+                .pixels()
+                .filter(|pixel| pixel.0 == [r, g, b])
+                .count()
+        };
+        let (saved, unsaved) = (drawn(look::SAVED) > 1000, drawn(look::UNSAVED) > 1000);
         match name {
             "recording" | "recording-crowded" | "recording-live-keys" => {
                 assert_eq!((saved, unsaved), (true, false), "{name}");
