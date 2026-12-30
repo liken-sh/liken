@@ -19,6 +19,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
@@ -59,7 +60,9 @@ type world struct {
 	images    images
 	// audio is where a tuner gets its sound. Its zero value has none.
 	audio audioAccess
-	stop  func()
+	// passes has the lines about passes that failed.
+	passes apiservertest.Log
+	stop   func()
 }
 
 // newWorld returns a cluster with a Studio that is Ready and its Source.
@@ -88,6 +91,7 @@ func (w *world) run(t *testing.T) {
 	}
 	recorder := events.New(ctx, client, componentName, events.Options{Instance: operatorPodName, Log: io.Discard})
 	operator := newOperator(client, recorder, w.recorders, w.images)
+	operator.passes = failurelog.Lines(componentName, failurelog.To(io.MultiWriter(&w.passes, t.Output())))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

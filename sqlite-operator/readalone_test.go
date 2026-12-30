@@ -1,11 +1,11 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -33,13 +33,18 @@ func TestAReadThatMeetsALock(t *testing.T) {
 	b.stop()
 	b.program.kill()
 
-	unlock := lockOut(t, b.copyDir())
-	short, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	err := checkFile(short, b.copyDir(), "PRAGMA integrity_check")
-	equal(t, errors.Is(err, store.ErrBusy), true)
-	equal(t, errors.Is(err, store.ErrDamaged), false)
+	// On the fake clock, only the wait for the lock takes time.
+	synctest.Test(t, func(t *testing.T) {
+		unlock := lockOut(t, b.copyDir())
+		start := time.Now()
+		err := checkFile(t.Context(), b.copyDir(), "PRAGMA integrity_check")
+		equal(t, errors.Is(err, store.ErrBusy), true)
+		equal(t, errors.Is(err, store.ErrDamaged), false)
+		equal(t, time.Since(start) >= lockWait, true)
 
-	time.AfterFunc(20*time.Millisecond, unlock)
-	check(t, checkFile(t.Context(), b.copyDir(), "PRAGMA integrity_check"))
+		time.AfterFunc(lockWait/2, unlock)
+		start = time.Now()
+		check(t, checkFile(t.Context(), b.copyDir(), "PRAGMA integrity_check"))
+		equal(t, time.Since(start) >= lockWait/2, true)
+	})
 }

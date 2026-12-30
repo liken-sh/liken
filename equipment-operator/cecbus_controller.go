@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // cecBusRetry is how long the loop waits before it tries again after a
@@ -58,18 +59,24 @@ type cecBusController struct {
 	// then. It is zero when no report is in a grace period. Only the
 	// goroutine that runs the passes reads or writes either field.
 	failed  bool
+	passes  *failurelog.Log
 	recheck time.Time
 }
 
 func newCECBusController(client *Client, namespace string) *cecBusController {
-	return &cecBusController{
+	c := &cecBusController{
 		client: client, now: time.Now, wake: make(chan struct{}, 1), log: os.Stderr, namespace: namespace,
 		buses: &watchStore{}, televisions: &watchStore{}, displays: &watchStore{}, receivers: &watchStore{}, pods: &watchStore{},
 	}
+	c.passes = failurelog.LinesOf("equipment-operator", "the pass over the CECBuses and Televisions", func(line string) { fmt.Fprintln(c.log, line) })
+	return c
 }
 
-func (c *cecBusController) retryLater() {
+// retryLater logs a failure of the pass, and starts another one after
+// cecBusRetry.
+func (c *cecBusController) retryLater(err error) {
 	c.failed = true
+	c.passes.Failed(err)
 }
 
 // pass derives and writes the status of every bus, and then of every
@@ -87,12 +94,10 @@ func (c *cecBusController) retryLater() {
 func (c *cecBusController) pass() error {
 	list, err := readCECBuses(c.client, c.buses)
 	if err != nil {
-		c.retryLater()
 		return fmt.Errorf("listing CECBuses: %w", err)
 	}
 	live, err := readCECPods(c.client, c.pods, c.namespace, c.now())
 	if err != nil {
-		c.retryLater()
 		return fmt.Errorf("listing the equipment-operator-cec pods in %s: %w", c.namespace, err)
 	}
 	c.recheck = time.Time{}
@@ -109,8 +114,7 @@ func (c *cecBusController) pass() error {
 			continue
 		}
 		if err := ApplyCECBusDerived(c.client, bus.Metadata.Name, devices, conditions); err != nil {
-			fmt.Fprintf(os.Stderr, "writing the status of CECBus %s: %v\n", bus.Metadata.Name, err)
-			c.retryLater()
+			c.retryLater(fmt.Errorf("writing the status of CECBus %s: %w", bus.Metadata.Name, err))
 			continue
 		}
 		postTransitions(c.recorder, reference("CECBus", bus.Metadata), stored, conditions)
@@ -132,7 +136,7 @@ func (c *cecBusController) run(ctx context.Context, readings *metrics) {
 			break
 		}
 		list = nil
-		fmt.Fprintf(os.Stderr, "listing CECBuses: %v\n", err)
+		c.passes.Failed(fmt.Errorf("listing CECBuses: %w", err))
 		select {
 		case <-ctx.Done():
 			return
@@ -162,7 +166,10 @@ func (c *cecBusController) run(ctx context.Context, readings *metrics) {
 	for {
 		c.failed = false
 		if err := c.pass(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			c.retryLater(err)
+		}
+		if !c.failed {
+			c.passes.Worked()
 		}
 		var retry, recheck <-chan time.Time
 		if c.failed {

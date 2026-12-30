@@ -164,6 +164,7 @@ func hotplugOperator(t *testing.T) (*reconciler, *suspends, *endpointAPI) {
 		control:     controlOver(t, api, &writeRecord{}),
 		replugs:     newReplugs(sent.send, nil),
 		requestPass: func() {},
+		failures:    newFailures(),
 	}
 	operator.replugs.start(declared)
 	return operator, sent, resources

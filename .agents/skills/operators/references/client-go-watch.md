@@ -11,6 +11,7 @@ Contents:
 - The measured cost of the lean form
 - The differences between the reflector and the guards
 - The code of a watch
+- The log of a watch that fails
 - The test of the handlers
 
 ## The lean form
@@ -100,7 +101,8 @@ writes and another writer also changes.
   `metadata.managedFields` before it stores an object. Set
   `Options.Transform` only to drop other fields that no pass reads.
   The CSI drivers build their informer themselves
-  (`git-csi-driver/listwatch.go`).
+  (`git-csi-driver/listwatch.go`), so they call `kubernetes/watchlog`
+  for the log of a watch that fails.
 - **Convert, and report what does not convert.** A handler receives an
   `*unstructured.Unstructured`. For an object that was deleted while
   the watch was down, it receives a `cache.DeletedFinalStateUnknown`
@@ -153,6 +155,69 @@ writes and another writer also changes.
   `audio-operator` follows its capture `Secret` and the
   `ConfigMap` of the client CA this way (`followCertificateObjects` in
   `audio-operator/api.go`).
+
+## The log of a watch that fails
+
+An API server can refuse a watch with `403` for a long time, for
+example when an upgrade brings an operator's pod before its
+`ClusterRole`. The reflector logs "Failed to watch" at each attempt,
+about 190 times an hour for each watch. `informer.Start` takes those
+lines out of the log and writes its own:
+
+- "The watch failed, trying again until it succeeds", with the
+  resource and the API server's message, once an hour for each cause.
+- "The watch works again", with the time since the first failure, when
+  the API server has accepted the watch for a minute. A watch that
+  connects and fails in turns doesn't write it.
+
+One watch writes at most ten lines an hour, whatever the causes, and the
+tenth says that more are left out.
+
+The same lines appear for a `404`, a `5xx`, a `401`, and an API server
+that no route leads to. For a kind that a cluster can lack for good, set
+`Options.Absent` to match the `404`. Then the log has no line about it,
+and the store is empty and synced. The reflector logs nothing about a refused connection
+or a `429`, and `informer.Start` adds no line for them.
+
+`Start` changes the retries only in the first minute. It repeats a
+list that the API server refused every 1 to 3 seconds, because the
+permission often comes just after the pod. After that minute the
+reflector's backoff applies, so an operator notices a permission
+within about a minute.
+
+A `404` can also be brief, for example while an API server starts. While the
+store has objects, the informer keeps them, and takes the kind for absent only
+after five minutes. After a restart of the operator the store is empty, and the
+first `404` counts. Set `Options.AbsentAfter` when a pass undoes work because a
+kind is absent, as when `theater-operator` releases a room.
+
+When the operator must notice a missing kind or a new permission sooner
+than the recheck of an absent kind, set `Options.AbsentRecheckAtFirst`.
+It applies in the first minute, when an installation is still under way.
+`recording-operator` uses it.
+
+An operator that logs or reports a refused kind itself, for example in
+`ListFailed`, must do so once and not at each attempt. `ListFailed`
+runs at every failed list.
+
+A pass that fails is tried again too, and each try fails for the same
+reason. Give its error to `kubernetes/failurelog` and not to the log. A
+new cause is logged at once, a known one again after an hour, and
+"works again" after a minute without a failure. A pass that goes on
+with the next object calls `Failedf` for each one, with the object's
+name in the text, and `Done` at its end. Test it with a write that the
+API server refuses for an hour (`firmware-operator/failedpass_test.go`).
+
+A failure that the program tries again only after some minutes needs no
+such log. The passes between the tries succeed, and the log would say
+"works again" after each one.
+
+To test an operator without a permission, start it with the context
+from `apiservertest.CaptureLog`, call `Refuse` on the fake API server
+for one resource, and call `Outlast` on the result. `Outlast` keeps
+the refusal for an hour of the fake clock, counts the lines, gives the
+permission, and waits until the operator works
+(`firmware-operator/refusedwatch_test.go`).
 
 ## The test of the handlers
 

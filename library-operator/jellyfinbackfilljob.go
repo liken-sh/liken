@@ -9,8 +9,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -97,7 +95,7 @@ func (o *operator) standJellyfinBackfill(ctx context.Context, catalog *Namespace
 			return nil
 		}
 		if err := o.retireJellyfinBackfill(ctx, namespace, name); err != nil {
-			fmt.Fprintf(os.Stderr, "retiring the jellyfin backfill in %s: %v\n", namespace, err)
+			o.failures.Failedf("retiring the jellyfin backfill in %s: %w", namespace, err)
 		}
 		return nil
 	}
@@ -155,7 +153,7 @@ func (o *operator) readJellyfinBackfillJob(ctx context.Context, catalog *Namespa
 		o.logf("catalog %s/%s: the job %s failed the jellyfin backfill after %d attempts, "+
 			"and a later pass creates it again", namespace, name, job.Metadata.Name, job.Status.Failed)
 		if err := o.retireJellyfinBackfill(ctx, namespace, name); err != nil {
-			fmt.Fprintf(os.Stderr, "deleting the failed jellyfin backfill job in %s: %v\n", namespace, err)
+			o.failures.Failedf("deleting the failed jellyfin backfill job in %s: %w", namespace, err)
 		}
 		return &CatalogJellyfinStatus{Server: server, Backfill: backfillFailed}
 	}

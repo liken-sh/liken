@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -33,7 +32,7 @@ const statusWindow = time.Second
 // composes and writes the statuses, waits for a change in the watched
 // objects, and then waits out statusWindow.
 func (o *operator) writeStatuses(ctx context.Context) {
-	seen := &statusMemo{}
+	seen := &statusMemo{writes: o.failures("writing the statuses")}
 	first := newFirstRead()
 	for {
 		wake := o.changed.wait()
@@ -43,6 +42,9 @@ func (o *operator) writeStatuses(ctx context.Context) {
 			if holdEnd = first.hold(ctx, o, t); holdEnd.IsZero() {
 				o.readParks(t)
 				expiry = o.writeAll(ctx, t, seen)
+				if !seen.failed {
+					seen.writes.Worked()
+				}
 				if o.read.CompareAndSwap(false, true) {
 					o.structure.notify()
 				}
@@ -283,7 +285,7 @@ func writeStatus[T any, P memo.Object[T]](recorder *events.Recorder, client *api
 	}
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
 		seen.failed = true
-		fmt.Fprintf(os.Stderr, "observatory-operator: writing the status of the %s %s: %v\n", kind.Name, meta.GetName(), err)
+		seen.writes.Failed(fmt.Errorf("writing the status of the %s %s: %w", kind.Name, meta.GetName(), err))
 		return true
 	}
 	return false

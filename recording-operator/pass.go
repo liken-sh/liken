@@ -17,6 +17,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/recording-operator/recording"
@@ -29,6 +30,8 @@ const componentName = "recording-operator"
 
 type operator struct {
 	client *apiclient.Client
+	// passes logs each cause that ends a pass with an error.
+	passes *failurelog.Log
 	// recorder posts the Events.
 	recorder *events.Recorder
 	images   images
@@ -82,7 +85,7 @@ type operator struct {
 
 func newOperator(client *apiclient.Client, recorder *events.Recorder, transport http.RoundTripper, found images) *operator {
 	return &operator{
-		client: client, recorder: recorder, transport: transport, images: found,
+		client: client, passes: failurelog.Lines(componentName, failurelog.To(os.Stderr)), recorder: recorder, transport: transport, images: found,
 		recordings: memo.New(), recorders: memo.New(), songs: memo.New(), replaced: map[string]replacement{}, volumes: map[string]volumeAnswer{},
 		unreadable: map[string]string{}, warned: map[string]outboxWarnings{}, refusals: map[string]refusal{},
 	}

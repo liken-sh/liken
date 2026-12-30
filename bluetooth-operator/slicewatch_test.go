@@ -30,6 +30,7 @@ func bluetoothSlicePasses(t *testing.T, adapter adapterAddressReader, paired map
 		nodeName: "liken-1",
 		owner:    testOwner(),
 		relays:   relaysFor(t),
+		failures: newFailures(),
 	}
 	f := &slicePasses{publish: publish, api: api, adapter: adapter, paired: paired}
 	f.pass(t)

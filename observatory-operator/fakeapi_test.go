@@ -96,6 +96,12 @@ func (a *fakeAPI) refuse(count int) {
 	a.refusals = count
 }
 
+func (a *fakeAPI) refuseStatus(count int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.statusRefusals = count
+}
+
 // refused writes a 503 and returns true while refusals remain and the
 // collection is pods, Services, or ResourceClaimTemplates. The caller
 // holds a.mu.

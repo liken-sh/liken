@@ -9,9 +9,7 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"time"
 
@@ -52,7 +50,7 @@ func (o *operator) holdPerson(ctx context.Context, person *Person) {
 	}
 	if _, err := PatchPersonFinalizers(ctx, o.client, person.Metadata.Name,
 		person.Metadata.ResourceVersion, person.Metadata.with(progressFinalizer)); err != nil {
-		fmt.Fprintf(os.Stderr, "holding person %s: %v\n", person.Metadata.Name, err)
+		o.failures.Failedf("holding person %s: %w", person.Metadata.Name, err)
 		return
 	}
 	o.logf("person %s: holding the finalizer %s, so a delete waits for the progress stores",
@@ -93,7 +91,7 @@ func (o *operator) forgetPerson(ctx context.Context, person *Person, stores map[
 		topics = append(topics, personForgottenTopic(o.topicBase, name, namespace))
 	}
 	if err := o.clearTopics(ctx, topics...); err != nil {
-		fmt.Fprintf(os.Stderr, "holding person %s: %v\n", name, err)
+		o.failures.Failedf("holding person %s: %w", name, err)
 		return
 	}
 
@@ -106,7 +104,7 @@ func (o *operator) forgetPerson(ctx context.Context, person *Person, stores map[
 	}
 	// An object that is already gone is the state this release was for.
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-		fmt.Fprintf(os.Stderr, "releasing person %s: %v\n", name, err)
+		o.failures.Failedf("releasing person %s: %w", name, err)
 		return
 	}
 	o.marks.dropForgotten(name)

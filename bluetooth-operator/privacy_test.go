@@ -88,6 +88,7 @@ func restartFixture(t *testing.T) (*privacyRestart, *apiFixture, *eventstest.Eve
 		client:    client,
 		namespace: "liken-system",
 		pod:       testPodName,
+		failures:  newFailures(),
 		recorder:  events.New(t.Context(), client, component, events.Options{Instance: "liken-1", Log: io.Discard}),
 	}
 	return restart, fixture, recorded

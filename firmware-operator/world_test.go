@@ -21,6 +21,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // world is one running operator, the fake API server it talks to, and
@@ -28,6 +29,9 @@ import (
 type world struct {
 	api  *fakeAPI
 	lvfs *fakeLVFS
+	log  *apiservertest.Log
+	// passes has the lines about passes that failed.
+	passes apiservertest.Log
 	// scanImage is the scan image for the next operator that starts.
 	// It defaults to testScanImage.
 	scanImage string
@@ -66,11 +70,15 @@ func (w *world) run(t *testing.T) (stop func()) {
 		t.Fatalf("creating the dynamic client: %v", err)
 	}
 	recorder := events.New(t.Context(), client, component, events.Options{Instance: operatorPodName, Log: io.Discard})
-	ctx, cancel := context.WithCancel(t.Context())
+	logged, log := apiservertest.CaptureLog(t)
+	w.log = log
+	ctx, cancel := context.WithCancel(logged)
+	operator := newOperator(client, operatorNS, recorder, w.discovery())
+	operator.passes = failurelog.Lines(component, failurelog.To(&w.passes))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		newOperator(client, operatorNS, recorder, w.discovery()).run(ctx, watcher)
+		operator.run(ctx, watcher)
 	}()
 	stop = func() {
 		cancel()

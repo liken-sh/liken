@@ -128,6 +128,9 @@ type mixer struct {
 	controls []control
 	jacks    []control
 	byName   map[string]control
+	// skipped has why each element that the card could not describe is in
+	// neither list.
+	skipped []string
 }
 
 // openMixer opens the device read-write because writeElement writes
@@ -152,7 +155,7 @@ func (m *mixer) Close() error { return m.device.Close() }
 // the jacks in m.jacks. It skips an inactive element, because a write to
 // it has no effect. It skips an element that accepts no write and is not
 // a jack, and an element whose type has no representation in the API.
-// It logs and skips an element that the card fails to describe, so one
+// It skips an element that the card fails to describe, so one
 // bad element does not stop the rest of the card from reading.
 func (m *mixer) enumerate() error {
 	ids, err := listControlElements(m.device)
@@ -162,8 +165,7 @@ func (m *mixer) enumerate() error {
 	for _, id := range ids {
 		info := ctlElemInfo{ID: id}
 		if err := ioctl(m.device, ctlIoctlElemInfo, unsafe.Pointer(&info)); err != nil {
-			fmt.Fprintf(os.Stderr, "reading the information of control %q on card %d: %v\n",
-				id.name(), m.card, err)
+			m.skipped = append(m.skipped, fmt.Sprintf("reading the information of control %q: %v", id.name(), err))
 			continue
 		}
 		if info.Access&ctlAccessInactive != 0 {
@@ -188,8 +190,7 @@ func (m *mixer) enumerate() error {
 
 		items, err := m.enumeratedItems(info)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the values of control %q on card %d: %v\n",
-				element.Name, m.card, err)
+			m.skipped = append(m.skipped, fmt.Sprintf("reading the values of control %q: %v", element.Name, err))
 			continue
 		}
 		capability, supported := capabilityFrom(info, items, m.decibels(info))

@@ -56,7 +56,7 @@ func TestEnsureFluxDeployKeyDoesNothingWithoutTheFeature(t *testing.T) {
 	}))
 	plain := &cluster.Cluster{}
 	plain.Metadata.Name = "lab"
-	if got := ensureFluxDeployKey(c, nil, plain); got != "" {
+	if got := ensureFluxDeployKey(&fleetReader{client: c}, plain); got != "" {
 		t.Errorf("the key is %q with the feature off, want empty", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestEnsureFluxDeployKeyReadsAnExistingKey(t *testing.T) {
 			"identity.pub": "c3NoLWVkMjU1MTkgQUFBQSBsaWtlbjpsYWI=",
 			"known_hosts": "Zm9yZ2UuZXhhbXBsZSBzc2gtZWQyNTUxOSBIT1NUS0VZ"}}`))
 	}))
-	got := ensureFluxDeployKey(c, nil, fluxCluster())
+	got := ensureFluxDeployKey(&fleetReader{client: c}, fluxCluster())
 	if got != "ssh-ed25519 AAAA liken:lab" {
 		t.Errorf("the public key is %q, want the key in the Secret", got)
 	}
@@ -96,7 +96,7 @@ func TestEnsureFluxDeployKeyRefreshesStaleKnownHosts(t *testing.T) {
 			t.Errorf("the request %s %s was sent, want only GET and PATCH", r.Method, r.URL.Path)
 		}
 	}))
-	if got := ensureFluxDeployKey(c, nil, fluxCluster()); got != "ssh-ed25519 AAAA liken:lab" {
+	if got := ensureFluxDeployKey(&fleetReader{client: c}, fluxCluster()); got != "ssh-ed25519 AAAA liken:lab" {
 		t.Errorf("the public key is %q, want the key in the Secret", got)
 	}
 	if !strings.Contains(patched, "forge.example ssh-ed25519 HOSTKEY") {
@@ -123,7 +123,7 @@ func TestEnsureFluxDeployKeyMintsIntoTheSecret(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 		}
 	}))
-	got := ensureFluxDeployKey(c, nil, fluxCluster())
+	got := ensureFluxDeployKey(&fleetReader{client: c}, fluxCluster())
 	if created.Metadata.Name != "flux-system" || created.Metadata.Namespace != "flux-system" {
 		t.Errorf("the created Secret is %+v, want name and namespace flux-system", created.Metadata)
 	}
@@ -261,13 +261,13 @@ func TestTheFluxSeedIsReadOnlyToRestoreMissingControllers(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	probe := &fluxProbe{}
-	ensureFluxControllers(c, nil, &cluster.Cluster{}, seed, probe, passTime)
-	ensureFluxControllers(c, nil, fluxCluster(), seed, probe, passTime)
-	ensureFluxControllers(c, nil, fluxCluster(), seed, probe, passTime.Add(time.Second))
+	ensureFluxControllers(&fleetReader{client: c}, &cluster.Cluster{}, seed, probe, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), seed, probe, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), seed, probe, passTime.Add(time.Second))
 	if seed.reads != 0 {
 		t.Fatalf("read the Flux manifest %d times without a missing Deployment", seed.reads)
 	}
-	ensureFluxControllers(testClient(t, http.NotFoundHandler()), nil, fluxCluster(), seed, probe, passTime.Add(fluxProbeInterval))
+	ensureFluxControllers(&fleetReader{client: testClient(t, http.NotFoundHandler())}, fluxCluster(), seed, probe, passTime.Add(fluxProbeInterval))
 	if seed.reads != 1 {
 		t.Fatalf("read the Flux manifest %d times after a missing Deployment, want one read", seed.reads)
 	}
@@ -277,7 +277,7 @@ func TestABuildWithoutTheSeedDoesNotProbeFlux(t *testing.T) {
 	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("sent %s %s without a seed", r.Method, r.URL.Path)
 	}))
-	ensureFluxControllers(c, nil, fluxCluster(), fstest.MapFS{}, &fluxProbe{}, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), fstest.MapFS{}, &fluxProbe{}, passTime)
 }
 
 func TestEnsureFluxControllersLeavesPresentControllersAlone(t *testing.T) {
@@ -287,7 +287,7 @@ func TestEnsureFluxControllersLeavesPresentControllersAlone(t *testing.T) {
 		}
 		w.Write([]byte(`{"metadata": {"name": "kustomize-controller"}}`))
 	}))
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
 }
 
 func TestEnsureFluxControllersCreatesThemWhenAbsent(t *testing.T) {
@@ -307,7 +307,7 @@ func TestEnsureFluxControllersCreatesThemWhenAbsent(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 		}
 	}))
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, &fluxProbe{}, passTime)
 	want := []string{
 		"/api/v1/namespaces",
 		"/apis/apiextensions.k8s.io/v1/customresourcedefinitions",
@@ -328,15 +328,15 @@ func TestEnsureFluxControllersProbesOnceAnInterval(t *testing.T) {
 	}))
 	probe := &fluxProbe{}
 
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, probe, passTime)
 	if probes != 1 {
 		t.Fatalf("after the first pass there were %d probes, want 1", probes)
 	}
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime.Add(50*time.Second))
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, probe, passTime.Add(50*time.Second))
 	if probes != 1 {
 		t.Errorf("after a pass inside the interval there were %d probes, want 1", probes)
 	}
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime.Add(fluxProbeInterval))
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, probe, passTime.Add(fluxProbeInterval))
 	if probes != 2 {
 		t.Errorf("after a pass at the interval there were %d probes, want 2", probes)
 	}
@@ -359,8 +359,8 @@ func TestEnsureFluxControllersCountsACreateAsAProbe(t *testing.T) {
 	}))
 	probe := &fluxProbe{}
 
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime)
-	ensureFluxControllers(c, nil, fluxCluster(), testFluxSeed, probe, passTime.Add(10*time.Second))
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, probe, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, fluxCluster(), testFluxSeed, probe, passTime.Add(10*time.Second))
 	if probes != 1 {
 		t.Errorf("there were %d probes, want 1", probes)
 	}
@@ -380,7 +380,7 @@ func TestEnsureFluxControllersDoesNothingWithoutTheFeature(t *testing.T) {
 	plain.Metadata.Name = "lab"
 	probe := &fluxProbe{}
 
-	ensureFluxControllers(c, nil, plain, testFluxSeed, probe, passTime)
+	ensureFluxControllers(&fleetReader{client: c}, plain, testFluxSeed, probe, passTime)
 
 	if !probe.lastProbe.IsZero() {
 		t.Errorf("lastProbe is %v with the feature off, want the zero time", probe.lastProbe)
@@ -400,7 +400,7 @@ func TestEnsureFluxDeployKeyYieldsToAConcurrentMint(t *testing.T) {
 			w.Write([]byte(`{"kind": "Status", "reason": "AlreadyExists"}`))
 		}
 	}))
-	if got := ensureFluxDeployKey(c, nil, fluxCluster()); got != "" {
+	if got := ensureFluxDeployKey(&fleetReader{client: c}, fluxCluster()); got != "" {
 		t.Errorf("the key is %q after a conflict on create, want empty", got)
 	}
 }

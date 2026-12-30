@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -41,7 +40,7 @@ func (s *bondStore) persistIdentity(adapter *Adapter) bool {
 	}
 	identity, err := bonds.ReadIdentity(s.root, s.adapter)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the identity of %s: %v\n", s.adapter, err)
+		s.failures.Failedf("reading the identity of %s: %w", s.adapter, err)
 		return false
 	}
 	if identity == nil || (s.identity != nil && bytes.Equal(identity, s.identity)) {
@@ -63,7 +62,7 @@ func (s *bondStore) persistIdentity(adapter *Adapter) bool {
 	case errors.Is(err, apiclient.ErrNotFound):
 		method, target = http.MethodPost, bonds.SecretsPath(s.namespace)
 	case err != nil:
-		fmt.Fprintf(os.Stderr, "reading the Secret %s: %v\n", name, err)
+		s.failures.Failedf("reading the Secret %s: %w", name, err)
 		return false
 	case bytes.Equal(current.Identity(), identity):
 		s.identity = identity
@@ -77,11 +76,11 @@ func (s *bondStore) persistIdentity(adapter *Adapter) bool {
 
 	body, err := json.Marshal(secret)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "encoding the Secret %s: %v\n", name, err)
+		s.failures.Failedf("encoding the Secret %s: %w", name, err)
 		return false
 	}
 	if err := s.client.RequestJSON(method, target, body, nil); err != nil {
-		fmt.Fprintf(os.Stderr, "writing the Secret %s: %v\n", name, err)
+		s.failures.Failedf("writing the Secret %s: %w", name, err)
 		return false
 	}
 	s.identity = identity

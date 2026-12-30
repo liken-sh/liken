@@ -16,7 +16,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"reflect"
 	"slices"
 
@@ -123,8 +122,7 @@ func (c *cecBusController) passReceiverCEC(receivers []Receiver, buses map[strin
 			continue
 		}
 		if err := ApplyReceiverCEC(c.client, receiver.Metadata.Name, next); err != nil {
-			fmt.Fprintf(os.Stderr, "writing the status.cec of Receiver %s: %v\n", receiver.Metadata.Name, err)
-			c.retryLater()
+			c.retryLater(fmt.Errorf("writing the status.cec of Receiver %s: %w", receiver.Metadata.Name, err))
 			continue
 		}
 		before := ""

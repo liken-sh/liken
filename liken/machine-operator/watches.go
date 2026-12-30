@@ -75,12 +75,14 @@ package main
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/liken/api"
@@ -134,6 +136,11 @@ type reader struct {
 	// It is a field of reader because every step of a pass that acts
 	// receives the reader. A nil recorder posts nothing.
 	recorder *events.Recorder
+
+	// failures logs what a pass could not do. A failed pass runs again
+	// within ten seconds or five minutes (retry.go), and the log has each
+	// cause once an hour. The copies of a reader share it.
+	failures *failurelog.Log
 
 	machines    *informer.Collection
 	nodes       *informer.Collection
@@ -247,13 +254,29 @@ func (r *reader) observedBy(out *passOutcome) *reader {
 	return &pass
 }
 
+func newFailureLog() *failurelog.Log {
+	return failurelog.Lines(component, failurelog.To(os.Stdout))
+}
+
+// failureLog makes the log for a reader that watchThisMachine did not build,
+// as in the tests of one step.
+func (r *reader) failureLog() *failurelog.Log {
+	if r.failures == nil {
+		r.failures = newFailureLog()
+	}
+	return r.failures
+}
+
+// failedf logs a failure that the next pass can repeat.
+func (r *reader) failedf(format string, args ...any) { r.failureLog().Failedf(format, args...) }
+
 // watchThisMachine opens the watches and returns the reader of their
 // copies. A change that needs a pass calls wake. clusterName is empty
 // on a machine with no cluster document, which reads no Cluster or
 // Secret, so it opens neither watch.
 func watchThisMachine(ctx context.Context, watcher dynamic.Interface, client *apiclient.Client,
 	name, clusterName string, wake func(), restarted func(kind string)) *reader {
-	r := &reader{client: client, machineVersions: memo.New(), nodeVersions: memo.New(),
+	r := &reader{client: client, failures: newFailureLog(), machineVersions: memo.New(), nodeVersions: memo.New(),
 		statusWritten: &kubernetes.OwnWrite{}, fluxWritten: new(machine.FluxSyncTransferStatus),
 		slicesWritten: &kubernetes.SliceWriter{}, recovered: &atomic.Bool{},
 		waits: newWaits(ctx, watcher, wake, name), sysctls: newSysctlMemory(),

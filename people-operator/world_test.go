@@ -26,6 +26,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // servedPicture is one file that the picture server serves.
@@ -91,7 +92,10 @@ func (s *pictureServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // world is one running operator and the servers it talks to.
 type world struct {
-	api      *fakeAPI
+	api *fakeAPI
+	log *apiservertest.Log
+	// passes has the lines about passes that failed.
+	passes   apiservertest.Log
 	pictures *pictureServer
 }
 
@@ -117,10 +121,13 @@ func startWorldOn(t *testing.T, api *fakeAPI) *world {
 	recorder := events.New(t.Context(), client, component, events.Options{Instance: operatorPodName, Log: io.Discard})
 	operator := newOperator(client, w.pictures.server, bakers, recorder)
 	operator.fonts = testFonts
+	operator.passes = failurelog.Lines(component, failurelog.To(&w.passes))
+	ctx, log := apiservertest.CaptureLog(t)
+	w.log = log
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		operator.run(t.Context(), watcher)
+		operator.run(ctx, watcher)
 	}()
 	t.Cleanup(func() { <-done })
 	w.waitForIdle()

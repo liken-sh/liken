@@ -18,6 +18,8 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
+
+	"github.com/liken-sh/liken/kubernetes/watchlog"
 )
 
 // watchedKind is the value of the kind label on
@@ -59,9 +61,10 @@ func (s *sweeper) run(ctx context.Context) {
 		s.logger.WarnContext(ctx, "Not sweeping the copies", "reason", "the driver has no Kubernetes client")
 		return
 	}
+	log, watched := watchlog.New(ctx, watchedKind)
 	deleted := make(chan struct{}, 1)
 	store, informer := cache.NewInformerWithOptions(cache.InformerOptions{
-		ListerWatcher: cache.ToListWatcherWithWatchListSemantics(s.volumes(), s.client),
+		ListerWatcher: cache.ToListWatcherWithWatchListSemantics(s.volumes(log), s.client),
 		ObjectType:    &corev1.PersistentVolume{},
 		Handler: cache.ResourceEventHandlerFuncs{
 			DeleteFunc: func(any) { wake(deleted) },
@@ -72,7 +75,7 @@ func (s *sweeper) run(ctx context.Context) {
 	// it means no informer goroutine outlives run.
 	var watching sync.WaitGroup
 	defer watching.Wait()
-	watching.Go(func() { informer.RunWithContext(ctx) })
+	watching.Go(func() { informer.RunWithContext(watched) })
 	select {
 	case <-ctx.Done():
 		s.logger.WarnContext(ctx, "Not sweeping the copies", "reason", "the PersistentVolume list did not sync before the driver stopped")
@@ -110,19 +113,27 @@ func (s *sweeper) run(ctx context.Context) {
 // not. The reflector sets a random server timeout of 5 to 10 minutes on
 // each watch, so a restart is routine. The flag is atomic so that
 // concurrent watch calls cannot race.
-func (s *sweeper) volumes() *cache.ListWatch {
+func (s *sweeper) volumes(log *watchlog.Log) *cache.ListWatch {
 	volumes := s.client.CoreV1().PersistentVolumes()
 	var opened atomic.Bool
 	return &cache.ListWatch{
-		ListWithContextFunc: func(ctx context.Context, options metav1.ListOptions) (runtime.Object, error) {
-			return volumes.List(ctx, options)
+		ListWithContextFunc: func(ctx context.Context, options metav1.ListOptions) (listed runtime.Object, err error) {
+			err = log.UntilAllowed(ctx, func() error {
+				listed, err = volumes.List(ctx, options)
+				return err
+			})
+			return listed, err
 		},
 		WatchFuncWithContext: func(ctx context.Context, options metav1.ListOptions) (watch.Interface, error) {
 			watching, err := volumes.Watch(ctx, options)
-			if err == nil && opened.Swap(true) {
+			if err != nil {
+				return nil, err
+			}
+			log.Accepted()
+			if opened.Swap(true) {
 				s.node.metrics.watchRestarted(watchedKind)
 			}
-			return watching, err
+			return watching, nil
 		},
 	}
 }

@@ -20,6 +20,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/events/eventstest"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/mqtt-operator/mqtt"
 )
 
@@ -494,6 +495,7 @@ func testOperator(t *testing.T, cluster *fakeCluster, wake chan struct{}) *opera
 		panels:          newPanelCache(wake),
 		panelOverrides:  map[string]panelOverride{},
 		panelFaults:     map[string]string{},
+		failures:        failurelog.Lines(operatorComponent, failurelog.To(t.Output())),
 		lastScreens:     map[string]lastScreen{},
 		endingLabeled:   map[string]string{},
 		positionWrites:  map[string]time.Time{},

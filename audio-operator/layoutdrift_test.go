@@ -93,7 +93,7 @@ func layoutReconciler(t *testing.T) (*reconciler, []alsaEndpoint) {
 	if err != nil {
 		t.Fatalf("writing the declaration: %v", err)
 	}
-	return &reconciler{nodeName: "node-1", declared: document}, []alsaEndpoint{hdmi, analog}
+	return &reconciler{nodeName: "node-1", declared: document, failures: newFailures()}, []alsaEndpoint{hdmi, analog}
 }
 
 // playingGraph returns a graph in which a stream is linked to the HDMI

@@ -19,7 +19,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -100,8 +99,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		}
 		next, err := o.pass(ctx)
 		retry = nil
+		o.passes.Result(err)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "firmware-operator: %v\n", err)
 			retry = time.After(retryDelay)
 		}
 		deadline = nil

@@ -49,6 +49,7 @@ import (
 	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -66,6 +67,8 @@ type operator struct {
 	// logs receives the operator's log (logs.go): standard error in a
 	// pod, a buffer in a test.
 	logs io.Writer
+	// passes logs a pass of supervise that fails.
+	passes *failurelog.Log
 	// recorder posts the Events (events.go). Nil posts none.
 	recorder *events.Recorder
 	// series sets the namespace's Prometheus series (series.go).
@@ -162,6 +165,7 @@ func newOperator(namespace string, client *apiclient.Client, sky *sky.Client, di
 	o.parks = &parkReports{last: map[string]mountReport{}}
 	o.life = context.Background()
 	o.nights = newNights(sky, o.structure.notify, o.logf)
+	o.passes = o.failures("deleting what no Reservation holds")
 	o.servers = newServers(o)
 	o.guiderConns = newGuiderConns(o)
 	return o
@@ -281,12 +285,9 @@ func (o *operator) supervise(ctx context.Context, t *tree) error {
 	held := o.heldServers(t)
 	o.leaving.forget(held)
 	problems := []error{o.sweep(t, held), o.releaseDevices(t, held), o.syncParentFinalizers(t)}
-	for _, err := range problems {
-		if err != nil {
-			o.logf("%v", err)
-		}
-	}
-	return joinErrors(problems)
+	err := joinErrors(problems)
+	o.passes.Result(err)
+	return err
 }
 
 // finished reports whether a reservation has no steps left: its phase
@@ -361,16 +362,16 @@ const (
 // it returns the last error, prefixed with what. report, when not nil,
 // receives each retry message so that the step's status shows it.
 func (o *operator) send(ctx context.Context, report func(string), what string, write func() error) error {
-	pause := writeFirst
+	pause, failures := writeFirst, o.failures(what)
 	for {
 		err := write()
 		if err == nil {
+			failures.Worked()
 			return nil
 		}
-		message := fmt.Sprintf("retrying in %s: %s: %v", duration(pause), what, err)
-		o.logf("%s", message)
+		failures.Failed(fmt.Errorf("retrying: %s: %w", what, err))
 		if report != nil {
-			report(message)
+			report(fmt.Sprintf("retrying in %s: %s: %v", duration(pause), what, err))
 		}
 		timer := time.NewTimer(pause)
 		select {

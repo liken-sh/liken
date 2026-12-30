@@ -34,8 +34,9 @@ import (
 
 // within bounds every wait of these tests. Real SQLite files need the
 // kernel's inotify, which keeps the clock of a synctest bubble from moving,
-// so the agents run in real time.
-const within = 20 * time.Second
+// so the agents run in real time. An agent waits as long as lastRetry before it
+// opens a copy again, and the work after that takes longer on a busy machine.
+const within = 4 * lastRetry
 
 // eventually looks again until the condition holds. The programs, the disk,
 // and the kernel are outside the test, so nothing tells it when to look.

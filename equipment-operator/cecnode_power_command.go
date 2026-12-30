@@ -69,8 +69,7 @@ func (n *cecNode) prepareDirectPower(bus *CECBus, tv *Television, commands bool)
 		// to that copy.
 		list, err := readTelevisions(n.client, nil)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "listing Televisions before accepting power commands on CECBus %s: %v\n", bus.Metadata.Name, err)
-			n.retryLater()
+			n.retryAfter(fmt.Errorf("listing Televisions before accepting power commands on CECBus %s: %w", bus.Metadata.Name, err))
 			return false
 		}
 		current := televisionFor(list.Items, bus.Metadata.Name)

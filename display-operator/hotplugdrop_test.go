@@ -194,7 +194,7 @@ func (p *slicePass) run() SliceDevice {
 		return map[string]string{"HDMI-A-1": "3840x1600"}, nil
 	}
 	if err := reconcile(nil, p.client, "liken-1", testOwner(), "card1", p.socket, current, noPanelControls,
-		p.links, p.view, nil); err != nil {
+		p.links, p.view, nil, newFailures()); err != nil {
 		p.t.Fatalf("reconciling the ResourceSlice: %v", err)
 	}
 	for _, device := range p.fixture.created.Spec.Devices {

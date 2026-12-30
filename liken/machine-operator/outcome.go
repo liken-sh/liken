@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // failureKind records whether retrying the same step can succeed.
@@ -64,6 +65,11 @@ type passFailure struct {
 type passOutcome struct {
 	failures []passFailure
 
+	// log is the log of the operator (reader.failures), for the steps that
+	// have no reader. When nil, as in the tests of one step, failedf logs
+	// nothing.
+	log *failurelog.Log
+
 	// writes lists each write the pass made, to the API server and to
 	// the machine.
 	writes []string
@@ -99,6 +105,15 @@ func (o *passOutcome) failureCount() int {
 		return 0
 	}
 	return len(o.failures)
+}
+
+// failedf logs a failure that the next pass can repeat. It does not record
+// it, so the caller calls fail too.
+func (o *passOutcome) failedf(format string, args ...any) {
+	if o == nil || o.log == nil {
+		return
+	}
+	o.log.Failedf(format, args...)
 }
 
 // fail records a failure on the machine itself. The failure is lasting

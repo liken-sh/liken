@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	resourceapi "k8s.io/api/resource/v1"
@@ -152,8 +151,9 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 			continue
 		}
 		retry = nil
-		if err := o.pass(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "studio-operator: %v\n", err)
+		err := o.pass(ctx)
+		o.passes.Result(err)
+		if err != nil {
 			retry = time.After(retryDelay)
 		}
 	}

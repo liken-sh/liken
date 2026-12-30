@@ -51,6 +51,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // Config is what an operator gives the signer.
@@ -196,6 +197,8 @@ const CARetryWait = 30 * time.Second
 type Signer struct {
 	config Config
 	log    io.Writer
+	// passes logs a step of the CA that fails.
+	passes *failurelog.Log
 	wake   chan struct{}
 
 	mutex     sync.Mutex
@@ -215,7 +218,9 @@ func New(config Config) *Signer {
 	if log == nil {
 		log = io.Discard
 	}
-	return &Signer{config: config, log: log, wake: make(chan struct{}, 1), retries: map[string]retry{}}
+	return &Signer{config: config, log: log,
+		passes: failurelog.Lines(fmt.Sprintf("%s: the signer %s", config.Component, config.SignerName), failurelog.To(log)),
+		wake:   make(chan struct{}, 1), retries: map[string]retry{}}
 }
 
 // Wake makes the signer run a round soon. Each watch that the signer
@@ -270,6 +275,9 @@ func (s *Signer) round(ctx context.Context, now time.Time) time.Time {
 		return time.Time{}
 	}
 	state, caOK, retry := s.reconcileCA(ctx, now)
+	if caOK && !retry {
+		s.passes.Worked()
+	}
 	next := time.Time{}
 	if caOK {
 		next = nextCAWake(state, s.config.Settings)

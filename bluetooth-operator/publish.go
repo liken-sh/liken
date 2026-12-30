@@ -16,12 +16,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
@@ -40,6 +40,7 @@ type publisher struct {
 	nodeName string
 	owner    OwnerReference
 	known    map[string]controller
+	failures *failurelog.Log
 
 	// excluded is the set of controllers being unpaired, as passed to the
 	// last reconcile. attach skips them, as reconcile does.
@@ -104,7 +105,7 @@ func (p *publisher) reconcile(readPairedSet pairedSetReader, readAdapter adapter
 		// nothing to publish. After an adapter has been seen,
 		// ErrNoAdapter means it is gone and takes the next case, even
 		// with nothing paired, so that the media bus gets its taint.
-		fmt.Fprintf(os.Stderr, "waiting for bluetoothd to publish an adapter\n")
+		p.failures.Failedf("waiting for bluetoothd to publish an adapter")
 		return false
 
 	case errors.Is(err, ErrNoAdapter):
@@ -114,11 +115,11 @@ func (p *publisher) reconcile(readPairedSet pairedSetReader, readAdapter adapter
 		// radio returns. The relays keep their virtual nodes, so a pod
 		// that tolerates the taint has a working node again when the
 		// radio comes back.
-		fmt.Fprintf(os.Stderr, "the Bluetooth adapter is gone, so the operator taints the media bus and all %d published controllers\n", len(p.known))
+		p.failures.Failedf("the Bluetooth adapter is gone, so the operator taints the media bus and all %d published controllers", len(p.known))
 		controllers, nodes, busReachable = unreachable(p.known), nil, false
 
 	case err != nil:
-		fmt.Fprintf(os.Stderr, "reading the paired controllers: %v\n", err)
+		p.failures.Failedf("reading the paired controllers: %w", err)
 		return false
 
 	default:
@@ -136,7 +137,7 @@ func (p *publisher) reconcile(readPairedSet pairedSetReader, readAdapter adapter
 		devices = append([]SliceDevice{mediaBusDevice(p.adapter.String(), busReachable)}, devices...)
 	}
 	if len(devices) > maxSliceDevices {
-		fmt.Fprintf(os.Stderr, "%d devices exceed the capacity of one ResourceSlice, %d, so the operator publishes only the first %d\n",
+		p.failures.Failedf("%d devices exceed the capacity of one ResourceSlice, %d, so the operator publishes only the first %d",
 			len(devices), maxSliceDevices, maxSliceDevices)
 		devices = devices[:maxSliceDevices]
 	}
@@ -147,7 +148,7 @@ func (p *publisher) reconcile(readPairedSet pairedSetReader, readAdapter adapter
 		p.slice.Refresh()
 	}
 	if err := EnsureResourceSlice(p.slice, p.client, p.nodeName, p.owner, devices); err != nil {
-		fmt.Fprintf(os.Stderr, "writing the ResourceSlice: %v\n", err)
+		p.failures.Failedf("writing the ResourceSlice: %w", err)
 		return false
 	}
 	// err is still the error of readPairedSet. When the adapter is

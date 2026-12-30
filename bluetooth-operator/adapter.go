@@ -44,7 +44,7 @@ func (i *inventory) ensureAdapter(state adapterState) (*Adapter, error) {
 
 	if !adapter.Metadata.deleting() {
 		if err := i.reconcileAdapterAlias(adapter, state); err != nil {
-			fmt.Fprintf(os.Stderr, "setting the alias of the radio to %q: %v\n", adapter.Spec.Alias, err)
+			i.failures.Failedf("setting the alias of the radio to %q: %w", adapter.Spec.Alias, err)
 		}
 	}
 	// Apply spec.btmon first so that the status write below reports the
@@ -175,7 +175,7 @@ func (i *inventory) refuseDeletion(adapter *Adapter, state adapterState) error {
 func (i *inventory) releaseDepartedAdapters(present bonds.Address) {
 	adapters, err := i.listAdapters()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing the Adapters: %v\n", err)
+		i.failures.Failedf("listing the Adapters: %w", err)
 		return
 	}
 	for _, adapter := range adapters {
@@ -184,7 +184,7 @@ func (i *inventory) releaseDepartedAdapters(present bonds.Address) {
 		}
 		released, err := i.releaseAdapter(adapter, present)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "removing the finalizer from the Adapter %s: %v\n", adapter.Metadata.Name, err)
+			i.failures.Failedf("removing the finalizer from the Adapter %s: %w", adapter.Metadata.Name, err)
 			continue
 		}
 		if released {

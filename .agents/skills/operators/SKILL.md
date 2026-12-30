@@ -115,7 +115,7 @@ slowly, and cut a connection.
 | A non-410 `ERROR` event, stream kept open | Close at once, wait, list |
 | An object or a line that does not decode, stream kept open | Close at once, wait, list |
 | A connection reset after a watch that ran | Resume from the last version, with no list |
-| A `403`, then the permission is granted | Back off while the server refuses, then watch normally |
+| A `403`, then the permission is granted | Back off while the server refuses, with one log line an hour, then watch normally |
 | A dead server (the dial fails) | The backoff grows to its cap |
 | The API server accepts the request and never answers | Counts as a failed watch, and a new request follows |
 | Every connection times out or ends without an answer | Counts as a failed watch, also when client-go returns no error |

@@ -29,7 +29,6 @@ func (r fluxRemovalRequest) failed(reason string) *api.Condition {
 }
 
 func blockedFluxRemoval(reason, message string) *api.Condition {
-	fmt.Printf("Flux teardown: %s\n", message)
 	return &api.Condition{
 		Type: fluxTeardownCondition, Status: api.ConditionFalse, Reason: reason,
 		Message: "Flux teardown will retry. " + message,

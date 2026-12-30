@@ -8,7 +8,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 )
 
@@ -66,7 +65,7 @@ func (o *operator) deleteStrandedPods(ctx context.Context, catalog *NamespaceCat
 		}
 		deleted, err := ForceDeletePod(ctx, o.client, namespace, podName, pod.Metadata.UID)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "deleting the stranded pod %s/%s: %v\n", namespace, podName, err)
+			o.failures.Failedf("deleting the stranded pod %s/%s: %w", namespace, podName, err)
 		}
 		if err != nil || !deleted {
 			continue

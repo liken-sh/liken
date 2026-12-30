@@ -82,7 +82,7 @@ func reclaimTurn(reads *fleetReader, m *machine.Machine, message string, now tim
 		}
 	}
 	if err := reads.publishStatus(m, &status); err != nil {
-		fmt.Printf("reclaiming the reboot turn of Machine %s: %v\n", m.Metadata.Name, err)
+		reads.failedf("reclaiming the reboot turn of Machine %s: %w", m.Metadata.Name, err)
 		return
 	}
 	reads.recorder.Normal(machineReference(m), reasonRebootTurnReclaimed, message)

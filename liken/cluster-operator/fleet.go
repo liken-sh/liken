@@ -137,7 +137,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	reads.trackFlux(clusterDoc.FeatureEnabled(cluster.FeatureFlux), fluxActive(clusterDoc))
 	machines, err := reads.machines()
 	if err != nil {
-		fmt.Printf("the pass stopped while listing the Machines: %v\n", err)
+		reads.failedf("the pass stopped while listing the Machines: %w", err)
 		return err
 	}
 	// The rollout releases a turn by comparing its Machine's current
@@ -145,17 +145,17 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	// Machines from the API server instead of the watch cache.
 	machines, err = reads.readTurns(clusterDoc.Status.RebootTurns, machines)
 	if err != nil {
-		fmt.Printf("the pass stopped while reading the Machines that have reboot turns: %v\n", err)
+		reads.failedf("the pass stopped while reading the Machines that have reboot turns: %w", err)
 		return err
 	}
 	changedAt, err := reads.heartbeats(now)
 	if err != nil {
-		fmt.Printf("the pass stopped while listing the heartbeat Leases: %v\n", err)
+		reads.failedf("the pass stopped while listing the heartbeat Leases: %w", err)
 		return err
 	}
 	requests, err := reads.requests()
 	if err != nil {
-		fmt.Printf("the pass stopped while %v\n", err)
+		reads.failedf("the pass stopped while %w", err)
 		return err
 	}
 	s := decideFleet(machines, changedAt, now)
@@ -168,7 +168,7 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	appliedVersion, err := daemonSetVersion(reads, machineOperatorDaemonSet)
 	r := decideRollout(machines, changedAt, reads.sightings.trust(), clusterDoc, appliedVersion, requests, now)
 	if err != nil {
-		fmt.Printf("the pass grants no reboot turns, because it cannot read the DaemonSet %s: %v\n", machineOperatorDaemonSet, err)
+		reads.failedf("the pass grants no reboot turns, because it cannot read the DaemonSet %s: %w", machineOperatorDaemonSet, err)
 		r = r.withoutGrants(err)
 	}
 
@@ -187,14 +187,18 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	var fluxTeardown *api.Condition
 	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) && fluxTeardownAllowed(clusterDoc) && !reads.fluxNamespaceAbsent() {
 		fluxTeardown = tearDownFlux(c, clusterDoc)
+		// A refusal is the end of the teardown, and not a failure.
+		if fluxTeardown != nil && fluxTeardown.Reason != fluxTeardownDeclined {
+			reads.failedf("%s", fluxTeardown.Message)
+		}
 	}
 
 	// The deploy key is created once and read on every pass, so the
 	// status always has its public key (flux.go). The Flux controllers
 	// are checked at most once each fluxProbeInterval, and created
 	// again when they are missing.
-	publicKey := ensureFluxDeployKey(c, reads.recorder, clusterDoc)
-	ensureFluxControllers(c, reads.recorder, clusterDoc, fluxManifestFS, probe, now)
+	publicKey := ensureFluxDeployKey(reads, clusterDoc)
+	ensureFluxControllers(reads, clusterDoc, fluxManifestFS, probe, now)
 
 	s.flux = reads.decideFlux(clusterDoc, machines, changedAt, r.turns, now)
 	cm.work.Begin("status")
@@ -238,7 +242,7 @@ func markLost(reads *fleetReader, machines []machine.Machine, lost []string, cha
 		if err := reads.publishStatus(&m, &status); errors.Is(err, apiclient.ErrConflict) {
 			continue
 		} else if err != nil {
-			fmt.Printf("writing the Lost phase to Machine %s: %v\n", m.Metadata.Name, err)
+			reads.failedf("writing the Lost phase to Machine %s: %w", m.Metadata.Name, err)
 		} else {
 			fmt.Printf("Machine %s stopped renewing its heartbeat Lease and is now Lost\n", m.Metadata.Name)
 			reads.recorder.Warning(machineReference(&m), reasonMachineLost, lostMessage(changedAt, m.Metadata.Name))
@@ -329,7 +333,7 @@ func publishClusterStatus(reads *fleetReader, clusterDoc *cluster.Cluster, s fle
 		updated.Status.RebootTurns = r.turns
 		stored, err := reads.publishClusterStatus(&updated)
 		if err != nil {
-			fmt.Printf("writing the status of Cluster %s: %v\n", clusterDoc.Metadata.Name, err)
+			reads.failedf("writing the status of Cluster %s: %w", clusterDoc.Metadata.Name, err)
 			return nil
 		}
 		if !reads.gate.stored(clusterDoc, stored, s.flux.status) {
@@ -358,7 +362,7 @@ func publishClusterStatus(reads *fleetReader, clusterDoc *cluster.Cluster, s fle
 // until the schema is served. The reason stays RollingOut, so this
 // write is not a condition transition and posts no Event.
 func schemaPrunedTurns(reads *fleetReader, stored *cluster.Cluster, now time.Time) []cluster.RebootTurn {
-	fmt.Println("the served Cluster schema has no status.rebootTurns, so the pass grants no reboot turn")
+	reads.failedf("the served Cluster schema has no status.rebootTurns, so the pass grants no reboot turn")
 	updated := *stored
 	updated.Status.Conditions = api.SetCondition(slices.Clone(stored.Status.Conditions), api.Condition{
 		Type: "Progressing", Status: api.ConditionTrue, Reason: "RollingOut",
@@ -367,7 +371,7 @@ func schemaPrunedTurns(reads *fleetReader, stored *cluster.Cluster, now time.Tim
 			"The served CustomResourceDefinition is from an older release",
 	}, now)
 	if _, err := reads.publishClusterStatus(&updated); err != nil {
-		fmt.Printf("writing the status of Cluster %s: %v\n", stored.Metadata.Name, err)
+		reads.failedf("writing the status of Cluster %s: %w", stored.Metadata.Name, err)
 	}
 	return stored.Status.RebootTurns
 }

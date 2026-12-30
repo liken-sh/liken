@@ -32,6 +32,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 const (
@@ -86,6 +87,7 @@ type privacyRestart struct {
 	namespace string
 	pod       string
 	recorder  *events.Recorder
+	failures  *failurelog.Log
 
 	// The pod keeps running for a few seconds after the delete.
 	// announced and deleted keep the passes in that time from posting
@@ -122,7 +124,7 @@ func (r *privacyRestart) apply(adapter *Adapter, started string, stored bool) {
 		r.announced = true
 	}
 	if err := deleteObject(r.client, podPath(r.namespace, r.pod)); err != nil {
-		fmt.Fprintf(os.Stderr, "privacy: deleting pod %s to apply privacy %s: %v\n", r.pod, wanted, err)
+		r.failures.Failedf("privacy: deleting pod %s to apply privacy %s: %w", r.pod, wanted, err)
 		return
 	}
 	r.deleted = true

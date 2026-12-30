@@ -11,7 +11,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
@@ -203,8 +202,7 @@ func (n *cecNode) writePower() {
 	}
 	err := ApplyTelevisionPower(n.client, &record.television, n.machine, record.television.Metadata.Generation, record.condition)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "writing the applied power of Television %s: %v\n", record.television.Metadata.Name, err)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("writing the applied power of Television %s: %w", record.television.Metadata.Name, err))
 	}
 	if err == nil || err == apiclient.ErrNotFound || err == apiclient.ErrConflict {
 		n.mutex.Lock()

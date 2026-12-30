@@ -47,6 +47,7 @@ import (
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 )
@@ -79,6 +80,7 @@ type bondStore struct {
 	client    *apiclient.Client
 	namespace string
 	root      string
+	failures  *failurelog.Log
 
 	// relays has each controller's evdev capability snapshot, which the
 	// store writes into the bond's Secret.
@@ -125,7 +127,7 @@ func (s *bondStore) persist(readAdapter adapterAddressReader, owners map[bonds.A
 			return false
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the address of the adapter: %v\n", err)
+			s.failures.Failedf("reading the address of the adapter: %w", err)
 			return false
 		}
 		s.useAdapter(address)
@@ -133,7 +135,7 @@ func (s *bondStore) persist(readAdapter adapterAddressReader, owners map[bonds.A
 
 	tree, err := bonds.ReadTree(s.root, s.adapter)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the bond files under %s: %v\n", s.root, err)
+		s.failures.Failedf("reading the bond files under %s: %w", s.root, err)
 		return false
 	}
 	s.reportOlderSecret()
@@ -216,7 +218,7 @@ func (s *bondStore) persistBond(device bonds.Address, files bonds.Files, owner O
 		return s.create(device, files, snapshot, owner)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the Secret %s: %v\n", name, err)
+		s.failures.Failedf("reading the Secret %s: %w", name, err)
 		return false
 	}
 	if current.Tree()[device].Equal(files) && bytes.Equal(current.Snapshot(device), snapshot) {
@@ -235,7 +237,7 @@ func (s *bondStore) persistBond(device bonds.Address, files bonds.Files, owner O
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "updating the Secret %s: %v\n", name, err)
+		s.failures.Failedf("updating the Secret %s: %w", name, err)
 		return false
 	}
 	return true
@@ -267,12 +269,12 @@ func (s *bondStore) create(device bonds.Address, files bonds.Files, snapshot []b
 	secret := bonds.NewBondSecret(s.namespace, s.adapter, device, files, snapshot, bondOwner(owner))
 	body, err := json.Marshal(secret)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "encoding the Secret %s: %v\n", name, err)
+		s.failures.Failedf("encoding the Secret %s: %w", name, err)
 		return false
 	}
 	created := &bonds.Secret{}
 	if err := s.client.RequestJSON(http.MethodPost, bonds.SecretsPath(s.namespace), body, created); err != nil {
-		fmt.Fprintf(os.Stderr, "creating the Secret %s: %v\n", name, err)
+		s.failures.Failedf("creating the Secret %s: %w", name, err)
 		return false
 	}
 	s.secretVersions.Note(s.namespace+"/"+name, created.Metadata.ResourceVersion)

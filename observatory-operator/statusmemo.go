@@ -12,7 +12,11 @@ package main
 // at that version, the writer compares the new JSON with the recorded
 // JSON instead.
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/liken-sh/liken/kubernetes/failurelog"
+)
 
 type statusMemo struct {
 	// previous holds the entries of the last window, which this window
@@ -23,6 +27,10 @@ type statusMemo struct {
 	// entry of a deleted object.
 	current map[string]memoEntry
 	failed  bool
+
+	// writes logs a write that fails, which the writer tries again each
+	// second.
+	writes *failurelog.Log
 }
 
 type memoEntry struct {

@@ -93,7 +93,7 @@ func reportRequests(reads *fleetReader, machines []machine.Machine, q fleetReque
 		updated.Status.Conditions = written
 		if err := reads.publishRequestStatus(&updated); err != nil {
 			if !apiclient.Stale(err) {
-				fmt.Printf("writing the status of the Disruption %s: %v\n", d.Metadata.Name, err)
+				reads.failedf("writing the status of the Disruption %s: %w", d.Metadata.Name, err)
 			}
 			continue
 		}
@@ -120,7 +120,7 @@ func requestReference(d *disruption.Disruption) events.ObjectReference {
 func deleteRequest(reads *fleetReader, d *disruption.Disruption) {
 	err := reads.client.RequestJSON(http.MethodDelete, disruptionPath(d.Metadata.Name), nil, nil)
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-		fmt.Printf("deleting the completed Disruption %s: %v\n", d.Metadata.Name, err)
+		reads.failedf("deleting the completed Disruption %s: %w", d.Metadata.Name, err)
 		return
 	}
 	if err == nil {
@@ -156,7 +156,7 @@ func reportBudgets(reads *fleetReader, clusterDoc *cluster.Cluster, q fleetReque
 		updated.Status = counted
 		if err := reads.publishBudgetStatus(&updated); err != nil {
 			if !apiclient.Stale(err) {
-				fmt.Printf("writing the status of the MachineDisruptionBudget %s: %v\n", b.Metadata.Name, err)
+				reads.failedf("writing the status of the MachineDisruptionBudget %s: %w", b.Metadata.Name, err)
 			}
 			continue
 		}
@@ -183,7 +183,7 @@ func createDefaultBudget(reads *fleetReader, clusterDoc *cluster.Cluster) {
 			fmt.Sprintf("Created the MachineDisruptionBudget default, which allows %d machine out of service at a time. Edit the budget to change the limit", defaultBudgetLimit))
 	case errors.Is(err, apiclient.ErrConflict), errors.Is(err, apiclient.ErrNotFound), errors.Is(err, apiclient.ErrForbidden):
 	default:
-		fmt.Printf("creating the default MachineDisruptionBudget: %v\n", err)
+		reads.failedf("creating the default MachineDisruptionBudget: %w", err)
 	}
 }
 

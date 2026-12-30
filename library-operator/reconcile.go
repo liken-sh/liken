@@ -47,9 +47,11 @@ func (o *operator) reconcile(ctx context.Context, library *Library, choice catal
 	}
 	// The status records the generation this pass judged, so the next pass
 	// reads it back and the edit leaves one line.
-	if observedGeneration(library.Status.Conditions) < library.Metadata.Generation {
+	key, generation := libraryKey(library.Metadata.Namespace, library.Metadata.Name), library.Metadata.Generation
+	if observedGeneration(library.Status.Conditions) < generation && o.announced[key] != generation {
+		o.announced[key] = generation
 		o.logf("library %s/%s: acting on spec generation %d, which the status has not observed",
-			library.Metadata.Namespace, library.Metadata.Name, library.Metadata.Generation)
+			library.Metadata.Namespace, library.Metadata.Name, generation)
 	}
 
 	bound, err := o.resolveStorage(ctx, library)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
@@ -287,7 +286,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 	if clusterName == "" {
 		requestsErr = nil
 	} else if requestsErr != nil {
-		fmt.Printf("reading the Disruptions of Machine %s: %v\n", m.Metadata.Name, requestsErr)
+		r.failedf("reading the Disruptions of Machine %s: %w", m.Metadata.Name, requestsErr)
 		out.fail("reading the Disruptions", requestsErr)
 	}
 	bootID := machine.BootID(status.Boot)
@@ -383,7 +382,7 @@ func reconcile(r *reader, m *machine.Machine, clusterName string, f *fetcher, mm
 
 	err = publishFullStatus(r, m, status, inventory)
 	if err != nil {
-		fmt.Printf("publishing the status of Machine %s: %v\n", m.Metadata.Name, err)
+		r.failedf("publishing the status of Machine %s: %w", m.Metadata.Name, err)
 		return err
 	}
 	r.inventory.last = status.Hardware

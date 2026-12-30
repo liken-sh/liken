@@ -34,6 +34,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
@@ -272,9 +273,11 @@ func operate() {
 	// the time that each connector first read disconnected, so each of them
 	// reports a monitor that left at the same deadline.
 	screensView := hold.view()
-	screensOf := screensView.wrap(func() []Output {
-		return screens(card, plugin.currentModes, plugin.connectorModes)
-	})
+	screensOf := func(failures *failurelog.Log) func() []Output {
+		return screensView.wrap(func() []Output {
+			return screens(card, plugin.currentModes, plugin.connectorModes, failures)
+		})
+	}
 	sliceHold := hold.view()
 
 	// One link history serves the whole process, because it tracks each
@@ -306,7 +309,9 @@ func operate() {
 	// same connectors as the slice pass and shares its probe cache,
 	// plugin.controls, so no panel is probed twice. It runs its own loop,
 	// so a panel override does not wait for settleWindow.
-	panels := newDisplayControl(client, nodeName, plugin.controls, screensOf)
+	panelFailures := newFailures()
+	panels := newDisplayControl(client, nodeName, plugin.controls, screensOf(panelFailures))
+	panels.failures = panelFailures
 	panels.metrics = readings
 	// A declared mode and a claim's mode both go through applyMode, so both
 	// reach the compositor the same way and take the same lock. When the
@@ -357,7 +362,8 @@ func operate() {
 	// the screen's Display names. It probes the same socket as the slice
 	// pass, so when the compositor stops replying, the slice taints the
 	// screens and the placement pass reports no surfaces.
-	places := newPlacementPass(client, nodeName, socketPath, layout, plugin.claims, screensOf)
+	passes := &outputPasses{failures: newFailures(), requestPass: requestPass}
+	places := newPlacementPass(client, nodeName, socketPath, layout, plugin.claims, screensOf(passes.failures))
 	places.metrics = readings
 
 	// The pod, Layout, and Display watches wake the loops through one
@@ -402,14 +408,11 @@ func operate() {
 	publish := slicePublisher(ctx, watcher, nodeName, requestPass, readings, func(watch *resourceslice.Watch) {
 		err := readings.reconciled(kindResourceSlice, func() error {
 			return reconcile(watch, client, nodeName, owner, card, socketPath, plugin.currentModes, plugin.controls, links,
-				sliceHold, readings)
+				sliceHold, readings, passes.failures)
 		})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "publishing the ResourceSlice: %v, trying again in %s\n", err, writeRetryDelay)
-			time.AfterFunc(writeRetryDelay, requestPass)
-		}
+		passes.published(err)
 		if growth, err := restarts.growth(); err != nil {
-			fmt.Fprintf(os.Stderr, "reading the compositor restart count: %v\n", err)
+			passes.failures.Failedf("reading the compositor restart count: %w", err)
 		} else {
 			readings.recordCompositorRestarts(growth)
 		}
@@ -429,11 +432,7 @@ func operate() {
 	// A placement that fails is logged and left for the next pass. Every
 	// wake source reaches the same pass, and the backstop tick
 	// guarantees that there is a next one.
-	place := func() {
-		if err := readings.reconciled(kindLayout, places.pass); err != nil {
-			fmt.Fprintf(os.Stderr, "placing the surfaces on each screen: %v\n", err)
-		}
-	}
+	place := func() { passes.placed(readings.reconciled(kindLayout, places.pass)) }
 
 	hardware := outputEvents{
 		uevents: uevents, retries: retries, connections: connections,
@@ -501,15 +500,16 @@ func runOutputLoop(ctx context.Context, hardware, placement outputEvents, publis
 func screens(card string,
 	currentModes func() (map[string]string, error),
 	connectorModes func() (map[string][]drmMode, error),
+	failures *failurelog.Log,
 ) []Output {
 	outputs := discoverOutputs(sysRoot, card)
 	current, err := currentModes()
 	if err != nil && !errors.Is(err, errCompositorAbsent) {
-		fmt.Fprintf(os.Stderr, "reading the mode each output runs: %v\n", err)
+		failures.Failedf("reading the mode each output runs: %w", err)
 	}
 	offered, err := connectorModes()
 	if err != nil && !errors.Is(err, errCompositorAbsent) {
-		fmt.Fprintf(os.Stderr, "reading the modes each connector offers: %v\n", err)
+		failures.Failedf("reading the modes each connector offers: %w", err)
 	}
 	return withOfferedModes(withCurrentModes(outputs, current), offered)
 }
@@ -550,7 +550,7 @@ func eventsEnded(ctx context.Context) error {
 // disconnectGrace.
 func reconcile(watch *resourceslice.Watch, client *apiclient.Client, nodeName string, owner OwnerReference, card, socketPath string,
 	currentModes func() (map[string]string, error), controls *panelControls, links *linkHistory,
-	hold *hotplugView, readings *metrics) error {
+	hold *hotplugView, readings *metrics, failures *failurelog.Log) error {
 	outputs := discoverOutputs(sysRoot, card)
 	if len(outputs) == 0 {
 		return fmt.Errorf("%s registers no connectors, so the ResourceSlice is not written", card)
@@ -564,7 +564,7 @@ func reconcile(watch *resourceslice.Watch, client *apiclient.Client, nodeName st
 	case errors.Is(err, errCompositorAbsent):
 	case err != nil:
 		readings.recordObservation("card", false, now)
-		fmt.Fprintf(os.Stderr, "reading the mode each output runs: %v\n", err)
+		failures.Failedf("reading the mode each output runs: %w", err)
 	default:
 		readings.recordObservation("card", true, now)
 	}
@@ -583,7 +583,7 @@ func reconcile(watch *resourceslice.Watch, client *apiclient.Client, nodeName st
 	// the two describe the same moment.
 	claimed, err := preparedOutputs()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the claims the kubelet prepared: %v\n", err)
+		failures.Failedf("reading the claims the kubelet prepared: %w", err)
 	}
 	readings.recordOutputs(observed, claimed)
 	devices := sliceDevices(observed)
@@ -602,7 +602,7 @@ func reconcile(watch *resourceslice.Watch, client *apiclient.Client, nodeName st
 		// ResourceClaims cannot be listed, every output is tainted.
 		allocated, err := allocatedOutputs(client, nodeName, clusterStores{})
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading which claims hold a screen: %v\n", err)
+			failures.Failedf("reading which claims hold a screen: %w", err)
 		}
 		devices = compositorDown(devices, preparingOutputs(allocated, claimed))
 	}

@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
 )
 
@@ -92,6 +93,13 @@ func run(ctx context.Context, operator *reconciler, settled <-chan struct{}) err
 			}
 		}
 	}
+}
+
+// newFailures returns the log of the failures that a pass repeats. Each one is
+// logged once and then once an hour, because a pass tries again every
+// backstopInterval for as long as the failure lasts.
+func newFailures() *failurelog.Log {
+	return failurelog.Lines(DriverName, failurelog.To(os.Stderr))
 }
 
 type reconciler struct {
@@ -184,6 +192,10 @@ type reconciler struct {
 	// registry discards every call.
 	readings *metrics
 
+	// failures is the log of the failures that a pass repeats, such as a
+	// refused write.
+	failures *failurelog.Log
+
 	// failedGraphReads counts the graph reads that failed in a row.
 	failedGraphReads int
 
@@ -219,7 +231,7 @@ func (r *reconciler) readCard() ([]alsaEndpoint, error) {
 	if r.cardRead != nil {
 		return r.cardRead()
 	}
-	return readEndpoints()
+	return scanEndpoints(r.failures.Failed)
 }
 
 // claimedEndpoints reads the PCM devices that the pod's claim gave it.
@@ -263,6 +275,7 @@ func (r *reconciler) pass(ctx context.Context) error {
 		r.taintEverything(ctx)
 		return err
 	}
+	r.failures.Done()
 	return nil
 }
 
@@ -300,11 +313,11 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 	r.cards.follow(controlCards())
 	outputs, err := r.claimedEndpoints()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the card's outputs: %v\n", err)
+		r.failures.Failedf("reading the card's outputs: %w", err)
 		return nil
 	}
 	if len(outputs) == 0 && r.speakers == nil {
-		fmt.Fprintf(os.Stderr, "the claim has no PCM device and no Bluetooth media bus, so the pass publishes nothing\n")
+		r.failures.Failedf("the claim has no PCM device and no Bluetooth media bus, so the pass publishes nothing")
 		return nil
 	}
 	// PipeWire reads context.objects only when it loads its
@@ -324,13 +337,13 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 		// operator wrote, so the failure does not count toward
 		// maxFailedGraphReads. The pass writes nothing, so no output is
 		// tainted during the restart.
-		fmt.Fprintf(os.Stderr, "reading PipeWire's graph while it restarts for a layout change: %v\n", err)
+		r.failures.Failedf("reading PipeWire's graph while it restarts for a layout change: %w", err)
 		return nil
 	}
 	if err != nil {
 		r.failedGraphReads++
 		r.readings.observationFailed(sourcePipeWire)
-		fmt.Fprintf(os.Stderr, "reading PipeWire's graph, %d in a row: %v\n", r.failedGraphReads, err)
+		r.failures.Failedf("reading PipeWire's graph, %d in a row: %w", r.failedGraphReads, err)
 		// The Warning is posted on the first failure of a run, because
 		// the last failure ends the process, and an Event that is still
 		// queued when the process exits is lost.
@@ -350,7 +363,9 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 	}
 	r.failedGraphReads = 0
 	r.readings.observationSucceeded(sourcePipeWire)
-	r.replugs.follow(ctx, graph)
+	if err := r.replugs.follow(ctx, graph); err != nil {
+		r.failures.Failed(err)
+	}
 
 	// Each device name comes from the hardware's identity, so an
 	// endpoint whose identity cannot be read is left out of the slice
@@ -361,19 +376,21 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 	endpoints = r.monitors.apply(endpoints)
 	r.reportNamingFailures(unnamed)
 	r.endpoints.publish(endpoints)
-	refreshCDISpecs(r.endpoints, graph, r.program)
+	if err := refreshCDISpecs(r.endpoints, graph, r.program); err != nil {
+		r.failures.Failed(err)
+	}
 
 	speakers, err := r.pairedSpeakers(ctx)
 	if err != nil {
 		// A slice written now could withdraw the speakers. Until the API
 		// server responds, the slice keeps the card's devices as the
 		// previous operator wrote them.
-		fmt.Fprintf(os.Stderr, "the pass publishes nothing, because the paired speakers are unknown: %v\n", err)
+		r.failures.Failedf("the pass publishes nothing, because the paired speakers are unknown: %w", err)
 		return nil
 	}
 	devices, err := r.withGoneDevices(ctx, shareDevices(sliceDevices(endpoints, speakers, graph), r.shares()), outputs)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "the slice stays as it is, because it can list devices that are gone: %v\n", err)
+		r.failures.Failedf("the slice stays as it is, because it can list devices that are gone: %w", err)
 	}
 	if len(devices) > 0 {
 		r.publish(ctx, devices)
@@ -390,7 +407,7 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 	// an error here would taint every device and make the operator exit.
 	if r.control != nil {
 		if err := r.control.pass(ctx, endpoints, speakers, graph, layouts); err != nil {
-			fmt.Fprintf(os.Stderr, "reconciling the endpoints' resources: %v\n", err)
+			r.failures.Failed(err)
 		}
 	}
 	return nil
@@ -401,10 +418,12 @@ func (r *reconciler) reconcile(ctx context.Context) error {
 func (r *reconciler) suspendLostCards(ctx context.Context) {
 	graph, err := r.graph(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading PipeWire's graph to suspend the nodes of a card that left: %v\n", err)
+		r.failures.Failedf("reading PipeWire's graph to suspend the nodes of a card that left: %w", err)
 		return
 	}
-	r.replugs.suspendLost(ctx, graph)
+	if err := r.replugs.suspendLost(ctx, graph); err != nil {
+		r.failures.Failed(err)
+	}
 }
 
 func (r *reconciler) reportNamingFailures(unnamed []string) {
@@ -515,17 +534,17 @@ func (r *reconciler) taintEverything(ctx context.Context) {
 // publish writes the slice, and tries a failed write once more.
 func (r *reconciler) publish(ctx context.Context, devices []SliceDevice) {
 	if len(devices) > maxSliceDevices {
-		fmt.Fprintf(os.Stderr, "%d outputs exceed one slice's capacity of %d, so the slice leaves out the overflow\n",
+		r.failures.Failedf("%d outputs exceed one slice's capacity of %d, so the slice leaves out the overflow",
 			len(devices), maxSliceDevices)
 		devices = devices[:maxSliceDevices]
 	}
 	if err := EnsureResourceSlice(r.slice, r.client, r.nodeName, r.owner, devices); err != nil {
-		fmt.Fprintf(os.Stderr, "publishing the slice: %v\n", err)
+		r.failures.Failedf("publishing the slice: %w", err)
 		if !waitToRetry(ctx) {
 			return
 		}
 		if err := EnsureResourceSlice(r.slice, r.client, r.nodeName, r.owner, devices); err != nil {
-			fmt.Fprintf(os.Stderr, "publishing the slice, second try: %v\n", err)
+			r.failures.Failedf("publishing the slice: %w", err)
 			return
 		}
 	}

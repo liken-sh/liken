@@ -25,7 +25,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -44,7 +43,7 @@ func (i *inventory) unpair(peripheral *Peripheral, address bonds.Address, device
 		return
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "unpair %s: reading the object: %v\n", name, err)
+		i.failures.Failedf("unpair %s: reading the object: %w", name, err)
 		pass.ok = false
 		return
 	}
@@ -69,7 +68,7 @@ func (i *inventory) unpair(peripheral *Peripheral, address bonds.Address, device
 
 	if present && device.Connected {
 		if err := i.radio.Disconnect(address); err != nil {
-			fmt.Fprintf(os.Stderr, "unpair %s: disconnecting the device: %v\n", name, err)
+			i.failures.Failedf("unpair %s: disconnecting the device: %w", name, err)
 			pass.ok = false
 			return
 		}
@@ -99,14 +98,14 @@ func (i *inventory) unpair(peripheral *Peripheral, address bonds.Address, device
 	}
 
 	if err := i.radio.Remove(address); err != nil {
-		fmt.Fprintf(os.Stderr, "unpair %s: removing the bond from bluetoothd: %v\n", name, err)
+		i.failures.Failedf("unpair %s: removing the bond from bluetoothd: %w", name, err)
 		pass.ok = false
 		return
 	}
 	version, err := patchFinalizers(i.client, peripheralPath(name), peripheral.Metadata.ResourceVersion,
 		peripheral.Metadata.withoutFinalizer(peripheralFinalizer))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "unpair %s: removing the finalizer from the Peripheral: %v\n", name, err)
+		i.failures.Failedf("unpair %s: removing the finalizer from the Peripheral: %w", name, err)
 		pass.ok = false
 		return
 	}

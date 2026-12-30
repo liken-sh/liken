@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
@@ -83,6 +84,8 @@ type displayControl struct {
 	// stays quiet logs one line and not one per window.
 	pollFaults map[string]string
 	faults     io.Writer
+	// failures is the log of the failures that a pass repeats.
+	failures *failurelog.Log
 	// The loop ticks at the poll interval, because a poll runs only
 	// inside a pass.
 	tick time.Duration
@@ -142,6 +145,7 @@ func newDisplayControl(client *apiclient.Client, node string, controls *panelCon
 		abandoned:  map[string][]abandonedRestore{},
 		pollFaults: map[string]string{},
 		faults:     os.Stderr,
+		failures:   newFailures(),
 	}
 }
 
@@ -180,8 +184,9 @@ func (d *displayControl) run(ctx context.Context) {
 	pass := func() bool {
 		err := d.metrics.reconciled(kindDisplay, func() error { return d.pass(ctx) })
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reconciling the displays: %v\n", err)
+			d.failures.Failed(err)
 		}
+		d.failures.Done()
 		return err == nil && d.disconnected
 	}
 	idle := pass()
@@ -298,7 +303,7 @@ func (d *displayControl) restartCompositorIfStale(held *screenHolds) {
 	// in the cluster and only a restart needs it.
 	claimed, err := held.any()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "not restarting the compositor yet: reading the claims that hold a screen: %v\n", err)
+		d.failures.Failedf("not restarting the compositor yet: reading the claims that hold a screen: %w", err)
 		return
 	}
 	if claimed {
@@ -306,7 +311,7 @@ func (d *displayControl) restartCompositorIfStale(held *screenHolds) {
 		return
 	}
 	if err := d.restart(); err != nil {
-		fmt.Fprintf(os.Stderr, "restarting the compositor to lay out the canvas again: %v\n", err)
+		d.failures.Failedf("restarting the compositor to lay out the canvas again: %w", err)
 		return
 	}
 	d.restartDone()

@@ -10,8 +10,6 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"sync"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -56,9 +54,8 @@ func (o *operator) watchBroker(ctx context.Context, client dynamic.Interface) br
 			update()
 			once.Do(func() { close(watch.read) })
 		},
-		Reopened:   func() { o.metrics.recordWatchRestart(kindBroker) },
-		Absent:     apierrors.IsNotFound,
-		ListFailed: func(err error) { fmt.Fprintf(os.Stderr, "listing the Broker %s: %v\n", o.brokerName, err) },
+		Reopened: func() { o.metrics.recordWatchRestart(kindBroker) },
+		Absent:   apierrors.IsNotFound,
 	})
 	close(started)
 	watch.done = collection.Done()

@@ -15,6 +15,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/kubernetes/podcertificates"
@@ -77,6 +78,11 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) []<-chan 
 	go func() { defer close(signed); signer.Run(ctx) }()
 	done = append(done, watches, signed)
 
+	passes := failurelog.New(failurelog.Options{
+		Failed: func(cause error, _ bool) { slog.Error("Reconciling databases", "error", cause) },
+		Worked: func(lasted time.Duration) { slog.Info("Reconciling databases works again", "after", lasted) },
+		Brief:  time.Minute,
+	})
 	var retry <-chan time.Time
 	for {
 		select {
@@ -90,8 +96,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) []<-chan 
 		o.look = time.Time{}
 		err := o.pass(ctx, views)
 		o.metrics.pass(began, err)
+		passes.Result(err)
 		if err != nil && ctx.Err() == nil {
-			slog.Error("Reconciling databases", "error", err)
 			// A refused write can leave no watch event to start another pass.
 			retry = time.After(10 * time.Second)
 		} else if !o.look.IsZero() {

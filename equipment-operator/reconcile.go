@@ -27,6 +27,7 @@ import (
 	"github.com/liken-sh/liken/equipment-operator/equipment"
 	"github.com/liken-sh/liken/equipment-operator/wiim"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // backstopInterval is how often the loop runs a pass when nothing wakes
@@ -45,6 +46,10 @@ const statusDebounce = 250 * time.Millisecond
 // receiverUnit drives one Receiver: the connection to the device, the
 // status writes, declared settings, secondary zones and commands.
 type receiverUnit struct {
+	// writes logs a status write that fails, and passes logs what a pass of
+	// the controller could not do for this Receiver.
+	writes, passes *failurelog.Log
+
 	// Each goroutine of the unit runs under ctx, and the wait group in
 	// ctx counts it (work.go).
 	ctx         context.Context
@@ -72,6 +77,9 @@ type receiverUnit struct {
 	generation     atomic.Int64
 	// Power records the last settled declaration, independent of commands.
 	power atomic.Pointer[equipment.Power]
+	// powerLine is the last log line about a spec.power that needed no
+	// command. A pass that cannot record the power comes to it again.
+	powerLine string
 	// The settings and zone controls the operator last applied. A field
 	// that the receiver does not report is compared with these, so it is
 	// sent once for each change of the spec.
@@ -164,9 +172,10 @@ func (u *receiverUnit) write() {
 		return
 	}
 	if _, err := ApplyReceiverStatus(u.client, ObjectMeta{Name: u.name, UID: u.reference.UID}, status); err != nil {
-		fmt.Fprintf(os.Stderr, "writing the status of receiver %s: %v\n", u.name, err)
+		u.writes.Failed(fmt.Errorf("writing the status of Receiver %s: %w", u.name, err))
 		return
 	}
+	u.writes.Worked()
 	postTransitions(u.recorder, u.reference, u.applied.Conditions, status.Conditions)
 	u.applied, u.written = status, true
 }
@@ -201,7 +210,11 @@ func (u *receiverUnit) setPower(power equipment.Power) {
 	on := power == equipment.PowerOn
 	reversing := u.route.powerSent.reversing(string(commandedPower(on)))
 	if observed := mainZone(u.driver.State()); !reversing && on == (observed.Power == equipment.PowerOn) {
-		u.log.printf("%s; sent nothing, because the receiver reports %s", request, powerWords(observed, 0))
+		line := fmt.Sprintf("%s; sent nothing, because the receiver reports %s", request, powerWords(observed, 0))
+		if line != u.powerLine {
+			u.log.printf("%s", line)
+			u.powerLine = line
+		}
 		u.applyPower(power)
 		return
 	}
@@ -392,7 +405,7 @@ func (u *receiverUnit) setZones(want map[string]ZoneSpec) bool {
 	resolution := u.driver.VolumeResolution()
 	for name, spec := range want {
 		if name == equipment.MainZone {
-			fmt.Fprintf(os.Stderr, "zone %q on receiver %s: use spec.power and status.commands for the main zone\n", name, u.name)
+			u.passes.Failedf("zone %q on receiver %s: use spec.power and status.commands for the main zone", name, u.name)
 			continue
 		}
 		observed, reported := state.Zone(name)
@@ -491,7 +504,7 @@ func (u *receiverUnit) powerApplied() equipment.Power {
 // status.settledPower. When the write fails, nothing is recorded.
 func (u *receiverUnit) applyPower(power equipment.Power) {
 	if _, err := ApplyReceiverPower(u.client, u.name, power); err != nil {
-		fmt.Fprintf(os.Stderr, "writing the power of receiver %s: %v\n", u.name, err)
+		u.passes.Failedf("writing the power of receiver %s: %w", u.name, err)
 		return
 	}
 	u.power.Store(&power)
@@ -537,8 +550,10 @@ type controller struct {
 	// stopped is true when run ended after every goroutine of the
 	// units and discovery had stopped (work.go).
 	stopped bool
-	// log receives the log lines about each receiver.
-	log io.Writer
+	// log receives the log lines about each receiver, and passes writes
+	// there what a pass could not do.
+	log    io.Writer
+	passes *failurelog.Log
 }
 
 func newController(client *Client, readings *metrics) *controller {
@@ -557,6 +572,7 @@ func newController(client *Client, readings *metrics) *controller {
 	// address that it finds is reconciled at once.
 	c.discovery = newDiscovery(client, func() { sendWake(c.wake) })
 	c.discovery.receivers = c.receivers
+	c.passes = failurelog.LinesOf("equipment-operator", "the pass over the Receivers", func(line string) { fmt.Fprintln(c.log, line) })
 	c.receivers.arrived = c.deliverVolume
 	return c
 }
@@ -683,6 +699,8 @@ func protocolAddress(spec *ReceiverSpec) string {
 func (c *controller) start(parent context.Context, receiver *Receiver) *receiverUnit {
 	ctx, cancel := context.WithCancel(parent)
 	unit := &receiverUnit{
+		writes:    failurelog.LinesOf("equipment-operator", "writing the status of Receiver "+receiver.Metadata.Name, failurelog.To(c.log)),
+		passes:    c.passes,
 		ctx:       ctx,
 		name:      receiver.Metadata.Name,
 		address:   c.resolvedAddress(&receiver.Spec),
@@ -766,8 +784,9 @@ func (c *controller) run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := c.pass(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "listing receivers: %v\n", err)
+			c.passes.Failedf("listing receivers: %w", err)
 		}
+		c.passes.Done()
 		select {
 		case <-ctx.Done():
 			c.stopAll()

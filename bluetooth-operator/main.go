@@ -195,12 +195,13 @@ func main() {
 	// which ends with ctx, so a pass never waits on it.
 	recorder := events.New(ctx, client, component, events.Options{})
 	inputRelays := newRelays(linuxInput{})
+	failures := inputRelays.failures
 	inputRelays.metrics = readings
 	inputRelays.recorder = recorder
-	publish := &publisher{client: client, nodeName: nodeName, owner: owner, relays: inputRelays}
-	keep := &bondStore{client: client, namespace: namespace, root: bondsRoot(), relays: inputRelays,
+	publish := &publisher{client: client, nodeName: nodeName, owner: owner, relays: inputRelays, failures: failures}
+	keep := &bondStore{client: client, namespace: namespace, root: bondsRoot(), relays: inputRelays, failures: failures,
 		watchSecrets: func(adapter bonds.Address) informer.View { return watchBondSecrets(ctx, watcher, namespace, adapter) }}
-	restart := &privacyRestart{client: client, namespace: namespace, pod: podName, recorder: recorder}
+	restart := &privacyRestart{client: client, namespace: namespace, pod: podName, recorder: recorder, failures: failures}
 	objects := newInventory(client, newBlueZRadio(conn), inputRelays, nodeName, namespace, readings)
 	objects.recorder = recorder
 	objects.ends = ends
@@ -209,7 +210,6 @@ func main() {
 	// The pass reads the Kubernetes objects from the watches' stores
 	// (objectcache.go).
 	objects.cache = edits.cache(requestStore)
-	readPairedSet := func() (map[string]controller, error) { return pairedControllers(conn) }
 	readAdapter := func() (bonds.Address, error) { return adapterAddress(conn) }
 	wake := func() {
 		select {
@@ -217,7 +217,6 @@ func main() {
 		default:
 		}
 	}
-	wakeSoon := func(after time.Duration) { time.AfterFunc(after, wake) }
 	publish.watchSlice(ctx, watcher, wake)
 	// The connector, which pages a device, and the input recovery, which
 	// reconnects one, run in their own goroutines. When one finishes, it
@@ -227,41 +226,11 @@ func main() {
 	// The edit watcher needs the radio's address to select the
 	// Peripherals of that radio.
 	objects.follow = edits.follow
-	retryScheduled := false
-	pass := func() {
-		// Every step runs even when an earlier step fails. A new pairing
-		// whose slice write failed still has a key that must be stored, and
-		// a bond that could not be stored does not change the slice.
-		//
-		// The object reconcile runs first, because it returns the
-		// Peripherals that own the bond Secrets, and the devices being
-		// unpaired, which must leave the slice before their bonds are
-		// removed.
-		state := objects.reconcile()
-		published := publish.reconcile(readPairedSet, readAdapter, state.excluded)
-		if published {
-			objects.published()
-		}
-		bonded := keep.persist(readAdapter, state.owners, state.unpairing)
-		identified := keep.persistIdentity(state.adapter)
-		persisted := bonded && identified
-		// The privacy restart runs last. It deletes this pod, so it waits
-		// until a pass has stored every bond and the identity key.
-		restart.apply(state.adapter, state.privacy, persisted)
-		if state.again > 0 {
-			// An open pairing window, or an unpair between two of its steps,
-			// needs the next pass sooner than the backstop.
-			wakeSoon(state.again)
-		}
-		if published && persisted && state.ok {
-			retryScheduled = false
-			return
-		}
-		if retryScheduled {
-			return
-		}
-		retryScheduled = true
-		wakeSoon(retryDelay)
+	steps := &passes{
+		objects: objects, publish: publish, keep: keep, restart: restart, failures: failures,
+		readPairedSet: func() (map[string]controller, error) { return pairedControllers(conn) },
+		readAdapter:   readAdapter,
+		wake:          wake,
 	}
 	// Create each bonded controller's virtual input device from its
 	// stored snapshot before the first pass publishes the slice, so that
@@ -278,9 +247,9 @@ func main() {
 	// call that the driver cannot handle yet.
 	waitForPlugin := startDRAPlugin(ctx, client, inputRelays)
 
-	pass()
+	steps.pass()
 
-	err = loop(ctx, settled, attaches, blueZGone, pass, publish.attach)
+	err = loop(ctx, settled, attaches, blueZGone, steps.pass, publish.attach)
 	stop()
 	waitForPlugin()
 	switch {

@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
@@ -126,8 +125,7 @@ func (n *cecNode) writeRequest(tv *Television) {
 	if tv != nil && tv.Metadata.UID == held.uid && (held.matches(awake) || held.matches(asleep)) {
 		_, err := n.patchTV(n.modeContext, tv, map[string]any{"requests": map[string]TelevisionRequest{held.display: held.request}})
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "writing %s request for Display %s on Television %s: %v\n", held.request.Action, held.display, tv.Metadata.Name, err)
-			n.retryLater()
+			n.retryAfter(fmt.Errorf("writing %s request for Display %s on Television %s: %w", held.request.Action, held.display, tv.Metadata.Name, err))
 			return
 		}
 	}

@@ -64,7 +64,7 @@ func holdsTurn(r *reader, clusterName string, m *machine.Machine) bool {
 	}
 	fresh, err := kubernetes.GetCluster(r.client, clusterName)
 	if err != nil {
-		fmt.Printf("reading Cluster %s for the reboot turn of Machine %s: %v\n", clusterName, m.Metadata.Name, err)
+		r.failedf("reading Cluster %s for the reboot turn of Machine %s: %w", clusterName, m.Metadata.Name, err)
 		return false
 	}
 	return hasEntry(fresh, m.Metadata.Name)
@@ -182,7 +182,7 @@ func (c *turnClaim) hold(condition api.Condition, now time.Time) bool {
 		c.state, c.message = claimRefused, machineChangedMessage
 	case err != nil:
 		// No event follows a write that failed, so the pass is retried.
-		fmt.Printf("writing the status of Machine %s before its reboot or restart: %v\n", c.m.Metadata.Name, err)
+		c.r.failedf("writing the status of Machine %s before its reboot or restart: %w", c.m.Metadata.Name, err)
 		c.out.fail("writing the status before the reboot or restart", err)
 		c.state, c.message = claimRefused, writeFailedMessage
 	default:

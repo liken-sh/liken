@@ -60,6 +60,7 @@ func runningLoop(t *testing.T) *wakingController {
 		nodeName: "liken-1",
 		owner:    testOwner(),
 		relays:   relays,
+		failures: newFailures(),
 	}
 	paired, adapter := pairedSet(connectedController()), adapterIs(t)
 	pass := func() { publish.reconcile(paired, adapter, nil) }

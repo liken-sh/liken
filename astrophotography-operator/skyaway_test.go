@@ -189,7 +189,8 @@ func TestOneQuestionCoversEveryTarget(t *testing.T) {
 		w.playCamera(t, saves)
 		w.start(t)
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
-		if !slices.Equal(sizes, []int{3, 2}) {
+		// A pass that meets a conflict asks the same question again.
+		if !slices.Equal(slices.Compact(sizes), []int{3, 2}) {
 			t.Errorf("the rise questions had %v targets, want one question with 3 and one with 2", sizes)
 		}
 	})

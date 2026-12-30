@@ -27,8 +27,7 @@ func (n *cecNode) pass(ctx context.Context) error {
 	list, err := readCECBuses(n.client, n.buses)
 	if err != nil {
 		n.direct.reset()
-		fmt.Fprintf(os.Stderr, "listing CECBuses: %v\n", err)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("listing CECBuses: %w", err))
 		return nil
 	}
 	bus := n.choose(list)
@@ -75,8 +74,7 @@ func (n *cecNode) passTelevisions(bus *CECBus) {
 	list, err := readTelevisions(n.client, n.televisions)
 	if err != nil {
 		n.direct.reset()
-		fmt.Fprintf(os.Stderr, "listing Televisions: %v\n", err)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("listing Televisions: %w", err))
 		n.writePower()
 		return
 	}
@@ -127,8 +125,7 @@ func (n *cecNode) choose(list *CECBusList) *CECBus {
 	if len(declared) > 0 {
 		for _, own := range discovered {
 			if err := DeleteCECBus(n.client, own.Metadata.Name); err != nil {
-				fmt.Fprintf(os.Stderr, "pruning CECBus %s: %v\n", own.Metadata.Name, err)
-				n.retryLater()
+				n.retryAfter(fmt.Errorf("pruning CECBus %s: %w", own.Metadata.Name, err))
 				continue
 			}
 			fmt.Fprintf(n.log, "deleted the discovered CECBus %s: CECBus %s names machine %s\n", own.Metadata.Name, declared[0].Metadata.Name, n.machine)
@@ -148,13 +145,11 @@ func (n *cecNode) choose(list *CECBusList) *CECBus {
 	// The create then returns a conflict and does not overwrite it.
 	err := CreateDiscoveredCECBus(n.client, n.machine, n.machine)
 	if errors.Is(err, apiclient.ErrConflict) {
-		fmt.Fprintf(os.Stderr, "a CECBus named %s exists that the list did not hold yet, so the adapter creates no CECBus of its own, and the next pass reads it\n", n.machine)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("a CECBus named %s exists that the list did not hold yet, so the adapter creates no CECBus of its own, and the next pass reads it", n.machine))
 		return nil
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "creating CECBus %s: %v\n", n.machine, err)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("creating CECBus %s: %w", n.machine, err))
 		return nil
 	}
 	fmt.Fprintf(n.log, "no CECBus names machine %s, so the adapter created CECBus %s in %s, which sends nothing on the wire\n", n.machine, n.machine, CECListen)
@@ -167,8 +162,7 @@ func (n *cecNode) choose(list *CECBusList) *CECBus {
 // idle resets the adapter.
 func (n *cecNode) leave(bus string) {
 	if err := ApplyCECAdapterStatus(n.client, bus, n.machine, nil); err != nil && err != apiclient.ErrNotFound {
-		fmt.Fprintf(os.Stderr, "removing machine %s from CECBus %s: %v\n", n.machine, bus, err)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("removing machine %s from CECBus %s: %w", n.machine, bus, err))
 	}
 	n.mutex.Lock()
 	n.bus = ""

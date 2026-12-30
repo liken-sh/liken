@@ -320,8 +320,11 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		if !o.watched.synced() {
 			continue
 		}
-		if err := o.pass(ctx); err != nil {
-			o.log("%v", err)
+		err := o.pass(ctx)
+		if ctx.Err() == nil {
+			o.passes.Result(err)
+		}
+		if err != nil {
 			o.wakeAt(time.Now().Add(retryAfterError))
 		}
 		due = nil

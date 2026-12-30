@@ -236,6 +236,10 @@ test needs, such as `kubernetes/events/eventstest`, which records each
 `Event` that a component posts. The `operators` skill, under
 "Conditions and Events", tells you how a test uses it.
 
+To test an operator that lacks a permission, call `Refuse` on the
+server from `apiservertest`. The `operators` skill describes that test
+in `references/client-go-watch.md`.
+
 Test the operator's handlers through the real reflector, and leave the
 reflector's own faults to upstream. The `operators` skill describes,
 in `references/client-go-watch.md`, the streaming list that a fake

@@ -32,6 +32,7 @@ func testReconciler(t *testing.T, api *slicePublishFixture, graph func(context.C
 		owner:    testOwner(),
 		graph:    graph,
 		declared: nodeConfig(outputs, nil),
+		failures: newFailures(),
 	}
 }
 

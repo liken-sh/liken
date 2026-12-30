@@ -15,6 +15,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 const displayAPIVersion = "display.liken.sh/v1alpha1"
@@ -213,6 +214,7 @@ type screen struct {
 // this cache the Screen condition, the panel, the pattern frame, and
 // the PlayerControl report could each act on a different screen.
 type screens struct {
+	failures *failurelog.Log
 	view     *clusterView
 	slices   []ResourceSlice
 	listed   bool
@@ -227,8 +229,9 @@ type displayRead struct {
 	err     error
 }
 
-func newScreens(view *clusterView) *screens {
+func newScreens(view *clusterView, failures *failurelog.Log) *screens {
 	return &screens{
+		failures: failures,
 		view:     view,
 		resolved: map[string]screen{},
 		displays: map[string]displayRead{},
@@ -248,7 +251,7 @@ func (s *screens) displayFor(monitor string) (*Display, error) {
 // clears it when it starts, and the first call in the pass creates it.
 func (o *operator) screenLookup() *screens {
 	if o.screenCache == nil {
-		o.screenCache = newScreens(o.view)
+		o.screenCache = newScreens(o.view, o.failures)
 	}
 	return o.screenCache
 }
@@ -288,7 +291,7 @@ func (s *screens) screenOfDevice(result DeviceRequestAllocationResult) (screen, 
 		s.listed = true
 		slices, err := s.view.ResourceSlices()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading resource slices: %v\n", err)
+			s.failures.Failedf("reading resource slices: %w", err)
 			return screen{}, false
 		}
 		s.slices = slices

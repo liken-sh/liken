@@ -58,9 +58,8 @@ import (
 
 // Server serves one handler over in-memory connections.
 type Server struct {
-	handler http.Handler
-
 	mu       sync.Mutex
+	handler  http.Handler
 	serving  *http.Server
 	listener *pipeListener
 }
@@ -90,9 +89,17 @@ func (s *Server) SetDown(down bool) {
 		s.serving, s.listener = nil, nil
 		return
 	}
-	listener, serving := newPipeListener(), &http.Server{Handler: s.handler}
+	listener, serving := newPipeListener(), &http.Server{Handler: http.HandlerFunc(s.serve)}
 	s.listener, s.serving = listener, serving
 	go func() { _ = serving.Serve(listener) }()
+}
+
+// serve gives a request to the handler, which Refuse can change.
+func (s *Server) serve(w http.ResponseWriter, req *http.Request) {
+	s.mu.Lock()
+	handler := s.handler
+	s.mu.Unlock()
+	handler.ServeHTTP(w, req)
 }
 
 // dial opens a pipe to the server and returns the client's end after

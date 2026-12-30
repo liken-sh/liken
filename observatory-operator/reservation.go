@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -33,6 +34,8 @@ type runner struct {
 	kept *replacements
 	uid  string
 	name string
+	// saves logs a write of the status that fails.
+	saves *failurelog.Log
 	// res is the last copy of the reservation that the runner read.
 	// After the first refresh, the runner does not read its status from
 	// res, because status is what the runner last wrote.
@@ -54,7 +57,7 @@ type runner struct {
 }
 
 func newRunner(o *operator, r *observatory.Reservation) *runner {
-	return &runner{o: o, uid: r.Metadata.UID, name: r.Metadata.Name, res: r, status: r.Status, logged: r.Status.Phase}
+	return &runner{o: o, saves: o.failures("writing the status of the Reservation " + r.Metadata.Name), uid: r.Metadata.UID, name: r.Metadata.Name, res: r, status: r.Status, logged: r.Status.Phase}
 }
 
 // stage is what the runner does next, decided from the status.
@@ -510,8 +513,9 @@ func (r *runner) save(ctx context.Context) error {
 	}
 	if err == nil {
 		r.res = &held
+		r.saves.Worked()
 	} else if ctx.Err() == nil {
-		r.o.logf("writing the status of the Reservation %s: %v", r.name, err)
+		r.saves.Failed(fmt.Errorf("writing the status of the Reservation %s: %w", r.name, err))
 	}
 	return err
 }

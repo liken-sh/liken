@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,7 +64,7 @@ func (o *operator) reconcilePlays(ctx context.Context, plays []Play, stores map[
 	for _, key := range o.marks.goneRecorded(live) {
 		namespace, name, _ := strings.Cut(key, "/")
 		if err := o.clearPlayTopics(ctx, namespace, name); err != nil {
-			fmt.Fprintf(os.Stderr, "clearing the topics of a Play that is gone: %v\n", err)
+			o.failures.Failedf("clearing the topics of a Play that is gone: %w", err)
 			return
 		}
 		o.marks.dropRecorded(namespace, name)
@@ -82,7 +81,7 @@ func (o *operator) reconcilePlay(ctx context.Context, play *Play) {
 		if _, err := PatchPlayMetadata(ctx, o.client, namespace, name,
 			play.Metadata.ResourceVersion,
 			ObjectMeta{Finalizers: play.Metadata.with(progressFinalizer)}); err != nil {
-			fmt.Fprintf(os.Stderr, "holding the Play with uid %s: %s\n", play.Metadata.UID, playError(err, name))
+			o.failures.Failedf("holding the Play with uid %s: %s", play.Metadata.UID, playError(err, name))
 		}
 	}
 
@@ -231,14 +230,14 @@ func (o *operator) releasePlay(ctx context.Context, play *Play, why string) {
 	}
 	// An object that is already gone is the state this release was for.
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-		fmt.Fprintf(os.Stderr, "releasing the Play with uid %s: %s\n", play.Metadata.UID, playError(err, name))
+		o.failures.Failedf("releasing the Play with uid %s: %s", play.Metadata.UID, playError(err, name))
 		return
 	}
 	audience := playAudienceOf(play)
 	o.logf("released the Play with uid %s of %s, because %s", play.Metadata.UID,
 		workNamed(audience.Aliases, audience.Season, audience.Episode), why)
 	if err := o.clearPlayTopics(ctx, namespace, name); err != nil {
-		fmt.Fprintf(os.Stderr, "clearing the topics of the Play with uid %s: %s\n", play.Metadata.UID, playError(err, name))
+		o.failures.Failedf("clearing the topics of the Play with uid %s: %s", play.Metadata.UID, playError(err, name))
 		return
 	}
 	o.marks.dropRecorded(namespace, name)

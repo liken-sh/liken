@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // testMonitor is the monitor id that display-operator publishes for the
@@ -539,7 +540,7 @@ func TestTheScreenIsFoundThroughTheAllocation(t *testing.T) {
 	cluster := screenCluster()
 	media := testOperator(t, cluster, make(chan struct{}, 1))
 
-	found, resolved := newScreens(media.view).screenFor(housePlayer())
+	found, resolved := newScreens(media.view, media.failures).screenFor(housePlayer())
 
 	mustMatch(t, resolved, true)
 	mustMatch(t, found.monitor, testMonitor)
@@ -551,7 +552,7 @@ func TestADeviceWithNoMonitorIDNamesNoScreen(t *testing.T) {
 	cluster.slices[0].Spec.Devices[0].Attributes = nil
 	media := testOperator(t, cluster, make(chan struct{}, 1))
 
-	_, found := newScreens(media.view).screenFor(housePlayer())
+	_, found := newScreens(media.view, media.failures).screenFor(housePlayer())
 
 	mustMatch(t, found, false)
 }
@@ -599,7 +600,7 @@ func TestTheMonitorLookupReturnsNoScreenWhenTheSliceReadFails(t *testing.T) {
 	cluster := screenCluster()
 	cluster.fails[slicesPath] = true
 
-	_, found := newScreens(cluster.view()).screenOfDevice(allocatedDrawDevice())
+	_, found := newScreens(cluster.view(), failurelog.Lines(operatorComponent, failurelog.To(t.Output()))).screenOfDevice(allocatedDrawDevice())
 
 	mustMatch(t, found, false)
 }

@@ -12,6 +12,7 @@ package main
 // not the dynamic client, because it watches only built-in kinds.
 
 import (
+	"cmp"
 	"context"
 	"sync/atomic"
 
@@ -19,6 +20,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/tools/cache"
+
+	"github.com/liken-sh/liken/kubernetes/watchlog"
 )
 
 // collection is one kind of API object that the node lists and
@@ -26,6 +29,9 @@ import (
 type collection struct {
 	// kind labels git_csi_watch_restarts_total.
 	kind string
+	// name says in the log which objects this is, when a kind has several
+	// collections. Empty means kind.
+	name string
 	// client is the clientset behind list and watch. The reflector asks
 	// it whether it supports streaming lists, and a client-go fake
 	// clientset reports that it does not.
@@ -46,26 +52,39 @@ type collection struct {
 // run runs the informer until the context ends. It returns after the
 // last handler call.
 func (c collection) run(ctx context.Context) {
-	_, informer := c.informer()
+	ctx, _, informer := c.informer(ctx)
 	informer.RunWithContext(ctx)
 }
 
 // informer builds the informer and its store without starting it. A
-// caller that reads the store runs the informer itself.
-func (c collection) informer() (cache.Indexer, cache.Controller) {
+// caller that reads the store runs the informer itself, with the context
+// that informer returns. That context keeps the log of a watch that the
+// API server refuses short.
+func (c collection) informer(ctx context.Context) (context.Context, cache.Indexer, cache.Controller) {
+	log, ctx := watchlog.New(ctx, cmp.Or(c.name, c.kind))
 	// Every watch after the first counts as a restart. client-go's
 	// reflector opens its watches one at a time from the goroutine that
 	// runs the informer. The flag is atomic so that the count stays
 	// correct without depending on that.
 	var opened atomic.Bool
 	source := &cache.ListWatch{
-		ListWithContextFunc: c.list,
+		ListWithContextFunc: func(ctx context.Context, options metav1.ListOptions) (listed runtime.Object, err error) {
+			err = log.UntilAllowed(ctx, func() error {
+				listed, err = c.list(ctx, options)
+				return err
+			})
+			return listed, err
+		},
 		WatchFuncWithContext: func(ctx context.Context, options metav1.ListOptions) (watch.Interface, error) {
 			watching, err := c.watch(ctx, options)
-			if err == nil && opened.Swap(true) {
+			if err != nil {
+				return nil, err
+			}
+			log.Accepted()
+			if opened.Swap(true) {
 				c.metrics.watchRestarted(c.kind)
 			}
-			return watching, err
+			return watching, nil
 		},
 	}
 	// NewInformerWithOptions builds an Indexer only when Indexers is not
@@ -82,7 +101,7 @@ func (c collection) informer() (cache.Indexer, cache.Controller) {
 		Transform:     dropManagedFields,
 		Indexers:      indexers,
 	})
-	return store.(cache.Indexer), informer
+	return ctx, store.(cache.Indexer), informer
 }
 
 // dropManagedFields clears metadata.managedFields before the informer

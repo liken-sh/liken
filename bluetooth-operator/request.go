@@ -17,7 +17,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
@@ -32,7 +31,7 @@ import (
 func (i *inventory) reconcileRequests(adapter *Adapter, snapshot radioSnapshot, pass *inventoryPass) {
 	requests, err := i.listRequests()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing the PairingRequests: %v\n", err)
+		i.failures.Failedf("listing the PairingRequests: %w", err)
 		pass.ok = false
 		return
 	}
@@ -100,7 +99,7 @@ func (i *inventory) runWindow(adapter *Adapter, request *PairingRequest, snapsho
 	remaining := closesAt.Sub(now)
 	i.windowOpen = true
 	if err := i.radio.OpenWindow(remaining); err != nil {
-		fmt.Fprintf(os.Stderr, "PairingRequest %s: opening the pairing window: %v\n", name, err)
+		i.failures.Failedf("PairingRequest %s: opening the pairing window: %w", name, err)
 		status.Message = fmt.Sprintf("The radio refused the pairing window: %v", err)
 		pass.ok = false
 		i.writeRequestStatus(request, status, false, pass)
@@ -144,7 +143,7 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 		if err := i.radio.Pair(address); err != nil {
 			i.metrics.countPairAttempt(resultRefused)
 			status.Message = fmt.Sprintf("bluetoothd did not pair with %s: %v", address, err)
-			fmt.Fprintf(os.Stderr, "PairingRequest %s: %s\n", name, status.Message)
+			i.failures.Failedf("PairingRequest %s: %s", name, status.Message)
 			return true
 		}
 		i.metrics.countPairAttempt(resultPaired)
@@ -153,7 +152,7 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 	// Without trust, BlueZ asks an agent to authorize each service on
 	// every connection, and no agent is registered outside a window.
 	if err := i.radio.SetDeviceTrusted(address, true); err != nil {
-		fmt.Fprintf(os.Stderr, "PairingRequest %s: trusting %s: %v\n", name, address, err)
+		i.failures.Failedf("PairingRequest %s: trusting %s: %w", name, address, err)
 	}
 
 	// The snapshot was read before the pairing.
@@ -161,7 +160,7 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 	peripheral, err := i.createPeripheral(adapter, device, name)
 	if err != nil {
 		status.Message = fmt.Sprintf("Paired with %s, and the Peripheral was not created: %v", address, err)
-		fmt.Fprintf(os.Stderr, "PairingRequest %s: %s\n", name, status.Message)
+		i.failures.Failedf("PairingRequest %s: %s", name, status.Message)
 		pass.ok = false
 		return false
 	}
@@ -173,7 +172,7 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 	if peripheral.Spec.Trusted == nil || !*peripheral.Spec.Trusted {
 		if err := i.trustPeripheral(peripheral); err != nil {
 			status.Message = fmt.Sprintf("Paired with %s, and spec.trusted of its Peripheral was not set: %v", address, err)
-			fmt.Fprintf(os.Stderr, "PairingRequest %s: %s\n", name, status.Message)
+			i.failures.Failedf("PairingRequest %s: %s", name, status.Message)
 			pass.ok = false
 			return false
 		}
@@ -256,7 +255,7 @@ func (i *inventory) collectRequest(request *PairingRequest, pass *inventoryPass)
 	}
 	path := pairingRequestPath(request.Metadata.Namespace, request.Metadata.Name)
 	if err := deleteObject(i.client, path); err != nil {
-		fmt.Fprintf(os.Stderr, "deleting PairingRequest %s/%s: %v\n",
+		i.failures.Failedf("deleting PairingRequest %s/%s: %w",
 			request.Metadata.Namespace, request.Metadata.Name, err)
 		pass.ok = false
 		return
@@ -277,7 +276,7 @@ func (i *inventory) closeIdleWindow(snapshot radioSnapshot) {
 		return
 	}
 	if err := i.radio.CloseWindow(); err != nil {
-		fmt.Fprintf(os.Stderr, "closing the pairing window of the idle radio: %v\n", err)
+		i.failures.Failedf("closing the pairing window of the idle radio: %w", err)
 		return
 	}
 	i.windowOpen = false
@@ -317,7 +316,7 @@ func (i *inventory) writeRequestStatus(request *PairingRequest, status PairingRe
 	wrote, err := informer.SettleStatus(i.client, i.cache.requests.Versions, path, request, apply)
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
 		// A deleted request needs no status.
-		fmt.Fprintf(os.Stderr, "writing the status of %s/%s: %v\n",
+		i.failures.Failedf("writing the status of %s/%s: %w",
 			request.Metadata.Namespace, request.Metadata.Name, err)
 		pass.ok = false
 	}

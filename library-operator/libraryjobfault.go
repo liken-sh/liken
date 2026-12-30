@@ -9,8 +9,6 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"time"
 )
 
@@ -204,7 +202,7 @@ func (o *operator) observeJobFault(ctx context.Context, jobs []Job, pods []Pod, 
 	}
 	events, err := ListWarningEvents(ctx, o.client, namespace, about)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the events of %s/%s: %v\n", namespace, about, err)
+		o.failures.Failedf("reading the events of %s/%s: %w", namespace, about, err)
 		return fault
 	}
 	if newest := newestEvent(events.Items); newest != nil {

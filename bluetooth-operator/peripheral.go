@@ -29,7 +29,7 @@ func (i *inventory) reconcilePeripherals(adapter *Adapter, snapshot radioSnapsho
 	adapterKey := adapter.Metadata.Name
 	peripherals, err := i.listPeripherals(adapterKey)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing the Peripherals of Adapter %s: %v\n", adapterKey, err)
+		i.failures.Failedf("listing the Peripherals of Adapter %s: %w", adapterKey, err)
 		pass.ok = false
 		return
 	}
@@ -55,7 +55,7 @@ func (i *inventory) reconcilePeripherals(adapter *Adapter, snapshot radioSnapsho
 		}
 		peripheral, err := i.createPeripheral(adapter, device, "")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "adopting the bond with device %s: %v\n", device.Address, err)
+			i.failures.Failedf("adopting the bond with device %s: %w", device.Address, err)
 			pass.ok = false
 			continue
 		}
@@ -175,14 +175,14 @@ func (i *inventory) trustPeripheral(peripheral *Peripheral) error {
 func (i *inventory) reconcileDeviceSpec(peripheral *Peripheral, device deviceState) {
 	if peripheral.Spec.Trusted != nil && *peripheral.Spec.Trusted != device.Trusted {
 		if err := i.radio.SetDeviceTrusted(device.Address, *peripheral.Spec.Trusted); err != nil {
-			fmt.Fprintf(os.Stderr, "setting Trusted on device %s: %v\n", device.Address, err)
+			i.failures.Failedf("setting Trusted on device %s: %w", device.Address, err)
 		} else {
 			fmt.Printf("peripheral: set Trusted of %s to %t\n", peripheral.Metadata.Name, *peripheral.Spec.Trusted)
 		}
 	}
 	if peripheral.Spec.Alias != "" && peripheral.Spec.Alias != device.Alias {
 		if err := i.radio.SetDeviceAlias(device.Address, peripheral.Spec.Alias); err != nil {
-			fmt.Fprintf(os.Stderr, "setting the alias of device %s to %q: %v\n", device.Address, peripheral.Spec.Alias, err)
+			i.failures.Failedf("setting the alias of device %s to %q: %w", device.Address, peripheral.Spec.Alias, err)
 		} else {
 			fmt.Printf("peripheral: set the alias of %s to %q\n", peripheral.Metadata.Name, peripheral.Spec.Alias)
 		}
@@ -241,7 +241,7 @@ func (i *inventory) writePeripheralStatus(peripheral *Peripheral, adapter *Adapt
 		// delete starts a pass, which creates the Peripheral again if
 		// the bond is still in bluetoothd.
 		if !errors.Is(err, apiclient.ErrNotFound) {
-			fmt.Fprintf(os.Stderr, "writing the status of Peripheral %s: %v\n", name, err)
+			i.failures.Failedf("writing the status of Peripheral %s: %w", name, err)
 		}
 		return
 	}

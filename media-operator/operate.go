@@ -25,6 +25,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
@@ -100,6 +101,9 @@ const defaultTTLSecondsAfterFinished = 300
 // fields and not globals, so a test can build an operator around ones
 // it can inspect.
 type operator struct {
+	// failures logs what a pass can't do. The next pass tries it again, and a
+	// line for each try would hide every other line.
+	failures *failurelog.Log
 	controls playerControls
 	// client sends every write, and every read that must include this
 	// operator's own last write. view serves every other read from the
@@ -355,6 +359,7 @@ func newOperator(client *apiclient.Client, images companionImages, broker broker
 		now:              time.Now,
 		metrics:          metrics,
 		log:              os.Stdout,
+		failures:         failurelog.Lines(operatorComponent, failurelog.To(os.Stderr)),
 		recorder:         events.New(context.Background(), client, operatorComponent, events.Options{}),
 	}
 	media.levels = media.newVolumeEngine()
@@ -464,6 +469,7 @@ func (media *operator) run(stop context.Context, leader *leadership, openWatcher
 // because one broken run must not freeze the status of every other
 // Player.
 func (o *operator) pass() {
+	defer o.failures.Done()
 	// Reset the lookups, so a cable that moved between passes is seen.
 	o.screenCache = nil
 	o.gates = nil
@@ -476,14 +482,14 @@ func (o *operator) pass() {
 	}
 	if len(o.controls.bound) > 0 {
 		if err := o.view.refreshControls(o.client); err != nil {
-			fmt.Fprintf(os.Stderr, "refreshing player controls: %v\n", err)
+			o.failures.Failedf("refreshing player controls: %w", err)
 			o.requeueAfter(time.Second)
 			return
 		}
 	}
 	plays, err := o.view.Plays(o.client)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading Plays: %v\n", err)
+		o.failures.Failedf("reading Plays: %w", err)
 		return
 	}
 	o.snapshot.recordPlays(plays)
@@ -522,7 +528,7 @@ func (o *operator) pass() {
 	// had not listed.
 	players, playersErr := o.view.Players(o.client)
 	if playersErr != nil {
-		fmt.Fprintf(os.Stderr, "reading Players: %v\n", playersErr)
+		o.failures.Failedf("reading Players: %w", playersErr)
 	} else {
 		o.snapshot.recordPlayers(players)
 		o.publishPlayerStatuses(players, plays)
@@ -532,7 +538,7 @@ func (o *operator) pass() {
 	defaults, err := o.view.MediaPreferences(mediaPreferencesName)
 	if err != nil {
 		if !errors.Is(err, apiclient.ErrNotFound) {
-			fmt.Fprintf(os.Stderr, "reading MediaPreferences: %v\n", err)
+			o.failures.Failedf("reading MediaPreferences: %w", err)
 		}
 		defaults = nil
 	}
@@ -562,11 +568,11 @@ func (o *operator) pass() {
 		// records the last position before the finalizer clears.
 		if superseded[runKey(namespace, name)] {
 			if err := o.checkpoint(play); err != nil {
-				fmt.Fprintf(os.Stderr, "saving superseded Play %s/%s: %v\n", namespace, name, err)
+				o.failures.Failedf("saving superseded Play %s/%s: %w", namespace, name, err)
 				continue
 			}
 			if err := o.deletePlay(namespace, name); err != nil {
-				fmt.Fprintf(os.Stderr, "deleting superseded Play %s/%s: %v\n", namespace, name, err)
+				o.failures.Failedf("deleting superseded Play %s/%s: %w", namespace, name, err)
 			} else {
 				logLine(o.log, "play %s/%s: deleted, because a newer play on player %s replaces it",
 					namespace, name, playerName(play))
@@ -578,7 +584,7 @@ func (o *operator) pass() {
 		// resumes it.
 		if finishedPhase(play.Status.Phase) {
 			if err := o.retire(play); err != nil {
-				fmt.Fprintf(os.Stderr, "retiring Play %s/%s: %v\n",
+				o.failures.Failedf("retiring Play %s/%s: %w",
 					play.Metadata.Namespace, play.Metadata.Name, err)
 			}
 			continue
@@ -589,7 +595,7 @@ func (o *operator) pass() {
 			o.metrics.observeReconcile(kindPlay, time.Since(start), err)
 		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reconciling Play %s/%s: %v\n",
+			o.failures.Failedf("reconciling Play %s/%s: %w",
 				play.Metadata.Namespace, play.Metadata.Name, err)
 		}
 	}
@@ -628,7 +634,7 @@ func (o *operator) pass() {
 	remotes, remotesErr := o.view.Remotes()
 	var remoteClaims map[string]claimRead
 	if remotesErr != nil {
-		fmt.Fprintf(os.Stderr, "reading Remotes: %v\n", remotesErr)
+		o.failures.Failedf("reading Remotes: %w", remotesErr)
 	} else {
 		remoteClaims = o.observePeripherals(remotes)
 	}
@@ -914,7 +920,7 @@ func (o *operator) loadKeymaps() map[string]*Keymap {
 	keymaps := map[string]*Keymap{}
 	list, err := o.view.Keymaps()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading Keymaps: %v\n", err)
+		o.failures.Failedf("reading Keymaps: %w", err)
 		return keymaps
 	}
 	for index := range list {
@@ -952,7 +958,7 @@ func (o *operator) publishKeys(remote *Remote, keymaps map[string]*Keymap, prese
 	}
 	payload, err := json.Marshal(table)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "encoding the key table of Remote %s/%s: %v\n",
+		o.failures.Failedf("encoding the key table of Remote %s/%s: %w",
 			remote.Metadata.Namespace, remote.Metadata.Name, err)
 		return nil
 	}
@@ -1064,7 +1070,7 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 		before := append([]conditions.Condition(nil), player.Status.Conditions...)
 		moved, err := writePlayerStatusFrom(o.client, o.view.players.Versions, player, desired)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "writing the status of Player %s/%s: %v\n",
+			o.failures.Failedf("writing the status of Player %s/%s: %w",
 				player.Metadata.Namespace, player.Metadata.Name, err)
 		}
 		// A Screen of Unknown means that no Display reports the saved
@@ -1084,7 +1090,7 @@ func (o *operator) reconcilePlayers(players []Player, plays []Play, timeZone str
 			o.postPowerChange(player, desired, power, moved)
 		}
 		if err := o.reconcileIdle(player, timeZone, defaultIdle); err != nil {
-			fmt.Fprintf(os.Stderr, "reconciling the idle pod of Player %s/%s: %v\n",
+			o.failures.Failedf("reconciling the idle pod of Player %s/%s: %w",
 				player.Metadata.Namespace, player.Metadata.Name, err)
 		}
 	}
@@ -1131,7 +1137,7 @@ func (o *operator) publishPlayerStatus(player *Player, plays []Play) (string, Pl
 		return payload, status.Activity, err
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "encoding the bus status of Player %s/%s: %v\n",
+		o.failures.Failedf("encoding the bus status of Player %s/%s: %w",
 			player.Metadata.Namespace, player.Metadata.Name, err)
 		return topic, desired
 	}
@@ -1160,7 +1166,7 @@ func (o *operator) reconcileRemotes(remotes []Remote, claims map[string]claimRea
 		key := controllerKey(remote.Metadata.Namespace, remote.Metadata.Name)
 		live[key] = true
 		if err := o.reconcileRemote(remote, claims[key]); err != nil {
-			fmt.Fprintf(os.Stderr, "reconciling Remote %s/%s: %v\n",
+			o.failures.Failedf("reconciling Remote %s/%s: %w",
 				remote.Metadata.Namespace, remote.Metadata.Name, err)
 		}
 		table := o.publishKeys(remote, keymaps, present)
@@ -1180,7 +1186,7 @@ func (o *operator) reconcileRemotes(remotes []Remote, claims map[string]claimRea
 			o.gateFor(remote.Metadata.Namespace), remote.Metadata.Generation)
 		held, wrote, err := writeRemoteStatus(o.client, remote, desired)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "writing the status of Remote %s/%s: %v\n",
+			o.failures.Failedf("writing the status of Remote %s/%s: %w",
 				remote.Metadata.Namespace, remote.Metadata.Name, err)
 		}
 		if wrote {

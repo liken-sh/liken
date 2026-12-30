@@ -17,6 +17,7 @@ import (
 
 	"github.com/liken-sh/liken/equipment-operator/upnp"
 	"github.com/liken-sh/liken/equipment-operator/wiim"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // discover is a variable so that a test can replace the search.
@@ -50,9 +51,11 @@ type discovery struct {
 	dial dialFunc
 	// receivers is the Receiver watch's store, which reconcile reads.
 	receivers *watchStore
-	// log receives the lines about devices and Receivers. A failed API
-	// call is written to os.Stderr.
-	log io.Writer
+	// log receives the lines about devices and Receivers, and failures
+	// writes a failed API call to it once an hour, because the next search
+	// repeats the call.
+	log      io.Writer
+	failures *failurelog.Log
 	// now returns the time of each search, for the span in the reason
 	// of a delete. A test replaces it.
 	now func() time.Time
@@ -92,7 +95,7 @@ type discovery struct {
 const discoveryMisses = 3
 
 func newDiscovery(client *Client, wake func()) *discovery {
-	return &discovery{
+	d := &discovery{
 		client:       client,
 		wake:         wake,
 		dial:         dialTCP,
@@ -105,6 +108,8 @@ func newDiscovery(client *Client, wake func()) *discovery {
 		foundIn:      map[string]int{},
 		missedSince:  map[string]time.Time{},
 	}
+	d.failures = failurelog.Lines("equipment-operator: discovery", func(line string) { fmt.Fprintln(d.log, line) })
+	return d
 }
 
 // address returns the address that discovery last found for a UUID in
@@ -132,7 +137,7 @@ func (d *discovery) skip(uuid, project, address string) {
 	}
 	fmt.Fprintf(d.log, "discovery skipped the LinkPlay device %s at %s: its project is %s, which is not a WiiM\n", uuid, address, project)
 	if err := d.reconcile(); err != nil {
-		fmt.Fprintf(os.Stderr, "reconciling the discovered Receivers: %v\n", err)
+		d.failures.Failedf("reconciling the discovered Receivers: %w", err)
 	}
 }
 
@@ -162,8 +167,9 @@ func (d *discovery) once(ctx context.Context) {
 	moved := d.store(found)
 	d.judge(ctx, found)
 	if err := d.reconcile(); err != nil {
-		fmt.Fprintf(os.Stderr, "reconciling the discovered Receivers: %v\n", err)
+		d.failures.Failedf("reconciling the discovered Receivers: %w", err)
 	}
+	d.failures.Done()
 	if moved {
 		d.wake()
 	}
@@ -278,7 +284,7 @@ func (d *discovery) reconcile() error {
 			continue
 		}
 		if _, err := ApplyDiscoveredReceiver(d.client, discoveredName(device.UUID), device.UUID); err != nil {
-			fmt.Fprintf(os.Stderr, "creating Receiver %s: %v\n", discoveredName(device.UUID), err)
+			d.failures.Failedf("creating Receiver %s: %w", discoveredName(device.UUID), err)
 			continue
 		}
 		fmt.Fprintf(d.log, "discovery found the WiiM %s at %s, and no Receiver declares it, so discovery created Receiver %s\n",
@@ -292,7 +298,7 @@ func (d *discovery) reconcile() error {
 			continue
 		}
 		if err := DeleteReceiver(d.client, name); err != nil {
-			fmt.Fprintf(os.Stderr, "deleting Receiver %s: %v\n", name, err)
+			d.failures.Failedf("deleting Receiver %s: %w", name, err)
 			continue
 		}
 		fmt.Fprintf(d.log, "deleted the discovered Receiver %s: %s\n", name, reason)

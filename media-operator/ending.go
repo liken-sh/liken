@@ -23,8 +23,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"sync"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -127,7 +125,7 @@ func (o *operator) labelEnding(play *Play) {
 			o.endingLabeled[key] = uid
 			return
 		case err != nil:
-			fmt.Fprintf(os.Stderr, "reading Pod %s/%s to label its ending: %v\n",
+			o.failures.Failedf("reading Pod %s/%s to label its ending: %w",
 				namespace, pod, err)
 			return
 		}
@@ -135,7 +133,7 @@ func (o *operator) labelEnding(play *Play) {
 	err := PatchPodLabels(o.client, namespace, pod,
 		map[string]string{endingLabelKey: endingLabelValue})
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-		fmt.Fprintf(os.Stderr, "labeling the ending on Pod %s/%s: %v\n",
+		o.failures.Failedf("labeling the ending on Pod %s/%s: %w",
 			namespace, pod, err)
 		return
 	}

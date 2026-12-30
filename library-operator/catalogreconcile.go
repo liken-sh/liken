@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"sort"
 	"time"
@@ -35,7 +34,7 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 	// Without the nodes, no pod is deleted as stranded in this pass.
 	nodes, err := o.watched.readNodes()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the nodes: %v\n", err)
+		o.failures.Failedf("reading the nodes: %w", err)
 		nodes = &NodeList{}
 	}
 	stranded := strandedNodes(nodes.Items, now)
@@ -45,7 +44,7 @@ func (o *operator) reconcileCatalogs(ctx context.Context, byNamespace map[string
 			for _, catalog := range catalogs {
 				compose := func(held *NamespaceCatalog) CatalogStatus { return blockedCatalogStatus(held, catalogs, now) }
 				if err := o.writeCatalogStatus(ctx, catalog, compose); err != nil {
-					fmt.Fprintf(os.Stderr, "marking the catalog %s/%s blocked: %v\n",
+					o.failures.Failedf("marking the catalog %s/%s blocked: %w",
 						catalog.Metadata.Namespace, catalog.Metadata.Name, err)
 				}
 			}
@@ -61,7 +60,7 @@ func (o *operator) reconcileCatalog(ctx context.Context, catalog *NamespaceCatal
 	databases := o.databases[namespace]
 	report := func(doing string, err error) {
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s in %s: %v\n", doing, namespace, err)
+			o.failures.Failedf("%s in %s: %w", doing, namespace, err)
 		}
 	}
 	// The pods are created before the status is written, so a new Catalog

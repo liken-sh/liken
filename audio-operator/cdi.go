@@ -30,6 +30,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -188,22 +189,24 @@ func claimUIDFromSpecName(name string) (string, bool) {
 // a stale spec from reaching later pods. Without it, when a sink comes
 // back under a different node name, the next pod gets a PIPEWIRE_NODE
 // that names nothing, and its streams play to PipeWire's default sink.
-func refreshCDISpecs(endpoints *endpointInventory, graph pwGraph, program hookProgram) {
+func refreshCDISpecs(endpoints *endpointInventory, graph pwGraph, program hookProgram) error {
 	entries, err := os.ReadDir(cdiDir)
 	if err != nil {
 		// No directory means that no claim has been prepared on this
 		// boot.
-		return
+		return nil
 	}
+	var failures []error
 	for _, entry := range entries {
 		claimUID, ok := claimUIDFromSpecName(entry.Name())
 		if !ok {
 			continue
 		}
 		if err := refreshCDISpec(claimUID, endpoints, graph, program); err != nil {
-			fmt.Fprintf(os.Stderr, "refreshing the spec for claim %s: %v\n", claimUID, err)
+			failures = append(failures, fmt.Errorf("refreshing the spec for claim %s: %w", claimUID, err))
 		}
 	}
+	return errors.Join(failures...)
 }
 
 // refreshCDISpec writes nothing when no device's environment or hook

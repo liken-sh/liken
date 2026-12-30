@@ -168,6 +168,7 @@ func operate(stop context.Context, fleet *fleetReader,
 		started := time.Now()
 		err := reconcile(fleet, name, poller, probe, overduePods, cm)
 		om.ObserveReconcile(clusterKind, time.Since(started), err)
+		fleet.failureLog().Done()
 		select {
 		case <-wakes:
 			cause = "watch"
@@ -184,7 +185,7 @@ func operate(stop context.Context, fleet *fleetReader,
 func reconcile(reads *fleetReader, name string, poller *channelPoller, probe *fluxProbe, overduePods *overduePodReports, cm *clusterMetrics) error {
 	clusterDoc, err := reads.cluster(name)
 	if err != nil {
-		fmt.Printf("reading Cluster %s: %v\n", name, err)
+		reads.failedf("reading Cluster %s: %w", name, err)
 		return err
 	}
 	poller.Observe(clusterDoc.Spec.Releases,
@@ -204,7 +205,7 @@ func awaitCluster(reads *fleetReader, wakes <-chan struct{}, stop context.Contex
 	for {
 		clusters, err := reads.clusters()
 		if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-			fmt.Printf("listing Clusters: %v\n", err)
+			reads.failedf("listing Clusters: %w", err)
 		}
 		if len(clusters) > 0 {
 			return &clusters[0]

@@ -27,9 +27,12 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -393,7 +396,7 @@ func (w *watches) readClaimTemplate(ctx context.Context, namespace, name string)
 // Before the first read succeeds, the answer is that nothing serves Databases:
 // the API server refuses the list until sqlite-operator's CRD is there.
 func (w *watches) readDatabase(ctx context.Context, namespace, name string) (*Database, error) {
-	if !w.databases.read.Load() {
+	if !w.databases.read.Load() || w.databases.view().Absent {
 		return nil, errDatabasesNotServed
 	}
 	return informer.ReadSelected[Database](w.client.WithContext(ctx),
@@ -442,6 +445,15 @@ type collection[T any] struct {
 	readOnce sync.Once
 }
 
+// missingRecheck is how long the operator waits before it looks again for a
+// kind of another component that the cluster doesn't have. No watch says that a
+// CRD was installed. In the first minute it waits missingRecheckAtFirst, because
+// the API server can start at the same time.
+const (
+	missingRecheck        = time.Minute
+	missingRecheckAtFirst = 5 * time.Second
+)
+
 // newCollection starts one informer, which runs until ctx ends. A label
 // selector, when it is not empty, narrows the list and the watch to the
 // objects that carry that label. The watch of a namespaced resource
@@ -460,7 +472,7 @@ func newCollection[T any](ctx context.Context, client dynamic.Interface, wake ch
 		signal = func() {}
 		c.changed = func(T, T) bool { return false }
 	}
-	c.watch = informer.Start(ctx, client, informer.Source{Resource: resource, LabelSelector: selector}, informer.Options{
+	options := informer.Options{
 		Handler: cache.ResourceEventHandlerFuncs{
 			AddFunc:    func(object any) { c.added(object, signal) },
 			UpdateFunc: func(before, after any) { c.updated(before, after, signal) },
@@ -470,7 +482,11 @@ func newCollection[T any](ctx context.Context, client dynamic.Interface, wake ch
 		Reopened:   func() { m.recordWatchRestart(kind) },
 		ListFailed: c.failed,
 		Transform:  dropNodeImages,
-	})
+	}
+	if strings.HasSuffix(resource.Group, ".liken.sh") && resource.Group != libraryResource.Group {
+		options.Absent, options.AbsentRecheck, options.AbsentRecheckAtFirst = apierrors.IsNotFound, missingRecheck, missingRecheckAtFirst
+	}
+	c.watch = informer.Start(ctx, client, informer.Source{Resource: resource, LabelSelector: selector}, options)
 	return c
 }
 
@@ -537,6 +553,9 @@ func (c *collection[T]) view() informer.View { return c.watch.View() }
 // A read of each collection from the API server on every pass would
 // cost more than the delay it saves.
 func (c *collection[T]) items() ([]T, error) {
+	if c.view().Absent {
+		return nil, errNotInstalled
+	}
 	if !c.read.Load() {
 		c.mu.Lock()
 		defer c.mu.Unlock()

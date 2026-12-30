@@ -92,7 +92,7 @@ func (i deviceInventory) publishDeviceInventory(r *reader, node *nodeObject, off
 		err = r.sliceWriter().Write(r.client, node.Metadata.Name, current, owner, devices)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "device inventory: writing the ResourceSlice: %v\n", err)
+		r.failedf("device inventory: writing the ResourceSlice: %w", err)
 	}
 	return err
 }

@@ -105,7 +105,7 @@ func settleHolds(r *reader, requests []disruption.Disruption, holding []disrupti
 		// pass writes from a fresh read.
 		if err := writeRequest(r.client, http.MethodPut, requestPath(d.Metadata.Name)+"/status", &next); err != nil {
 			if !apiclient.Stale(err) {
-				fmt.Printf("recording the hold on the Disruption %s: %v\n", d.Metadata.Name, err)
+				r.failedf("recording the hold on the Disruption %s: %w", d.Metadata.Name, err)
 			}
 			continue
 		}

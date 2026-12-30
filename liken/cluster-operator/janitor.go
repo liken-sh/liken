@@ -78,7 +78,7 @@ func deleteRetractedWorkloads(r *fleetReader, clusterDoc *cluster.Cluster) {
 	for _, k := range featureWorkloadKinds {
 		workloads, err := r.workloads(k.listPath)
 		if err != nil {
-			fmt.Printf("listing %ss to find retracted feature workloads: %v\n", k.kind, err)
+			r.failedf("listing %ss to find retracted feature workloads: %w", k.kind, err)
 			continue
 		}
 		for _, w := range decideRetractions(clusterDoc.Spec.Features, workloads) {
@@ -86,7 +86,7 @@ func deleteRetractedWorkloads(r *fleetReader, clusterDoc *cluster.Cluster) {
 			slug := w.Metadata.Annotations[featureAnnotation]
 			path := k.listPath + "/" + name + "?propagationPolicy=Background"
 			if err := r.client.RequestJSON(http.MethodDelete, path, nil, nil); err != nil {
-				fmt.Printf("deleting %s %s for the retracted %s feature: %v\n", k.kind, name, slug, err)
+				r.failedf("deleting %s %s for the retracted %s feature: %w", k.kind, name, slug, err)
 			} else {
 				fmt.Printf("deleted %s %s, because the Cluster no longer declares the %s feature\n", k.kind, name, slug)
 			}
@@ -136,6 +136,9 @@ var fluxTeardownPaths = []string{
 var fluxControllerPodsPath = "/api/v1/namespaces/flux-system/pods?labelSelector=" +
 	url.QueryEscape("app in (source-controller,kustomize-controller)")
 
+// fluxTeardownDeclined is the reason of declinedFluxTeardown.
+const fluxTeardownDeclined = "NotPlantedByLiken"
+
 // declinedFluxTeardown is the condition that reports a refusal to
 // tear down a Flux that liken did not create. Its message gives the
 // kubectl command that lets tearDownFlux delete the installation.
@@ -144,7 +147,7 @@ func declinedFluxTeardown() *api.Condition {
 	return &api.Condition{
 		Type:   fluxTeardownCondition,
 		Status: api.ConditionFalse,
-		Reason: "NotPlantedByLiken",
+		Reason: fluxTeardownDeclined,
 		Message: "The Cluster no longer declares the flux feature, but the " + fluxNamespace +
 			" Namespace has no " + mark + " annotation, so liken did not create this" +
 			" Flux installation and deleted nothing. To let liken delete it, run:" +

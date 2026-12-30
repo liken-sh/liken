@@ -198,7 +198,7 @@ func (e *endpointControl) openCards(endpoints []alsaEndpoint) map[int]*mixer {
 			cards[card] = nil
 			continue
 		}
-		e.report(fmt.Sprintf("card %d", card), nil)
+		e.report(fmt.Sprintf("card %d", card), device.skipped)
 		cards[card] = device
 	}
 	return cards
@@ -218,13 +218,15 @@ func (e *endpointControl) cardEndpoints(device *mixer, endpoints []alsaEndpoint,
 	var jacks map[string]bool
 	if device != nil {
 		attached = attachControls(device.controls, endpointControlsOf(endpoints))
+		var unread []string
 		sensed, err := device.jackStates()
 		if err != nil {
 			// With no jack states, the Connected condition reports True
 			// with the reason NoJackSensing, as for a card that senses no
 			// jack.
-			fmt.Fprintf(os.Stderr, "reading the jacks of card %d: %v\n", device.card, err)
+			unread = []string{fmt.Sprintf("reading the jacks: %v", err)}
 		}
+		e.report(fmt.Sprintf("card %d jacks", device.card), unread)
 		jacks = sensed
 	}
 

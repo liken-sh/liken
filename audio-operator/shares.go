@@ -21,7 +21,6 @@ package main
 import (
 	"fmt"
 	"maps"
-	"os"
 	"strconv"
 )
 
@@ -80,7 +79,7 @@ func (r *reconciler) shares() map[string]int {
 	}
 	read, err := r.readShares()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "the share counts are unreadable, so the slice keeps the last counts read: %v\n", err)
+		r.failures.Failedf("the share counts are unreadable, so the slice keeps the last counts read: %w", err)
 		return r.lastShares
 	}
 	r.lastShares = maps.Clone(read)

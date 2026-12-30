@@ -186,7 +186,7 @@ func (d *demandWatch) run(ctx context.Context) {
 		return
 	}
 	volumes := d.client.CoreV1().PersistentVolumes()
-	store, informer := collection{
+	watching, store, informer := collection{
 		kind:   persistentVolumeKind,
 		client: d.client,
 		object: &corev1.PersistentVolume{},
@@ -205,7 +205,7 @@ func (d *demandWatch) run(ctx context.Context) {
 		},
 		metrics:  d.node.metrics,
 		indexers: cache.Indexers{handleIndex: volumeHandle},
-	}.informer()
+	}.informer(ctx)
 	d.store.Store(&store)
 	defer d.store.Store(nil)
 	first := make(chan struct{})
@@ -216,7 +216,7 @@ func (d *demandWatch) run(ctx context.Context) {
 			d.node.reclaimAll(ctx)
 		}
 	}()
-	informer.RunWithContext(ctx)
+	informer.RunWithContext(watching)
 	<-first
 	d.reclaims.Wait()
 	d.listed.Store(false)

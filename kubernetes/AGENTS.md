@@ -34,6 +34,11 @@ request goes through its `open`. A watch client comes from
 `informer.InCluster` or `informer.ForConfig`, which also set the times of
 the HTTP/2 pings.
 
+`watchlog` finds the reflector's line about a failed watch by its message,
+"Failed to watch". If a new client-go changes that message, the lines reach
+the log again, and the tests of refused watches in `informer` fail,
+because they run client-go itself.
+
 Load the `operators` skill before you change a watch, the store that
 a reconcile pass reads, or `memo`. A reconcile pass is one run of an
 operator's loop that compares the declared state with the cluster.

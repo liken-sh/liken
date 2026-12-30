@@ -274,7 +274,7 @@ func TestTheLoopAppliesAnAskWithoutTheSettleWindow(t *testing.T) {
 		}
 		askWakes := make(chan struct{}, 1)
 		passRequested := make(chan struct{}, 1)
-		operator := &reconciler{control: control, volumeAsks: askWakes, requestPass: func() { passRequested <- struct{}{} }}
+		operator := &reconciler{failures: newFailures(), control: control, volumeAsks: askWakes, requestPass: func() { passRequested <- struct{}{} }}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- run(ctx, operator, make(chan struct{})) }()

@@ -362,7 +362,7 @@ func settleClusterLifecycle(root string, facts *machine.MachineStatus, running r
 	}
 	if staged != nil && bytes.Equal(staged, running.raw) {
 		if err := store.Promote(); err != nil {
-			fmt.Fprintf(os.Stderr, "promoting the cluster document: %v\n", err)
+			out.failedf("promoting the cluster document: %w", err)
 			out.fail("promoting the cluster document", err)
 			return err
 		}
@@ -385,7 +385,7 @@ func settleClusterLifecycle(root string, facts *machine.MachineStatus, running r
 			return nil
 		}
 		if err := store.WriteProven(running.raw); err != nil {
-			fmt.Fprintf(os.Stderr, "recording the seed cluster document as proven: %v\n", err)
+			out.failedf("recording the seed cluster document as proven: %w", err)
 			out.fail("recording the seed cluster document as proven", err)
 			return err
 		}
@@ -394,7 +394,7 @@ func settleClusterLifecycle(root string, facts *machine.MachineStatus, running r
 
 	case machine.ManifestSourceStaged, machine.ManifestSourceProven:
 		if err := store.WriteProven(running.raw); err != nil {
-			fmt.Fprintf(os.Stderr, "recording the running cluster document as proven: %v\n", err)
+			out.failedf("recording the running cluster document as proven: %w", err)
 			out.fail("recording the running cluster document as proven", err)
 			return err
 		}

@@ -210,7 +210,8 @@ func TestABluetoothdThatStopsRespondingPostsItsFirstFailureAndItsRecovery(t *tes
 		control, recorded := eventedControl(t, newEndpointAPI().handler(t))
 		var failure error
 		operator := &reconciler{
-			control: control,
+			failures: newFailures(),
+			control:  control,
 			speakers: func() (map[string]speaker, error) {
 				if failure != nil {
 					return nil, failure

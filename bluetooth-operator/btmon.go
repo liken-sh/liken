@@ -63,7 +63,7 @@ func writeBtmon(settings string, value bool) error {
 func (i *inventory) applyBtmon(adapter *Adapter) {
 	current, err := readBtmon(i.settings)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the btmon file: %v\n", err)
+		i.failures.Failedf("reading the btmon file: %w", err)
 		i.btmon = nil
 		return
 	}
@@ -73,7 +73,7 @@ func (i *inventory) applyBtmon(adapter *Adapter) {
 		return
 	}
 	if err := writeBtmon(i.settings, wanted); err != nil {
-		fmt.Fprintf(os.Stderr, "writing %t to the btmon file: %v\n", wanted, err)
+		i.failures.Failedf("writing %t to the btmon file: %w", wanted, err)
 		return
 	}
 	i.btmon = &wanted

@@ -561,7 +561,7 @@ func carryOutRollout(reads *fleetReader, machines []machine.Machine, r rollout, 
 				message = "Granted the reboot turn that an earlier pass recorded in the Cluster's status.rebootTurns"
 			}
 			if err := reads.publishStatus(m, &status); err != nil {
-				fmt.Printf("writing the reboot turn grant to the status of Machine %s: %v\n", name, err)
+				reads.failedf("writing the reboot turn grant to the status of Machine %s: %w", name, err)
 			} else {
 				fmt.Printf("granted a reboot turn to Machine %s\n", name)
 				reads.recorder.Normal(machineReference(m), reasonRebootTurnGranted, message)

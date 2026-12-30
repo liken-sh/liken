@@ -34,6 +34,8 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
+
+	"github.com/liken-sh/liken/kubernetes/watchlog"
 )
 
 // Source is the collection to watch. The API server applies the
@@ -120,8 +122,17 @@ type Options struct {
 	// means that the collection does not exist, such as the 404 for
 	// a kind whose CRD another operator installs. The store is then
 	// empty, and the watch lists the collection again after
-	// AbsentRecheck (see absent.go).
+	// AbsentRecheck. While the store has objects, it keeps them until
+	// the error has lasted for five minutes, and until then the error
+	// is a failed list like any other (see absent.go).
 	Absent func(error) bool
+
+	// AbsentAfter is how long that error must last while the store has
+	// no objects, before the collection counts as absent. Zero means
+	// that the first error is enough. Set it when a pass undoes work
+	// because a kind is absent, because an operator can start while the
+	// API server still starts.
+	AbsentAfter time.Duration
 
 	// AbsentRecheck is how long the watch of an absent collection
 	// waits before it lists the collection again. Zero means five
@@ -196,9 +207,9 @@ type Collection struct {
 	answered     chan struct{}
 	answeredOnce sync.Once
 
-	// absent is true while the last list failed with an error that
-	// Options.Absent matched, so the store is empty because the
-	// cluster does not serve the kind.
+	// absent is true from a list that failed with an error that
+	// Options.Absent matched, until a list or a watch succeeds. The
+	// store is then empty because the cluster does not serve the kind.
 	absent atomic.Bool
 }
 
@@ -235,6 +246,7 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 		list.LabelSelector = source.LabelSelector
 		list.FieldSelector = source.FieldSelector
 	}
+	log, ctx := watchlog.New(ctx, source.String())
 	var opened atomic.Int64
 	relisting := func() {
 		if options.Relisting != nil && opened.Load() > 0 {
@@ -251,17 +263,39 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 	}
 	absent := options.absence()
 	lister := &cache.ListWatch{
-		ListWithContextFunc: func(ctx context.Context, list metav1.ListOptions) (runtime.Object, error) {
+		// Only the list waits for a permission here. A refused watch
+		// goes back to the reflector, which then lists again. Otherwise
+		// the store would be Synced with the objects of a list from
+		// before the wait.
+		ListWithContextFunc: func(ctx context.Context, list metav1.ListOptions) (items runtime.Object, err error) {
 			scope(&list)
-			listed, err := collection.List(ctx, list)
-			if err == nil && list.Continue == "" {
-				relisting()
+			failed := func(err error) {
+				if options.ListFailed != nil {
+					options.ListFailed(err)
+				}
 			}
-			c.absent.Store(absent.is(err))
-			items, err := absent.list(listed, err)
-			if err != nil && options.ListFailed != nil {
-				options.ListFailed(err)
-			}
+			holds := func() bool { return len(c.store.ListKeys()) > 0 }
+			err = log.UntilAllowed(ctx, func() error {
+				var listed *unstructured.UnstructuredList
+				err := absent.confirm(ctx, c.absent.Load(), holds, failed, func() (err error) {
+					listed, err = collection.List(ctx, list)
+					return err
+				})
+				if err == nil && list.Continue == "" {
+					relisting()
+				}
+				// Another error, such as a 503, says nothing about
+				// the kind. The store of an absent kind is empty, and
+				// a caller would take its objects for deleted.
+				if err == nil || absent.is(err) {
+					c.absent.Store(err != nil)
+				}
+				items, err = absent.list(listed, err)
+				if err != nil {
+					failed(err)
+				}
+				return err
+			})
 			return items, err
 		},
 		WatchFuncWithContext: func(ctx context.Context, list metav1.ListOptions) (watch.Interface, error) {
@@ -316,6 +350,7 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				if list.SendInitialEvents != nil && *list.SendInitialEvents {
 					relisting()
 				}
+				log.Accepted()
 				accepted()
 			}
 			// The first accepted watch is part of the first

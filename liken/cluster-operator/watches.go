@@ -60,6 +60,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -68,6 +69,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/election"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/liken/api"
@@ -126,6 +128,10 @@ type fleetReader struct {
 	// already has the fleetReader. A nil recorder posts nothing.
 	recorder *events.Recorder
 
+	// failures logs what a pass could not do. A pass runs at least every
+	// ten seconds and tries again, and the log has each cause once an hour.
+	failures *failurelog.Log
+
 	gate      fluxGate
 	startFlux func(active bool) *fluxWatches
 	flux      *fluxWatches
@@ -159,6 +165,22 @@ type fleetReader struct {
 	// change (heartbeats.go). The Lease watch's handler writes it.
 	sightings heartbeatSightings
 }
+
+func newFailureLog() *failurelog.Log {
+	return failurelog.Lines(component, failurelog.To(os.Stdout))
+}
+
+// failureLog makes the log for a fleetReader that watchFleet did not build,
+// as in the tests of one step.
+func (r *fleetReader) failureLog() *failurelog.Log {
+	if r.failures == nil {
+		r.failures = newFailureLog()
+	}
+	return r.failures
+}
+
+// failedf logs a failure that the next pass can repeat.
+func (r *fleetReader) failedf(format string, args ...any) { r.failureLog().Failedf(format, args...) }
 
 // watchFleet starts the watches and returns the reader over their
 // caches. wake is called for each change that needs a pass, and
@@ -196,6 +218,7 @@ func watchFleet(ctx context.Context, watcher dynamic.Interface, client *apiclien
 		gate:            fluxGate{wake: wake},
 		startFlux:       func(active bool) *fluxWatches { return watchFlux(ctx, watcher, wake, restarted, active) },
 		client:          client,
+		failures:        newFailureLog(),
 		machineCache:    start(machineKind, machines, watch.WakeOnMachineChange(machines, wake, nil), nil),
 		clusterCache:    start(clusterKind, clusters, watch.WakeOnEdit[cluster.Cluster](clusters, wake), nil),
 		daemonSetCache:  start(daemonSetKind, daemonSets, watch.WakeOnEdit[annotatedObject](daemonSets, wake), nil),

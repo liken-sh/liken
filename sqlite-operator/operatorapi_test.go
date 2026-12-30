@@ -45,9 +45,20 @@ type controlAPI struct {
 	staleDelete atomic.Bool
 	// late is the resource whose watch brings nothing for now.
 	late atomic.Value
+	// refused is the resource whose creates get a 403.
+	refused atomic.Value
 }
 
 func startControl(t *testing.T, d sqlite.Database, nodes ...core.Node) *controlAPI {
+	a, server := newControl(t, d, nodes...)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	t.Cleanup(cancel)
+	a.start(t, ctx, server)
+	return a
+}
+
+// newControl returns the API server of an operator that start runs.
+func newControl(t *testing.T, d sqlite.Database, nodes ...core.Node) (*controlAPI, *apiservertest.Server) {
 	a := &controlAPI{objects: make(map[string]map[string]*unstructured.Unstructured), wake: make(chan struct{}), lease: electiontest.New("sqlite-operator", "system"), metrics: newOperatorMetrics()}
 	a.change("databases", d)
 	for _, n := range nodes {
@@ -59,12 +70,16 @@ func startControl(t *testing.T, d sqlite.Database, nodes ...core.Node) *controlA
 		Spec:       core.PodSpec{Containers: []core.Container{{Name: "operator", Image: "example:v1"}}},
 	})
 	a.change("daemonsets", availableAgents())
-	s := apiservertest.Start(t, a.recorded.Around(a))
+	return a, apiservertest.Start(t, a.recorded.Around(a))
+}
+
+// start runs the operator until ctx ends, or the test.
+func (a *controlAPI) start(t *testing.T, ctx context.Context, s *apiservertest.Server) {
 	watch, err := informer.ForConfig(s.Config())
 	check(t, err)
 	signing, err := signerSettings(func(string) string { return "" })
 	check(t, err)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	ctx, cancel := context.WithCancel(ctx)
 	p := process{client: apiclient.New(apiservertest.Host, s.Client(), ""), watcher: watch, lease: a.lease.Config(t), pod: "operator", namespace: "system", check: checkTestSchema, signing: signing, metrics: a.metrics}
 	done := make(chan error, 1)
 	go func() { done <- p.operate(ctx) }()
@@ -81,7 +96,6 @@ func startControl(t *testing.T, d sqlite.Database, nodes ...core.Node) *controlA
 	})
 	synctest.Wait()
 	equal(t, a.lease.Holder() != "", true)
-	return a
 }
 
 func availableAgents() apps.DaemonSet {
@@ -217,6 +231,10 @@ func (a *controlAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			items = append(items, o)
 		}
 		enc.Encode(map[string]any{"apiVersion": "v1", "kind": "List", "metadata": map[string]string{"resourceVersion": strconv.Itoa(len(a.history))}, "items": items})
+		return
+	}
+	if r.Method == "POST" && a.refused.Load() == resource {
+		w.WriteHeader(403)
 		return
 	}
 	if len(rest) != 3 && r.Method == "POST" || r.Method == "PUT" {

@@ -36,8 +36,10 @@ type world struct {
 	n    *namespaces
 	stop func()
 	done chan struct{}
-	// logs holds what every copy of the operator logged.
+	// logs holds what every copy of the operator logged, and log what
+	// client-go logged for the last one.
 	logs *logBuffer
+	log  *apiservertest.Log
 }
 
 // logBuffer collects the operator's log. Several goroutines write to
@@ -125,7 +127,9 @@ func (w *world) start() {
 	if err != nil {
 		w.t.Fatalf("creating the dynamic client: %v", err)
 	}
-	ctx, cancel := context.WithCancel(w.t.Context())
+	logged, log := apiservertest.CaptureLog(w.t)
+	w.log = log
+	ctx, cancel := context.WithCancel(logged)
 	n := newNamespaces(client.WithContext(ctx), dialers{w.indi, w.guiders})
 	n.logs, n.sky = w.logs, w.sky.Client()
 	n.recorder = events.New(ctx, client, managedBy, events.Options{Instance: "observatory-operator-0", Log: w.logs})

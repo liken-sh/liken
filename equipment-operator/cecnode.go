@@ -24,6 +24,7 @@ import (
 
 	"github.com/liken-sh/liken/equipment-operator/cec"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // The node workload's environment.
@@ -117,6 +118,11 @@ func serveCEC(ctx context.Context, devices string) error {
 // goroutine runs the passes. mutex guards the fields that other
 // goroutines also read or write.
 type cecNode struct {
+	// passes logs a pass that fails, and troubled is true when a step of
+	// the current one failed.
+	passes   *failurelog.Log
+	troubled atomic.Bool
+
 	client *Client
 	// recorder posts the Events for the conditions that the node
 	// workload writes on a Television. When nil, it posts none.
@@ -259,7 +265,7 @@ func newCECNode(client *Client, namespace, machine string, device *cec.Device) (
 	if err != nil {
 		return nil, err
 	}
-	return &cecNode{
+	n := &cecNode{
 		client:        client,
 		namespace:     namespace,
 		machine:       machine,
@@ -281,7 +287,9 @@ func newCECNode(client *Client, namespace, machine string, device *cec.Device) (
 		pods:          &watchStore{},
 		source:        cec.InvalidPhysicalAddress,
 		sources:       make(chan struct{}, 1),
-	}, nil
+	}
+	n.passes = failurelog.LinesOf("equipment-operator", "the pass of the CEC adapter on "+machine, func(line string) { fmt.Fprintln(n.log, line) })
+	return n, nil
 }
 
 // run serves the adapter until ctx ends or a call on the adapter
@@ -426,6 +434,9 @@ func (n *cecNode) loop(ctx context.Context, started *sync.WaitGroup) error {
 			return err
 		}
 		n.report()
+		if !n.troubled.Swap(false) {
+			n.passes.Worked()
+		}
 		retry = nil
 		if wait, due := n.retryIn(); due {
 			retry = time.After(wait)
@@ -476,6 +487,13 @@ var cecAPIRetry = 10 * time.Second
 // starts sooner also retries the failed call.
 func (n *cecNode) retryLater() {
 	sendWake(n.retryRequests)
+}
+
+// retryAfter logs a failure of the pass and calls retryLater.
+func (n *cecNode) retryAfter(err error) {
+	n.troubled.Store(true)
+	n.passes.Failed(err)
+	n.retryLater()
 }
 
 // retryIn returns how long the loop waits for its next pass when no
@@ -589,8 +607,7 @@ func (n *cecNode) report() {
 	stamped := entry
 	stamped.ReportedAt = timestamp(n.now())
 	if err := ApplyCECAdapterStatus(n.client, bus, n.machine, &stamped); err != nil {
-		fmt.Fprintf(os.Stderr, "writing the entry of machine %s in CECBus %s: %v\n", n.machine, bus, err)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("writing the entry of machine %s in CECBus %s: %w", n.machine, bus, err))
 		return
 	}
 	n.mutex.Lock()
@@ -638,8 +655,7 @@ func (n *cecNode) fail(err error) {
 func (n *cecNode) liveness() podLiveness {
 	live, err := readCECPods(n.client, n.pods, n.namespace, n.now())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing the equipment-operator-cec pods in %s: %v. Until the pods can be read, the adapter on %s counts every other adapter's entry as current\n", n.namespace, err, n.machine)
-		n.retryLater()
+		n.retryAfter(fmt.Errorf("listing the equipment-operator-cec pods in %s: %w. Until the pods can be read, the adapter on %s counts every other adapter's entry as current", n.namespace, err, n.machine))
 		return podLiveness{}
 	}
 	return live

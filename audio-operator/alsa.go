@@ -202,6 +202,12 @@ type pcmDevice struct {
 // or a PipeWire node that appears or disappears does not add or remove
 // a published device.
 func readEndpoints() ([]alsaEndpoint, error) {
+	return scanEndpoints(func(err error) { fmt.Fprintln(os.Stderr, err) })
+}
+
+// scanEndpoints is readEndpoints for a caller that repeats it. failed
+// gets each failure that leaves an endpoint without its ELD.
+func scanEndpoints(failed func(error)) ([]alsaEndpoint, error) {
 	entries, err := os.ReadDir(sndDir)
 	if errors.Is(err, os.ErrNotExist) {
 		// The container of a pod whose claim has only a Bluetooth media
@@ -232,12 +238,12 @@ func readEndpoints() ([]alsaEndpoint, error) {
 	}
 
 	for card, devices := range byCard {
-		blocks, err := readELDElements(card)
+		blocks, err := readELDElements(card, failed)
 		if err != nil {
 			// A card whose control node cannot be read still plays sound,
 			// so its endpoints are published without ELD data, as analog
 			// or USB endpoints.
-			fmt.Fprintf(os.Stderr, "reading the ELD elements of card %d: %v\n", card, err)
+			failed(fmt.Errorf("reading the ELD elements of card %d: %w", card, err))
 		}
 		identity := readCardIdentity(card)
 		for _, device := range devices {
@@ -267,7 +273,7 @@ func readEndpoints() ([]alsaEndpoint, error) {
 // card that has an ELD element, keyed by PCM device number. The value
 // is nil when the driver has no valid block, as for a pin with no
 // monitor, and when the block cannot be read or parsed.
-func readELDElements(card int) (map[int]*eld, error) {
+func readELDElements(card int, failed func(error)) (map[int]*eld, error) {
 	control, err := os.Open(fmt.Sprintf("%s/controlC%d", sndDir, card))
 	if err != nil {
 		return nil, err
@@ -289,7 +295,7 @@ func readELDElements(card int) (map[int]*eld, error) {
 
 		raw, err := readBytesElement(control, id)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the ELD of card %d device %d: %v\n", card, device, err)
+			failed(fmt.Errorf("reading the ELD of card %d device %d: %w", card, device, err))
 			continue
 		}
 		if len(raw) == 0 {
@@ -297,7 +303,7 @@ func readELDElements(card int) (map[int]*eld, error) {
 		}
 		block, err := parseELD(raw)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "parsing the ELD of card %d device %d: %v\n", card, device, err)
+			failed(fmt.Errorf("parsing the ELD of card %d device %d: %w", card, device, err))
 			continue
 		}
 		blocks[device] = &block

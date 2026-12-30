@@ -13,13 +13,13 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 	"unicode/utf8"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // followUpDelay is how long the loop waits before the next pass while
@@ -83,6 +83,9 @@ type inventory struct {
 	// Peripherals for. It does nothing until main sets it.
 	follow func(adapterKey string)
 
+	// failures is the log of the operator, which the relays write to too.
+	failures *failurelog.Log
+
 	// metrics is this operator's Prometheus registry. A nil value
 	// records nothing, so a test that checks no metric leaves it unset.
 	metrics *metrics
@@ -121,6 +124,7 @@ func newInventory(client *apiclient.Client, radio radio, inputRelays *relays, no
 		client:    client,
 		radio:     radio,
 		relays:    inputRelays,
+		failures:  inputRelays.failures,
 		nodeName:  nodeName,
 		namespace: namespace,
 		now:       time.Now,
@@ -232,7 +236,7 @@ func (i *inventory) reconcile() inventoryPass {
 		// is still there. The adapter-present gauge keeps its value from
 		// the last valid read, and bluetooth_observation_valid reports
 		// that this reading is stale.
-		fmt.Fprintf(os.Stderr, "reading the radio: %v\n", err)
+		i.failures.Failedf("reading the radio: %w", err)
 		pass.ok = false
 		return pass
 	}
@@ -251,7 +255,7 @@ func (i *inventory) reconcile() inventoryPass {
 	// other direction, from this radio to a bonded speaker.
 	if snapshot.Adapter.Powered && !snapshot.Adapter.Connectable {
 		if err := i.radio.SetAdapterConnectable(true); err != nil {
-			fmt.Fprintf(os.Stderr, "making the adapter connectable: %v\n", err)
+			i.failures.Failedf("making the adapter connectable: %w", err)
 			pass.ok = false
 		}
 	}
@@ -262,7 +266,7 @@ func (i *inventory) reconcile() inventoryPass {
 	started, err := readStartedPrivacy(i.settings)
 	switch {
 	case err != nil:
-		fmt.Fprintf(os.Stderr, "reading the privacy that bluetoothd started with: %v\n", err)
+		i.failures.Failedf("reading the privacy that bluetoothd started with: %w", err)
 		i.privacy = ""
 		pass.ok = false
 	case started == "":
@@ -276,7 +280,7 @@ func (i *inventory) reconcile() inventoryPass {
 	adapter, err := i.ensureAdapter(snapshot.Adapter)
 	i.metrics.timeReconcile(adapterKind, adapterStart, i.now())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reconciling the Adapter for %s: %v\n", snapshot.Adapter.Address, err)
+		i.failures.Failedf("reconciling the Adapter for %s: %w", snapshot.Adapter.Address, err)
 		i.metrics.countReconcileError(adapterKind)
 		pass.ok = false
 		return pass

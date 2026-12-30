@@ -20,6 +20,7 @@ import (
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/observatory-operator/indi"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
@@ -47,11 +48,15 @@ type runner struct {
 	claimed     *skyPath
 	idle        bool
 	warnedNoBox bool
+	// passes logs a pass that fails.
+	passes *failurelog.Log
 }
 
 func newRunner(o *operator, res *observatory.Reservation) *runner {
+	name := fmt.Sprintf("%s: reservation %s/%s", managedBy, res.Metadata.Namespace, res.Metadata.Name)
 	return &runner{
-		o: o, namespace: res.Metadata.Namespace, name: res.Metadata.Name, res: res,
+		passes: failurelog.Lines(name, func(line string) { fmt.Fprintln(o.logs, line) }),
+		o:      o, namespace: res.Metadata.Namespace, name: res.Metadata.Name, res: res,
 		centering: o.centering, guiding: o.guiding,
 	}
 }
@@ -92,17 +97,16 @@ func (r *runner) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		wake := r.o.changed.wait()
 		again, err := r.pass(ctx)
+		r.passes.Result(err)
 		switch {
 		case ctx.Err() != nil:
 			return
 		case isSkyError(err):
-			r.logf("%v", err)
 			// No change to a watched object brings sky back. The pass's
 			// own status writes are such changes, and would start the
 			// next pass at once.
 			sleep(ctx, retryWait, nil)
 		case err != nil:
-			r.logf("%v", err)
 			sleep(ctx, retryWait, wake)
 		case !again:
 			sleep(ctx, r.riseWait(), wake)

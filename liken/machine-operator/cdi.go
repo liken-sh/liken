@@ -178,7 +178,7 @@ func refreshDeviceInventory(sysRoot string, out *passOutcome, notes machineEvent
 		// Without the list, no unplugged device of a prepared claim is
 		// marked, so the slice does not taint it. The failure makes the
 		// pass retry.
-		fmt.Fprintf(os.Stderr, "device inventory: reading the CDI directory: %v\n", err)
+		out.failedf("device inventory: reading the CDI directory: %w", err)
 		out.fail("reading the CDI directory", err)
 		return inventory
 	}
@@ -188,7 +188,7 @@ func refreshDeviceInventory(sysRoot string, out *passOutcome, notes machineEvent
 			continue
 		}
 		if err := inventory.refreshCDISpec(claimUID, out, notes); err != nil {
-			fmt.Fprintf(os.Stderr, "device inventory: refreshing claim %s: %v\n", claimUID, err)
+			out.failedf("device inventory: refreshing claim %s: %w", claimUID, err)
 			out.fail("refreshing the CDI specification of claim "+claimUID, err)
 		}
 	}

@@ -10,7 +10,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	certificatesv1 "k8s.io/api/certificates/v1"
@@ -20,6 +19,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/kubernetes/podcertificates"
@@ -127,6 +127,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		signer.Run(ctx)
 	}()
 
+	passes := failurelog.Lines("mqtt-operator", failurelog.To(o.log))
 	var retry <-chan time.Time
 	for {
 		select {
@@ -151,8 +152,9 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		if !o.ready(collections) {
 			continue
 		}
-		if err := o.pass(); err != nil {
-			fmt.Fprintf(o.log, "mqtt-operator: %v\n", err)
+		err := o.pass()
+		passes.Result(err)
+		if err != nil {
 			retry = time.After(retryDelay)
 		}
 	}

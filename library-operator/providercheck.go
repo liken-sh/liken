@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -123,7 +122,7 @@ func (o *operator) checkProviders(ctx context.Context, providers []MetadataProvi
 		err := o.checkProvider(ctx, provider, now)
 		o.metrics.observeReconcile(kindMetadataProvider, time.Since(started), err)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "checking the metadata provider %s/%s: %v\n",
+			o.failures.Failedf("checking the metadata provider %s/%s: %w",
 				provider.Metadata.Namespace, provider.Metadata.Name, err)
 		}
 	}

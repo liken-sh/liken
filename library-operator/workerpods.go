@@ -46,9 +46,7 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"maps"
-	"os"
 	"slices"
 )
 
@@ -85,7 +83,7 @@ func (o *operator) deleteCountedWorkerPods(ctx context.Context, pods []Pod) {
 			continue
 		}
 		if err := DeletePod(ctx, o.client, pod.Metadata.Namespace, pod.Metadata.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "deleting the finished worker pod %s/%s: %v\n",
+			o.failures.Failedf("deleting the finished worker pod %s/%s: %w",
 				pod.Metadata.Namespace, pod.Metadata.Name, err)
 			continue
 		}

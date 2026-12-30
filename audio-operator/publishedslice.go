@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -40,7 +39,7 @@ func (r *reconciler) publishedDevices(ctx context.Context) ([]SliceDevice, error
 	}
 	slice, err := readPublishedSlice(r.client, r.nodeName)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		r.failures.Failed(err)
 		if !waitToRetry(ctx) {
 			return nil, err
 		}

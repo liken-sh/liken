@@ -16,7 +16,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -464,7 +463,7 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 		owners = []OwnerReference{catalogObjectOwner(catalog)}
 	}
 	if err := o.standPeopleConfigMap(ctx, namespace, owners, people); err != nil {
-		fmt.Fprintf(os.Stderr, "standing the people of %s: %v\n", namespace, err)
+		o.failures.Failedf("standing the people of %s: %w", namespace, err)
 	}
 	inNamespace := []Library{}
 	for index := range libraries {
@@ -494,7 +493,7 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 				continue
 			}
 			if err := DeletePod(ctx, o.client, namespace, screenPodName(name)); err != nil {
-				fmt.Fprintf(os.Stderr, "stopping the screen of %s/%s: %v\n", namespace, name, err)
+				o.failures.Failedf("stopping the screen of %s/%s: %w", namespace, name, err)
 			}
 			continue
 		}
@@ -502,7 +501,7 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 		// pass that has just deleted both creates them on the next one.
 		recovered, err := o.recoverUnschedulableScreen(ctx, player, standing[screenPodName(name)], now)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "recovering the screen of %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("recovering the screen of %s/%s: %w", namespace, name, err)
 			continue
 		}
 		if recovered {
@@ -516,14 +515,14 @@ func (o *operator) reconcileScreens(ctx context.Context, namespace string, catal
 				continue
 			}
 			if artSize, err = o.standScreenClaim(ctx, player, catalog); err != nil {
-				fmt.Fprintf(os.Stderr, "standing the claim of the screen of %s/%s: %v\n",
+				o.failures.Failedf("standing the claim of the screen of %s/%s: %w",
 					namespace, name, err)
 				continue
 			}
 		}
 		desired := buildScreenPod(player, inNamespace, catalog, artSize, o.browserImage, o.jobBus(), o.household)
 		if _, err := o.standPod(ctx, desired, now); err != nil {
-			fmt.Fprintf(os.Stderr, "standing the screen of %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("standing the screen of %s/%s: %w", namespace, name, err)
 		}
 	}
 }

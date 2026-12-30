@@ -10,6 +10,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/tools/cache"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
@@ -20,11 +21,16 @@ import (
 // rejected that did not set sendInitialEvents.
 type undefined struct {
 	defined      atomic.Bool
+	unavailable  atomic.Bool
 	collection   http.Handler
 	plainWatches atomic.Int64
 }
 
 func (u *undefined) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if u.unavailable.Load() {
+		http.Error(w, "the API server is starting", http.StatusServiceUnavailable)
+		return
+	}
 	if !u.defined.Load() {
 		query := r.URL.Query()
 		if query.Get("watch") == "true" && query.Get("sendInitialEvents") == "" {
@@ -38,11 +44,7 @@ func (u *undefined) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func undefinedWatcher(t *testing.T, server *undefined) dynamic.Interface {
 	t.Helper()
-	client, err := dynamic.NewForConfig(apiservertest.Start(t, server).Config())
-	if err != nil {
-		t.Fatalf("creating the dynamic client: %v", err)
-	}
-	return client
+	return dynamicClient(t, apiservertest.Start(t, server))
 }
 
 // While the CRD does not exist, the store is ready, empty, and Absent,
@@ -168,4 +170,127 @@ func TestQuietWatchClosesWhenItsContextEnds(t *testing.T) {
 			t.Fatal("quietWatch is still open after its context ended, want it closed")
 		}
 	})
+}
+
+// A kind that the operator has read can be missing from the API server's
+// answers for a moment, while the server starts. The API server deletes the
+// objects of a kind before the kind itself, so while the store has objects, a
+// 404 says little.
+func TestTheStoreKeepsItsObjectsThroughABriefAbsence(t *testing.T) {
+	for _, lasts := range []time.Duration{2 * time.Second, heldAbsentAfter - time.Minute} {
+		t.Run(lasts.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
+				server.defined.Store(true)
+				fake := apiservertest.Start(t, server)
+				var deleted atomic.Int64
+				c := Start(t.Context(), dynamicClient(t, fake), Source{Resource: thingResource}, Options{
+					Absent:  apierrors.IsNotFound,
+					Handler: cache.ResourceEventHandlerFuncs{DeleteFunc: func(any) { deleted.Add(1) }},
+				})
+				time.Sleep(time.Minute)
+
+				server.defined.Store(false)
+				fake.SetDown(true)
+				fake.SetDown(false)
+				time.Sleep(lasts)
+				synctest.Wait()
+				if c.View().Absent || len(c.View().Store.List()) != 1 {
+					t.Errorf("Absent is %t with %d objects, want false with 1", c.View().Absent, len(c.View().Store.List()))
+				}
+
+				server.defined.Store(true)
+				time.Sleep(2 * time.Minute)
+				synctest.Wait()
+				if !c.Synced() || c.View().Absent || len(c.View().Store.List()) != 1 || deleted.Load() != 0 {
+					t.Errorf("Synced is %t, Absent is %t, and the handler heard of %d deletions, want true, false, and 0", c.Synced(), c.View().Absent, deleted.Load())
+				}
+			})
+		})
+	}
+}
+
+// Somebody can remove a CRD while no watch is open, and then no event reports
+// the end of its objects.
+func TestAKindThatStaysAwayIsAbsent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
+		server.defined.Store(true)
+		fake := apiservertest.Start(t, server)
+		c := Start(t.Context(), dynamicClient(t, fake), Source{Resource: thingResource}, Options{Absent: apierrors.IsNotFound})
+		time.Sleep(time.Minute)
+
+		server.defined.Store(false)
+		fake.SetDown(true)
+		fake.SetDown(false)
+		time.Sleep(heldAbsentAfter + time.Minute)
+		synctest.Wait()
+		if !c.View().Absent || !c.Synced() || len(c.View().Store.List()) != 0 {
+			t.Errorf("Absent is %t and Synced is %t with %d objects, want true and true with none", c.View().Absent, c.Synced(), len(c.View().Store.List()))
+		}
+
+		server.defined.Store(true)
+		time.Sleep(defaultAbsentRecheck + time.Minute)
+		synctest.Wait()
+		if c.View().Absent || len(c.View().Store.List()) != 1 {
+			t.Errorf("Absent is %t with %d objects after the kind returned, want false with 1", c.View().Absent, len(c.View().Store.List()))
+		}
+	})
+}
+
+// An operator that starts while the API server starts has no objects to keep.
+func TestAbsentAfterWaitsForASecondAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
+		options := Options{Absent: apierrors.IsNotFound, AbsentAfter: 10 * time.Second}
+		client := undefinedWatcher(t, server)
+		c := Start(t.Context(), client, Source{Resource: thingResource}, options)
+		time.Sleep(options.AbsentAfter - time.Second)
+		synctest.Wait()
+		if c.View().Absent || c.Synced() {
+			t.Errorf("Absent is %t and Synced is %t before the end of AbsentAfter, want false and false", c.View().Absent, c.Synced())
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if !c.View().Absent || !c.Synced() {
+			t.Errorf("Absent is %t and Synced is %t after AbsentAfter, want true and true", c.View().Absent, c.Synced())
+		}
+	})
+}
+
+// A store that is empty because the kind is missing says nothing about the objects
+// when the API server then answers with another error, as while it restarts.
+func TestAnotherErrorDoesntEndAnAbsence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
+		fake := apiservertest.Start(t, server)
+		c := Start(t.Context(), dynamicClient(t, fake), Source{Resource: thingResource}, Options{Absent: apierrors.IsNotFound})
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if !c.View().Absent {
+			t.Fatal("Absent is false, want true while the kind is missing")
+		}
+		server.unavailable.Store(true)
+		time.Sleep(defaultAbsentRecheck + time.Minute)
+		synctest.Wait()
+		if !c.View().Absent {
+			t.Errorf("Absent is false with %d objects, want true until the API server says something about the kind", len(c.View().Store.List()))
+		}
+		server.defined.Store(true)
+		server.unavailable.Store(false)
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if c.View().Absent || len(c.View().Store.List()) != 1 {
+			t.Errorf("Absent is %t with %d objects after the kind came, want false with 1", c.View().Absent, len(c.View().Store.List()))
+		}
+	})
+}
+
+func dynamicClient(t *testing.T, server *apiservertest.Server) dynamic.Interface {
+	t.Helper()
+	client, err := dynamic.NewForConfig(server.Config())
+	if err != nil {
+		t.Fatalf("creating the dynamic client: %v", err)
+	}
+	return client
 }

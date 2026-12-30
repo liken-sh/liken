@@ -19,6 +19,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/studio-operator/behringer/behringertest"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
@@ -42,7 +43,10 @@ device.attributes["audio.liken.sh"].?product.orValue("") == "00d4"`
 
 // world is the API server and the network that an operator runs in.
 type world struct {
-	api     *fakeAPI
+	api *fakeAPI
+	log *apiservertest.Log
+	// passes has the lines about passes that failed.
+	passes  apiservertest.Log
 	network *behringertest.Network
 	mixer   *behringertest.Mixer
 	metrics *metrics
@@ -69,10 +73,13 @@ func (w *world) run(t *testing.T) {
 	}
 	recorder := events.New(t.Context(), client, component, events.Options{Instance: operatorPodName, Log: io.Discard})
 	operator := newOperator(client, w.network.Dial, recorder, w.metrics)
+	operator.passes = failurelog.Lines(component, failurelog.To(&w.passes))
+	ctx, log := apiservertest.CaptureLog(t)
+	w.log = log
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		operator.run(t.Context(), watcher)
+		operator.run(ctx, watcher)
 	}()
 	t.Cleanup(func() { <-done })
 	w.waitForIdle()

@@ -103,7 +103,7 @@ func refreshOSPods(r *fleetReader, machines []machine.Machine, operatorVersion s
 			var err error
 			version, err = daemonSetVersion(r, name)
 			if err != nil {
-				fmt.Printf("reading the DaemonSet %s to evict its old pods: %v\n", name, err)
+				r.failedf("reading the DaemonSet %s to evict its old pods: %w", name, err)
 				complete = false
 				continue
 			}
@@ -139,13 +139,13 @@ func refreshDaemonSetPods(r *fleetReader, machines []machine.Machine, name, dsVe
 	overduePods *overduePodReports, now time.Time) bool {
 	pods, err := r.daemonSetPods(name)
 	if err != nil {
-		fmt.Printf("listing the pods of the DaemonSet %s to evict the old ones: %v\n", name, err)
+		r.failedf("listing the pods of the DaemonSet %s to evict the old ones: %w", name, err)
 		return false
 	}
 	overduePods.reportOverdue(pods, now)
 	for _, p := range decideRefresh(dsVersion, machines, pods) {
 		if err := kubernetes.EvictPod(r.client, p); err != nil {
-			fmt.Printf("evicting the pod %s: %v\n", p.Metadata.Name, err)
+			r.failedf("evicting the pod %s: %w", p.Metadata.Name, err)
 		} else {
 			fmt.Printf("evicted the pod %s on %s because it was created from the template of an older release than %s, so the DaemonSet creates it again\n",
 				p.Metadata.Name, p.Spec.NodeName, dsVersion)

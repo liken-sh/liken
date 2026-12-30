@@ -47,6 +47,7 @@ func reconcileFixture(t *testing.T, sysfs string, devices ...fakeHID) (*publishe
 		nodeName: "liken-1",
 		owner:    testOwner(),
 		relays:   relaysFor(t, devices...),
+		failures: newFailures(),
 	}, fixture
 }
 

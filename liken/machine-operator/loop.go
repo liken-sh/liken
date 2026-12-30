@@ -155,7 +155,7 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 		if clockOnly {
 			cause = causeFacts
 		}
-		out := &passOutcome{}
+		out := &passOutcome{log: l.objects.failureLog()}
 		l.layer.observeWake(cause)
 
 		// passDeadline is shorter than stuckAfter, so a pass with slow
@@ -196,7 +196,7 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 				out.failSoon("watching for restart completion", err)
 			}
 			if err := factsWatch.sync(); err != nil {
-				fmt.Fprintf(os.Stderr, "syncing the facts watch: %v\n", err)
+				out.failedf("syncing the facts watch: %w", err)
 				out.failSoon("syncing the facts watch", err)
 			}
 			err = reconcile(objects, current, l.clusterName, l.fetcher, l.layer, out)
@@ -219,6 +219,14 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 			reportRepairs(out.writes, machineEvents{recorder: l.objects.recorder, machine: machineReference(current)}, l.layer)
 		}
 
+		if len(out.failures) > 0 {
+			l.objects.failedf("the pass did not finish, and retries: %s", describeUnfinished(out.failures))
+		}
+		// A clock pass skips the steps that can fail.
+		if !clockOnly {
+			l.objects.failureLog().Done()
+		}
+
 		// One timer schedules both the retry and each step's requested
 		// rerun.
 		// Each pass sets it from its own outcome, so a pass that finishes
@@ -230,10 +238,6 @@ func (l *loop) run(ctx context.Context, current *machine.Machine) error {
 		if at, ok := l.retry.next(out, time.Now()); ok {
 			retry = time.NewTimer(time.Until(at))
 			retryC = retry.C
-			if len(out.failures) > 0 {
-				fmt.Printf("the pass did not finish %s, and retries in %s\n",
-					describeUnfinished(out.failures), max(0, time.Until(at)).Round(10*time.Millisecond))
-			}
 		}
 		// The backstop counts from the end of the last full pass. It stays
 		// stopped while a retry is pending, because a backstop pass

@@ -31,13 +31,19 @@ type operatorWorld struct {
 	peers *fakePeers
 	o     *operator
 	logs  *lockedLog
+	log   *apiservertest.Log
 }
 
 // startWorkloads runs the operator's loops until the test ends. change
 // modifies the operator before the loops start.
 func startWorkloads(t *testing.T, change func(o *operator)) *operatorWorld {
 	t.Helper()
-	api := startFakeAPI(t)
+	return startWorkloadsOn(t, startFakeAPI(t), change)
+}
+
+// startWorkloadsOn is startWorkloads with an API server that a test prepared.
+func startWorkloadsOn(t *testing.T, api *fakeAPI, change func(o *operator)) *operatorWorld {
+	t.Helper()
 	client := apiclient.New(apiservertest.Host, api.server.Client(), "")
 	recorder := events.New(t.Context(), client, managedBy, events.Options{Instance: operatorPodName, Log: io.Discard})
 	logs := &lockedLog{}
@@ -48,13 +54,14 @@ func startWorkloads(t *testing.T, change func(o *operator)) *operatorWorld {
 	if change != nil {
 		change(o)
 	}
+	ctx, log := apiservertest.CaptureLog(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		o.run(t.Context(), api.watcher(t))
+		o.run(ctx, api.watcher(t))
 	}()
 	t.Cleanup(func() { <-done })
-	return &operatorWorld{api: api, peers: peers, o: o, logs: logs}
+	return &operatorWorld{api: api, peers: peers, o: o, logs: logs, log: log}
 }
 
 // settle lets every loop run its pending passes and the Event recorder

@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
@@ -108,7 +107,7 @@ func (o *operator) standClientAccount(ctx context.Context, namespace string) (bl
 	if err != nil {
 		// A refused create, or a read that failed, holds the namespace's
 		// client pods for this pass, and the next pass tries again.
-		fmt.Fprintf(os.Stderr, "standing the ServiceAccount and the RoleBinding %s in %s: %v\n",
+		o.failures.Failedf("standing the ServiceAccount and the RoleBinding %s in %s: %w",
 			clientAccountName, namespace, err)
 		verdict = blocker{reason: reasonServiceAccountNotCreated, message: fmt.Sprintf(
 			"creating the ServiceAccount and the RoleBinding %s in %s: %v, so the operator creates no pod that connects to the broker there",

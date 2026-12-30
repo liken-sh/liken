@@ -4,6 +4,7 @@ package main
 // once, on the pass that first acts on the new generation.
 
 import (
+	"net/http"
 	"testing"
 )
 
@@ -32,5 +33,23 @@ func TestASpecEditLeavesOneLineAcrossPasses(t *testing.T) {
 				t.Errorf("lines = %q, want %d in:\n%s", found, c.want, logged)
 			}
 		})
+	}
+}
+
+// Without the write, each pass finds the same generation that the status has
+// not observed.
+func TestAnEditIsLoggedOnceWhileTheStatusCannotBeWritten(t *testing.T) {
+	cluster := newFakeCluster()
+	library := boundHouse(cluster)
+	library.Metadata.Generation = 2
+	library.Status.Conditions = []Condition{{Type: conditionReady, ObservedGeneration: 1}}
+	cluster.broken[http.MethodPut+" "+libraryPath("house", "movies")+"/status"] = http.StatusForbidden
+	operator, logged := loggingOperator(t, cluster)
+
+	operator.pass()
+	operator.pass()
+
+	if found := linesWith(logged, "acting on spec generation 2"); len(found) != 1 {
+		t.Errorf("lines = %q, want one in:\n%s", found, logged)
 	}
 }

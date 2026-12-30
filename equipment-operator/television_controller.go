@@ -9,7 +9,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"reflect"
 	"slices"
 )
@@ -25,20 +24,17 @@ import (
 func (c *cecBusController) passTelevisions(buses []CECBus, live podLiveness) {
 	televisions, err := readTelevisions(c.client, c.televisions)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing Televisions: %v\n", err)
-		c.retryLater()
+		c.retryLater(fmt.Errorf("listing Televisions: %w", err))
 		return
 	}
 	displays, err := readDisplays(c.client, c.displays)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing Displays: %v\n", err)
-		c.retryLater()
+		c.retryLater(fmt.Errorf("listing Displays: %w", err))
 		return
 	}
 	receivers, err := readReceivers(c.client, c.receivers)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing Receivers: %v\n", err)
-		c.retryLater()
+		c.retryLater(fmt.Errorf("listing Receivers: %w", err))
 		return
 	}
 	byName := map[string]*CECBus{}
@@ -51,8 +47,7 @@ func (c *cecBusController) passTelevisions(buses []CECBus, live podLiveness) {
 	}
 	for _, name := range prune {
 		if err := DeleteTelevision(c.client, name); err != nil {
-			fmt.Fprintf(os.Stderr, "pruning Television %s: %v\n", name, err)
-			c.retryLater()
+			c.retryLater(fmt.Errorf("pruning Television %s: %w", name, err))
 			continue
 		}
 		why := replacedBy(televisions.Items, name)
@@ -77,8 +72,7 @@ func (c *cecBusController) passTelevisions(buses []CECBus, live podLiveness) {
 			continue
 		}
 		if err := ApplyTelevisionDerived(c.client, television.Metadata.Name, derived); err != nil {
-			fmt.Fprintf(os.Stderr, "writing the status of Television %s: %v\n", television.Metadata.Name, err)
-			c.retryLater()
+			c.retryLater(fmt.Errorf("writing the status of Television %s: %w", television.Metadata.Name, err))
 			continue
 		}
 		postTransitions(c.recorder, reference("Television", television.Metadata), television.Status.Conditions, derived.conditions())
@@ -91,8 +85,7 @@ func (c *cecBusController) passTelevisions(buses []CECBus, live podLiveness) {
 func (c *cecBusController) createDiscoveredTelevision(bus string, found *CECBus) {
 	created, err := CreateDiscoveredTelevision(c.client, bus)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "creating Television %s: %v\n", discoveredTelevisionName(bus), err)
-		c.retryLater()
+		c.retryLater(fmt.Errorf("creating Television %s: %w", discoveredTelevisionName(bus), err))
 		return
 	}
 	if !created {

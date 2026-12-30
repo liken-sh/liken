@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // The five image overrides. A variable that is set wins over the
@@ -225,6 +227,9 @@ type operator struct {
 	// The Libraries whose objects from an earlier release this process has
 	// deleted, keyed the way the report desk keys a Library.
 	legacyRetired map[string]bool
+	// announced has the generation of each Library that the log names. The status
+	// can't say so while the API server refuses the write.
+	announced map[string]int64
 
 	// The count of every work list the broker retains (worklistdesk.go).
 	workLists *workLists
@@ -259,6 +264,10 @@ type operator struct {
 	// passreads.go holds the rule for. It is nil between passes, so a caller
 	// outside a pass reads each object by name.
 	reads *passReads
+
+	// failures logs what a pass can't do. The next pass tries it again after ten
+	// seconds.
+	failures *failurelog.Log
 
 	// The Prometheus registry and the address it answers on. A nil
 	// metrics or an empty address is the disabled state: run starts no
@@ -320,6 +329,7 @@ func newOperator(client *apiclient.Client, stamped images,
 		backfillStands:   map[string]cleanupStand{},
 		failedStands:     map[string]cleanupStand{},
 		legacyRetired:    map[string]bool{},
+		announced:        map[string]int64{},
 		workListsTaken:   map[string]string{},
 
 		perNodeClasses: map[string]bool{},
@@ -327,6 +337,7 @@ func newOperator(client *apiclient.Client, stamped images,
 		providerClient: &http.Client{Timeout: providerCheckTimeout},
 		providerCalls:  map[string]providerCall{},
 		log:            os.Stdout,
+		failures:       failurelog.Lines(operatorDeployment, failurelog.To(os.Stderr)),
 	}
 	// The operator names no will, because no message of its own says
 	// that it is gone: its retained marks stay true while it restarts.
@@ -360,6 +371,11 @@ func newOperator(client *apiclient.Client, stamped images,
 	return library
 }
 
+// errNotInstalled is the answer for a kind of another component that the
+// cluster doesn't have. It is no failure, because each component runs without
+// the others.
+var errNotInstalled = errors.New("the cluster does not have this kind")
+
 // Pass reconciles every Library in the cluster against its namespace's
 // Catalog, then stands the pods of each namespace that holds
 // a Catalog. That is the namespace's work and not one Library's. A
@@ -381,16 +397,22 @@ func (o *operator) pass() {
 	// is read again on the next pass.
 	clear(o.perNodeClasses)
 
+	defer o.failures.Done()
+	unread := func(what string, err error) {
+		if !errors.Is(err, errNotInstalled) {
+			o.failures.Failedf("%s: %w", what, err)
+		}
+	}
 	libraries, err := o.watched.readLibraries(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the libraries: %v\n", err)
+		unread("reading the libraries", err)
 		return
 	}
 	// The Catalog decides whether a Library proceeds, so the pass reads
 	// the collection before it reconciles a Library, not after.
 	catalogs, err := o.watched.readCatalogs(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the catalogs: %v\n", err)
+		unread("reading the catalogs", err)
 		return
 	}
 	// The Players are read after the Catalogs and reported the same
@@ -399,7 +421,7 @@ func (o *operator) pass() {
 	// scanned and still reported.
 	players, err := o.watched.readPlayers()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the players: %v\n", err)
+		unread("reading the players", err)
 		players = &PlayerList{}
 	}
 	// The household zone is one setting per cluster, read once for the
@@ -407,7 +429,7 @@ func (o *operator) pass() {
 	// has not been read reads as no zone, and the screens stay on UTC until the next pass.
 	preferences, err := o.watched.readMediaPreferences()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the media preferences: %v\n", err)
+		unread("reading the media preferences", err)
 		preferences = &MediaPreferencesList{}
 	}
 	o.household = householdSpec(preferences)
@@ -419,18 +441,18 @@ func (o *operator) pass() {
 	// pass, because without them it cannot tell what is running.
 	jobs, err := o.watched.readWorkerJobs(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the worker jobs: %v\n", err)
+		unread("reading the worker jobs", err)
 		return
 	}
 	// The pods of the Jobs say why a Job has not started.
 	jobPods, err := o.watched.readJobPods()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the pods of the library jobs: %v\n", err)
+		unread("reading the pods of the library jobs", err)
 		return
 	}
 	reads, err := readPass(o.watched)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the claims, volumes, and pods the pass stands: %v\n", err)
+		unread("reading the claims, volumes, and pods the pass stands", err)
 		return
 	}
 	o.reads = reads
@@ -441,7 +463,7 @@ func (o *operator) pass() {
 	// libraries are still scanned and still reported.
 	providers, err := o.watched.readMetadataProviders(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the metadata providers: %v\n", err)
+		unread("reading the metadata providers", err)
 		providers = &MetadataProviderList{}
 	}
 	// The Plays and the people of the whole cluster, for the progress
@@ -452,12 +474,12 @@ func (o *operator) pass() {
 	plays, err := o.watched.readPlays()
 	playsRead := err == nil
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the plays: %v\n", err)
+		unread("reading the plays", err)
 		plays = &PlayList{}
 	}
 	people, err := o.watched.readPeople()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reading the people: %v\n", err)
+		unread("reading the people", err)
 		people = &PersonList{}
 	}
 	byNamespace := catalogsByNamespace(catalogs.Items)
@@ -474,7 +496,7 @@ func (o *operator) pass() {
 	// counted them. A failed read deletes nothing this pass, and the next
 	// pass reads the pods again.
 	if workerPods, err := o.watched.readWorkerPods(); err != nil {
-		fmt.Fprintf(os.Stderr, "reading the worker pods: %v\n", err)
+		unread("reading the worker pods", err)
 	} else {
 		o.deleteCountedWorkerPods(ctx, workerPods.Items)
 	}
@@ -501,7 +523,7 @@ func (o *operator) pass() {
 			err := o.depart(ctx, library, choice, jobs.Items)
 			o.metrics.observeReconcile(kindLibrary, time.Since(started), err)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "departing library %s/%s: %v\n", namespace, name, err)
+				o.failures.Failedf("departing library %s/%s: %w", namespace, name, err)
 			}
 			continue
 		}
@@ -509,7 +531,7 @@ func (o *operator) pass() {
 		err := o.reconcile(ctx, library, choice, jobs.Items, jobPods.Items, checked, now)
 		o.metrics.observeReconcile(kindLibrary, time.Since(started), err)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reconciling library %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("reconciling library %s/%s: %w", namespace, name, err)
 		}
 	}
 	// The collection this pass read is the whole set of Libraries, so
@@ -527,7 +549,7 @@ func (o *operator) pass() {
 		// again at the next subscribe, and the pass after it clears
 		// again.
 		if err := o.clearLibraryTopics(ctx, namespace, name); err != nil {
-			fmt.Fprintf(os.Stderr, "clearing the topics of the departed library %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("clearing the topics of the departed library %s/%s: %w", namespace, name, err)
 		}
 		o.metrics.dropLibrary(name)
 	}
@@ -535,6 +557,11 @@ func (o *operator) pass() {
 	for key := range o.cleanupStands {
 		if !live[key] {
 			delete(o.cleanupStands, key)
+		}
+	}
+	for key := range o.announced {
+		if !live[key] {
+			delete(o.announced, key)
 		}
 	}
 	for key := range o.legacyRetired {
@@ -589,7 +616,7 @@ func (o *operator) pass() {
 	// The sweep goes last, after every reconcile, so a sweep the server
 	// refuses costs the pass its volume cleanup and nothing else.
 	if err := o.sweepReleasedVolumes(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "sweeping the released volumes: %v\n", err)
+		o.failures.Failedf("sweeping the released volumes: %w", err)
 	}
 }
 

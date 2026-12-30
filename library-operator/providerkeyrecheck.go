@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"maps"
-	"os"
 	"time"
 )
 
@@ -33,7 +31,7 @@ func (o *operator) confirmProviderKeys(ctx context.Context, library *Library, pr
 		}
 		o.noteProviderCall(provider, now, verdict)
 		if err := o.writeProviderVerdict(ctx, provider, verdict, now); err != nil {
-			fmt.Fprintf(os.Stderr, "writing the metadata provider %s/%s: %v\n",
+			o.failures.Failedf("writing the metadata provider %s/%s: %w",
 				provider.Metadata.Namespace, provider.Metadata.Name, err)
 		}
 		delete(confirmed, key)

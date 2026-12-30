@@ -21,6 +21,12 @@ package informer
 // installed between the list and the watch, the API server would accept
 // that watch, the reflector would resume from no version, and an object
 // deleted while no watch was open would stay in the store.
+//
+// A 404 can also be brief, for example while an API server starts. The
+// API server deletes the objects of a kind before the kind itself, so a
+// watch that ends with a removed CRD leaves an empty store. While the
+// store has objects, the informer therefore keeps them and asks again,
+// and takes the kind for absent only after heldAbsentAfter.
 
 import (
 	"cmp"
@@ -40,11 +46,24 @@ import (
 // interval.
 const defaultAbsentRecheck = 5 * time.Minute
 
+// heldAbsentAfter is how long the API server must answer that a
+// collection is absent while the store has objects of it. A CRD can be
+// removed while no watch is open, and then no event reports the end of
+// its objects.
+const heldAbsentAfter = 5 * time.Minute
+
+// longestAsk is the longest pause between two lists of a collection that
+// may be absent. The first pause is a second, and each one doubles.
+const longestAsk = 30 * time.Second
+
 // absence is the part of Options that handles an absent collection. In
 // the zero value, matches is nil, so every list error is a failure.
 type absence struct {
 	matches func(error) bool
 	recheck time.Duration
+
+	// after is Options.AbsentAfter.
+	after time.Duration
 
 	// first replaces recheck until firstEnds.
 	first     time.Duration
@@ -61,7 +80,7 @@ func (o Options) absence() absence {
 	if recheck == 0 {
 		recheck = defaultAbsentRecheck
 	}
-	return absence{matches: o.Absent, recheck: recheck, first: cmp.Or(o.AbsentRecheckAtFirst, recheck), firstEnds: time.Now().Add(firstRechecks)}
+	return absence{matches: o.Absent, recheck: recheck, after: o.AbsentAfter, first: cmp.Or(o.AbsentRecheckAtFirst, recheck), firstEnds: time.Now().Add(firstRechecks)}
 }
 
 // wait returns the time until the next list.
@@ -74,6 +93,34 @@ func (a absence) wait() time.Duration {
 
 func (a absence) is(err error) bool {
 	return err != nil && a.matches != nil && a.matches(err)
+}
+
+// confirm calls ask until it returns something else than the error of an
+// absent collection, or until that error has lasted long enough. known is
+// true for a collection that is already taken for absent. holds reports
+// whether the store has objects, and failed gets each error in between.
+func (a absence) confirm(ctx context.Context, known bool, holds func() bool, failed func(error), ask func() error) error {
+	began := time.Now()
+	for pause := time.Second; ; pause = min(2*pause, longestAsk) {
+		err := ask()
+		if known || !a.is(err) {
+			return err
+		}
+		lasts := a.after
+		if holds() {
+			lasts = max(lasts, heldAbsentAfter)
+		}
+		left := lasts - time.Since(began)
+		if left <= 0 {
+			return err
+		}
+		failed(err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(min(pause, left)):
+		}
+	}
 }
 
 // list returns an empty collection in place of an error that means the

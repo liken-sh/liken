@@ -255,6 +255,7 @@ func operate() {
 		// layout change that waits for a PipeWire restart.
 		declarationStale: runningStale,
 		readings:         readings,
+		failures:         newFailures(),
 		// The reconcile pass writes the inventory and the DRA plugin
 		// reads it.
 		endpoints:   &endpointInventory{},

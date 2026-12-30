@@ -33,6 +33,14 @@ Kubernetes project maintains.
   `WatchOne` watches one object by name. `InCluster` and `ForConfig`
   build the client for the watches, which finds a dead connection within
   seconds.
+- **`watchlog`** keeps the log short while the API server refuses a
+  watch or is away. It logs each cause once an hour, and once more when
+  the watch has worked again for a minute. One watch writes at most ten
+  lines an hour. `informer` uses it for every watch, and a CSI driver
+  that runs client-go's informer itself calls it directly.
+- **`failurelog`** does the same for any work that a program repeats
+  until it succeeds, such as a reconcile pass. It uses the Go standard
+  library alone. `watchlog` builds on it.
 - **`resourceslice`** watches and publishes one `ResourceSlice` per
   driver and node. Each driver defines its devices and how to compare
   them with the published devices.
@@ -60,7 +68,8 @@ Kubernetes project maintains.
   from `k8s.io`.
 - **`apiservertest`** runs a fake API server for a test, over in-memory
   connections, so the test can run on the fake clock of
-  `testing/synctest`.
+  `testing/synctest`. `Refuse` takes away the permission to read one
+  resource, and `CaptureLog` captures what client-go logs.
 - **`events/eventstest`** fakes the core/v1 events collection, and
   **`election/electiontest`** fakes the `Lease` of an election.
 

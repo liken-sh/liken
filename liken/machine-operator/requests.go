@@ -124,7 +124,7 @@ func settlePeopleRequests(r *reader, m *machine.Machine, requests []disruption.D
 			// A copy older than this operator's last write gets a
 			// 409, and the next pass writes from a newer copy.
 			if err := writeRequest(r.client, http.MethodPut, requestPath(d.Metadata.Name), &named); err != nil && !apiclient.Stale(err) {
-				fmt.Printf("writing the boot hash and owner of Disruption %s: %v\n", d.Metadata.Name, err)
+				r.failedf("writing the boot hash and owner of Disruption %s: %w", d.Metadata.Name, err)
 			}
 		case d.Spent(bootID):
 			complete := api.Condition{
@@ -137,7 +137,7 @@ func settlePeopleRequests(r *reader, m *machine.Machine, requests []disruption.D
 			done.Status.Conditions = api.SetCondition(slices.Clone(d.Status.Conditions), complete, now)
 			if err := writeRequest(r.client, http.MethodPut, requestPath(d.Metadata.Name)+"/status", &done); err != nil {
 				if !apiclient.Stale(err) {
-					fmt.Printf("writing the Complete condition of Disruption %s: %v\n", d.Metadata.Name, err)
+					r.failedf("writing the Complete condition of Disruption %s: %w", d.Metadata.Name, err)
 				}
 				continue
 			}
@@ -261,7 +261,7 @@ func syncOwnRequest(r *reader, m *machine.Machine, requests []disruption.Disrupt
 		// create raced another one. The next pass starts from the
 		// current state.
 	default:
-		fmt.Printf("changing Disruption %s: %v\n", name, err)
+		r.failedf("changing Disruption %s: %w", name, err)
 	}
 }
 

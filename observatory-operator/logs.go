@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -18,6 +19,12 @@ import (
 // same names.
 func (o *operator) logf(format string, args ...any) {
 	fmt.Fprintf(o.logs, "observatory-operator: "+o.namespace+": "+format+"\n", args...)
+}
+
+// failures returns a log of work that the operator tries again until it
+// succeeds.
+func (o *operator) failures(work string) *failurelog.Log {
+	return failurelog.LinesOf("observatory-operator: "+o.namespace, work, func(line string) { fmt.Fprintln(o.logs, line) })
 }
 
 // timedOut starts the summary of a step that passed its deadline.

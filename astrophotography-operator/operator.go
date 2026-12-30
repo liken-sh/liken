@@ -22,6 +22,7 @@ import (
 	sky "github.com/liken-sh/liken/celestial/sky/client"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/observatory-operator/deadpeer"
 	"github.com/liken-sh/liken/observatory-operator/indi"
@@ -117,6 +118,7 @@ const retryAfter = 10 * time.Second
 // loop runs pass on each change, once every watch has listed its
 // collection, until ctx ends.
 func (o *operator) loop(ctx context.Context, kind string, pass func(context.Context) error) {
+	passes := failurelog.Lines(fmt.Sprintf("%s: the %s loop", managedBy, kind), failurelog.To(o.logs))
 	for {
 		notified := o.changed.wait()
 		var retry <-chan time.Time
@@ -124,8 +126,8 @@ func (o *operator) loop(ctx context.Context, kind string, pass func(context.Cont
 			started := time.Now()
 			err := pass(ctx)
 			o.metrics.observePass(kind, time.Since(started), err != nil)
+			passes.Result(err)
 			if err != nil {
-				fmt.Fprintf(o.logs, "%s: the %s loop: %v\n", managedBy, kind, err)
 				retry = time.After(retryAfter)
 			}
 		}

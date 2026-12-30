@@ -14,9 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -287,7 +285,7 @@ func (o *operator) retireSucceededJobs(ctx context.Context, jobs []Job, now time
 			continue
 		}
 		if err := o.deleteJob(ctx, job.Metadata.Namespace, job.Metadata.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "retiring the finished job %s/%s: %v\n",
+			o.failures.Failedf("retiring the finished job %s/%s: %w",
 				job.Metadata.Namespace, job.Metadata.Name, err)
 		}
 	}

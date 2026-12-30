@@ -6,8 +6,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
-	"os"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
@@ -33,7 +31,7 @@ func (o *operator) addPlayFinalizer(play *Play) {
 		// The next pass reads the Play again after a conflict or when the
 		// Play is gone, so neither is logged.
 		if !errors.Is(err, apiclient.ErrConflict) && !errors.Is(err, apiclient.ErrNotFound) {
-			fmt.Fprintf(os.Stderr, "holding play %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("holding play %s/%s: %w", namespace, name, err)
 		}
 		return
 	}
@@ -55,16 +53,16 @@ func (o *operator) addPlayFinalizer(play *Play) {
 func (o *operator) removePlayFinalizer(play *Play) {
 	namespace, name := play.Metadata.Namespace, play.Metadata.Name
 	if err := o.checkpoint(play); err != nil {
-		fmt.Fprintf(os.Stderr, "saving play %s/%s before deletion: %v\n", namespace, name, err)
+		o.failures.Failedf("saving play %s/%s before deletion: %w", namespace, name, err)
 		return
 	}
 	if err := DeletePod(o.client, namespace, podName(name)); err != nil {
-		fmt.Fprintf(os.Stderr, "deleting the pod of play %s/%s: %v\n", namespace, name, err)
+		o.failures.Failedf("deleting the pod of play %s/%s: %w", namespace, name, err)
 		return
 	}
 	if _, err := GetPod(o.client, namespace, podName(name)); !errors.Is(err, apiclient.ErrNotFound) {
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the pod of play %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("reading the pod of play %s/%s: %w", namespace, name, err)
 		}
 		return
 	}
@@ -79,7 +77,7 @@ func (o *operator) removePlayFinalizer(play *Play) {
 	}
 	if _, err := o.patchPlayFinalizers(play, play.Metadata.withoutFinalizer(playFinalizer)); err != nil {
 		if !errors.Is(err, apiclient.ErrConflict) && !errors.Is(err, apiclient.ErrNotFound) {
-			fmt.Fprintf(os.Stderr, "releasing play %s/%s: %v\n", namespace, name, err)
+			o.failures.Failedf("releasing play %s/%s: %w", namespace, name, err)
 		}
 		return
 	}

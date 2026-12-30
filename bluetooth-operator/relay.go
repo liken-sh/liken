@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // relays has the relay of every controller. The reconcile loop calls
@@ -52,6 +53,9 @@ type relays struct {
 	// posted.
 	metrics  *metrics
 	recorder *events.Recorder
+
+	// failures is the log of the operator (pass.go).
+	failures *failurelog.Log
 
 	// now measures how long a remote slept, for the wake press
 	// (wake.go). Tests replace it.
@@ -67,7 +71,13 @@ type relays struct {
 }
 
 func newRelays(kernel inputKernel) *relays {
-	return &relays{kernel: kernel, now: time.Now, controllers: map[string]*controllerRelay{}, createFailed: map[string]bool{}}
+	return &relays{
+		kernel:       kernel,
+		failures:     newFailures(),
+		now:          time.Now,
+		controllers:  map[string]*controllerRelay{},
+		createFailed: map[string]bool{},
+	}
 }
 
 // controllerRelay is the relay of one controller. nodes has its virtual
@@ -139,7 +149,7 @@ func (r *relays) ensure(mac string, nodes []string) {
 		}
 		caps, err := r.kernel.readCapabilities(path)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "relay: reading %s of controller %s: %v\n", path, publishedMAC(mac), err)
+			r.failures.Failedf("relay: reading %s of controller %s: %w", path, publishedMAC(mac), err)
 			continue
 		}
 		relay := controller.nodes[caps.Name]
@@ -162,7 +172,7 @@ func (r *relays) ensure(mac string, nodes []string) {
 			continue
 		}
 		if relay.source != nil {
-			fmt.Fprintf(os.Stderr, "relay: controller %s has a second node named %q at %s, and the relay does not copy it\n",
+			r.failures.Failedf("relay: controller %s has a second node named %q at %s, and the relay does not copy it",
 				publishedMAC(mac), caps.Name, path)
 			continue
 		}
@@ -237,7 +247,7 @@ func (r *relays) snapshot(mac string) []byte {
 	})
 	raw, err := json.Marshal(document)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "relay: encoding the capabilities of controller %s: %v\n", publishedMAC(mac), err)
+		r.failures.Failedf("relay: encoding the capabilities of controller %s: %w", publishedMAC(mac), err)
 		return nil
 	}
 	return raw
@@ -310,7 +320,7 @@ func (r *relays) stop(mac string) {
 func (r *relays) create(mac string, relay *nodeRelay) bool {
 	device, err := r.kernel.createVirtual(relay.caps, relayPhys(mac))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "relay: creating a virtual device for controller %s: %v\n", publishedMAC(mac), err)
+		r.failures.Failedf("relay: creating a virtual device for controller %s: %w", publishedMAC(mac), err)
 		if !r.createFailed[mac] {
 			r.createFailed[mac] = true
 			r.recorder.Warning(controllerReference(mac), reasonInputRelayFailed,
@@ -346,7 +356,7 @@ func (r *relays) read(mac string, controller *controllerRelay, relay *nodeRelay,
 	want := controller.combinedSettings()
 	source, err := r.kernel.open(path)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "relay: opening %s of controller %s: %v\n", path, publishedMAC(mac), err)
+		r.failures.Failedf("relay: opening %s of controller %s: %w", path, publishedMAC(mac), err)
 		return
 	}
 	relay.source, relay.sourcePath, relay.masked = source, path, false

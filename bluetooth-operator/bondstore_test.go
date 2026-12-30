@@ -133,6 +133,7 @@ func testBondStore(t *testing.T, fixture *bondSecretFixture, root string) *bondS
 		root:                root,
 		relays:              relaysFor(t),
 		reportedOlderSecret: true,
+		failures:            newFailures(),
 	}
 }
 
@@ -481,6 +482,7 @@ func TestRestoreCreatesTheVirtualDevicesFromTheStoredSnapshots(t *testing.T) {
 		})),
 		namespace: "liken-system",
 		relays:    relaysFor(t),
+		failures:  newFailures(),
 	}
 
 	store.restore(adapterIs(t))

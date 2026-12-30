@@ -71,7 +71,7 @@ func (s *Signer) reconcileCA(ctx context.Context, now time.Time) (caState, bool,
 	secret, err := apiclient.Get[corev1.Secret](c.Client.WithContext(ctx), secretPath(c.Namespace, c.SecretName))
 	exists := err == nil
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-		s.logf("reading the CA: %v", err)
+		s.passes.Failed(fmt.Errorf("reading the CA: %w", err))
 		return caState{}, false, true
 	}
 	if !exists {
@@ -81,7 +81,7 @@ func (s *Signer) reconcileCA(ctx context.Context, now time.Time) (caState, bool,
 	if err != nil {
 		// A person has to correct the Secret, and its change wakes the
 		// signer, so no retry would help.
-		s.logf("the Secret %s/%s does not contain a CA that the signer can read: %v", c.Namespace, c.SecretName, err)
+		s.passes.Failed(fmt.Errorf("the Secret %s/%s does not contain a CA that the signer can read: %w", c.Namespace, c.SecretName, err))
 		return caState{}, false, false
 	}
 	if _, compromised := secret.Annotations[c.CompromiseAnnotation]; compromised && c.CompromiseAnnotation != "" {
@@ -93,14 +93,14 @@ func (s *Signer) reconcileCA(ctx context.Context, now time.Time) (caState, bool,
 	for range 3 {
 		next, event, changed, err := advanceCA(state, c.Settings, c.CASubject, s.publishedCAs(), now)
 		if err != nil {
-			s.logf("minting a CA: %v", err)
+			s.passes.Failed(fmt.Errorf("minting a CA: %w", err))
 			return state, false, true
 		}
 		if !changed {
 			break
 		}
 		if secret, err = s.writeCA(ctx, secret, next, exists, false); err != nil {
-			s.logf("writing the CA: %v", err)
+			s.passes.Failed(fmt.Errorf("writing the CA: %w", err))
 			return state, false, true
 		}
 		exists = true
@@ -111,7 +111,7 @@ func (s *Signer) reconcileCA(ctx context.Context, now time.Time) (caState, bool,
 	}
 	retry := false
 	if err := s.syncBundles(ctx, state, c.Sources.Bundles()); err != nil {
-		s.logf("publishing the CA bundles: %v", err)
+		s.passes.Failed(fmt.Errorf("publishing the CA bundles: %w", err))
 		retry = true
 	}
 	s.remember(state)
@@ -128,12 +128,12 @@ func (s *Signer) handleCompromise(ctx context.Context, secret *corev1.Secret, st
 	c := s.config
 	fresh, changed, err := replaceAfterCompromise(state, c.Settings, c.CASubject, now)
 	if err != nil {
-		s.logf("minting a CA after a compromise: %v", err)
+		s.passes.Failed(fmt.Errorf("minting a CA after a compromise: %w", err))
 		return state, false, true
 	}
 	if changed {
 		if secret, err = s.writeCA(ctx, secret, fresh, true, false); err != nil {
-			s.logf("writing the CA after a compromise: %v", err)
+			s.passes.Failed(fmt.Errorf("writing the CA after a compromise: %w", err))
 			return state, false, true
 		}
 	}
@@ -146,7 +146,7 @@ func (s *Signer) handleCompromise(ctx context.Context, secret *corev1.Secret, st
 		err = s.syncBundles(ctx, fresh, bundles)
 	}
 	if err != nil {
-		s.logf("publishing the CA bundles after a compromise: %v", err)
+		s.passes.Failed(fmt.Errorf("publishing the CA bundles after a compromise: %w", err))
 		return fresh, true, true
 	}
 	// The start is recorded only once the bundles no longer contain the
@@ -154,7 +154,7 @@ func (s *Signer) handleCompromise(ctx context.Context, secret *corev1.Secret, st
 	if fresh.compromiseStarted.IsZero() {
 		fresh.compromiseStarted = now.Truncate(time.Second)
 		if secret, err = s.writeCA(ctx, secret, fresh, true, false); err != nil {
-			s.logf("recording the start of the compromise procedure: %v", err)
+			s.passes.Failed(fmt.Errorf("recording the start of the compromise procedure: %w", err))
 			return fresh, true, true
 		}
 	}
@@ -162,7 +162,7 @@ func (s *Signer) handleCompromise(ctx context.Context, secret *corev1.Secret, st
 	if c.Compromised != nil {
 		done, err := c.Compromised(ctx, s.secretReference(secret), fresh.compromiseStarted)
 		if err != nil {
-			s.logf("acting on the compromise: %v", err)
+			s.passes.Failed(fmt.Errorf("acting on the compromise: %w", err))
 			return fresh, true, true
 		}
 		if done != "" {
@@ -172,7 +172,7 @@ func (s *Signer) handleCompromise(ctx context.Context, secret *corev1.Secret, st
 	done := fresh
 	done.compromiseMinted, done.compromiseStarted = "", time.Time{}
 	if secret, err = s.writeCA(ctx, secret, done, true, true); err != nil {
-		s.logf("removing the compromise annotation: %v", err)
+		s.passes.Failed(fmt.Errorf("removing the compromise annotation: %w", err))
 		return fresh, true, true
 	}
 	s.postCAEvent(secret, caEvent{reasonCACompromiseHandled, message}, true)

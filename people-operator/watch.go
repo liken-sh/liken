@@ -7,7 +7,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -81,8 +80,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		}
 		next, err := o.pass(ctx, rechecking)
 		retry = nil
+		o.passes.Result(err)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "people-operator: %v\n", err)
 			retry = time.After(retryDelay)
 		} else {
 			rechecking = false

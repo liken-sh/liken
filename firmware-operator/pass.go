@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
@@ -39,6 +41,8 @@ type operator struct {
 	machines      informer.View
 	disruptions   informer.View
 
+	// passes logs a pass that fails.
+	passes    *failurelog.Log
 	selectors *selectors
 
 	// discovery has the settings from flags. catalogCaches caches the
@@ -52,7 +56,8 @@ type operator struct {
 
 func newOperator(client *apiclient.Client, namespace string, recorder *events.Recorder, discovery discoverySettings) *operator {
 	return &operator{client: client, namespace: namespace, selectors: newSelectors(), recorder: recorder,
-		discovery: discovery, catalogCaches: map[string]*catalogCache{}}
+		discovery: discovery, catalogCaches: map[string]*catalogCache{},
+		passes: failurelog.Lines("firmware-operator", failurelog.To(os.Stderr))}
 }
 
 // pass returns the earliest time at which an upload or a scan in

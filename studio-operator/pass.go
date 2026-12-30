@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"slices"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/studio-operator/studio"
@@ -33,6 +35,8 @@ type operator struct {
 	// recorder posts the Events. When nil, none are posted.
 	recorder *events.Recorder
 	metrics  *metrics
+	// passes logs a pass that fails.
+	passes *failurelog.Log
 
 	watched   watched
 	studios   *memo.Versions
@@ -46,6 +50,7 @@ func newOperator(client *apiclient.Client, dial dialFunc, recorder *events.Recor
 	return &operator{
 		client: client, dial: dial, recorder: recorder, metrics: m,
 		studios: memo.New(), mixers: memo.New(), selectors: newSelectors(),
+		passes: failurelog.Lines("studio-operator", failurelog.To(os.Stderr)),
 	}
 }
 

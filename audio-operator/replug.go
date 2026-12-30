@@ -149,30 +149,31 @@ func (p *replugs) arrivals(events []soundEvent) {
 // suspendLost suspends the nodes of each card that left. It leaves a card
 // that returned to follow, because the kernel can still be making the
 // devices of that card.
-func (p *replugs) suspendLost(ctx context.Context, graph pwGraph) {
-	p.compare(ctx, graph, func(instance uint64) bool { return instance == absent })
+func (p *replugs) suspendLost(ctx context.Context, graph pwGraph) error {
+	return p.compare(ctx, graph, func(instance uint64) bool { return instance == absent })
 }
 
 // follow suspends the nodes of each card that left or returned since the
 // last call. Two instances that differ show a card that did both.
-func (p *replugs) follow(ctx context.Context, graph pwGraph) {
-	p.compare(ctx, graph, func(uint64) bool { return true })
+func (p *replugs) follow(ctx context.Context, graph pwGraph) error {
+	return p.compare(ctx, graph, func(uint64) bool { return true })
 }
 
 // compare sends Suspend to each node whose PCM device is another instance
 // than the one it remembers, when due accepts the new instance. It
 // remembers the new one only after the command succeeds, so a later pass
 // tries a failed command again.
-func (p *replugs) compare(ctx context.Context, graph pwGraph, due func(instance uint64) bool) {
+func (p *replugs) compare(ctx context.Context, graph pwGraph, due func(instance uint64) bool) error {
 	if p == nil {
-		return
+		return nil
 	}
+	var failures []error
 	failed := false
 	for _, address := range slices.SortedFunc(maps.Keys(graph.Nodes), byNodeID(graph)) {
 		node := graph.Nodes[address]
 		instance, err := pcmInstance(address)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: reading its PCM device in sysfs: %v\n", node.Name, err)
+			failures = append(failures, fmt.Errorf("%s: reading its PCM device in sysfs: %w", node.Name, err))
 			continue
 		}
 		last, known := p.instances[address]
@@ -189,7 +190,7 @@ func (p *replugs) compare(ctx context.Context, graph pwGraph, due func(instance 
 		}
 		if err := p.suspend(ctx, node.ID); err != nil {
 			failed = true
-			fmt.Fprintf(os.Stderr, "%s: suspending the node because %s: %v\n", node.Name, reason, err)
+			failures = append(failures, fmt.Errorf("%s: suspending the node because %s: %w", node.Name, reason, err))
 			continue
 		}
 		p.instances[address] = instance
@@ -198,6 +199,7 @@ func (p *replugs) compare(ctx context.Context, graph pwGraph, due func(instance 
 	if failed && p.retry != nil {
 		time.AfterFunc(writeRetryDelay, p.retry)
 	}
+	return errors.Join(failures...)
 }
 
 func byNodeID(graph pwGraph) func(a, b nodeAddress) int {

@@ -15,11 +15,13 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
@@ -38,6 +40,9 @@ type operator struct {
 	// fonts has the fonts of the scripts that the brand's font does not
 	// have (letterfont.go).
 	fonts fontDirectory
+
+	// passes logs a pass that fails.
+	passes *failurelog.Log
 }
 
 func newOperator(client *apiclient.Client, transport http.RoundTripper, bakers *bakers, recorder *events.Recorder) *operator {
@@ -51,7 +56,8 @@ func newOperator(client *apiclient.Client, transport http.RoundTripper, bakers *
 			schemeHTTP:  fetch,
 			schemeData:  dataSource{},
 		},
-		fonts: imageFonts,
+		fonts:  imageFonts,
+		passes: failurelog.Lines("people-operator", failurelog.To(os.Stderr)),
 	}
 }
 

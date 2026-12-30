@@ -99,7 +99,10 @@ func (n *pipeNetwork) dialCount(address string) int {
 
 // world is one running operator and the fakes it talks to.
 type world struct {
-	api      *fakeAPI
+	api *fakeAPI
+	log *apiservertest.Log
+	// passes has the lines of the operator's own log.
+	passes   apiservertest.Log
 	network  *pipeNetwork
 	settings settings
 	cancel   context.CancelFunc
@@ -134,9 +137,11 @@ func (w *world) start(t *testing.T) {
 		t.Fatalf("building the dynamic client: %v", err)
 	}
 	recorder := events.New(t.Context(), client, component, events.Options{Log: io.Discard})
-	o := &operator{client: client, recorder: recorder, settings: w.settings, log: io.Discard, namespace: operatorNamespace,
+	o := &operator{client: client, recorder: recorder, settings: w.settings, log: &w.passes, namespace: operatorNamespace,
 		connector: newConnector(client, w.network.dial, nil)}
-	ctx, cancel := context.WithCancel(t.Context())
+	logged, log := apiservertest.CaptureLog(t)
+	w.log = log
+	ctx, cancel := context.WithCancel(logged)
 	w.cancel, w.done = cancel, make(chan struct{})
 	done := w.done
 	go func() {

@@ -269,7 +269,7 @@ func gateThroughDrain(r *reader, node *nodeObject, conv convergence, now time.Ti
 	if step.patch != nil {
 		if err := kubernetes.PatchJSON(r.client, nodesPath+"/"+node.Metadata.Name, step.patch); err != nil {
 			out.fail("cordoning the Node", err)
-			fmt.Printf("cordoning Node %s: %v\n", node.Metadata.Name, err)
+			r.failedf("cordoning Node %s: %w", node.Metadata.Name, err)
 			return holdForDrain(conv, fmt.Sprintf("The reboot waits because the Node is not cordoned: %v. The operator retries", err))
 		}
 		fmt.Printf("cordoned Node %s ahead of its reboot\n", node.Metadata.Name)
@@ -279,7 +279,7 @@ func gateThroughDrain(r *reader, node *nodeObject, conv convergence, now time.Ti
 	pods, err := kubernetes.ListPodsOnNode(r.client, node.Metadata.Name)
 	if err != nil {
 		out.fail("listing pods after the cordon", err)
-		fmt.Printf("listing the pods of Node %s for the drain: %v\n", node.Metadata.Name, err)
+		r.failedf("listing the pods of Node %s for the drain: %w", node.Metadata.Name, err)
 		return holdForDrain(conv, fmt.Sprintf("The reboot waits because the pods of the Node cannot be listed: %v. The operator retries", err))
 	}
 	step.checkPods(pods, now)
@@ -316,7 +316,7 @@ func evict(r *reader, pods []kubernetes.Pod, now time.Time, out *passOutcome) {
 		if err == nil {
 			continue
 		}
-		fmt.Printf("evicting Pod %s/%s: %v\n", p.Metadata.Namespace, p.Metadata.Name, err)
+		r.failedf("evicting Pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err)
 		if seconds := apiclient.RetryAfterSeconds(err); seconds > 0 {
 			out.wakeBy(now.Add(time.Duration(seconds) * time.Second))
 		}

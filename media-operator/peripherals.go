@@ -11,8 +11,6 @@ package main
 // It never writes a Peripheral.
 
 import (
-	"fmt"
-	"os"
 	"slices"
 	"sync"
 )
@@ -140,7 +138,7 @@ func (o *operator) observePeripherals(remotes []Remote) map[string]claimRead {
 		read, err := o.readClaim(remote.Metadata.Namespace,
 			remoteClaimName(remote.Metadata.Name))
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the ResourceClaim of Remote %s/%s: %v\n",
+			o.failures.Failedf("reading the ResourceClaim of Remote %s/%s: %w",
 				remote.Metadata.Namespace, remote.Metadata.Name, err)
 			continue
 		}
@@ -151,7 +149,7 @@ func (o *operator) observePeripherals(remotes []Remote) map[string]claimRead {
 	}
 	list, err := o.view.Peripherals()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "listing Peripherals, so the cache keeps the previous ones: %v\n", err)
+		o.failures.Failedf("listing Peripherals, so the cache keeps the previous ones: %w", err)
 		return claims
 	}
 	before := o.peripherals.links()

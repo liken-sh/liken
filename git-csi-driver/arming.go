@@ -111,6 +111,7 @@ func (a *arming) watchClaim(ctx context.Context, staged *volume) {
 	reading.Go(func() { a.armFromClaims(ctx, staged, claim, latest) })
 	collection{
 		kind:   persistentVolumeClaimKind,
+		name:   persistentVolumeClaimKind + " " + claim.namespace + "/" + claim.name,
 		client: a.client,
 		object: &corev1.PersistentVolumeClaim{},
 		list: func(ctx context.Context, options metav1.ListOptions) (runtime.Object, error) {

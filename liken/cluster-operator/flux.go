@@ -35,7 +35,6 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
-	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/liken/cluster"
 	"github.com/liken-sh/liken/liken/kubernetes"
 	"golang.org/x/crypto/ssh"
@@ -62,7 +61,8 @@ const (
 // When it creates the key, it posts a FluxDeployKeyMinted Event on the
 // Cluster, because the person must register the public key at the
 // forge before the first sync.
-func ensureFluxDeployKey(c *apiclient.Client, recorder *events.Recorder, clusterDoc *cluster.Cluster) string {
+func ensureFluxDeployKey(reads *fleetReader, clusterDoc *cluster.Cluster) string {
+	c := reads.client
 	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) {
 		return ""
 	}
@@ -83,19 +83,19 @@ func ensureFluxDeployKey(c *apiclient.Client, recorder *events.Recorder, cluster
 				"stringData": map[string]string{"known_hosts": cfg.KnownHosts},
 			})
 			if err := kubernetes.PatchJSON(c, fluxSecretPath, patch); err != nil {
-				fmt.Printf("updating known_hosts in the flux-system Secret: %v\n", err)
+				reads.failedf("updating known_hosts in the flux-system Secret: %w", err)
 			}
 		}
 		return string(secret.Data["identity.pub"])
 	}
 	if !errors.Is(err, apiclient.ErrNotFound) {
-		fmt.Printf("reading the flux-system Secret: %v\n", err)
+		reads.failedf("reading the flux-system Secret: %w", err)
 		return ""
 	}
 
 	pub, priv, err := mintDeployKey(clusterDoc.Metadata.Name)
 	if err != nil {
-		fmt.Printf("generating the flux deploy key: %v\n", err)
+		reads.failedf("generating the flux deploy key: %w", err)
 		return ""
 	}
 	knownHosts := ""
@@ -118,19 +118,19 @@ func ensureFluxDeployKey(c *apiclient.Client, recorder *events.Recorder, cluster
 		},
 	})
 	if err != nil {
-		fmt.Printf("encoding the flux-system Secret: %v\n", err)
+		reads.failedf("encoding the flux-system Secret: %w", err)
 		return ""
 	}
 	if err := c.RequestJSON(http.MethodPost, fluxSecretsPath, body, nil); err != nil {
 		// A conflict means another leader's pass created the Secret
 		// first. Its key is the fleet's key, and the next pass reads it.
 		if !errors.Is(err, apiclient.ErrConflict) {
-			fmt.Printf("creating the flux-system Secret: %v\n", err)
+			reads.failedf("creating the flux-system Secret: %w", err)
 		}
 		return ""
 	}
 	fmt.Printf("created the flux-system Secret with a new deploy key\n")
-	recorder.Normal(clusterReference(clusterDoc), reasonFluxDeployKeyMinted,
+	reads.recorder.Normal(clusterReference(clusterDoc), reasonFluxDeployKeyMinted,
 		"Created the flux-system Secret with a new deploy key. Register the public key from status.flux.publicKey at the git forge")
 	return pub
 }
@@ -267,6 +267,11 @@ const fluxProbeInterval = 60 * time.Second
 // It needs no mutex, because passes run one at a time on one goroutine.
 type fluxProbe struct {
 	lastProbe time.Time
+
+	// err is the result of that check. Each pass until the next check
+	// reports it again, so the log does not say that the controllers
+	// work again.
+	err error
 }
 
 // ensureFluxControllers creates the objects of the Flux manifest when
@@ -279,42 +284,50 @@ type fluxProbe struct {
 // pass after the feature is declared checks at once. It posts a
 // FluxEngineSeeded Event on the Cluster with the count of objects
 // created, present, and failed.
-func ensureFluxControllers(c *apiclient.Client, recorder *events.Recorder, clusterDoc *cluster.Cluster, seed fs.FS, probe *fluxProbe, now time.Time) {
-	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) || now.Sub(probe.lastProbe) < fluxProbeInterval {
+func ensureFluxControllers(reads *fleetReader, clusterDoc *cluster.Cluster, seed fs.FS, probe *fluxProbe, now time.Time) {
+	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) {
 		return
 	}
 	// A plain go build can lack the seed. Check before probing, but
 	// copy its bytes only when the Deployment needs to be restored.
 	if _, err := fs.Stat(seed, fluxManifestPath); err != nil {
-		fmt.Printf("the Flux controllers are not checked, because this binary has no embedded Flux manifest, as in a go build outside make: %v\n", err)
+		reads.failedf("the Flux controllers are not checked, because this binary has no embedded Flux manifest, as in a go build outside make: %w", err)
 		return
 	}
-	probe.lastProbe = now
+	if now.Sub(probe.lastProbe) >= fluxProbeInterval {
+		probe.lastProbe = now
+		probe.err = restoreFluxControllers(reads, clusterDoc, seed)
+	}
+	if probe.err != nil {
+		reads.failureLog().Failed(probe.err)
+	}
+}
+
+// restoreFluxControllers does one check. Its error joins one error for each
+// object that it could not create.
+func restoreFluxControllers(reads *fleetReader, clusterDoc *cluster.Cluster, seed fs.FS) error {
+	c := reads.client
 	err := c.RequestJSON(http.MethodGet, kustomizeControllerPath, nil, nil)
 	if err == nil {
-		return
+		return nil
 	}
 	if !errors.Is(err, apiclient.ErrNotFound) {
-		fmt.Printf("reading the Deployment kustomize-controller: %v\n", err)
-		return
+		return fmt.Errorf("reading the Deployment kustomize-controller: %w", err)
 	}
 	manifest, err := fs.ReadFile(seed, fluxManifestPath)
 	if err != nil {
-		fmt.Printf("reading the embedded Flux manifest: %v\n", err)
-		return
+		return fmt.Errorf("reading the embedded Flux manifest: %w", err)
 	}
 	objects, err := parseFluxManifest(manifest)
 	if err != nil {
-		fmt.Printf("parsing the embedded Flux manifest: %v\n", err)
-		return
+		return fmt.Errorf("parsing the embedded Flux manifest: %w", err)
 	}
-	fmt.Printf("the Deployment kustomize-controller is missing, so the pass creates the %d objects of the embedded Flux manifest\n", len(objects))
-	created, present, failed := 0, 0, 0
+	created, present := 0, 0
+	var failures []error
 	for _, o := range objects {
 		path, err := collectionPath(o)
 		if err != nil {
-			fmt.Printf("finding the API path of an object of the Flux manifest: %v\n", err)
-			failed++
+			failures = append(failures, fmt.Errorf("finding the API path of an object of the Flux manifest: %w", err))
 			continue
 		}
 		err = c.RequestJSON(http.MethodPost, path, o.body, nil)
@@ -322,15 +335,19 @@ func ensureFluxControllers(c *apiclient.Client, recorder *events.Recorder, clust
 		case errors.Is(err, apiclient.ErrConflict):
 			present++
 		case err != nil:
-			fmt.Printf("creating %s %s from the Flux manifest: %v\n", o.Kind, o.Name, err)
-			failed++
+			failures = append(failures, fmt.Errorf("creating %s %s from the Flux manifest: %w", o.Kind, o.Name, err))
 		default:
 			created++
 		}
 	}
-	recorder.Normal(clusterReference(clusterDoc), reasonFluxEngineSeeded, fmt.Sprintf(
+	message := fmt.Sprintf(
 		"Applied the embedded Flux manifest, because the kustomize-controller Deployment was missing: %d objects created, %d already present, %d not created",
-		created, present, failed))
+		created, present, len(failures))
+	if created > 0 {
+		fmt.Println(message)
+	}
+	reads.recorder.Normal(clusterReference(clusterDoc), reasonFluxEngineSeeded, message)
+	return errors.Join(failures...)
 }
 
 // mintDeployKey generates an ed25519 key pair. The public key is one
