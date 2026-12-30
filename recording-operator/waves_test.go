@@ -101,7 +101,7 @@ func TestTheStatusOfAWave(t *testing.T) {
 		{"a wave", "wave=l1-4&from=0&step=480&count=250", func(*waveScreen) {}, 200},
 		{"a name from before", "wave=l1-3&from=0&step=480&count=250", func(*waveScreen) {}, 404},
 		{"no name", "layer=l1&from=0&step=480&count=250", func(*waveScreen) {}, 404},
-		{"a layer that the player doesn't have", "wave=l9-4&from=0&step=480&count=250", func(*waveScreen) {}, 404},
+		{"a layer that the player hasn't loaded yet", "wave=l9-4&from=0&step=480&count=250", func(*waveScreen) {}, 503},
 		{"a step that is too short", "wave=l1-4&from=0&step=479&count=250", func(*waveScreen) {}, 400},
 		{"too many readers", "wave=l1-4", refuse(503), 503},
 		{"a fault of the player", "wave=l1-4", refuse(500), 503},

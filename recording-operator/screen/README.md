@@ -430,7 +430,8 @@ earlier one for the same place.
   answer that ended early or had the status 503. The player sends no event for a file
   that is there again.
 - The status is 404 for a `wave` that `control` doesn't know any more. The next line has
-  another one.
+  another one. `control` knows each `wave` before it sends the line that names it. While
+  the player still loads the song, the status is 503.
 
 An absent field means that there is nothing to say. A track has no `peak`
 when nothing is being measured. An explicit null peak means silence.

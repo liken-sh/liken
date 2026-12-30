@@ -116,11 +116,12 @@ func (v *waves) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// passRefusal hands on the statuses that the screen knows. It asks again after
-// any other one.
+// passRefusal hands on that the request is wrong. The screen asks again after any
+// other status. A layer that the player doesn't know is one that it hasn't loaded yet,
+// because a row names it.
 func passRefusal(w http.ResponseWriter, response *http.Response) {
 	status := http.StatusServiceUnavailable
-	if response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusNotFound {
+	if response.StatusCode == http.StatusBadRequest {
 		status = response.StatusCode
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

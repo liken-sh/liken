@@ -4,9 +4,12 @@ package main
 // without spec.layers must not get.
 
 import (
+	"bufio"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -351,6 +354,74 @@ func TestAMuteThatTheMixerDidNotDoIsOnThePage(t *testing.T) {
 
 // What people hear changes with a mute, and what the player has to read doesn't. A
 // load in the middle of the music could stop it.
+// The screen asks for a wave as soon as a page names it, and it takes a 404 for the
+// end of that wave.
+func TestAWaveIsKnownWhenAPageNamesIt(t *testing.T) {
+	cases := map[string]func(*fakePlayer){
+		"the player plays":        func(*fakePlayer) {},
+		"the player doesn't load": func(p *fakePlayer) { p.kill() },
+	}
+	for name, before := range cases {
+		t.Run(name, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { expectKnownWaves(t, before) }) })
+	}
+}
+
+func expectKnownWaves(t *testing.T, before func(*fakePlayer)) {
+	t.Helper()
+	r := newLayeredRoom(t, func(w *world) { w.api.put(songsKind, harbor()) })
+	before(r.recorders.player)
+	answers := map[string]int{}
+	request, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://screen/screen", nil)
+	stream, err := r.screen.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Body.Close() }()
+	var reading sync.WaitGroup
+	reading.Go(func() {
+		for lines := bufio.NewScanner(stream.Body); lines.Scan(); {
+			for _, wave := range wavesOf(lines.Bytes()) {
+				if answers[wave] != 0 {
+					continue
+				}
+				answer, err := r.screen.Get("http://screen/waves?from=0&step=1500&count=100&wave=" + wave)
+				if err != nil {
+					continue
+				}
+				_ = answer.Body.Close()
+				answers[wave] = answer.StatusCode
+			}
+		}
+	})
+	r.key("enter", "down", "enter")
+	r.goOn(second)
+	_ = stream.Body.Close()
+	reading.Wait()
+	if len(answers) == 0 {
+		t.Fatal("no page named a wave")
+	}
+	for wave, status := range answers {
+		if status == http.StatusNotFound {
+			t.Errorf("the wave %s is %d on the page that names it first", wave, status)
+		}
+	}
+}
+
+// wavesOf returns the waves that a line of GET /screen names.
+func wavesOf(line []byte) []string {
+	var shown picture
+	if json.Unmarshal(line, &shown) != nil || shown.Page == nil {
+		return nil
+	}
+	var waves []string
+	for _, row := range shown.Page.Rows {
+		if row.Wave != "" {
+			waves = append(waves, row.Wave)
+		}
+	}
+	return waves
+}
+
 func TestAMuteOfALayerIsNoNewSongForThePlayer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newOldRoom(t)

@@ -142,12 +142,17 @@ func (s *openedSong) waveOf(song *recording.Song, layer recording.Layer) string 
 	return fmt.Sprintf("%s-%d", layer.ID, held.version)
 }
 
-// layersOfWaves returns the layer of each wave that a row names, for GET /waves.
+// layersOfWaves returns the layer of each wave that a row names, for GET /waves. It
+// leaves out a layer that the player doesn't load, because the screen would ask for
+// its wave again and again.
 func (p *pages) layersOfWaves() map[string]string {
 	layers := map[string]string{}
-	if p.song != nil {
-		for id, wave := range p.song.waves {
-			layers[fmt.Sprintf("%s-%d", id, wave.version)] = id
+	if p.song == nil || p.song.load == nil {
+		return layers
+	}
+	for _, loaded := range p.song.load.Layers {
+		if wave, named := p.song.waves[loaded.ID]; named {
+			layers[fmt.Sprintf("%s-%d", loaded.ID, wave.version)] = loaded.ID
 		}
 	}
 	return layers

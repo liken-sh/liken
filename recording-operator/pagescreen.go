@@ -221,7 +221,6 @@ func (c *control) turnPages(ctx context.Context, key *keyPress, room *roomAnswer
 	if c.layers == nil {
 		return
 	}
-	c.waves.show(c.layers.address, c.pages.layersOfWaves())
 	var session *recording.Recording
 	if c.pages.song != nil {
 		session = c.pages.song.session
@@ -323,6 +322,10 @@ func (c *control) drawPage(p *picture, now time.Time) {
 	f := c.facts(now)
 	page, message := c.pages.draw(f)
 	p.Page = page
+	if c.layers != nil {
+		// The screen asks for a wave as soon as a page names it.
+		c.waves.show(c.layers.address, c.pages.layersOfWaves())
+	}
 	if p.PlayAlong != nil && f.clock.wanted != nil {
 		p.PlayAlong.Rests = c.pages.clockGoes(f)
 		for index, part := range p.PlayAlong.Parts {
