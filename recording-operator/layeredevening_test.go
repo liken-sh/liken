@@ -14,7 +14,7 @@ const (
 	eveningSong    = eveningSession
 )
 
-// A new song, a take, a new take, a second layer, a mute and a solo, a flag, a
+// A new song, a take, a new take, a second layer, a mute and a solo, a section, a
 // take over from there, another input, the way out, and the song on its page
 // again. What control writes is all that the plan says, and no key more.
 func TestAWholeEvening(t *testing.T) {
@@ -45,8 +45,8 @@ func TestAWholeEvening(t *testing.T) {
 
 		r.key("right", "right", "f")
 		r.goOn(second)
-		if flags := r.songs(t)[0].Spec.Flags; len(flags) != 1 || flags[0].At != 2*115200 {
-			t.Errorf("the flags are %+v, want one at the third bar", flags)
+		if sections := r.songs(t)[0].Spec.Sections; len(sections) != 1 || sections[0].At != 2*115200 {
+			t.Errorf("the sections are %+v, want one at the third bar", sections)
 		}
 		r.takeOf(t, "backspace", 3*second, "vocal")
 		r.expectSong(t, "| kick 1:0.0+10 *2:0.0+8 | vocal 1:0.0+6 *2:4.8+3 ")
@@ -79,7 +79,7 @@ func TestAWholeEvening(t *testing.T) {
 		r.goOn(second)
 		page := r.picture(t).Page
 		if page == nil || page.Name != pageSong || len(page.Rows) != 4 || page.Rows[1].Name != "kick" || page.Chart.Places[1].At != 4.8 {
-			t.Errorf("the page is %+v, want the song with its two layers and its flag", page)
+			t.Errorf("the page is %+v, want the song with its two layers and its section", page)
 		}
 		if held := r.recorders.player.song; held == nil || len(held.Layers) != 2 {
 			t.Errorf("the player has %+v, want the song", held)

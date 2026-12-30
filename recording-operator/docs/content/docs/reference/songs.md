@@ -21,7 +21,8 @@ The layers, their takes, and the click. The keys on the screen write it, and you
 | <span id="spec--title"></span>`title` | string | no | What the screen calls the song. If you leave it out, the screen shows the date. |
 | <span id="spec--click"></span>`click` | [object](#specclick) | no | The metronome, which is in no file. If you leave it out, the song has no tempo, and 4 seconds without a click come before each take. |
 | <span id="spec--grid"></span>`grid` | [object](#specgrid) | no | The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars. |
-| <span id="spec--flags"></span>`flags` | [\[\]object](#specflags) | no | Places in the song that the keys go to, such as the chorus. |
+| <span id="spec--sections"></span>`sections` | [\[\]object](#specsections) | no | The parts of the song, such as a verse or the chorus. The arrows go to their places. |
+| <span id="spec--flags"></span>`flags` | [\[\]object](#specflags) | no | The old name of `sections`, which counts only while the song has no `sections`. The first key that changes a section moves them there. The next version of this kind won't have it. |
 | <span id="spec--layers"></span>`layers` | [\[\]object](#speclayers) | no | The musical lines, in the order of the rows on the screen. |
 | <span id="spec--takes"></span>`takes` | [\[\]object](#spectakes) | no | Every attempt at a layer, also the ones that don't play. If you remove one, its sound stays in the files, but the screen can't find it any more. |
 
@@ -45,15 +46,25 @@ The tempo that the layers were played to, with beat 1 at the start. The first la
 | --- | --- | --- | --- |
 | <span id="specgrid--beatsperminute"></span>`beatsPerMinute` | number | yes | How many clicks a minute had. |
 
-### spec.flags[]
+### spec.sections[]
 
-Places in the song that the keys go to, such as the chorus.
+The parts of the song, such as a verse or the chorus. The arrows go to their places.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specflags--letter"></span>`letter` | string | yes | What identifies the flag: `A` to `Z`, and then `AA` and so on. The keys give each new flag the letter after the last one. Pattern: `^[A-Z]{1,2}$`. |
-| <span id="specflags--name"></span>`name` | string | no | What the screen calls the place, such as `chorus`. If you leave it out, the screen shows the letter. |
-| <span id="specflags--at"></span>`at` | integer | yes | The frame of the song. |
+| <span id="specsections--letter"></span>`letter` | string | yes | What identifies the section: `A` to `Z`, and then `AA` and so on. The keys give each new section the letter after the last one. Pattern: `^[A-Z]{1,2}$`. |
+| <span id="specsections--name"></span>`name` | string | no | What the screen calls the place, such as `chorus`. If you leave it out, the screen shows the letter. |
+| <span id="specsections--at"></span>`at` | integer | yes | The frame of the song. |
+
+### spec.flags[]
+
+The old name of `sections`, which counts only while the song has no `sections`. The first key that changes a section moves them there. The next version of this kind won't have it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specflags--letter"></span>`letter` | string | yes | As in `sections`. Pattern: `^[A-Z]{1,2}$`. |
+| <span id="specflags--name"></span>`name` | string | no | As in `sections`. |
+| <span id="specflags--at"></span>`at` | integer | yes | As in `sections`. |
 
 ### spec.layers[]
 

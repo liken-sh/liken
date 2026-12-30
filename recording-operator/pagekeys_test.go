@@ -74,7 +74,7 @@ func morePages() map[string]func(t *testing.T) *evening {
 			song.Spec.Click, song.Spec.Grid = nil, nil
 			return opened(t, song)
 		},
-		"a song without a flag": func(t *testing.T) *evening { return opened(t, oldSong("", 47.4, "guitar")) },
+		"a song without a section": func(t *testing.T) *evening { return opened(t, oldSong("", 47.4, "guitar")) },
 		"a take thrown away": func(t *testing.T) *evening {
 			e := opened(t, withChorus("guitar"))
 			e.key("x")

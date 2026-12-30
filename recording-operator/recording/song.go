@@ -45,10 +45,26 @@ type SongSpec struct {
 	// Grid is nil for a song whose first layer had no click and no count-in.
 	Grid *Grid `json:"grid,omitempty"`
 
-	Flags  []Flag  `json:"flags,omitempty"`
+	// Sections are the places that the arrows go to. Flags is their old name. An
+	// object from before the rename still has it, so read Places and write with
+	// SetPlaces.
+	Sections []Section `json:"sections,omitempty"`
+	Flags    []Section `json:"flags,omitempty"`
+
 	Layers []Layer `json:"layers,omitempty"`
 	Takes  []Take  `json:"takes,omitempty"`
 }
+
+// Places returns the sections of a song, under either name.
+func (s *SongSpec) Places() []Section {
+	if len(s.Sections) > 0 {
+		return s.Sections
+	}
+	return s.Flags
+}
+
+// SetPlaces replaces the sections, and removes the old name.
+func (s *SongSpec) SetPlaces(sections []Section) { s.Sections, s.Flags = sections, nil }
 
 // Click is the metronome of a song.
 type Click struct {
@@ -73,8 +89,8 @@ type Grid struct {
 	BeatsPerMinute float64 `json:"beatsPerMinute"`
 }
 
-// Flag marks a place in the song. Its letter is never given to another flag.
-type Flag struct {
+// Section marks a place in the song. Its letter is never given to another section.
+type Section struct {
 	Letter string `json:"letter"`
 	Name   string `json:"name,omitempty"`
 	At     int64  `json:"at"`

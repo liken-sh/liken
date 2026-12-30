@@ -178,7 +178,7 @@ func (p *pages) spaceWords(song *recording.Song) string {
 	return "record a new layer"
 }
 
-// placeWords returns the flag at a place, or its bar, or its time.
+// placeWords returns the section at a place, or its bar, or its time.
 func placeWords(song *recording.Song, place int64) string {
 	for _, stop := range stopsOf(song) {
 		if near(stop.at, place, song.Spec.SampleRate/10) {

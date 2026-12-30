@@ -1,6 +1,6 @@
 package main
 
-// The keys that move through a song, and its flags.
+// The keys that move through a song, and its sections.
 
 import (
 	"slices"
@@ -13,13 +13,13 @@ const (
 	// jumpLate is how much later than the music somebody presses a key.
 	jumpLate = 300 * time.Millisecond
 
-	// flagsApart is in seconds. Two flags are never closer, and a flag that close
-	// to the start is at the start.
-	flagsApart = .8
+	// sectionsApart is in seconds. Two sections are never closer, and one that
+	// close to the start is at the start.
+	sectionsApart = .8
 )
 
-// flagNames are the names that the key n gives, one after the other.
-var flagNames = []string{"verse", "chorus", "bridge", "solo", "outro"}
+// sectionNames are the names that the key n gives, one after the other.
+var sectionNames = []string{"verse", "chorus", "bridge", "solo", "outro"}
 
 // songStop is a place that the arrows go to, in frames.
 type songStop struct {
@@ -28,14 +28,14 @@ type songStop struct {
 	end   bool
 }
 
-// stopsOf returns the start, the flags, and the end of a song. A flag at the
+// stopsOf returns the start, the sections, and the end of a song. A section at the
 // start has the place of the start, and one after the end isn't there.
 func stopsOf(song *recording.Song) []songStop {
 	rate, length := song.Spec.SampleRate, song.Length()
 	var stops []songStop
-	for _, flag := range song.Spec.Flags {
-		if length == 0 || flag.At < length-rate/2 {
-			stops = append(stops, songStop{at: flag.At, label: flagLabel(flag)})
+	for _, section := range song.Spec.Places() {
+		if length == 0 || section.At < length-rate/2 {
+			stops = append(stops, songStop{at: section.At, label: sectionLabel(section)})
 		}
 	}
 	slices.SortStableFunc(stops, func(a, b songStop) int { return int(a.at - b.at) })
@@ -51,50 +51,47 @@ func stopsOf(song *recording.Song) []songStop {
 	return stops
 }
 
-func flagLabel(flag recording.Flag) string {
-	if flag.Name != "" {
-		return flag.Name
+func sectionLabel(section recording.Section) string {
+	if section.Name != "" {
+		return section.Name
 	}
-	return flag.Letter
+	return section.Letter
 }
 
-// flagAt returns the flag at a place, or nil.
-func flagAt(song *recording.Song, place int64) *recording.Flag {
-	at := slices.IndexFunc(song.Spec.Flags, func(f recording.Flag) bool { return near(f.At, place, song.Spec.SampleRate/10) })
+// sectionAt returns the section at a place, or nil.
+func sectionAt(song *recording.Song, place int64) *recording.Section {
+	held := song.Spec.Places()
+	at := slices.IndexFunc(held, func(s recording.Section) bool { return near(s.At, place, song.Spec.SampleRate/10) })
 	if at < 0 {
 		return nil
 	}
-	return &song.Spec.Flags[at]
+	return &held[at]
 }
 
 func near(a, b, apart int64) bool { return max(a-b, b-a) < apart }
 
-// placeActions moves the place, and puts a flag there.
+// placeActions moves the place, and puts a section there.
 func (p *pages) placeActions(actions map[string]action) {
 	s := p.song
 	song := s.view()
 	length := song.Length()
 	if length > 0 {
 		actions["left"], actions["right"] = p.move(song, -1), p.move(song, 1)
-		if s.run != nil || s.place < length-song.Spec.SampleRate/10 || flagAt(song, s.place) != nil {
-			actions["f"] = func(f facts, _ keyPress) { p.flag(f, song) }
+		if s.run != nil || s.place < length-song.Spec.SampleRate/10 || sectionAt(song, s.place) != nil {
+			actions["f"] = func(f facts, _ keyPress) { p.section(f, song) }
 		}
 	}
 	if s.run != nil || s.place > 0 {
 		actions["home"] = func(f facts, _ keyPress) { p.goTo(f, 0) }
 	}
-	if here := flagAt(song, s.place); here != nil && s.run == nil {
+	if here := sectionAt(song, s.place); here != nil && s.run == nil {
 		actions["n"] = func(f facts, _ keyPress) {
 			next := ""
-			if at := slices.Index(flagNames, here.Name); at+1 < len(flagNames) {
-				next = flagNames[at+1]
+			if at := slices.Index(sectionNames, here.Name); at+1 < len(sectionNames) {
+				next = sectionNames[at+1]
 			}
 			letter := here.Letter
-			s.edit(f, func(spec *recording.SongSpec) {
-				if at := slices.IndexFunc(spec.Flags, func(f recording.Flag) bool { return f.Letter == letter }); at >= 0 {
-					spec.Flags[at].Name = next
-				}
-			})
+			s.edit(f, nameSection(letter, next))
 		}
 	}
 }
@@ -108,7 +105,7 @@ func (p *pages) goTo(f facts, place int64) {
 }
 
 // move goes by a bar, or by a second in a song without bars, and with shift to
-// the next flag. While the song plays, it goes on from there.
+// the next section. While the song plays, it goes on from there.
 func (p *pages) move(song *recording.Song, by int) action {
 	s := p.song
 	rate, length := song.Spec.SampleRate, song.Length()
@@ -142,7 +139,7 @@ func (p *pages) moveToStop(f facts, song *recording.Song, now int64, by int) {
 	rate, stops := song.Spec.SampleRate, stopsOf(song)
 	before := now - rate/10
 	if p.song.run != nil {
-		// A second time goes to the flag before this one.
+		// A second time goes to the section before this one.
 		before = now - rate
 	}
 	at := slices.IndexFunc(stops, func(stop songStop) bool { return stop.at > now+rate/10 })
@@ -160,21 +157,19 @@ func (p *pages) moveToStop(f facts, song *recording.Song, now int64, by int) {
 	p.goTo(f, stops[at].at)
 }
 
-// flag puts a flag at the place, on the nearest bar line, or takes away the one
-// that is there. While the song plays, somebody presses the key a little late.
-func (p *pages) flag(f facts, song *recording.Song) {
+// section puts a section at the place, on the nearest bar line, or takes away the
+// one that is there. While the song plays, somebody presses the key a little late.
+func (p *pages) section(f facts, song *recording.Song) {
 	s := p.song
 	rate, length := song.Spec.SampleRate, song.Length()
 	bars, has := song.Bars()
-	if here := flagAt(song, s.place); here != nil && s.run == nil {
+	if here := sectionAt(song, s.place); here != nil && s.run == nil {
 		letter := here.Letter
 		s.letters = max(s.letters, highestLetter(song))
-		s.edit(f, func(spec *recording.SongSpec) {
-			spec.Flags = slices.DeleteFunc(spec.Flags, func(f recording.Flag) bool { return f.Letter == letter })
-		})
+		s.edit(f, removeSection(letter))
 		return
 	}
-	at, apart, step := s.place, int64(flagsApart*float64(rate)), rate/10
+	at, apart, step := s.place, int64(sectionsApart*float64(rate)), rate/10
 	if has {
 		step = bars.Line(1)
 		apart = min(apart, step/2)
@@ -192,34 +187,30 @@ func (p *pages) flag(f facts, song *recording.Song) {
 	if at < apart {
 		at = 0
 	}
-	if held := slices.IndexFunc(song.Spec.Flags, func(f recording.Flag) bool { return near(f.At, at, apart) }); held >= 0 {
-		s.place = song.Spec.Flags[held].At
+	held := song.Spec.Places()
+	if beside := slices.IndexFunc(held, func(s recording.Section) bool { return near(s.At, at, apart) }); beside >= 0 {
+		s.place = held[beside].At
 		return
 	}
 	s.place = at
 	s.letters = max(s.letters, highestLetter(song)) + 1
-	added := recording.Flag{Letter: flagLetter(s.letters), At: at}
-	s.edit(f, func(spec *recording.SongSpec) {
-		if !slices.ContainsFunc(spec.Flags, func(f recording.Flag) bool { return f.Letter == added.Letter }) {
-			spec.Flags = append(spec.Flags, added)
-		}
-	})
+	s.edit(f, addSection(recording.Section{Letter: sectionLetter(s.letters), At: at}))
 }
 
-// flagLetter returns A to Z, and AA after that.
-func flagLetter(number int) string {
+// sectionLetter returns A to Z, and AA after that.
+func sectionLetter(number int) string {
 	letter := string(rune('A' + (number-1)%26))
 	if number > 26 {
-		return flagLetter((number-1)/26) + letter
+		return sectionLetter((number-1)/26) + letter
 	}
 	return letter
 }
 
 func highestLetter(song *recording.Song) int {
 	highest := 0
-	for _, flag := range song.Spec.Flags {
+	for _, section := range song.Spec.Places() {
 		number := 0
-		for _, letter := range flag.Letter {
+		for _, letter := range section.Letter {
 			number = number*26 + int(letter-'A') + 1
 		}
 		highest = max(highest, number)

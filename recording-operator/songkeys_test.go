@@ -10,13 +10,13 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-// flags says where the flags of the open song are.
-func (e *evening) flags() string {
-	var flags []string
+// sections says where the sections of the open song are.
+func (e *evening) sections() string {
+	var sections []string
 	for _, stop := range stopsOf(e.p.song.view()) {
-		flags = append(flags, fmt.Sprintf("%s %.1f", stop.label, float64(stop.at)/songRate))
+		sections = append(sections, fmt.Sprintf("%s %.1f", stop.label, float64(stop.at)/songRate))
 	}
-	return strings.Join(flags, ", ") + fmt.Sprintf(" at %.1f", float64(e.p.song.place)/songRate)
+	return strings.Join(sections, ", ") + fmt.Sprintf(" at %.1f", float64(e.p.song.place)/songRate)
 }
 
 // Bars are 2.4 seconds, and the song ends after 47.4.
@@ -28,20 +28,20 @@ func TestTheKeysOfThePlace(t *testing.T) {
 	}{
 		{"three bars on and one back", func(e *evening) { e.key("right", "right", "right", "left") }, "start 0.0, chorus 24.0, 0:47 47.4 at 4.8"},
 		{"before the start", func(e *evening) { e.key("left") }, "start 0.0, chorus 24.0, 0:47 47.4 at 0.0"},
-		{"to the flag and to the end", func(e *evening) { e.key("shift+right", "shift+right", "shift+right") }, "start 0.0, chorus 24.0, 0:47 47.4 at 47.4"},
-		{"back to the flag", func(e *evening) { e.key("shift+right", "shift+right", "shift+left") }, "start 0.0, chorus 24.0, 0:47 47.4 at 24.0"},
+		{"to the section and to the end", func(e *evening) { e.key("shift+right", "shift+right", "shift+right") }, "start 0.0, chorus 24.0, 0:47 47.4 at 47.4"},
+		{"back to the section", func(e *evening) { e.key("shift+right", "shift+right", "shift+left") }, "start 0.0, chorus 24.0, 0:47 47.4 at 24.0"},
 		{"home", func(e *evening) { e.key("shift+right", "home") }, "start 0.0, chorus 24.0, 0:47 47.4 at 0.0"},
-		{"a flag, and away again", func(e *evening) { e.key("right", "f", "f") }, "start 0.0, chorus 24.0, 0:47 47.4 at 2.4"},
-		{"a flag and its names", func(e *evening) { e.key("right", "f", "n", "n", "n") }, "start 0.0, bridge 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
-		{"a flag without a name again", func(e *evening) { e.key("right", "f", "n", "n", "n", "n", "n", "n") }, "start 0.0, B 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a section, and away again", func(e *evening) { e.key("right", "f", "f") }, "start 0.0, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a section and its names", func(e *evening) { e.key("right", "f", "n", "n", "n") }, "start 0.0, bridge 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a section without a name again", func(e *evening) { e.key("right", "f", "n", "n", "n", "n", "n", "n") }, "start 0.0, B 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
 		{"a letter never comes back", func(e *evening) { e.key("right", "f", "f", "right", "f") }, "start 0.0, C 4.8, chorus 24.0, 0:47 47.4 at 4.8"},
-		{"a flag at the start", func(e *evening) { e.key("f") }, "B 0.0, chorus 24.0, 0:47 47.4 at 0.0"},
-		{"a flag while it plays", func(e *evening) {
+		{"a section at the start", func(e *evening) { e.key("f") }, "B 0.0, chorus 24.0, 0:47 47.4 at 0.0"},
+		{"a section while it plays", func(e *evening) {
 			e.key("enter")
 			e.until(4.9)
 			e.key("f", "enter")
 		}, "start 0.0, B 4.8, chorus 24.0, 0:47 47.4 at 4.8"},
-		{"a flag beside another one", func(e *evening) {
+		{"a section beside another one", func(e *evening) {
 			e.key("enter")
 			e.until(24.2)
 			e.key("f", "enter")
@@ -56,7 +56,7 @@ func TestTheKeysOfThePlace(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			e := opened(t, withChorus("guitar"))
 			c.do(e)
-			if got := e.flags(); got != c.want {
+			if got := e.sections(); got != c.want {
 				t.Errorf("the places are\n%s\nwant\n%s", got, c.want)
 			}
 		})
@@ -433,11 +433,11 @@ func TestNoSongDuringASession(t *testing.T) {
 	}
 }
 
-func TestTheLettersOfTheFlags(t *testing.T) {
+func TestTheLettersOfTheSections(t *testing.T) {
 	for number, want := range map[int]string{1: "A", 26: "Z", 27: "AA", 52: "AZ", 53: "BA"} {
-		song := recording.Song{Spec: recording.SongSpec{Flags: []recording.Flag{{Letter: want}}}}
-		if got := flagLetter(number); got != want || highestLetter(&song) != number {
-			t.Errorf("the flag %d is %s, and %s is %d", number, got, want, highestLetter(&song))
+		song := recording.Song{Spec: recording.SongSpec{Sections: []recording.Section{{Letter: want}}}}
+		if got := sectionLetter(number); got != want || highestLetter(&song) != number {
+			t.Errorf("the section %d is %s, and %s is %d", number, got, want, highestLetter(&song))
 		}
 	}
 }

@@ -43,7 +43,7 @@ song:
   beatsPerMinute: 96.0
   beats: 4
   unit: 4
-  flags:
+  sections:
   - letter: A
     name: chorus
     at: 0:00:20.000

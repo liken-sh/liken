@@ -293,13 +293,13 @@ struct SongEntry<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     unit: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    flags: Vec<FlagEntry<'a>>,
+    sections: Vec<SectionEntry<'a>>,
     takes: Vec<TakeEntry<'a>>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FlagEntry<'a> {
+struct SectionEntry<'a> {
     letter: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'a str>,
@@ -343,14 +343,14 @@ impl<'a> SongEntry<'a> {
             beats_per_minute: song.beats_per_minute,
             beats: song.beats,
             unit: song.unit,
-            flags: song
-                .flags
+            sections: song
+                .sections
                 .iter()
-                .map(|flag| FlagEntry {
-                    letter: &flag.letter,
-                    name: flag.name.as_deref(),
-                    at: place(flag.at),
-                    at_frames: flag.at,
+                .map(|section| SectionEntry {
+                    letter: &section.letter,
+                    name: section.name.as_deref(),
+                    at: place(section.at),
+                    at_frames: section.at,
                 })
                 .collect(),
             takes: song

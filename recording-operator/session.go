@@ -52,14 +52,14 @@ type sessionFile struct {
 // sessionSong is the Song of a session as it was at the end. Its takes are the
 // ones that are in the files of this session.
 type sessionSong struct {
-	Name           string           `json:"name"`
-	Title          string           `json:"title,omitempty"`
-	SampleRate     int64            `json:"sampleRate"`
-	BeatsPerMinute float64          `json:"beatsPerMinute,omitempty"`
-	Beats          int              `json:"beats,omitempty"`
-	Unit           int              `json:"unit,omitempty"`
-	Flags          []recording.Flag `json:"flags,omitempty"`
-	Takes          []sessionTake    `json:"takes"`
+	Name           string              `json:"name"`
+	Title          string              `json:"title,omitempty"`
+	SampleRate     int64               `json:"sampleRate"`
+	BeatsPerMinute float64             `json:"beatsPerMinute,omitempty"`
+	Beats          int                 `json:"beats,omitempty"`
+	Unit           int                 `json:"unit,omitempty"`
+	Sections       []recording.Section `json:"sections,omitempty"`
+	Takes          []sessionTake       `json:"takes"`
 }
 
 type sessionTake struct {
@@ -80,7 +80,7 @@ type sessionTake struct {
 // songInSession returns what the session file of this Recording says about a
 // song, and nil when no take of the song is in its files.
 func songInSession(song *recording.Song, uid string) *sessionSong {
-	file := &sessionSong{Name: song.Metadata.Name, Title: song.Spec.Title, SampleRate: song.Spec.SampleRate, Flags: song.Spec.Flags, Takes: []sessionTake{}}
+	file := &sessionSong{Name: song.Metadata.Name, Title: song.Spec.Title, SampleRate: song.Spec.SampleRate, Sections: song.Spec.Places(), Takes: []sessionTake{}}
 	if grid, click := song.Spec.Grid, song.Spec.Click; grid != nil {
 		file.BeatsPerMinute = grid.BeatsPerMinute
 		if click != nil {

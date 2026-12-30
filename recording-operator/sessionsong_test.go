@@ -17,8 +17,8 @@ func TestTheSessionFileHasTheTakesOfItsSong(t *testing.T) {
 		Spec: recording.SongSpec{
 			SampleRate: 48_000, Title: "Harbor Lights",
 			Click: &recording.Click{BeatsPerMinute: 110, Beats: 4, Unit: 4}, Grid: &recording.Grid{BeatsPerMinute: 96},
-			Flags:  []recording.Flag{{Letter: "A", Name: "chorus", At: 960_000}, {Letter: "B", At: 1_440_000}},
-			Layers: []recording.Layer{{ID: "l1", Name: "guitar", Take: "t1"}, {ID: "l2", Name: "vocal", Take: "t3"}, {ID: "l3", Name: "overheads", Take: "t4"}},
+			Sections: []recording.Section{{Letter: "A", Name: "chorus", At: 960_000}, {Letter: "B", At: 1_440_000}},
+			Layers:   []recording.Layer{{ID: "l1", Name: "guitar", Take: "t1"}, {ID: "l2", Name: "vocal", Take: "t3"}, {ID: "l3", Name: "overheads", Take: "t4"}},
 			Takes: []recording.Take{
 				{ID: "t1", Number: 1, Layer: "l1", Inputs: []string{"guitar"}, Recording: reel, From: 960_000, Frames: frames(2_304_000)},
 				{ID: "t2", Number: 1, Layer: "l2", Inputs: []string{"vocal"}, Recording: reel, From: 4_800_000, Frames: frames(2_424_000), At: -120_000},

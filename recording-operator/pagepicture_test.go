@@ -18,7 +18,7 @@ import (
 // withChorus is a song with a chorus after 24 seconds.
 func withChorus(layers ...string) recording.Song {
 	song := oldSong("Harbor Lights", 47.4, layers...)
-	song.Spec.Flags = []recording.Flag{{Letter: "A", Name: "chorus", At: 24 * songRate}}
+	song.Spec.Sections = []recording.Section{{Letter: "A", Name: "chorus", At: 24 * songRate}}
 	return song
 }
 
@@ -57,7 +57,7 @@ var guitars = map[string]int64{"l1": 4, "l2": 7}
 func boathouse(t *testing.T) *evening {
 	song := oldSong("Boathouse Lamp", 101.5, "guitar", "guitar 2", "bass", "vocal", "vocal 2", "vocal 3", "overhead", "guitar 3", "guitar 4", "bass 2", "vocal 4", "vocal 5", "guitar 5", "vocal 6")
 	song.Spec.Click.Muted = true
-	song.Spec.Flags = []recording.Flag{{Letter: "A", Name: "verse", At: 24 * songRate}, {Letter: "B", Name: "chorus", At: 72 * songRate}}
+	song.Spec.Sections = []recording.Section{{Letter: "A", Name: "verse", At: 24 * songRate}, {Letter: "B", Name: "chorus", At: 72 * songRate}}
 	e := opened(t, song)
 	versions := map[string]int64{}
 	for index, layer := range song.Spec.Layers {
@@ -302,7 +302,7 @@ func TestTheNumbersOfACountIn(t *testing.T) {
 		{"two bars", func(s *recording.SongSpec) { s.Click.CountInBars = 2 }, nil, "(1) (2) (3) (4) 1 2 3 4"},
 		{"three beats", func(s *recording.SongSpec) { s.Click.Beats = 3 }, nil, "1 2 3"},
 		{"to the second bar", func(*recording.SongSpec) {}, []string{"right"}, "1 2 3 4"},
-		{"to the middle of a bar", func(s *recording.SongSpec) { s.Flags = []recording.Flag{{Letter: "A", At: 172800}} }, []string{"shift+right"}, "(1) (2) (3) (4) 1 2"},
+		{"to the middle of a bar", func(s *recording.SongSpec) { s.Sections = []recording.Section{{Letter: "A", At: 172800}} }, []string{"shift+right"}, "(1) (2) (3) (4) 1 2"},
 		{"no count-in", func(s *recording.SongSpec) { s.Click.CountInBars = 0 }, nil, ""},
 		{"no tempo", quiet, nil, "4 3 2 1"},
 	}

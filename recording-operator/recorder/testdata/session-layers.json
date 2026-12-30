@@ -28,7 +28,7 @@
     "beatsPerMinute": 96,
     "beats": 4,
     "unit": 4,
-    "flags": [
+    "sections": [
       { "letter": "A", "name": "chorus", "at": 960000 },
       { "letter": "B", "at": 1440000 }
     ],

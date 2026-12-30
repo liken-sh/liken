@@ -48,6 +48,40 @@ func throwAway(take string, away bool) songEdit {
 	return setTake(take, func(t *recording.Take) { t.ThrownAway = away })
 }
 
+// setSections changes the sections, and gives a Song that has them under their old
+// name the new one.
+func setSections(set func([]recording.Section) []recording.Section) songEdit {
+	return func(spec *recording.SongSpec) { spec.SetPlaces(set(slices.Clone(spec.Places()))) }
+}
+
+func sectionWith(letter string) func(recording.Section) bool {
+	return func(s recording.Section) bool { return s.Letter == letter }
+}
+
+func addSection(added recording.Section) songEdit {
+	return setSections(func(held []recording.Section) []recording.Section {
+		if slices.ContainsFunc(held, sectionWith(added.Letter)) {
+			return held
+		}
+		return append(held, added)
+	})
+}
+
+func nameSection(letter, name string) songEdit {
+	return setSections(func(held []recording.Section) []recording.Section {
+		if at := slices.IndexFunc(held, sectionWith(letter)); at >= 0 {
+			held[at].Name = name
+		}
+		return held
+	})
+}
+
+func removeSection(letter string) songEdit {
+	return setSections(func(held []recording.Section) []recording.Section {
+		return slices.DeleteFunc(held, sectionWith(letter))
+	})
+}
+
 // keptTake is an attempt as it goes into the Song.
 type keptTake struct {
 	// layer is the layer that it belongs to. fresh means that the attempt is
@@ -109,7 +143,7 @@ func change(edits []songEdit) songEdit {
 
 // copyOf returns a Song that shares nothing that an edit changes.
 func copyOf(song recording.Song) *recording.Song {
-	song.Spec.Flags = slices.Clone(song.Spec.Flags)
+	song.Spec.Sections, song.Spec.Flags = slices.Clone(song.Spec.Sections), slices.Clone(song.Spec.Flags)
 	song.Spec.Layers = slices.Clone(song.Spec.Layers)
 	song.Spec.Takes = slices.Clone(song.Spec.Takes)
 	if song.Spec.Click != nil {

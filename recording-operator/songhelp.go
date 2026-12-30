@@ -51,7 +51,7 @@ func (p *pages) songFoot(f facts, page *picturedPage, song *recording.Song, acti
 			page.hint(works("backspace"), "backspace", "new take: "+lit.Name)
 		}
 		page.hint(works("left"), "← →", "move")
-		if here := flagAt(song, s.place); here != nil && s.run == nil {
+		if here := sectionAt(song, s.place); here != nil && s.run == nil {
 			page.hint(here.Name != "", "n", "other name")
 			page.hint(here.Name == "", "n", "name the flag")
 		} else {

@@ -321,7 +321,7 @@ const (
 	// a loudspeaker is shorter.
 	heldInLeadIn = 300 * time.Millisecond
 
-	// longestPickup is how long before a flag somebody can begin. A longer sound
+	// longestPickup is how long before a section somebody can begin. A longer sound
 	// is from somebody who plays along to what is there.
 	longestPickup = 1400 * time.Millisecond
 
@@ -342,7 +342,7 @@ func (l *leadIn) hear(e *ears, levels []heardLevel, place int64) {
 // began returns the place at which somebody began to play one of the tracks,
 // and false when nobody did before the end of the lead-in. whole asks for the
 // first sound that lasts. Otherwise, only one that goes on into the take counts,
-// because a flag has music before it. The decay of what somebody played earlier
+// because a section has music before it. The decay of what somebody played earlier
 // is no beginning.
 func (l *leadIn) began(tracks []string, end, rate int64, whole bool) (int64, bool) {
 	frames := func(d time.Duration) int64 { return framesIn(d, rate) }

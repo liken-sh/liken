@@ -80,7 +80,7 @@ type openedSong struct {
 	notes map[string][]playedNote
 	// cuts has the place of each take that somebody started over.
 	cuts map[string]int64
-	// letters is the number of the last flag. A letter that is gone never comes
+	// letters is the number of the last section. A letter that is gone never comes
 	// back.
 	letters int
 	taps    []time.Time

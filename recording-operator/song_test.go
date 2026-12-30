@@ -25,9 +25,11 @@ spec:
   title: Harbor Lights
   click: {beatsPerMinute: 97.5, beats: 6, unit: 8, muted: true, countInBars: 0}
   grid: {beatsPerMinute: 96}
-  flags:
+  sections:
     - {letter: A, name: chorus, at: 1152000}
     - {letter: AA, at: 2304000}
+  flags:
+    - {letter: B, name: verse, at: 0}
   layers:
     - {id: l1, name: guitar, take: t1, muted: false, soloed: true}
     - {id: l2, name: drums, take: t3, muted: true, soloed: false}
@@ -107,8 +109,9 @@ func TestTheSchemaOfASong(t *testing.T) {
 		{"a take that began in the count-in", newSong + ", takes: [{id: t1, number: 1, layer: l1, inputs: [guitar], recording: {name: a, uid: 5b0e}, from: 0, frames: 1, at: -48000}]", ""},
 		{"a take without a frame", aTake(", frames: 0"), "frames"},
 		{"a take over itself", aTake(", over: t1"), "over itself"},
-		{"a flag before the start", newSong + ", flags: [{letter: A, at: -1}]", "at"},
-		{"a flag with a small letter", newSong + ", flags: [{letter: a, at: 0}]", "letter"},
+		{"a section before the start", newSong + ", sections: [{letter: A, at: -1}]", "at"},
+		{"a section with a small letter", newSong + ", sections: [{letter: a, at: 0}]", "letter"},
+		{"sections under their old name", newSong + ", flags: [{letter: A, name: chorus, at: 0}]", ""},
 		{"no recorder", "sampleRate: 48000", "recorder"},
 	}
 	for _, c := range cases {

@@ -141,12 +141,12 @@ spec:
                       minimum: 40
                       maximum: 240
                       description: "How many clicks a minute had."
-                flags:
+                sections:
                   type: array
                   maxItems: 128
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [letter]
-                  description: "Places in the song that the keys go to, such as the chorus."
+                  description: "The parts of the song, such as a verse or the chorus. The arrows go to their places."
                   items:
                     type: object
                     required: [letter, at]
@@ -156,9 +156,9 @@ spec:
                         maxLength: 2
                         pattern: '^[A-Z]{1,2}$'
                         description: >-
-                          What identifies the flag: `A` to `Z`, and then `AA` and
-                          so on. The keys give each new flag the letter after the
-                          last one.
+                          What identifies the section: `A` to `Z`, and then `AA`
+                          and so on. The keys give each new section the letter
+                          after the last one.
                       name:
                         type: string
                         minLength: 1
@@ -171,6 +171,34 @@ spec:
                         format: int64
                         minimum: 0
                         description: "The frame of the song."
+                flags:
+                  type: array
+                  maxItems: 128
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [letter]
+                  description: >-
+                    The old name of `sections`, which counts only while the song
+                    has no `sections`. The first key that changes a section moves
+                    them there. The next version of this kind won't have it.
+                  items:
+                    type: object
+                    required: [letter, at]
+                    properties:
+                      letter:
+                        type: string
+                        maxLength: 2
+                        pattern: '^[A-Z]{1,2}$'
+                        description: "As in `sections`."
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        description: "As in `sections`."
+                      at:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: "As in `sections`."
                 layers:
                   type: array
                   maxItems: 64

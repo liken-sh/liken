@@ -72,8 +72,9 @@ pub struct Song {
     pub beats: Option<u32>,
     #[serde(default)]
     pub unit: Option<u32>,
-    #[serde(default)]
-    pub flags: Vec<Flag>,
+    /// `flags` is what an operator from before the rename calls them.
+    #[serde(default, alias = "flags")]
+    pub sections: Vec<Section>,
     /// The takes that are in these files, in the order of the song's.
     #[serde(default)]
     pub takes: Vec<Take>,
@@ -81,7 +82,7 @@ pub struct Song {
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Flag {
+pub struct Section {
     pub letter: String,
     #[serde(default)]
     pub name: Option<String>,
@@ -430,13 +431,26 @@ pub mod tests {
     #[test]
     fn the_example_of_a_song_in_layers_has_its_takes() {
         let song = Session::parse(WITH_LAYERS).unwrap().song.unwrap();
-        assert_eq!((song.takes.len(), song.flags.len()), (4, 2));
+        assert_eq!((song.takes.len(), song.sections.len()), (4, 2));
         assert_eq!(song.takes[1].at, -120_000);
         assert_eq!(song.takes[2].over.as_deref(), Some("t2"));
         assert_eq!(song.takes[3].frames, None);
         let mut without_a_rate: Value = serde_json::from_slice(WITH_LAYERS).unwrap();
         without_a_rate["song"]["sampleRate"] = json!(0);
         assert!(Session::parse(without_a_rate.to_string().as_bytes()).is_err());
+    }
+
+    /// Such a session can end while the operator is upgraded.
+    #[test]
+    fn a_file_from_before_the_rename_has_the_same_sections() {
+        let mut file: Value = serde_json::from_slice(WITH_LAYERS).unwrap();
+        let song = file["song"].as_object_mut().unwrap();
+        let sections = song.remove("sections").unwrap();
+        song.insert("flags".into(), sections);
+        assert_eq!(
+            Session::parse(file.to_string().as_bytes()).unwrap(),
+            Session::parse(WITH_LAYERS).unwrap()
+        );
     }
 
     #[test]
