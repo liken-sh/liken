@@ -53,6 +53,11 @@ It resets all inputs of a new cable to plain bytes before connecting
 it. See [the design](plans/00-design.md) and
 [plan 01](plans/completed/01-synthesizers.md).
 
+The kinds that only programs need, such as `MidiClock`, `Sequencer`, and the
+pods, are optional. When the API server refuses one, the connections between
+instruments go on, and a program and its status stay as they are. An object
+that can't be read never counts as deleted.
+
 There are two sets of connections. What a `MidiConnection` or a claim
 asks for is a `connection` between two names, and the status is made from
 these. What the kernel has is a `link` between two ends, each a jack or a

@@ -7,12 +7,16 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"sync/atomic"
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
@@ -49,9 +53,60 @@ func (w waker) follow(ctx context.Context, watcher dynamic.Interface, from infor
 	return informer.Start(ctx, watcher, from, options)
 }
 
+// optional is a kind that only programs need, such as the MidiClocks. The
+// operator's ClusterRole can forbid it, for example when the pod is newer
+// than the role. The connections between instruments go on without it, and
+// what the operator already knows about programs stays.
+type optional struct {
+	*informer.Collection
+	answer, read atomic.Bool
+}
+
+func (w waker) followOptional(ctx context.Context, watcher dynamic.Interface, from informer.Source, options informer.Options) *optional {
+	o := &optional{}
+	answered := func() {
+		if !o.answer.Swap(true) {
+			w.signal()
+		}
+	}
+	// Synced runs too when the API server sends the list and refuses the
+	// watch. When the first list was refused, Recovered can run before the
+	// store has the objects, so Synced starts a pass too.
+	options.Synced, options.Recovered, options.ListFailed = func() { answered(); w.signal() }, w.signal, func(error) { answered() }
+	o.Collection = informer.Start(ctx, watcher, from, options)
+	return o
+}
+
+// answered reports whether the API server has sent the objects or an error.
+func (o *optional) answered() bool { return o.answer.Load() }
+
+// known reports whether the store has ever had the objects. It keeps them
+// after a permission is gone.
+func (o *optional) known() bool {
+	if o.Synced() {
+		o.read.Store(true)
+	}
+	return o.read.Load()
+}
+
+// logFailures returns the log of work that the program tries again until it
+// succeeds. report gets one line for each cause, and not one for each try. The line
+// about the end names the work, because one program has several of these logs.
+func logFailures(work string, report func(string)) *failurelog.Log {
+	return failurelog.New(failurelog.Options{
+		Failed: func(cause error, _ bool) { report(cause.Error()) },
+		Worked: func(lasted time.Duration) {
+			report(fmt.Sprintf("%s works again, %s after the first failure", work, lasted))
+		},
+		Brief: time.Minute,
+	})
+}
+
 // loop is how one part of the program runs its passes.
 type loop struct {
 	watched []*informer.Collection
+	// programs has the kinds that a pass can go on without.
+	programs []*optional
 	// changes starts a pass too, and it can be nil.
 	changes <-chan struct{}
 	// quiet is how long no signal must arrive before a pass starts.
@@ -59,20 +114,24 @@ type loop struct {
 	// retry is the wait after a pass that didn't finish its work.
 	retry  time.Duration
 	report func(string)
-	pass   func(context.Context) (again bool, err error)
+	// work is what the passes do, for the log.
+	work string
+	pass func(context.Context) (again bool, err error)
 }
 
 // run runs a pass for each signal until ctx ends or changes closes. It
 // reports whether changes closed.
 //
-// No pass runs until every collection is complete. A pass before that
-// would take an object that it hasn't read yet for a missing one, and
-// disconnect a pair that is playing.
+// No pass runs until every watched collection is complete. A pass before
+// that would take an object that it hasn't read yet for a missing one, and
+// disconnect a pair that is playing. For the kinds of programs, it's enough
+// that the API server has answered, even with an error.
 //
 // A pass that returns true, or an error, runs again after retry, because
 // no event follows a request that failed.
 func (l loop) run(ctx context.Context, wake waker) (closed bool) {
 	var retry <-chan time.Time
+	passes := logFailures(l.work, l.report)
 	for {
 		select {
 		case <-ctx.Done():
@@ -89,13 +148,13 @@ func (l loop) run(ctx context.Context, wake waker) (closed bool) {
 		if ctx.Err() != nil {
 			return false
 		}
-		if !synced(l.watched) {
+		if !synced(l.watched) || slices.ContainsFunc(l.programs, func(o *optional) bool { return !o.answered() }) {
 			continue
 		}
 		retry = nil
 		again, err := l.pass(ctx)
-		if err != nil && ctx.Err() == nil {
-			l.report(err.Error())
+		if ctx.Err() == nil {
+			passes.Result(err)
 		}
 		if again || err != nil {
 			retry = time.After(l.retry)
@@ -117,7 +176,7 @@ func (w waker) waitForQuiet(ctx context.Context, quiet time.Duration) {
 	}
 }
 
-func synced(watched []*informer.Collection) bool {
+func synced[C interface{ Synced() bool }](watched []C) bool {
 	for _, collection := range watched {
 		if !collection.Synced() {
 			return false
@@ -126,7 +185,10 @@ func synced(watched []*informer.Collection) bool {
 	return true
 }
 
-func waitForEnd(watched []*informer.Collection) {
+func waitForEnd(watched []*informer.Collection, programs ...*optional) {
+	for _, each := range programs {
+		watched = append(watched, each.Collection)
+	}
 	for _, collection := range watched {
 		<-collection.Done()
 	}

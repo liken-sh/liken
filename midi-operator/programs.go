@@ -20,17 +20,36 @@ import (
 type programs struct {
 	clocks     []midiClock
 	sequencers []sequencerObject
+	// knowsClocks and knowsSequencers are false for a kind that the operator
+	// was never allowed to read, and currentClocks for one that it may not
+	// read now. A pass asks once, because the answer can change meanwhile.
+	knowsClocks, currentClocks, knowsSequencers bool
 }
 
+// programs returns them from the store. For a kind that the operator was
+// never allowed to read, it returns what the MidiPorts of this machine say,
+// so that the ports and the devices of a program that plays stay.
 func (n *node) programs() programs {
-	var here programs
+	here := programs{knowsClocks: n.midiClocks.known(), knowsSequencers: n.sequencers.known()}
+	here.currentClocks = here.knowsClocks && n.midiClocks.Synced()
+	for _, port := range informer.CachedList[midiPort](n.ports.View()) {
+		switch at := port.Status; {
+		case at.Clock != "" && !here.knowsClocks:
+			here.clocks = append(here.clocks, midiClock{Metadata: metadata{Name: at.Clock}})
+		case at.Sequencer != "" && !here.knowsSequencers:
+			here.sequencers = append(here.sequencers, sequencerObject{
+				Metadata: metadata{Name: at.Sequencer, Namespace: at.SequencerNamespace},
+				Spec:     sequencerSpec{Plays: plays{Channel: at.Channel}, Muted: at.Muted},
+			})
+		}
+	}
 	for _, each := range informer.CachedList[midiClock](n.midiClocks.View()) {
-		if each.Status.Node == n.machine {
+		if here.knowsClocks && each.Status.Node == n.machine {
 			here.clocks = append(here.clocks, each)
 		}
 	}
 	for _, each := range informer.CachedList[sequencerObject](n.sequencers.View()) {
-		if each.Status.Node == n.machine {
+		if here.knowsSequencers && each.Status.Node == n.machine {
 			here.sequencers = append(here.sequencers, each)
 		}
 	}
@@ -143,7 +162,7 @@ func (n *node) mute(here programs, bar string) {
 				continue
 			}
 			muted, known := n.mutes[name]
-			now[name] = muted || !known
+			now[name] = muted || !known && here.knowsSequencers
 		}
 	}
 	n.mutes, n.muteWaits = now, waits
@@ -152,9 +171,12 @@ func (n *node) mute(here programs, bar string) {
 // endOfRestarted ends the notes of each program whose container ended
 // since the last pass. Its claim stays, so the router sees nothing. The
 // caller holds mu.
-func (n *node) endOfRestarted(sequencers []sequencerObject, current map[link]bool) error {
+func (n *node) endOfRestarted(here programs, current map[link]bool) error {
+	if !here.knowsSequencers {
+		return nil // Nobody knows the restarts.
+	}
 	restarts := map[claimName]int{}
-	for _, each := range sequencers {
+	for _, each := range here.sequencers {
 		restarts[claimName{each.Metadata.Namespace, each.Metadata.Name}] = each.Status.Restarts
 	}
 	var problems []error

@@ -10,6 +10,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/midi-operator/sequencer"
@@ -26,6 +27,8 @@ type instruments struct {
 	links   map[sequencer.Connection]bool
 	found   inventory
 	retry   time.Time
+	// failures logs what the program tries again after nodeRetry.
+	failures *failurelog.Log
 }
 
 func (n *node) followSynthesizers(ctx context.Context, watcher dynamic.Interface) {
@@ -34,7 +37,7 @@ func (n *node) followSynthesizers(ctx context.Context, watcher dynamic.Interface
 		Handler: markHandler(wake.signal, instrumentMark), UnreadyOnWatchError: true,
 	})
 	defer func() { <-watch.Done() }()
-	bus := &instruments{node: n, watch: watch, written: memo.New(),
+	bus := &instruments{node: n, watch: watch, written: memo.New(), failures: logFailures("following the Synthesizers", n.report),
 		units: map[string]*instrument{}, links: map[sequencer.Connection]bool{}}
 	defer bus.disconnect(nil)
 	var timer <-chan time.Time
@@ -88,7 +91,7 @@ func (b *instruments) connect() {
 	view := b.watch.View()
 	items, err := informer.CurrentList[synthesizerObject](b.client, informer.Held{View: view, Versions: b.written}, synthesizerPath)
 	if err != nil {
-		b.report(fmt.Sprintf("reading the Synthesizers: %v", err))
+		b.failures.Failedf("reading the Synthesizers: %w", err)
 		b.retry = time.Now().Add(nodeRetry)
 		return
 	}
@@ -161,7 +164,7 @@ func (b *instruments) disconnect(keep map[sequencer.Connection]bool) {
 			continue
 		}
 		if err := b.router.Disconnect(l.From, l.To); err != nil {
-			b.report(err.Error())
+			b.failures.Failed(err)
 			b.retry = time.Now().Add(nodeRetry)
 			continue
 		}

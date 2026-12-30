@@ -41,7 +41,7 @@ func TestADeviceIsPublishedAsItsPorts(t *testing.T) {
 // does a program, a virtual cable, or a card that has no identity.
 func TestOnlyTheJacksOfHardwareArePublished(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := &world{api: startFakeAPI(t), router: newFakeRouter(t)}
+		w := &world{api: startFakeAPI(t), router: newFakeRouter(t), report: func(line string) { t.Log(line) }}
 		w.setReady(stage, true)
 		r := w.router
 		r.plug(t, 1, "3-9", usbInstrument{vendor: "09e8", product: "0049", name: "Keys", ports: 1, capabilities: fromMachine})

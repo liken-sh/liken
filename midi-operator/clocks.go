@@ -78,6 +78,11 @@ func (c *clocks) play(at sequencer.Address) bool {
 // listen connects the router's own clock port to each program that sends
 // a clock, and notes who hears it. The caller holds mu of the node.
 func (n *node) listen(now *routed) error {
+	if !now.programs.knowsClocks {
+		// The status says whether a clock runs, and the pass that can read
+		// it starts here.
+		return nil
+	}
 	next := map[string]*followed{}
 	var problems []error
 	for _, declared := range now.programs.clocks {
@@ -252,8 +257,12 @@ func (n *node) tell(ctx context.Context, at sequencer.Address, message []byte) {
 }
 
 // publishClocks writes what changed since the last write.
-func (n *node) publishClocks(ctx context.Context, declared []midiClock) error {
+func (n *node) publishClocks(ctx context.Context, here programs) error {
+	if !here.currentClocks {
+		return nil // The version of each one can be old.
+	}
 	var problems []error
+	declared := here.clocks
 	for index := range declared {
 		if ctx.Err() != nil {
 			break

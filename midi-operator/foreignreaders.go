@@ -41,6 +41,11 @@ func (n *node) reportForeign(now *routed, readers []foreignReader) {
 			if !sent || each.cable != cable {
 				continue
 			}
+			if object.UID == "" {
+				// The operator can't read the object yet, and an Event without
+				// its UID is one that nobody finds.
+				continue
+			}
 			key := reading{port, each.at, each.program}
 			next[key] = true
 			if n.foreign[key] {

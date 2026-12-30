@@ -60,7 +60,7 @@ type node struct {
 	ports, connections *informer.Collection
 	// midiClocks and sequencers have the objects that the matcher put on
 	// this machine.
-	midiClocks, sequencers *informer.Collection
+	midiClocks, sequencers *optional
 
 	slice *resourceslice.Watch
 
@@ -147,11 +147,11 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 	selector := "status.node=" + n.machine
 	n.ports = n.wake.follow(ctx, watcher, informer.Source{Resource: portsResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, uidMark)})
 	n.connections = n.wake.follow(ctx, watcher, informer.Source{Resource: connectionsResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, chosenMark)})
-	n.midiClocks = n.wake.follow(ctx, watcher, informer.Source{Resource: clocksResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, placedMark)})
-	n.sequencers = n.wake.follow(ctx, watcher, informer.Source{Resource: sequencersResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, playedMark)})
+	n.midiClocks = n.wake.followOptional(ctx, watcher, informer.Source{Resource: clocksResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, placedMark)})
+	n.sequencers = n.wake.followOptional(ctx, watcher, informer.Source{Resource: sequencersResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, playedMark)})
 	n.slice = resourceslice.Start(ctx, watcher, sliceName(n.machine), n.wake.signal, nil)
-	watched := []*informer.Collection{n.ports, n.connections, n.midiClocks, n.sequencers}
-	defer waitForEnd(watched)
+	watched := []*informer.Collection{n.ports, n.connections}
+	defer waitForEnd(watched, n.midiClocks, n.sequencers)
 	listening := make(chan struct{})
 	go func() {
 		defer close(listening)
@@ -163,7 +163,7 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 		n.followSynthesizers(ctx, watcher)
 	}()
 	defer func() { stop(); <-instruments; <-listening }()
-	if closed := (loop{watched: watched, changes: n.router.Changes(), retry: nodeRetry, report: n.report, pass: n.pass}).run(ctx, n.wake); closed {
+	if closed := (loop{watched: watched, programs: []*optional{n.midiClocks, n.sequencers}, changes: n.router.Changes(), retry: nodeRetry, report: n.report, work: "connecting the MIDI ports", pass: n.pass}).run(ctx, n.wake); closed {
 		return fmt.Errorf("the MIDI router can no longer be read: %w", cmp.Or(n.router.Err(), errors.New("it closed")))
 	}
 	return nil
@@ -210,7 +210,7 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 	default:
 	}
 	n.inventories <- now.found
-	return len(now.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now)), n.publishClocks(ctx, now.programs.clocks))
+	return len(now.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now)), n.publishClocks(ctx, now.programs))
 }
 
 // remember reads what the last pod left, once.
@@ -371,7 +371,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 	for l := range current {
 		n.fed[l] = now.wired.endingOf(l.from)
 	}
-	problems = append(problems, n.endOfRestarted(n.here.sequencers, current), n.silence(ctx, found))
+	problems = append(problems, n.endOfRestarted(n.here, current), n.silence(ctx, found))
 
 	for _, l := range sorted(wanted) {
 		if current[l] || ctx.Err() != nil {

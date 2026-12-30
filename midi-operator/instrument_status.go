@@ -54,10 +54,13 @@ func (u *instrument) write(b *instruments) {
 	})
 	u.publish, u.firstEdit = time.Time{}, time.Time{}
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-		b.report(fmt.Sprintf("writing the status of Synthesizer %s: %v", item.Metadata.Name, err))
+		b.failures.Failedf("writing the status of Synthesizer %s: %w", item.Metadata.Name, err)
 		u.publish = time.Now().Add(nodeRetry)
 		return
 	}
+	// Another Synthesizer can fail meanwhile. It tries again before the log takes
+	// the failure for over.
+	b.failures.Worked()
 	if !written {
 		return
 	}

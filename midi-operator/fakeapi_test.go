@@ -72,6 +72,9 @@ type fakeAPI struct {
 	// writes has the method and path of each write that succeeded.
 	writes []string
 
+	// tries counts the status writes to each path, also the refused ones.
+	tries map[string]int
+
 	// refuseStatus is the number of next status writes to reject with a
 	// 503, as an API server does while it restarts.
 	refuseStatus int
@@ -81,10 +84,18 @@ type fakeAPI struct {
 
 	// forbidden has the collections that RBAC doesn't let anyone read.
 	forbidden map[string]bool
+
+	// unwatched has the collections that RBAC lets the operator list and not
+	// watch.
+	unwatched map[string]bool
+
+	// listTakes is the time between the headers of a streaming list and its
+	// objects, and statusTakes is the time of a status write.
+	listTakes, statusTakes time.Duration
 }
 
 func startFakeAPI(t *testing.T) *fakeAPI {
-	api := &fakeAPI{objects: map[string]map[string]map[string]any{}, changed: make(chan struct{}), forbidden: map[string]bool{}, noCreate: map[string]bool{}, recorded: &eventstest.Events{}}
+	api := &fakeAPI{objects: map[string]map[string]map[string]any{}, changed: make(chan struct{}), forbidden: map[string]bool{}, unwatched: map[string]bool{}, noCreate: map[string]bool{}, tries: map[string]int{}, recorded: &eventstest.Events{}}
 	for collection := range kinds {
 		api.objects[collection] = map[string]map[string]any{}
 	}
@@ -152,6 +163,12 @@ func (a *fakeAPI) forbid(collection string, forbidden bool) {
 	a.forbidden[collection] = forbidden
 }
 
+func (a *fakeAPI) statusTries(path string) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.tries[path]
+}
+
 func (a *fakeAPI) refuseCreate(collection string, refused bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -172,7 +189,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, collection := kinds[r.URL.Path]; collection {
 		a.mu.Lock()
-		forbidden, full := a.forbidden[r.URL.Path], a.noCreate[r.URL.Path]
+		forbidden, full := a.forbidden[r.URL.Path] || a.unwatched[r.URL.Path] && r.URL.Query().Get("watch") == "true", a.noCreate[r.URL.Path]
 		a.mu.Unlock()
 		switch {
 		case forbidden:
@@ -189,6 +206,9 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path, status := strings.CutSuffix(r.URL.Path, "/status")
+	if status {
+		time.Sleep(a.statusTakes)
+	}
 	at := strings.LastIndex(path, "/")
 	collection, name := path[:at], path[at+1:]
 	a.mu.Lock()
@@ -198,6 +218,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !exists:
 		w.WriteHeader(http.StatusNotFound)
 	case status && (r.Method == http.MethodPut || r.Method == http.MethodPatch):
+		a.tries[path]++
 		a.writeStatus(w, r, collection, object)
 	case r.Method == http.MethodPut:
 		a.replace(w, r, collection, object)
@@ -260,6 +281,10 @@ func (a *fakeAPI) watch(w http.ResponseWriter, r *http.Request, collection strin
 	send := func(kind string, object map[string]any) {
 		body, _ := json.Marshal(map[string]any{"type": kind, "object": object})
 		_, _ = fmt.Fprintf(w, "%s\n", body)
+	}
+	if a.listTakes > 0 {
+		w.(http.Flusher).Flush()
+		time.Sleep(a.listTakes)
 	}
 	a.mu.Lock()
 	from, _ := strconv.Atoi(r.URL.Query().Get("resourceVersion"))

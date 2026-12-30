@@ -49,8 +49,11 @@ type matcher struct {
 	podName, namespace string
 	image              string
 
-	ports, connections, synthesizers, nodes *informer.Collection
-	midiClocks, sequencers, slices          *informer.Collection
+	ports, connections, nodes                    *informer.Collection
+	synthesizers, midiClocks, sequencers, slices *optional
+	// forClocks and forSequencers have every kind that a pass reads for a
+	// MidiClock and for a Sequencer.
+	forClocks, forSequencers []*optional
 
 	// pods and claims are the ones that the matcher made.
 	pods   children[pod, *pod]
@@ -83,23 +86,26 @@ func (m *matcher) run(ctx context.Context, watcher dynamic.Interface) {
 	wake := m.wake
 	m.ports = wake.follow(ctx, watcher, informer.Source{Resource: portsResource}, informer.Options{Handler: markHandler(wake.signal, portMark)})
 	m.connections = wake.follow(ctx, watcher, informer.Source{Resource: connectionsResource}, informer.Options{Handler: markHandler(wake.signal, specMark)})
-	m.synthesizers = wake.follow(ctx, watcher, informer.Source{Resource: synthesizersResource}, informer.Options{Handler: markHandler(wake.signal, synthSpecMark)})
+	m.synthesizers = wake.followOptional(ctx, watcher, informer.Source{Resource: synthesizersResource}, informer.Options{Handler: markHandler(wake.signal, synthSpecMark)})
 	m.nodes = wake.follow(ctx, watcher, informer.Source{Resource: nodesResource}, informer.Options{
 		Handler: markHandler(wake.signal, nodeMark), Transform: keepReadiness,
 	})
-	m.midiClocks = wake.follow(ctx, watcher, informer.Source{Resource: clocksResource}, informer.Options{Handler: markHandler(wake.signal, clockMark)})
-	m.sequencers = wake.follow(ctx, watcher, informer.Source{Resource: sequencersResource}, informer.Options{Handler: markHandler(wake.signal, sequencerMark)})
-	m.slices = wake.follow(ctx, watcher, informer.Source{Resource: slicesResource, FieldSelector: "spec.driver=" + domain}, informer.Options{Handler: markHandler(wake.signal, sliceMark)})
-	m.pods.watch = wake.follow(ctx, watcher, informer.Source{Resource: podsResource, LabelSelector: managedByLabel + "=" + component}, informer.Options{Handler: markHandler(wake.signal, podMark)})
-	m.claims.watch = wake.follow(ctx, watcher, informer.Source{Resource: claimsResource, LabelSelector: managedByLabel + "=" + component}, informer.Options{Handler: markHandler(wake.signal, claimMark)})
-	watched := []*informer.Collection{m.ports, m.connections, m.synthesizers, m.nodes, m.midiClocks, m.sequencers, m.slices, m.pods.watch, m.claims.watch}
-	defer waitForEnd(watched)
+	m.midiClocks = wake.followOptional(ctx, watcher, informer.Source{Resource: clocksResource}, informer.Options{Handler: markHandler(wake.signal, clockMark)})
+	m.sequencers = wake.followOptional(ctx, watcher, informer.Source{Resource: sequencersResource}, informer.Options{Handler: markHandler(wake.signal, sequencerMark)})
+	m.slices = wake.followOptional(ctx, watcher, informer.Source{Resource: slicesResource, FieldSelector: "spec.driver=" + domain}, informer.Options{Handler: markHandler(wake.signal, sliceMark)})
+	pods := wake.followOptional(ctx, watcher, informer.Source{Resource: podsResource, LabelSelector: managedByLabel + "=" + component}, informer.Options{Handler: markHandler(wake.signal, podMark)})
+	claims := wake.followOptional(ctx, watcher, informer.Source{Resource: claimsResource, LabelSelector: managedByLabel + "=" + component}, informer.Options{Handler: markHandler(wake.signal, claimMark)})
+	m.pods.watch, m.claims.watch = pods.Collection, claims.Collection
+	watched := []*informer.Collection{m.ports, m.connections, m.nodes}
+	m.forClocks = []*optional{m.midiClocks, m.slices, pods, claims}
+	m.forSequencers = append(slices.Clone(m.forClocks), m.synthesizers, m.sequencers)
+	defer waitForEnd(watched, m.forSequencers...)
 	defer func() {
 		if m.later != nil {
 			m.later.Stop()
 		}
 	}()
-	loop{watched: watched, quiet: matcherQuiet, retry: matcherRetry, report: m.report, pass: m.pass}.run(ctx, wake)
+	loop{watched: watched, programs: m.forSequencers, quiet: matcherQuiet, retry: matcherRetry, report: m.report, work: "matching the MidiConnections", pass: m.pass}.run(ctx, wake)
 }
 
 // A mark has the UID, because an object that was deleted and created
@@ -160,6 +166,12 @@ func keepReadiness(node *unstructured.Unstructured) {
 }
 
 func (m *matcher) pass(ctx context.Context) (bool, error) {
+	// A pod or a claim that can't be read looks like one that is missing, so
+	// a program and its status stay as they are until all of it can be read.
+	// A kind that can be read a moment later starts another pass, and this one
+	// must not take its objects for missing.
+	readsSynthesizers, readsClocks := m.synthesizers.Synced(), synced(m.forClocks)
+	readsSequencers := readsSynthesizers && readsClocks && synced(m.forSequencers)
 	view := m.connections.View()
 	view.Whole = true
 	wanted, err := informer.List[midiConnection](m.client, informer.Held{View: view, Versions: m.written}, connectionsPath, connectionPath)
@@ -185,11 +197,20 @@ func (m *matcher) pass(ctx context.Context) (bool, error) {
 		}
 	}
 	m.written.ForgetGone(view.Store, listed)
-	synthesizers, err := m.matchSynthesizers(ctx, find)
-	problems = append(problems, err)
-	clocks, err := m.matchClocks(ctx, find)
-	problems = append(problems, err)
-	return false, errors.Join(errors.Join(problems...), m.matchSequencers(ctx, find, clocks, synthesizers))
+	var synthesizers []synthesizerObject
+	var clocks []midiClock
+	if readsSynthesizers {
+		synthesizers, err = m.matchSynthesizers(ctx, find)
+		problems = append(problems, err)
+	}
+	if readsClocks {
+		clocks, err = m.matchClocks(ctx, find)
+		problems = append(problems, err)
+	}
+	if readsSequencers {
+		problems = append(problems, m.matchSequencers(ctx, find, clocks, synthesizers))
+	}
+	return false, errors.Join(problems...)
 }
 
 func (m *matcher) settle(ctx context.Context, item *midiConnection, find *finder) error {

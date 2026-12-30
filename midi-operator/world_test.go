@@ -43,12 +43,14 @@ type world struct {
 	router *fakeRouter
 	// driver answers the kubelet of the machine whose node started last.
 	driver *driver
+	// report gets the log lines of the programs.
+	report func(line string)
 }
 
 // newWorld returns a cluster with the machine stage, which has the
 // keyboard as card 1 and the synthesizer as card 2.
 func newWorld(t *testing.T) *world {
-	w := &world{api: startFakeAPI(t), router: newFakeRouter(t)}
+	w := &world{api: startFakeAPI(t), router: newFakeRouter(t), report: func(line string) { t.Log(line) }}
 	w.setReady(stage, true)
 	// The matcher reads its own image from its pod.
 	w.api.put(podsIn, "midi-operator-0", corev1.Pod{
@@ -106,13 +108,13 @@ func (w *world) start(t *testing.T, run func(context.Context, *apiclient.Client,
 func (w *world) startMatcher(t *testing.T) (stop func()) {
 	return w.start(t, func(ctx context.Context, client *apiclient.Client, watcher dynamic.Interface) {
 		recorder := events.New(ctx, client, component, events.Options{Instance: "midi-operator-0", Log: io.Discard})
-		newMatcher(client, recorder, "midi-operator-0", "studio", func(line string) { t.Log(line) }).run(ctx, watcher)
+		newMatcher(client, recorder, "midi-operator-0", "studio", w.report).run(ctx, watcher)
 	})
 }
 
 func (w *world) startNode(t *testing.T, machine string, r *fakeRouter) (stop func()) {
 	return w.start(t, func(ctx context.Context, client *apiclient.Client, watcher dynamic.Interface) {
-		n, err := newNode(client, r, machine, r.sysfs, r.cdi(), func(line string) { t.Log(line) })
+		n, err := newNode(client, r, machine, r.sysfs, r.cdi(), w.report)
 		if err != nil {
 			t.Errorf("starting the node: %v", err)
 			return
