@@ -15,6 +15,11 @@ test: test-go test-docs
 # list is not empty.
 UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...
 
+# The tests run twice, once for the coverage and once for the race detector.
+# One run can do both with -covermode=atomic, but then the race detector
+# watches every counter of the coverage too. The survey of chord/ takes a
+# minute that way, and 3 seconds without the counters.
+#
 # go-test-coverage is a `tool` dependency in go.mod, so test-go needs
 # only the Go toolchain.
 .PHONY: test-go
@@ -23,8 +28,9 @@ test-go:
 	go mod tidy -diff
 	test -z "$$($(UNTESTED_PACKAGES))" || { echo 'packages with no test file:'; $(UNTESTED_PACKAGES); exit 1; }
 	go vet ./...
-	go test -race -covermode=atomic -coverprofile=coverage.out ./...
+	go test -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
+	go test -race -vet=off ./...
 
 .PHONY: test-docs
 test-docs:
