@@ -51,6 +51,9 @@ type openedSong struct {
 	// take begins.
 	lit   string
 	place int64
+	// removed is the layer that somebody just deleted. Its row stays until the
+	// next key.
+	removed *removedLayer
 
 	run *run
 	// pending is a take that waits for the recorder and the player.
@@ -80,8 +83,8 @@ type openedSong struct {
 	notes map[string][]playedNote
 	// cuts has the place of each take that somebody started over.
 	cuts map[string]int64
-	// letters is the number of the last section. A letter that is gone never comes
-	// back.
+	// letters is the number of the last section. The letter of one that somebody
+	// removed isn't given again while the song is open.
 	letters int
 	taps    []time.Time
 
@@ -93,6 +96,12 @@ type openedSong struct {
 
 // openSong opens a song with its last layer lit.
 func (p *pages) openSong(f facts, song recording.Song) {
+	p.open, p.help, p.song = pageSong, false, p.takeUp(f, song)
+	p.heard = ""
+}
+
+// takeUp returns a song that can be changed.
+func (p *pages) takeUp(f facts, song recording.Song) *openedSong {
 	key := song.Metadata.UID
 	if key == "" {
 		key = song.Metadata.Name
@@ -102,11 +111,10 @@ func (p *pages) openSong(f facts, song recording.Song) {
 		joined: map[string]bool{}, undo: map[string]string{}, played: map[string]heardRows{}, chosen: map[string]bool{}, halves: map[string][]string{}, cuts: map[string]int64{}, notes: map[string][]playedNote{},
 		waves: map[string]layerWave{}, newest: p.number(f), lit: litClick,
 	}
-	if layers := song.Spec.Layers; len(layers) > 0 {
+	if layers := song.Spec.KeptLayers(); len(layers) > 0 {
 		s.lit = layers[len(layers)-1].ID
 	}
-	p.open, p.help, p.song = pageSong, false, s
-	p.heard = ""
+	return s
 }
 
 // freshSong returns a song with the click of the last one.
@@ -143,7 +151,8 @@ func (p *pages) openSession(f facts, session recording.Recording) {
 	if rate := session.Status.SampleRate; rate > 0 {
 		song.Spec.SampleRate = rate
 	}
-	song.Spec.Title = f.date(bornAt(session.Metadata))
+	// Its date is the one of the session.
+	song.Status.Recordings = []recording.SongRecording{{Name: session.Metadata.Name, UID: session.Metadata.UID, StartedAt: new(startOf(session))}}
 	p.openSong(f, song)
 	p.song.fresh, p.song.session = false, &session
 	p.song.fill(f)
@@ -176,12 +185,16 @@ func (s *openedSong) fill(f facts) {
 		s.base.Spec.Takes = append(s.base.Spec.Takes, recording.Take{ID: take, Number: 1, Layer: layer, Inputs: row.names(), Recording: from, From: first, Frames: new(last - first)})
 		s.lit = layer
 	}
-	held := recording.SongRecording{Name: from.Name, UID: from.UID, SampleRate: s.base.Spec.SampleRate, Frames: last}
+	held := recording.SongRecording{Name: from.Name, UID: from.UID, StartedAt: new(startOf(*s.session)), SampleRate: s.base.Spec.SampleRate, Frames: last}
 	if at := s.session.Status.Archive.Directory; at != "" {
 		held.Archive = &recording.SongArchive{ClaimName: f.mounted, Directory: at}
 	}
 	s.base.Status.Recordings = []recording.SongRecording{held}
 	s.session = nil
+	for index := range s.waiting {
+		// They can be written only from now on.
+		s.waiting[index].until = f.now.Add(editTime)
+	}
 }
 
 // restore opens the song of a Recording that is running, because control started
@@ -209,26 +222,35 @@ func (s *openedSong) taking() bool { return s.run != nil && s.run.take }
 // view returns the song as the keys left it.
 func (s *openedSong) view() *recording.Song {
 	song := copyOf(s.base)
-	for _, late := range s.waiting {
-		late.change(&song.Spec)
-	}
+	change(s.edits())(&song.Spec)
 	return song
 }
 
-// heardSong is the song without the take that somebody plays now. The layer
-// plays its take from before, and a new layer isn't there yet.
+// edits returns the changes that no answer has yet.
+func (s *openedSong) edits() []songEdit {
+	var edits []songEdit
+	for _, late := range s.waiting {
+		edits = append(edits, late.change)
+	}
+	return edits
+}
+
+// heardSong is the song without its deleted layers and without the take that
+// somebody plays now. The layer plays its take from before, and a new layer isn't
+// there yet.
 func (s *openedSong) heardSong() *recording.Song {
 	song := s.view()
-	if !s.taking() {
-		return song
+	if s.taking() {
+		at := slices.IndexFunc(song.Spec.Layers, func(l recording.Layer) bool { return l.ID == s.run.layer })
+		switch {
+		case at >= 0 && s.run.fresh:
+			song.Spec.Layers = slices.Delete(song.Spec.Layers, at, at+1)
+		case at >= 0:
+			// The end of the take brings back a layer that somebody deleted.
+			song.Spec.Layers[at].Take, song.Spec.Layers[at].Deleted = s.run.before, false
+		}
 	}
-	at := slices.IndexFunc(song.Spec.Layers, func(l recording.Layer) bool { return l.ID == s.run.layer })
-	switch {
-	case at >= 0 && s.run.fresh:
-		song.Spec.Layers = slices.Delete(song.Spec.Layers, at, at+1)
-	case at >= 0:
-		song.Spec.Layers[at].Take = s.run.before
-	}
+	song.Spec.Layers = song.Spec.KeptLayers()
 	return song
 }
 
@@ -246,7 +268,9 @@ func sounds(song *recording.Song, layer recording.Layer) bool {
 	return take != nil && !take.ThrownAway
 }
 
-// edit changes the song. Without a take, a new song has nothing worth writing.
+// edit changes the song. Without a take, a new song has nothing worth writing. A
+// change of an old session waits until its inputs are known (write), because the
+// Song would have no layers.
 func (s *openedSong) edit(f facts, changed songEdit) {
 	if s.fresh {
 		changed(&s.base.Spec)
@@ -266,6 +290,7 @@ func (s *openedSong) refresh(f facts) {
 	if s.session != nil {
 		s.fill(f)
 	}
+	defer s.settleRows(s.heardSong())
 	if f.room.keepsFor(s.name) {
 		s.asked = time.Time{}
 	}
@@ -310,7 +335,7 @@ func (s *openedSong) gone() {
 // write sends the oldest changes that no answer has. The takes are in a write of
 // their own, because only they count for as long as it takes.
 func (s *openedSong) write(p *pages, f facts) {
-	if s.sent > 0 || f.now.Before(s.retryAt) {
+	if s.sent > 0 || f.now.Before(s.retryAt) || s.session != nil {
 		return
 	}
 	s.waiting = slices.DeleteFunc(s.waiting, func(l lateEdit) bool { return !l.take && f.now.After(l.until) })

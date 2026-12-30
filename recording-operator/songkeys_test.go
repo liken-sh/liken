@@ -31,16 +31,28 @@ func TestTheKeysOfThePlace(t *testing.T) {
 		{"to the section and to the end", func(e *evening) { e.key("shift+right", "shift+right", "shift+right") }, "start 0.0, chorus 24.0, 0:47 47.4 at 47.4"},
 		{"back to the section", func(e *evening) { e.key("shift+right", "shift+right", "shift+left") }, "start 0.0, chorus 24.0, 0:47 47.4 at 24.0"},
 		{"home", func(e *evening) { e.key("shift+right", "home") }, "start 0.0, chorus 24.0, 0:47 47.4 at 0.0"},
-		{"a section, and away again", func(e *evening) { e.key("right", "f", "f") }, "start 0.0, chorus 24.0, 0:47 47.4 at 2.4"},
-		{"a section and its names", func(e *evening) { e.key("right", "f", "n", "n", "n") }, "start 0.0, bridge 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
-		{"a section without a name again", func(e *evening) { e.key("right", "f", "n", "n", "n", "n", "n", "n") }, "start 0.0, B 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
-		{"a letter never comes back", func(e *evening) { e.key("right", "f", "f", "right", "f") }, "start 0.0, C 4.8, chorus 24.0, 0:47 47.4 at 4.8"},
+		{"a section, and away again", func(e *evening) { e.key("right", "f", "shift+f") }, "start 0.0, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a section and its names", func(e *evening) { e.key("right", "f", "f", "f", "f") }, "start 0.0, bridge 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"the name after the solo", func(e *evening) { e.key("right", "f", "f", "f", "f", "f", "f") }, "start 0.0, intro 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a section without a name again", func(e *evening) { e.key("right", "f", "f", "f", "f", "f", "f", "f", "f") }, "start 0.0, B 2.4, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a name from kubectl", func(e *evening) {
+			e.p.song.base.Spec.Sections[0].Name = "verse 2"
+			e.f.songs[0] = e.p.song.base
+			e.key("shift+right", "f", "f")
+		}, "start 0.0, verse 2 24.0, 0:47 47.4 at 24.0"},
+		{"a removal without a section", func(e *evening) { e.key("right", "shift+f") }, "start 0.0, chorus 24.0, 0:47 47.4 at 2.4"},
+		{"a letter does not come back while the song is open", func(e *evening) { e.key("right", "f", "shift+f", "right", "f") }, "start 0.0, C 4.8, chorus 24.0, 0:47 47.4 at 4.8"},
 		{"a section at the start", func(e *evening) { e.key("f") }, "B 0.0, chorus 24.0, 0:47 47.4 at 0.0"},
 		{"a section while it plays", func(e *evening) {
 			e.key("enter")
 			e.until(4.9)
 			e.key("f", "enter")
 		}, "start 0.0, B 4.8, chorus 24.0, 0:47 47.4 at 4.8"},
+		{"a removal while it plays", func(e *evening) {
+			e.key("shift+right", "enter")
+			e.until(24.1)
+			e.key("shift+f", "enter")
+		}, "start 0.0, chorus 24.0, 0:47 47.4 at 24.0"},
 		{"a section beside another one", func(e *evening) {
 			e.key("enter")
 			e.until(24.2)

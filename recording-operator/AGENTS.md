@@ -192,6 +192,10 @@ People play or stop playing because of what the screen says:
 - **A line of the tuner has no time.** Its machine can have another clock, so
   `control` counts from the arrival. The tuner therefore repeats a held note each
   50 ms, also when nothing changed.
+- **The space bar records or stops on every page.** Only in an open field does it type,
+  and no field is open in a take (`namefield.go`). A field that nobody types in closes
+  after 30 seconds, and no key works for 2 seconds after that, because the next letter
+  could throw a take away.
 - **No key gets in the way of the space bar.** All keys wait in one queue, in the
   order of the presses. It drops a key when it is full, but never the space bar, so
   the reader of the keyboard never waits for the loop (`keyqueue.go`). The requests
@@ -204,13 +208,20 @@ People play or stop playing because of what the screen says:
   password on this keyboard. A mask replaces the one before it, so each has the
   space bar (`keyMask` in `keyboard.go`). A page has one list of what can be done
   now, and the mask, the foot of the page, and a press all come from it (`pages.go`).
-  No key, no part, and no input that a key muted is logged.
+  No key, no part, and no input that a key muted is logged. The API server quotes a
+  value that it refuses, so for a `Song` the log and the page get only the HTTP status
+  (`songrefusal.go`).
 - **The keys write four things and nothing else:** a `Recording`, the parts in
   `spec.playAlong.without` of their own `Recorder`, the `Song`s of its namespace, and
   the mutes in `status.commands` of a `Mixer` that its `Studio` names. The operator
   gives the access (`partsaccess.go`, `layersaccess.go`).
 - **An edit of a `Song` sets a value and never flips one.** It can run twice, on a
   newer version of the `Song` or after an answer that got lost (`songwriter.go`).
+- **An edit of an old session waits until its inputs are known.** Before that, the `Song`
+  would have no layers (`write` in `openedsong.go`).
+- **Whatever asks for the layers of a song leaves out the deleted ones**
+  (`KeptLayers` and `PlayedTo` in `recording/song.go`). Only the ids and the takes count
+  all of them.
 - **A mute on the page is the mixer's.** The page shows what the mixer reports, and
   `control` keeps no mute of its own (`mutes.go`).
 - **No attempt with sound is lost.** The rule in `whoplays.go` can name the wrong
@@ -247,7 +258,8 @@ People play or stop playing because of what the screen says:
 - `openedsong.go` is the song that is open, also an old session without a `Song`.
   `songkeys.go` and `takekeys.go` have its keys, `songedits.go` the changes of its
   spec, `songrows.go` its rows, `songsound.go` what people hear, and `songhelp.go` the
-  help.
+  help. `namefield.go` is the field for a name, `placekeys.go` has the sections, and
+  `deletedlayer.go` the layer that somebody just deleted.
 - `songrun.go` follows a listening or a take, and `songtake.go` is a take.
   `takekept.go` decides what stays of an attempt, `takeplace.go` where it is in the
   files, and `whoplays.go` who played.

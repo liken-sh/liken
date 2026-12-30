@@ -18,8 +18,16 @@ const (
 	sectionsApart = .8
 )
 
-// sectionNames are the names that the key n gives, one after the other.
-var sectionNames = []string{"verse", "chorus", "bridge", "solo", "outro"}
+// sectionNames are the names that the key f gives, one after the other. The last
+// step takes the name away.
+var sectionNames = []string{"", "verse", "chorus", "bridge", "solo", "intro", "outro"}
+
+// nextSectionName returns false for a name that somebody wrote with kubectl, which
+// the key must not replace.
+func nextSectionName(name string) (string, bool) {
+	at := slices.Index(sectionNames, name)
+	return sectionNames[(at+1)%len(sectionNames)], at >= 0
+}
 
 // songStop is a place that the arrows go to, in frames.
 type songStop struct {
@@ -70,29 +78,43 @@ func sectionAt(song *recording.Song, place int64) *recording.Section {
 
 func near(a, b, apart int64) bool { return max(a-b, b-a) < apart }
 
-// placeActions moves the place, and puts a section there.
+// sectionHere returns the section that the keys change, or nil. While somebody
+// listens there is none, because the place moves on.
+func (s *openedSong) sectionHere(song *recording.Song) *recording.Section {
+	if s.run != nil {
+		return nil
+	}
+	return sectionAt(song, s.place)
+}
+
+// placeActions moves the place, and puts a section there. On a section, the same key
+// gives it the next name, and removes it with shift.
 func (p *pages) placeActions(actions map[string]action) {
 	s := p.song
 	song := s.view()
 	length := song.Length()
 	if length > 0 {
 		actions["left"], actions["right"] = p.move(song, -1), p.move(song, 1)
-		if s.run != nil || s.place < length-song.Spec.SampleRate/10 || sectionAt(song, s.place) != nil {
-			actions["f"] = func(f facts, _ keyPress) { p.section(f, song) }
+		here := s.sectionHere(song)
+		if s.run != nil || s.place < length-song.Spec.SampleRate/10 || here != nil {
+			actions["f"] = func(f facts, k keyPress) {
+				switch {
+				case here == nil && !k.shift:
+					p.putSection(f, song)
+				case here == nil:
+				case k.shift:
+					s.letters = max(s.letters, highestLetter(song))
+					s.edit(f, removeSection(here.Letter))
+				default:
+					if next, known := nextSectionName(here.Name); known {
+						s.edit(f, nameSection(here.Letter, next))
+					}
+				}
+			}
 		}
 	}
 	if s.run != nil || s.place > 0 {
 		actions["home"] = func(f facts, _ keyPress) { p.goTo(f, 0) }
-	}
-	if here := sectionAt(song, s.place); here != nil && s.run == nil {
-		actions["n"] = func(f facts, _ keyPress) {
-			next := ""
-			if at := slices.Index(sectionNames, here.Name); at+1 < len(sectionNames) {
-				next = sectionNames[at+1]
-			}
-			letter := here.Letter
-			s.edit(f, nameSection(letter, next))
-		}
 	}
 }
 
@@ -157,18 +179,12 @@ func (p *pages) moveToStop(f facts, song *recording.Song, now int64, by int) {
 	p.goTo(f, stops[at].at)
 }
 
-// section puts a section at the place, on the nearest bar line, or takes away the
-// one that is there. While the song plays, somebody presses the key a little late.
-func (p *pages) section(f facts, song *recording.Song) {
+// putSection puts a section at the place, on the nearest bar line. While the song
+// plays, somebody presses the key a little late.
+func (p *pages) putSection(f facts, song *recording.Song) {
 	s := p.song
 	rate, length := song.Spec.SampleRate, song.Length()
 	bars, has := song.Bars()
-	if here := sectionAt(song, s.place); here != nil && s.run == nil {
-		letter := here.Letter
-		s.letters = max(s.letters, highestLetter(song))
-		s.edit(f, removeSection(letter))
-		return
-	}
 	at, apart, step := s.place, int64(sectionsApart*float64(rate)), rate/10
 	if has {
 		step = bars.Line(1)

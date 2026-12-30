@@ -133,6 +133,21 @@ pub struct Row {
     pub soloed: bool,
     pub dim: bool,
     pub thrown_away: bool,
+    /// Somebody just deleted this layer.
+    pub deleted: bool,
+    /// Somebody types the name, and `name` has the text so far.
+    pub typing: bool,
+}
+
+impl Row {
+    /// What the page says about a layer or a take that is gone.
+    pub fn gone(&self) -> Option<&'static str> {
+        match () {
+            () if self.deleted => Some("deleted"),
+            () if self.thrown_away => Some("thrown away"),
+            () => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]

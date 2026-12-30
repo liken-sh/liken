@@ -1,6 +1,9 @@
 package recording
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 const SongKind = "Song"
 
@@ -37,12 +40,14 @@ type SongSpec struct {
 	// SampleRate can't change, because every place would move.
 	SampleRate int64 `json:"sampleRate"`
 
+	// Title is the name that a person gave the song. Date is its other name.
 	Title string `json:"title,omitempty"`
 
 	// Click is nil for a song without a tempo.
 	Click *Click `json:"click,omitempty"`
 
-	// Grid is nil for a song whose first layer had no click and no count-in.
+	// Grid is nil for a song whose first layer had no click and no count-in. It
+	// counts only while the song has a layer, so read PlayedTo.
 	Grid *Grid `json:"grid,omitempty"`
 
 	// Sections are the places that the arrows go to. Flags is their old name. An
@@ -89,7 +94,23 @@ type Grid struct {
 	BeatsPerMinute float64 `json:"beatsPerMinute"`
 }
 
-// Section marks a place in the song. Its letter is never given to another section.
+// KeptLayers returns the layers that aren't deleted, in their order.
+func (s *SongSpec) KeptLayers() []Layer {
+	return slices.DeleteFunc(slices.Clone(s.Layers), func(l Layer) bool { return l.Deleted })
+}
+
+// PlayedTo returns the tempo that the layers were played to, or nil. A song
+// whose layers are all deleted has none, and its next layer decides again.
+func (s *SongSpec) PlayedTo() *Grid {
+	if len(s.KeptLayers()) == 0 {
+		return nil
+	}
+	return s.Grid
+}
+
+// Section marks a place in the song. While the song is open on a screen, the
+// letter of a section that somebody removed isn't given to another one. After
+// that it is free.
 type Section struct {
 	Letter string `json:"letter"`
 	Name   string `json:"name,omitempty"`
@@ -107,6 +128,10 @@ type Layer struct {
 
 	Muted  bool `json:"muted"`
 	Soloed bool `json:"soloed"`
+
+	// Deleted hides the layer with its takes, and changes none of them. It keeps
+	// its place, so false brings back the same layer.
+	Deleted bool `json:"deleted,omitempty"`
 }
 
 // Take is one attempt at a layer: a stretch of a Recording, and its place in
@@ -160,6 +185,10 @@ type SongRecording struct {
 	Name string `json:"name"`
 	UID  string `json:"uid"`
 
+	// StartedAt is when the Recording began. It is nil until the recorder has
+	// audio.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+
 	// SampleRate is the rate of the files. It is 0 until the recorder has
 	// audio.
 	SampleRate int64 `json:"sampleRate,omitempty"`
@@ -195,4 +224,26 @@ func (s *Song) Recording(uid string) *SongRecording {
 		return nil
 	}
 	return &s.Status.Recordings[at]
+}
+
+// Date returns when the song began: with the first of its Recordings, which can be
+// long before the Song. It is the zero time for a Song that nobody has written and
+// that has no Recording.
+func (s *Song) Date() time.Time {
+	var date time.Time
+	earlier := func(at *time.Time) {
+		if at != nil && (date.IsZero() || at.Before(date)) {
+			date = *at
+		}
+	}
+	unknown := len(s.Status.Recordings) == 0
+	for _, each := range s.Status.Recordings {
+		earlier(each.StartedAt)
+		unknown = unknown || each.StartedAt == nil
+	}
+	if unknown {
+		// The Song was made while the first one ran, or later.
+		earlier(s.Metadata.CreationTimestamp)
+	}
+	return date
 }

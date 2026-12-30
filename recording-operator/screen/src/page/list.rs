@@ -82,8 +82,13 @@ impl Sheet<'_> {
             self.text(f, (right, base), note, 26., muted(), Right);
             let room = right - LEFT - pen::width(note, 26.) - 40.;
             let color = if row.lit { text() } else { muted() };
-            self.name(f, (LEFT, base), &row.name, NAME, color, room);
-            let x = pen::width(&row.name, NAME) + 2. * GAP;
+            let end = if row.typing {
+                self.typed(f, (LEFT, base), &row.name, NAME, room) - LEFT
+            } else {
+                self.name(f, (LEFT, base), &row.name, NAME, color, room);
+                pen::width(&row.name, NAME)
+            };
+            let x = end + 2. * GAP;
             if let Some(small) = beginning(&row.print, 22., room - x) {
                 self.text(f, (LEFT + x, base), small, 22., muted(), Left);
             }

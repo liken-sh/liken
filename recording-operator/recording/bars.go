@@ -20,7 +20,7 @@ type Bars struct {
 // without a grid has lines only until its first layer decides whether it gets
 // one.
 func (s *Song) Bars() (Bars, bool) {
-	if s.Spec.Click == nil || s.Spec.Grid == nil && len(s.Spec.Layers) > 0 {
+	if s.Spec.Click == nil || s.Spec.Grid == nil && len(s.Spec.KeptLayers()) > 0 {
 		return Bars{}, false
 	}
 	return s.clickBars()

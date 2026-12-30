@@ -42,7 +42,7 @@ func TestTheClusterTakesEveryWrite(t *testing.T) {
 	e.key("backspace")
 	e.until(1)
 	e.plays(2*time.Second, "bass")
-	e.key("space", "right", "f", "n", "backspace")
+	e.key("space", "right", "f", "f", "n", "l", "o", "enter", "delete", "delete", "backspace")
 	e.until(5)
 	e.plays(2*time.Second, "bass")
 	e.key("space", "i", "x", "t", "s", "m", "-", "r", "r", "k", "c")
@@ -59,6 +59,7 @@ func TestAnEditCanBeMadeTwice(t *testing.T) {
 	take := recording.Take{ID: "t2", Number: 1, Layer: "l2", Inputs: []string{"bass"}, Frames: new(int64(48000))}
 	edits := map[string]songEdit{
 		"a mute": muteLayer("l1", true), "a solo": soloLayer("l1", true), "another take": chooseTake("l1", "t1"), "a take thrown away": throwAway("t1", true),
+		"a deleted layer": deleteLayer("l1", true), "a name for a layer": nameLayer("l1", "lead"), "a name for the song": nameSong("Lantern Walk"),
 		"a new layer": keptTake{layer: recording.Layer{ID: "l2", Name: "bass", Take: "t2"}, fresh: true, takes: []recording.Take{take}}.edit,
 		"a section":   addSection(recording.Section{Letter: "B", At: 48000}), "a name for a section": nameSection("A", "verse"), "no section": removeSection("A"),
 		"nothing that is there": change([]songEdit{muteLayer("l7", true), throwAway("t7", true), chooseTake("l7", "t1"), nameSection("Q", "verse"), removeSection("Q")}),
@@ -165,7 +166,7 @@ func TestASessionOpensAsASongThatNobodyWrote(t *testing.T) {
 		t.Errorf("the player gets %+v, want the directory of the session", got)
 	}
 	e.key("m")
-	if song := e.song(); song.Spec.Title != "19 December" || !song.Spec.Layers[1].Muted || song.Spec.Takes[0].From != 96000 {
+	if song := e.song(); song.Spec.Title != "" || !song.Spec.Layers[1].Muted || song.Spec.Takes[0].From != 96000 {
 		t.Errorf("the Song has %+v, want the session with a muted layer", song.Spec)
 	}
 }

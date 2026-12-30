@@ -14,6 +14,9 @@ import (
 // could lose it.
 func (p *pages) songActions(f facts) map[string]action {
 	s := p.song
+	if p.field != nil {
+		return map[string]action{}
+	}
 	actions := map[string]action{"/": p.toggleHelp}
 	switch {
 	case !s.begins.IsZero():
@@ -35,6 +38,8 @@ func (p *pages) songActions(f facts) map[string]action {
 		p.tempoActions(actions)
 		p.placeActions(actions)
 		p.takeActions(f, actions)
+		p.deleteAction(actions)
+		p.nameLayerAction(f, actions)
 		if s.run != nil || s.session == nil && p.canRecord(f) {
 			actions["space"] = p.space
 		}
@@ -111,7 +116,9 @@ func (p *pages) closeSong(f facts) {
 		p.stopRun(f)
 	}
 	p.do(unloadPlayer{})
-	p.leaving = append(p.leaving, p.song)
+	if p.song.session == nil {
+		p.leaving = append(p.leaving, p.song)
+	}
 	p.song, p.open = nil, pageMain
 }
 
@@ -126,7 +133,7 @@ func (p *pages) savesRoom(f facts) bool {
 func (p *pages) lightActions(actions map[string]action) {
 	s := p.song
 	rows := []string{litClick}
-	for _, layer := range s.heardSong().Spec.Layers {
+	for _, layer := range s.shownLayers() {
 		rows = append(rows, layer.ID)
 	}
 	if s.taking() && s.run.fresh {
@@ -135,10 +142,14 @@ func (p *pages) lightActions(actions map[string]action) {
 	if len(rows) < 2 {
 		return
 	}
+	// A layer that somebody just deleted has its row until this key.
+	at := max(0, slices.Index(rows, s.lit))
 	light := func(by int) action {
+		next := rows[min(max(at+by, 0), len(rows)-1)]
 		return func(facts, keyPress) {
-			at := max(0, slices.Index(rows, s.lit))
-			s.lit = rows[min(max(at+by, 0), len(rows)-1)]
+			if held := layerIn(s.view(), next); held == nil || !held.Deleted {
+				s.lit = next
+			}
 		}
 	}
 	actions["up"], actions["down"] = light(-1), light(1)
@@ -183,9 +194,9 @@ func (r *run) current() tally {
 func (p *pages) soundActions(f facts, actions map[string]action) {
 	s := p.song
 	song := s.heardSong()
-	if len(song.Spec.Layers) > 0 {
+	if shown := s.shownLayers(); len(shown) > 0 {
 		actions["digit"] = func(f facts, k keyPress) {
-			layer := song.Spec.Layers[k.row()]
+			layer := shown[k.row()]
 			s.edit(f, muteLayer(layer.ID, !layer.Muted))
 		}
 	}

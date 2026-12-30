@@ -13,7 +13,7 @@ func (p *pages) takeActions(f facts, actions map[string]action) {
 	s := p.song
 	song := s.view()
 	lit := layerIn(song, s.lit)
-	if lit == nil {
+	if lit == nil || lit.Deleted {
 		return
 	}
 	layer := *lit

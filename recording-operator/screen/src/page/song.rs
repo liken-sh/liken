@@ -147,7 +147,7 @@ impl Song {
                 top: self.row(i + 1),
                 height: self.sizes.0,
                 lit: row.lit,
-                dim: row.dim || row.thrown_away,
+                dim: row.dim || row.gone().is_some(),
                 take_from: row.take_from,
             })
         });
@@ -356,7 +356,7 @@ impl Sheet<'_> {
         let x = LEFT + caps::indent(size);
         // The next layer is only a possibility until somebody plays it.
         let color = match row.kind {
-            _ if row.dim || row.thrown_away => DIM,
+            _ if row.dim || row.gone().is_some() => DIM,
             RowKind::Click if row.muted => DIM,
             RowKind::New if !row.lit => muted(),
             _ => text(),
@@ -389,16 +389,20 @@ impl Sheet<'_> {
             solos: true,
             short: false,
         };
-        if row.thrown_away {
-            let words = "thrown away";
+        if let Some(words) = row.gone() {
             self.text(f, (right, base), words, small + 3., DIM, Right);
             right -= pen::width(words, small + 3.) + GAP;
         } else if alarm.is_none() {
             self.badges(f, (right, base), badges, size, under);
             right -= badges.width(size);
         }
-        self.name_from(f, (x, base), &row.name, (20., size), color, right - x);
-        let mut x = x + pen::width(&row.name, size) + GAP;
+        let mut x = GAP
+            + if row.typing {
+                self.typed(f, (x, base), &row.name, size, right - x)
+            } else {
+                self.name_from(f, (x, base), &row.name, (20., size), color, right - x);
+                x + pen::width(&row.name, size)
+            };
         let keys = row.caps.len() as f32 * (1.24 * 1.1 * small + 7.);
         let Some(words) = list::beginning(&row.print, small, right - x - keys) else {
             return;

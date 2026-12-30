@@ -74,7 +74,7 @@ func readKeys(keyboard io.Reader, heard func(keyPress)) error {
 			left = value != keyReleased
 		case code == rightShift:
 			right = value != keyReleased
-		case value == keyPressed, value == keyRepeated && repeatingKeys[code]:
+		case value == keyPressed, value == keyRepeated && (repeatingKeys[code] || code == backspaceKey):
 			heard(keyPress{code: code, shift: left || right, repeat: value == keyRepeated})
 		}
 	}

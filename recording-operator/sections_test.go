@@ -23,8 +23,8 @@ func TestASongWithTheOldNameOfItsSections(t *testing.T) {
 	}{
 		{"nobody changes a section", []string{"shift+right", "m"}, "start 0.0, chorus 24.0, 0:47 47.4 at 24.0", 1},
 		{"another section", []string{"right", "f"}, "start 0.0, B 2.4, chorus 24.0, 0:47 47.4 at 2.4", 0},
-		{"another name", []string{"shift+right", "n"}, "start 0.0, bridge 24.0, 0:47 47.4 at 24.0", 0},
-		{"the only section goes", []string{"shift+right", "f"}, "start 0.0, 0:47 47.4 at 24.0", 0},
+		{"another name", []string{"shift+right", "f"}, "start 0.0, bridge 24.0, 0:47 47.4 at 24.0", 0},
+		{"the only section goes", []string{"shift+right", "shift+f"}, "start 0.0, 0:47 47.4 at 24.0", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

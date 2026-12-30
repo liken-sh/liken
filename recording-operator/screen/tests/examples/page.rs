@@ -269,7 +269,7 @@ fn a_count_in_has_a_large_number() {
     };
     for name in [
         "page-song-count-in",
-        "page-song-count-in-from-a-flag",
+        "page-song-count-in-from-a-section",
         "page-song-lead-in",
     ] {
         assert!(ink(name) > 2000, "{name}");

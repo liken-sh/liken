@@ -68,7 +68,7 @@ func (p *pages) tempoActions(actions map[string]action) {
 			p.note = "count-in: " + barsWords(bars)
 		}
 	}
-	if grid := song.Spec.Grid; grid != nil && grid.BeatsPerMinute != click.BeatsPerMinute {
+	if grid := song.Spec.PlayedTo(); grid != nil && grid.BeatsPerMinute != click.BeatsPerMinute {
 		actions["g"] = func(f facts, _ keyPress) { p.setTempo(f, grid.BeatsPerMinute) }
 	}
 }

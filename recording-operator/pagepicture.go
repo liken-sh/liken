@@ -73,14 +73,20 @@ func (p *pages) drawSong(f facts) *picturedPage {
 	actions := p.songActions(f)
 	page := &picturedPage{Name: pageSong, Header: p.header(f, song, actions), Taking: s.taking() && s.run.inside, Foot: []picturedHint{}}
 	page.Rows = append(page.Rows, p.clickRow(f, song, actions))
-	for index, layer := range song.Spec.Layers {
-		page.Rows = append(page.Rows, p.layerRow(f, song, layer, index, actions))
+	for index, layer := range s.shownLayers() {
+		row := p.layerRow(f, song, layer, index, actions)
+		p.typed(&row, layer.ID)
+		page.Rows = append(page.Rows, row)
 	}
 	if job := s.playing(); job == nil || job.fresh {
 		page.Rows = append(page.Rows, p.freshRow(f, song, job))
 	}
 	page.Chart = s.chart(f, song)
 	page.Count = s.count(f, song)
+	if p.field != nil {
+		p.fieldFoot(page)
+		return page
+	}
 	p.songFoot(f, page, song, actions)
 	if p.help {
 		page.explain(p.closedActions(f), p.songHelp(f, song))
@@ -90,6 +96,9 @@ func (p *pages) drawSong(f facts) *picturedPage {
 
 func (p *pages) header(f facts, song *recording.Song, actions map[string]action) *picturedHeader {
 	s := p.song
+	if p.field != nil {
+		return fieldHeader()
+	}
 	head := &picturedHeader{State: "Ready"}
 	job := s.playing()
 	switch {
@@ -117,6 +126,11 @@ func (p *pages) header(f facts, song *recording.Song, actions map[string]action)
 		head.Fact, head.Quiet = "your layers end at "+playingTime(end), true
 	case job != nil:
 		head.Fact = p.jobName(f, song, job) + ", " + takeWords(job.number)
+	case s.session != nil && len(s.waiting) > 0 && f.noSounds != "":
+		// The foot says why.
+		head.Fact = "Not saved"
+	case s.session != nil && len(s.waiting) > 0:
+		head.Fact = "Not saved yet: looking for the inputs"
 	case s.session != nil:
 		head.Fact, head.Quiet = "looking for the inputs with sound", true
 	default:
@@ -128,14 +142,16 @@ func (p *pages) header(f facts, song *recording.Song, actions map[string]action)
 	return head
 }
 
+// titleOf returns the name and the date of a song, or its date alone.
 func titleOf(f facts, song *recording.Song) string {
-	switch {
-	case song.Spec.Title != "":
-		return song.Spec.Title
-	case song.Metadata.CreationTimestamp == nil:
-		return f.date(f.now)
+	at := song.Date()
+	if at.IsZero() {
+		at = f.now
 	}
-	return f.date(*song.Metadata.CreationTimestamp)
+	if name := nameOf(f, song); name != "" {
+		return name + ", " + f.date(at)
+	}
+	return f.date(at)
 }
 
 // jobName returns the name of the layer that somebody plays. While the recorder

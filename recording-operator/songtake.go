@@ -53,7 +53,7 @@ func (p *pages) attempt(f facts, layer string, again *run) {
 		r.base = s.baseOf(song, *held, r.at)
 		s.lit = layer
 	} else {
-		r.fresh, r.layer = true, newID("l", append(layerIDs(song.Spec), layersOfTakes(song.Spec)...))
+		r.fresh, r.layer = true, newID("l", append(layerIDs(s.view().Spec), layersOfTakes(song.Spec)...))
 		if p.heard != "" {
 			r.rows = []string{p.heard}
 		}

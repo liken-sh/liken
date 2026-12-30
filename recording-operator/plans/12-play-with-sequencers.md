@@ -151,7 +151,7 @@ The next plan has the first two, and begins by changing the code that stands in 
   attempt makes one layer today, and the player doesn't say its tempo.
 - **A song with several tempos.** Five programs assume one.
 
-After that comes **a pattern for each section** ([plan 11](11-names-and-sections-of-a-song.md)).
+After that comes **a pattern for each section** ([plan 11](completed/11-names-and-sections-of-a-song.md)).
 
 ## What we set aside
 

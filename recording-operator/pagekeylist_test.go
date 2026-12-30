@@ -110,9 +110,12 @@ func pressed(t *testing.T, page func(t *testing.T) *evening) keyList {
 		if name == "digit" {
 			name = fmt.Sprint((int(code) - firstDigit + 1) % 10)
 		}
+		if name == "" {
+			name = string(printed[code][0])
+		}
 		names = append(names, name)
 	}
-	if first.p.actions(first.f)["space"] != nil {
+	if first.p.actions(first.f)["space"] != nil || first.p.field != nil {
 		names = append(names, "space")
 	}
 	out := keyList{}
@@ -268,9 +271,16 @@ func (e *evening) state() map[string]string {
 	if row := p.litInput(e.f); row != nil {
 		out["input"] = row.name
 	}
+	if p.field != nil {
+		out["text"] = p.field.text
+	}
 	s := p.song
 	if s == nil {
 		return out
+	}
+	out["deleted row"] = ""
+	if s.removed != nil {
+		out["deleted row"] = s.removed.id
 	}
 	out["lit"], out["place"] = s.lit, fmt.Sprintf("%.1f", float64(s.place)/songRate)
 	out["taps"] = fmt.Sprint(len(s.taps))

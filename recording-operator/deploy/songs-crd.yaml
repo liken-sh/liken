@@ -87,8 +87,8 @@ spec:
                   minLength: 1
                   maxLength: 256
                   description: >-
-                    What the screen calls the song. If you leave it out, the
-                    screen shows the date.
+                    What the screen calls the song, beside its date. If you leave
+                    it out, the screen shows only the date.
                 click:
                   type: object
                   required: [beatsPerMinute]
@@ -134,7 +134,9 @@ spec:
                   description: >-
                     The tempo that the layers were played to, with beat 1 at the
                     start. The first layer decides it. Absent when that one had
-                    no click and no count-in. The song then has no bars.
+                    no click and no count-in. The song then has no bars. It
+                    doesn't count while every layer is deleted, and the next one
+                    replaces it.
                   properties:
                     beatsPerMinute:
                       type: number
@@ -241,6 +243,14 @@ spec:
                           Whether the layer is in solo. While one or more are,
                           only those are heard, also the muted ones among them.
                           The click goes on.
+                      deleted:
+                        type: boolean
+                        description: >-
+                          Whether somebody deleted the layer. It then has no
+                          sound and no row on the screen, its solo doesn't count,
+                          and the song can be shorter. `false` brings back the
+                          same layer with its takes. `control` writes this when
+                          somebody presses `delete`.
                 takes:
                   type: array
                   maxItems: 512
@@ -365,6 +375,13 @@ spec:
                       uid:
                         type: string
                         description: "The `metadata.uid` of the `Recording`."
+                      startedAt:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the `Recording` began. The earliest one is the date
+                          of the song on the screen. Absent until the recorder has
+                          audio.
                       sampleRate:
                         type: integer
                         format: int64

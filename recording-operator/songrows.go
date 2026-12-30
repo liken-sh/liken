@@ -24,7 +24,7 @@ func (p *pages) clickRow(f facts, song *recording.Song, actions map[string]actio
 	if actions["c"] != nil {
 		row.Cap = "C"
 	}
-	click, grid := song.Spec.Click, song.Spec.Grid
+	click, grid := song.Spec.Click, song.Spec.PlayedTo()
 	switch {
 	case len(s.taps) == 1 && s.tapping(f.now) && !s.taking():
 		row.Print = []string{"tap again"}
@@ -56,7 +56,8 @@ func (p *pages) layerRow(f facts, song *recording.Song, layer recording.Layer, i
 		return p.replacedRow(f, song, row)
 	}
 	take := song.Take(layer.Take)
-	audible := sounds(song, layer)
+	audible := sounds(song, layer) && !layer.Deleted
+	row.Deleted = layer.Deleted
 	row.Dim = !audible || !s.hears(song, layer) || p.deaf(f)
 	if take == nil {
 		return row

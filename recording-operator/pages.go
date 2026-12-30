@@ -35,6 +35,10 @@ type pages struct {
 	input  string
 	choice string
 	song   *openedSong
+	// field is the name that somebody types, and nil without one. After one that
+	// closed by itself, no key works until numbUntil.
+	field     *nameField
+	numbUntil time.Time
 	// leaving has the songs that somebody closed before every take was written.
 	leaving []*openedSong
 
@@ -89,8 +93,16 @@ func (p *pages) complain(f facts, text string) {
 	p.complaint, p.complaintUntil = text, f.now.Add(noteTime)
 }
 
-// id names the page for the queue of the keys.
+// id names the page for the queue of the keys. An open field is a page of its own,
+// so a letter for a name never acts on a song.
 func (p *pages) id() string {
+	if p.field != nil {
+		return p.pageID() + " name " + p.field.row
+	}
+	return p.pageID()
+}
+
+func (p *pages) pageID() string {
 	switch {
 	case p.song != nil:
 		return pageSong + " " + p.song.name
@@ -107,17 +119,28 @@ func (p *pages) press(f facts, k keyPress) []effect {
 		return nil
 	}
 	p.idle.used(f.now)
+	p.checkField(f)
+	if f.now.Before(p.numbUntil) {
+		return p.settle(f)
+	}
+	if k.repeat && (!p.repeats(k.code) || !p.held.goesOn(f.now, k.code, p.quickest())) {
+		return p.settle(f)
+	}
+	if !k.repeat {
+		p.held = heldKey{code: k.code, pause: firstPause}
+	}
+	if p.field != nil {
+		p.typeKey(f, k)
+		return p.settle(f)
+	}
 	name := keyNames[k.code]
 	if part := f.parts[k.code]; p.id() == pageMain && part != "" && !slices.Contains(mainKeys, name) {
 		p.do(flipPart{Name: part})
 		return p.settle(f)
 	}
 	act := p.actions(f)[name]
-	if act == nil || name == "digit" && !slices.Contains(p.digits(f), k.row()) || k.repeat && !p.held.goesOn(f.now, k.code, p.quickest()) {
+	if act == nil || name == "digit" && !slices.Contains(p.digits(f), k.row()) {
 		return p.settle(f)
-	}
-	if !k.repeat {
-		p.held = heldKey{code: k.code, pause: firstPause}
 	}
 	p.note, p.complaint = "", ""
 	if name != "space" {
@@ -126,8 +149,20 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	if name != "/" && name != "esc" {
 		p.help = false
 	}
+	if name != "/" && name != "delete" && p.song != nil {
+		p.song.forgetRemoved()
+	}
 	act(f, k)
 	return p.settle(f)
+}
+
+// repeats reports whether a key goes on while somebody holds it. In a field, only
+// backspace does.
+func (p *pages) repeats(code uint16) bool {
+	if p.field != nil {
+		return code == backspaceKey
+	}
+	return repeatingKeys[code]
 }
 
 // tick follows the player, the recorder, and the levels. control calls it for
@@ -141,6 +176,7 @@ func (p *pages) tick(f facts) []effect {
 			p.closeSong(f)
 		}
 		p.open = pageMain
+		p.checkField(f)
 		return p.settle(f)
 	}
 	p.restore(f)
@@ -152,6 +188,7 @@ func (p *pages) tick(f facts) []effect {
 		p.follow(f, levels, lasted)
 	}
 	p.endIdle(f, levels)
+	p.checkField(f)
 	return p.settle(f)
 }
 
@@ -203,6 +240,9 @@ func (p *pages) hearSomebody(f facts) {
 
 // keys returns the keys that do something now, for the kernel.
 func (p *pages) keys(f facts) []uint16 {
+	if p.field != nil {
+		return fieldKeys()
+	}
 	actions := p.actions(f)
 	var codes []uint16
 	for code, name := range keyNames {
@@ -226,17 +266,20 @@ func (p *pages) keys(f facts) []uint16 {
 	return codes
 }
 
-// digits returns the rows that a digit can mute, from 0 to 19. On the main page, a
-// row that nobody can mute has no number.
+// digits returns the rows that a digit can mute, from 0 to 19. A layer that
+// somebody just deleted has no number, and on the main page a row that nobody can
+// mute.
 func (p *pages) digits(f facts) []int {
 	var rows []int
 	switch {
 	case p.song != nil:
-		if p.deaf(f) {
+		if p.deaf(f) || p.field != nil {
 			return nil
 		}
-		for index := range p.song.heardSong().Spec.Layers {
-			rows = append(rows, index)
+		for index, layer := range p.song.shownLayers() {
+			if !layer.Deleted {
+				rows = append(rows, index)
+			}
 		}
 	case p.open == pageSongs:
 	default:
@@ -247,9 +290,12 @@ func (p *pages) digits(f facts) []int {
 	return slices.DeleteFunc(rows, func(row int) bool { return row >= 20 })
 }
 
-// actions returns what each key does now, by its name.
+// actions returns what each key does now, by its name. In an open field, every key
+// types.
 func (p *pages) actions(f facts) map[string]action {
 	switch {
+	case p.field != nil:
+		return map[string]action{}
 	case p.song != nil:
 		return p.songActions(f)
 	case p.open == pageSongs:

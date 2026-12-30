@@ -18,9 +18,9 @@ The layers, their takes, and the click. The keys on the screen write it, and you
 | --- | --- | --- | --- |
 | <span id="spec--recorder"></span>`recorder` | string | yes | The name of the [`Recorder`](/docs/reference/recorders/) in the same namespace that plays the song and records its takes. It needs `spec.layers`. You can't change this field. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
 | <span id="spec--samplerate"></span>`sampleRate` | integer | yes | How many frames of the song are one second. The player converts a `Recording` with another rate. You can't change this field. |
-| <span id="spec--title"></span>`title` | string | no | What the screen calls the song. If you leave it out, the screen shows the date. |
+| <span id="spec--title"></span>`title` | string | no | What the screen calls the song, beside its date. If you leave it out, the screen shows only the date. |
 | <span id="spec--click"></span>`click` | [object](#specclick) | no | The metronome, which is in no file. If you leave it out, the song has no tempo, and 4 seconds without a click come before each take. |
-| <span id="spec--grid"></span>`grid` | [object](#specgrid) | no | The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars. |
+| <span id="spec--grid"></span>`grid` | [object](#specgrid) | no | The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars. It doesn't count while every layer is deleted, and the next one replaces it. |
 | <span id="spec--sections"></span>`sections` | [\[\]object](#specsections) | no | The parts of the song, such as a verse or the chorus. The arrows go to their places. |
 | <span id="spec--flags"></span>`flags` | [\[\]object](#specflags) | no | The old name of `sections`, which counts only while the song has no `sections`. The first key that changes a section moves them there. The next version of this kind won't have it. |
 | <span id="spec--layers"></span>`layers` | [\[\]object](#speclayers) | no | The musical lines, in the order of the rows on the screen. |
@@ -40,7 +40,7 @@ The metronome, which is in no file. If you leave it out, the song has no tempo, 
 
 ### spec.grid
 
-The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars.
+The tempo that the layers were played to, with beat 1 at the start. The first layer decides it. Absent when that one had no click and no count-in. The song then has no bars. It doesn't count while every layer is deleted, and the next one replaces it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -77,6 +77,7 @@ The musical lines, in the order of the rows on the screen.
 | <span id="speclayers--take"></span>`take` | string | no | The `id` of the take that plays. If you leave it out, the layer is silent. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
 | <span id="speclayers--muted"></span>`muted` | boolean | no | Whether nobody hears the layer. While a layer is in solo, this has no effect. Default: `false`. |
 | <span id="speclayers--soloed"></span>`soloed` | boolean | no | Whether the layer is in solo. While one or more are, only those are heard, also the muted ones among them. The click goes on. Default: `false`. |
+| <span id="speclayers--deleted"></span>`deleted` | boolean | no | Whether somebody deleted the layer. It then has no sound and no row on the screen, its solo doesn't count, and the song can be shorter. `false` brings back the same layer with its takes. `control` writes this when somebody presses `delete`. |
 
 ### spec.takes[]
 
@@ -120,6 +121,7 @@ The `Recording`s that the takes name. An entry stays when somebody deletes the `
 | --- | --- | --- | --- |
 | <span id="statusrecordings--name"></span>`name` | string | yes | The name of the `Recording`. |
 | <span id="statusrecordings--uid"></span>`uid` | string | yes | The `metadata.uid` of the `Recording`. |
+| <span id="statusrecordings--startedat"></span>`startedAt` | string | no | When the `Recording` began. The earliest one is the date of the song on the screen. Absent until the recorder has audio. |
 | <span id="statusrecordings--samplerate"></span>`sampleRate` | integer | no | The rate of its files, in Hz. Absent until the recorder has audio. |
 | <span id="statusrecordings--frames"></span>`frames` | integer | no | How long each of its files is. Absent until the session is over. |
 | <span id="statusrecordings--archive"></span>`archive` | [object](#statusrecordingsarchive) | no | Where the archive has the files. Absent while they are only in the outbox. |

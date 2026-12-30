@@ -55,7 +55,7 @@ keyboard.
   line the one that was hit hardest. A pad beside `space` that sounds along would otherwise
   undo the protection against a second press.
 - **A pad doesn't repeat** while somebody holds it.
-- **While somebody types a name** ([plan 11](11-names-and-sections-of-a-song.md)), the pad
+- **While somebody types a name** ([plan 11](completed/11-names-and-sections-of-a-song.md)), the pad
   for `space` closes the field, saves nothing of the name, and records. Nobody types with a
   pad, and what they play next is worth more than half a name. The other pads do nothing. So
   a press says that it came from a pad.

@@ -525,14 +525,17 @@ func (w *songWriter) patch(ctx context.Context, base *recording.Song, changes sp
 	var written recording.Song
 	err = w.client.WithContext(ctx).WithObserver(func(outcome apiclient.Outcome) { status = outcome.Status }).
 		Request(http.MethodPatch, recording.SongPath(w.namespace, base.Metadata.Name)+"?fieldManager="+partsFieldManager, "application/merge-patch+json", body, &written)
-	return &written, status, err
+	return &written, status, withoutNames(status, err)
 }
 
 // read returns the Song as the API server has it, or a result that ends the
 // attempt.
 func (w *songWriter) read(ctx context.Context, name string) (*recording.Song, editResult) {
 	var fresh recording.Song
-	err := w.client.WithContext(ctx).RequestJSON(http.MethodGet, recording.SongPath(w.namespace, name), nil, &fresh)
+	status := 0
+	err := w.client.WithContext(ctx).WithObserver(func(outcome apiclient.Outcome) { status = outcome.Status }).
+		RequestJSON(http.MethodGet, recording.SongPath(w.namespace, name), nil, &fresh)
+	err = withoutNames(status, err)
 	if err != nil {
 		return nil, editResult{err: err, gone: errors.Is(err, apiclient.ErrNotFound)}
 	}
@@ -548,8 +551,10 @@ func (w *songWriter) attemptCreate(ctx context.Context, name string, edit *pendi
 		return editResult{err: err, refused: true}
 	}
 	var written recording.Song
-	err = createObject(w.client.WithContext(ctx), recording.SongsIn(w.namespace)+"?fieldManager="+partsFieldManager, "Song "+name, body, &written)
-	var refused *refusedCreate
+	status := 0
+	err = w.client.WithContext(ctx).WithObserver(func(outcome apiclient.Outcome) { status = outcome.Status }).
+		RequestJSON(http.MethodPost, recording.SongsIn(w.namespace)+"?fieldManager="+partsFieldManager, body, &written)
+	err = withoutNames(status, err)
 	switch {
 	case err == nil:
 		return editResult{song: &written}
@@ -564,8 +569,8 @@ func (w *songWriter) attemptCreate(ctx context.Context, name string, edit *pendi
 		return result
 	case errors.Is(err, apiclient.ErrConflict):
 		return editResult{err: &refusedCreate{"Song " + name, errors.New("another Song has that name")}, refused: true}
-	case errors.As(err, &refused):
-		return editResult{err: err, refused: true}
+	case err != nil && refuses(status):
+		return editResult{err: &refusedCreate{"Song " + name, err}, refused: true}
 	}
 	edit.unsure = true
 	return editResult{err: err}

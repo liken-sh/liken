@@ -219,6 +219,10 @@ func complain(err error) string {
 	if errors.As(err, &refused) {
 		return "That didn't work: " + refused.Error()
 	}
+	var hidden *refusedSong
+	if errors.As(err, &hidden) && refuses(hidden.status) {
+		return "That didn't work: " + hidden.Error()
+	}
 	if message := apiMessage(err); !errors.Is(err, apiclient.ErrConflict) && message != err.Error() {
 		return "That didn't work: " + message
 	}

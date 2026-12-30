@@ -69,8 +69,8 @@ func (p *pages) write(f facts, r *run) {
 }
 
 func (p *pages) keepTakes(r *run, kept keptTake) {
-	kept.again = len(r.ids) > 0
-	r.ids, r.wrote = nil, kept.takes[0].Inputs
+	kept.again, kept.named = len(r.ids) > 0, r.named
+	r.ids, r.wrote, r.named = nil, kept.takes[0].Inputs, kept.layer.Name
 	for _, take := range kept.takes {
 		r.ids = append(r.ids, take.ID)
 	}

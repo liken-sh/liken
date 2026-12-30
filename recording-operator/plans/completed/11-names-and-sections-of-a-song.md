@@ -1,8 +1,10 @@
 # 11, Names and sections of a song
 
-Proposed on 2026-12-29. Nothing is built.
+Built on 2026-12-29. Fakes of the keyboard, the player, and the API server proved it. Still
+to run on a real keyboard: name a song and a layer, unplug the keyboard with a field open,
+and leave a field alone for 30 seconds.
 
-After the first songs in layers ([plan 09](completed/09-a-song-in-layers.md)), three
+After the first songs in layers ([plan 09](09-a-song-in-layers.md)), three
 things were missing. Only `kubectl` can name a song or a layer. Nothing removes a layer
 that went wrong. And "flag" isn't a musician's word for a verse or a chorus. Chords are
 a separate design and not part of this one.
@@ -60,8 +62,9 @@ The mask is the page's own again as soon as the field closes, at the first of th
 - **30 seconds without a key.** Nothing is saved, and the page says
   `Name not saved: nothing was typed for 30 seconds`. This needs neither the API server,
   the player, nor the screen.
-- **The keyboard, the row, or the page is gone.** A keyboard that comes back has no
-  open field.
+- **The keyboard, the row, or the page is gone.** The page says
+  `Name not saved: the keyboard was disconnected` or `Name not saved: the page changed`. A
+  keyboard that comes back has no open field.
 
 When `control` ends, the kernel drops the mask with the open file, and the next `control`
 begins without a field.
@@ -94,7 +97,7 @@ no take. If not, it is lost unless they look at the screen. That is why the time
 The rule becomes: "The space bar records or stops on every page. Only in an open field
 does it type, and no field is open in a take."
 
-A pad ([plan 14](14-pads-as-keys.md)) never types. The pad for the space bar closes an open
+A pad ([plan 14](../14-pads-as-keys.md)) never types. The pad for the space bar closes an open
 field, saves nothing of it, and records.
 
 ### Other keyboards
@@ -154,7 +157,8 @@ take. `deleted` hides the row with all of its takes and changes none of them.
 **Without its only layer,** the song keeps its name, click, and sections, and the list
 says `no layers`. The next take is a first layer again, so it decides the tempo and
 replaces `grid`. So everything that asks whether a song has layers counts only those that
-aren't deleted, and removing the last one removes `grid`.
+aren't deleted. `grid` stays in the `Song`, but it doesn't count without a layer. So
+`deleted: false` also brings the bars back, which removing `grid` would lose.
 
 ## Sections
 

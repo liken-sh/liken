@@ -113,6 +113,7 @@ func (c *control) knownSongs(kit *layerKit) facts {
 func (c *control) facts(now time.Time) facts {
 	f := c.known
 	f.now, f.recorder, f.parts = now, c.seen.recorder, c.parts()
+	f.keyboardLost, f.keyboard = c.keyboardLost.Load(), c.keyboards.Load()
 	f.pressing = c.pressed != nil && c.pressed.waits()
 	f.song, f.splits = c.song, c.splits()
 	f.song.phone.tracks, f.song.playback = c.rack.wanted(c.song.phone.tracks), c.song.playback.withWishes(&c.rack)

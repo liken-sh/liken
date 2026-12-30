@@ -81,11 +81,11 @@ func (s *Song) End(t *Take) (int64, bool) {
 	return end, known
 }
 
-// Length returns the frame at which the last layer ends. A muted layer counts,
-// and a take that is still being played doesn't.
+// Length returns the frame at which the last layer ends. A muted layer counts. A
+// deleted one and a take that is still being played don't.
 func (s *Song) Length() int64 {
 	var length int64
-	for _, layer := range s.Spec.Layers {
+	for _, layer := range s.Spec.KeptLayers() {
 		for _, piece := range s.Pieces(layer) {
 			length = max(length, piece.End)
 		}

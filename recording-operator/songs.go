@@ -63,7 +63,7 @@ func (c *cluster) filesOf(s *recording.Song) []recording.SongRecording {
 }
 
 func filesIn(r *recording.Recording) recording.SongRecording {
-	held := recording.SongRecording{Name: r.Metadata.Name, UID: r.Metadata.UID, SampleRate: r.Status.SampleRate, Frames: r.Status.Frames}
+	held := recording.SongRecording{Name: r.Metadata.Name, UID: r.Metadata.UID, StartedAt: r.Status.StartedAt, SampleRate: r.Status.SampleRate, Frames: r.Status.Frames}
 	if r.Status.Archive.Markers != "" && r.Status.Archive.Directory != "" {
 		held.Archive = &recording.SongArchive{ClaimName: r.Spec.Archive.ClaimName, Directory: r.Status.Archive.Directory}
 	}
@@ -81,7 +81,8 @@ func (o *operator) settleSongsWith(c *cluster, chosen func(*recording.Song) bool
 		if each.Metadata.DeletionTimestamp != nil || !chosen(&each) {
 			continue
 		}
-		_, err := informer.SettleStatus[recording.Song](o.client, o.songs, recording.SongPath(each.Metadata.Namespace, each.Metadata.Name), &each, func(held *recording.Song) bool {
+		status := 0
+		_, err := informer.SettleStatus[recording.Song](o.client.WithObserver(func(outcome apiclient.Outcome) { status = outcome.Status }), o.songs, recording.SongPath(each.Metadata.Namespace, each.Metadata.Name), &each, func(held *recording.Song) bool {
 			next := c.filesOf(held)
 			if len(next) == len(held.Status.Recordings) && (len(next) == 0 || reflect.DeepEqual(next, held.Status.Recordings)) {
 				return false
@@ -90,7 +91,7 @@ func (o *operator) settleSongsWith(c *cluster, chosen func(*recording.Song) bool
 			return true
 		})
 		if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-			problems = append(problems, fmt.Errorf("the Song %s/%s: writing the status: %w", each.Metadata.Namespace, each.Metadata.Name, err))
+			problems = append(problems, fmt.Errorf("the Song %s/%s: writing the status: %w", each.Metadata.Namespace, each.Metadata.Name, withoutNames(status, err)))
 		}
 	}
 	return errors.Join(problems...)

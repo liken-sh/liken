@@ -47,15 +47,17 @@ func (p *pages) songFoot(f facts, page *picturedPage, song *recording.Song, acti
 		page.hint(true, "k", "count-in: "+barsWords(click.CountInBars))
 	default:
 		page.hint(works("enter"), "enter", listens)
+		page.hint(s.removed != nil, "delete", "bring it back")
 		if lit := layerIn(song, s.lit); lit != nil {
 			page.hint(works("backspace"), "backspace", "new take: "+lit.Name)
 		}
 		page.hint(works("left"), "← →", "move")
-		if here := sectionAt(song, s.place); here != nil && s.run == nil {
-			page.hint(here.Name != "", "n", "other name")
-			page.hint(here.Name == "", "n", "name the flag")
+		if here := s.sectionHere(song); here != nil {
+			_, changes := nextSectionName(here.Name)
+			page.hint(here.Name != "" && changes, "f", "other name")
+			page.hint(here.Name == "", "f", "name the section")
 		} else {
-			page.hint(works("f"), "f", "flag")
+			page.hint(works("f"), "f", "section")
 		}
 		page.hint(true, "esc", leaves)
 	}
@@ -74,9 +76,21 @@ func (p *pages) closedActions(f facts) map[string]action {
 func (p *pages) songHelp(f facts, song *recording.Song) []keyWords {
 	s := p.song
 	_, has := song.Bars()
-	step, flag, leaves := "1 s", "put a flag here, or remove it", "close the song"
+	step, section, leaves := "1 s", "put a section here", "close the song"
 	if has {
-		step, flag = "a bar", "a flag at the nearest bar, or remove it"
+		step, section = "a bar", "put a section at the nearest bar"
+	}
+	sections := []keyWords{{"f", "f", section}}
+	if here := s.sectionHere(song); here != nil {
+		sections = []keyWords{{"f", "f", "the next name for the section"}, {"f", "shift f", "remove the section"}}
+		if _, changes := nextSectionName(here.Name); !changes {
+			// A name from kubectl stays, so the key alone does nothing.
+			sections = sections[1:]
+		}
+	}
+	deletes := "delete the selected layer"
+	if s.removed != nil {
+		deletes = "bring the deleted layer back"
 	}
 	if p.savesRoom(f) {
 		leaves = "stop saving the room"
@@ -97,15 +111,17 @@ func (p *pages) songHelp(f facts, song *recording.Song) []keyWords {
 	case litNew:
 		mute, solo = "mute its input at the mixer", "solo the new layer"
 	}
-	return []keyWords{
+	return slices.Concat([]keyWords{
 		{"space", "space", p.spaceWords(song)}, {"backspace", "backspace", again}, {"enter", "enter", plays},
-		{"left", "← →", "move by " + step + ", hold to go faster"}, {"left", "shift ← →", "to the flag before or after"}, {"home", "home", "to the start"},
-		{"f", "f", flag}, {"n", "n", "the next name for the flag"}, {"up", "↑ ↓", "select another row"}, {"c", "c", "mute the click, or hear it"},
+		{"left", "← →", "move by " + step + ", hold to go faster"}, {"left", "shift ← →", "to the section before or after"}, {"home", "home", "to the start"},
+	}, sections, []keyWords{
+		{"up", "↑ ↓", "select another row"}, {"c", "c", "mute the click, or hear it"},
 		{"b", "b", "tap the tempo"}, {"-", "− =", "the tempo. With shift, by 10"},
 		{"r", "r", "beats of a bar: 4/4, 3/4, 6/8, 2/4"}, {"k", "k", "count-in: 1 bar, 2 bars or off"}, {"g", "g", "back to the tempo of the layers"},
 		{"digit", digitCaps(p.digits(f)), "mute that layer, or hear it"}, {"m", "m", mute}, {"s", "s", solo},
+		{"n", "n", "name the selected layer"}, {"delete", "delete", deletes},
 		{"t", "t", "its next take"}, {"x", "x", "throw its take away, or bring it back"}, {"i", "i", "its other input"}, {"esc", "esc", leaves},
-	}
+	})
 }
 
 // partCaps returns the letters of the parts of a song, as the help prints them.

@@ -81,6 +81,29 @@ func theLitLayer(t *testing.T) *evening {
 	return e
 }
 
+// songsOfTheWeek is the list with two songs and two old sessions.
+func songsOfTheWeek(t *testing.T) *evening {
+	e := newEvening(t)
+	at := func(days int) *time.Time { return new(e.f.now.AddDate(0, 0, -days).Add(-time.Hour)) }
+	second := oldSong("", 192, "guitar")
+	second.Metadata.UID, second.Metadata.CreationTimestamp = "second-uid", at(1)
+	e.f.songs = []recording.Song{withChorus("guitar", "guitar 2", "vocal"), second}
+	e.f.sessions = []recording.Recording{
+		{Metadata: recording.Metadata{Name: "desk-2026-12-19-190100", UID: "a", CreationTimestamp: at(2)}, Status: recording.Status{Length: "42m6s"}},
+		{Metadata: recording.Metadata{Name: "desk-2026-12-18-190100", UID: "b", CreationTimestamp: at(3)}, Status: recording.Status{Length: "1h12m40s"}},
+	}
+	e.key("enter")
+	return e
+}
+
+// namingGuitar2 has the field open that names the last of two guitars, at the
+// chorus.
+func namingGuitar2(t *testing.T) *evening {
+	e := opened(t, withChorus("guitar", "guitar 2")).saving().waves(guitars)
+	e.key("shift+right", "n")
+	return e
+}
+
 // examplePages has the evening of each example.
 func examplePages() map[string]func(t *testing.T) *evening {
 	return map[string]func(t *testing.T) *evening{
@@ -110,17 +133,21 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			e.f.room = savedRoom{state: stateRecording, shown: &recording.Recording{}}
 			return e
 		},
-		"songs": func(t *testing.T) *evening {
-			e := newEvening(t)
-			at := func(days int) *time.Time { return new(e.f.now.AddDate(0, 0, -days).Add(-time.Hour)) }
-			second := oldSong("", 192, "guitar")
-			second.Metadata.UID, second.Metadata.CreationTimestamp = "second-uid", at(1)
-			e.f.songs = []recording.Song{withChorus("guitar", "guitar 2", "vocal"), second}
-			e.f.sessions = []recording.Recording{
-				{Metadata: recording.Metadata{UID: "a", CreationTimestamp: at(2)}, Status: recording.Status{Length: "42m6s"}},
-				{Metadata: recording.Metadata{UID: "b", CreationTimestamp: at(3)}, Status: recording.Status{Length: "1h12m40s"}},
-			}
-			e.key("enter")
+		"songs": songsOfTheWeek,
+		"songs-no-layers": func(t *testing.T) *evening {
+			e := songsOfTheWeek(t)
+			e.f.songs[1].Spec.Layers[0].Deleted = true
+			return e
+		},
+		"songs-name": func(t *testing.T) *evening {
+			e := songsOfTheWeek(t)
+			e.key("n", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace")
+			return e
+		},
+		"songs-name-session": func(t *testing.T) *evening {
+			e := songsOfTheWeek(t)
+			e.key("down", "down", "n")
+			e.types("Lantern Walk")
 			return e
 		},
 		"song-new": newSongOpened,
@@ -138,7 +165,7 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			e.until(-3)
 			return e
 		},
-		"song-count-in-from-a-flag": func(t *testing.T) *evening {
+		"song-count-in-from-a-section": func(t *testing.T) *evening {
 			song := withChorus("guitar", "guitar 2")
 			song.Spec.Click.Muted = true
 			e := opened(t, song).saving().waves(guitars)
@@ -201,7 +228,31 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			e.key("space")
 			return e
 		},
-		"song-layer-lit": theLitLayer,
+		"song-layer-lit":  theLitLayer,
+		"song-name-empty": namingGuitar2,
+		"song-name": func(t *testing.T) *evening {
+			e := namingGuitar2(t)
+			e.types("rhythm gui")
+			return e
+		},
+		"song-name-long": func(t *testing.T) *evening {
+			e := namingGuitar2(t)
+			e.types("the low rhythm guitar with the old amplifier, second microphone")
+			return e
+		},
+		"song-session-unknown": func(t *testing.T) *evening {
+			e := oldSessionChosen(t)
+			e.key("n")
+			e.types("Lantern Walk")
+			e.key("enter")
+			return e
+		},
+		"song-layer-deleted": func(t *testing.T) *evening {
+			song := withChorus("guitar", "guitar 2", "vocal")
+			e := opened(t, song).saving().waves(map[string]int64{"l1": 4, "l2": 7, "l3": 9})
+			e.key("up", "delete")
+			return e
+		},
 		"song-listening": func(t *testing.T) *evening {
 			e := boathouse(t)
 			e.key("shift+right", "shift+right", "enter")
@@ -402,6 +453,7 @@ func TestTheKeysThatTheKernelSends(t *testing.T) {
 			e.key("enter")
 			return e
 		}, "esc enter / up down"},
+		{"a song in the list", songsOfTheWeek, "esc enter n / up down"},
 		{"a take", aTakeOfGuitar2, "digit backspace s c m / up down"},
 		{"a take with the help open", func(t *testing.T) *evening {
 			e := aTakeOfGuitar2(t)
@@ -413,7 +465,7 @@ func TestTheKeysThatTheKernelSends(t *testing.T) {
 			e.key("space")
 			return e
 		}, "s c /"},
-		{"a song", func(t *testing.T) *evening { return opened(t, withChorus("guitar")) }, "esc digit - = backspace r i enter s f k x c b m / up left right down"},
+		{"a song", func(t *testing.T) *evening { return opened(t, withChorus("guitar")) }, "esc digit - = backspace r i enter s f k x c b n m / up left right down delete"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

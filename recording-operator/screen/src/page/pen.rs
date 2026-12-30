@@ -144,6 +144,23 @@ pub fn width(text: &str, size: f32) -> f32 {
     measure(text, size, f32::INFINITY).width
 }
 
+/// The cursor of a name that somebody types.
+const CURSOR: f32 = 3.;
+
+/// The width with the spaces at the end, which `width` leaves out.
+fn typed_width(text: &str, size: f32) -> f32 {
+    width(&format!("{text}."), size) - width(".", size)
+}
+
+/// The end of a text, as much of it as fits.
+fn tail(text: &str, size: f32, room: f32) -> &str {
+    let starts = text.char_indices().map(|(at, _)| &text[at..]);
+    starts
+        .chain([""])
+        .find(|text| typed_width(text, size) <= room)
+        .unwrap_or_default()
+}
+
 impl super::Sheet<'_> {
     /// Draws one line of text with its baseline at `position.1`.
     pub fn text(
@@ -179,6 +196,30 @@ impl super::Sheet<'_> {
         room: f32,
     ) {
         self.name_from(frame, position, text, (24., size), color, room);
+    }
+
+    /// A name that somebody types, with a cursor after it. A long one loses its
+    /// start, so that the last characters are in sight. Returns where it ends.
+    pub fn typed(
+        &self,
+        frame: &mut super::Canvas,
+        (x, base): (f32, f32),
+        text: &str,
+        size: f32,
+        room: f32,
+    ) -> f32 {
+        let text = tail(text, size, room - CURSOR - 3.);
+        let end = x + typed_width(text, size) + 3.;
+        self.text(frame, (x, base), text, size, look::text(), Side::Left);
+        self.rect(
+            frame,
+            end,
+            base - 0.82 * size,
+            CURSOR,
+            1.05 * size,
+            look::text(),
+        );
+        end + CURSOR
     }
 
     /// A name in the largest size that fits, from `least` on. Below that it
@@ -254,6 +295,18 @@ mod tests {
         assert!(width(&short) <= 150.0, "{short:?} is wider than its room");
         assert!(short.starts_with("second"), "{short:?}");
         assert!(short.ends_with("left"), "{short:?}");
+    }
+
+    #[test]
+    fn a_long_name_that_somebody_types_keeps_its_end() {
+        font::load();
+        let name = "second guitar amplifier, microphone at the left ";
+        let end = tail(name, 20.0, 150.0);
+        assert!(typed_width(end, 20.0) <= 150.0, "{end:?} is too wide");
+        assert!(end.ends_with("left "), "{end:?}");
+        assert_eq!(tail("lead", 20.0, 150.0), "lead");
+        assert_eq!(tail("lead", 20.0, 1.0), "");
+        assert!(typed_width("lead ", 20.0) > typed_width("lead", 20.0) + 3.);
     }
 
     #[test]

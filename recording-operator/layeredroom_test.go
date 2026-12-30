@@ -151,16 +151,26 @@ func (r *room) muteAtTheMixer() {
 // the page asked for.
 func (r *layeredRoom) key(names ...string) {
 	for _, name := range names {
-		pressed := keyNamed(name)
-		if pressed.shift {
-			_, _ = r.fakeKeyboard.keys.Write(keyRecord(keyEvent, leftShift, keyPressed))
-		}
-		r.hit(pressed.code)
-		if pressed.shift {
-			_, _ = r.fakeKeyboard.keys.Write(keyRecord(keyEvent, leftShift, keyReleased))
-		}
-		r.goOn(50 * time.Millisecond)
+		r.presses(keyNamed(name))
 	}
+}
+
+// types presses the keys that have the characters of a text.
+func (r *layeredRoom) types(text string) {
+	for _, letter := range text {
+		r.presses(keyTyping(letter))
+	}
+}
+
+func (r *layeredRoom) presses(k keyPress) {
+	if k.shift {
+		_, _ = r.fakeKeyboard.keys.Write(keyRecord(keyEvent, leftShift, keyPressed))
+	}
+	r.hit(k.code)
+	if k.shift {
+		_, _ = r.fakeKeyboard.keys.Write(keyRecord(keyEvent, leftShift, keyReleased))
+	}
+	r.goOn(50 * time.Millisecond)
 }
 
 // plays lets somebody play some inputs for a time.

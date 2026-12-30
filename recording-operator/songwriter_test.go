@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -362,8 +361,8 @@ func TestARefusedEdit(t *testing.T) {
 		d.editTake(takes("t1"))
 		wait(second)
 		d.expect(t, " 96 [t1]", " 96 []")
-		d.expectFailures(t, "That didn't work: Song x is invalid: spec.click.beatsPerMinute: must be at most 240")
-		if got := d.writer.trouble(writtenName); !strings.HasPrefix(got, "Your take couldn't be added to the song: Song x") {
+		d.expectFailures(t, "That didn't work: the API server answered 422 Unprocessable Entity")
+		if got := d.writer.trouble(writtenName); got != "Your take couldn't be added to the song: the API server answered 422 Unprocessable Entity" {
 			t.Errorf("control says %q", got)
 		}
 		d.network.reach(d.api.server)
@@ -436,8 +435,11 @@ func TestANameThatAnotherSongHas(t *testing.T) {
 		other := aNewSong()
 		other.Metadata.Namespace = namespace
 		d.api.put(songsKind, other)
+		// The edit has to be there before the answer.
+		d.writer.heldOf(writtenName).sending = true
 		d.create(aNewSong())
 		d.edit(tempo(120))
+		d.writer.running.Go(func() { d.writer.send(writtenName) })
 		synctest.Wait()
 		const taken = "That didn't work: the API server refused the Song " + writtenName + ": another Song has that name"
 		d.expectFailures(t, taken, taken)

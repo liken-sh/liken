@@ -54,6 +54,8 @@ type room struct {
 
 	mu    sync.Mutex
 	lines []string
+	// logs has the lines of control's log.
+	logs []string
 }
 
 // newRoom starts the operator and control at five seconds before
@@ -82,7 +84,11 @@ func (r *room) startControl(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the watch client: %v", err)
 	}
-	c := newControl(apiclient.New(apiservertest.Host, &http.Client{Transport: r.network}, ""), r.recorders, r.open, namespace, recorderName, func(string) {})
+	c := newControl(apiclient.New(apiservertest.Host, &http.Client{Transport: r.network}, ""), r.recorders, r.open, namespace, recorderName, func(line string) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.logs = append(r.logs, line)
+	})
 	c.dial = r.mixers.Dial
 	listener := newPipeListener()
 	var running sync.WaitGroup

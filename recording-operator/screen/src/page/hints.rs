@@ -26,7 +26,7 @@ const GAP: f32 = 12.;
 fn place(keys: &str) -> Option<f32> {
     Some(match keys {
         "enter" => 60.,
-        "backspace" | "↑ ↓" | "− =" => 290.,
+        "backspace" | "delete" | "↑ ↓" | "− =" => 290.,
         "b" => 540.,
         "← →" | "m" | "r" | "g" => 790.,
         "f" | "n" | "s" | "k" => 1030.,

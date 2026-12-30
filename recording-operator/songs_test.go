@@ -61,7 +61,7 @@ func TestASongKnowsWhereItsTakesAre(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(songsKind, harbor())
 		w.record(t, forSong)
-		files := recording.SongRecording{Name: recordingName, UID: recordingUID, SampleRate: 48_000}
+		files := recording.SongRecording{Name: recordingName, UID: recordingUID, StartedAt: new(w.recording(t).Status.StartedAt.UTC()), SampleRate: 48_000}
 		w.expectFiles(t, files)
 
 		w.disarm()

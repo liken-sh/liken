@@ -418,7 +418,7 @@ func TestKubectlChangesTheOpenSong(t *testing.T) {
 		r.api.edit(songsKind, namespace+"/"+r.songs(t)[0].Metadata.Name, func(o object) { o["spec"].(object)["title"] = "Harbor Lights" })
 		r.key("m")
 		r.goOn(second)
-		if fact := r.picture(t).Page.Header.Fact; fact != "Harbor Lights" {
+		if fact := r.picture(t).Page.Header.Fact; fact != "Harbor Lights, 21 December" {
 			t.Errorf("the header says %q", fact)
 		}
 		r.expectSong(t, "| kick muted *1:0.0+5 ")

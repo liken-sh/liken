@@ -58,6 +58,8 @@ type run struct {
 	// inputs of the take as it is in the Song.
 	chosen bool
 	wrote  []string
+	// named is the name that the last write gave the new layer.
+	named string
 	// alone means that the player is gone in the middle of a take, and the recorder
 	// says where it is. frame is the last one that it said, and frameAt when.
 	alone   bool
@@ -257,6 +259,9 @@ func (p *pages) busy() bool {
 // due returns the time until the next tick, and false when nothing moves. A tick
 // comes with each beat of a count-in, because the page shows its number.
 func (p *pages) due(f facts) (time.Duration, bool) {
+	if p.field != nil {
+		return max(p.field.used.Add(nobodyTypes).Sub(f.now), time.Millisecond), true
+	}
 	if p.song == nil || p.song.run == nil {
 		return 0, false
 	}

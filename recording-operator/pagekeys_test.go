@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -130,7 +131,7 @@ func keysOf(shown string) []string {
 		return []string{last}
 	}
 	pairs := map[string][]string{
-		"↑ ↓": {"up", "down"}, "← →": {"left", "right"}, "shift ← →": {"shift+left", "shift+right"}, "− =": {"-", "="},
+		"↑ ↓": {"up", "down"}, "← →": {"left", "right"}, "shift ← →": {"shift+left", "shift+right"}, "− =": {"-", "="}, "shift f": {"shift+f"},
 	}
 	if pair := pairs[shown]; pair != nil {
 		return pair
@@ -180,9 +181,16 @@ func TestEveryKeyThatAPageShowsDoesSomething(t *testing.T) {
 	}
 }
 
+// pagesWithHelp leaves out an open field, in which every key types.
+func pagesWithHelp() map[string]func(t *testing.T) *evening {
+	pages := allPages()
+	maps.DeleteFunc(pages, func(name string, _ func(t *testing.T) *evening) bool { return strings.Contains(name, "-name") })
+	return pages
+}
+
 // The help has each key that works, and no other one.
 func TestTheHelpHasTheKeysThatWork(t *testing.T) {
-	for name, page := range allPages() {
+	for name, page := range pagesWithHelp() {
 		t.Run(name, func(t *testing.T) {
 			e := page(t)
 			e.p.help = true

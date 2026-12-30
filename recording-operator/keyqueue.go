@@ -27,12 +27,14 @@ var keyCodes = map[string]uint16{
 // one name, because they all do the same to another row.
 var keyNames = map[uint16]string{
 	1: "esc", 12: "-", 13: "=", 14: "backspace", 28: "enter", 53: "/", spaceBar: "space",
-	102: "home", 103: "up", 105: "left", 106: "right", 108: "down",
+	102: "home", 103: "up", 105: "left", 106: "right", 108: "down", 111: "delete",
 	2: "digit", 3: "digit", 4: "digit", 5: "digit", 6: "digit", 7: "digit", 8: "digit", 9: "digit", 10: "digit", 11: "digit",
 	19: "r", 20: "t", 23: "i", 31: "s", 33: "f", 34: "g", 37: "k", 45: "x", 46: "c", 48: "b", 49: "n", 50: "m",
 }
 
-// repeatingKeys has the keys that go on while somebody holds them.
+// repeatingKeys has the keys of a page that go on while somebody holds them. In an
+// open field, only backspace does. On every other page it is a key of a take, which
+// has to stay one press.
 var repeatingKeys = map[uint16]bool{12: true, 13: true, 103: true, 105: true, 106: true, 108: true}
 
 // firstDigit is the code of the key 1. The other digits follow it, and 0 is the

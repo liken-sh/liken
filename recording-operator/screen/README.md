@@ -311,7 +311,7 @@ or goes:
 | From the left edge, of 1920 | Keys |
 | --- | --- |
 | 60 | `enter` |
-| 290 | `backspace`, `↑ ↓`, `− =` |
+| 290 | `backspace`, `delete`, `↑ ↓`, `− =` |
 | 540 | `b` |
 | 790 | `← →`, `m`, `r`, `g` |
 | 1030 | `f`, `n`, `s`, `k` |
@@ -350,6 +350,8 @@ A **row** has these fields:
 | `muted`, `soloed` | The badges |
 | `dim` | Nobody hears the row |
 | `thrownAway` | The take is thrown away. The words are in the place of the badges |
+| `deleted` | Somebody just deleted the layer. The word is in the place of the badges |
+| `typing` | Somebody types the name. `name` is the text so far, also when it is empty or ends with a space. The screen draws a cursor after it, and a long text loses its start |
 
 - On `main`, there is one `input` row for each input, pair, or group of tracks that has a
   key. The screen draws the traces, the parts of an instrument, the line of the parts
@@ -364,6 +366,9 @@ A **row** has these fields:
 - When the rows don't fit, the screen scrolls so that the lit one is in sight. The
   click stays.
 
+While a row has `typing`, `header.state` is `Naming`, the header has no action, and no
+row has a `cap`, because every key types.
+
 **The chart** of a song has its times in seconds from the start of the song:
 
 | Field | Meaning |
@@ -372,7 +377,7 @@ A **row** has these fields:
 | `position` | The place that is heard at `now`, or `place` when nothing plays. It is negative in the count-in of a take from the start. The clock in the header shows it, and never less than 0 |
 | `runs` | `true` while it plays. The screen then counts on between lines |
 | `place` | Where the next take begins |
-| `places[]` | `at` and `label` of the places that the arrows go to: the start, the flags, and the end |
+| `places[]` | `at` and `label` of the places that the arrows go to: the start, the sections, and the end |
 | `bars` | A bar line is `at`, and one after each `seconds`. Absent in a song without bars |
 | `sampleRate` | The frames of a second, for `GET /waves` |
 

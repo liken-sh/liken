@@ -41,6 +41,14 @@ func openSessions(all []recording.Recording, songs []recording.Song) []recording
 	return out[:min(len(out), shownSessions)]
 }
 
+// startOf returns when a session began.
+func startOf(session recording.Recording) time.Time {
+	if session.Status.StartedAt != nil {
+		return *session.Status.StartedAt
+	}
+	return bornAt(session.Metadata)
+}
+
 func bornAt(m recording.Metadata) time.Time {
 	if m.CreationTimestamp == nil {
 		return time.Time{}
@@ -48,14 +56,21 @@ func bornAt(m recording.Metadata) time.Time {
 	return *m.CreationTimestamp
 }
 
-// choices returns the rows, the newest first after the new song.
-func choices(f facts) []songChoice {
+// choices returns the rows, the newest first after the new song. A song has the
+// changes of this page that nobody has written yet.
+func (p *pages) choices(f facts) []songChoice {
 	list := []songChoice{{}}
 	for _, song := range f.songs {
-		list = append(list, songChoice{uid: song.Metadata.UID, at: bornAt(song.Metadata), song: &song})
+		for _, closed := range p.leaving {
+			if closed.known && closed.base.Metadata.UID == song.Metadata.UID {
+				song = *copyOf(song)
+				change(closed.edits())(&song.Spec)
+			}
+		}
+		list = append(list, songChoice{uid: song.Metadata.UID, at: song.Date(), song: &song})
 	}
 	for _, session := range f.sessions {
-		list = append(list, songChoice{uid: session.Metadata.UID, at: bornAt(session.Metadata), session: &session})
+		list = append(list, songChoice{uid: session.Metadata.UID, at: startOf(session), session: &session})
 	}
 	slices.SortStableFunc(list[1:], func(a, b songChoice) int {
 		return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.uid, b.uid))
@@ -67,7 +82,7 @@ func choices(f facts) []songChoice {
 // on with it.
 func (p *pages) openSongs(f facts, _ keyPress) {
 	p.open, p.choice = pageSongs, ""
-	if list := choices(f); len(list) > 1 && f.date(list[1].at) == f.date(f.now) {
+	if list := p.choices(f); len(list) > 1 && f.date(list[1].at) == f.date(f.now) {
 		p.choice = list[1].uid
 	}
 }
@@ -79,7 +94,7 @@ func (p *pages) chosen(list []songChoice) int {
 func (p *pages) songsActions(f facts) map[string]action {
 	choose := func(by int) action {
 		return func(f facts, _ keyPress) {
-			list := choices(f)
+			list := p.choices(f)
 			p.choice = list[min(max(p.chosen(list)+by, 0), len(list)-1)].uid
 		}
 	}
@@ -94,6 +109,16 @@ func (p *pages) songsActions(f facts) map[string]action {
 			p.open = pageMain
 		},
 	}
+	list := p.choices(f)
+	if chosen := list[p.chosen(list)]; chosen.uid != "" {
+		actions["n"] = func(f facts, _ keyPress) {
+			name := ""
+			if chosen.song != nil {
+				name = nameOf(f, chosen.song)
+			}
+			p.openField(f, chosen.uid, name)
+		}
+	}
 	if f.room.free() {
 		actions["space"] = func(f facts, _ keyPress) {
 			p.openChoice(f)
@@ -105,7 +130,7 @@ func (p *pages) songsActions(f facts) map[string]action {
 }
 
 func (p *pages) openChoice(f facts) {
-	list := choices(f)
+	list := p.choices(f)
 	chosen := list[p.chosen(list)]
 	switch {
 	case chosen.song != nil:
@@ -120,7 +145,7 @@ func (p *pages) openChoice(f facts) {
 func (p *pages) drawSongs(f facts) *picturedPage {
 	actions := p.songsActions(f)
 	page := &picturedPage{Name: pageSongs, Header: &picturedHeader{State: "Songs"}, Rows: []picturedRow{}, Foot: []picturedHint{}}
-	list := choices(f)
+	list := p.choices(f)
 	lit := p.chosen(list)
 	if actions["space"] != nil {
 		page.Header.Action = "record a new layer"
@@ -131,16 +156,25 @@ func (p *pages) drawSongs(f facts) *picturedPage {
 	for index, choice := range list {
 		row := choice.draw(f)
 		row.Lit = index == lit
+		if choice.uid != "" {
+			p.typed(&row, choice.uid)
+		}
 		page.Rows = append(page.Rows, row)
+	}
+	if p.field != nil {
+		page.Header = fieldHeader()
+		p.fieldFoot(page)
+		return page
 	}
 	page.hint(true, "enter", "open")
 	page.hint(true, "↑ ↓", "choose")
+	page.hint(actions["n"] != nil, "n", "name")
 	page.hint(true, "esc", "back")
 	page.hint(true, "/", "keys")
 	if p.help {
 		page.explain(actions, []keyWords{
 			{"enter", "enter", "open the selected song or session"}, {"space", "space", "open it and record a new layer"},
-			{"up", "↑ ↓", "select another"}, {"esc", "esc", "back"},
+			{"up", "↑ ↓", "select another"}, {"n", "n", "name the selected song or session"}, {"esc", "esc", "back"},
 		})
 	}
 	return page
@@ -150,12 +184,9 @@ func (c songChoice) draw(f facts) picturedRow {
 	switch {
 	case c.song != nil:
 		length := playingTime(float64(c.song.Length()) / float64(max(c.song.Spec.SampleRate, 1)))
-		row := picturedRow{Kind: rowSong, Name: c.song.Spec.Title, Print: []string{length, f.date(c.at)}, Note: fmt.Sprintf("%d layers", len(c.song.Spec.Layers))}
+		row := picturedRow{Kind: rowSong, Name: nameOf(f, c.song), Print: []string{length, f.date(c.at)}, Note: layersWords(len(c.song.Spec.KeptLayers()))}
 		if row.Name == "" {
 			row.Name, row.Print = f.date(c.at), []string{length}
-		}
-		if len(c.song.Spec.Layers) == 1 {
-			row.Note = "1 layer"
 		}
 		return row
 	case c.session != nil:
@@ -166,6 +197,25 @@ func (c songChoice) draw(f facts) picturedRow {
 		return row
 	}
 	return picturedRow{Kind: rowNew, Name: "new song"}
+}
+
+func layersWords(count int) string {
+	switch count {
+	case 0:
+		return "no layers"
+	case 1:
+		return "1 layer"
+	}
+	return fmt.Sprintf("%d layers", count)
+}
+
+// nameOf returns the name that a person gave a song, or an empty text. This program
+// once wrote the date of a session into the title, and that is no name.
+func nameOf(f facts, song *recording.Song) string {
+	if song.Spec.Title == f.date(song.Date()) {
+		return ""
+	}
+	return song.Spec.Title
 }
 
 // playingTime returns a length such as 0:47 or 1:12:40. A second counts when it

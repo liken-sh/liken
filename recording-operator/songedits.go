@@ -36,6 +36,20 @@ func chooseTake(layer, take string) songEdit {
 	return setLayer(layer, func(l *recording.Layer) { l.Take = take })
 }
 
+func nameLayer(id, name string) songEdit {
+	return setLayer(id, func(l *recording.Layer) { l.Name = name })
+}
+
+// deleteLayer hides a layer with its takes, or brings it back.
+func deleteLayer(id string, deleted bool) songEdit {
+	return setLayer(id, func(l *recording.Layer) { l.Deleted = deleted })
+}
+
+// nameSong sets the title. An empty one takes it away.
+func nameSong(title string) songEdit {
+	return func(spec *recording.SongSpec) { spec.Title = title }
+}
+
 func setTake(id string, set func(*recording.Take)) songEdit {
 	return func(spec *recording.SongSpec) {
 		if at := slices.IndexFunc(spec.Takes, func(t recording.Take) bool { return t.ID == id }); at >= 0 {
@@ -88,6 +102,9 @@ type keptTake struct {
 	// what makes the layer.
 	layer recording.Layer
 	fresh bool
+	// named is the name that the last write of this attempt gave the layer.
+	// Somebody can have given it another one since then.
+	named string
 	// again is true when the attempt was written before. Somebody can have muted
 	// the layer since then.
 	again bool
@@ -116,17 +133,27 @@ func (k keptTake) edit(spec *recording.SongSpec) {
 		spec.Layers = append(spec.Layers, k.layer)
 	case at >= 0:
 		spec.Layers[at].Take = k.layer.Take
+		// Somebody can have deleted the layer during the take, which must not be
+		// lost.
+		spec.Layers[at].Deleted = false
 		if !k.again {
 			// Somebody who just played a layer wants to hear it.
 			spec.Layers[at].Muted = false
 		}
 		if k.fresh {
-			spec.Layers[at].Name, spec.Layers[at].Soloed = k.layer.Name, k.layer.Soloed
+			spec.Layers[at].Soloed = k.layer.Soloed
+			if spec.Layers[at].Name == k.named {
+				spec.Layers[at].Name = k.layer.Name
+			}
 		}
 	}
+	// The grid of a song whose other layers are all deleted is from those.
+	alone := !slices.ContainsFunc(spec.KeptLayers(), func(l recording.Layer) bool { return l.ID != k.layer.ID })
 	switch {
-	case k.grid != nil && spec.Grid == nil:
+	case k.grid != nil && (spec.Grid == nil || alone):
 		spec.Grid = new(*k.grid)
+	case k.noTempo && alone:
+		spec.Click, spec.Grid = nil, nil
 	case k.noTempo:
 		spec.Click = nil
 	}
@@ -207,14 +234,15 @@ func lastNumber(song *recording.Song, layer string) int {
 }
 
 // layerName returns the name of a new layer of an input: guitar, then guitar 2.
-// except is the id of a layer that gives up its name.
+// except is the id of a layer that gives up its name, and a deleted layer has
+// given up its own.
 func layerName(song *recording.Song, input, except string) string {
 	for number := 1; ; number++ {
 		name := input
 		if number > 1 {
 			name = fmt.Sprintf("%s %d", input, number)
 		}
-		if !slices.ContainsFunc(song.Spec.Layers, func(l recording.Layer) bool { return l.Name == name && l.ID != except }) {
+		if !slices.ContainsFunc(song.Spec.KeptLayers(), func(l recording.Layer) bool { return l.Name == name && l.ID != except }) {
 			return name
 		}
 	}

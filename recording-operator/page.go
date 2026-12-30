@@ -62,6 +62,10 @@ type picturedRow struct {
 	Soloed     bool     `json:"soloed,omitempty"`
 	Dim        bool     `json:"dim,omitempty"`
 	ThrownAway bool     `json:"thrownAway,omitempty"`
+	// Deleted means that somebody just deleted the layer, and Typing that they
+	// type its name, with a cursor after it.
+	Deleted bool `json:"deleted,omitempty"`
+	Typing  bool `json:"typing,omitempty"`
 }
 
 // picturedChart is the whole song, with its times in seconds from its start.

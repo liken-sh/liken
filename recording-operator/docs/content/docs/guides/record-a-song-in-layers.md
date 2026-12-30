@@ -1,7 +1,7 @@
 ---
 title: Record a song in layers
 weight: 28
-description: "Record a song one part at a time with the keyboard of a Recorder's screen: a guitar, then a voice over it, then a bass, each one played over the ones before. Covers spec.layers of a Recorder, two mixer channels that are fed from USB, the click, its tempo and the count-in, new takes and new layers, flags, mute and solo, opening an old session as a song, headphones, the files, and measuring the round trip with recorder measure and a cable. Use when somebody wants to overdub, multitrack, or build up a song alone, when a layer sounds late, when a take got the wrong input, when nobody hears the layers, or when the page of a song shows a message."
+description: "Record a song one part at a time with the keyboard of a Recorder's screen: a guitar, then a voice over it, then a bass, each one played over the ones before. Covers spec.layers of a Recorder, two mixer channels that are fed from USB, the click, its tempo and the count-in, new takes and new layers, names of songs and layers, deleting a layer, sections such as verse and chorus, mute and solo, opening an old session as a song, headphones, the files, and measuring the round trip with recorder measure and a cable. Use when somebody wants to overdub, multitrack, or build up a song alone, when a layer sounds late, when a take got the wrong input, when a layer should go or come back, when nobody hears the layers, or when the page of a song shows a message."
 ---
 
 # Record a song in layers
@@ -140,9 +140,12 @@ one, it is the key at the place where a US keyboard has the letter.
 | `backspace` | Records a new take of the selected layer. During a take, it starts over. |
 | `↑` `↓` | Selects another row. |
 | `←` `→` | Moves by a bar, or by a second in a song without a tempo. Hold it to go faster. |
-| shift with `←` or `→` | Goes to the flag before or after. |
+| shift with `←` or `→` | Goes to the section before or after. |
 | `home` | Goes to the start. |
-| `F`, `N` | Puts a flag here or removes it, and gives it the next name. |
+| `F` | Puts a [section](#sections-and-a-part-of-a-take) here. On a section, it gives it the next name. |
+| shift with `F` | Removes the section here. |
+| `N` | [Names](#names) the selected layer. In the list, it names the selected song or session. |
+| `delete` | [Deletes](#delete-a-layer) the selected layer. The same key right after that brings it back. |
 | `1` to `0`, and with shift | Mutes the layer with that number, or ends its mute. With shift, the digits are the layers 11 to 20. |
 | `M`, `S` | Mutes the selected row, and puts the selected layer in solo. |
 | `C` | Mutes the click, or lets you hear it. |
@@ -169,15 +172,54 @@ Every attempt with sound becomes a numbered take. Nothing deletes one.
 A take that nobody played isn't one, and the header says
 `nothing was heard, no take`.
 
-### Flags, and a part of a take
+### Names
 
-Go to a place, or press the key while you listen, and set a flag with `F`. In a
-song with a tempo, it goes to the nearest bar. `N` names the flag at this place:
-`verse`, `chorus`, `bridge`, `solo`, or `outro`.
+`N` opens a field in the place of the name. Type the name and press `enter` to save
+it, or `esc` to keep the old one. In the list of the songs, `N` names the selected
+song or session. An old session that gets a name becomes a song and opens.
 
-To play only the chorus again, go to its flag, select the layer, and press
+- **While the field is open, the space bar types a space and doesn't record.** The
+  header says `Naming`. The field doesn't open in a take or while you listen, and the
+  recording of the room goes on.
+- **The field closes after 30 seconds without a key,** and when you unplug the
+  keyboard. Then nothing is saved, and for 2 seconds no key does anything, because you
+  can still be typing.
+- **An empty name** takes yours away. The song then shows only its date, and the layer
+  has the name of its input again.
+- A name has at most 63 characters, and only the ones that a US keyboard prints. A
+  letter such as `ß` needs [`kubectl`](#what-is-saved).
+
+Everybody who can read the `Song` can read its names. If you type a password by mistake
+and save it, change the name and also the password. No name is ever in a log.
+
+### Delete a layer
+
+`delete` takes the selected layer out of the song. Its row stays, with the word
+`deleted`, until you press the next key. Until then, `delete` brings it back. After
+that, `kubectl` still can, because the `Song` keeps the layer and all of its takes. Find
+its place in the list, which starts at 0, and set `deleted` to `false`:
+
+```sh
+kubectl -n music get song practice-2026-12-28-200100 -o jsonpath='{range .spec.layers[*]}{.name}{" "}{.deleted}{"\n"}{end}'
+kubectl -n music patch song practice-2026-12-28-200100 --type=json -p '[{"op":"replace","path":"/spec/layers/1/deleted","value":false}]'
+```
+
+If you delete the only layer, the song keeps its name, its click, and its sections. The
+next layer then decides the tempo again.
+
+To throw away only the last take of a layer, use [`X`](#takes).
+
+### Sections, and a part of a take
+
+Go to a place, or press the key while you listen, and put a section there with `F`. In
+a song with a tempo, it goes to the nearest bar. The next presses of `F` at this place
+name it `verse`, `chorus`, `bridge`, `solo`, `intro`, and `outro`, and then it has only
+its letter again. A name that you wrote with `kubectl` stays. Shift with `F` removes the
+section. While you listen, `F` only puts sections.
+
+To play only the chorus again, go to its section, select the layer, and press
 `backspace`. You hear the old take during the count-in, and the new one replaces it
-from the flag to your last sound. After that, the old take goes on.
+from the start of the section to your last sound. After that, the old take goes on.
 
 ### Mute and solo
 
@@ -230,7 +272,10 @@ moment. The space bar opens it and records the next layer as soon as it is ready
 and the header says `Starting` until then.
 
 Nothing is written until you change something or record a take. From then on, it is
-a song in the list. It has no tempo, because nobody played to a click.
+a song in the list, with the date of the session. A change that you make before the
+layers are there waits for them, and the header says
+`Not saved yet: looking for the inputs`. If you close the song before that, the change is
+lost. The song has no tempo, because nobody played to a click.
 
 ## What is saved
 
@@ -253,16 +298,17 @@ kubectl -n music get songs
 - **To find the takes without the cluster,** read `song.takes` in the
   `session.yaml` of the session. `from` and `frames` are the stretch of the tracks,
   and `at` is its place in the song, all in samples. It has the takes as they were
-  at the end of the session, without the ones that you threw away. Later changes are
+  at the end of the session, without the ones that you threw away and the ones of a
+  deleted layer. Later changes are
   only in the `Song`.
 - **Leave a `Song` out of a repository that Flux applies.** Each apply would take
   back what somebody did with the keys.
 
-The page can't type, so give a song a title, or a layer another name, with
-`kubectl`. The first layer is number 0:
+`kubectl` can write any name, also with characters that the keys can't type. The first
+layer is number 0:
 
 ```sh
-kubectl -n music patch song practice-2026-12-28-200100 --type=merge -p '{"spec":{"title":"Harbor Lights"}}'
+kubectl -n music patch song practice-2026-12-28-200100 --type=merge -p '{"spec":{"title":"Straße am Hafen"}}'
 kubectl -n music patch song practice-2026-12-28-200100 --type=json -p '[{"op":"replace","path":"/spec/layers/0/name","value":"rhythm guitar"}]'
 ```
 
@@ -342,6 +388,9 @@ The next take uses it. The takes that you have stay where they are.
 | `You can't hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
 | `Your take isn't in the song yet`, or `Your take couldn't be added to the song`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
 | `files missing`, in the row of a layer | The files of its session aren't in the outbox or the archive, so the layer is silent. |
+| `Name not saved`, with a reason | The field closed by itself, and the old name is still there. Press `N` and type it again. |
+| `That didn't go through. Try again` | The API server didn't answer in 5 seconds, so what the key did isn't in the song. |
+| `Not saved` in the header of an old session | Your change waits until the page knows which inputs have sound, and the foot says why that doesn't work. |
 | `The recording stopped during your take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
 | `Recording stopped after 30 minutes without playing` | The song is still open. The next take starts another session. |
 | `Couldn't tell which inputs have sound`, with a reason | The old session has no layers yet. The archive or the player doesn't answer. |

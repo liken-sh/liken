@@ -50,7 +50,7 @@ type sessionFile struct {
 }
 
 // sessionSong is the Song of a session as it was at the end. Its takes are the
-// ones that are in the files of this session.
+// ones that are in the files of this session, without those of a deleted layer.
 type sessionSong struct {
 	Name           string              `json:"name"`
 	Title          string              `json:"title,omitempty"`
@@ -81,7 +81,7 @@ type sessionTake struct {
 // song, and nil when no take of the song is in its files.
 func songInSession(song *recording.Song, uid string) *sessionSong {
 	file := &sessionSong{Name: song.Metadata.Name, Title: song.Spec.Title, SampleRate: song.Spec.SampleRate, Sections: song.Spec.Places(), Takes: []sessionTake{}}
-	if grid, click := song.Spec.Grid, song.Spec.Click; grid != nil {
+	if grid, click := song.Spec.PlayedTo(), song.Spec.Click; grid != nil {
 		file.BeatsPerMinute = grid.BeatsPerMinute
 		if click != nil {
 			file.Beats, file.Unit = click.Beats, click.Unit
@@ -89,7 +89,7 @@ func songInSession(song *recording.Song, uid string) *sessionSong {
 	}
 	for _, take := range song.Spec.Takes {
 		at := slices.IndexFunc(song.Spec.Layers, func(l recording.Layer) bool { return l.ID == take.Layer })
-		if take.Recording.UID != uid || take.ThrownAway || at < 0 {
+		if take.Recording.UID != uid || take.ThrownAway || at < 0 || song.Spec.Layers[at].Deleted {
 			continue
 		}
 		held := sessionTake{

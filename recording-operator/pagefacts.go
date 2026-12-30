@@ -63,6 +63,11 @@ type facts struct {
 	// layersAt is where people hear the layers of a song and the click.
 	layersAt playbackInputs
 
+	// keyboardLost means that there is no keyboard, and keyboard counts the times
+	// that one was found.
+	keyboardLost bool
+	keyboard     int64
+
 	// pressing is true while the result of the space bar on the main page isn't
 	// there yet.
 	pressing bool

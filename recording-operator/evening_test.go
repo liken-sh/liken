@@ -249,6 +249,24 @@ func (e *evening) key(names ...string) {
 	}
 }
 
+// types presses the keys of a US keyboard that have the characters of a text.
+func (e *evening) types(text string) {
+	for _, letter := range text {
+		k := keyTyping(letter)
+		k.page = e.p.id()
+		e.carry(e.p.press(e.f, k))
+	}
+}
+
+func keyTyping(letter rune) keyPress {
+	for code, types := range printed {
+		if at := slices.Index(types[:], letter); at >= 0 {
+			return keyPress{code: code, shift: at == 1 && letter != ' '}
+		}
+	}
+	panic("no key types " + string(letter))
+}
+
 func keyNamed(name string) keyPress {
 	k := keyPress{}
 	if len(name) > 6 && name[:6] == "shift+" {
@@ -262,6 +280,10 @@ func keyNamed(name string) keyPress {
 		if known == name {
 			k.code = code
 		}
+	}
+	if k.code == 0 {
+		// A key that only types.
+		k.code = keyTyping([]rune(name)[0]).code
 	}
 	return k
 }

@@ -96,6 +96,7 @@ type control struct {
 	partAnswers  chan partAnswer
 	roomAnswers  chan roomAnswer
 	keyboardLost atomic.Bool
+	keyboards    atomic.Int64
 	requests     sync.WaitGroup
 	overview     *overview
 	waves        *waves
@@ -233,7 +234,10 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 		keyboard{
 			open: c.keyboard, log: c.log, keys: c.keys,
 			found: func(found bool) {
-				if c.keyboardLost.Swap(!found) == found {
+				if found {
+					c.keyboards.Add(1)
+				}
+				if c.keyboardLost.Swap(!found) == found || found {
 					signal()
 				}
 			},
@@ -417,7 +421,7 @@ func (c *control) show(repeat bool) {
 	c.drawTuner(&next, now)
 	c.drawPlayAlong(&next, now)
 	c.drawPage(&next, now)
-	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy()
+	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil
 	next.Dark = c.dark.covers(next, c.seen.recorder, waits, c.activity(now), now)
 
 	c.due = nil

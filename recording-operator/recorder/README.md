@@ -167,7 +167,7 @@ A place in the song is a frame at the song's own `sampleRate`.
 | `song.sampleRate` | Required |
 | `song.beatsPerMinute`, `song.beats`, `song.unit` | The tempo that the layers were played to. Absent in a song without a grid |
 | `song.sections[]` | `letter`, `name` if it has one, and its place `at`. A file from before the rename has `song.flags` in its place, and `session.yaml` then has `sections` too |
-| `song.takes[]` | The takes that are in these files, without the ones that are thrown away |
+| `song.takes[]` | The takes that are in these files, without the ones that are thrown away and the ones of a deleted layer |
 | `takes[].id`, `takes[].number` | What the `Song` calls the take, and its number in its layer |
 | `takes[].layer`, `takes[].name` | The id of the layer, and its name |
 | `takes[].inputs` | The names of tracks |

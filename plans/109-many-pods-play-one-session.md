@@ -104,7 +104,7 @@ notes, the phone and its parts, the songs, the layers, and the mutes.
 - A room with no `Sequencer` and no `spec.clock` has the page of today. New rows, keys, and
   words show up only with them.
 - A key gets another meaning only where a plan says so. Those are `N` and `F` in
-  [plan 11](../recording-operator/plans/11-names-and-sections-of-a-song.md), and `B` while
+  [plan 11](../recording-operator/plans/completed/11-names-and-sections-of-a-song.md), and `B` while
   the clock runs.
 - Before the first change, a test gets a fixed list of every key that works on each page, also
   while a song plays, and what it asks for. Today a key that leaves a page leaves the help
@@ -113,7 +113,7 @@ notes, the phone and its parts, the songs, the layers, and the mutes.
   and record a session and a layer on a real mixer.
 
 Three plans improve the page of today and need no clock, so they come before all of this:
-[names and sections](../recording-operator/plans/11-names-and-sections-of-a-song.md),
+[names and sections](../recording-operator/plans/completed/11-names-and-sections-of-a-song.md),
 [pads as keys](../recording-operator/plans/14-pads-as-keys.md), and the tuner. The parts
 after them, in their order:
 
