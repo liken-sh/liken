@@ -31,13 +31,18 @@ func (o *operator) listRecordings() (readable, unreadable []recording.Recording,
 		if err != nil || !stored {
 			continue
 		}
-		if _, broken := informer.Convert[recording.Recording](held); broken != nil {
+		read, broken := informer.Convert[recording.Recording](held)
+		if broken != nil {
 			if rest := o.reportUnreadable(held, broken); rest != nil {
 				unreadable = append(unreadable, *rest)
 			}
 			continue
 		}
-		read, err := informer.ReadOne[recording.Recording](o.client, informer.Held{View: view, Versions: o.recordings}, key, memo.NamespacedPath(recording.Path)(key))
+		if o.recordings.Current(key, read.Metadata.ResourceVersion) {
+			readable = append(readable, read)
+			continue
+		}
+		fresh, err := informer.ReadFresh[recording.Recording](o.client, o.recordings, key, memo.NamespacedPath(recording.Path)(key))
 		if errors.Is(err, apiclient.ErrNotFound) {
 			continue
 		}
@@ -45,7 +50,7 @@ func (o *operator) listRecordings() (readable, unreadable []recording.Recording,
 			// Without this one, a newer Recording could take its interface.
 			return nil, nil, fmt.Errorf("reading the Recording %s: %w", key, err)
 		}
-		readable = append(readable, *read)
+		readable = append(readable, *fresh)
 	}
 	return readable, unreadable, nil
 }

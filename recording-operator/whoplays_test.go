@@ -122,3 +122,36 @@ func TestTheBackingTrackIsNeverALayer(t *testing.T) {
 		t.Errorf("heard %v, want nobody", got)
 	}
 }
+
+func TestTheAnswerFollowsWhatAnAttemptHears(t *testing.T) {
+	t.Parallel()
+	type peaks = map[string]float64
+	ears, job := &ears{}, run{early: tally{}, tally: tally{}}
+	ears.hear(time.Unix(0, 0), stretchOfSound{}.line(), false)
+	play := func(inside bool, loud peaks) {
+		for range int(5 * time.Second / levelStep) {
+			job.tallyOf(inside).hear(ears, stretchOfSound{peaks: loud}.line(), levelStep, 0)
+			job.whoHeard.lines++
+		}
+	}
+	steps := []struct {
+		name   string
+		does   func()
+		inside bool
+		inputs []inputRow
+		want   []string
+	}{
+		{name: "nobody", does: func() {}, inputs: deskInputs()},
+		{name: "a guitar before the place", does: func() { play(false, peaks{"guitar": -20}) }, inputs: deskInputs(), want: []string{"guitar"}},
+		{name: "nobody after it yet", does: func() {}, inside: true, inputs: deskInputs()},
+		{name: "a bass after it", does: func() { play(true, peaks{"bass": -20}) }, inside: true, inputs: deskInputs(), want: []string{"bass"}},
+		{name: "a louder vocal", does: func() { play(true, peaks{"vocal": -5}) }, inside: true, inputs: deskInputs(), want: []string{"vocal"}},
+		{name: "an input less", does: func() {}, inside: true, inputs: slices.DeleteFunc(deskInputs(), func(r inputRow) bool { return r.name == "vocal" }), want: []string{"bass"}},
+	}
+	for _, step := range steps {
+		step.does()
+		if got, _ := job.who(step.inputs, step.inside); !slices.Equal(got, step.want) {
+			t.Errorf("%s: heard %v, want %v", step.name, got, step.want)
+		}
+	}
+}

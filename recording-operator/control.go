@@ -110,6 +110,11 @@ type control struct {
 
 	// The rest is what the picture is made of.
 	recorders, recordings, studios *informer.Collection
+	copies                         struct {
+		recorders  watchCopies[recording.Recorder]
+		recordings watchCopies[recording.Recording]
+		studios    watchCopies[studio.Studio]
+	}
 
 	seen      sight
 	held      objects
@@ -321,9 +326,9 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.reachable = c.recorders.Synced() && c.recordings.Synced() && c.studios.Synced()
 	if c.reachable {
 		c.held = objects{
-			recorders:         informer.CachedList[recording.Recorder](c.recorders.View()),
-			recordings:        informer.CachedList[recording.Recording](c.recordings.View()),
-			studios:           informer.CachedList[studio.Studio](c.studios.View()),
+			recorders:         c.copies.recorders.list(c.recorders.View()),
+			recordings:        c.copies.recordings.list(c.recordings.View()),
+			studios:           c.copies.studios.list(c.studios.View()),
 			studioKindMissing: c.studios.View().Absent,
 		}
 		c.seen = see(c.namespace, c.recorder, c.held)

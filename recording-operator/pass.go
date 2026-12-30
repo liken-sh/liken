@@ -41,7 +41,9 @@ type operator struct {
 	pods       children[pod, *pod]
 	jobs       children[job, *job]
 	claims     children[resourceClaim, *resourceClaim]
-	readers    *stateReaders
+	// claimCopies has what the watch of claims shows.
+	claimCopies watchCopies[resourceClaim]
+	readers     *stateReaders
 
 	// These are the objects of a Recorder's screen.
 	deployments     children[deployment, *deployment]

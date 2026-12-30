@@ -235,10 +235,9 @@ func (p *pages) followTake(f facts, levels []heardLevel, lasted time.Duration) {
 	}
 	if len(levels) > 0 {
 		r.measured = true
-		heard := r.early
-		if r.inside {
-			heard = r.tally
-		} else {
+		heard := r.tallyOf(r.inside)
+		r.whoHeard.lines++
+		if !r.inside {
 			r.lead.hear(&p.ears, levels, r.where)
 		}
 		heard.hear(&p.ears, levels, lasted, r.where)
@@ -280,13 +279,19 @@ const noteApart = 150 * time.Millisecond
 // layers that play at the same place. A microphone that hears the loudspeakers
 // has those.
 func (p *pages) hearNotes(f facts, heard tally) {
+	if len(f.pitches) == 0 {
+		return
+	}
 	s, r := p.song, p.song.run
 	song := s.heardSong()
 	apart := framesIn(noteApart, song.Spec.SampleRate)
 	var layers []float64
 	for _, layer := range song.Spec.Layers {
+		if !s.hears(song, layer) {
+			continue
+		}
 		for _, note := range s.notes[layer.Take] {
-			if s.hears(song, layer) && note.place >= r.where-apart && note.place <= r.where+apart {
+			if note.place >= r.where-apart && note.place <= r.where+apart {
 				layers = append(layers, note.hertz)
 			}
 		}

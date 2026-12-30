@@ -113,7 +113,7 @@ func (p *pages) replacedRow(f facts, song *recording.Song, row picturedRow) pict
 // live fills in what somebody plays now.
 func (p *pages) live(f facts, song *recording.Song, row *picturedRow, job *run) {
 	s := p.song
-	names, also := job.played(f, job.current())
+	names, also := job.played(f, job.inside)
 	tracks := job.tracks(f, names)
 	if len(names) == 0 && len(job.inputs) == 0 {
 		tracks = nil

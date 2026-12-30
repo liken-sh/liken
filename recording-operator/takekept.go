@@ -18,9 +18,10 @@ type heardRows struct{ take, also []string }
 func (h heardRows) all() []string { return append(slices.Clone(h.take), h.also...) }
 
 // played returns the rows that somebody played in an attempt. The first list is
-// the take, and the second one what sounded beside it.
-func (r *run) played(f facts, heard tally) (rows, also []string) {
-	rows, also = whoPlayed(f.inputs, heard)
+// the take, and the second one what sounded beside it. inside asks for what came
+// after the place of the take, and otherwise it is what came before.
+func (r *run) played(f facts, inside bool) (rows, also []string) {
+	rows, also = r.who(f.inputs, inside)
 	if len(rows) == 0 {
 		return r.rows, nil
 	}
@@ -115,11 +116,9 @@ func (p *pages) finish(f facts, end int64) {
 func (p *pages) keep(f facts, r *run, end int64, done bool) (keptTake, heardRows, bool) {
 	s := p.song
 	rate := s.base.Spec.SampleRate
-	heard, stopped := r.tally, end <= r.at
-	if stopped {
-		heard = r.early
-	}
-	rows, also := r.played(f, heard)
+	stopped := end <= r.at
+	heard := r.tallyOf(!stopped)
+	rows, also := r.played(f, !stopped)
 	tracks := r.tracks(f, rows)
 	begin := r.at
 	early, before := r.lead.began(tracks, min(r.at, end), rate, r.at == 0 || stopped)

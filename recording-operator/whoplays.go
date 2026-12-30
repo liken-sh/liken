@@ -270,9 +270,10 @@ func whoPlayed(rows []inputRow, heard tally) (take, also []string) {
 	}
 	first := scores[0]
 	take = []string{first.name}
+	usual, long := usualTop(first.seconds, sounded)
 	for _, each := range scores[1:] {
 		switch {
-		case playedBeside(first.seconds, each.seconds, sounded):
+		case playedBeside(first.seconds, each.seconds, usual, long):
 			take = append(take, each.name)
 		case each.up >= alsoPlayed && each.top >= first.top-alsoQuieter:
 			also = append(also, each.name)
@@ -281,39 +282,79 @@ func whoPlayed(rows []inputRow, heard tally) (take, also []string) {
 	return take, also
 }
 
-// playedBeside reports whether an input was nearly as loud as the first one for
-// long enough. sounded says in which seconds anybody played. A microphone that
-// only hears its neighbor never gets that near, except when the neighbor has one
-// loud moment, so each second is also compared with the same one of the first.
-func playedBeside(first, other, sounded []heardSecond) bool {
-	var tops []float64
+// usualTop returns the usual loud second of the first input, and in how many seconds
+// anybody played, which sounded says.
+func usualTop(first, sounded []heardSecond) (usual float64, long int) {
+	tops := make([]float64, 0, len(sounded))
 	for at, second := range sounded {
 		if second.up {
 			tops = append(tops, first[at].top)
 		}
 	}
 	if len(tops) == 0 {
-		return false
+		return 0, 0
 	}
 	slices.Sort(tops)
-	usual := tops[(len(tops)-1)*4/5]
-	near := 0
+	return tops[(len(tops)-1)*4/5], len(tops)
+}
+
+// playedBeside reports whether an input was nearly as loud as the first one for
+// long enough. usual and long are from usualTop. A microphone that only hears its
+// neighbor never gets that near, except when the neighbor has one loud moment, so
+// each second is also compared with the same one of the first.
+func playedBeside(first, other []heardSecond, usual float64, long int) bool {
+	if long == 0 {
+		return false
+	}
+	near, enough := 0, min(besideSeconds, max(1, (long+4)/5))
 	for at, second := range other {
 		if second.rose && second.top > max(usual, first[at].top)-besideQuieter {
-			near++
+			if near++; near >= enough {
+				return true
+			}
 		}
 	}
-	return near >= min(besideSeconds, max(1, (len(tops)+4)/5))
+	return false
 }
 
 // louder joins the seconds of two inputs. Every track gets each line, so they
-// have the same seconds.
+// have the same seconds. The caller must not change the result, because it can be b.
 func louder(a, b []heardSecond) []heardSecond {
+	if len(a) == 0 {
+		return b
+	}
 	joined := slices.Clone(b)
 	for at := range min(len(a), len(b)) {
 		joined[at] = heardSecond{top: max(a[at].top, b[at].top), up: a[at].up || b[at].up, rose: a[at].rose || b[at].rose}
 	}
 	return joined
+}
+
+// whoCache has the last answer of whoPlayed for an attempt. A page asks for it several
+// times with each line of levels, and an answer takes longer with each second of a take.
+type whoCache struct {
+	// lines counts what the tallies of the attempt got, and answered is that number
+	// when the answer was found.
+	lines, answered int
+	inside          bool
+	rows            []inputRow
+	take, also      []string
+}
+
+// who is whoPlayed for one of the two tallies of the attempt.
+func (r *run) who(rows []inputRow, inside bool) (take, also []string) {
+	w := &r.whoHeard
+	if w.rows == nil || w.answered != w.lines || w.inside != inside || !slices.EqualFunc(w.rows, rows, inputRow.isHeardAs) {
+		w.answered, w.inside, w.rows = w.lines, inside, slices.Clone(rows)
+		w.take, w.also = whoPlayed(rows, r.tallyOf(inside))
+	}
+	return slices.Clone(w.take), slices.Clone(w.also)
+}
+
+// isHeardAs reports whether whoPlayed sees no difference between two rows.
+func (r inputRow) isHeardAs(other inputRow) bool {
+	return r.name == other.name && r.backing == other.backing &&
+		slices.EqualFunc(r.tracks, other.tracks, func(a, b inputTrack) bool { return a.name == b.name })
 }
 
 // leadIn is what the inputs had before the place of a take. Somebody who begins

@@ -159,7 +159,7 @@ func (p *pages) lightActions(actions map[string]action) {
 func (p *pages) newRow(f facts) []inputRow {
 	names := []string{p.heard}
 	if r := p.song.playing(); r != nil {
-		names, _ = r.played(f, r.current())
+		names, _ = r.played(f, r.inside)
 	}
 	var rows []inputRow
 	for _, name := range names {
@@ -181,8 +181,8 @@ func (s *openedSong) playing() *run {
 	return nil
 }
 
-func (r *run) current() tally {
-	if r.inside {
+func (r *run) tallyOf(inside bool) tally {
+	if inside {
 		return r.tally
 	}
 	return r.early

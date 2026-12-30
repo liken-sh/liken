@@ -32,9 +32,10 @@ type clockKit struct {
 	access *lateAccess
 	others clocksWatch
 	// all has the Sequencers as the watch showed them last.
-	all  []sequencer
-	kind kindSeen
-	feed *conductorFeed
+	all    []sequencer
+	copies watchCopies[sequencer]
+	kind   kindSeen
+	feed   *conductorFeed
 	// wentAt is when the clock last ran, and unwantedAt when somebody took its start
 	// away.
 	wentAt, unwantedAt time.Time
@@ -73,7 +74,7 @@ func (c *control) lookClock(ctx context.Context) {
 			c.log(fmt.Sprintf("the page has no rows for the Sequencers, because the pod may not read them: %v. It sees the access within %s", refused, accessWithin))
 		}
 		if kind != kindUnknown && refused == nil {
-			k.kind, k.all = kind, informer.CachedList[sequencer](k.watch.View())
+			k.kind, k.all = kind, k.copies.list(k.watch.View())
 		}
 	}
 	if k.feed != nil && k.feed.address != address {

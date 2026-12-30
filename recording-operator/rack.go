@@ -25,6 +25,7 @@ type rack struct {
 	stop  context.CancelFunc
 	// mixers has them as the watch showed them last.
 	mixers []studio.Mixer
+	copies watchCopies[studio.Mixer]
 }
 
 // lookRack starts and stops the watch, and takes what it shows. The loop of
@@ -49,7 +50,7 @@ func (c *control) lookRack(ctx context.Context) {
 		k.watch, k.mixers = nil, nil
 	}
 	if k.watch != nil && seenOf(k.watch) != kindUnknown {
-		k.mixers = informer.CachedList[studio.Mixer](k.watch.View())
+		k.mixers = k.copies.list(k.watch.View())
 	}
 	if k.mutes != nil {
 		k.mutes.look(k.mixers)

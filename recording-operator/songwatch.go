@@ -28,8 +28,9 @@ const (
 )
 
 type songWatch struct {
-	songs *informer.Collection
-	stop  context.CancelFunc
+	songs  *informer.Collection
+	copies watchCopies[recording.Song]
+	stop   context.CancelFunc
 }
 
 // startSongWatch calls signal after each change, as the other watches of control
@@ -50,7 +51,7 @@ func (w *songWatch) done() {
 func (w *songWatch) look(songs *songWriter) kindSeen {
 	kind := seenOf(w.songs)
 	if kind != kindUnknown {
-		songs.see(informer.CachedList[recording.Song](w.songs.View()))
+		songs.see(w.copies.list(w.songs.View()))
 	}
 	return kind
 }

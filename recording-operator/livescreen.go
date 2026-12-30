@@ -45,6 +45,8 @@ func (m *mixerLevels) current(now time.Time) bool {
 // Recorder asks for something live.
 type liveWatches struct {
 	mixers, synthesizers *informer.Collection
+	mixerCopies          watchCopies[studio.Mixer]
+	synthesizerCopies    watchCopies[synthesizer]
 	stop                 context.CancelFunc
 }
 
@@ -70,7 +72,7 @@ func (c *control) lookLive(ctx context.Context) {
 	if c.watches == nil {
 		c.view = liveView{}
 	} else {
-		c.view = seeLive(shows, c.wired(), informer.CachedList[studio.Mixer](c.watches.mixers.View()), informer.CachedList[synthesizer](c.watches.synthesizers.View()))
+		c.view = seeLive(shows, c.wired(), c.watches.mixerCopies.list(c.watches.mixers.View()), c.watches.synthesizerCopies.list(c.watches.synthesizers.View()))
 	}
 
 	var addresses []string

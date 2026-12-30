@@ -79,6 +79,7 @@ type run struct {
 	placing placing
 	// early has the levels before the place, and tally the ones after it.
 	early, tally tally
+	whoHeard     whoCache
 	lead         leadIn
 	measured     bool
 	loudAt       time.Time

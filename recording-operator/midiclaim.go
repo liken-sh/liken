@@ -23,7 +23,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
-	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
@@ -215,9 +214,10 @@ func gaveUp(r *recording.Recording) bool {
 	return held.Reason == reasonPortsNotReady
 }
 
-// removeMIDIClaims deletes the claims for MIDI of a session that ended.
+// removeMIDIClaims deletes the claims for MIDI of a session that ended. Every pass
+// calls it for each of those, which can be hundreds.
 func (o *operator) removeMIDIClaims(r *recording.Recording) error {
-	for _, each := range informer.CachedList[resourceClaim](o.watched.claims.View()) {
+	for _, each := range o.claimCopies.list(o.watched.claims.View()) {
 		if each.Name == childName(r, claimSuffix) || !belongs(each.ObjectMeta, r) || each.DeletionTimestamp != nil {
 			continue
 		}
