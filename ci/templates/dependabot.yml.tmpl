@@ -7,13 +7,13 @@
 # updates.
 #
 # Dependabot opens a pull request with the fix when an advisory names
-# a dependency of one of these directories. Each directory gets one
-# pull request that groups all of its security updates. Dependabot
-# groups only within one directory, so a module that several go.mod
-# files require gets one pull request for each directory, and each one
-# fails `ci pins` until the other copies move. Finish the fix with
-# `toolchains/latest.sh --bump go:<module>` on one branch, and close
-# the others. Root plan 86 gives the design.
+# a dependency of one of these directories. Dependabot groups updates
+# only within one entry, so each ecosystem has one entry that lists
+# every directory, and one pull request moves a module in every go.mod
+# that requires it. With an entry for each directory, each pull request
+# left the other copies on the old version, which fails `ci pins`, and
+# left the go.mod of a dependent module untidy. Root plan 86 gives the
+# design.
 #
 # `open-pull-requests-limit: 0` turns off the routine version updates,
 # which `make versions` and the bump-components skill keep, and leaves
@@ -24,7 +24,7 @@
 # liken/k3s/VERSION, so Dependabot moves none of them. An advisory
 # against one of them shows as an alert, and the fix is a k3s bump.
 #
-# The github-actions entries cover the workflows and each composite
+# The github-actions entry covers the workflows and each composite
 # action. Each uses: line names its action by the commit of a release,
 # with the release as a comment, which is the form Dependabot rewrites.
 # ci/ writes the workflows from actionPins in ci/actions.go, so a
@@ -36,7 +36,10 @@ version: 2
 updates:
 {%- range . %}
   - package-ecosystem: {% .Ecosystem %}
-    directory: {% .Directory %}
+    directories:
+{%- range .Directories %}
+      - {% . %}
+{%- end %}
     schedule:
       interval: monthly
     open-pull-requests-limit: 0

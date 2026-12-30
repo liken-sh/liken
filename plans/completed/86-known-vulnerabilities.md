@@ -2,6 +2,18 @@
 
 Proposed and built on 2026-10-31. Touches `ci`.
 
+Changed on 2026-12-29: `dependabot.yml` has one entry for each
+ecosystem, with every directory in its `directories` list, in place of
+one entry for each directory. This plan says below that Dependabot
+groups a security update only within one directory. It groups within one
+entry, and an entry can list many directories. The code that builds a
+group's pull request,
+[`group_update_creation.rb`](https://github.com/dependabot/dependabot-core/blob/main/updater/lib/dependabot/updater/group_update_creation.rb),
+goes through each directory of the entry, and other repositories get
+one security pull request across several directories this way, such as
+[getflip/swirl#1734](https://github.com/getflip/swirl/pull/1734). The
+rest of the plan is as it was built.
+
 CI runs no vulnerability scanner, and nothing shows a known
 vulnerability in `liken` in one place. A pin with a published advisory
 stays in the tree until `make versions` reports it as `behind` and

@@ -14,10 +14,10 @@ import (
 type dependabotConfig struct {
 	Version int `yaml:"version"`
 	Updates []struct {
-		Ecosystem string `yaml:"package-ecosystem"`
-		Directory string `yaml:"directory"`
-		Limit     *int   `yaml:"open-pull-requests-limit"`
-		Schedule  struct {
+		Ecosystem   string   `yaml:"package-ecosystem"`
+		Directories []string `yaml:"directories"`
+		Limit       *int     `yaml:"open-pull-requests-limit"`
+		Schedule    struct {
 			Interval string `yaml:"interval"`
 		} `yaml:"schedule"`
 		Groups map[string]struct {
@@ -73,13 +73,22 @@ func readDependabot(t *testing.T, root string) dependabotConfig {
 	return config
 }
 
-func TestDependabotListsEveryModuleAndEveryLockfile(t *testing.T) {
-	config := readDependabot(t, dependabotTree(t))
+// entries gives the ecosystem of each entry, in order, with the
+// directories that the entry lists.
+func (c dependabotConfig) entries() []string {
 	var entries []string
-	for _, u := range config.Updates {
-		entries = append(entries, u.Ecosystem+" "+u.Directory)
+	for _, u := range c.Updates {
+		entries = append(entries, u.Ecosystem+" "+strings.Join(u.Directories, " "))
 	}
-	want := []string{"gomod /", "gomod /a", "gomod /a/docs", "cargo /b", "cargo /d", "github-actions /", "github-actions /.github/actions/setup"}
+	return entries
+}
+
+// Dependabot groups updates only within one entry, so each ecosystem
+// has one entry that lists every directory.
+func TestDependabotListsEveryModuleAndEveryLockfileInOneEntryForEachEcosystem(t *testing.T) {
+	config := readDependabot(t, dependabotTree(t))
+	entries := config.entries()
+	want := []string{"gomod / /a /a/docs", "cargo /b /d", "github-actions / /.github/actions/setup"}
 	if config.Version != 2 || !reflect.DeepEqual(entries, want) {
 		t.Errorf("dependabot.yml has version %d and entries %q, want version 2 and %q", config.Version, entries, want)
 	}
@@ -90,7 +99,7 @@ func TestEveryDependabotEntryOpensOnlyGroupedSecurityUpdates(t *testing.T) {
 		group, grouped := u.Groups["security"]
 		if u.Limit == nil || *u.Limit != 0 || u.Schedule.Interval == "" || len(u.Groups) != 1 || !grouped ||
 			group.AppliesTo != "security-updates" || !reflect.DeepEqual(group.Patterns, []string{"*"}) {
-			t.Errorf("the entry for %s %s is %+v, want one group of security updates and a limit of 0", u.Ecosystem, u.Directory, u)
+			t.Errorf("the entry for %s is %+v, want one group of security updates and a limit of 0", u.Ecosystem, u)
 		}
 	}
 }
@@ -102,25 +111,24 @@ func TestDependabotLeavesThePinsThatFollowAnotherPin(t *testing.T) {
 	ignored := map[string][]string{}
 	for _, u := range readDependabot(t, dependabotTree(t)).Updates {
 		for _, i := range u.Ignore {
-			ignored[u.Ecosystem+" "+u.Directory] = append(ignored[u.Ecosystem+" "+u.Directory], i.Name)
+			ignored[u.Ecosystem] = append(ignored[u.Ecosystem], i.Name)
 		}
 	}
-	k8s := []string{"k8s.io/*", "sigs.k8s.io/*"}
-	flux := []string{fluxActionRepository + "*"}
-	want := map[string][]string{"gomod /": k8s, "gomod /a": k8s, "gomod /a/docs": k8s,
-		"github-actions /": flux, "github-actions /.github/actions/setup": flux}
+	want := map[string][]string{
+		"gomod":          {"k8s.io/*", "sigs.k8s.io/*"},
+		"github-actions": {fluxActionRepository + "*"},
+	}
 	if !reflect.DeepEqual(ignored, want) {
 		t.Errorf("the ignored dependencies are %q, want %q", ignored, want)
 	}
 }
 
+// The tree has no Cargo.lock, so it also shows that an ecosystem with
+// no directory gets no entry.
 func TestDependabotSkipsAModuleThatTheTreeDeleted(t *testing.T) {
 	r := newRepo(t, map[string]string{"a/go.mod": "module a\n", "b/go.mod": "module b\n"})
 	os.Remove(filepath.Join(r.git.Dir, "b/go.mod"))
-	var entries []string
-	for _, u := range readDependabot(t, r.git.Dir).Updates {
-		entries = append(entries, u.Ecosystem+" "+u.Directory)
-	}
+	entries := readDependabot(t, r.git.Dir).entries()
 	if want := []string{"gomod /a", "github-actions /"}; !reflect.DeepEqual(entries, want) {
 		t.Errorf("the entries are %q, want %q", entries, want)
 	}
