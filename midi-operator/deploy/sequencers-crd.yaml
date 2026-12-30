@@ -83,8 +83,8 @@ spec:
               type: object
               description: >-
                 The program, the clock that it follows, and what it plays. A
-                change of `image` replaces the pod, and a change of `clock` or
-                `plays` replaces the pod and its claim. A change of `pattern` or
+                change of `image` replaces the pod, and a change of `clock`,
+                `plays`, or `hears` replaces the pod and its claim. A change of `pattern` or
                 `muted` replaces nothing.
               required: [image, clock, plays]
               properties:
@@ -144,6 +144,53 @@ spec:
                         ends, the operator ends every note on this channel, also
                         the ones of somebody else who plays on it. So give each
                         program a channel of its own.
+                hears:
+                  type: array
+                  description: >-
+                    What the program hears beside the clock, such as the
+                    keyboard that a bass follows. Each entry takes one more
+                    virtual cable. The keyboard still plays what it plays
+                    without the program.
+                  maxItems: 4
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  items:
+                    type: object
+                    required: [name, selector]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 20
+                        pattern: ^[a-z]+$
+                        description: >-
+                          What the notes are for, in lowercase letters. The
+                          program decides which names it knows. It reads the
+                          notes of `chords` from the MIDI device in
+                          `MIDI_DEVICE_CHORDS`. `clock` and `out` aren't
+                          allowed, because every program has those two.
+                        x-kubernetes-validations:
+                          - rule: "!(self in ['clock', 'out'])"
+                            message: "an entry can't have the name clock or out, because every program has a device with that name"
+                      selector:
+                        type: string
+                        minLength: 1
+                        maxLength: 10240
+                        description: >-
+                          A CEL expression that must match exactly one `Source`
+                          on the machine of the clock. It reads the same
+                          attributes as `spec.from.selector` of a
+                          `MidiConnection`. To hear another `Sequencer`, use its
+                          `sequencer` and `sequencerNamespace`.
+                      channel:
+                        type: integer
+                        minimum: 1
+                        maximum: 16
+                        description: >-
+                          The MIDI channel that the program listens to, from 1 to
+                          16. The program gets every channel of the port and has
+                          to obey this one, which is in `MIDI_CHANNEL_CHORDS` for
+                          the entry `chords`. When you omit it, the program
+                          decides.
                 pattern:
                   type: string
                   maxLength: 63
@@ -183,6 +230,28 @@ spec:
                   type: string
                   description: >-
                     The `MidiPort` of the instrument that the program plays.
+                hears:
+                  type: array
+                  description: >-
+                    The `MidiPort` that each entry of `spec.hears` chose. It
+                    stays the choice while it matches, also when somebody plugs
+                    in a second one that does.
+                  maxItems: 4
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  items:
+                    type: object
+                    required: [name, port]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 20
+                        description: >-
+                          The name of the entry.
+                      port:
+                        type: string
+                        description: >-
+                          The `MidiPort`, on the machine in `status.node`.
                 restarts:
                   type: integer
                   description: >-
@@ -247,14 +316,14 @@ spec:
 
                     `ClockNotFound` and `SynthesizerNotFound`: nothing has the
                     name. `ClockNotReady`: the clock has no machine.
-                    `DifferentMachines`: the clock and the instrument aren't on
-                    one machine. A selector or a `Synthesizer` can also have the
+                    `DifferentMachines`: the clock, the instrument, and what the
+                    program hears aren't on one machine. A selector or a `Synthesizer` can also have the
                     reasons of a `MidiConnection`: `InvalidSelector`, `NoMatch`,
                     `SeveralMatches`, and `NodeNotReady`.
 
 
-                    `NoFreeCable`: the machine has no free virtual MIDI cable
-                    for programs. `Starting`: the pod starts, or the pod of an
+                    `NoFreeCable`: the machine has fewer free virtual MIDI
+                    cables for programs than this one needs. `Starting`: the pod starts, or the pod of an
                     earlier spec is ending. `ImagePullFailed`: the kubelet can't
                     pull the image. `ContainerRestarting`: the program ended,
                     and the kubelet starts it again. `PodRefused`: the API

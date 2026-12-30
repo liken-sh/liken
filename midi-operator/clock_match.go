@@ -153,22 +153,27 @@ func (m *matcher) clockTrouble(item *midiClock, node string, at machine, find *f
 	case index < 0:
 		return &problem{reasonStarting, fmt.Sprintf("The operator's pod on the machine %s hasn't published the MidiPort %s", node, name)}, err
 	case trouble != nil && trouble.reason == reasonStarting && !find.ports[index].Status.HasProgram:
-		if none := noFreeCable(node, free); none != nil {
+		if none := noFreeCable(node, free, 1); none != nil {
 			return none, err
 		}
 	}
 	return trouble, err
 }
 
-// noFreeCable returns the reason for a pod that waits for a cable, or nil
-// when one is free.
-func noFreeCable(node string, free map[string]int64) *problem {
-	if left, published := free[node]; !published || left > 0 {
+// noFreeCable returns the reason for a pod that waits for its cables, or nil
+// when enough are free.
+func noFreeCable(node string, free map[string]int64, needed int64) *problem {
+	left, published := free[node]
+	if !published || left >= needed {
 		return nil
 	}
+	has := fmt.Sprintf("The machine %s has no free virtual MIDI cable for the program", node)
+	if needed > 1 {
+		has = fmt.Sprintf("The machine %s has %d free virtual MIDI cables for programs, and the program needs %d", node, left, needed)
+	}
 	return &problem{reasonNoFreeCable, fmt.Sprintf(
-		"The machine %s has no free virtual MIDI cable for the program. Programs get the cables from the second card on. "+
-			"Delete another Sequencer, or add a card with snd_virmidi.enable in spec.moduleParameters of the Machine and restart it", node)}
+		"%s. Programs get the cables from the second card on. "+
+			"Delete another Sequencer, or add a card with snd_virmidi.enable in spec.moduleParameters of the Machine and restart it", has)}
 }
 
 // freeForPrograms returns how many cables each machine has for programs,

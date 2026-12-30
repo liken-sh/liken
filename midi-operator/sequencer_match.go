@@ -68,9 +68,11 @@ type part struct {
 	clock       *midiClock
 	synthesizer *synthesizerObject
 	to          midiPort
+	// hears has a port for each entry of spec.hears.
+	hears []midiPort
 }
 
-// cast finds the clock and the port that a Sequencer names.
+// cast finds the clock and the ports that a Sequencer names.
 func (s *studio) cast(ctx context.Context, item *sequencerObject) (part, *problem) {
 	clock := s.clocks[item.Spec.Clock]
 	if clock == nil {
@@ -103,6 +105,10 @@ func (s *studio) cast(ctx context.Context, item *sequencerObject) (part, *proble
 		return part{}, &problem{reasonDifferentMachines, fmt.Sprintf(
 			"The MidiClock %q is on the machine %s and the MidiPort %s is on %s, and both must be on one machine", item.Spec.Clock, found.node, found.to.Metadata.Name, other)}
 	}
+	var trouble *problem
+	if found.hears, trouble = s.heard(ctx, item, found.node); trouble != nil {
+		return part{}, trouble
+	}
 	return found, nil
 }
 
@@ -125,9 +131,11 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 		running, kept, failure = m.withdraw(owner.UID, meta.Namespace, meta.Name, item.wish())
 		if kept {
 			next.Node, next.Port, next.Destination = item.Status.Node, item.Status.Port, item.Status.Destination
+			next.Hears = item.Status.Hears
 		}
 	} else {
 		next.Node, next.Port, next.Destination = found.node, item.port(found.node), found.to.Metadata.Name
+		next.Hears = item.heardPorts(found.hears)
 		running, trouble, failure = m.runProgram(item, found)
 	}
 	if failure != nil {
@@ -147,13 +155,13 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 				"The program plays its own default, because the operator can't read the list /sequencer.yaml of the image %s: %s", item.Spec.Image, refusedList)}
 		}
 	} else if trouble.reason == reasonStarting && running != nil && !here.hasProgram(next.Port) {
-		if none := noFreeCable(next.Node, here.free); none != nil {
+		if none := noFreeCable(next.Node, here.free, item.cables()); none != nil {
 			trouble = none
 		}
 	}
 
 	ready := conditions.Condition{Type: conditionReady, Status: conditions.True, Reason: reasonCablesConnected, ObservedGeneration: meta.Generation,
-		Message: fmt.Sprintf("The program follows the MidiClock %q and plays %s on channel %d", item.Spec.Clock, next.Destination, item.Spec.Plays.Channel)}
+		Message: fmt.Sprintf("The program follows the MidiClock %q and plays %s on channel %d", item.Spec.Clock, next.Destination, item.Spec.Plays.Channel) + hearing(next.Hears)}
 	switch muted := here.muted(next.Port); {
 	case muted && item.Spec.Muted:
 		ready.Message += ". It's muted, so no instrument gets its notes"
@@ -199,7 +207,9 @@ func (m *matcher) writeSequencer(item *sequencerObject, next sequencerStatus, re
 }
 
 // wish is a hash of what the claim comes from.
-func (s *sequencerObject) wish() string { return digestOf([]any{s.Spec.Clock, s.Spec.Plays}) }
+func (s *sequencerObject) wish() string {
+	return digestOf(s.withHeard([]any{s.Spec.Clock, s.Spec.Plays}))
+}
 
 // runProgram gives the program its claim and its pod.
 func (m *matcher) runProgram(item *sequencerObject, found part) (*pod, *problem, error) {
@@ -212,16 +222,19 @@ func (m *matcher) runProgram(item *sequencerObject, found part) (*pod, *problem,
 		Metadata: metadata{Name: clockPort(found.node, item.Spec.Clock, source)},
 		Status:   midiPortStatus{Node: found.node, Direction: source, Port: 1, Clock: item.Spec.Clock},
 	}
-	requests := []resourceapi.DeviceRequest{deviceRequest("clock", clock), deviceRequest("out", found.to)}
+	requests := []resourceapi.DeviceRequest{deviceRequest(clockRequest, clock), deviceRequest(outRequest, found.to)}
+	for index, port := range found.hears {
+		requests = append(requests, deviceRequest(item.Spec.Hears[index].Name, port))
+	}
 	program := programPod(corev1.Container{
-		Image: item.Spec.Image, Env: []corev1.EnvVar{{Name: "MIDI_CHANNEL_OUT", Value: channel}},
+		Image: item.Spec.Image, Env: append([]corev1.EnvVar{{Name: "MIDI_CHANNEL_OUT", Value: channel}}, item.heardChannels()...),
 	}, meta.Name, requests)
 	program.InitContainers = []corev1.Container{patternsReader(image)}
 	program.Volumes = []corev1.Volume{{Name: "image", VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: item.Spec.Image}}}}
 	running, trouble, err := m.ensure(workload{
 		owner: ownerOf(sequencerKind, meta), namespace: meta.Namespace, name: meta.Name,
 		wish:         item.wish(),
-		claimVersion: digestOf([]any{found.node, item.Spec.Clock, found.to.Metadata.Name, item.Spec.Plays.Channel}),
+		claimVersion: digestOf(item.withHeard([]any{found.node, item.Spec.Clock, found.to.Metadata.Name, item.Spec.Plays.Channel}, item.heardPorts(found.hears))),
 		podVersion:   digestOf(item.Spec.Image),
 		claim:        resourceapi.ResourceClaimSpec{Devices: resourceapi.DeviceClaim{Requests: requests}},
 		annotations:  map[string]string{channelAnnotation: channel}, pod: program,

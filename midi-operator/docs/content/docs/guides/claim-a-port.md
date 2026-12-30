@@ -269,7 +269,9 @@ USB port.
 
 `snd_virmidi` adds one card with 4 cables to a machine. Every claim on
 that machine takes one for each port, or one for both when it has
-exactly one `Source` and one `Destination`.
+exactly one `Source` and one `Destination`. A
+[`Sequencer`](/docs/guides/run-a-sequencer/) takes one, and one more for
+each entry of its `hears`.
 
 **The first card is for instruments only.** A claim for a
 [`MidiClock`](/docs/guides/share-a-beat/) or for the port of a

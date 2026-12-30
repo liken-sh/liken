@@ -174,7 +174,7 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 			portsCRD:        clone(stored[midiPort](t, w.api, portsPath, keysPort)),
 			connectionsCRD:  clone(w.connection(t, "busy")),
 		}
-		s := cast(t, nil)
+		s := withBass(t, nil)
 		s.runPod(t, "drums", pattern{Name: "rock", Style: "rock", Program: 1, meter: meter{4, 4}, QuarterNotesPerMinute: 104})
 		s.startEngine(t).play(2)
 		s.respec(t, func(spec *sequencerSpec) { spec.Pattern, spec.Muted = "rock", true })
@@ -285,6 +285,13 @@ func TestTheMidiClockAndSequencerSchemas(t *testing.T) {
 		{sequencersCRD, "the channel 17", "drums", "{" + image + "plays: {synthesizer: rack, channel: 17}}", "channel"},
 		{sequencersCRD, "no clock", "drums", "{image: drums, " + clock + "}", "clock"},
 		{sequencersCRD, "a long name", long, "{" + image + clock + "}", "63"},
+		{sequencersCRD, "what it hears", "bass", "{" + image + clock + ", hears: [{name: chords, selector: 'true', channel: 1}, {name: kick, selector: 'true'}]}", ""},
+		{sequencersCRD, "an entry named clock", "bass", "{" + image + clock + ", hears: [{name: clock, selector: 'true'}]}", "clock"},
+		{sequencersCRD, "an entry named out", "bass", "{" + image + clock + ", hears: [{name: out, selector: 'true'}]}", "out"},
+		{sequencersCRD, "a name with a digit", "bass", "{" + image + clock + ", hears: [{name: chords1, selector: 'true'}]}", "name"},
+		{sequencersCRD, "an entry without a selector", "bass", "{" + image + clock + ", hears: [{name: chords}]}", "selector"},
+		{sequencersCRD, "a channel 0 to hear", "bass", "{" + image + clock + ", hears: [{name: chords, selector: 'true', channel: 0}]}", "channel"},
+		{sequencersCRD, "five entries", "bass", "{" + image + clock + ", hears: [{name: a, selector: 'true'}, {name: b, selector: 'true'}, {name: c, selector: 'true'}, {name: d, selector: 'true'}, {name: e, selector: 'true'}]}", "hears"},
 	}
 	for _, c := range cases {
 		t.Run(c.path+" "+c.title, func(t *testing.T) {

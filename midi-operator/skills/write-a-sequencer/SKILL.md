@@ -26,6 +26,21 @@ A [`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/) sets three v
 | `MIDI_DEVICE_OUT` | the MIDI device to write the notes to, which can be the same one |
 | `MIDI_CHANNEL_OUT` | the channel to play on, from 1 to 16 |
 
+A `Sequencer` with
+[`hears`](https://liken.sh/midi/docs/guides/run-a-sequencer/#let-it-hear-a-keyboard) sets more
+of them, with the name of each entry in capitals. For the entry `chords`:
+
+| Variable | Value |
+|---|---|
+| `MIDI_DEVICE_CHORDS` | the MIDI device to read those notes from. It's never the clock's |
+| `MIDI_CHANNEL_CHORDS` | the channel to listen to. Without a `channel` in the entry, the variable isn't there |
+
+The device brings every channel of the port, so ignore the others. When
+the keyboard is unplugged, it brings "all notes off" (controller 123) on
+each channel, and no note off for the keys that were down. Say in your
+documentation which names your program knows, and end with an error when
+one is missing that it can't play without.
+
 The container runs as the user of its image, with no privileges, no
 Linux capabilities, and no token for the API server. It can use 256 MiB
 of memory. When the program ends, the kubelet starts it again.

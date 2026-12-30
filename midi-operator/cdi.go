@@ -84,7 +84,7 @@ func cdiDevices(claim string, holds []hold) ([]cdiDevice, error) {
 	// in the file once. In another claim, a container can name one request
 	// alone, and each device needs its nodes.
 	ofSequencer := slices.ContainsFunc(holds, func(h hold) bool { return h.Sequencer != "" })
-	listed := map[cable]bool{}
+	listed := map[string]bool{}
 	for index, h := range holds {
 		record, err := json.Marshal(h)
 		if err != nil {
@@ -99,13 +99,10 @@ func cdiDevices(claim string, holds []hold) ([]cdiDevice, error) {
 		// alsa-lib opens the control node of a card before it opens a
 		// device of the card.
 		nodes := []cdiDeviceNode{{Path: node}, {Path: h.Cable.control()}}
-		switch {
-		case ofSequencer && listed[h.Cable]:
-			nodes = nil
-		case ofSequencer:
-			listed[h.Cable] = true
+		if ofSequencer {
+			nodes = slices.DeleteFunc(nodes, func(each cdiDeviceNode) bool { return listed[each.Path] })
 			for i := range nodes {
-				nodes[i].FileMode = everybody
+				listed[nodes[i].Path], nodes[i].FileMode = true, everybody
 			}
 		}
 		devices = append(devices, cdiDevice{

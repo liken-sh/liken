@@ -86,6 +86,11 @@ and the port is made from the declared object and never from the cable.
 - **The notes of a `Sequencer` end on its channel only.** The channel is
   in the `hold` of the claim, because the `Sequencer` can be gone before
   the claim. Any other source is silenced on all 16.
+- **What a program hears has a cable of its own.** An entry of
+  `spec.hears` is one more request in the claim, and `sharing` in
+  `claims.go` keeps the clock and the notes on one cable. A keyboard on
+  the clock's cable could select a pattern or send ticks. Only the
+  program knows what the name of an entry means.
 - **A muted program stays silent until its claim ends,** also when its
   `Sequencer` is gone. `mute` in `programs.go` goes through the holds for
   that.
@@ -95,7 +100,7 @@ and the port is made from the declared object and never from the cable.
   the UID of our object,** and deletes with that UID as a precondition.
 - **An upgrade of the operator replaces no program.** The versions of a
   pod and a claim are hashes of `spec.image` and of the names that the
-  claim is for. Don't add what our release changes to them.
+  claim is for. A new field of the spec is in them only when it's set. Don't add what our release changes to them.
 
 ## Finding things
 
@@ -109,8 +114,8 @@ and the port is made from the declared object and never from the cable.
 - `links.go` has the connections that people asked for, the links in the
   kernel, and the step from one to the other.
 - `clocks.go` and `programs.go` are the node's part of a clock and of a
-  `Sequencer`. `clock_match.go`, `sequencer_match.go`, and `workload.go`
-  are the matcher's. `send.go` is the program of an internal clock, and
+  `Sequencer`. `clock_match.go`, `sequencer_match.go`, `hears.go`, and
+  `workload.go` are the matcher's. `send.go` is the program of an internal clock, and
   `patterns.go` reads an image's list.
 - `instruments.go` holds private SysEx subscriptions outside the list
   of connections. `instrument.go` and `select.go` pace requests and

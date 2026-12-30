@@ -103,7 +103,8 @@ func (h hold) connection(machine string) (connection, bool) {
 // gets all of its cables or none. One that has them already keeps them.
 //
 // One cable carries both directions, so a claim of one source and one
-// destination has one cable for both.
+// destination has one cable for both. So do the clock and the notes of a
+// Sequencer, however many other ports it hears.
 //
 // It makes the connections itself and doesn't leave them to the next
 // pass, so that the pod's first notes arrive, and so that a port that
@@ -135,7 +136,6 @@ func (n *node) prepare(ctx context.Context, claim *drav1.Claim, asked allocated)
 	var holds []hold
 	// lacking has the places in holds that need a cable.
 	var lacking []int
-	directions := map[direction]int{}
 	for index, device := range devices {
 		// An allocation is immutable. Keep the cable of each device that
 		// still has one, even if another card changed its number.
@@ -154,33 +154,42 @@ func (n *node) prepare(ctx context.Context, claim *drav1.Claim, asked allocated)
 			lacking = append(lacking, index)
 		}
 		holds[index].Claim = claimName{claim.Namespace, claim.Name}
-		directions[holds[index].Port.Status.Direction]++
 	}
 
-	// cables has one for each place in lacking, and fresh the ones of them
-	// that the claim didn't have.
 	cards, forProgram := found.cards(), slices.ContainsFunc(holds, func(h hold) bool { return h.Port.Status.ofProgram() })
 	if forProgram {
 		cards = found.programCards()
 	}
 	free := found.freeCables(n.holds, cards)
-	needed := len(lacking)
-	shared := len(devices) == 2 && directions[source] == 1
-	if shared {
-		needed = 1 - len(kept)
+	// taken is how many of the free cables the claim gets. shared is the one
+	// of the pair, once it has one.
+	taken, pair := 0, sharing(holds, owner != nil)
+	var shared *cable
+	for _, index := range pair {
+		if !slices.Contains(lacking, index) {
+			shared = &holds[index].Cable
+		}
 	}
-	if len(free) < needed {
-		return nil, noCable(found, needed+len(kept), len(free)+len(kept), forProgram)
+	for _, index := range lacking {
+		ofPair := slices.Contains(pair, index)
+		if ofPair && shared != nil {
+			holds[index].Cable = *shared
+			continue
+		}
+		if taken < len(free) {
+			holds[index].Cable = free[taken]
+		}
+		taken++
+		if ofPair {
+			shared = &holds[index].Cable
+		}
 	}
-	fresh := free[:needed]
-	cables := fresh
-	if shared {
-		one := append(kept, fresh...)[0]
-		cables = slices.Repeat([]cable{one}, len(lacking))
+	if len(free) < taken {
+		slices.SortFunc(kept, func(a, b cable) int { return cmp.Compare(a.String(), b.String()) })
+		had := len(slices.Compact(kept))
+		return nil, noCable(found, taken+had, len(free)+had, forProgram)
 	}
-	for at, index := range lacking {
-		holds[index].Cable = cables[at]
-	}
+	fresh := free[:taken]
 	// Before making any connection, clear timestamp framing that a
 	// program in an earlier claim may have left on an input.
 	for _, c := range fresh {
@@ -232,6 +241,21 @@ func (n *node) prepare(ctx context.Context, claim *drav1.Claim, asked allocated)
 	n.holds, n.mutes = next, muted
 	n.wake.signal()
 	return holds, nil
+}
+
+// sharing returns the places of the source and the destination that have
+// one cable, or none. In a claim of anybody else's, two sources and a
+// destination have a cable each, as they had before a Sequencer could hear
+// anything but its clock.
+func sharing(holds []hold, ofSequencer bool) []int {
+	from := slices.IndexFunc(holds, func(h hold) bool {
+		return h.Port.Status.Direction == source && (len(holds) == 2 || ofSequencer && h.Request == clockRequest)
+	})
+	to := slices.IndexFunc(holds, func(h hold) bool { return h.Port.Status.Direction == destination })
+	if from < 0 || to < 0 {
+		return nil
+	}
+	return []int{from, to}
 }
 
 // portOf finds the port that a device of the ResourceSlice stands for. A

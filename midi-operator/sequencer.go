@@ -28,11 +28,12 @@ type sequencerObject struct {
 func (s *sequencerObject) GetObjectMeta() objectMeta { return &s.Metadata }
 
 type sequencerSpec struct {
-	Image   string `json:"image"`
-	Clock   string `json:"clock"`
-	Plays   plays  `json:"plays"`
-	Pattern string `json:"pattern,omitempty"`
-	Muted   bool   `json:"muted,omitempty"`
+	Image   string  `json:"image"`
+	Clock   string  `json:"clock"`
+	Plays   plays   `json:"plays"`
+	Hears   []hears `json:"hears,omitempty"`
+	Pattern string  `json:"pattern,omitempty"`
+	Muted   bool    `json:"muted,omitempty"`
 }
 
 // plays has a Synthesizer or a selector, and the CRD refuses both.
@@ -50,6 +51,8 @@ type sequencerStatus struct {
 	// plays.
 	Port        string `json:"port,omitempty"`
 	Destination string `json:"destination,omitempty"`
+	// Hears has the port of each entry of the spec.
+	Hears []heardPort `json:"hears,omitempty"`
 
 	Restarts int       `json:"restarts"`
 	Patterns []pattern `json:"patterns,omitempty"`

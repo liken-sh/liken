@@ -83,7 +83,9 @@ the tempo. No device has a capacity. This needs the Kubernetes feature gate
 ## Free cables
 
 A claim takes one virtual cable for each port. A claim for exactly one
-`Source` and one `Destination` takes one for both. A machine has a
+`Source` and one `Destination` takes one for both. A `Sequencer`'s claim
+takes one for its clock and its notes together, and one for each entry of
+`spec.hears`. A machine has a
 [fixed number of cables](/docs/guides/claim-a-port/#the-number-of-cables),
 and the scheduler doesn't count them.
 

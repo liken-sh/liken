@@ -1,7 +1,7 @@
 ---
 title: Run a sequencer
 weight: 50
-description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click or a drummer: run the drums or the click of midi-operator, choose a pattern, mute it, record it, send it to a second instrument, and decide who may run them. Use when a pod should play drums or a click in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
+description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click or a drummer: run the drums or the click of midi-operator, choose a pattern, mute it, record it, let it hear a keyboard, send it to a second instrument, and decide who may run them. Use when a pod should play drums or a click in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
 ---
 
 # Run a sequencer
@@ -94,6 +94,44 @@ The new pattern begins with the next bar. A pattern that is written in
 3/4 doesn't play on a clock in 4/4, and `Ready` then lists the ones that
 fit.
 
+## Let it hear a keyboard
+
+Some programs also listen, such as one that follows the chords that you
+play. `hears` names what they get:
+
+```yaml
+spec:
+  hears:
+    - name: chords
+      selector: device.attributes["midi.liken.sh"].vendor == "09e8"
+      channel: 1
+```
+
+- `name` says what the notes are for. The program decides which names it
+  knows, so look in its own documentation. The click and the drums know
+  none.
+- `selector` picks one `Source`, as in a `MidiConnection`. It has to be on
+  the clock's machine. To hear another `Sequencer`, use its
+  [attributes](#record-it-or-play-a-second-instrument). A muted one is
+  still heard.
+- `channel` is optional. Set it when the keyboard sends its pads or a
+  second sound on another channel.
+
+The keyboard still plays the synthesizer as its
+[`MidiConnection`](/docs/guides/connect-instruments/) says, with no delay
+and no doubled note. The program only listens. Give the program a channel
+of its own in `plays`, because the operator ends the notes on it.
+
+When you unplug the keyboard, `Ready` becomes `False` with the reason
+`NoMatch`, and the program plays on. It hears the keyboard again when you
+plug it in. A keyboard with no serial number has to go back into the same
+USB port. In another one, the operator replaces the pod, so the program
+stops and comes back at a later bar. A program that starts without its
+keyboard waits for it.
+
+Each entry takes one more
+[virtual cable](/docs/guides/claim-a-port/#the-number-of-cables).
+
 ## Mute it
 
 ```sh
@@ -137,7 +175,7 @@ expression, and record the notes.
 |---|---|
 | `pattern` or `muted` | The program runs on, and the change comes with the next bar. |
 | `image` | A new pod replaces the old one, and joins at the next bar. |
-| `clock` or `plays` | A new pod and a new claim replace the old ones. |
+| `clock`, `plays`, or `hears` | A new pod and a new claim replace the old ones. |
 | An upgrade or a restart of the operator | Nothing. The program plays on. |
 
 The program's pod has the priority class `midi-program`, which is below
@@ -151,9 +189,9 @@ every pod that has none. On a full machine, a recording takes its place.
 |---|---|---|
 | `ClockNotFound`, `SynthesizerNotFound` | Nothing has the name in the spec. | Correct the name, or declare the object. |
 | `ClockNotReady` | The clock has no machine. | See [the clock's reasons](/docs/guides/share-a-beat/#when-it-isnt-ready). |
-| `DifferentMachines` | The clock and the instrument are on different machines. | Plug the instrument into the clock's machine, or use another clock. |
-| `NoMatch`, `SeveralMatches`, `InvalidSelector`, `NodeNotReady` | The instrument's port isn't found. | See [Check the connection](/docs/guides/connect-instruments/#check-the-connection). |
-| `NoFreeCable` | Every cable that programs may use is taken. | Delete a program, or [add a card](/docs/guides/claim-a-port/#the-number-of-cables). |
+| `DifferentMachines` | The clock, the instrument, and what the program hears aren't on one machine. | Plug the instruments into the clock's machine, or use another clock. |
+| `NoMatch`, `SeveralMatches`, `InvalidSelector`, `NodeNotReady` | A port isn't found. The message says whether it's the instrument's or one in `hears`. A program never hears itself. | See [Check the connection](/docs/guides/connect-instruments/#check-the-connection). |
+| `NoFreeCable` | Fewer cables are free for programs than this one needs: one, and one more for each entry of `hears`. | Delete a program, or [add a card](/docs/guides/claim-a-port/#the-number-of-cables). |
 | `Starting` | The pod is starting, or the one before it is ending. | Wait. If it stays, look at the pod, which has the name of the `Sequencer`. |
 | `ImagePullFailed` | The kubelet can't pull the image. | Check the image's name and the registry. |
 | `ContainerRestarting` | The program ended, and the kubelet starts it again. The message says when it's the operator's own container `patterns`, which reads the list. | Read `kubectl logs --previous`. |
