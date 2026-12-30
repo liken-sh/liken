@@ -85,7 +85,7 @@ dependencies = [
 [[package]]
 name = "celestial-catalog"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "bytemuck",
  "celestial-coords",
@@ -99,7 +99,7 @@ dependencies = [
 [[package]]
 name = "celestial-coords"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-core",
  "celestial-eop-data",
@@ -111,7 +111,7 @@ dependencies = [
 [[package]]
 name = "celestial-core"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "libm",
  "once_cell",
@@ -121,9 +121,9 @@ dependencies = [
 
 [[package]]
 name = "celestial-eop-data"
-version = "0.1.40"
+version = "0.1.41"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17a63d6299c6b46088f54aeba3ef5ce1babd3ffebb49267f083df2d53b73444e"
+checksum = "897604cda3d7059b5c62c8e0cd66445d2dc20bb365bfd0beea03849b14ecb9a7"
 dependencies = [
  "zstd",
 ]
@@ -131,7 +131,7 @@ dependencies = [
 [[package]]
 name = "celestial-images"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "byteorder",
  "celestial-core",
@@ -148,12 +148,13 @@ dependencies = [
  "sha2",
  "thiserror",
  "tiff",
+ "wide",
 ]
 
 [[package]]
 name = "celestial-solver"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-catalog",
  "celestial-coords",
@@ -170,7 +171,7 @@ dependencies = [
 [[package]]
 name = "celestial-time"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-core",
  "libm",
@@ -180,7 +181,7 @@ dependencies = [
 [[package]]
 name = "celestial-wcs"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-core",
  "libm",
@@ -964,6 +965,15 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "wide"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "windows-link"

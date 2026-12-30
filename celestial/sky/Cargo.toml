@@ -18,20 +18,20 @@ name = "sky"
 path = "src/main.rs"
 
 [dependencies]
-# The astronomy, from the commit of a fork that plate-solver builds from
-# too. In these four crates, only the READMEs differ from release 0.5.0.
-# They need one another at one version, so give each of them the same `rev`.
+# The astronomy, from the same commit of the Celestial fork as plate-solver.
+# The sampled noise change in the fork is in celestial-solver.
+# Give each of these crates the same `rev`.
 # The tests in tests/ compare them with ERFA and with JPL's DE440s
 # ephemeris, so run the tests before you keep a new commit.
-celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
-celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
-celestial-ephemeris = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
-celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "2dab35a75d7dfe0233d3d83cadfdfb9e5b079950" }
+celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
+celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
+celestial-ephemeris = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
+celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
 # The table of the Earth's orientation. celestial-coords accepts any
 # 0.1 release. This line pins the one whose data the image has. A new
 # release comes out about once a week, and each one moves the end of the
 # table.
-celestial-eop-data = "=0.1.40"
+celestial-eop-data = "=0.1.41"
 # The astronomy in this crate calls libm's functions and not f64's.
 # f64::sin calls the C library of the machine, whose last digit differs
 # between releases, and the saved answers in client/clienttest/answers/

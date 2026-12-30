@@ -53,19 +53,20 @@ fake for tests are in `client/`.
   `celestial-solver` doesn't. `src/width.rs` fits a Gaussian to a star in
   focus. A star far out of focus is a ring, and `src/outline.rs` measures the
   whole outline, because each piece of a ring is as narrow as a sharp star.
-  The server also moves each star to the center of its light, because the
-  detector's positions are off by up to 0.4 pixels for a bright star.
+  For a star in focus, `src/center.rs` refines the detector's position
+  with a Gaussian window sized to the measured width. The server then
+  measures the width at that position.
 - **The program is static, on `scratch`,** and the image has no catalog.
   The data of Gaia is under CC BY-NC 3.0 IGO.
 
 ## Why the crate comes from a fork
 
-`celestial-solver` 0.5.0 needs four changes, and no release has them yet.
-`Cargo.toml` takes the celestial crates from a commit of
-[a fork](https://github.com/chrisguidry/celestial/tree/for-liken) that has
-all four. Each is a commit of its own there, follows the project's rules for
-code and tests, and is for the project to take. When a release has them,
-`Cargo.toml` goes back to that release.
+`Cargo.toml` takes the celestial crates from
+[a fork](https://github.com/chrisguidry/celestial/tree/for-liken) based
+on upstream main. Upstream has the first three changes below and the
+[Gaussian-windowed centroids](https://github.com/gaker/celestial/pull/22).
+The fork adds sampled noise. When a release has the needed changes,
+both servers can take the crates from that release.
 
 - **It solves a list of stars**
   ([gaker/celestial#19](https://github.com/gaker/celestial/pull/19)). The
@@ -86,13 +87,17 @@ code and tests, and is for the project to take. When a release has them,
   others near it count as false ones.
 - **The detector is several times faster**
   ([gaker/celestial#20](https://github.com/gaker/celestial/pull/20)). Version
-  0.5.0 goes over the whole image once for each step. The fork runs the steps
+  0.5.0 goes over the whole image once for each step. Upstream runs the steps
   together on a few rows at a time, which stay in the processor's cache. The
   stars are the same to the last bit.
 - **The noise of a large image comes from a sample** of its pixels
-  ([gaker/celestial#21](https://github.com/gaker/celestial/pull/21)). This
-  changes the last digits of a star's position and signal, and it can change
-  which of the faintest stars are found.
+  ([gaker/celestial#21](https://github.com/gaker/celestial/pull/21)). The
+  fork picks one pixel from each successive interval using a fixed
+  pseudorandom sequence. Varying the offset reduces the risk of sampling the same
+  phase of a repeating pattern in the frame. Small frames and samples
+  with too little information still use every finite residual. Sampling
+  can change a star's position and signal in the last digits, and which
+  of the faintest stars are found.
 
 ## The plates
 

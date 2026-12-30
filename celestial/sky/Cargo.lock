@@ -50,7 +50,7 @@ dependencies = [
 [[package]]
 name = "celestial-coords"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-core",
  "celestial-eop-data",
@@ -62,7 +62,7 @@ dependencies = [
 [[package]]
 name = "celestial-core"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "libm",
  "once_cell",
@@ -72,9 +72,9 @@ dependencies = [
 
 [[package]]
 name = "celestial-eop-data"
-version = "0.1.40"
+version = "0.1.41"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17a63d6299c6b46088f54aeba3ef5ce1babd3ffebb49267f083df2d53b73444e"
+checksum = "897604cda3d7059b5c62c8e0cd66445d2dc20bb365bfd0beea03849b14ecb9a7"
 dependencies = [
  "zstd",
 ]
@@ -82,7 +82,7 @@ dependencies = [
 [[package]]
 name = "celestial-ephemeris"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-core",
  "celestial-time",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "celestial-time"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=2dab35a75d7dfe0233d3d83cadfdfb9e5b079950#2dab35a75d7dfe0233d3d83cadfdfb9e5b079950"
+source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
 dependencies = [
  "celestial-core",
  "libm",

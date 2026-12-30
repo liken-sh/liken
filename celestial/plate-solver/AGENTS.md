@@ -38,12 +38,11 @@ tune it on.
 
 ## The celestial crates
 
-`Cargo.toml` takes the celestial crates from a commit of a fork, because no
-release has the four changes that this server needs. [The
-design](plans/00-design.md#why-the-crate-comes-from-a-fork) describes them.
-The fork's branch `for-liken` has a commit for each change, and each is for
-the upstream project to take. Keep changes that only this server needs
-out of them.
+`Cargo.toml` takes the celestial crates from the fork's `for-liken`
+branch, which adds the sampled noise change to upstream main.
+[The design](plans/00-design.md#why-the-crate-comes-from-a-fork)
+describes the changes this server needs. Keep changes specific to
+this server in this repository.
 
 Every celestial crate has to come from the same commit, or their types don't
 match. So give all of them one `rev`, in `[dependencies]` and in

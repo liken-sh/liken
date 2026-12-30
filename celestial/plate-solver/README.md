@@ -15,7 +15,7 @@ The detector and the solver are
 which matches patterns of four stars against a catalog of Gaia's stars.
 `plate-solver` adds a small memory for a frame of any size, the width of the
 stars, the search around a hint, and checks that reject a wrong match. It
-builds the crate from a fork with four changes that no release has yet.
+builds the crate from a fork that adds noise sampling to upstream `main`.
 [The design](plans/00-design.md) has the reasons and the measurements.
 
 `astrophotography-operator` runs `plate-solver` as a sidecar. `plate-solver`

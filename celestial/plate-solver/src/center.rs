@@ -5,11 +5,9 @@ use crate::pixels::Pixels;
 /// Moves the position of a star to the center of its light, over a
 /// background.
 ///
-/// `celestial-solver` gives the center of the pixels that stand out from the
-/// sky. One more pixel on one side moves it by a part of a pixel, also for a
-/// bright star. This weighs each pixel by a round Gaussian as wide as the
-/// star, so a pixel at the edge counts for little. SourceExtractor's
-/// `XWIN_IMAGE` is computed the same way.
+/// `celestial-solver` gives a Gaussian-windowed center when its iteration
+/// converges. For stars in focus, refine that position with a fixed Gaussian
+/// window sized to the FWHM measured by this server.
 pub fn center(pixels: &Pixels, start: (f64, f64), background: f64, fwhm: f64) -> (f64, f64) {
     // FWHM² = 8 ln 2 σ², and this is 1 / 2σ².
     let slope = 4.0 * std::f64::consts::LN_2 / (fwhm * fwhm);

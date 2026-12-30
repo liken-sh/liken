@@ -80,7 +80,7 @@ star's. The light of a planet behind the sun starts closer to it and bends
 less. The error is far below the pointing error of a mount, so `sky` leaves
 it in.
 
-The table of `celestial-eop-data` 0.1.40 ends at 2027-12-24T00:00Z. After
+The table of `celestial-eop-data` 0.1.41 ends at 2027-12-31T00:00Z. After
 that, the error of taking UT1-UTC as 0 is at most 0.9 seconds of the
 Earth's rotation, or 13.5″.
 
