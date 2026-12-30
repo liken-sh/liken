@@ -339,16 +339,20 @@ spec:
                   maxItems: 1000
                   description: >-
                     The tempo and the meter of the clock in `spec.clock`, and
-                    where they are in the files. The first entry is the first bar
-                    that begins in the files, also when somebody started the clock
-                    before the session. Each other entry is another start of the
-                    clock, or a beat from which on the tempo or the meter was
-                    another one. The bars go on from each entry until its
-                    `endFrame` or the next entry. A session with one entry opens on the screen as a song
-                    with bars. Absent when no bar began, when the clock is on
-                    another machine than the session's recorder, and when the
-                    operator couldn't ask the clock in time. It has the first 1000
-                    entries.
+                    where they are in the files. The first entry is the first
+                    bar that begins in the files, also when somebody started the
+                    clock before the session. Each other entry is another start
+                    of the clock, or a beat from which on the tempo or the meter
+                    was another one. An entry with the tempo and the start of
+                    the one before says that the bars are some milliseconds away
+                    from there on, because the interface was silent for a
+                    moment. The bars go on from each entry until its `endFrame`
+                    or the next entry. A session with one tempo and one start
+                    opens on the screen as a song with bars. Absent when no bar
+                    began, when the clock is on another machine than the
+                    session's recorder, when the operator couldn't ask the clock
+                    in time, and when nobody can tell any more where the tempo
+                    changed. It has the first 1000 entries.
                   items:
                     type: object
                     required: [frame, beatsPerMinute, beats, unit, startAt, bar, beat]

@@ -12,6 +12,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -161,6 +162,10 @@ func (o *operator) runJob(r *recording.Recording, of fileSet, command string, fi
 			result.job = held
 			return &result, nil
 		}
+		if len(file.Tempo) > 0 && refusesTempo(result.failure) {
+			result.person, result.again = false, true
+			result.failure.message += ". The recorder's image is older than the operator, so the next Job leaves the tempo out"
+		}
 		if err := o.recordFailure(r, of, command, held, result); err != nil {
 			return nil, err
 		}
@@ -235,7 +240,11 @@ func (o *operator) recordFailure(r *recording.Recording, of fileSet, command str
 	}
 	next := &recording.Failure{Command: command, Reason: result.failure.reason, Message: result.failure.message, Attempts: attempts}
 	if !result.person || command == commandDiscard {
-		due := time.Now().Add(retryDelay(attempts)).UTC().Truncate(time.Second)
+		wait := retryDelay(attempts)
+		if result.again {
+			wait = 0
+		}
+		due := time.Now().Add(wait).UTC().Truncate(time.Second)
 		next.RetryAt = &due
 	}
 	wanted := []conditions.Condition{of.failed(failed(next))}
@@ -246,6 +255,18 @@ func (o *operator) recordFailure(r *recording.Recording, of fileSet, command str
 		progress := of.progress(s)
 		progress.Failure, progress.Job = next, string(held.UID)
 	}, wanted...)
+}
+
+// refusesTempo reports whether a recorder from before the field tempo of the session
+// file refused the file for it.
+func refusesTempo(failure *waiting) bool {
+	return failure.reason == reasonSessionRefused && strings.Contains(failure.message, "unknown field `tempo`")
+}
+
+// leavesOutTempo reports whether the last Job of the session's archive failed for that.
+func leavesOutTempo(r *recording.Recording) bool {
+	failure := failureOf(r, ofSession, commandArchive)
+	return failure != nil && refusesTempo(&waiting{failure.Reason, failure.Message})
 }
 
 func retryDelay(attempts int) time.Duration {

@@ -476,7 +476,7 @@ spec:
                     beatsPerMinute:
                       type: number
                       minimum: 40
-                      maximum: 240
+                      maximum: 480
                       description: >-
                         The tempo, in beats of the meter, so it counts eighths
                         in 6/8. While the clock runs, a new tempo counts from
@@ -618,6 +618,30 @@ spec:
                         The guide
                         [Troubleshoot a session](/docs/guides/troubleshoot/#the-midi-clock-doesnt-start)
                         explains the values.
+                    message:
+                      type: string
+                      description: "The explanation of `reason`."
+                lastStart:
+                  type: object
+                  required: [startAt, running]
+                  description: >-
+                    What became of the last start in `clock`. It stays while the
+                    conductor doesn't answer, so a new pod of the conductor doesn't
+                    act on the same `spec.clock.startAt` a second time. Absent
+                    before the first start.
+                  properties:
+                    startAt:
+                      type: string
+                      description: "The `spec.clock.startAt` of that start."
+                    running:
+                      type: boolean
+                      description: >-
+                        Whether the clock ran, or was about to, when the conductor
+                        last answered. `false` without a `reason` means that
+                        somebody stopped it.
+                    reason:
+                      type: string
+                      description: "`status.clock.reason` as it was last for that start."
                     message:
                       type: string
                       description: "The explanation of `reason`."

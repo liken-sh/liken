@@ -67,6 +67,7 @@ func crdScheme() *runtime.Scheme {
 // The API server refuses a CRD that has a mistake in its own schema,
 // such as a CEL rule whose worst case costs too much.
 func TestTheAPIServerAcceptsTheCRDs(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ path, kind, plural string }{
 		{recordingsCRD, recording.Kind, recordingsResource.Resource},
 		{recordersCRD, recording.RecorderKind, recordersResource.Resource},
@@ -161,6 +162,7 @@ func expectErrors(t *testing.T, errs field.ErrorList, want string) {
 const minimalSpec = "studio: practice-room, outbox: {claimName: outbox}, archive: {claimName: recordings}"
 
 func TestTheSchemaOfANewRecording(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
 		{"disarmed", minimalSpec + ", armed: false", ""},
@@ -188,6 +190,7 @@ func TestTheSchemaOfANewRecording(t *testing.T) {
 
 // A change to an optional field includes its addition and its removal.
 func TestWhatCanChangeAfterTheCreation(t *testing.T) {
+	t.Parallel()
 	const full = minimalSpec + ", timeZone: UTC, channels: {include: [drums]}"
 	cases := []struct{ name, before, after, want string }{
 		{"disarm", minimalSpec, minimalSpec + ", armed: false", ""},
@@ -221,6 +224,7 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 }
 
 func TestTheSchemaOfARecorder(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
 		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {referenceHertz: 442}, playAlong: {backingTrack: phone, model: {image: 'registry.example.com/a:1'}, without: [vocals]}", ""},
@@ -248,7 +252,8 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"a clock", minimalSpec + ", clock: {name: band, playback: computer, beatsPerMinute: 92.5, beats: 6, unit: 8, startAt: '2026-12-29T20:14:07.25Z', stopImmediately: true}", ""},
 		{"what the keys leave behind when somebody takes clock out of the manifest", minimalSpec + ", clock: {beatsPerMinute: 96, beats: 4, unit: 4, startAt: '2026-12-29T20:14:07Z'}", ""},
 		{"a tempo that is too slow", minimalSpec + ", clock: {beatsPerMinute: 39}", "beatsPerMinute"},
-		{"a tempo that is too fast", minimalSpec + ", clock: {beatsPerMinute: 241}", "beatsPerMinute"},
+		{"the fastest eighths", minimalSpec + ", clock: {beatsPerMinute: 480, beats: 6, unit: 8}", ""},
+		{"a tempo that is too fast", minimalSpec + ", clock: {beatsPerMinute: 481}", "beatsPerMinute"},
 		{"a bar without a beat", minimalSpec + ", clock: {beats: 0}", "beats"},
 		{"a unit that no meter has", minimalSpec + ", clock: {unit: 3}", "unit"},
 		{"a start that Go can't read", minimalSpec + ", clock: {startAt: '2026-12-29t20:14:07z'}", "startAt"},
@@ -279,6 +284,7 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 // A session of another Studio would stay on without a screen, and the key
 // would start a second one.
 func TestWhatCanChangeInARecorder(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, after, want string }{
 		{"another studio", strings.Replace(minimalSpec, "practice-room", "garage", 1), "studio can't change"},
 		{"everything else", "studio: practice-room, outbox: {claimName: b}, archive: {claimName: c}, channels: {include: [drums]}, timeZone: UTC, maxDuration: 1h, screen: {resourceClaimTemplateName: x}", ""},
@@ -295,6 +301,7 @@ func TestWhatCanChangeInARecorder(t *testing.T) {
 // A person can forget to press the key again, so a Recorder has a limit
 // unless somebody chose none. A Recording has none unless somebody set one.
 func TestTheDefaultOfTheTimeLimit(t *testing.T) {
+	t.Parallel()
 	for kind, want := range map[string]any{recording.Kind: nil, recording.RecorderKind: "12h"} {
 		t.Run(kind, func(t *testing.T) {
 			next := withSpecYAML(t, "{"+minimalSpec+"}")
@@ -307,6 +314,7 @@ func TestTheDefaultOfTheTimeLimit(t *testing.T) {
 }
 
 func TestTheScreenGoesDarkUnlessSomebodyChoseNever(t *testing.T) {
+	t.Parallel()
 	next := withSpecYAML(t, "{"+minimalSpec+", screen: {resourceClaimTemplateName: practice-screen}}")
 	defaulting.Default(next, structuralSchema(t, recordersCRD))
 	if got := next["spec"].(map[string]any)["screen"].(map[string]any)["darkAfter"]; got != "10m" {
@@ -315,6 +323,7 @@ func TestTheScreenGoesDarkUnlessSomebodyChoseNever(t *testing.T) {
 }
 
 func TestATunerUsesTheUsualPitchUnlessSomebodyChoseAnother(t *testing.T) {
+	t.Parallel()
 	next := withSpecYAML(t, "{"+minimalSpec+", tuner: {}}")
 	defaulting.Default(next, structuralSchema(t, recordersCRD))
 	if got := next["spec"].(map[string]any)["tuner"].(map[string]any)["referenceHertz"]; fmt.Sprint(got) != "440" {
@@ -325,6 +334,7 @@ func TestATunerUsesTheUsualPitchUnlessSomebodyChoseAnother(t *testing.T) {
 // A key that the API server takes and control doesn't know would do nothing, and
 // nobody would hear why.
 func TestAPadCanHaveEveryKeyOfAPage(t *testing.T) {
+	t.Parallel()
 	names := slices.Collect(maps.Values(keyNames))
 	names = slices.DeleteFunc(names, func(name string) bool { return name == "digit" })
 	pads := structuralSchema(t, recordersCRD).Properties["spec"].Properties["pads"]
@@ -347,6 +357,7 @@ func TestAPadCanHaveEveryKeyOfAPage(t *testing.T) {
 // Go has to read every limit that the API server accepts. Otherwise the
 // session would have no limit, and nobody would know.
 func TestGoReadsTheLongestTimeLimit(t *testing.T) {
+	t.Parallel()
 	const limit = "99999h99999m99999s"
 	expectErrors(t, validateObject(t, withSpecYAML(t, "{"+minimalSpec+", maxDuration: "+limit+"}"), nil), "")
 	if _, limited := (recording.Spec{MaxDuration: limit}).TimeLimit(); !limited {
@@ -357,6 +368,7 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // A field of a Recorder's session that a Recording doesn't have would get
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
+	t.Parallel()
 	created := practice(showing(true, true), tuning, playingAlong, layering, padded, clocking)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
@@ -379,6 +391,7 @@ func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 }
 
 func TestTheSchemaKeepsTheStatusOfARecorder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t)
@@ -388,6 +401,7 @@ func TestTheSchemaKeepsTheStatusOfARecorder(t *testing.T) {
 
 // Together, these two objects have every field that the operator writes.
 func TestTheSchemaKeepsWhatTheOperatorWrites(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		run  func(*testing.T) jobRun
@@ -423,6 +437,7 @@ func expectNothingPruned(t *testing.T, written object) {
 // The address is there only while the recorder runs, so the objects above
 // don't have it.
 func TestTheSchemaKeepsTheRecordersAddress(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -434,6 +449,7 @@ func TestTheSchemaKeepsTheRecordersAddress(t *testing.T) {
 // refuses some of what the API server takes for a date-time: it can't read
 // a lowercase t or z, and can't write an offset of 24 hours.
 func TestTheSchemaRefusesATimeThatGoCantUse(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		time     string
 		accepted bool
@@ -484,6 +500,7 @@ func TestTheSchemaRefusesATimeThatGoCantUse(t *testing.T) {
 // `kubectl get studio practice-room` fails, because it asks for one object
 // of several kinds. The kinds of studio-operator are in the same cluster.
 func TestNoCategoryIsTheNameOfAKind(t *testing.T) {
+	t.Parallel()
 	own, _ := filepath.Glob("deploy/*-crd.yaml")
 	studios, _ := filepath.Glob("../studio-operator/deploy/*-crd.yaml")
 	if len(own) == 0 || len(studios) == 0 {

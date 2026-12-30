@@ -335,9 +335,31 @@ func (o *operator) stopSeconds(r *recording.Recording) error {
 	for _, s := range secondRecorders {
 		if s.saves(r) {
 			problems = append(problems, o.stopSecond(s, r))
+		} else {
+			problems = append(problems, o.stopForgotten(s, r))
 		}
 	}
 	return errors.Join(problems...)
+}
+
+// stopForgotten deletes the pod of a second recorder that the status doesn't know. An
+// operator from before that recorder had the session meanwhile, and dropped the fields
+// that it doesn't know. Without them, nothing can archive the files.
+func (o *operator) stopForgotten(s secondRecorder, r *recording.Recording) error {
+	if held, _ := conditions.Find(r.Status.Conditions, s.set().condition); held.Reason == s.words().saving {
+		if err := o.update(r, nil, s.set().failed(waiting{reasonStatusLost, fmt.Sprintf(
+			"An older version of the operator had this session and removed the status of %s, so no Job archives it. What was saved is still in the outbox, in the claim %s", s.words().what, r.Spec.Outbox.ClaimName)})); err != nil {
+			return err
+		}
+	}
+	running, err := o.secondPod(s, r)
+	if err != nil || running == nil || running.DeletionTimestamp != nil {
+		return err
+	}
+	if err := o.pods.remove(running.ObjectMeta, metav1.DeletePropagationBackground); err != nil {
+		return fmt.Errorf("deleting the pod that saves %s: %w", s.words().what, err)
+	}
+	return nil
 }
 
 func (o *operator) stopSecond(s secondRecorder, r *recording.Recording) error {

@@ -73,6 +73,8 @@ type outcome struct {
 	failure *waiting
 	// person is true for a failure that a person has to fix first.
 	person bool
+	// again is true when the next Job is another one, and doesn't have to wait.
+	again bool
 	// missing is how much of the session's start the archive lacks.
 	missing time.Duration
 }

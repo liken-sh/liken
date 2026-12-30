@@ -111,7 +111,7 @@ kustomization. The base puts these in the cluster:
   allows the same, reading the `Sequencer`s of the namespace, and changing the ones that
   follow its clock;
 - the `ClusterRole` `recorder-live` and a `ClusterRoleBinding` of the same
-  name. It allows reading every `Mixer` and `Synthesizer` of the cluster. The
+  name. It allows reading every `Mixer`, `Synthesizer`, and `MidiClock` of the cluster. The
   operator adds the `ServiceAccount` of each screen whose `Recorder` has
   `spec.live`, and nobody else;
 - the `ClusterRole` `recorder-tuner` and a `ClusterRoleBinding` of the same
@@ -601,7 +601,8 @@ song is in an image of its own, which `spec.playAlong.model.image` of a
 
 If you set the operator's image by digest, it has no tag to copy. Set
 the variable `RECORDER_IMAGE` too, or the operator exits with an error
-that names the variable. Set `SCREEN_IMAGE` if you use a screen. Without
+that names the variable. Change it with each version of the operator: an older
+recorder [can refuse a session](#go-back-to-an-older-version). Set `SCREEN_IMAGE` if you use a screen. Without
 it, sessions still work, and `ScreenReady` is `False` with the reason
 `ScreenImageUnknown`. If a `Recorder` has `playAlong`, set `SPLITTER_IMAGE` in
 the same way, or `PlayAlongReady` is `False` with the reason
@@ -661,6 +662,37 @@ reason `Unschedulable`.
 
 You can run more than one replica. Only the copy that holds the `Lease`
 acts, and the others wait to take it over.
+
+## Go back to an older version
+
+First end every session and wait until its files are in the archive. An older
+operator removes the fields of a status that it doesn't know, and then nothing
+archives what they were about:
+
+```sh
+kubectl -n music get recordings
+kubectl -n music wait recording/tuesday-practice --timeout=1h --for=condition=Archived
+```
+
+For a session with [the song](https://liken.sh/recording/docs/guides/record-a-session/#save-the-song-that-you-play-along-to)
+or with a clock, also wait for `PlayAlongCaptured` or `PodsCaptured` in the same way.
+
+If you went back while a session was still running:
+
+- **A version before `2026.12.30-001` doesn't know the notes of the sequencers and the
+  tempo.** It archives the tracks and leaves the pod that saves the notes running. Delete
+  that pod: `kubectl -n music delete pod tuesday-practice-pods`. A newer version deletes it
+  when it runs again, and `PodsCaptured` then has the reason `StatusLost`. The notes stay in
+  the outbox, and `status.tempo` is lost.
+- **A recorder before `2026.12.27-001` can't read a session that was saved with a clock or a
+  song.** It refuses the session, or drops what the session knows about the clock of the
+  files. Run the newer version again to archive it.
+
+The recorder's image has to go with the operator, also if you set `RECORDER_IMAGE` yourself.
+A recorder before `2026.12.27-001` refuses a session with a clock, with a song to play along
+to, or for a song in layers, and records nothing. One before `2026.12.30-001` can't write the
+tempo to `session.yaml`. The operator then archives the session without it, and the message
+of `Archived` says so. `status.tempo` still has it.
 
 ## Remove the operator
 

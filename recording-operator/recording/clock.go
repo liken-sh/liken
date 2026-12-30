@@ -71,3 +71,13 @@ type ClockStatus struct {
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
 }
+
+// LastStart is what became of the last start in a ClockStatus.
+type LastStart struct {
+	StartAt string `json:"startAt"`
+	// Running is true when the conductor said last that the clock ran or was about to.
+	// Without it and without a reason, somebody stopped the clock.
+	Running bool   `json:"running"`
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
+}

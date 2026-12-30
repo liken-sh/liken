@@ -149,6 +149,8 @@ type filesClock struct {
 	Position    int64  `json:"position"`
 	Nanoseconds int64  `json:"nanoseconds"`
 	Frame       int64  `json:"frame"`
+	// whole is the moment of the last line before the files missed sound again.
+	whole int64
 }
 
 // placeOf returns the place in the song of a frame of the files, and false when

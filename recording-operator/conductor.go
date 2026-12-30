@@ -68,6 +68,8 @@ func (o *operator) settleClock(r *recording.Recorder, c *cluster) ([]string, err
 			return nil, err
 		}
 		return nil, o.updateRecorder(r, func(s *recording.RecorderStatus) {
+			// The last start stays, because a startAt that somebody's keys wrote can too.
+			noteStartOf(s)
 			s.Clock, s.ConductorAddress = nil, ""
 			dropCondition(s, conditionClockReady)
 		})
@@ -159,7 +161,7 @@ func (o *operator) sentElsewhere(r *recording.Recorder, c *cluster, wanted *reco
 	return nil
 }
 
-// reportClock writes status.clock and ClockReady.
+// reportClock writes status.clock, status.lastStart, and ClockReady.
 func (o *operator) reportClock(r *recording.Recorder, wish conductorWish, state *conductorState, address string, why *waiting) error {
 	next := conditions.Condition{Type: conditionClockReady, Status: conditions.True, Reason: reasonClockReady,
 		Message: fmt.Sprintf("The conductor can send the MidiClock %s at the speed of the Sink %s", wish.clock, wish.sink)}
@@ -167,9 +169,23 @@ func (o *operator) reportClock(r *recording.Recorder, wish conductorWish, state 
 		next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
 	}
 	return o.updateRecorder(r, func(s *recording.RecorderStatus) {
+		// An older operator wrote only status.clock, and this version's first pass can
+		// be the one that takes it away.
+		noteStartOf(s)
 		s.Clock, s.ConductorAddress = nil, address
 		if state != nil {
 			s.Clock = state.status()
+			if state.Run != "" {
+				s.LastStart = &recording.LastStart{StartAt: state.Run, Running: state.isBusy(), Reason: state.Reason, Message: state.Message}
+			}
 		}
 	}, next)
+}
+
+// noteStartOf keeps the start of status.clock in status.lastStart, unless it is there.
+func noteStartOf(s *recording.RecorderStatus) {
+	held := s.Clock
+	if held != nil && held.StartAt != "" && (s.LastStart == nil || s.LastStart.StartAt != held.StartAt) {
+		s.LastStart = &recording.LastStart{StartAt: held.StartAt, Running: held.Running, Reason: held.Reason, Message: held.Message}
+	}
 }

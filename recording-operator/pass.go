@@ -197,7 +197,7 @@ func (o *operator) settle(r *recording.Recording, c *cluster) error {
 		return nil
 	}
 	if !r.Active() {
-		return o.finish(r, c)
+		return errors.Join(o.finish(r, c), o.noteTempo(r, c))
 	}
 	if o.overLimit(r) {
 		if err := o.readAgain(r); err != nil {
@@ -205,7 +205,7 @@ func (o *operator) settle(r *recording.Recording, c *cluster) error {
 			return errors.Join(err, o.capture(r, c))
 		}
 		if !r.Active() || o.overLimit(r) {
-			return o.finish(r, c)
+			return errors.Join(o.finish(r, c), o.noteTempo(r, c))
 		}
 	}
 	if err := o.capture(r, c); err != nil {

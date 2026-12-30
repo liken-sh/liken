@@ -195,6 +195,7 @@ const (
 	reasonSequencersPending = "SequencersPending"
 	reasonSavingSequencers  = "SavingSequencers"
 	reasonConductorNotReady = "ConductorNotReady"
+	reasonStatusLost        = "StatusLost"
 )
 
 // The reasons of ClockReady, beside AccessMissing and the ones that it shares with

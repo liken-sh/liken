@@ -193,10 +193,13 @@ func (o *operator) recordArchived(r *recording.Recording, done *job, report *arc
 	if empty {
 		return o.update(r, change, nothingRecorded(r)...)
 	}
+	where := fmt.Sprintf("%s and session.yaml are in %s in the claim %s", count(len(r.Status.Snapshot.Tracks), "track"), r.Status.Archive.Directory, r.Spec.Archive.ClaimName)
+	if leavesOutTempo(r) {
+		where += ". The recorder's image is older than the operator, so session.yaml has no tempo. status.tempo has it"
+	}
 	wanted := []conditions.Condition{ended(r)}
 	wanted = append(wanted, notesAfter(r, report.Notes)...)
-	wanted = append(wanted, archived(conditions.True, waiting{reasonFilesVerified, fmt.Sprintf(
-		"%s and session.yaml are in %s in the claim %s", count(len(r.Status.Snapshot.Tracks), "track"), r.Status.Archive.Directory, r.Spec.Archive.ClaimName)}))
+	wanted = append(wanted, archived(conditions.True, waiting{reasonFilesVerified, where}))
 	return o.update(r, change, append(wanted, lasting(r, continuous(report.Gaps, report.GapFrames, report.SampleRate, upTo(r, report))))...)
 }
 

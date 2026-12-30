@@ -155,6 +155,7 @@ How the screen, the listener, the tuner, the splitter, the player, and the condu
 | <span id="status--conductoraddress"></span>`conductorAddress` | string | no | Where the pod that sends the clock of `spec.clock` serves its state, such as `10.42.0.21:8080`. The screen reads the bar there. It's absent while no such pod runs. |
 | <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | What the splitter read from the model. Absent until it has read it, and without `playAlong` in the spec. |
 | <span id="status--clock"></span>`clock` | [object](#statusclock) | no | What the clock of `spec.clock` does. Absent while the conductor doesn't answer, and without `clock` in the spec. |
+| <span id="status--laststart"></span>`lastStart` | [object](#statuslaststart) | no | What became of the last start in `clock`. It stays while the conductor doesn't answer, so a new pod of the conductor doesn't act on the same `spec.clock.startAt` a second time. Absent before the first start. |
 | <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
 
 ### status.playAlong
@@ -191,6 +192,17 @@ What the clock of `spec.clock` does. Absent while the conductor doesn't answer, 
 | <span id="statusclock--startat"></span>`startAt` | string | no | The last `spec.clock.startAt` that started the clock, or that failed or was refused. Absent before the first one. |
 | <span id="statusclock--reason"></span>`reason` | string | no | One word for why the clock doesn't run after that start. Absent when it runs or when somebody stopped it. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-midi-clock-doesnt-start) explains the values. |
 | <span id="statusclock--message"></span>`message` | string | no | The explanation of `reason`. |
+
+### status.lastStart
+
+What became of the last start in `clock`. It stays while the conductor doesn't answer, so a new pod of the conductor doesn't act on the same `spec.clock.startAt` a second time. Absent before the first start.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuslaststart--startat"></span>`startAt` | string | yes | The `spec.clock.startAt` of that start. |
+| <span id="statuslaststart--running"></span>`running` | boolean | yes | Whether the clock ran, or was about to, when the conductor last answered. `false` without a `reason` means that somebody stopped it. |
+| <span id="statuslaststart--reason"></span>`reason` | string | no | `status.clock.reason` as it was last for that start. |
+| <span id="statuslaststart--message"></span>`message` | string | no | The explanation of `reason`. |
 
 ### status.conditions[]
 

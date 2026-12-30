@@ -108,6 +108,7 @@ func expectClockStatus(t *testing.T, r recording.Recorder, want recording.ClockS
 }
 
 func TestAClockFromTheRecorderToTheStatus(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t)
@@ -130,6 +131,7 @@ func TestAClockFromTheRecorderToTheStatus(t *testing.T) {
 }
 
 func TestAStartThatDoesNothingSaysWhy(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, reason string
 		start        func(w *world) string
@@ -157,6 +159,7 @@ func TestAStartThatDoesNothingSaysWhy(t *testing.T) {
 
 // A bar passes every two seconds, and the API server gets nothing for it.
 func TestABarIsNoReasonToWrite(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t, startsAt(0))
@@ -175,6 +178,7 @@ func TestABarIsNoReasonToWrite(t *testing.T) {
 }
 
 func TestWhyTheClockIsntReady(t *testing.T) {
+	t.Parallel()
 	put := func(clock object) func(*world) { return func(w *world) { w.api.put(midiClocksKind, clock) } }
 	cases := []struct {
 		name   string
@@ -215,6 +219,7 @@ func TestWhyTheClockIsntReady(t *testing.T) {
 
 // Only one claim can have the port of a clock.
 func TestSomethingElseSendsTheClock(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(w *world)
@@ -249,6 +254,7 @@ func TestSomethingElseSendsTheClock(t *testing.T) {
 
 // The clock goes on while midi-operator restarts or a machine is late.
 func TestAClockThatIsNotReadyForAMomentKeepsItsConductor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t, startsAt(0))
@@ -268,6 +274,7 @@ func TestAClockThatIsNotReadyForAMomentKeepsItsConductor(t *testing.T) {
 }
 
 func TestAConductorThatDoesntAnswer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.clockRoom(t)
@@ -285,6 +292,7 @@ func TestAConductorThatDoesntAnswer(t *testing.T) {
 // the operator wrote a moment ago. The older copy of the Recorder then says what
 // is true again, and it isn't what the API server has.
 func TestTheOperatorStartsAgainWhileTheClockRuns(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t, startsAt(0))
@@ -300,6 +308,7 @@ func TestTheOperatorStartsAgainWhileTheClockRuns(t *testing.T) {
 }
 
 func TestTheProgramThatSendsTheClockDoesntStart(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t)
@@ -315,6 +324,7 @@ func TestTheProgramThatSendsTheClockDoesntStart(t *testing.T) {
 }
 
 func TestTheClockIsTakenOutOfTheRecorder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t, startsAt(0))
@@ -335,6 +345,7 @@ func TestTheClockIsTakenOutOfTheRecorder(t *testing.T) {
 
 // PipeWire of another interface is in another claim, and a claim can't change.
 func TestAnotherSinkReplacesTheConductor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t)
@@ -352,6 +363,7 @@ func TestAnotherSinkReplacesTheConductor(t *testing.T) {
 }
 
 func TestTheSinksClaimStaysWhileSomethingNeedsIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.applyMuteAccess(t)
@@ -372,6 +384,7 @@ func TestTheSinksClaimStaysWhileSomethingNeedsIt(t *testing.T) {
 
 // A cluster without a PriorityClass or without room has a session all the same.
 func TestASessionStartsWhateverTheClockDoes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(a *fakeAPI)
@@ -395,6 +408,7 @@ func TestASessionStartsWhateverTheClockDoes(t *testing.T) {
 }
 
 func TestThePodOfAConductor(t *testing.T) {
+	t.Parallel()
 	r := practice(clocking)
 	pod := newConductorDeployment(&r, testImages, "the-sink", "the-clock").Spec.Template.Spec
 	if *pod.AutomountServiceAccountToken || pod.ServiceAccountName != recorderName+"-conductor" || pod.PriorityClassName != conductorPriority || !*pod.SecurityContext.RunAsNonRoot {
@@ -424,6 +438,7 @@ func TestThePodOfAConductor(t *testing.T) {
 }
 
 func TestFollowClockCanReadOnlyItsOwnRecorder(t *testing.T) {
+	t.Parallel()
 	rules := newConductorRole(new(practice(clocking))).Rules
 	if got, want := fmt.Sprintf("%+v", rules), "[{Verbs:[list watch] APIGroups:[recording.liken.sh] Resources:[recorders] ResourceNames:[practice] NonResourceURLs:[]}]"; got != want {
 		t.Errorf("the rules are %s, want %s", got, want)
@@ -432,10 +447,212 @@ func TestFollowClockCanReadOnlyItsOwnRecorder(t *testing.T) {
 
 // The driver of midi-operator makes the variable's name from the request's.
 func TestTheClaimForTheClock(t *testing.T) {
+	t.Parallel()
 	claim := newClockClaim(new(practice(clocking)), clockName)
 	request := claim.Spec.Devices.Requests[0]
 	want := `device.attributes["midi.liken.sh"].?clock.orValue("") == "band" && device.attributes["midi.liken.sh"].?direction.orValue("") == "Destination"`
 	if request.Name != "clock" || request.Exactly.DeviceClassName != "midi-program" || clockSelector(t) != want {
 		t.Errorf("the request is %+v with the selector %s, want %s", request, clockSelector(t), want)
 	}
+}
+
+// replaceConductor ends both containers and runs them in a new pod, which knows
+// nothing, after a time.
+func (w *world) replaceConductor(t *testing.T, after time.Duration) {
+	t.Helper()
+	w.loseConductor()
+	w.wait(after)
+	w.startAnotherConductor(t)
+}
+
+func (w *world) loseConductor() {
+	conductor := w.recorders.conductor
+	conductor.change(func() { conductor.down = true })
+	conductor.stop()
+	w.api.remove(podsKind, conductorKey+"-0")
+}
+
+func (w *world) startAnotherConductor(t *testing.T) {
+	t.Helper()
+	conductor := w.recorders.conductor
+	conductor.change(func() {
+		conductor.state, conductor.got, conductor.down = conductorState{State: conductorStopped}, nil, false
+	})
+	// The operator reads the state of the program that is there when the pod is.
+	w.followClock(t)
+	w.startConductor(t)
+	w.wait(2 * second)
+}
+
+// The pod of a clock that runs, or waits for the Sink, is replaced within the 10 seconds
+// of its start.
+func TestAnotherPodDoesntStartTheSameStartAgain(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{conductorRunning, conductorStarting} {
+		t.Run(state, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.conduct(t, startsAt(0))
+				at := w.recorder(t).Spec.Clock.StartAt
+				w.recorders.conductor.change(func() { w.recorders.conductor.state.State = state })
+				w.wait(second)
+				w.replaceConductor(t, second)
+				if got := w.recorders.conductor.commands(); len(got) != 0 {
+					t.Errorf("the conductor in the second pod got %q, want nothing", got)
+				}
+				expectClockStatus(t, w.recorder(t), recording.ClockStatus{StartAt: at, Reason: reasonConductorRestarted})
+			})
+		})
+	}
+}
+
+func TestAnotherPodKeepsWhyTheClockEnded(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{"SinkLost", "Ending"} {
+		t.Run(reason, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.conduct(t, startsAt(0))
+				at := w.recorder(t).Spec.Clock.StartAt
+				w.wait(5 * time.Minute)
+				w.recorders.conductor.change(func() {
+					w.recorders.conductor.state = conductorState{State: conductorStopped, Run: at, Reason: reason, Message: "said by the conductor"}
+				})
+				w.wait(second)
+				expectClockStatus(t, w.recorder(t), recording.ClockStatus{StartAt: at, Reason: reason})
+				w.replaceConductor(t, 3*second)
+				expectClockStatus(t, w.recorder(t), recording.ClockStatus{StartAt: at, Reason: reason})
+			})
+		})
+	}
+}
+
+// follow-clock starts again when the time of a refused start has come.
+func TestAStartThatWasTooEarlyNeverStarts(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.conduct(t, startsAt(-time.Minute))
+		at := w.recorder(t).Spec.Clock.StartAt
+		expectClockStatus(t, w.recorder(t), recording.ClockStatus{StartAt: at, Reason: reasonStartTooEarly})
+		w.wait(50 * second)
+		// Only follow-clock's container starts again.
+		w.recorders.conductor.stop()
+		w.followClock(t)
+		w.wait(2 * second)
+		if got := w.recorders.conductor.commands(); len(got) != 0 {
+			t.Errorf("the conductor got %q for a start that was refused a minute ago, want nothing", got)
+		}
+	})
+}
+
+// A pod that dies before anybody heard of the start did nothing with it. The next one
+// can still start the clock, because somebody asked for it just now.
+func TestAnotherPodTakesAStartThatNobodyActedOn(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.conduct(t)
+		w.recorders.conductor.change(func() { w.recorders.conductor.down = true })
+		w.recorders.conductor.stop()
+		at := time.Now().UTC().Format(time.RFC3339Nano)
+		w.setClock(func(clock object) { clock["startAt"] = at })
+		w.replaceConductor(t, second)
+		if got, want := w.recorders.conductor.commands(), startCommand(at, usualTempo); len(got) != 1 || got[0] != want {
+			t.Errorf("the conductor in the second pod got %q, want %s", got, want)
+		}
+		expectClockStatus(t, w.recorder(t), recording.ClockStatus{Running: true, StartAt: at, Tempo: recording.UsualTempo})
+	})
+}
+
+// An operator from before status.lastStart wrote the status, or the field was cut from
+// it, while the clock runs.
+func TestAJamOutlastsAnUpgrade(t *testing.T) {
+	t.Parallel()
+	forget := func(w *world) {
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["status"].(object), "lastStart") })
+	}
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.conduct(t, startsAt(0))
+		at := w.recorder(t).Spec.Clock.StartAt
+		commands := w.recorders.conductor.commands()
+		w.wait(time.Minute)
+		w.stop()
+		forget(w)
+		w.recorders.conductor.stop()
+		w.followClock(t)
+		w.wait(2 * second)
+		if got := w.recorders.conductor.commands(); len(got) != len(commands) {
+			t.Errorf("the conductor got %q, want nothing after %q", got, commands)
+		}
+		w.run(t)
+		w.wait(2 * second)
+		held := w.recorder(t)
+		expectClockStatus(t, held, recording.ClockStatus{Running: true, StartAt: at, Tempo: recording.UsualTempo})
+		if held.Status.LastStart == nil || held.Status.LastStart.StartAt != at {
+			t.Errorf("status.lastStart is %+v, want the start of %s", held.Status.LastStart, at)
+		}
+		expectNothingPruned(t, clone(held))
+	})
+}
+
+// An operator from before status.lastStart wrote the status, and the upgrade replaces the
+// conductor's pod too. This version finds no program that could say what it did.
+func TestAnUpgradeThatReplacesThePodStartsNothing(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		// ended is what the first conductor says before it goes.
+		ended conductorState
+		want  string
+	}{
+		{"while the clock runs", conductorState{State: conductorRunning, Tempo: recording.UsualTempo}, reasonConductorRestarted},
+		{"after the clock ended by itself", conductorState{State: conductorStopped, Reason: "SinkLost", Message: "said by the conductor"}, "SinkLost"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.conduct(t, startsAt(0))
+				at := w.recorder(t).Spec.Clock.StartAt
+				c.ended.Run = at
+				w.recorders.conductor.change(func() { w.recorders.conductor.state = c.ended })
+				w.wait(second)
+				w.stop()
+				w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["status"].(object), "lastStart") })
+				w.loseConductor()
+				w.run(t)
+				w.wait(second)
+				w.startAnotherConductor(t)
+				if got := w.recorders.conductor.commands(); len(got) != 0 {
+					t.Errorf("the conductor in the second pod got %q, want nothing", got)
+				}
+				expectClockStatus(t, w.recorder(t), recording.ClockStatus{StartAt: at, Reason: c.want})
+			})
+		})
+	}
+}
+
+// Somebody stopped the clock, and later writes the time of the old start again. In the
+// same pod that does nothing, and gives no reason.
+func TestAnotherPodKnowsThatSomebodyStoppedTheClock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.conduct(t, startsAt(0))
+		at := w.recorder(t).Spec.Clock.StartAt
+		w.setClock(func(clock object) { delete(clock, "startAt"); clock["stopImmediately"] = true })
+		w.recorders.conductor.ends()
+		w.wait(second)
+		w.replaceConductor(t, 0)
+		w.setClock(func(clock object) { clock["startAt"] = at })
+		w.wait(second)
+		if got := w.recorders.conductor.commands(); len(got) != 0 {
+			t.Errorf("the conductor in the second pod got %q, want nothing", got)
+		}
+		if held := w.recorder(t).Status.Clock; held == nil || held.Running || held.Reason != "" {
+			t.Errorf("status.clock is %+v, want a clock that is stopped without a reason", held)
+		}
+	})
 }

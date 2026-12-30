@@ -218,6 +218,10 @@ type RecorderStatus struct {
 	// Clock is absent while no conductor runs.
 	Clock *ClockStatus `json:"clock,omitempty"`
 
+	// LastStart is the last start that Clock had. It stays when the conductor's pod
+	// is gone, so that the next pod doesn't act on the same startAt again.
+	LastStart *LastStart `json:"lastStart,omitempty"`
+
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
 

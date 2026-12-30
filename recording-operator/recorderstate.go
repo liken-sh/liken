@@ -116,6 +116,7 @@ func (r *stateReader) read() reading {
 // that a person would care about.
 func (r *stateReader) receive(next recorderState) {
 	r.mu.Lock()
+	next.Clock.follow(r.newest.Clock, next.SampleRate)
 	r.newest = next
 	held := r.published
 	moreGaps := held.state != nil && held.state.Gaps != next.Gaps

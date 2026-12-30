@@ -77,6 +77,7 @@ func startCommand(at, tempo string) string {
 const usualTempo = `"beatsPerMinute":100,"beats":4,"unit":4`
 
 func TestAStartATempoAndAStop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		f.expectCommands(t)
@@ -94,6 +95,7 @@ func TestAStartATempoAndAStop(t *testing.T) {
 }
 
 func TestAStopWithoutTheRestOfTheBar(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		acts []func(clock object)
@@ -119,6 +121,7 @@ func TestAStopWithoutTheRestOfTheBar(t *testing.T) {
 
 // Somebody presses the key twice while the bar plays to its end.
 func TestAStartWhileTheClockStops(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		first := f.start()
@@ -134,6 +137,7 @@ func TestAStartWhileTheClockStops(t *testing.T) {
 }
 
 func TestAnotherStartWhileTheClockRunsChangesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		first := f.start()
@@ -149,6 +153,7 @@ func TestAnotherStartWhileTheClockRunsChangesNothing(t *testing.T) {
 
 // A clock must not start because a machine did.
 func TestAStartThatIsNotOfThePresent(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		age    time.Duration
@@ -180,6 +185,7 @@ func TestAStartThatIsNotOfThePresent(t *testing.T) {
 }
 
 func TestATimeThatCantBeReadIsRefused(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t, func(r *recording.Recorder) { r.Spec.Clock.StartAt = "now" })
 		f.expectState(t, conductorStopped, reasonStartRefused)
@@ -189,6 +195,7 @@ func TestATimeThatCantBeReadIsRefused(t *testing.T) {
 }
 
 func TestAStartThatFails(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		f.conductor.change(func() { f.conductor.fails = "SinkMissing" })
@@ -204,12 +211,13 @@ func TestAStartThatFails(t *testing.T) {
 }
 
 func TestAStartThatTheConductorRefuses(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
-		f.conductor.change(func() { f.conductor.refuses = "beatsPerMinute: got 300, want 40 to 240" })
+		f.conductor.change(func() { f.conductor.refuses = "beatsPerMinute: got 500, want 40 to 480" })
 		f.start()
 		f.expectState(t, conductorStopped, reasonStartRefused)
-		if got := f.says(t).Message; !strings.Contains(got, "got 300") {
+		if got := f.says(t).Message; !strings.Contains(got, "got 500") {
 			t.Errorf("the message is %q, want the conductor's words", got)
 		}
 	})
@@ -217,6 +225,7 @@ func TestAStartThatTheConductorRefuses(t *testing.T) {
 
 // The conductor goes on when this container starts again, and gets no second start.
 func TestFollowClockStartsAgainWhileTheClockRuns(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		at := f.start()
@@ -231,6 +240,7 @@ func TestFollowClockStartsAgainWhileTheClockRuns(t *testing.T) {
 
 // A tempo can change while nobody tells the conductor.
 func TestATempoThatChangesBetweenTwoConnections(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		at := f.start()
@@ -245,6 +255,7 @@ func TestATempoThatChangesBetweenTwoConnections(t *testing.T) {
 }
 
 func TestTheConductorStartsAgain(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name          string
 		before        func(f *followed)
@@ -283,6 +294,7 @@ func TestTheConductorStartsAgain(t *testing.T) {
 
 // The start arrives while there is no connection. It is good for ten seconds.
 func TestAStartThatWaitsForTheConductor(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		wait   time.Duration
@@ -311,6 +323,7 @@ func TestAStartThatWaitsForTheConductor(t *testing.T) {
 
 // Somebody pressed the key in the last bar, and the conductor's container ended.
 func TestAStartThatWaitedForAConductorThatWasGone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		first := f.start()
@@ -328,6 +341,7 @@ func TestAStartThatWaitedForAConductorThatWasGone(t *testing.T) {
 // The operator and the screen read the same line, and end the connection at one that
 // is too long.
 func TestTheLongestStateIsALineThatBothReadersTake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		const run = "2026-12-29T20:14:07.123456789+01:00"
@@ -357,6 +371,7 @@ func TestTheLongestStateIsALineThatBothReadersTake(t *testing.T) {
 }
 
 func TestAConductorThatHangs(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		f.conductor.change(func() { f.conductor.silent = true })
@@ -369,6 +384,7 @@ func TestAConductorThatHangs(t *testing.T) {
 }
 
 func TestARecorderThatGoesStopsTheClock(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		at := f.start()
@@ -379,6 +395,7 @@ func TestARecorderThatGoesStopsTheClock(t *testing.T) {
 }
 
 func TestNothingStartsBeforeTheRecorderIsRead(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(a *fakeAPI) { a.forbidden[recordersKind] = true })
@@ -390,6 +407,7 @@ func TestNothingStartsBeforeTheRecorderIsRead(t *testing.T) {
 }
 
 func TestTheStateIsOnlyRead(t *testing.T) {
+	t.Parallel()
 	program := newClockFollower(nil, nil)
 	for _, c := range []struct {
 		method, path string
@@ -408,6 +426,7 @@ func TestTheStateIsOnlyRead(t *testing.T) {
 // The files in recorder/testdata are examples of everything that passes between the
 // two programs. The conductor's tests read them too.
 func TestTheCommandsAreTheOnesOfTheExamples(t *testing.T) {
+	t.Parallel()
 	for _, line := range strings.Split(strings.TrimSpace(readTestdata(t, "conduct-commands.jsonl")), "\n") {
 		t.Run(line, func(t *testing.T) {
 			var command conductorCommand
@@ -422,6 +441,7 @@ func TestTheCommandsAreTheOnesOfTheExamples(t *testing.T) {
 }
 
 func TestTheStatesOfTheExamples(t *testing.T) {
+	t.Parallel()
 	var got []string
 	for _, line := range strings.Split(strings.TrimSpace(readTestdata(t, "conduct-state.jsonl")), "\n") {
 		if strings.Contains(line, "refused") {

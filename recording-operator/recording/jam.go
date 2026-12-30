@@ -11,7 +11,9 @@ type ClockOf struct {
 
 // TempoChange is a beat of the clock from which on the session has a tempo. The
 // first one of a session is the first bar that begins in its files. Each of the
-// others is a start of the clock, or a beat with another tempo or meter.
+// others is a start of the clock, a beat with another tempo or meter, or a beat of the
+// same tempo from which on the bars are at another place in the files. That happens
+// when the interface was silent for a moment.
 type TempoChange struct {
 	// Frame is the frame of the files with that beat.
 	Frame int64 `json:"frame"`
@@ -37,7 +39,8 @@ type TempoChange struct {
 // nil when it has none or several. A second start of the clock counts as another
 // one, because its bars don't follow from the first. A start that somebody stopped
 // before the first sound doesn't count: nobody played to it. A sound of 0 leaves
-// none out.
+// none out. Where only the place of the bars changed, the first entry counts, with the
+// end of the last one.
 func (s Status) OneTempo(sound int64) *TempoChange {
 	unplayed := map[string]bool{}
 	for _, change := range s.Tempo {
@@ -51,7 +54,9 @@ func (s Status) OneTempo(sound int64) *TempoChange {
 		switch {
 		case unplayed[held.StartAt]:
 		case only == nil:
-			only = held
+			only = new(*held)
+		case held.StartAt == only.StartAt && held.Tempo == only.Tempo:
+			only.EndFrame = held.EndFrame
 		case s.Frames == 0 || held.Frame < s.Frames:
 			return nil
 		}

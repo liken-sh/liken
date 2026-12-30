@@ -220,7 +220,9 @@ func archiveSession(r *recording.Recording) sessionFile {
 		ports = append(ports, instrument.Ports...)
 	}
 	file := sessionFor(r, r.Status.Archive.Directory, r.Spec.Markers).with(r.Status.Snapshot.Instruments, ports)
-	file.Tempo = r.Status.Tempo
+	if !leavesOutTempo(r) {
+		file.Tempo = r.Status.Tempo
+	}
 	return file
 }
 

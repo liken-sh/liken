@@ -97,7 +97,7 @@ A session that the space bar starts from such a `Recorder` names it in `spec.clo
 a take of a song doesn't, because the take follows the song's click. The operator then
 writes where the tempo of the clock is in the files, to `status.tempo`. The conductor says on
 the clock of the `Sink` when it changed, and the recorder which frame belongs to a moment.
-A session with one entry opens as a song with bars. A start that ended before the first sound
+A session with one tempo opens as a song with bars. A start that ended before the first sound
 doesn't count.
 
 A third recorder saves the notes of the `Sequencer`s that follow the clock, in a pod like the
@@ -279,13 +279,16 @@ People play or stop playing because of what the screen says:
 - **A clock starts only because somebody just asked for it.** A `startAt` works once, within
   10 seconds of the present (`judgeStart` in `followclock.go`). So no restart of a machine,
   a pod, or a container starts the drums in an empty house. A clock that ended by itself
-  waits for a new `startAt` too.
+  waits for a new `startAt` too. A new pod is often ready within those 10 seconds, so the
+  operator keeps the last start in `status.lastStart`, and `follow-clock` doesn't act on it
+  again.
 - **The clock never gets in the way of a session.** No pass waits for the watch of the
   `MidiClock`s, and the conductor's pod has a lower priority than a recorder's. Its claim for
   the clock is its own, so a missing cable costs only the clock.
 - **The tempo of a session comes after everything else in its pass** (`noteTempo` in
-  `sessiontempo.go`). It takes only what the two programs said already, and asks nobody. A
-  change that it can't place is left out, because a wrong bar is worse than none.
+  `sessiontempo.go`). It takes only what the two programs said already, and asks nobody. When a
+  change of the tempo is at a place that nobody can tell any more, `status.tempo` goes away,
+  because a wrong bar is worse than none.
 - **The splitter never gets in the way of a session.** The loop never waits for
   it. One that fails changes `playAlong` in the line and nothing else, as for the
   tuner.
@@ -324,9 +327,11 @@ People play or stop playing because of what the screen says:
 - For `spec.clock`, `clockpage.go` has the keys and the rows of the main page,
   `patternkeys.go` the brackets, which change several `Sequencer`s together,
   `clockhearing.go` counts the beats of a bar, and `sequencer.go` has the fields of
-  `midi-operator`'s `Sequencer` that this program reads. `clockscreen.go` watches the
-  `Sequencer`s and joins all of it to the loop of `control`, `specwrites.go` sends the
-  changes, and `clockaccess.go` writes the `Role` for them.
+  `midi-operator`'s `Sequencer` that this program reads. `sequencersound.go` says which
+  sounds are certainly a `Sequencer`'s, and in every doubt it's a person who plays.
+  `clockscreen.go` watches the `Sequencer`s and joins all of it to the loop of
+  `control`, `specwrites.go` sends the changes, and `clockaccess.go` writes the `Role`
+  for them.
 - `playedparts.go` decides which parts of a synthesizer have a row.
 - `snapshot.go` decides when a session can start, and what it records.
 - `capture.go` is an armed session, and `finish.go` is one that ended.

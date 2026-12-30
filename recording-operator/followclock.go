@@ -7,7 +7,8 @@ package main
 // A startAt starts the clock once: when it is new and close to the present. The
 // time says whether it is new to a pod that has just started, so a clock never
 // starts because a machine did. What the conductor says about its last start
-// counts too, because it goes on when this container starts again.
+// counts too, because it goes on when this container starts again. After both are
+// gone, status.lastStart has the start that the pod before this one took.
 
 import (
 	"bufio"
@@ -73,6 +74,9 @@ type clockFollower struct {
 	// Recorder or its spec.clock doesn't exist.
 	isRead bool
 	wanted *recording.Clock
+	// lastStart is what the operator wrote about the last start, also of an earlier
+	// pod. An older operator writes none.
+	lastStart recording.LastStart
 
 	// conn is nil while there is no connection, and said is nil until the
 	// conductor's first line on it.
@@ -135,9 +139,12 @@ func (f *clockFollower) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *clockFollower) hearRecorder(r *recording.Recorder) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.isRead, f.wanted = true, nil
+	f.isRead, f.wanted, f.lastStart = true, nil, recording.LastStart{}
 	if r != nil {
 		f.wanted = r.Spec.SendsClock()
+		if r.Status.LastStart != nil {
+			f.lastStart = *r.Status.LastStart
+		}
 	}
 	f.step()
 }
@@ -227,6 +234,8 @@ func (f *clockFollower) hearConductor(line []byte) error {
 	return nil
 }
 
+const conductorRestarted = "The conductor started again while the clock ran, and the clock doesn't go on by itself. Start it again with a new startAt"
+
 // greet compares the first line of a connection with what this program knows. A
 // conductor that started again has forgotten the last start, and names none.
 func (f *clockFollower) greet(said conductorState) {
@@ -242,7 +251,7 @@ func (f *clockFollower) greet(said conductorState) {
 		f.taken = ""
 	case said.Run != "":
 	case f.last.isBusy():
-		f.refuse(reasonConductorRestarted, "The conductor started again while the clock ran, and the clock doesn't go on by itself. Start it again with a new startAt")
+		f.refuse(reasonConductorRestarted, conductorRestarted)
 	case f.last.Reason != "":
 		f.refusal = &waiting{f.last.Reason, f.last.Message}
 	}
@@ -268,6 +277,15 @@ func (f *clockFollower) step() {
 	case startAt == f.said.Run && f.taken == "":
 		// This program started again, and the conductor went on.
 		f.taken, f.isHeard, f.asked = startAt, true, f.said.Tempo
+	case startAt == f.lastStart.StartAt && f.taken == "":
+		// The program in an earlier pod took it.
+		f.taken, f.isHeard = startAt, true
+		switch {
+		case f.lastStart.Reason != "":
+			f.refuse(f.lastStart.Reason, f.lastStart.Message)
+		case f.lastStart.Running:
+			f.refuse(reasonConductorRestarted, conductorRestarted)
+		}
 	case startAt != f.taken:
 		f.taken, f.isHeard, f.isWaiting, f.refusal = startAt, false, false, nil
 		if f.said.isBusy() && f.said.State != conductorStopping {

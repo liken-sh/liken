@@ -78,6 +78,7 @@ func archivesPods(t *testing.T) jobRun {
 }
 
 func TestASessionSavesTheNotesOfItsSequencers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordPods(t)
@@ -116,6 +117,7 @@ func TestASessionSavesTheNotesOfItsSequencers(t *testing.T) {
 
 // The recorder reads this file, and its own example is the same one.
 func TestTheSessionFileOfThePods(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordPods(t)
@@ -138,6 +140,7 @@ func TestTheSessionFileOfThePods(t *testing.T) {
 
 // None of this reaches the session: it saves its audio, and the archive gets it.
 func TestNoFaultOfTheSequencersReachesTheSession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		fault  func(*world)
@@ -192,6 +195,7 @@ func TestNoFaultOfTheSequencersReachesTheSession(t *testing.T) {
 // Without a free cable, the kubelet can't prepare the claim for the ports. The
 // session has no such claim.
 func TestASessionStartsWithoutAFreeCable(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t)
@@ -211,6 +215,7 @@ func TestASessionStartsWithoutAFreeCable(t *testing.T) {
 }
 
 func TestTheRecorderOfTheSequencersWaitsForOne(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t)
@@ -236,6 +241,7 @@ func TestTheRecorderOfTheSequencersWaitsForOne(t *testing.T) {
 }
 
 func TestASessionWithoutAClockListensToNoSequencer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.conduct(t)
@@ -250,6 +256,7 @@ func TestASessionWithoutAClockListensToNoSequencer(t *testing.T) {
 
 // Each set of files has its own Jobs, so one that fails doesn't hold up the other.
 func TestTheSongAndTheNotesAreArchivedApart(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordPods(t)
@@ -269,6 +276,7 @@ func TestTheSongAndTheNotesAreArchivedApart(t *testing.T) {
 }
 
 func TestADiscardDeletesTheNotesOfTheSequencersToo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordPods(t)
@@ -285,6 +293,7 @@ func TestADiscardDeletesTheNotesOfTheSequencersToo(t *testing.T) {
 
 // The notes must never take the place of the clock that somebody plays to.
 func TestTheRecorderOfTheNotesTakesNobodysPlace(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordPods(t)
@@ -292,5 +301,29 @@ func TestTheRecorderOfTheNotesTakesNobodysPlace(t *testing.T) {
 		if notes.Spec.PriorityClassName != conductor.Spec.PriorityClassName {
 			t.Errorf("the pod has the priority class %q, want the conductor's, %q", notes.Spec.PriorityClassName, conductor.Spec.PriorityClassName)
 		}
+	})
+}
+
+// An older operator ended a session, and this version runs again. The older one
+// wrote a status without the fields that it doesn't know.
+func TestThePodOfTheNotesGoesAfterAnOlderOperatorEndedTheSession(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.recordPods(t)
+		w.podsSay(lineNotes)
+		w.stop()
+		w.api.edit(recordingsKind, recordingKey, func(r object) {
+			r["spec"].(object)["armed"] = false
+			delete(r["status"].(object), "pods")
+		})
+		w.cluster.runs = []jobRun{archives(t)}
+		w.run(t)
+		w.wait(time.Minute)
+		w.expectSessionArchived(t)
+		if w.api.exists(podsKind, podsKey) || w.api.exists(claimsKind, podsClaimKey) {
+			t.Errorf("of the notes there are the pod: %v, and the claim for the ports: %v, want neither", w.api.exists(podsKind, podsKey), w.api.exists(claimsKind, podsClaimKey))
+		}
+		expect(t, w.recording(t), conditionPodsCaptured, conditions.False, reasonStatusLost, "still in the outbox")
 	})
 }

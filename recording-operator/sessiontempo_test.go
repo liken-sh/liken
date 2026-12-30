@@ -69,6 +69,7 @@ func tempoLog(entries []recording.TempoChange) string {
 
 // At 120 in 4/4, a bar has 2 seconds and 96,000 frames.
 func TestWhereTheTempoIsInTheFiles(t *testing.T) {
+	t.Parallel()
 	rock := meter(120, 4, 4)
 	start := changeAt(0, firstStart, 0, 1, rock)
 	anew := func(c conductorChange) conductorChange {
@@ -117,11 +118,18 @@ func TestWhereTheTempoIsInTheFiles(t *testing.T) {
 			"48000:120/4@1.1 until 528000 912000:120/4@0.1 again until 1104000"},
 		{"a session that starts after the first stop", []conductorChange{start, endAt(12, firstStart), changeAt(20, secondStart, 0, 1, rock)}, barAt(20, 0), filesFrom(13, 21), nil,
 			"336000:120/4@0.1 again"},
+		{"a stop too long ago to compare, before a start on another clock", []conductorChange{start, endAt(12, firstStart), anew(changeAt(95, secondStart, 0, 1, rock))}, barAt(10, 5), filesFrom(1, 100), held(48_000, 1),
+			"48000:120/4@1.1 until 528000 4512000:120/4@0.1 again"},
+		{"another tempo at a place that nobody can tell", []conductorChange{start, anew(changeAt(9, firstStart, 4, 3, rock)), changeAt(20, firstStart, 10, 1, meter(60, 4, 4)), anew(changeAt(95, firstStart, 28, 4, meter(60, 4, 4)))}, barAt(10, 5), filesFrom(1, 100), held(48_000, 1),
+			""},
+		{"the recorder says nothing since a change that nobody noted", []conductorChange{start, anew(changeAt(18, firstStart, 9, 1, meter(60, 4, 4)))}, barAt(98, 29), filesFrom(1, 20), held(48_000, 1), "48000:120/4@1.1"},
+		{"a change that nobody noted, on the clock of the start", []conductorChange{start, changeAt(18, firstStart, 9, 1, meter(60, 4, 4))}, barAt(98, 29), filesFrom(1, 20), held(48_000, 1), "48000:120/4@1.1 816000:60/4@9.1"},
+		{"the recorder says nothing while the tempo changes", []conductorChange{start, anew(changeAt(90, firstStart, 45, 1, meter(60, 4, 4)))}, barAt(10, 5), filesFrom(1, 20), held(48_000, 1), "48000:120/4@1.1"},
 		{"the recorder's clock is an hour old", []conductorChange{start}, barAt(3600, 1800), filesFrom(-10, 1), nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			j := jam{conductorState{State: conductorRunning, Bar: c.bar, Changes: c.changes}, c.files, 48_000}
+			j := jam{conductorState{State: conductorRunning, Bar: c.bar, Changes: c.changes}, &c.files, 48_000, false}
 			if got := tempoLog(j.tempo(c.held)); got != c.want {
 				t.Errorf("the entries are %q, want %q", got, c.want)
 			}
@@ -133,26 +141,31 @@ func TestWhereTheTempoIsInTheFiles(t *testing.T) {
 // machine. An hour of that is 17,280 frames. The second between the bar and what the
 // recorder said leaves 5, which is a tenth of a millisecond.
 func TestTheDriftOfAnHourMovesNoBar(t *testing.T) {
+	t.Parallel()
 	start := changeAt(0, firstStart, 0, 1, meter(120, 4, 4))
 	bar := &conductorBar{Number: 1800, Position: sinkZero + 1800*96_000, Nanoseconds: uint64(math.Round(machineZero + 3600e9/1.0001))}
 	files := filesClock{Nanoseconds: int64(bar.Nanoseconds) + 1e9, Frame: 1799*96_000 + 48_005}
-	got := jam{conductorState{State: conductorRunning, Bar: bar, Changes: []conductorChange{start}}, files, 48_000}.tempo(nil)
+	got := jam{conductorState{State: conductorRunning, Bar: bar, Changes: []conductorChange{start}}, &files, 48_000, false}.tempo(nil)
 	if want := "5:120/4@1.1"; tempoLog(got) != want {
 		t.Errorf("the first bar is %q, want %q", tempoLog(got), want)
 	}
 }
 
 func TestAFileWithAnotherRateThanTheSink(t *testing.T) {
+	t.Parallel()
 	files := filesFrom(-10, 1)
 	files.Frame *= 2
-	got := jam{conductorState{Bar: barAt(20, 10), Changes: []conductorChange{changeAt(0, firstStart, 0, 1, meter(120, 4, 4))}}, files, 96_000}.tempo(nil)
+	got := jam{conductorState{Bar: barAt(20, 10), Changes: []conductorChange{changeAt(0, firstStart, 0, 1, meter(120, 4, 4))}}, &files, 96_000, false}.tempo(nil)
 	if want := "960000:120/4@0.1"; tempoLog(got) != want {
 		t.Errorf("the first bar is %q, want %q", tempoLog(got), want)
 	}
 }
 
 func TestWhichSessionHasOneTempo(t *testing.T) {
-	entry := func(frame int64) recording.TempoChange { return recording.TempoChange{Frame: frame} }
+	t.Parallel()
+	entry := func(frame int64) recording.TempoChange {
+		return recording.TempoChange{Frame: frame, StartAt: fmt.Sprint(frame)}
+	}
 	cases := []struct {
 		name   string
 		frames int64
@@ -174,6 +187,33 @@ func TestWhichSessionHasOneTempo(t *testing.T) {
 	}
 }
 
+// The bars moved at two places, and the clock then stopped. The song page takes its bars
+// from the first entry.
+func TestOneTempoWhoseBarsMoved(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	held := recording.Status{Frames: 960_000, Tempo: []recording.TempoChange{
+		{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1},
+		{Frame: 383_000, Tempo: rock, StartAt: firstStart, Bar: 4, Beat: 3},
+		{Frame: 526_000, Tempo: rock, StartAt: firstStart, Bar: 6, Beat: 1, EndFrame: new(int64(718_000))},
+	}}
+	before := tempoLog(held.Tempo)
+	one := held.OneTempo(0)
+	if one == nil {
+		t.Fatal("there is no tempo, want one")
+	}
+	if got, want := tempoLog([]recording.TempoChange{*one}), "48000:120/4@1.1 until 718000"; got != want {
+		t.Errorf("the tempo is %q, want %q", got, want)
+	}
+	if got := tempoLog(held.Tempo); got != before {
+		t.Errorf("the entries became %q, want %q", got, before)
+	}
+	held.Tempo[1].Tempo = meter(90, 4, 4)
+	if one := held.OneTempo(0); one != nil {
+		t.Errorf("a session with another tempo in between has the tempo %+v, want none", one)
+	}
+}
+
 // savedJam is a clock that runs and a recorder that saves, both on the time of the
 // test.
 type savedJam struct {
@@ -183,6 +223,8 @@ type savedJam struct {
 	// saves is when the files of the session began.
 	saves time.Time
 	bar   int
+	// gaps is how many gaps the recorder told.
+	gaps int
 }
 
 func followingAClock(r *recording.Recording) {
@@ -227,8 +269,8 @@ func (j *savedJam) saved() {
 		return
 	}
 	files := filesFrom(j.saves.Sub(j.began).Seconds(), j.now())
-	j.recorders.sayText(fmt.Sprintf(`{"capturing":true,"startedAt":"2026-12-22T00:15:02.12Z","frames":%d,"sampleRate":48000,"gaps":0,"gapFrames":0,"clock":{"id":52,"cookie":9,"position":1,"nanoseconds":%d,"frame":%d}}`,
-		files.Frame, files.Nanoseconds, files.Frame))
+	j.recorders.sayText(fmt.Sprintf(`{"capturing":true,"startedAt":"2026-12-22T00:15:02.12Z","frames":%d,"sampleRate":48000,"gaps":%d,"gapFrames":0,"clock":{"id":52,"cookie":9,"position":1,"nanoseconds":%d,"frame":%d}}`,
+		files.Frame, j.gaps, files.Nanoseconds, files.Frame))
 	synctest.Wait()
 }
 
@@ -251,6 +293,7 @@ func (j *savedJam) expectTempo(want string) {
 }
 
 func TestASessionKnowsTheTempoOfItsClock(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		j := w.jam(t, 5)
@@ -287,6 +330,7 @@ func TestASessionKnowsTheTempoOfItsClock(t *testing.T) {
 
 // Somebody stops the drums and goes on without them.
 func TestAJamThatStopsWhileTheSessionGoesOn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		j := w.jam(t, 5)
@@ -314,6 +358,7 @@ func TestAJamThatStopsWhileTheSessionGoesOn(t *testing.T) {
 
 // follow-clock tells only the newest changes. The status has the others already.
 func TestASessionKeepsTheChangesThatNobodyTellsAnyMore(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		j := w.jam(t, 5)
@@ -342,6 +387,7 @@ func TestASessionKeepsTheChangesThatNobodyTellsAnyMore(t *testing.T) {
 
 // The next operator finds the tempo in the status, and what is new at the conductor.
 func TestTheTempoOutlastsTheOperator(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		j := w.jam(t, 5)
@@ -361,6 +407,7 @@ func TestTheTempoOutlastsTheOperator(t *testing.T) {
 // Whatever happens to the clock, the session has the same files, the same
 // conditions, and no more pods.
 func TestNoFaultOfTheClockReachesTheSession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(j *savedJam)
@@ -404,6 +451,7 @@ func TestNoFaultOfTheClockReachesTheSession(t *testing.T) {
 
 // CLOCK_MONOTONIC of two machines can't be compared.
 func TestAClockOnAnotherMachineGivesNoTempo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		j := w.jam(t, 5)
@@ -415,6 +463,7 @@ func TestAClockOnAnotherMachineGivesNoTempo(t *testing.T) {
 }
 
 func TestASessionWithoutAClockHasNoTempo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		j := w.jam(t, 5)
@@ -428,6 +477,7 @@ func TestASessionWithoutAClockHasNoTempo(t *testing.T) {
 }
 
 func TestTheRecorderOfASessionWithAClockLogsIts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t, followingAClock)
@@ -441,6 +491,7 @@ func TestTheRecorderOfASessionWithAClockLogsIts(t *testing.T) {
 
 // The conductor's example has a start and its end, 10 seconds later.
 func TestTheConductorSaysWhereItsClockStopped(t *testing.T) {
+	t.Parallel()
 	lines := strings.Split(readTestdata(t, "conduct-state.jsonl"), "\n")
 	index := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, `"end":true`) })
 	said, err := readConductorState([]byte(lines[index]))
@@ -448,13 +499,14 @@ func TestTheConductorSaysWhereItsClockStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := filesClock{Nanoseconds: int64(said.Changes[0].Nanoseconds), Frame: 48_000}
-	if got := tempoLog(jam{said, files, 48_000}.tempo(nil)); !strings.HasPrefix(got, "48000:96/4@0.1") || !strings.HasSuffix(got, " until 528000") {
+	if got := tempoLog(jam{said, &files, 48_000, false}.tempo(nil)); !strings.HasPrefix(got, "48000:96/4@0.1") || !strings.HasSuffix(got, " until 528000") {
 		t.Errorf("the tempo is %q, want its start and its end", got)
 	}
 }
 
 // Both programs read the example of recorder/testdata.
 func TestTheExampleOfASessionWithAClock(t *testing.T) {
+	t.Parallel()
 	file := roundTrips[sessionFile](t, readTestdata(t, "session-tempo.json"))
 	r := new(tuesdayPractice(followingAClock))
 	r.Status.Snapshot, r.Status.Tempo = &recording.Snapshot{Source: sourceName}, file.Tempo
@@ -465,6 +517,7 @@ func TestTheExampleOfASessionWithAClock(t *testing.T) {
 
 // The conductor keeps 1,000 changes, and the operator reads lines of 64 KB.
 func TestTheChangesOfALongEveningFitIntoALine(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f := follow(t)
 		run := "2026-12-29T20:14:07.123456789+01:00"
@@ -483,5 +536,330 @@ func TestTheChangesOfALongEveningFitIntoALine(t *testing.T) {
 		if got := f.says(t).Changes; len(got) != mostChangesTold || got[len(got)-1] != many[999] {
 			t.Errorf("there are %d changes, want the newest %d", len(got), mostChangesTold)
 		}
+	})
+}
+
+// A recorder from before the field tempo refuses a session file that has it.
+func TestAnOlderRecorderArchivesASessionWithATempo(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		j := w.jam(t, 5)
+		j.session()
+		j.plays(3)
+		w.cluster.runs = []jobRun{
+			{exitCode: exitRefused, message: "reading /etc/recorder/session.json: unknown field `tempo`"},
+			archives(t),
+		}
+		w.disarm()
+		w.wait(5 * second)
+		expect(t, w.recording(t), conditionArchived, conditions.True, reasonFilesVerified, "session.yaml has no tempo", "status.tempo has it")
+		if len(w.cluster.runs) != 0 {
+			t.Error("no second Job started")
+		}
+		if got := tempoLog(w.session(t).Tempo); got != "" {
+			t.Errorf("the second Job got the tempo %q, want none", got)
+		}
+		j.expectTempo("72000:120/4@6.1")
+	})
+}
+
+// The clock changed, stopped, and started again while no operator ran.
+func TestATempoFromWhileTheOperatorWasAway(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	held := []recording.TempoChange{{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1}}
+	changes := []conductorChange{
+		changeAt(0, firstStart, 0, 1, rock), changeAt(20, firstStart, 10, 1, meter(60, 4, 4)),
+		endAt(40, firstStart), changeAt(45, secondStart, 0, 1, rock),
+	}
+	for _, c := range []struct {
+		name string
+		now  float64
+	}{{"after 20 seconds", 65}, {"after 90 seconds", 135}} {
+		t.Run(c.name, func(t *testing.T) {
+			j := jam{conductorState{State: conductorRunning, Bar: barAt(c.now-1, int(c.now-46)/2), Changes: changes}, new(filesFrom(1, c.now)), 48_000, false}
+			const want = "48000:120/4@1.1 912000:60/4@10.1 until 1872000 2112000:120/4@0.1 again"
+			if got := tempoLog(j.tempo(held)); got != want {
+				t.Errorf("the entries are\n%q, want\n%q", got, want)
+			}
+		})
+	}
+}
+
+// The session ends while no operator runs.
+func TestATempoOfASessionThatEndsWhileTheOperatorIsAway(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		j := w.jam(t, 5)
+		j.session()
+		j.plays(3)
+		w.stop()
+		j.says(func(state *conductorState) {
+			state.Changes = append(slices.Clone(state.Changes), changeAt(float64(2*j.bar), state.Run, j.bar, 1, meter(60, 4, 4)))
+			state.Bar = barAt(float64(2*j.bar), j.bar)
+		})
+		w.wait(4 * second)
+		j.saved()
+		w.cluster.lingers[recorderKey] = true
+		w.disarm()
+		w.run(t)
+		w.wait(5 * second)
+		w.api.remove(podsKind, recorderKey)
+		w.wait(second)
+		const want = "72000:120/4@6.1 360000:60/4@9.1"
+		j.expectTempo(want)
+		if got := tempoLog(w.session(t).Tempo); got != want {
+			t.Errorf("the archive got the tempo %q, want %q", got, want)
+		}
+	})
+}
+
+// The recorder lost 1,000 frames more than it counted when the clock of the
+// interface began anew at second 9, in the third beat of bar 4.
+func TestTheBarsAfterALostStretchOfSound(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	anew := changeAt(9, firstStart, 4, 3, rock)
+	anew.NewClock, anew.Position = true, 5
+	files := filesFrom(1, 12)
+	files.Frame -= 1000
+	held := []recording.TempoChange{{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1}}
+	said := conductorState{State: conductorRunning, Changes: []conductorChange{changeAt(0, firstStart, 0, 1, rock), anew},
+		Bar: &conductorBar{Number: 5, Position: 5 + 48_000, Nanoseconds: machineZero + 10e9}}
+	entries := jam{said, &files, 48_000, false}.tempo(held)
+
+	// Bar 5 begins at second 10 of the jam, which is second 9 of the files.
+	const heard = 9*48_000 - 1000
+	last := entries[len(entries)-1]
+	beats := float64((5-last.Bar)*4 - (last.Beat - 1))
+	if counted := float64(last.Frame) + beats*24_000; counted != heard {
+		t.Errorf("bar 5 is at the frame %d, and by %q at %.0f, which is %.1f ms away", heard, tempoLog(entries), counted, (counted-heard)/48)
+	}
+}
+
+// Nobody can tell where the first tempo of a session was. What came later isn't its
+// first one then.
+func TestATempoThatNobodyCanTellDoesntComeBack(t *testing.T) {
+	t.Parallel()
+	rock, slow := meter(120, 4, 4), meter(60, 4, 4)
+	anew := func(c conductorChange) conductorChange {
+		c.NewClock, c.Position = true, 5
+		return c
+	}
+	changes := []conductorChange{
+		changeAt(0, firstStart, 0, 1, rock), anew(changeAt(9, firstStart, 4, 3, rock)),
+		changeAt(20, firstStart, 10, 1, slow), anew(changeAt(95, firstStart, 28, 4, slow)),
+	}
+	bar := &conductorBar{Number: 31, Position: 5 + 9*48_000, Nanoseconds: machineZero + 104e9}
+	said := conductorState{State: conductorRunning, Bar: bar, Changes: changes}
+	cases := []struct {
+		name string
+		// began is the second of the jam at which the files began.
+		began float64
+		want  string
+	}{
+		{"the session has the first tempo too", 1, ""},
+		{"the session began after the change", 50, "2208000:60/4@29.1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tempoLog(jam{said: said, files: new(filesFrom(c.began, 105)), rate: 48_000}.tempo(nil)); got != c.want {
+				t.Errorf("the entries are %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The first clock of a session started and stopped before anybody noted its bars, and
+// the interface had a new clock before the second start.
+func TestASecondStartAfterOneThatNobodyNoted(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	second := changeAt(90, secondStart, 0, 1, rock)
+	second.NewClock, second.Position = true, 5
+	said := conductorState{State: conductorRunning, Bar: &conductorBar{Position: 5, Nanoseconds: second.Nanoseconds},
+		Changes: []conductorChange{changeAt(0, firstStart, 0, 1, rock), endAt(80, firstStart), second}}
+	cases := []struct {
+		name  string
+		began float64
+		want  string
+	}{
+		{"the session has bars of the first start", 10, ""},
+		{"the session began in the last bar of the first start", 79, "528000:120/4@0.1 again"},
+		{"the session began between the two", 85, "240000:120/4@0.1 again"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := tempoLog(jam{said: said, files: new(filesFrom(c.began, 91)), rate: 48_000}.tempo(nil)); got != c.want {
+				t.Errorf("the entries are %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The interface had a new clock in the session. After its end, somebody stops the clock
+// while the recorder still writes, or when its pod is gone.
+func TestAStopAfterTheEndOfTheSession(t *testing.T) {
+	t.Parallel()
+	for _, isGone := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the recorder is gone: %v", isGone), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				j := w.jam(t, 5)
+				j.session()
+				j.plays(3)
+				j.says(func(state *conductorState) {
+					anew := changeAt(float64(2*j.bar), state.Run, j.bar, 1, state.Tempo)
+					anew.NewClock, anew.Position = true, 5
+					state.Changes = append(slices.Clone(state.Changes), anew)
+					state.Bar = &conductorBar{Number: j.bar, Position: 5, Nanoseconds: anew.Nanoseconds}
+				})
+				j.wait(second)
+				const want = "72000:120/4@6.1"
+				j.expectTempo(want)
+				w.cluster.lingers[recorderKey] = !isGone
+				w.disarm()
+				j.says(func(state *conductorState) {
+					end := endAt(j.now(), state.Run)
+					end.Position = 5 + 48_000
+					state.State, state.Changes = conductorStopped, append(slices.Clone(state.Changes), end)
+				})
+				w.wait(second)
+				if !isGone {
+					w.api.remove(podsKind, recorderKey)
+					w.wait(second)
+				}
+				if got := tempoLog(w.session(t).Tempo); !strings.HasPrefix(got, want) {
+					t.Errorf("the archive got the tempo %q, want %q", got, want)
+				}
+			})
+		})
+	}
+}
+
+// The interface was silent twice. The first time cost 2 milliseconds, which is no entry,
+// and the second one 8. Only the bars after the second one move.
+func TestALaterBreakDoesntMoveTheBarsBeforeIt(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	anew := func(seconds float64, bar int, position uint64) conductorChange {
+		c := changeAt(seconds, firstStart, bar, 1, rock)
+		c.NewClock, c.Position = true, position
+		return c
+	}
+	held := []recording.TempoChange{{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1}}
+	changes := []conductorChange{changeAt(0, firstStart, 0, 1, rock), anew(10, 5, 5), anew(20, 10, 900)}
+	files := filesFrom(1, 21)
+	files.Frame -= 96 + 384
+	said := conductorState{State: conductorRunning, Bar: &conductorBar{Number: 10, Position: 900, Nanoseconds: machineZero + 20e9}, Changes: changes}
+	if got, want := tempoLog(jam{said: said, files: &files, rate: 48_000}.tempo(held)), "48000:120/4@1.1 911520:120/4@10.1"; got != want {
+		t.Errorf("the entries are %q, want %q", got, want)
+	}
+}
+
+// The interface is silent for 20 milliseconds, and the tempo changes at its new clock.
+// The last line of the recorder is from before that, so it doesn't know what is missing.
+func TestATempoThatChangesAtABreak(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		// isEnded is true when somebody ends the session before the next line.
+		isEnded bool
+		want    string
+	}{
+		{"the recorder says the next line", false, "72000:120/4@6.1 383040:90/4@9.2"},
+		{"the session ends before that", true, "72000:120/4@6.1 384000:90/4@9.2"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				j := w.jam(t, 5)
+				j.session()
+				j.plays(3)
+				at := float64(2 * j.bar)
+				j.says(func(state *conductorState) { state.Bar = barAt(at, j.bar) })
+				j.wait(600 * time.Millisecond)
+				j.says(func(state *conductorState) {
+					anew := changeAt(at+0.5, state.Run, j.bar, 2, meter(90, 4, 4))
+					anew.NewClock, anew.Position = true, 5
+					state.Tempo, state.Changes = anew.Tempo, append(slices.Clone(state.Changes), anew)
+				})
+				if c.isEnded {
+					w.cluster.lingers[recorderKey] = true
+					w.disarm()
+					w.wait(100 * time.Millisecond)
+					w.api.remove(podsKind, recorderKey)
+					w.wait(100 * time.Millisecond)
+					if got := tempoLog(w.session(t).Tempo); got != c.want {
+						t.Errorf("the archive got the tempo %q, want %q", got, c.want)
+					}
+					return
+				}
+				j.expectTempo("72000:120/4@6.1")
+				j.saves = j.saves.Add(20 * time.Millisecond)
+				j.wait(400 * time.Millisecond)
+				j.saved()
+				j.wait(second)
+				j.expectTempo(c.want)
+			})
+		})
+	}
+}
+
+// The recorder's line has the sound that is missing already, but it is from before the
+// new clock. Another break can follow, so the new clock is placed at once. The tempo
+// after it waits.
+func TestANewClockAloneDoesNotWait(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	anew := changeAt(18, firstStart, 9, 1, rock)
+	anew.NewClock = true
+	changes := []conductorChange{changeAt(0, firstStart, 0, 1, rock), anew, changeAt(19, firstStart, 9, 3, meter(60, 4, 4))}
+	held := []recording.TempoChange{{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1}}
+	files := filesFrom(1.02, 17.95)
+	got := jam{conductorState{State: conductorRunning, Changes: changes}, &files, 48_000, true}.tempo(held)
+	if want := "48000:120/4@1.1 815040:120/4@9.1"; tempoLog(got) != want {
+		t.Errorf("the tempo is %q, want %q", tempoLog(got), want)
+	}
+}
+
+// The interface is silent for 2 milliseconds, and 22 seconds later for 20. The recorder
+// tells the second break 0.4 seconds before the conductor has a new clock for it. The
+// bars between the two breaks stay where they are.
+func TestTheRecorderTellsABreakBeforeTheConductor(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		j := w.jam(t, 5)
+		j.session()
+		j.plays(3)
+		anew := func(position uint64) {
+			j.says(func(state *conductorState) {
+				c := changeAt(float64(2*j.bar), state.Run, j.bar, 1, state.Tempo)
+				c.NewClock, c.Position = true, position
+				state.Changes = append(slices.Clone(state.Changes), c)
+				state.Bar = &conductorBar{Number: j.bar, Position: position, Nanoseconds: c.Nanoseconds}
+			})
+		}
+		j.saves = j.saves.Add(2 * time.Millisecond)
+		anew(5)
+		for range 21 {
+			j.wait(second)
+			j.saved()
+		}
+		j.wait(600 * time.Millisecond)
+		j.bar += 11
+		j.saves, j.gaps = j.saves.Add(20*time.Millisecond), 1
+		j.saved()
+		j.expectTempo("72000:120/4@6.1")
+		j.wait(400 * time.Millisecond)
+		anew(900)
+		j.wait(second)
+		j.saved()
+		j.wait(second)
+		j.expectTempo("72000:120/4@6.1 1414944:120/4@20.1")
 	})
 }
