@@ -1,0 +1,178 @@
+# 12, Play with sequencers
+
+Proposed on 2026-12-29. Nothing is built.
+[Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea, and
+[`midi-operator` plan 02](../../midi-operator/plans/02-a-clock-and-sequencers.md) the
+clock and the kind `Sequencer`.
+
+Somebody with a guitar wants drums. They press `J`, the page counts one bar, and the
+drums come in. With a click in the room, they hear the count too. They play, press space
+when it gets good, and later open that session as a song with its bars in the right
+place.
+
+There are four builds, and each one is useful without the next.
+
+## Build 1: the conductor
+
+```yaml
+kind: Recorder
+spec:
+  clock:
+    name: desk              # a MidiClock
+    playback: computer      # the interface whose speed the clock has
+    beatsPerMinute: 96
+    beats: 4
+    unit: 4
+    startAt: "2026-12-29T20:14:07Z"
+status:
+  clock: { running: true, beatsPerMinute: 96, beats: 4, unit: 4 }
+```
+
+A manifest has `name` and `playback`. The keys write the others, as they write
+`playAlong.without`, and a manifest leaves them out. No field is required by the schema,
+because the fields of the keys stay behind when somebody takes `clock` out of a manifest.
+
+**`startAt` starts a jam, and taking it away stops it.** The conductor starts on a time
+that is within 10 seconds of its own, before or after, and that it hasn't used. Any other
+time does nothing, and `status.clock` says that it was refused and why, so the page can
+show it. So a machine that restarts at night doesn't start the drums, and nobody has to
+reset a field. A new time while the clock runs does nothing. Without a tempo or a meter,
+it plays 100, in 4/4. `kubectl patch` works as the key does.
+
+The conductor is a pod of its own with two containers. The operator's binary, as
+`follow-clock`, has a token that can read this one `Recorder`, watches it, and passes on what
+it says. `recorder conduct` sends the clock, and has no token. The pod needs neither
+`control` nor the player.
+
+- **It claims the `Destination` of the `MidiClock`,** and shares the `Sink`'s claim with the
+  player and the splitter. It has claims of its own business only: when its MIDI device
+  is missing, nothing else waits.
+- **It keeps a silent stream to the `Sink` open while the clock runs,** and sends each tick
+  at a frame of that stream. In a quiet room no other program keeps the interface
+  running. So the beat never drifts from the layers. The stream is in no group with the
+  `Source`, as the player's isn't, because that cut a session once.
+- **It makes no sound.** The click is a `Sequencer`, and the page counts in big numbers.
+- **It repeats the meter and the number of the bar in each bar,** so a sequencer that comes
+  late joins in the right place. `beatsPerMinute` counts the clicks, as in a song, so it
+  counts eighths in 6/8.
+- **A new tempo** counts from the next beat, and a new meter from the next bar. When the
+  clock stops, it stops at the end of the bar.
+- **Its priority is below a recorder's,** as the player's is, so a session takes its place on
+  a full machine.
+
+`ClockReady` says whether the room can jam, and why not: no such `MidiClock`, one that
+something else sends, one on another machine, or a mixer that is off. The `Sink`'s claim stays
+while the conductor, the player, or the splitter needs it, and a changed `Sink` replaces the
+conductor's pod too.
+
+## Build 2: the page
+
+The rows of the sequencers are below the inputs, one for each `Sequencer` that follows
+this clock in the `Recorder`'s namespace. They need `spec.layers`, as the rows of the
+inputs do.
+
+```
+ Ready                                             space  record the room
+ 1  guitar     in 1         ~~~~~~~~
+ 2  vocal      in 9
+ 3  drums      rock · straight eighths     96 bpm   4/4   bar 5
+ J stop   [ ] pattern   − = tempo   B tap   R 4/4   / keys
+```
+
+| Key | What it writes |
+|---|---|
+| `J` | `clock.startAt`, or takes it away when `status.clock` says that the clock runs |
+| `−` `=`, `B`, `R` | The clock's tempo, by one or by tapping, and its meter. Only while it runs |
+| `[` `]` | `pattern` of the selected `Sequencer`, or of the first one. With shift, the next style |
+| `M`, a digit | `muted` of that `Sequencer` |
+
+- After a press, `J` waits for the status to change, for at most 5 seconds.
+- `B` can also be the bass of a phone song. `J` and `[` `]` come before a part of the song only
+  with `spec.clock`, and `B` and `R` only while the clock runs. The line with the parts is dim
+  then. The tempo is written once, after the last tap.
+- `control` only writes these fields. It sends nothing to the conductor or to a sequencer,
+  and a row shows what their status says.
+- An input and a `Sequencer` can have the same name, so the page tells rows apart by kind
+  and name.
+- The screen stays lit while the clock runs. After 30 minutes without a key and without a
+  person's sound, `control` stops the clock. That never ends a `Recording`.
+- **Opening a song stops the jam,** at once and not at the end of the bar, because the song's
+  count-in can follow right away. The song has its own click and its own tempo keys.
+
+## Build 3: in a session
+
+- **Space never touches the clock.** The sequencers play on when a session starts or
+  ends.
+- **The sound** is in the tracks of the synthesizer that they play. A keyboard on the same
+  outputs is in the same tracks. The guide will say how to give the drums outputs of
+  their own.
+- **The notes of each `Sequencer`** go into files of their own, in the directory `pods/` of
+  the session. A second recorder saves them, in a pod of its own, as the song of plan 08
+  has one. It has no tracks, so it learns to save a session without them. It shares the
+  `Sink`'s claim and keeps a silent stream there for the interface's clock, and `alignTo` puts
+  its notes on the session's time. So a session that starts from a `Recorder` with a clock
+  names that `Recorder`, and always gets `logClock`. These notes begin a few seconds after
+  the session. The session's recorder never claims a sequencer's port. When it did, a
+  missing cable would hold up its start for 10 seconds and then cost the notes of the
+  keyboard.
+- **The tempo is saved.** The conductor reports each start, and every bar at which the tempo or
+  the meter changed, on the interface's clock, and at most 1,000 of them. The operator turns those into frames of the
+  session's files, and writes `Recording.status.tempo`, a list of `{ frame, beatsPerMinute,
+  beats, unit }`. Its first entry is the first bar that begins in the files, also when the
+  jam began earlier. The operator reads the recorder's clock again before each conversion,
+  because it is another one after an overrun. `session.yaml` gets the list too. When the conductor restarts, the
+  entries that nobody had read are lost, and nothing else.
+
+## Build 4: a jam as a song
+
+A session with one tempo opens as a song with its click, its grid, and its bars. Place 0
+is then the last bar line before the first sound, and not the first sound itself. Each
+track with sound is a layer already, as today, so the drums are one.
+
+A session whose tempo changed, or with two starts, opens without bars, as every session does today. Its
+numbers are in `status.tempo`, and the next plan makes bars from them.
+
+## What must not change
+
+The space bar, a session, a song, and the page work when the `MidiClock`, the conductor,
+or every `Sequencer` is missing or fails. A session starts as fast as without them, also
+when they have every virtual cable. For that, `midi-operator` says how many cables are free
+before a first `Sequencer` can exist, and keeps the first card for recordings. The operator then starts the recorder without its MIDI
+claim at once when there are too few, and `NotesCaptured` says why.
+
+`AGENTS.md` says that the keys write four things and nothing else. This plan adds the clock
+and the `Sequencer`, and `control` gets the right to patch those two.
+
+## What comes right after
+
+The next plan has the first two, and begins by changing the code that stands in their way:
+
+- **Sequencers that play live in a song,** and become a layer with the first take. An
+  attempt makes one layer today, and the player doesn't say its tempo.
+- **A song with several tempos.** Five programs assume one.
+
+After that comes **a pattern for each section** ([plan 11](11-names-and-sections-of-a-song.md)).
+
+## What we set aside
+
+- **The player as the conductor.** It would be one program less. A player that fails
+  would then stop the drums.
+- **`control` or the operator that tells the conductor what to do.** A jam would then stop
+  with a pod that has another job.
+- **`running: true`.** Nothing could tell a new press from one of last night.
+- **The click of a song as a pod, now.** The player makes it exactly to the sample. Root
+  plan 109 says when a pod can take over.
+- **Drums that follow the phone.** A phone sends no beat. The foot says so when a song
+  plays, and `J` works all the same.
+
+## How we'll prove it
+
+The conductor runs in a test against PipeWire without a sound card, and each tick is
+compared with its frame. The keys and the rows are tested as the others are. A test ends
+the conductor, `control`, and each sequencer in the middle of a session, and compares the
+files with a session that had none of them.
+
+On a machine with a mixer: a jam of ten minutes, with a session in the middle that starts
+while no cable is free, and with two changes of the tempo. We'll compare how long the
+session takes to start with and without the jam, and how far each drum in the files is
+from its bar. Then the maintainer plays.
