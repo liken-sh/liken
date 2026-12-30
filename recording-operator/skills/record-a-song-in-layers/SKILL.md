@@ -402,6 +402,10 @@ chirps on the return, and a session would record them.
 
    If the pod fails, its log says why. Most often too few of the chirps came back,
    so check the cable, the fader of the return, and the gain of the input.
+
+   **Measure about five times,** and delete the pod before each one. A card can start
+   its sound a little earlier or later each time. On one USB mixer, the results were
+   up to 1 ms apart. Take the middle between the lowest and the highest.
 5. Write the result into the `Recorder`, or into its manifest if Flux owns it. Then
    delete the pod, remove the cable, and end the mute:
 
