@@ -505,14 +505,17 @@ func restarting(program corev1.ContainerStatus) bool {
 // raises its own count only when the next container starts, and the notes
 // have to end before that.
 func restartsOf(p *pod) int {
-	program, found := programStatus(p)
-	if !found {
-		return 0
+	program, _ := programStatus(p)
+	return endingsOf(program)
+}
+
+// endingsOf counts the ends of a container. While the kubelet waits for an
+// image, only the last termination says that the container ended.
+func endingsOf(container corev1.ContainerStatus) int {
+	if restarting(container) || container.State.Waiting != nil && container.LastTerminationState.Terminated != nil {
+		return int(container.RestartCount) + 1
 	}
-	if restarting(program) {
-		return int(program.RestartCount) + 1
-	}
-	return int(program.RestartCount)
+	return int(container.RestartCount)
 }
 
 // ownImage returns the image that this matcher runs, for the containers

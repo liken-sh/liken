@@ -61,6 +61,8 @@ type node struct {
 	// midiClocks and sequencers have the objects that the matcher put on
 	// this machine.
 	midiClocks, sequencers *optional
+	// pods has the pods of this machine.
+	pods *optional
 
 	slice *resourceslice.Watch
 
@@ -98,6 +100,11 @@ type node struct {
 	mutes     map[string]bool
 	muteWaits map[string]time.Time
 
+	// publishedMutes has what the status of each Sequencer's MidiPort says. A
+	// port that this pod tries to write isn't in it, because a write that
+	// failed can still have arrived.
+	publishedMutes map[string]bool
+
 	// here has the MidiClocks and the Sequencers of the last pass. The
 	// kubelet can ask for a claim before the watches have started.
 	here programs
@@ -131,7 +138,7 @@ func newNode(client *apiclient.Client, r router, machine, sysfs, cdi string, rep
 	return &node{
 		client: client, router: r, machine: machine, sysfs: sysfs, cdi: cdi, report: report, wake: newWaker(),
 		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), clockWritten: memo.New(), holds: holds,
-		ringing: map[end]ending{}, mutes: map[string]bool{}, told: map[string]string{}, clocksChanged: newWaker(),
+		ringing: map[end]ending{}, mutes: map[string]bool{}, publishedMutes: map[string]bool{}, told: map[string]string{}, clocksChanged: newWaker(),
 	}, nil
 }
 
@@ -149,9 +156,10 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 	n.connections = n.wake.follow(ctx, watcher, informer.Source{Resource: connectionsResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, chosenMark)})
 	n.midiClocks = n.wake.followOptional(ctx, watcher, informer.Source{Resource: clocksResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, placedMark)})
 	n.sequencers = n.wake.followOptional(ctx, watcher, informer.Source{Resource: sequencersResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, playedMark)})
+	n.pods = n.wake.followOptional(ctx, watcher, informer.Source{Resource: podsResource, FieldSelector: "spec.nodeName=" + n.machine}, informer.Options{Handler: claimantHandler(n.wake.signal), Transform: withoutPlainPods})
 	n.slice = resourceslice.Start(ctx, watcher, sliceName(n.machine), n.wake.signal, nil)
 	watched := []*informer.Collection{n.ports, n.connections}
-	defer waitForEnd(watched, n.midiClocks, n.sequencers)
+	defer waitForEnd(watched, n.midiClocks, n.sequencers, n.pods)
 	listening := make(chan struct{})
 	go func() {
 		defer close(listening)
@@ -163,7 +171,7 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 		n.followSynthesizers(ctx, watcher)
 	}()
 	defer func() { stop(); <-instruments; <-listening }()
-	if closed := (loop{watched: watched, programs: []*optional{n.midiClocks, n.sequencers}, changes: n.router.Changes(), retry: nodeRetry, report: n.report, work: "connecting the MIDI ports", pass: n.pass}).run(ctx, n.wake); closed {
+	if closed := (loop{watched: watched, programs: []*optional{n.midiClocks, n.sequencers, n.pods}, changes: n.router.Changes(), retry: nodeRetry, report: n.report, work: "connecting the MIDI ports", pass: n.pass}).run(ctx, n.wake); closed {
 		return fmt.Errorf("the MIDI router can no longer be read: %w", cmp.Or(n.router.Err(), errors.New("it closed")))
 	}
 	return nil
@@ -235,15 +243,20 @@ func (n *node) remember() error {
 	for _, holds := range n.holds {
 		for _, h := range holds {
 			name := sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)
-			if _, known := n.mutes[name]; !known && h.Sequencer != "" && h.Muted != nil {
-				n.mutes[name] = *h.Muted
+			if _, known := n.mutes[name]; !known && h.Sequencer != "" && h.UnpublishedMute != nil {
+				n.mutes[name] = *h.UnpublishedMute
 			}
 		}
 	}
 	for _, port := range published {
+		if port.Status.Sequencer == "" {
+			continue
+		}
+		name := port.Metadata.Name
+		n.publishedMutes[name] = port.Status.Muted
 		// The spec can have changed since, and a mute waits for its bar.
-		if _, known := n.mutes[port.Metadata.Name]; !known && port.Status.Sequencer != "" {
-			n.mutes[port.Metadata.Name] = port.Status.Muted
+		if _, known := n.mutes[name]; !known {
+			n.mutes[name] = port.Status.Muted
 		}
 	}
 	wired := wiringOf(n.machine, n.holds, nil)
@@ -379,7 +392,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 	for l := range current {
 		n.fed[l] = now.wired.endingOf(l.from)
 	}
-	problems = append(problems, n.endOfRestarted(n.here, current), n.silence(ctx, found))
+	problems = append(problems, n.endOfRestarted(n.here, current), n.endOfCrashed(current), n.silence(ctx, found))
 
 	for _, l := range sorted(wanted) {
 		if current[l] || ctx.Err() != nil {
@@ -481,11 +494,27 @@ func (n *node) publish(ctx context.Context, now *routed) error {
 		if ctx.Err() != nil {
 			break
 		}
-		if err := n.settle(name, exists[name], n.statusOf(name, ports, now)); err != nil {
+		if err := n.settlePort(name, exists[name], n.statusOf(name, ports, now)); err != nil {
 			problems = append(problems, fmt.Errorf("publishing the MidiPort %s: %w", name, err))
 		}
 	}
-	return errors.Join(problems...)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return errors.Join(append(problems, n.recordMutes())...)
+}
+
+// settlePort settles a port, and notes the mute that its status has then.
+func (n *node) settlePort(name string, port *midiPort, status midiPortStatus) error {
+	n.mu.Lock()
+	delete(n.publishedMutes, name)
+	n.mu.Unlock()
+	err := n.settle(name, port, status)
+	if err == nil && status.Sequencer != "" {
+		n.mu.Lock()
+		n.publishedMutes[name] = status.Muted
+		n.mu.Unlock()
+	}
+	return err
 }
 
 // statusOf adds the connections of a port to its status. It leaves out the

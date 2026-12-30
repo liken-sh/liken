@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"time"
 
@@ -165,13 +166,17 @@ func (n *node) mute(here programs, bar string) error {
 			}
 			muted, known := n.mutes[name]
 			now[name] = muted || !known && here.knowsSequencers
+			if here.knowsSequencers {
+				delete(n.publishedMutes, name) // The MidiPort goes too.
+			}
 		}
 	}
 	n.mutes, n.muteWaits = now, waits
 	return n.recordMutes()
 }
 
-// recordMutes writes each change of a mute to the file of its claim. The
+// recordMutes writes each mute that the status of a MidiPort doesn't have to
+// the file of its claim, and takes it out again once the status has it. The
 // caller holds mu.
 func (n *node) recordMutes() error {
 	var problems []error
@@ -179,9 +184,17 @@ func (n *node) recordMutes() error {
 		next := slices.Clone(holds)
 		changed := false
 		for index, h := range next {
-			muted := n.mutes[sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)]
-			if h.Sequencer != "" && (h.Muted == nil || *h.Muted != muted) {
-				next[index].Muted, changed = &muted, true
+			if h.Sequencer == "" {
+				continue
+			}
+			name := sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)
+			muted := n.mutes[name]
+			var record *bool
+			if published, known := n.publishedMutes[name]; !known || published != muted {
+				record = &muted
+			}
+			if !reflect.DeepEqual(record, h.UnpublishedMute) {
+				next[index].UnpublishedMute, changed = record, true
 			}
 		}
 		if !changed {
@@ -209,7 +222,8 @@ func (n *node) endOfRestarted(here programs, current map[link]bool) error {
 	}
 	var problems []error
 	for claim, holds := range n.holds {
-		changed := false
+		// The driver can still read what prepare returned.
+		holds, changed := slices.Clone(holds), false
 		for index, h := range holds {
 			count, known := restarts[claimName{h.Claim.Namespace, h.Sequencer}]
 			if h.Sequencer == "" || !known || count == h.Restarts {
@@ -223,6 +237,7 @@ func (n *node) endOfRestarted(here programs, current map[link]bool) error {
 			holds[index].Restarts, changed = count, true
 		}
 		if changed {
+			n.holds[claim] = holds
 			// Without the file, a restart of this program silences the
 			// channel once more.
 			if err := writeHolds(n.cdi, claim, holds); err != nil {

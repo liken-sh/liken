@@ -193,6 +193,7 @@ func TestTheClusterRolesAllowExactlyTheRequests(t *testing.T) {
 			"midi.liken.sh/midiports/status update",
 			"midi.liken.sh/synthesizers get", "midi.liken.sh/synthesizers list", "midi.liken.sh/synthesizers watch",
 			"midi.liken.sh/synthesizers/status patch",
+			"/pods list", "/pods watch",
 			"resource.k8s.io/resourceclaims get",
 			"resource.k8s.io/resourceslices create", "resource.k8s.io/resourceslices delete", "resource.k8s.io/resourceslices get",
 			"resource.k8s.io/resourceslices list", "resource.k8s.io/resourceslices update", "resource.k8s.io/resourceslices watch",

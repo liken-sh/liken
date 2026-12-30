@@ -59,15 +59,18 @@ type hold struct {
 	// Restarts is the status.restarts whose notes were ended already.
 	Restarts int `json:"restarts,omitempty"`
 
-	// Muted says whether the notes of the Sequencer reach no instrument. It's
+	// ContainerRestarts is the same for the container of somebody's own pod.
+	// It's nil until a pass has seen the container, and in a file of the release
+	// 2026.12.30-006 or an earlier one. The restarts before that end no notes,
+	// because the program may play again.
+	ContainerRestarts *int `json:"containerRestarts,omitempty"`
+
+	// UnpublishedMute says whether the notes of the Sequencer reach no
+	// instrument, while the status of its MidiPort doesn't say the same. It's
 	// written before the router changes, because the operator can restart
-	// before the status of the MidiPort is written. It's nil until the first
-	// pass, and in a file of the release 2026.12.30-005 or an earlier one.
-	// After a restart it wins over the status, which is wrong when the status
-	// is newer: after a failed write of the file, or a mute under one of those
-	// releases. It's right again when the Sequencer can be read, at the latest
-	// after longestMuteWait.
-	Muted *bool `json:"muted,omitempty"`
+	// before it writes the status. It goes when the status is written. A file
+	// that kept it would win over a mute that another release applies later.
+	UnpublishedMute *bool `json:"unpublishedMute,omitempty"`
 }
 
 type claimName struct {

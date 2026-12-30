@@ -92,6 +92,17 @@ and the port is made from the declared object and never from the cable.
 - **The notes of a `Sequencer` end on its channel only.** The channel is
   in the `hold` of the claim, because the `Sequencer` can be gone before
   the claim. Any other source is silenced on all 16.
+- **A container that ends keeps the claim of its pod,** and the router sees
+  nothing. For a `Sequencer` the matcher counts the ends in
+  `status.restarts`. For somebody's own pod, each node watches the pods of its
+  machine, in `ownprograms.go`. It ends notes only when a single container can
+  play on the cable, so the restart of a neighbor cuts nothing.
+- **The bass sends All Notes Off after the last note of each bar.** A cable or
+  a USB transfer can lose the end of a note, and nothing tells the program.
+  A synthesizer that plays one note at a time, with legato, then stays silent
+  on that channel. `sweep` in `bass/player.go` never sends it while a note
+  sounds, and never on a beat, because it takes a millisecond on the cable.
+  The drums need none, because a drum sounds anew each time.
 - **What a program hears has a cable of its own.** An entry of
   `spec.hears` is one more request in the claim, and `sharing` in
   `claims.go` keeps the clock and the notes on one cable. A keyboard on
@@ -101,8 +112,9 @@ and the port is made from the declared object and never from the cable.
   `Sequencer` is gone. `mute` in `programs.go` goes through the holds for
   that. It writes each change to the `hold` before the router changes. The
   status of the `MidiPort` comes later, and a restart in between would undo
-  the change while nobody can read the `Sequencer`. After a restart the file
-  wins over the status, also when a write of the file had failed.
+  the change while nobody can read the `Sequencer`. Once the status has it,
+  the change goes from the `hold`. Otherwise it would win over a mute that an
+  older release applies after a rollback.
 - **A program never gets a cable of the first card.** `programCards` in
   `inventory.go` is the rule, and `freeCables` differs by device.
 - **`workload.go` touches a pod or a claim only when its controller has

@@ -365,29 +365,6 @@ func TestARestartKeepsAMuteThatNoStatusHas(t *testing.T) {
 	}
 }
 
-// The release 2026.12.30-005 wrote no mute to the file of a claim.
-func TestAMuteStaysWithTheFileOfAnEarlierRelease(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := band(t)
-		w.api.put(sequencersIn, "drums", drums())
-		stop := w.startNode(t, stage, w.router)
-		claim := w.allocateFor(t, "drums", "clock="+bandSource, "out="+synthDevice)
-		w.mustPrepare(t, claim)
-		w.setMuted(t, true)
-		stop()
-		holds, err := readHolds(w.router.cdi())
-		must(t, err)
-		for i := range holds[claim.Uid] {
-			holds[claim.Uid][i].Muted = nil
-		}
-		must(t, writeHolds(w.router.cdi(), claim.Uid, holds[claim.Uid]))
-		w.api.forbid(sequencersIn, true)
-		w.startNode(t, stage, w.router)
-		waitFor(time.Minute)
-		w.expectConnected(t)
-	})
-}
-
 // A role can have the verb list and not the verb watch. The list says that an
 // object is gone, and the refusal of a watch doesn't.
 func TestThePortOfAProgramGoesWithoutThePermissionToWatch(t *testing.T) {

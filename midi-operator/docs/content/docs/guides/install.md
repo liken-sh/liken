@@ -87,7 +87,8 @@ kustomization. The base contains:
   `Event`s, and create and delete pods and `ResourceClaim`s in every
   namespace. [Who may run one](/docs/guides/run-a-sequencer/#who-may-run-one)
   says why. The `DaemonSet` can write `MidiPort`s and `ResourceSlice`s,
-  and read `ResourceClaim`s in every namespace. Both can update the
+  and read `ResourceClaim`s and pods in every namespace. It reads the pods
+  of its own machine, to end the notes of a container that crashed. Both can update the
   status of a `Synthesizer` and a `MidiClock` and post `Event`s.
 
 The `DaemonSet` pod runs as root, with no capabilities, and with the

@@ -244,9 +244,14 @@ an earlier version of the operator keeps them until it ends.
 When a pod that claimed a `Destination` ends, the operator disconnects
 its cable and sends "sustain off" and "all notes off" on all 16
 channels to the instrument. So a note that the pod held stops. This
-also ends the notes that others hold on that instrument. A container
-that crashes and restarts in the same pod doesn't end the claim, so its
-note keeps sounding until the program sends a note off or the pod goes.
+also ends the notes that others hold on that instrument. The same
+happens when the container ends and the kubelet starts it again in the
+same pod, but the cable stays connected. When several containers name
+the claim, or several pods share it, the operator can't tell which one
+played, so their notes sound until the program sends a note off or the
+last pod ends. Name the claim only in the container that plays. A pod
+that crashes again and again ends the notes of everybody on that
+instrument each time.
 
 A [`Sequencer`](/docs/guides/run-a-sequencer/) is gentler. When its
 program or its container ends, the operator ends the notes on the

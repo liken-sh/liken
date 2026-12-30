@@ -402,6 +402,9 @@ func TestWhyAProgramDoesNotPlay(t *testing.T) {
 		{"creating", runs(0, waiting("ContainerCreating"), ""), reasonStarting, 0},
 		{"an exit", runs(0, crashed, ""), reasonContainerRestarting, 1},
 		{"a wait after an exit", runs(3, waiting("CrashLoopBackOff"), ""), reasonContainerRestarting, 4},
+		{"no image after an exit", corev1.PodStatus{Phase: corev1.PodRunning, ContainerStatuses: []corev1.ContainerStatus{
+			{Name: programContainer, RestartCount: 3, State: waiting("ImagePullBackOff"), LastTerminationState: crashed},
+		}}, reasonImagePullFailed, 4},
 		{"a list that nothing reads", corev1.PodStatus{Phase: corev1.PodPending, InitContainerStatuses: []corev1.ContainerStatus{{
 			Name: patternsContainer, RestartCount: 7, State: waiting("CrashLoopBackOff"),
 			LastTerminationState: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Reason: "OOMKilled", ExitCode: 137}},

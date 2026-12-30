@@ -164,6 +164,12 @@ rules:
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
     verbs: [get]
+  # A container that ends and starts again keeps the claim of its pod, and
+  # only the pod says so. The node watches the pods of its machine, but a role
+  # can't name one machine.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
   # The MidiPorts and the ResourceSlice have the Node as their owner, and
   # an owner is named by UID.
   - apiGroups: [""]
