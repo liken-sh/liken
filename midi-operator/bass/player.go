@@ -12,13 +12,18 @@ import (
 )
 
 const (
-	// late is how long after an eighth the last key of a chord can go down, so
-	// that the chord still counts from that eighth.
+	// late is how long after an eighth a chord can come and still count from
+	// that eighth. For a chord that somebody rolls up, its first key counts.
 	late = 60 * time.Millisecond
 
-	// tooLate is how long after an eighth the bass still corrects its note.
-	// After that, the next eighth has the chord.
+	// tooLate is how long after an eighth the bass still corrects its note,
+	// when no key of a roll came in the meantime. After that, the next eighth
+	// has the chord.
 	tooLate = late + settling
+
+	// stray is how short the rest of a note is, at most, that isn't worth a
+	// correction after a slow roll.
+	stray = 60 * time.Millisecond
 )
 
 // A player plays one pattern at a time, on a clock and under a chord. It's the
@@ -33,11 +38,12 @@ type player struct {
 	known  bool        // There is one.
 	eighth time.Time   // when that eighth was
 
-	points []point // what's left of this bar
-	sounds bool    // The note below sounds.
-	owed   bool    // It doesn't, because nobody had played a chord.
-	note   point   // the last note that began
-	key    byte    // its key
+	points []point   // what's left of this bar
+	sounds bool      // The note below sounds.
+	owed   bool      // It doesn't, because nobody had played a chord.
+	note   point     // the last note that began
+	ends   time.Time // when it does
+	key    byte      // its key
 
 	announced announcement
 }
@@ -129,7 +135,7 @@ func (p *player) reach() {
 	}
 	if next.step != noStep {
 		p.silence()
-		p.note = next
+		p.note, p.ends = next, p.At(int64(next.end-next.tick)<<16)
 		p.begin()
 	} else if next.eighth {
 		p.move()
@@ -139,18 +145,22 @@ func (p *player) reach() {
 // correctable says whether a chord that is complete then still counts from the
 // last eighth.
 func (p *player) correctable(complete time.Time) bool {
-	return !complete.IsZero() && !p.eighth.IsZero() && p.Now.Sub(p.eighth) <= tooLate &&
-		complete.Add(-settling).Sub(p.eighth) <= late
+	return !complete.IsZero() && !p.eighth.IsZero() && p.hand.first.Sub(p.eighth) <= late &&
+		(p.Now.Sub(p.eighth) <= tooLate || p.hand.rolls() && p.Now.Sub(complete) <= settling)
 }
 
 // correct takes a chord that came a little after its eighth, and plays the
-// right note in place of the one that sounds.
+// right note in place of the one that sounds. When that one is nearly over, the
+// next step is the first one in the chord.
 func (p *player) correct() {
 	complete := p.hand.complete()
 	if !p.correctable(complete) || p.Now.Before(complete) {
 		return
 	}
 	p.chord, p.known = p.hand.chord(p.Now)
+	if p.Now.Sub(p.eighth) > tooLate && p.ends.Sub(p.Now) < stray {
+		return
+	}
 	p.move()
 }
 

@@ -97,12 +97,47 @@ func TestTheChordsOfAHand(t *testing.T) {
 		{"C under a high B, which adds to it", "E4 G4 C5 B5", "C 4 7 11"},
 		{"A minor 7 with its keys together", "G3 C4 E4 A4", "A 3 7 10"},
 		{"a chord under a melody of two notes", "A2 C3 E3 F4 B4", "A 3 7 0"},
+		{"A minor under a D, which are the keys of C6/9 without its fifth", "C3 E3 A3 D4", "A 3 7 0"},
+		{"Gsus4 with D at the bottom, which is a stack of fourths too", "D3 G3 C4", "G 5 7 0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			found, ok := keys(t, c.keys).Chord()
 			if got := show(found); !ok || got != c.want {
 				t.Errorf("%s is %s, %v, want %s", c.keys, got, ok, c.want)
+			}
+		})
+	}
+}
+
+// The bass plays the root of a chord with a ninth or an eleventh, whichever of
+// its keys is the lowest one. The keys lie from middle C up, because three keys
+// below it are a chord of their own.
+func TestTheRootOfAnExtendedChord(t *testing.T) {
+	cases := []struct {
+		name, keys string
+		root, bass string
+	}{
+		{"C with a ninth, on its third", "E4 G4 C5 D5", "C", "C"},
+		{"C with a ninth, on its fifth", "G4 C5 D5 E5", "C", "C"},
+		{"A minor with a ninth, on its third", "C4 E4 A4 B4", "A", "A"},
+		{"C9 on its third", "E4 G4 A#4 C5 D5", "C", "C"},
+		{"C6/9", "C4 E4 G4 A4 D5", "C", "C"},
+		{"E7 with a flat ninth, on its third", "G#4 B4 D5 E5 F5", "E", "E"},
+		{"A minor 11", "A3 C4 E4 G4 D5", "A", "A"},
+		{"C major 7 under an A", "C4 E4 G4 B4 A5", "C", "C"},
+		{"C6 under a B", "C4 E4 G4 A4 B5", "C", "C"},
+		{"C major 7 without its fifth, under an A", "C4 E4 B4 A5", "C", "C"},
+		{"B half diminished under an E", "B3 D4 F4 A4 E5", "B", "B"},
+		{"D minor over an E flat", "D#2 D3 F3 A3", "D", "D#"},
+		{"D minor 11 in fourths", "D4 G4 C5 F5 A5", "D", "D"},
+		{"C over D, whose D is a ninth of C", "D4 G4 C5 E5", "C", "D"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			found, ok := keys(t, c.keys).Chord()
+			if root, bass := names[found.Root], names[found.Bass]; !ok || root != c.root || bass != c.bass {
+				t.Errorf("%s has the root %s and the bass %s, %v, want %s and %s", c.keys, root, bass, ok, c.root, c.bass)
 			}
 		})
 	}

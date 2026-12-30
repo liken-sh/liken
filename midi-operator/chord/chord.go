@@ -56,6 +56,14 @@ func (s shape) intervals() []int {
 // classes is a set of pitch classes, with a bit for each.
 type classes uint16
 
+func classesOf(keys []int) classes {
+	var all classes
+	for _, key := range keys {
+		all |= 1 << (key % 12)
+	}
+	return all
+}
+
 func (c classes) has(class int) bool { return c&(1<<class) != 0 }
 
 func (c classes) count() int {
@@ -99,13 +107,7 @@ func (k *Keys) Chord() (Chord, bool) {
 	if len(held) == 0 {
 		return Chord{}, false
 	}
-	var all, above classes
-	for i, key := range held {
-		all |= 1 << (key % 12)
-		if i > 0 {
-			above |= 1 << (key % 12)
-		}
-	}
+	all, above := classesOf(held), classesOf(held[1:])
 	lowest := held[0] % 12
 	alone := Chord{Bass: lowest, Root: lowest, Fifth: 7}
 	// A left hand plays the bass when it's an octave or more below the rest.
@@ -120,8 +122,15 @@ func (k *Keys) Chord() (Chord, bool) {
 		return pair(lowest, all), true
 	}
 	found, ok := name(all, lowest)
+	if !ok {
+		found, ok = crowded(held, all, above)
+	}
 	if below, is := underMelody(held); is && (!ok || found.Root != below.Root) {
-		return below, true
+		// A chord of one hand never has a key more than a fourth above the
+		// others. Closer than that, all four can be a seventh chord.
+		if apart := held[3]-held[2] > 5; apart || !ok || found.Third != 3 && found.Third != 4 {
+			return below, true
+		}
 	}
 	if ok {
 		if apart {
@@ -137,16 +146,12 @@ func (k *Keys) Chord() (Chord, bool) {
 }
 
 // underMelody is the triad of the three lowest keys, when they lie together and
-// the next key is more than a fourth above them. A chord of one hand never looks
-// like that, so what is above is a melody, and gives the triad no other root.
+// have others above them, which can be a melody.
 func underMelody(held []int) (Chord, bool) {
-	if len(held) < 4 || held[2]-held[0] >= 12 || held[3]-held[2] <= 5 {
+	if len(held) < 4 || held[2]-held[0] >= 12 {
 		return Chord{}, false
 	}
-	var three classes
-	for _, key := range held[:3] {
-		three |= 1 << (key % 12)
-	}
+	three := classesOf(held[:3])
 	for _, each := range shapes[:triads] {
 		for root := range 12 {
 			if each.of(root) == three {
@@ -193,6 +198,76 @@ func name(notes classes, lowest int) (Chord, bool) {
 			if each.of(root) == notes {
 				return each.chord(root), true
 			}
+		}
+	}
+	return Chord{}, false
+}
+
+// crowded names more notes than a shape has.
+func crowded(held []int, notes, above classes) (Chord, bool) {
+	lowest, top := held[0]%12, len(held)-1
+	// The top key is a melody when it's far away, and the others are a chord on
+	// the lowest one.
+	if held[top]-held[top-1] > 5 {
+		if found, ok := name(classesOf(held[:top]), lowest); ok && found.Root == lowest {
+			return found, true
+		}
+	}
+	for _, each := range own {
+		if each.of(lowest)|1<<((lowest+each.extra)%12) == notes {
+			return each.chord(lowest), true
+		}
+	}
+	// A key a fifth or more below a chord is another bass.
+	if held[1]-held[0] >= 7 {
+		if _, ok := name(above, held[1]%12); ok {
+			return Chord{}, false
+		}
+	}
+	return extended(notes, lowest)
+}
+
+// own are chords that extended would find on another of their notes. When the
+// root is the lowest key, it decides.
+var own = []struct {
+	shape
+	extra int // one more note, or 0
+}{
+	{shape{third: 4, fifth: 7, seventh: 11}, 9}, // a major seventh with a thirteenth, and A minor with C at the bottom
+	{shape{third: 3, fifth: 6, seventh: 10}, 5},
+	{shape{third: 3, fifth: 6, seventh: 9}, 5},
+	{shape{second: 2, third: 5, fifth: 7, seventh: 9}, 0},
+	{shape{second: 2, third: 4, fifth: 6, seventh: 10}, 0},
+}
+
+// A tension is a note on top of a chord that has the third and the seventh. A
+// seventh of 0 is any or none.
+type tension struct{ interval, third, seventh int }
+
+var tensions = []tension{
+	{interval: 2, third: 4}, {interval: 2, third: 3}, // a ninth
+	{interval: 1, third: 4, seventh: 10}, {interval: 3, third: 4, seventh: 10}, // a flat and a sharp one
+	{interval: 5, third: 3, seventh: 10}, // an eleventh
+	{interval: 9, third: 4, seventh: 10}, // a thirteenth
+}
+
+// extended finds the chord below its tensions. The lowest note is never one of
+// them, because it's another bass.
+func extended(notes classes, lowest int) (Chord, bool) {
+	for i := range 12 {
+		root := (lowest + i) % 12
+		rest := notes
+		for _, each := range tensions {
+			above := func(interval int) int { return (root + interval) % 12 }
+			if above(each.interval) != lowest && notes.has(above(each.third)) &&
+				(each.third == 4 || !notes.has(above(4))) &&
+				(each.seventh == 0 || notes.has(above(each.seventh))) {
+				rest &^= 1 << above(each.interval)
+			}
+		}
+		// Without this, E7 with a flat ninth would be a diminished seventh.
+		if found, ok := on(rest, root); ok && found.Fifth != 6 {
+			return found, true
 		}
 	}
 	return Chord{}, false

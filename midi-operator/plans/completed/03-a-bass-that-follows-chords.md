@@ -5,6 +5,16 @@ that played chords on the keyboard's connections got the right root in 8 of 8 ba
 above. A killed container was silent in half a second, and then until the next chord. The rest
 of the drills need somebody who plays.
 
+On 2026-12-30, before anybody had played with it for an evening, we counted what the bass does
+with the voicings of 46 kinds of chords, and changed four things. A chord with a ninth, an
+eleventh, or a thirteenth has its root in more of its inversions. A melody note close above a
+triad keeps the triad's root more often. A rolled chord gets the root of all its keys, and
+counts from its first one. And five patterns got lines of their own, because they had more notes
+off the kick than on it: `boogaloo`, `linear-funk`, `cowbell-funk`, `tom-groove`, and
+`swung-funk`. The sections below have the rules as they are now. A test compares every voicing
+with the release before, 2026.12.30-002, so that a new rule for some keys takes the root from no
+others. It names the four that we accept, all of them F minor under a B flat.
+
 [Root plan 109](../../../plans/109-many-pods-play-one-session.md) has the whole idea, and [plan
 02](02-a-clock-and-sequencers.md) the clock and the kind `Sequencer`.
 
@@ -118,7 +128,7 @@ last eighth before its bar.
 
 | Keys that are down | What the bass follows |
 |---|---|
-| Three or more different notes | The chord: major, minor, diminished, augmented, sus2, sus4, and these with a seventh, or a major or minor one with a sixth. A seventh chord can do without its fifth, and a ninth counts above its root |
+| Three or more different notes | The chord: major, minor, diminished, augmented, sus2, sus4, and these with a seventh, or a major or minor one with a sixth. A seventh chord can do without its fifth. A ninth, an eleventh, or a thirteenth can be on top |
 | Two notes, the lower one below middle C | A fifth or a fourth is a power chord. A third or a sixth is a major or a minor chord. For any other two, the lower note is the root |
 | One note below middle C | That root alone, with no third |
 | One or two notes from middle C up | Nothing. It's a melody |
@@ -132,13 +142,28 @@ last eighth before its bar.
 - **With three keys below middle C, the ones above it don't count.** So the left hand can hold
   a chord under a melody.
 - **A triad whose next key is more than a fourth above it** is that triad. What is above is a
-  melody that began on the same beat. Without this, A minor under a high G would be C6.
+  melody that began on the same beat. Without this, A minor under a high G would be C6. A key
+  that is closer counts too when it makes a seventh chord. Otherwise the triad stays, so E, G,
+  C, and D are C.
+- **A ninth, an eleventh, or a thirteenth at the bottom is another bass note,** as in C over D.
+  Anywhere else it's a note on top of the chord. The lowest key decides when it can be the root,
+  so C, E, G, A, and B are C, and not A minor with a ninth. A key a fifth or more below a chord
+  is another bass too, as an E flat under D minor. Two shapes have two names, and we chose the
+  one that people play more often: C, E, A, and D with three keys below middle C is A minor
+  under a melody, and not C6/9. D, G, and C is Gsus4, and not a stack of fourths on D.
 - **A melody above a chord that is still held never moves its root or its bass note.** It can
   add a seventh. The rule holds for the fewest of the lowest keys that give the chord its root,
   and needs three different notes, because two can still grow into another chord. It ends
-  when one of those keys goes up, or another key goes down below the highest of them. The price
-  is a chord that somebody rolls up slowly from an inversion: once three of its notes make a
-  chord, a fourth one above them gives it no other root.
+  when one of those keys goes up, or another key goes down below the highest of them.
+- **While somebody rolls a chord up, the next key is a part of it.** That's a key that comes at
+  most 150 ms after the last one, above the others, while all of them are down. So B, D, F, and
+  then G is G7. But no hand puts the keys of a chord down at once, and a melody can follow soon.
+  So once three notes are down, a key that comes after more than twice the longest time between
+  the others is a melody. For a chord with 25 ms between its keys, that's from 50 ms on, and with
+  45 ms from 90 ms on. When both can't be right, the melody over a chord matters more than a slow
+  roll. The price is on both sides. A melody that comes sooner gives the chord another root for 24
+  of 322 notes. And a roll of a seventh chord from its third, with 25 to 70 ms between the keys at
+  random, keeps the root of its first three notes in 1 of 100 cases.
 - **Channel 10 doesn't count** unless `channel` says so. Pads send there, and a pad can be a
   key of the page ([`recording-operator` plan
   14](../../../recording-operator/plans/completed/14-pads-as-keys.md)).
@@ -172,8 +197,12 @@ case:
 - **A chord that isn't complete at its eighth counts there already** when at least three of its
   notes are down and have a name. Its last key is most likely down too. Without this, a hand
   exactly on the beat would get a wrong note for 20 ms.
-- **A chord whose last key came up to 60 ms after an eighth counts from that eighth.** If the
-  bass has begun a note there, it ends that note and plays the right one at once.
+- **A chord that came up to 60 ms after an eighth counts from that eighth.** If the bass has
+  begun a note there, it ends that note and plays the right one at once. For a rolled chord, the
+  first key counts, and the bass corrects its note when the last one is there. That needs three
+  different notes that are all still down, because two keys that overlap are a left hand that
+  walks. If less than 60 ms of the note is left by then, the bass leaves the note alone, and the
+  next one is right.
 
 A note that sounds when the chord changes stays if its step has the same pitch in the new
 chord, as from C to Cm. Otherwise the bass moves at that eighth, also in the middle of a long
@@ -186,16 +215,32 @@ and lift the other a little late. Without this, the bass would hear C6 and stay 
 that is further away is a melody, and a chord that goes up under it stays the same. When two or
 more new keys went down together, they are a chord, and an old key counts as gone however late
 it goes up. One finger that moves and leaves its old key down for longer than 150 ms still
-makes C6. The bass corrects its note only up to 80 ms after the eighth, and otherwise takes the
-chord at the next one.
+makes C6. The bass corrects its note for such a finger only up to 80 ms after the eighth, and
+otherwise takes the chord at the next one.
 
 A chord that is complete counts also when nobody asks for it before the next key: in the
 count-in, before Start, and between two eighths.
 
-The bass never waits for a late hand, because then it would be late on every beat. The price
-is a wrong note of up to 80 ms. The lowest string of a bass swings 41 times a second, so that
-is about three swings, and **our guess is** that people hear an attack and not a note. The
-numbers 20 and 60 are guesses too, and the rendering below is there to correct them.
+The bass never waits for a late hand, because then it would be late on every beat. The price is
+a wrong note of up to 80 ms, and a longer one under a slow roll. The lowest string of a bass
+swings 41 times a second, so that is about three swings, and **our guess is** that people hear
+an attack and not a note. The numbers 20 and 60 are guesses too, and the rendering below is
+there to correct them.
+
+A chord that somebody rolls up around the beat shows what waiting would cost. Its lowest key can
+be a root of its own until the others come, so the bass begins with G under G, C, and E. That's
+a note of the chord that comes, and we accept it. We moved four hands in steps of 5 ms, from 100
+ms before the beat to 40 ms after it. The table has the mean time with a wrong note:
+
+| Hand | The last key counted | The first key counts | The bass also waits up to 60 ms |
+|---|---|---|---|
+| C rolled from the G below it, 45 ms between the keys | 75 ms | 47 ms | 38 ms, and begins 15 ms late |
+| C rolled from middle C, 45 ms between the keys | 166 ms | 78 ms | 62 ms, and begins 15 ms late |
+| the same low key once more | 0 ms | 0 ms | 0 ms, and begins 20 ms late |
+| a power chord after another one | 15 ms | 15 ms | 12 ms, and begins 18 ms late |
+
+So waiting would make the bass late for somebody who plays one or two keys, and save the
+others 16 ms at most.
 
 ## What the bass plays
 

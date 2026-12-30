@@ -163,7 +163,7 @@ first chord.
 
 | What you play | What the bass follows |
 |---|---|
-| three or more notes of a chord | that chord. You can turn it around to keep your hand in place, and the bass still plays the root |
+| three or more notes of a chord | that chord, also with a sixth, a seventh, or a ninth. You can turn it around to keep your hand in place, and the bass still plays the root |
 | two notes, with the lower one below middle C | a power chord, or a major or minor one |
 | one note below middle C | that note as the root |
 | one or two notes from middle C up | nothing, because that's a melody |
@@ -171,8 +171,10 @@ first chord.
 
 - **To play a melody, hold the chord and play above it.** The bass keeps its
   root while the keys of the chord are down. Three keys of a chord below middle
-  C always leave the right hand free, and nearer to middle C, a melody note
-  that you play together with the chord has to be more than a fourth above it.
+  C always leave the right hand free. Nearer to middle C, a melody note that you
+  play together with the chord, and at most a fourth above it, can turn it into
+  another one: E, G, and B with a C on top are C major 7. The bass goes back to
+  your chord with the next melody note.
   One key below middle C with no chord held is a new root, also when the
   sustain pedal is down.
 - **The last chord stays when you let go,** until the clock stops. So you can
@@ -181,6 +183,11 @@ first chord.
   chord, or play one that isn't in the chord, such as D under C, E, and G.
 - **A chord counts from the next eighth note on.** One that's up to 60 ms late
   still counts from the eighth before it, and the bass corrects its note.
+- **You can roll a chord up,** one key after the other from the lowest one, with
+  up to 150 ms between them, and hold them all. Keep an even pace: once three
+  keys are down, one that takes more than twice as long as the others is a
+  melody. The first key says from which eighth the chord counts. The bass finds
+  the chord while you play it, so begin a little before the beat.
 - **Without a `channel` in the entry, the bass listens to all of them but 10,**
   where pads usually send. If your pads send on another one, set `channel` to
   the one of the keys. A pad below middle C would otherwise be a root.
@@ -232,7 +239,7 @@ expression, and record the notes.
 | `pattern` or `muted` | The program runs on, and the change comes with the next bar. |
 | `image` | A new pod replaces the old one, and joins at the next bar. |
 | `clock`, `plays`, or `hears` | A new pod and a new claim replace the old ones. |
-| An upgrade or a restart of the operator | Nothing. The program plays on. |
+| An upgrade or a restart of the operator | Nothing. The program plays on. After an upgrade, a pod that hasn't started its program yet is replaced once. |
 
 The program's pod has the priority class `midi-program`, which is below
 every pod that has none. On a full machine, a recording takes its place.
@@ -262,6 +269,11 @@ every pod that has none. On a full machine, a recording takes its place.
 If `Ready` is `True` and you hear nothing, check that the clock runs
 (`kubectl get midiclocks`), that `muted` isn't set, and that the
 instrument plays a note on this channel from a keyboard.
+
+The `Event` `ForeignReader` names a program that reads the notes from
+the machine's MIDI router. [Share a
+beat](https://liken.sh/midi/docs/guides/share-a-beat/#when-another-program-reads-the-clock)
+says what it can do and how to find it.
 
 A bass is also silent until it hears a chord, and again after each Stop of
 the clock unless the keys are still down. Its log then says "Silent until

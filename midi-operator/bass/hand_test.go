@@ -153,6 +153,133 @@ func TestAMelodyNoteThatComesWithTheChord(t *testing.T) {
 	}
 }
 
+// Up to a fourth above the chord, a melody note that comes with it can be a
+// ninth or an eleventh. These notes make no seventh chord with the triad, which
+// would be another name for the same keys.
+func TestAMelodyNoteCloseAboveTheChordThatComesWithIt(t *testing.T) {
+	cases := []struct {
+		name string
+		keys []int
+		root int
+	}{
+		{"C on its third, with a D", []int{64, 67, 72, 74}, 0},
+		{"C on its third, with an F", []int{64, 67, 72, 77}, 0},
+		{"C on its fifth, with an F", []int{55, 60, 64, 65}, 0},
+		{"G on its third, with an A", []int{59, 62, 67, 69}, 7},
+		{"G on its third, with a C", []int{59, 62, 67, 72}, 7},
+		{"F on its fifth, with a B flat", []int{60, 65, 69, 70}, 5},
+		{"A minor on its third, with a B", []int{60, 64, 69, 71}, 9},
+		{"A minor on its third, with a D", []int{60, 64, 69, 74}, 9},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPianist()
+			p.press(c.keys...)
+			p.wait(100 * ms)
+			if got := p.root(); got != [2]int{c.root, c.root} {
+				t.Errorf("%v: root and bass are %v, want %d", c.keys, got, c.root)
+			}
+		})
+	}
+}
+
+// A chord that somebody rolls up has the root of all its notes. The first three
+// can have a name of their own.
+func TestAChordThatIsRolledUpSlowly(t *testing.T) {
+	cases := []struct {
+		name string
+		keys []int
+		root int
+	}{
+		{"G7 on its third", []int{59, 62, 65, 67}, 7},
+		{"C7 on its third", []int{64, 67, 70, 72}, 0},
+		{"C major 7 on its third", []int{64, 67, 71, 72}, 0},
+		{"G7 on its root", []int{55, 59, 62, 65}, 7},
+	}
+	for _, c := range cases {
+		for _, gaps := range [][3]time.Duration{{10 * ms, 10 * ms, 10 * ms}, {45 * ms, 45 * ms, 45 * ms}, {30 * ms, 40 * ms, 70 * ms}, {100 * ms, 100 * ms, 100 * ms}} {
+			t.Run(fmt.Sprintf("%s, %v apart", c.name, gaps), func(t *testing.T) {
+				p := newPianist()
+				p.press(c.keys[0])
+				for i, gap := range gaps {
+					p.wait(gap)
+					p.press(c.keys[i+1])
+				}
+				p.wait(100 * ms)
+				if got := p.root(); got != [2]int{c.root, c.root} {
+					t.Errorf("root and bass are %v, want %d", got, c.root)
+				}
+			})
+		}
+	}
+}
+
+// A melody note above a chord moves no root, also when it comes so soon that it
+// could be the next key of a roll, and nobody has asked for the chord yet.
+func TestAMelodyNoteSoonAfterTheChord(t *testing.T) {
+	cases := []struct {
+		name       string
+		gap, after time.Duration
+	}{
+		{"a chord whose keys go down together", 0, 60 * ms},
+		{"one whose keys are a little apart", 8 * ms, 60 * ms},
+		{"one whose keys are 17 ms apart", 17 * ms, 110 * ms},
+		{"one whose keys are 25 ms apart", 25 * ms, 60 * ms},
+		{"one whose keys are 35 ms apart", 35 * ms, 75 * ms},
+		{"a quick roll", 45 * ms, 110 * ms},
+		{"a slow roll", 100 * ms, rolling + 10*ms},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, v := range voicings(53, 67, 0) {
+				for note := v.top() + 1; note <= v.top()+14; note++ {
+					p := newPianist()
+					for _, key := range v.keys {
+						p.wait(c.gap)
+						p.press(key)
+					}
+					p.wait(c.after)
+					p.press(note)
+					p.wait(100 * ms)
+					if got := p.root(); got != [2]int{v.root, v.root} {
+						t.Errorf("%v, and then %d: root and bass are %v, want %d", v.keys, note, got, v.root)
+					}
+				}
+			}
+		})
+	}
+}
+
+// The hand moves to a chord with one or two fingers, or puts one down after a low
+// key, and a melody follows soon.
+func TestAMelodyNoteSoonAfterAMove(t *testing.T) {
+	cases := []struct {
+		name             string
+		held, up, struck []int
+		note             int
+		want             [2]int
+	}{
+		{"Csus4 to C with one finger, and an A", []int{55, 60, 65}, []int{65}, []int{64}, 69, [2]int{0, 0}},
+		{"G to C with two fingers, and an A", []int{55, 59, 62}, []int{59, 62}, []int{60, 64}, 69, [2]int{0, 0}},
+		{"a low E, then C, and an A", []int{52}, nil, []int{60, 64, 67}, 69, [2]int{0, 0}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPianist()
+			p.press(c.held...)
+			p.wait(125 * ms)
+			p.lift(c.up...)
+			p.press(c.struck...)
+			p.wait(110 * ms)
+			p.press(c.note)
+			p.wait(100 * ms)
+			if got := p.root(); got != c.want {
+				t.Errorf("root and bass are %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // The keys go down and up at 0 ms, 500 ms, and so on, and the root and the bass
 // are read after each step.
 func TestTheChordOfAHand(t *testing.T) {

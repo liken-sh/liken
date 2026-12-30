@@ -20,6 +20,12 @@ const (
 	// one, at most. The keys of a melody are further from the chord below it.
 	reach = 5
 
+	// rolling is the longest time between two fingers of a chord that somebody
+	// rolls up, and uneven is how many times longer than the others one can be.
+	// Hands put the keys of a chord down a little apart, and a melody follows.
+	rolling = 150 * time.Millisecond
+	uneven  = 2
+
 	drumChannel = 9 // channel 10
 )
 
@@ -30,14 +36,18 @@ type hand struct {
 	message [2]byte
 	length  int
 
-	down    [128]uint16 // the channels on which each key is down
-	struck  chord.Keys  // the keys of the newest chord, also after they went up
-	last    time.Time   // when the last key went down
-	changed bool        // The keys may name another chord than found.
+	down    [128]uint16   // the channels on which each key is down
+	struck  chord.Keys    // the keys of the newest chord, also after they went up
+	last    time.Time     // when the last key went down
+	climb   chord.Keys    // the keys that went down from the bottom up, as in a roll
+	first   time.Time     // when the first of them went down
+	widest  time.Duration // the longest time between two of them
+	changed bool          // The keys may name another chord than found.
 
 	found chord.Chord
 	known bool
 	held  chord.Keys // the lowest keys that give found its bass note
+	began time.Time  // the first of the climb that gave them
 }
 
 const anyChannel = 0xFF
@@ -79,12 +89,66 @@ func (h *hand) receive(at time.Time, b byte) {
 }
 
 func (h *hand) press(at time.Time, key byte, on uint16) {
+	climbs := h.climbs(at, key)
 	if at.Sub(h.last) > settling {
 		h.chord(at) // Nobody may have asked for the last chord yet.
 		h.struck = chord.Keys{}
 	}
-	h.struck[key], h.last, h.changed = true, at, true
+	if climbs {
+		h.widest = max(h.widest, at.Sub(h.last))
+	} else {
+		h.climb, h.first, h.widest = chord.Keys{}, at, 0
+	}
+	h.struck[key], h.climb[key], h.last, h.changed = true, true, at, true
 	h.down[key] |= on
+}
+
+// climbs says whether the key can be the next one of a chord that somebody
+// rolls up: it comes soon, and above the others, which are all still down. Once
+// three notes are a chord, a key that takes much longer than they did is a
+// melody.
+func (h *hand) climbs(at time.Time, key byte) bool {
+	gap, pace := at.Sub(h.last), h.widest
+	if h.together() {
+		pace = min(pace, settling)
+	}
+	if gap > rolling || gap > settling && gap > uneven*pace && (h.together() || h.holdsChord()) {
+		return false
+	}
+	for each, is := range h.climb {
+		if is && each >= int(key) {
+			return false
+		}
+	}
+	return h.holdsClimb()
+}
+
+func (h *hand) holdsClimb() bool {
+	for key, is := range h.climb {
+		if is && h.down[key] == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// holdsChord says whether three different notes are down. Some can be from the
+// chord before, when a hand moves only one or two fingers.
+func (h *hand) holdsChord() bool {
+	var down chord.Keys
+	for key, channels := range h.down {
+		down[key] = channels != 0
+	}
+	return down.Notes() >= 3
+}
+
+// together says whether the newest keys are a chord that went down at once.
+func (h *hand) together() bool { return h.struck.Notes() >= 3 }
+
+// rolls says whether somebody rolls up a chord and holds it. Two keys that overlap can be a
+// left hand that walks, and a chord after a low key has a beat of its own.
+func (h *hand) rolls() bool {
+	return h.climb.Notes() >= 3 && !h.together() && h.holdsClimb()
 }
 
 func (h *hand) lift(at time.Time, key byte, on uint16) {
@@ -147,7 +211,7 @@ func (h *hand) take() {
 	}
 	// The keys of a melody never become a part of the chord below it.
 	if !h.known || !h.underMelody() {
-		h.held = base(h.keys(), found)
+		h.held, h.began = base(h.keys(), found), h.first
 	}
 	h.found, h.known = found, true
 }
@@ -193,9 +257,9 @@ func (h *hand) named() (chord.Chord, bool) {
 }
 
 // underMelody says whether the last chord is still held, and all other keys are
-// above it.
+// above it. While somebody still rolls that chord up, they are a part of it.
 func (h *hand) underMelody() bool {
-	if h.held.Notes() < 3 {
+	if h.held.Notes() < 3 || h.first.Equal(h.began) {
 		return false
 	}
 	keys, above := h.keys(), true
