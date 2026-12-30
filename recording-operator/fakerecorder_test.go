@@ -60,6 +60,8 @@ type fakeRecorders struct {
 	// player answers in the pods whose name says so.
 	player *fakePlayer
 	tuners *fakeTuners
+	// conductor answers in the pods whose name says so, once follow-clock runs.
+	conductor *fakeConductor
 }
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
@@ -67,6 +69,7 @@ func startFakeRecorders(t *testing.T) *fakeRecorders {
 	f.current, f.backing = f.lines[lineConnecting], f.lines[lineConnecting]
 	f.splitter = newFakeSplitter(t)
 	f.player = newFakePlayer(t)
+	f.conductor = newFakeConductor()
 	f.server = apiservertest.Start(t, f)
 	return f
 }
@@ -79,6 +82,9 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Unlock()
 	if isTuner(r.URL.Host) {
 		down = f.tuners.at(r.URL.Host) == nil
+	}
+	if isConductor(r.URL.Host) {
+		down = f.conductor.program() == nil
 	}
 	if down {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
@@ -96,6 +102,10 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if isTuner(r.Host) {
 		f.tuners.ServeHTTP(w, r)
+		return
+	}
+	if isConductor(r.Host) {
+		f.conductor.program().ServeHTTP(w, r)
 		return
 	}
 	if strings.Contains(r.Host, "-player") {

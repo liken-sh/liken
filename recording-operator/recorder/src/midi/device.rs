@@ -54,6 +54,7 @@ struct Status {
 }
 
 const INPUT: libc::c_int = 1;
+const OUTPUT: libc::c_int = 0;
 
 /// `SNDRV_RAWMIDI_MODE_FRAMING_TSTAMP` with
 /// `SNDRV_RAWMIDI_MODE_CLOCK_MONOTONIC`.
@@ -69,6 +70,8 @@ const USER_PROTOCOL: libc::Ioctl = request(1, 0x02, mem::size_of::<libc::c_int>(
 const PARAMS: libc::Ioctl = request(3, 0x10, mem::size_of::<Params>());
 /// `_IOWR('W', 0x20, struct snd_rawmidi_status)`
 const STATUS: libc::Ioctl = request(3, 0x20, mem::size_of::<Status>());
+/// `_IOW('W', 0x30, int)`
+const DROP: libc::Ioctl = request(1, 0x30, mem::size_of::<libc::c_int>());
 
 /// The number of an ioctl of the raw MIDI interface, as `_IOC` makes it.
 const fn request(direction: u32, number: u32, bytes: usize) -> libc::Ioctl {
@@ -185,6 +188,30 @@ fn ask_for_frames(file: &File) -> io::Result<()> {
         check(libc::ioctl(file, USER_PROTOCOL, &raw const protocol))?;
         check(libc::ioctl(file, PARAMS, &raw mut params))
     }
+}
+
+/// Sets the size of the kernel's buffer for a device that this program writes
+/// to. Closing the device then sends no Active Sensing. Linux would send one by
+/// default, and an instrument that gets it ends its notes when no other follows.
+pub fn prepare_output(file: &File, buffer_size: usize) {
+    let mut params = Params {
+        stream: OUTPUT,
+        buffer_size,
+        avail_min: 1,
+        no_active_sensing: 1,
+        ..Params::default()
+    };
+    // SAFETY: PARAMS reads and writes a `struct snd_rawmidi_params`, and the
+    // pointer is valid for the call. When a kernel refuses it, the device
+    // keeps its own settings and works all the same.
+    unsafe { libc::ioctl(file.as_raw_fd(), PARAMS, &raw mut params) };
+}
+
+/// Forgets what is still in the kernel's buffer of a device.
+pub fn drop_output(file: &File) {
+    let stream = OUTPUT;
+    // SAFETY: DROP reads an int from the pointer, which is valid for the call.
+    unsafe { libc::ioctl(file.as_raw_fd(), DROP, &raw const stream) };
 }
 
 /// Returns the time of a frame in nanoseconds, and its bytes. Returns `None`

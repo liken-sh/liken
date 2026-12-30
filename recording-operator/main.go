@@ -2,8 +2,9 @@
 // Recording, it runs one recorder on the machine that has the audio
 // interface, and moves the finished files to the archive when the session
 // ends. With the argument control, it is the part of a Recorder's screen
-// that reads the keyboard, and with the argument tuner, it finds the pitch of
-// what people play.
+// that reads the keyboard, with the argument tuner, it finds the pitch of what
+// people play, and with the argument follow-clock, it tells the conductor of a
+// MidiClock what its Recorder says.
 package main
 
 import (
@@ -41,6 +42,8 @@ func main() {
 		command = runControl
 	case len(os.Args) > 1 && os.Args[1] == tunerCommand:
 		command = runTuner
+	case len(os.Args) == 2 && os.Args[1] == followClockCommand:
+		command = runFollowClock
 	}
 	if err := command(); err != nil {
 		fmt.Fprintf(os.Stderr, "recording-operator: %v\n", err)
@@ -137,6 +140,28 @@ func runTuner() error {
 	return newTunerProgram(ctx, wish, clusterAudio(), func(line string) {
 		fmt.Fprintf(os.Stderr, "recording-operator tuner: %s\n", line)
 	}).serve(listener)
+}
+
+// runFollowClock runs follow-clock (followclock.go) in the pod of a conductor.
+func runFollowClock() error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	recorder, namespace := os.Getenv(recorderNameVariable), os.Getenv(podNamespaceVariable)
+	if recorder == "" || namespace == "" {
+		return fmt.Errorf("%s and %s must be set", recorderNameVariable, podNamespaceVariable)
+	}
+	watcher, err := informer.InCluster()
+	if err != nil {
+		return fmt.Errorf("building the watch client: %w", err)
+	}
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", statePort))
+	if err != nil {
+		return fmt.Errorf("listening for the operator: %w", err)
+	}
+	return newClockFollower(dialConductor, func(line string) {
+		fmt.Fprintf(os.Stderr, "recording-operator follow-clock: %s\n", line)
+	}).run(ctx, watcher, namespace, recorder, listener)
 }
 
 // recorderTransport connects to the recorders' pods. The deadlines bound

@@ -1,0 +1,442 @@
+//! What the conductor does: it starts the clock, sends each tick at its frame,
+//! and stops.
+//!
+//! The desk has no thread and no clock of its own. [`Desk::turn`] does what is
+//! due, and says how long nothing else will be.
+
+use std::io;
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
+
+use playback::client::{Reading, Trouble};
+
+use crate::conductor::bars::{Bars, Place};
+use crate::conductor::board::Board;
+use crate::conductor::cable::Cable;
+use crate::conductor::contract::{
+    Bar, Change, Command, Entry, Phase, Reason, RunEnd, State, Tempo,
+};
+use crate::conductor::message::{START, TICK, bar_marker, time_signature};
+use crate::conductor::sink::{Clock, Heard, measure};
+
+/// How long a start waits for the Sink. Nobody expects a clock that starts
+/// later than that. PipeWire's client says after 5 seconds what is missing, and
+/// this is longer, so that the message has it.
+const PATIENCE: Duration = Duration::from_secs(6);
+
+/// How long the Sink's clock can say nothing. Until then the ticks go on by
+/// time.
+const SILENCE: Duration = Duration::from_millis(500);
+
+/// How late a tick can be before the clock ends. After half a second without a
+/// tick, the followers take the clock for gone. Until then the late ticks go out
+/// at once, because the followers count them.
+const LATEST: Duration = Duration::from_millis(500);
+
+/// The time between the first Bar Marker and the first tick, in nanoseconds.
+const LEAD: f64 = 20e6;
+
+/// The most changes that the state lists.
+const MOST_CHANGES: usize = 1_000;
+
+/// Opens the MIDI device.
+pub type Open = Box<dyn Fn() -> io::Result<Box<dyn Cable>> + Send>;
+
+/// Opens the stream to the Sink, or closes it.
+pub type Stream = Box<dyn Fn(bool) + Send>;
+
+/// What the desk works with.
+pub struct Room {
+    pub commands: Receiver<Command>,
+    pub readings: rtrb::Consumer<Reading>,
+    pub open: Open,
+    pub stream: Stream,
+    pub trouble: Trouble,
+    pub board: Board,
+    /// The name of the Sink's node, for the messages.
+    pub sink: String,
+}
+
+/// Why the clock ends without somebody who stops it.
+type End = (Reason, String);
+
+/// A start whose stream opens.
+struct Starting {
+    since: u64,
+    clock: Option<Clock>,
+    tempo: Tempo,
+    cable: Box<dyn Cable>,
+}
+
+/// The clock while it sends ticks.
+struct Running {
+    clock: Clock,
+    /// `CLOCK_MONOTONIC` of the last reading.
+    heard: u64,
+    /// The Sink's clock after a break, while it's measured. `clock` counts on
+    /// until then, so the ticks stay in time.
+    coming: Option<Clock>,
+    bars: Bars,
+    is_stopping: bool,
+    cable: Box<dyn Cable>,
+    late: Lateness,
+}
+
+impl Running {
+    /// Goes over to the clock that began after a break, at the next beat after it
+    /// is measured. That tick keeps its time.
+    fn take_new_clock(&mut self) -> bool {
+        let Some(coming) = self.coming.filter(Clock::is_settled) else {
+            return false;
+        };
+        if !self.bars.begins_beat() {
+            return false;
+        }
+        let time = self.clock.time(self.bars.next());
+        self.bars.move_to(coming.rate, coming.frame(time));
+        (self.clock, self.coming) = (coming, None);
+        eprintln!("conductor: the clock of the Sink began anew, and the ticks follow it");
+        true
+    }
+}
+
+enum Now {
+    Stopped,
+    Starting(Starting),
+    Running(Running),
+}
+
+pub struct Desk {
+    room: Room,
+    now: Now,
+    state: State,
+    /// The bars and the changes that went out in this turn.
+    news: Vec<News>,
+}
+
+struct News {
+    place: Place,
+    nanoseconds: u64,
+    sample_rate: u32,
+    is_new_clock: bool,
+}
+
+/// How late the ticks were, in nanoseconds.
+#[derive(Default)]
+struct Lateness {
+    ticks: u32,
+    sum: u64,
+    most: u64,
+}
+
+impl Lateness {
+    fn add(&mut self, late: u64) {
+        self.ticks += 1;
+        self.sum += late;
+        self.most = self.most.max(late);
+    }
+
+    fn describe(&self) -> String {
+        let mean = self.sum as f64 / f64::from(self.ticks.max(1));
+        format!(
+            "{} ticks went out {:.2} ms after their time in the mean, and {:.2} ms at most",
+            self.ticks,
+            mean / 1e6,
+            self.most as f64 / 1e6
+        )
+    }
+}
+
+impl Desk {
+    pub fn new(room: Room) -> Self {
+        room.board.publish(State::default());
+        Self {
+            room,
+            now: Now::Stopped,
+            state: State::default(),
+            news: Vec::new(),
+        }
+    }
+
+    /// Does what is due at `now`, which is `CLOCK_MONOTONIC` in nanoseconds, and
+    /// returns how long the next thing takes. A bell ends that wait early.
+    pub fn turn(&mut self, now: u64) -> Duration {
+        while let Ok(command) = self.room.commands.try_recv() {
+            self.obey(command, now);
+        }
+        let ended = match &mut self.now {
+            Now::Stopped => {
+                while self.room.readings.pop().is_ok() {}
+                return Duration::MAX;
+            }
+            Now::Starting(_) => self.settle(now),
+            Now::Running(_) => self.tick(now),
+        };
+        self.report();
+        match ended {
+            Ok(rest) => rest,
+            Err(end) => {
+                self.end(end, now);
+                Duration::ZERO
+            }
+        }
+    }
+
+    /// Ends the clock at once, because the program ends.
+    pub fn close(&mut self, now: u64) {
+        if !matches!(self.now, Now::Stopped) {
+            let message = "The conductor's pod is ending".into();
+            self.end(Some((Reason::Ending, message)), now);
+        }
+    }
+
+    fn obey(&mut self, command: Command, now: u64) {
+        match (command, &mut self.now) {
+            (Command::Start { run, tempo }, Now::Stopped) => {
+                if self.state.run.as_deref() != Some(&run) {
+                    self.start(run, tempo, now);
+                }
+            }
+            // The clock runs already.
+            (Command::Start { .. }, _) => {}
+            (Command::Change { tempo }, Now::Starting(starting)) => starting.tempo = tempo,
+            (Command::Change { tempo }, Now::Running(running)) => running.bars.wish(tempo),
+            (Command::Stop { now: false }, Now::Running(running)) => {
+                running.is_stopping = true;
+                self.state.state = Phase::Stopping;
+                self.publish();
+            }
+            (Command::Stop { .. }, Now::Starting(_) | Now::Running(_)) => self.end(None, now),
+            (Command::Change { .. } | Command::Stop { .. }, Now::Stopped) => {}
+        }
+    }
+
+    fn start(&mut self, run: String, tempo: Tempo, now: u64) {
+        self.state = State {
+            state: Phase::Starting,
+            run: Some(run),
+            changes: std::mem::take(&mut self.state.changes),
+            ..State::default()
+        };
+        match (self.room.open)() {
+            Ok(cable) => {
+                self.now = Now::Starting(Starting {
+                    since: now,
+                    clock: None,
+                    tempo,
+                    cable,
+                });
+                (self.room.stream)(true);
+                self.publish();
+            }
+            Err(error) => {
+                let message = format!("Opening the MIDI device of the clock failed: {error}");
+                self.end(Some((Reason::DeviceFailed, message)), now);
+            }
+        }
+    }
+
+    /// Measures the Sink's clock, and begins the count-in.
+    fn settle(&mut self, now: u64) -> Result<Duration, Option<End>> {
+        let Now::Starting(starting) = &mut self.now else {
+            return Ok(Duration::ZERO);
+        };
+        while let Ok(reading) = self.room.readings.pop() {
+            measure(&mut starting.clock, &reading);
+        }
+        let Some(clock) = starting.clock.filter(Clock::is_settled) else {
+            let waited = Duration::from_nanos(now.saturating_sub(starting.since));
+            if waited < PATIENCE {
+                return Ok(PATIENCE - waited);
+            }
+            let message = self.room.trouble.get().unwrap_or_else(|| {
+                let sink = &self.room.sink;
+                let seconds = PATIENCE.as_secs();
+                format!("The Sink {sink} gave no clock for {seconds} seconds")
+            });
+            return Err(Some((Reason::SinkMissing, message)));
+        };
+        let first = clock.frame(now as f64 + LEAD);
+        let mut bars = Bars::new(starting.tempo, clock.rate, first);
+        let (number, meter) = bars.announce();
+        let mut message = Vec::new();
+        announce(&mut message, number, meter);
+        starting.cable.send(&message).map_err(refused)?;
+
+        self.state.state = Phase::Running;
+        self.now = match std::mem::replace(&mut self.now, Now::Stopped) {
+            Now::Starting(starting) => Now::Running(Running {
+                clock,
+                heard: now,
+                coming: None,
+                bars,
+                is_stopping: false,
+                cable: starting.cable,
+                late: Lateness::default(),
+            }),
+            other => other,
+        };
+        Ok(Duration::ZERO)
+    }
+
+    /// Sends the ticks that are due.
+    fn tick(&mut self, now: u64) -> Result<Duration, Option<End>> {
+        let Now::Running(running) = &mut self.now else {
+            return Ok(Duration::ZERO);
+        };
+        while let Ok(reading) = self.room.readings.pop() {
+            running.heard = now;
+            if running.clock.hear(&reading) == Heard::Good {
+                running.coming = None;
+            } else {
+                measure(&mut running.coming, &reading);
+            }
+        }
+        let silent = Duration::from_nanos(now.saturating_sub(running.heard));
+        if silent > SILENCE {
+            // The client says what is missing only after some seconds.
+            let sink = &self.room.sink;
+            let message = format!("The Sink {sink} is gone, or its clock stands still");
+            return Err(Some((Reason::SinkLost, message)));
+        }
+        let mut message = Vec::with_capacity(32);
+        loop {
+            let due = running.clock.time(running.bars.next()) as u64;
+            if due > now {
+                return Ok(Duration::from_nanos(due - now).min(SILENCE - silent));
+            }
+            let late = Duration::from_nanos(now - due);
+            if late >= LATEST {
+                let message = format!(
+                    "The conductor got no time from the machine for {:.1} seconds",
+                    late.as_secs_f64()
+                );
+                return Err(Some((Reason::Late, message)));
+            }
+            if running.is_stopping && running.bars.begins_bar() {
+                return Err(None);
+            }
+            let is_new_clock = running.take_new_clock();
+            message.clear();
+            message.push(TICK);
+            let place = running.bars.step();
+            if running.bars.begins_bar() && !running.is_stopping {
+                let (number, meter) = running.bars.announce();
+                announce(&mut message, number, meter);
+            }
+            running.cable.send(&message).map_err(refused)?;
+            running.late.add(now - due);
+            if place.is_line() || place.changed.is_some() {
+                self.news.push(News {
+                    place,
+                    nanoseconds: due,
+                    sample_rate: running.clock.rate,
+                    is_new_clock,
+                });
+            }
+        }
+    }
+
+    /// Tells the readers what went out. More than one place is new only after a
+    /// stall.
+    fn report(&mut self) {
+        if self.news.is_empty() {
+            return;
+        }
+        let run = self.state.run.clone().unwrap_or_default();
+        for news in self.news.drain(..) {
+            let (place, nanoseconds) = (news.place, news.nanoseconds);
+            if let Some(tempo) = place.changed {
+                self.state.tempo = Some(tempo);
+                let change = Entry::Change(Change {
+                    run: run.clone(),
+                    bar: place.bar,
+                    beat: place.beat + 1,
+                    position: place.frame,
+                    nanoseconds,
+                    sample_rate: news.sample_rate,
+                    new_clock: news.is_new_clock,
+                    tempo,
+                });
+                add(&mut self.state.changes, change);
+            }
+            if place.is_line() {
+                self.state.bar = Some(Bar {
+                    number: place.bar,
+                    position: place.frame,
+                    nanoseconds,
+                });
+            }
+        }
+        self.publish();
+    }
+
+    /// Ends what runs, with a Stop when anything went out.
+    fn end(&mut self, end: Option<End>, now: u64) {
+        if let Now::Running(running) = &mut self.now {
+            running.cable.stop();
+            eprintln!("conductor: {}", running.late.describe());
+            // A run that ends before its first tick has no entry.
+            let changes = &mut self.state.changes;
+            if let Some(Entry::Change(Change { run, .. })) = changes.last()
+                && self.state.run.as_ref() == Some(run)
+            {
+                let run = run.clone();
+                let (next, clock) = (running.bars.next(), &running.clock);
+                let position = next.min(clock.frame(now as f64));
+                let end = RunEnd {
+                    run,
+                    end: true,
+                    position,
+                    nanoseconds: clock.time(position) as u64,
+                };
+                add(changes, Entry::End(end));
+            }
+        }
+        self.now = Now::Stopped;
+        (self.room.stream)(false);
+        if let Some((_, message)) = &end {
+            eprintln!("conductor: the clock ended: {message}");
+        }
+        self.state.state = Phase::Stopped;
+        (self.state.reason, self.state.message) = end.unzip();
+        self.publish();
+    }
+
+    fn publish(&self) {
+        self.room.board.publish(self.state.clone());
+    }
+}
+
+fn add(changes: &mut Vec<Entry>, entry: Entry) {
+    if changes.len() == MOST_CHANGES {
+        changes.remove(0);
+    }
+    changes.push(entry);
+}
+
+/// Adds what the followers have to know before a bar begins. Start comes after
+/// the count-in.
+fn announce(message: &mut Vec<u8>, number: i32, meter: (u8, u8)) {
+    message.extend(time_signature(meter));
+    message.extend(bar_marker(number));
+    if number == 1 {
+        message.push(START);
+    }
+}
+
+fn refused(error: io::Error) -> Option<End> {
+    Some(match error.kind() {
+        io::ErrorKind::WouldBlock => (
+            Reason::DeviceFull,
+            "The MIDI device of the clock takes no more bytes, because a program that follows the clock doesn't read them".into(),
+        ),
+        _ => (
+            Reason::DeviceFailed,
+            format!("Writing to the MIDI device of the clock failed: {error}"),
+        ),
+    })
+}
+
+#[cfg(test)]
+mod tests;

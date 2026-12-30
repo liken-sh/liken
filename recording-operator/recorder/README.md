@@ -1,9 +1,10 @@
 # `recorder`
 
 `recorder` records the tracks of a session from PipeWire, with the notes of
-its instruments, and archives them. `recording-operator` runs it in three
-places: the pod that records, the `Job` that moves or deletes the finished
-files, and the pod that serves notes between sessions. The files in `testdata/`
+its instruments, and archives them. `recording-operator` runs it in the pod that
+records, in the `Job` that moves or deletes the finished files, and in the pod
+that serves notes between sessions. Two more pods play the layers of a song and
+send a MIDI clock. The files in `testdata/`
 are complete examples of everything that passes between the operator and
 this program. The tests here check that the program reads and writes
 exactly those files, and the operator's tests can use the same ones.
@@ -18,16 +19,18 @@ exactly those files, and the operator's tests can use the same ones.
 | `recorder listen` | Serves `GET /notes` until `SIGTERM`, and saves nothing |
 | `recorder play` | Plays the layers of a song until `SIGTERM`. [`PLAYER.md`](PLAYER.md) has its contract |
 | `recorder measure` | Finds how long a sound takes through the mixer. It is in the same file |
+| `recorder conduct` | Sends a MIDI clock until `SIGTERM`. [`CONDUCTOR.md`](CONDUCTOR.md) has its contract |
 
 | Flag | Command | Default |
 | --- | --- | --- |
 | `--session PATH` | `record`, `archive`, `discard` | `/etc/recorder/session.json` |
-| `--outbox PATH` | all but `listen` and `measure` | `/outbox` |
+| `--outbox PATH` | all but `listen`, `measure`, and `conduct` | `/outbox` |
 | `--archive PATH` | `archive`, `play` | `/archive` |
 | `--port NUMBER` | `record`, `listen`, `play` | `8080` |
-| `--report PATH` | all but `play` | `/dev/termination-log` |
+| `--report PATH` | all but `play` and `conduct` | `/dev/termination-log` |
 | `--source-node NAME`, `--return CHANNELS` | `play`, `measure` | Required |
 | `--in CHANNEL` | `measure` | Required |
+| `--socket PATH` | `conduct` | `/run/conductor/clock.sock` |
 
 `record` reads the name of the source's node from `PIPEWIRE_NODE`, and
 the path of PipeWire's socket from `PIPEWIRE_REMOTE`. The claim for the
@@ -783,6 +786,10 @@ docker buildx bake recording-operator-recorder --load \
   --set recording-operator-recorder.tags=recorder-smoke
 recording-operator/recorder/smoke/play.sh <recorder image> recorder-smoke <audio-operator image>
 ```
+
+`smoke/conduct.sh` takes the same three images. Run it after a change to
+`src/conductor/`. It prints how far each tick is from its frame, with cycles of
+several lengths.
 
 `smoke/play.sh` plays clicks and layers with `recorder play` through a virtual mixer
 while `recorder record` records them. It prints how far each sound is from the

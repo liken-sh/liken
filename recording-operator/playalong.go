@@ -21,20 +21,21 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// settlePlayback takes the splitter and the player of a Recorder one step
-// further. After that, it removes the claims for a Sink that neither of them
-// needs.
+// settlePlayback takes the splitter, the player, and the conductor of a Recorder
+// one step further. After that, it removes the claims for a Sink that none of
+// them needs.
 func (o *operator) settlePlayback(r *recording.Recorder, c *cluster, mutes muteAccess) error {
 	if r.Metadata.DeletionTimestamp != nil {
 		return nil
 	}
 	ofSplitter, splitting := o.settlePlayAlong(r, c, mutes)
 	ofPlayer, playing := o.settleLayers(r, c, mutes)
-	if err := errors.Join(splitting, playing); err != nil {
+	ofConductor, conducting := o.settleClock(r, c)
+	if err := errors.Join(splitting, playing, conducting); err != nil {
 		// What the programs need isn't known now.
 		return err
 	}
-	return o.removeClaims(r, componentSplitter, append(ofSplitter, ofPlayer...)...)
+	return o.removeClaims(r, componentSplitter, slices.Concat(ofSplitter, ofPlayer, ofConductor)...)
 }
 
 // settlePlayAlong takes the splitter of a Recorder one step further, and

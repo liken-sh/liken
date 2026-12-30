@@ -10,7 +10,8 @@
 //! [`beside`] is all that the writer tells anyone else. From there, a thread
 //! of its own keeps the [`notes`] of the [`midi`] ports and the [`overview`]
 //! of the session. [`listen`] is a command that only serves notes, and
-//! [`player`] one that plays the layers of a song.
+//! [`player`] one that plays the layers of a song. [`conductor`] sends a MIDI
+//! clock at the speed of the interface.
 
 pub mod align;
 pub mod archive;
@@ -18,6 +19,7 @@ pub mod backlog;
 pub mod beside;
 pub mod capture;
 pub mod clock;
+pub mod conductor;
 pub mod copy;
 pub mod discard;
 pub mod gaps;

@@ -1,0 +1,178 @@
+# `recorder conduct`
+
+`recorder conduct` sends a MIDI clock at the speed of an audio interface, so that
+sequencers and drum machines play in time with recorded layers. The messages are the
+ones of [`MidiClock`](../../midi-operator/plans/02-a-clock-and-sequencers.md).
+
+`recording-operator` runs it in a pod of its own, with the claims for the mixer's
+`Sink` and for the `Destination` of a `MidiClock`. A second container of the pod,
+`follow-clock`, watches the `Recorder` and says when to start and how fast. This program
+has no token for the API server. The files `testdata/conduct-*` are examples of
+everything that passes between the two, and the tests of both sides use the same ones.
+
+## The command
+
+`recorder conduct` runs until `SIGTERM`. It then sends Stop at once, and ends.
+
+| Variable | What it is |
+| --- | --- |
+| `PIPEWIRE_NODE`, `PIPEWIRE_REMOTE` | The name of the `Sink`'s node, and the path of PipeWire's socket. The claim for the `Sink` sets both |
+| `MIDI_DEVICE_CLOCK` | The path of the raw MIDI device. The claim for the `Destination` sets it, when its request is named `clock` |
+
+The one flag is `--socket PATH`, the path of the Unix socket. The default is
+`/run/conductor/clock.sock`, and the pod mounts an `emptyDir` at `/run/conductor` in both
+containers.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | It was stopped |
+| 1 | The socket can't be created |
+| 2 | The command line is wrong, or a claim is missing |
+
+A `Sink` or a MIDI device that is gone doesn't end the program. It ends the clock, and
+the next start tries again.
+
+## The socket
+
+`recorder conduct` listens, and `follow-clock` connects. Each side sends one JSON object
+in each line, of at most 4096 bytes from `follow-clock`. When the connection ends, the
+clock goes on as it is. So `follow-clock` can restart, connect again, and read what runs.
+
+### What `follow-clock` sends
+
+[`testdata/conduct-commands.jsonl`](testdata/conduct-commands.jsonl) has an example of
+each line.
+
+| `do` | What happens |
+| --- | --- |
+| `start` | The clock starts, with one bar of count-in. While it runs, a `start` does nothing |
+| `change` | Another tempo counts from the next beat, and another meter from the next bar, with its tempo. When a change comes in the last tick of a bar, its meter waits for one bar more, because the followers have the meter of the next bar already |
+| `stop` | The clock stops at the end of the bar, or at once with `"now": true` |
+
+| Field | What it is |
+| --- | --- |
+| `run` | A name for this start, which is the `startAt` of the `Recorder`. A `start` with the `run` that the state has does nothing, so it can be sent again after a new connection |
+| `beatsPerMinute` | From 40 to 240. It counts the beats of the meter, so it counts eighths in 6/8 |
+| `beats`, `unit` | The meter: 1 to 32 beats, and the unit 2, 4, 8, or 16 |
+
+`change` has the last three fields, always together. This program doesn't know the time of
+day, so `follow-clock` decides whether a `startAt` is too old.
+
+A line that isn't one of these changes nothing. The answer is one line with `refused`,
+which says why.
+
+### What the conductor sends
+
+The state comes in one line as soon as a client connects, after each change, at the
+first tick of each bar, and every 10 seconds.
+[`testdata/conduct-state.jsonl`](testdata/conduct-state.jsonl) has an example of each.
+
+| Field | What it is |
+| --- | --- |
+| `state` | `stopped`, `starting` while the stream to the `Sink` opens, `running` from the first tick on, or `stopping` until the end of the bar |
+| `run` | The last `start`, also one that failed |
+| `reason`, `message` | Why the clock isn't running, when nobody stopped it. Absent otherwise |
+| `beatsPerMinute`, `beats`, `unit` | What plays, and not what somebody asked for. Absent before the first tick of a run |
+| `bar` | The bar that plays, or the last one: its `number`, and the `position` and `nanoseconds` of its first tick. The count-in is the bar 0 |
+| `changes[]` | Each start, and each beat from which on the tempo, the meter, or the clock of the `Sink` was another one: `run`, `bar`, `beat` from 1, `position`, `nanoseconds`, `sampleRate`, `beatsPerMinute`, `beats`, and `unit`. The newest is the last, and only the last 1,000 are there |
+| `changes[].newClock` | `true` when the clock of the `Sink` began anew. Values of `position` before and after this entry have nothing to do with each other. Absent otherwise |
+| `changes[].end` | `true` in the entry for the end of a run, which has only `run`, `end`, `position`, and `nanoseconds`. Absent in every other entry |
+
+`position` is a frame on the clock of the `Sink`, and `nanoseconds` the same moment on
+`CLOCK_MONOTONIC`. Both are the moment at which the tick goes out. Every other tick of a
+run follows from the last entry before it, with the bars and the beats. With `n` ticks
+between the two, and `96 / unit` ticks in a beat:
+
+```
+position + round(n * sampleRate * 60 / beatsPerMinute / (96 / unit))
+```
+
+The inputs of the interface have a clock of their own in PipeWire. So
+to find a place in the files of a session, compare `nanoseconds` with the
+[`clock` of the recorder](README.md#the-clock-in-the-state). That is exact only for two
+moments close to each other. For an older entry, take the `bar` of the newest line,
+and count back with the difference between the two values of `position`. That works within
+one `run`, and only back to the last entry with `newClock`.
+
+Each run that had a tick has one more entry, when it ends:
+
+```json
+{"run":"2026-12-29T20:14:07Z","end":true,"position":62640000,"nanoseconds":1295010020000000}
+```
+
+The run has no tick at `position` or after it. For a stop at the end of a bar, that is where
+the next bar would begin. For a stop at once and for a fault, it is the moment of the Stop, or
+the first tick that didn't go out when that is earlier. `position` is on the same clock as
+the entry before. The entry comes with the state `stopped`. An end counts among the last
+1,000, and a run whose first entries are gone can still have its end. When the program is
+killed, its last run has none.
+
+The list is empty after a restart of the program.
+
+| `reason` | What happened |
+| --- | --- |
+| `SinkMissing` | The `Sink` gave no clock within 6 seconds of the `start`. It never starts later. The message names the node |
+| `SinkLost` | The `Sink` is gone, or its clock said nothing for more than 0.5 seconds. The message names the node |
+| `DeviceFailed` | The MIDI device didn't open, or refused a message |
+| `DeviceFull` | The MIDI device takes no more, because a follower doesn't read it |
+| `Late` | The machine gave the program no time for half a second |
+| `Ending` | The pod ends |
+
+Every end sends Stop, unless the MIDI device is gone.
+
+## What goes out
+
+1. Time Signature and Bar Marker of the bar 0, and 20 ms later its first tick.
+2. 24 ticks in each quarter note. In one write with the last tick of a bar go the Time
+   Signature and the Bar Marker of the next one, and before the bar 1 also Start.
+3. Stop, where the first tick of the next bar would be. The bar has no Bar Marker then.
+
+After the bar 8190, the Bar Marker says "running, bar number unknown", because MIDI has no
+higher number.
+
+## How it keeps the time
+
+The stream to the `Sink` is silent, and open only while the clock runs. It is in no group
+with the `Source`, because a session would get a gap otherwise. In each cycle, PipeWire
+says which frame the interface is at, and at which time. The program follows that slowly,
+counts on from it, and sleeps until the time of the next tick. So the ticks don't wait
+for a cycle, and the length of PipeWire's buffer adds nothing to them. A thread of
+PipeWire that wakes up late moves them by about a hundredth of its delay.
+
+The sound that a program plays into the same frame leaves the interface one buffer
+later. The conductor doesn't add that, because it differs between the programs. It is
+the same for every tick.
+
+A tick that is late goes out at once, and none is left out. The thread that sends has
+an ordinary priority.
+
+A break in the sound doesn't stop the band. The interface can lose a stretch of sound,
+or PipeWire can give the `Sink` another clock or another rate, or the stream can be gone
+for up to 0.5 seconds. The ticks then go on by time, so the next one comes when it would
+have come. Meanwhile the program measures the new clock, for a quarter of a second as at
+the start. From the next beat on, the ticks count its frames, and that beat gets the
+entry with `newClock`. Until then, `position` counts on from the clock before the break,
+and `nanoseconds` is right all the time. A break is at least 2 ms in 4 cycles in a row. The
+program follows a smaller one slowly, without an entry.
+
+On 2026-12-29, `smoke/conduct.sh` ran on a laptop that also compiled other programs. It has
+a timer as the interface's clock and a FIFO as the cable. A Python program read the time of
+2,736 ticks for each length of PipeWire's cycle. These are the times between a frame and
+its tick, with the wait of that program in them:
+
+| Cycle | Median | 99% are below | Most |
+| --- | --- | --- | --- |
+| 64 frames | 0.08 ms | 0.21 ms | 3.3 ms |
+| 256 frames | 0.09 ms | 1.25 ms | 3.4 ms |
+| 1024 frames | 0.09 ms | 0.22 ms | 0.6 ms |
+| 2048 frames | 0.09 ms | 0.23 ms | 1.1 ms |
+
+With 6 programs that kept its two processors busy, the median was 0.08 ms and the most
+1.4 ms. The first tick came 0.3 seconds after the `start`, because the program measures
+the clock first, for a quarter of a second and at least 8 cycles.
+
+The same check breaks the sound in the middle of a bar: it replaces the interface's
+clock, stops PipeWire for 0.2 seconds, and replaces the `Sink`. In each case all 864
+ticks came, and none was more than 5 ms from its time.
+
+We haven't measured it on a sound card or through a virtual MIDI cable yet.

@@ -36,6 +36,7 @@ var (
 	clusterRolesResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterroles"}
 	roleBindingsResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}
 	rolesResource           = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "roles"}
+	midiClocksResource      = schema.GroupVersionResource{Group: "midi.liken.sh", Version: "v1alpha1", Resource: "midiclocks"}
 )
 
 // retryAfterError is the wait before the pass that follows a failed one,
@@ -69,6 +70,11 @@ type watched struct {
 	refusedSongs, refusedMutes *atomic.Bool
 	muteRole, muteBinding      *informer.Collection
 
+	// midiClocks are only for the conductors, and refusedClocks is true once the
+	// API server refused to list them.
+	midiClocks    *informer.Collection
+	refusedClocks *atomic.Bool
+
 	// refusedTuner is true once the API server refused to list the role or
 	// the binding of the tuners.
 	refusedTuner *atomic.Bool
@@ -85,7 +91,7 @@ func (w watched) needed() []*informer.Collection {
 }
 
 func (w watched) all() []*informer.Collection {
-	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding)
+	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding, w.midiClocks)
 }
 
 // synced reports whether every store that a pass needs is complete. A pass
@@ -164,6 +170,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		})
 	}
 	refusedTuner, refusedRoles, refusedSongs, refusedMutes := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
+	refusedClocks := &atomic.Bool{}
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
 		studios:    follow(all(studiosResource), anyChange(signal), apierrors.IsNotFound),
@@ -199,6 +206,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		muteRole:     optional(named(clusterRolesResource, muteRole), anyChange(signal), refusedMutes, nil),
 		muteBinding:  optional(named(liveAccessResource, muteRole), anyChange(signal), refusedMutes, nil),
 		refusedMutes: refusedMutes,
+
+		// The kind MidiClock is absent without midi-operator.
+		midiClocks:    optional(all(midiClocksResource), markHandler(signal, midiClockMark), refusedClocks, apierrors.IsNotFound),
+		refusedClocks: refusedClocks,
 	}
 	o.pods = children[pod, *pod]{client: o.client, kind: "Pod", watch: o.watched.pods, versions: memo.New(), collection: podsPath}
 	o.jobs = children[job, *job]{client: o.client, kind: "Job", watch: o.watched.jobs, versions: memo.New(), collection: jobsPath}
@@ -209,11 +220,13 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	o.roles = children[role, *role]{client: o.client, kind: "Role", watch: o.watched.roles, versions: memo.New(), collection: rolesPath}
 	o.splitters = &programReaders[splitterState]{program: componentSplitter, parse: readSplitterState, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[splitterState]{}}
 	o.players = &programReaders[playerSaying]{program: componentPlayer, parse: readPlayerSaying, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[playerSaying]{}}
+	o.conductors = &programReaders[conductorState]{program: componentConductor, parse: readConductorState, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[conductorState]{}}
 	o.readers = &stateReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
 	defer func() {
 		o.readers.keepOnly(nil)
 		o.splitters.keepOnly(nil)
 		o.players.keepOnly(nil)
+		o.conductors.keepOnly(nil)
 		for _, collection := range o.watched.all() {
 			<-collection.Done()
 		}

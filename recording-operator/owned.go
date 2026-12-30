@@ -6,7 +6,8 @@ package main
 // they are a Deployment, a ServiceAccount, and a RoleBinding. The tuner has a
 // Deployment and a ServiceAccount. The listener, the splitter, and the player
 // have a Deployment and a claim each, and the last two share a claim for one
-// Sink. All of them are in the namespace of the Recording or the Recorder and
+// Sink. The conductor shares that one too, and has a claim, a ServiceAccount, a
+// Role, and a RoleBinding of its own. All of them are in the namespace of the Recording or the Recorder and
 // have an owner reference to it, so Kubernetes deletes them with it.
 
 import (
@@ -44,6 +45,8 @@ const (
 	componentTuner    = "tuner"
 	componentSplitter = "splitter"
 	componentPlayer   = "player"
+
+	componentConductor = "conductor"
 )
 
 // pod, job, and resourceClaim are the types of the Kubernetes API with

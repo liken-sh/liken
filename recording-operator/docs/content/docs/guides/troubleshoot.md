@@ -692,6 +692,52 @@ If `LayersReady` is `True` and something is still wrong:
 A key that [mutes an input](/docs/guides/start-and-stop-with-a-keyboard/#mute-an-input-of-the-mixer)
 has faults of its own, and the foot of the screen says what is wrong.
 
+### The MIDI clock doesn't start
+
+With [`spec.clock`](/docs/guides/play-with-a-midi-clock/), the operator runs the
+conductor, a pod that sends a `MidiClock` at the speed of the mixer. The condition
+`ClockReady` of the `Recorder` says whether somebody can start the clock. Nothing here
+has an effect on the space bar or a session.
+
+| Reason | What to do |
+| --- | --- |
+| `ClockReady` | The conductor waits for a start, or sends the clock. If a start does nothing, look at `status.clock`, below. |
+| `MidiClockKindMissing` | The cluster has no `MidiClock` kind. Install [`midi-operator`](https://liken.sh/midi/docs/guides/install/), with a version that has it. |
+| `MidiClockNotFound` | No `MidiClock` has the name in `clock.name`. [Create it](/docs/guides/play-with-a-midi-clock/#2-declare-the-clock), or correct the name. |
+| `MidiClockNotReady` | The `MidiClock` isn't `Ready`, and the message has its own words. A clock that runs goes on. |
+| `ClockOnAnotherNode` | The `MidiClock` and the mixer are on two machines. Set `spec.nodeName` of the `MidiClock` to the machine of the mixer. |
+| `ClockSentElsewhere` | Another program sends this `MidiClock`, and only one can. The message says which one, as far as the operator knows. It is often `midi-operator` itself, when the `MidiClock` has `spec.internal.running`. |
+| `PlaybackNotFound`, `PlaybackNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), with the name in `clock.playback`. Often the mixer is off. |
+| `StudioNotFound`, `StudioKindMissing`, `StudioNotReady` | As for [a session that waits](#the-session-waits-to-start). |
+| `ConductorStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
+| `ContainerWaiting` | The kubelet can't start a container of the pod, and the message has its reason. If it has none, the machine may have only one `snd_virmidi` card. A clock takes its cable from the second card on. Add cards with [the module parameter `snd_virmidi.enable`](https://liken.sh/midi/docs/guides/install/#load-the-midi-modules), and restart the machine. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The conductor has a lower priority than a session, so on a full machine it waits. |
+| `ConductorUnreachable` | The operator can't read the conductor's state. A `NetworkPolicy` that [doesn't let it](/docs/guides/install/#let-the-operator-reach-the-conductor) is the usual cause. The clock can still start and stop. |
+| `AccessMissing` | The operator may not read `MidiClock`s or `Role`s. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+| `CreateRefused`, `NameTaken` | As for the screen, above. If the message says that there is no `PriorityClass` named `recorder-conductor`, apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+
+When `ClockReady` is `True` and the clock doesn't run, `status.clock.reason` says what
+became of the last `startAt`. No reason means that somebody stopped the clock. It never
+starts again by itself, so set a new `startAt` after you repair what is wrong:
+
+| Reason | What happened |
+| --- | --- |
+| `StartExpired` | The time was more than 10 seconds old when the conductor read it. It is the usual reason after a restart of the pod or the machine. |
+| `StartTooEarly` | The time was more than 10 seconds in the future. The clock of the computer that wrote it is probably wrong. |
+| `StartRefused` | The conductor can't use the time or the tempo, and the message says why. |
+| `ConductorRestarted` | The program that sends the clock ended while the clock ran. Its log has the cause: `kubectl -n music logs deployment/practice-conductor -c conductor --previous`. |
+| `SinkMissing` | The mixer's playback gave no clock within 6 seconds. The message names what is missing. |
+| `SinkLost` | The mixer went away, or stood still for more than half a second. |
+| `DeviceFailed` | The virtual MIDI port didn't open, or refused a message. Look at the `midi-operator-node` pod of that machine. |
+| `DeviceFull` | A program that follows the clock has stopped reading it, and the port is full. |
+| `Late` | The machine gave the conductor no time for half a second. Something else uses all of its processors. |
+| `Ending` | The pod ended. |
+
+```sh
+kubectl -n music describe pod -l app.kubernetes.io/component=conductor
+kubectl -n music logs deployment/practice-conductor --all-containers
+```
+
 ### The screen is dark or shows Unknown
 
 A screen that has shown Ready for 10 minutes

@@ -1,0 +1,4 @@
+{"do":"start","run":"2026-12-29T20:14:07Z","beatsPerMinute":96,"beats":4,"unit":4}
+{"do":"change","beatsPerMinute":180,"beats":6,"unit":8}
+{"do":"stop"}
+{"do":"stop","now":true}

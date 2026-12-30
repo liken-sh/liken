@@ -1,6 +1,6 @@
 # The kustomize base for recording-operator: the Recording, Recorder, and
 # Song resource definitions, and the operator that runs the recorders, the
-# screens, the splitters, and the players.
+# screens, the splitters, the players, and the conductors.
 #
 # The cluster owner applies this base. `liken` does not apply or
 # reference it. Use it from your own GitOps repository with your own

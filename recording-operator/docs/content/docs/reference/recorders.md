@@ -12,7 +12,7 @@ The settings that every session of a studio repeats, with a screen that shows wh
 
 ## spec
 
-What the next session records, and the screen. A new `Recording` copies every field but `screen`, `live`, `tuner`, `playAlong`, `layers`, and `pads`, so an edit doesn't change a session that has started.
+What the next session records, and the screen. A new `Recording` copies every field but `screen`, `live`, `tuner`, `playAlong`, `layers`, `pads`, and `clock`, so an edit doesn't change a session that has started.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -28,6 +28,7 @@ What the next session records, and the screen. A new `Recording` copies every fi
 | <span id="spec--playalong"></span>`playAlong` | [object](#specplayalong) | no | Takes parts such as the vocals or the guitar out of a song while it plays, so that somebody in the room can play them. The operator runs one more pod, the splitter, which reads the song all the time, splits it, and sends it back to the mixer some seconds later without the parts in `without`. It does so while the mixer mutes the channels of the backing track. While the mixer doesn't, people hear the phone itself, and the splitter rests. The screen shows the parts, a key for each, and the key `S`, which changes that mute. It is on when `backingTrack` and `model.image` are set. It has no effect without `screen`. See [Play along to a song](/docs/guides/play-along/). |
 | <span id="spec--layers"></span>`layers` | [object](#speclayers) | no | Lets somebody record a [`Song`](/docs/reference/songs/) in layers with the keys on the screen: a guitar, then a voice over it. The operator runs one more pod, the player, which plays the earlier layers and a click into the mixer. It has no effect without `screen`. If you leave it out, the screen has no songs. |
 | <span id="spec--pads"></span>`pads` | [object](#specpads) | no | Lets the pads of a MIDI keyboard do what keys of the computer keyboard do, so that somebody with an instrument in their hands can hit "record". The operator runs the listener for it, which reads the keyboard all the time and takes one virtual cable, or none more when `live.notes` runs it already. The screen doesn't show the notes of these pads. It has no effect without `screen`. An edit applies to the running screen at once. See [Hit a pad in place of a key](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key). |
+| <span id="spec--clock"></span>`clock` | [object](#specclock) | no | Lets somebody start a [`MidiClock`](https://liken.sh/midi/docs/reference/midiclocks/) that has the speed of the mixer, so that drum machines and sequencers play in time with what the studio records. The operator runs one more pod, the conductor, which sends the clock. It needs `name` and `playback`, and no `screen`. The guide [Play with a MIDI clock](/docs/guides/play-with-a-midi-clock/) has an example. If you leave it out, there is no such pod. |
 
 ### spec.channels
 
@@ -127,9 +128,23 @@ Which pad does what which key does. A list replaces the default as a whole. The 
 | <span id="specpadskeys--key"></span>`key` | string | yes | The key, by its name on a US keyboard. What it does depends on the page that is open, and `/` shows the list. `j`, `[`, and `]` do nothing yet. In YAML, put `n` and the signs in quotes. One of: `space`, `enter`, `backspace`, `delete`, `esc`, `home`, `up`, `down`, `left`, `right`, `-`, `=`, `/`, `[`, `]`, `b`, `c`, `f`, `g`, `i`, `j`, `k`, `m`, `n`, `r`, `s`, `t`, `x`. |
 | <span id="specpadskeys--label"></span>`label` | string | no | What is printed on the pad, such as `"5"`, in quotes. It is often another number than the one of the note. The list of keys on the page then says `pad 5`. If you leave it out, it says `note 40`. |
 
+### spec.clock
+
+Lets somebody start a [`MidiClock`](https://liken.sh/midi/docs/reference/midiclocks/) that has the speed of the mixer, so that drum machines and sequencers play in time with what the studio records. The operator runs one more pod, the conductor, which sends the clock. It needs `name` and `playback`, and no `screen`. The guide [Play with a MIDI clock](/docs/guides/play-with-a-midi-clock/) has an example. If you leave it out, there is no such pod.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclock--name"></span>`name` | string | no | The name of the `MidiClock`. Only one program at a time can send it. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="specclock--playback"></span>`playback` | string | no | The name of one of the [`playback`](https://liken.sh/studio/docs/reference/studios/#spec--playback) entries of the `Studio`. The clock has the speed of its audio interface. The conductor makes no sound on it. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
+| <span id="specclock--beatsperminute"></span>`beatsPerMinute` | number | no | The tempo, in beats of the meter, so it counts eighths in 6/8. While the clock runs, a new tempo counts from the next beat. The default is 100. |
+| <span id="specclock--beats"></span>`beats` | integer | no | How many beats a bar has, the upper number of the meter. While the clock runs, a new meter counts from the next bar. The default is 4. |
+| <span id="specclock--unit"></span>`unit` | integer | no | The note that is one beat, the lower number of the meter. The default is 4, a quarter note. One of: `2`, `4`, `8`, `16`. |
+| <span id="specclock--startat"></span>`startAt` | string | no | Starts the clock, with one bar of count-in. Set it to the present time, in RFC 3339 with an uppercase `T` and `Z`, such as `2026-12-29T20:14:07Z`. A time that is more than 10 seconds away from the present when it arrives starts nothing, so a machine that restarts doesn't start the clock. While the clock runs, another time changes nothing. Take the field away to stop the clock at the end of the bar. Pattern: `^[0-9]{4}-(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])T([01][0-9]\|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z\|[+-]([01][0-9]\|2[0-3]):[0-5][0-9])$`. |
+| <span id="specclock--stopimmediately"></span>`stopImmediately` | boolean | no | `true` stops the clock at once, without the rest of the bar. It counts only while `startAt` is absent. The default is `false`. |
+
 ## status
 
-How the screen, the listener, the tuner, the splitter, and the player are doing. The operator writes it.
+How the screen, the listener, the tuner, the splitter, the player, and the conductor are doing. The operator writes it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -138,7 +153,8 @@ How the screen, the listener, the tuner, the splitter, and the player are doing.
 | <span id="status--splitteraddress"></span>`splitterAddress` | string | no | Where the splitter serves its state, such as `10.42.0.19:8080`. Absent while no splitter runs. |
 | <span id="status--playeraddress"></span>`playerAddress` | string | no | Where the player of the layers serves its state, such as `10.42.0.20:8080`. Absent while no player runs. |
 | <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | What the splitter read from the model. Absent until it has read it, and without `playAlong` in the spec. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+| <span id="status--clock"></span>`clock` | [object](#statusclock) | no | What the clock of `spec.clock` does. Absent while the conductor doesn't answer, and without `clock` in the spec. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
 
 ### status.playAlong
 
@@ -161,9 +177,23 @@ The parts of a song, in the order of the model.
 | <span id="statusplayalongparts--name"></span>`name` | string | yes | The name of the part, such as `vocals`. |
 | <span id="statusplayalongparts--key"></span>`key` | string | no | The letter on the keyboard that takes the part out and brings it back. Absent for a part without one. |
 
+### status.clock
+
+What the clock of `spec.clock` does. Absent while the conductor doesn't answer, and without `clock` in the spec.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusclock--running"></span>`running` | boolean | yes | Whether the clock runs, also in the count-in and in the last bar. |
+| <span id="statusclock--beatsperminute"></span>`beatsPerMinute` | number | no | The tempo that plays. Absent while the clock doesn't run. |
+| <span id="statusclock--beats"></span>`beats` | integer | no | How many beats a bar has now. Absent while the clock doesn't run. |
+| <span id="statusclock--unit"></span>`unit` | integer | no | The note that is one beat now. Absent while the clock doesn't run. |
+| <span id="statusclock--startat"></span>`startAt` | string | no | The last `spec.clock.startAt` that started the clock, or that failed or was refused. Absent before the first one. |
+| <span id="statusclock--reason"></span>`reason` | string | no | One word for why the clock doesn't run after that start. Absent when it runs or when somebody stopped it. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-midi-clock-doesnt-start) explains the values. |
+| <span id="statusclock--message"></span>`message` | string | no | The explanation of `reason`. |
+
 ### status.conditions[]
 
-`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
+`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

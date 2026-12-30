@@ -1,6 +1,6 @@
 # 12, Play with sequencers
 
-Proposed on 2026-12-29. Nothing is built.
+Proposed on 2026-12-29. Build 1, the conductor, was built on 2026-12-29. The other three aren't.
 [Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea, and
 [`midi-operator` plan 02](../../midi-operator/plans/02-a-clock-and-sequencers.md) the
 clock and the kind `Sequencer`.
@@ -25,7 +25,7 @@ spec:
     unit: 4
     startAt: "2026-12-29T20:14:07Z"
 status:
-  clock: { running: true, beatsPerMinute: 96, beats: 4, unit: 4 }
+  clock: { running: true, startAt: "2026-12-29T20:14:07Z", beatsPerMinute: 96, beats: 4, unit: 4 }
 ```
 
 A manifest has `name` and `playback`. The keys write the others, as they write
@@ -34,10 +34,14 @@ because the fields of the keys stay behind when somebody takes `clock` out of a 
 
 **`startAt` starts a jam, and taking it away stops it.** The conductor starts on a time
 that is within 10 seconds of its own, before or after, and that it hasn't used. Any other
-time does nothing, and `status.clock` says that it was refused and why, so the page can
+time does nothing, and `status.clock` says that it was refused and why, with its `startAt`, `reason`, and `message`, so the page can
 show it. So a machine that restarts at night doesn't start the drums, and nobody has to
 reset a field. A new time while the clock runs does nothing. Without a tempo or a meter,
 it plays 100, in 4/4. `kubectl patch` works as the key does.
+
+**`stopImmediately: true` beside an absent `startAt` stops without the rest of the bar.** The
+page needs that when somebody opens a song. The next press of `J` sets it
+back to `false`.
 
 The conductor is a pod of its own with two containers. The operator's binary, as
 `follow-clock`, has a token that can read this one `Recorder`, watches it, and passes on what
@@ -57,6 +61,13 @@ it says. `recorder conduct` sends the clock, and has no token. The pod needs nei
   counts eighths in 6/8.
 - **A new tempo** counts from the next beat, and a new meter from the next bar. When the
   clock stops, it stops at the end of the bar.
+- **A break in the sound doesn't stop the band.** When the interface loses a stretch of
+  sound, or its stream is gone for up to 0.5 seconds, the ticks go on by time. From the next
+  beat after the new clock is measured, they count its frames, and the list of changes
+  says that the clock of the interface began anew there.
+- **A fault that lasts ends the clock with Stop:** a `Sink` that is gone for longer, or a full
+  MIDI cable. It doesn't start again by itself, and `status.clock` says why. A MIDI device
+  that goes can't get a Stop, so there `midi-operator` sends it.
 - **Its priority is below a recorder's,** as the player's is, so a session takes its place on
   a full machine.
 
@@ -115,11 +126,12 @@ inputs do.
   the session. The session's recorder never claims a sequencer's port. When it did, a
   missing cable would hold up its start for 10 seconds and then cost the notes of the
   keyboard.
-- **The tempo is saved.** The conductor reports each start, and every bar at which the tempo or
-  the meter changed, on the interface's clock, and at most 1,000 of them. The operator turns those into frames of the
+- **The tempo is saved.** The conductor reports each start, and every beat at which the tempo or
+  the meter changed, on the interface's clock, and at most the last 1,000 of them. The operator turns those into frames of the
   session's files, and writes `Recording.status.tempo`, a list of `{ frame, beatsPerMinute,
   beats, unit }`. Its first entry is the first bar that begins in the files, also when the
-  jam began earlier. The operator reads the recorder's clock again before each conversion,
+  jam began earlier. `follow-clock` leaves the list out of its `GET /state` today, because a line
+  there has at most 64 KB, so this build adds a way for the operator to read it. The operator reads the recorder's clock again before each conversion,
   because it is another one after an overrun. `session.yaml` gets the list too. When the conductor restarts, the
   entries that nobody had read are lost, and nothing else.
 

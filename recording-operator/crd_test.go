@@ -243,6 +243,14 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"layers that nobody measured", minimalSpec + ", layers: {playback: computer}", ""},
 		{"layers without a playback", minimalSpec + ", layers: {roundTrip: 6ms}", "playback"},
 		{"layers on a backing track, as older releases had it", minimalSpec + ", layers: {backingTrack: phone}", "playback"},
+		{"a clock", minimalSpec + ", clock: {name: band, playback: computer, beatsPerMinute: 92.5, beats: 6, unit: 8, startAt: '2026-12-29T20:14:07.25Z', stopImmediately: true}", ""},
+		{"what the keys leave behind when somebody takes clock out of the manifest", minimalSpec + ", clock: {beatsPerMinute: 96, beats: 4, unit: 4, startAt: '2026-12-29T20:14:07Z'}", ""},
+		{"a tempo that is too slow", minimalSpec + ", clock: {beatsPerMinute: 39}", "beatsPerMinute"},
+		{"a tempo that is too fast", minimalSpec + ", clock: {beatsPerMinute: 241}", "beatsPerMinute"},
+		{"a bar without a beat", minimalSpec + ", clock: {beats: 0}", "beats"},
+		{"a unit that no meter has", minimalSpec + ", clock: {unit: 3}", "unit"},
+		{"a start that Go can't read", minimalSpec + ", clock: {startAt: '2026-12-29t20:14:07z'}", "startAt"},
+		{"a clock with a name that no object can have", minimalSpec + ", clock: {name: My Band}", "name"},
 		{"a round trip in another unit", minimalSpec + ", layers: {playback: computer, roundTrip: 6us}", "roundTrip"},
 		{"pads with the usual keys", minimalSpec + ", pads: {port: keys, channel: 10}", ""},
 		{"pads with keys of their own", minimalSpec + `, pads: {port: keys, channel: 1, keys: [{note: 0, key: space}, {note: 127, key: "["}, {note: 60, key: space, label: "13"}]}`, ""},
@@ -347,11 +355,11 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // A field of a Recorder's session that a Recording doesn't have would get
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
-	created := practice(showing(true, true), tuning, playingAlong, layering, padded)
+	created := practice(showing(true, true), tuning, playingAlong, layering, padded, clocking)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads"} {
+	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads", "clock"} {
 		delete(settings, field)
 		if held, copied := next["spec"].(object)[field]; copied {
 			t.Errorf("the Recording has %s, %v", field, held)

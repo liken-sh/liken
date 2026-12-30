@@ -4,6 +4,7 @@
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
@@ -219,4 +220,46 @@ fn a_listener_without_a_claim_ends_with_status_2_and_the_reason() {
         message.contains("NO_CLAIM_SETS_THIS is not set"),
         "got {message:?}"
     );
+}
+
+#[test]
+fn a_conductor_starts_for_its_client_and_ends_with_the_reason() {
+    let pod = Pod::new();
+    let _cable = cable(&pod.path("clock"));
+    fs::write(pod.path("client.conf"), "context.properties = {}\n").unwrap();
+    let mut conductor = Command::new(env!("CARGO_BIN_EXE_recorder"))
+        .args(["conduct", "--socket"])
+        .arg(pod.path("clock.sock"))
+        .env("PIPEWIRE_NODE", "mixer")
+        .env("MIDI_DEVICE_CLOCK", pod.path("clock"))
+        .env("PIPEWIRE_CONFIG_DIR", pod.path(""))
+        .env("PIPEWIRE_REMOTE", pod.path("no-pipewire"))
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = BufReader::new(conductor.stderr.take().unwrap()).lines();
+    wait_for(&mut log, "PipeWire isn't available");
+    let mut client = UnixStream::connect(pod.path("clock.sock")).unwrap();
+    let mut states = BufReader::new(client.try_clone().unwrap()).lines();
+    assert_eq!(states.next().unwrap().unwrap(), r#"{"state":"stopped"}"#);
+    let start = r#"{"do":"start","run":"r1","beatsPerMinute":96,"beats":4,"unit":4}"#;
+    writeln!(client, "{start}").unwrap();
+    let starting = r#"{"state":"starting","run":"r1"}"#;
+    assert_eq!(states.next().unwrap().unwrap(), starting);
+    kill_process(Pid::from_child(&conductor), Signal::TERM).unwrap();
+    assert_eq!(conductor.wait().unwrap().code(), Some(0));
+    let last = states.map(Result::unwrap).last().unwrap();
+    assert!(last.contains(r#""reason":"Ending""#), "got {last}");
+}
+
+#[test]
+fn a_conductor_without_a_claim_ends_with_status_2() {
+    let output = Command::new(env!("CARGO_BIN_EXE_recorder"))
+        .arg("conduct")
+        .env_remove("PIPEWIRE_NODE")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let log = String::from_utf8(output.stderr).unwrap();
+    assert!(log.contains("PIPEWIRE_NODE is not set"), "got {log}");
 }

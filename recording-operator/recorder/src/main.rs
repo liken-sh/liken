@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use recorder::align::Reference;
 use recorder::beside::Beside;
 use recorder::capture::{Capture, Link, Status, Target};
+use recorder::conductor::command::{self as conductor, Flags as ConductorFlags};
 use recorder::gaps;
 use recorder::http::{self, Server};
 use recorder::levels::Levels;
@@ -34,8 +35,8 @@ use recorder::{archive, discard, overview};
 
 const USAGE: &str = "\
 Records the tracks of a session from PipeWire, and archives or discards them.
-Also serves the notes of MIDI ports without a session, and plays the layers of a
-song on a mixer.
+Also serves the notes of MIDI ports without a session, plays the layers of a
+song on a mixer, and sends a MIDI clock at the speed of that mixer.
 
 Usage:
   recorder record [flags]   Record until SIGTERM. The source is the node that
@@ -50,6 +51,10 @@ Usage:
                             PIPEWIRE_NODE names, until SIGTERM.
   recorder measure [flags]  Measure how long a sound takes from the return of
                             that Sink to an input of the Source.
+  recorder conduct [flags]  Send a MIDI clock to the device in MIDI_DEVICE_CLOCK
+                            until SIGTERM, at the speed of the Sink that
+                            PIPEWIRE_NODE names. A client of the socket starts
+                            and stops it.
 
 Flags:
   --session PATH  The session file (default /etc/recorder/session.json)
@@ -67,13 +72,16 @@ Flags:
                   as 15,16. Required
   --in CHANNEL    measure: the channel of the Source that the sound comes back
                   on. Required
+  --socket PATH   conduct: the Unix socket for its client
+                  (default /run/conductor/clock.sock)
   --report PATH   Where the report of archive, discard, or measure, or the reason of a failure,
                   goes (default /dev/termination-log)
   --help          Show this text
 
 Exit status:
   0  The recording was stopped and saved, everything is archived, the
-     session is deleted, the player was stopped, or the time is measured
+     session is deleted, the player or the clock was stopped, or
+     the time is measured
   1  A failure that another run can fix
   2  The command line, the environment, or the session file is wrong
   3  A failure of the archive that only a person can fix
@@ -144,12 +152,15 @@ fn main() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
+    if command == "conduct" {
+        return conduct(&rest);
+    }
     if command == "play" || command == "measure" {
         return play_or_measure(&command, &rest);
     }
     if !["record", "archive", "discard", "listen"].contains(&command.as_str()) {
         eprintln!(
-            "recorder: got command {command:?}, want record, archive, discard, listen, play, or measure\n\n{USAGE}"
+            "recorder: got command {command:?}, want record, archive, discard, listen, play, measure, or conduct\n\n{USAGE}"
         );
         return ExitCode::from(2);
     }
@@ -178,6 +189,30 @@ fn main() -> ExitCode {
             eprintln!("recorder: {message}");
             write_report(&flags.report, &message);
             ExitCode::from(status)
+        }
+    }
+}
+
+/// Sends a MIDI clock until the process is told to stop.
+fn conduct(arguments: &[String]) -> ExitCode {
+    let flags = ConductorFlags::parse(arguments, |name| env::var(name).ok());
+    // libpipewire would send every stream to this node.
+    // SAFETY: no other thread runs yet that could read the environment.
+    unsafe { env::remove_var("PIPEWIRE_NODE") };
+    let flags = match flags {
+        Ok(flags) => flags,
+        Err(message) => {
+            eprintln!("recorder: {message}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    // Every thread inherits this, so it comes before the first of them.
+    let signals = block_signals();
+    match conductor::conduct(flags, || wait_for_signal(&signals)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("recorder: starting the conductor: {error}");
+            ExitCode::from(1)
         }
     }
 }

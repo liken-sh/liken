@@ -9,6 +9,7 @@ for.
 
 `recorder/README.md` is the contract between the operator and the recorder,
 `recorder/PLAYER.md` the one of the player with the operator and `control`,
+`recorder/CONDUCTOR.md` the one of the conductor with `follow-clock`,
 `screen/README.md` the one between `control` and the screen, and
 `splitter/README.md` the one of the splitter with the operator and `control`. The `testdata/` of
 each has an example of everything that passes between the two programs. The
@@ -83,6 +84,14 @@ on a page of the screen, sends the player what to play, and writes each take to 
 take is only two places in the files of a `Recording`. The player says when a place
 of the song was heard, and the recorder which frame that was. No audio is copied or
 deleted for a `Song`, and a take that somebody throws away stays in it.
+
+With `spec.clock`, one more pod, the conductor, sends a `MidiClock` of `midi-operator` at
+the speed of the `Sink`. It has two containers. `follow-clock` is the operator's own binary
+with that argument. Its token can read this one `Recorder` and nothing else. It decides
+which `startAt` starts the clock, and serves `GET /state`, which the operator writes to
+`status.clock`. `recorder conduct` has the devices and no token. It counts the frames of the
+`Sink`, so the beat stays with the recorded sound. The two talk through a Unix socket, so
+the clock starts and stops while the operator is gone.
 
 The pages only decide. Facts and a key go in, and effects and the page for the
 screen come out (`pages.go`). `pagescreen.go` collects the facts, and carries out the
@@ -247,6 +256,13 @@ People play or stop playing because of what the screen says:
   `control` watches no `Song` for it, and a `Mixer` only for `spec.live`. With `spec.layers`, the
   space bar of the main page needs neither of them, nor the player.
   `TestTheSpaceBarNeedsNoSong` and `TestARecorderWithoutLayersHasNoneOfIt` check it.
+- **A clock starts only because somebody just asked for it.** A `startAt` works once, within
+  10 seconds of the present (`judgeStart` in `followclock.go`). So no restart of a machine,
+  a pod, or a container starts the drums in an empty house. A clock that ended by itself
+  waits for a new `startAt` too.
+- **The clock never gets in the way of a session.** No pass waits for the watch of the
+  `MidiClock`s, and the conductor's pod has a lower priority than a recorder's. Its claim for
+  the clock is its own, so a missing cable costs only the clock.
 - **The splitter never gets in the way of a session.** The loop never waits for
   it. One that fails changes `playAlong` in the line and nothing else, as for the
   tuner.
@@ -314,6 +330,10 @@ People play or stop playing because of what the screen says:
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,
   `playalongscreen.go` adds the song to a line, `playalongfeed.go` has the
   connections, and `playalongkeys.go` the letters.
+- For `spec.clock`, `conductor.go` writes `ClockReady` and `status.clock`, `conductorpod.go`
+  is the pod with its access, and `midiclock.go` has the fields of the `MidiClock` that this
+  program reads. `followclock.go` is `follow-clock`, `conductorstate.go` the lines that it
+  reads and serves, and `statelines.go` serves them, as it does for the tuner.
 - `backingcapture.go` has the pod that saves the song of `spec.playAlong`,
   `backingsession.go` its tracks and its session file, and `backingarchive.go`
   its end. `backingfiles.go` has the two sets of
@@ -328,8 +348,8 @@ People play or stop playing because of what the screen says:
   it doesn't know, so add it there first.
 - `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
   controller, `fakerecorder_test.go` as the recorders, `fakesplitter_test.go`
-  as the splitter, `fakeplayer_test.go` as the player, and `fakeaudio_test.go` as
-  `audio-api`. The tests of the key write the kernel's records to a pipe.
+  as the splitter, `fakeplayer_test.go` as the player, `fakeconductor_test.go` as the
+  conductor, and `fakeaudio_test.go` as `audio-api`. The tests of the key write the kernel's records to a pipe.
 - `layeredroom_test.go` is a room in which people record a song in layers. It checks
   that a take has everything that somebody played.
 - `whoplayssession_test.go` runs the rule of `whoplays.go` on the files of a real

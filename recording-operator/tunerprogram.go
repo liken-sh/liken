@@ -143,33 +143,10 @@ func (p *tunerProgram) line() ([]byte, <-chan struct{}) {
 }
 
 func (p *tunerProgram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/state" {
-		http.NotFound(w, r)
-		return
-	}
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		w.WriteHeader(http.StatusMethodNotAllowed)
+	if !asksForState(w, r) {
 		return
 	}
 	p.join()
 	defer p.leave()
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	stream := http.NewResponseController(w)
-	for {
-		line, changed := p.line()
-		_ = stream.SetWriteDeadline(time.Now().Add(stuckReader))
-		if _, err := w.Write(line); err != nil {
-			return
-		}
-		if stream.Flush() != nil {
-			return
-		}
-		select {
-		case <-changed:
-		case <-time.After(heartbeat):
-		case <-r.Context().Done():
-			return
-		}
-	}
+	sendLines(w, r, p.line)
 }

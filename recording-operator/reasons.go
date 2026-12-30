@@ -36,6 +36,9 @@ const (
 	// conditionPlayAlongCaptured is only on a Recording that saves the song
 	// with it.
 	conditionPlayAlongCaptured = "PlayAlongCaptured"
+
+	// conditionClockReady is only on a Recorder that can send a MidiClock.
+	conditionClockReady = "ClockReady"
 )
 
 // The reasons of Capturing. The recorder's own reasons, such as
@@ -182,6 +185,28 @@ const (
 	reasonOutboxNotShared  = "OutboxNotShared"
 )
 
+// The reasons of ClockReady, beside AccessMissing and the ones that it shares with
+// LayersReady.
+const (
+	reasonClockReady           = "ClockReady"
+	reasonMidiClockKindMissing = "MidiClockKindMissing"
+	reasonMidiClockNotFound    = "MidiClockNotFound"
+	reasonMidiClockNotReady    = "MidiClockNotReady"
+	reasonClockOnAnotherNode   = "ClockOnAnotherNode"
+	reasonClockSentElsewhere   = "ClockSentElsewhere"
+	reasonConductorStarting    = "ConductorStarting"
+	reasonConductorUnreachable = "ConductorUnreachable"
+)
+
+// The reasons of status.clock, beside the conductor's own in
+// recorder/CONDUCTOR.md.
+const (
+	reasonStartExpired       = "StartExpired"
+	reasonStartTooEarly      = "StartTooEarly"
+	reasonStartRefused       = "StartRefused"
+	reasonConductorRestarted = "ConductorRestarted"
+)
+
 // The reasons of Events that no condition's transition posts.
 const (
 	eventRecorderCreated = "RecorderCreated"
@@ -208,6 +233,7 @@ var ordinary = map[string]bool{
 	"Connecting": true, "Stopped": true,
 	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true, reasonNoSource: true,
 	reasonTunerStarting: true, reasonSplitterStarting: true, reasonPlayerStarting: true,
+	reasonConductorStarting: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say

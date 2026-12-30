@@ -22,11 +22,29 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-// listRecorders returns every Recorder. The settings come from the watch,
-// and SettleStatus reads an object again when it is older than the
-// operator's last write.
-func (o *operator) listRecorders() []recording.Recorder {
-	return informer.CachedList[recording.Recorder](o.watched.recorders.View())
+// listRecorders returns every Recorder. A copy of the watch that is older than the
+// operator's last write is read again. Otherwise a status that went from one value
+// to another and back would stay at the other one: the older copy has the wanted
+// value already, so the pass would write nothing.
+//
+// When that read fails, the pass goes on with the older copy, because the sessions
+// need the pass, and the error brings the next one.
+func (o *operator) listRecorders() ([]recording.Recorder, error) {
+	view := o.watched.recorders.View()
+	recorders := informer.CachedList[recording.Recorder](view)
+	var problems []error
+	for index := range recorders {
+		held := &recorders[index]
+		key := held.Metadata.Namespace + "/" + held.Metadata.Name
+		current, err := informer.ReadOne[recording.Recorder](o.client, informer.Held{View: view, Versions: o.recorders}, key, recording.RecorderPath(held.Metadata.Namespace, held.Metadata.Name))
+		switch {
+		case err == nil:
+			*held = *current
+		case !errors.Is(err, apiclient.ErrNotFound):
+			problems = append(problems, fmt.Errorf("reading the Recorder %s again: %w", key, err))
+		}
+	}
+	return recorders, errors.Join(problems...)
 }
 
 func (o *operator) settleScreen(r *recording.Recorder) error {

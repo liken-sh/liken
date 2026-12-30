@@ -52,8 +52,8 @@ images:
     newTag: <version>
 ```
 
-The recorder, the listener, the screen, the splitter, and the player run at the same version as
-the operator, so this entry pins all of their images. Don't leave it out. The base names the tag `:latest`, and a
+The recorder, the listener, the screen, the splitter, the player, and the conductor run at the
+same version as the operator, so this entry pins all of their images. Don't leave it out. The base names the tag `:latest`, and a
 machine that already has a `:latest` of the recorder's image keeps using
 that one. After an upgrade, an old recorder could then get a session file
 that it doesn't understand.
@@ -69,10 +69,12 @@ kustomization. The base puts these in the cluster:
   place of that pod. That pod never takes the place of another one;
 - the `PriorityClass` `recorder-tuner`, which is the same for the pod of the
   [tuner](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch);
+- the `PriorityClass` `recorder-conductor`, which is the same for the pod that sends a
+  [MIDI clock](/docs/guides/play-with-a-midi-clock/);
 - the `recording-operator` `Deployment`, with one replica, and its
   `ServiceAccount` in `liken-system`;
 - a `ClusterRole` that lets the operator read every `Recording`,
-  `Studio`, `Source`, and `Synthesizer`, write the status, the annotations, and the
+  `Studio`, `Source`, `Synthesizer`, and `MidiClock`, write the status, the annotations, and the
   finalizer of a `Recording`, post `Event`s, create, read, and delete
   `Pod`s, `Job`s, and `ResourceClaim`s, create and delete `ConfigMap`s,
   and read a `PersistentVolumeClaim`, in every namespace.
@@ -82,7 +84,9 @@ kustomization. The base puts these in the cluster:
   `Deployment`s, `ServiceAccount`s, and `RoleBinding`s. For the keys that take
   a part out of a song, it allows creating, reading, and deleting `Role`s, and
   `patch` on `Recorder`s, which the operator gives to a screen and never uses
-  itself. For the tuner, it
+  itself. For a `Recorder` with [`spec.clock`](/docs/guides/play-with-a-midi-clock/), it
+  creates a `Role` in its namespace that lets the pod of the clock read that one
+  `Recorder`. For the tuner, it
   allows `get` on `sources/audio`, the sound of every `Source`, because
   Kubernetes lets the operator give the tuners only what it has itself. The
   operator never listens. It can also create pods that claim any audio
@@ -438,6 +442,46 @@ the outbox and the archive into the room, and see the waves, but can't download 
 sound or change a file. The player connects to nothing itself, so it needs no rule
 for outgoing traffic.
 
+### Let the operator reach the conductor
+
+This matters only for a `Recorder` with
+[`spec.clock`](/docs/guides/play-with-a-midi-clock/). The operator reads what the clock
+does from the conductor, on TCP port 8080. Nothing else connects to it. If a policy
+denies incoming traffic in the namespace of your studio, allow that:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-conductor
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: conductor
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: liken-system
+          podSelector:
+            matchLabels:
+              app: recording-operator
+      ports:
+        - { protocol: TCP, port: 8080 }
+```
+
+Without this connection the clock still starts and stops, but `status.clock` is absent
+and `ClockReady` is `False`. The conductor itself connects only to the API server, where
+it reads its `Recorder`. A policy that denies outgoing traffic from the namespace of your
+studio needs a rule for that, or the clock never starts. The clock itself doesn't use the
+network.
+
+The port has no password. Anyone who can reach it can see whether the clock runs, its
+tempo, and its bar, and can change nothing.
+
 ### Let the tuner reach audio-api
 
 This matters only for a `Recorder` with
@@ -512,7 +556,8 @@ theirs change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>`
 runs `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
 `ghcr.io/liken-sh/recording-operator-screen:<tag>`, and
 `ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The player of a song's
-layers uses the recorder's image, and the tuner the operator's. The model that splits a
+layers uses the recorder's image, and the tuner the operator's. The conductor's pod uses
+both. The model that splits a
 song is in an image of its own, which `spec.playAlong.model.image` of a
 `Recorder` names.
 

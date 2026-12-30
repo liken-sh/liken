@@ -90,7 +90,7 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{studio.APIGroup, "mixers", "get"}, {studio.APIGroup, "mixers/status", "get"}, {studio.APIGroup, "mixers/status", "patch"},
 		{"audio.liken.sh", "sources/audio", "get"},
 	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, mixersResource} {
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, mixersResource, midiClocksResource} {
 		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
 	}
 	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource} {
@@ -145,8 +145,8 @@ func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
 }
 
 // A recorder's pod has no class, so its priority is 0.
-func TestAPlayerAndATunerGoBehindASession(t *testing.T) {
-	for _, name := range []string{playerPriority, tunerPriority} {
+func TestTheOtherPodsOfARecorderGoBehindASession(t *testing.T) {
+	for _, name := range []string{playerPriority, tunerPriority, conductorPriority} {
 		class := readManifest[schedulingv1.PriorityClass](t, "deploy/priority.yaml", "kind: PriorityClass\nmetadata:\n  name: "+name+"\n")
 		if class.Value >= 0 || class.GlobalDefault || *class.PreemptionPolicy != corev1.PreemptNever {
 			t.Errorf("the class is %+v, want %s with a value below 0 that no other pod gets", class, name)

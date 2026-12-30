@@ -50,6 +50,7 @@ type operator struct {
 	roles           children[role, *role]
 	splitters       *programReaders[splitterState]
 	players         *programReaders[playerSaying]
+	conductors      *programReaders[conductorState]
 	songs           *memo.Versions
 
 	// volumes is what the operator found out about the claims of a Recorder
@@ -126,18 +127,20 @@ func (o *operator) pass(ctx context.Context) error {
 	forget(o.replaced, existing)
 	forget(o.unreadable, existing)
 	forget(o.warned, existing)
-	recorders := o.listRecorders()
+	recorders, outdated := o.listRecorders()
 	c.recorders = map[string]*recording.Recorder{}
 	for index, each := range recorders {
 		existing[each.Metadata.UID], existing[layersKey(&each)], existing[tunerKey(&each)] = true, true, true
+		existing[clockKey(&each)] = true
 		c.recorders[each.Metadata.Namespace+"/"+each.Metadata.Name] = &recorders[index]
 	}
 	forget(o.refusals, existing)
 	forget(o.volumes, existing)
 	o.splitters.keepOnly(existing)
 	o.players.keepOnly(existing)
+	o.conductors.keepOnly(existing)
 
-	var problems []error
+	problems := []error{outdated}
 	for index := range readable {
 		// Stop between two Recordings when the operator shuts down, so it
 		// gives up the Lease with no write in flight.

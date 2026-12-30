@@ -39,6 +39,7 @@ const (
 	roleBindingsKind = "rolebindings"
 	rolesKind        = "roles"
 
+	midiClocksKind   = "midiclocks"
 	synthesizersKind = "synthesizers"
 	mixersKind       = "mixers"
 	liveAccessKind   = "clusterrolebindings"
@@ -63,6 +64,7 @@ var kinds = map[string][2]string{
 	roleBindingsKind: {"rbac.authorization.k8s.io/v1", "RoleBinding"},
 	rolesKind:        {"rbac.authorization.k8s.io/v1", "Role"},
 
+	midiClocksKind:   {"midi.liken.sh/v1alpha1", "MidiClock"},
 	synthesizersKind: {"midi.liken.sh/v1alpha1", "Synthesizer"},
 	mixersKind:       {studio.APIVersion, studio.MixerKind},
 	liveAccessKind:   {"rbac.authorization.k8s.io/v1", "ClusterRoleBinding"},
@@ -98,6 +100,9 @@ type fakeAPI struct {
 
 	// unanswered has the resources whose lists and watches never answer.
 	unanswered map[string]bool
+
+	// watchDelay is how long a watch takes to deliver a change.
+	watchDelay time.Duration
 
 	// terminating has the namespaces that are being deleted.
 	terminating map[string]bool
@@ -411,6 +416,10 @@ func (a *fakeAPI) watch(w http.ResponseWriter, r *http.Request, resource string,
 		w.(http.Flusher).Flush()
 		select {
 		case <-changed:
+			a.mu.Lock()
+			delay := a.watchDelay
+			a.mu.Unlock()
+			time.Sleep(delay)
 		case <-r.Context().Done():
 			return
 		}

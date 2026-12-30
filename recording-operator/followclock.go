@@ -1,0 +1,354 @@
+package main
+
+// follow-clock, the container in the conductor's pod that reads the Recorder. It
+// tells the conductor when to start and how fast, and the operator what the clock
+// does.
+//
+// A startAt starts the clock once: when it is new and close to the present. The
+// time says whether it is new to a pod that has just started, so a clock never
+// starts because a machine did. What the conductor says about its last start
+// counts too, because it goes on when this container starts again.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"k8s.io/client-go/dynamic"
+
+	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+const (
+	followClockCommand = "follow-clock"
+
+	// startWindow is how far a startAt can be from the present, in both
+	// directions. A start needs a second or two to get here. The rest is for
+	// clocks that differ, because a phone or a laptop can write the time.
+	startWindow = 10 * time.Second
+
+	// The conductor repeats its state every 10 seconds, so a connection without a
+	// line for conductorSilence is one to a program that hangs.
+	conductorSilence = 25 * time.Second
+
+	// conductorRetry is the time between two attempts to connect. Nothing tells a
+	// client when a program listens on a Unix socket.
+	conductorRetry = time.Second
+
+	// conductorWrite is how long a command can take. The socket's buffer has room
+	// for hundreds of them.
+	conductorWrite = time.Second
+
+	// maxConductorLine has room for the 1,000 changes of the conductor.
+	maxConductorLine = 1 << 20
+)
+
+// conductorCommand is a line for the conductor.
+type conductorCommand struct {
+	Do  string `json:"do"`
+	Run string `json:"run,omitempty"`
+	*recording.Tempo
+	Now bool `json:"now,omitempty"`
+}
+
+func dialConductor(ctx context.Context) (net.Conn, error) {
+	return new(net.Dialer).DialContext(ctx, "unix", conductorSocket)
+}
+
+type clockFollower struct {
+	dial func(context.Context) (net.Conn, error)
+	log  func(string)
+
+	mu      sync.Mutex
+	changed chan struct{}
+
+	// isRead is true once the API server answered, and wanted is nil when the
+	// Recorder or its spec.clock doesn't exist.
+	isRead bool
+	wanted *recording.Clock
+
+	// conn is nil while there is no connection, and said is nil until the
+	// conductor's first line on it.
+	conn net.Conn
+	said *conductorState
+	// last is the newest line of all connections.
+	last conductorState
+
+	// taken is the last startAt that this program acted on or refused, and asked
+	// the tempo that it sent last.
+	taken string
+	asked recording.Tempo
+	// isWaiting is true while the start of taken waits for the end of the bar in
+	// which the clock stops, and isHeard once the conductor named it.
+	isWaiting, isHeard bool
+	// refusal says why the clock doesn't run with taken. The conductor doesn't
+	// know that.
+	refusal *waiting
+}
+
+func newClockFollower(dial func(context.Context) (net.Conn, error), log func(string)) *clockFollower {
+	return &clockFollower{dial: dial, log: log, changed: make(chan struct{})}
+}
+
+// run follows both sides, and serves GET /state, until the context ends. It sends
+// no stop then, because the conductor goes on without this program, and sends Stop
+// itself when the pod ends.
+func (f *clockFollower) run(ctx context.Context, client dynamic.Interface, namespace, name string, listener net.Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	watch := informer.WatchOne(ctx, client, informer.One{
+		Resource: recordersResource, Namespace: namespace, Name: name, What: fmt.Sprintf("the Recorder %s/%s", namespace, name),
+	}, f.hearRecorder, nil)
+	connected := make(chan struct{})
+	go func() {
+		defer close(connected)
+		f.follow(ctx)
+	}()
+
+	server := &http.Server{Handler: f, ReadHeaderTimeout: stuckReader}
+	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
+	defer stop()
+	err := server.Serve(listener)
+	cancel()
+	<-connected
+	<-watch.Done()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return fmt.Errorf("serving the state of the clock: %w", err)
+}
+
+func (f *clockFollower) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if asksForState(w, r) {
+		sendLines(w, r, f.line)
+	}
+}
+
+// hearRecorder takes a version of the Recorder, or nil when there is none.
+func (f *clockFollower) hearRecorder(r *recording.Recorder) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.isRead, f.wanted = true, nil
+	if r != nil {
+		f.wanted = r.Spec.SendsClock()
+	}
+	f.step()
+}
+
+// follow keeps a connection to the conductor.
+func (f *clockFollower) follow(ctx context.Context) {
+	last := ""
+	for ctx.Err() == nil {
+		err := f.connect(ctx)
+		if text := fmt.Sprint(err); ctx.Err() == nil && text != last {
+			f.log("No connection to the conductor: " + text)
+			last = text
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(conductorRetry):
+		}
+	}
+}
+
+// connect reads one connection until it ends, and returns why it ended.
+func (f *clockFollower) connect(ctx context.Context) error {
+	conn, err := f.dial(ctx)
+	if err != nil {
+		return err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+	defer func() {
+		_ = conn.Close()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.conn, f.said = nil, nil
+		f.tell()
+	}()
+	f.mu.Lock()
+	f.conn = conn
+	f.mu.Unlock()
+
+	lines := bufio.NewScanner(conn)
+	lines.Buffer(nil, maxConductorLine)
+	for {
+		_ = conn.SetReadDeadline(time.Now().Add(conductorSilence))
+		if !lines.Scan() {
+			break
+		}
+		if err := f.hearConductor(lines.Bytes()); err != nil {
+			return err
+		}
+	}
+	if err := lines.Err(); err != nil {
+		return err
+	}
+	return errors.New("the conductor closed the connection")
+}
+
+// hearConductor takes a line of the conductor.
+func (f *clockFollower) hearConductor(line []byte) error {
+	var answer struct {
+		Refused string `json:"refused"`
+	}
+	if err := json.Unmarshal(line, &answer); err != nil {
+		return fmt.Errorf("decoding a line of the conductor: %w", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if answer.Refused != "" {
+		f.log("The conductor refused a command: " + answer.Refused)
+		if !f.isHeard {
+			f.refuse(reasonStartRefused, "The conductor refused the start: "+answer.Refused)
+		}
+		f.tell()
+		return nil
+	}
+	said, err := readConductorState(line)
+	if err != nil {
+		return err
+	}
+	if f.said == nil {
+		f.greet(said)
+	}
+	f.said, f.last = &said, said
+	if said.Run != "" && said.Run == f.taken {
+		f.isHeard = true
+	}
+	f.step()
+	return nil
+}
+
+// greet compares the first line of a connection with what this program knows. A
+// conductor that started again has forgotten the last start, and names none.
+func (f *clockFollower) greet(said conductorState) {
+	f.asked = said.Tempo
+	switch {
+	case f.isWaiting && said.Run == "":
+		// The clock that it waited for is gone, and nobody knows for how long. The next
+		// step looks at the time once more.
+		f.taken, f.isWaiting = "", false
+	case f.taken == "" || f.refusal != nil || f.isWaiting:
+	case !f.isHeard && said.Run != f.taken:
+		// It never got the start. The next step looks at the time once more.
+		f.taken = ""
+	case said.Run != "":
+	case f.last.isBusy():
+		f.refuse(reasonConductorRestarted, "The conductor started again while the clock ran, and the clock doesn't go on by itself. Start it again with a new startAt")
+	case f.last.Reason != "":
+		f.refusal = &waiting{f.last.Reason, f.last.Message}
+	}
+}
+
+// step compares what the Recorder says with what the conductor does, and sends
+// what is missing. The caller holds the lock, here and below.
+func (f *clockFollower) step() {
+	defer f.tell()
+	if !f.isRead || f.said == nil {
+		return
+	}
+	if f.wanted == nil || f.wanted.StartAt == "" {
+		f.isWaiting = false
+		now := f.wanted != nil && f.wanted.StopImmediately
+		if f.said.isBusy() && (now || f.said.State != conductorStopping) {
+			f.send(conductorCommand{Do: "stop", Now: now})
+		}
+		return
+	}
+	tempo := f.wanted.Or(recording.UsualTempo)
+	switch startAt := f.wanted.StartAt; {
+	case startAt == f.said.Run && f.taken == "":
+		// This program started again, and the conductor went on.
+		f.taken, f.isHeard, f.asked = startAt, true, f.said.Tempo
+	case startAt != f.taken:
+		f.taken, f.isHeard, f.isWaiting, f.refusal = startAt, false, false, nil
+		if f.said.isBusy() && f.said.State != conductorStopping {
+			f.log("The clock runs already, so the startAt " + startAt + " changes nothing")
+			f.isHeard = true
+			break
+		}
+		if why := judgeStart(startAt, time.Now()); why != nil {
+			f.refuse(why.reason, why.message)
+			return
+		}
+		f.isWaiting = true
+	}
+	if f.isWaiting {
+		if !f.said.isBusy() {
+			f.isWaiting, f.asked = false, tempo
+			f.send(conductorCommand{Do: "start", Run: f.taken, Tempo: &tempo})
+		}
+		return
+	}
+	if f.said.isBusy() && f.said.State != conductorStopping && tempo != f.asked {
+		f.asked = tempo
+		f.send(conductorCommand{Do: "change", Tempo: &tempo})
+	}
+}
+
+// judgeStart returns why a new startAt can't start the clock now, or nil.
+func judgeStart(startAt string, now time.Time) *waiting {
+	at, err := time.Parse(time.RFC3339, startAt)
+	if err != nil {
+		return &waiting{reasonStartRefused, fmt.Sprintf("spec.clock.startAt is %q, which isn't an RFC 3339 time such as 2026-12-29T20:14:07Z", startAt)}
+	}
+	age := now.Sub(at)
+	switch {
+	case age > startWindow:
+		return &waiting{reasonStartExpired, fmt.Sprintf("The start of %s arrived more than %.0f seconds late, so the clock didn't start. Start it again with a new startAt", startAt, startWindow.Seconds())}
+	case age < -startWindow:
+		return &waiting{reasonStartTooEarly, fmt.Sprintf("The start of %s was more than %.0f seconds in the future when it arrived, so the clock didn't start. Compare the clocks of the machines, and start it again with the present time", startAt, startWindow.Seconds())}
+	}
+	return nil
+}
+
+func (f *clockFollower) refuse(reason, message string) {
+	f.log(message)
+	f.refusal = &waiting{reason, message}
+}
+
+// send writes a command. When that fails, it ends the connection, and connect
+// returns.
+func (f *clockFollower) send(command conductorCommand) {
+	line, _ := json.Marshal(command)
+	f.log("To the conductor: " + string(line))
+	_ = f.conn.SetWriteDeadline(time.Now().Add(conductorWrite))
+	if _, err := f.conn.Write(append(line, '\n')); err != nil {
+		f.log("Sending to the conductor failed: " + err.Error())
+		_ = f.conn.Close()
+	}
+}
+
+// tell wakes every reader of the state.
+func (f *clockFollower) tell() {
+	close(f.changed)
+	f.changed = make(chan struct{})
+}
+
+// line returns the state for the operator. A refused start hides what the
+// conductor says about an earlier one, but not a clock that runs.
+func (f *clockFollower) line() ([]byte, <-chan struct{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	state := conductorState{State: conductorConnecting}
+	switch {
+	case !f.isRead:
+		state.Message = "It hasn't read the Recorder yet"
+	case f.said == nil:
+		state.Message = "The program that sends the clock hasn't answered yet"
+	case f.refusal != nil && !f.said.isBusy():
+		state = conductorState{State: conductorStopped, Run: f.taken, Reason: f.refusal.reason, Message: f.refusal.message}
+	default:
+		state = *f.said
+	}
+	line, _ := json.Marshal(state)
+	return append(line, '\n'), f.changed
+}

@@ -83,10 +83,10 @@ func splitterMeta(r *recording.Recorder, name string) metav1.ObjectMeta {
 }
 
 // newSinkClaim requests the Sink. Its name has a hash of the request, because a
-// claim can't change. So the splitter and the player of one Sink share a claim,
-// and PipeWire adds their sound. The claim has the splitter's name and label also
-// when only the player uses it, because a session that saves a song has the name
-// in its snapshot.
+// claim can't change. So the splitter, the player, and the conductor of one Sink
+// share a claim, and PipeWire adds their sound. The claim has the splitter's name
+// and label also when only another one uses it, because a session that saves a
+// song has the name in its snapshot.
 //
 // It has no toleration for a mixer that is off. The pod then ends, and the
 // next one waits for the mixer.
