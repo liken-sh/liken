@@ -62,6 +62,7 @@ func lookup(v doc, fields string) any {
 type world struct {
 	t      *testing.T
 	server *apiservertest.Server
+	log    *apiservertest.Log
 	lease  *electiontest.Server
 	events eventstest.Events
 	stop   func()
@@ -83,6 +84,8 @@ type world struct {
 	replyDelay time.Duration
 	refused    string // the collection whose watch gets an error
 	retryAfter string // the wait that a 429 asks for
+	// absent has the collections of the kinds that the cluster doesn't have.
+	absent map[string]bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -97,7 +100,9 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) start() {
-	ctx, cancel := context.WithCancel(w.t.Context())
+	logged, log := apiservertest.CaptureLog(w.t)
+	w.log = log
+	ctx, cancel := context.WithCancel(logged)
 	done := make(chan error, 1)
 	config := w.server.Config()
 	config.ContentType = "application/json"
@@ -124,6 +129,10 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Header().Set("Content-Type", "application/json")
+	if w.lacks(r.URL.Path) {
+		http.NotFound(out, r)
+		return
+	}
 	if r.URL.Query().Get("watch") == "true" {
 		w.watch(out, r)
 		return
@@ -190,7 +199,7 @@ func (w *world) ServeHTTP(out http.ResponseWriter, r *http.Request) {
 		if code == 429 {
 			out.Header().Set("Retry-After", w.retryAfter)
 		}
-		if code == 409 {
+		if code == 409 || code == 403 {
 			out.WriteHeader(code)
 			return
 		}

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 )
@@ -91,6 +92,10 @@ func (r *room) validate(s cluster) check {
 		{"Television", r.Spec.Television.Name, r.tv.Metadata},
 		{"Display", r.Spec.Display.Name, r.display.Metadata},
 	} {
+		if item.name != "" && s.missing[strings.ToLower(item.kind)+"s"] {
+			installer := installers[item.kind]
+			return issue("MissingReference", "The cluster has no %s kind, so install %s: https://liken.sh/%s/docs/guides/install/", item.kind, installer, strings.TrimSuffix(installer, "-operator"))
+		}
 		if item.name != "" && !item.meta.live() {
 			return issue("MissingReference", "%s %s is missing or terminating", item.kind, item.name)
 		}

@@ -9,7 +9,7 @@ import (
 // a release or a new session could go unseen.
 func (o *operator) watching() bool {
 	for _, watch := range o.watches {
-		if !watch.Synced() {
+		if !watch.current() {
 			return false
 		}
 	}

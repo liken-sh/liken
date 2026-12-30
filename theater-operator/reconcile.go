@@ -11,7 +11,7 @@ const finalizer = "theater.liken.sh/control"
 
 func (o *operator) pass() (time.Time, error) {
 	for _, watch := range o.watches {
-		if !watch.Synced() {
+		if !watch.current() {
 			o.gap.Store(true)
 			return time.Time{}, nil
 		}

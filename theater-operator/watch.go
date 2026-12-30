@@ -15,8 +15,10 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -135,14 +137,47 @@ var groups = map[string]string{
 	"displays":       "display",
 }
 
+// installers has the operator that installs each kind of another component.
+var installers = map[string]string{
+	"Player":        "media-operator",
+	"PlayerControl": "media-operator",
+	"Receiver":      "equipment-operator",
+	"Television":    "equipment-operator",
+	"Display":       "display-operator",
+}
+
+// missingRecheck is how long the operator waits before it looks again for a
+// kind that the cluster doesn't have. No watch says that a CRD was installed.
+const missingRecheck = time.Minute
+
+// missingAfter is how long the API server must answer that it doesn't have a
+// kind, before a room is released because of it. An operator can start while
+// the API server still starts.
+const missingAfter = 10 * time.Second
+
+// current reports whether a pass can use the store. A kind that the cluster
+// doesn't have has no objects, also while the informer looks for it again.
+func (c *collection) current() bool { return c.Synced() || c.View().Absent }
+
 func (o *operator) watch(ctx context.Context, client dynamic.Interface) {
 	o.watches = map[string]*collection{}
 	o.volumes = o.newVolumeSenders(ctx)
 	for name, group := range groups {
 		gvr := schema.GroupVersionResource{Group: group + ".liken.sh", Version: "v1alpha1", Resource: name}
 		c := &collection{versions: memo.New(), resource: name, prefix: "/apis/" + gvr.GroupVersion().String() + "/", own: map[string]string{}}
-		c.Collection = informer.Start(ctx, client, informer.Source{Resource: gvr}, informer.Options{
-			UnreadyOnWatchError: true, Synced: o.notify, Recovered: o.lost, Reopened: o.lost, ListFailed: func(error) { o.lost() },
+		// The informer runs this function each time it finds that the kind is
+		// still missing, and then no change was missed.
+		started := make(chan struct{})
+		recovered := func() {
+			<-started
+			if c.View().Absent {
+				o.notify()
+				return
+			}
+			o.lost()
+		}
+		options := informer.Options{
+			UnreadyOnWatchError: true, Synced: o.notify, Recovered: recovered, Reopened: o.lost, ListFailed: func(error) { o.lost() },
 			Handler: cache.ResourceEventHandlerFuncs{
 				AddFunc:    func(any) { o.notify() },
 				DeleteFunc: func(item any) { o.deleted(item); o.notify() },
@@ -153,7 +188,12 @@ func (o *operator) watch(ctx context.Context, client dynamic.Interface) {
 					}
 				},
 			},
-		})
+		}
+		if group != "theater" {
+			options.Absent, options.AbsentRecheck, options.AbsentAfter = apierrors.IsNotFound, missingRecheck, missingAfter
+		}
+		c.Collection = informer.Start(ctx, client, informer.Source{Resource: gvr}, options)
+		close(started)
 		o.watches[name] = c
 	}
 }
@@ -169,6 +209,12 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 		o.volumes.work.Wait()
 	}()
 	o.gap.Store(true)
+	// A pass that fails runs again after a fifth of a second.
+	passes := failurelog.New(failurelog.Options{
+		Failed: func(cause error, _ bool) { slog.Warn("Reconciling theaters", "error", cause) },
+		Worked: func(lasted time.Duration) { slog.Info("Reconciling theaters works again", "after", lasted) },
+		Brief:  time.Minute,
+	})
 	var alarm <-chan time.Time
 	var timer *time.Timer
 	for ctx.Err() == nil {
@@ -189,8 +235,8 @@ func (o *operator) control(ctx context.Context, client dynamic.Interface) {
 		if errors.Is(err, apiclient.ErrConflict) && o.volumes.moving() && ctx.Err() == nil {
 			next, err = o.pass()
 		}
+		passes.Result(err)
 		if err != nil && ctx.Err() == nil {
-			slog.Warn("Reconciling theaters", "error", err)
 			next = earlier(next, time.Now().Add(200*time.Millisecond))
 		}
 		if !next.IsZero() {
@@ -214,12 +260,18 @@ type cluster struct {
 	receivers   map[string]receiver
 	televisions map[string]television
 	displays    map[string]display
+	// missing has the resources of the kinds that the cluster doesn't have.
+	missing map[string]bool
 }
 
 func read[T any, P memo.Object[T]](o *operator, name string, fresh bool, dest *map[string]T) error {
 	c := o.watches[name]
 	view := c.View()
 	view.Whole = true
+	if view.Absent {
+		*dest = map[string]T{}
+		return nil
+	}
 	held := informer.Held{View: view, Versions: c.versions}
 	if fresh {
 		held.View = informer.View{}
@@ -243,7 +295,10 @@ func read[T any, P memo.Object[T]](o *operator, name string, fresh bool, dest *m
 }
 
 func (o *operator) snapshot(fresh bool) (cluster, error) {
-	var s cluster
+	s := cluster{missing: map[string]bool{}}
+	for name, watch := range o.watches {
+		s.missing[name] = watch.View().Absent
+	}
 	err := errors.Join(
 		read(o, "theaters", fresh, &s.rooms),
 		read(o, "players", fresh, &s.players),

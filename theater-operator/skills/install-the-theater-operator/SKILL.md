@@ -10,9 +10,12 @@ This skill is the guide at https://liken.sh/theater/docs/guides/install-the-thea
 You need cluster administrator access and the `liken-system` namespace.
 For a new installation, install [display](https://liken.sh/display/),
 [equipment](https://liken.sh/equipment/) and
-[media](https://liken.sh/media/) first. The operator watches all three
-even for a room with only a receiver. Check that equipment accepts
-direct commands and that media serves `PlayerControl`.
+[media](https://liken.sh/media/) first. A room needs only the ones whose
+objects its `Theater` names, so a room with only a receiver needs
+equipment. When a `Theater` names an object of a component that the
+cluster doesn't have, its status says which operator to install, and
+the room works within about a minute after you install it. Check that
+equipment accepts direct commands and that media serves `PlayerControl`.
 
 If equipment still uses control modes, read
 [Upgrade or remove](#upgrade-or-remove) before changing any component.
