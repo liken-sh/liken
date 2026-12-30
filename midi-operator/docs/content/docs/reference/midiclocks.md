@@ -37,7 +37,7 @@ Where the clock is, and what the operator hears on it. The operator writes it wh
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="status--node"></span>`node` | string | no | The `Node` of the machine that the clock is on. It's absent until the operator has chosen one. |
-| <span id="status--running"></span>`running` | boolean | no | `true` from the first bar, or the count-in before it, until the clock stops. It's also `false` when the clock has sent nothing for half a second. |
+| <span id="status--running"></span>`running` | boolean | no | `true` from the first bar, or the count-in before it, until the clock stops. It's also `false` when the clock has sent nothing for about half a second. |
 | <span id="status--quarternotesperminute"></span>`quarterNotesPerMinute` | number | no | The tempo in quarter notes a minute, in steps of 0.5. The operator measures it over a quarter note at first, and then over four at a time. It keeps the last tempo after the clock stops, and it's absent before the first one. |
 | <span id="status--beats"></span>`beats` | integer | no | The beats in a bar, from the clock's last Time Signature. It's absent when the clock never sent one. |
 | <span id="status--unit"></span>`unit` | integer | no | The note that is one beat, such as 4 for a quarter note. |

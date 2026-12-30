@@ -54,6 +54,9 @@ const (
 	reasonCablesConnected = "CablesConnected"
 )
 
+// reasonForeignReader is only of an Event, on a MidiClock or a Sequencer.
+const reasonForeignReader = "ForeignReader"
+
 // These are reasons of a MidiConnection from the port of a program. Each
 // one ends without anybody's help, so its Event is a Normal one.
 const (

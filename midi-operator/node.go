@@ -25,6 +25,7 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
@@ -51,6 +52,7 @@ type node struct {
 	// cdi is the directory of the CDI files.
 	cdi         string
 	report      func(string)
+	recorder    *events.Recorder
 	wake        waker
 	reset       func(cable) error
 	inventories chan inventory
@@ -111,6 +113,9 @@ type node struct {
 	// failed has the kernel's error for each connection that it refused.
 	failed map[link]string
 
+	// foreign has the readers that were reported.
+	foreign map[reading]bool
+
 	// skipped is what the last pass reported about cards that it left
 	// out, so each is logged once.
 	skipped []string
@@ -134,6 +139,9 @@ func newNode(client *apiclient.Client, r router, machine, sysfs, cdi string, rep
 // It returns an error when the router can no longer be read.
 func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 	ctx, stop := context.WithCancel(ctx)
+	// The Events outlive ctx, so that the last ones are still sent.
+	n.recorder = events.New(context.Background(), n.client, component, events.Options{Instance: n.machine})
+	defer n.sendEvents()
 	// The API server sends only the objects of this machine, so a change
 	// on another machine wakes nothing here.
 	selector := "status.node=" + n.machine
@@ -159,6 +167,14 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 		return fmt.Errorf("the MIDI router can no longer be read: %w", cmp.Or(n.router.Err(), errors.New("it closed")))
 	}
 	return nil
+}
+
+func (n *node) sendEvents() {
+	ctx, cancel := context.WithTimeout(context.Background(), events.ShutdownTimeout)
+	defer cancel()
+	if err := n.recorder.Shutdown(ctx); err != nil {
+		n.report(err.Error())
+	}
 }
 
 // Only this node writes its MidiPorts, so an update of one is an echo.
@@ -294,7 +310,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 		}
 	}
 	n.skipped = skipped
-	current, err := found.links(ctx, n.router)
+	current, foreign, err := found.links(ctx, n.router)
 	if err != nil {
 		return nil, err
 	}
@@ -305,6 +321,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 		asked: map[connection]link{}, failed: map[link]string{},
 		free: len(found.freeCables(n.holds, found.cards())), programFree: len(found.freeCables(n.holds, found.programCards())),
 	}
+	n.reportForeign(now, foreign)
 	// The sets have one entry for a pair, however many MidiConnections want
 	// it.
 	wanted := map[link]bool{}

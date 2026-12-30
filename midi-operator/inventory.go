@@ -84,6 +84,10 @@ type inventory struct {
 	// ends has the address of each jack and each cable. A
 	// jack is only in the map of its direction, and a cable is in both.
 	ends map[direction]map[end]sequencer.Address
+
+	// programs has the name of the program behind each port of one. This
+	// program's own ports aren't there.
+	programs map[sequencer.Address]string
 }
 
 // readInventory lists the ports of the machine's hardware and the
@@ -100,15 +104,18 @@ func readInventory(ctx context.Context, r router, machine, sysfs string) (found 
 	slices.SortFunc(ports, func(a, b sequencer.Port) int {
 		return cmp.Or(cmp.Compare(a.Card, b.Card), cmp.Compare(a.Address.Client, b.Address.Client), cmp.Compare(a.Address.Port, b.Address.Port))
 	})
-	cards := map[int][]sequencer.Port{}
+	cards, programs := map[int][]sequencer.Port{}, map[sequencer.Address]string{}
 	for _, port := range ports {
+		if port.ClientType == sequencer.UserClient {
+			programs[port.Address] = port.ClientName
+		}
 		if port.ClientType == sequencer.KernelClient && port.Card != sequencer.NoCard {
 			cards[port.Card] = append(cards[port.Card], port)
 		}
 	}
 	taken := map[string]bool{}
 	found = inventory{
-		jacks: map[string]jack{}, cables: map[cable]sequencer.Address{},
+		jacks: map[string]jack{}, cables: map[cable]sequencer.Address{}, programs: programs,
 		ends: map[direction]map[end]sequencer.Address{source: {}, destination: {}},
 	}
 	for _, number := range slices.Sorted(maps.Keys(cards)) {
@@ -196,11 +203,11 @@ func numberPorts(ports []sequencer.Port) []int {
 
 // links returns the connections of the router whose two ends are in the
 // inventory. So a connection of this program or of another one is never
-// one of them.
-func (i inventory) links(ctx context.Context, r router) (map[link]bool, error) {
+// one of them. foreign has the programs that read a cable.
+func (i inventory) links(ctx context.Context, r router) (links map[link]bool, foreign []foreignReader, err error) {
 	connections, err := r.Connections(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	at := map[direction]map[sequencer.Address]end{source: {}, destination: {}}
 	for way, ends := range i.ends {
@@ -208,15 +215,18 @@ func (i inventory) links(ctx context.Context, r router) (map[link]bool, error) {
 			at[way][address] = each
 		}
 	}
-	links := map[link]bool{}
+	links = map[link]bool{}
 	for _, connection := range connections {
 		from, hasFrom := at[source][connection.From]
 		to, hasTo := at[destination][connection.To]
 		if hasFrom && hasTo {
 			links[link{from, to}] = true
 		}
+		if program, is := i.programs[connection.To]; is && hasFrom && from.isCable() {
+			foreign = append(foreign, foreignReader{from, connection.To, program})
+		}
 	}
-	return links, nil
+	return links, foreign, nil
 }
 
 // has reports whether both ends of a link are there and go the right

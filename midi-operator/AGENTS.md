@@ -98,10 +98,17 @@ and the port is made from the declared object and never from the cable.
   `inventory.go` is the rule, and `freeCables` differs by device.
 - **`workload.go` touches a pod or a claim only when its controller has
   the UID of our object,** and deletes with that UID as a precondition.
-- **An upgrade of the operator replaces no program.** The versions of a
+- **An upgrade of the operator replaces no program that has started.** The versions of a
   pod and a claim are hashes of `spec.image` and of the names that the
   claim is for. Don't add what our release changes to them. A new field
-  of the spec is in them only when somebody sets it.
+  of the spec is in them only when somebody sets it. A pod whose program
+  hasn't started is replaced when the last operator asked for another image
+  for its container `patterns`, which `readsWithAnotherImage` checks. Don't
+  compare with the image in the pod, because an admission webhook can
+  rewrite it.
+- **A sender may be half a second late.** `beat.go`, `clock/`, and `click/`
+  wait for as long as the conductor of `recording-operator` does before they
+  take a clock for gone. Change them together.
 
 ## Finding things
 
@@ -120,6 +127,7 @@ and the port is made from the declared object and never from the cable.
   `inventory.go` are the part that runs on a machine.
 - `links.go` has the connections that people asked for, the links in the
   kernel, and the step from one to the other.
+- `foreignreaders.go` reports programs that read a cable through the router.
 - `clocks.go` and `programs.go` are the node's part of a clock and of a
   `Sequencer`. `clock_match.go`, `sequencer_match.go`, `hears.go`, and
   `workload.go` are the matcher's. `send.go` is the program of an internal clock, and

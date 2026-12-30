@@ -69,8 +69,8 @@ with each beat.
 
 ## Play on it
 
-- [Run a sequencer](/docs/guides/run-a-sequencer/), a program such as a
-  drummer that plays a synthesizer on the clock.
+- [Run a sequencer](/docs/guides/run-a-sequencer/), a program that
+  plays a synthesizer on the clock, such as the drums.
 - Make an instrument follow, as the next section shows.
 - [Claim the clock](#send-or-follow-it-from-your-own-pod) from a pod of
   your own.
@@ -146,8 +146,25 @@ namespace.
 If the clock is `Ready` and `RUNNING` is `false`, no program sends
 ticks.
 
-When a sender ends without a Stop, the operator notices after half a
-second and sends Stop to every follower. So no program plays on alone.
+When a sender ends without a Stop, the operator notices after about half
+a second and sends Stop to every follower. So no program plays on alone.
+
+## When another program reads the clock
+
+A privileged program on the machine, such as `aseqdump`, can open the
+MIDI router and read a clock or the notes of a `Sequencer` without a
+claim. The operator leaves it connected, and posts a `Warning` `Event`
+with the reason `ForeignReader` on that `MidiClock` or `Sequencer`. The
+message names the program.
+
+Such a program does no harm while it reads. If it stops reading and
+stays connected, the kernel holds up whoever sends to it. Then the clock
+and the notes stop for everybody. End the program, and the music goes
+on. On the machine, `/proc/asound/seq/clients` lists each client of the
+router with its number.
+
+Programs that claim a port never cause this. When one of them doesn't
+read, the kernel drops its messages and holds up nobody.
 
 ## Who may change a clock
 

@@ -286,29 +286,47 @@ func TestTheKernelRefusesAKeyboardThatReturns(t *testing.T) {
 	})
 }
 
+func withClaimOfAnEarlierRelease(t *testing.T) *world {
+	t.Helper()
+	w := band(t)
+	w.api.put(sequencersIn, "drums", drums())
+	stop := w.startNode(t, stage, w.router)
+	claim := w.allocateFor(t, "drums", "clock="+bandSource, "out="+synthDevice, "chords="+keysDevice)
+	w.mustPrepare(t, claim)
+	stop()
+	holds, err := readHolds(w.router.cdi())
+	must(t, err)
+	for i := range holds[claim.Uid] {
+		holds[claim.Uid][i].Cable = cable{7, i}
+	}
+	must(t, writeHolds(w.router.cdi(), claim.Uid, holds[claim.Uid]))
+	w.router.take()
+	return w
+}
+
 // The node's pod of an earlier release prepared this claim while the matcher
 // was new already. Its clock and its notes have a cable each, and the program
 // has them open. The pattern goes to the clock's.
 func TestThePatternOfAClaimThatAnEarlierReleasePrepared(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := band(t)
-		w.api.put(sequencersIn, "drums", drums())
-		stop := w.startNode(t, stage, w.router)
-		claim := w.allocateFor(t, "drums", "clock="+bandSource, "out="+synthDevice, "chords="+keysDevice)
-		w.mustPrepare(t, claim)
-		stop()
-		holds, err := readHolds(w.router.cdi())
-		must(t, err)
-		for i := range holds[claim.Uid] {
-			holds[claim.Uid][i].Cable = cable{7, i}
-		}
-		must(t, writeHolds(w.router.cdi(), claim.Uid, holds[claim.Uid]))
-		w.router.take()
+		w := withClaimOfAnEarlierRelease(t)
 		w.startNode(t, stage, w.router)
 		settle()
 		if done := w.router.take(); !slices.Contains(done, "send c905 44:0") {
 			t.Errorf("the operator did %q, want the pattern on 44:0, where the program hears its clock", done)
 		}
+	})
+}
+
+// Each bar repeats the pattern on the same cable.
+func TestEachBarSelectsThePatternOnTheCableOfTheClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := withClaimOfAnEarlierRelease(t)
+		w.startNode(t, stage, w.router)
+		e := w.startEngine(t)
+		w.router.take()
+		e.play(2)
+		w.expectDone(t, shuffle, shuffle)
 	})
 }
 

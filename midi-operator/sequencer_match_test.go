@@ -4,7 +4,11 @@ package main
 // a scheduler and a kubelet that the tests play.
 
 import (
+	"bytes"
+	"io"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +19,7 @@ import (
 	"k8s.io/dynamic-resource-allocation/cel"
 	drav1 "k8s.io/kubelet/pkg/apis/dra/v1"
 
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/endedpods"
 	"github.com/liken-sh/liken/midi-operator/roland"
@@ -180,6 +185,143 @@ func TestTheProgramsPodHasNoPrivileges(t *testing.T) {
 			"MIDI_DEVICE_OUT=/dev/snd/midiC7D0", "MIDI_DEVICE_OUT_1=/dev/snd/midiC7D0",
 		})
 	})
+}
+
+// Late ticks of a sender are late for everybody. The kernel shares a busy
+// processor by this request.
+func TestAProgramHasItsShareOfABusyMachine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := cast(t, nil)
+		w.setInternal(&internalClock{QuarterNotesPerMinute: 96, meter: meter{4, 4}, Running: true})
+		for _, name := range []string{"drums", "midi-clock-band"} {
+			if got := w.pod(t, name).Spec.Containers[0].Resources.Requests.Cpu().MilliValue(); got < 100 {
+				t.Errorf("the program of %s requests %dm of CPU, want at least 100m", name, got)
+			}
+		}
+	})
+}
+
+// The operator and the image of a Sequencer change at the same time, and the
+// last operator makes the pod. The next one replaces it only before it plays.
+func TestAnUpgradeReplacesAProgramOnlyBeforeItStarts(t *testing.T) {
+	list, _ := packPatterns([]pattern{{Name: "rock", Program: 1}})
+	starting := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "PodInitializing"}}
+	unread := func(program corev1.ContainerStatus) corev1.PodStatus {
+		program.Name = programContainer
+		return corev1.PodStatus{Phase: corev1.PodPending, ContainerStatuses: []corev1.ContainerStatus{program},
+			InitContainerStatuses: []corev1.ContainerStatus{{Name: patternsContainer, State: starting}}}
+	}
+	cases := []struct {
+		name   string
+		status corev1.PodStatus
+		reader string
+	}{
+		{"it has no status", corev1.PodStatus{}, "midi-operator:2"},
+		{"it still reads the list", unread(corev1.ContainerStatus{State: starting}), "midi-operator:2"},
+		{"it has read the list", runs(0, starting, list), "midi-operator:1"},
+		{"it plays", runs(0, up, list), "midi-operator:1"},
+		{"it plays, and nobody knows of the list", unread(corev1.ContainerStatus{State: up}), "midi-operator:1"},
+		{"it played", unread(corev1.ContainerStatus{RestartCount: 1, State: starting}), "midi-operator:1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.router.addCables(t, 5, 4)
+				w.router.addCables(t, 7, 4)
+				w.api.put(clocksPath, "band", midiClock{Metadata: metadata{Name: "band"}})
+				w.declareRack(nil)
+				w.api.put(sequencersIn, "drums", sequencerObject{
+					Metadata: metadata{Name: "drums", Namespace: "studio"},
+					Spec:     sequencerSpec{Image: "drums:2", Clock: "band", Plays: plays{Synthesizer: rack, Channel: 10}},
+				})
+				w.startNode(t, stage, w.router)
+				stop := w.startMatcher(t)
+				settle()
+				w.setPodStatus("drums", c.status)
+				stop()
+				own := w.pod(t, "midi-operator-0")
+				own.Spec.Containers[0].Image = "midi-operator:2"
+				w.api.put(podsIn, "midi-operator-0", own)
+				w.startMatcher(t)
+				settle()
+				next := w.pod(t, "drums")
+				if got := next.Spec.InitContainers[0].Image; got != c.reader {
+					t.Errorf("%s reads the list, want %s", got, c.reader)
+				}
+				time.Sleep(time.Minute)
+				if w.pod(t, "drums").UID != next.UID {
+					t.Error("the pod was replaced again")
+				}
+			})
+		})
+	}
+}
+
+// mirror is the API server of a cluster whose admission webhook writes the
+// name of a registry mirror into the images of each new pod. It counts them.
+type mirror struct {
+	next http.Handler
+	pods atomic.Int32
+}
+
+func (m *mirror) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && r.URL.Path == podsIn {
+		m.pods.Add(1)
+		sent, _ := io.ReadAll(r.Body)
+		stored := bytes.ReplaceAll(sent, []byte(`"image":"`), []byte(`"image":"mirror.example/`))
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(stored)), int64(len(stored))
+	}
+	m.next.ServeHTTP(w, r)
+}
+
+// The image in the pod never has the name that the operator asked for, and
+// the program has to start all the same.
+func TestAWebhookThatRewritesImagesReplacesNoPodAgain(t *testing.T) {
+	cases := []struct {
+		name     string
+		operator string // The image of the operator that starts next.
+		wrote    bool   // Whether the last operator wrote the annotation.
+		pods     int32
+	}{
+		{"the operator restarts", "midi-operator:1", true, 1},
+		{"the operator has a new release", "midi-operator:2", true, 2},
+		{"the last release wrote no annotation", "midi-operator:2", false, 2},
+		{"the same image, and no annotation", "midi-operator:1", false, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				api := &mirror{next: w.api.recorded.Around(w.api)}
+				w.api.server = apiservertest.Start(t, api)
+				w.router.addCables(t, 5, 4)
+				w.router.addCables(t, 7, 4)
+				w.api.put(clocksPath, "band", midiClock{Metadata: metadata{Name: "band"}})
+				w.declareRack(nil)
+				w.api.put(sequencersIn, "drums", drums())
+				w.startNode(t, stage, w.router)
+				stop := w.startMatcher(t)
+				time.Sleep(time.Minute)
+				if got := api.pods.Load(); got != 1 {
+					t.Fatalf("the first operator made %d pods in a minute, want 1", got)
+				}
+				stop()
+				if made := w.pod(t, "drums"); !c.wrote {
+					delete(made.Annotations, readerAnnotation)
+					w.api.put(podsIn, "drums", made)
+				}
+				own := w.pod(t, "midi-operator-0")
+				own.Spec.Containers[0].Image = c.operator
+				w.api.put(podsIn, "midi-operator-0", own)
+				w.startMatcher(t)
+				time.Sleep(time.Minute)
+				if got := api.pods.Load(); got != c.pods {
+					t.Errorf("both operators made %d pods, want %d", got, c.pods)
+				}
+			})
+		})
+	}
 }
 
 // The mute waits for the bar, and Ready doesn't claim it before.

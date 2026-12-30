@@ -156,7 +156,7 @@ func TestTheNotesEndWhenTheTicksDo(t *testing.T) {
 		r.ticks(3)
 		time.Sleep(time.Hour)
 		r.isQuiet()
-		wantList(t, "ends", r.ends(), "560 49")
+		wantList(t, "ends", r.ends(), "585 49")
 		r.ticks(96) // in the middle of a bar that nobody knows
 		r.bar(5, 4, 4)
 		r.ticks(1)

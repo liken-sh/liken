@@ -34,7 +34,7 @@ Start here:
 * [Claim a port](/docs/guides/claim-a-port/) from a pod.
 * [Share a beat](/docs/guides/share-a-beat/) between programs and drum
   machines, and [run a sequencer](/docs/guides/run-a-sequencer/), such as
-  a drummer, on it.
+  the drums, on it.
 * See the fields of each kind, and the devices that a pod can claim, in
   the [reference](/docs/reference/).
 

@@ -269,7 +269,7 @@ func TestAPodThatStoodStillSendsNoStop(t *testing.T) {
 		e := w.startEngine(t)
 		e.play(1)
 		w.router.take()
-		time.Sleep(clockGone - time.Minute/120/ticksPerNote + secondLook/2)
+		time.Sleep(clockGone + secondLook/2)
 		e.sendTicks(48)
 		w.expectDone(t)
 		if !w.clock(t).Running {
@@ -279,6 +279,38 @@ func TestAPodThatStoodStillSendsNoStop(t *testing.T) {
 		synctest.Wait()
 		w.expectDone(t, "send fc 44:0")
 	})
+}
+
+// The conductor of recording-operator sends each tick that is less than half a
+// second late, and it carries on after that with no new Start.
+func TestATickThatIsHalfASecondLateIsNotTooLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, _ := drumming(t)
+		e := w.startEngine(t)
+		e.play(1) // It ends when the next tick is due.
+		w.router.take()
+		time.Sleep(clockGone - time.Millisecond)
+		e.sendTicks(48)
+		w.expectDone(t)
+		if !w.clock(t).Running {
+			t.Error("the clock counts as stopped")
+		}
+	})
+}
+
+// Two claims can have been prepared in either order of their UIDs.
+func TestTheNewestSenderWinsWhateverItsUID(t *testing.T) {
+	at := time.Now()
+	sender := func(device int, prepared time.Time) []hold {
+		return []hold{{Request: clockRequest, Cable: cable{7, device}, Prepared: prepared,
+			Port: midiPort{Status: midiPortStatus{Direction: destination, Clock: "band"}}}}
+	}
+	for older, newer := range map[string]string{"a": "z", "z": "a"} {
+		holds := map[string][]hold{older: sender(0, at), newer: sender(1, at.Add(time.Minute))}
+		if got := wiringOf(stage, holds, nil).senders[bandPort]; got != (cable{7, 1}).end() {
+			t.Errorf("with the UID %s, %q has the clock, want the newest one", newer, got)
+		}
+	}
 }
 
 // Somebody deleted the first sender's pod with --force, so the kubelet

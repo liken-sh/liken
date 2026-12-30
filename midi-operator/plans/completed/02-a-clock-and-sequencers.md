@@ -76,8 +76,8 @@ Start. A click plays from the first Bar Marker on, so it's heard in the count-in
 drums come in on bar 1.
 
 A program that knows only Start, such as midish, waits for the next one when it comes
-late. When the ticks stop without a Stop, the sender is gone. The node pod notices after
-half a second and sends Stop to every follower.
+late. When the ticks stop without a Stop, the sender is gone. The node pod sends Stop to
+every follower when the next tick is half a second late.
 
 ## `Sequencer`
 

@@ -10,7 +10,6 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
-	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/midi-operator/sequencer"
@@ -21,13 +20,12 @@ import (
 // The routing loop never waits for a reply or an instrument status write.
 type instruments struct {
 	*node
-	watch    *informer.Collection
-	written  *memo.Versions
-	recorder *events.Recorder
-	units    map[string]*instrument
-	links    map[sequencer.Connection]bool
-	found    inventory
-	retry    time.Time
+	watch   *informer.Collection
+	written *memo.Versions
+	units   map[string]*instrument
+	links   map[sequencer.Connection]bool
+	found   inventory
+	retry   time.Time
 }
 
 func (n *node) followSynthesizers(ctx context.Context, watcher dynamic.Interface) {
@@ -37,9 +35,8 @@ func (n *node) followSynthesizers(ctx context.Context, watcher dynamic.Interface
 	})
 	defer func() { <-watch.Done() }()
 	bus := &instruments{node: n, watch: watch, written: memo.New(),
-		recorder: events.New(context.Background(), n.client, component, events.Options{Instance: n.machine}),
-		units:    map[string]*instrument{}, links: map[sequencer.Connection]bool{}}
-	defer bus.close()
+		units: map[string]*instrument{}, links: map[sequencer.Connection]bool{}}
+	defer bus.disconnect(nil)
 	var timer <-chan time.Time
 	for {
 		sync := false
@@ -71,15 +68,6 @@ func (n *node) followSynthesizers(ctx context.Context, watcher dynamic.Interface
 		if !next.IsZero() {
 			timer = time.After(time.Until(next))
 		}
-	}
-}
-
-func (b *instruments) close() {
-	b.disconnect(nil)
-	ctx, cancel := context.WithTimeout(context.Background(), events.ShutdownTimeout)
-	defer cancel()
-	if err := b.recorder.Shutdown(ctx); err != nil {
-		b.report(err.Error())
 	}
 }
 

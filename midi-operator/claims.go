@@ -285,7 +285,7 @@ func (n *node) release(ctx context.Context, claim string) error {
 		if err != nil {
 			return err
 		}
-		current, err := found.links(ctx, n.router)
+		current, _, err := found.links(ctx, n.router)
 		if err != nil {
 			return err
 		}

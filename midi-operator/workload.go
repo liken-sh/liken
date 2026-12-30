@@ -47,6 +47,10 @@ const (
 	// triesAnnotation counts the pods before this one that the kubelet
 	// ended, for kubernetes/endedpods.
 	triesAnnotation = domain + "/tries"
+	// readerAnnotation has the image that the matcher asked for in the
+	// container patterns. An admission webhook can write another name into
+	// the pod, such as one of a registry mirror.
+	readerAnnotation = domain + "/patterns-image"
 
 	// programPriority is the PriorityClass of deploy/priorityclass.yaml,
 	// and programClass the DeviceClass of deploy/deviceclass.yaml.
@@ -159,6 +163,9 @@ func (w workload) podObject(tries int) *pod {
 		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "Pod"},
 		ObjectMeta: w.meta(w.podVersion), Spec: w.pod,
 	}}
+	if reader := readerOf(w.pod); reader != "" {
+		object.Annotations[readerAnnotation] = reader
+	}
 	if tries > 0 {
 		endedpods.SetTries(object.Annotations, triesAnnotation, tries)
 	}
@@ -229,6 +236,9 @@ func (m *matcher) ensure(w workload) (*pod, *problem, error) {
 		if running.Annotations[specAnnotation] != w.podVersion {
 			return nil, endingPod(w), m.pods.remove(running.ObjectMeta)
 		}
+		if readsWithAnotherImage(running, w.pod) {
+			return nil, endingPod(w), m.pods.remove(running.ObjectMeta)
+		}
 		if !endedpods.Ended(string(running.Status.Phase)) {
 			return running, nil, nil
 		}
@@ -254,6 +264,40 @@ func (m *matcher) ensure(w workload) (*pod, *problem, error) {
 		return nil, m.refused("Pod", w, err), nil
 	}
 	return created, nil, nil
+}
+
+// readsWithAnotherImage reports whether a pod that nothing plays in yet reads
+// its patterns with the operator's image of another release. That happens when
+// the operator and the image of a Sequencer change at the same time, and the
+// last operator makes the pod. A program that has started plays on, with the
+// list that it has.
+//
+// It compares the images that the matcher asked for. The one in the pod can
+// have another name for good, and then every pod would be replaced. Only a pod
+// of an operator that didn't write the annotation is compared by what it has.
+// The pod after it has the annotation, so that happens once.
+func readsWithAnotherImage(p *pod, next corev1.PodSpec) bool {
+	has, wants := readerOf(p.Spec), readerOf(next)
+	if asked := p.Annotations[readerAnnotation]; asked != "" {
+		has = asked
+	}
+	if has == "" || wants == "" || has == wants {
+		return false
+	}
+	_, _, read := patternsOf(p)
+	program, _ := programStatus(p)
+	return !read && program.State.Running == nil && restartsOf(p) == 0 && !endedpods.Ended(string(p.Status.Phase))
+}
+
+// readerOf returns the image that reads the patterns, or "" for a pod that
+// has none.
+func readerOf(spec corev1.PodSpec) string {
+	for _, each := range spec.InitContainers {
+		if each.Name == patternsContainer {
+			return each.Image
+		}
+	}
+	return ""
 }
 
 func endedPod(p *pod) endedpods.Pod {

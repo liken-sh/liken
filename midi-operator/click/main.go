@@ -23,8 +23,9 @@ const (
 )
 
 // silence is how long the clock can send no tick before the click takes it
-// for gone. The slowest tempo that it can follow is 5 quarter notes a minute.
-const silence = 500 * time.Millisecond
+// for gone. A tick can be half a second late, and is due up to 100 ms after the
+// one before it, or later at a tempo below 25 quarter notes a minute.
+const silence = 600 * time.Millisecond
 
 // grace is how long the click then looks for ticks that waited while the
 // machine was busy. A read whose deadline passed gives no bytes.

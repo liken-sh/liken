@@ -121,8 +121,9 @@ how hard it's struck. The channel counts from 0 there, so channel 10 is
 ```
 
 **Write the important notes first.** A synthesizer plays the notes of
-one beat one after another, some milliseconds apart. A drummer writes
-the kick and the snare first and the cymbals last.
+one beat one after another, some milliseconds apart. A program that
+plays the drums writes the kick and the snare first and the cymbals
+last.
 
 **Play on your own channel only.** The operator ends the notes there when
 your program ends, and on no other channel.
@@ -132,7 +133,9 @@ your program ends, and on no other channel.
 A note sounds until something ends it. End yours in three cases:
 
 - when a Stop comes;
-- when no tick has come for half a second, because the sender is gone.
+- when no tick has come for 600 ms, because the sender is gone. A sender
+  that is still there can be half a second late
+  ([Clock messages](/docs/reference/clock-messages/#for-a-follower)).
   Look once more a few milliseconds later, because your own program may
   have stood still;
 - when the program gets `SIGTERM`, before it exits.

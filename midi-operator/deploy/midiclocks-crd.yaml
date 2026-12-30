@@ -146,7 +146,7 @@ spec:
                   description: >-
                     `true` from the first bar, or the count-in before it, until
                     the clock stops. It's also `false` when the clock has sent
-                    nothing for half a second.
+                    nothing for about half a second.
                 quarterNotesPerMinute:
                   type: number
                   description: >-

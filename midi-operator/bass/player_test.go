@@ -105,6 +105,62 @@ func TestAChordThatIsNearlyCompleteAtTheBeat(t *testing.T) {
 	})
 }
 
+// The bar line is at 2400 ms, and the chord before it is F. A roll counts from
+// the time of its first key. A key that comes after a chord whose keys went down
+// together never makes that chord later.
+func TestWhenARollCounts(t *testing.T) {
+	const eighths = "tempo 100\nbar 1\nroot 8888 ....\n"
+	const seventh = "tempo 100\nbar 1\nseventh 8--- ---- ---- ----\n"
+	type key struct {
+		after time.Duration
+		keys  []byte
+	}
+	cases := []struct {
+		name, pattern string
+		down          []key
+		up            []byte // at 105 ms
+		want          []string
+	}{
+		{"it begins on the beat", whole, []key{{0, []byte{60}}, {45 * ms, []byte{64}}, {90 * ms, []byte{67}}}, nil,
+			[]string{"2400 29 110", "2510 36 2265"}},
+		{"it begins before the beat", whole, []key{{-20 * ms, []byte{60}}, {40 * ms, []byte{64}}, {100 * ms, []byte{67}}}, nil,
+			[]string{"2400 29 120", "2520 36 2255"}},
+		{"it begins too late", whole, []key{{70 * ms, []byte{60}}, {115 * ms, []byte{64}}, {160 * ms, []byte{67}}}, nil,
+			[]string{"2400 29 300", "2700 36 2075"}},
+		{"it ends in time for the rest of a short note", eighths, []key{{0, []byte{60}}, {45 * ms, []byte{64}}, {90 * ms, []byte{67}}}, nil,
+			[]string{"2400 29 110", "2510 36 165", "2700 36 275", "3000 36 275", "3300 36 275"}},
+		{"it ends just before the next note", eighths, []key{{40 * ms, []byte{60}}, {130 * ms, []byte{64}}, {220 * ms, []byte{67}}}, nil,
+			[]string{"2400 29 275", "2700 36 275", "3000 36 275", "3300 36 275"}},
+		{"a second chord after a chord on the beat", whole, []key{{0, cMajor}, {90 * ms, []byte{69}}}, []byte{67},
+			[]string{"2400 36 300", "2700 33 2075"}},
+		{"a low note after another one, which goes up", whole, []key{{0, []byte{48}}, {125 * ms, []byte{50}}}, []byte{48},
+			[]string{"2400 29 20", "2420 36 280", "2700 38 2075"}},
+		{"a low note after another one, which overlaps", whole, []key{{0, []byte{43}}, {75 * ms, []byte{48}}}, []byte{43},
+			[]string{"2400 29 20", "2420 31 280", "2700 36 2075"}},
+		{"a chord after a low key", whole, []key{{0, []byte{52}}, {125 * ms, cMajor}}, nil,
+			[]string{"2400 29 20", "2420 28 280", "2700 36 2075"}},
+		{"a melody note after a chord on the beat, which adds a seventh", seventh, []key{{0, cMajor}, {90 * ms, []byte{71}}}, nil,
+			[]string{"2400 48 300", "2700 47 2075"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			patterns := library(t, map[string]string{"rock/001-one": c.pattern})
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, patterns, 0)
+				r.press(300*ms, fMajor...)
+				r.lift(900*ms, fMajor...)
+				for _, each := range c.down {
+					r.press(2400*ms+each.after, each.keys...)
+				}
+				r.lift(2505*ms, c.up...)
+				r.bars(0, 1, 4, 4)
+				r.close()
+				wantLine(t, r, c.want...)
+			})
+		})
+	}
+}
+
 func TestANoteThatFitsTheNextChordPlaysOn(t *testing.T) {
 	patterns := library(t, map[string]string{"rock/001-whole": whole})
 	synctest.Test(t, func(t *testing.T) {
@@ -402,7 +458,7 @@ func TestTheNoteEndsWhenTheTicksDo(t *testing.T) {
 		r.press(2700*ms, aMinor...) // The keyboard doesn't keep the note.
 		time.Sleep(time.Minute)
 		r.isQuiet()
-		wantLine(t, r, "2400 36 585")
+		wantLine(t, r, "2400 36 610")
 		r.close()
 	})
 }

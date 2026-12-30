@@ -186,7 +186,7 @@ func (n *node) followClocks(ctx context.Context) {
 func (c *clocks) left() (time.Duration, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	left, runs := clockGone, false
+	left, runs := clockGone+longestTick, false
 	for _, each := range c.followed {
 		if each.running {
 			left, runs = min(left, time.Until(each.due())), true

@@ -66,7 +66,7 @@ spec:
           type: object
           description: >-
             A program that plays an instrument on the beat of a `MidiClock`,
-            such as a drummer. The operator runs the program's image in a pod in
+            such as the drums. The operator runs the program's image in a pod in
             the namespace of the `Sequencer`, on the machine of the clock and
             the instrument. What it plays is also a `MidiPort`, so a recorder
             can claim it and a second instrument can play it. When the program

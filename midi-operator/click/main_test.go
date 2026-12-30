@@ -192,7 +192,7 @@ func TestTheNoteEnds(t *testing.T) {
 	}{
 		{"on Stop", func(r *room) { r.send(0xFC); r.ticks(96) }, "20 894C00"},
 		{"when the song stands still", func(r *room) { r.bar(-0x2000, 4, 2); r.ticks(96) }, "20 894C00"},
-		{"when the ticks end", func(r *room) { time.Sleep(time.Hour); r.ticks(96) }, "520 894C00"},
+		{"when the ticks end", func(r *room) { time.Sleep(time.Hour); r.ticks(96) }, "620 894C00"},
 		{"when the program ends", func(r *room) {}, "20 894C00"},
 	}
 	for _, c := range cases {

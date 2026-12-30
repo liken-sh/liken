@@ -58,8 +58,10 @@ Marker of bar 1, and Start.
 - Send ticks only between the first Bar Marker and Stop, and leave less
   than half a second between two of them. The slowest tempo is just over
   5 quarter notes a minute.
+- When your program stood still for less than half a second, send the
+  late ticks at once and go on. After more than that, send Stop.
 - Send Stop before you end. Without it, the operator sends one to every
-  follower after half a second with no tick.
+  follower when the next tick is half a second late.
 - Never send notes on this cable. Every follower would get them.
 
 ## For a follower
@@ -71,6 +73,12 @@ Marker of bar 1, and Start.
   come between the bytes of another message, as MIDI allows.
 - The kernel leaves out a status byte that repeats. After `C9 05`, a
   second Program Change can be only `05`.
+- Take the clock for gone when the next tick is half a second late, and
+  end your notes. Expect that tick as long after the last one as the one
+  before took, but at most 100 ms, so that a note doesn't sound on for
+  long at a slow tempo. A program that waits for 600 ms after each tick
+  is simpler, and as good. One that waits for only 500 ms can stop while
+  the sender still goes on, and is silent until the next Bar Marker.
 - A `Sequencer` also gets Program Change messages here, for its
   [pattern](/docs/guides/write-a-sequencer/#list-its-patterns).
 

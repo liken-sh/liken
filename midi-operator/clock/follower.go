@@ -18,9 +18,14 @@ const (
 	// TicksPerQuarterNote is the rate of a MIDI clock.
 	TicksPerQuarterNote = 24
 
-	// silence is how long the clock can send no tick before it's taken for
-	// gone. The slowest tempo that a part follows is 5 quarter notes a minute.
+	// silence is how late the next tick can be before the clock is taken for
+	// gone. A sender that stood still for less sends its late ticks. The
+	// slowest tempo that a part follows is 5 quarter notes a minute.
 	silence = 500 * time.Millisecond
+
+	// longestTick limits how long the next tick is expected to take, so that
+	// a note doesn't sound on for much longer after a slow clock is gone.
+	longestTick = 100 * time.Millisecond
 
 	// grace is how long the follower looks for ticks that came in a stall,
 	// after the silence is over. A read whose deadline passed gives no bytes,
@@ -168,11 +173,16 @@ func (f *Follower) deadline() time.Time {
 	if f.doubted {
 		return time.Now().Add(grace)
 	}
-	over := f.lastTick.Add(silence)
+	over := f.over()
 	if due := f.part.Due(); !due.IsZero() && due.Before(over) {
 		return due
 	}
 	return over
+}
+
+// over is when the next tick is too late.
+func (f *Follower) over() time.Time {
+	return f.lastTick.Add(min(f.interval, longestTick) + silence)
 }
 
 // At is the time after the last tick, by a part of a tick in 1/65536, if the
@@ -183,7 +193,7 @@ func (f *Follower) At(after int64) time.Time {
 
 func (f *Follower) wake() {
 	f.part.Wake()
-	if !f.Running || f.Now.Sub(f.lastTick) < silence {
+	if !f.Running || f.Now.Before(f.over()) {
 		return
 	}
 	if f.doubted {

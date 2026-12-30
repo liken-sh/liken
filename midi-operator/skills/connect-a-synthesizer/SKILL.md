@@ -95,10 +95,12 @@ This catches power loss and changes the instrument didn't announce.
 It won't find every unannounced edit. With Tx Edit Data off, a part
 can still show an old level or patch.
 
-The check waits while a clock runs that a
-[`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/) plays this instrument on,
-because its request takes some milliseconds on the cable and could delay
-a note.
+The check takes the MIDI cable for about 5 ms, which could delay a note.
+So it waits while a [`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/) plays
+the synthesizer on a running clock, and a power loss shows up only after
+the clock stops. It doesn't wait for a keyboard or for a pod that
+claimed the port. About once a minute, one of their notes can sound that
+much late.
 
 ## Check the conditions
 

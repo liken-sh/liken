@@ -182,8 +182,49 @@ func TestAnotherInput(t *testing.T) {
 		d.others.Write([]byte{4})
 		synctest.Wait()
 		// The clock said nothing for half a second, and then looked again.
-		d.close("0 key 1 from 0", "1000 bar 1 of 4/4", "1005 key 2 from 1005", "1005 key 3 from 1005", "1010 wake at 1", "1510 stop", "2005 key 4 from 2005")
+		d.close("0 key 1 from 0", "1000 bar 1 of 4/4", "1005 key 2 from 1005", "1005 key 3 from 1005", "1010 wake at 1", "1530 stop", "2005 key 4 from 2005")
 	})
+}
+
+// The sender stood still, and its next tick is almost half a second late.
+func TestALateTickKeepsThePartInItsPlace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newDesk(t)
+		d.bar(1)
+		d.ticks(3) // It ends when the next tick is due.
+		time.Sleep(silence - time.Millisecond)
+		d.ticks(22)
+		d.close("0 bar 1 of 4/4", "10 wake at 1", "989 wake at 25", "999 stop")
+	})
+}
+
+// The sender was killed in the middle of a note. A slow clock doesn't keep the
+// note much longer than a fast one.
+func TestAPartEndsSoonAfterItsSender(t *testing.T) {
+	cases := []struct {
+		tick time.Duration
+		want time.Duration // from the last tick to the end of every note
+	}{{10 * time.Millisecond, 520 * time.Millisecond}, {25 * time.Millisecond, 535 * time.Millisecond}, {100 * time.Millisecond, 610 * time.Millisecond}, {400 * time.Millisecond, 610 * time.Millisecond}}
+	for _, c := range cases {
+		t.Run(c.tick.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := newDesk(t)
+				d.bar(1)
+				for range 3 {
+					time.Sleep(c.tick)
+					d.send(0xF8)
+				}
+				last := time.Since(d.diary.started)
+				time.Sleep(time.Second)
+				synctest.Wait()
+				pages := d.diary.pages
+				if want := fmt.Sprintf("%d stop", (last + c.want).Milliseconds()); pages[len(pages)-1] != want {
+					t.Errorf("the part got %q, want %q at the end", pages, want)
+				}
+				d.close(pages...)
+			})
+		})
+	}
 }
 
 func TestTheEndOfAnInput(t *testing.T) {

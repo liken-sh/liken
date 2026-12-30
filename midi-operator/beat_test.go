@@ -143,11 +143,20 @@ func TestTheMiddleOfABar(t *testing.T) {
 	}
 }
 
+// The next tick can be half a second late, and a slow clock doesn't get much
+// longer than that.
 func TestAClockWithNoTicksIsGone(t *testing.T) {
-	p := &played{now: time.Unix(0, 0)}
-	p.hear([]byte{clockStart})
-	p.ticks(1, 5)
-	if p.gone(p.now.Add(-time.Millisecond)) || p.gone(p.now) || p.gone(p.now.Add(secondLook-1)) || !p.gone(p.now.Add(secondLook)) || p.running {
-		t.Error("a clock is gone on the second look, 10 ms after it had no tick for 500 ms, and not before")
+	cases := []struct {
+		tempo float64
+		over  time.Duration // after the last tick
+	}{{100, 525 * time.Millisecond}, {250, 510 * time.Millisecond}, {25, 600 * time.Millisecond}, {6, 600 * time.Millisecond}}
+	for _, c := range cases {
+		p := &played{now: time.Unix(0, 0)}
+		p.hear([]byte{clockStart})
+		p.ticks(3, c.tempo)
+		over := p.last.Add(c.over)
+		if p.gone(over.Add(-time.Millisecond)) || p.gone(over) || p.gone(over.Add(secondLook-1)) || !p.gone(over.Add(secondLook)) || p.running {
+			t.Errorf("at %v, the clock isn't gone 10 ms after %v without a tick, on the second look", c.tempo, c.over)
+		}
 	}
 }

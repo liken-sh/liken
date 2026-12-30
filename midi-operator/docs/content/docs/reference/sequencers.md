@@ -8,7 +8,7 @@ toc: true
 
 # `Sequencer`
 
-A program that plays an instrument on the beat of a `MidiClock`, such as a drummer. The operator runs the program's image in a pod in the namespace of the `Sequencer`, on the machine of the clock and the instrument. What it plays is also a `MidiPort`, so a recorder can claim it and a second instrument can play it. When the program ends, the operator ends the notes on its channel and on no other. The guide [Run a sequencer](/docs/guides/run-a-sequencer/) shows how to declare one, and [Write a sequencer](/docs/guides/write-a-sequencer/) how to write one.
+A program that plays an instrument on the beat of a `MidiClock`, such as the drums. The operator runs the program's image in a pod in the namespace of the `Sequencer`, on the machine of the clock and the instrument. What it plays is also a `MidiPort`, so a recorder can claim it and a second instrument can play it. When the program ends, the operator ends the notes on its channel and on no other. The guide [Run a sequencer](/docs/guides/run-a-sequencer/) shows how to declare one, and [Write a sequencer](/docs/guides/write-a-sequencer/) how to write one.
 
 ## spec
 

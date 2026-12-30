@@ -10,11 +10,17 @@ import (
 )
 
 const (
-	// clockGone is how long a running clock can send no tick before it
-	// counts as stopped. The slowest tempo that it allows is 5 quarter
-	// notes a minute. The manual promises the same time to the authors of
-	// sequencers.
+	// clockGone is how late the next tick of a running clock can be before
+	// the clock counts as stopped. A sender that stood still for less sends
+	// its late ticks, and the conductor of recording-operator has the same
+	// limit. The manual tells it to the authors of sequencers. The slowest
+	// tempo that it allows is 5 quarter notes a minute.
 	clockGone = 500 * time.Millisecond
+
+	// longestTick limits how long the next tick is expected to take, so that
+	// the notes of a slow clock don't sound on for much longer after its
+	// program was killed.
+	longestTick = 100 * time.Millisecond
 
 	// secondLook is how long a clock that seems gone gets before it counts
 	// as gone. When this whole program stood still, such as for lack of
@@ -42,6 +48,8 @@ type beat struct {
 	meter   meter
 
 	last time.Time // of the last tick, or of the start
+	// interval is the time between the last two ticks, up to longestTick.
+	interval time.Duration
 	// doubted is when the clock first seemed gone, or zero.
 	doubted time.Time
 	// next is a meter that takes effect at the next bar.
@@ -103,7 +111,7 @@ func (b *beat) start(at time.Time) bool {
 	if b.running {
 		return false
 	}
-	b.running, b.last, b.doubted, b.since, b.measured = true, at, time.Time{}, time.Time{}, false
+	b.running, b.last, b.interval, b.doubted, b.since, b.measured = true, at, 0, time.Time{}, time.Time{}, false
 	return true
 }
 
@@ -118,11 +126,10 @@ func (b *beat) due() time.Time {
 	if !b.doubted.IsZero() {
 		return b.doubted.Add(secondLook)
 	}
-	return b.last.Add(clockGone)
+	return b.last.Add(b.interval + clockGone)
 }
 
-// gone stops a clock that has sent no tick for too long, on the second
-// look.
+// gone stops a clock whose next tick is too late, on the second look.
 func (b *beat) gone(now time.Time) bool {
 	if !b.running || now.Before(b.due()) {
 		return false
@@ -141,6 +148,7 @@ func (b *beat) tick(at time.Time) news {
 	}
 	// A tick that waited in the kernel is old, and it still proves that the
 	// clock runs. The caller counts the silence from now.
+	b.interval = min(at.Sub(b.last), longestTick)
 	b.last, b.doubted = at, time.Time{}
 	told := news{changed: b.measure(at)}
 	switch {
