@@ -5,11 +5,13 @@
 
 use std::fs::{File, OpenOptions};
 use std::io;
+use std::ops::Range;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 
-use rustix::fs::{FallocateFlags, fallocate};
+use rustix::fs::{FallocateFlags, SeekFrom, fallocate, seek};
+use rustix::io::Errno;
 
 pub trait Volume {
     type File: StoredFile;
@@ -23,7 +25,17 @@ pub trait Volume {
 }
 
 pub trait StoredFile {
-    fn read_all(&self) -> io::Result<Vec<u8>>;
+    fn read_all(&self) -> io::Result<Vec<u8>> {
+        self.read_part(0..self.byte_len()?)
+    }
+
+    fn read_part(&self, bytes: Range<u64>) -> io::Result<Vec<u8>>;
+    /// Returns the holes at or after `start`: the parts of the file whose
+    /// contents the storage doesn't have, and which read as zeros. On ext4,
+    /// that's also a part that has its space and was never written there.
+    /// Zeros that were written are no hole. Returns none when the filesystem
+    /// can't tell.
+    fn holes(&self, start: u64) -> Vec<Range<u64>>;
     fn put(&self, bytes: &[u8], offset: u64) -> io::Result<()>;
     fn byte_len(&self) -> io::Result<u64>;
     fn resize(&self, bytes: u64) -> io::Result<()>;
@@ -55,9 +67,9 @@ pub fn for_each<F>(files: &[F], step: impl Fn(&F) -> io::Result<()>) -> io::Resu
 /// commit waits for the storage. On ext4, a commit has the new length of every
 /// file whose writing has begun, so one is enough for all of them. It has that
 /// length also when the contents aren't written yet, and after a power loss
-/// they would be silence that no gap explains. So all the contents come before
-/// the first commit. That leaves the commits of other programs on the same
-/// filesystem, in the few milliseconds before the contents are there.
+/// they would be silence. So all the contents come before the first commit.
+/// That leaves the commits of other programs on the same filesystem, and
+/// [`power_loss`](crate::power_loss) finds what they can leave.
 pub fn sync_all<F: StoredFile>(files: &[F]) -> io::Result<()> {
     let began = for_each(files, F::begin_sync);
     let written = for_each(files, F::wait_for_contents);
@@ -89,10 +101,37 @@ impl Volume for Disk {
 }
 
 impl StoredFile for File {
-    fn read_all(&self) -> io::Result<Vec<u8>> {
-        let mut bytes = vec![0; self.byte_len()? as usize];
-        self.read_exact_at(&mut bytes, 0)?;
-        Ok(bytes)
+    fn read_part(&self, bytes: Range<u64>) -> io::Result<Vec<u8>> {
+        let mut contents = vec![0; (bytes.end - bytes.start) as usize];
+        self.read_exact_at(&mut contents, bytes.start)?;
+        Ok(contents)
+    }
+
+    /// While the page cache has the zeros of a hole, because somebody read
+    /// it, Linux says that it's data, and this doesn't find it. That's rare
+    /// after a power loss, because the cache is then empty. Never drop the
+    /// cache here, as with `posix_fadvise`. When the kernel failed to write
+    /// the audio of a killed recorder, it marks the pages as clean, and the
+    /// cache then has the only copy.
+    fn holes(&self, start: u64) -> Vec<Range<u64>> {
+        let mut holes = Vec::new();
+        let Ok(length) = self.byte_len() else {
+            return holes;
+        };
+        let mut from = start;
+        // Every file has a hole at its end, which isn't one of these.
+        while let Ok(hole) = seek(self, SeekFrom::Hole(from))
+            && hole < length
+        {
+            from = match seek(self, SeekFrom::Data(hole)) {
+                Ok(data) => data,
+                // Nothing but the hole is left.
+                Err(Errno::NXIO) => length,
+                Err(_) => break,
+            };
+            holes.push(hole..from);
+        }
+        holes
     }
 
     fn put(&self, bytes: &[u8], offset: u64) -> io::Result<()> {
@@ -188,6 +227,8 @@ pub mod limited {
         /// How many of the next files that begin a sync can't write their
         /// contents, as while a device resets.
         pub burst: Rc<Cell<u32>>,
+        /// The ending of the name of a file that can't be read.
+        pub unreadable: Rc<Cell<Option<&'static str>>>,
         /// The files with an error that no call has returned yet.
         failed: Rc<RefCell<BTreeSet<PathBuf>>>,
         written: Rc<RefCell<BTreeMap<PathBuf, u64>>>,
@@ -258,8 +299,16 @@ pub mod limited {
     }
 
     impl StoredFile for LimitedFile {
-        fn read_all(&self) -> io::Result<Vec<u8>> {
-            self.file.read_all()
+        fn read_part(&self, bytes: Range<u64>) -> io::Result<Vec<u8>> {
+            let unreadable = self.disk.unreadable.get();
+            if unreadable.is_some_and(|end| self.path.to_string_lossy().ends_with(end)) {
+                return Err(rustix::io::Errno::IO.into());
+            }
+            self.file.read_part(bytes)
+        }
+
+        fn holes(&self, start: u64) -> Vec<Range<u64>> {
+            self.file.holes(start)
         }
 
         fn put(&self, bytes: &[u8], offset: u64) -> io::Result<()> {
@@ -363,8 +412,12 @@ mod tests {
     }
 
     impl StoredFile for Grown {
-        fn read_all(&self) -> io::Result<Vec<u8>> {
+        fn read_part(&self, _: Range<u64>) -> io::Result<Vec<u8>> {
             Ok(Vec::new())
+        }
+
+        fn holes(&self, _: u64) -> Vec<Range<u64>> {
+            Vec::new()
         }
 
         fn put(&self, _: &[u8], _: u64) -> io::Result<()> {
@@ -423,6 +476,31 @@ mod tests {
         let device = File::open("/dev/null").unwrap();
         device.begin_sync().unwrap();
         device.wait_for_contents().unwrap();
+    }
+
+    #[test]
+    fn the_parts_of_a_file_that_were_never_written_are_its_holes() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = Disk.open(&directory.path().join("kick.wav")).unwrap();
+        for block in [0, 2] {
+            file.put(&[1; 4096], block * 4096).unwrap();
+        }
+        file.resize(5 * 4096).unwrap();
+        let holes = [4096..2 * 4096, 3 * 4096..5 * 4096];
+        assert_eq!(file.holes(0), holes);
+        assert_eq!(file.holes(2 * 4096), holes[1..]);
+        assert_eq!(file.holes(5 * 4096), []);
+    }
+
+    #[test]
+    fn a_file_without_holes_or_with_no_way_to_tell_has_none() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = Disk.open(&directory.path().join("kick.wav")).unwrap();
+        file.put(&[0; 5000], 0).unwrap();
+        assert_eq!(file.holes(0), []);
+        let (_reader, writer) = std::io::pipe().unwrap();
+        let pipe = File::from(std::os::fd::OwnedFd::from(writer));
+        assert_eq!(pipe.holes(0), []);
     }
 
     #[test]

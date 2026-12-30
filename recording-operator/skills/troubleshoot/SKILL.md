@@ -216,6 +216,11 @@ A gap with the cause `recorderStopped` is at most 24 hours long. If the
 machine's clock jumped by more than that while the recorder was stopped,
 the audio after the gap is earlier in the files than its time says.
 
+A machine that loses its power also loses the audio that the recorder
+hadn't saved yet, which is about the last two seconds. When some of that
+is silence in the files, it's a gap with this cause too, directly before
+the longer one. The files keep what they have of those two seconds.
+
 Audio that is missing at the end of a session is not a gap, because no
 later audio needs its place. So `Continuous` can be `True` for a session
 that lost its last half hour. After the session, the message has the time

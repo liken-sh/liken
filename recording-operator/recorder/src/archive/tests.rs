@@ -341,6 +341,25 @@ fn a_session_that_a_crash_ended_counts_the_audio_after_the_last_saved_position()
     );
 }
 
+#[test]
+fn audio_that_a_power_loss_replaced_with_silence_is_a_gap_in_the_summary() {
+    let fixture = Fixture::new();
+    for name in fixture.tracks() {
+        let file = fs::File::options()
+            .write(true)
+            .open(fixture.source().join(name))
+            .unwrap();
+        file.set_len(crate::wav::file_bytes(4050)).unwrap();
+    }
+    fixture.run();
+    let summary = fixture.summary();
+    let gap = &summary["gaps"][1];
+    assert_eq!(gap["offsetFrames"], 2050);
+    assert_eq!(gap["lengthFrames"], 2000);
+    assert_eq!(gap["cause"], "recorderStopped");
+    assert_eq!(gap["exact"], true);
+}
+
 /// Takes the end of the audio out of session.yaml, as an earlier release
 /// wrote it.
 fn forget_the_end(fixture: &Fixture) {

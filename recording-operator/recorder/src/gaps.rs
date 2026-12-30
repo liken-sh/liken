@@ -321,6 +321,19 @@ pub fn uncovered(range: Range<u64>, gaps: &[Gap]) -> Vec<Range<u64>> {
     parts
 }
 
+/// Makes one range of those that overlap or touch, and returns them in order.
+pub fn merged(mut ranges: Vec<Range<u64>>) -> Vec<Range<u64>> {
+    ranges.sort_by_key(|range| range.start);
+    let mut parts: Vec<Range<u64>> = Vec::new();
+    for range in ranges {
+        match parts.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => parts.push(range),
+        }
+    }
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,6 +440,12 @@ mod tests {
         disk.free.set(10);
         log.append(&[Line::Gap(gap(5, 6))]).unwrap_err();
         assert_eq!((fs::read(&path).unwrap(), log.gaps().len()), (before, 0));
+    }
+
+    #[test]
+    fn ranges_that_overlap_or_touch_become_one() {
+        let ranges = vec![7..9, 0..4, 4..5, 1..2, 8..12];
+        assert_eq!(merged(ranges), [0..5, 7..12]);
     }
 
     #[test]

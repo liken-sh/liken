@@ -125,6 +125,13 @@ A session can't be repeated, so check a change against these:
 - **Only one process writes to a session's directory.** The archive
   starts after the recorder's pod is gone, and a discard after the pods
   of the archive are gone.
+- **Silence in place of lost audio is a gap in the log.** After a power loss,
+  a file can have the length of audio that never reached the disk. The next
+  program that opens the files finds that (`recorder/src/power_loss.rs`). So a
+  save needs only one commit of the disk, and a change to the saves has to keep
+  what this looks for: holes, and zeros at the end of a block.
+  Opening the files only adds gaps to the log. It never drops, changes, or
+  refuses audio, not even what's only in the page cache.
 - **`Archived` is `True` only when the report says `complete`.** The exit
   status isn't enough, because the program sees only the volumes. The
   operator also compares the report with what the recorder said during

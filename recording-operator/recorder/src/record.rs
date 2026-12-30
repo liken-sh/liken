@@ -320,14 +320,17 @@ mod tests {
     use super::*;
     use crate::clock::{Arrival, Reading};
     use crate::gaps::Cause;
+    use crate::gaps::uncovered;
     use crate::levels::Levels;
     use crate::outbox::Outbox;
+    use crate::outbox::Position;
     use crate::ring::{Producer, ring};
     use crate::volume::limited::LimitedDisk;
     use crate::volume::{Disk, StoredFile};
-    use crate::wav::reader;
+    use crate::wav::{self, reader};
     use std::cell::Cell;
     use std::fs::File;
+    use std::ops::Range;
     use std::path::Path;
     use std::rc::Rc;
     use std::time::Instant;
@@ -596,8 +599,12 @@ mod tests {
     }
 
     impl StoredFile for SlowFile {
-        fn read_all(&self) -> io::Result<Vec<u8>> {
-            self.file.read_all()
+        fn read_part(&self, bytes: Range<u64>) -> io::Result<Vec<u8>> {
+            self.file.read_part(bytes)
+        }
+
+        fn holes(&self, start: u64) -> Vec<Range<u64>> {
+            self.file.holes(start)
         }
 
         fn put(&self, bytes: &[u8], offset: u64) -> io::Result<()> {
@@ -892,5 +899,44 @@ mod tests {
         rig.recording.finish("Done").unwrap();
         let state = rig.board.current();
         assert_eq!((state.frames, state.gaps), (samples, 0));
+    }
+
+    /// A sync takes longer than the ring has space for. The files then have
+    /// audio, a long gap, and new audio, and none of it is synced.
+    #[test]
+    fn audio_that_a_power_loss_took_before_a_long_gap_is_a_gap_too() {
+        // The ring has space for 2.5 seconds.
+        let mut rig = rig_with_clock(Disk, Rc::new(Cell::new(SECOND)), 2500);
+        rig.block();
+        rig.turn();
+        while rig.recording.sync_at.is_some() {
+            rig.block();
+            rig.turn();
+        }
+        for _ in 0..180 {
+            rig.block();
+        }
+        for _ in 0..3 {
+            rig.turn();
+            rig.block();
+        }
+        rig.turn();
+        let position = std::fs::read(rig.directory.path().join("position.json")).unwrap();
+        let saved = serde_json::from_slice::<Position>(&position)
+            .unwrap()
+            .frames;
+
+        // The disk has the new length, and of the new audio only the last block.
+        let kick = Disk.open(&rig.directory.path().join("kick.wav")).unwrap();
+        let end = kick.byte_len().unwrap();
+        let last = end / 4096 * 4096;
+        let block = kick.read_part(last..end).unwrap();
+        kick.resize(wav::file_bytes(saved)).unwrap();
+        kick.put(&block, last).unwrap();
+
+        let outbox = Outbox::open(Disk, rig.directory.path(), &["kick.wav".into()]).unwrap();
+        assert!(outbox.frames() - saved > 10 * u64::from(RATE));
+        let lost = saved..wav::frames_in(last);
+        assert_eq!(uncovered(lost, outbox.log().gaps()), []);
     }
 }

@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::gaps::{self, Cause, Gap, Line, Log, Start, uncovered};
+use crate::gaps::{self, Cause, Gap, Line, Log, Start, merged, uncovered};
+use crate::power_loss;
 use crate::volume::{StoredFile, Volume, for_each, sync_all, sync_directory};
 use crate::wav;
 
@@ -125,9 +126,10 @@ impl<V: Volume> Outbox<V> {
         Ok(())
     }
 
-    /// Gives every track the length of the longest one. A crash can stop
-    /// the recorder between the writes of two tracks, and a power loss
-    /// can keep a different amount of each file.
+    /// Gives every track the length of the longest one, and logs what any of
+    /// them lacks. A crash can stop the recorder between the writes of two
+    /// tracks, and a power loss can keep a different amount of each file, or
+    /// the length of a file without its audio.
     fn align(&mut self, sample_rate: u32) -> io::Result<()> {
         let lengths = self
             .files
@@ -137,7 +139,8 @@ impl<V: Volume> Outbox<V> {
         // A gap is logged before the files grow over it, so the log can
         // be ahead of them.
         let logged = self.log.gaps().iter().map(Gap::end).max().unwrap_or(0);
-        let positioned = self.last_position()?.map_or(0, |position| position.frames);
+        let position = self.last_position()?.map(|position| position.frames);
+        let positioned = position.unwrap_or(0);
         let end = lengths
             .iter()
             .copied()
@@ -152,24 +155,26 @@ impl<V: Volume> Outbox<V> {
         } else {
             Cause::RecorderStopped
         };
-        let missing: Vec<Line> = [
-            (shortest..longest, Cause::RecorderStopped),
-            (longest..end, past_the_files),
-        ]
-        .into_iter()
-        .flat_map(|(range, cause)| {
-            uncovered(range, self.log.gaps())
-                .into_iter()
-                .map(move |part| {
-                    Line::Gap(Gap {
-                        offset: part.start,
-                        frames: part.end - part.start,
-                        cause,
-                        exact: true,
+        let recent = longest.saturating_sub(power_loss::MOST_SECONDS * u64::from(sample_rate));
+        let mut stopped = power_loss::lost(&self.files, position, recent, self.log.gaps());
+        stopped.push(shortest..longest);
+        let missing: Vec<Line> = merged(stopped)
+            .into_iter()
+            .map(|range| (range, Cause::RecorderStopped))
+            .chain([(longest..end, past_the_files)])
+            .flat_map(|(range, cause)| {
+                uncovered(range, self.log.gaps())
+                    .into_iter()
+                    .map(move |part| {
+                        Line::Gap(Gap {
+                            offset: part.start,
+                            frames: part.end - part.start,
+                            cause,
+                            exact: true,
+                        })
                     })
-                })
-        })
-        .collect();
+            })
+            .collect();
         if !missing.is_empty() {
             self.log.append(&missing)?;
         }

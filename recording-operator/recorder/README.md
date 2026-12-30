@@ -239,8 +239,31 @@ Where the filesystem or the sandbox doesn't support
 each sync writes the audio of its own file.
 
 After a power loss, the files can have a little more audio than `position.json`
-says. When another program synced its own files on the same filesystem while the
-recorder wrote, some of that can be silence that no gap explains.
+says. When another program synced its own files on the same filesystem since the
+recorder's last sync, some of that can be silence, because ext4 saved a file's
+length before its audio.
+
+When `record` or `archive` opens the files, it looks for such silence after the
+position, or in the last 10 seconds of the files without a readable
+`position.json`. It becomes a gap with the cause `recorderStopped` when any
+track has it, and the other tracks keep their audio there. Two things show it:
+
+- **A hole in the file**, which
+  [`lseek`](https://man7.org/linux/man-pages/man2/lseek.2.html) finds with
+  `SEEK_HOLE`. The disk never got that audio. Silence that the source sent isn't
+  a hole, because `record` wrote it. A filesystem that doesn't keep written
+  zeros, such as ZFS with compression, shows that silence as a hole too.
+- **Zeros at the end of a block of 4096 bytes** that a sync wrote in part, next
+  to sound. The disk has that block, so it's no hole. A source that fell silent
+  in the last 0.03 seconds before the end looks the same, and the gap is then
+  real silence. Without a readable `position.json`, only holes count.
+
+Fewer than 16 frames don't count, because quiet audio has a few zeros too. What
+can't be read counts as audio, so this never keeps the files from opening.
+
+A recorder that ends writes the position before its last sync. When the power
+fails during that sync, the files can have silence before the position, and no
+gap says so.
 
 When `record` opens a directory that a crash left behind, it makes the tracks
 equally long, corrects the headers, and continues the same files. When the
@@ -298,7 +321,7 @@ with the last cause.
 | `clockChanged` | The graph moved to another clock, or changed its sample rate |
 | `outboxFull` | The outbox had no space, or only the space of `keepFree` |
 | `outboxFailed` | The outbox refused a write for another reason |
-| `recorderStopped` | No recorder was running. The gap is at most 24 hours long |
+| `recorderStopped` | No recorder was running, or a crash or a power loss took audio that wasn't synced yet. The gap is at most 24 hours long |
 
 The length of a `recorderStopped` gap comes from the machine's clock, and
 that can jump ahead by years, as when it was wrong until the machine

@@ -35,6 +35,7 @@ pub mod notes;
 pub mod outbox;
 pub mod overview;
 pub mod player;
+mod power_loss;
 #[cfg(test)]
 mod realtime;
 pub mod record;
