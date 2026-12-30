@@ -53,7 +53,7 @@ func TestTheBassIsSilentUntilTheFirstChord(t *testing.T) {
 		r.bars(1, 1, 4, 4)
 		r.close()
 		// The chord is 50 ms behind the third beat, whose note still sounds.
-		wantLine(t, r, "1270 43 1105")
+		wantLine(t, r, "1258 43 1117")
 	})
 }
 
@@ -68,9 +68,9 @@ func TestWhenAChordCounts(t *testing.T) {
 		{-200 * ms, []string{"2400 36 2375", "4800 33 2375"}},
 		{-30 * ms, []string{"2400 36 2375", "4800 33 2375"}},
 		{-1 * ms, []string{"2400 36 2375", "4800 33 2375"}},
-		{1 * ms, []string{"2400 36 2375", "4800 36 21", "4821 33 2354"}},
-		{20 * ms, []string{"2400 36 2375", "4800 36 40", "4840 33 2335"}},
-		{late, []string{"2400 36 2375", "4800 36 80", "4880 33 2295"}},
+		{1 * ms, []string{"2400 36 2375", "4800 36 9", "4809 33 2366"}},
+		{20 * ms, []string{"2400 36 2375", "4800 36 28", "4828 33 2347"}},
+		{late, []string{"2400 36 2375", "4800 36 68", "4868 33 2307"}},
 		{90 * ms, []string{"2400 36 2375", "4800 36 300", "5100 33 2075"}}, // from the next eighth on
 	}
 	for _, c := range cases {
@@ -101,8 +101,90 @@ func TestAChordThatIsNearlyCompleteAtTheBeat(t *testing.T) {
 		time.Sleep(1200 * ms)
 		r.bars(1, 1, 4, 4)
 		r.close()
-		wantLine(t, r, "1200 29 30", "1230 38 2345")
+		wantLine(t, r, "1200 29 18", "1218 38 2357")
 	})
+}
+
+// The bar line is at 2400 ms, and the chord before it is F. The bass begins on
+// the beat, and has the right note soon after the last key.
+func TestARolledChordHasItsNoteSoon(t *testing.T) {
+	cases := []struct {
+		name     string
+		keys     []byte
+		gap, end time.Duration
+		want     []string
+	}{
+		{"10 ms, across the beat", aMinor, 5 * ms, 5 * ms, []string{"2400 29 13", "2413 33 2362"}},
+		{"20 ms, across the beat", aMinor, 10 * ms, 10 * ms, []string{"2400 29 18", "2418 33 2357"}},
+		{"30 ms, across the beat", aMinor, 15 * ms, 15 * ms, []string{"2400 29 23", "2423 33 2352"}},
+		{"40 ms, across the beat", aMinor, 20 * ms, 20 * ms, []string{"2400 29 28", "2428 33 2347"}},
+		{"50 ms, across the beat", aMinor, 25 * ms, 25 * ms, []string{"2400 29 33", "2433 33 2342"}},
+		{"60 ms, across the beat", aMinor, 30 * ms, 30 * ms, []string{"2400 29 38", "2438 33 2337"}},
+		{"60 ms, from the beat on", aMinor, 30 * ms, 60 * ms, []string{"2400 29 68", "2468 33 2307"}},
+		{"60 ms, to the beat", aMinor, 30 * ms, 0, []string{"2400 33 2375"}},
+		{"a minor triad, which can become C major 7", []byte{64, 67, 71}, 10 * ms, 10 * ms, []string{"2400 29 30", "2430 28 2345"}},
+		{"a diminished triad, which can become C 7", []byte{64, 67, 70}, 10 * ms, 10 * ms, []string{"2400 29 30", "2430 28 2345"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			patterns := library(t, map[string]string{"rock/001-whole": whole})
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, patterns, 0)
+				r.press(300*ms, fMajor...)
+				r.lift(900*ms, fMajor...)
+				for i, key := range c.keys {
+					r.press(2400*ms+c.end-c.gap*time.Duration(len(c.keys)-1-i), key)
+				}
+				r.bars(0, 1, 4, 4)
+				r.close()
+				wantLine(t, r, c.want...)
+			})
+		})
+	}
+}
+
+// The first three keys of these chords are another chord, whose root is E. The
+// bass never plays it when the fourth key comes in time, unless the beat is
+// between the two.
+func TestALateFourthKeyMakesNoSecondWrongNote(t *testing.T) {
+	seventh, major := []byte{64, 67, 70, 72}, []byte{64, 67, 71, 72}
+	cases := []struct {
+		name      string
+		keys      []byte
+		late, end time.Duration
+		want      []string
+	}{
+		{"C 7, 9 ms, on the beat", seventh, 9 * ms, 0, []string{"2400 36 2375"}},
+		{"C 7, 9 ms, around the beat", seventh, 9 * ms, 5 * ms, []string{"2400 28 13", "2413 36 2362"}},
+		{"C 7, 9 ms, after the beat", seventh, 9 * ms, 15 * ms, []string{"2400 29 23", "2423 36 2352"}},
+		{"C 7, 14 ms, after the beat", seventh, 14 * ms, 30 * ms, []string{"2400 29 38", "2438 36 2337"}},
+		{"C 7, 18 ms, after the beat", seventh, 18 * ms, 20 * ms, []string{"2400 29 28", "2428 36 2347"}},
+		{"C 7, 18 ms, long after the beat", seventh, 18 * ms, 65 * ms, []string{"2400 29 73", "2473 36 2302"}},
+		{"C major 7, 9 ms, on the beat", major, 9 * ms, 0, []string{"2400 36 2375"}},
+		{"C major 7, 9 ms, around the beat", major, 9 * ms, 5 * ms, []string{"2400 28 13", "2413 36 2362"}},
+		{"C major 7, 9 ms, after the beat", major, 9 * ms, 15 * ms, []string{"2400 29 23", "2423 36 2352"}},
+		{"C major 7, 14 ms, after the beat", major, 14 * ms, 30 * ms, []string{"2400 29 38", "2438 36 2337"}},
+		{"C major 7, 18 ms, after the beat", major, 18 * ms, 20 * ms, []string{"2400 29 28", "2428 36 2347"}},
+		{"C major 7, 18 ms, long after the beat", major, 18 * ms, 65 * ms, []string{"2400 29 73", "2473 36 2302"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			patterns := library(t, map[string]string{"rock/001-whole": whole})
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, patterns, 0)
+				r.press(300*ms, fMajor...)
+				r.lift(900*ms, fMajor...)
+				third := 2400*ms + c.end - c.late
+				r.press(third-8*ms, c.keys[0])
+				r.press(third-4*ms, c.keys[1])
+				r.press(third, c.keys[2])
+				r.press(third+c.late, c.keys[3])
+				r.bars(0, 1, 4, 4)
+				r.close()
+				wantLine(t, r, c.want...)
+			})
+		})
+	}
 }
 
 // The bar line is at 2400 ms, and the chord before it is F. A roll counts from
@@ -122,13 +204,13 @@ func TestWhenARollCounts(t *testing.T) {
 		want          []string
 	}{
 		{"it begins on the beat", whole, []key{{0, []byte{60}}, {45 * ms, []byte{64}}, {90 * ms, []byte{67}}}, nil,
-			[]string{"2400 29 110", "2510 36 2265"}},
+			[]string{"2400 29 98", "2498 36 2277"}},
 		{"it begins before the beat", whole, []key{{-20 * ms, []byte{60}}, {40 * ms, []byte{64}}, {100 * ms, []byte{67}}}, nil,
-			[]string{"2400 29 120", "2520 36 2255"}},
+			[]string{"2400 29 108", "2508 36 2267"}},
 		{"it begins too late", whole, []key{{70 * ms, []byte{60}}, {115 * ms, []byte{64}}, {160 * ms, []byte{67}}}, nil,
 			[]string{"2400 29 300", "2700 36 2075"}},
 		{"it ends in time for the rest of a short note", eighths, []key{{0, []byte{60}}, {45 * ms, []byte{64}}, {90 * ms, []byte{67}}}, nil,
-			[]string{"2400 29 110", "2510 36 165", "2700 36 275", "3000 36 275", "3300 36 275"}},
+			[]string{"2400 29 98", "2498 36 177", "2700 36 275", "3000 36 275", "3300 36 275"}},
 		{"it ends just before the next note", eighths, []key{{40 * ms, []byte{60}}, {130 * ms, []byte{64}}, {220 * ms, []byte{67}}}, nil,
 			[]string{"2400 29 275", "2700 36 275", "3000 36 275", "3300 36 275"}},
 		{"a second chord after a chord on the beat", whole, []key{{0, cMajor}, {90 * ms, []byte{69}}}, []byte{67},
@@ -400,7 +482,7 @@ func TestTheEighthsOfAShuffleAreSwung(t *testing.T) {
 		r.press(2810*ms, fMajor...)
 		r.bars(0, 1, 4, 4)
 		r.close()
-		wantLine(t, r, "2400 36 430", "2830 29 1945")
+		wantLine(t, r, "2400 36 418", "2818 29 1957")
 	})
 }
 

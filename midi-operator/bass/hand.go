@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/midi-operator/chord"
@@ -10,6 +11,10 @@ const (
 	// settling is how long after its last key a chord is complete. The fingers
 	// of one chord land some milliseconds apart.
 	settling = 20 * time.Millisecond
+
+	// naming is the same for keys that came from the bottom up and are a chord
+	// already, unless the next key is likely to change its root.
+	naming = 8 * time.Millisecond
 
 	// lifting is how long after a new chord a key of the last one can still go
 	// up, and be no part of the new one. People move from C to A minor with one
@@ -192,7 +197,21 @@ func (h *hand) complete() time.Time {
 	if !h.changed {
 		return time.Time{}
 	}
+	if h.climb.Notes() >= 3 && !h.underMelody() {
+		if found, ok := h.named(); ok && !h.canGrow(found) {
+			return h.last.Add(naming)
+		}
+	}
 	return h.last.Add(settling)
+}
+
+// canGrow says whether the climb is a minor or diminished triad with its root
+// at the bottom. One more key above it often makes another chord: with a C on
+// top, E G B is C major 7, and E G B flat is C 7. The bass would play the E
+// first, and then the C.
+func (h *hand) canGrow(found chord.Chord) bool {
+	lowest := slices.Index(h.climb[:], true)
+	return h.climb.Notes() == 3 && found.Third == 3 && found.Seventh == 0 && lowest%12 == found.Root
 }
 
 // chord is the last complete chord.
