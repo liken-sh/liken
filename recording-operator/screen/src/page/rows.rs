@@ -13,6 +13,7 @@ use crate::{
     elapsed,
     history::Sound,
     meter::PLAYED,
+    score::Note,
     studio::Studio,
 };
 
@@ -104,8 +105,10 @@ pub struct Row {
     pub tracks: Vec<usize>,
     /// The tracks are a song that is split.
     pub backing: bool,
-    /// The instrument and the MIDI channels of a row of notes.
+    /// The instrument and the MIDI channels of a row of notes that come from a keyboard.
     pub notes: Option<(String, Channels)>,
+    /// The `Sequencer` whose own notes the row has.
+    pub sequencer: Option<String>,
     /// What a `Sequencer` plays, before its notes.
     pub plays: Option<Plays>,
     /// What the keyboard does with the row. An older `control` doesn't say it.
@@ -477,7 +480,20 @@ impl Room<'_> {
             .peekable();
         voices.peek()?;
         let mut notes = voices.flat_map(|voice| &voice.notes);
-        Some(notes.any(|note| note.end.is_none_or(|end| end > self.now - RESTS)))
+        Some(notes.any(|note| self.is_new(note)))
+    }
+
+    /// Whether a `Sequencer` plays a note now, or `None` when nobody listens to it. The
+    /// keyboard says nothing about that, also when it plays the same channel.
+    fn plays(&self, sequencer: &str) -> Option<bool> {
+        let mut heard = self.line.sequencers.iter();
+        heard.find(|it| it.name == sequencer)?;
+        let voice = self.studio.history.score.sequencer(sequencer)?;
+        Some(voice.notes.iter().any(|note| self.is_new(note)))
+    }
+
+    fn is_new(&self, note: &Note) -> bool {
+        note.end.is_none_or(|end| end > self.now - RESTS)
     }
 
     /// Some inputs together. Each of them says below it what is wrong with it.
@@ -572,7 +588,8 @@ impl Room<'_> {
         let parts = instrument.map_or(&[][..], |it| &it.parts);
         let part = parts.iter().find(|part| part.channel == number);
         let sound = part.map_or("", |part| &part.patch);
-        // Two of them can share a channel, and nobody can tell their notes apart.
+        // A person can play the same channel. When two Sequencers share it, one of them has
+        // the notes of the person.
         let notes = input
             .filter(|input| input.instrument.is_some() && families.player(input, number) == Some(i))
             .map(|input| (input.name.clone(), Channels::Some(vec![number])));
@@ -580,13 +597,13 @@ impl Room<'_> {
             let page = self.line.page.as_ref();
             page.is_some_and(|page| page.clock.is_some())
         };
-        let heard = notes.as_ref().and_then(|(name, on)| self.sounds(name, on));
         let quiet = row.note.is_some() || row.muted;
         Row {
             name: row.name.clone(),
             small: pieces([sound, &channel(number)]),
-            bright: !quiet && heard.unwrap_or_else(runs),
+            bright: !quiet && self.plays(&row.name).unwrap_or_else(runs),
             notes,
+            sequencer: Some(row.name.clone()),
             plays: Some(Plays {
                 pattern: row.print.join(" · "),
                 why: row.note.clone(),
@@ -615,6 +632,7 @@ impl Row {
             tracks: Vec::new(),
             backing: false,
             notes: None,
+            sequencer: None,
             plays: None,
             mark: None,
         }

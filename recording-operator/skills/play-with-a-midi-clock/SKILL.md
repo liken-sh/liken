@@ -27,7 +27,12 @@ You need:
   the kind `MidiClock`, on the machine of the mixer;
 - at least two cards of virtual MIDI cables on that machine. The clock and the sequencers
   take theirs from the second `snd_virmidi` card on, because the first one is for
-  recordings. The number of cards is the module parameter `snd_virmidi.enable`, and
+  recordings. A card has 4 cables. The clock takes one, and each `Sequencer` one, and one
+  more for each entry of its `hears`. While a session saves the notes of the sequencers, or a
+  screen shows them with
+  [`live.notes`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays),
+  each `Sequencer` takes one more. So a click, drums, and a bass that hears a keyboard
+  need 8, which is three cards with the first one. The number of cards is the module parameter `snd_virmidi.enable`, and
   [Load the MIDI modules](https://liken.sh/midi/docs/guides/install/#load-the-midi-modules)
   sets it. **A change of it restarts the machine,** so look before the evening starts;
 - a mixer with USB playback, and `audio-operator` with a `DeviceClass` for playback, which

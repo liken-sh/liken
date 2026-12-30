@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 use studio_screen::look;
 
+use crate::FROM;
 use crate::play_along::{changed, colored, read};
 use crate::studio::{LAPTOP, Studio};
 
@@ -171,4 +172,29 @@ fn the_main_page_has_the_level_only_in_the_rows() {
         let track = colored(&drawn("no-level", &read(name)), LINE, look::RULE);
         assert!(track < 200, "{name}: {track}");
     }
+}
+
+/// The rows of the drums and of the click have the same channel.
+#[test]
+fn each_sequencer_has_its_own_notes_in_its_row() {
+    let quiet = |line: &mut Value, at: usize| line["sequencers"][at]["plays"]["notes"] = json!([]);
+    let mut line = read("page-main-clock-band");
+    line["page"]["rows"][8]["channel"] = json!(10);
+    line["page"]["rows"][8]["muted"] = json!(false);
+    line["sequencers"][2] = json!({"name": "click", "drums": true, "plays": {
+        "channel": 10, "notes": [[76, 100, 838_000.5, 838_040.5], [77, 90, 838_600.5, 838_640.5]],
+    }});
+    let full = drawn("sequencers-with-notes", &line);
+    // From the left end of the time axis, because a name says who plays too.
+    let rows = [0, 1, 2].map(|at| {
+        let mut without = line.clone();
+        quiet(&mut without, at);
+        let other = drawn("sequencer-that-rests", &without);
+        let there = full.enumerate_pixels();
+        let changed = there.filter(|(x, y, pixel)| *x > FROM && *pixel != other.get_pixel(*x, *y));
+        let ys: Vec<_> = changed.map(|(_, y, _)| y).collect();
+        let edge = |y: Option<&u32>| *y.expect("notes in the row");
+        (edge(ys.iter().min()), edge(ys.iter().max()))
+    });
+    assert!(rows[0].1 < rows[1].0 && rows[1].1 < rows[2].0, "{rows:?}");
 }

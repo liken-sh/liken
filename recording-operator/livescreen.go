@@ -85,14 +85,22 @@ func (c *control) lookLive(ctx context.Context) {
 	if shows.Notes || wired != nil {
 		address = c.seen.recorder.Status.ListenerAddress
 	}
-	if c.notes != nil && (c.notes.address != address || !reflect.DeepEqual(c.notes.wired, wired)) {
-		c.notes.stop()
-		c.notes = nil
-	}
-	if c.notes == nil && address != "" {
-		c.notes = startNotes(ctx, &c.live, c.transport, address, wired, c.began, c.keys.add, c.tell)
-	}
+	c.notes = c.keepNotes(ctx, c.notes, address, wired)
+	c.sequenced = c.keepNotes(ctx, c.sequenced, sequencersHeard(c.seen.recorder).Address, nil)
 	c.hearLive()
+}
+
+// keepNotes returns the feed of a listener, which is a new one after a change of its
+// address or of the pads, and nil without an address.
+func (c *control) keepNotes(ctx context.Context, feed *noteFeed, address string, wired *padWiring) *noteFeed {
+	if feed != nil && (feed.address != address || !reflect.DeepEqual(feed.wired, wired)) {
+		feed.stop()
+		feed = nil
+	}
+	if feed == nil && address != "" {
+		feed = startNotes(ctx, &c.live, c.transport, address, wired, c.began, c.keys.add, c.tell)
+	}
+	return feed
 }
 
 func startLiveWatches(ctx context.Context, watcher dynamic.Interface, signal func()) *liveWatches {
@@ -158,7 +166,9 @@ func (c *control) drawLive(p *picture, now time.Time) {
 	if !c.view.shows.Notes {
 		return
 	}
-	keep := p.Session != nil || c.pages.clockGoes(c.facts(now))
+	known := c.facts(now)
+	p.Sequencers = c.drawSequencers(known.clock.sequencers)
+	keep := p.Session != nil || c.pages.clockGoes(known)
 	for _, each := range c.view.instruments {
 		var drawn picturedInstrument
 		if c.notes == nil {
@@ -212,8 +222,10 @@ func (c *control) sentLive(now time.Time) {
 	for _, held := range c.metered {
 		held.shown = true
 	}
-	if c.notes != nil {
-		c.notes.read(func(book *notebook) { book.sent(now) })
+	for _, feed := range []*noteFeed{c.notes, c.sequenced} {
+		if feed != nil {
+			feed.read(func(book *notebook) { book.sent(now) })
+		}
 	}
 	if c.backing != nil {
 		c.backing.shown()

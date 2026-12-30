@@ -132,6 +132,12 @@ const (
 	reasonLiveReady        = "LiveReady"
 	reasonListenerStarting = "ListenerStarting"
 	reasonAccessMissing    = "AccessMissing"
+	// reasonNoFreeCable is also the reason of a Sequencer in midi-operator.
+	reasonNoFreeCable = "NoFreeCable"
+	// sequencerStarting is another reason of a Sequencer there.
+	sequencerStarting = "Starting"
+	// reasonSequencerStarting is what LiveReady says about such a Sequencer.
+	reasonSequencerStarting = "SequencerStarting"
 )
 
 // The reasons of PadsReady, beside NoPorts, PortsMissing, ListenerStarting, and

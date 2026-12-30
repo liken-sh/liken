@@ -217,7 +217,11 @@ spec:
                         instrument in the `Studio`, also during a session. For
                         that, the operator runs one more pod, the listener,
                         which reads the MIDI ports in `playedFrom` all the time
-                        and takes one more virtual cable of each.
+                        and takes one more virtual cable of each. With `clock`,
+                        it also shows the notes of each `Sequencer` that follows
+                        the clock. A second listener reads them while the
+                        conductor runs, and takes one more virtual cable of
+                        each `Sequencer`, but no more during a session.
                 tuner:
                   type: object
                   description: >-
@@ -652,13 +656,29 @@ spec:
                         follows the clock has a row, also without this list.
             status:
               type: object
-              description: "How the screen, the listener, the tuner, the splitter, the player, and the conductor are doing. The operator writes it."
+              description: "How the screen, the listeners, the tuner, the splitter, the player, and the conductor are doing. The operator writes it."
               properties:
                 listenerAddress:
                   type: string
                   description: >-
                     Where the listener serves the notes, such as
                     `10.42.0.18:8080`. Absent while no listener runs.
+                sequencerListener:
+                  type: object
+                  required: [address, sequencers]
+                  description: >-
+                    The listener of what the `Sequencer`s of `spec.clock` play,
+                    for the notes in their rows. Absent while none runs.
+                  properties:
+                    address:
+                      type: string
+                      description: >-
+                        Where it serves the notes, such as
+                        `10.42.0.19:8080`.
+                    sequencers:
+                      type: array
+                      items: {type: string}
+                      description: The names of the `Sequencer`s that it listens to.
                 tunerAddress:
                   type: string
                   description: >-
@@ -787,7 +807,12 @@ spec:
                   description: >-
                     `ScreenReady` is `True` while the pod of the screen is ready.
                     `LiveReady` is `True` while the screen can show everything
-                    in `live`, and absent without that field. `TunerReady` is
+                    in `live`, with the notes of each `Sequencer` that follows
+                    the clock, and absent without that field. It stays `True`
+                    while the listener of the `Sequencer`s starts again, while a
+                    session has no audio yet, and when a `Sequencer` comes
+                    during a session, although their notes are missing then.
+                    `TunerReady` is
                     `True` while the tuner may listen to a `Source` of the
                     `Studio`, and absent without `tuner`. `PlayAlongReady` is
                     `True` while the splitter can split a song, and absent

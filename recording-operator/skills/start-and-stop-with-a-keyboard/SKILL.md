@@ -371,6 +371,16 @@ for each. The recorder takes another one during a session. When you unplug
 the keyboard, the listener ends, and it comes back with the keyboard.
 Neither has an effect on the space bar or a session.
 
+With [a clock](https://liken.sh/recording/docs/guides/play-with-drums/), a second listener reads the notes of the
+sequencers, and takes one more virtual cable for each `Sequencer`. It is a pod of its own,
+so the keyboards and the pads go on when it fails or starts again. During a session, it
+uses the cables of the recorder that saves these notes, so a session needs no more of
+them. The notes of the sequencers stop for some seconds when a `Sequencer` comes or
+goes, and when a session starts or ends. One that comes during a session has none until
+the end. Meanwhile, their names are bright as long as the clock runs. When a `Sequencer`
+finds no free cable, this listener ends and gives its own back. It returns when that
+`Sequencer` runs.
+
 The condition `LiveReady` says whether the screen can show all of it:
 
 ```sh

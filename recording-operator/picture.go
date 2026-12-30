@@ -57,6 +57,8 @@ type picture struct {
 	Live        bool                 `json:"live,omitempty"`
 	Tracks      []picturedTrack      `json:"tracks,omitempty"`
 	Instruments []picturedInstrument `json:"instruments,omitempty"`
+	// Sequencers has the notes of each Sequencer whose port has a listener.
+	Sequencers []picturedSequencer `json:"sequencers,omitempty"`
 	// Last is the newest session that is over.
 	Last *picturedLast `json:"last,omitempty"`
 	// Unsaved is an older session that isn't archived because of a fault.

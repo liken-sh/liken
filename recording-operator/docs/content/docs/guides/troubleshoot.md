@@ -378,8 +378,8 @@ not read the kind `Sequencer`.
 | Reason | What to do |
 | --- | --- |
 | `SavingSequencers`, `FilesVerified` | Nothing. The notes are being saved, or they are in the archive. |
-| `SequencersPending` | Wait. The second pod is starting, or the notes wait for the archive of the tracks. |
-| `PortsNotReady` | The second pod waits for the ports. Often no virtual cable is free, and each `Sequencer` needs one more while a session saves its notes. [Add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). The pod starts as soon as it gets them. |
+| `SequencersPending` | Wait. The second pod is starting, the live view gives its virtual cables back for it, or the notes wait for the archive of the tracks. |
+| `PortsNotReady` | The second pod waits for the ports. Often no virtual cable is free, and each `Sequencer` needs one more while a session saves its notes. With `live.notes`, that is the cable that the live view had. [Add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). The pod starts as soon as it gets them. |
 | `ConductorNotReady` | The conductor's `ResourceClaim` for the `Sink` is gone, because somebody took `clock` out of the `Recorder` or changed the playback. The notes go on when the claim is there again. |
 | `PortMissing`, `PortFailed`, `NotesLost` | A `Sequencer` went away, or its messages came faster than the recorder read them. The message names it. The other sequencers go on. |
 | `Connecting`, `SignalLost` | The recorder needs the playback of the mixer for its clock. Check that the mixer is on. |
@@ -482,12 +482,14 @@ Then the condition `LiveReady` says what is missing:
 | `NoPorts` | No keyboard in `playedFrom` is there now. The listener starts when you plug one in. |
 | `PortsMissing` | The screen shows notes, but not of the ports in the message. They are unplugged, or on another machine than the first one. One listener reads the ports of one machine. |
 | `ListenerStarting` | Wait. If the pod of the listener stays in `ContainerCreating`, the reason becomes `ContainerWaiting`. |
-| `Unschedulable`, `ContainerWaiting` | The listener's pod can't start. The message or an `Event` of the pod has the cause. Often [no virtual cable is free](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). |
+| `Unschedulable`, `ContainerWaiting` | The listener's pod can't start. The message or an `Event` of the pod has the cause. Often [no virtual cable is free](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). When the message begins with `The screen has no notes of the Sequencers`, it is about their listener, `practice-sequencer-listener`. The keyboards and the pads go on. |
+| `NoFreeCable` | A `Sequencer` on the machine found no free virtual cable, so the listener of the sequencers gave its own back. The live view has no notes of them, and their names are bright while the clock runs. [Add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). |
+| `SequencerStarting` | Wait. While a `Sequencer` on the machine starts, the listener takes no more virtual cables, so that the `Sequencer` gets one first. The message names it, and the ones without notes. If this stays, `kubectl describe` that `Sequencer`: its condition `Ready` says what it waits for. If you don't need it, delete it, and the notes of the others come back. |
 | `CreateRefused`, `NameTaken` | As for the screen, above. |
 | `AccessMissing` | The cluster has no `ClusterRoleBinding` named `recorder-live`. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
 
 ```sh
-kubectl -n music describe pod -l app.kubernetes.io/component=listener
+kubectl -n music describe pod -l 'app.kubernetes.io/component in (listener, sequencer-listener)'
 ```
 
 If the monitor is dark and a key doesn't light it, the notes don't reach the

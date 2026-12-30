@@ -214,6 +214,74 @@ func TestASessionStartsWithoutAFreeCable(t *testing.T) {
 	})
 }
 
+// freeCables publishes how many virtual cables midi-operator has for programs. An
+// instrument can get more of them, and has every attribute too.
+func (w *world) freeCables(count int) {
+	w.api.put(slicesKind, object{"metadata": object{"name": "node-1-midi.liken.sh"}, "spec": object{
+		"driver": "midi.liken.sh", "nodeName": "node-1", "pool": object{"name": "node-1"},
+		"devices": []any{
+			object{"name": "desk", "attributes": object{"sequencer": object{"string": ""}, "freeCables": object{"int": 9}}},
+			object{"name": "drums", "attributes": object{"sequencer": object{"string": "drums"}, "freeCables": object{"int": count}}},
+		},
+	}})
+}
+
+// The listener of the live view gives its cables back at the start of a session. A kubelet
+// that finds none for the recorder of the notes tries again only after 10 seconds or more.
+func TestTheNotesWaitForTheCablesOfTheListener(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		arrange func(w *world)
+		waits   bool
+	}{
+		"the machine has too few":    {func(w *world) { w.freeCables(1) }, true},
+		"the machine has enough":     {func(w *world) { w.freeCables(2) }, false},
+		"nobody knows how many":      {func(*world) {}, false},
+		"the operator can't ask":     {func(w *world) { w.freeCables(1); w.api.change(func(a *fakeAPI) { a.forbidden[slicesKind] = true }) }, false},
+		"the listener's pod is gone": {func(w *world) { w.freeCables(1); w.api.remove(podsKind, bandListenerKey+"-0") }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.listenToBand(t)
+				c.arrange(w)
+				w.press(followingAClock)
+				if waits := !w.api.exists(podsKind, podsKey); waits != c.waits {
+					t.Fatalf("the pod waits: %v, want %v", waits, c.waits)
+				}
+			})
+		})
+	}
+}
+
+func TestTheNotesStartWhenTheListenerIsGone(t *testing.T) {
+	t.Parallel()
+	for name, happens := range map[string]func(w *world){
+		"its pod ends":       func(w *world) { w.api.remove(podsKind, bandListenerKey+"-0"); w.wait(time.Millisecond) },
+		"its pod never ends": func(w *world) { w.wait(cablePatience) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.listenToBand(t)
+				w.freeCables(0)
+				w.press(followingAClock)
+				if w.api.exists(podsKind, podsKey) || w.api.exists(claimsKind, podsClaimKey) {
+					t.Error("the recorder of the notes asks for cables that the listener still has")
+				}
+				expect(t, w.recording(t), conditionCapturing, conditions.True, reasonSavingAudio)
+				expect(t, w.recording(t), conditionPodsCaptured, conditions.Unknown, reasonSequencersPending, "virtual cables")
+				happens(w)
+				if !w.api.exists(podsKind, podsKey) {
+					t.Error("the recorder of the notes doesn't start")
+				}
+			})
+		})
+	}
+}
+
 func TestTheRecorderOfTheSequencersWaitsForOne(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {

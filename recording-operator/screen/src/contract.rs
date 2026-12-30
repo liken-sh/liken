@@ -43,6 +43,9 @@ pub struct Line {
     pub now: Option<f64>,
     pub live: bool,
     pub instruments: Vec<Instrument>,
+    /// The `Sequencer`s that somebody listens to. Nobody knows what another one plays. An
+    /// older `control` sends none.
+    pub sequencers: Vec<Sequencer>,
     pub studio: String,
     /// Why the state is what it is, or a warning. It can come with any
     /// state.
@@ -453,6 +456,15 @@ pub struct Channel {
     pub notes: Vec<(u8, u8, f64, Option<f64>)>,
     pub controllers: std::collections::BTreeMap<u8, u8>,
     pub bend: Option<f64>,
+}
+
+/// What a `Sequencer` plays. It has no notes while it rests, or is muted.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Sequencer {
+    pub name: String,
+    pub drums: bool,
+    pub plays: Channel,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]

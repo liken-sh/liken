@@ -49,6 +49,8 @@ type fakeRecorders struct {
 	// the answer to GET /overview.
 	notes   string
 	history string
+	// band is the last line of the listener of the Sequencers.
+	band string
 	// keyboard answers GET /notes in place of notes, when a test sets it.
 	keyboard func() string
 	changed  chan struct{}
@@ -127,6 +129,9 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/notes":
 		f.serveEachSecond(w, r, func() string {
+			if strings.Contains(r.Host, "-"+componentSequencerListener) {
+				return f.band
+			}
 			if f.keyboard != nil {
 				return f.keyboard()
 			}

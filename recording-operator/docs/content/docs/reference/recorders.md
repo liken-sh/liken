@@ -71,7 +71,7 @@ What the screen shows of the music while no session runs. If you leave it out, t
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="speclive--levels"></span>`levels` | boolean | no | Shows the level of each channel. The numbers come from the mixer over the network, about 20 times a second, and aren't sound. It needs a `Studio` whose interface is a `Mixer`. Default: `false`. |
-| <span id="speclive--notes"></span>`notes` | boolean | no | Shows the notes, the pedals, and the sounds of each instrument in the `Studio`, also during a session. For that, the operator runs one more pod, the listener, which reads the MIDI ports in `playedFrom` all the time and takes one more virtual cable of each. Default: `false`. |
+| <span id="speclive--notes"></span>`notes` | boolean | no | Shows the notes, the pedals, and the sounds of each instrument in the `Studio`, also during a session. For that, the operator runs one more pod, the listener, which reads the MIDI ports in `playedFrom` all the time and takes one more virtual cable of each. With `clock`, it also shows the notes of each `Sequencer` that follows the clock. A second listener reads them while the conductor runs, and takes one more virtual cable of each `Sequencer`, but no more during a session. Default: `false`. |
 
 ### spec.tuner
 
@@ -177,11 +177,12 @@ Is there while somebody teaches a new loop. In the bars of the first round, the 
 
 ## status
 
-How the screen, the listener, the tuner, the splitter, the player, and the conductor are doing. The operator writes it.
+How the screen, the listeners, the tuner, the splitter, the player, and the conductor are doing. The operator writes it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="status--listeneraddress"></span>`listenerAddress` | string | no | Where the listener serves the notes, such as `10.42.0.18:8080`. Absent while no listener runs. |
+| <span id="status--sequencerlistener"></span>`sequencerListener` | [object](#statussequencerlistener) | no | The listener of what the `Sequencer`s of `spec.clock` play, for the notes in their rows. Absent while none runs. |
 | <span id="status--tuneraddress"></span>`tunerAddress` | string | no | Where the tuner serves the pitches, such as `10.42.0.21:8080`. Absent while no tuner runs. |
 | <span id="status--splitteraddress"></span>`splitterAddress` | string | no | Where the splitter serves its state, such as `10.42.0.19:8080`. Absent while no splitter runs. |
 | <span id="status--playeraddress"></span>`playerAddress` | string | no | Where the player of the layers serves its state, such as `10.42.0.20:8080`. Absent while no player runs. |
@@ -189,7 +190,16 @@ How the screen, the listener, the tuner, the splitter, the player, and the condu
 | <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | What the splitter read from the model. Absent until it has read it, and without `playAlong` in the spec. |
 | <span id="status--clock"></span>`clock` | [object](#statusclock) | no | What the clock of `spec.clock` does. Absent while the conductor doesn't answer, and without `clock` in the spec. |
 | <span id="status--laststart"></span>`lastStart` | [object](#statuslaststart) | no | What became of the last start in `clock`. It stays while the conductor doesn't answer, so a new pod of the conductor doesn't act on the same `spec.clock.startAt` a second time. Absent before the first start. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, with the notes of each `Sequencer` that follows the clock, and absent without that field. It stays `True` while the listener of the `Sequencer`s starts again, while a session has no audio yet, and when a `Sequencer` comes during a session, although their notes are missing then. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons. |
+
+### status.sequencerListener
+
+The listener of what the `Sequencer`s of `spec.clock` play, for the notes in their rows. Absent while none runs.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussequencerlistener--address"></span>`address` | string | yes | Where it serves the notes, such as `10.42.0.19:8080`. |
+| <span id="statussequencerlistener--sequencers"></span>`sequencers` | []string | yes | The names of the `Sequencer`s that it listens to. |
 
 ### status.playAlong
 
@@ -239,7 +249,7 @@ What became of the last start in `clock`. It stays while the conductor doesn't a
 
 ### status.conditions[]
 
-`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, and absent without that field. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
+`ScreenReady` is `True` while the pod of the screen is ready. `LiveReady` is `True` while the screen can show everything in `live`, with the notes of each `Sequencer` that follows the clock, and absent without that field. It stays `True` while the listener of the `Sequencer`s starts again, while a session has no audio yet, and when a `Sequencer` comes during a session, although their notes are missing then. `TunerReady` is `True` while the tuner may listen to a `Source` of the `Studio`, and absent without `tuner`. `PlayAlongReady` is `True` while the splitter can split a song, and absent while playing along is off. `LayersReady` is `True` while the player can play the layers of a song, and absent without `layers`. `PadsReady` is `True` while the listener reads the port of the pads, and absent without `pads`. `ClockReady` is `True` while somebody can start the clock, and absent without `clock`. The guide [Troubleshoot a session](/docs/guides/troubleshoot/#the-screen-isnt-ready) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

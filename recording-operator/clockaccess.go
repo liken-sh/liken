@@ -65,9 +65,9 @@ func newClockBinding(r *recording.Recorder) *roleBinding {
 }
 
 // sequencerMark is what of a Sequencer a pass depends on: the access here, and with
-// its port the notes of a session.
+// its port the notes of a session and of the live view.
 func sequencerMark(s sequencer) string {
-	return fmt.Sprint(s.Metadata.UID, s.Spec.Clock, s.Status.Port, s.Metadata.DeletionTimestamp != nil)
+	return fmt.Sprint(s.Metadata.UID, s.Spec.Clock, s.Status.Node, s.Status.Port, s.lacksCable(), s.starts(), s.Metadata.DeletionTimestamp != nil)
 }
 
 // settleClockAccess keeps the access while the Recorder has a screen and a clock.

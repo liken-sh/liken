@@ -354,9 +354,11 @@ If the `Recorder` has
 [`spec.live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays)
 or [`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
 add a third policy that is like the second one, but with
-`app.kubernetes.io/component: listener` in its `podSelector`. If it has
+`app.kubernetes.io/component: listener` in its `podSelector`. With `spec.live.notes` and
+[`spec.clock`](/docs/guides/play-with-drums/), add one with
+`app.kubernetes.io/component: sequencer-listener` too. If it has
 [`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch), add one
-with `app.kubernetes.io/component: tuner`. The operator itself connects to neither
+with `app.kubernetes.io/component: tuner`. The operator itself connects to none
 of them.
 
 A policy that denies outgoing traffic from `liken-system` needs a rule
@@ -686,6 +688,15 @@ If you went back while a session was still running:
 - **A recorder before `2026.12.27-001` can't read a session that was saved with a clock or a
   song.** It refuses the session, or drops what the session knows about the clock of the
   files. Run the newer version again to archive it.
+
+A version of `2026.12.30-007` or before doesn't know the
+[listener of the sequencers](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays)
+either. It leaves that pod running, and the pod keeps a virtual cable for each `Sequencer`.
+When the older version runs, delete the `Deployment` and its `ResourceClaim`:
+
+```sh
+kubectl -n music delete deployments,resourceclaims -l app.kubernetes.io/component=sequencer-listener
+```
 
 A song keeps its bars on the sound after a moment that the session lost with the `breaks` of
 its takes. A `control` of `2026.12.30-006` or before doesn't know them, and removes them when

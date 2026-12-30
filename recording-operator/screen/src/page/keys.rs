@@ -1,4 +1,4 @@
-//! The notes of a keyboard. The height is the key, the thickness is how hard
+//! The notes of a keyboard or of a `Sequencer`. The height is the key, the thickness is how hard
 //! it was struck, and a thin tail is what the pedal holds.
 use iced_widget::canvas::{Path, Stroke};
 
@@ -29,23 +29,32 @@ impl Range {
 
 impl Sheet<'_> {
     pub fn keys(&self, f: &mut Canvas, row: &Row) {
-        let Some((instrument, channels)) = &row.notes else {
-            return;
-        };
         // The words of a fault have the whole row.
         if row.plays.as_ref().is_some_and(|plays| plays.why.is_some()) {
             return;
         }
         let from = self.notes_from(row, &self.lane(row));
         let score = &self.studio.history.score;
-        let (drums, voices): (Vec<_>, Vec<_>) = score
-            .voices(instrument)
-            .filter(|voice| channels.contains(voice.channel) && voice.keys != 0)
+        let person = row.notes.iter().flat_map(|(instrument, channels)| {
+            let voices = score.voices(instrument);
+            voices.filter(|voice| channels.contains(voice.channel))
+        });
+        let own = row
+            .sequencer
+            .iter()
+            .filter_map(|name| score.sequencer(name));
+        let (drums, voices): (Vec<_>, Vec<_>) = person
+            .chain(own)
+            .filter(|voice| voice.keys != 0)
             .partition(|voice| voice.drums);
+        let keys = |voices: &[&Voice]| voices.iter().fold(0, |keys, voice| keys | voice.keys);
         for voice in &drums {
-            self.hits(f, row, from, voice);
+            self.hits(f, (row, from), voice, keys(&drums));
         }
-        let range = Range::of(voices.iter().fold(0, |keys, voice| keys | voice.keys));
+        if voices.is_empty() {
+            return;
+        }
+        let range = Range::of(keys(&voices));
         for voice in voices {
             for note in &voice.notes {
                 self.held_note(f, (row, from), voice, note, range);
@@ -117,9 +126,9 @@ impl Sheet<'_> {
     }
 
     /// A drum has no length, so each hit is a short mark.
-    fn hits(&self, f: &mut Canvas, row: &Row, from: f32, voice: &Voice) {
+    fn hits(&self, f: &mut Canvas, (row, from): (&Row, f32), voice: &Voice, keys: u128) {
         let lane = self.lane(row);
-        let step = (row.place.height - 6.) / voice.keys.count_ones() as f32;
+        let step = (row.place.height - 6.) / keys.count_ones() as f32;
         for note in &voice.notes {
             let x = lane.x(note.start);
             let left = x.max(from);
@@ -127,7 +136,7 @@ impl Sheet<'_> {
             if width <= 0. {
                 continue;
             }
-            let index = (voice.keys & ((1u128 << note.key) - 1)).count_ones();
+            let index = (keys & ((1u128 << note.key) - 1)).count_ones();
             let y = row.place.top + row.place.height - 3. - step * (index as f32 + 0.5);
             let hard = 4. + 7. * f32::from(note.velocity) / 127.;
             let height = (step - 1.).max(1.).min(hard);

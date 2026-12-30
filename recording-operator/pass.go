@@ -138,7 +138,7 @@ func (o *operator) pass(ctx context.Context) error {
 	c.recorders = map[string]*recording.Recorder{}
 	for index, each := range recorders {
 		existing[each.Metadata.UID], existing[layersKey(&each)], existing[tunerKey(&each)] = true, true, true
-		existing[clockKey(&each)] = true
+		existing[clockKey(&each)], existing[sequencerListenerKey(&each)] = true, true
 		c.recorders[each.Metadata.Namespace+"/"+each.Metadata.Name] = &recorders[index]
 	}
 	for index := range recorders {
@@ -179,7 +179,9 @@ func (o *operator) pass(ctx context.Context) error {
 			break
 		}
 		each := &recorders[index]
-		if err := errors.Join(o.settleScreen(each), o.settleLive(each, c), o.settleTuner(each, c, tuners), o.settlePlayback(each, c, mutes), o.settleClockAccess(each)); err != nil {
+		// The conductor comes before the listeners, because the one for the Sequencers needs
+		// to know whether it runs.
+		if err := errors.Join(o.settleScreen(each), o.settlePlayback(each, c, mutes), o.settleLive(each, c), o.settleTuner(each, c, tuners), o.settleClockAccess(each)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}

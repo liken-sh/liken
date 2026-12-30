@@ -1,4 +1,4 @@
-//! What the keyboards play, by MIDI channel. Times are seconds on control's
+//! What the keyboards play, by MIDI channel, and what each `Sequencer` plays. Times are seconds on control's
 //! clock.
 #[cfg(test)]
 mod tests;
@@ -19,6 +19,10 @@ const PATIENCE: f64 = 2.0;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Score {
     instruments: BTreeMap<String, Instrument>,
+    /// By the names of the `Sequencer`s. They aren't among the voices of an instrument,
+    /// because a note without a sound is a fault only there, and because its keyboard can
+    /// be away.
+    sequencers: BTreeMap<String, Voice>,
     active: bool,
 }
 
@@ -62,6 +66,10 @@ impl Score {
     pub fn voices(&self, name: &str) -> impl Iterator<Item = &Voice> {
         let instrument = self.instruments.get(name);
         instrument.into_iter().flat_map(|it| it.voices.values())
+    }
+
+    pub fn sequencer(&self, name: &str) -> Option<&Voice> {
+        self.sequencers.get(name)
     }
 
     pub fn active(&self) -> bool {
@@ -116,6 +124,23 @@ impl Score {
                 let shown = |at: &f64| session || now < at + CLIP_SHOWN;
                 it.silent = it.silent(now).filter(shown);
             }
+        }
+        self.hear_sequencers(line, now);
+    }
+
+    fn hear_sequencers(&mut self, line: &Line, now: f64) {
+        for (name, voice) in &mut self.sequencers {
+            if !line.sequencers.iter().any(|it| it.name == *name) {
+                voice.hear(None, now);
+            }
+        }
+        for source in &line.sequencers {
+            let channel = &source.plays;
+            let voice = self.sequencers.entry(source.name.clone()).or_default();
+            voice.channel = channel.channel;
+            voice.drums = source.drums || channel.channel == 10;
+            voice.hear(Some(channel), now);
+            self.active |= channel.notes.iter().any(|n| n.0 < 128);
         }
     }
 

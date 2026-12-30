@@ -189,12 +189,25 @@ func (s RecorderSpec) DarkTime() (time.Duration, bool) {
 	return after, err == nil && after > 0
 }
 
-// RecorderStatus is what the operator knows about the screen, the listener,
+// SequencerListener is where the notes of the Sequencers are, and whose.
+type SequencerListener struct {
+	// Address is an ip:port.
+	Address string `json:"address"`
+
+	// Sequencers has the names of the ones that it listens to.
+	Sequencers []string `json:"sequencers"`
+}
+
+// RecorderStatus is what the operator knows about the screen, the listeners,
 // the tuner, the splitter, and the player.
 type RecorderStatus struct {
 	// ListenerAddress is where the listener serves the notes, as ip:port.
 	// It is empty while no listener runs.
 	ListenerAddress string `json:"listenerAddress,omitempty"`
+
+	// SequencerListener is the listener of what the Sequencers play. It is nil while
+	// none runs.
+	SequencerListener *SequencerListener `json:"sequencerListener,omitempty"`
 
 	// TunerAddress is where the tuner serves the pitches, as ip:port. It is
 	// empty while no tuner runs.

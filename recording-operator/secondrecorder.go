@@ -204,6 +204,9 @@ func (o *operator) startSecond(s secondRecorder, r *recording.Recording) error {
 	if err != nil {
 		return err
 	}
+	if why != nil && why.reason == s.words().pending {
+		return o.update(r, nil, secondPending(s, why.message))
+	}
 	if why != nil {
 		return o.update(r, nil, s.set().failed(*why))
 	}

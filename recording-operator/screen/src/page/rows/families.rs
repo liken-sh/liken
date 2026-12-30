@@ -448,10 +448,40 @@ mod tests {
             "a long bass note"
         );
         // Without the notes, a clock that runs is all that is known.
-        line["instruments"] = json!([]);
+        line["sequencers"] = json!([]);
         assert_eq!(bright(&shown(&line)), [true, true, false]);
         line["page"].as_object_mut().unwrap().remove("clock");
         assert_eq!(bright(&shown(&line)), [false; 3]);
+    }
+
+    /// The band without any note of a `Sequencer`, and somebody played its drums from a
+    /// keyboard a moment ago.
+    fn unheard() -> Value {
+        let mut line = band();
+        line.as_object_mut().unwrap().remove("sequencers");
+        let drums = json!({"channel": 10, "notes": [[36, 96, 820_000.5, 820_040.5]]});
+        line["instruments"][0]["channels"] = json!([drums]);
+        line
+    }
+
+    /// The keyboard says nothing about a `Sequencer`.
+    #[test]
+    fn the_silence_of_a_keyboard_is_not_the_silence_of_a_sequencer() {
+        let bright = |rows: &[Row]| ["drums", "bass", "click"].map(|name| row(rows, name).bright);
+        assert_eq!(bright(&shown(&unheard())), [true, true, false]);
+    }
+
+    /// The bass rests until somebody plays a chord.
+    #[test]
+    fn a_sequencer_that_rests_is_dim_while_the_clock_runs() {
+        let mut line = unheard();
+        let hit = json!([[36, 96, 840_200.5, null]]);
+        line["sequencers"] = json!([
+            {"name": "drums", "plays": {"channel": 10, "notes": hit}},
+            {"name": "bass", "plays": {"channel": 2, "notes": []}},
+        ]);
+        let bright = |rows: &[Row]| ["drums", "bass"].map(|name| row(rows, name).bright);
+        assert_eq!(bright(&shown(&line)), [true, false]);
     }
 
     /// An older `control` sends no page.

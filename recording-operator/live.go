@@ -37,15 +37,23 @@ func (o *operator) liveBinding() *clusterRoleBinding {
 	return heldAlone[clusterRoleBinding](o.watched.liveAccess)
 }
 
-// settleLive takes the listener of a Recorder one step further. The notes of the
-// screen and the pads share it.
+// settleLive takes both listeners of a Recorder one step further. No fault of the one for
+// the Sequencers reaches the other, which has the pads.
 func (o *operator) settleLive(r *recording.Recorder, c *cluster) error {
 	if r.Metadata.DeletionTimestamp != nil {
 		return nil
 	}
 	report := liveReport{shows: r.Spec.Shows(), pads: r.Spec.ReadsPads()}
+	var err error
+	report.noSequencers, err = o.settleSequencerListener(r, c)
+	return errors.Join(err, o.settleKeyboards(r, c, report))
+}
+
+// settleKeyboards takes the listener of the keyboards one step further. The notes of the
+// screen and the pads share it.
+func (o *operator) settleKeyboards(r *recording.Recorder, c *cluster, report liveReport) error {
 	if !report.shows.Notes && report.pads == nil {
-		if err := o.removeListener(r); err != nil {
+		if err := o.removeListener(r, componentListener); err != nil {
 			return err
 		}
 		return o.reportLive(r, report)
@@ -64,7 +72,7 @@ func (o *operator) settleLive(r *recording.Recorder, c *cluster) error {
 	}
 	ports, away := claimable(wanted, node)
 	if len(ports) == 0 {
-		if removed := o.removeListener(r); removed != nil {
+		if removed := o.removeListener(r, componentListener); removed != nil {
 			return removed
 		}
 		why := waiting{reasonNoPorts, fmt.Sprintf("The Studio %s has no MIDI port that plays an instrument now. The InstrumentsReady condition of the Studio says why", r.Spec.Studio)}
@@ -110,9 +118,9 @@ func (o *operator) settleLive(r *recording.Recorder, c *cluster) error {
 // listenerState returns the address of the listener's pod, or why there is
 // none.
 func (o *operator) listenerState(r *recording.Recorder) (string, *waiting) {
-	p := o.newestPod(r.Metadata.Namespace, componentListener, listenerName(r))
+	p := o.newestPod(r.Metadata.Namespace, componentListener, listenerName(r, componentListener))
 	if p == nil {
-		return "", &waiting{reasonListenerStarting, fmt.Sprintf("The Deployment %s has no pod yet", listenerName(r))}
+		return "", &waiting{reasonListenerStarting, fmt.Sprintf("The Deployment %s has no pod yet", listenerName(r, componentListener))}
 	}
 	if message := unscheduled(p); message != "" {
 		return "", &waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place the pod %s: %s", p.Name, message)}
@@ -135,6 +143,8 @@ type liveReport struct {
 	// noNotes and noPads are nil while there is everything that the notes and the
 	// pads need.
 	noNotes, noPads *waiting
+	// noSequencers is why the screen has no notes of the Sequencers.
+	noSequencers *waiting
 }
 
 // without is for a listener that isn't there. The pads can have a reason of their own.
@@ -155,7 +165,7 @@ func (o *operator) reportLive(r *recording.Recorder, l liveReport) error {
 		wanted = append(wanted, next)
 	}
 	if l.shows != (recording.Live{}) {
-		why := l.noNotes
+		why := cmp.Or(l.noNotes, l.noSequencers)
 		if !l.shows.Notes {
 			why = nil
 		}

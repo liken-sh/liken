@@ -38,7 +38,9 @@ The notes of a session's instruments come from a second `ResourceClaim` of
 the recorder's pod. With `spec.live`, `control` also shows music between
 sessions. It reads the mixer's meters itself (`livefeeds.go`), and a pod of
 its own, the listener, reads the keyboards. With `spec.pads`, the same listener reads
-the pads that do what keys do.
+the pads that do what keys do. The notes of the sequencers come from a second listener
+(`sequencerlistener.go`), so nothing that happens to a `Sequencer` restarts the one with the
+pads.
 
 With `spec.tuner`, one more pod, the tuner, streams the sound of the session's
 `Source` from `audio-api` and finds the pitch of the loudest channels. It is the
@@ -363,7 +365,9 @@ People play or stop playing because of what the screen says:
 - `clusteraccess.go` writes the subjects of the bindings that every screen
   shares, and `tuneraccess.go` which `Source`s the tuners may hear.
 - `live.go` and `listener.go` create what `spec.live` and `spec.pads` need, and write
-  `LiveReady` and `PadsReady`. `pads.go` reads the pads, `recording/pads.go` has their
+  `LiveReady` and `PadsReady`. `sequencerlistener.go` is the listener of the sequencers and
+  says when it leaves the cables to somebody else, and `sequencernotes.go` adds their
+  notes to a line. `pads.go` reads the pads, `recording/pads.go` has their
   usual keys, and `padsroom_test.go` is a room with them. `liveview.go` is
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`

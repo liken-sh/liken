@@ -24,10 +24,15 @@ func showing(levels, notes bool) func(*recording.Recorder) {
 // offerLive creates a Recorder with a live view, and runs the operator.
 func (w *world) offerLive(t *testing.T, changes ...func(*recording.Recorder)) {
 	t.Helper()
+	w.allowLive()
+	w.offerScreen(t, append([]func(*recording.Recorder){showing(true, true)}, changes...)...)
+}
+
+// allowLive has the ClusterRoleBinding of the operator's manifests.
+func (w *world) allowLive() {
 	w.api.put(liveAccessKind, clusterRoleBinding{ClusterRoleBinding: rbacv1.ClusterRoleBinding{
 		ObjectMeta: metav1.ObjectMeta{Name: liveRole}, RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: liveRole},
 	}})
-	w.offerScreen(t, append([]func(*recording.Recorder){showing(true, true)}, changes...)...)
 }
 
 // startListenerPod creates the pod that the Deployment controller would.

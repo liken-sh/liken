@@ -146,6 +146,11 @@ rules:
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
     verbs: [get, list, watch, create, delete]
+  # How many virtual cables midi-operator has left on a machine, when the
+  # recorder of the sequencers' notes and the live view need the same ones.
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceslices]
+    verbs: [get]
   # The session files. The operator reads no ConfigMap.
   - apiGroups: [""]
     resources: [configmaps]

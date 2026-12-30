@@ -62,7 +62,8 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
 - **The height** is the peak. The part above -12 dBFS is pale. The number is
   the highest peak in view, and there is none below -40 dBFS.
 - **The name** is bright while the input has sound above -40 dBFS, or while the part or
-  the `Sequencer` plays notes, and for 3 seconds after that. A name that is muted is
+  the `Sequencer` plays notes, and for 3 seconds after that. While nobody listens to a
+  `Sequencer`, its name is bright as long as the clock runs. A name that is muted is
   never bright.
 - **The digit** before a name is the key that mutes the row. It has no box around it,
   because every row has one.
@@ -87,19 +88,21 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   is its key and its thickness how hard it was struck. An instrument with more than
   4 parts has a row only for the ones that something plays. The notes that sound
   now are bright, a thin tail is what the pedal holds, and a bend bends the
-  note. Drums are short marks. When two `Sequencer`s play one channel, nobody can tell
-  their notes apart. They are in the row of the one that isn't muted and has a pattern.
-  A `Sequencer` that somebody has to repair plays nothing, so the notes on its channel are
-  in the row of another one, or in a row for the part. While one is `starting`, that row
-  doesn't come, because it would go away again after some seconds.
+  note. Drums are short marks. The notes of a `Sequencer` come from its own port, so two of
+  them on one channel each have theirs. A muted one has none.
+- **A person who plays the channel of a `Sequencer`** has their notes in its row too. When
+  two play that channel, the notes are in the row of the one that isn't muted and has a
+  pattern. A `Sequencer` that somebody has to repair plays nothing, so the person's notes
+  are in the row of another one, or in a row for the part. While one is `starting`, that
+  row doesn't come, because it would go away again after some seconds.
 - **`disconnected`** means that no keyboard of the instrument is plugged in. It is in the
   row of the part, or in the small print of the sound when only `Sequencer`s play. There,
   a long name gets smaller to leave it room.
 - **Two synthesizers on the same inputs of the mixer** are a group with one key and one
   mute. Each has a row with the same wave and the same level, because the mixer has only
-  one sound of them. The screen can't tell which of the two a `Sequencer` plays: all of
-  them have the notes of the first one, and the notes of the other one are in rows for its
-  parts.
+  one sound of them. The screen can't tell which of the two a `Sequencer` plays: what a
+  person plays on its channel of the first one is in its row, and the notes of the other
+  one are in rows for its parts.
 - **The pattern** of a `Sequencer` is at the left end of its notes. Neighbors that play the
   same one have it once, between their rows. When a `Sequencer` doesn't play, the reason
   has the place of the notes.
@@ -254,6 +257,7 @@ example of every state, and the tests of both programs read those files.
 | `instruments[].saving` | `true` while the recorder saves this instrument's notes. A missing field means `false` |
 | `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode. `idle` is `true` for a part that nothing plays, which has no row. `control` sends it only for an instrument with more than 4 parts, and never for all of them |
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
+| `sequencers[]` | The `Sequencer`s that somebody listens to, by `name`. `plays` has the form of `instruments[].channels[]`, and has no notes while the `Sequencer` rests or is muted. `drums` is `true` when its part is a drum set. Nobody knows what a `Sequencer` plays that isn't in the list |
 | `tracks[].pitch.note` | The MIDI number of the nearest note, 69 for A4. `tracks[].pitch` is absent while the channel has no clear single pitch |
 | `tracks[].pitch.cents` | How far the pitch is above that note, from -50 to 50 |
 | `tracks[].pitch.hertz` | The pitch. With `tuner.reference` it gives the exact distance from a note, also beyond 50 cents. Without them the screen uses `note` and `cents` |
@@ -392,7 +396,7 @@ A **row** has these fields:
 | `note` | Words at the right edge of a song in the list, such as `3 layers` |
 | `tracks[]` | The names in `tracks[]` of the line whose sound the row shows |
 | `playsInto[]` | Only in a `sequencer` row: the names in `tracks[]` with the sound of what it plays. Absent when the `Studio` has no instrument for it |
-| `channel` | Only in a `sequencer` row: its MIDI channel, from 1 to 16. The screen finds its notes and the name of its sound in `instruments[]` with it |
+| `channel` | Only in a `sequencer` row: its MIDI channel, from 1 to 16. The screen finds the name of its sound in `instruments[]` with it. Its notes are in `sequencers[]` |
 | `wave` | A name for the wave of a layer. See below |
 | `takeFrom` | Only in the row of the take that is being played: its place in the song, in seconds |
 | `lit` | At most one row is lit |

@@ -42,9 +42,11 @@ const (
 	componentSession  = "session"
 	componentScreen   = "screen"
 	componentListener = "listener"
-	componentTuner    = "tuner"
-	componentSplitter = "splitter"
-	componentPlayer   = "player"
+	// componentSequencerListener is the listener of what the Sequencers play.
+	componentSequencerListener = "sequencer-listener"
+	componentTuner             = "tuner"
+	componentSplitter          = "splitter"
+	componentPlayer            = "player"
 
 	componentConductor = "conductor"
 )

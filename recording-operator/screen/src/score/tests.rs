@@ -192,3 +192,30 @@ fn an_instrument_whose_sound_nobody_measures_is_not_judged() {
     assert!(!score.no_sound("keys", false, 11.9));
     assert!(score.no_sound("keys", false, 12.1));
 }
+
+/// The keyboard is unplugged, and the drums play on. The bass that holds a note isn't
+/// somebody who gets no sound from the keys.
+#[test]
+fn a_sequencer_plays_without_the_keyboard() {
+    let mut score = Score::default();
+    let mut music = line(json!([]));
+    music.instruments[0].connected = Some(false);
+    let plays = json!([
+        {"name": "drums", "drums": true, "plays": {"channel": 9, "notes": [[36, 96, 900, 940]]}},
+        {"name": "bass", "plays": {"channel": 2, "notes": [[40, 84, 900, null]]}},
+    ]);
+    music.sequencers = serde_json::from_value(plays).unwrap();
+    score.hear(&music, false, 1.);
+    score.hear(&music, false, 5.);
+    assert!(score.active());
+    assert!(!score.no_sound("keys", false, 5.));
+    assert_eq!(score.voices("keys").count(), 0);
+    let ends = |score: &Score, name| score.sequencer(name).unwrap().notes[0].end;
+    assert!(score.sequencer("drums").unwrap().drums);
+    assert_eq!(ends(&score, "bass"), None);
+    // Nobody listens any more.
+    music.sequencers.clear();
+    score.hear(&music, false, 6.);
+    assert_eq!(ends(&score, "bass"), Some(5.));
+    assert!(!score.active());
+}

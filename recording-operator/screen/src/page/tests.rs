@@ -16,6 +16,7 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
         backing: false,
         state: "",
         notes: None,
+        sequencer: None,
         plays: None,
         mark: None,
     }

@@ -82,7 +82,7 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 	needs := [][3]string{
 		{"", "events", "create"}, {"", "events", "patch"},
 		{"", "configmaps", "create"}, {"", "configmaps", "delete"},
-		{"", "persistentvolumeclaims", "get"},
+		{"", "persistentvolumeclaims", "get"}, {"resource.k8s.io", "resourceslices", "get"},
 		{recording.APIGroup, "recordings", "get"}, {recording.APIGroup, "recordings", "patch"},
 		{recording.APIGroup, "recordings/status", "update"},
 		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders", "patch"}, {recording.APIGroup, "recorders/status", "update"},

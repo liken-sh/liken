@@ -10,6 +10,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +18,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	resourceapi "k8s.io/api/resource/v1"
 
+	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/endedpods"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
@@ -28,6 +31,10 @@ const (
 
 	// sequencerPort is the name of a Sequencer's one port in the session file.
 	sequencerPort = "notes"
+
+	// cablePatience is how long the pod waits for the cables of the listener. That one has
+	// listenerGrace to end, and the kubelet gives them back before it removes the pod.
+	cablePatience = (listenerGrace + 3) * time.Second
 )
 
 var ofPodNotes = fileSet{
@@ -63,13 +70,11 @@ func (p podNotes) look(o *operator, r *recording.Recording, c *cluster) error {
 		return nil
 	}
 	clock := from.Spec.SendsClock()
-	names := o.sequencersOf(r.Metadata.Namespace, clock.Name)
+	names := sequencerNames(o.sequencersWithPorts(r.Metadata.Namespace, clock.Name))
 	wish, why := o.conductorWish(from, c, clock)
 	if len(names) == 0 || why != nil {
 		return nil
 	}
-	// A claim can have no more requests.
-	names = names[:min(len(names), resourceapi.DeviceRequestsMaxSize)]
 	sink := newSinkClaim(from, wish.sinkWish).Name
 	if held, err := o.claims.get(r.Metadata.Namespace, sink); err != nil || held == nil || held.DeletionTimestamp != nil {
 		return err
@@ -78,14 +83,19 @@ func (p podNotes) look(o *operator, r *recording.Recording, c *cluster) error {
 		secondPending(p, "The recording of the notes starts now"))
 }
 
-// sequencersOf returns the names of the Sequencers in a namespace that follow a
-// clock and have a port. The recorder refuses a name that isn't a DNS label.
-func (o *operator) sequencersOf(namespace, clock string) []string {
+// sequencersWithPorts returns the Sequencers in a namespace that follow a clock and have
+// a port, as many as a claim can have. The recorder refuses a name that isn't a DNS label.
+func (o *operator) sequencersWithPorts(namespace, clock string) []sequencer {
+	found := slices.DeleteFunc(followersOf(clock, namespace, informer.CachedList[sequencer](o.watched.sequencers.View())), func(s sequencer) bool {
+		return s.Status.Port == "" || !dnsLabel.MatchString(s.Metadata.Name)
+	})
+	return found[:min(len(found), resourceapi.DeviceRequestsMaxSize)]
+}
+
+func sequencerNames(sequencers []sequencer) []string {
 	var names []string
-	for _, each := range followersOf(clock, namespace, informer.CachedList[sequencer](o.watched.sequencers.View())) {
-		if each.Status.Port != "" && dnsLabel.MatchString(each.Metadata.Name) {
-			names = append(names, each.Metadata.Name)
-		}
+	for _, each := range sequencers {
+		names = append(names, each.Metadata.Name)
 	}
 	return names
 }
@@ -96,12 +106,16 @@ func (podNotes) sinkClaim(r *recording.Recording) (string, string) {
 
 // podPorts returns the port of each Sequencer with its request in the claim.
 func podPorts(r *recording.Recording) []recording.Port {
+	return sequencerPorts(r.Metadata.Namespace, r.Status.Pods.Sequencers)
+}
+
+func sequencerPorts(namespace string, sequencers []string) []recording.Port {
 	names := requestNames{}
 	var ports []recording.Port
-	for _, name := range r.Status.Pods.Sequencers {
+	for _, name := range sequencers {
 		ports = append(ports, recording.Port{
 			Name: name, Role: string(studio.RolePlayedFrom), Request: names.next(name),
-			Class: midiProgramClass, Selector: sequencerSelector(r.Metadata.Namespace, name),
+			Class: midiProgramClass, Selector: sequencerSelector(namespace, name),
 		})
 	}
 	return ports
@@ -129,6 +143,9 @@ func (podNotes) ready(o *operator, r *recording.Recording) (*waiting, error) {
 	wanted := newPodsClaim(r)
 	held, err := o.claims.get(wanted.Namespace, wanted.Name)
 	if err == nil && held == nil {
+		if o.cablesComeBack(r) {
+			return &waiting{reasonSequencersPending, "The recording of the notes starts when the live view has given its virtual cables back"}, nil
+		}
 		var created bool
 		if created, err = o.claims.create(wanted); err == nil && !created {
 			return nameTaken("ResourceClaim", wanted.Name), nil
@@ -144,6 +161,46 @@ func (podNotes) ready(o *operator, r *recording.Recording) (*waiting, error) {
 		return nameTaken("ResourceClaim", held.Name), nil
 	}
 	return nil, nil
+}
+
+// cablesComeBack reports whether the machine has too few free cables as long as the
+// listener of the live view has its own. A kubelet that finds none for a pod tries again
+// only 10 to 15 seconds later, so the pod starts sooner when it waits for the end of the
+// listener. If nobody knows how many cables are free, the pod doesn't wait.
+func (o *operator) cablesComeBack(r *recording.Recording) bool {
+	began, _ := conditions.Find(r.Status.Conditions, conditionPodsCaptured)
+	limit := began.LastTransitionTime.Add(cablePatience)
+	if !time.Now().Before(limit) {
+		return false
+	}
+	listener := listenerName(&recording.Recorder{Metadata: recording.Metadata{Name: r.Spec.Clock.Recorder}}, componentSequencerListener)
+	for _, each := range informer.CachedList[pod](o.watched.pods.View()) {
+		if each.Namespace != r.Metadata.Namespace || each.Labels[labelInstance] != listener || each.Spec.NodeName == "" || endedpods.Ended(string(each.Status.Phase)) {
+			continue
+		}
+		if free, known := o.freeCables(each.Spec.NodeName); known && free < int64(len(r.Status.Pods.Sequencers)) {
+			o.wakeAt(limit)
+			return true
+		}
+	}
+	return false
+}
+
+// freeCables returns how many cables midi-operator has on a machine for the ports of
+// Sequencers. It writes the number to its ResourceSlice for other operators.
+func (o *operator) freeCables(node string) (count int64, known bool) {
+	slice, err := apiclient.Get[resourceapi.ResourceSlice](o.client, "/apis/resource.k8s.io/v1/resourceslices/"+node+"-midi.liken.sh")
+	if err != nil {
+		return 0, false
+	}
+	for _, device := range slice.Spec.Devices {
+		// The port of an instrument has the attribute too, without a name in it.
+		name, free := device.Attributes["sequencer"].StringValue, device.Attributes["freeCables"].IntValue
+		if name != nil && *name != "" && free != nil {
+			return *free, true
+		}
+	}
+	return 0, false
 }
 
 func (podNotes) complete(r *recording.Recording, object *pod) {

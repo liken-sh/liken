@@ -135,13 +135,16 @@ type control struct {
 	roomWish *roomWish
 	nextTick <-chan time.Time
 
-	watches  *liveWatches
-	view     liveView
-	meters   map[string]*meterFeed
-	metered  map[string]*mixerLevels
-	notes    *noteFeed
-	sounding map[string]bool
-	playedAt time.Time
+	watches *liveWatches
+	view    liveView
+	meters  map[string]*meterFeed
+	metered map[string]*mixerLevels
+	notes   *noteFeed
+	// sequenced has the notes of the Sequencers. Those of the keyboards say that a
+	// person is there (sequencernotes.go).
+	sequenced *noteFeed
+	sounding  map[string]bool
+	playedAt  time.Time
 	// padsWorked is when a hit of a pad last counted, or when control began to want
 	// the pads. It is zero without pads.
 	padsWorked time.Time
@@ -492,6 +495,10 @@ func (p picture) steady() picture {
 	for _, each := range instruments {
 		// Whether the notes are saved is as important as the state.
 		p.Instruments = append(p.Instruments, picturedInstrument{Name: each.Name, Saving: each.Saving})
+	}
+	p.Sequencers = slices.Clone(p.Sequencers)
+	for index := range p.Sequencers {
+		p.Sequencers[index].Plays = heardChannel{}
 	}
 	for index := range p.Tracks {
 		p.Tracks[index].Peak, p.Tracks[index].RMS, p.Tracks[index].Pitch = nil, nil, nil

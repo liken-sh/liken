@@ -29,6 +29,7 @@ const (
 	podsKind       = "pods"
 	jobsKind       = "jobs"
 	claimsKind     = "resourceclaims"
+	slicesKind     = "resourceslices"
 	configMapsKind = "configmaps"
 	volumesKind    = "persistentvolumeclaims"
 
@@ -55,6 +56,7 @@ var kinds = map[string][2]string{
 	podsKind:       {"v1", "Pod"},
 	jobsKind:       {"batch/v1", "Job"},
 	claimsKind:     {"resource.k8s.io/v1", "ResourceClaim"},
+	slicesKind:     {"resource.k8s.io/v1", "ResourceSlice"},
 	configMapsKind: {"v1", "ConfigMap"},
 	volumesKind:    {"v1", "PersistentVolumeClaim"},
 

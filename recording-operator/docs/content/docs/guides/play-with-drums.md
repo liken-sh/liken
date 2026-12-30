@@ -93,11 +93,13 @@ else about the kind.
 
 The screen has a row for the sound of the synthesizer, with its level. Below it, thin lines
 lead to a row for each `Sequencer`, with the sound and the MIDI channel that it plays, its
-pattern, such as `rock · straight eighths`, and its notes. The click has no `pattern`. When
+pattern, such as `rock · straight eighths`, and its notes. The notes need
+[`live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays) and
+one more virtual cable for each `Sequencer`. The click has no `pattern`. When
 you play another part of the same synthesizer, it has a row there too. A `Sequencer` whose
 synthesizer isn't an
 [instrument of the `Studio`](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi)
-has its row below all others, without notes.
+has its row below all others.
 
 Press `J`. The screen counts one bar in big numbers, and the drums come in on the next
 beat 1. Then the bar and the beat stand below the letter of the tuner, so you can tune

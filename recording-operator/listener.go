@@ -1,10 +1,10 @@
 package main
 
-// The listener of a Recorder, a pod that reads the MIDI ports of the
-// Studio's keyboards, so that the screen can show the notes and the pads can do what
-// keys do. It writes nothing. It is a pod of its own, because a pod that claims an unplugged
-// keyboard can't start, and the screen and the space bar must not depend on
-// one.
+// The listener of a Recorder, a pod that reads the MIDI ports of the Studio's keyboards, so
+// that the screen can show the notes and the pads can do what keys do. It writes nothing. It
+// is a pod of its own, because a pod that claims an unplugged keyboard can't start, and the
+// screen and the space bar must not depend on one. The Sequencers have a listener of their
+// own (sequencerlistener.go), with the same program and the same form of the pod.
 
 import (
 	"encoding/json"
@@ -86,18 +86,20 @@ func claimable(ports []heardPort, node string) (here []heardPort, away []string)
 	return here, away
 }
 
-func listenerName(r *recording.Recorder) string {
-	return shorten(r.Metadata.Name, maxChildName-len(componentListener)-1) + "-" + componentListener
+// listenerName is the name of the Deployment. component says which of the two
+// listeners it is.
+func listenerName(r *recording.Recorder, component string) string {
+	return shorten(r.Metadata.Name, maxChildName-len(component)-1) + "-" + component
 }
 
-func listenerMeta(r *recording.Recorder, name string) metav1.ObjectMeta {
+func listenerMeta(r *recording.Recorder, component, name string) metav1.ObjectMeta {
 	meta := screenMeta(r)
-	meta.Name, meta.Labels = name, listenerLabels(r)
+	meta.Name, meta.Labels = name, listenerLabels(r, component)
 	return meta
 }
 
-func listenerLabels(r *recording.Recorder) map[string]string {
-	return map[string]string{labelManagedBy: componentName, labelComponent: componentListener, labelInstance: listenerName(r)}
+func listenerLabels(r *recording.Recorder, component string) map[string]string {
+	return map[string]string{labelManagedBy: componentName, labelComponent: component, labelInstance: listenerName(r, component)}
 }
 
 // newListenerClaim requests the ports. Its name has a hash of them, because
@@ -108,27 +110,35 @@ func newListenerClaim(r *recording.Recorder, ports []heardPort) *resourceClaim {
 	for _, port := range ports {
 		claim.Spec.Devices.Requests = append(claim.Spec.Devices.Requests, portRequest(port.request, port.class, port.selector))
 	}
-	hash := hashOf(claim.Spec)
-	claim.ObjectMeta = listenerMeta(r, shorten(r.Metadata.Name, maxChildName-len(componentListener)-len(hash)-2)+"-"+componentListener+"-"+hash)
+	claim.ObjectMeta = listenerMeta(r, componentListener, listenerClaimName(r, componentListener, hashOf(claim.Spec)))
 	return claim
 }
 
-// newListenerDeployment returns the Deployment of the listener. An update
+func listenerClaimName(r *recording.Recorder, component, hash string) string {
+	return shorten(r.Metadata.Name, maxChildName-len(component)-len(hash)-2) + "-" + component + "-" + hash
+}
+
+// newListenerDeployment returns the Deployment of a listener. An update
 // stops the old pod first, so that two pods never hold a virtual cable
 // each. A machine has four of them by default.
-func newListenerDeployment(r *recording.Recorder, image string, claim *resourceClaim) *deployment {
+func newListenerDeployment(r *recording.Recorder, component, image string, claim *resourceClaim) *deployment {
 	one, none := int32(1), int32(0)
 	object := &deployment{}
-	object.APIVersion, object.Kind, object.ObjectMeta = appsv1.SchemeGroupVersion.String(), "Deployment", listenerMeta(r, listenerName(r))
+	object.APIVersion, object.Kind, object.ObjectMeta = appsv1.SchemeGroupVersion.String(), "Deployment", listenerMeta(r, component, listenerName(r, component))
 	object.Spec = appsv1.DeploymentSpec{
 		Replicas:             &one,
 		RevisionHistoryLimit: &none,
 		Strategy:             appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType},
-		Selector:             &metav1.LabelSelector{MatchLabels: listenerLabels(r)},
+		Selector:             &metav1.LabelSelector{MatchLabels: listenerLabels(r, component)},
 		Template: corev1.PodTemplateSpec{
-			ObjectMeta: metav1.ObjectMeta{Labels: listenerLabels(r)},
+			ObjectMeta: metav1.ObjectMeta{Labels: listenerLabels(r, component)},
 			Spec:       listenerPod(image, claim.Name, claim.Spec.Devices.Requests),
 		},
+	}
+	if component == componentSequencerListener {
+		// Without a class, it would take the place of the conductor or of a Sequencer
+		// on a full node.
+		object.Spec.Template.Spec.PriorityClassName = conductorPriority
 	}
 	body, _ := json.Marshal(object.Spec)
 	object.Annotations = map[string]string{annotationTemplate: digest(body)[:16]}
@@ -176,17 +186,17 @@ func (o *operator) ensureListener(r *recording.Recorder, ports []heardPort) (*wa
 	if taken, err := ensureOwned(o.claims, r, claim); taken != nil || err != nil {
 		return taken, err
 	}
-	if taken, err := o.ensureDeployment(r, newListenerDeployment(r, o.images.recorder, claim)); taken != nil || err != nil {
+	if taken, err := o.ensureDeployment(r, newListenerDeployment(r, componentListener, o.images.recorder, claim)); taken != nil || err != nil {
 		return taken, err
 	}
 	return nil, o.removeClaims(r, componentListener, claim.Name)
 }
 
-func (o *operator) removeListener(r *recording.Recorder) error {
-	if err := removeOwned(o.deployments, r, listenerName(r)); err != nil {
-		return fmt.Errorf("removing the listener: %w", err)
+func (o *operator) removeListener(r *recording.Recorder, component string) error {
+	if err := removeOwned(o.deployments, r, listenerName(r, component)); err != nil {
+		return fmt.Errorf("removing the %s: %w", component, err)
 	}
-	return o.removeClaims(r, componentListener)
+	return o.removeClaims(r, component)
 }
 
 // removeClaims deletes the claims of a Recorder with the label of a component,

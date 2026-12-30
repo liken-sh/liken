@@ -27,6 +27,7 @@ type sequencer struct {
 	Metadata recording.Metadata `json:"metadata"`
 	Spec     sequencerSpec      `json:"spec"`
 	Status   struct {
+		Node string `json:"node,omitempty"`
 		// Port is the MidiPort with what it plays. It is there while the pod of the
 		// Sequencer restarts, and when it's muted.
 		Port       string                 `json:"port,omitempty"`
