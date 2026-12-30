@@ -61,6 +61,16 @@ func newRoom(t *testing.T, patterns []pattern, channel int) *room {
 	return r
 }
 
+// aloneRoom has no keyboard.
+func aloneRoom(t *testing.T, patterns []pattern) *room {
+	t.Helper()
+	sender, clock := net.Pipe()
+	ctx, leave := context.WithCancel(t.Context())
+	r := &room{t: t, clock: sender, started: time.Now(), interval: interval, leave: leave, done: make(chan error, 1)}
+	go func() { r.done <- newPlayer(r, 2, patterns, nil, 0).play(ctx, clock) }()
+	return r
+}
+
 func (r *room) Write(data []byte) (int, error) {
 	for m := range slices.Chunk(slices.Clone(data), 3) {
 		switch {
@@ -125,12 +135,18 @@ func (r *room) ticks(count int) {
 // count-in.
 func (r *room) bars(first, last, beats, unit int) {
 	r.t.Helper()
-	exponent := map[int]byte{2: 1, 4: 2, 8: 3}[unit]
 	for bar := first; bar <= last; bar++ {
-		r.send(0xF0, 0x7F, 0x7F, 3, 2, 4, byte(beats), exponent, 24, 8, 0xF7)
-		r.send(0xF0, 0x7F, 0x7F, 3, 1, byte(bar&0x7F), byte(bar>>7&0x7F), 0xF7)
+		r.mark(bar, beats, unit)
 		r.ticks(96 * beats / unit)
 	}
+}
+
+// mark says that the next tick begins a bar.
+func (r *room) mark(bar, beats, unit int) {
+	r.t.Helper()
+	exponent := map[int]byte{2: 1, 4: 2, 8: 3}[unit]
+	r.send(0xF0, 0x7F, 0x7F, 3, 2, 4, byte(beats), exponent, 24, 8, 0xF7)
+	r.send(0xF0, 0x7F, 0x7F, 3, 1, byte(bar&0x7F), byte(bar>>7&0x7F), 0xF7)
 }
 
 // keys sends messages of the keyboard at a time, whatever the clock does then.

@@ -23,23 +23,31 @@ func TestALostEndSilencesNoMoreThanItsBar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range patterns {
-		t.Run(p.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				r := newRoom(t, []pattern{p}, 0)
-				r.press(0, cMajor...)
-				time.Sleep(100 * ms)
-				r.bars(1, 1, p.beats, p.unit)
-				r.synth.loses = r.synth.ends + 1
-				r.bars(2, 2, p.beats, p.unit)
-				after := time.Since(r.started)
-				r.bars(3, 2+len(p.bars), p.beats, p.unit)
-				if got, want := r.attacksFrom(after), r.beginsFrom(after); got != want || want == 0 {
-					t.Errorf("%d of %d notes sounded after the bar of the lost end", got, want)
-				}
-				r.close()
+	plays := map[string]func(r *room, first, last, beats, unit int){
+		"under a hand": (*room).bars,
+		"on a loop": func(r *room, first, last, beats, unit int) {
+			r.loop(song{1, []string{"Am", "F", "C G", "E"}}, first, last, beats, unit)
+		},
+	}
+	for name, play := range plays {
+		for _, p := range patterns {
+			t.Run(p.name+" "+name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					r := newRoom(t, []pattern{p}, 0)
+					r.press(0, cMajor...)
+					time.Sleep(100 * ms)
+					play(r, 1, 1, p.beats, p.unit)
+					r.synth.loses = r.synth.ends + 1
+					play(r, 2, 2, p.beats, p.unit)
+					after := time.Since(r.started)
+					play(r, 3, 2+len(p.bars), p.beats, p.unit)
+					if got, want := r.attacksFrom(after), r.beginsFrom(after); got != want || want == 0 {
+						t.Errorf("%d of %d notes sounded after the bar of the lost end", got, want)
+					}
+					r.close()
+				})
 			})
-		})
+		}
 	}
 }
 

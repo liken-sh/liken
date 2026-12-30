@@ -35,7 +35,8 @@ type player struct {
 	chosen   *pattern // from the next bar on
 
 	hand   hand
-	chord  chord.Chord // since the last eighth
+	deaf   bool        // There is no keyboard.
+	chord  chord.Chord // since the last eighth, or of now in a loop
 	known  bool        // There is one.
 	eighth time.Time   // when that eighth was
 
@@ -53,14 +54,17 @@ type player struct {
 }
 
 // newPlayer starts with the pattern that has the lowest program. channel and
-// chords are from 1 to 16, and chords is 0 for all but the drums' one.
+// chords are from 1 to 16, and chords is 0 for all but the drums' one. keyboard
+// is nil when there is none.
 func newPlayer(out clock.Output, channel int, patterns []pattern, keyboard clock.Input, chords int) *player {
-	p := &player{chosen: &patterns[0], hand: hand{channel: anyChannel}}
+	p := &player{chosen: &patterns[0], hand: hand{channel: anyChannel}, deaf: keyboard == nil}
 	if chords != 0 {
 		p.hand.channel = byte(chords - 1)
 	}
 	p.Follower = clock.Follow(p, out, channel)
-	p.Listen("chords", keyboard, p.hand.receive)
+	if keyboard != nil {
+		p.Listen("chords", keyboard, p.hand.receive)
+	}
 	for i := range patterns {
 		p.patterns[patterns[i].program] = &patterns[i]
 	}
@@ -80,6 +84,9 @@ func (p *player) Due() time.Time {
 	if len(p.points) > 0 && p.points[0].tick < p.Position {
 		due = p.At(p.points[0].after)
 	}
+	if _, ok := p.Loop(); ok {
+		return due
+	}
 	if complete := p.hand.complete(); p.correctable(complete) && (due.IsZero() || complete.Before(due)) {
 		due = complete
 	}
@@ -91,7 +98,9 @@ func (p *player) Wake() {
 	for len(p.points) > 0 && p.points[0].tick < p.Position && !p.At(p.points[0].after).After(p.Now) {
 		p.reach()
 	}
-	p.correct()
+	if _, ok := p.Loop(); !ok {
+		p.correct()
+	}
 	p.Send()
 }
 
@@ -102,13 +111,13 @@ func (p *player) Overdue() {
 	}
 }
 
-// Bar takes the points of the bar that begins. The number of the bar says
-// where in the pattern it is, as for the drums.
+// Bar takes the points of the bar that begins. The clock says where in the
+// pattern it is, as for the drums.
 func (p *player) Bar() {
 	p.silence()
 	p.points, p.delayed = nil, p.unswept
 	if p.BarNumber >= 1 && p.fits() {
-		p.points = p.chosen.bars[(p.BarNumber-1)%len(p.chosen.bars)]
+		p.points = p.chosen.bars[p.PatternBar(len(p.chosen.bars))]
 	}
 }
 
@@ -122,7 +131,17 @@ func (p *player) Tick() {
 	for len(p.points) > 0 && p.points[0].tick == p.Position && p.points[0].after == 0 {
 		p.reach()
 	}
-	p.correct()
+	// The clock can correct its loop at any tick, and the hand is a little late.
+	if now, known, ok := p.looped(p.Position); ok {
+		p.chord, p.known = now, known
+		// The time to the end is new with each tick, so an uneven one delays a
+		// correction by no more than itself.
+		if rest := p.At(int64(p.note.end-p.Position) << 16); !known || rest.Sub(p.Now) >= stray {
+			p.move()
+		}
+	} else {
+		p.correct()
+	}
 	p.sweep()
 	p.Send()
 	if p.Position == 0 {
@@ -147,12 +166,28 @@ func (p *player) hasNotes() bool {
 	return slices.ContainsFunc(p.points, func(next point) bool { return next.step != noStep })
 }
 
+// looped returns the chord of the clock's loop at a tick of this bar, and whether
+// it's known. It returns false for ok when the bar is in no loop, and then the bass
+// follows the hand.
+func (p *player) looped(position int) (now chord.Chord, known, ok bool) {
+	loop, ok := p.Loop()
+	if !ok || loop.Taught { // What somebody has taught so far would come too late.
+		return chord.Chord{}, false, ok
+	}
+	now, known = p.ChordAt(position)
+	return now, known, true
+}
+
 // reach passes the next point.
 func (p *player) reach() {
 	next := p.points[0]
 	p.points = p.points[1:]
 	if next.eighth {
 		p.eighth = p.At(next.after)
+	}
+	if now, known, ok := p.looped(next.tick); ok {
+		p.chord, p.known = now, known
+	} else if next.eighth {
 		p.chord, p.known = p.hand.guess(p.Now)
 	}
 	if next.step != noStep {
@@ -189,7 +224,7 @@ func (p *player) correct() {
 // move goes to the note of the same step in the chord. A step that has the
 // same note there plays on.
 func (p *player) move() {
-	if p.owed || p.sounds && p.note.step.key(p.chord) != p.key {
+	if p.owed || p.sounds && (!p.known || p.noteOf() != p.key) {
 		p.silence()
 		p.begin()
 	}
@@ -199,8 +234,29 @@ func (p *player) begin() {
 	if p.owed = !p.known; p.owed {
 		return
 	}
-	p.key, p.sounds, p.unswept = p.note.step.key(p.chord), true, true
+	p.key, p.sounds, p.unswept = p.noteOf(), true, true
 	p.Begin(p.key, p.note.velocity)
+}
+
+// noteOf is the key of the last note in the chord of now. One that leads goes to
+// the chord of the note after it, when the bass has another note there.
+func (p *player) noteOf() byte {
+	if p.note.leads {
+		if next, ok := p.nextChord(); ok && next.Bass != p.chord.Bass {
+			return leadTo(next)
+		}
+	}
+	return p.note.step.key(p.chord)
+}
+
+// nextChord is the chord of the next note, as far as the loop says it.
+func (p *player) nextChord() (chord.Chord, bool) {
+	for _, each := range p.points {
+		if each.step != noStep {
+			return p.ChordAt(each.tick)
+		}
+	}
+	return p.ChordAfter(p.note.tick)
 }
 
 func (p *player) silence() {
@@ -241,9 +297,16 @@ type announcement struct {
 // announce logs what plays, once for each change. It doesn't log the chords.
 func (p *player) announce() {
 	line := "Playing"
+	loop, looped := p.Loop()
 	switch {
 	case !p.fits():
 		line = "Silent, because the pattern has another meter than the clock"
+	case loop.Taught:
+		line = "Silent while somebody teaches the chord loop"
+	case looped:
+		line = "Playing the chord loop of the clock"
+	case !p.known && p.BarNumber >= 1 && p.deaf:
+		line = "Silent until the clock has a chord loop, because no keyboard is in spec.hears"
 	case !p.known && p.BarNumber >= 1:
 		line = "Silent until somebody plays a chord"
 	case !p.known:

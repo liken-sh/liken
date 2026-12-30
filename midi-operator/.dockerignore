@@ -13,9 +13,10 @@ coverage.html
 smoke
 # The click, the drums, and the bass are images of their own, and each has an
 # ignore file beside its Dockerfile. The operator imports none of their packages.
+# The package chord isn't here, because the image of recording-operator takes it
+# from this directory, and Docker applies this file to that build too.
 click
 drums
 bass
-chord
 clock
 grid

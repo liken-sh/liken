@@ -67,8 +67,18 @@ func (s step) key(c chord.Chord) byte {
 	case root:
 		return byte(bottom)
 	}
-	// The fifth. It's also what leads to a chord that nobody knows yet.
+	// The fifth. It's also what leads to a chord that nobody knows, and to the
+	// same root.
 	return byte(above(c.Fifth))
+}
+
+// leadTo is the note a half step below the root of a chord, or below its other bass
+// note. The lowest string has nothing below it, so there it's the note above.
+func leadTo(c chord.Chord) byte {
+	if to := root.key(c); to > lowest {
+		return to - 1
+	}
+	return lowest + 1
 }
 
 // A pattern is the line of one text, cut into bars.
@@ -90,7 +100,8 @@ type point struct {
 	eighth   bool
 	step     step // or noStep
 	velocity byte
-	end      int // the tick at which the note ends
+	end      int  // the tick at which the note ends
+	leads    bool // It leads to the chord of the next note, when that is another one.
 }
 
 // A sheet is what the lines have said so far.
@@ -105,6 +116,7 @@ type note struct {
 	step       step
 	velocity   byte
 	name       string
+	leads      bool
 }
 
 // parse reads the text of a pattern. text finds the lines of another pattern,
@@ -123,7 +135,7 @@ func parse(own string, text func(name string) (string, bool)) (pattern, error) {
 	if 4*clock.TicksPerQuarterNote*s.Beats%s.Unit != 0 {
 		return pattern{}, fmt.Errorf("a MIDI clock can't count a bar of %d/%d", s.Beats, s.Unit)
 	}
-	slices.SortFunc(s.notes, func(a, b note) int { return cmp.Compare(a.start, b.start) })
+	s.join()
 	for i := 1; i < len(s.notes); i++ {
 		if before, after := s.notes[i-1], s.notes[i]; after.start < before.end {
 			return pattern{}, fmt.Errorf("%s begins in bar %d while %s sounds, and a bass plays one note at a time",
@@ -131,6 +143,25 @@ func parse(own string, text func(name string) (string, bool)) (pattern, error) {
 		}
 	}
 	return pattern{beats: s.Beats, unit: s.Unit, quarterNotesPerMinute: int(s.Tempo), bars: s.bars()}, nil
+}
+
+// join sorts the notes, and makes one of an approach and another step in the same
+// place. That one leads to another chord, and is the other step before the same one.
+func (s *sheet) join() {
+	slices.SortFunc(s.notes, func(a, b note) int { return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.step, b.step)) })
+	var joined []note
+	for _, each := range s.notes {
+		if each.step == approach && len(joined) > 0 {
+			before := &joined[len(joined)-1]
+			if before.start == each.start && before.end == each.end && before.velocity == each.velocity {
+				before.leads = true
+				continue
+			}
+		}
+		each.leads = each.step == approach
+		joined = append(joined, each)
+	}
+	s.notes = joined
 }
 
 // lines reads a text. borrowed is true for the lines of another pattern, whose
@@ -243,7 +274,7 @@ func (s *sheet) bars() [][]point {
 				continue
 			}
 			here := place(each.start - start)
-			here.step, here.velocity = each.step, each.velocity
+			here.step, here.velocity, here.leads = each.step, each.velocity, each.leads
 			// A note ends a tick before the next one can begin. So its end
 			// takes no time on the MIDI cable at the beat.
 			here.end = max((each.end-start)/clockTick-1, here.tick+1)

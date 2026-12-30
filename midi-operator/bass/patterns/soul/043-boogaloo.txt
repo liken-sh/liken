@@ -1,4 +1,5 @@
 # The kick leaves beat 1 out in every other bar, and the bass keeps it.
+# Bar 4 leads on.
 tempo 118
 
 bars 1 3
@@ -8,5 +9,6 @@ bar 2
 root  8.7. .... 8--- ....
 fifth .... ..6. .... ....
 bar 4
-root  8.7. .... 8--- ....
-fifth .... .... .... 7---
+root     8.7. .... 8--- ....
+fifth    .... .... .... 7---
+approach .... .... .... 7---

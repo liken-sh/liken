@@ -127,6 +127,14 @@ and the port is made from the declared object and never from the cable.
   for its container `patterns`, which `readsWithAnotherImage` checks. Don't
   compare with the image in the pod, because an admission webhook can
   rewrite it.
+- **A clock can say the chords of a loop,** in a SysEx message of our own. `clock/loop.go`
+  reads it, and says which bar of a pattern plays, so that every part ends its pattern with
+  the loop. The conductor of `recording-operator` writes it, and its tests have a copy of
+  `clock/testdata/loop-messages.jsonl`. Change both together.
+- **On a chord loop, the bass takes the chord at each tick and ignores the hand,**
+  because the clock can say a bar again at any time. `looped` in `bass/player.go`
+  makes that choice. `approach` in a pattern can have another step in the same place,
+  so that each line plays without a loop as it did before.
 - **A sender may be half a second late.** `beat.go`, `clock/`, and `click/`
   wait for as long as the conductor of `recording-operator` does before they
   take a clock for gone. Change them together.
@@ -140,10 +148,12 @@ and the port is made from the declared object and never from the cable.
   operator. The manual builds the click step by step, so it stays one file.
   The READMEs of the other two say how to add a pattern.
 - `clock/` follows a MIDI clock and `grid/` reads the text of a pattern, for
-  the drums and the bass. `chord/` finds the chord in the keys that are down.
+  the drums and the bass. `chord/` finds the chord in the keys that are down, and reads the
+  names of chords, also for `recording-operator`.
 - A bass pattern has the number and the name of the drum pattern that it goes
   with, and a test compares them. `go test ./bass -run TestPreview -preview
-  <directory>` writes both as MIDI files, with a hand that comes early or late.
+  <directory>` writes both as MIDI files, with a hand that comes early or late, and on a
+  chord loop.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.
 - `links.go` has the connections that people asked for, the links in the

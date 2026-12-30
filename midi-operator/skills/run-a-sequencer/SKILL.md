@@ -1,6 +1,6 @@
 ---
 name: run-a-sequencer
-description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click, drums, or a bass that follows your chords: run the ones of midi-operator, choose a pattern, mute it, record it, let it hear a keyboard, send it to a second instrument, and decide who may run them. Use when a pod should play drums, a click, or a bass in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
+description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click, drums, or a bass that follows your chords or a chord loop: run the ones of midi-operator, choose a pattern, mute it, record it, let it hear a keyboard, send it to a second instrument, and decide who may run them. Use when a pod should play drums, a click, or a bass in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
 ---
 
 This skill is the guide at https://liken.sh/midi/docs/guides/run-a-sequencer/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -24,7 +24,7 @@ the image to read its list of patterns.
 | Image | What it plays |
 |---|---|
 | `ghcr.io/liken-sh/midi-operator-drums` | drum patterns in eight styles, such as rock, blues, and jazz. The notes follow the General MIDI drum map, which most drum kits use |
-| `ghcr.io/liken-sh/midi-operator-bass` | a bass line under the chords that you play on a keyboard. [It needs one more entry](#a-bass-that-follows-your-chords) |
+| `ghcr.io/liken-sh/midi-operator-bass` | a bass line under the chords that you [play on a keyboard](#a-bass-that-follows-your-chords), or under a [chord loop](#a-bass-on-a-chord-loop) of the clock |
 | `ghcr.io/liken-sh/midi-operator-click` | a wood block on each beat, with a higher one on beat 1 |
 
 The click's pattern `count-in` is its default, and plays only in a
@@ -195,6 +195,25 @@ first chord.
 The bass has a pattern for each one of the drums, with the same name. With
 `texas-shuffle` on both, they play together.
 
+### A bass on a chord loop
+
+A clock can say the chords of a song that goes around, such as `Am F C G`. The
+one of [`recording-operator`](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop)
+does. The bass then plays those chords, and ignores the keyboard:
+
+- **You need no keyboard for it.** Leave out `hears`, and the `Sequencer` needs
+  one cable fewer. In a bar without a loop, a bass with a keyboard follows your
+  hand, and one without a keyboard rests.
+- **Many of its lines walk to the next chord.** Before a new chord, their last
+  note is a half step away from it. Most of the lines for jazz, blues, country,
+  soul, and ballads do this, and few of the others.
+- **The pattern ends where the loop ends,** as it does for the drums, whichever
+  bar the loop began at.
+- **You can change a chord while it plays.** The bass goes to the new one with
+  the next tick of the clock.
+- **It rests in the bars before the first chord,** when the loop begins with
+  empty ones.
+
 ## Mute it
 
 ```sh
@@ -275,10 +294,13 @@ the machine's MIDI router. [Share a
 beat](https://liken.sh/midi/docs/guides/share-a-beat/#when-another-program-reads-the-clock)
 says what it can do and how to find it.
 
-A bass is also silent until it hears a chord, and again after each Stop of
-the clock unless the keys are still down. Its log then says "Silent until
-somebody plays a chord". If it says so while you play, compare the `channel`
-of the entry in `hears` with the one that the keyboard sends on.
+A bass is also silent until it has a chord. Its log says what it waits for:
+
+| Line in the log | What to do |
+|---|---|
+| `Silent until somebody plays a chord` | Play one. After each Stop of the clock, the bass needs a new one, unless the keys are still down. If the line comes while you play, compare the `channel` of the entry in `hears` with the one that the keyboard sends on. |
+| `Silent until the clock has a chord loop, because no keyboard is in spec.hears` | Give the clock [a chord loop](#a-bass-on-a-chord-loop), or [let the bass hear a keyboard](#a-bass-that-follows-your-chords). |
+| `Silent while somebody teaches the chord loop` | The clock says that nobody knows its loop yet. Take `learn` out of `spec.clock.loop` of the [`Recorder`](https://liken.sh/recording/docs/reference/recorders/#specclocklooplearn). |
 
 ## Who may run one
 

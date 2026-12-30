@@ -94,7 +94,9 @@ The drums are `kick`, `snare`, `rim`, `clap`, `hat`, `pedal`, `open`, `ride`,
 as a drummer does. The synthesizer then ends its sound.
 
 A pattern is 2 or 4 bars long. In a fill, each bar works alone, because the
-number of the song's bar decides which one plays.
+number of the song's bar decides which one plays. With a
+[chord loop](../docs/content/docs/guides/follow-a-chord-loop.md), the place in the loop
+decides it, and the last bar of the loop plays the last bar of the pattern.
 
 `make test-go` in `midi-operator/` plays every pattern on a clock and compares
 the notes with the text. It also finds two patterns of a style that are nearly

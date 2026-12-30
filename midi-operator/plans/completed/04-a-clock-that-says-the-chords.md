@@ -1,13 +1,30 @@
 # 04, A clock that says the chords
 
-Proposed on 2026-12-30. Nothing is built.
+Proposed and built on 2026-12-30: the message, the place in the loop for the drums and the
+bass, and the bass. The fills and crashes of the drums aren't built. They are step 5 of root
+plan 110, with the design below.
 
-[Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
+Two things about the step `approach` came out differently:
+
+- **It leads to the chord of the pattern's next note,** which isn't always the next chord of
+  the loop. When the pattern has another note before the change, this one doesn't lead. The
+  target is the chord's bass note, so the bass leads to E before C/E. The lowest string has
+  nothing below it, so the bass leads down to it from the F above.
+- **It may share a place with another step,** with the same digit and length. The other step
+  plays when no other chord comes, and without a loop. So 16 of the 29 lines now lead to the
+  next chord somewhere, and all of them play without a loop what they played before.
+
+The drums and the bass of the release 2026.12.30-006 played the same bytes with and without the
+messages. We ran that by hand, 396 times for each, because the code of a release isn't in the
+tree. The ticks on the MIDI cable of a drum machine haven't been measured yet, and nobody has
+played to the loop.
+
+[Root plan 110](../../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
 idea. This plan has the message with the chords, and what the bass and the drums do with it.
-[`recording-operator` plan 16](../../recording-operator/plans/16-a-chord-loop-learned-by-ear.md)
+[`recording-operator` plan 16](../../../recording-operator/plans/16-a-chord-loop-learned-by-ear.md)
 has where the chords come from.
 
-[Plan 03](completed/03-a-bass-that-follows-chords.md) wanted to send the next chord as held
+[Plan 03](03-a-bass-that-follows-chords.md) wanted to send the next chord as held
 notes, one bar early, on an entry `ahead` of `spec.hears`. Nobody built that. This plan replaces
 it.
 

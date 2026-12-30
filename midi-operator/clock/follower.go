@@ -79,6 +79,7 @@ type Follower struct {
 	BarNumber int  // of that bar, or of the one that plays
 	Position  int  // the next tick in the bar
 	barTicks  int
+	loops     loops
 
 	Now      time.Time     // when the bytes came that are read now
 	lastTick time.Time     // when the last tick came
@@ -238,6 +239,7 @@ func (f *Follower) beginBar() {
 func (f *Follower) stop() {
 	f.part.Stop()
 	f.Running, f.begins, f.doubted = false, false, false
+	f.loops = loops{} // The next start has other bars with these numbers.
 }
 
 func (f *Follower) start() { f.begins, f.BarNumber = true, 1 }
@@ -256,6 +258,8 @@ func (f *Follower) barMarker(bar int) {
 	}
 	f.begins = true
 }
+
+func (f *Follower) loop(bar LoopBar) { f.loops.add(bar) }
 
 func (f *Follower) meter(beats, unit int) { f.Beats, f.Unit = beats, unit }
 

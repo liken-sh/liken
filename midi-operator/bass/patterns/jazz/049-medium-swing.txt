@@ -1,23 +1,28 @@
-# A walk on the notes of the chord, one for each beat. The root is on 1.
+# A walk on the notes of the chord, one for each beat. The root is on 1,
+# and 4 leads to the next chord.
 tempo 136
 swing 8 64
 
 bar 1
-root    7- .. .. ..
-third   .. 6- .. ..
-fifth   .. .. 7- ..
-seventh .. .. .. 6-
+root     7- .. .. ..
+third    .. 6- .. ..
+fifth    .. .. 7- ..
+seventh  .. .. .. 6-
+approach .. .. .. 6-
 bar 2
-root  7- .. .. ..
-fifth .. 6- .. 6-
-third .. .. 7- ..
+root     7- .. .. ..
+fifth    .. 6- .. 6-
+third    .. .. 7- ..
+approach .. .. .. 6-
 bar 3
-root    7- .. .. ..
-fifth   .. 6- .. ..
-seventh .. .. 7- ..
-third   .. .. .. 6-
+root     7- .. .. ..
+fifth    .. 6- .. ..
+seventh  .. .. 7- ..
+third    .. .. .. 6-
+approach .. .. .. 6-
 bar 4
 root      7- .. .. ..
 third     .. 6- .. ..
 fifth     .. .. 7- ..
 low-fifth .. .. .. 6-
+approach  .. .. .. 6-

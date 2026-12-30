@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/hex"
+	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -158,5 +161,34 @@ func TestAClockWithNoTicksIsGone(t *testing.T) {
 		if p.gone(over.Add(-time.Millisecond)) || p.gone(over) || p.gone(over.Add(secondLook-1)) || !p.gone(over.Add(secondLook)) || p.running {
 			t.Errorf("at %v, the clock isn't gone 10 ms after %v without a tick, on the second look", c.tempo, c.over)
 		}
+	}
+}
+
+// The operator says nothing about a chord loop, and the message is no bar and no meter.
+func TestTheChordsOfALoopChangeNoBeat(t *testing.T) {
+	list, err := os.ReadFile("clock/testdata/loop-messages.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &played{now: time.Unix(0, 0)}
+	p.hear(timeSignature(meter{4, 4}), barMarker(1), []byte{clockStart})
+	p.ticks(48, 120)
+	before, count := p.beat, 0
+	for line := range strings.Lines(string(list)) {
+		var example struct{ Bytes string }
+		if err := json.Unmarshal([]byte(line), &example); err != nil {
+			t.Fatal(err)
+		}
+		message, err := hex.DecodeString(strings.ReplaceAll(example.Bytes, " ", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := p.hear(message); got != (news{}) {
+			t.Errorf("% x is news: %+v", message, got)
+		}
+		count++
+	}
+	if p.beat != before || count == 0 {
+		t.Errorf("after %d messages the beat is %+v, want %+v", count, p.beat, before)
 	}
 }

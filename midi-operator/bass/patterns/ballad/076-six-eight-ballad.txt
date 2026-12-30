@@ -1,4 +1,4 @@
-# One root for the whole bar, or two notes.
+# One root for the whole bar, or two notes. Bar 4 leads on.
 tempo 72
 meter 6/8
 
@@ -8,6 +8,7 @@ bar 2
 root  7-- ...
 fifth ... 5--
 bar 4
-root  7-- ...
-third ... 5-.
-fifth ... ..5
+root     7-- ...
+third    ... 5-.
+fifth    ... ..5
+approach ... ..5

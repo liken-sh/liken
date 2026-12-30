@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -109,6 +111,34 @@ func TestTheClickPlaysOnEveryBeatFromTheNextBar(t *testing.T) {
 		r.bar(8, 3, 2)
 		r.ticks(72)
 		r.want("770 994C70", "890 894C00", "1010 994D58", "1130 894D00", "1250 994D58", "1370 894D00")
+	})
+}
+
+// The page of the clock's messages promises that a program can leave out the chords.
+func TestTheClickLeavesOutTheChordsOfALoop(t *testing.T) {
+	list, err := os.ReadFile("../clock/testdata/loop-messages.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t)
+		r.bar(0, 2, 2)
+		for line := range bytes.Lines(list) {
+			var example struct{ Bytes string }
+			if err := json.Unmarshal(line, &example); err != nil {
+				t.Fatal(err)
+			}
+			message, err := hex.DecodeString(strings.ReplaceAll(example.Bytes, " ", ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.ticks(1)
+			r.send(message[:9]...)
+			r.ticks(1) // A tick can come in the middle of a message.
+			r.send(message[9:]...)
+		}
+		r.ticks(32)
+		r.want("0 994C70", "120 894C00", "240 994D58", "360 894D00")
 	})
 }
 

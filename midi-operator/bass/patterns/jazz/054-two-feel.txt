@@ -1,4 +1,4 @@
-# Half notes: the root and the fifth.
+# Half notes: the root and the fifth. Bar 4 leads on.
 tempo 116
 swing 8 65
 
@@ -12,3 +12,4 @@ bar 4
 root      7- -- .. ..
 fifth     .. .. 6- ..
 low-fifth .. .. .. 6-
+approach  .. .. .. 6-

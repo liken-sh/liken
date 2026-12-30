@@ -3,6 +3,7 @@
 *
 !go.mod
 !go.sum
+!chord/
 !clock/
 !grid/
 !drums/

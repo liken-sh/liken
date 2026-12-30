@@ -1,15 +1,18 @@
-# Up the chord on the beats. Every second bar has the seventh, or the octave.
+# Up the chord on the beats, and to the next chord on 4. Every second bar has the
+# seventh, or the octave.
 tempo 126
 swing 8 66.67
 
 bars 1 3
-root  8- .5 .. ..
-third .. .. 7- ..
-fifth .. .. .. 7-
+root     8- .5 .. ..
+third    .. .. 7- ..
+fifth    .. .. .. 7-
+approach .. .. .. 7-
 bar 2
-root    8- .. .. ..
-fifth   .. 7- .. 6-
-seventh .. .. 7- ..
+root     8- .. .. ..
+fifth    .. 7- .. 6-
+seventh  .. .. 7- ..
+approach .. .. .. 6-
 bar 4
 root     8- .5 7- ..
 approach .. .. .. 7-

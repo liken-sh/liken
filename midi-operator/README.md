@@ -35,7 +35,7 @@ All but the `Sequencer` are cluster-scoped, like the hardware.
   follow it.
 - A [`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/)
   runs a container that plays a synthesizer on a `MidiClock`, such as
-  drums, or a bass that follows the chords you play.
+  drums, or a bass that follows your chords or a chord loop.
 
 ## A connection
 

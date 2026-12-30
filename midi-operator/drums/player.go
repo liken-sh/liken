@@ -66,9 +66,9 @@ func (p *player) Overdue() {
 func (p *player) Bar() {
 	p.hits = nil
 	if p.BarNumber >= 1 && p.fits() {
-		// The number of the bar says where in the pattern it is, so everybody
+		// The clock says where in the pattern the bar is, so everybody
 		// plays a fill at the same place, also after a late start.
-		p.hits = p.chosen.bars[(p.BarNumber-1)%len(p.chosen.bars)]
+		p.hits = p.chosen.bars[p.PatternBar(len(p.chosen.bars))]
 	}
 }
 

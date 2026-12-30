@@ -1,4 +1,4 @@
-# Long and soft. Bar 4 moves a little.
+# Long and soft. Bar 4 moves a little, and leads on.
 tempo 70
 
 bars 1 3
@@ -7,6 +7,7 @@ bar 2
 root  7--- ---- .... ....
 fifth .... .... 5--- --..
 bar 4
-root  7--- ---- .... ....
-third .... .... 5--- ....
-fifth .... .... .... 5---
+root     7--- ---- .... ....
+third    .... .... 5--- ....
+fifth    .... .... .... 5---
+approach .... .... .... 5---

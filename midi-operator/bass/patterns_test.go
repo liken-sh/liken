@@ -30,6 +30,7 @@ type stage struct {
 	name   string
 	sounds map[byte]bool
 	begun  int
+	last   byte // the newest note
 }
 
 func (s *stage) SetWriteDeadline(time.Time) error { return nil }
@@ -50,7 +51,7 @@ func (s *stage) Write(data []byte) (int, error) {
 			delete(s.sounds, key)
 			continue
 		}
-		s.sounds[key] = true
+		s.sounds[key], s.last = true, key
 		s.begun++
 		if key < lowest || key > highest {
 			s.t.Errorf("%s plays %d, want %d to %d", s.name, key, lowest, highest)

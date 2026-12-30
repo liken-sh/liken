@@ -205,6 +205,13 @@ Push it to a registry that the cluster can pull from, and
 [declare a `Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/#declare-one) with
 its name.
 
+## Where to go from here
+
+A clock can also say the chords of a song that goes around.
+[Follow a chord loop](https://liken.sh/midi/docs/guides/follow-a-chord-loop/) shows how your
+program reads them, leads to the next chord, and begins its pattern with
+the loop.
+
 To play drums, you don't need a program of your own. Add your MIDI files
 to our drums, as
 [their README](https://github.com/liken-sh/liken/blob/main/midi-operator/drums/README.md)

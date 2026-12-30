@@ -16,13 +16,14 @@ type listener interface {
 	// The bars of a count-in end with 0.
 	barMarker(bar int)
 	meter(beats, unit int)
+	loop(bar LoopBar)
 	program(number int) // from 1 to 128, as people count
 }
 
 // A reader finds the messages in the bytes of a clock. A timing message
 // can come between the bytes of another one.
 type reader struct {
-	message [16]byte
+	message [loopMessageSize]byte
 	length  int
 }
 
@@ -59,6 +60,10 @@ func (r *reader) complete(to listener) {
 		return
 	}
 	r.length = 0
+	if bar, ok := ReadLoopBar(m); ok {
+		to.loop(bar)
+		return
+	}
 	// Universal Real Time, for any device, with Notation Information.
 	if len(m) < 8 || m[1] != 0x7F || m[3] != 0x03 {
 		return

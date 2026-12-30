@@ -9,6 +9,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"github.com/liken-sh/liken/midi-operator/clock"
 )
 
 // anImage has the files of the bass below a directory, with their list.
@@ -78,6 +81,32 @@ func TestTheBassPlaysOnItsDevices(t *testing.T) {
 	}
 }
 
+// Without an entry chords, the bass has no keyboard, and plays a chord loop.
+func TestTheBassStartsWithoutAKeyboard(t *testing.T) {
+	root, from, out := anImage(t), pipe(t), pipe(t)
+	ctx, leave := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	variables := map[string]string{"MIDI_DEVICE_CLOCK": from, "MIDI_DEVICE_OUT": out, "MIDI_CHANNEL_OUT": "2"}
+	go func() { done <- run(ctx, root, nil, func(name string) string { return variables[name] }) }()
+	// Opened to read and write, a pipe waits for nobody, also when the bass ended.
+	sender, synthesizer := open(t, from, os.O_RDWR), open(t, out, os.O_RDWR)
+	if err := synthesizer.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	bar := describeBar(t, clock.LoopBar{Bar: 1, Place: 1, Length: 1}, "Am", 4)
+	if _, err := sender.Write(append(bar.Message(), 0xF0, 0x7F, 0x7F, 3, 1, 1, 0, 0xF7, 0xF8)); err != nil {
+		t.Fatal(err)
+	}
+	note := make([]byte, 3)
+	if _, err := io.ReadFull(synthesizer, note); err != nil || string(note) != "\x91\x21\x70" {
+		t.Errorf("the synthesizer got % X, %v", note, err)
+	}
+	leave()
+	if err := <-done; err != nil {
+		t.Errorf("the bass ended with %v", err)
+	}
+}
+
 func TestTheBassRefusesToStart(t *testing.T) {
 	image, empty := anImage(t), t.TempDir()
 	missing := filepath.Join(empty, "missing")
@@ -88,7 +117,6 @@ func TestTheBassRefusesToStart(t *testing.T) {
 		want       string
 	}{
 		{"an unknown argument", image, []string{"play"}, nil, `the arguments are ["play"], want none to play, or index`},
-		{"no chords", image, nil, map[string]string{"MIDI_DEVICE_CHORDS": ""}, "the Sequencer has no entry named chords in spec.hears"},
 		{"no keyboard", image, nil, map[string]string{"MIDI_DEVICE_CHORDS": missing}, "opening the keyboard in MIDI_DEVICE_CHORDS: open " + missing},
 		{"channel 17", image, nil, map[string]string{"MIDI_CHANNEL_CHORDS": "17"}, `MIDI_CHANNEL_CHORDS is "17", want a MIDI channel from 1 to 16, or nothing`},
 		{"no output channel", image, nil, map[string]string{"MIDI_CHANNEL_OUT": ""}, `MIDI_CHANNEL_OUT is ""`},

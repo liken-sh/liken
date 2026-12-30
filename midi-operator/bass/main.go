@@ -1,11 +1,10 @@
-// The bass plays on a MIDI clock, and follows the chords that somebody holds on
-// a keyboard. Program Change selects its pattern. The README beside this file
+// The bass plays on a MIDI clock, and follows its chord loop, or the chords that
+// somebody holds on a keyboard. Program Change selects its pattern. The README beside this file
 // says how to write one.
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -59,13 +58,10 @@ func index(root string) error {
 
 // follow opens what the claim gave this container, and plays until ctx ends.
 func follow(ctx context.Context, root string, env func(string) string) error {
+	// Without an entry chords in spec.hears, the bass plays only a chord loop.
 	path := env("MIDI_DEVICE_CHORDS")
-	if path == "" {
-		return errors.New("MIDI_DEVICE_CHORDS is empty, because the Sequencer has no entry named chords in spec.hears. " +
-			"Add one that selects the keyboard whose chords the bass follows")
-	}
 	channel := 0
-	if text := env("MIDI_CHANNEL_CHORDS"); text != "" {
+	if text := env("MIDI_CHANNEL_CHORDS"); path != "" && text != "" {
 		var err error
 		if channel, err = strconv.Atoi(text); err != nil || channel < 1 || channel > 16 {
 			return fmt.Errorf("MIDI_CHANNEL_CHORDS is %q, want a MIDI channel from 1 to 16, or nothing for all of them but 10", text)
@@ -76,11 +72,15 @@ func follow(ctx context.Context, root string, env func(string) string) error {
 		return err
 	}
 	defer devices.Close()
-	keyboard, err := os.Open(path)
-	if err != nil {
-		return fmt.Errorf("opening the keyboard in MIDI_DEVICE_CHORDS: %w", err)
+	var keyboard clock.Input
+	if path != "" {
+		file, err := os.Open(path)
+		if err != nil {
+			return fmt.Errorf("opening the keyboard in MIDI_DEVICE_CHORDS: %w", err)
+		}
+		defer file.Close()
+		keyboard = file
 	}
-	defer keyboard.Close()
 
 	patterns, err := loadPatterns(filepath.Join(root, patternsDirectory))
 	if err != nil {

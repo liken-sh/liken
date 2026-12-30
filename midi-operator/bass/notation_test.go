@@ -27,7 +27,11 @@ func show(p pattern) []string {
 	for _, bar := range p.bars {
 		for _, each := range bar {
 			if each.step != noStep {
-				list = append(list, fmt.Sprintf("%d.%02d %d %d %d", each.tick, each.after*100>>16, each.step, each.velocity, each.end))
+				line := fmt.Sprintf("%d.%02d %d %d %d", each.tick, each.after*100>>16, each.step, each.velocity, each.end)
+				if each.leads {
+					line += " leads"
+				}
+				list = append(list, line)
 			}
 		}
 	}
@@ -46,6 +50,8 @@ func TestTheTextOfAPattern(t *testing.T) {
 		{"a swing", "tempo 100\nswing 8 60\nbar 1\nroot 88.. ....", []string{"0.00 1 112 13", "14.39 1 112 23"}},
 		{"triplets that stay as they are", "tempo 100\nswing 8 60\nbar 1\nroot 8.8 ... ... ...", []string{"0.00 1 112 7", "16.00 1 112 23"}},
 		{"the lines of another one", "tempo 60\nlike halves", []string{"0.00 1 112 47", "48.00 3 98 95"}},
+		{"a note that leads, over another step", "tempo 100\nbar 1\napproach ...8\nroot 8...\nseventh ...8", []string{"0.00 1 112 23", "72.00 5 112 95 leads"}},
+		{"a note that leads", "tempo 100\nbar 1\nroot 8...\napproach ...8", []string{"0.00 1 112 23", "72.00 7 112 95 leads"}},
 		{"the shortest note", "tempo 100\nbar 1\nroot 8" + strings.Repeat(".", 95), []string{"0.00 1 112 1"}},
 	}
 	for _, c := range cases {
@@ -73,6 +79,8 @@ func TestMistakesInAPatternNameTheirLine(t *testing.T) {
 		{"tempo 100\nbar 1\nroot 8.f.", "line 3: root has the step 'f', want 1 to 9, - to hold a note, or a dot"},
 		{"tempo 100\nbar 1\nroot 8...\ntempo 90", "line 4: tempo has to come before the first note"},
 		{"tempo 100\nbar 2\nroot 8-..\nfifth .8..", "fifth begins in bar 2 while root sounds, and a bass plays one note at a time"},
+		{"tempo 100\nbar 1\nroot 8...\nseventh ...8\napproach ..8-", "seventh begins in bar 1 while approach sounds, and a bass plays one note at a time"},
+		{"tempo 100\nbar 1\nseventh ...8\napproach ...6", "approach begins in bar 1 while seventh sounds, and a bass plays one note at a time"},
 		{"tempo 100\nlike nobody", "line 2: like nobody names no pattern with lines of its own"},
 		{"tempo 100\nlike borrower", "line 2: like borrower: line 2: like halves names no pattern with lines of its own"},
 		{"tempo 100\nlike waltz", "line 2: like waltz: line 2: the meter is 3/4, want 4/4 as in the pattern that borrows these lines"},

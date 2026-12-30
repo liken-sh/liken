@@ -1,4 +1,4 @@
-# Half notes under a strummed guitar.
+# Half notes under a strummed guitar. Bar 4 walks into the next chord.
 tempo 112
 
 bars 1 3
@@ -7,6 +7,7 @@ bar 2
 root  8--- ..5. .... ....
 fifth .... .... 7--- --..
 bar 4
-root  8--- --.. .... ....
-third .... .... 6--- ....
-fifth .... .... .... 6---
+root     8--- --.. .... ....
+third    .... .... 6--- ....
+fifth    .... .... .... 6---
+approach .... .... .... 6---

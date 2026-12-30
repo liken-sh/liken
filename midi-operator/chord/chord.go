@@ -1,4 +1,5 @@
-// Package chord finds the chord that somebody holds on a keyboard.
+// Package chord finds the chord that somebody holds on a keyboard, and reads and
+// writes the names of chords.
 package chord
 
 // middleC divides the hands. A melody is above it.
@@ -12,7 +13,7 @@ type Keys [128]bool
 // the bottom. The others are the half steps above Root.
 type Chord struct {
 	Bass, Root int
-	Third      int // 4, 3, or the 5 of a sus4, and 0 without a third
+	Third      int // 4, 3, the 5 of a sus4, or the 2 of a sus2, and 0 without a third. A hand's sus2 has 0
 	Fifth      int // 7, 6, or 8
 	Seventh    int // 10, 11, or the 9 of a sixth, and 0 without either
 }

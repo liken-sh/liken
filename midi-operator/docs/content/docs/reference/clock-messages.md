@@ -7,7 +7,8 @@ toc: true
 # Clock messages
 
 A [`MidiClock`](/docs/reference/midiclocks/) carries these messages. All
-of them are standard MIDI. The bytes are hexadecimal.
+of them are standard MIDI, except the one for a chord loop. The bytes are
+hexadecimal.
 
 | Message | Bytes | Meaning |
 | --- | --- | --- |
@@ -16,6 +17,7 @@ of them are standard MIDI. The bytes are hexadecimal.
 | Bar Marker | `F0 7F 7F 03 01 lo hi F7` | the number of the bar that begins at the next tick |
 | Start | `FA` | the next tick is beat 1 of bar 1 |
 | Stop | `FC` | the clock ends, and every note with it |
+| [Chords of a loop](#the-chords-of-a-loop) | `F0 7D 6C 6B 01` … `F7`, 24 bytes | the chords of one bar, for a clock that has a chord loop |
 
 Time Signature and Bar Marker are messages of MIDI's Universal Real Time
 SysEx. The third byte, `7F`, means every device.
@@ -48,6 +50,57 @@ A clock with a count-in of one bar in 4/4, and then bar 1:
 Without a count-in, the clock begins with the Time Signature and the Bar
 Marker of bar 1, and Start.
 
+## The chords of a loop
+
+A clock can have a chord loop: a few bars whose chords go around for as
+long as it runs. It then says the chords of each bar before the bar
+begins. Standard MIDI has no message for that, so this one is of
+`liken`'s own. `7D` marks a SysEx that belongs to no maker, for uses that
+aren't published, so another program can send a `7D` message with another
+meaning. Look at the first five bytes.
+
+| Byte | Value | Meaning |
+| --- | --- | --- |
+| 0–3 | `F0 7D 6C 6B` | the start, with the letters `lk` |
+| 4 | `01` | the version. Ignore a message with another one |
+| 5, 6 | `lo hi` | the number of the bar, as in the Bar Marker, from 1 to 8190 |
+| 7 | 1 to 32 | the place of this bar in the loop, from 1 |
+| 8 | 1 to 32 | how many bars the loop has. 0 says that the bar is in no loop, and takes back what the clock said about it before |
+| 9 | 0 to 127 | how often the loop went around before this bar. After 127 comes 0 |
+| 10 | 0 or 1 | 1 in the first round of a loop that somebody is teaching. A bar has only the chords that were heard so far |
+| 11–16 | six numbers | the first chord |
+| 17–22 | six numbers | the second chord, or zeros |
+| 23 | `F7` | the end |
+
+A chord has these six numbers:
+
+| Number | Meaning |
+| --- | --- |
+| 1 | the beat of the bar on which it begins, from 1. 0 means that there is no chord |
+| 2 | the root, from 0 for C to 11 for B |
+| 3 | the lowest note, counted the same way. It isn't the root in a chord such as C/E |
+| 4 | the third, in half steps above the root: 3 for minor, 4 for major, 5 in a sus4, 2 in a sus2, and 0 when the chord has none, as in A5 |
+| 5 | the fifth, in half steps above the root: 7, 6, or 8, and 0 when the chord has none |
+| 6 | the seventh, in half steps above the root: 10, 11, 9 for a sixth or a diminished seventh, and 0 when the chord has none |
+
+So bar 9, the third of a loop of 4 bars, with C on beat 1 and G on beat 3, is
+`F0 7D 6C 6B 01 09 00 03 04 00 00 01 00 00 04 07 00 03 07 07 04 07 00 F7`.
+
+- **Each bar stands for itself.** When a chord goes on from the bar
+  before, the message has it again, on beat 1. So a follower that comes
+  late knows the chord at the next bar.
+- **The clock says each bar at least twice:** at the first tick of the
+  last beat before it, and half a beat after the bar before it began. So
+  a follower knows the chord of the next bar when it plays its last beat.
+- **The newest message about a bar counts.** When somebody changes the
+  loop, the clock corrects the bars that it said already, also the one
+  that plays.
+- **After Stop, forget all bars.** The next Start counts from bar 1 again.
+- **A clock without a loop never sends this message.**
+
+[Follow a chord loop](/docs/guides/follow-a-chord-loop/) shows how a
+program reads it.
+
 ## For a sender
 
 - Claim the clock's `Destination`. Only one claim can have it.
@@ -62,6 +115,10 @@ Marker of bar 1, and Start.
   late ticks at once and go on. After more than that, send Stop.
 - Send Stop before you end. Without it, the operator sends one to every
   follower when the next tick is half a second late.
+- Send the chords of a loop right after a tick, in a `write` of its own,
+  and never in the tick that has the Bar Marker. On a MIDI cable, 24 bytes
+  take 8 ms, and a tick waits for them. So leave a tick between two long
+  messages, and leave the message out when the next tick is close.
 - Never send notes on this cable. Every follower would get them.
 
 ## For a follower
