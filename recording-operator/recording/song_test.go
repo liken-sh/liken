@@ -108,6 +108,57 @@ func TestATakeWithoutAnEndStopsAtTheNextOneOrWithItsRecording(t *testing.T) {
 	}
 }
 
+// broken is a take of 48 seconds from second 20 of the file. Its session lost 2 seconds
+// of sound at second 30, and 1 at second 50.
+func broken(id, over string) Take {
+	t := attempt(id, 20, 48, 0, over)
+	t.Breaks = []Break{{From: 30 * second, At: 12 * second}, {From: 50 * second, At: 33 * second}}
+	return t
+}
+
+func TestATakeGoesOnLaterAfterABreak(t *testing.T) {
+	t.Parallel()
+	never, back, late := broken("never", ""), broken("back", ""), broken("late", "")
+	never.Frames, never.Recording.UID = nil, "another"
+	back.Breaks = []Break{{From: 30 * second, At: 8 * second}, {From: 25 * second, At: 20 * second}, {From: 40 * second, At: 21 * second}}
+	late.Breaks = append(late.Breaks, Break{From: 68 * second, At: 52 * second})
+	first := broken("first", "")
+	first.Breaks = []Break{{From: 20 * second, At: 3 * second}, {From: 30 * second, At: 12 * second}}
+	takes := []Take{
+		broken("t1", ""), never, back, late, first,
+		attempt("across", 100, 6, 9, "t1"),
+		attempt("inside", 100, 2, 13, "t1"),
+		attempt("in the hole", 100, 1, 10.5, "t1"),
+		attempt("whole", 200, 60, 0, ""), broken("over another", "whole"),
+	}
+	cases := []struct {
+		take string
+		want []string
+	}{
+		{"t1", []string{"t1 20+10@0", "t1 30+20@12", "t1 50+18@33"}},
+		{"never", []string{"never 20+10@0", "never 30+20@12", "never 50+…@33"}},
+		{"across", []string{"t1 20+9@0", "across 100+6@9", "t1 33+17@15", "t1 50+18@33"}},
+		{"inside", []string{"t1 20+10@0", "t1 30+1@12", "inside 100+2@13", "t1 33+17@15", "t1 50+18@33"}},
+		{"in the hole", []string{"t1 20+10@0", "in the hole 100+1@10.5", "t1 30+20@12", "t1 50+18@33"}},
+		{"over another", []string{"over another 20+10@0", "over another 30+20@12", "over another 50+18@33", "whole 251+9@51"}},
+		{"back", []string{"back 20+8@0", "back 30+10@8", "back 40+28@21"}},
+		{"late", []string{"late 20+10@0", "late 30+20@12", "late 50+18@33"}},
+		{"first", []string{"first 20+10@0", "first 30+38@12"}},
+	}
+	for _, c := range cases {
+		t.Run(c.take, func(t *testing.T) {
+			song := &Song{Spec: SongSpec{SampleRate: second, Takes: takes}}
+			if got := said(song, c.take); !slices.Equal(got, c.want) {
+				t.Errorf("the layer plays %q, want %q", got, c.want)
+			}
+		})
+	}
+	song := &Song{Spec: SongSpec{SampleRate: second, Takes: takes, Layers: []Layer{{Take: "t1"}}}}
+	if got := song.Length(); got != 51*second {
+		t.Errorf("the length is %d frames, want 51 s", got)
+	}
+}
+
 // While somebody plays over a stretch, nobody knows where the older take
 // returns.
 func TestATakeThatIsStillOpenHidesWhatIsUnderIt(t *testing.T) {

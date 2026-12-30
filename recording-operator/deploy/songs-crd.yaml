@@ -339,6 +339,33 @@ spec:
                         description: >-
                           The frame of the song at which the take begins. It is
                           negative when somebody began in the count-in.
+                      breaks:
+                        type: array
+                        maxItems: 1000
+                        x-kubernetes-list-type: atomic
+                        description: >-
+                          The places at which the session lost sound, in their
+                          order. The files don't have that time, so the rest of the
+                          take is later in the song, and the layer is silent for the
+                          time that is missing. `control` writes this for a session
+                          with a clock, from its `status.tempo`. It is still one
+                          take for every key.
+                        items:
+                          type: object
+                          required: [from, at]
+                          properties:
+                            from:
+                              type: integer
+                              format: int64
+                              minimum: 1
+                              description: >-
+                                The first frame of the files after the break, at the
+                                rate of the `Recording`. A break that isn't after the
+                                one before it, both here and in `at`, doesn't count.
+                            at:
+                              type: integer
+                              format: int64
+                              description: "The frame of the song at which that frame plays."
                       over:
                         type: string
                         maxLength: 63

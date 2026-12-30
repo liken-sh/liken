@@ -1,6 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +34,14 @@ func spanOf(from, to int64) soundSpan { return soundSpan{from: from, to: to, hea
 // seconds later.
 func openedJam(t *testing.T, held recording.Recording, first float64) *evening {
 	t.Helper()
+	return openedLateJam(t, held, first, 0)
+}
+
+// openedLateJam opens it when the drums sound some frames after their notes.
+func openedLateJam(t *testing.T, held recording.Recording, first float64, delay int64) *evening {
+	t.Helper()
 	e := newEvening(t)
+	e.f.soundDelay = delay
 	e.f.sessions = []recording.Recording{held}
 	frame := int64(first * songRate)
 	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": spanOf(frame, 300*songRate), "bass": spanOf(frame+10*songRate, 200*songRate)}}
@@ -100,6 +111,180 @@ func TestAJamHasNoEmptyBarBeforeItsFirstSound(t *testing.T) {
 		if take.From != 7.5*songRate || take.At != 0 {
 			t.Errorf("the take is %+v, want it from the bar line at 7.5 s", take)
 		}
+	}
+}
+
+// movedTo is the entry of a bar of jamSession(1.5, …) at 120 in 4/4 and of one of its
+// beats, when the files miss some seconds of sound before it.
+func movedTo(bar, beat int, missing float64) recording.TempoChange {
+	at := 1.5 + float64(bar-5)*2 + float64(beat-1)/2
+	return recording.TempoChange{Frame: int64(math.Round((at - missing) * songRate)), Tempo: meter(120, 4, 4), StartAt: firstStart, Bar: bar, Beat: beat}
+}
+
+// expectBarsOnTheSound checks that the line of each bar of the clock is where a layer has
+// that bar. begins is the bar with which the song begins. It returns how many bars the
+// layer has.
+func expectBarsOnTheSound(t *testing.T, song *recording.Song, layer recording.Layer, tempo []recording.TempoChange, begins int) int {
+	t.Helper()
+	bars, has := song.Bars()
+	if !has {
+		t.Fatal("the song has no bars")
+	}
+	found := 0
+	for index, entry := range tempo {
+		bar, frame := entry.Bar, entry.Frame
+		if entry.Beat > 1 {
+			bar, frame = bar+1, frame+int64(entry.Beats-entry.Beat+1)*songRate/2
+		}
+		for ; index == len(tempo)-1 || frame < tempo[index+1].Frame; bar, frame = bar+1, frame+2*songRate {
+			pieces := song.Pieces(layer)
+			at := slices.IndexFunc(pieces, func(p recording.Piece) bool { return p.From <= frame && frame < p.From+p.Frames })
+			if at < 0 {
+				if frame > pieces[0].From {
+					break
+				}
+				continue
+			}
+			found++
+			line, heard := bars.Line(int64(bar-begins)), pieces[at].At+frame-pieces[at].From
+			if line != heard {
+				t.Errorf("in the layer %s, the line and the click of bar %d are %.1f ms after the sound of that bar", layer.Name, bar, float64(line-heard)*1000/songRate)
+			}
+		}
+	}
+	return found
+}
+
+// The interface lost sound, so the files have less of it than time passed.
+func TestTheBarsOfAJamAfterABreak(t *testing.T) {
+	t.Parallel()
+	const lost = 0.02
+	cases := []struct {
+		name  string
+		moved []recording.TempoChange
+		first float64
+		// begins is the first bar of the song, and bars how many a layer has.
+		begins, bars int
+		// breaks is how many the takes have.
+		breaks int
+	}{
+		{"none", nil, 6, 7, 148, 0},
+		{"one", []recording.TempoChange{movedTo(55, 1, lost)}, 6, 7, 148, 1},
+		{"two", []recording.TempoChange{movedTo(55, 1, lost), movedTo(105, 1, 2*lost)}, 6, 7, 148, 2},
+		{"at a beat inside a bar", []recording.TempoChange{movedTo(55, 3, lost)}, 6, 7, 148, 1},
+		{"before the first sound", []recording.TempoChange{movedTo(6, 1, lost)}, 6, 7, 148, 0},
+		{"in the first bar, before the first sound", []recording.TempoChange{movedTo(7, 2, lost)}, 6.6, 7, 148, 1},
+		{"in the first bar, after the first sound", []recording.TempoChange{movedTo(7, 3, lost)}, 6, 7, 148, 1},
+		{"over the line of the first bar", []recording.TempoChange{movedTo(7, 2, 1)}, 6, 7, 147, 0},
+		{"in the last second", []recording.TempoChange{movedTo(154, 2, lost)}, 6, 7, 148, 1},
+		{"after the last sound", []recording.TempoChange{movedTo(156, 1, lost)}, 6, 7, 148, 0},
+		{"longer than a bar", []recording.TempoChange{movedTo(55, 1, 5)}, 6, 7, 148, 1},
+		{"too much silence in the files", []recording.TempoChange{movedTo(55, 1, -lost)}, 6, 7, 148, 1},
+		{"too much silence before the first bar line", []recording.TempoChange{movedTo(7, 1, -lost)}, 6, 7, 148, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			held := jamSession(1.5, meter(120, 4, 4), c.moved...)
+			song := openedJam(t, held, c.first).p.song.view()
+			for _, layer := range song.Spec.Layers {
+				if got := expectBarsOnTheSound(t, song, layer, held.Status.Tempo, c.begins); got != c.bars {
+					t.Errorf("the layer %s has the sound of %d bars, want %d", layer.Name, got, c.bars)
+				}
+				if takes := takesOf(song, layer.ID); len(takes) != 1 || len(takes[0].Breaks) != c.breaks || takes[0].Number != 1 {
+					t.Errorf("the takes of the layer %s are %+v, want one with %d breaks", layer.Name, takes, c.breaks)
+				}
+			}
+		})
+	}
+}
+
+// The drums sound 15 ms after their notes, also after a break.
+func TestTheBarsAfterABreakAreOnTheDrums(t *testing.T) {
+	t.Parallel()
+	const delay = songRate * 15 / 1000
+	held := jamSession(1.5, meter(120, 4, 4), movedTo(7, 3, 0.02), movedTo(105, 1, 0.04))
+	song := openedLateJam(t, held, 6, delay).p.song.view()
+	drums := slices.Clone(held.Status.Tempo)
+	for index := range drums {
+		drums[index].Frame += delay
+	}
+	if got := expectBarsOnTheSound(t, song, song.Spec.Layers[0], drums, 7); got != 148 {
+		t.Errorf("the layer has the sound of %d bars, want 148", got)
+	}
+}
+
+// What a layer plays after a break belongs to the same take, so each key acts on all of
+// it, and the page counts one take.
+func TestAKeyActsOnAllOfATakeWithBreaks(t *testing.T) {
+	t.Parallel()
+	const whole = "t2 5.5+95.89@0 t2 101.39+99.9@95.99 t2 201.29+98.71@195.99"
+	// again plays the bass again from second 90 of the song on, for 20 seconds.
+	again := func(e *evening) {
+		e.key(slices.Repeat([]string{"right"}, 45)...)
+		e.key("backspace")
+		e.until(90)
+		e.plays(20*time.Second, "bass")
+		e.key("space")
+		e.wait(time.Second)
+	}
+	const over = "t2 5.5+90@0 t3 2.006+20@90 t2 115.4+85.89@110 t2 201.29+98.71@195.99"
+	cases := []struct {
+		name  string
+		do    func(e *evening)
+		takes string
+		plays string
+	}{
+		{"nothing", func(*evening) {}, "*1", whole},
+		{"thrown away", func(e *evening) { e.key("x") }, "*1x", ""},
+		{"thrown away and back", func(e *evening) { e.key("x", "x") }, "*1", whole},
+		{"deleted and back", func(e *evening) { e.key("delete", "delete") }, "*1", whole},
+		{"muted", func(e *evening) { e.key("m") }, "*1 muted", whole},
+		{"another input", func(e *evening) { e.key("i") }, "*1", whole},
+		{"another take over a stretch", again, "1 *2/1", over},
+		{"and the first one again", func(e *evening) { again(e); e.key("t") }, "*1 2/1", whole},
+		{"and then the other one", func(e *evening) { again(e); e.key("t", "t") }, "1 *2/1", over},
+		{"the other one thrown away", func(e *evening) { again(e); e.key("x") }, "*1 2/1x", whole},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := openedJam(t, jamSession(1.5, meter(120, 4, 4), movedTo(55, 1, 0.1), movedTo(105, 1, 0.2)), 6)
+			c.do(e)
+			song := e.p.song.view()
+			layer := *layerIn(song, "l2")
+			takes := ""
+			for _, take := range takesOf(song, layer.ID) {
+				takes += " "
+				if take.ID == layer.Take {
+					takes += "*"
+				}
+				takes += fmt.Sprint(take.Number)
+				if take.Over != "" {
+					takes += "/" + fmt.Sprint(song.Take(take.Over).Number)
+				}
+				if take.ThrownAway {
+					takes += "x"
+				}
+			}
+			if layer.Muted {
+				takes += " muted"
+			}
+			var plays []string
+			for _, piece := range song.Pieces(layer) {
+				plays = append(plays, fmt.Sprintf("%s %g+%g@%g", piece.Take.ID, float64(piece.From)/songRate, float64(piece.Frames)/songRate, float64(piece.At)/songRate))
+			}
+			if got := strings.TrimSpace(takes); got != c.takes {
+				t.Errorf("the layer has the takes %q, want %q", got, c.takes)
+			}
+			if got := strings.Join(plays, " "); got != c.plays {
+				t.Errorf("the layer plays\n%s\nwant\n%s", got, c.plays)
+			}
+			for _, write := range e.writes[min(1, len(e.writes)):] {
+				expectErrors(t, validateObject(t, served(t, write[1]), served(t, write[0])), "")
+			}
+			if len(e.writes) > 0 {
+				expectErrors(t, validateObject(t, served(t, e.writes[0][1]), nil), "")
+			}
+		})
 	}
 }
 

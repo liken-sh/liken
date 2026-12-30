@@ -31,7 +31,7 @@ func (s *Song) GetObjectMeta() objectMeta { return &s.Metadata }
 
 // SongSpec is what the keys of a screen write, and people with kubectl. Every
 // place in it is a frame at SampleRate, and frame 0 is the start of the song.
-// Only Take.From and Take.Frames count the frames of a Recording's files.
+// Only Take.From, Take.Frames, and Break.From count the frames of a Recording's files.
 type SongSpec struct {
 	// Recorder is the name of the Recorder in the same namespace that plays
 	// the song and starts its Recordings. It can't change.
@@ -158,11 +158,23 @@ type Take struct {
 	// a take that somebody began in the count-in.
 	At int64 `json:"at"`
 
+	// Breaks are the places at which the session lost sound, in their order. The
+	// files don't have that time, so the rest of the take is later in the song. It is
+	// one take all the same.
+	Breaks []Break `json:"breaks,omitempty"`
+
 	// Over is the id of the take that this one replaces a stretch of.
 	Over string `json:"over,omitempty"`
 
 	// ThrownAway hides the take. Its sound stays.
 	ThrownAway bool `json:"thrownAway,omitempty"`
+}
+
+// Break is a frame of a take's files from which on the take has another place in the
+// song. Both count as From and At of the take do.
+type Break struct {
+	From int64 `json:"from"`
+	At   int64 `json:"at"`
 }
 
 // TakeRecording identifies the Recording of a take. The files have the uid in

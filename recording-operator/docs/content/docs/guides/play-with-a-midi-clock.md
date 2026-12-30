@@ -177,8 +177,11 @@ sound. So import them at 120, and lock the notes to the time before you set 96.
   a song without bars. A start that you stopped before the first sound of the session
   doesn't count, so a false start costs nothing.
 - **When the mixer is silent for a moment, the bars can move** by some milliseconds in the
-  files. An entry with the same tempo then says where they go on. The song page keeps the
-  bars of the first entry, so after that place its lines are off by as much.
+  files, because the sound of that moment is missing. An entry with the same tempo then says
+  where they go on. When you open the session as a song, each layer is silent there for the
+  time that is missing, and the rest of it is on the bars and the click again. It is still
+  one take. The [`breaks`](/docs/reference/songs/#spectakes--breaks) of the take say where.
+  An older song that you saved without them stays as it is.
 - **When you stop the clock, the bars end there.** `endFrame` says where. The lines and the
   click of a song go on until its end. So if you can still be heard a minute later, the click
   is muted when the session opens as a song, and `M` on the click turns it on.

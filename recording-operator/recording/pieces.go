@@ -22,7 +22,8 @@ type Piece struct {
 
 // Pieces returns what a layer plays, in the order of the song: its take, and
 // before and after it the take that this one is over. That one can be over
-// another in turn. A take that is thrown away still counts there, because
+// another in turn. A take with breaks gives several pieces, with silence between
+// them. A take that is thrown away still counts there, because
 // somebody chose the take that needs it.
 func (s *Song) Pieces(layer Layer) []Piece {
 	chosen := s.Take(layer.Take)
@@ -42,23 +43,47 @@ func (s *Song) pieces(t *Take, low, high int64, used map[string]bool) []Piece {
 	defer delete(used, t.ID)
 
 	last, known := s.End(t)
+	parts := t.stretches(last)
 	end := int64(math.MaxInt64)
 	if known {
-		end = t.At + s.inSong(t, last-t.From)
+		final := parts[len(parts)-1]
+		end = final.At + s.inSong(t, last-final.From)
 	}
 	under := s.Take(t.Over)
 	out := s.pieces(under, low, min(high, t.At), used)
-	if from, to := max(low, t.At), min(high, end); from < to {
-		piece := Piece{Take: t, At: from, From: t.From + s.inFile(t, from-t.At)}
+	for index, part := range parts {
+		until, fileEnd := end, last
+		if index+1 < len(parts) {
+			next := parts[index+1]
+			until, fileEnd = min(part.At+s.inSong(t, next.From-part.From), next.At), next.From
+		}
+		from, to := max(low, part.At), min(high, until)
+		if from >= to {
+			continue
+		}
+		piece := Piece{Take: t, At: from, From: part.From + s.inFile(t, from-part.At)}
 		if to == math.MaxInt64 {
 			piece.Open = true
 		} else {
 			piece.End = to
-			piece.Frames = min(t.From+s.inFile(t, to-t.At), last) - piece.From
+			piece.Frames = min(part.From+s.inFile(t, to-part.At), fileEnd) - piece.From
 		}
 		out = append(out, piece)
 	}
 	return append(out, s.pieces(under, max(low, end), high, used)...)
+}
+
+// stretches returns where the sound of a take goes on without a break, up to the frame
+// at which the take ends. It leaves out a break that isn't after the one before it, both
+// in the files and in the song, because pieces must not overlap.
+func (t *Take) stretches(last int64) []Break {
+	parts := []Break{{From: t.From, At: t.At}}
+	for _, next := range t.Breaks {
+		if held := parts[len(parts)-1]; next.From > held.From && next.At > held.At && next.From < last {
+			parts = append(parts, next)
+		}
+	}
+	return parts
 }
 
 // End returns the frame of the Recording's files at which a take ends, and

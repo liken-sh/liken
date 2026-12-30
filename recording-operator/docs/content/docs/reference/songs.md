@@ -93,6 +93,7 @@ Every attempt at a layer, also the ones that don't play. If you remove one, its 
 | <span id="spectakes--from"></span>`from` | integer | yes | The first frame of the take in the files, at the rate of the `Recording`. |
 | <span id="spectakes--frames"></span>`frames` | integer | no | How long the take is, in frames of the files. Absent while somebody plays it. A take that never got an end stops at the next take of its `Recording`, or with the `Recording`. |
 | <span id="spectakes--at"></span>`at` | integer | yes | The frame of the song at which the take begins. It is negative when somebody began in the count-in. |
+| <span id="spectakes--breaks"></span>`breaks` | [\[\]object](#spectakesbreaks) | no | The places at which the session lost sound, in their order. The files don't have that time, so the rest of the take is later in the song, and the layer is silent for the time that is missing. `control` writes this for a session with a clock, from its `status.tempo`. It is still one take for every key. |
 | <span id="spectakes--over"></span>`over` | string | no | The `id` of another take that this one replaces a stretch of. The layer plays the other take before and after this one. Pattern: `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`. |
 | <span id="spectakes--thrownaway"></span>`thrownAway` | boolean | no | Whether the take is hidden. Its sound stays, and the screen can bring it back. |
 
@@ -104,6 +105,15 @@ The `Recording` whose files have the sound. It can't change.
 | --- | --- | --- | --- |
 | <span id="spectakesrecording--name"></span>`name` | string | yes | The name of the `Recording`. |
 | <span id="spectakesrecording--uid"></span>`uid` | string | yes | The `metadata.uid` of the `Recording`, which its files have in the outbox. Pattern: `^[A-Za-z0-9]([-A-Za-z0-9]*[A-Za-z0-9])?$`. |
+
+#### spec.takes[].breaks[]
+
+The places at which the session lost sound, in their order. The files don't have that time, so the rest of the take is later in the song, and the layer is silent for the time that is missing. `control` writes this for a session with a clock, from its `status.tempo`. It is still one take for every key.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spectakesbreaks--from"></span>`from` | integer | yes | The first frame of the files after the break, at the rate of the `Recording`. A break that isn't after the one before it, both here and in `at`, doesn't count. |
+| <span id="spectakesbreaks--at"></span>`at` | integer | yes | The frame of the song at which that frame plays. |
 
 ## status
 

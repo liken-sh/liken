@@ -72,9 +72,11 @@ the one before.
 
 `control` works out the pieces, because the page needs them too. A take over a
 stretch of another one gives three pieces: the older take, the new one, and the
-older one again. The player knows nothing about takes. Pieces of one layer never
-overlap. A piece fades in for its first 5 ms, and goes on for 5 ms after its end
-while it fades out, as far as the files go. So two pieces that meet cross over.
+older one again. A take with `breaks` gives one for each stretch between them, with
+silence where the session lost sound. The player knows nothing about takes. Pieces
+of one layer never overlap. A piece fades in for its first 5 ms, and goes on for 5 ms
+after its end while it fades out, as far as the files go. So two pieces that meet
+cross over.
 
 - The player looks in the outbox first, and in the archive after that. When a
   file goes from one to the other, the player reads on.

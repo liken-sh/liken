@@ -167,7 +167,7 @@ func (p *pages) openSession(f facts, session recording.Recording) {
 
 // fill makes a layer of each input that has sound. They all begin with the first
 // second with sound, so they stay together. With a tempo, the song begins with the bar
-// in which that sound is.
+// in which that sound is, and the takes have a break where the session lost sound.
 func (s *openedSong) fill(f facts) {
 	sounds, known := f.sounds[s.session.Metadata.UID]
 	taken := s.session.Status.Snapshot
@@ -184,16 +184,16 @@ func (s *openedSong) fill(f facts) {
 		}
 		last = max(last, span.to)
 	}
-	rate, tempo := s.base.Spec.SampleRate, heardTempo(s.session.Status.OneTempo(max(heard, 0)), f.soundDelay)
+	rate, tempo := s.base.Spec.SampleRate, s.session.Status.OneTempo(max(heard, 0))
 	s.base.Spec.Click = clickOf(tempo)
-	begin, at := max(first, 0), int64(0)
+	place := recording.Take{From: max(first, 0)}
 	if s.base.Spec.Click != nil && first >= 0 {
 		// The click goes on until the end of the song. Whoever played on without
 		// the clock doesn't follow it.
 		s.base.Spec.Click.Muted = endedLongBefore(tempo, last, rate)
-		line := barBefore(tempo, heard+early(rate), rate)
-		// The files can begin in the middle of that bar.
-		begin, at = max(line, 0), max(-line, 0)
+		clock := heardTempo(s.session.Status.OneClock(heard), f.soundDelay)
+		parts := shiftsOf(clock, rate)
+		place = takeFrom(parts, barBefore(&clock[0], heard+laterAt(parts, heard)+early(rate), rate), last)
 		s.base.Spec.Grid = &recording.Grid{BeatsPerMinute: tempo.BeatsPerMinute}
 	}
 	from := recording.TakeRecording{Name: s.session.Metadata.Name, UID: s.session.Metadata.UID}
@@ -205,7 +205,7 @@ func (s *openedSong) fill(f facts) {
 		number := len(s.base.Spec.Layers) + 1
 		layer, take := fmt.Sprintf("l%d", number), fmt.Sprintf("t%d", number)
 		s.base.Spec.Layers = append(s.base.Spec.Layers, recording.Layer{ID: layer, Name: row.name, Take: take})
-		s.base.Spec.Takes = append(s.base.Spec.Takes, recording.Take{ID: take, Number: 1, Layer: layer, Inputs: row.names(), Recording: from, From: begin, Frames: new(last - begin), At: at})
+		s.base.Spec.Takes = append(s.base.Spec.Takes, recording.Take{ID: take, Number: 1, Layer: layer, Inputs: row.names(), Recording: from, From: place.From, Frames: new(last - place.From), At: place.At, Breaks: place.Breaks})
 		s.lit = layer
 	}
 	if len(s.base.Spec.Layers) == 0 {
