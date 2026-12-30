@@ -89,6 +89,7 @@ func restartFixture(t *testing.T) (*privacyRestart, *apiFixture, *eventstest.Eve
 		namespace: "liken-system",
 		pod:       testPodName,
 		failures:  newFailures(),
+		log:       io.Discard,
 		recorder:  events.New(t.Context(), client, component, events.Options{Instance: "liken-1", Log: io.Discard}),
 	}
 	return restart, fixture, recorded
@@ -194,5 +195,23 @@ func TestAFailedDeleteIsSentAgainWithNoSecondEvent(t *testing.T) {
 		assertPosted(t, postedAbout(recorded, adapterKind, testAdapterName),
 			posted{"Normal", reasonPrivacyChanged, "spec.privacy changed from off to network, so the operator is deleting pod " + testPodName + " to start bluetoothd with the new value"},
 		)
+	})
+}
+
+// A Secret that can't be written keeps the pod for as long as the failure
+// lasts, and a pass runs at least every 30 seconds.
+func TestTheWaitForTheBondsIsLoggedOnceForEachValue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		restart, _, _ := restartFixture(t)
+		log := &apiservertest.Log{}
+		restart.log = log
+		for _, privacy := range []string{"device", "device", "network", "network", "off", "network"} {
+			restart.apply(adapterWithPrivacy(privacy), "off", false)
+		}
+		want := []string{"device", "network", "network"}
+		lines := log.About("restarts after a pass that stores every bond")
+		if len(lines) != len(want) {
+			t.Errorf("the log has %q, want one line for each change to %q", lines, want)
+		}
 	})
 }

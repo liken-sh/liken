@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -275,7 +276,7 @@ func TestWatchSocketWakesWhenTheCompositorComesAndGoes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		socket := filepath.Join(t.TempDir(), socketName)
 		compositor := &scriptedProbe{live: probeDown}
-		out := watchSocket(t.Context(), socket, compositor.probe, nil)
+		out := watchSocket(t.Context(), socket, compositor.probe, nil, io.Discard)
 
 		for _, step := range []struct {
 			what string

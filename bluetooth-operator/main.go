@@ -201,7 +201,7 @@ func main() {
 	publish := &publisher{client: client, nodeName: nodeName, owner: owner, relays: inputRelays, failures: failures}
 	keep := &bondStore{client: client, namespace: namespace, root: bondsRoot(), relays: inputRelays, failures: failures,
 		watchSecrets: func(adapter bonds.Address) informer.View { return watchBondSecrets(ctx, watcher, namespace, adapter) }}
-	restart := &privacyRestart{client: client, namespace: namespace, pod: podName, recorder: recorder, failures: failures}
+	restart := &privacyRestart{client: client, namespace: namespace, pod: podName, recorder: recorder, failures: failures, log: os.Stdout}
 	objects := newInventory(client, newBlueZRadio(conn), inputRelays, nodeName, namespace, readings)
 	objects.recorder = recorder
 	objects.ends = ends

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"reflect"
@@ -34,9 +35,10 @@ func (i *inventory) reconcilePeripherals(adapter *Adapter, snapshot radioSnapsho
 		return
 	}
 
-	known := map[bonds.Address]*Peripheral{}
+	known, uids := map[bonds.Address]*Peripheral{}, map[string]bool{}
 	for index := range peripherals {
 		peripheral := &peripherals[index]
+		uids[peripheral.Metadata.UID] = true
 		address, err := bonds.ParseAddress(peripheral.Metadata.Name)
 		if err != nil {
 			// The name is not a device address, so this operator did not
@@ -45,6 +47,9 @@ func (i *inventory) reconcilePeripherals(adapter *Adapter, snapshot radioSnapsho
 		}
 		known[address] = peripheral
 	}
+
+	// A person can remove the finalizer by hand while the unpair waits.
+	maps.DeleteFunc(i.waitsForClaim, func(uid string, _ bool) bool { return !uids[uid] })
 
 	for _, device := range snapshot.Devices {
 		if !device.Paired {

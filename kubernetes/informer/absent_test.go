@@ -3,6 +3,7 @@ package informer
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -56,7 +57,8 @@ func TestAbsentCollectionIsEmptyUntilItsCRDIsInstalled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
 		var reopened atomic.Int64
-		c := Start(t.Context(), undefinedWatcher(t, server), Source{Resource: thingResource}, Options{
+		ctx, log := apiservertest.CaptureLog(t)
+		c := Start(ctx, undefinedWatcher(t, server), Source{Resource: thingResource}, Options{
 			Reopened: func() { reopened.Add(1) },
 			Absent:   apierrors.IsNotFound,
 		})
@@ -82,6 +84,9 @@ func TestAbsentCollectionIsEmptyUntilItsCRDIsInstalled(t *testing.T) {
 		}
 		if reopened.Load() != 0 {
 			t.Errorf("Reopened ran %d times, want 0", reopened.Load())
+		}
+		if lines := log.Lines(); len(lines) != 0 {
+			t.Errorf("a kind that was never installed before logged %q, want no line", lines)
 		}
 	})
 }
@@ -217,16 +222,20 @@ func TestAKindThatStaysAwayIsAbsent(t *testing.T) {
 		server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
 		server.defined.Store(true)
 		fake := apiservertest.Start(t, server)
-		c := Start(t.Context(), dynamicClient(t, fake), Source{Resource: thingResource}, Options{Absent: apierrors.IsNotFound})
+		ctx, log := apiservertest.CaptureLog(t)
+		c := Start(ctx, dynamicClient(t, fake), Source{Resource: thingResource}, Options{Absent: apierrors.IsNotFound})
 		time.Sleep(time.Minute)
 
 		server.defined.Store(false)
 		fake.SetDown(true)
 		fake.SetDown(false)
-		time.Sleep(heldAbsentAfter + time.Minute)
+		time.Sleep(heldAbsentAfter + time.Hour)
 		synctest.Wait()
 		if !c.View().Absent || !c.Synced() || len(c.View().Store.List()) != 0 {
 			t.Errorf("Absent is %t and Synced is %t with %d objects, want true and true with none", c.View().Absent, c.Synced(), len(c.View().Store.List()))
+		}
+		if gone := log.About("The kind can't be read any more"); len(gone) != 1 || !strings.Contains(gone[0], "things") {
+			t.Errorf("an hour without the kind logged %q, want one line that names it", gone)
 		}
 
 		server.defined.Store(true)
@@ -235,7 +244,43 @@ func TestAKindThatStaysAwayIsAbsent(t *testing.T) {
 		if c.View().Absent || len(c.View().Store.List()) != 1 {
 			t.Errorf("Absent is %t with %d objects after the kind returned, want false with 1", c.View().Absent, len(c.View().Store.List()))
 		}
+		if back := log.About("The kind can be read again"); len(back) != 1 || len(log.About("The kind can't be read any more")) != 1 {
+			t.Errorf("the log is %q, want one line for the end of the kind and one for its return", log.Lines())
+		}
 	})
+}
+
+// The API server deletes the objects of a kind before the kind, so the store of
+// a removed kind is empty. A server that starts can lack the kind for a moment.
+func TestTheEndOfAnEmptyKindIsLoggedWhenItLasts(t *testing.T) {
+	for _, tc := range []struct {
+		lasts time.Duration
+		lines int
+	}{{time.Minute, 0}, {time.Hour, 1}} {
+		t.Run(tc.lasts.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{}})}
+				server.defined.Store(true)
+				fake := apiservertest.Start(t, server)
+				ctx, log := apiservertest.CaptureLog(t)
+				Start(ctx, dynamicClient(t, fake), Source{Resource: thingResource}, Options{Absent: apierrors.IsNotFound})
+				time.Sleep(time.Minute)
+
+				server.defined.Store(false)
+				fake.SetDown(true)
+				fake.SetDown(false)
+				time.Sleep(tc.lasts)
+				server.defined.Store(true)
+				time.Sleep(2 * defaultAbsentRecheck)
+				synctest.Wait()
+				for _, text := range []string{"The kind can't be read any more", "The kind can be read again"} {
+					if lines := log.About(text); len(lines) != tc.lines {
+						t.Errorf("the log has %q, want %d lines with %q", lines, tc.lines, text)
+					}
+				}
+			})
+		})
+	}
 }
 
 // An operator that starts while the API server starts has no objects to keep.

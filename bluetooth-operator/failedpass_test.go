@@ -72,7 +72,7 @@ func TestWritesThatKeepFailingAreLoggedOnce(t *testing.T) {
 			publish: publish,
 			keep: &bondStore{client: client, namespace: "liken-system", relays: inputRelays, failures: failures,
 				root: bondTree(t, map[string]bonds.Files{testDevice: oneBond})},
-			restart:       &privacyRestart{client: client, failures: failures},
+			restart:       &privacyRestart{client: client, failures: failures, log: log},
 			failures:      failures,
 			readPairedSet: pairedSet(connectedController()),
 			readAdapter:   adapterIs(t),

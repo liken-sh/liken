@@ -82,9 +82,14 @@ func (i *inventory) unpair(peripheral *Peripheral, address bonds.Address, device
 		// allocation for a device that is in no slice makes the
 		// kubelet's prepare call fail and retry. The taint on the device
 		// evicts the pod.
-		fmt.Printf("unpair %s: a prepared claim still holds the device, so the unpair waits\n", name)
+		if !i.waitsForClaim[peripheral.Metadata.UID] {
+			fmt.Fprintf(i.log, "unpair %s: a prepared claim still holds the device, so the unpair waits\n", name)
+			i.waitsForClaim[peripheral.Metadata.UID] = true
+		}
 		return
 	}
+
+	delete(i.waitsForClaim, peripheral.Metadata.UID)
 
 	if !i.removed[address] {
 		// No claim holds the device, so take it out of the slice and

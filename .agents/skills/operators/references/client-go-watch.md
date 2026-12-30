@@ -187,9 +187,12 @@ within about a minute.
 
 A `404` can also be brief, for example while an API server starts. While the
 store has objects, the informer keeps them, and takes the kind for absent only
-after five minutes. After a restart of the operator the store is empty, and the
-first `404` counts. Set `Options.AbsentAfter` when a pass undoes work because a
-kind is absent, as when `theater-operator` releases a room.
+after five minutes. When a kind that the operator has read stays away for that
+long, the log says "The kind can't be read any more", and "The kind can be read
+again" when it is back. A kind that the cluster never had gets no line. After a
+restart of the operator the store is empty, and the first `404` counts. Set
+`Options.AbsentAfter` when a pass undoes work because a kind is absent, as when
+`theater-operator` releases a room.
 
 When the operator must notice a missing kind or a new permission sooner
 than the recheck of an absent kind, set `Options.AbsentRecheckAtFirst`.

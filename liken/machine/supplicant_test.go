@@ -2,6 +2,8 @@ package machine
 
 import (
 	"errors"
+	"net"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -124,6 +126,25 @@ func TestStatusCodeTextNamesAKnownCode(t *testing.T) {
 	for _, c := range cases {
 		if got := StatusCodeText(c.code); got != c.want {
 			t.Errorf("StatusCodeText(%d) = %q, want %q", c.code, got, c.want)
+		}
+	}
+}
+
+// Each request binds an address of its own. A log that compares errors would
+// take an address in the text for another cause.
+func TestTwoRequestsToASupplicantThatIsGoneFailWithOneText(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	silent := filepath.Join(t.TempDir(), "silent")
+	conn, err := net.ListenPacket("unixgram", silent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, socket := range []string{gone, silent} {
+		_, first := AskSupplicant(socket, "STATUS", time.Millisecond)
+		_, second := AskSupplicant(socket, "STATUS", time.Millisecond)
+		if first == nil || second == nil || first.Error() != second.Error() {
+			t.Errorf("two requests to %s failed with %v and %v, want one text", socket, first, second)
 		}
 	}
 }

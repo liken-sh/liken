@@ -129,3 +129,55 @@ func TestAPowerThatTheOperatorCannotRecordIsLoggedOnce(t *testing.T) {
 		}
 	})
 }
+
+// A person has to correct spec.zones, so an entry for the main zone is no
+// failure of a pass. Otherwise the end of a real failure would never be logged.
+func TestAZoneNamedMainDoesNotHideTheEndOfAFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake, api := switchedOn(t), startFakeAPI(t)
+		receiver := receiverDeclaring(fake, equipment.PowerOn, equipment.PowerStandby)
+		receiver.Spec.Zones = map[string]ZoneSpec{equipment.MainZone: {Power: equipment.PowerOn}}
+		api.setReceivers(receiver)
+		operator, log := loggedController(t, api)
+		allowed, refused := http.HandlerFunc(api.handle), forbidWrites(http.HandlerFunc(api.handle))
+		restored := time.Now().Add(10 * time.Minute)
+		operator.client = testAPIClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if time.Now().Before(restored) {
+				refused.ServeHTTP(w, r)
+				return
+			}
+			allowed.ServeHTTP(w, r)
+		}))
+		operator.networkDiscoveryOff = true
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			operator.run(ctx)
+		}()
+		time.Sleep(20 * time.Minute)
+		cancel()
+		<-done
+		for _, text := range []string{"use spec.power and status.commands", "the pass over the Receivers works again"} {
+			if lines := linesWith(log, text); len(lines) != 1 {
+				t.Errorf("the log has %d lines with %q, want one:\n%s", len(lines), text, strings.Join(log.lines(), "\n"))
+			}
+		}
+	})
+}
+
+func TestAZoneNamedMainThatComesBackIsLoggedAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		with := receiverDeclaring(switchedOn(t), equipment.PowerOn, equipment.PowerStandby)
+		with.Spec.Zones = map[string]ZoneSpec{equipment.MainZone: {Power: equipment.PowerOn}}
+		without := with
+		without.Spec.Zones = nil
+		api, operator, log := reachedController(t, with)
+		for _, receiver := range []Receiver{with, with, without, with} {
+			passWith(t, api, operator, receiver)
+		}
+		if lines := linesWith(log, "use spec.power and status.commands"); len(lines) != 2 {
+			t.Errorf("an entry that a person wrote twice logged %q, want two lines", lines)
+		}
+	})
+}

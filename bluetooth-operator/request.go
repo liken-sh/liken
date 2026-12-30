@@ -17,10 +17,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/liken-sh/liken/bluetooth-operator/bonds"
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 )
@@ -37,8 +39,10 @@ func (i *inventory) reconcileRequests(adapter *Adapter, snapshot radioSnapshot, 
 	}
 
 	windows := 0
+	tries := map[pairingTry]bool{}
 	for index := range requests {
 		request := &requests[index]
+		tries[tryOf(request)] = true
 		if request.Spec.Adapter != adapter.Metadata.Name || request.Metadata.deleting() {
 			// The operator on the named radio serves this request.
 			continue
@@ -51,6 +55,8 @@ func (i *inventory) reconcileRequests(adapter *Adapter, snapshot radioSnapshot, 
 			windows++
 		}
 	}
+
+	maps.DeleteFunc(i.refusals, func(try pairingTry, _ *failurelog.Log) bool { return !tries[try] })
 
 	if windows == 0 {
 		i.closeIdleWindow(snapshot)
@@ -143,7 +149,7 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 		if err := i.radio.Pair(address); err != nil {
 			i.metrics.countPairAttempt(resultRefused)
 			status.Message = fmt.Sprintf("bluetoothd did not pair with %s: %v", address, err)
-			i.failures.Failedf("PairingRequest %s: %s", name, status.Message)
+			i.refusalsOf(request).Failedf("PairingRequest %s: %s", name, status.Message)
 			return true
 		}
 		i.metrics.countPairAttempt(resultPaired)
@@ -194,6 +200,26 @@ func (i *inventory) approve(adapter *Adapter, request *PairingRequest, status *P
 	status.FinishedAt = timestamp(i.now())
 	status.Message = ""
 	return false
+}
+
+// pairingTry is one state of a PairingRequest that a person wrote.
+type pairingTry struct {
+	uid        string
+	generation int64
+}
+
+func tryOf(request *PairingRequest) pairingTry {
+	return pairingTry{request.Metadata.UID, request.Metadata.Generation}
+}
+
+// refusalsOf returns the log of the pairings that bluetoothd refused in this
+// try. The window repeats the pairing on every pass.
+func (i *inventory) refusalsOf(request *PairingRequest) *failurelog.Log {
+	try := tryOf(request)
+	if i.refusals[try] == nil {
+		i.refusals[try] = failurelog.Lines(DriverName, failurelog.To(i.log))
+	}
+	return i.refusals[try]
 }
 
 // seenDevices adds the unpaired devices in the snapshot to

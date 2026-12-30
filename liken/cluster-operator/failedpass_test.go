@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/failurelog"
+	"github.com/liken-sh/liken/liken/api"
 	"github.com/liken-sh/liken/liken/machine"
 	"github.com/liken-sh/liken/liken/metrics"
 )
@@ -78,6 +80,48 @@ func TestFluxControllersThatCannotBeCreatedAreLoggedOnce(t *testing.T) {
 		}
 		if lines := log.Lines(); len(lines) != 3 {
 			t.Errorf("logged %d lines, want one for each of the three objects:\n%q", len(lines), lines)
+		}
+	})
+}
+
+// Kubernetes needs some time to delete an object that has another controller's
+// finalizer. The FluxTeardown condition and its Event say what the teardown
+// waits for.
+func TestAWaitOfTheFluxTeardownIsNoFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fleet := &fleetAPI{clusterDoc: retractedCluster()}
+		objects := fleet.handler()
+		flux := &fluxRemovalAPI{finalizers: []string{"example.com/retain"}}
+		reads, _ := recordingReader(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.URL.Path, "flux-system") || r.Method == http.MethodDelete {
+				flux.ServeHTTP(w, r)
+				return
+			}
+			objects.ServeHTTP(w, r)
+		}))
+		log := &apiservertest.Log{}
+		reads.failures = failurelog.Lines(component, failurelog.To(log))
+		cm, _ := fleetMetrics(t)
+		passes := func(minutes int) {
+			for range 6 * minutes {
+				if err := reconcileFleet(reads, retractedCluster(), "", &fluxProbe{}, &overduePodReports{}, cm, time.Now()); err != nil {
+					t.Fatalf("reconciling the fleet: %v", err)
+				}
+				reads.failureLog().Done()
+				time.Sleep(10 * time.Second)
+			}
+		}
+		passes(5)
+		if waiting := api.FindCondition(fleet.clusterStatus.Status.Conditions, fluxTeardownCondition); waiting == nil || waiting.Reason != fluxFinalizersPending {
+			t.Fatalf("the condition is %+v, want FluxFinalizersPending", waiting)
+		}
+		flux.syncGone = true
+		passes(3)
+		if !flux.namespaceGone {
+			t.Error("the teardown did not finish")
+		}
+		if lines := append(log.About("Flux teardown"), log.About("works again")...); len(lines) != 0 {
+			t.Errorf("a teardown without a failure logged %q, want no line", lines)
 		}
 	})
 }

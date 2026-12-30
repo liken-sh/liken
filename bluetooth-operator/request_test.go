@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 const testRequestName = "new-gamepad"
@@ -439,5 +442,28 @@ func TestACutSeenListStaysSetOnAnExpiredRequest(t *testing.T) {
 	}
 	if !request.Status.SeenTruncated {
 		t.Fatalf("status.seenTruncated = false once the window closed, want the mark kept")
+	}
+}
+
+// The window tries the pairing again on every pass. A person who changes the
+// request, or creates it again, starts another try.
+func TestARefusedPairingIsLoggedOnceForEachTryOfAPerson(t *testing.T) {
+	fixture := newAPIFixture()
+	radio := testRadio(t, seenDevice(t, testDevice, "DualSense Wireless Controller"))
+	radio.pairErr = errors.New("org.bluez.Error.AuthenticationFailed")
+	inventory := testInventory(t, fixture, radio)
+	log := &apiservertest.Log{}
+	inventory.log, inventory.failures = log, failurelog.Lines(DriverName, failurelog.To(log))
+
+	tries := []ObjectMeta{{UID: "first", Generation: 1}, {UID: "first", Generation: 2}, {UID: "second", Generation: 1}}
+	for index, try := range tries {
+		request := openRequest(testDevice)
+		request.Metadata.UID, request.Metadata.Generation = try.UID, try.Generation
+		fixture.put(t, testRequestPath(), request)
+		inventory.reconcile()
+		inventory.reconcile()
+		if lines := log.About("bluetoothd did not pair with"); len(lines) != index+1 {
+			t.Errorf("after try %d the log has %q, want one line for each try", index+1, lines)
+		}
 	}
 }

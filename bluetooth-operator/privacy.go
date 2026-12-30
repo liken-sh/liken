@@ -25,6 +25,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -88,6 +89,7 @@ type privacyRestart struct {
 	pod       string
 	recorder  *events.Recorder
 	failures  *failurelog.Log
+	log       io.Writer
 
 	// The pod keeps running for a few seconds after the delete.
 	// announced and deleted keep the passes in that time from posting
@@ -95,6 +97,9 @@ type privacyRestart struct {
 	// sent again on the next pass, without a second Event.
 	announced bool
 	deleted   bool
+
+	// waits is the value that waits for a pass that stores every bond.
+	waits string
 }
 
 // apply deletes this pod when the Adapter's spec.privacy differs from
@@ -107,11 +112,15 @@ func (r *privacyRestart) apply(adapter *Adapter, started string, stored bool) {
 	}
 	wanted := wantedPrivacy(adapter)
 	if wanted == started {
+		r.waits = ""
 		return
 	}
 	if !stored {
-		fmt.Printf("privacy: the Adapter %s sets privacy %s, so the pod restarts after a pass that stores every bond\n",
-			adapter.Metadata.Name, wanted)
+		if r.waits != wanted {
+			fmt.Fprintf(r.log, "privacy: the Adapter %s sets privacy %s, so the pod restarts after a pass that stores every bond\n",
+				adapter.Metadata.Name, wanted)
+			r.waits = wanted
+		}
 		return
 	}
 	// Queue the Event before sending the delete. The recorder writes

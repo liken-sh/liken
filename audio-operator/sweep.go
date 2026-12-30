@@ -17,6 +17,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -41,7 +42,7 @@ func (e *endpointControl) sweep(present map[string]bool) error {
 	}
 	sinks, err := e.readSinks()
 	if err != nil {
-		failures = append(failures, err)
+		failures = append(failures, fmt.Errorf("listing the Sinks of this machine: %w", err))
 	}
 	for _, sink := range sinks {
 		if sink.Status.Node != e.machine || present[sink.Metadata.Name] {
@@ -49,12 +50,12 @@ func (e *endpointControl) sweep(present map[string]bool) error {
 		}
 		e.readings.endpoint(sink.Metadata.Name, false, false, false)
 		if err := e.settleSinkStatus(&sink, absent); err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-			failures = append(failures, err)
+			failures = append(failures, fmt.Errorf("marking the Sink %s absent: %w", sink.Metadata.Name, err))
 		}
 	}
 	sources, err := e.readSources()
 	if err != nil {
-		failures = append(failures, err)
+		failures = append(failures, fmt.Errorf("listing the Sources of this machine: %w", err))
 	}
 	for _, source := range sources {
 		if source.Status.Node != e.machine || present[source.Metadata.Name] {
@@ -62,7 +63,7 @@ func (e *endpointControl) sweep(present map[string]bool) error {
 		}
 		e.readings.endpoint(source.Metadata.Name, false, false, false)
 		if err := e.settleSourceStatus(&source, absent); err != nil && !errors.Is(err, apiclient.ErrNotFound) {
-			failures = append(failures, err)
+			failures = append(failures, fmt.Errorf("marking the Source %s absent: %w", source.Metadata.Name, err))
 		}
 	}
 	return errors.Join(failures...)

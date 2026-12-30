@@ -13,6 +13,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"time"
 	"unicode/utf8"
 
@@ -53,6 +55,14 @@ type inventory struct {
 	// wrote the slice.
 	removing map[bonds.Address]bool
 
+	// waitsForClaim has the UID of each Peripheral whose unpair waits for a
+	// claim, so that the wait is logged once.
+	waitsForClaim map[string]bool
+
+	// refusals has the log of each try to pair a device. A person starts a
+	// try with a new PairingRequest or a change of its spec.
+	refusals map[pairingTry]*failurelog.Log
+
 	// connects connects each bonded audio device that is not connected,
 	// and keeps each device's retry backoff between passes.
 	connects *connector
@@ -85,6 +95,10 @@ type inventory struct {
 
 	// failures is the log of the operator, which the relays write to too.
 	failures *failurelog.Log
+
+	// log gets the lines about a wait, and about a pairing that bluetoothd
+	// refused.
+	log io.Writer
 
 	// metrics is this operator's Prometheus registry. A nil value
 	// records nothing, so a test that checks no metric leaves it unset.
@@ -125,15 +139,19 @@ func newInventory(client *apiclient.Client, radio radio, inputRelays *relays, no
 		radio:     radio,
 		relays:    inputRelays,
 		failures:  inputRelays.failures,
+		log:       os.Stdout,
 		nodeName:  nodeName,
 		namespace: namespace,
 		now:       time.Now,
 		removed:   map[bonds.Address]bool{},
 		removing:  map[bonds.Address]bool{},
-		ends:      newLinkEnds(),
-		follow:    func(string) {},
-		metrics:   readings,
-		settings:  settingsRoot,
+
+		waitsForClaim: map[string]bool{},
+		refusals:      map[pairingTry]*failurelog.Log{},
+		ends:          newLinkEnds(),
+		follow:        func(string) {},
+		metrics:       readings,
+		settings:      settingsRoot,
 	}
 	// The closures read i.now when they are called, so a test that
 	// replaces the field after construction moves the clocks of the

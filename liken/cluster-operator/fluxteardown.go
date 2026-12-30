@@ -28,6 +28,10 @@ func (r fluxRemovalRequest) failed(reason string) *api.Condition {
 	return blockedFluxRemoval(reason, fmt.Sprintf("%s %s returned %s", r.Method, r.Path, cause))
 }
 
+// fluxFinalizersPending is the reason while Kubernetes deletes an object that
+// has the finalizer of another controller.
+const fluxFinalizersPending = "FluxFinalizersPending"
+
 func blockedFluxRemoval(reason, message string) *api.Condition {
 	return &api.Condition{
 		Type: fluxTeardownCondition, Status: api.ConditionFalse, Reason: reason,
@@ -123,5 +127,5 @@ func (last *fluxRemovalRequest) removeSyncObject(c *apiclient.Client, doc *clust
 	if err != nil {
 		return last.failed("FluxObjectReadFailed")
 	}
-	return blockedFluxRemoval("FluxFinalizersPending", "Waiting for deletion of "+path)
+	return blockedFluxRemoval(fluxFinalizersPending, "Waiting for deletion of "+path)
 }

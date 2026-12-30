@@ -1,11 +1,13 @@
 package main
 
 import (
+	"io"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/liken/machine/supplicanttest"
 )
 
@@ -18,7 +20,7 @@ const signalPoll = "RSSI=-71\nLINKSPEED=144\nNOISE=9999\nFREQUENCY=2437\nWIDTH=2
 func scrapeRadios(t *testing.T, dir string) string {
 	t.Helper()
 	registry := prometheus.NewRegistry()
-	registry.MustRegister(wirelessCollector{dir: dir})
+	registry.MustRegister(&wirelessCollector{dir: dir, log: io.Discard})
 	return scrapeHandler(t, promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
 }
 
@@ -59,4 +61,25 @@ func TestASupplicantThatRefusesThePollReportsNoSignal(t *testing.T) {
 
 	body := scrapeRadios(t, dir)
 	requireNoSeries(t, body, "liken_wireless_signal_dbm")
+}
+
+// Prometheus scrapes about every minute, for as long as the supplicant is
+// broken. Each interface has a line of its own.
+func TestASupplicantThatKeepsRefusingIsLoggedOnce(t *testing.T) {
+	dir, log := t.TempDir(), &apiservertest.Log{}
+	for _, name := range []string{"wlan0", "wlan1"} {
+		s := supplicanttest.Start(t, dir, name)
+		s.Answer("STATUS", "bssid=04:4a:2c:44:55:66\nfreq=2437\nwpa_state=COMPLETED\n")
+		s.Answer("SIGNAL_POLL", "FAIL\n")
+	}
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(&wirelessCollector{dir: dir, log: log})
+	for range 5 {
+		scrapeHandler(t, promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
+	}
+	for _, name := range []string{"wlan0", "wlan1"} {
+		if lines := log.About(name); len(lines) != 1 {
+			t.Errorf("5 scrapes logged %q about %s, want one line", lines, name)
+		}
+	}
 }

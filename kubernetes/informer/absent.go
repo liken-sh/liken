@@ -32,12 +32,14 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/klog/v2"
 )
 
 // defaultAbsentRecheck is the interval that Options.AbsentRecheck uses
@@ -120,6 +122,50 @@ func (a absence) confirm(ctx context.Context, known bool, holds func() bool, fai
 			return ctx.Err()
 		case <-time.After(min(pause, left)):
 		}
+	}
+}
+
+// presence logs that a kind is gone for good, and that it is back. It logs
+// nothing about a kind that this process has never read, because a cluster can
+// do without the component that installs it.
+type presence struct {
+	log   klog.Logger
+	watch string
+
+	mu sync.Mutex
+	// read is true once the API server has served the kind. since is the
+	// first answer without the kind after that, and logged is true after the
+	// line about it.
+	read   bool
+	since  time.Time
+	logged bool
+}
+
+func (p *presence) found() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.logged {
+		p.log.Info("The kind can be read again", "watch", p.watch)
+	}
+	p.read, p.since, p.logged = true, time.Time{}, false
+}
+
+// missing gets each answer that makes the informer take the kind for absent.
+// held is true when the store loses its objects with it, and then confirm has
+// waited already. An empty store loses nothing, so its line waits until the
+// answer has lasted for heldAbsentAfter.
+func (p *presence) missing(cause error, held bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.read || p.logged {
+		return
+	}
+	if p.since.IsZero() {
+		p.since = time.Now()
+	}
+	if held || time.Since(p.since) >= heldAbsentAfter {
+		p.logged = true
+		p.log.Info("The kind can't be read any more, so all its objects count as deleted", "watch", p.watch, "error", cause)
 	}
 }
 

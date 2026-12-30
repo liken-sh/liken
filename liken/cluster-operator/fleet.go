@@ -187,8 +187,9 @@ func reconcileFleet(reads *fleetReader, clusterDoc *cluster.Cluster, available s
 	var fluxTeardown *api.Condition
 	if !clusterDoc.FeatureEnabled(cluster.FeatureFlux) && fluxTeardownAllowed(clusterDoc) && !reads.fluxNamespaceAbsent() {
 		fluxTeardown = tearDownFlux(c, clusterDoc)
-		// A refusal is the end of the teardown, and not a failure.
-		if fluxTeardown != nil && fluxTeardown.Reason != fluxTeardownDeclined {
+		// A refusal is the end of the teardown, and a wait for Kubernetes is
+		// a part of it. Neither is a failure.
+		if fluxTeardown != nil && fluxTeardown.Reason != fluxTeardownDeclined && fluxTeardown.Reason != fluxFinalizersPending {
 			reads.failedf("%s", fluxTeardown.Message)
 		}
 	}

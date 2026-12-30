@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
@@ -436,7 +437,7 @@ func operate() {
 
 	hardware := outputEvents{
 		uevents: uevents, retries: retries, connections: connections,
-		sockets: watchSocket(ctx, socketPath, probeCompositor, plugin.killHungCompositor),
+		sockets: watchSocket(ctx, socketPath, probeCompositor, plugin.killHungCompositor, os.Stderr),
 	}
 	placement := outputEvents{reports: layout.reports, resources: resources}
 	err = runOutputLoop(ctx, hardware, placement, publish, place)
@@ -628,7 +629,7 @@ func reconcile(watch *resourceslice.Watch, client *apiclient.Client, nodeName st
 // kernel, and a test runs this watch on synctest's fake clock, which
 // advances only while nothing waits on the kernel.
 func watchSocket(ctx context.Context, socketPath string, probe func(socketPath string) compositorLiveness,
-	repair func() error) <-chan struct{} {
+	repair func() error, log io.Writer) <-chan struct{} {
 	out := make(chan struct{}, 1)
 	// The first reading is taken before the ticker starts, so it
 	// matches the state that the caller's first pass publishes, and no
@@ -648,7 +649,7 @@ func watchSocket(ctx context.Context, socketPath string, probe func(socketPath s
 			case at := <-tick.C:
 				live := probe(socketPath)
 				if frozen.due(live, at) && repair != nil {
-					endHungCompositor(socketPath, frozen, repair)
+					endHungCompositor(socketPath, frozen, repair, log)
 				}
 				if live.serving == serving {
 					continue
@@ -667,11 +668,14 @@ func watchSocket(ctx context.Context, socketPath string, probe func(socketPath s
 
 // endHungCompositor calls repair for a compositor that has replied
 // nothing for compositorHungLimit. When repair fails, it logs the
-// failure, and the next tick calls repair again, because the outage
-// continues.
-func endHungCompositor(socketPath string, frozen *hungCompositor, repair func() error) {
+// failure once an hour, and the next tick calls repair again, because the
+// outage continues.
+func endHungCompositor(socketPath string, frozen *hungCompositor, repair func() error, log io.Writer) {
 	if err := repair(); err != nil {
-		fmt.Fprintf(os.Stderr, "ending the compositor that does not reply on %s: %v\n", socketPath, err)
+		if frozen.failures == nil {
+			frozen.failures = failurelog.Lines(DriverName, failurelog.To(log))
+		}
+		frozen.failures.Failedf("ending the compositor that does not reply on %s: %w", socketPath, err)
 		return
 	}
 	frozen.done()

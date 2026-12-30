@@ -1,14 +1,15 @@
 package main
 
 import (
-	"fmt"
-	"os"
+	"io"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 	"github.com/liken-sh/liken/liken/machine"
 	"github.com/liken-sh/liken/liken/metrics"
 )
@@ -36,9 +37,27 @@ const supplicantTimeout = time.Second
 // nothing over the air.
 type wirelessCollector struct {
 	dir string
+	log io.Writer
+
+	// failures has the log of each interface, because every scrape asks a
+	// broken supplicant again.
+	mu       sync.Mutex
+	failures map[string]*failurelog.Log
 }
 
-func (c wirelessCollector) Describe(ch chan<- *prometheus.Desc) {
+func (c *wirelessCollector) failuresOf(ifname string) *failurelog.Log {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.failures[ifname] == nil {
+		if c.failures == nil {
+			c.failures = map[string]*failurelog.Log{}
+		}
+		c.failures[ifname] = failurelog.LinesOf(component, "reading the signal of wireless interface "+ifname, failurelog.To(c.log))
+	}
+	return c.failures[ifname]
+}
+
+func (c *wirelessCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- wirelessSignalDesc
 	ch <- wirelessBitrateDesc
 }
@@ -46,23 +65,26 @@ func (c wirelessCollector) Describe(ch chan<- *prometheus.Desc) {
 // Collect publishes nothing for a radio that is not associated, or
 // whose supplicant does not answer, because a zero would look like a
 // measurement.
-func (c wirelessCollector) Collect(ch chan<- prometheus.Metric) {
+func (c *wirelessCollector) Collect(ch chan<- prometheus.Metric) {
 	sockets, _ := filepath.Glob(machine.SupplicantSocket(c.dir, "*"))
 	for _, socket := range sockets {
 		ifname := filepath.Base(socket)
+		failures := c.failuresOf(ifname)
 		association, err := machine.AskSupplicantAssociation(socket, supplicantTimeout)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "reading the association of wireless interface %s: %v\n", ifname, err)
+			failures.Failedf("reading the association of wireless interface %s: %w", ifname, err)
 			continue
 		}
 		if association.BSSID == "" {
+			failures.Worked()
 			continue
 		}
 		poll, err := machine.AskSupplicant(socket, "SIGNAL_POLL", supplicantTimeout)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "polling the signal of wireless interface %s: %v\n", ifname, err)
+			failures.Failedf("polling the signal of wireless interface %s: %w", ifname, err)
 			continue
 		}
+		failures.Worked()
 		if rssi, err := strconv.Atoi(poll["RSSI"]); err == nil {
 			ch <- prometheus.MustNewConstMetric(wirelessSignalDesc, prometheus.GaugeValue,
 				float64(rssi), ifname, association.BSSID)

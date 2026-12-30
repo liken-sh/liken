@@ -68,6 +68,9 @@ func TestWritesThatKeepFailingAreLoggedOnce(t *testing.T) {
 		if lines := log.Lines(); len(lines) != 2 || len(log.About("publishing the slice")) != 1 || len(log.About("/status")) != 1 {
 			t.Errorf("50 minutes of refused writes logged %d lines, want one for each kind of write:\n%s", len(lines), strings.Join(lines, "\n"))
 		}
+		if lines := log.About(DriverName + ": reconciling the Sink "); len(lines) != 1 {
+			t.Errorf("the log is\n%s\nwant a line that says what the operator was doing to which Sink", strings.Join(log.Lines(), "\n"))
+		}
 
 		// Another cause shows at once.
 		writes.code.Store(http.StatusInternalServerError)
@@ -84,4 +87,23 @@ func TestWritesThatKeepFailingAreLoggedOnce(t *testing.T) {
 			t.Errorf("the log after the writes succeed is\n%s\nwant one line that the operator works again", strings.Join(lines, "\n"))
 		}
 	})
+}
+
+// Each part of a failed sweep says what the operator was doing to which
+// object, because the error of the request has only its path.
+func TestAFailedSweepNamesEachEndpoint(t *testing.T) {
+	api, writes := newEndpointAPI(), &refusedWrites{}
+	writes.code.Store(http.StatusForbidden)
+	api.sinks["old-speaker"] = &Sink{}
+	api.sinks["old-speaker"].Metadata.Name, api.sinks["old-speaker"].Status.Node = "old-speaker", "liken-1"
+	api.sources["old-microphone"] = &Source{}
+	api.sources["old-microphone"].Metadata.Name, api.sources["old-microphone"].Status.Node = "old-microphone", "liken-1"
+	control := controlOver(t, writes.around(http.NotFoundHandler(), api.handler(t)), &writeRecord{})
+
+	err := control.sweep(map[string]bool{})
+	for _, want := range []string{"marking the Sink old-speaker absent: ", "marking the Source old-microphone absent: "} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("the sweep returned %v, want %q in it", err, want)
+		}
+	}
 }

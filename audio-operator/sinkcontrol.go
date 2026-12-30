@@ -134,7 +134,7 @@ func (e *endpointControl) pass(ctx context.Context, endpoints []alsaEndpoint,
 	for _, reading := range e.read(cards, endpoints, speakers, graph, layouts) {
 		present[reading.facts.Name] = true
 		if err := e.reconcile(ctx, reading); err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", reading.facts.Name, err))
+			failures = append(failures, err)
 		}
 	}
 	if err := e.sweep(present); err != nil {
@@ -295,7 +295,10 @@ func (e *endpointControl) reconcile(ctx context.Context, reading endpoint) error
 	start := time.Now()
 	err := do(ctx, reading)
 	e.readings.reconciled(kind, time.Since(start), err)
-	return err
+	if err != nil {
+		return fmt.Errorf("reconciling the %s %s: %w", kind, reading.facts.Name, err)
+	}
+	return nil
 }
 
 func (e *endpointControl) reconcileSink(ctx context.Context, reading endpoint) error {

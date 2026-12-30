@@ -36,6 +36,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 // hotplugShim is the preload library that westonEnvironment sets for
@@ -505,6 +506,10 @@ const compositorHungLimit = 10 * time.Second
 type hungCompositor struct {
 	since  time.Time
 	killed bool
+
+	// failures logs the kills that fail, and is nil before the first one.
+	// Each outage has its own, so that each one is logged.
+	failures *failurelog.Log
 }
 
 // due reports whether the probe has reported Hung for at least
@@ -512,7 +517,7 @@ type hungCompositor struct {
 // than Hung ends the outage.
 func (h *hungCompositor) due(live compositorLiveness, now time.Time) bool {
 	if live.reason != CompositorHungReason {
-		h.since, h.killed = time.Time{}, false
+		*h = hungCompositor{}
 		return false
 	}
 	if h.since.IsZero() {

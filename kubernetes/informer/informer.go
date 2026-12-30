@@ -34,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/klog/v2"
 
 	"github.com/liken-sh/liken/kubernetes/watchlog"
 )
@@ -124,7 +125,9 @@ type Options struct {
 	// empty, and the watch lists the collection again after
 	// AbsentRecheck. While the store has objects, it keeps them until
 	// the error has lasted for five minutes, and until then the error
-	// is a failed list like any other (see absent.go).
+	// is a failed list like any other (see absent.go). The log says
+	// when a kind that was there has been absent for that long, and when
+	// it is back.
 	Absent func(error) bool
 
 	// AbsentAfter is how long that error must last while the store has
@@ -246,6 +249,7 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 		list.LabelSelector = source.LabelSelector
 		list.FieldSelector = source.FieldSelector
 	}
+	kind := &presence{log: klog.FromContext(ctx), watch: source.String()}
 	log, ctx := watchlog.New(ctx, source.String())
 	var opened atomic.Int64
 	relisting := func() {
@@ -287,8 +291,13 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				// Another error, such as a 503, says nothing about
 				// the kind. The store of an absent kind is empty, and
 				// a caller would take its objects for deleted.
-				if err == nil || absent.is(err) {
-					c.absent.Store(err != nil)
+				switch {
+				case err == nil:
+					c.absent.Store(false)
+					kind.found()
+				case absent.is(err):
+					c.absent.Store(true)
+					kind.missing(err, holds())
 				}
 				items, err = absent.list(listed, err)
 				if err != nil {
@@ -347,6 +356,7 @@ func Start(ctx context.Context, client dynamic.Interface, source Source, options
 				// place that clears absent after a
 				// streaming list.
 				c.absent.Store(false)
+				kind.found()
 				if list.SendInitialEvents != nil && *list.SendInitialEvents {
 					relisting()
 				}

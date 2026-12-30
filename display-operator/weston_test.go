@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
 // compositorFixture points declare and the compositor role at the lab's
@@ -668,13 +670,39 @@ func TestWatchKillsAHungCompositorOncePerOutage(t *testing.T) {
 		watchSocket(t.Context(), filepath.Join(t.TempDir(), socketName), compositor.probe, func() error {
 			kills = append(kills, time.Since(start))
 			return nil
-		})
+		}, io.Discard)
 
 		time.Sleep(3 * compositorHungLimit)
 		synctest.Wait()
 
 		if len(kills) != 1 || kills[0] != compositorHungLimit {
 			t.Errorf("the watch killed the compositor at %v, want once at %v", kills, compositorHungLimit)
+		}
+	})
+}
+
+// The watch tries the kill again at every tick, and each outage has a line of
+// its own.
+func TestAKillThatFailsIsLoggedOncePerOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		log := &apiservertest.Log{}
+		compositor := &scriptedProbe{live: probeHung}
+		watchSocket(t.Context(), filepath.Join(t.TempDir(), socketName), compositor.probe, func() error {
+			return errors.New("no process runs weston")
+		}, log)
+
+		for outage := 1; outage <= 2; outage++ {
+			compositor.set(probeHung)
+			time.Sleep(10 * time.Minute)
+			synctest.Wait()
+			if lines := log.About("ending the compositor"); len(lines) != outage {
+				t.Errorf("%d outages of 10 minutes logged %d lines, want one for each", outage, len(lines))
+			}
+			compositor.set(probeServing)
+			time.Sleep(2 * time.Minute)
+		}
+		if lines := log.About("works again"); len(lines) != 0 {
+			t.Errorf("the log has %q, want no line that a kill works again", lines)
 		}
 	})
 }

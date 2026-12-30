@@ -7,6 +7,7 @@ package machine
 // changes too often to store (machine-operator/wirelessmetrics.go).
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -54,19 +55,19 @@ func AskSupplicant(socket, command string, timeout time.Duration) (map[string]st
 		&net.UnixAddr{Name: local, Net: "unixgram"},
 		&net.UnixAddr{Name: socket, Net: "unixgram"})
 	if err != nil {
-		return nil, fmt.Errorf("dialing %s: %w", socket, err)
+		return nil, fmt.Errorf("dialing %s: %w", socket, cause(err))
 	}
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
 	if _, err := conn.Write([]byte(command)); err != nil {
-		return nil, fmt.Errorf("sending %s to %s: %w", command, socket, err)
+		return nil, fmt.Errorf("sending %s to %s: %w", command, socket, cause(err))
 	}
 	buf := make([]byte, supplicantReplyMax)
 	n, err := conn.Read(buf)
 	if err != nil {
-		return nil, fmt.Errorf("reading the reply to %s from %s: %w", command, socket, err)
+		return nil, fmt.Errorf("reading the reply to %s from %s: %w", command, socket, cause(err))
 	}
 	reply := strings.TrimSpace(string(buf[:n]))
 	if reply == "FAIL" || reply == "UNKNOWN COMMAND" {
@@ -79,6 +80,16 @@ func AskSupplicant(socket, command string, timeout time.Duration) (map[string]st
 		}
 	}
 	return fields, nil
+}
+
+// cause returns err without the addresses that the net package adds. The
+// client's address is new in each request, so a log would take each failure of
+// a supplicant that is gone for another one.
+func cause(err error) error {
+	if at, ok := errors.AsType[*net.OpError](err); ok {
+		return at.Err
+	}
+	return err
 }
 
 // SupplicantRefusal is AskSupplicant's error for a command that the

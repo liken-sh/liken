@@ -391,6 +391,12 @@ func (u *receiverUnit) wiimSettingsApplied() (wiim.Settings, bool) {
 	return wiim.Settings{}, false
 }
 
+// zoneEntry is what spec.zones has for one name.
+type zoneEntry struct {
+	spec    ZoneSpec
+	present bool
+}
+
 // setZones sends each zone of spec.zones the controls that
 // ZoneSpec.Pending keeps, by the same rules as setSettings. spec.power
 // and status.commands control the main zone.
@@ -403,9 +409,14 @@ func (u *receiverUnit) setZones(want map[string]ZoneSpec) bool {
 	settled := true
 	state := u.driver.State()
 	resolution := u.driver.VolumeResolution()
+	// No other try can succeed, so an entry for the main zone is no failure of
+	// the pass.
+	entry, present := want[equipment.MainZone]
+	if u.log.fresh("spec.zones."+equipment.MainZone, zoneEntry{entry, present}) && present {
+		u.log.printf("generation %d declares zone %s in spec.zones, which has no effect; use spec.power and status.commands for the main zone", u.generation.Load(), equipment.MainZone)
+	}
 	for name, spec := range want {
 		if name == equipment.MainZone {
-			u.passes.Failedf("zone %q on receiver %s: use spec.power and status.commands for the main zone", name, u.name)
 			continue
 		}
 		observed, reported := state.Zone(name)
