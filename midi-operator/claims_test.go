@@ -22,6 +22,8 @@ import (
 const (
 	synthDevice = "usb-1397-00d4-0123-port-1-destination"
 	keysDevice  = "usb-09e8-0049-3-9-port-1-source"
+
+	synthOutDevice = "usb-1397-00d4-0123-port-1-source"
 )
 
 // claiming returns a world with a card of four cables, as card 5, and the
@@ -124,9 +126,8 @@ func (w *world) offered(t *testing.T) []string {
 	return devices
 }
 
-// A pod that claims both directions gets a cable for each, and nothing
-// else of the machine's MIDI. When it ends, the synthesizer goes quiet
-// once.
+// A pod that claims both directions gets one cable, and nothing else of
+// the machine's MIDI. When it ends, the synthesizer goes quiet once.
 func TestAPodPlaysAndHearsWhatItClaimed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := claiming(t)
@@ -136,15 +137,15 @@ func TestAPodPlaysAndHearsWhatItClaimed(t *testing.T) {
 			t.Fatal(refused)
 		}
 		expectSame(t, "the environment", environment, []string{
-			"MIDI_DEVICE_KEYS=/dev/snd/midiC5D1", "MIDI_DEVICE_KEYS_1=/dev/snd/midiC5D1",
+			"MIDI_DEVICE_KEYS=/dev/snd/midiC5D0", "MIDI_DEVICE_KEYS_1=/dev/snd/midiC5D0",
 			"MIDI_DEVICE_TO_SYNTH=/dev/snd/midiC5D0", "MIDI_DEVICE_TO_SYNTH_1=/dev/snd/midiC5D0",
 		})
-		expectSame(t, "the device nodes", nodes, []string{"/dev/snd/controlC5", "/dev/snd/midiC5D0", "/dev/snd/midiC5D1"})
-		w.expectConnected(t, "20:0 37:0", "36:0 24:0")
-		w.expectDone(t, "connect 36:0 24:0", "connect 20:0 37:0")
+		expectSame(t, "the device nodes", nodes, []string{"/dev/snd/controlC5", "/dev/snd/midiC5D0"})
+		w.expectConnected(t, "20:0 36:0", "36:0 24:0")
+		w.expectDone(t, "connect 36:0 24:0", "connect 20:0 36:0")
 
 		w.unprepare(t, claim)
-		w.expectDone(t, "disconnect 36:0 24:0", "disconnect 20:0 37:0", "silence 24:0")
+		w.expectDone(t, "disconnect 36:0 24:0", "disconnect 20:0 36:0", "silence 24:0")
 		w.unprepare(t, claim)
 		w.expectDone(t)
 		if left, _ := filepath.Glob(w.router.cdi() + "/*"); len(left) != 0 {
@@ -263,7 +264,7 @@ func TestAClaimWaitsForAFreeCable(t *testing.T) {
 		w.mustPrepare(t, three)
 		w.router.take()
 
-		two := w.allocate("two", "midi="+synthDevice, "keys="+keysDevice)
+		two := w.allocate("two", "synth="+synthOutDevice, "keys="+keysDevice)
 		_, _, refused := w.prepare(t, two)
 		if want := `needs 2 virtual MIDI cables, and 1 of the machine's 4 are free`; !strings.Contains(refused, want) {
 			t.Errorf("the message is %q, want it to contain %q", refused, want)
@@ -304,7 +305,7 @@ func TestAPortThatRefusesTheCableIsReported(t *testing.T) {
 		w.expectDone(t, "connect 20:0 36:0", "disconnect 20:0 36:0")
 		w.router.setBusy(synth, false)
 		w.mustPrepare(t, claim)
-		w.expectConnected(t, "20:0 36:0", "37:0 24:0")
+		w.expectConnected(t, "20:0 36:0", "36:0 24:0")
 	})
 }
 

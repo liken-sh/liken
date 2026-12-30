@@ -22,7 +22,8 @@ the router. It reads the router and sysfs, publishes the machine's
 The same `DaemonSet` pod is the DRA driver `midi.liken.sh`. It
 publishes the machine's ports in a `ResourceSlice`. When the kubelet
 prepares a claim, it gives each port a virtual cable of `snd_virmidi`,
-connects the two, and writes a CDI file in `/var/run/cdi`. The kubelet
+connects the two, and writes a CDI file in `/var/run/cdi`. A claim of
+one source and one destination has one cable for both. The kubelet
 reaches it through sockets in `/var/lib/kubelet/plugins/midi.liken.sh`
 and `/var/lib/kubelet/plugins_registry`. Its account can write
 `ResourceSlice`s and read `ResourceClaim`s.
@@ -50,10 +51,20 @@ It resets all inputs of a new cable to plain bytes before connecting
 it. See [the design](plans/00-design.md) and
 [plan 01](plans/completed/01-synthesizers.md).
 
+There are two sets of connections. What a `MidiConnection` or a claim
+asks for is a `connection` between two names, and the status is made from
+these. What the kernel has is a `link` between two ends, each a jack or a
+cable. Code that changes the router or silences uses only links, and
+`linksOf` in `links.go` is the only place that turns a name into ends.
+
 A claim gets a cable and never the router, because the router shows
 every port to whoever opens it. The CDI files are the only record of
 which claim has which cable, so the node part reads them before it
-changes the router. A claimed port stays in the slice with a
+changes the router. A pod plays on through an upgrade and a rollback, so
+every release must read the files of the others. Only add fields to
+`hold`, and let each be missing. `testdata/` has the file of a release.
+The attribute `freeCables` in the slice tells other operators how many
+cables a claim can get. A claimed port stays in the slice with a
 `NoSchedule` taint while it's unplugged, because the kubelet retries a
 claim on a missing device without limit.
 
@@ -63,6 +74,8 @@ claim on a missing device without limit.
   Kubernetes code. `silence.go` sends the note-off messages.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.
+- `links.go` has the connections that people asked for, the links in the
+  kernel, and the step from one to the other.
 - `instruments.go` holds private SysEx subscriptions outside the list
   of connections. `instrument.go` and `select.go` pace requests and
   commands. `roland/` speaks the JV-2080 protocol.

@@ -17,7 +17,9 @@ through the driver `midi.liken.sh`. You need the operator
 
 Each port that a pod claims gives it a private *virtual cable*: a raw
 MIDI device such as `/dev/snd/midiC1D0`, which the operator connects to
-the port in the machine's MIDI router. The pod also gets the control
+the port in the machine's MIDI router. A cable carries both directions,
+so a claim for exactly one `Source` and one `Destination` gets one cable
+for the two. The pod also gets the control
 node of the cables' card, `/dev/snd/controlC1`, which ALSA programs
 open first. It never gets the router, so it can't reach any other
 port.
@@ -228,8 +230,15 @@ spec:
         - matchAttribute: midi.liken.sh/device
 ```
 
-The pod gets two cables, named by `MIDI_DEVICE_FROM` and
-`MIDI_DEVICE_TO`.
+The pod gets one cable, and `MIDI_DEVICE_FROM` and `MIDI_DEVICE_TO` both
+name it. Reading it gives what the instrument sends, and what the pod
+writes goes to the instrument. The pod doesn't read back what it wrote.
+A program can open the node twice, once to read and once to write.
+
+This is the same when the two ports belong to different instruments, such
+as a keyboard and a synthesizer. A claim with more ports, or with two in
+one direction, has a cable for each port. A pod that got two cables from
+an earlier version of the operator keeps them until it ends.
 
 ## When notes are left on
 
@@ -255,11 +264,18 @@ USB port.
 
 ## The number of cables
 
-`snd_virmidi` adds one card with 4 cables to a machine, and every claim
-on that machine takes one for each port. When none is free, the pod
-waits, and `kubectl describe pod` shows the reason in an `Event`. Delete
-a pod that claims a port, or add cards. For two cards, which is 8
-cables, set this parameter in the `Machine`, and restart the machine:
+`snd_virmidi` adds one card with 4 cables to a machine. Every claim on
+that machine takes one for each port, or one for both when it has
+exactly one `Source` and one `Destination`. To see how many are free,
+read [`freeCables`](https://liken.sh/midi/docs/reference/devices/#free-cables) of any port:
+
+    kubectl get resourceslice <node>-midi.liken.sh \
+      -o jsonpath='{.spec.devices[0].attributes.freeCables.int}'
+
+When none is free, the pod waits, and `kubectl describe pod` shows the
+reason in an `Event`. Delete a pod that claims a port, or add cards. For
+two cards, which is 8 cables, set this parameter in the `Machine`, and
+restart the machine:
 
 ```yaml
 spec:

@@ -117,7 +117,7 @@ func (d *driver) prepare(ctx context.Context, claim *drav1.Claim) ([]*drav1.Devi
 	if err != nil {
 		return nil, err
 	}
-	holds, err := d.node.prepare(ctx, claim.Uid, allocated)
+	holds, err := d.node.prepare(ctx, claim, allocated)
 	if err != nil {
 		return nil, err
 	}

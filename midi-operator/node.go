@@ -80,7 +80,7 @@ type node struct {
 
 	// ringing has each destination that lost a source and hasn't been
 	// silenced yet.
-	ringing map[string]bool
+	ringing map[end]bool
 
 	// failed has the kernel's error for each connection that it refused.
 	failed map[link]string
@@ -99,7 +99,7 @@ func newNode(client *apiclient.Client, r router, machine, sysfs, cdi string, rep
 	}
 	return &node{
 		client: client, router: r, machine: machine, sysfs: sysfs, cdi: cdi, report: report, wake: newWaker(),
-		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), ringing: map[string]bool{}, holds: holds,
+		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), ringing: map[end]bool{}, holds: holds,
 	}, nil
 }
 
@@ -148,7 +148,9 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 		for _, holds := range n.holds {
 			for _, h := range holds {
 				if h.Port.Status.Direction == source {
-					fed[h.link()] = true
+					for _, l := range linksOf(h.connection()) {
+						fed[l] = true
+					}
 				}
 			}
 		}
@@ -166,11 +168,11 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 	default:
 	}
 	n.inventories <- now.found
-	return len(n.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now.found, now.held)))
+	return len(n.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now)))
 }
 
-// publishedLinks returns the connections between ports that the last pod
-// reported.
+// publishedLinks returns the links of the connections between ports that
+// the last pod reported.
 func (n *node) publishedLinks() (map[link]bool, error) {
 	published, err := n.published()
 	if err != nil {
@@ -180,7 +182,9 @@ func (n *node) publishedLinks() (map[link]bool, error) {
 	for _, port := range published {
 		for _, to := range port.Status.Connections {
 			if to.Connected {
-				links[link{port.Metadata.Name, to.Port}] = true
+				for _, l := range linksOf(connection{port.Metadata.Name, to.Port}) {
+					links[l] = true
+				}
 			}
 		}
 	}
@@ -192,8 +196,13 @@ func (n *node) publishedLinks() (map[link]bool, error) {
 type routed struct {
 	found inventory
 	links map[link]bool
+	// asked has the connections that the MidiConnections and the claims
+	// ask for, and the ones that the router didn't let go.
+	asked map[connection]bool
 	// held has the port of each hold.
 	held []midiPort
+	// free is how many cables a claim for a port can get.
+	free int
 }
 
 // route makes the router's connections match the MidiConnections and the
@@ -220,21 +229,24 @@ func (n *node) route(ctx context.Context) (*routed, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := &routed{found: found}
-
 	// The set has one entry for a pair, however many MidiConnections want
 	// it.
-	wanted := map[link]bool{}
-	for _, connection := range informer.CachedList[midiConnection](n.connections.View()) {
-		l := link{connection.Status.From, connection.Status.To}
-		if connection.Status.Node == n.machine && found.has(l) {
-			wanted[l] = true
+	now := &routed{found: found, asked: map[connection]bool{}, free: len(found.freeCables(n.holds, found.cards()))}
+	for _, declared := range informer.CachedList[midiConnection](n.connections.View()) {
+		if declared.Status.Node == n.machine {
+			now.asked[connection{declared.Status.From, declared.Status.To}] = true
 		}
 	}
 	for _, holds := range n.holds {
 		for _, h := range holds {
 			now.held = append(now.held, h.Port)
-			if l := h.link(); found.has(l) {
+			now.asked[h.connection()] = true
+		}
+	}
+	wanted := map[link]bool{}
+	for c := range now.asked {
+		for _, l := range linksOf(c) {
+			if found.has(l) {
 				wanted[l] = true
 			}
 		}
@@ -254,6 +266,8 @@ func (n *node) route(ctx context.Context) (*routed, error) {
 		}
 		if err := n.router.Disconnect(found.address(l)); err != nil {
 			problems = append(problems, fmt.Errorf("disconnecting %s: %w", l, err))
+			// It still carries notes, so the status still has it.
+			now.asked[connection{string(l.from), string(l.to)}] = true
 			continue
 		}
 		delete(current, l)
@@ -294,18 +308,18 @@ func (n *node) route(ctx context.Context) (*routed, error) {
 // caller holds mu.
 func (n *node) silence(ctx context.Context, found inventory) error {
 	var problems []error
-	for _, name := range slices.Sorted(maps.Keys(n.ringing)) {
-		if to, plugged := found.ends[destination][name]; plugged {
+	for _, each := range slices.Sorted(maps.Keys(n.ringing)) {
+		if to, plugged := found.ends[destination][each]; plugged {
 			err := n.router.Silence(ctx, to)
 			if err != nil && !errors.Is(err, sequencer.ErrPortGone) {
-				problems = append(problems, fmt.Errorf("silencing %s: %w", name, err))
+				problems = append(problems, fmt.Errorf("silencing %s: %w", each, err))
 				continue
 			}
 			if err == nil {
-				n.report("silenced " + name + ", because a source that fed it is gone")
+				n.report("silenced " + string(each) + ", because a source that fed it is gone")
 			}
 		}
-		delete(n.ringing, name)
+		delete(n.ringing, each)
 	}
 	return errors.Join(problems...)
 }
@@ -370,18 +384,21 @@ func (n *node) publish(ctx context.Context, now *routed) error {
 // leaves out the cables of claims, because the status names MidiPorts.
 func (n *node) statusOf(name string, now *routed) midiPortStatus {
 	status := now.found.jacks[name].status
-	toPort := func(l link) bool {
-		_, port := now.found.jacks[l.to]
-		return port && l.from == name
-	}
-	for l := range now.links {
-		if toPort(l) {
-			status.Connections = append(status.Connections, portConnection{Port: l.to, Connected: true})
+	for c := range now.asked {
+		if _, port := now.found.jacks[c.to]; !port || c.from != name {
+			continue
 		}
-	}
-	for l, reason := range n.failed {
-		if toPort(l) {
-			status.Connections = append(status.Connections, portConnection{Port: l.to, Error: truncate(reason, maxPortError)})
+		links, made := linksOf(c), 0
+		report := portConnection{Port: c.to}
+		for _, l := range links {
+			if now.links[l] {
+				made++
+			}
+			report.Error = cmp.Or(report.Error, truncate(n.failed[l], maxPortError))
+		}
+		report.Connected = made > 0 && made == len(links)
+		if report.Connected || report.Error != "" {
+			status.Connections = append(status.Connections, report)
 		}
 	}
 	slices.SortFunc(status.Connections, func(a, b portConnection) int { return cmp.Compare(a.Port, b.Port) })

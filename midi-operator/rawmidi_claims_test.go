@@ -46,19 +46,31 @@ func TestTheNodeClaimsEveryVirtualCableCard(t *testing.T) {
 }
 
 func TestAClaimResetsEachNewCableAndKeepsTheProgramsSettings(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := claiming(t)
-		var reset []cable
-		w.driver.node.reset = func(c cable) error { reset = append(reset, c); return nil }
-		claim := w.allocate("first", "in="+keysDevice, "out="+synthDevice)
-		w.mustPrepare(t, claim)
-		w.mustPrepare(t, claim)
-		w.unprepare(t, claim)
-		w.mustPrepare(t, w.allocate("next", "in="+keysDevice))
-		if want := []cable{{5, 0}, {5, 1}, {5, 0}}; !slices.Equal(reset, want) {
-			t.Errorf("reset %v, want %v", reset, want)
-		}
-	})
+	cases := []struct {
+		name     string
+		requests []string
+		want     []cable
+	}{
+		{"a cable for each port", []string{"in=" + keysDevice, "more=" + synthOutDevice}, []cable{{5, 0}, {5, 1}, {5, 0}}},
+		{"one cable for both directions", []string{"in=" + keysDevice, "out=" + synthDevice}, []cable{{5, 0}, {5, 0}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := claiming(t)
+				var reset []cable
+				w.driver.node.reset = func(c cable) error { reset = append(reset, c); return nil }
+				claim := w.allocate("first", c.requests...)
+				w.mustPrepare(t, claim)
+				w.mustPrepare(t, claim)
+				w.unprepare(t, claim)
+				w.mustPrepare(t, w.allocate("next", "in="+keysDevice))
+				if !slices.Equal(reset, c.want) {
+					t.Errorf("reset %v, want %v", reset, c.want)
+				}
+			})
+		})
+	}
 }
 
 func TestAClaimOnlyResetsTheCableThatWasReplaced(t *testing.T) {
@@ -67,7 +79,7 @@ func TestAClaimOnlyResetsTheCableThatWasReplaced(t *testing.T) {
 		w.router.addCables(t, 5, 1)
 		w.router.addCables(t, 6, 1)
 		stop := w.startNode(t, stage, w.router)
-		claim := w.allocate("both", "in="+keysDevice, "out="+synthDevice)
+		claim := w.allocate("both", "keys="+keysDevice, "synth="+synthOutDevice)
 		w.mustPrepare(t, claim)
 		stop()
 		w.router.removeCables(t, 5)
@@ -79,14 +91,14 @@ func TestAClaimOnlyResetsTheCableThatWasReplaced(t *testing.T) {
 		if want := []cable{{7, 0}}; !slices.Equal(reset, want) {
 			t.Errorf("reset %v, want %v", reset, want)
 		}
-		w.expectConnected(t, "20:0 44:0", "40:0 24:0")
+		w.expectConnected(t, "20:0 44:0", "24:0 40:0")
 	})
 }
 
 func TestAFailedResetMakesNoConnections(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := claiming(t)
-		claim := w.allocate("both", "in="+keysDevice, "out="+synthDevice)
+		claim := w.allocate("both", "keys="+keysDevice, "synth="+synthOutDevice)
 		w.driver.node.reset = func(c cable) error { return map[int]error{1: unix.EACCES}[c.Device] }
 		_, _, refused := w.prepare(t, claim)
 		if !strings.Contains(refused, "/dev/snd/midiC5D1") || !strings.Contains(refused, "permission denied") {
@@ -95,7 +107,7 @@ func TestAFailedResetMakesNoConnections(t *testing.T) {
 		w.expectDone(t)
 		w.driver.node.reset = func(cable) error { return nil }
 		w.mustPrepare(t, claim)
-		w.expectConnected(t, "20:0 36:0", "37:0 24:0")
+		w.expectConnected(t, "20:0 36:0", "24:0 37:0")
 	})
 }
 

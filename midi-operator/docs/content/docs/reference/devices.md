@@ -32,6 +32,7 @@ devices.
             node: {string: stage}
             port: {int: 1}
             device: {string: stage-usb-09e8-0049-3-9}
+            freeCables: {int: 3}
 
 ## Attributes
 
@@ -51,19 +52,35 @@ A string longer than 64 bytes is cut.
 | `node` | string | the `Node` that has the port |
 | `port` | int | the port's number on its device, from 1 |
 | `device` | string | the same for every port of one instrument, for `matchAttribute` |
+| `freeCables` | int | how many virtual cables a claim for this device can get now |
 
 In a CEL expression, the attributes are in the domain `midi.liken.sh`,
 as in `device.attributes["midi.liken.sh"].vendor`. Your own
 [`DeviceClass`](/docs/guides/claim-a-port/#create-the-device-class)
-selects the driver.
+selects the driver. A `MidiConnection` can't select by `freeCables`,
+because it needs no cable.
 
 ## Shared ports
 
 Every device allows multiple allocations, so several claims can hold one
 port at once. It has no capacity. This needs the Kubernetes feature gate
-`DRAConsumableCapacity`, which is on by default. A claim has a cable of
-its own for each port, and a machine has a
-[fixed number of them](/docs/guides/claim-a-port/#the-number-of-cables).
+`DRAConsumableCapacity`, which is on by default.
+
+## Free cables
+
+A claim takes one virtual cable for each port. A claim for exactly one
+`Source` and one `Destination` takes one for both. A machine has a
+[fixed number of cables](/docs/guides/claim-a-port/#the-number-of-cables),
+and the scheduler doesn't count them.
+
+A program that creates claims can watch the `ResourceSlice`s with the
+field selector `spec.driver=midi.liken.sh`, and read `freeCables` on the
+device that it wants. The operator writes the slice again when a claim
+is prepared or ends, and when a card of cables comes or goes. A claim
+that the kubelet hasn't prepared yet isn't counted, so two pods that
+start together can still want the same last cable. A slice from an
+operator before this attribute doesn't have it, and then the number is
+unknown.
 
 ## The taint
 
@@ -87,6 +104,9 @@ container, for each port of the claim:
   `MIDI_DEVICE_<REQUEST>_1`. A request that got several devices has
   `_2` and so on, in the order of the allocation, and the name with no
   number is the first.
+
+When the claim has exactly one `Source` and one `Destination`, both
+variables name the same node.
 
 Only the owner of a node can open it. On `liken`, that's the user in the
 container's `securityContext.runAsUser`, so a pod needs no privileges. On

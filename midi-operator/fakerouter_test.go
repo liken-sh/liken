@@ -53,7 +53,9 @@ type fakeRouter struct {
 	// done has each change that the operator made, in order.
 	done []string
 	// broken fails the next silences.
-	broken  int
+	broken int
+	// stuck fails every disconnection.
+	stuck   bool
 	failure error
 }
 
@@ -207,6 +209,12 @@ func (r *fakeRouter) setBusy(at sequencer.Address, busy bool) {
 	r.busy[at] = busy
 }
 
+func (r *fakeRouter) setStuck(stuck bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stuck = stuck
+}
+
 func (r *fakeRouter) Ports(context.Context) ([]sequencer.Port, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -243,6 +251,9 @@ func (r *fakeRouter) Connect(from, to sequencer.Address) error {
 func (r *fakeRouter) Disconnect(from, to sequencer.Address) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.stuck {
+		return unix.EPERM
+	}
 	delete(r.connections, sequencer.Connection{From: from, To: to})
 	if from == r.SysExPort() || to == r.SysExPort() {
 		return nil

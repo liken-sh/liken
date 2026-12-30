@@ -112,8 +112,8 @@ func (b *instruments) connect() {
 	}
 	own := b.router.SysExPort()
 	for _, s := range items {
-		in, ok := b.found.ends[destination][s.Status.Ports.In]
-		out, returns := b.found.ends[source][s.Status.Ports.Out]
+		in, ok := b.found.ends[destination][end(s.Status.Ports.In)]
+		out, returns := b.found.ends[source][end(s.Status.Ports.Out)]
 		if !assigned(&s, b.machine) || !ok || (s.Spec.MidiOut != nil && !returns) {
 			continue
 		}

@@ -55,9 +55,10 @@ type cable struct {
 	Device int `json:"device"`
 }
 
-// String is the cable's name as an end of a link. It has a space, which
-// the name of a MidiPort can't have.
+// String is the cable's name. It has a space, which the name of a
+// MidiPort can't have.
 func (c cable) String() string { return fmt.Sprintf("cable %d-%d", c.Card, c.Device) }
+func (c cable) end() end       { return end(c.String()) }
 
 // node is the raw MIDI device of the cable, and control the control node
 // of its card.
@@ -70,15 +71,10 @@ type inventory struct {
 	jacks  map[string]jack
 	cables map[cable]sequencer.Address
 
-	// ends has the address of each jack and each cable by its name. A
+	// ends has the address of each jack and each cable. A
 	// jack is only in the map of its direction, and a cable is in both.
-	ends map[direction]map[string]sequencer.Address
+	ends map[direction]map[end]sequencer.Address
 }
-
-// link is a connection by the names of its two ends.
-type link struct{ from, to string }
-
-func (l link) String() string { return l.from + " to " + l.to }
 
 // readInventory lists the ports of the machine's hardware and the
 // virtual cables, and leaves out the ports of programs. skipped says why
@@ -103,7 +99,7 @@ func readInventory(ctx context.Context, r router, machine, sysfs string) (found 
 	taken := map[string]bool{}
 	found = inventory{
 		jacks: map[string]jack{}, cables: map[cable]sequencer.Address{},
-		ends: map[direction]map[string]sequencer.Address{source: {}, destination: {}},
+		ends: map[direction]map[end]sequencer.Address{source: {}, destination: {}},
 	}
 	for _, number := range slices.Sorted(maps.Keys(cards)) {
 		identity, err := readDevice(sysfs, number)
@@ -129,7 +125,7 @@ func (i inventory) addCables(ports []sequencer.Port) {
 		}
 		c := cable{port.Card, port.Raw.Device}
 		i.cables[c] = port.Address
-		i.ends[source][c.String()], i.ends[destination][c.String()] = port.Address, port.Address
+		i.ends[source][c.end()], i.ends[destination][c.end()] = port.Address, port.Address
 	}
 }
 
@@ -151,7 +147,7 @@ func (i inventory) addJacks(ports []sequencer.Port, machine, device string, iden
 				DeviceName: cmp.Or(identity.name, port.ClientName),
 				Vendor:     identity.vendor, Product: identity.product, Serial: identity.serial, Location: identity.location,
 			}}
-			i.ends[way][name] = port.Address
+			i.ends[way][end(name)] = port.Address
 		}
 	}
 	return skipped
@@ -196,16 +192,16 @@ func (i inventory) links(ctx context.Context, r router) (map[link]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := map[direction]map[sequencer.Address]string{source: {}, destination: {}}
+	at := map[direction]map[sequencer.Address]end{source: {}, destination: {}}
 	for way, ends := range i.ends {
-		for name, address := range ends {
-			names[way][address] = name
+		for each, address := range ends {
+			at[way][address] = each
 		}
 	}
 	links := map[link]bool{}
 	for _, connection := range connections {
-		from, hasFrom := names[source][connection.From]
-		to, hasTo := names[destination][connection.To]
+		from, hasFrom := at[source][connection.From]
+		to, hasTo := at[destination][connection.To]
 		if hasFrom && hasTo {
 			links[link{from, to}] = true
 		}
@@ -224,6 +220,15 @@ func (i inventory) has(l link) bool {
 // address returns the two ends of a link that the inventory has.
 func (i inventory) address(l link) (from, to sequencer.Address) {
 	return i.ends[source][l.from], i.ends[destination][l.to]
+}
+
+// cards returns the numbers of the cards that have cables, in order.
+func (i inventory) cards() []int {
+	numbers := map[int]bool{}
+	for c := range i.cables {
+		numbers[c.Card] = true
+	}
+	return slices.Sorted(maps.Keys(numbers))
 }
 
 func (i inventory) hasCable(c cable) bool {

@@ -191,6 +191,27 @@ func TestADeletedConnectionDisconnectsAndGoesQuiet(t *testing.T) {
 	})
 }
 
+// The keyboard still plays the synthesizer, although nobody wants that
+// any more, and its MidiPort says so until the kernel lets go.
+func TestAConnectionThatTheKernelKeepsIsReported(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := playing(t)
+		w.router.setStuck(true)
+		w.api.remove(connectionsPath, "keys-to-synth")
+		settle()
+		if got := stored[midiPort](t, w.api, portsPath, keysPort).Status.Connections; len(got) != 1 || !got[0].Connected {
+			t.Errorf("the MidiPort reports %+v, want the connection that the kernel still has", got)
+		}
+		w.router.setStuck(false)
+		time.Sleep(nodeRetry + time.Second)
+		synctest.Wait()
+		w.expectDone(t, "disconnect "+keysToSynth, "silence 24:0")
+		if got := stored[midiPort](t, w.api, portsPath, keysPort).Status.Connections; len(got) != 0 {
+			t.Errorf("the MidiPort still reports %+v", got)
+		}
+	})
+}
+
 // Two objects for one pair are one connection, and it stays until both
 // are gone.
 func TestTwoObjectsForOnePairAreOneConnection(t *testing.T) {
