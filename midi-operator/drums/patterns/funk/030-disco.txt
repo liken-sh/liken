@@ -1,0 +1,12 @@
+# Kick on every beat, sixteenths on the hi-hat, and a hand clap.
+tempo 118
+
+bars 1 2 3 4
+hat   63.4 53.4 63.4 53.4
+open  ..7. ..7. ..7. ..7.
+kick  9... 8... 8... 8...
+clap  .... 6... .... 6...
+bars 1 2 3
+snare .... 8... .... 8...
+bar 4
+snare .... 8... .... 8.67

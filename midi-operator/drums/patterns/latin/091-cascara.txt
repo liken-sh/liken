@@ -1,0 +1,19 @@
+# The sticks play on the shell of the timbales. It takes two bars to say its
+# rhythm, and it fits a clave with three strokes in the first.
+tempo 180
+
+bars 1 3
+high-timbal 7.75 .6.5
+bars 2 4
+high-timbal 7.5. 75.6
+bars 1 2 3
+low-timbal ..4. ..6.
+bars 1 2 3 4
+pedal ..5. ..5.
+bars 1 3
+kick  ...6 ..6.
+bar 2
+kick  ...6 ....
+bar 4
+kick  ...6 ..7.
+low-timbal ..4. 6.77

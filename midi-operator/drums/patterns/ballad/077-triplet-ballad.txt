@@ -1,0 +1,15 @@
+# Three notes to each beat, as in the slow dances of the fifties.
+tempo 68
+late snare 8
+
+bars 1 2 3 4
+ride  644 544 644 544
+bars 1 3
+snare ... 7.. ... 7..
+kick  8.. ... 7.6 ...
+bar 2
+snare ... 7.. ... 7..
+kick  8.. ..5 7.6 ...
+bar 4
+snare ... 7.. ... 556
+kick  8.. ..5 7.. 6..

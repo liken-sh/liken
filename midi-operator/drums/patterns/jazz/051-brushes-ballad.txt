@@ -1,0 +1,17 @@
+# Very slow and soft. It's made for a brush kit, and works on any other.
+tempo 62
+swing 8 66
+late snare 10
+
+bars 1 2 3 4
+pedal .. 4. .. 4.
+bars 1 3
+snare 3. 42 3. 42
+kick  4. .. 3. ..
+bar 2
+snare 3. 42 32 42
+kick  4. .. .. .3
+ride  .. .. 3. ..
+bar 4
+snare ... ... .23 432
+kick  4.. ... 3.. ...

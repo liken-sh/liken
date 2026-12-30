@@ -1,0 +1,4 @@
+# What the click can play. A pattern without a meter plays in every meter.
+patterns:
+  - { name: count-in, program: 1 }
+  - { name: every-beat, program: 2 }

@@ -1,0 +1,14 @@
+# Two fills of one bar in triplets, and either works alone.
+tempo 140
+
+bar 1
+pedal ... 5.. ... 5..
+snare 634 ..3 634 ...
+high-tom ... 6.. ... 6..
+floor-tom ... ... ... ..7
+kick  ... .6. ... .6.
+bar 2
+ride  7.. ... ... ...
+pedal ... 5.. ... 5..
+snare ..5 5.. 545 5..
+kick  ... .6. ... .67

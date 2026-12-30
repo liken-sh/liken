@@ -1,0 +1,16 @@
+# The stick on the rim, soft enough for a voice and one guitar.
+tempo 70
+late rim 8
+
+bars 1 2 3
+hat   5.3. 4.3. 5.3. 4.3.
+bars 1 2 3 4
+rim   .... 7... .... 7...
+bars 1 3
+kick  7... .... 6... ....
+bar 2
+kick  7... ..4. 6... ....
+bar 4
+hat   5.3. 4.3. 5.3. 4...
+kick  7... .... 6.5. ....
+open  .... .... .... ..4.

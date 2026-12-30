@@ -1,0 +1,9 @@
+# The build reads only these files, so a change to the operator, to a test, or
+# to the README doesn't build the image again.
+*
+!go.mod
+!go.sum
+!drums/
+drums/**/*_test.go
+drums/README.md
+drums/Dockerfile*

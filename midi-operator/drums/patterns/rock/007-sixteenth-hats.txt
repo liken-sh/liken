@@ -1,0 +1,16 @@
+# Both hands play the hi-hat, and the right one leaves it for the snare.
+tempo 92
+late snare 4
+
+bars 1 2 3
+hat   7354 .354 6354 .354
+bars 1 2 3 4
+snare .... 8... .... 8...
+bars 1 3
+kick  8... ..7. ..8. ....
+bar 2
+kick  8..6 ..7. ..8. ....
+bar 4
+hat   7354 .354 6354 .3..
+kick  8..6 .... 8.7. ....
+open  .... .... .... ..6.

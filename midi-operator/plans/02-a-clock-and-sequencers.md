@@ -1,6 +1,8 @@
 # 02, A clock and sequencers
 
-Proposed on 2026-12-29. Nothing is built.
+Proposed on 2026-12-29. The router's two lists, one cable for a pair of ports, the count of
+free cables, the click, and the drums are built. The two kinds aren't.
+
 [Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea.
 
 A program in a pod can play a synthesizer today, but two programs can't play

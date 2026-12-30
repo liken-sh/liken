@@ -10,3 +10,8 @@ LICENSE
 Makefile
 coverage.out
 coverage.html
+smoke
+# The click and the drums are images of their own, and each has an ignore file
+# beside its Dockerfile.
+click
+drums

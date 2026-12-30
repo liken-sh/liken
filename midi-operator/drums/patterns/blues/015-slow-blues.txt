@@ -1,0 +1,17 @@
+# Twelve notes to the bar, very slow. Bar 4 turns around into the next line.
+tempo 60
+late snare 14
+
+bars 1 2 3
+hat   745 645 745 645
+snare ... 8.. ... 8..
+bars 1 3
+kick  8.. ..5 8.. ...
+bar 2
+kick  8.. ... 8.6 ..5
+bar 4
+hat   745 645 7.. ...
+snare ... 8.. .56 7..
+high-tom ... ... ... .7.
+floor-tom ... ... ... ..8
+kick  8.. ... 8.. 7..

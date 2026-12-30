@@ -1,0 +1,15 @@
+# Sixteenths on the hi-hat, ghost notes, and a kick that avoids beat 3.
+tempo 100
+late snare 5
+
+bars 1 2 3 4
+hat   7354 6354 7354 6354
+bars 1 3
+snare .... 8..2 .2.2 8...
+kick  9.7. .... ..8. .6..
+bar 2
+snare .... 8..2 .2.. 8..3
+kick  9.7. ..6. ..8. ....
+bar 4
+snare .... 8..2 .2.. 8.67
+kick  9.7. .... ..8. .7..

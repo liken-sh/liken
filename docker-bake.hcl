@@ -170,6 +170,8 @@ group "default" {
     "media-operator-capabilities",
     "media-operator-cli",
     "midi-operator",
+    "midi-operator-click",
+    "midi-operator-drums",
     "people-operator",
     "per-node-csi-driver",
     "studio-operator",
@@ -1468,6 +1470,40 @@ target "midi-operator" {
   tags       = ["ghcr.io/liken-sh/midi-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator:buildcache"]
   cache-to   = CACHE_WRITE == "midi-operator" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "midi-operator-click" {
+  description = "The click of midi-operator, a sequencer that plays a wood block on each beat of a MIDI clock."
+  context    = "midi-operator"
+  dockerfile = "click/Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/midi-operator-click:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator-click:buildcache"]
+  cache-to   = CACHE_WRITE == "midi-operator-click" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator-click:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "midi-operator-drums" {
+  description = "The drums of midi-operator, a sequencer that plays drum patterns from MIDI files on a MIDI clock."
+  context    = "midi-operator"
+  dockerfile = "drums/Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/midi-operator-drums:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator-drums:buildcache"]
+  cache-to   = CACHE_WRITE == "midi-operator-drums" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator-drums:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "people-operator" {

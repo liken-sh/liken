@@ -1,0 +1,24 @@
+# Snare and kick talk under a ride that changes from bar to bar, for a band
+# that plays fast lines.
+tempo 192
+swing 8 60
+early ride 3
+
+bars 1 2 3 4
+pedal .. 6. .. 6.
+bar 1
+ride  7. 85 7. 85
+snare .5 .. .5 ..
+kick  .. .. .. .6
+bar 2
+ride  75 8. 75 8.
+snare .. .5 .. 5.
+bar 3
+ride  7. 8. 75 85
+snare 4. .. .5 .5
+kick  .. .6 .. ..
+bar 4
+ride  75 8. 7. 8.
+snare .. 5. .. .6
+kick  .. .. .7 ..
+crash .. .. .5 ..

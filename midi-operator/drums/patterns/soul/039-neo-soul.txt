@@ -1,0 +1,17 @@
+# Heavy swing on the sixteenths, a late snare, and a kick that wanders.
+tempo 84
+swing 16 63
+late snare 14
+early kick 6
+
+bars 1 2 3 4
+hat   6.44 5.4. 6.44 5.4.
+bars 1 3
+snare .... 7..2 .2.. 7...
+kick  8..6 .... ..7. ...5
+bar 2
+snare .... 7... .2.2 7...
+kick  8... ..5. ...7 ....
+bar 4
+snare .... 7..2 .... 7.23
+kick  8..6 ..6. .7.. ....

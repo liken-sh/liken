@@ -1,0 +1,16 @@
+# The stick on the rim, and a kick with few notes, late at night.
+tempo 66
+late rim 12
+
+bars 1 2 3
+hat   5343 4343 5343 4343
+bars 1 2 3 4
+rim   .... 7... .... 7...
+bars 1 3
+kick  8... .... ..6. ....
+bar 2
+kick  8..5 .... ..6. ...4
+bar 4
+hat   5343 4343 5343 43..
+kick  8... ..5. ..6. ....
+open  .... .... .... ..4.

@@ -1,0 +1,14 @@
+# Two fills of one bar in triplets, and either works alone.
+tempo 120
+
+bar 1
+snare 8.5 8.5 567 ...
+high-tom ... ... ... 77.
+floor-tom ... ... ... ..8
+kick  8.. 7.. 7.. 7..
+bar 2
+hat   7.4 ... ... ...
+snare ... 9.. ..6 6..
+high-tom ... ..6 6.. ...
+floor-tom ... ... .7. .78
+kick  8.. ... ... 8..

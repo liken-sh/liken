@@ -1,0 +1,16 @@
+# The double shuffle: the snare hand plays every note of the hi-hat softly,
+# and hits hard on 2 and 4.
+tempo 126
+
+bar 1
+crash 7.. ... ... ...
+bars 1 2 3 4
+kick  8.. 6.. 7.. 6..
+bars 2 3 4
+hat   7.. ... ... ...
+bars 1 2 3
+hat   ..4 7.4 7.4 7.4
+snare 3.3 9.3 3.3 9.3
+bar 4
+hat   ..4 7.4 ... ...
+snare 3.3 9.3 667 789

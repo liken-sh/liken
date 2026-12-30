@@ -45,3 +45,20 @@ name = "midi-operator"
 description = "midi-operator, which connects MIDI instruments through the kernel's ALSA sequencer."
 file = "Dockerfile"
 contexts = { kubernetes = "kubernetes", notices = "notices" }
+
+# The two sequencers that a person can run on a MidiClock. Both are packages
+# of the operator's module, so their build context is the whole component, and
+# they import nothing from ../kubernetes.
+[[outputs.images]]
+name = "midi-operator-click"
+description = "The click of midi-operator, a sequencer that plays a wood block on each beat of a MIDI clock."
+file = "click/Dockerfile"
+contexts = { notices = "notices" }
+smoke = "midi-operator/smoke/sequencer.sh"
+
+[[outputs.images]]
+name = "midi-operator-drums"
+description = "The drums of midi-operator, a sequencer that plays drum patterns from MIDI files on a MIDI clock."
+file = "drums/Dockerfile"
+contexts = { notices = "notices" }
+smoke = "midi-operator/smoke/sequencer.sh"

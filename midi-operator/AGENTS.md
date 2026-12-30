@@ -72,6 +72,9 @@ claim on a missing device without limit.
 
 - `sequencer/` speaks to the kernel's ALSA sequencer and has no
   Kubernetes code. `silence.go` sends the note-off messages.
+- `click/` and `drums/` are programs of their own, each with an image. They
+  follow a MIDI clock, use only the standard library, and share no code with
+  the operator or each other. `drums/README.md` says how to add a pattern.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.
 - `links.go` has the connections that people asked for, the links in the

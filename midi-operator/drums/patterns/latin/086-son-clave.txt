@@ -1,0 +1,17 @@
+# Three strokes in one bar and two in the next. The congas and the maracas fit
+# between them.
+tempo 168
+
+bars 1 3
+claves 8..8 ..8.
+bars 2 4
+claves ..8. 8...
+bars 1 2 3 4
+shaker 6354 6354
+bars 1 2 3
+mute-conga 4373 43..
+open-conga .... ..77
+bar 4
+mute-conga 4373 ....
+open-conga .... .77.
+low-conga .... 6..7

@@ -1,0 +1,7 @@
+# The build reads only these files, so a change to the operator or to a test
+# doesn't build the image again.
+*
+!go.mod
+!go.sum
+!click/main.go
+!click/sequencer.yaml

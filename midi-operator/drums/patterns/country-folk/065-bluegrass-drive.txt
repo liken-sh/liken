@@ -1,0 +1,11 @@
+# Kick on the beat and the snare between, as a mandolin chops. Leave the rest
+# to the pickers.
+tempo 136
+early snare 3
+
+bars 1 2 3 4
+kick  7... 5... 6... 5...
+bars 1 2 3
+snare ..6. ..7. ..6. ..7.
+bar 4
+snare ..6. ..7. ..66 5678

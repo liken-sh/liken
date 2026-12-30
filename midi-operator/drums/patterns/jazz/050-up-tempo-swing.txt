@@ -1,0 +1,15 @@
+# Fast. The ride is nearly straight, and the rest stays out of its way.
+tempo 220
+swing 8 58
+early ride 3
+
+bars 1 2 3 4
+ride  7. 85 7. 85
+pedal .. 6. .. 6.
+bar 2
+snare .. .. .5 ..
+bar 3
+kick  .. .5 .. ..
+bar 4
+snare .4 .. 5. .4
+kick  .. .. .. 5.

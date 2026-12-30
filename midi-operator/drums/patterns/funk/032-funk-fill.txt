@@ -1,0 +1,13 @@
+# Two fills of one bar, and either works alone.
+tempo 100
+
+bar 1
+hat   7... .... .... ....
+snare ..66 .66. 66.6 6.88
+kick  8... 7..7 ..7. .7..
+bar 2
+hat   7.5. 6... .... ....
+snare .... 8..5 .... 5.88
+high-tom .... .... 66.. ....
+floor-tom .... .... ..7. .7..
+kick  8..7 ..7. ...7 ....

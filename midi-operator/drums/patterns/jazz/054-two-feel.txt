@@ -1,0 +1,15 @@
+# The hi-hat opens on 1 and 3 and closes on 2 and 4, as before there were
+# rides.
+tempo 116
+swing 8 65
+
+bars 1 2 3 4
+open  6. .4 6. .4
+hat   .. 6. .. 6.
+kick  6. .. 5. ..
+bar 2
+rim   .. .. .. 5.
+bar 3
+rim   .. .4 .. ..
+bar 4
+rim   .. 5. .5 ..

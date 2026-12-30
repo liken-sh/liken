@@ -1,0 +1,15 @@
+# A light shuffle with the stick on the rim, for a honky-tonk.
+tempo 130
+
+bars 1 2 3 4
+hat   6.4 5.4 6.4 5.4
+bars 1 3
+rim   ... 7.. ... 7..
+kick  8.. ... 7.. ...
+bar 2
+rim   ... 7.. ... 7..
+kick  8.. ... 7.. ..5
+bar 4
+rim   ... 7.. ... ...
+kick  8.. ... 7.. 7..
+snare ... ... ..5 6.7

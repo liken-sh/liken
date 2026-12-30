@@ -1,0 +1,14 @@
+# Boom on 1 and 3, the stick on the rim on 2 and 4.
+tempo 172
+swing 8 55
+
+bars 1 2 3 4
+hat   5. 63 5. 63
+rim   .. 7. .. 7.
+bars 1 3
+kick  8. .. 7. ..
+bar 2
+kick  8. .. 7. .5
+bar 4
+kick  8. .5 7. ..
+snare .. .. .. .5

@@ -1,0 +1,14 @@
+# The same on the snare as on a ride, at a walking tempo.
+tempo 122
+swing 8 65
+
+bars 1 2 3 4
+snare 4. 63 4. 63
+pedal .. 5. .. 5.
+bars 1 3
+kick  4. .. 3. ..
+bar 2
+kick  4. .. .4 ..
+bar 4
+kick  4. .. .. 45
+high-tom .. .. .. .4

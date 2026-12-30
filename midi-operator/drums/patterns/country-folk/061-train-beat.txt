@@ -1,0 +1,11 @@
+# Sixteenths on the snare that roll like a train, with the accents between the
+# beats.
+tempo 108
+
+bars 1 2 3 4
+kick  7... 6... 7... 6...
+pedal ..4. ..4. ..4. ..4.
+bars 1 2 3
+snare 3373 3373 3373 3383
+bar 4
+snare 3373 3373 3377 3788
