@@ -177,8 +177,10 @@ workstation, set its tempo to 96 and move the tracks so that this place is on a 
 - **When you stop the clock, the bars end there.** `endFrame` says where. The lines and the
   click of a song go on until its end. So if you can still be heard a minute later, the click
   is muted when the session opens as a song, and `M` on the click turns it on.
-- **The drums are a few milliseconds behind their bar,** because the messages, the
-  synthesizer, and the mixer each take some time.
+- **The drums are a little behind their bar,** often by 10 to 20 milliseconds, because the
+  messages, the synthesizer, and the mixer each take some time. The click of the song is on the
+  bar, so you can hear it just before each drum. Press `C` to mute the click, and play to the
+  recorded drums.
 - **The clock can't harm a session.** If it doesn't answer, `status.tempo` is missing or
   shorter, and the tracks are complete.
 
@@ -211,7 +213,7 @@ practice-room/2026-12-29-1515/
 
 Import them at the start of the tracks, as
 [the notes of a keyboard](https://liken.sh/recording/docs/guides/record-a-session/). They are at the time at which the
-`Sequencer` played them, so their sound in the tracks is a few milliseconds later.
+`Sequencer` played them, so their sound in the tracks is often 10 to 20 milliseconds later.
 
 - **The session saves the sequencers that are there when its second pod starts.** One that you
   create later is in the next session.

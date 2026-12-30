@@ -1,6 +1,7 @@
 # 109, Many pods play one session
 
-Proposed on 2026-12-29. The first two changes of shape under "The order" are built, and part 2 is too.
+Proposed on 2026-12-29. The first two changes of shape under "The order" are built, and so are the
+parts 1 and 2. A session on a real mixer has had both.
 
 A studio has people who play into a mixer. We want programs to play with them:
 drums, a bass, a pad, an arpeggio over a held chord. Each program will be a pod
@@ -117,7 +118,7 @@ Three plans improve the page of today and need no clock, so they come before all
 [pads as keys](../recording-operator/plans/completed/14-pads-as-keys.md), and the tuner. The parts
 after them, in their order:
 
-1. **[`midi-operator` plan 02](../midi-operator/plans/02-a-clock-and-sequencers.md):**
+1. **[`midi-operator` plan 02](../midi-operator/plans/completed/02-a-clock-and-sequencers.md):**
    `MidiClock`, `Sequencer`, and two sequencers for a hardware synthesizer, a click and
    drums. It begins with the router.
 2. **[`recording-operator` plan 12](../recording-operator/plans/completed/12-play-with-sequencers.md):**

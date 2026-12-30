@@ -1,9 +1,11 @@
 # 02, A clock and sequencers
 
-Proposed on 2026-12-29. The two kinds, the click, and the drums are built. The drills on a
-machine with a synthesizer haven't run.
+Proposed and built on 2026-12-29. "What ran on a synthesizer" at the end has the drills of
+2026-12-29 and 2026-12-30. These haven't run: a held chord for ten minutes while a session
+records, a restart of the matcher, the timing while a song is split, the first kick after a mute
+at 200, a sender that is killed, cables that are all in use, and a rollback of the node pod.
 
-[Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea.
+[Root plan 109](../../../plans/109-many-pods-play-one-session.md) has the whole idea.
 
 A program in a pod can play a synthesizer today, but two programs can't play
 together. Nothing gives them a common beat, and one pod can't send MIDI to
@@ -180,7 +182,7 @@ synthesizer. A restart of the drums would cut a chord that somebody holds. For a
 `Sequencer` it will end only the notes of its channel.
 
 A container that ends in a pod that stays leaves a note sounding today
-([the design](00-design.md#silencing-whats-left-behind)). The matcher will watch the pod
+([the design](../00-design.md#silencing-whats-left-behind)). The matcher will watch the pod
 and write the container's restarts into `status.restarts`. The node pod follows that and
 silences the channel.
 
@@ -217,7 +219,7 @@ for three cards from the start, because adding one later takes a restart of the 
 
 The operator will publish how many cables are free, for each of the two uses. This comes before the first
 `Sequencer`, because a recorder must know it before it asks for a port
-([`recording-operator` plan 12](../../recording-operator/plans/completed/12-play-with-sequencers.md)).
+([`recording-operator` plan 12](../../../recording-operator/plans/completed/12-play-with-sequencers.md)).
 
 ## Two sequencers
 
@@ -288,7 +290,7 @@ silence of one channel, two `Sequencer`s with names that look alike, and a pod t
 belongs to somebody else. The click and the drums run in a test on a clock from a pipe, and
 their notes are compared with what they should play.
 
-### What hasn't run
+### The drills
 
 These need a machine with cables and a synthesizer, in the order of what they'd tell us:
 
@@ -312,5 +314,23 @@ These need a machine with cables and a synthesizer, in the order of what they'd 
    know the connections of a clock, so the drums will stop, and it would connect a muted
    `Sequencer`. The keyboards and their recordings have to stay as they are.
 
-The mount of the image, the init container, and the admission of the pod haven't run on a
-cluster either.
+### What ran on a synthesizer
+
+On 2026-12-29 and 2026-12-30 the click, the drums, and the bass of
+[plan 03](03-a-bass-that-follows-chords.md) played a hardware synthesizer on a cluster, and we
+recorded its sound through a mixer.
+
+- **The pods start and play.** The mount of the image, the init container, the admission of the
+  pod, and the mode of the cable work.
+- **A held chord sounds on.** An organ sound held a chord for 14 seconds on its own part. We
+  killed the drums' container, muted the drums, and deleted the click's pod, each in a run of its
+  own. The chord stayed within 3 dB of its median and ended when its keys were let go.
+- **A killed container** was silent in about 0.3 s, and the new one came in on the beat 3.4 s
+  after the kill.
+- **A new node pod** in the middle of a bar cost no beat.
+- **Two sessions of a jam** have the notes of the drums and the bass. In the second one, all 191
+  notes were at most 0.5 ms from their tick.
+- **A client that didn't read its queue held up the clock.** In the first session, a test
+  program had subscribed to every cable and stopped reading. The drums fell behind after 6
+  seconds, and played the notes they owed when that program ended. That is the queue of 200
+  events above. A pod can't open `/dev/snd/seq`, so a `Sequencer` can't do it.

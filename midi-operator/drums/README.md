@@ -2,7 +2,7 @@
 
 The drums are a program that plays drum patterns on a MIDI clock, and an image,
 `midi-operator-drums`, that has the program and its patterns. A `Sequencer` runs
-it ([plan 02](../plans/02-a-clock-and-sequencers.md)). The program needs three
+it ([plan 02](../plans/completed/02-a-clock-and-sequencers.md)). The program needs three
 variables, and any container that has them can run it:
 
 | Variable | What it names |

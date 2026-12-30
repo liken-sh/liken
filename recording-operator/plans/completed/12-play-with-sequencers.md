@@ -1,12 +1,10 @@
 # 12, Play with sequencers
 
-Proposed on 2026-12-29, and all four builds were built on 2026-12-29. These drills haven't
-run, because they need a mixer and a synthesizer: the jam of ten minutes at the end of this
-plan, with the time that its session takes to start and the distance of each drum from its
-bar, and a session in which the stream for the notes opens the playback of a USB interface
-while it records.
+Proposed on 2026-12-29, and all four builds were built on 2026-12-29. "What ran on
+a mixer" at the end has the drills of 2026-12-30. The jam of ten minutes hasn't run, and
+neither has a comparison of how long a session takes to start with and without the clock.
 [Root plan 109](../../../plans/109-many-pods-play-one-session.md) has the whole idea, and
-[`midi-operator` plan 02](../../../midi-operator/plans/02-a-clock-and-sequencers.md) the
+[`midi-operator` plan 02](../../../midi-operator/plans/completed/02-a-clock-and-sequencers.md) the
 clock and the kind `Sequencer`.
 
 Somebody with a guitar wants drums. They press `J`, the page counts one bar, and the
@@ -236,3 +234,17 @@ On a machine with a mixer: a jam of ten minutes, with a session in the middle th
 while no cable is free, and with two changes of the tempo. We'll compare how long the
 session takes to start with and without the jam, and how far each drum in the files is
 from its bar. Then the maintainer plays.
+
+## What ran on a mixer
+
+On 2026-12-30, with a mixer of 18 channels on USB and a hardware synthesizer on MIDI:
+
+- **The clock started in the middle of a session.** The stream for the notes and the conductor
+  used the playback of the mixer while it recorded. The session of 44 s had no gap.
+- **A session of 28 s with the drums and the bass** had no gap, and all of their 191 notes were at
+  most 0.5 ms from the grid that the session saved.
+- **It opened as a song with its bars.** All 47 clicks of the song were 0.1 ms from that grid, and
+  a new layer began at the first sample of its bar.
+- **The drums sound 18 to 20 ms after their note.** The MIDI cable, the synthesizer, and the mixer
+  take that time. So the click of the song is ahead of the recorded drums by as much, and we
+  haven't decided whether the song should move its bars.

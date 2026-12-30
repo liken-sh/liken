@@ -2,7 +2,7 @@
 
 `recorder conduct` sends a MIDI clock at the speed of an audio interface, so that
 sequencers and drum machines play in time with recorded layers. The messages are the
-ones of [`MidiClock`](../../midi-operator/plans/02-a-clock-and-sequencers.md).
+ones of [`MidiClock`](../../midi-operator/plans/completed/02-a-clock-and-sequencers.md).
 
 `recording-operator` runs it in a pod of its own, with the claims for the mixer's
 `Sink` and for the `Destination` of a `MidiClock`. A second container of the pod,

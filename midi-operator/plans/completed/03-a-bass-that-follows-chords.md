@@ -1,10 +1,12 @@
 # 03, A bass that follows chords
 
-Proposed and built on 2026-12-29. The drills on a real instrument haven't run. The rendering
-at the end has.
+Proposed and built on 2026-12-29. The rendering at the end has run. On a synthesizer, a program
+that played chords on the keyboard's connections got the right root in 8 of 8 bars, with a melody
+above. A killed container was silent in half a second, and then until the next chord. The rest
+of the drills need somebody who plays.
 
 [Root plan 109](../../../plans/109-many-pods-play-one-session.md) has the whole idea, and [plan
-02](../02-a-clock-and-sequencers.md) the clock and the kind `Sequencer`.
+02](02-a-clock-and-sequencers.md) the clock and the kind `Sequencer`.
 
 The click and the drums hear only the clock, so they play the same whatever anybody else does.
 A bass can't. It has to know the chord, and the key of the song isn't enough for that. We'll

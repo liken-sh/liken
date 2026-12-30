@@ -72,7 +72,7 @@ claim on a missing device without limit.
 
 ### Clocks and sequencers
 
-[Plan 02](plans/02-a-clock-and-sequencers.md) has the reasons. A
+[Plan 02](plans/completed/02-a-clock-and-sequencers.md) has the reasons. A
 `MidiClock` and a `Sequencer` have a port that exists while no cable
 does. `wiringOf` in `links.go` says which cable stands for a name now,
 and the port is made from the declared object and never from the cable.
