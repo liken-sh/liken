@@ -210,6 +210,14 @@ impl Plan {
         (AHEAD.as_secs_f64() * f64::from(self.sample_rate) / BLOCK as f64).ceil() as i64
     }
 
+    /// Whether some of what the next seconds need isn't there.
+    fn is_behind(&self) -> bool {
+        let near = u64::from(self.sample_rate) * AHEAD.as_secs() / 2;
+        self.strips
+            .iter()
+            .any(|strip| strip.available(self.place) < near)
+    }
+
     /// The next block that a reader of this store can do. One that already has a
     /// part of its sound can wait, and the flag says so.
     fn nearest(&self, strip: &Strip, store: Store, now: Instant) -> Option<(bool, i64)> {
@@ -436,13 +444,15 @@ impl Shelf {
     /// `limit`. Work that can wait comes after them.
     pub fn wait_for_quiet(&self, limit: Duration) {
         let plan = lock(&self.shared.0);
-        let is_behind = |plan: &mut Plan| {
-            let near = u64::from(plan.sample_rate) * AHEAD.as_secs() / 2;
-            plan.strips
-                .iter()
-                .any(|strip| strip.available(plan.place) < near)
-        };
+        let is_behind = |plan: &mut Plan| plan.is_behind();
         let _ = self.shared.1.wait_timeout_while(plan, limit, is_behind);
+    }
+
+    /// Whether every file was looked for, and the readers have what the next
+    /// seconds need.
+    pub fn is_quiet(&self) -> bool {
+        let plan = lock(&self.shared.0);
+        plan.strips.iter().all(|strip| strip.is_checked()) && !plan.is_behind()
     }
 
     pub fn close(&self) {

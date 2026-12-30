@@ -4,6 +4,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -14,8 +15,9 @@ use crate::http::{
 use crate::player::board::{Board, Next};
 use crate::player::contract::{Command, Load, Mix};
 use crate::player::deck::{Deck, Refused};
+use crate::player::delay;
 use crate::player::shelf::{Shelf, yield_the_cpu, yield_the_disk};
-use crate::player::sounds;
+use crate::player::sounds::{self, Sounds};
 use crate::player::waves;
 use crate::session::Invalid;
 use crate::time::monotonic;
@@ -23,7 +25,8 @@ use crate::time::monotonic;
 /// The longest request: a song with some tens of thousands of pieces.
 const MOST_REQUEST_BYTES: u64 = 8 * 1024 * 1024;
 
-/// The sessions that `GET /sounds` reads at one time.
+/// The sessions that `GET /sounds` reads at one time, and the searches for a delay,
+/// with those that hang on a share and that nobody waits for any longer.
 const MOST_SEARCHES: usize = 2;
 
 #[derive(Clone)]
@@ -37,6 +40,10 @@ pub struct Server {
     states: Readers,
     waves: Readers,
     sounds: Readers,
+    delays: Readers,
+    /// How many songs were loaded or played. A search for a delay ends with the next
+    /// one, because playback comes first.
+    starts: Arc<AtomicU64>,
 }
 
 /// A status, and a line of text for whoever sent the request.
@@ -56,6 +63,8 @@ impl Server {
             states: Readers::default(),
             waves: Readers::default(),
             sounds: Readers::default(),
+            delays: Readers::default(),
+            starts: Arc::default(),
         }
     }
 
@@ -119,6 +128,9 @@ impl Server {
     fn put(&self, path: &str, body: &[u8]) -> Answer {
         let wrong = |error: Invalid| (WRONG, error.to_string());
         let done = (DONE, String::new());
+        if path != "/mix" {
+            self.starts.fetch_add(1, Ordering::Relaxed);
+        }
         let deck = || self.deck.lock().unwrap_or_else(PoisonError::into_inner);
         match path {
             "/load" => match Load::parse(body) {
@@ -181,14 +193,42 @@ impl Server {
         };
         yield_the_disk();
         yield_the_cpu();
-        let Some(found) = sounds::find(self.shelf.files(), &request) else {
+        let Some(mut found) = sounds::find(self.shelf.files(), &request) else {
             let why = "The session is neither in the outbox nor in the archive".into();
             return answer(&mut connect(), ("404 Not Found", why));
         };
+        let delay = self.delay(connection, request, &found);
+        (found.delay, found.delay_unfinished) = (delay.delay, delay.unfinished);
         let mut connection = connect();
         send_head(&mut connection, "application/json")?;
         send_line(&mut connection, &found)?;
         send_end(&mut connection)
+    }
+
+    fn delay(
+        &self,
+        connection: &TcpStream,
+        request: sounds::Request,
+        found: &Sounds,
+    ) -> delay::Answer {
+        if request.pods.is_none() {
+            return delay::Answer::default();
+        }
+        let before = self.starts.load(Ordering::Relaxed);
+        let running = self.delays.enter();
+        let Some(running) = running.filter(|_| self.delays.count() <= MOST_SEARCHES) else {
+            return delay::Answer::UNFINISHED;
+        };
+        let (files, found) = (self.shelf.files().clone(), found.clone());
+        let (shelf, starts) = (self.shelf.clone(), Arc::clone(&self.starts));
+        let is_playing = move || starts.load(Ordering::Relaxed) != before || !shelf.is_quiet();
+        delay::within(
+            delay::PATIENCE,
+            connection,
+            running,
+            is_playing,
+            move |is_over, best| delay::find(&files, &request, &found, is_over, best),
+        )
     }
 
     fn stream_waves(&self, connection: &TcpStream, query: &str) -> io::Result<()> {
@@ -421,8 +461,88 @@ mod tests {
         let request = "GET /sounds?recording=session";
         let want = r#"{"sampleRate":48000,"frames":100,"sounds":{"guitar":{"from":0,"to":100}}}"#;
         rig.check(request, "", "200 OK", want);
+        // Without an answer about the delay, the session opens all the same.
+        let of_a_jam = format!("{request}&pods=session-pods&podsDirectory=room/monday/pods");
+        rig.check(&of_a_jam, "", "200 OK", want);
+        let _hanging = [rig.server.delays.enter(), rig.server.delays.enter()];
+        let unfinished = want.replace("}}}", r#"}},"delayUnfinished":true}"#);
+        rig.check(&of_a_jam, "", "200 OK", &unfinished);
+        rig.check(request, "", "200 OK", want);
         let _held = [rig.server.sounds.enter(), rig.server.sounds.enter()];
         rig.check(request, "", BUSY, "Two sessions");
+    }
+
+    const OF_A_JAM: &str =
+        "GET /sounds?recording=session&pods=session-pods&podsDirectory=room/monday/pods";
+
+    #[test]
+    fn a_search_for_the_delay_makes_way_for_a_song() {
+        let rig = rig();
+        rig.disk
+            .track(Store::Outbox, "session", "guitar", 48_000, &[0.5; 100]);
+        // Nobody reads the layers here, so the player is behind.
+        rig.check("PUT /load", LOAD, DONE, "");
+        rig.check(OF_A_JAM, "", "200 OK", r#""delayUnfinished":true"#);
+        rig.check("DELETE /load", "", DONE, "");
+        let answer = rig.ask(OF_A_JAM, "");
+        assert!(!answer.contains("delayUnfinished"), "{answer}");
+    }
+
+    #[test]
+    fn a_search_for_the_delay_ends_when_a_song_starts_or_the_client_leaves() {
+        let rig = rig();
+        rig.disk
+            .track(Store::Outbox, "session", "guitar", 48_000, &[0.5; 100]);
+        let notes = rig.disk.files.archive.join("room/monday/pods");
+        std::fs::create_dir_all(&notes).unwrap();
+        // One file is left when every reader hangs.
+        std::fs::write(notes.join("last.mid"), "").unwrap();
+        let pipes: Vec<_> = (0..delay::READERS)
+            .map(|index| notes.join(format!("{index}.mid")))
+            .collect();
+        // Reading a pipe hangs, as a share can, until its writer is gone.
+        let hang = || -> Vec<std::fs::File> {
+            let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
+            let both = |pipe| {
+                rustix::fs::mkfifoat(rustix::fs::CWD, pipe, mode).unwrap();
+                std::fs::File::options().read(true).write(true).open(pipe)
+            };
+            pipes.iter().map(|pipe| both(pipe).unwrap()).collect()
+        };
+        let let_go = |writers: Vec<std::fs::File>| {
+            // A search that didn't open one yet finds nothing.
+            pipes
+                .iter()
+                .for_each(|pipe| std::fs::remove_file(pipe).unwrap());
+            drop(writers);
+        };
+        let searching = || {
+            while rig.server.delays.count() == 0 {
+                thread::yield_now();
+            }
+        };
+
+        let writers = hang();
+        let begun = std::time::Instant::now();
+        let mut client = TcpStream::connect(rig.address).unwrap();
+        write!(client, "{OF_A_JAM} HTTP/1.1\r\n\r\n").unwrap();
+        searching();
+        drop(client);
+        rig.server.sounds.wait(delay::PATIENCE * 2);
+        assert!(begun.elapsed() < delay::PATIENCE, "{:?}", begun.elapsed());
+        let_go(writers);
+        rig.server.delays.wait(delay::PATIENCE);
+
+        let writers = hang();
+        thread::scope(|scope| {
+            let asking = scope.spawn(|| rig.ask(OF_A_JAM, ""));
+            searching();
+            rig.check("PUT /load", LOAD, DONE, "");
+            rig.check("DELETE /load", "", DONE, "");
+            let_go(writers);
+            let answer = asking.join().unwrap();
+            assert!(answer.contains(r#""delayUnfinished":true"#), "{answer}");
+        });
     }
 
     #[test]

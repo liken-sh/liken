@@ -181,7 +181,7 @@ func (s *openedSong) fill(f facts) {
 		}
 		last = max(last, span.to)
 	}
-	rate, tempo := s.base.Spec.SampleRate, s.session.Status.OneTempo(max(first, 0))
+	rate, tempo := s.base.Spec.SampleRate, heardTempo(s.session.Status.OneTempo(max(first, 0)), f.soundDelay)
 	s.base.Spec.Click = clickOf(tempo)
 	begin, at := max(first, 0), int64(0)
 	if s.base.Spec.Click != nil && first >= 0 {

@@ -101,7 +101,7 @@ replaces the mix before, and applies within 50 ms.
 | --- | --- |
 | `layers` | How loud each layer is, by its `id`, from 0 to 1. A layer that isn't named is silent |
 | `click` | Absent in a song without a tempo |
-| `click.beatsPerMinute` | From 40 to 240. It counts the clicks |
+| `click.beatsPerMinute` | From 40 to 480. It counts the clicks |
 | `click.beats`, `click.unit` | The time signature. The first beat of a bar has a higher click. In 6/8, the fourth one is a little higher too |
 | `click.muted` | Whether nobody hears the click. A count-in is heard all the same |
 
@@ -259,10 +259,36 @@ session as a song. Nothing has to be loaded. `directory` is below `--archive`, a
 while the archive doesn't have the session. The answer is JSON, as in
 [`testdata/play-sounds.json`](testdata/play-sounds.json).
 
+For a session with notes of Sequencers, `control` adds `pods`, the name of their directory
+in the outbox, and `podsDirectory`, the one below `--archive`, as soon as there is one. A
+player from before these parameters ignores them.
+
 | Field | What it is |
 | --- | --- |
 | `sampleRate`, `frames` | The rate and the length of the files |
 | `sounds` | By the name of each file with sound in it, its first and last stretch of a second: `from` and `to`, in frames of the files. A second counts from -45 dBFS on |
+| `delay` | How many frames after its note a Sequencer sounds in the files. Absent when the player can't tell |
+| `delayUnfinished` | True when the player ended the search early, as in [`testdata/play-sounds-unfinished.json`](testdata/play-sounds-unfinished.json). A `delay` beside it is the best one so far, and another request can have a better one |
+
+`control` moves the bars of the song by `delay`, because everybody played to what they
+heard. Without it, the bars stay on the beats of `status.tempo`. `control` keeps an answer
+until it restarts, but one with `delayUnfinished` only until somebody leaves the session.
+
+- **The player compares notes with attacks.** For each Sequencer and each track with sound,
+  it reads up to 120 moments from the whole session, and looks for an attack from 3 ms before
+  the note to 45 ms after it. At least 12 attacks, and half of all that it found, have to be
+  within 3 ms of each other. Those of a person who plays along are further apart.
+- **The Sequencer with the most of these decides.** When several tracks have it, the
+  earliest one counts, because a microphone hears a loudspeaker later. The first 24 moments
+  of every track say which tracks are worth the rest, and which one comes first.
+- **It never holds up the answer for long.** The notes come from `notes.jsonl` in the outbox
+  or from the MIDI files in the archive. If they are missing or broken, the answer has no
+  `delay`. After 3 seconds, it has the best one so far. Up to 8 reads run at one time, because
+  a read from a share mostly waits. They are in threads of their own, with a low priority for
+  the CPU and the disk. No sound passes through these threads.
+- **Playback comes first.** The search ends for good when the client leaves, when a
+  `PUT /load` or a `PUT /play` arrives, or when the player doesn't have the next 5 seconds of
+  a loaded song. Only the reads that the disk already has, at most 8 short ones, still finish.
 
 It reads `overview.jsonl`, and the files themselves for a session without one. The status
 is 400 for a name that would leave its directory, 404 when the session isn't there, and

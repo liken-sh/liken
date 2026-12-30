@@ -168,21 +168,32 @@ kubectl -n music get recording practice-2026-12-29-151502 -o jsonpath='{.status.
 `frame` counts the samples of the files. Here, the first bar that begins in the files begins
 after 75,120 of them, which is 1.565 seconds at 48 kHz. To see the bars in an audio
 workstation, set its tempo to 96 and move the tracks so that this place is on a bar line.
+The MIDI files say 120 beats per minute, only to give their notes the right time. If your
+workstation keeps notes on their beats when the tempo changes, it moves them away from the
+sound. So import them at 120, and lock the notes to the time before you set 96.
 
 - **With `spec.layers`, the session opens as a song with bars.** Choose it in
   [the list of songs](https://liken.sh/recording/docs/guides/record-a-song-in-layers/#open-an-old-session-as-a-song).
 - **A new tempo, a new meter, and a new start each add an entry.** Such a session opens as
   a song without bars. A start that you stopped before the first sound of the session
   doesn't count, so a false start costs nothing.
+- **When the mixer is silent for a moment, the bars can move** by some milliseconds in the
+  files. An entry with the same tempo then says where they go on. The song page keeps the
+  bars of the first entry, so after that place its lines are off by as much.
 - **When you stop the clock, the bars end there.** `endFrame` says where. The lines and the
   click of a song go on until its end. So if you can still be heard a minute later, the click
   is muted when the session opens as a song, and `M` on the click turns it on.
-- **The drums are a little behind their bar,** often by 10 to 20 milliseconds, because the
-  messages, the synthesizer, and the mixer each take some time. The click of the song is on the
-  bar, so you can hear it just before each drum. Press `C` to mute the click, and play to the
-  recorded drums.
+- **The bars of the song are where you hear the drums.** A drum often sounds 10 to 20
+  milliseconds after its note, because the messages, the synthesizer, and the mixer each take
+  some time. When you open the session, the player measures that from the notes of the
+  sequencers and their sound in the tracks, and moves the bars and the click by it. It needs
+  about 15 seconds or more of a sequencer that is clear in a track. Without that, the click comes
+  just before each drum, and `C` mutes it. If your archive is very slow, the player can run out
+  of time, and it tries again when you open the session the next time. `status.tempo` and
+  `session.yaml` always have the beats of the clock itself, from before the delay.
 - **The clock can't harm a session.** If it doesn't answer, `status.tempo` is missing or
-  shorter, and the tracks are complete.
+  shorter, and the tracks are complete. It is also missing when nobody can tell any more
+  where the tempo changed, because wrong bars would be worse.
 
 ### The notes of the sequencers
 
@@ -237,6 +248,8 @@ kubectl -n music get recorder practice -o jsonpath='{.status.clock}{"\n"}'
 ```
 
 When a start did nothing, or the clock ended by itself, `reason` and `message` say why.
+A new pod of the conductor doesn't repeat a start: when the pod ends while the clock runs,
+the clock stops with the reason `ConductorRestarted`.
 
 - **A session doesn't touch the clock.** It runs on when a session starts or ends, and a
   session starts and records as well without it.

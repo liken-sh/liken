@@ -29,6 +29,9 @@ type facts struct {
 	// can find it out.
 	sounds   map[string]map[string]soundSpan
 	noSounds string
+	// soundDelay is how many frames after its note a Sequencer sounds in the session
+	// that is open. It is 0 when nobody knows.
+	soundDelay int64
 
 	room savedRoom
 	// sampleRate is the rate of the inputs, and of a new song.

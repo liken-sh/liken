@@ -9,6 +9,7 @@ pub mod compare;
 pub mod contract;
 pub mod curve;
 pub mod deck;
+pub mod delay;
 pub mod files;
 pub mod measure;
 pub mod mixdown;

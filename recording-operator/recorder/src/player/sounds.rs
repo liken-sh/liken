@@ -18,17 +18,24 @@ use crate::session::{is_directory, is_label};
 const QUIETEST: f64 = -45.0;
 
 /// The answer of `GET /sounds`.
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Sounds {
     pub sample_rate: u32,
     pub frames: u64,
     pub sounds: BTreeMap<String, Span>,
+    /// How many frames after its note a Sequencer sounds ([`super::delay`]). Absent
+    /// when nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay: Option<u64>,
+    /// Whether the search ended early, so another one can find a delay, or a better one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delay_unfinished: bool,
 }
 
 /// From the start of the first second with sound to the end of the last one,
 /// in frames of the files.
-#[derive(Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Span {
     pub from: u64,
@@ -36,10 +43,20 @@ pub struct Span {
 }
 
 /// The session that a client asked for.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Request {
-    uid: String,
-    directory: Option<String>,
+    pub uid: String,
+    pub directory: Option<String>,
+    pub pods: Option<Pods>,
+}
+
+/// Where the notes of the session's Sequencers are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pods {
+    /// The directory in the outbox.
+    pub name: String,
+    /// The one below the archive, when the archive has them.
+    pub directory: Option<String>,
 }
 
 impl Request {
@@ -48,11 +65,29 @@ impl Request {
         if !is_label(&uid.to_ascii_lowercase()) {
             return Err(format!("recording: {uid:?} isn't a uid"));
         }
-        let directory = parameter(query, "directory").filter(|value| !value.is_empty());
-        if directory.as_deref().is_some_and(|path| !is_directory(path)) {
-            return Err("directory: want a path below the archive".into());
+        let below = |name: &str| {
+            let directory = parameter(query, name).filter(|value| !value.is_empty());
+            if directory.as_deref().is_some_and(|path| !is_directory(path)) {
+                return Err(format!("{name}: want a path below the archive"));
+            }
+            Ok(directory)
+        };
+        let pods = parameter(query, "pods").filter(|value| !value.is_empty());
+        if let Some(name) = pods.as_deref()
+            && !is_label(&name.to_ascii_lowercase())
+        {
+            return Err(format!("pods: {name:?} isn't the name of a directory"));
         }
-        Ok(Self { uid, directory })
+        let directory = below("directory")?;
+        let of_pods = below("podsDirectory")?;
+        Ok(Self {
+            uid,
+            directory,
+            pods: pods.map(|name| Pods {
+                name,
+                directory: of_pods,
+            }),
+        })
     }
 }
 
@@ -111,6 +146,8 @@ fn search(
             sample_rate: track.sample_rate,
             frames: track.frames,
             sounds: BTreeMap::new(),
+            delay: None,
+            delay_unfinished: false,
         });
         let rate = u64::from(track.sample_rate);
         let level = |second: u64| match levels.get(&(second as usize)) {
@@ -151,6 +188,7 @@ mod tests {
     use std::fs;
 
     const EXAMPLE: &str = include_str!("../../testdata/play-sounds.json");
+    const UNFINISHED: &str = include_str!("../../testdata/play-sounds-unfinished.json");
     const RATE: usize = 8_000;
 
     /// A file of 5.5 seconds that is loud in some of them.
@@ -169,6 +207,7 @@ mod tests {
         Request {
             uid: "session".into(),
             directory: directory.map(str::to_owned),
+            pods: None,
         }
     }
 
@@ -187,8 +226,10 @@ mod tests {
 
     #[test]
     fn the_example_is_what_the_player_writes() {
-        let example: Sounds = serde_json::from_str(EXAMPLE).unwrap();
-        assert_eq!(serde_json::to_string(&example).unwrap(), EXAMPLE.trim_end());
+        for text in [EXAMPLE, UNFINISHED] {
+            let example: Sounds = serde_json::from_str(text).unwrap();
+            assert_eq!(serde_json::to_string(&example).unwrap(), text.trim_end());
+        }
     }
 
     #[test]
@@ -236,6 +277,9 @@ mod tests {
             "recording=..",
             "recording=a%2Fb",
             "recording=a&directory=../b",
+            "recording=a&pods=..",
+            "recording=a&pods=a%2Fb",
+            "recording=a&pods=b&podsDirectory=../b",
         ] {
             assert!(Request::parse(wrong).is_err(), "{wrong}");
         }

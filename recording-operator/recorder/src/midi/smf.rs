@@ -2,7 +2,9 @@
 //! the audio.
 //!
 //! The tempo is constant, so the notes line up with the WAV files in a DAW
-//! without a tempo map.
+//! without a tempo map. [`notes`] reads the notes of such a file.
+
+use crate::midi::{Action, action};
 
 /// The longest time between two events, in ticks. The format has at most 4
 /// groups of 7 bits for it. At 48 kHz that's 93 minutes.
@@ -140,6 +142,57 @@ pub fn track_header(length: u64) -> [u8; 8] {
     header
 }
 
+/// Returns the frames at which the notes of a file begin, in no order. Returns
+/// `None` for a file that isn't from here, or that another program saved, because
+/// its ticks can be something else.
+pub fn notes(file: &[u8], sample_rate: u32) -> Option<Vec<u64>> {
+    let mut rest = file.strip_prefix(b"MThd\0\0\0\x06\0\x01")?;
+    let _count = rest.split_off(..2)?;
+    if *rest.split_off(..2)? != division(sample_rate)?.0.to_be_bytes() {
+        return None;
+    }
+    let mut frames = Vec::new();
+    while !rest.is_empty() {
+        rest = rest.strip_prefix(b"MTrk")?;
+        let length = u32::from_be_bytes(*rest.split_off(..4)?.as_array()?);
+        let mut track = rest.split_off(..length as usize)?;
+        let mut frame = 0;
+        while !track.is_empty() {
+            frame += number(&mut track)?;
+            match *track.first()? {
+                status @ 0x80..0xF0 => {
+                    let length = if matches!(status, 0xC0..0xE0) { 2 } else { 3 };
+                    let message = track.split_off(..length)?;
+                    if let Some((_, Action::NoteOn { .. })) = action(message) {
+                        frames.push(frame);
+                    }
+                }
+                status @ (0xF0 | 0xF7 | 0xFF) => {
+                    // A meta event has its kind before the length.
+                    track.split_off(..if status == 0xFF { 2 } else { 1 })?;
+                    let length = number(&mut track)?;
+                    track.split_off(..length as usize)?;
+                }
+                _ => return None,
+            }
+        }
+    }
+    Some(frames)
+}
+
+/// Reads what [`Track::length`] wrote.
+fn number(bytes: &mut &[u8]) -> Option<u64> {
+    let mut number = 0;
+    for _ in 0..4 {
+        let byte = *bytes.split_off_first()?;
+        number = number << 7 | u64::from(byte & 0x7F);
+        if byte < 0x80 {
+            return Some(number);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +236,14 @@ mod tests {
         ]
         .concat();
         assert_eq!(file, want);
+
+        assert_eq!(notes(&file, 48_000), Some(vec![200]));
+        assert_eq!(notes(&file, 44_100), None, "another rate");
+        for length in 0..file.len() {
+            // A whole track before the cut is no fault.
+            let found = notes(&file[..length], 48_000);
+            assert!(found.is_none_or(|found| found.is_empty()), "{length} bytes");
+        }
     }
 
     #[test]

@@ -248,3 +248,7 @@ On 2026-12-30, with a mixer of 18 channels on USB and a hardware synthesizer on 
 - **The drums sound 18 to 20 ms after their note.** The MIDI cable, the synthesizer, and the mixer
   take that time. So the click of the song is ahead of the recorded drums by as much, and we
   haven't decided whether the song should move its bars.
+
+On the same day we decided that it does. The player measures the time between the notes of the
+Sequencers and their sound in the files, and `control` moves the bars of the song by it when a
+session is opened. In three sessions from that mixer it measured 18.2, 19.3, and 19.2 ms.

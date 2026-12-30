@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -37,6 +38,20 @@ type sessionSounds struct {
 		From int64 `json:"from"`
 		To   int64 `json:"to"`
 	} `json:"sounds"`
+	// Delay is how many frames after its note a Sequencer sounds. It is 0 when the
+	// player doesn't know, and from a player that has no such field.
+	Delay int64 `json:"delay"`
+	// DelayUnfinished means that the player ended the search early, so another one
+	// can find a delay, or a better one.
+	DelayUnfinished bool `json:"delayUnfinished"`
+}
+
+// foundSounds is what control keeps of it.
+type foundSounds struct {
+	spans map[string]soundSpan
+	delay int64
+	// unfinished is an answer for this opening of the session only.
+	unfinished bool
 }
 
 // soundFinder asks about the session that is open, and about no other one.
@@ -49,8 +64,8 @@ type soundFinder struct {
 
 	mu sync.Mutex
 	// known has the answers by the UID of the session. A session that is over
-	// never changes.
-	known map[string]map[string]soundSpan
+	// never changes. An unfinished one goes when somebody leaves the session.
+	known map[string]foundSounds
 	// asked is the session and the player of the request that runs, and leave
 	// ends it.
 	asked string
@@ -60,7 +75,7 @@ type soundFinder struct {
 }
 
 func newSoundFinder(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, changed func(), log func(string)) *soundFinder {
-	return &soundFinder{ctx: ctx, running: running, transport: transport, changed: changed, log: log, known: map[string]map[string]soundSpan{}, leave: func() {}}
+	return &soundFinder{ctx: ctx, running: running, transport: transport, changed: changed, log: log, known: map[string]foundSounds{}, leave: func() {}}
 }
 
 // find asks the player at an address about a session, until there is an answer or
@@ -69,8 +84,11 @@ func newSoundFinder(ctx context.Context, running *sync.WaitGroup, transport http
 func (s *soundFinder) find(address string, session *recording.Recording) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	maps.DeleteFunc(s.known, func(uid string, found foundSounds) bool {
+		return found.unfinished && (session == nil || session.Metadata.UID != uid)
+	})
 	asked := ""
-	if session != nil && address != "" && s.known[session.Metadata.UID] == nil {
+	if session != nil && address != "" && s.known[session.Metadata.UID].spans == nil {
 		asked = session.Metadata.UID + " " + address
 	}
 	if asked == s.asked {
@@ -83,10 +101,10 @@ func (s *soundFinder) find(address string, session *recording.Recording) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.leave = cancel
-	uid, directory := session.Metadata.UID, session.Status.Archive.Directory
+	uid, query := session.Metadata.UID, soundsQuery(session)
 	s.running.Go(func() {
 		defer cancel()
-		for ctx.Err() == nil && !s.ask(ctx, address, uid, directory) {
+		for ctx.Err() == nil && !s.ask(ctx, address, uid, query) {
 			select {
 			case <-ctx.Done():
 			case <-time.After(soundsRetry):
@@ -95,29 +113,46 @@ func (s *soundFinder) find(address string, session *recording.Recording) {
 	})
 }
 
-// take returns what is known, by the UID of the session, and why a session isn't.
-func (s *soundFinder) take(uid string) (known map[string]map[string]soundSpan, why string) {
+// soundsQuery names the files of a session, and those with the notes of its
+// Sequencers.
+func soundsQuery(session *recording.Recording) url.Values {
+	query := url.Values{"recording": {session.Metadata.UID}}
+	if directory := session.Status.Archive.Directory; directory != "" {
+		query.Set("directory", directory)
+	}
+	if podNotesBegan(session) {
+		query.Set("pods", ofPodNotes.key(session))
+		if directory := session.Status.Pods.Archive.Directory; directory != "" {
+			query.Set("podsDirectory", directory)
+		}
+	}
+	return query
+}
+
+// take returns what is known, by the UID of the session, how long after its note a
+// Sequencer sounds in it, and why nothing is known.
+func (s *soundFinder) take(uid string) (known map[string]map[string]soundSpan, delay int64, why string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if spans := s.known[uid]; spans != nil {
-		return map[string]map[string]soundSpan{uid: spans}, ""
+	if found := s.known[uid]; found.spans != nil {
+		return map[string]map[string]soundSpan{uid: found.spans}, found.delay, ""
 	}
 	if s.failed == uid {
 		why = s.why
 	}
-	return nil, why
+	return nil, 0, why
 }
 
 // ask sends one request, and returns false when it has to go out again.
-func (s *soundFinder) ask(ctx context.Context, address, uid, directory string) bool {
-	found, why, final := s.request(ctx, address, uid, directory)
+func (s *soundFinder) ask(ctx context.Context, address, uid string, query url.Values) bool {
+	found, why, final := s.request(ctx, address, query)
 	if ctx.Err() != nil {
 		return true
 	}
 	s.mu.Lock()
 	news := s.failed != uid || s.why != why
 	if found != nil {
-		s.known[uid] = found
+		s.known[uid] = *found
 	} else {
 		s.failed, s.why = uid, why
 	}
@@ -131,14 +166,10 @@ func (s *soundFinder) ask(ctx context.Context, address, uid, directory string) b
 
 // request returns the sounds, or why there are none. final means that another
 // request would get the same answer.
-func (s *soundFinder) request(ctx context.Context, address, uid, directory string) (found map[string]soundSpan, why string, final bool) {
+func (s *soundFinder) request(ctx context.Context, address string, query url.Values) (found *foundSounds, why string, final bool) {
 	const failure = "Couldn't tell which inputs have sound: "
 	ctx, cancel := context.WithTimeout(ctx, soundsPatience)
 	defer cancel()
-	query := url.Values{"recording": {uid}}
-	if directory != "" {
-		query.Set("directory", directory)
-	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/sounds?"+query.Encode(), nil)
 	if err != nil {
 		return nil, failure + err.Error(), true
@@ -162,9 +193,9 @@ func (s *soundFinder) request(ctx context.Context, address, uid, directory strin
 	if err := json.NewDecoder(response.Body).Decode(&said); err != nil {
 		return nil, failure + "the reply was cut off", false
 	}
-	found = map[string]soundSpan{}
+	found = &foundSounds{spans: map[string]soundSpan{}, delay: said.Delay, unfinished: said.DelayUnfinished}
 	for track, span := range said.Sounds {
-		found[track] = soundSpan{span.From, span.To}
+		found.spans[track] = soundSpan{span.From, span.To}
 	}
 	return found, "", true
 }

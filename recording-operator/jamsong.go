@@ -23,6 +23,19 @@ func clickOf(held *recording.TempoChange) *recording.Click {
 	return nil
 }
 
+// heardTempo returns the tempo of a session with its beats where the files have the
+// sound of a Sequencer. The clock's own beat is some milliseconds earlier: the note
+// leaves on it, and the synthesizer and the mixer take time. Everybody in the room
+// played to what they heard.
+func heardTempo(held *recording.TempoChange, delay int64) *recording.TempoChange {
+	if held == nil {
+		return nil
+	}
+	heard := *held
+	heard.Frame += delay
+	return &heard
+}
+
 // longestTail is how long people can be heard after the clock of a jam stopped, while
 // the click of its song still sounds. The bars and the click of a song go on until its
 // last layer ends, and somebody who plays on without the clock doesn't follow them.

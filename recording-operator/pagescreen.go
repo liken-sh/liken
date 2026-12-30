@@ -138,7 +138,7 @@ func (c *control) facts(now time.Time) facts {
 	if song := c.pages.song; song != nil {
 		f.unwritten = c.layers.songs.trouble(song.name)
 		if song.session != nil {
-			f.sounds, f.noSounds = c.layers.sounds.take(song.session.Metadata.UID)
+			f.sounds, f.soundDelay, f.noSounds = c.layers.sounds.take(song.session.Metadata.UID)
 		}
 	}
 	return f
