@@ -1,10 +1,12 @@
 # 12, Play with sequencers
 
-Proposed on 2026-12-29. Build 1, the conductor, and build 2, the page, were built on
-2026-12-29. The other two aren't. A room with a mixer and a synthesizer hasn't played with
-them yet.
-[Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea, and
-[`midi-operator` plan 02](../../midi-operator/plans/02-a-clock-and-sequencers.md) the
+Proposed on 2026-12-29, and all four builds were built on 2026-12-29. These drills haven't
+run, because they need a mixer and a synthesizer: the jam of ten minutes at the end of this
+plan, with the time that its session takes to start and the distance of each drum from its
+bar, and a session in which the stream for the notes opens the playback of a USB interface
+while it records.
+[Root plan 109](../../../plans/109-many-pods-play-one-session.md) has the whole idea, and
+[`midi-operator` plan 02](../../../midi-operator/plans/02-a-clock-and-sequencers.md) the
 clock and the kind `Sequencer`.
 
 Somebody with a guitar wants drums. They press `J`, the page counts one bar, and the
@@ -150,35 +152,53 @@ letter. The chart of the pitch goes on.
   has one. It has no tracks, so it learns to save a session without them. It shares the
   `Sink`'s claim and keeps a silent stream there for the interface's clock, and `alignTo` puts
   its notes on the session's time. So a session that starts from a `Recorder` with a clock
-  names that `Recorder`, and always gets `logClock`. These notes begin a few seconds after
-  the session. The session's recorder never claims a sequencer's port. When it did, a
-  missing cable would hold up its start for 10 seconds and then cost the notes of the
-  keyboard.
+  names that `Recorder`, in `spec.clock.recorder`, and always gets `logClock`. These notes
+  begin a few seconds after the session. The session's recorder never claims a sequencer's
+  port. When it did, a missing cable would hold up its start for 10 seconds and then cost the
+  notes of the keyboard. The pod of the notes waits for its cables as long as it takes, and
+  `PodsCaptured` says so.
+- **Its sequencers are chosen once,** when the session has audio and the first `Sequencer`
+  that follows the clock has a port, because a pod can't get another claim later. One that
+  comes after that is in the next session. Nothing here depends on when a `Sequencer`
+  plays, so one that listens and answers later needs no change.
 - **The tempo is saved.** The conductor reports each start, and every beat at which the tempo or
-  the meter changed, on the interface's clock, and at most the last 1,000 of them. The operator turns those into frames of the
-  session's files, and writes `Recording.status.tempo`, a list of `{ frame, beatsPerMinute,
-  beats, unit }`. Its first entry is the first bar that begins in the files, also when the
-  jam began earlier. `follow-clock` leaves the list out of its `GET /state` today, because a line
-  there has at most 64 KB, so this build adds a way for the operator to read it. The operator reads the recorder's clock again before each conversion,
-  because it is another one after an overrun. `session.yaml` gets the list too. When the conductor restarts, the
-  entries that nobody had read are lost, and nothing else.
+  the meter changed, on the interface's clock, and at most the last 1,000 of them.
+  `follow-clock` passes on the newest 200 in its `GET /state`, because a line there has at
+  most 64 KB. The operator follows that stream, so it reads each change as it comes and needs
+  no second path. It turns them into frames of the session's files with what the recorder
+  says each second about its own clock, and writes `Recording.status.tempo`, a list of
+  `{ frame, beatsPerMinute, beats, unit, startAt, bar, beat }`. The last three say which
+  beat of which start it was, because the bars of a song need that. When the clock stopped, the last
+  entry of that start has `endFrame`, and no bar comes after it. The first entry is
+  the first bar that begins in the files, also when the jam began earlier, and it can be the
+  count-in, the bar 0. `session.yaml` gets the list too. When the conductor restarts, the
+  entries that nobody had read are lost, and nothing else. A clock on another machine than
+  the recorder's gives no tempo, because the two have no time in common.
+
+A session that begins with a take of a song has no `spec.clock`. The take follows the click
+of its song, and the sequencers don't play.
 
 ## Build 4: a jam as a song
 
 A session with one tempo opens as a song with its click, its grid, and its bars. Place 0
 is then the last bar line before the first sound, and not the first sound itself. Each
-track with sound is a layer already, as today, so the drums are one.
+track with sound is a layer already, as today, so the drums are one. The click is on, as in
+every new song. A tempo or a meter that a song can't have opens without bars.
 
-A session whose tempo changed, or with two starts, opens without bars, as every session does today. Its
-numbers are in `status.tempo`, and the next plan makes bars from them.
+When people are heard for more than a minute after the clock stopped, the click begins muted,
+because a song's bars and its click can't end before the song does.
+
+A session whose tempo changed, or with two starts, opens without bars, as every session does
+today. Its numbers are in `status.tempo`, and the next plan makes bars from them. A start
+that ended before the first sound doesn't count, because nobody played to it. So `J`, a stop,
+and `J` again still give bars.
 
 ## What must not change
 
 The space bar, a session, a song, and the page work when the `MidiClock`, the conductor,
 or every `Sequencer` is missing or fails. A session starts as fast as without them, also
-when they have every virtual cable. For that, `midi-operator` says how many cables are free
-before a first `Sequencer` can exist, and keeps the first card for recordings. The operator then starts the recorder without its MIDI
-claim at once when there are too few, and `NotesCaptured` says why.
+when they have every virtual cable. For that, `midi-operator` keeps the first card for
+recordings, and the claim for the ports of the sequencers is never the session's.
 
 `AGENTS.md` lists what the keys write. This plan added the clock and the `Sequencer`, and
 `control` got the right to patch those two.
@@ -191,7 +211,7 @@ The next plan has the first two, and begins by changing the code that stands in 
   attempt makes one layer today, and the player doesn't say its tempo.
 - **A song with several tempos.** Five programs assume one.
 
-After that comes **a pattern for each section** ([plan 11](completed/11-names-and-sections-of-a-song.md)).
+After that comes **a pattern for each section** ([plan 11](11-names-and-sections-of-a-song.md)).
 
 ## What we set aside
 

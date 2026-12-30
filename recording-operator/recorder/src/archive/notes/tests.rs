@@ -6,7 +6,7 @@ use crate::copy::Naming;
 use crate::notes::score::tests::reader;
 use crate::report::{Reason, Report};
 use crate::session::Session;
-use crate::session::tests::WITH_INSTRUMENTS;
+use crate::session::tests::{OF_SEQUENCERS, WITH_INSTRUMENTS};
 
 /// A note at the frame 480, which is held until the audio ends.
 const LOG: &str = r#"{"run":{"frame":0}}
@@ -298,4 +298,19 @@ fn a_log_that_no_midi_file_can_hold_goes_to_the_archive() {
     assert!(report.complete, "{report:?}");
     assert_eq!(notes(&report), (0, Some(Reason::CopyFailed), true));
     assert_eq!(files(&fixture.target())["notes.jsonl"], LOG.as_bytes());
+}
+
+#[test]
+fn a_session_without_tracks_archives_the_notes_of_each_sequencer() {
+    let fixture = Fixture::of(Session::parse(OF_SEQUENCERS).unwrap());
+    write_log(&fixture, &LOG.replace("synth/keys", "drums/notes"));
+    let report = fixture.run();
+    assert!(report.complete && report.failed.is_empty(), "{report:?}");
+    let counts: Vec<_> = report.notes.iter().map(|each| each.count).collect();
+    assert_eq!(counts, [0, 1]);
+    assert!(report.started_at.is_some());
+    let archived: Vec<_> = files(&fixture.target()).into_keys().collect();
+    assert_eq!(archived, ["click.mid", "drums.mid", "session.yaml"]);
+    assert_eq!(fixture.summary()["frames"], 2050);
+    assert!(!fixture.source().exists());
 }

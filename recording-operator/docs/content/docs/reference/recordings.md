@@ -26,6 +26,7 @@ What to record and where to keep it. After you create the object, you can change
 | <span id="spec--markers"></span>`markers` | [\[\]object](#specmarkers) | no | Names for moments of the session. You can add, change, and remove them at any time, and also after the session. The archive's `session.yaml` has each one with its position in the audio. |
 | <span id="spec--playalong"></span>`playAlong` | [object](#specplayalong) | no | The song that you play along to. The session then saves it too, with each of its parts, in the directory `play-along` beside the tracks. The key that starts a session sets this field when the `Recorder` splits a song. If you leave it out, the session saves its own channels only. |
 | <span id="spec--song"></span>`song` | string | no | The name of a [`Song`](/docs/reference/songs/) in the same namespace that the session records takes for. The keys on the screen set it. A session like that goes on between the takes, and ends after 30 minutes in which nobody played and nobody pressed a key. It can't have `playAlong`. If you leave it out, only a person or `maxDuration` ends the session. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+| <span id="spec--clock"></span>`clock` | [object](#specclock) | no | The MIDI clock that you play to. `status.tempo` then says where in the files its bars begin. The key that starts a session sets this field when the `Recorder` has `spec.clock`, and a take of a song doesn't, because it follows the song's click. The session never waits for the clock, and never starts or stops it. If you leave it out, the session knows no tempo. |
 
 ### spec.channels
 
@@ -69,6 +70,14 @@ The song that you play along to. The session then saves it too, with each of its
 | --- | --- | --- | --- |
 | <span id="specplayalong--recorder"></span>`recorder` | string | yes | The name of a [`Recorder`](/docs/reference/recorders/) in the same namespace that has `spec.playAlong`. If its splitter isn't ready when the session starts, the session starts without the song, and the condition `PlayAlongCaptured` says so. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
 
+### spec.clock
+
+The MIDI clock that you play to. `status.tempo` then says where in the files its bars begin. The key that starts a session sets this field when the `Recorder` has `spec.clock`, and a take of a song doesn't, because it follows the song's click. The session never waits for the clock, and never starts or stops it. If you leave it out, the session knows no tempo.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclock--recorder"></span>`recorder` | string | yes | The name of a [`Recorder`](/docs/reference/recorders/) in the same namespace that has `spec.clock`. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
+
 ## status
 
 How the session is going. The operator writes it.
@@ -82,13 +91,30 @@ How the session is going. The operator writes it.
 | <span id="status--length"></span>`length` | string | no | How long each track is, such as `2h3m11s`. Compare it with how long you played, because `Continuous` doesn't cover audio that is missing at the end. Absent until the session is archived. |
 | <span id="status--samplerate"></span>`sampleRate` | integer | no | The sample rate of the tracks, in Hz. Absent until there is audio. |
 | <span id="status--frames"></span>`frames` | integer | no | How many samples each track has. Absent until the session ends. Until the archive has the session, it can be some seconds too low. |
+| <span id="status--tempo"></span>`tempo` | [\[\]object](#statustempo) | no | The tempo and the meter of the clock in `spec.clock`, and where they are in the files. The first entry is the first bar that begins in the files, also when somebody started the clock before the session. Each other entry is another start of the clock, or a beat from which on the tempo or the meter was another one. The bars go on from each entry until its `endFrame` or the next entry. A session with one entry opens on the screen as a song with bars. Absent when no bar began, when the clock is on another machine than the session's recorder, and when the operator couldn't ask the clock in time. It has the first 1000 entries. |
 | <span id="status--snapshot"></span>`snapshot` | [object](#statussnapshot) | no | The wiring of the `Studio` when the operator chose the session's audio interface. The whole session uses it. |
 | <span id="status--recorder"></span>`recorder` | string | no | How far the recorder's pod got. `Created` means that the operator created the pod, or is about to, and hasn't seen it run. `Started` means that it ran, so the outbox can have audio. Absent when no pod exists and none ever ran. One of: `Created`, `Started`. |
 | <span id="status--recorderaddress"></span>`recorderAddress` | string | no | Where the recorder serves its state and its levels, such as `10.42.0.17:8080`. Absent while no pod of the recorder runs. |
 | <span id="status--recorderports"></span>`recorderPorts` | []string | no | The MIDI ports that this recorder has. Each entry is the `request` of a port in `snapshot.instruments`. A port that wasn't there when the recorder started isn't in the list, and its notes aren't saved. Absent when the recorder has no MIDI port, and while no pod of the recorder runs. |
 | <span id="status--archive"></span>`archive` | [object](#statusarchive) | no | The progress of the archive. |
 | <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | How the recording of the song is going. The condition `PlayAlongCaptured` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons. |
+| <span id="status--pods"></span>`pods` | [object](#statuspods) | no | How the recording of the notes that `Sequencer`s play is going. The condition `PodsCaptured` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. Absent for a session without a clock, and until a `Sequencer` follows it. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. `PodsCaptured` is the same for the notes of the `Sequencer`s. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons. |
+
+### status.tempo[]
+
+The tempo and the meter of the clock in `spec.clock`, and where they are in the files. The first entry is the first bar that begins in the files, also when somebody started the clock before the session. Each other entry is another start of the clock, or a beat from which on the tempo or the meter was another one. The bars go on from each entry until its `endFrame` or the next entry. A session with one entry opens on the screen as a song with bars. Absent when no bar began, when the clock is on another machine than the session's recorder, and when the operator couldn't ask the clock in time. It has the first 1000 entries.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statustempo--frame"></span>`frame` | integer | yes | The place of the beat in the files, in samples from their start. It is where the clock was, and the sound of an instrument that follows it is some milliseconds later. |
+| <span id="statustempo--beatsperminute"></span>`beatsPerMinute` | number | yes | The tempo, in beats of the meter, so it counts eighths in 6/8. |
+| <span id="statustempo--beats"></span>`beats` | integer | yes | How many beats a bar has, the upper number of the meter. |
+| <span id="statustempo--unit"></span>`unit` | integer | yes | The note that is one beat, the lower number of the meter. |
+| <span id="statustempo--startat"></span>`startAt` | string | yes | Which start of the clock it was: the `spec.clock.startAt` of the `Recorder` then. |
+| <span id="statustempo--bar"></span>`bar` | integer | yes | The number of the bar since that start. The bar of the count-in is 0. |
+| <span id="statustempo--beat"></span>`beat` | integer | yes | The beat of that bar, counted from 1. |
+| <span id="statustempo--endframe"></span>`endFrame` | integer | no | The place at which the clock stopped. Only the last entry of a start has it. No beat is at it or later. Absent when another entry of the same start follows, while the clock runs, and when the clock ran until the end of the files or its program ended without a word. |
 
 ### status.snapshot
 
@@ -246,9 +272,44 @@ The last failed `Job`. Absent after a `Job` succeeds.
 | <span id="statusplayalongarchivefailure--attempts"></span>`attempts` | integer | yes | How many `Job`s failed in a row. |
 | <span id="statusplayalongarchivefailure--retryat"></span>`retryAt` | string | no | When the next `Job` starts. Absent for a failure that you have to fix first. Set the annotation `recording.liken.sh/retry-archive` after that. |
 
+### status.pods
+
+How the recording of the notes that `Sequencer`s play is going. The condition `PodsCaptured` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. Absent for a session without a clock, and until a `Sequencer` follows it.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuspods--sequencers"></span>`sequencers` | []string | no | The `Sequencer`s whose notes the session saves, each in `<name>.mid`. They are the ones that followed the clock when the first of them was there, after the session had audio. One that comes later isn't saved. |
+| <span id="statuspods--resourceclaimname"></span>`resourceClaimName` | string | no | The conductor's `ResourceClaim` for the `Sink`. The pod that saves the notes uses it too, for the clock of the mixer. |
+| <span id="statuspods--recorder"></span>`recorder` | string | no | How far the pod got that saves the notes, with the same values as `status.recorder`. Absent when no pod exists and none ever ran. One of: `Created`, `Started`. |
+| <span id="statuspods--startedat"></span>`startedAt` | string | no | The time at which the files begin, which is the first sample of the session's tracks. Absent until the pod listens. |
+| <span id="statuspods--archive"></span>`archive` | [object](#statuspodsarchive) | no | The progress of the notes' archive. It starts after the archive has the session. |
+
+#### status.pods.archive
+
+The progress of the notes' archive. It starts after the archive has the session.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuspodsarchive--directory"></span>`directory` | string | no | The directory in the archive claim, such as `practice-room/2026-12-21-1915/pods`. Absent when nothing was recorded. |
+| <span id="statuspodsarchive--markers"></span>`markers` | string | no | The SHA-256 hash of the session's markers when the notes were archived. Their `session.yaml` doesn't have them. Absent until every file is archived. |
+| <span id="statuspodsarchive--job"></span>`job` | string | no | The UID of the last `Job` whose result is in this status. |
+| <span id="statuspodsarchive--failure"></span>`failure` | [object](#statuspodsarchivefailure) | no | The last failed `Job`. Absent after a `Job` succeeds. |
+
+#### status.pods.archive.failure
+
+The last failed `Job`. Absent after a `Job` succeeds.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuspodsarchivefailure--command"></span>`command` | string | yes | What the `Job` was doing. One of: `archive`, `discard`. |
+| <span id="statuspodsarchivefailure--reason"></span>`reason` | string | yes | The reason of the failure, which is also the reason of the `PodsCaptured` condition. |
+| <span id="statuspodsarchivefailure--message"></span>`message` | string | yes | What went wrong. |
+| <span id="statuspodsarchivefailure--attempts"></span>`attempts` | integer | yes | How many `Job`s failed in a row. |
+| <span id="statuspodsarchivefailure--retryat"></span>`retryAt` | string | no | When the next `Job` starts. Absent for a failure that you have to fix first. Set the annotation `recording.liken.sh/retry-archive` after that. |
+
 ### status.conditions[]
 
-`Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons.
+`Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. `PodsCaptured` is the same for the notes of the `Sequencer`s. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

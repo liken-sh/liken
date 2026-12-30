@@ -4,8 +4,8 @@ package main
 // archive, and runs again after the markers change. The other deletes the
 // files of a session that a person doesn't want.
 //
-// The operator runs one Job of a session at a time, and starts the next
-// one only when the last one and its pods are gone. The recorder's lock on
+// The operator runs one Job at a time for each set of files (backingfiles.go), and
+// starts the next one only when the last one and its pods are gone. The recorder's lock on
 // the session's directory would also keep two apart, but a file lock on a
 // network volume depends on the server.
 

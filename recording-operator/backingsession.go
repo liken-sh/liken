@@ -36,11 +36,7 @@ func (c *cluster) addBacking(r *recording.Recording, taken *recording.Snapshot) 
 	for _, part := range offered.Parts {
 		taken.PlayAlong.Parts = append(taken.PlayAlong.Parts, part.Name)
 	}
-	return []conditions.Condition{backingPending("The recording of the song starts once the session has audio")}
-}
-
-func backingPending(why string) conditions.Condition {
-	return conditions.Condition{Type: conditionPlayAlongCaptured, Status: conditions.Unknown, Reason: reasonSongPending, Message: why}
+	return []conditions.Condition{secondPending(backingTrack{}, "The recording of the song starts once the session has audio")}
 }
 
 // backingTracks returns the tracks of a song: both sides of the whole song, and
@@ -86,7 +82,7 @@ const keptFor = time.Hour
 func backingSession(r *recording.Recording) sessionFile {
 	from := r.Status.Snapshot.PlayAlong
 	file := sessionFile{
-		UID: backingUID(r), Name: r.Metadata.Name, Studio: r.Spec.Studio, Directory: recorderSession(r, nil).Directory + "/" + backingSuffix,
+		UID: ofBacking.key(r), Name: r.Metadata.Name, Studio: r.Spec.Studio, Directory: recorderSession(r, nil).Directory + "/" + backingSuffix,
 		Tracks: []sessionTrack{}, Groups: []recording.Group{}, Markers: []recording.Marker{},
 		Wiring: sessionWiring{Source: from.Node, Channels: []recording.Channel{}},
 		Node:   from.Node, AlignTo: r.Metadata.UID,

@@ -94,6 +94,8 @@ spec:
                   message: "playAlong can't change: create a new Recording"
                 - rule: "has(self.song) == has(oldSelf.song) && (!has(self.song) || self.song == oldSelf.song)"
                   message: "song can't change: create a new Recording"
+                - rule: "has(self.clock) == has(oldSelf.clock) && (!has(self.clock) || self.clock == oldSelf.clock)"
+                  message: "clock can't change: create a new Recording"
                 - rule: "!has(self.song) || !has(self.playAlong)"
                   message: "a session for a song can't save playAlong too: leave one of them out"
               properties:
@@ -261,6 +263,25 @@ spec:
                     takes, and ends after 30 minutes in which nobody played and
                     nobody pressed a key. It can't have `playAlong`. If you leave
                     it out, only a person or `maxDuration` ends the session.
+                clock:
+                  type: object
+                  required: [recorder]
+                  description: >-
+                    The MIDI clock that you play to. `status.tempo` then says
+                    where in the files its bars begin. The key that starts a
+                    session sets this field when the `Recorder` has `spec.clock`,
+                    and a take of a song doesn't, because it follows the song's click.
+                    The session never waits for the clock, and never starts or
+                    stops it. If you leave it out, the session knows no tempo.
+                  properties:
+                    recorder:
+                      type: string
+                      minLength: 1
+                      maxLength: 253
+                      pattern: '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$'
+                      description: >-
+                        The name of a [`Recorder`](/docs/reference/recorders/) in
+                        the same namespace that has `spec.clock`.
             status:
               type: object
               description: "How the session is going. The operator writes it."
@@ -313,6 +334,59 @@ spec:
                     How many samples each track has. Absent until the session
                     ends. Until the archive has the session, it can be some
                     seconds too low.
+                tempo:
+                  type: array
+                  maxItems: 1000
+                  description: >-
+                    The tempo and the meter of the clock in `spec.clock`, and
+                    where they are in the files. The first entry is the first bar
+                    that begins in the files, also when somebody started the clock
+                    before the session. Each other entry is another start of the
+                    clock, or a beat from which on the tempo or the meter was
+                    another one. The bars go on from each entry until its
+                    `endFrame` or the next entry. A session with one entry opens on the screen as a song
+                    with bars. Absent when no bar began, when the clock is on
+                    another machine than the session's recorder, and when the
+                    operator couldn't ask the clock in time. It has the first 1000
+                    entries.
+                  items:
+                    type: object
+                    required: [frame, beatsPerMinute, beats, unit, startAt, bar, beat]
+                    properties:
+                      frame:
+                        type: integer
+                        format: int64
+                        description: >-
+                          The place of the beat in the files, in samples from
+                          their start. It is where the clock was, and the sound of
+                          an instrument that follows it is some milliseconds later.
+                      beatsPerMinute:
+                        type: number
+                        description: "The tempo, in beats of the meter, so it counts eighths in 6/8."
+                      beats:
+                        type: integer
+                        description: "How many beats a bar has, the upper number of the meter."
+                      unit:
+                        type: integer
+                        description: "The note that is one beat, the lower number of the meter."
+                      startAt:
+                        type: string
+                        description: "Which start of the clock it was: the `spec.clock.startAt` of the `Recorder` then."
+                      bar:
+                        type: integer
+                        description: "The number of the bar since that start. The bar of the count-in is 0."
+                      beat:
+                        type: integer
+                        description: "The beat of that bar, counted from 1."
+                      endFrame:
+                        type: integer
+                        format: int64
+                        description: >-
+                          The place at which the clock stopped. Only the last
+                          entry of a start has it. No beat is at it or later. Absent
+                          when another entry of the same start follows, while the
+                          clock runs, and when the clock ran until the end of the
+                          files or its program ended without a word.
                 snapshot:
                   type: object
                   description: >-
@@ -635,6 +709,85 @@ spec:
                                 When the next `Job` starts. Absent for a failure that
                                 you have to fix first. Set the annotation
                                 `recording.liken.sh/retry-archive` after that.
+                pods:
+                  type: object
+                  description: >-
+                    How the recording of the notes that `Sequencer`s play is going.
+                    The condition `PodsCaptured` has the summary. Nothing here changes
+                    `phase`, `Capturing`, or `Archived`. Absent for a session without
+                    a clock, and until a `Sequencer` follows it.
+                  properties:
+                    sequencers:
+                      type: array
+                      description: >-
+                        The `Sequencer`s whose notes the session saves, each in
+                        `<name>.mid`. They are the ones that followed the clock when the
+                        first of them was there, after the session had audio. One that
+                        comes later isn't saved.
+                      items:
+                        type: string
+                    resourceClaimName:
+                      type: string
+                      description: >-
+                        The conductor's `ResourceClaim` for the `Sink`. The pod that
+                        saves the notes uses it too, for the clock of the mixer.
+                    recorder:
+                      type: string
+                      enum: [Created, Started]
+                      description: >-
+                        How far the pod got that saves the notes, with the same
+                        values as `status.recorder`. Absent when no pod exists and
+                        none ever ran.
+                    startedAt:
+                      type: string
+                      format: date-time
+                      description: >-
+                        The time at which the files begin, which is the first sample
+                        of the session's tracks. Absent until the pod listens.
+                    archive:
+                      type: object
+                      description: "The progress of the notes' archive. It starts after the archive has the session."
+                      properties:
+                        directory:
+                          type: string
+                          description: >-
+                            The directory in the archive claim, such as
+                            `practice-room/2026-12-21-1915/pods`. Absent
+                            when nothing was recorded.
+                        markers:
+                          type: string
+                          description: >-
+                            The SHA-256 hash of the session's markers when the notes
+                            were archived. Their `session.yaml` doesn't have
+                            them. Absent until every file is archived.
+                        job:
+                          type: string
+                          description: "The UID of the last `Job` whose result is in this status."
+                        failure:
+                          type: object
+                          description: "The last failed `Job`. Absent after a `Job` succeeds."
+                          required: [command, reason, message, attempts]
+                          properties:
+                            command:
+                              type: string
+                              enum: [archive, discard]
+                              description: "What the `Job` was doing."
+                            reason:
+                              type: string
+                              description: "The reason of the failure, which is also the reason of the `PodsCaptured` condition."
+                            message:
+                              type: string
+                              description: "What went wrong."
+                            attempts:
+                              type: integer
+                              description: "How many `Job`s failed in a row."
+                            retryAt:
+                              type: string
+                              format: date-time
+                              description: >-
+                                When the next `Job` starts. Absent for a failure that
+                                you have to fix first. Set the annotation
+                                `recording.liken.sh/retry-archive` after that.
                 conditions:
                   type: array
                   x-kubernetes-list-type: map
@@ -649,7 +802,8 @@ spec:
                     recorder lost audio that it had saved. `Archived` is `True` when the archive has every file
                     and the current markers. `PlayAlongCaptured` is only about
                     the song that you play along to: it is `True` while the song
-                    is being saved, and after the archive has it. The guide
+                    is being saved, and after the archive has it. `PodsCaptured` is
+                    the same for the notes of the `Sequencer`s. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/)
                     explains the reasons.
                   items:

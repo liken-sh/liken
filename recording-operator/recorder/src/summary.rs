@@ -198,6 +198,8 @@ struct Summary<'a> {
     instruments: Vec<InstrumentEntry<'a>>,
     groups: &'a [Group],
     markers: Vec<MarkerEntry<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tempo: Vec<TempoEntry<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     aligned_to: Option<AlignedEntry<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -258,6 +260,23 @@ struct MarkerEntry<'a> {
     offset: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     offset_frames: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TempoEntry<'a> {
+    offset: String,
+    offset_frames: u64,
+    beats_per_minute: f64,
+    beats: u32,
+    unit: u32,
+    bar: u32,
+    beat: u32,
+    start_at: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_offset: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_offset_frames: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -413,6 +432,14 @@ const ALIGNED_EXPLANATION: &str = "\
 # milliseconds away from its place.
 ";
 
+/// What a summary with a tempo says too.
+const TEMPO_EXPLANATION: &str = "\
+# Somebody played to a clock. An entry of `tempo` is a beat from which on it had
+# that tempo, and `offset` is its place in the files. `beatsPerMinute` counts the
+# beats of the meter. `bar` counts from `startAt`, when somebody started the clock.
+# The clock stopped at `endOffset`. Without it, the beats go on until the next entry.
+";
+
 /// What a summary with the takes of a song says too.
 const SONG_EXPLANATION: &str = "\
 # A take is a stretch of these files. `offset` is its start in them, and `at`
@@ -498,6 +525,24 @@ pub fn write(
             .collect(),
         groups: &session.groups,
         markers,
+        tempo: session
+            .tempo
+            .iter()
+            .filter(|change| change.frame < audio.frames)
+            .map(|change| (change, change.end_frame.filter(|end| *end < audio.frames)))
+            .map(|(change, end)| TempoEntry {
+                offset: time(change.frame),
+                offset_frames: change.frame,
+                beats_per_minute: change.beats_per_minute,
+                beats: change.beats,
+                unit: change.unit,
+                bar: change.bar,
+                beat: change.beat,
+                start_at: &change.start_at,
+                end_offset: end.map(time),
+                end_offset_frames: end,
+            })
+            .collect(),
         aligned_to: session
             .align_to
             .as_deref()
@@ -547,8 +592,13 @@ pub fn write(
         Alignment::None => "",
         _ => ALIGNED_EXPLANATION,
     };
+    let tempo = if summary.tempo.is_empty() {
+        ""
+    } else {
+        TEMPO_EXPLANATION
+    };
     let song = session.song.as_ref().map_or("", |_| SONG_EXPLANATION);
-    Ok(format!("{EXPLANATION}{more}{aligned}{song}{yaml}").into_bytes())
+    Ok(format!("{EXPLANATION}{more}{aligned}{tempo}{song}{yaml}").into_bytes())
 }
 
 /// The form in which an audio editor shows a time, such as `1:02:03.456`.
@@ -570,7 +620,9 @@ mod tests {
     use crate::copy;
     use crate::gaps::Line;
     use crate::session::Marker;
-    use crate::session::tests::{EXAMPLE, OF_A_BACKING_TRACK, WITH_INSTRUMENTS, WITH_LAYERS};
+    use crate::session::tests::{
+        EXAMPLE, OF_A_BACKING_TRACK, WITH_A_CLOCK, WITH_INSTRUMENTS, WITH_LAYERS,
+    };
     use crate::wav;
 
     /// The audio that testdata/gaps.jsonl describes, from a sound card that
@@ -724,6 +776,27 @@ mod tests {
             include_str!("../testdata/session-layers.yaml")
         );
         assert_eq!(parse(&written).unwrap().sums, sums);
+    }
+
+    #[test]
+    fn the_summary_of_a_session_with_a_clock_says_where_its_bars_begin() {
+        let mut session = Session::parse(WITH_A_CLOCK).unwrap();
+        let written = |session: &Session| {
+            let sums = sums_of(session);
+            let notes = NotesSums::new();
+            let yaml = write(session, &audio(), &sums, &notes, Alignment::None).unwrap();
+            String::from_utf8(yaml).unwrap()
+        };
+        let example = include_str!("../testdata/session-tempo.yaml");
+        assert_eq!(written(&session), example);
+
+        // A beat after the last frame isn't in the files, and a stop isn't either.
+        let mut late = session.tempo[0].clone();
+        late.frame = audio().frames;
+        session.tempo[1].end_frame = Some(audio().frames);
+        session.tempo.push(late);
+        let end = "  endOffset: 0:10:04.065\n  endOffsetFrames: 28995120\n";
+        assert_eq!(written(&session), example.replace(end, ""));
     }
 
     #[test]

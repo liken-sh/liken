@@ -37,6 +37,10 @@ const (
 	// with it.
 	conditionPlayAlongCaptured = "PlayAlongCaptured"
 
+	// conditionPodsCaptured is only on a Recording that saves the notes of
+	// Sequencers. Like PlayAlongCaptured, it changes nothing else.
+	conditionPodsCaptured = "PodsCaptured"
+
 	// conditionClockReady is only on a Recorder that can send a MidiClock.
 	conditionClockReady = "ClockReady"
 )
@@ -183,6 +187,14 @@ const (
 	reasonSavingSong       = "SavingSong"
 	reasonSplitterNotReady = "SplitterNotReady"
 	reasonOutboxNotShared  = "OutboxNotShared"
+)
+
+// The reasons of PodsCaptured, beside the recorder's own and the ones that it shares
+// with NotesCaptured and PlayAlongCaptured.
+const (
+	reasonSequencersPending = "SequencersPending"
+	reasonSavingSequencers  = "SavingSequencers"
+	reasonConductorNotReady = "ConductorNotReady"
 )
 
 // The reasons of ClockReady, beside AccessMissing and the ones that it shares with

@@ -27,6 +27,9 @@ pub struct Session {
     /// Whose notes to save.
     #[serde(default)]
     pub instruments: Vec<Instrument>,
+    /// Where a clock that somebody played to had which tempo.
+    #[serde(default)]
+    pub tempo: Vec<TempoChange>,
     /// Whether the gap log says where the first frame is on PipeWire's clock.
     /// Another session with `align_to` needs that.
     #[serde(default)]
@@ -107,6 +110,26 @@ pub struct Take {
     pub over: Option<String>,
     /// Whether the layer plays this take.
     pub plays: bool,
+}
+
+/// A beat from which on the session has a tempo. Only `session.yaml` has it.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TempoChange {
+    /// The frame of the files with that beat.
+    pub frame: u64,
+    pub beats_per_minute: f64,
+    pub beats: u32,
+    pub unit: u32,
+    /// The start of the clock, which its bars count from.
+    pub start_at: String,
+    /// 0 is the count-in.
+    pub bar: u32,
+    /// From 1.
+    pub beat: u32,
+    /// Where the clock stopped. Only the last entry of a start can have it.
+    #[serde(default)]
+    pub end_frame: Option<u64>,
 }
 
 /// The space for some audio at the sample rate of the session.
@@ -276,8 +299,11 @@ impl Session {
                 self.directory
             )));
         }
-        if self.tracks.is_empty() {
-            return Err(Invalid("tracks: got none, want at least one".into()));
+        let has_only_notes = !self.instruments.is_empty() && self.align_to.is_some();
+        if self.tracks.is_empty() && !has_only_notes {
+            return Err(Invalid(
+                "tracks: got none, want at least one, or instruments and alignTo".into(),
+            ));
         }
         let mut names = BTreeSet::new();
         for (index, track) in self.tracks.iter().enumerate() {
@@ -363,6 +389,8 @@ pub mod tests {
     pub const EXAMPLE: &[u8] = include_bytes!("../testdata/session.json");
     pub const OF_A_BACKING_TRACK: &[u8] = include_bytes!("../testdata/session-play-along.json");
     pub const WITH_LAYERS: &[u8] = include_bytes!("../testdata/session-layers.json");
+    pub const OF_SEQUENCERS: &[u8] = include_bytes!("../testdata/session-pods.json");
+    pub const WITH_A_CLOCK: &[u8] = include_bytes!("../testdata/session-tempo.json");
     pub const WITH_INSTRUMENTS: &[u8] = include_bytes!("../testdata/session-instruments.json");
 
     /// The example with one value replaced. The path is a JSON pointer.
@@ -426,6 +454,49 @@ pub mod tests {
                 .unwrap()
                 .log_clock
         );
+    }
+
+    #[test]
+    fn the_example_of_the_sequencers_has_notes_and_no_track() {
+        let session = Session::parse(EXAMPLE).unwrap();
+        let notes = Session::parse(OF_SEQUENCERS).unwrap();
+        assert_eq!(notes.align_to.as_ref(), Some(&session.uid));
+        assert_eq!(notes.directory, format!("{}/pods", session.directory));
+        let files: Vec<_> = notes
+            .instruments
+            .iter()
+            .map(Instrument::file_name)
+            .collect();
+        assert_eq!(
+            (notes.tracks.len(), files),
+            (0, vec!["click.mid".into(), "drums.mid".into()])
+        );
+    }
+
+    #[test]
+    fn a_session_without_tracks_needs_notes_and_another_session() {
+        for missing in ["alignTo", "instruments"] {
+            let mut file: Value = serde_json::from_slice(OF_SEQUENCERS).unwrap();
+            file.as_object_mut().unwrap().remove(missing);
+            let error = Session::parse(file.to_string().as_bytes()).unwrap_err();
+            assert!(error.to_string().starts_with("tracks: got none"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_example_with_a_clock_is_the_first_one_with_a_tempo() {
+        let session = Session::parse(WITH_A_CLOCK).unwrap();
+        let tempos: Vec<_> = session
+            .tempo
+            .iter()
+            .map(|change| (change.frame, change.beats_per_minute, change.beats))
+            .collect();
+        assert_eq!(tempos, [(75_120, 96.0, 4), (14_595_120, 92.5, 6)]);
+        let without = Session {
+            tempo: Vec::new(),
+            ..session
+        };
+        assert_eq!(without, Session::parse(EXAMPLE).unwrap());
     }
 
     #[test]

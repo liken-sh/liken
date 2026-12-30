@@ -30,4 +30,4 @@ metadata:
 value: -10
 globalDefault: false
 preemptionPolicy: Never
-description: The conductor of a Recorder's MidiClock. A session goes first.
+description: The conductor of a Recorder's MidiClock, and the recorder of the notes that sequencers play. A session goes first.

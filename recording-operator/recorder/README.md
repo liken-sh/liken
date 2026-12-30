@@ -34,7 +34,7 @@ exactly those files, and the operator's tests can use the same ones.
 
 `record` reads the name of the source's node from `PIPEWIRE_NODE`, and
 the path of PipeWire's socket from `PIPEWIRE_REMOTE`. The claim for the
-`Source` sets both. A session file with a `node` names another node, and
+`Source` sets both, and so does one for a `Sink`. A session file with a `node` names another node, and
 `record` then ignores `PIPEWIRE_NODE`. The claim for a MIDI port sets one more variable, with
 the path of the port's raw MIDI device. The session file names it for
 `record`, and `LISTEN_PORTS` for `listen`.
@@ -101,6 +101,7 @@ below ends the program with status 2.
 | `uid` | The `Recording`'s uid. It names the directory in the outbox |
 | `name`, `studio` | Text for `session.yaml` |
 | `directory` | The path below the archive's root, in which no part starts with a dot |
+| `tracks[]` | At least one, except in [a session of notes alone](#the-notes-of-the-sequencers) |
 | `tracks[].name` | A DNS label, unique. The file is `<name>.wav` |
 | `tracks[].channel` | The channel of the source, from 1 |
 | `wiring.source` | Required. The name of the `Source` |
@@ -109,6 +110,7 @@ below ends the program with status 2.
 | `groups[]` | `name` and `members` |
 | `markers[]` | `time` in RFC 3339, and `label` |
 | `instruments[]` | Optional. The instruments whose notes to save |
+| `tempo[]` | Optional. Where the clock that somebody played to had which tempo |
 
 [`testdata/session-instruments.json`](testdata/session-instruments.json)
 has an instrument too:
@@ -121,6 +123,17 @@ has an instrument too:
 | `ports[].role` | `playedFrom`, or `out` for the port on which the instrument sends its own changes |
 | `ports[].device` | The environment variable with the path of the device |
 | `parts[]` | Optional. `number`, and optionally `channel` from 1 to 16 and `patch`, as they were at the start |
+
+[`testdata/session-tempo.json`](testdata/session-tempo.json) has the tempo of a clock.
+Only `archive` uses it, for `session.yaml`:
+
+| Field | Rule |
+| --- | --- |
+| `frame` | The frame of the files at which a beat of the clock was |
+| `beatsPerMinute`, `beats`, `unit` | The tempo from that beat on, and the meter. The tempo counts the beats of the meter, so it counts eighths in 6/8 |
+| `startAt` | Text that names the start of the clock |
+| `bar`, `beat` | Which beat it was, counted from that start. The count-in is the bar 0, and the first beat of a bar is 1 |
+| `endFrame` | Optional. The frame at which the clock stopped, with no beat at it or later. Only the last entry of a start has it |
 
 Two instruments can name the same `device`, because one keyboard can play
 both. The recorder opens it once, and each instrument gets every message: in
@@ -142,7 +155,7 @@ parts. A second `record` does that, beside the session's own, with
 [`testdata/session-play-along.json`](testdata/session-play-along.json). Its
 `uid` is another one, so it has a directory, a lock, and an archive of its own.
 The file of the session itself then has `"logClock": true`, so that its gap log
-has what `alignTo` needs.
+has what `alignTo` needs. The file of a session with a clock has it too.
 These fields are all optional:
 
 | Field | Rule |
@@ -156,6 +169,17 @@ These fields are all optional:
 With `alignTo`, `record` waits until the gap log of that session has its first
 line, and never writes to that session's directory. [Another session's first
 frame](#another-sessions-first-frame) says how it finds the place.
+
+### The notes of the sequencers
+
+A session can save what the `Sequencer`s of `midi-operator` play. One more `record` does
+that, with [`testdata/session-pods.json`](testdata/session-pods.json). It has `alignTo`, an
+instrument for each `Sequencer`, and no tracks. Every other session needs a track.
+
+The notes need the time of the session's files, and that comes from the clock of the
+interface. So without tracks, `record` plays silence on the node, which is a `Sink`, and
+counts the frames of that stream. Its gap log and `session.yaml` are as ever, and a gap there
+says that nothing listened to the ports.
 
 ### The song in layers
 
@@ -688,6 +712,12 @@ A session with instruments has `instruments` after its tracks, as in
 the recorder lost something. An instrument without a MIDI file has no `file`,
 and none of the numbers.
 
+A session with a clock has `tempo`, as in
+[`testdata/session-tempo.yaml`](testdata/session-tempo.yaml). The first entry is the
+first bar that begins in the files. The next beats follow from an entry until its
+`endOffset`, where the clock stopped, or until the next one: beat `n` after it is `n * sampleRate * 60 / beatsPerMinute` frames later. An entry
+from after the last frame isn't there, and neither is such an end.
+
 The files of a song have more, as in
 [`testdata/session-play-along.yaml`](testdata/session-play-along.yaml).
 `alignedTo` has the `uid` of the session, and `exact`. It's true when every
@@ -796,3 +826,7 @@ while `recorder record` records them. It prints how far each sound is from the
 place that the anchors give, the round trip that `recorder measure` finds, and the
 memory and CPU of a song with 8 layers. The virtual mixer has a cable of exactly
 50 ms and a clock for each side.
+
+`smoke/notes.sh` runs a recorder without tracks beside a session, and kills it once. It
+prints how far each note in the MIDI file is from the time at which it was played. Run it
+after a change to `src/capture.rs`.

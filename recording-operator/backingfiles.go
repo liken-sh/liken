@@ -1,10 +1,10 @@
 package main
 
-// A session has up to two sets of files, each from a recorder of its own: its
-// tracks, and the song that it plays along to. Each set has its own directory
-// in the outbox, its own Jobs, its own progress in the status, and its own
-// condition. So the Jobs of the song can fail for good, and the session's
-// don't change.
+// A session has up to three sets of files, each from a recorder of its own: its
+// tracks, the song that it plays along to, and the notes of the sequencers. Each set
+// has its own directory in the outbox, its own Jobs, its own progress in the status,
+// and its own condition. So the Jobs of the song can fail for good, and the
+// session's don't change.
 
 import (
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -15,7 +15,7 @@ import (
 // directory add to the session's.
 const backingSuffix = "play-along"
 
-// fileSet is one of the two sets of files.
+// fileSet is one of the sets of files.
 type fileSet struct {
 	// noun is what messages call it.
 	noun string
@@ -49,7 +49,7 @@ var ofSession = fileSet{
 }
 
 var ofBacking = fileSet{
-	noun: "song", prefix: backingSuffix + "-", condition: conditionPlayAlongCaptured, hasAudio: backingHasAudio,
+	noun: "song", prefix: backingSuffix + "-", condition: conditionPlayAlongCaptured, hasAudio: backingHasAudio, key: ofSuffix(backingSuffix),
 	progress: func(s *recording.Status) *recording.Archive { return &s.PlayAlong.Archive },
 	files: func(r *recording.Recording) []string {
 		return archivedFiles(backingTracks(r.Status.Snapshot.PlayAlong))
@@ -57,12 +57,13 @@ var ofBacking = fileSet{
 	// The recorder of a song can end before it makes the directory, and then
 	// there is no song to miss. Its Job must not keep the Recording for that.
 	hasDirectory: backingHasAudio,
-	key:          backingUID,
 }
 
-// backingUID identifies the song's directory in the outbox, and its recorder in
-// the memory of the operator.
-func backingUID(r *recording.Recording) string { return r.Metadata.UID + "-" + backingSuffix }
+func backingHasAudio(r *recording.Recording) bool { return r.Status.PlayAlong.StartedAt != nil }
+
+func ofSuffix(suffix string) func(*recording.Recording) string {
+	return func(r *recording.Recording) string { return r.Metadata.UID + "-" + suffix }
+}
 
 func (f fileSet) job(r *recording.Recording, command string) string {
 	return childName(r, f.prefix+command)

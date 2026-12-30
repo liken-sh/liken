@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
@@ -30,7 +31,32 @@ type conductorState struct {
 	Message string `json:"message,omitempty"`
 	recording.Tempo
 	Bar *conductorBar `json:"bar,omitempty"`
+	// Changes has the newest one last. sessiontempo.go makes the tempo of a
+	// session from them.
+	Changes []conductorChange `json:"changes,omitempty"`
 }
+
+// conductorChange is a start, a beat from which on the tempo, the meter, or the
+// clock of the Sink was another one, or the end of a run.
+type conductorChange struct {
+	Run         string `json:"run"`
+	Bar         int    `json:"bar"`
+	Beat        int    `json:"beat"`
+	Position    uint64 `json:"position"`
+	Nanoseconds uint64 `json:"nanoseconds"`
+	SampleRate  int64  `json:"sampleRate"`
+	// NewClock means that Position has nothing to do with the ones before it.
+	NewClock bool `json:"newClock,omitempty"`
+	// End is for the end of a run. That entry has only Run, Position, and
+	// Nanoseconds besides.
+	End bool `json:"end,omitempty"`
+	recording.Tempo
+}
+
+// mostChangesTold is how many changes follow-clock tells the operator, which reads
+// each one as it comes. A line there has at most maxLine bytes, and the 1,000 of the
+// conductor don't fit.
+const mostChangesTold = 200
 
 // conductorBar is the bar that plays, or the last one. 0 is the count-in.
 type conductorBar struct {
@@ -69,5 +95,5 @@ func (s conductorState) status() *recording.ClockStatus {
 }
 
 func (s conductorState) differs(next conductorState) bool {
-	return s.State != next.State || *s.status() != *next.status()
+	return s.State != next.State || *s.status() != *next.status() || !slices.Equal(s.Changes, next.Changes)
 }

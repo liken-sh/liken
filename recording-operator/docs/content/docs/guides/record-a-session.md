@@ -237,6 +237,9 @@ practice-room/2026-12-21-1915/
 
 Every track is a mono WAV file with 24 bits, and all of them have the
 same length, so they line up when you import them into an audio editor.
+If you played to [a MIDI clock](/docs/guides/play-with-a-midi-clock/#record-a-jam),
+`session.yaml` has its `tempo`, and where in the files the bars are.
+
 `session.yaml` has the wiring and the groups, each marker with its
 position in the audio, and each gap with its position and length. It also
 has the length in bytes and the SHA-256 hash of each track. To check
@@ -286,6 +289,9 @@ before the directory is complete. Wait for the song with its own condition:
 kubectl -n music wait recording/tuesday-practice --for=jsonpath='{.status.conditions[?(@.type=="PlayAlongCaptured")].reason}'=FilesVerified --timeout=30m
 ```
 
+A session with a MIDI clock can have a directory `pods` too, with
+[the notes of the sequencers](/docs/guides/play-with-a-midi-clock/#the-notes-of-the-sequencers).
+
 `startedAt` and `endedAt` are the times at which the first and the last
 sample were played, by the clock of the machine. No sound card runs at
 exactly its nominal sample rate, so the time between the two can differ from
@@ -333,8 +339,8 @@ when you don't need it, and the files in the archive stay.
 If you delete a `Recording` that isn't archived yet, the operator ends
 the session, archives it, and only then lets the object go. So
 `kubectl delete` can take a while. To see what it waits for, read the
-`Archived` condition. It also waits for the song, and `PlayAlongCaptured` is
-about that.
+`Archived` condition. It also waits for the song and for the notes of the
+sequencers, and `PlayAlongCaptured` and `PodsCaptured` are about those.
 
 To delete a session with its audio, set an annotation before you delete
 the object:

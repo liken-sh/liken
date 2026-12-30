@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -320,6 +322,37 @@ func TestAStartThatWaitedForAConductorThatWasGone(t *testing.T) {
 		f.wait(3 * second)
 		f.expectCommands(t, startCommand(first, usualTempo), `{"do":"stop"}`)
 		f.expectState(t, conductorStopped, reasonStartExpired)
+	})
+}
+
+// The operator and the screen read the same line, and end the connection at one that
+// is too long.
+func TestTheLongestStateIsALineThatBothReadersTake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := follow(t)
+		const run = "2026-12-29T20:14:07.123456789+01:00"
+		widest := conductorChange{
+			Run: run, Bar: math.MaxInt32, Beat: 16, Position: math.MaxUint64, Nanoseconds: math.MaxUint64, SampleRate: 768_000, NewClock: true,
+			Tempo: recording.Tempo{BeatsPerMinute: 200.00000000000003, Beats: 16, Unit: 16},
+		}
+		f.conductor.change(func() {
+			f.conductor.state = conductorState{State: conductorStopping, Run: run, Reason: reasonStartExpired, Message: strings.Repeat("x", 4096), Tempo: widest.Tempo, Changes: slices.Repeat([]conductorChange{widest}, 1000)}
+		})
+		f.wait(second)
+		line, _ := f.conductor.program().line()
+		var operator conductorState
+		var screen clockLine
+		stream := lineStream{transport: answers{http.StatusOK, string(line)}, address: "conductor", path: "/state", silence: clockSilence}
+		err := stream.follow(t.Context(), func(line []byte) error {
+			var ofOperator, ofScreen error
+			operator, ofOperator = readConductorState(line)
+			screen, ofScreen = readClockLine(line)
+			return errors.Join(ofOperator, ofScreen)
+		})
+		if len(operator.Changes) != mostChangesTold || screen.State != clockStopping {
+			t.Errorf("of %d bytes, the operator read %d changes and the screen the state %q: %v", len(line), len(operator.Changes), screen.State, err)
+		}
+		t.Logf("the longest line has %d of %d bytes", len(line), maxLine)
 	})
 }
 

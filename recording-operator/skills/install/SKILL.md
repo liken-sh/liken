@@ -71,7 +71,8 @@ kustomization. The base puts these in the cluster:
 - the `PriorityClass` `recorder-tuner`, which is the same for the pod of the
   [tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch);
 - the `PriorityClass` `recorder-conductor`, which is the same for the pod that sends a
-  [MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/);
+  [MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/), and for the one that saves the notes
+  of the sequencers;
 - the `recording-operator` `Deployment`, with one replica, and its
   `ServiceAccount` in `liken-system`;
 - a `ClusterRole` that lets the operator read every `Recording`,

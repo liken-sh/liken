@@ -72,10 +72,10 @@ in a pod of its own with the session's outbox, and with a directory, a session
 file, and a `Job` of its own. It uses the splitter's claim, whose name is in the
 snapshot, because the `Sink`'s claim gives it the PipeWire that has the splitter's
 node. The recorder finds the session's first frame in that session's gap log, so
-the files of both line up. Only the session file of a session with a song has
+the files of both line up. Only the session file of a session with a song or a clock has
 `logClock`, which puts that frame's clock into the log. An older recorder can't
 read such a log or such a file, so roll the operator back only after every session
-with a song is archived.
+with a song or a clock is archived.
 
 With `spec.layers`, people record a song in layers. One more pod, the player, plays
 the layers and a click into the mixer (`recorder/PLAYER.md`). `control` opens a song
@@ -92,6 +92,19 @@ which `startAt` starts the clock, and serves `GET /state`, which the operator wr
 `status.clock`. `recorder conduct` has the devices and no token. It counts the frames of the
 `Sink`, so the beat stays with the recorded sound. The two talk through a Unix socket, so
 the clock starts and stops while the operator is gone.
+
+A session that the space bar starts from such a `Recorder` names it in `spec.clock`. One for
+a take of a song doesn't, because the take follows the song's click. The operator then
+writes where the tempo of the clock is in the files, to `status.tempo`. The conductor says on
+the clock of the `Sink` when it changed, and the recorder which frame belongs to a moment.
+A session with one entry opens as a song with bars. A start that ended before the first sound
+doesn't count.
+
+A third recorder saves the notes of the `Sequencer`s that follow the clock, in a pod like the
+one for the song. It has no tracks. It shares the conductor's claim for the `Sink`, where it
+plays silence and counts the frames, and claims a port of each `Sequencer`. The session's own
+recorder never claims such a port, because a missing cable would hold up its start. The pod has
+the conductor's `PriorityClass`, so it can't evict the clock that somebody plays to.
 
 The pages only decide. Facts and a key go in, and effects and the page for the
 screen come out (`pages.go`). `pagescreen.go` collects the facts, and carries out the
@@ -142,13 +155,13 @@ A session can't be repeated, so check a change against these:
   watches of the `Synthesizer`s and the `ClusterRoleBinding`
   (`watched.needed`). The recorder refuses a whole session file for one wrong
   field, so `session.go` leaves out what it would refuse about an instrument.
-- **The song never costs the session anything.** Every step for the song comes
-  after the session's own step in a pass. Its faults change `PlayAlongCaptured`
-  and `status.playAlong` and nothing else. Its pod starts after the session has
-  audio, and it never uses the session's claim. So neither the session's archive
-  nor the next session waits for that pod, also when it hangs. The song's `Job`
-  starts after `Archived` is `True` and that pod is gone. A pod of the song that
-  keeps the splitter's claim keeps the `Sink` too, so the operator deletes the pod
+- **The song and the sequencers never cost the session anything.** Every step for them comes
+  after the session's own step in a pass. A fault changes `PlayAlongCaptured`
+  and `status.playAlong`, or `PodsCaptured` and `status.pods`, and nothing else. Each pod
+  starts after the session has audio, and it never uses the session's claim. So neither the
+  session's archive nor the next session waits for it, also when it hangs. Its `Job`
+  starts after `Archived` is `True` and that pod is gone. A pod that keeps the claim of the
+  splitter or the conductor keeps the `Sink` too, so the operator deletes the pod
   when that claim is being deleted. The song's recorder stops while the outbox has room for less than an
   hour of the session (`keepFree`).
 
@@ -270,6 +283,9 @@ People play or stop playing because of what the screen says:
 - **The clock never gets in the way of a session.** No pass waits for the watch of the
   `MidiClock`s, and the conductor's pod has a lower priority than a recorder's. Its claim for
   the clock is its own, so a missing cable costs only the clock.
+- **The tempo of a session comes after everything else in its pass** (`noteTempo` in
+  `sessiontempo.go`). It takes only what the two programs said already, and asks nobody. A
+  change that it can't place is left out, because a wrong bar is worse than none.
 - **The splitter never gets in the way of a session.** The loop never waits for
   it. One that fails changes `playAlong` in the line and nothing else, as for the
   tuner.
@@ -348,10 +364,14 @@ People play or stop playing because of what the screen says:
   is the pod with its access, and `midiclock.go` has the fields of the `MidiClock` that this
   program reads. `followclock.go` is `follow-clock`, `conductorstate.go` the lines that it
   reads and serves, and `statelines.go` serves them, as it does for the tuner.
-- `backingcapture.go` has the pod that saves the song of `spec.playAlong`,
-  `backingsession.go` its tracks and its session file, and `backingarchive.go`
-  its end. `backingfiles.go` has the two sets of
-  files that one session can have, which the code of the `Job`s takes.
+- `sessiontempo.go` makes `status.tempo` from what the conductor and the recorder say, and
+  `jamsong.go` the click and the bars of a session that opens as a song.
+- `secondrecorder.go` has the pod of a recorder beside the session's own, and
+  `secondarchive.go` its end. `backingcapture.go` and `backingsession.go` are what the
+  song of `spec.playAlong` adds to that, and `podnotes.go` what the notes of the
+  `Sequencer`s add.
+  `backingfiles.go` has the sets of files that one session can have, which the code of the
+  `Job`s takes.
 - `synthesizer.go` has the fields of `midi-operator`'s `Synthesizer` that
   this program reads. Its Go types are in a `package main`.
 - `images.go` chooses the images of the recorder, the screen, and the splitter.

@@ -361,6 +361,30 @@ cause, and start another one.
 | `Unschedulable`, `ContainerWaiting`, `RecorderRestarting`, `RecorderEnded`, `RecorderStopping`, `CreateRefused`, `NameTaken` | As in [The recorder doesn't run](#the-recorder-doesnt-run) and [The session waits to start](#the-session-waits-to-start), for the pod `tuesday-practice-play-along`. |
 | `Copying`, `Discarding`, and the reasons of an archive | As in [The files aren't archived](#the-files-arent-archived), for the `Job` `tuesday-practice-play-along-archive`. The annotation for another try works for the song too. |
 
+## The notes of a sequencer aren't saved
+
+`PodsCaptured` is about the MIDI files of the
+[sequencers](/docs/guides/play-with-a-midi-clock/#the-notes-of-the-sequencers). The tracks of
+the session have their sound in any case. If a session with a clock has no such condition,
+no `Sequencer` with a port followed the clock, the conductor wasn't ready, or the operator may
+not read the kind `Sequencer`.
+
+| Reason | What to do |
+| --- | --- |
+| `SavingSequencers`, `FilesVerified` | Nothing. The notes are being saved, or they are in the archive. |
+| `SequencersPending` | Wait. The second pod is starting, or the notes wait for the archive of the tracks. |
+| `PortsNotReady` | The second pod waits for the ports. Often no virtual cable is free, and each `Sequencer` needs one more while a session saves its notes. [Add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). The pod starts as soon as it gets them. |
+| `ConductorNotReady` | The conductor's `ResourceClaim` for the `Sink` is gone, because somebody took `clock` out of the `Recorder` or changed the playback. The notes go on when the claim is there again. |
+| `PortMissing`, `PortFailed`, `NotesLost` | A `Sequencer` went away, or its messages came faster than the recorder read them. The message names it. The other sequencers go on. |
+| `Connecting`, `SignalLost` | The recorder needs the playback of the mixer for its clock. Check that the mixer is on. |
+| `OutboxNotShared` | The outbox claim has the access mode `ReadWriteOncePod`, so a second pod can't use it. Create a claim with `ReadWriteOnce` for the next session. |
+| `NothingRecorded` | The session ended before the second pod saved anything. |
+| `Unschedulable` | The scheduler can't place the second pod, and the message is the scheduler's. It has a lower priority than a session, so on a full machine it waits. |
+| `CreateRefused` | As for [the session](#the-recorder-doesnt-run). If the message says that there is no `PriorityClass` named `recorder-conductor`, apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+
+It shares all other reasons with [the session](#the-recorder-doesnt-run) and
+[its archive](#the-files-arent-archived).
+
 ## A deleted `Recording` doesn't go away
 
 The operator holds it until its audio is archived, and the song's too. Fix what

@@ -217,7 +217,7 @@ for three cards from the start, because adding one later takes a restart of the 
 
 The operator will publish how many cables are free, for each of the two uses. This comes before the first
 `Sequencer`, because a recorder must know it before it asks for a port
-([`recording-operator` plan 12](../../recording-operator/plans/12-play-with-sequencers.md)).
+([`recording-operator` plan 12](../../recording-operator/plans/completed/12-play-with-sequencers.md)).
 
 ## Two sequencers
 

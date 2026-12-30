@@ -972,6 +972,59 @@ fn files_that_line_up_with_a_session_have_its_first_frame_and_its_time() {
     assert_eq!(heard[500..], kick[500..]);
 }
 
+/// The recorder of the sequencers has a timeline and no audio.
+#[test]
+fn a_session_without_tracks_counts_the_frames_of_the_other_one() {
+    let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let mut session = Studio::new(&directories[0]);
+    session.play_blocks(5);
+    let disk = LimitedDisk::with_free(u64::MAX);
+    let start_process = || {
+        let reference = Reference::read(&directories[0].path().join(gaps::FILE_NAME)).unwrap();
+        let outbox = Outbox::open(disk.clone(), directories[1].path(), &[]).unwrap();
+        Writer::new(outbox, 0).unwrap().aligned_to(reference)
+    };
+    let mut listen = |writer: &mut Writer<LimitedDisk>, connection| {
+        let position = session.played;
+        session.play();
+        let now = session.now();
+        let arrival = Arrival {
+            connection,
+            stream: 1,
+            cookie: 9,
+            reopened: Cause::SignalLost,
+            reading: Reading {
+                clock_id: 7,
+                discontinuity: false,
+                position,
+                duration: BLOCK,
+                rate: RATE,
+                nanoseconds: now.monotonic,
+                overrun: 0,
+            },
+            frames: BLOCK as u32,
+            dropped: 0,
+        };
+        writer.accept(&arrival, RATE, &[], now);
+        writer.sync(now);
+    };
+    let mut first = start_process();
+    listen(&mut first, 1);
+    listen(&mut first, 1);
+    assert!(first.state(None, None).capturing);
+    assert_eq!(first.end, 700);
+    drop(first);
+
+    let mut second = start_process();
+    listen(&mut second, 2);
+    second.finish(0).unwrap();
+    assert_eq!(second.end, 800);
+    assert_eq!(
+        second.outbox.log().gaps()[0],
+        gap(0, 500, Cause::RecorderStopped, true)
+    );
+}
+
 #[test]
 fn audio_from_before_the_first_frame_of_the_session_is_left_out() {
     let directories = [(); 2].map(|()| tempfile::tempdir().unwrap());

@@ -124,17 +124,27 @@ func notesAfter(r *recording.Recording, report []archivedNotes) []conditions.Con
 	if !found || held.Status == conditions.False || len(report) == 0 {
 		return nil
 	}
+	files, fault := notesFiles(report)
+	if fault != nil {
+		return []conditions.Condition{notesCaptured(conditions.False, *fault)}
+	}
+	return []conditions.Condition{notesCaptured(conditions.True, waiting{reasonSavingNotes, "The archive has " + strings.Join(files, ", ")})}
+}
+
+// notesFiles returns the MIDI files that the archive has, each with how many notes
+// it has, and what is wrong with the first one that lacks something.
+func notesFiles(report []archivedNotes) ([]string, *waiting) {
 	var files []string
 	for _, each := range report {
 		if each.Reason != "" {
-			return []conditions.Condition{notesCaptured(conditions.False, waiting{each.Reason, fmt.Sprintf("The archive has no MIDI file of %s that the recorder wrote: %s", each.Instrument, each.Message)})}
+			return nil, &waiting{each.Reason, fmt.Sprintf("The archive has no MIDI file of %s that the recorder wrote: %s", each.Instrument, each.Message)}
 		}
 		files = append(files, fmt.Sprintf("%s.mid with %s", each.Instrument, count(int(each.Count), "note")))
 	}
 	for _, each := range report {
 		if each.Lost > 0 {
-			return []conditions.Condition{notesCaptured(conditions.False, waiting{reasonNotesLost, fmt.Sprintf("The archive has %s, and some messages of %s were lost", strings.Join(files, ", "), each.Instrument)})}
+			return nil, &waiting{reasonNotesLost, fmt.Sprintf("The archive has %s, and some messages of %s were lost", strings.Join(files, ", "), each.Instrument)}
 		}
 	}
-	return []conditions.Condition{notesCaptured(conditions.True, waiting{reasonSavingNotes, "The archive has " + strings.Join(files, ", ")})}
+	return files, nil
 }

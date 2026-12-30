@@ -21,7 +21,13 @@ use crate::levels::Meter;
 
 /// The samples that the ring holds: 10 seconds of 32 tracks at 48 kHz.
 /// Fewer tracks get more time.
-pub const SAMPLES: usize = 10 * 32 * 48_000;
+const SAMPLES: usize = 10 * 32 * 48_000;
+
+/// How many samples the ring of a session holds. One without tracks has only the
+/// clock.
+pub fn samples_for(tracks: usize) -> usize {
+    if tracks == 0 { 0 } else { SAMPLES }
+}
 
 /// The blocks that the ring holds. PipeWire's shortest cycle is 16
 /// frames by default, and a graph runs that fast only when a client asks
@@ -153,7 +159,7 @@ impl Consumer {
         Fill {
             used: part(samples, self.samples.buffer().capacity())
                 .max(part(self.blocks.slots(), BLOCKS)),
-            frames: (samples / self.tracks) as u64,
+            frames: (samples / self.tracks.max(1)) as u64,
             dropped: self.dropped.load(Ordering::Relaxed),
         }
     }
@@ -246,6 +252,19 @@ mod tests {
             let p = position as f32;
             let samples = vec![p, p, p, -p, -p, -p];
             assert_eq!(pop(&mut consumer), Some((position, 0, samples)));
+        }
+        assert_eq!(pop(&mut consumer), None);
+    }
+
+    #[test]
+    fn a_ring_without_tracks_has_the_clock_of_each_block() {
+        let (mut producer, mut consumer) = ring(samples_for(0), Levels::new(0).meter()).unwrap();
+        for position in 1..=3 {
+            producer.push(arrival(position), 48_000, |_| &[]);
+        }
+        assert_eq!((consumer.fill().frames, consumer.fill().dropped), (0, 0));
+        for position in 1..=3 {
+            assert_eq!(pop(&mut consumer), Some((position, 0, vec![])));
         }
         assert_eq!(pop(&mut consumer), None);
     }

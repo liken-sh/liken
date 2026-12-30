@@ -141,6 +141,14 @@ func (s *programReaders[T]) read(recorder, address string) programReading[T] {
 	return programReading[T]{}
 }
 
+// newest returns what a program said last, and nil when nothing follows it.
+func (s *programReaders[T]) newest(recorder string) *T {
+	if held, found := s.running[recorder]; found {
+		return held.read().state
+	}
+	return nil
+}
+
 // stop returns when the connection is closed.
 func (s *programReaders[T]) stop(recorder string) {
 	if held, found := s.running[recorder]; found {

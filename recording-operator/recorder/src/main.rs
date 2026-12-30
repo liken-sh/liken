@@ -11,7 +11,7 @@ use jiff::Timestamp;
 
 use recorder::align::Reference;
 use recorder::beside::Beside;
-use recorder::capture::{Capture, Link, Status, Target};
+use recorder::capture::{Capture, Does, Link, Status, Target};
 use recorder::conductor::command::{self as conductor, Flags as ConductorFlags};
 use recorder::gaps;
 use recorder::http::{self, Server};
@@ -316,8 +316,8 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         |doing: &'static str| move |error: io::Error| Failure(1, format!("{doing}: {error}"));
 
     let levels = Levels::new(session.tracks.len());
-    let (producer, consumer) =
-        ring::ring(ring::SAMPLES, levels.meter()).map_err(failed("creating the ring"))?;
+    let (producer, consumer) = ring::ring(ring::samples_for(session.tracks.len()), levels.meter())
+        .map_err(failed("creating the ring"))?;
     let stop = Stop::default();
     thread::spawn({
         let (stop, waker) = (stop.clone(), consumer.waker());
@@ -374,6 +374,11 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         channels: session.tracks.iter().map(|t| t.channel - 1).collect(),
         sample_rate: writer.sample_rate(),
         comes_and_goes,
+        does: if session.tracks.is_empty() {
+            Does::KeepTime
+        } else {
+            Does::Capture
+        },
     };
     let capture = Capture::start(target, producer, status.clone())
         .map_err(failed("starting the PipeWire client"))?;

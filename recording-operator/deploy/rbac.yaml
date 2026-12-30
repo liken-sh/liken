@@ -114,10 +114,11 @@ rules:
   - apiGroups: [midi.liken.sh]
     resources: [midiclocks]
     verbs: [list, watch]
-  # The Role of a Recorder with a screen and spec.clock lets the screen's pod
-  # read the Sequencers of its namespace, and patch the ones that follow its
-  # clock. The operator updates the names in that Role. It never patches a
-  # Sequencer itself, and has the verb because it can't give one that it lacks.
+  # A session saves the notes of the Sequencers that follow its clock. And the
+  # Role of a Recorder with a screen and spec.clock lets the screen's pod read
+  # the Sequencers of its namespace, and patch the ones that follow its clock.
+  # The operator updates the names in that Role. It never patches a Sequencer
+  # itself, and has the verb because it can't give one that it lacks.
   - apiGroups: [midi.liken.sh]
     resources: [sequencers]
     verbs: [list, watch, patch]

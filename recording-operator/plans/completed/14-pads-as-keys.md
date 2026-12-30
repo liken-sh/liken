@@ -39,7 +39,7 @@ send 36 to 43 from the lower left. On the pads it looks like this:
 | record, stop | listen, stop | take again | jam |
 | back a bar | on a bar | tap | next pattern |
 
-`j`, `[`, and `]` do nothing until [plan 12](../12-play-with-sequencers.md) is built. `b` taps the
+`j`, `[`, and `]` do nothing until [plan 12](12-play-with-sequencers.md) is built. `b` taps the
 tempo in a song today, and on the main page it is the bass of the phone's song, as on the
 keyboard.
 

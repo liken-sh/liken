@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
 // The names of the first session and the first song of an evening. The keys come
@@ -86,6 +88,20 @@ func TestAWholeEvening(t *testing.T) {
 		}
 		r.expectSong(t, before)
 		r.expectWrites(t)
+	})
+}
+
+// A take follows the click of its song. With the clock, its session would save the
+// notes of sequencers that don't play.
+func TestTheSessionOfASongHasNoClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newLayeredRoom(t, func(w *world) { w.api.put(recordersKind, practice(layering, clocking)) })
+		r.key("enter")
+		r.goOn(second)
+		r.takeOf(t, "space", 5*second, "kick")
+		if held := stored[recording.Recording](t, r.api, recordingsKind, namespace+"/"+eveningSession); held.Spec.Song != eveningSong || held.Spec.Clock != nil {
+			t.Errorf("the session is %+v, want the song and no clock", held.Spec)
+		}
 	})
 }
 

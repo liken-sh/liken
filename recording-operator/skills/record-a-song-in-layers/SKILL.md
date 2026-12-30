@@ -276,7 +276,12 @@ Nothing is written until you change something or record a take. From then on, it
 a song in the list, with the date of the session. A change that you make before the
 layers are there waits for them, and the header says
 `Not saved yet: looking for the inputs`. If you close the song before that, the change is
-lost. The song has no tempo, because nobody played to a click.
+lost.
+
+If you played to [a MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/#record-a-jam), the song
+has its tempo, a click, and its bars. It begins with the bar in which the first sound is.
+Press `M` on the click if the drums are enough. A session in which the clock changed its
+tempo or its meter, or started twice, has no bars, and neither has one without a clock.
 
 If nothing was heard in the session, it has no layers and the header says so. Then
 nothing is written before your first take, and a name that you typed is saved with it.

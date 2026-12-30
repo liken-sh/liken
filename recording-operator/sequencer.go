@@ -1,7 +1,7 @@
 package main
 
-// The Sequencers of midi-operator, as far as the page and the access of its keys
-// need them. Each one is a program that plays an instrument on a MidiClock.
+// The Sequencers of midi-operator, as far as the page, the access of its keys, and
+// the notes of a session need them. Each one is a program that plays an instrument on a MidiClock.
 
 import (
 	"cmp"
@@ -27,6 +27,9 @@ type sequencer struct {
 	Metadata recording.Metadata `json:"metadata"`
 	Spec     sequencerSpec      `json:"spec"`
 	Status   struct {
+		// Port is the MidiPort with what it plays. It is there while the pod of the
+		// Sequencer restarts, and when it's muted.
+		Port       string                 `json:"port,omitempty"`
 		Patterns   []sequencerPattern     `json:"patterns,omitempty"`
 		Conditions []conditions.Condition `json:"conditions,omitempty"`
 	} `json:"status,omitempty"`

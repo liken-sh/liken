@@ -133,7 +133,8 @@ func (p presser) recordFor(ctx context.Context, do startRecording) roomAnswer {
 		return result
 	}
 	wanted := now.recorder.NewRecording(do.Name)
-	wanted.Spec.Song = do.Song
+	// A take follows the click of its song, and the clock doesn't run.
+	wanted.Spec.Song, wanted.Spec.Clock = do.Song, nil
 	created := p.send(client, wanted)
 	result.complaint = created.complaint
 	// The next request finds the Recording if only the answer got lost.

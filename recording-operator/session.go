@@ -33,8 +33,12 @@ type sessionFile struct {
 	// earlier release refuses the field.
 	Instruments []sessionInstrument `json:"instruments,omitempty"`
 
-	// LogClock is only in the file of a session with a song, of either kind. The
-	// log then has what places other sound beside these files.
+	// Tempo is only in the file of a session that had a clock, and only the archive
+	// reads it.
+	Tempo []recording.TempoChange `json:"tempo,omitempty"`
+
+	// LogClock is only in the file of a session with a song, of either kind, or
+	// with a clock. The log then has what places other files beside these.
 	LogClock bool `json:"logClock,omitempty"`
 
 	// The others are only in the file of a song (backingsession.go).
@@ -203,7 +207,7 @@ func list[T any](items []T) []T {
 // claims.
 func recorderSession(r *recording.Recording, ports []recording.Port) sessionFile {
 	file := sessionFor(r, r.Spec.Studio+"/"+shorten(r.Metadata.Name, maxDirectoryName), nil).with(r.Status.Snapshot.Instruments, ports)
-	file.LogClock = hasBacking(r) || r.Spec.Song != ""
+	file.LogClock = hasBacking(r) || r.Spec.Song != "" || r.Spec.Clock != nil
 	return file
 }
 
@@ -215,7 +219,9 @@ func archiveSession(r *recording.Recording) sessionFile {
 	for _, instrument := range r.Status.Snapshot.Instruments {
 		ports = append(ports, instrument.Ports...)
 	}
-	return sessionFor(r, r.Status.Archive.Directory, r.Spec.Markers).with(r.Status.Snapshot.Instruments, ports)
+	file := sessionFor(r, r.Status.Archive.Directory, r.Spec.Markers).with(r.Status.Snapshot.Instruments, ports)
+	file.Tempo = r.Status.Tempo
+	return file
 }
 
 // sessionKey is the key of the session file in its ConfigMap. The volume

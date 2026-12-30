@@ -210,6 +210,8 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 		{"a song added", minimalSpec, minimalSpec + ", song: harbor-lights", "song can't change"},
 		{"a song removed", minimalSpec + ", song: harbor-lights", minimalSpec, "song can't change"},
 		{"another song", minimalSpec + ", song: harbor-lights", minimalSpec + ", song: boathouse-lamp", "song can't change"},
+		{"a clock added", minimalSpec, minimalSpec + ", clock: {recorder: practice}", "clock can't change"},
+		{"a clock removed", minimalSpec + ", clock: {recorder: practice}", minimalSpec, "clock can't change"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -358,6 +360,10 @@ func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 	created := practice(showing(true, true), tuning, playingAlong, layering, padded, clocking)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
+	if got := next["spec"].(object)["clock"]; !reflect.DeepEqual(got, object{"recorder": recorderName}) {
+		t.Errorf("clock is %v in the Recording, want the name of the Recorder", got)
+	}
+	delete(next["spec"].(object), "clock")
 	settings := clone(created)["spec"].(object)
 	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads", "clock"} {
 		delete(settings, field)

@@ -1,0 +1,29 @@
+{
+  "uid": "6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21-pods",
+  "name": "tuesday-practice",
+  "studio": "practice-room",
+  "directory": "practice-room/2026-12-21-1915/pods",
+  "alignTo": "6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21",
+  "tracks": [],
+  "wiring": {
+    "source": "node-1-usb-1397-00d4-usb-audio-capture",
+    "mixer": "rack",
+    "channels": []
+  },
+  "instruments": [
+    {
+      "name": "click",
+      "returns": [],
+      "ports": [
+        { "name": "notes", "role": "playedFrom", "device": "MIDI_DEVICE_CLICK" }
+      ]
+    },
+    {
+      "name": "drums",
+      "returns": [],
+      "ports": [
+        { "name": "notes", "role": "playedFrom", "device": "MIDI_DEVICE_DRUMS" }
+      ]
+    }
+  ]
+}

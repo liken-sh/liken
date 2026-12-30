@@ -32,21 +32,13 @@ type BackingSource struct {
 	Parts []string `json:"parts"`
 }
 
-// Song is how the recording of the song is going.
+// Backing is how the recording of the song is going.
 type Backing struct {
 	// Without has which parts nobody heard, from each time on. The first
 	// entry is from the start of the session.
 	Without []Without `json:"without,omitempty"`
 
-	// Recorder is how far the pod got that saves the song, as the field of
-	// the same name in Status.
-	Recorder RecorderRun `json:"recorder,omitempty"`
-
-	// StartedAt is the time of the first sample. The files begin at the same
-	// sample as the session's.
-	StartedAt *time.Time `json:"startedAt,omitempty"`
-
-	Archive Archive `json:"archive,omitzero"`
+	SecondRecorder
 }
 
 // Without is a choice of the parts that nobody hears.

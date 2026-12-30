@@ -139,7 +139,7 @@ last eighth before its bar.
   chord, a fourth one above them gives it no other root.
 - **Channel 10 doesn't count** unless `channel` says so. Pads send there, and a pad can be a
   key of the page ([`recording-operator` plan
-  14](../../../recording-operator/plans/14-pads-as-keys.md)).
+  14](../../../recording-operator/plans/completed/14-pads-as-keys.md)).
 - **Without a chord yet, the bass is silent.** The keys of the count-in, or before it, count.
 
 **The root of the chord is the bass note, and not the lowest key.** People turn a chord around
@@ -259,7 +259,7 @@ beat spread over 14 ms. So the bass can come that late after the drums, or push 
 ## On the page
 
 The bass gets a row as every `Sequencer` does in [`recording-operator` plan
-12](../../../recording-operator/plans/12-play-with-sequencers.md), and `[` `]` and `M` work on
+12](../../../recording-operator/plans/completed/12-play-with-sequencers.md), and `[` `]` and `M` work on
 it. The page could also show the chord, such as `Am7`, beside the pattern. It isn't in the
 status, because a chord is a reading and not a state. The page gets the keys from the listener
 already, so it can name the chord with the same Go package as the bass.

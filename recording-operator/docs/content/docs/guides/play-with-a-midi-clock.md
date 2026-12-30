@@ -1,7 +1,7 @@
 ---
 title: Play with a MIDI clock
 weight: 30
-description: "Start a MIDI clock that has the speed of the mixer, so that drum machines and sequencers play in time with what a studio records, with spec.clock of a Recorder and kubectl. Covers the MidiClock, the playback of the Studio, starting, changing the tempo and the meter, stopping at the end of the bar or at once, and what status.clock says. Use when somebody wants drums or a sequencer to play along in a studio, when a clock and a recording drift apart, or when ClockReady is False."
+description: "Start a MIDI clock that has the speed of the mixer, so that drum machines and sequencers play in time with what a studio records, with spec.clock of a Recorder and kubectl. Covers the MidiClock, the playback of the Studio, starting, changing the tempo and the meter, stopping at the end of the bar or at once, what status.clock says, and the tempo, the bars, and the notes of a recorded jam. Use when somebody wants drums or a sequencer to play along in a studio, when a clock and a recording drift apart, when somebody needs the tempo or the drum notes of a session, or when ClockReady is False."
 ---
 
 # Play with a MIDI clock
@@ -139,6 +139,89 @@ kubectl -n music patch recorder practice --type merge \
   --field-manager=recording-operator-keys \
   -p '{"spec":{"clock":{"startAt":null,"stopImmediately":true}}}'
 ```
+
+## Record a jam
+
+Start a session as always, with the space bar of
+[the screen](/docs/guides/start-and-stop-with-a-keyboard/), before or after you start the
+clock. The session then has `spec.clock`, and its files know the tempo and the bars. If you
+[write the `Recording` yourself](/docs/guides/record-a-session/), add the name of the
+`Recorder`:
+
+```yaml
+spec:
+  clock: { recorder: practice }
+```
+
+`status.tempo` says where the clock was in the files, and `session.yaml` in the archive has
+the same list:
+
+```sh
+kubectl -n music get recording practice-2026-12-29-151502 -o jsonpath='{.status.tempo}{"\n"}'
+```
+
+```json
+[{"bar":14,"beat":1,"beats":4,"beatsPerMinute":96,"frame":75120,"startAt":"2026-12-29T20:14:07Z","unit":4}]
+```
+
+`frame` counts the samples of the files. Here, the first bar that begins in the files begins
+after 75,120 of them, which is 1.565 seconds at 48 kHz. To see the bars in an audio
+workstation, set its tempo to 96 and move the tracks so that this place is on a bar line.
+
+- **With `spec.layers`, the session opens as a song with bars.** Choose it in
+  [the list of songs](/docs/guides/record-a-song-in-layers/#open-an-old-session-as-a-song).
+- **A new tempo, a new meter, and a new start each add an entry.** Such a session opens as
+  a song without bars. A start that you stopped before the first sound of the session
+  doesn't count, so a false start costs nothing.
+- **When you stop the clock, the bars end there.** `endFrame` says where. The lines and the
+  click of a song go on until its end. So if you can still be heard a minute later, the click
+  is muted when the session opens as a song, and `M` on the click turns it on.
+- **The drums are a few milliseconds behind their bar,** because the messages, the
+  synthesizer, and the mixer each take some time.
+- **The clock can't harm a session.** If it doesn't answer, `status.tempo` is missing or
+  shorter, and the tracks are complete.
+
+### The notes of the sequencers
+
+A [`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/) plays a synthesizer, so its sound is in the
+tracks of that synthesizer. The session also saves the notes of each `Sequencer` that
+follows the clock, so you can change the sound of the drums later, or fix one note. A second
+pod does that. It starts after the first sample of the session, so the notes begin a few
+seconds after the tracks:
+
+```sh
+kubectl -n music get recording practice-2026-12-29-151502 -o jsonpath='{.status.conditions[?(@.type=="PodsCaptured")].message}{"\n"}'
+```
+
+```
+The recorder in the pod practice-2026-12-29-151502-pods saves the notes of click, drums
+```
+
+In the archive they are in the directory `pods` of the session, in one MIDI file for each
+`Sequencer`:
+
+```
+practice-room/2026-12-29-1515/
+  pods/
+    click.mid
+    drums.mid
+    session.yaml
+```
+
+Import them at the start of the tracks, as
+[the notes of a keyboard](/docs/guides/record-a-session/). They are at the time at which the
+`Sequencer` played them, so their sound in the tracks is a few milliseconds later.
+
+- **The session saves the sequencers that are there when its second pod starts.** One that you
+  create later is in the next session.
+- **On a full machine, the second pod waits.** Its priority is the conductor's, so it never
+  takes the place of the clock or of a session.
+- **A session that begins with a take of a song has no clock.** The take follows the click of
+  the song. So it has no `status.tempo`, and no notes of the sequencers.
+- **A muted `Sequencer` is saved too.** Its notes are in the file, although nobody heard them.
+- **A fault there costs only these notes.** `PodsCaptured` says what happened, and
+  [Troubleshoot a session](/docs/guides/troubleshoot/#the-notes-of-a-sequencer-arent-saved)
+  has each reason.
 
 ## See what it does
 

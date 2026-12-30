@@ -109,6 +109,9 @@ type Spec struct {
 	// Song is the name of the Song in the same namespace that the session
 	// records takes for. It is empty for every other session.
 	Song string `json:"song,omitempty"`
+
+	// Clock is nil for a session that has no clock to follow.
+	Clock *ClockOf `json:"clock,omitempty"`
 }
 
 // TimeLimit returns how long after its first sample the session ends by
@@ -173,6 +176,10 @@ type Status struct {
 	// number, which is a little higher.
 	Frames int64 `json:"frames,omitempty"`
 
+	// Tempo has the beats at which the tempo of the clock changed, in the order
+	// of their frames. It is empty for a session without a bar of a clock.
+	Tempo []TempoChange `json:"tempo,omitempty"`
+
 	Snapshot *Snapshot   `json:"snapshot,omitempty"`
 	Recorder RecorderRun `json:"recorder,omitempty"`
 
@@ -188,6 +195,9 @@ type Status struct {
 	Archive Archive `json:"archive,omitzero"`
 
 	PlayAlong Backing `json:"playAlong,omitzero"`
+
+	// Pods is empty for a session without a Sequencer.
+	Pods PodNotes `json:"pods,omitzero"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }

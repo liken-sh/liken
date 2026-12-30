@@ -41,6 +41,8 @@ type fakeRecorders struct {
 	// refuses the connections to them.
 	backing     string
 	backingDown bool
+	// pods is the last line of the recorders of the sequencers' notes.
+	pods string
 	// levels is the last line of GET /levels.
 	levels string
 	// notes is the last line of the listener's GET /notes, and history is
@@ -69,7 +71,7 @@ type fakeRecorders struct {
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
 	f := &fakeRecorders{lines: strings.Split(strings.TrimSpace(readTestdata(t, "state.jsonl")), "\n"), changed: make(chan struct{}), levels: `{"peaks":[]}`}
-	f.current, f.backing = f.lines[lineConnecting], f.lines[lineConnecting]
+	f.current, f.backing, f.pods = f.lines[lineConnecting], f.lines[lineConnecting], f.lines[lineConnecting]
 	f.splitter = newFakeSplitter(t)
 	f.player = newFakePlayer(t)
 	f.conductor = newFakeConductor()
@@ -154,6 +156,9 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		line, changed, down, silent := f.current, f.changed, f.down, f.silent
 		if savesTheBacking(r.Host) {
 			line, down = f.backing, down || f.backingDown
+		}
+		if strings.Contains(r.Host, "-"+podsSuffix+":") {
+			line = f.pods
 		}
 		f.mu.Unlock()
 		if down {

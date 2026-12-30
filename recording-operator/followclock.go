@@ -348,6 +348,7 @@ func (f *clockFollower) line() ([]byte, <-chan struct{}) {
 		state = conductorState{State: conductorStopped, Run: f.taken, Reason: f.refusal.reason, Message: f.refusal.message}
 	default:
 		state = *f.said
+		state.Changes = state.Changes[max(0, len(state.Changes)-mostChangesTold):]
 	}
 	line, _ := json.Marshal(state)
 	return append(line, '\n'), f.changed

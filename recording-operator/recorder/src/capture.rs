@@ -34,6 +34,8 @@ use pw::spa::utils::{Direction as StreamDirection, SpaTypes};
 use pw::stream::{Stream, StreamFlags, StreamListener, StreamRc, StreamState};
 use pw::types::ObjectType;
 
+use playback::client::fill;
+
 use crate::clock::{Arrival, Reading};
 use crate::gaps::Cause;
 use crate::graph::{self, Direction, Graph};
@@ -68,6 +70,33 @@ pub struct Target {
     /// Whether the node can come and go, as one that a program makes. The
     /// client then waits for it without a limit.
     pub comes_and_goes: bool,
+    /// What the stream does on the node.
+    pub does: Does,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Does {
+    /// It takes the audio of a Source.
+    Capture,
+    /// It plays silence on a Sink. A session without tracks needs only the
+    /// clock of its node.
+    KeepTime,
+}
+
+impl Target {
+    fn channels_of(&self, graph: &Graph, node: u32) -> u32 {
+        match self.does {
+            Does::Capture => graph.channels(node),
+            Does::KeepTime => graph.played_channels(node),
+        }
+    }
+
+    fn is_linked(&self, graph: &Graph, node: u32, stream: u32) -> bool {
+        match self.does {
+            Does::Capture => graph.is_linked(node, stream),
+            Does::KeepTime => graph.plays_on(stream, node),
+        }
+    }
 }
 
 /// Whether the stream delivers the source's audio.
@@ -344,7 +373,7 @@ impl<'a> Connection<'a> {
             }
 
             let source = self.news.borrow().graph.node(&target.node);
-            let found = source.map_or(0, |id| self.news.borrow().graph.channels(id));
+            let found = source.map_or(0, |id| target.channels_of(&self.news.borrow().graph, id));
             if let Some(current) = &stream {
                 let ended = current.ended.borrow_mut().take();
                 if source != Some(current.source) || found != current.channels || ended.is_some() {
@@ -441,11 +470,11 @@ impl<'a> Connection<'a> {
     fn check_links(&self, stream: &Capturing, target: &Target) -> bool {
         // `run` replaces a stream whose rate isn't the target's.
         let has_format = stream.sample_rate().is_some();
-        let has_links = self
-            .news
-            .borrow()
-            .graph
-            .is_linked(stream.source, stream.stream.node_id());
+        let has_links = target.is_linked(
+            &self.news.borrow().graph,
+            stream.source,
+            stream.stream.node_id(),
+        );
         let linked = has_links && has_format;
         // The realtime thread keeps no audio until this is true, because
         // a port without a link delivers silence.
@@ -469,12 +498,16 @@ impl<'a> Connection<'a> {
 
     /// Opens a stream with all of the source's channels.
     fn capture(&self, source: u32, channels: u32, target: &Target) -> Result<Capturing, pw::Error> {
+        let (category, direction) = match target.does {
+            Does::Capture => ("Capture", StreamDirection::Input),
+            Does::KeepTime => ("Playback", StreamDirection::Output),
+        };
         let stream = StreamRc::new(
             self.core.clone(),
             "recorder",
             properties! {
                 *pw::keys::MEDIA_TYPE => "Audio",
-                *pw::keys::MEDIA_CATEGORY => "Capture",
+                *pw::keys::MEDIA_CATEGORY => category,
                 *pw::keys::MEDIA_ROLE => "Production",
                 *pw::keys::NODE_NAME => "recorder",
                 *pw::keys::NODE_DESCRIPTION => "recording-operator's recorder",
@@ -539,6 +572,7 @@ impl<'a> Connection<'a> {
                 producer: self.producer.borrow_mut().take(),
                 owner: Rc::clone(self.producer),
             },
+            does: target.does,
             channels: target.channels.clone(),
             connection: self.number,
             stream: self.streams,
@@ -554,7 +588,7 @@ impl<'a> Connection<'a> {
         let format = capture_format(channels, target.sample_rate);
         let format = Pod::from_bytes(&format).ok_or(pw::Error::CreationFailed)?;
         stream.connect(
-            StreamDirection::Input,
+            direction,
             None,
             StreamFlags::AUTOCONNECT | StreamFlags::MAP_BUFFERS | StreamFlags::RT_PROCESS,
             &mut [format],
@@ -747,6 +781,7 @@ impl Drop for Loan {
 /// The part of a stream that runs on PipeWire's data thread.
 struct Tap {
     producer: Loan,
+    does: Does,
     channels: Vec<u32>,
     connection: u32,
     stream: u32,
@@ -768,6 +803,27 @@ impl Tap {
         // late recorder and may start the next cycle at any moment. If it
         // already has, clock::Readings finds out.
         let reading = self.shared.read_clock();
+        if self.does == Does::KeepTime {
+            fill(stream, |_, _| {});
+            let sample_rate = self.shared.sample_rate.load(Ordering::Acquire);
+            let is_linked = self.shared.linked.load(Ordering::Acquire);
+            if let Some(reading) = reading.filter(|_| is_linked && sample_rate != 0) {
+                // The files count at the stream's rate, and the clock can have
+                // another one.
+                let frames = reading.duration * u64::from(sample_rate) / u64::from(reading.rate);
+                let arrival = Arrival {
+                    connection: self.connection,
+                    stream: self.stream,
+                    cookie: self.cookie,
+                    reopened: self.reopened,
+                    reading,
+                    frames: frames as u32,
+                    dropped: 0,
+                };
+                producer.push(arrival, sample_rate, |_| &[]);
+            }
+            return;
+        }
         // A stream without a buffer in this cycle shows as a jump of the
         // position in the next one.
         let Some(mut buffer) = stream.dequeue_buffer() else {

@@ -74,8 +74,8 @@ type watched struct {
 	// API server refused to list them.
 	midiClocks    *informer.Collection
 	refusedClocks *atomic.Bool
-	// sequencers are only for the access of the keys, and refusedSequencers is true
-	// once the API server refused to list them.
+	// sequencers are for the access of the keys and for their notes in a session.
+	// refusedSequencers is true once the API server refused to list them.
 	sequencers        *informer.Collection
 	refusedSequencers *atomic.Bool
 
@@ -195,7 +195,8 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 
 		askedSynthesizers: askedSynthesizers,
 
-		// The kind Sequencer is absent without midi-operator.
+		// The kind Sequencer is absent without midi-operator. An operator that may
+		// not read it saves no notes of them.
 		sequencers:        optional(all(sequencersResource), markHandler(signal, sequencerMark), refusedSequencers, apierrors.IsNotFound),
 		refusedSequencers: refusedSequencers,
 

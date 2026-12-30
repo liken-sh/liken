@@ -253,12 +253,16 @@ type PlayAlongPart struct {
 // NewRecording returns a Recording with the Recorder's settings.
 func (r *Recorder) NewRecording(name string) *Recording {
 	armed := true
+	var clock *ClockOf
+	if r.Spec.SendsClock() != nil {
+		clock = &ClockOf{Recorder: r.Metadata.Name}
+	}
 	return &Recording{
 		APIVersion: APIVersion, Kind: Kind,
 		Metadata: Metadata{Name: name, Namespace: r.Metadata.Namespace},
 		Spec: Spec{
 			Studio: r.Spec.Studio, Armed: &armed, Channels: r.Spec.Channels, Outbox: r.Spec.Outbox, Archive: r.Spec.Archive,
-			TimeZone: r.Spec.TimeZone, MaxDuration: r.Spec.MaxDuration,
+			TimeZone: r.Spec.TimeZone, MaxDuration: r.Spec.MaxDuration, Clock: clock,
 		},
 	}
 }

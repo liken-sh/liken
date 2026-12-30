@@ -83,6 +83,25 @@ impl Graph {
         self.ports(node, Direction::Output).len() as u32
     }
 
+    /// The number of channels that a node plays.
+    pub fn played_channels(&self, node: u32) -> u32 {
+        self.ports(node, Direction::Input).len() as u32
+    }
+
+    /// Whether each channel of `stream` is linked to the same channel of
+    /// `sink`. Other programs can play there too.
+    pub fn plays_on(&self, stream: u32, sink: u32) -> bool {
+        let outputs = self.ports(stream, Direction::Output);
+        let inputs = self.ports(sink, Direction::Input);
+        let has = |output: u32, input: u32| {
+            let link = Object::Link { output, input };
+            self.objects.values().any(|object| *object == link)
+        };
+        !outputs.is_empty()
+            && outputs.len() == inputs.len()
+            && outputs.iter().zip(&inputs).all(|(o, i)| has(*o, *i))
+    }
+
     /// Whether each channel of `source` is linked to the same channel of
     /// `stream`, and nothing else is linked to the stream.
     pub fn is_linked(&self, source: u32, stream: u32) -> bool {
@@ -183,6 +202,36 @@ mod tests {
             ("empty", Graph::default()),
         ] {
             assert!(!graph.is_linked(SOURCE, STREAM), "with a {case} graph");
+        }
+    }
+
+    /// A Sink with two channels, a stream that plays on it, and another program.
+    fn played() -> Graph {
+        let mut graph = Graph::default();
+        for number in 0..2 {
+            graph.add(41 + number, port(SOURCE, Direction::Input, number));
+            graph.add(61 + number, port(STREAM, Direction::Output, number));
+            graph.add(71 + number, port(70, Direction::Output, number));
+            graph.add(80 + number, link(61 + number, 41 + number));
+            graph.add(90 + number, link(71 + number, 41 + number));
+        }
+        graph
+    }
+
+    #[test]
+    fn a_stream_plays_on_a_sink_beside_others() {
+        assert_eq!(played().played_channels(SOURCE), 2);
+        assert!(played().plays_on(STREAM, SOURCE));
+        let mut missing = played();
+        missing.remove(81);
+        let mut narrow = played();
+        narrow.remove(62);
+        for (case, graph) in [
+            ("missing", missing),
+            ("narrow", narrow),
+            ("empty", Graph::default()),
+        ] {
+            assert!(!graph.plays_on(STREAM, SOURCE), "with a {case} graph");
         }
     }
 

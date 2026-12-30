@@ -100,6 +100,8 @@ type stateReader struct {
 	tracks    int
 	published reading
 	saved     savedAudio
+	// newest is the last state, also when nothing about it was news.
+	newest recorderState
 	// gapsAt is when the published state last had a new number of gaps.
 	gapsAt time.Time
 }
@@ -114,6 +116,7 @@ func (r *stateReader) read() reading {
 // that a person would care about.
 func (r *stateReader) receive(next recorderState) {
 	r.mu.Lock()
+	r.newest = next
 	held := r.published
 	moreGaps := held.state != nil && held.state.Gaps != next.Gaps
 	outbox := held.outbox.after(next, r.tracks, time.Now())
@@ -221,6 +224,18 @@ func (s *stateReaders) savedFrames(recording string) int64 {
 		return held.saved.frames
 	}
 	return s.saved[recording].frames
+}
+
+// clock returns which frame of a Recording's files belongs to which moment, at most
+// about a second old, and the rate of the files. It is nil while nothing is known.
+func (s *stateReaders) clock(recording string) (*filesClock, int64) {
+	held, found := s.running[recording]
+	if !found {
+		return nil, 0
+	}
+	held.mu.Lock()
+	defer held.mu.Unlock()
+	return held.newest.Clock, held.newest.SampleRate
 }
 
 // stop ends a Recording's reader, and returns when its connection is
