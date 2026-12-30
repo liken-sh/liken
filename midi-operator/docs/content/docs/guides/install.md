@@ -1,7 +1,7 @@
 ---
 title: Install the operator
 weight: 10
-description: "Load the MIDI modules on a liken machine, install midi-operator and the MidiPort, MidiConnection and Synthesizer resource definitions from its kustomize base, check that it runs, and upgrade or remove it. Use when a cluster needs to connect MIDI instruments, when kubectl reports no resource type midiports, or when no MidiPort appears."
+description: "Load the MIDI modules on a liken machine, install midi-operator and its resource definitions, such as MidiPort and MidiClock, from its kustomize base, check that it runs, and upgrade or remove it. Use when a cluster needs to connect MIDI instruments, when kubectl reports no resource type midiports, or when no MidiPort appears."
 ---
 
 # Install the operator
@@ -24,12 +24,19 @@ spec:
     - snd_usb_audio
     - snd_seq_midi
     - snd_virmidi
+  moduleParameters:
+    snd_virmidi.enable: "1,1,1"
 ```
 
 `snd_usb_audio` drives a USB keyboard or MIDI interface.
 `snd_seq_midi` adds its ports to the kernel's MIDI router, the ALSA
-sequencer. `snd_virmidi` adds virtual cables. The modules load
-without a reboot, and `liken` then labels the `Node`
+sequencer. `snd_virmidi` adds virtual cables, and
+`snd_virmidi.enable` asks for three cards with 4 cables each. The first
+card is for recordings and your own programs, and the others are for a
+[beat](/docs/guides/share-a-beat/) and the programs that play on it. Set
+it now, because another card later needs a restart of the machine.
+
+The modules load without a reboot, and `liken` then labels the `Node`
 `liken.sh/midi: present`:
 
 ```sh
@@ -58,12 +65,15 @@ resources:
 Apply it with `kubectl apply -k` and the directory of your
 kustomization. The base contains:
 
-- the cluster-scoped `MidiPort`, `MidiConnection` and `Synthesizer`
-  resource definitions
+- the cluster-scoped `MidiPort`, `MidiConnection`, `Synthesizer` and
+  `MidiClock` resource definitions, and the namespaced `Sequencer`
 - the `midi-router-and-cables` device class and the original
   `midi-router` class for claims of the router alone
+- the `midi-program` device class and the `midi-program` priority class,
+  for the pods that the operator runs for a `Sequencer` or a `MidiClock`
 - the `midi-operator` `Deployment`, with one replica, which finds the
-  ports that each `MidiConnection` and `Synthesizer` selects
+  ports that each `MidiConnection` and `Synthesizer` selects, and runs
+  the pods of each `Sequencer`
 - the `midi-operator-node` `DaemonSet`, which has one pod on each
   machine with MIDI. It lists the machine's ports, makes its
   connections, and is the DRA driver `midi.liken.sh`, which gives a port
@@ -73,10 +83,12 @@ kustomization. The base contains:
   without access to physical cards' raw MIDI nodes.
 - a `ServiceAccount` and a `ClusterRole` for each of the two, and a
   `Role` for the `Lease` named `midi-operator`. The `Deployment` can
-  write the status of each `MidiConnection` and post `Event`s. The
-  `DaemonSet` can write `MidiPort`s and `ResourceSlice`s, and read
-  `ResourceClaim`s in every namespace. Both can update `Synthesizer`
-  status and post Events.
+  write the status of each `MidiConnection` and `Sequencer`, post
+  `Event`s, and create and delete pods and `ResourceClaim`s in every
+  namespace. [Who may run one](/docs/guides/run-a-sequencer/#who-may-run-one)
+  says why. The `DaemonSet` can write `MidiPort`s and `ResourceSlice`s,
+  and read `ResourceClaim`s in every namespace. Both can update the
+  status of a `Synthesizer` and a `MidiClock` and post `Event`s.
 
 The `DaemonSet` pod runs as root, with no capabilities, and with the
 priority class `system-node-critical`. It mounts these directories of
@@ -110,7 +122,8 @@ instrument is switched on and plugged into that machine.
 
 Apply the new base and check both rollouts. If a pod holds a virtual
 MIDI card directly, release that claim first or the node pod can stay
-Pending. Ordinary claims through `midi.liken.sh` keep their cables.
+Pending. Ordinary claims through `midi.liken.sh` keep their cables, and
+a clock and its sequencers play on.
 After the rollout, if you used the old base and your installer doesn't
 prune, remove the old template with
 `kubectl -n liken-system delete resourceclaimtemplate midi-router`.
@@ -130,15 +143,16 @@ images:
 
 ## Remove the operator
 
-First delete the pods that claim a port, because the kubelet needs the
-operator to end their claims. Then delete the base:
+First delete your `Sequencer` and `MidiClock` objects, and the pods that
+claim a port, because the kubelet needs the operator to end their claims.
+Then delete the base:
 
 ```sh
 kubectl delete -k <your-kustomization>
 ```
 
-This deletes all `Synthesizer`, `MidiConnection` and `MidiPort`
-objects with their definitions. A connection lives in the kernel, so one that is still in
+This deletes all objects of the operator's kinds with their
+definitions. A connection lives in the kernel, so one that is still in
 place when the operator's pod stops stays until the instrument is
 unplugged or the machine restarts. To end them first, delete your
 `MidiConnection` objects while the operator is running:

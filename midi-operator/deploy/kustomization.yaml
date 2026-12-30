@@ -25,7 +25,10 @@ resources:
   - midiports-crd.yaml
   - midiconnections-crd.yaml
   - synthesizers-crd.yaml
+  - midiclocks-crd.yaml
+  - sequencers-crd.yaml
   - deviceclass.yaml
+  - priorityclass.yaml
   - rbac.yaml
   - operator.yaml
   - node.yaml

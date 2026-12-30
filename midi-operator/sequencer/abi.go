@@ -71,6 +71,18 @@ type portSubscribe struct {
 	_           [64]byte
 }
 
+// clientPool has how many events the kernel keeps for a client in each
+// direction. The kernel ignores a size of 0.
+type clientPool struct {
+	client     int32
+	outputPool int32
+	inputPool  int32
+	outputRoom int32
+	outputFree int32
+	inputFree  int32
+	_          [64]byte
+}
+
 type querySubs struct {
 	root    Address
 	kind    int32
@@ -101,6 +113,7 @@ var (
 	ioctlCreatePort      = ioc(iocRead|iocWrite, 0x20, unsafe.Sizeof(portInfo{}))
 	ioctlSubscribe       = ioc(iocWrite, 0x30, unsafe.Sizeof(portSubscribe{}))
 	ioctlUnsubscribe     = ioc(iocWrite, 0x31, unsafe.Sizeof(portSubscribe{}))
+	ioctlSetClientPool   = ioc(iocWrite, 0x4c, unsafe.Sizeof(clientPool{}))
 	ioctlQuerySubs       = ioc(iocRead|iocWrite, 0x4f, unsafe.Sizeof(querySubs{}))
 	ioctlGetSubscription = ioc(iocRead|iocWrite, 0x50, unsafe.Sizeof(portSubscribe{}))
 	ioctlQueryNextClient = ioc(iocRead|iocWrite, 0x51, unsafe.Sizeof(clientInfo{}))

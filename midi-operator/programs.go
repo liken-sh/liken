@@ -1,0 +1,212 @@
+package main
+
+// The ports of programs. A MidiClock and a Sequencer have ports like the
+// ones of an instrument, but a pod sends on them. The ports exist while
+// the object is on this machine, whether or not a pod runs, so that a
+// connection can wait for the pod.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"time"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/kubernetes/informer"
+)
+
+// programs has the MidiClocks and the Sequencers of one machine.
+type programs struct {
+	clocks     []midiClock
+	sequencers []sequencerObject
+}
+
+func (n *node) programs() programs {
+	var here programs
+	for _, each := range informer.CachedList[midiClock](n.midiClocks.View()) {
+		if each.Status.Node == n.machine {
+			here.clocks = append(here.clocks, each)
+		}
+	}
+	for _, each := range informer.CachedList[sequencerObject](n.sequencers.View()) {
+		if each.Status.Node == n.machine {
+			here.sequencers = append(here.sequencers, each)
+		}
+	}
+	return here
+}
+
+// devices returns what a claim can ask for: a source for each program, and
+// for each clock a destination, where one program sends it. A destination
+// isn't a MidiPort, so no MidiConnection can feed a clock.
+func (p programs) devices(machine string) map[string]midiPort {
+	ports := map[string]midiPort{}
+	add := func(name, title string, way direction, status midiPortStatus) {
+		status.Node, status.Direction, status.Port, status.PortName, status.DeviceName = machine, way, 1, title, title
+		ports[name] = midiPort{Metadata: metadata{Name: name}, Status: status}
+	}
+	for _, each := range p.clocks {
+		name := each.Metadata.Name
+		for _, way := range []direction{source, destination} {
+			add(clockPort(machine, name, way), name, way, midiPortStatus{Clock: name})
+		}
+	}
+	for _, each := range p.sequencers {
+		add(each.port(machine), each.Metadata.Name, source, midiPortStatus{
+			Sequencer: each.Metadata.Name, SequencerNamespace: each.Metadata.Namespace, Channel: each.Spec.Plays.Channel,
+		})
+	}
+	return ports
+}
+
+// port is the name of the Sequencer's MidiPort.
+func (s *sequencerObject) port(machine string) string {
+	return sequencerPort(machine, s.Metadata.Namespace, s.Metadata.Name)
+}
+
+// programChange returns the message that selects the pattern of the spec,
+// or nil when the image doesn't have it.
+func (s *sequencerObject) programChange() []byte {
+	selected, found := s.patternNamed()
+	if !found || selected.Program < 1 || selected.Program > 128 {
+		return nil
+	}
+	return []byte{0xc0 | byte(s.Spec.Plays.Channel-1), byte(selected.Program - 1)}
+}
+
+// ports returns the status of each MidiPort of the machine, without its
+// connections.
+func (r *routed) ports() map[string]midiPortStatus {
+	ports := map[string]midiPortStatus{}
+	for name, at := range r.found.jacks {
+		ports[name] = at.status
+	}
+	for name, port := range r.programs.devices(r.machine) {
+		if port.Status.Direction != source {
+			continue
+		}
+		_, port.Status.HasProgram = r.wired.senders[name]
+		port.Status.Muted = r.wired.muted[name]
+		ports[name] = port.Status
+	}
+	return ports
+}
+
+// longestMuteWait is for a clock whose program sends no Bar Marker, and for
+// a long bar of a slow one. Two bars of 4/4 at 120 take this long.
+const longestMuteWait = 4 * time.Second
+
+// mute applies spec.muted, and at a bar line when the clock runs, so that
+// no bar is cut. The caller holds mu.
+func (n *node) mute(here programs, bar string) {
+	runs := map[string]bool{}
+	senders := wiringOf(n.machine, n.holds, nil).senders
+	for _, each := range here.clocks {
+		name := each.Metadata.Name
+		var known bool
+		if runs[name], known = n.clocks.running(name); !known {
+			// This is the first pass after a restart.
+			_, sent := senders[clockPort(n.machine, name, source)]
+			runs[name] = each.Status.Running && sent
+		}
+	}
+	now, waits := map[string]bool{}, map[string]time.Time{}
+	for _, each := range here.sequencers {
+		name := each.port(n.machine)
+		applied, known := n.mutes[name]
+		if !known || each.Spec.Clock == bar || !runs[each.Spec.Clock] {
+			applied = each.Spec.Muted
+		}
+		if applied != each.Spec.Muted {
+			since, waiting := n.muteWaits[name]
+			if !waiting {
+				since = time.Now()
+				time.AfterFunc(longestMuteWait, n.wake.signal)
+			}
+			if time.Since(since) >= longestMuteWait {
+				applied = each.Spec.Muted
+			} else {
+				waits[name] = since
+			}
+		}
+		now[name] = applied
+	}
+	// The program of a Sequencer that was deleted, or that lost its machine,
+	// plays until the kubelet has ended the pod, and its claim still asks
+	// for the instrument. So it stays muted. After a restart nobody knows
+	// whether it was, and a program that has to end can as well be silent.
+	for _, holds := range n.holds {
+		for _, h := range holds {
+			name := sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)
+			if _, declared := now[name]; h.Sequencer == "" || declared {
+				continue
+			}
+			muted, known := n.mutes[name]
+			now[name] = muted || !known
+		}
+	}
+	n.mutes, n.muteWaits = now, waits
+}
+
+// endOfRestarted ends the notes of each program whose container ended
+// since the last pass. Its claim stays, so the router sees nothing. The
+// caller holds mu.
+func (n *node) endOfRestarted(sequencers []sequencerObject, current map[link]bool) error {
+	restarts := map[claimName]int{}
+	for _, each := range sequencers {
+		restarts[claimName{each.Metadata.Namespace, each.Metadata.Name}] = each.Status.Restarts
+	}
+	var problems []error
+	for claim, holds := range n.holds {
+		changed := false
+		for index, h := range holds {
+			count, known := restarts[claimName{h.Claim.Namespace, h.Sequencer}]
+			if h.Sequencer == "" || !known || count == h.Restarts {
+				continue
+			}
+			for l := range current {
+				if l.from == h.Cable.end() && count > h.Restarts {
+					n.ring(l.to, endingOf(midiPortStatus{Channel: h.Channel}))
+				}
+			}
+			holds[index].Restarts, changed = count, true
+		}
+		if changed {
+			// Without the file, a restart of this program silences the
+			// channel once more.
+			if err := writeHolds(n.cdi, claim, holds); err != nil {
+				problems = append(problems, fmt.Errorf("writing the CDI file: %w", err))
+			}
+		}
+	}
+	return errors.Join(problems...)
+}
+
+// tellPatterns selects the pattern of each Sequencer when it changed, or
+// when the program is new. The message goes into the cable of the program
+// and nowhere else, so the synthesizer keeps its own sounds. The caller
+// holds mu.
+func (n *node) tellPatterns(ctx context.Context, now *routed) error {
+	told := maps.Clone(n.told)
+	n.told = map[string]string{}
+	var problems []error
+	for _, each := range now.programs.sequencers {
+		name, message := each.port(n.machine), each.programChange()
+		cable := now.wired.senders[name]
+		at, there := now.found.ends[destination][cable]
+		if message == nil || !there {
+			continue
+		}
+		ready, _ := conditions.Find(each.Status.Conditions, conditionReady)
+		mark := fmt.Sprintf("%x %s %d %s", message, cable, each.Status.Restarts, ready.Status)
+		if told[name] != mark {
+			if err := n.router.Send(ctx, at, message); err != nil {
+				problems = append(problems, fmt.Errorf("selecting the pattern of the Sequencer %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
+				continue
+			}
+		}
+		n.told[name] = mark
+	}
+	return errors.Join(problems...)
+}

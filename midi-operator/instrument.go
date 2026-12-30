@@ -217,6 +217,11 @@ func (u *instrument) step(b *instruments) {
 	if u.blind() {
 		return
 	}
+	// A request takes the instrument time while it plays. So the checks of
+	// a quiet instrument wait while a Sequencer plays it.
+	if !u.idle.IsZero() && !now.Before(u.idle) && b.clocks.play(u.in) {
+		u.idle = now.Add(quietCable)
+	}
 	if u.reason != "" && u.reason != reasonAnswered {
 		if now.Before(u.idle) {
 			return

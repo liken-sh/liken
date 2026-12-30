@@ -1,0 +1,15 @@
+# The priority of the pods that the operator runs, for a Sequencer and for a
+# MidiClock with spec.internal. A pod that has no class has the priority 0.
+# So when a machine is full, a recording takes the place of a program there,
+# and a program never takes the place of another pod.
+#
+# The class belongs to the cluster. Without it, the API server refuses the
+# pods, and the condition Ready says so.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: midi-program
+value: -10
+globalDefault: false
+preemptionPolicy: Never
+description: A program that plays on a MidiClock. A recording goes first.

@@ -12,6 +12,7 @@ func TestStructsHaveTheKernelsLayout(t *testing.T) {
 	var port portInfo
 	var subscribe portSubscribe
 	var query querySubs
+	var pool clientPool
 	cases := []struct {
 		field string
 		got   uintptr
@@ -40,6 +41,8 @@ func TestStructsHaveTheKernelsLayout(t *testing.T) {
 		{"snd_seq_port_subscribe.voices", unsafe.Offsetof(subscribe.voices), 4},
 		{"snd_seq_port_subscribe.flags", unsafe.Offsetof(subscribe.flags), 8},
 		{"snd_seq_port_subscribe.queue", unsafe.Offsetof(subscribe.queue), 12},
+		{"snd_seq_client_pool", unsafe.Sizeof(pool), 88},
+		{"snd_seq_client_pool.input_pool", unsafe.Offsetof(pool.inputPool), 8},
 		{"snd_seq_query_subs", unsafe.Sizeof(query), 88},
 		{"snd_seq_query_subs.type", unsafe.Offsetof(query.kind), 4},
 		{"snd_seq_query_subs.index", unsafe.Offsetof(query.index), 8},
@@ -71,6 +74,7 @@ func TestRequestNumbersMatchTheHeader(t *testing.T) {
 		{"CREATE_PORT", ioctlCreatePort, 0xc0a85320},
 		{"SUBSCRIBE_PORT", ioctlSubscribe, 0x40505330},
 		{"UNSUBSCRIBE_PORT", ioctlUnsubscribe, 0x40505331},
+		{"SET_CLIENT_POOL", ioctlSetClientPool, 0x4058534c},
 		{"QUERY_SUBS", ioctlQuerySubs, 0xc058534f},
 		{"GET_SUBSCRIPTION", ioctlGetSubscription, 0xc0505350},
 		{"QUERY_NEXT_CLIENT", ioctlQueryNextClient, 0xc0bc5351},

@@ -10,6 +10,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	resourceapi "k8s.io/api/resource/v1"
+	schedulingv1 "k8s.io/api/scheduling/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/dynamic-resource-allocation/cel"
 	"sigs.k8s.io/yaml"
@@ -173,10 +174,21 @@ func TestTheClusterRolesAllowExactlyTheRequests(t *testing.T) {
 			"midi.liken.sh/midiports list", "midi.liken.sh/midiports watch",
 			"midi.liken.sh/synthesizers get", "midi.liken.sh/synthesizers list", "midi.liken.sh/synthesizers watch",
 			"midi.liken.sh/synthesizers/status patch",
+			"midi.liken.sh/midiclocks get", "midi.liken.sh/midiclocks list", "midi.liken.sh/midiclocks watch",
+			"midi.liken.sh/midiclocks/status patch",
+			"midi.liken.sh/sequencers get", "midi.liken.sh/sequencers list", "midi.liken.sh/sequencers watch",
+			"midi.liken.sh/sequencers/status update",
+			"/pods get", "/pods list", "/pods watch", "/pods create", "/pods delete",
+			"resource.k8s.io/resourceclaims get", "resource.k8s.io/resourceclaims list", "resource.k8s.io/resourceclaims watch",
+			"resource.k8s.io/resourceclaims create", "resource.k8s.io/resourceclaims delete",
+			"resource.k8s.io/resourceslices list", "resource.k8s.io/resourceslices watch",
 		}},
 		{"midi-operator-node", []string{
 			"/events create", "/events patch", "/nodes get",
 			"midi.liken.sh/midiconnections list", "midi.liken.sh/midiconnections watch",
+			"midi.liken.sh/midiclocks get", "midi.liken.sh/midiclocks list", "midi.liken.sh/midiclocks watch",
+			"midi.liken.sh/midiclocks/status patch",
+			"midi.liken.sh/sequencers get", "midi.liken.sh/sequencers list", "midi.liken.sh/sequencers watch",
 			"midi.liken.sh/midiports create", "midi.liken.sh/midiports delete", "midi.liken.sh/midiports get", "midi.liken.sh/midiports list", "midi.liken.sh/midiports watch",
 			"midi.liken.sh/midiports/status update",
 			"midi.liken.sh/synthesizers get", "midi.liken.sh/synthesizers list", "midi.liken.sh/synthesizers watch",
@@ -199,5 +211,21 @@ func TestTheClusterRolesAllowExactlyTheRequests(t *testing.T) {
 			slices.Sort(c.want)
 			expectSame(t, "the ClusterRole allows", got, c.want)
 		})
+	}
+}
+
+// A program that plays along must not take the place of a recording, or
+// of anything else.
+func TestTheProgramsHaveTheirClasses(t *testing.T) {
+	priority := readManifest[schedulingv1.PriorityClass](t, "deploy/priorityclass.yaml", "kind: PriorityClass")
+	if priority.Name != programPriority || priority.Value >= 0 || priority.GlobalDefault || *priority.PreemptionPolicy != corev1.PreemptNever {
+		t.Errorf("the PriorityClass is %+v, want %s below 0, which preempts nothing", priority, programPriority)
+	}
+	class := readManifest[resourceapi.DeviceClass](t, "deploy/deviceclass.yaml", "name: "+programClass)
+	compiled := newSelectors().compile(class.Spec.Selectors[0].CEL.Expression)
+	for driver, want := range map[string]bool{domain: true, "liken.sh": false} {
+		if got, _, err := compiled.DeviceMatches(t.Context(), cel.Device{Driver: driver}); err != nil || got != want {
+			t.Errorf("the DeviceClass matches a device of %s: %t with the error %v, want %t", driver, got, err, want)
+		}
 	}
 }

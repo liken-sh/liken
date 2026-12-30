@@ -2,7 +2,8 @@ package main
 
 // The ResourceSlice of a machine, where the scheduler finds the ports
 // that a pod can claim. It has one device for each MidiPort, and the
-// device has the port's name without the machine.
+// device has the port's name without the machine. Each MidiClock also has
+// a device to send on, which is no MidiPort.
 
 import (
 	"fmt"
@@ -33,22 +34,29 @@ const freeCablesAttribute = "freeCables"
 
 func sliceName(machine string) string { return machine + "-" + domain }
 
-// sliceDevices returns the ports that are plugged in, and the ones that
-// aren't but that a claim still has.
+// sliceDevices returns the ports that are plugged in, the ones of
+// the MidiClocks and the Sequencers, and the ones that are gone but that a
+// claim still has.
 func (n *node) sliceDevices(now *routed) []resourceapi.Device {
-	free := int64(now.free)
+	free, programFree := int64(now.free), int64(now.programFree)
 	devices := map[string]resourceapi.Device{}
 	add := func(port midiPort, taints ...resourceapi.DeviceTaint) {
-		// Every instrument can serve several claims at once. The device has
-		// no capacity, because a claim that asks for no amount of one takes
-		// all of it.
-		shared := true
+		// Every port can serve several claims at once, but only one
+		// program can send a clock. The device has no capacity, because a
+		// claim that asks for no amount of one takes all of it.
+		var shared *bool
+		if port.Status.Clock == "" || port.Status.Direction == source {
+			shared = new(true)
+		}
 		attributes := attributesOf(port)
 		attributes[freeCablesAttribute] = resourceapi.DeviceAttribute{IntValue: &free}
+		if port.Status.ofProgram() {
+			attributes[freeCablesAttribute] = resourceapi.DeviceAttribute{IntValue: &programFree}
+		}
 		devices[port.Metadata.Name] = resourceapi.Device{
 			Name:                     strings.TrimPrefix(port.Metadata.Name, slug(n.machine)+"-"),
 			Attributes:               attributes,
-			AllowMultipleAllocations: &shared,
+			AllowMultipleAllocations: shared,
 			Taints:                   taints,
 		}
 	}
@@ -57,6 +65,10 @@ func (n *node) sliceDevices(now *routed) []resourceapi.Device {
 	}
 	for name, at := range now.found.jacks {
 		add(midiPort{Metadata: metadata{Name: name}, Status: at.status})
+	}
+	for name, port := range now.programs.devices(n.machine) {
+		port.Metadata.Name = name
+		add(port)
 	}
 	var sorted []resourceapi.Device
 	for _, name := range slices.Sorted(maps.Keys(devices)) {
@@ -73,7 +85,7 @@ func (n *node) publishSlice(devices []resourceapi.Device) error {
 	if err != nil {
 		return err
 	}
-	result, err := resourceslice.Ensure(n.slice, n.client, n.machine, domain, resourceslice.OwnerReference(*owner), devices, sameDevices)
+	result, err := resourceslice.Ensure(n.slice, n.client, n.machine, domain, resourceslice.OwnerReference{APIVersion: owner.APIVersion, Kind: owner.Kind, Name: owner.Name, UID: owner.UID}, devices, sameDevices)
 	if err != nil {
 		return err
 	}

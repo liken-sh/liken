@@ -8,9 +8,11 @@ is for and describes its kinds.
 One binary runs two parts in `liken-system`, and each has its own
 `ServiceAccount`. With no argument it is
 the matcher, a `Deployment` with leader election. It watches every
-`MidiPort`, `MidiConnection`, `Synthesizer` and `Node`. It finds the
+`MidiPort`, `MidiConnection`, `Synthesizer`, `MidiClock`, `Sequencer`
+and `Node`. It finds the
 ports that each connection or instrument selects and writes them
-and their machine to its status.
+and their machine to its status. It also runs the pod and the claim of
+each `Sequencer`, and of a `MidiClock` with `spec.internal`.
 
 With the argument `node` it is a `DaemonSet` on each machine that has
 the router. It reads the router and sysfs, publishes the machine's
@@ -68,6 +70,33 @@ cables a claim can get. A claimed port stays in the slice with a
 `NoSchedule` taint while it's unplugged, because the kubelet retries a
 claim on a missing device without limit.
 
+### Clocks and sequencers
+
+[Plan 02](plans/02-a-clock-and-sequencers.md) has the reasons. A
+`MidiClock` and a `Sequencer` have a port that exists while no cable
+does. `wiringOf` in `links.go` says which cable stands for a name now,
+and the port is made from the declared object and never from the cable.
+
+- **The kernel carries the ticks.** The sender's cable is connected to
+  each follower's cable. The operator's own port only listens, and must
+  never be in the way. So a restart interrupts no clock.
+- **Ticks aren't API writes.** `beat.go` changes the status when a clock
+  starts, stops, or changes its tempo or meter. The clock's goroutine
+  never waits for the API server.
+- **The notes of a `Sequencer` end on its channel only.** The channel is
+  in the `hold` of the claim, because the `Sequencer` can be gone before
+  the claim. Any other source is silenced on all 16.
+- **A muted program stays silent until its claim ends,** also when its
+  `Sequencer` is gone. `mute` in `programs.go` goes through the holds for
+  that.
+- **A program never gets a cable of the first card.** `programCards` in
+  `inventory.go` is the rule, and `freeCables` differs by device.
+- **`workload.go` touches a pod or a claim only when its controller has
+  the UID of our object,** and deletes with that UID as a precondition.
+- **An upgrade of the operator replaces no program.** The versions of a
+  pod and a claim are hashes of `spec.image` and of the names that the
+  claim is for. Don't add what our release changes to them.
+
 ## Finding things
 
 - `sequencer/` speaks to the kernel's ALSA sequencer and has no
@@ -79,6 +108,10 @@ claim on a missing device without limit.
   `inventory.go` are the part that runs on a machine.
 - `links.go` has the connections that people asked for, the links in the
   kernel, and the step from one to the other.
+- `clocks.go` and `programs.go` are the node's part of a clock and of a
+  `Sequencer`. `clock_match.go`, `sequencer_match.go`, and `workload.go`
+  are the matcher's. `send.go` is the program of an internal clock, and
+  `patterns.go` reads an image's list.
 - `instruments.go` holds private SysEx subscriptions outside the list
   of connections. `instrument.go` and `select.go` pace requests and
   commands. `roland/` speaks the JV-2080 protocol.
@@ -88,4 +121,4 @@ claim on a missing device without limit.
   driver: the published devices, the kubelet's calls, the cables, and
   the CDI files that record each claim.
 - `reasons.go` lists condition and Event reasons. Explain a new reason
-  in `connect-instruments.md` or `connect-a-synthesizer.md`.
+  in the table of its kind's guide.

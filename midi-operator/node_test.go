@@ -27,7 +27,7 @@ func TestADeviceIsPublishedAsItsPorts(t *testing.T) {
 			t.Errorf("the status is %+v, want %+v", got.Status, want)
 		}
 		uid := stored[midiPort](t, w.api, nodesPath, stage).Metadata.UID
-		if owners := got.Metadata.OwnerReferences; len(owners) != 1 || owners[0] != (ownerReference{"v1", "Node", stage, uid}) {
+		if owners := got.Metadata.OwnerReferences; len(owners) != 1 || owners[0] != (ownerReference{APIVersion: "v1", Kind: "Node", Name: stage, UID: uid}) {
 			t.Errorf("the owners are %+v, want the Node %s", owners, stage)
 		}
 

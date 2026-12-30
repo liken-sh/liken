@@ -28,6 +28,7 @@ type fakeRouter struct {
 	// deliver, when set, answers each event in place of the router.
 	deliver func(event) error
 
+	pool   clientPool
 	sent   []event
 	writes [][]byte
 	reads  chan read
@@ -103,6 +104,8 @@ func (r *fakeRouter) ioctl(request uint32, argument unsafe.Pointer) error {
 			p.address.Port++
 		}
 		r.ports = append(r.ports, *p)
+	case ioctlSetClientPool:
+		r.pool = *(*clientPool)(argument)
 	case ioctlQueryNextClient:
 		return r.nextClient((*clientInfo)(argument))
 	case ioctlQueryNextPort:

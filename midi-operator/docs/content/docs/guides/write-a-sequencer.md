@@ -1,0 +1,186 @@
+---
+title: Write a sequencer
+weight: 60
+description: "Write a program that follows a MidiClock and plays an instrument, step by step around the click of midi-operator: open the cable, find the bar, count the ticks, end every note, list the patterns in /sequencer.yaml, and build the image that a Sequencer runs. Use when writing or debugging an image that follows a MIDI clock, or when a Sequencer reports PatternsRefused."
+---
+
+# Write a sequencer
+
+A sequencer reads a clock and writes notes. Any language that can read
+and write a file will do. This guide goes through the
+[click](https://github.com/liken-sh/liken/blob/main/midi-operator/click/main.go)
+of `midi-operator`, one Go file that uses only the standard library. It
+plays a wood block on each beat.
+
+[Clock messages](/docs/reference/clock-messages/) has the bytes of each
+message.
+
+## What the program gets
+
+A [`Sequencer`](/docs/guides/run-a-sequencer/) sets three variables:
+
+| Variable | Value |
+|---|---|
+| `MIDI_DEVICE_CLOCK` | the MIDI device to read the clock from, such as `/dev/snd/midiC2D0` |
+| `MIDI_DEVICE_OUT` | the MIDI device to write the notes to, which can be the same one |
+| `MIDI_CHANNEL_OUT` | the channel to play on, from 1 to 16 |
+
+The container runs as the user of its image, with no privileges, no
+Linux capabilities, and no token for the API server. It can use 256 MiB
+of memory. When the program ends, the kubelet starts it again.
+
+## 1. Open the clock first
+
+A cable delivers nothing until its reader reads for the first time. So
+open the clock before anything else, and read all the time. When both
+variables name one device, open it once, to read and write:
+
+```go
+	from, to := env("MIDI_DEVICE_CLOCK"), env("MIDI_DEVICE_OUT")
+	mode := os.O_RDONLY
+	if from == to {
+		mode = os.O_RDWR
+	}
+	clock, err := os.OpenFile(from, mode, 0)
+```
+
+## 2. Take the bytes apart
+
+A read can return half a message, or three. A tick, `F8`, can come
+between the bytes of another message. So look at each byte alone:
+
+```go
+	case b == 0xF8: // Timing Clock
+		c.timingClock()
+	case b == 0xFC: // Stop
+		c.stop()
+```
+
+The other messages have several bytes. The click collects them, and acts
+when one is complete.
+
+## 3. Wait for a bar
+
+The Bar Marker says that the next tick begins a bar, and which one. The
+click waits for it, so one that starts in the middle of a song comes in
+at the next bar. The number is 0 or negative in a count-in:
+
+```go
+		c.begins, c.countIn = true, bar == 0 || bar > 0x2000
+```
+
+The Time Signature comes before it, and says how many ticks a beat has:
+24 for a quarter note, and 12 for an eighth.
+
+```go
+		c.ticksPerBeat = max(96>>m[7], 1)
+```
+
+## 4. Count the ticks
+
+Each tick is a 24th of a quarter note. The click begins a note on the
+first tick of each beat, and ends it half a beat later:
+
+```go
+	switch c.tick % c.beat {
+	case 0:
+		if c.tick == 0 {
+			c.strike(highWoodBlock, 112)
+		} else {
+			c.strike(lowWoodBlock, 88)
+		}
+	case c.beat / 2:
+		c.release()
+	}
+	c.tick++
+```
+
+It needs no timer, so it stays in time when the tempo changes.
+
+A note is three bytes: what happens and on which channel, the note, and
+how hard it's struck. The channel counts from 0 there, so channel 10 is
+`99`:
+
+```go
+		c.send(0x90|c.channel, note, velocity)
+```
+
+**Write the important notes first.** A synthesizer plays the notes of
+one beat one after another, some milliseconds apart. A drummer writes
+the kick and the snare first and the cymbals last.
+
+**Play on your own channel only.** The operator ends the notes there when
+your program ends, and on no other channel.
+
+## 5. End every note
+
+A note sounds until something ends it. End yours in three cases:
+
+- when a Stop comes;
+- when no tick has come for half a second, because the sender is gone.
+  Look once more a few milliseconds later, because your own program may
+  have stood still;
+- when the program gets `SIGTERM`, before it exits.
+
+```go
+func (c *click) stop() {
+	c.release()
+	c.playing, c.begins = false, false
+}
+```
+
+## List its patterns
+
+A program that plays several things lists them in the file
+`/sequencer.yaml` of its image. This is the click's:
+
+```yaml
+patterns:
+  - { name: count-in, program: 1 }
+  - { name: every-beat, program: 2 }
+```
+
+An entry can also have `style`, the meter as `beats` and `unit`, and the
+tempo that it was written for, `quarterNotesPerMinute`. A pattern without
+a meter fits every meter.
+
+The operator sends `program`, from 1 to 128, as a MIDI Program Change on
+your channel, when `spec.pattern` changes and once in each bar. The
+message counts from 0. Play the new pattern from the next bar on:
+
+```go
+	case len(m) == 2 && m[0]&0xF0 == 0xC0: // Program Change, from the next bar on
+		if m[1] < 2 {
+			c.nextPattern = m[1] == 1
+		}
+		c.message = m[:1] // The kernel leaves out a first byte that repeats.
+```
+
+The file can have at most 64 KiB and 128 patterns. The operator refuses a
+larger file, or one that isn't YAML, with the reason `PatternsRefused`.
+Your program still runs. Without a file, `spec.pattern` has nothing to
+select.
+
+## Build the image
+
+```dockerfile
+FROM golang AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /click .
+
+FROM scratch
+COPY --from=build /click /click
+COPY sequencer.yaml /sequencer.yaml
+USER 65534:65534
+ENTRYPOINT ["/click"]
+```
+
+Push it to a registry that the cluster can pull from, and
+[declare a `Sequencer`](/docs/guides/run-a-sequencer/#declare-one) with
+its name.
+
+To play drums, you don't need a program of your own. Add your MIDI files
+to our drums, as
+[their README](https://github.com/liken-sh/liken/blob/main/midi-operator/drums/README.md)
+shows.

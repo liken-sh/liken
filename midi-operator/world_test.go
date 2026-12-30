@@ -50,6 +50,11 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	w := &world{api: startFakeAPI(t), router: newFakeRouter(t)}
 	w.setReady(stage, true)
+	// The matcher reads its own image from its pod.
+	w.api.put(podsIn, "midi-operator-0", corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "midi-operator-0", Namespace: "studio"},
+		Spec:       corev1.PodSpec{Containers: []corev1.Container{{Name: "operator", Image: "midi-operator:1"}}},
+	})
 	w.router.plug(t, 1, "3-9", keyboard)
 	w.router.plug(t, 2, "3-10", synthesizer)
 	return w
@@ -101,7 +106,7 @@ func (w *world) start(t *testing.T, run func(context.Context, *apiclient.Client,
 func (w *world) startMatcher(t *testing.T) (stop func()) {
 	return w.start(t, func(ctx context.Context, client *apiclient.Client, watcher dynamic.Interface) {
 		recorder := events.New(ctx, client, component, events.Options{Instance: "midi-operator-0", Log: io.Discard})
-		newMatcher(client, recorder, func(line string) { t.Log(line) }).run(ctx, watcher)
+		newMatcher(client, recorder, "midi-operator-0", "studio", func(line string) { t.Log(line) }).run(ctx, watcher)
 	})
 }
 

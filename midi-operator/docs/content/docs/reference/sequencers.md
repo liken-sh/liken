@@ -1,0 +1,72 @@
+---
+title: Sequencer
+weight: 27
+toc: true
+---
+
+<!-- Generated from deploy/sequencers-crd.yaml by crdref. Do not edit. -->
+
+# `Sequencer`
+
+A program that plays an instrument on the beat of a `MidiClock`, such as a drummer. The operator runs the program's image in a pod in the namespace of the `Sequencer`, on the machine of the clock and the instrument. What it plays is also a `MidiPort`, so a recorder can claim it and a second instrument can play it. When the program ends, the operator ends the notes on its channel and on no other. The guide [Run a sequencer](/docs/guides/run-a-sequencer/) shows how to declare one, and [Write a sequencer](/docs/guides/write-a-sequencer/) how to write one.
+
+## spec
+
+The program, the clock that it follows, and what it plays. A change of `image` replaces the pod, and a change of `clock` or `plays` replaces the pod and its claim. A change of `pattern` or `muted` replaces nothing.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="spec--image"></span>`image` | string | yes | The container image of the program. It runs with the entrypoint and the user of the image, without privileges and without a token for the API server. The program reads the clock from the MIDI device in `MIDI_DEVICE_CLOCK`, and plays on the one in `MIDI_DEVICE_OUT`, on the channel in `MIDI_CHANNEL_OUT`. |
+| <span id="spec--clock"></span>`clock` | string | yes | The name of the `MidiClock` that the program follows. It has to be on the machine of the instrument. |
+| <span id="spec--plays"></span>`plays` | [object](#specplays) | yes | The instrument and the channel. Name a `synthesizer`, or select a port with `selector`, but not both. |
+| <span id="spec--pattern"></span>`pattern` | string | no | The name of a pattern from `status.patterns`. A change is heard from the next bar on. When you omit it, the program plays its own default. |
+| <span id="spec--muted"></span>`muted` | boolean | no | `true` keeps the program's notes from every instrument, from the next bar on, after 4 seconds without a new bar, or at once while the clock stands. The program plays on, so it's in the right place when you set it back to `false`. A pod that claimed the program's port, such as a recorder, still gets the notes. The default is `false`. Default: `false`. |
+
+### spec.plays
+
+The instrument and the channel. Name a `synthesizer`, or select a port with `selector`, but not both.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specplays--synthesizer"></span>`synthesizer` | string | no | The name of a `Synthesizer`. The program plays its MIDI IN jack, and `Ready` says so when nothing in the instrument receives the channel. |
+| <span id="specplays--selector"></span>`selector` | string | no | A CEL expression that must match exactly one `Destination`, for an instrument with no `Synthesizer`. It reads the same attributes as `spec.from.selector` of a `MidiConnection`, for example `device.attributes["midi.liken.sh"].vendor == "1397"`. |
+| <span id="specplays--channel"></span>`channel` | integer | yes | The MIDI channel that the program plays on, from 1 to 16. Drums are usually on channel 10. When the program ends, the operator ends every note on this channel, also the ones of somebody else who plays on it. So give each program a channel of its own. |
+
+## status
+
+Where the program runs, what it can play, and whether it's heard.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="status--node"></span>`node` | string | no | The `Node` of the machine that has the clock and the instrument. It's absent until both are found on one. |
+| <span id="status--port"></span>`port` | string | no | The `MidiPort` that has what the program plays. It exists while the `Sequencer` has a machine, also while its pod restarts. |
+| <span id="status--destination"></span>`destination` | string | no | The `MidiPort` of the instrument that the program plays. |
+| <span id="status--restarts"></span>`restarts` | integer | no | How many times the program has ended in its current pod. The operator ends the notes on the channel each time. |
+| <span id="status--patterns"></span>`patterns` | [\[\]object](#statuspatterns) | no | What the image can play, from its file `/sequencer.yaml`. The list is empty when the image has no such file, and a list that is too long for the pod's status loses its last entries. A file over 64 KiB is refused. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Ready` is `True` with the reason `CablesConnected` when the program runs and is connected to the instrument. The clock can be stopped, and the program can be muted. When it's `False`, the reason says why, and the message has the details. `ClockNotFound` and `SynthesizerNotFound`: nothing has the name. `ClockNotReady`: the clock has no machine. `DifferentMachines`: the clock and the instrument aren't on one machine. A selector or a `Synthesizer` can also have the reasons of a `MidiConnection`: `InvalidSelector`, `NoMatch`, `SeveralMatches`, and `NodeNotReady`. `NoFreeCable`: the machine has no free virtual MIDI cable for programs. `Starting`: the pod starts, or the pod of an earlier spec is ending. `ImagePullFailed`: the kubelet can't pull the image. `ContainerRestarting`: the program ended, and the kubelet starts it again. `PodRefused`: the API server, the scheduler, or the kubelet refused the pod. `NameTaken`: a `Pod` or a `ResourceClaim` of somebody else has the name of the `Sequencer`, and the operator doesn't touch it. `ConnectFailed`: the kernel refused the connection to the instrument. `ChannelNotReceived`: the `Synthesizer` reports that nothing in it receives the channel, as in Patch mode. `PatternsRefused`: the image's `/sequencer.yaml` can't be read, and the program plays its default. `PatternNotFound`: the image has no pattern with the name. `MeterNotPlayed`: the pattern is in another meter than the clock. |
+
+### status.patterns[]
+
+What the image can play, from its file `/sequencer.yaml`. The list is empty when the image has no such file, and a list that is too long for the pod's status loses its last entries. A file over 64 KiB is refused.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuspatterns--name"></span>`name` | string | yes | The name to write in `spec.pattern`. |
+| <span id="statuspatterns--style"></span>`style` | string | no | The style of music, such as `rock`. |
+| <span id="statuspatterns--program"></span>`program` | integer | yes | The number that selects the pattern, from 1 to 128. The operator sends it to the program as a MIDI Program Change. |
+| <span id="statuspatterns--beats"></span>`beats` | integer | no | The beats in a bar of the pattern. Without a meter, the pattern plays in every one. |
+| <span id="statuspatterns--unit"></span>`unit` | integer | no | The note that is one beat, such as 4 for a quarter note. |
+| <span id="statuspatterns--quarternotesperminute"></span>`quarterNotesPerMinute` | number | no | The tempo that the pattern was written for. The program plays at the clock's tempo. |
+
+### status.conditions[]
+
+`Ready` is `True` with the reason `CablesConnected` when the program runs and is connected to the instrument. The clock can be stopped, and the program can be muted. When it's `False`, the reason says why, and the message has the details. `ClockNotFound` and `SynthesizerNotFound`: nothing has the name. `ClockNotReady`: the clock has no machine. `DifferentMachines`: the clock and the instrument aren't on one machine. A selector or a `Synthesizer` can also have the reasons of a `MidiConnection`: `InvalidSelector`, `NoMatch`, `SeveralMatches`, and `NodeNotReady`. `NoFreeCable`: the machine has no free virtual MIDI cable for programs. `Starting`: the pod starts, or the pod of an earlier spec is ending. `ImagePullFailed`: the kubelet can't pull the image. `ContainerRestarting`: the program ended, and the kubelet starts it again. `PodRefused`: the API server, the scheduler, or the kubelet refused the pod. `NameTaken`: a `Pod` or a `ResourceClaim` of somebody else has the name of the `Sequencer`, and the operator doesn't touch it. `ConnectFailed`: the kernel refused the connection to the instrument. `ChannelNotReceived`: the `Synthesizer` reports that nothing in it receives the channel, as in Patch mode. `PatternsRefused`: the image's `/sequencer.yaml` can't be read, and the program plays its default. `PatternNotFound`: the image has no pattern with the name. `MeterNotPlayed`: the pattern is in another meter than the clock.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statusconditions--type"></span>`type` | string | yes | The condition's type, in CamelCase, such as Connected. It is the key of this list. Pattern: `^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$`. |
+| <span id="statusconditions--status"></span>`status` | string | yes | The condition's status. True is the healthy status, and Unknown means the operator cannot tell yet. One of: `True`, `False`, `Unknown`. |
+| <span id="statusconditions--observedgeneration"></span>`observedGeneration` | integer | no | The metadata.generation that this condition reflects. |
+| <span id="statusconditions--reason"></span>`reason` | string | no | One CamelCase word for why the condition has this status, for a program to match on. Pattern: `^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$`. |
+| <span id="statusconditions--message"></span>`message` | string | no | The same reason, as a sentence for a person to read. |
+| <span id="statusconditions--lasttransitiontime"></span>`lastTransitionTime` | string | yes | When the status last changed. A change of the reason or the message alone does not move it. |

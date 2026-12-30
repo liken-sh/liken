@@ -24,6 +24,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/kubernetes/memo"
 	"github.com/liken-sh/liken/kubernetes/resourceslice"
@@ -55,32 +56,57 @@ type node struct {
 	inventories chan inventory
 
 	ports, connections *informer.Collection
-	slice              *resourceslice.Watch
+	// midiClocks and sequencers have the objects that the matcher put on
+	// this machine.
+	midiClocks, sequencers *informer.Collection
+
+	slice *resourceslice.Watch
 
 	// written has the version of each MidiPort that the node wrote.
 	written *memo.Versions
+	// clockWritten has the versions of the MidiClocks, whose status the
+	// matcher writes too.
+	clockWritten *memo.Versions
 
 	// owner is the Node object, once a pass has read it.
 	owner *ownerReference
 
 	// mu keeps the calls of the kubelet and the passes from changing the
-	// router at the same time. It covers fed, ringing, and holds. A pass
-	// doesn't hold it while it writes to the API server, so a slow API
-	// server delays no pod.
+	// router at the same time. It covers the fields below. A pass doesn't
+	// hold it while it writes to the API server, so a slow API server
+	// delays no pod.
 	mu sync.Mutex
 
 	// holds has what each prepared claim has, by the claim's UID.
 	holds map[string][]hold
 
-	// fed is the connections that the last pass left in the router. A
-	// source that is gone can't say which destinations it fed. The first
-	// pass reads them from the status that the last pod wrote. It's nil
-	// before that.
-	fed map[link]bool
+	// fed is the connections that the last pass left in the router, each
+	// with what its destination needs when it's gone. A source that is gone
+	// can't say which destinations it fed. The first pass reads them from
+	// the status that the last pod wrote. It's nil before that.
+	fed map[link]ending
 
 	// ringing has each destination that lost a source and hasn't been
 	// silenced yet.
-	ringing map[end]bool
+	ringing map[end]ending
+
+	// mutes has whether each Sequencer is muted now, by the name of its
+	// port. It differs from the spec until the next bar begins, and
+	// muteWaits has since when.
+	mutes     map[string]bool
+	muteWaits map[string]time.Time
+
+	// here has the MidiClocks and the Sequencers of the last pass. The
+	// kubelet can ask for a claim before the watches have started.
+	here programs
+
+	// told has the last Program Change that each Sequencer got.
+	told map[string]string
+
+	// clocks has the beat of each clock, and its own lock. clocksChanged
+	// says that a pass changed them.
+	clocks        clocks
+	clocksChanged waker
 
 	// failed has the kernel's error for each connection that it refused.
 	failed map[link]string
@@ -99,7 +125,8 @@ func newNode(client *apiclient.Client, r router, machine, sysfs, cdi string, rep
 	}
 	return &node{
 		client: client, router: r, machine: machine, sysfs: sysfs, cdi: cdi, report: report, wake: newWaker(),
-		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), ringing: map[end]bool{}, holds: holds,
+		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), clockWritten: memo.New(), holds: holds,
+		ringing: map[end]ending{}, mutes: map[string]bool{}, told: map[string]string{}, clocksChanged: newWaker(),
 	}, nil
 }
 
@@ -112,15 +139,22 @@ func (n *node) run(ctx context.Context, watcher dynamic.Interface) error {
 	selector := "status.node=" + n.machine
 	n.ports = n.wake.follow(ctx, watcher, informer.Source{Resource: portsResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, uidMark)})
 	n.connections = n.wake.follow(ctx, watcher, informer.Source{Resource: connectionsResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, chosenMark)})
+	n.midiClocks = n.wake.follow(ctx, watcher, informer.Source{Resource: clocksResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, placedMark)})
+	n.sequencers = n.wake.follow(ctx, watcher, informer.Source{Resource: sequencersResource, FieldSelector: selector}, informer.Options{Handler: markHandler(n.wake.signal, playedMark)})
 	n.slice = resourceslice.Start(ctx, watcher, sliceName(n.machine), n.wake.signal, nil)
-	watched := []*informer.Collection{n.ports, n.connections}
+	watched := []*informer.Collection{n.ports, n.connections, n.midiClocks, n.sequencers}
 	defer waitForEnd(watched)
+	listening := make(chan struct{})
+	go func() {
+		defer close(listening)
+		n.followClocks(ctx)
+	}()
 	instruments := make(chan struct{})
 	go func() {
 		defer close(instruments)
 		n.followSynthesizers(ctx, watcher)
 	}()
-	defer func() { stop(); <-instruments }()
+	defer func() { stop(); <-instruments; <-listening }()
 	if closed := (loop{watched: watched, changes: n.router.Changes(), retry: nodeRetry, report: n.report, pass: n.pass}).run(ctx, n.wake); closed {
 		return fmt.Errorf("the MIDI router can no longer be read: %w", cmp.Or(n.router.Err(), errors.New("it closed")))
 	}
@@ -134,30 +168,22 @@ func chosenMark(c midiConnection) string {
 	return fmt.Sprintf("%s %q %q %q", c.Metadata.UID, c.Status.From, c.Status.To, c.Status.Node)
 }
 
+// placedMark leaves out what this node writes.
+func placedMark(c midiClock) string { return c.Metadata.UID + " " + c.Status.Node }
+
+func playedMark(s sequencerObject) string {
+	ready, _ := conditions.Find(s.Status.Conditions, conditionReady)
+	return fmt.Sprintf("%s %d %q %q %d %+v %s", s.Metadata.UID, s.Metadata.Generation, s.Status.Node, s.Status.Port, s.Status.Restarts, s.Status.Patterns, ready.Status)
+}
+
 // pass works on the router first, so that a slow API server doesn't keep
 // an instrument sounding. It returns true when the kernel refused a
 // connection.
 func (n *node) pass(ctx context.Context) (bool, error) {
-	if n.fed == nil {
-		fed, err := n.publishedLinks()
-		if err != nil {
-			return false, err
-		}
-		n.mu.Lock()
-		// The status names no cable of a pod, but the holds do.
-		for _, holds := range n.holds {
-			for _, h := range holds {
-				if h.Port.Status.Direction == source {
-					for _, l := range linksOf(h.connection()) {
-						fed[l] = true
-					}
-				}
-			}
-		}
-		n.fed = fed
-		n.mu.Unlock()
+	if err := n.remember(); err != nil {
+		return false, err
 	}
-	now, err := n.route(ctx)
+	now, err := n.route(ctx, "")
 	if now == nil || ctx.Err() != nil {
 		return false, err
 	}
@@ -168,42 +194,83 @@ func (n *node) pass(ctx context.Context) (bool, error) {
 	default:
 	}
 	n.inventories <- now.found
-	return len(n.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now)))
+	return len(now.failed) > 0, errors.Join(err, n.publish(ctx, now), n.publishSlice(n.sliceDevices(now)), n.publishClocks(ctx, now.programs.clocks))
 }
 
-// publishedLinks returns the links of the connections between ports that
-// the last pod reported.
-func (n *node) publishedLinks() (map[link]bool, error) {
+// remember reads what the last pod left, once.
+//
+// A source or a cable can go while no pod runs, and then only the status
+// of the MidiPorts and the claims' files say what it fed. So a connection
+// whose source can't be found keeps its place in fed, and the next route
+// ends its notes.
+func (n *node) remember() error {
+	n.mu.Lock()
+	remembered := n.fed != nil
+	n.mu.Unlock()
+	if remembered {
+		return nil
+	}
 	published, err := n.published()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	links := map[link]bool{}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, port := range published {
+		// The spec can have changed since, and a mute waits for its bar.
+		if _, known := n.mutes[port.Metadata.Name]; !known && port.Status.Sequencer != "" {
+			n.mutes[port.Metadata.Name] = port.Status.Muted
+		}
+	}
+	wired := wiringOf(n.machine, n.holds, nil)
+	fed := map[link]ending{}
 	for _, port := range published {
 		for _, to := range port.Status.Connections {
-			if to.Connected {
-				for _, l := range linksOf(connection{port.Metadata.Name, to.Port}) {
-					links[l] = true
-				}
+			if l, needed := wired.linkOf(connection{port.Metadata.Name, to.Port}); needed && to.Connected {
+				fed[l] = endingOf(port.Status)
 			}
 		}
 	}
-	return links, nil
+	// The status names no cable of a pod, but the holds do. A port of a
+	// program that nobody runs feeds nothing.
+	for _, holds := range n.holds {
+		for _, h := range holds {
+			_, sent := wired.senders[h.Port.Metadata.Name]
+			if h.Port.Status.Direction != source || h.Port.Status.ofProgram() && !sent {
+				continue
+			}
+			if l, needed := wired.linkOf(connection{h.Port.Metadata.Name, h.Cable.String()}); needed {
+				fed[l] = endingOf(h.Port.Status)
+			}
+		}
+	}
+	n.fed = fed
+	return nil
 }
 
 // routed is what a pass found and left in the router, for the part of
 // the pass that publishes it.
 type routed struct {
-	found inventory
-	links map[link]bool
+	machine  string
+	found    inventory
+	programs programs
+	wired    wiring
+	links    map[link]bool
 	// asked has the connections that the MidiConnections and the claims
-	// ask for, and the ones that the router didn't let go.
-	asked map[connection]bool
+	// ask for, and the ones that the router didn't let go, each with its
+	// link.
+	asked map[connection]link
+	// failed has the kernel's error for each link that it refused.
+	failed map[link]string
 	// held has the port of each hold.
 	held []midiPort
-	// free is how many cables a claim for a port can get.
-	free int
+	// free is how many cables a claim for a jack can get, and programFree
+	// how many a claim for a MidiClock or a Sequencer can.
+	free, programFree int
 }
+
+// ring notes what a destination needs, because it lost a source.
+func (n *node) ring(to end, needs ending) { n.ringing[to] = n.ringing[to].and(needs) }
 
 // route makes the router's connections match the MidiConnections and the
 // claims, and silences each destination that lost a source. The order
@@ -211,8 +278,10 @@ type routed struct {
 // that the source can't start another note, and before a new source is
 // connected, so that the silence cuts none of the new one's notes.
 //
+// bar is the name of the MidiClock whose bar begins now, or empty.
+//
 // It returns nil when it can't read the router.
-func (n *node) route(ctx context.Context) (*routed, error) {
+func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	found, skipped, err := readInventory(ctx, n.router, n.machine, n.sysfs)
@@ -229,35 +298,42 @@ func (n *node) route(ctx context.Context) (*routed, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The set has one entry for a pair, however many MidiConnections want
+	n.here = n.programs()
+	n.mute(n.here, bar)
+	now := &routed{
+		machine: n.machine, found: found, programs: n.here, wired: wiringOf(n.machine, n.holds, n.mutes),
+		asked: map[connection]link{}, failed: map[link]string{},
+		free: len(found.freeCables(n.holds, found.cards())), programFree: len(found.freeCables(n.holds, found.programCards())),
+	}
+	// The sets have one entry for a pair, however many MidiConnections want
 	// it.
-	now := &routed{found: found, asked: map[connection]bool{}, free: len(found.freeCables(n.holds, found.cards()))}
+	wanted := map[link]bool{}
+	ask := func(c connection) {
+		l, needed := now.wired.linkOf(c)
+		now.asked[c] = l
+		if needed && found.has(l) {
+			wanted[l] = true
+		}
+	}
 	for _, declared := range informer.CachedList[midiConnection](n.connections.View()) {
 		if declared.Status.Node == n.machine {
-			now.asked[connection{declared.Status.From, declared.Status.To}] = true
+			ask(connection{declared.Status.From, declared.Status.To})
 		}
 	}
 	for _, holds := range n.holds {
 		for _, h := range holds {
 			now.held = append(now.held, h.Port)
-			now.asked[h.connection()] = true
-		}
-	}
-	wanted := map[link]bool{}
-	for c := range now.asked {
-		for _, l := range linksOf(c) {
-			if found.has(l) {
-				wanted[l] = true
+			if c, asks := h.connection(n.machine); asks {
+				ask(c)
 			}
 		}
 	}
 
-	for l := range n.fed {
+	for l, needs := range n.fed {
 		if !current[l] {
-			n.ringing[l.to] = true
+			n.ring(l.to, needs)
 		}
 	}
-	n.fed = current
 
 	var problems []error
 	for _, l := range sorted(current) {
@@ -267,17 +343,19 @@ func (n *node) route(ctx context.Context) (*routed, error) {
 		if err := n.router.Disconnect(found.address(l)); err != nil {
 			problems = append(problems, fmt.Errorf("disconnecting %s: %w", l, err))
 			// It still carries notes, so the status still has it.
-			now.asked[connection{string(l.from), string(l.to)}] = true
+			now.asked[now.wired.connectionOf(l)] = l
 			continue
 		}
 		delete(current, l)
-		n.ringing[l.to] = true
+		n.ring(l.to, now.wired.endingOf(l.from))
 		n.report("disconnected " + l.String())
 	}
+	n.fed = map[link]ending{}
+	for l := range current {
+		n.fed[l] = now.wired.endingOf(l.from)
+	}
+	problems = append(problems, n.endOfRestarted(n.here.sequencers, current), n.silence(ctx, found))
 
-	problems = append(problems, n.silence(ctx, found))
-
-	failed := map[link]string{}
 	for _, l := range sorted(wanted) {
 		if current[l] || ctx.Err() != nil {
 			continue
@@ -285,22 +363,21 @@ func (n *node) route(ctx context.Context) (*routed, error) {
 		err := n.router.Connect(found.address(l))
 		switch {
 		case err == nil:
-			current[l] = true
+			current[l], n.fed[l] = true, now.wired.endingOf(l.from)
 			n.report("connected " + l.String())
 		case errors.Is(err, sequencer.ErrPortGone):
 			// The router announces that the port went, and the next pass
 			// finds it gone.
 			problems = append(problems, fmt.Errorf("connecting %s: %w", l, err))
 		default:
-			failed[l] = err.Error()
-			if n.failed[l] != failed[l] {
+			now.failed[l] = err.Error()
+			if n.failed[l] != now.failed[l] {
 				n.report(fmt.Sprintf("connecting %s: %v", l, err))
 			}
 		}
 	}
-	n.failed = failed
-	now.links = maps.Clone(current)
-	return now, errors.Join(problems...)
+	n.failed, now.links = now.failed, current
+	return now, errors.Join(errors.Join(problems...), n.listen(now), n.tellPatterns(ctx, now))
 }
 
 // silence ends the notes of each destination that lost a source. A cable
@@ -310,7 +387,13 @@ func (n *node) silence(ctx context.Context, found inventory) error {
 	var problems []error
 	for _, each := range slices.Sorted(maps.Keys(n.ringing)) {
 		if to, plugged := found.ends[destination][each]; plugged {
-			err := n.router.Silence(ctx, to)
+			var err error
+			if n.ringing[each].stop {
+				err = n.router.Send(ctx, to, []byte{clockStop})
+			}
+			if n.ringing[each].channels != 0 {
+				err = errors.Join(err, n.router.Silence(ctx, to, n.ringing[each].list()...))
+			}
 			if err != nil && !errors.Is(err, sequencer.ErrPortGone) {
 				problems = append(problems, fmt.Errorf("silencing %s: %w", each, err))
 				continue
@@ -352,7 +435,7 @@ func (n *node) published() ([]midiPort, error) {
 // publish makes the MidiPorts of this machine match the inventory and
 // the connections that route left.
 func (n *node) publish(ctx context.Context, now *routed) error {
-	jacks := now.found.jacks
+	ports := now.ports()
 	held, err := n.published()
 	if err != nil {
 		return err
@@ -361,7 +444,7 @@ func (n *node) publish(ctx context.Context, now *routed) error {
 	exists := map[string]*midiPort{}
 	for index := range held {
 		name := held[index].Metadata.Name
-		if _, plugged := jacks[name]; plugged {
+		if _, there := ports[name]; there {
 			exists[name] = &held[index]
 			continue
 		}
@@ -369,11 +452,11 @@ func (n *node) publish(ctx context.Context, now *routed) error {
 			problems = append(problems, fmt.Errorf("deleting the MidiPort %s: %w", name, err))
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(jacks)) {
+	for _, name := range slices.Sorted(maps.Keys(ports)) {
 		if ctx.Err() != nil {
 			break
 		}
-		if err := n.settle(name, exists[name], n.statusOf(name, now)); err != nil {
+		if err := n.settle(name, exists[name], n.statusOf(name, ports, now)); err != nil {
 			problems = append(problems, fmt.Errorf("publishing the MidiPort %s: %w", name, err))
 		}
 	}
@@ -382,21 +465,13 @@ func (n *node) publish(ctx context.Context, now *routed) error {
 
 // statusOf adds the connections that start at a port to its status. It
 // leaves out the cables of claims, because the status names MidiPorts.
-func (n *node) statusOf(name string, now *routed) midiPortStatus {
-	status := now.found.jacks[name].status
-	for c := range now.asked {
-		if _, port := now.found.jacks[c.to]; !port || c.from != name {
+func (n *node) statusOf(name string, ports map[string]midiPortStatus, now *routed) midiPortStatus {
+	status := ports[name]
+	for c, l := range now.asked {
+		if _, port := ports[c.to]; !port || c.from != name {
 			continue
 		}
-		links, made := linksOf(c), 0
-		report := portConnection{Port: c.to}
-		for _, l := range links {
-			if now.links[l] {
-				made++
-			}
-			report.Error = cmp.Or(report.Error, truncate(n.failed[l], maxPortError))
-		}
-		report.Connected = made > 0 && made == len(links)
+		report := portConnection{Port: c.to, Connected: now.links[l], Error: truncate(now.failed[l], maxPortError)}
 		if report.Connected || report.Error != "" {
 			status.Connections = append(status.Connections, report)
 		}
@@ -415,7 +490,7 @@ func (n *node) remove(name string) error {
 	if err != nil && !errors.Is(err, apiclient.ErrNotFound) {
 		return err
 	}
-	n.report("deleted the MidiPort " + name + ", because it was unplugged")
+	n.report("deleted the MidiPort " + name + ", because its jack or its owner is gone")
 	return nil
 }
 

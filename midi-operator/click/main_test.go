@@ -386,3 +386,29 @@ func TestTheListHasBothPatterns(t *testing.T) {
 		t.Errorf("the list has %s, want %s", got, want)
 	}
 }
+
+// The guide builds the click step by step, so its code is this code.
+func TestTheGuideShowsThisProgram(t *testing.T) {
+	read := func(path string) string {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	guide, program := read("../docs/content/docs/guides/write-a-sequencer.md"), read("main.go")
+	snippets := strings.Split(guide, "```go\n")[1:]
+	if len(snippets) == 0 {
+		t.Fatal("the guide shows no code")
+	}
+	for _, snippet := range snippets {
+		code, _, _ := strings.Cut(snippet, "```")
+		if !strings.Contains(program, code) {
+			t.Errorf("main.go doesn't have this code of the guide:\n%s", code)
+		}
+	}
+	list, _, _ := strings.Cut(strings.SplitN(guide, "```yaml\n", 2)[1], "```")
+	if !strings.Contains(read("sequencer.yaml"), list) {
+		t.Errorf("sequencer.yaml doesn't have this list of the guide:\n%s", list)
+	}
+}

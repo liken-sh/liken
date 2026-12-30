@@ -1,8 +1,8 @@
 // Package sequencer talks to the ALSA sequencer, the kernel's MIDI
 // router, through /dev/snd/seq. It lists the ports, makes and removes
 // connections between them, says when any of that changed, silences
-// an instrument, and exchanges System Exclusive messages with it.
-// No note passes through it.
+// an instrument, and exchanges System Exclusive messages with it. It also
+// hears clocks. No note passes through it.
 //
 // Statements about the kernel are from Linux 7.3.9, under
 // sound/core/seq unless a comment names another place.
@@ -16,6 +16,9 @@ import (
 
 const clientName = "liken midi-operator"
 
+// longestQueue is SNDRV_SEQ_MAX_CLIENT_EVENTS.
+const longestQueue = 2000
+
 // Sequencer is one client of the router. Its methods are safe to call
 // from several goroutines, but the kernel runs one request of a client
 // at a time (the client's ioctl_mutex). So while Disconnect or Silence
@@ -28,6 +31,10 @@ type Sequencer struct {
 	own      Address
 	sysex    Address
 	messages chan Message
+
+	// clock is the port that hears the clocks, and ticks has what came.
+	clock Address
+	ticks chan Tick
 
 	silencing sync.Mutex
 
@@ -88,11 +95,26 @@ func join(device device) (*Sequencer, error) {
 		return nil, err
 	}
 
+	clock, err := privatePort(device, uint8(client), clientName+" clock")
+	if err != nil {
+		return nil, err
+	}
+	// When the queue of a subscriber is full, the kernel holds up the
+	// sender after each event (snd_virmidi_output_trigger in
+	// seq_virmidi.c). A pod that stands still for a moment must not delay a
+	// beat, so the queue is the longest that the kernel allows.
+	pool := clientPool{client: client, inputPool: longestQueue}
+	if err := device.ioctl(ioctlSetClientPool, unsafe.Pointer(&pool)); err != nil {
+		return nil, fmt.Errorf("setting the queue of client %d: %w", client, err)
+	}
+
 	s := &Sequencer{
 		device:   device,
 		own:      own,
 		sysex:    sysex,
 		messages: make(chan Message, 65),
+		clock:    clock,
+		ticks:    make(chan Tick, longestQueue),
 		changes:  make(chan struct{}, 1),
 		stopped:  make(chan struct{}),
 	}

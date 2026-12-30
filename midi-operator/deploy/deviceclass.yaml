@@ -13,6 +13,17 @@ spec:
            (device.attributes["midi.liken.sh"].?supportsMidi.orValue(false) &&
             device.attributes["liken.sh"].?driver.orValue("") == "snd_virmidi"))
 ---
+# The claims of the pods that the operator runs, for a Sequencer and for a
+# MidiClock with spec.internal. Each one also selects its ports.
+apiVersion: resource.k8s.io/v1
+kind: DeviceClass
+metadata:
+  name: midi-program
+spec:
+  selectors:
+    - cel:
+        expression: device.driver == "midi.liken.sh"
+---
 # Existing claims of the router alone still select only sound-seq.
 apiVersion: resource.k8s.io/v1
 kind: DeviceClass

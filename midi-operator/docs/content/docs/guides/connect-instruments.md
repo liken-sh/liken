@@ -125,6 +125,9 @@ Otherwise the reason says why:
 | `InvalidSelector` | A selector isn't a valid CEL expression. | Correct the expression that the message names. |
 | `NodeNotReady` | The machine that has the ports isn't `Ready`. | Check that machine with `kubectl get nodes`. |
 | `Connecting` | The ports are found, and the pod on their machine hasn't reported the connection yet. | Wait a few seconds. If it stays, check that the operator's pod on that machine is `Running`. |
+| `ClockNotSent` | The source is a [`MidiClock`](/docs/guides/share-a-beat/), and no program sends it. | Start the clock. The operator then makes the connection. |
+| `SequencerNotRunning` | The source is a [`Sequencer`](/docs/guides/run-a-sequencer/), and its program has no cable yet. | Look at its condition `Ready`. |
+| `Muted` | The source is a `Sequencer` that is muted. | Set its `spec.muted` to `false`. |
 | `ConnectFailed` | The kernel refused the connection. The message has its error. | A busy port usually means that a pod holds the raw MIDI node of that card. Remove that pod. |
 
 A working connection stays when a second device starts to match, so
@@ -142,7 +145,8 @@ note off, and the synthesizer would keep sounding. So when a source is
 unplugged, or you delete a `MidiConnection`, the operator sends
 "sustain off" and "all notes off" on all 16 channels to each
 destination that the source fed. This also ends the notes that another
-keyboard holds on that synthesizer.
+keyboard holds on that synthesizer. For a `Sequencer`, it does this on
+the program's channel only.
 
 ## Connections that you make by hand
 

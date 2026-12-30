@@ -26,14 +26,22 @@ type router interface {
 	Connect(from, to sequencer.Address) error
 	Disconnect(from, to sequencer.Address) error
 
-	// Silence ends every note of a destination.
-	Silence(ctx context.Context, destination sequencer.Address) error
+	// Silence ends the notes of a destination on the given channels, from
+	// 1 to 16, or on every channel when none is given.
+	Silence(ctx context.Context, destination sequencer.Address, channels ...int) error
+	// Send sends a System Real-Time message or a Program Change.
+	Send(ctx context.Context, destination sequencer.Address, message []byte) error
 
 	// The private port takes only System Exclusive messages. Its
 	// subscriptions are outside the inventory of jacks and cables.
 	SysExPort() sequencer.Address
 	SendSysEx(to sequencer.Address, data []byte) error
 	Messages() <-chan sequencer.Message
+
+	// The clock port hears the clocks that are connected to it. Its
+	// connections are outside the inventory too.
+	ClockPort() sequencer.Address
+	Ticks() <-chan sequencer.Tick
 
 	// Changes receives a value after a port or a connection came or went.
 	// It closes when the router can no longer be read, and Err says why.
@@ -55,9 +63,11 @@ type cable struct {
 	Device int `json:"device"`
 }
 
+const cablePrefix = "cable "
+
 // String is the cable's name. It has a space, which the name of a
 // MidiPort can't have.
-func (c cable) String() string { return fmt.Sprintf("cable %d-%d", c.Card, c.Device) }
+func (c cable) String() string { return fmt.Sprintf("%s%d-%d", cablePrefix, c.Card, c.Device) }
 func (c cable) end() end       { return end(c.String()) }
 
 // node is the raw MIDI device of the cable, and control the control node
@@ -229,6 +239,14 @@ func (i inventory) cards() []int {
 		numbers[c.Card] = true
 	}
 	return slices.Sorted(maps.Keys(numbers))
+}
+
+// programCards returns the cards that serve the claims for a MidiClock or
+// for the port of a Sequencer. It's every card but the first, whose cables
+// stay for the claims of recordings and of people.
+func (i inventory) programCards() []int {
+	cards := i.cards()
+	return cards[min(1, len(cards)):]
 }
 
 func (i inventory) hasCable(c cable) bool {

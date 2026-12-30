@@ -8,6 +8,10 @@
 // that has the router, publishes the machine's MidiPorts, and makes the
 // connections (node.go). It's also the DRA driver that gives a port to a
 // pod (driver.go).
+//
+// The matcher runs the same image in two other pods. send-clock sends the
+// beat of a MidiClock (send.go), and read-patterns reads what the image of
+// a Sequencer can play (patterns.go).
 package main
 
 import (
@@ -18,6 +22,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/rest"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
@@ -49,10 +54,14 @@ func main() {
 	switch arguments := os.Args[1:]; {
 	case len(arguments) == 0:
 		err = runMatcher(ctx)
-	case len(arguments) == 1 && arguments[0] == nodeCommand:
+	case arguments[0] == nodeCommand && len(arguments) == 1:
 		err = runNode(ctx)
+	case arguments[0] == sendCommand:
+		err = runSender(ctx, arguments[1:], os.Getenv(clockVariable))
+	case arguments[0] == patternsCommand && len(arguments) == 1:
+		err = readPatterns(patternsFile, corev1.TerminationMessagePathDefault, report)
 	default:
-		err = fmt.Errorf("the arguments are %q, and the only argument is %q", arguments, nodeCommand)
+		err = fmt.Errorf("the arguments are %q, and the first is none, %q, %q, or %q", arguments, nodeCommand, sendCommand, patternsCommand)
 	}
 	if err != nil {
 		report(err.Error())

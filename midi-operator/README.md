@@ -20,7 +20,7 @@ publishes a device for each port.
 
 ## The kinds
 
-All three are cluster-scoped, like the hardware.
+All but the `Sequencer` are cluster-scoped, like the hardware.
 
 - A `MidiPort` is one direction of one port of an instrument or a MIDI
   interface. The operator creates it and you only read it.
@@ -30,6 +30,12 @@ All three are cluster-scoped, like the hardware.
 - A [`Synthesizer`](https://liken.sh/midi/docs/guides/connect-a-synthesizer/)
   reports the sound a Roland JV-2080 plays on each channel. You can
   also select a patch or a Performance.
+- A [`MidiClock`](https://liken.sh/midi/docs/guides/share-a-beat/) is a
+  beat on one machine. One pod sends it, and other pods and drum machines
+  follow it.
+- A [`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/)
+  runs a container that plays a synthesizer on a `MidiClock`, such as a
+  drummer.
 
 ## A connection
 

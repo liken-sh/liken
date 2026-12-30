@@ -2,6 +2,7 @@ package sequencer
 
 import (
 	"encoding/hex"
+	"slices"
 	"testing"
 )
 
@@ -23,11 +24,11 @@ func TestDecodeEventReadsWhatAppendWrites(t *testing.T) {
 	}
 }
 
-func TestTheFilterPassesOnlyAnnouncementsAndSysEx(t *testing.T) {
+func TestTheFilterPassesOnlyAnnouncementsSysExAndClocks(t *testing.T) {
 	filter := eventFilter()
 	for kind := range 256 {
 		passes := filter[kind/8]&(1<<(kind%8)) != 0
-		if want := kind == 130 || (event{kind: uint8(kind)}).isAnnouncement(); passes != want {
+		if want := kind == 130 || slices.Contains([]int{30, 31, 32, 36}, kind) || (event{kind: uint8(kind)}).isAnnouncement(); passes != want {
 			t.Errorf("event type %d: passes is %t, want %t", kind, passes, want)
 		}
 	}

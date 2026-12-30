@@ -1,0 +1,203 @@
+---
+title: Run a sequencer
+weight: 50
+description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click or a drummer: run the drums or the click of midi-operator, choose a pattern, mute it, record it, send it to a second instrument, and decide who may run them. Use when a pod should play drums or a click in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
+---
+
+# Run a sequencer
+
+A *sequencer* is a program that plays notes by itself, in time with a
+beat. A `Sequencer` runs one in a container, connects it to a
+[`MidiClock`](/docs/guides/share-a-beat/), and lets it play an
+instrument on one MIDI channel. The channel says which sound plays: a
+synthesizer can have a piano on channel 1 and a drum kit on channel 10.
+
+You need a `MidiClock`, a synthesizer on the same machine, and a free
+virtual cable
+[after the first card](/docs/guides/claim-a-port/#the-number-of-cables).
+The cluster needs Kubernetes 1.36 or newer, because the operator mounts
+the image to read its list of patterns.
+
+## Two that we publish
+
+| Image | What it plays |
+|---|---|
+| `ghcr.io/liken-sh/midi-operator-drums` | drum patterns in eight styles, such as rock, blues, and jazz. The notes follow the General MIDI drum map, which most drum kits use |
+| `ghcr.io/liken-sh/midi-operator-click` | a wood block on each beat, with a higher one on beat 1 |
+
+The click's pattern `count-in` is its default, and plays only in a
+count-in. A clock with `spec.internal` has none, so choose `every-beat`
+there.
+
+You can also [write your own](/docs/guides/write-a-sequencer/).
+
+## Declare one
+
+A `Sequencer` is in a namespace, and its pod runs there. Create one for
+your music, or use one that you have:
+
+```sh
+kubectl create namespace music
+```
+
+```yaml
+apiVersion: midi.liken.sh/v1alpha1
+kind: Sequencer
+metadata:
+  name: drums
+  namespace: music
+spec:
+  image: ghcr.io/liken-sh/midi-operator-drums:<version>
+  clock: band
+  plays:
+    synthesizer: rack
+    channel: 10
+  pattern: texas-shuffle
+```
+
+Replace `<version>` with the release of the operator that you installed.
+`rack` is a
+[`Synthesizer`](/docs/guides/connect-a-synthesizer/). For an instrument
+that isn't one, select its port in place of the name, as in a
+`MidiConnection`:
+
+```yaml
+  plays:
+    selector: device.attributes["midi.liken.sh"].vendor == "1397"
+    channel: 10
+```
+
+Give each sequencer a channel of its own. When its program ends, the
+operator ends the notes on that channel, and leaves the others alone.
+So a chord that you hold on a keyboard, on another channel, sounds on.
+
+```
+$ kubectl -n music get sequencers
+NAME    CLOCK   CHANNEL   PATTERN         MUTED   READY   REASON            AGE
+drums   band    10        texas-shuffle   false   True    CablesConnected   1m
+```
+
+The program plays when the clock runs. If the clock runs already, it
+comes in at the next bar.
+
+## Choose a pattern
+
+An image can have a list of what it plays. The operator reads it before
+the program starts:
+
+```sh
+kubectl -n music get sequencer drums -o jsonpath='{range .status.patterns[*]}{.name}{"\t"}{.beats}/{.unit}{"\n"}{end}'
+kubectl -n music patch sequencer drums --type merge -p '{"spec":{"pattern":"straight-eighths"}}'
+```
+
+The new pattern begins with the next bar. A pattern that is written in
+3/4 doesn't play on a clock in 4/4, and `Ready` then lists the ones that
+fit.
+
+## Mute it
+
+```sh
+kubectl -n music patch sequencer drums --type merge -p '{"spec":{"muted":true}}'
+```
+
+The instruments stop getting its notes at the next bar, or after 4
+seconds if no bar begins before that. While the clock stands, that's at
+once. `Ready` says in its message when it has happened. If you delete a
+muted `Sequencer`, it stays silent until its program has ended. The program plays on unheard, so it's in the
+right place when you set `muted` back to `false`. A recorder that
+[claimed its port](#record-it-or-play-a-second-instrument) gets all the
+notes, muted or not.
+
+## Record it, or play a second instrument
+
+What the program plays is a `MidiPort`, whose name is in `status.port`.
+It exists while the `Sequencer` has a machine, also while the program
+restarts. Its attributes are `sequencer` and `sequencerNamespace`:
+
+```yaml
+apiVersion: midi.liken.sh/v1alpha1
+kind: MidiConnection
+metadata:
+  name: drums-to-second-synth
+spec:
+  from:
+    selector: >-
+      device.attributes["midi.liken.sh"].sequencer == "drums" &&
+      device.attributes["midi.liken.sh"].sequencerNamespace == "music"
+  to:
+    selector: device.attributes["midi.liken.sh"].vendor == "0582"
+```
+
+A pod can [claim the port](/docs/guides/claim-a-port/) with the same
+expression, and record the notes.
+
+## What a change does
+
+| Change | What happens |
+|---|---|
+| `pattern` or `muted` | The program runs on, and the change comes with the next bar. |
+| `image` | A new pod replaces the old one, and joins at the next bar. |
+| `clock` or `plays` | A new pod and a new claim replace the old ones. |
+| An upgrade or a restart of the operator | Nothing. The program plays on. |
+
+The program's pod has the priority class `midi-program`, which is below
+every pod that has none. On a full machine, a recording takes its place.
+
+## When it doesn't play
+
+`kubectl -n music describe sequencer drums` shows the condition `Ready`:
+
+| Reason | What it means | What to do |
+|---|---|---|
+| `ClockNotFound`, `SynthesizerNotFound` | Nothing has the name in the spec. | Correct the name, or declare the object. |
+| `ClockNotReady` | The clock has no machine. | See [the clock's reasons](/docs/guides/share-a-beat/#when-it-isnt-ready). |
+| `DifferentMachines` | The clock and the instrument are on different machines. | Plug the instrument into the clock's machine, or use another clock. |
+| `NoMatch`, `SeveralMatches`, `InvalidSelector`, `NodeNotReady` | The instrument's port isn't found. | See [Check the connection](/docs/guides/connect-instruments/#check-the-connection). |
+| `NoFreeCable` | Every cable that programs may use is taken. | Delete a program, or [add a card](/docs/guides/claim-a-port/#the-number-of-cables). |
+| `Starting` | The pod is starting, or the one before it is ending. | Wait. If it stays, look at the pod, which has the name of the `Sequencer`. |
+| `ImagePullFailed` | The kubelet can't pull the image. | Check the image's name and the registry. |
+| `ContainerRestarting` | The program ended, and the kubelet starts it again. The message says when it's the operator's own container `patterns`, which reads the list. | Read `kubectl logs --previous`. |
+| `PodRefused` | The API server, the scheduler, or the kubelet refused the pod. | The message has their answer. |
+| `NameTaken` | Somebody else's `Pod` or `ResourceClaim` has this name. The operator never touches it. | Give the `Sequencer` another name. |
+| `ConnectFailed` | The kernel refused the connection to the instrument. | The message has its error. |
+| `ChannelNotReceived` | Nothing in the synthesizer receives the channel. | Select a Performance with a part on it, as [Connect a synthesizer](/docs/guides/connect-a-synthesizer/) shows. |
+| `PatternsRefused` | The operator can't read the image's `/sequencer.yaml`, which can have at most 64 KiB. The program plays its default. | The message has the reason. [Correct the file](/docs/guides/write-a-sequencer/#list-its-patterns). |
+| `PatternNotFound` | The image has no pattern with this name. | Choose one from the message. |
+| `MeterNotPlayed` | The pattern is in another meter than the clock. | Choose one that fits, or change the clock. |
+
+If `Ready` is `True` and you hear nothing, check that the clock runs
+(`kubectl get midiclocks`), that `muted` isn't set, and that the
+instrument plays a note on this channel from a keyboard.
+
+## Who may run one
+
+**Whoever may create a `Sequencer` in a namespace may run any image
+there, and play any synthesizer of the cluster.** Give that right as you
+would give the right to create pods. A `Sequencer` doesn't need the
+right to create pods itself, because the operator creates its pod. The
+rules of the namespace still count, such as a quota.
+
+A namespace that enforces the
+[Pod Security](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
+level `restricted` refuses the pod, and the reason is `PodRefused`. The
+pod runs as the user of the image and doesn't say `runAsNonRoot`, which
+that level demands. The level `baseline` accepts it.
+
+This `Role` lets a person change sequencers in one namespace and
+nothing else:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: play
+  namespace: music
+rules:
+  - apiGroups: [midi.liken.sh]
+    resources: [sequencers]
+    verbs: [get, list, watch, create, update, patch, delete]
+```
+
+For this, the operator's `Deployment` may create and delete pods and
+`ResourceClaim`s in every namespace. It deletes only the ones that it
+created for a `Sequencer` or a `MidiClock`.

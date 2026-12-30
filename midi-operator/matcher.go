@@ -4,7 +4,8 @@ package main
 // to its status. The pod on their machine reads them there, makes the
 // connection, and reports it in the MidiPort of the source. The matcher
 // turns that report into the condition Connected. The same pass assigns
-// the ports of each Synthesizer.
+// the ports of each Synthesizer, chooses the machine of each MidiClock,
+// and runs the program of each Sequencer.
 
 import (
 	"context"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	resourceapi "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 
@@ -43,30 +45,60 @@ type matcher struct {
 	recorder *events.Recorder
 	report   func(string)
 
+	// podName and namespace are the ones of the matcher's own pod.
+	podName, namespace string
+	image              string
+
 	ports, connections, synthesizers, nodes *informer.Collection
+	midiClocks, sequencers, slices          *informer.Collection
+
+	// pods and claims are the ones that the matcher made.
+	pods   children[pod, *pod]
+	claims children[resourceClaimObject, *resourceClaimObject]
+
+	// wake starts a pass, and later does so at laterAt, when a pod may be
+	// replaced or a name may be free.
+	wake    waker
+	later   *time.Timer
+	laterAt time.Time
 
 	// written has the version of each MidiConnection that the matcher
 	// wrote, because the watch can deliver it after the next pass starts.
-	written, synthWritten *memo.Versions
-	selectors             *selectors
+	written, synthWritten, clockWritten, sequencerWritten *memo.Versions
+	selectors                                             *selectors
 }
 
-func newMatcher(client *apiclient.Client, recorder *events.Recorder, report func(string)) *matcher {
-	return &matcher{client: client, recorder: recorder, report: report, written: memo.New(), synthWritten: memo.New(), selectors: newSelectors()}
+func newMatcher(client *apiclient.Client, recorder *events.Recorder, podName, namespace string, report func(string)) *matcher {
+	return &matcher{
+		client: client, recorder: recorder, report: report, podName: podName, namespace: namespace, wake: newWaker(),
+		written: memo.New(), synthWritten: memo.New(), clockWritten: memo.New(), sequencerWritten: memo.New(), selectors: newSelectors(),
+		pods:   children[pod, *pod]{client: client, versions: memo.New(), collection: podsPath},
+		claims: children[resourceClaimObject, *resourceClaimObject]{client: client, versions: memo.New(), collection: resourceClaimsPath},
+	}
 }
 
 // run matches until ctx ends. When it returns, no pass is running, so
 // the caller can release the Lease.
 func (m *matcher) run(ctx context.Context, watcher dynamic.Interface) {
-	wake := newWaker()
+	wake := m.wake
 	m.ports = wake.follow(ctx, watcher, informer.Source{Resource: portsResource}, informer.Options{Handler: markHandler(wake.signal, portMark)})
 	m.connections = wake.follow(ctx, watcher, informer.Source{Resource: connectionsResource}, informer.Options{Handler: markHandler(wake.signal, specMark)})
 	m.synthesizers = wake.follow(ctx, watcher, informer.Source{Resource: synthesizersResource}, informer.Options{Handler: markHandler(wake.signal, synthSpecMark)})
 	m.nodes = wake.follow(ctx, watcher, informer.Source{Resource: nodesResource}, informer.Options{
 		Handler: markHandler(wake.signal, nodeMark), Transform: keepReadiness,
 	})
-	watched := []*informer.Collection{m.ports, m.connections, m.synthesizers, m.nodes}
+	m.midiClocks = wake.follow(ctx, watcher, informer.Source{Resource: clocksResource}, informer.Options{Handler: markHandler(wake.signal, clockMark)})
+	m.sequencers = wake.follow(ctx, watcher, informer.Source{Resource: sequencersResource}, informer.Options{Handler: markHandler(wake.signal, sequencerMark)})
+	m.slices = wake.follow(ctx, watcher, informer.Source{Resource: slicesResource, FieldSelector: "spec.driver=" + domain}, informer.Options{Handler: markHandler(wake.signal, sliceMark)})
+	m.pods.watch = wake.follow(ctx, watcher, informer.Source{Resource: podsResource, LabelSelector: managedByLabel + "=" + component}, informer.Options{Handler: markHandler(wake.signal, podMark)})
+	m.claims.watch = wake.follow(ctx, watcher, informer.Source{Resource: claimsResource, LabelSelector: managedByLabel + "=" + component}, informer.Options{Handler: markHandler(wake.signal, claimMark)})
+	watched := []*informer.Collection{m.ports, m.connections, m.synthesizers, m.nodes, m.midiClocks, m.sequencers, m.slices, m.pods.watch, m.claims.watch}
 	defer waitForEnd(watched)
+	defer func() {
+		if m.later != nil {
+			m.later.Stop()
+		}
+	}()
 	loop{watched: watched, quiet: matcherQuiet, retry: matcherRetry, report: m.report, pass: m.pass}.run(ctx, wake)
 }
 
@@ -77,9 +109,34 @@ func specMark(c midiConnection) string {
 	return fmt.Sprint(c.Metadata.UID, c.Metadata.Generation)
 }
 func synthSpecMark(s synthesizerObject) string {
+	return fmt.Sprint(s.Metadata.UID, s.Metadata.Generation, " ", receivedChannels(s))
+}
+func nodeMark(node corev1.Node) string {
+	return fmt.Sprint(node.UID, isReady(node), node.Labels[routerLabel])
+}
+
+// clockMark leaves out the followers and the tempo, which a matcher
+// doesn't read.
+func clockMark(c midiClock) string {
+	return fmt.Sprint(c.Metadata.UID, c.Metadata.Generation, " ", c.Status.Node, c.Status.meter)
+}
+func sequencerMark(s sequencerObject) string {
 	return fmt.Sprint(s.Metadata.UID, s.Metadata.Generation)
 }
-func nodeMark(node corev1.Node) string { return fmt.Sprint(node.UID, isReady(node)) }
+func sliceMark(s resourceapi.ResourceSlice) string {
+	free, published := programCables(s)
+	return fmt.Sprint(s.UID, free, published)
+}
+func podMark(p corev1.Pod) string {
+	return fmt.Sprint(p.UID, p.DeletionTimestamp, digestOf(p.Status))
+}
+func claimMark(c resourceapi.ResourceClaim) string {
+	return fmt.Sprint(c.UID, c.DeletionTimestamp, c.Annotations[specAnnotation])
+}
+
+// routerLabel is what liken sets on each of its machines. A machine with
+// another system has no such label, and is known by its MidiPorts.
+const routerLabel = "liken.sh/midi"
 
 func isReady(node corev1.Node) bool {
 	return slices.ContainsFunc(node.Status.Conditions, func(condition corev1.NodeCondition) bool {
@@ -87,12 +144,17 @@ func isReady(node corev1.Node) bool {
 	})
 }
 
-// keepReadiness drops everything of a Node but its name and conditions
-// from the store. The rest, such as the list of images, is large.
+// keepReadiness drops everything of a Node but its name, its conditions,
+// and the label of the router from the store. The rest, such as the list
+// of images, is large.
 func keepReadiness(node *unstructured.Unstructured) {
 	held, _, _ := unstructured.NestedFieldNoCopy(node.Object, "status", "conditions")
 	node.SetAnnotations(nil)
+	router, labeled := node.GetLabels()[routerLabel]
 	node.SetLabels(nil)
+	if labeled {
+		node.SetLabels(map[string]string{routerLabel: router})
+	}
 	delete(node.Object, "spec")
 	node.Object["status"] = map[string]any{"conditions": held}
 }
@@ -123,7 +185,11 @@ func (m *matcher) pass(ctx context.Context) (bool, error) {
 		}
 	}
 	m.written.ForgetGone(view.Store, listed)
-	return false, errors.Join(errors.Join(problems...), m.matchSynthesizers(ctx, find))
+	synthesizers, err := m.matchSynthesizers(ctx, find)
+	problems = append(problems, err)
+	clocks, err := m.matchClocks(ctx, find)
+	problems = append(problems, err)
+	return false, errors.Join(errors.Join(problems...), m.matchSequencers(ctx, find, clocks, synthesizers))
 }
 
 func (m *matcher) settle(ctx context.Context, item *midiConnection, find *finder) error {
@@ -146,7 +212,7 @@ func (m *matcher) settle(ctx context.Context, item *midiConnection, find *finder
 	}
 	if written && transitioned {
 		bad := conditions.False
-		if next.Reason == reasonConnecting {
+		if slices.Contains([]string{reasonConnecting, reasonClockNotSent, reasonSequencerNotRunning, reasonMuted}, next.Reason) {
 			bad = ""
 		}
 		m.recorder.Transition(events.ObjectReference{
@@ -232,6 +298,18 @@ func worst(from, to choice) *problem {
 // connection from a port to another.
 func reported(from *midiPort, to string) (conditions.Status, string, string) {
 	at := slices.IndexFunc(from.Status.Connections, func(c portConnection) bool { return c.Port == to })
+	switch {
+	case at >= 0:
+	case from.Status.Muted:
+		return conditions.False, reasonMuted, fmt.Sprintf(
+			"The Sequencer %s/%s is muted, so %s gets none of its notes", from.Status.SequencerNamespace, from.Status.Sequencer, to)
+	case from.Status.Clock != "" && !from.Status.HasProgram:
+		return conditions.False, reasonClockNotSent, fmt.Sprintf(
+			"No pod sends the MidiClock %q. The connection to %s is made when one claims the clock's Destination", from.Status.Clock, to)
+	case from.Status.Sequencer != "" && !from.Status.HasProgram:
+		return conditions.False, reasonSequencerNotRunning, fmt.Sprintf(
+			"The pod of the Sequencer %s/%s has no cable yet. The connection to %s is made when it has one", from.Status.SequencerNamespace, from.Status.Sequencer, to)
+	}
 	if at < 0 {
 		return conditions.False, reasonConnecting, fmt.Sprintf(
 			"The operator's pod on the machine %s hasn't reported the connection from %s to %s", from.Status.Node, from.Metadata.Name, to)

@@ -14,6 +14,12 @@ each [`MidiPort`](/docs/reference/midiports/) of that machine, in one
 the `MidiPort` without the machine's name. Virtual cables are not
 devices.
 
+Each [`MidiClock`](/docs/reference/midiclocks/) of the machine has two
+devices, `clock-<name>-source` to follow it and
+`clock-<name>-destination` to send it. The second one has no `MidiPort`.
+Each [`Sequencer`](/docs/reference/sequencers/) has one, a `Source`. Its
+name ends with a hash, so select it by its attributes.
+
     kubectl get resourceslice <node>-midi.liken.sh -o yaml
     spec:
       driver: midi.liken.sh
@@ -32,6 +38,9 @@ devices.
             node: {string: stage}
             port: {int: 1}
             device: {string: stage-usb-09e8-0049-3-9}
+            clock: {string: ""}
+            sequencer: {string: ""}
+            sequencerNamespace: {string: ""}
             freeCables: {int: 3}
 
 ## Attributes
@@ -52,6 +61,9 @@ A string longer than 64 bytes is cut.
 | `node` | string | the `Node` that has the port |
 | `port` | int | the port's number on its device, from 1 |
 | `device` | string | the same for every port of one instrument, for `matchAttribute` |
+| `clock` | string | the name of the `MidiClock` |
+| `sequencer` | string | the name of the `Sequencer` |
+| `sequencerNamespace` | string | the namespace of the `Sequencer` |
 | `freeCables` | int | how many virtual cables a claim for this device can get now |
 
 In a CEL expression, the attributes are in the domain `midi.liken.sh`,
@@ -62,8 +74,10 @@ because it needs no cable.
 
 ## Shared ports
 
-Every device allows multiple allocations, so several claims can hold one
-port at once. It has no capacity. This needs the Kubernetes feature gate
+Every device but one allows multiple allocations, so several claims can
+hold one port at once. The exception is the `Destination` of a
+`MidiClock`, which one claim can have, because two senders would double
+the tempo. No device has a capacity. This needs the Kubernetes feature gate
 `DRAConsumableCapacity`, which is on by default.
 
 ## Free cables
@@ -72,6 +86,11 @@ A claim takes one virtual cable for each port. A claim for exactly one
 `Source` and one `Destination` takes one for both. A machine has a
 [fixed number of cables](/docs/guides/claim-a-port/#the-number-of-cables),
 and the scheduler doesn't count them.
+
+The number depends on the device. For an instrument, it counts every
+free cable of the machine. For a `MidiClock` or a `Sequencer`, it counts
+the ones after the first card, because those claims
+[get no other](/docs/guides/claim-a-port/#the-number-of-cables).
 
 A program that creates claims can watch the `ResourceSlice`s with the
 field selector `spec.driver=midi.liken.sh`, and read `freeCables` on the
@@ -112,7 +131,8 @@ Only the owner of a node can open it. On `liken`, that's the user in the
 container's `securityContext.runAsUser`, so a pod needs no privileges. On
 another system, containerd does the same when its
 `device_ownership_from_security_context` is on, and otherwise `root` owns
-the node.
+the node. In the claim of a `Sequencer`, every user can open it,
+because the program runs as the user of its image.
 
 The file is also the operator's record of the claim, so a restart of the
 operator interrupts no pod.

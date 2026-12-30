@@ -13,18 +13,19 @@ import (
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
-func (m *matcher) matchSynthesizers(ctx context.Context, find *finder) error {
+// matchSynthesizers returns the Synthesizers with the status that it wrote.
+func (m *matcher) matchSynthesizers(ctx context.Context, find *finder) ([]synthesizerObject, error) {
 	view := m.synthesizers.View()
 	view.Whole = true
 	items, err := informer.List[synthesizerObject](m.client, informer.Held{View: view, Versions: m.synthWritten}, synthesizersPath, synthesizerPath)
 	if err != nil {
-		return fmt.Errorf("listing the Synthesizers: %w", err)
+		return nil, fmt.Errorf("listing the Synthesizers: %w", err)
 	}
 	var problems []error
 	listed := map[string]bool{}
 	for i := range items {
 		if ctx.Err() != nil {
-			return errors.Join(problems...)
+			return items, errors.Join(problems...)
 		}
 		item := &items[i]
 		listed[item.Metadata.Name] = true
@@ -33,7 +34,7 @@ func (m *matcher) matchSynthesizers(ctx context.Context, find *finder) error {
 		}
 	}
 	m.synthWritten.ForgetGone(view.Store, listed)
-	return errors.Join(problems...)
+	return items, errors.Join(problems...)
 }
 
 func (m *matcher) assign(ctx context.Context, item *synthesizerObject, find *finder) error {

@@ -2,7 +2,8 @@ package main
 
 import "github.com/liken-sh/liken/kubernetes/conditions"
 
-// The Go types of MidiPort and MidiConnection. The CRDs in deploy/ have
+// The Go types of MidiPort and MidiConnection, and what every kind has.
+// The CRDs in deploy/ have
 // the full schemas, and the manual is made from their descriptions.
 
 const (
@@ -24,23 +25,28 @@ func connectionPath(name string) string { return connectionsPath + "/" + name }
 
 type metadata struct {
 	Name            string           `json:"name"`
+	Namespace       string           `json:"namespace,omitempty"`
 	UID             string           `json:"uid,omitempty"`
 	Generation      int64            `json:"generation,omitempty"`
 	ResourceVersion string           `json:"resourceVersion,omitempty"`
 	OwnerReferences []ownerReference `json:"ownerReferences,omitempty"`
+
+	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
-// ownerReference makes Kubernetes delete a MidiPort when its Node is
-// deleted, because no pod is left on that machine to do it.
+// ownerReference makes Kubernetes delete an object with its owner. A
+// MidiPort goes with its Node, because no pod is left on that machine to
+// delete it.
 type ownerReference struct {
 	APIVersion string `json:"apiVersion"`
 	Kind       string `json:"kind"`
 	Name       string `json:"name"`
 	UID        string `json:"uid"`
+	Controller bool   `json:"controller,omitempty"`
 }
 
-// All kinds are cluster-scoped, so they have no namespace.
-func (m *metadata) GetNamespace() string       { return "" }
+// Only a Sequencer has a namespace.
+func (m *metadata) GetNamespace() string       { return m.Namespace }
 func (m *metadata) GetName() string            { return m.Name }
 func (m *metadata) GetResourceVersion() string { return m.ResourceVersion }
 
@@ -80,9 +86,24 @@ type midiPortStatus struct {
 	Serial     string    `json:"serial"`
 	Location   string    `json:"location"`
 
+	// Clock is set on the port of a MidiClock, and the next four fields on
+	// the port of a Sequencer. Channel is the one that it plays on.
+	Clock              string `json:"clock,omitempty"`
+	Sequencer          string `json:"sequencer,omitempty"`
+	SequencerNamespace string `json:"sequencerNamespace,omitempty"`
+	Channel            int    `json:"channel,omitempty"`
+	Muted              bool   `json:"muted,omitempty"`
+
+	// HasProgram is true while a claim holds the cable that sends on the
+	// port of a MidiClock or a Sequencer. A jack has no such cable.
+	HasProgram bool `json:"hasProgram,omitempty"`
+
 	// Connections is set only on a Source.
 	Connections []portConnection `json:"connections,omitempty"`
 }
+
+// ofProgram reports whether a program sends on the port and not a device.
+func (s midiPortStatus) ofProgram() bool { return s.Clock != "" || s.Sequencer != "" }
 
 // portConnection is one connection that starts at a source. Error is
 // the kernel's reason when Connected is false.

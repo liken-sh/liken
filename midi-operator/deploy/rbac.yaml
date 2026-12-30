@@ -1,5 +1,6 @@
-# The matcher writes MidiConnection status. Each node publishes MidiPorts.
-# Both patch the part of Synthesizer status that they report.
+# The matcher writes the status of a MidiConnection and of a Sequencer, and
+# runs the pods of the Sequencers. Each node publishes MidiPorts. Both patch
+# the part of a Synthesizer's and of a MidiClock's status that they report.
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -29,12 +30,39 @@ rules:
   - apiGroups: [midi.liken.sh]
     resources: [synthesizers/status]
     verbs: [patch]
+  - apiGroups: [midi.liken.sh]
+    resources: [midiclocks]
+    verbs: [get, list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [midiclocks/status]
+    verbs: [patch]
+  - apiGroups: [midi.liken.sh]
+    resources: [sequencers]
+    verbs: [get, list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [sequencers/status]
+    verbs: [update]
+  # The pod and the claim of a Sequencer are in its namespace, which can be
+  # any. The matcher deletes only the ones that it created, by their UID.
+  # The pods of a MidiClock with spec.internal are in the operator's own
+  # namespace, and the matcher reads its image from its own pod there.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceclaims]
+    verbs: [get, list, watch, create, delete]
+  # A slice says how many virtual cables its machine has left.
+  - apiGroups: [resource.k8s.io]
+    resources: [resourceslices]
+    verbs: [list, watch]
   # A port on a machine that isn't Ready doesn't count as plugged in.
   - apiGroups: [""]
     resources: [nodes]
     verbs: [list, watch]
   # The API server accepts an Event about a cluster-scoped object only in
   # the default or kube-system namespace, so the matcher posts in default.
+  # An Event about a Sequencer is in its namespace.
   # patch raises the count of an Event that repeats.
   - apiGroups: [""]
     resources: [events]
@@ -110,6 +138,17 @@ rules:
   - apiGroups: [midi.liken.sh]
     resources: [synthesizers/status]
     verbs: [patch]
+  # The pod reports what it hears on the clocks of its machine.
+  - apiGroups: [midi.liken.sh]
+    resources: [midiclocks]
+    verbs: [get, list, watch]
+  - apiGroups: [midi.liken.sh]
+    resources: [midiclocks/status]
+    verbs: [patch]
+  # get reads the Sequencer of a claim that the kubelet asks for.
+  - apiGroups: [midi.liken.sh]
+    resources: [sequencers]
+    verbs: [get, list, watch]
   # A change in reachability or a sound selection posts an Event.
   - apiGroups: [""]
     resources: [events]

@@ -1,0 +1,237 @@
+# A `MidiClock` is a beat that several programs on one machine play to.
+# The Go types are in clock.go.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: midiclocks.midi.liken.sh
+spec:
+  group: midi.liken.sh
+  names:
+    kind: MidiClock
+    listKind: MidiClockList
+    plural: midiclocks
+    singular: midiclock
+  # A clock belongs to a machine, like the ports, and the programs that
+  # follow it can be in several namespaces.
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      # The matcher and the pod on the clock's machine patch the status.
+      subresources:
+        status: {}
+      selectableFields:
+        - jsonPath: .status.node
+      additionalPrinterColumns:
+        - name: Ready
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].status
+        - name: Running
+          type: boolean
+          jsonPath: .status.running
+        - name: Tempo
+          type: number
+          jsonPath: .status.quarterNotesPerMinute
+        - name: Beats
+          type: integer
+          jsonPath: .status.beats
+        - name: Unit
+          type: integer
+          jsonPath: .status.unit
+        - name: Followers
+          type: integer
+          jsonPath: .status.followers
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+        - name: Node
+          type: string
+          jsonPath: .status.node
+          priority: 1
+        - name: Reason
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].reason
+          priority: 1
+        - name: Message
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].message
+          priority: 1
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            A beat that several programs and instruments on one machine play
+            to. One pod sends it, and any number of pods follow it. Each of
+            them claims the clock as it would claim a MIDI port. A `Sequencer`
+            does so for you, and a `MidiConnection` from the clock makes a drum
+            machine follow. The guide [Share a
+            beat](/docs/guides/share-a-beat/) shows how.
+          required: [spec]
+          x-kubernetes-validations:
+            - rule: "self.metadata.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$') && size(self.metadata.name) <= 40"
+              message: "the name of a MidiClock has at most 40 lowercase letters, digits, and dashes, because the names of its two devices contain it"
+          properties:
+            spec:
+              type: object
+              description: >-
+                Where the clock is, and whether the operator sends it. `spec:
+                {}` is a clock for a program of your own to send, on the only
+                machine with a MIDI router.
+              properties:
+                nodeName:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  description: >-
+                    The `Node` of the machine that the clock is on. Its
+                    followers and their instruments must be on the same machine.
+                    When you omit it, the operator takes the only machine that
+                    has the MIDI router, and the clock stays there. With several
+                    such machines, the clock waits until you choose one.
+                internal:
+                  type: object
+                  description: >-
+                    A steady beat that the operator sends itself. Omit it when a
+                    program of yours sends the clock, such as one that records
+                    or that follows a song. The operator runs a pod for it in
+                    its own namespace, and only while `running` is `true`.
+                  properties:
+                    quarterNotesPerMinute:
+                      type: number
+                      minimum: 20
+                      maximum: 400
+                      default: 120
+                      description: >-
+                        The tempo in quarter notes a minute, from 20 to 400. The
+                        default is 120. MIDI counts in quarter notes, also in a
+                        meter such as 6/8, where people count dotted ones.
+                    beats:
+                      type: integer
+                      minimum: 1
+                      maximum: 64
+                      default: 4
+                      description: >-
+                        The number of beats in a bar, which is the upper number
+                        of the meter. The default is 4.
+                    unit:
+                      type: integer
+                      enum: [1, 2, 4, 8, 16, 32]
+                      default: 4
+                      description: >-
+                        The note that is one beat, which is the lower number of
+                        the meter: 4 for a quarter note and 8 for an eighth. The
+                        default is 4.
+                    running:
+                      type: boolean
+                      default: false
+                      description: >-
+                        `true` starts the clock at bar 1, and `false` stops it.
+                        The default is `false`. A change of the tempo or the
+                        meter stops a running clock and starts it again at bar 1.
+            status:
+              type: object
+              description: >-
+                Where the clock is, and what the operator hears on it. The
+                operator writes it when the clock starts, stops, or changes its
+                tempo or its meter, and not on every beat.
+              properties:
+                node:
+                  type: string
+                  description: >-
+                    The `Node` of the machine that the clock is on. It's absent
+                    until the operator has chosen one.
+                running:
+                  type: boolean
+                  description: >-
+                    `true` from the first bar, or the count-in before it, until
+                    the clock stops. It's also `false` when the clock has sent
+                    nothing for half a second.
+                quarterNotesPerMinute:
+                  type: number
+                  description: >-
+                    The tempo in quarter notes a minute, in steps of 0.5. The
+                    operator measures it over a quarter note at first, and then
+                    over four at a time. It keeps the last tempo after the clock
+                    stops, and it's absent before the first one.
+                beats:
+                  type: integer
+                  description: >-
+                    The beats in a bar, from the clock's last Time Signature.
+                    It's absent when the clock never sent one.
+                unit:
+                  type: integer
+                  description: >-
+                    The note that is one beat, such as 4 for a quarter note.
+                followers:
+                  type: integer
+                  description: >-
+                    How many ports and pods the clock is connected to. It's 0
+                    while no pod sends the clock.
+                conditions:
+                  type: array
+                  description: >-
+                    `Ready` is `True` with the reason `ClockPublished` when
+                    programs can claim the clock. It says nothing about whether
+                    a program sends it. When it's `False`, the reason says why,
+                    and the message has the details.
+
+
+                    `SeveralMachines`: several machines have the MIDI router,
+                    and `spec.nodeName` is empty. `NoRouter`: the chosen
+                    machine has no router, or none has. `NodeNotFound`: no
+                    `Node` has the name in `spec.nodeName`. `NodeNotReady`: the
+                    machine isn't `Ready`. `Starting`: the operator's pod on the
+                    machine hasn't published the clock, or the pod that sends an
+                    `internal` clock is starting.
+
+
+                    With `spec.internal.running`, a reason can also be about
+                    that pod: `NoFreeCable`, `PodRefused`, `ImagePullFailed`,
+                    `ContainerRestarting`, or `NameTaken`, as for a
+                    `Sequencer`.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        description: >-
+                          The condition's type, in CamelCase, such as
+                          Connected. It is the key of this list.
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                        description: >-
+                          The condition's status. True is the healthy status,
+                          and Unknown means the operator cannot tell yet.
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                        description: >-
+                          The metadata.generation that this condition
+                          reflects.
+                      reason:
+                        type: string
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        description: >-
+                          One CamelCase word for why the condition has this
+                          status, for a program to match on.
+                      message:
+                        type: string
+                        maxLength: 32768
+                        description: >-
+                          The same reason, as a sentence for a person to read.
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                        description: >-
+                          When the status last changed. A change of the reason
+                          or the message alone does not move it.

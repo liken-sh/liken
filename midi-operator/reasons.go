@@ -21,6 +21,47 @@ const (
 	reasonConnecting = "Connecting"
 )
 
+// conditionReady is of MidiClock and Sequencer.
+const conditionReady = "Ready"
+
+const (
+	// The machine of a MidiClock.
+	reasonClockPublished  = "ClockPublished"
+	reasonNodeNotFound    = "NodeNotFound"
+	reasonNoRouter        = "NoRouter"
+	reasonSeveralMachines = "SeveralMachines"
+
+	// What a Sequencer names.
+	reasonClockNotFound       = "ClockNotFound"
+	reasonClockNotReady       = "ClockNotReady"
+	reasonSynthesizerNotFound = "SynthesizerNotFound"
+
+	// The program's pod. A program that starts is no fault, so its Event
+	// is a Normal one.
+	reasonStarting            = "Starting"
+	reasonNameTaken           = "NameTaken"
+	reasonPodRefused          = "PodRefused"
+	reasonImagePullFailed     = "ImagePullFailed"
+	reasonContainerRestarting = "ContainerRestarting"
+	reasonNoFreeCable         = "NoFreeCable"
+
+	// The program runs, and nobody hears what the spec asks for.
+	reasonChannelNotReceived = "ChannelNotReceived"
+	reasonPatternsRefused    = "PatternsRefused"
+	reasonPatternNotFound    = "PatternNotFound"
+	reasonMeterNotPlayed     = "MeterNotPlayed"
+
+	reasonCablesConnected = "CablesConnected"
+)
+
+// These are reasons of a MidiConnection from the port of a program. Each
+// one ends without anybody's help, so its Event is a Normal one.
+const (
+	reasonClockNotSent        = "ClockNotSent"
+	reasonSequencerNotRunning = "SequencerNotRunning"
+	reasonMuted               = "Muted"
+)
+
 const (
 	conditionPortsFound = "PortsFound"
 	conditionReachable  = "Reachable"

@@ -248,6 +248,10 @@ also ends the notes that others hold on that instrument. A container
 that crashes and restarts in the same pod doesn't end the claim, so its
 note keeps sounding until the program sends a note off or the pod goes.
 
+A [`Sequencer`](/docs/guides/run-a-sequencer/) is gentler. When its
+program or its container ends, the operator ends the notes on the
+program's channel only.
+
 When the keyboard that a pod records is unplugged, the pod's cable
 receives the same "sustain off" and "all notes off" messages, so they
 appear in the recording.
@@ -265,21 +269,29 @@ USB port.
 
 `snd_virmidi` adds one card with 4 cables to a machine. Every claim on
 that machine takes one for each port, or one for both when it has
-exactly one `Source` and one `Destination`. To see how many are free,
-read [`freeCables`](/docs/reference/devices/#free-cables) of any port:
+exactly one `Source` and one `Destination`.
 
-    kubectl get resourceslice <node>-midi.liken.sh \
-      -o jsonpath='{.spec.devices[0].attributes.freeCables.int}'
+**The first card is for instruments only.** A claim for a
+[`MidiClock`](/docs/guides/share-a-beat/) or for the port of a
+[`Sequencer`](/docs/guides/run-a-sequencer/) gets a cable from the second
+card on. So a few programs can't take the cable that a recording of your
+keyboard needs. With one card, there's no cable for a clock.
+
+To see how many are free, read
+[`freeCables`](/docs/reference/devices/#free-cables) of the port that you
+want:
+
+    kubectl get resourceslice <node>-midi.liken.sh -o jsonpath='{range .spec.devices[*]}{.name}{"\t"}{.attributes.freeCables.int}{"\n"}{end}'
 
 When none is free, the pod waits, and `kubectl describe pod` shows the
 reason in an `Event`. Delete a pod that claims a port, or add cards. For
-two cards, which is 8 cables, set this parameter in the `Machine`, and
+three cards, which is 12 cables, set this parameter in the `Machine`, and
 restart the machine:
 
 ```yaml
 spec:
   moduleParameters:
-    snd_virmidi.enable: "1,1"
+    snd_virmidi.enable: "1,1,1"
 ```
 
 Add one `1` for each further card. The same message says so, with the

@@ -31,6 +31,8 @@ const (
 	portsCRD        = "deploy/midiports-crd.yaml"
 	connectionsCRD  = "deploy/midiconnections-crd.yaml"
 	synthesizersCRD = "deploy/synthesizers-crd.yaml"
+	clocksCRD       = "deploy/midiclocks-crd.yaml"
+	sequencersCRD   = "deploy/sequencers-crd.yaml"
 )
 
 func loadCRD(t *testing.T, path string) *apiextensionsv1.CustomResourceDefinition {
@@ -55,17 +57,23 @@ func crdScheme() *runtime.Scheme {
 // The API server refuses a CRD that has a mistake in its own schema,
 // such as a CEL rule whose worst case costs too much.
 func TestTheAPIServerAcceptsTheCRDs(t *testing.T) {
-	cases := []struct{ path, kind, plural string }{
-		{portsCRD, portKind, portsResource.Resource},
-		{connectionsCRD, connectionKind, connectionsResource.Resource},
-		{synthesizersCRD, synthesizerKind, synthesizersResource.Resource},
+	const cluster = apiextensionsv1.ClusterScoped
+	cases := []struct {
+		path, kind, plural string
+		scope              apiextensionsv1.ResourceScope
+	}{
+		{portsCRD, portKind, portsResource.Resource, cluster},
+		{connectionsCRD, connectionKind, connectionsResource.Resource, cluster},
+		{synthesizersCRD, synthesizerKind, synthesizersResource.Resource, cluster},
+		{clocksCRD, clockKind, clocksResource.Resource, cluster},
+		{sequencersCRD, sequencerKind, sequencersResource.Resource, apiextensionsv1.NamespaceScoped},
 	}
 	for _, c := range cases {
 		t.Run(c.kind, func(t *testing.T) {
 			crd := loadCRD(t, c.path)
 			names := crd.Spec.Names
-			if crd.Spec.Group != domain || names.Kind != c.kind || names.Plural != c.plural || crd.Spec.Scope != apiextensionsv1.ClusterScoped {
-				t.Errorf("the CRD is %s %s %s in %s, want %s %s in %s, for the whole cluster", crd.Spec.Scope, names.Kind, names.Plural, crd.Spec.Group, c.kind, c.plural, domain)
+			if crd.Spec.Group != domain || names.Kind != c.kind || names.Plural != c.plural || crd.Spec.Scope != c.scope {
+				t.Errorf("the CRD is %s %s %s in %s, want %s %s %s in %s", crd.Spec.Scope, names.Kind, names.Plural, crd.Spec.Group, c.scope, c.kind, c.plural, domain)
 			}
 			// The pod on each machine selects by this field.
 			if fields := crd.Spec.Versions[0].SelectableFields; len(fields) != 1 || fields[0].JSONPath != ".status.node" {
@@ -147,7 +155,8 @@ func TestTheMidiConnectionSchema(t *testing.T) {
 }
 
 // The API server keeps every field that the operator writes, for a
-// connection that plays, one that the kernel refused, and a Synthesizer.
+// connection that plays, one that the kernel refused, a Synthesizer, and a
+// Sequencer on a clock.
 func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := playing(t)
@@ -165,7 +174,17 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 			portsCRD:        clone(stored[midiPort](t, w.api, portsPath, keysPort)),
 			connectionsCRD:  clone(w.connection(t, "busy")),
 		}
+		s := cast(t, nil)
+		s.runPod(t, "drums", pattern{Name: "rock", Style: "rock", Program: 1, meter: meter{4, 4}, QuarterNotesPerMinute: 104})
+		s.startEngine(t).play(2)
+		s.respec(t, func(spec *sequencerSpec) { spec.Pattern, spec.Muted = "rock", true })
+		written[sequencersCRD] = clone(s.sequencer(t))
+		clock := stored[midiClock](t, s.api, clocksPath, "band")
+		clock.Spec.Internal = &internalClock{QuarterNotesPerMinute: 96.5, meter: meter{6, 8}, Running: true}
+		written[clocksCRD] = clone(clock)
+		written[portsCRD+" "] = clone(stored[midiPort](t, s.api, portsPath, drumsPort))
 		for path, object := range written {
+			path = strings.TrimSpace(path)
 			if errs := validateObject(t, path, object); len(errs) > 0 {
 				t.Errorf("%s refuses the operator's object: %v", path, errs)
 			}
@@ -246,4 +265,38 @@ func TestTheSynthesizerPrinterColumns(t *testing.T) {
 		`Reachable .status.conditions[?(@.type=="Reachable")].status`,
 		"Age .metadata.creationTimestamp",
 	})
+}
+
+func TestTheMidiClockAndSequencerSchemas(t *testing.T) {
+	const image, clock = "image: drums, clock: band, ", "plays: {synthesizer: rack, channel: 10}"
+	long := strings.Repeat("a", 64)
+	cases := []struct{ path, title, name, spec, want string }{
+		{clocksCRD, "a clock for a program", "band", "{}", ""},
+		{clocksCRD, "an internal clock", "band", "{internal: {quarterNotesPerMinute: 96.5, beats: 6, unit: 8, running: true}}", ""},
+		{clocksCRD, "a tempo of 0", "band", "{internal: {quarterNotesPerMinute: 0}}", "quarterNotesPerMinute"},
+		{clocksCRD, "a third note", "band", "{internal: {unit: 3}}", "unit"},
+		{clocksCRD, "a long name", long[:41], "{}", "40"},
+		{clocksCRD, "a name with a dot", "a.b", "{}", "40"},
+		{sequencersCRD, "a synthesizer", "drums", "{" + image + clock + "}", ""},
+		{sequencersCRD, "a selector", "drums", "{" + image + "plays: {selector: 'true', channel: 1}}", ""},
+		{sequencersCRD, "both", "drums", "{" + image + "plays: {synthesizer: rack, selector: 'true', channel: 1}}", "either"},
+		{sequencersCRD, "neither", "drums", "{" + image + "plays: {channel: 1}}", "either"},
+		{sequencersCRD, "no channel", "drums", "{" + image + "plays: {synthesizer: rack}}", "channel"},
+		{sequencersCRD, "the channel 17", "drums", "{" + image + "plays: {synthesizer: rack, channel: 17}}", "channel"},
+		{sequencersCRD, "no clock", "drums", "{image: drums, " + clock + "}", "clock"},
+		{sequencersCRD, "a long name", long, "{" + image + clock + "}", "63"},
+	}
+	for _, c := range cases {
+		t.Run(c.path+" "+c.title, func(t *testing.T) {
+			var spec map[string]any
+			must(t, yaml.Unmarshal([]byte(c.spec), &spec))
+			got := ""
+			if errs := validateObject(t, c.path, map[string]any{"metadata": map[string]any{"name": c.name}, "spec": spec}); len(errs) > 0 {
+				got = errs.ToAggregate().Error()
+			}
+			if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
+				t.Errorf("the schema returned %q, want an error that contains %q", got, c.want)
+			}
+		})
+	}
 }

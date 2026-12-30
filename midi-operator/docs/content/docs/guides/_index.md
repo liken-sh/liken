@@ -10,3 +10,7 @@ weight: 10
 record or play from a program, [claim a port](/docs/guides/claim-a-port/)
 from a pod. With a Roland JV-2080 you can also
 [read and select sounds](/docs/guides/connect-a-synthesizer/).
+
+To let programs play together, [share a beat](/docs/guides/share-a-beat/)
+and [run a sequencer](/docs/guides/run-a-sequencer/) on it, or
+[write one](/docs/guides/write-a-sequencer/).

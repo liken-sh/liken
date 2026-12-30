@@ -56,6 +56,14 @@ spec:
           type: string
           jsonPath: .status.location
           priority: 1
+        - name: Clock
+          type: string
+          jsonPath: .status.clock
+          priority: 1
+        - name: Sequencer
+          type: string
+          jsonPath: .status.sequencer
+          priority: 1
         - name: Port Name
           type: string
           jsonPath: .status.portName
@@ -67,7 +75,10 @@ spec:
             One direction of one port of a MIDI device, such as a keyboard, a
             synthesizer, or an interface with several jacks. The operator
             creates a `MidiPort` when you plug the device into a machine, and
-            deletes it when you unplug the device. You only read it. To
+            deletes it when you unplug the device. Each `MidiClock` and each
+            `Sequencer` also has a `MidiPort`, a `Source` with what its program
+            sends. It exists as long as the object has a machine. You only read
+            a `MidiPort`. To
             connect two ports, declare a `MidiConnection`, whose selectors
             test the values in this `status`. The guide [Connect
             instruments](/docs/guides/connect-instruments/) shows how.
@@ -106,7 +117,8 @@ spec:
                 deviceName:
                   type: string
                   description: >-
-                    The name that the device reports, such as `MPK mini 3`.
+                    The name that the device reports, such as `MPK mini 3`, or
+                    the name of the `MidiClock` or the `Sequencer`.
                 vendor:
                   type: string
                   description: >-
@@ -129,6 +141,38 @@ spec:
                     the path of its USB port, such as `3-9`, and it changes when
                     you move the device to another port. For a PCI card, this
                     is its PCI address.
+                clock:
+                  type: string
+                  description: >-
+                    The name of the `MidiClock` that the port is of. It's absent
+                    on every other port.
+                sequencer:
+                  type: string
+                  description: >-
+                    The name of the `Sequencer` whose notes the port has. It's
+                    absent on every other port.
+                sequencerNamespace:
+                  type: string
+                  description: >-
+                    The namespace of the `Sequencer`.
+                channel:
+                  type: integer
+                  minimum: 1
+                  maximum: 16
+                  description: >-
+                    The channel that the `Sequencer` plays on.
+                hasProgram:
+                  type: boolean
+                  description: >-
+                    `true` while a pod has the cable that sends on this port. It's
+                    only on the port of a `MidiClock` or a `Sequencer`, and
+                    absent while no pod does.
+                muted:
+                  type: boolean
+                  description: >-
+                    `true` while the `Sequencer` is muted, and absent otherwise.
+                    It changes when the bar begins, and `spec.muted` of the
+                    `Sequencer` can change before that.
                 connections:
                   type: array
                   description: >-

@@ -53,11 +53,32 @@ func nameDevice(machine string, d hardware, taken map[string]bool) string {
 	return deviceName(machine, d, d.location)
 }
 
-// hashOf returns the first eight hex digits of the SHA-256 of a serial.
-func hashOf(serial string) string {
-	sum := sha256.Sum256([]byte(serial))
+// hashOf returns the first eight hex digits of the SHA-256 of a text.
+func hashOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])[:8]
 }
+
+// clockPort is the name of one direction of a MidiClock. The CRD limits
+// the name of a MidiClock, so this one fits a DNS label.
+func clockPort(machine, clock string, way direction) string {
+	return slug(machine) + "-clock-" + clock + programSuffix(way)
+}
+
+// sequencerPort is the name of a Sequencer's output. A name and a
+// namespace can have dashes, so music/drums-a and music-drums/a differ
+// only in the hash of the two.
+func sequencerPort(machine, namespace, name string) string {
+	const prefix = "sequencer-"
+	unique := "-" + hashOf(namespace+"/"+name) + programSuffix(source)
+	readable := namespace + "-" + name
+	if longest := longestLabel - len(prefix) - len(unique); len(readable) > longest {
+		readable = strings.TrimRight(readable[:longest], "-")
+	}
+	return slug(machine) + "-" + prefix + readable + unique
+}
+
+func programSuffix(way direction) string { return "-" + strings.ToLower(string(way)) }
 
 func portSuffix(number int, way direction) string {
 	return fmt.Sprintf("-port-%d-%s", number, strings.ToLower(string(way)))
@@ -66,6 +87,9 @@ func portSuffix(number int, way direction) string {
 // deviceOf returns the value of the attribute device, which is the same
 // for every port of one instrument.
 func deviceOf(port midiPort) string {
+	if port.Status.ofProgram() {
+		return strings.TrimSuffix(port.Metadata.Name, programSuffix(port.Status.Direction))
+	}
 	return strings.TrimSuffix(port.Metadata.Name, portSuffix(port.Status.Port, port.Status.Direction))
 }
 

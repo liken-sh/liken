@@ -5,6 +5,11 @@ import "encoding/binary"
 // The types of the events that this package sends or hears.
 const (
 	eventController       = 10
+	eventProgramChange    = 11
+	eventStart            = 30
+	eventContinue         = 31
+	eventStop             = 32
+	eventClock            = 36
 	eventClientStart      = 60
 	eventClientExit       = 61
 	eventPortExit         = 64
@@ -59,6 +64,29 @@ func controlChange(from, to Address, channel uint8, controller uint32, value int
 	return e
 }
 
+// shortMessage is a System Real-Time message or a Program Change, as MIDI
+// writes them, to one port and past every queue.
+func shortMessage(from, to Address, message []byte) (event, bool) {
+	e := event{queue: queueDirect, source: from, destination: to}
+	if len(message) == 2 && message[0]&0xf0 == 0xc0 && message[1] < 0x80 {
+		e.kind, e.data[0] = eventProgramChange, message[0]&0x0f
+		binary.NativeEndian.PutUint32(e.data[8:], uint32(message[1]))
+		return e, true
+	}
+	for kind, status := range realTime {
+		if len(message) == 1 && message[0] == status[0] {
+			e.kind = kind
+			return e, true
+		}
+	}
+	return event{}, false
+}
+
+// realTime has the byte of each message that a clock is made of.
+var realTime = map[uint8][]byte{
+	eventClock: {0xf8}, eventStart: {0xfa}, eventContinue: {0xfb}, eventStop: {0xfc},
+}
+
 // connection reads the two ports of a subscribed or unsubscribed event.
 func (e event) connection() Connection {
 	return Connection{
@@ -72,12 +100,15 @@ func (e event) isAnnouncement() bool {
 }
 
 // eventFilter has one bit for each event type, set for the
-// announcements and System Exclusive messages.
+// announcements, System Exclusive messages, and the messages of a clock.
 func eventFilter() [32]byte {
 	var filter [32]byte
 	for kind := eventClientStart; kind <= eventPortUnsubscribed; kind++ {
 		filter[kind/8] |= 1 << (kind % 8)
 	}
 	filter[eventSysEx/8] |= 1 << (eventSysEx % 8)
+	for kind := range realTime {
+		filter[kind/8] |= 1 << (kind % 8)
+	}
 	return filter
 }

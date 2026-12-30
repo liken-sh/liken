@@ -95,6 +95,11 @@ This catches power loss and changes the instrument didn't announce.
 It won't find every unannounced edit. With Tx Edit Data off, a part
 can still show an old level or patch.
 
+The check waits while a clock runs that a
+[`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/) plays this instrument on,
+because its request takes some milliseconds on the cable and could delay
+a note.
+
 ## Check the conditions
 
 `PortsFound=True` means the operator found the declared ports. For

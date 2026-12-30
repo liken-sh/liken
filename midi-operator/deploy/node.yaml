@@ -86,7 +86,11 @@ spec:
               type: RuntimeDefault
           resources:
             requests:
-              cpu: 5m
+              # The pod uses far less. The request is its share of a busy
+              # processor, and it hears each tick of a MidiClock and mutes a
+              # Sequencer between two of them. programCPU in workload.go is
+              # the same, and has the measurement.
+              cpu: 100m
               memory: 32Mi
             limits:
               memory: 128Mi

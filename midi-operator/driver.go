@@ -13,10 +13,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"google.golang.org/grpc"
 	drav1 "k8s.io/kubelet/pkg/apis/dra/v1"
 	regv1 "k8s.io/kubelet/pkg/apis/pluginregistration/v1"
+
+	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
 // The DaemonSet mounts both directories from the machine.
@@ -113,11 +116,11 @@ func (d *driver) NodePrepareResources(ctx context.Context, request *drav1.NodePr
 }
 
 func (d *driver) prepare(ctx context.Context, claim *drav1.Claim) ([]*drav1.Device, error) {
-	allocated, err := d.allocated(claim)
+	asked, err := d.allocated(claim)
 	if err != nil {
 		return nil, err
 	}
-	holds, err := d.node.prepare(ctx, claim, allocated)
+	holds, err := d.node.prepare(ctx, claim, asked)
 	if err != nil {
 		return nil, err
 	}
@@ -168,26 +171,50 @@ type allocatedDevice struct {
 	ShareID string `json:"shareID"`
 }
 
+// allocated is what the driver reads of a claim.
+type allocated struct {
+	devices []allocatedDevice
+	// sequencer is the Sequencer that controls the claim, if one does. Its
+	// spec can be newer than the claim, so channel comes from the claim.
+	sequencer *sequencerObject
+	channel   int
+}
+
 // allocated reads which ports the scheduler gave a claim. The call has
 // only the claim's name.
-func (d *driver) allocated(claim *drav1.Claim) ([]allocatedDevice, error) {
+func (d *driver) allocated(claim *drav1.Claim) (allocated, error) {
 	var stored resourceClaim
 	path := "/apis/resource.k8s.io/v1/namespaces/" + claim.Namespace + "/resourceclaims/" + claim.Name
 	if err := d.node.client.RequestJSON(http.MethodGet, path, nil, &stored); err != nil {
-		return nil, fmt.Errorf("reading the ResourceClaim: %w", err)
+		return allocated{}, fmt.Errorf("reading the ResourceClaim: %w", err)
 	}
 	if stored.Metadata.UID != claim.Uid {
-		return nil, errors.New("the ResourceClaim was deleted, and another one has its name")
+		return allocated{}, errors.New("the ResourceClaim was deleted, and another one has its name")
 	}
 	if stored.Status.Allocation == nil {
-		return nil, errors.New("the ResourceClaim has no allocation")
+		return allocated{}, errors.New("the ResourceClaim has no allocation")
 	}
-	var devices []allocatedDevice
+	var read allocated
+	for _, owner := range stored.Metadata.OwnerReferences {
+		if owner.Controller && owner.APIVersion == apiVersion && owner.Kind == sequencerKind {
+			// The watch can be behind the claim, and a request here delays
+			// no other claim.
+			found, err := apiclient.Get[sequencerObject](d.node.client, sequencerPath(claim.Namespace, owner.Name))
+			if err != nil {
+				return allocated{}, fmt.Errorf("reading the Sequencer %q: %w", owner.Name, err)
+			}
+			if found.Metadata.UID != owner.UID {
+				return allocated{}, fmt.Errorf("the Sequencer %q was deleted, and another one has its name", owner.Name)
+			}
+			read.sequencer = found
+			read.channel, _ = strconv.Atoi(stored.Metadata.Annotations[channelAnnotation])
+		}
+	}
 	for _, device := range stored.Status.Allocation.Devices.Results {
 		// A claim can also have devices of other drivers.
 		if device.Driver == domain {
-			devices = append(devices, device)
+			read.devices = append(read.devices, device)
 		}
 	}
-	return devices, nil
+	return read, nil
 }

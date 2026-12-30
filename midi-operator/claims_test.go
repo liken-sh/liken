@@ -110,13 +110,17 @@ func (w *world) unprepare(t *testing.T, claim *drav1.Claim) {
 	settle()
 }
 
+func (w *world) devices(t *testing.T) []resourceapi.Device {
+	t.Helper()
+	return stored[resourceslice.Slice[resourceapi.Device]](t, w.api, resourceslice.Path, "stage-midi.liken.sh").Spec.Devices
+}
+
 // offered returns the devices of the machine's ResourceSlice, each with
 // the taints that it has.
 func (w *world) offered(t *testing.T) []string {
 	t.Helper()
-	slice := stored[resourceslice.Slice[resourceapi.Device]](t, w.api, resourceslice.Path, "stage-midi.liken.sh")
 	var devices []string
-	for _, device := range slice.Spec.Devices {
+	for _, device := range w.devices(t) {
 		line := device.Name
 		for _, taint := range device.Taints {
 			line += fmt.Sprintf(" %s:%s", taint.Key, taint.Effect)
@@ -408,4 +412,32 @@ func TestTheVariablesOfARequest(t *testing.T) {
 			expectSame(t, "the environment", got, c.want)
 		})
 	}
+}
+
+// The runtime copies the mode of the machine's node, 0600, and gives the
+// node to root or to securityContext.runAsUser. A Sequencer's pod names no
+// user, because the image has its own. Its one cable serves both requests.
+func TestAProgramOpensItsCableAsTheUserOfItsImage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, _ := drumming(t)
+		w.mustPrepare(t, w.allocate("recorder", "in="+drumsDevice()))
+		paths, err := filepath.Glob(filepath.Join(w.router.cdi(), "*"+cdiSuffix))
+		must(t, err)
+		var nodes []string
+		for _, path := range paths {
+			body, err := os.ReadFile(path)
+			must(t, err)
+			var file cdiSpec
+			must(t, json.Unmarshal(body, &file))
+			for _, device := range file.Devices {
+				for _, node := range device.ContainerEdits.DeviceNodes {
+					nodes = append(nodes, fmt.Sprintf("%s %#o", node.Path, node.FileMode))
+				}
+			}
+		}
+		slices.Sort(nodes)
+		expectSame(t, "the nodes", nodes, []string{
+			"/dev/snd/controlC7 0", "/dev/snd/controlC7 0666", "/dev/snd/midiC7D0 0666", "/dev/snd/midiC7D1 0",
+		})
+	})
 }

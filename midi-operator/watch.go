@@ -20,6 +20,11 @@ var (
 	portsResource        = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiports"}
 	connectionsResource  = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiconnections"}
 	synthesizersResource = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "synthesizers"}
+	clocksResource       = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "midiclocks"}
+	sequencersResource   = schema.GroupVersionResource{Group: domain, Version: "v1alpha1", Resource: "sequencers"}
+	slicesResource       = schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceslices"}
+	claimsResource       = schema.GroupVersionResource{Group: "resource.k8s.io", Version: "v1", Resource: "resourceclaims"}
+	podsResource         = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
 	nodesResource        = schema.GroupVersionResource{Version: "v1", Resource: "nodes"}
 )
 

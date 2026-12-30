@@ -32,10 +32,11 @@ Start here:
   out why a connection isn't working.
 * [Read and select sounds on a JV-2080](/docs/guides/connect-a-synthesizer/).
 * [Claim a port](/docs/guides/claim-a-port/) from a pod.
-* See the fields of [`MidiPort`](/docs/reference/midiports/),
-  [`MidiConnection`](/docs/reference/midiconnections/) and
-  [`Synthesizer`](/docs/reference/synthesizers/), and
-  the [devices](/docs/reference/devices/) that a pod can claim.
+* [Share a beat](/docs/guides/share-a-beat/) between programs and drum
+  machines, and [run a sequencer](/docs/guides/run-a-sequencer/), such as
+  a drummer, on it.
+* See the fields of each kind, and the devices that a pod can claim, in
+  the [reference](/docs/reference/).
 
 * [The source](https://github.com/liken-sh/liken/tree/main/midi-operator)
 * [The `liken` manual](https://liken.sh/docs/)

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -43,6 +44,7 @@ type fakeRouter struct {
 	sysfs      string
 	changes    chan struct{}
 	messages   chan sequencer.Message
+	ticks      chan sequencer.Tick
 	instrument *jv2080
 
 	mu          sync.Mutex
@@ -54,6 +56,8 @@ type fakeRouter struct {
 	done []string
 	// broken fails the next silences.
 	broken int
+	// slow is how long each message takes.
+	slow time.Duration
 	// stuck fails every disconnection.
 	stuck   bool
 	failure error
@@ -61,7 +65,7 @@ type fakeRouter struct {
 
 func newFakeRouter(t *testing.T) *fakeRouter {
 	return &fakeRouter{
-		messages: make(chan sequencer.Message, 64), sysfs: t.TempDir(), changes: make(chan struct{}, 1),
+		messages: make(chan sequencer.Message, 64), ticks: make(chan sequencer.Tick, 64), sysfs: t.TempDir(), changes: make(chan struct{}, 1),
 		ports: map[sequencer.Address]sequencer.Port{}, connections: map[sequencer.Connection]bool{}, busy: map[sequencer.Address]bool{},
 	}
 }
@@ -226,7 +230,7 @@ func (r *fakeRouter) Connections(context.Context) ([]sequencer.Connection, error
 	defer r.mu.Unlock()
 	var public []sequencer.Connection
 	for c := range r.connections {
-		if c.From != r.SysExPort() && c.To != r.SysExPort() {
+		if !r.private(c.From, c.To) {
 			public = append(public, c)
 		}
 	}
@@ -240,7 +244,7 @@ func (r *fakeRouter) Connect(from, to sequencer.Address) error {
 		return fmt.Errorf("connecting MIDI port %s to %s: %w: %w", from, to, sequencer.ErrBusy, unix.EAGAIN)
 	}
 	r.connections[sequencer.Connection{From: from, To: to}] = true
-	if from == r.SysExPort() || to == r.SysExPort() {
+	if r.private(from, to) {
 		return nil
 	}
 	r.done = append(r.done, "connect "+link2(from, to))
@@ -255,7 +259,7 @@ func (r *fakeRouter) Disconnect(from, to sequencer.Address) error {
 		return unix.EPERM
 	}
 	delete(r.connections, sequencer.Connection{From: from, To: to})
-	if from == r.SysExPort() || to == r.SysExPort() {
+	if r.private(from, to) {
 		return nil
 	}
 	r.done = append(r.done, "disconnect "+link2(from, to))
@@ -263,15 +267,44 @@ func (r *fakeRouter) Disconnect(from, to sequencer.Address) error {
 	return nil
 }
 
-func (r *fakeRouter) Silence(_ context.Context, at sequencer.Address) error {
+func (r *fakeRouter) Silence(_ context.Context, at sequencer.Address, channels ...int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.broken > 0 {
 		r.broken--
 		return unix.EIO
 	}
-	r.done = append(r.done, "silence "+at.String())
+	line := "silence " + at.String()
+	if len(channels) > 0 {
+		line += fmt.Sprintf(" %d", channels)
+	}
+	r.done = append(r.done, line)
 	return nil
+}
+
+func (r *fakeRouter) setSlow(slow time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.slow = slow
+}
+
+func (r *fakeRouter) Send(_ context.Context, at sequencer.Address, message []byte) error {
+	r.mu.Lock()
+	slow := r.slow
+	r.mu.Unlock()
+	time.Sleep(slow)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.done = append(r.done, fmt.Sprintf("send %x %s", message, at))
+	return nil
+}
+
+func (r *fakeRouter) ClockPort() sequencer.Address { return sequencer.Address{Client: 128, Port: 2} }
+func (r *fakeRouter) Ticks() <-chan sequencer.Tick { return r.ticks }
+
+// private reports whether a connection is one of the operator's own ports.
+func (r *fakeRouter) private(from, to sequencer.Address) bool {
+	return from == r.SysExPort() || to == r.SysExPort() || to == r.ClockPort()
 }
 
 func (r *fakeRouter) Changes() <-chan struct{} { return r.changes }
@@ -284,7 +317,7 @@ func (r *fakeRouter) connected() []string {
 	defer r.mu.Unlock()
 	all := []string{}
 	for c := range r.connections {
-		if c.From != r.SysExPort() && c.To != r.SysExPort() {
+		if !r.private(c.From, c.To) {
 			all = append(all, link2(c.From, c.To))
 		}
 	}

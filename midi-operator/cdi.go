@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -50,7 +51,15 @@ type cdiEdits struct {
 
 type cdiDeviceNode struct {
 	Path string `json:"path"`
+
+	// FileMode is the mode of the node in the container. Without it, the
+	// runtime copies the machine's, 0600, and only the owner can open it.
+	FileMode int `json:"fileMode,omitempty"`
 }
+
+// everybody lets each user of a container open a node. Nobody outside of
+// the container sees its node.
+const everybody = 0o666
 
 func cdiFile(directory, claim string) string {
 	return filepath.Join(directory, cdiPrefix+claim+cdiSuffix)
@@ -69,6 +78,13 @@ func cdiName(claim string, index int) string { return fmt.Sprintf("%s-%d", claim
 func cdiDevices(claim string, holds []hold) ([]cdiDevice, error) {
 	var devices []cdiDevice
 	count := map[string]int{}
+	// The program of a Sequencer runs as the user of its image. The runtime
+	// makes a node belong to securityContext.runAsUser, and never to that
+	// one. Its container names every request of the claim, so each node is
+	// in the file once. In another claim, a container can name one request
+	// alone, and each device needs its nodes.
+	ofSequencer := slices.ContainsFunc(holds, func(h hold) bool { return h.Sequencer != "" })
+	listed := map[cable]bool{}
 	for index, h := range holds {
 		record, err := json.Marshal(h)
 		if err != nil {
@@ -80,14 +96,24 @@ func cdiDevices(claim string, holds []hold) ([]cdiDevice, error) {
 		if count[variable] == 1 {
 			env = append(env, variable+"="+node)
 		}
+		// alsa-lib opens the control node of a card before it opens a
+		// device of the card.
+		nodes := []cdiDeviceNode{{Path: node}, {Path: h.Cable.control()}}
+		switch {
+		case ofSequencer && listed[h.Cable]:
+			nodes = nil
+		case ofSequencer:
+			listed[h.Cable] = true
+			for i := range nodes {
+				nodes[i].FileMode = everybody
+			}
+		}
 		devices = append(devices, cdiDevice{
 			Name:        cdiName(claim, index),
 			Annotations: map[string]string{holdAnnotation: string(record)},
 			ContainerEdits: cdiEdits{
-				Env: env,
-				// alsa-lib opens the control node of a card before it opens
-				// a device of the card.
-				DeviceNodes: []cdiDeviceNode{{Path: node}, {Path: h.Cable.control()}},
+				Env:         env,
+				DeviceNodes: nodes,
 			},
 		})
 	}

@@ -32,11 +32,13 @@ func (s *Sequencer) listen() {
 	// Err must know the reason by the time that Changes closes.
 	defer close(s.changes)
 	defer close(s.messages)
+	defer close(s.ticks)
 	defer close(s.stopped)
 	// A read must fit an entire event or the kernel puts it back.
 	// SNDRV_SEQ_MAX_EVENTS bounds the number of 28-byte cells in the FIFO.
 	buffer := make([]byte, 2000*eventSize)
 	partial := make(map[Address][]byte)
+	bars := make(map[Address][]byte)
 	for {
 		n, err := s.device.read(buffer)
 		switch {
@@ -45,13 +47,14 @@ func (s *Sequencer) listen() {
 			// empties the queue and reports this once (snd_seq_read), and
 			// then goes on.
 			s.lost(partial)
+			clear(bars)
 		case err != nil:
 			if !errors.Is(err, os.ErrClosed) {
 				s.failure = err
 			}
 			return
 		default:
-			s.receive(buffer[:n], partial)
+			s.receive(buffer[:n], partial, bars)
 		}
 	}
 }
@@ -73,7 +76,10 @@ func (s *Sequencer) lost(partial map[Address][]byte) {
 
 // receive visits every event. An announcement and a reply can arrive
 // in either order in the same read.
-func (s *Sequencer) receive(events []byte, partial map[Address][]byte) {
+//
+// partial has the SysEx messages that aren't complete yet, and bars the
+// ones of the clocks.
+func (s *Sequencer) receive(events []byte, partial, bars map[Address][]byte) {
 	for len(events) >= eventSize {
 		e := decodeEvent(events)
 		events = events[eventSize:]
@@ -88,7 +94,14 @@ func (s *Sequencer) receive(events []byte, partial map[Address][]byte) {
 			if e.kind == eventSysEx && e.destination == s.sysex {
 				s.fragment(partial, e.source, events[:size])
 			}
+			if e.kind == eventSysEx && e.destination == s.clock {
+				s.barFragment(bars, e.source, events[:size])
+			}
 			events = events[padded:]
+			continue
+		}
+		if status, ticks := realTime[e.kind]; ticks && e.destination == s.clock {
+			s.tick(e.source, status)
 			continue
 		}
 		if !e.isAnnouncement() {

@@ -71,7 +71,7 @@ func (p process) operate(stop context.Context) error {
 	}
 	client := p.client.WithWriteGuard(lead.MayWrite)
 	recorder := events.New(context.Background(), client, component, events.Options{Instance: p.pod, Log: p.eventLog})
-	newMatcher(client, recorder, p.report).run(stop, p.watcher)
+	newMatcher(client, recorder, p.pod, p.namespace, p.report).run(stop, p.watcher)
 	ctx, cancel := context.WithTimeout(context.Background(), events.ShutdownTimeout)
 	defer cancel()
 	if err := recorder.Shutdown(ctx); err != nil {

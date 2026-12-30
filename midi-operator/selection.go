@@ -39,6 +39,10 @@ func attributesOf(port midiPort) map[resourceapi.QualifiedName]resourceapi.Devic
 		"node":       text(port.Status.Node),
 		"port":       {IntValue: &number},
 		"device":     text(deviceOf(port)),
+
+		"clock":              text(port.Status.Clock),
+		"sequencer":          text(port.Status.Sequencer),
+		"sequencerNamespace": text(port.Status.SequencerNamespace),
 	}
 }
 

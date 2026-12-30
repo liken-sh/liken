@@ -1,7 +1,7 @@
 # 02, A clock and sequencers
 
-Proposed on 2026-12-29. The router's two lists, one cable for a pair of ports, the count of
-free cables, the click, and the drums are built. The two kinds aren't.
+Proposed on 2026-12-29. The two kinds, the click, and the drums are built. The drills on a
+machine with a synthesizer haven't run.
 
 [Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea.
 
@@ -32,12 +32,20 @@ there's no such machine, or several and no `nodeName`.
 - **A pod claims it like a port.** The machine publishes two devices. The `Source`
   can be in any number of claims, and a pod that has it follows the clock. The
   `Destination` can be in one claim, and that pod sends it. So the scheduler makes
-  sure that a clock has one sender.
+  sure that a clock has one sender. The `Destination` is only a device and no `MidiPort`,
+  because a `MidiConnection` to it would let a keyboard send notes to every follower.
+  After a forced delete, the kubelet can still have the claim of the last sender when the next
+  one starts. The newest one has the clock then.
 - **The `Source` is a `MidiPort` too.** A `MidiConnection` from it to a drum machine makes
   the drum machine follow.
 - **Without a recorder,** `spec.internal: { quarterNotesPerMinute: 96, beats: 4, unit: 4,
   running: false }` makes the operator run a pod that sends. It's a program of its own,
   which claims the `Destination` as any sender does.
+  The pod exists only while `running` is `true`. A change of the tempo or the meter
+  replaces it, so the clock begins again at bar 1.
+
+The status has the tempo in steps of 0.5, and it changes only when the measured tempo is
+at least 0.4 away from it. Otherwise the small errors of a sender would be API writes.
 
 The kernel carries the ticks. The operator connects the sender's cable to each
 follower's cable directly, and not through a port of its own. Such a port would go
@@ -85,7 +93,7 @@ spec:
   muted: false
 status:
   node: machine-1
-  port: machine-1-sequencer-music-drums-source
+  port: machine-1-sequencer-music-drums-5f3a91c2-source
   restarts: 0
   patterns:
     - { name: straight-eighths, style: rock, program: 1, beats: 4, unit: 4, quarterNotesPerMinute: 104 }
@@ -101,16 +109,21 @@ It's namespaced, because its pod runs in the namespace of whoever declares it.
   that the machine rejects without that wait.
 - **The operator touches only a pod or a claim whose controller is this `Sequencer`,** by
   its UID. Anything else with that name stays, and the reason is `NameTaken`. A person
-  chooses the name, and it could be the one of somebody's database.
-- **The pod has no privileges and no token,** and runs as the user of its image. Its
-  priority is below 0, so a recording takes its place on a full machine. It tolerates
+  chooses the name, and it could be the one of somebody's database. The matcher watches
+  only its own pods, by a label, so it tries again after half a minute.
+- **The pod has no privileges and no token,** and runs as the user of its image. The
+  runtime gives a claim's node to root, or to a user that the pod names, and never to the
+  image's. So the claim of a `Sequencer` gives its nodes a mode that every user of the
+  container can open. Its priority is below 0, in the `PriorityClass` `midi-program`, so
+  a recording takes its place on a full machine. It tolerates
   what the other pods of a `liken` machine tolerate.
 - **Two variables name its cables,** `MIDI_DEVICE_CLOCK` and `MIDI_DEVICE_OUT`, and
   `MIDI_CHANNEL_OUT` has the channel. Both can name the same node, because one cable
   carries both directions. A program opens the clock before it does anything else, and
   ends its notes on Stop.
 
-A change of `image`, `clock`, or `plays` replaces the pod. The other two fields don't.
+A change of `image`, `clock`, or `plays` replaces the pod. The other two fields don't, and
+neither does an upgrade of the operator.
 
 Whoever may create a `Sequencer` may run any image in that namespace and play any
 synthesizer. The matcher gets the right to create and delete pods and claims in every
@@ -125,7 +138,7 @@ The output is a `MidiPort` and a device, a `Source`. So a recorder can claim it,
   while the pod restarts. So nothing that listens to it has to wait or start again.
 - **Every port gets the attributes `clock`, `sequencer`, and `sequencerNamespace`,** empty
   where they don't apply, because a selector fails on a port that lacks one.
-- **Its name ends with a hash of the namespace and the name,** and a long one is cut before
+- **Its name always ends with a hash of the namespace and the name,** and a long one is cut before
   it. `music/drums-a` and `music-drums/a` would otherwise get one name, and one would get the
   other's cable. One name that is too long would make the API server refuse all ports of the
   machine.
@@ -145,7 +158,8 @@ The image can have a file `/sequencer.yaml` with the list that `status.patterns`
 The operator reads it with an init container of its own, which mounts the image as a
 volume and writes the list, compressed, as its termination message. The pod's status
 brings it to the operator, so nothing has to be served. An image without the file plays
-what it plays, and has no list. This needs Kubernetes 1.36.
+what it plays, and has no list. A file over 64 KiB, or one that isn't YAML, is refused with the
+reason `PatternsRefused`, and the image plays its default. This needs Kubernetes 1.36.
 
 A pattern has a number from 1 to 128, and MIDI's Program Change selects it. The node pod
 sends it to that sequencer's clock cable alone, when it changes and once in each bar, for
@@ -156,7 +170,7 @@ names the ones that fit.
 
 ### Mute and silence
 
-`muted` disconnects the output from every synthesizer, at the next bar, or at once while
+`muted` disconnects the output from every synthesizer, at the next bar, after 4 seconds without one, or at once while
 the clock stands. The program plays on, so it comes back in time, whatever it does. A pod
 that claimed the port still gets the notes, because a mute changes what people hear and
 never what is saved.
@@ -180,8 +194,14 @@ stopped. Otherwise the reason is one of these:
 | `ClockNotFound`, `SynthesizerNotFound` | Nothing has that name |
 | `DifferentMachines` | The clock and the synthesizer aren't on one machine |
 | `ChannelNotReceived` | The synthesizer's status says that nothing receives the channel, as in Patch mode. The message says to select a Performance with a part on it |
+| `PatternsRefused` | The image's list can't be read |
 | `PatternNotFound`, `MeterNotPlayed` | The image has no such pattern, or not in this meter |
-| `NoFreeCable`, `Starting`, `ContainerRestarting`, `PodRefused`, `NameTaken` | Why the pod doesn't run |
+| `NoFreeCable`, `Starting`, `ImagePullFailed`, `ContainerRestarting`, `PodRefused`, `NameTaken` | Why the pod doesn't run |
+| `ClockNotReady` | The clock has no machine |
+| `ConnectFailed` | The kernel refused the connection |
+
+A `selector` or a `Synthesizer` that finds no port brings its own reason, such as `NoMatch`.
+A `MidiConnection` from a `Sequencer` can wait with `SequencerNotRunning` or `Muted`.
 
 ## Cables
 
@@ -190,7 +210,7 @@ one cable for both. A conductor, a click, drums, and a recorder of both then tak
 the keyboard's listener and a session take their own.
 
 **The first card belongs to recordings.** A claim for a `MidiClock` or for the port of a
-`Sequencer` gets a cable only from the second card on. The first card's stay for sessions,
+`Sequencer`, or one that has either beside another port, gets a cable only from the second card on. The first card's stay for sessions,
 the listener, and people's own claims. Otherwise a few programs could cost a session the
 notes of the keyboard. Without a second card, the reason is `NoFreeCable`. The guide will ask
 for three cards from the start, because adding one later takes a restart of the machine.
@@ -201,7 +221,7 @@ The operator will publish how many cables are free, for each of the two uses. Th
 
 ## Two sequencers
 
-**A click** will be the example that the manual builds step by step, in as few lines as
+**A click** is the example that the manual builds step by step, in as few lines as
 we can: a program that follows the Bar Markers and plays one drum on each beat, with a
 higher note on beat 1. Its patterns are `count-in` and `every-beat`. `count-in` is the
 default, because a click on a synthesizer is in the recorded sound of that synthesizer.
@@ -239,9 +259,10 @@ So the plan has two rules:
 On 2026-12-29 we also sent these messages through the cables of Linux 7.3.6 in a virtual
 machine. Time Signature, Bar Marker, Start, ticks, Program Change, notes, and Stop arrived
 whole and in order, also with a second program that wrote to the same cable. Two things
-belong in the contract. The kernel leaves out a repeated status byte. And a subscriber that
-never reads can hold up the sender once its queue of 200 events is full. The node pod
-listens to each clock, so it will ask for the longest queue, 2,000.
+belong in the contract. The kernel leaves out a repeated status byte. And it keeps 4,096 bytes
+for a program that doesn't read its cable, and drops the rest. A client of the router itself is
+different: once its queue of 200 events is full, it holds up the sender. The node pod is such a
+client, so it asks for the longest queue, 2,000.
 
 Not yet measured: the ticks from one pod to another.
 
@@ -267,12 +288,29 @@ silence of one channel, two `Sequencer`s with names that look alike, and a pod t
 belongs to somebody else. The click and the drums run in a test on a clock from a pipe, and
 their notes are compared with what they should play.
 
-On a machine with a synthesizer, first: whether an image's own user can open its cable,
-and how late the ticks from one pod reach another. If the user can't, the claim has to give
-the node a mode.
+### What hasn't run
 
-We'll also measure the spread of a drum kit on part 10, and whether the check was the cause.
+These need a machine with cables and a synthesizer, in the order of what they'd tell us:
 
-Then two sequencers play for ten minutes while somebody holds a chord on a keyboard. We'll
-restart the operator, kill each container, and delete each pod, and listen for a note that
-stays and for a chord that breaks.
+1. **The drums on a cable.** Can the image's own user open it with the mode that the claim
+   gives it?
+2. **A held chord.** Two sequencers play for ten minutes while somebody holds a chord on a
+   keyboard and a session records. Kill each container, delete each pod, change the channel,
+   mute, and delete a muted `Sequencer`. Listen for a chord that breaks, a note that stays, and
+   drums after the delete.
+3. **Restarts.** Restart the node pod and then the matcher, in the middle of a bar and during a
+   mute that waits.
+4. **Timing.** Record the drums and the click on an idle machine and while a song is split.
+   Compare how late the ticks and the notes are. Measure the spread of a drum kit on part 10,
+   and whether the check of the synthesizer was the cause of the late notes.
+5. **The first kick after a mute.** Mute and unmute at 120 and at 200. The operator reads the
+   whole router between the Bar Marker and the next tick, which is 21 ms at 120.
+6. **The end of a clock.** Stop it, change its tempo, and kill its sender. Every follower has to
+   go quiet.
+7. **No free cable.** Fill the cables of the programs, and then start a session and the listener.
+8. **A rollback.** Roll the node pod back one release while the drums play. An older one doesn't
+   know the connections of a clock, so the drums will stop, and it would connect a muted
+   `Sequencer`. The keyboards and their recordings have to stay as they are.
+
+The mount of the image, the init container, and the admission of the pod haven't run on a
+cluster either.

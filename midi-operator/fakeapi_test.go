@@ -29,14 +29,28 @@ var kinds = map[string][2]string{
 	portsPath:        {apiVersion, portKind},
 	connectionsPath:  {apiVersion, connectionKind},
 	synthesizersPath: {apiVersion, synthesizerKind},
+	clocksPath:       {apiVersion, clockKind},
+	sequencersIn:     {apiVersion, sequencerKind},
+	podsIn:           {"v1", "Pod"},
 	nodesPath:        {"v1", "Node"},
 	claimsPath:       {"resource.k8s.io/v1", "ResourceClaim"},
 
 	resourceslice.Path: {"resource.k8s.io/v1", "ResourceSlice"},
 }
 
-// claimsPath is the namespace that every claim of the tests is in.
-const claimsPath = "/apis/resource.k8s.io/v1/namespaces/studio/resourceclaims"
+// Every object of a namespace is in the namespace studio.
+const (
+	claimsPath   = "/apis/resource.k8s.io/v1/namespaces/studio/resourceclaims"
+	sequencersIn = "/apis/" + apiVersion + "/namespaces/studio/sequencers"
+	podsIn       = "/api/v1/namespaces/studio/pods"
+)
+
+// everywhere has the path that lists a kind in all namespaces.
+var everywhere = map[string]string{
+	"/apis/resource.k8s.io/v1/resourceclaims": claimsPath,
+	sequencersPath: sequencersIn,
+	"/api/v1/pods": podsIn,
+}
 
 // fakeEvent is one change of an object. before is nil for a new one.
 type fakeEvent struct {
@@ -62,12 +76,15 @@ type fakeAPI struct {
 	// 503, as an API server does while it restarts.
 	refuseStatus int
 
+	// noCreate has the collections whose new objects a quota refuses.
+	noCreate map[string]bool
+
 	// forbidden has the collections that RBAC doesn't let anyone read.
 	forbidden map[string]bool
 }
 
 func startFakeAPI(t *testing.T) *fakeAPI {
-	api := &fakeAPI{objects: map[string]map[string]map[string]any{}, changed: make(chan struct{}), forbidden: map[string]bool{}, recorded: &eventstest.Events{}}
+	api := &fakeAPI{objects: map[string]map[string]map[string]any{}, changed: make(chan struct{}), forbidden: map[string]bool{}, noCreate: map[string]bool{}, recorded: &eventstest.Events{}}
 	for collection := range kinds {
 		api.objects[collection] = map[string]map[string]any{}
 	}
@@ -135,6 +152,12 @@ func (a *fakeAPI) forbid(collection string, forbidden bool) {
 	a.forbidden[collection] = forbidden
 }
 
+func (a *fakeAPI) refuseCreate(collection string, refused bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.noCreate[collection] = refused
+}
+
 func (a *fakeAPI) remove(collection, name string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -144,13 +167,18 @@ func (a *fakeAPI) remove(collection, name string) {
 func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	selected := selection(r)
+	if within, all := everywhere[r.URL.Path]; all {
+		r.URL.Path = within
+	}
 	if _, collection := kinds[r.URL.Path]; collection {
 		a.mu.Lock()
-		forbidden := a.forbidden[r.URL.Path]
+		forbidden, full := a.forbidden[r.URL.Path], a.noCreate[r.URL.Path]
 		a.mu.Unlock()
 		switch {
 		case forbidden:
 			w.WriteHeader(http.StatusForbidden)
+		case r.Method == http.MethodPost && full:
+			http.Error(w, "exceeded quota: pods", http.StatusUnprocessableEntity)
 		case r.Method == http.MethodPost:
 			a.create(w, r, r.URL.Path)
 		case r.URL.Query().Get("watch") == "true":
@@ -175,6 +203,8 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.replace(w, r, collection, object)
 	case r.Method == http.MethodGet:
 		_ = json.NewEncoder(w).Encode(object)
+	case r.Method == http.MethodDelete && !allowsDelete(r, object):
+		w.WriteHeader(http.StatusConflict)
 	case r.Method == http.MethodDelete:
 		a.store(collection, name, nil)
 		a.writes = append(a.writes, "DELETE "+name)
@@ -184,17 +214,28 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// selection returns whether an object matches the field selector of a
-// request. The CRDs make status.node selectable.
+// allowsDelete checks the UID of a delete's preconditions.
+func allowsDelete(r *http.Request, object map[string]any) bool {
+	var options struct {
+		Preconditions struct{ UID string } `json:"preconditions"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&options)
+	return options.Preconditions.UID == "" || options.Preconditions.UID == meta(object)["uid"]
+}
+
+// selection returns whether an object matches the field selector and the
+// label selector of a request. The CRDs make status.node selectable.
 func selection(r *http.Request) func(map[string]any) bool {
 	field, value, selects := strings.Cut(r.URL.Query().Get("fieldSelector"), "=")
 	part, key, _ := strings.Cut(field, ".")
+	label, wanted, labeled := strings.Cut(r.URL.Query().Get("labelSelector"), "=")
 	return func(object map[string]any) bool {
 		if object == nil {
 			return false
 		}
 		within, _ := object[part].(map[string]any)
-		return !selects || within[key] == value
+		labels, _ := meta(object)["labels"].(map[string]any)
+		return (!selects || within[key] == value) && (!labeled || labels[label] == wanted)
 	}
 }
 
@@ -276,6 +317,7 @@ func (a *fakeAPI) create(w http.ResponseWriter, r *http.Request, collection stri
 		return
 	}
 	meta(object)["uid"], meta(object)["generation"] = fmt.Sprintf("uid-%s-%d", name, a.version), 1
+	meta(object)["creationTimestamp"] = time.Now().UTC().Format(time.RFC3339)
 	a.writes = append(a.writes, "POST "+name)
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(a.store(collection, name, object))

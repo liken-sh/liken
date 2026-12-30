@@ -85,8 +85,9 @@ spec:
                         one source that is plugged in. The attributes are in
                         the domain `midi.liken.sh`: the strings `vendor`,
                         `product`, `serial`, `location`, `deviceName`,
-                        `portName`, `direction`, `node`, and `device`, and the
-                        integer `port`. Each but `device` has the value of the
+                        `portName`, `direction`, `node`, `device`, `clock`,
+                        `sequencer`, and `sequencerNamespace`, and the integer
+                        `port`. Each but `device` has the value of the
                         same field in the `status` of the `MidiPort`, cut to
                         64 bytes, and `device` is the same for every port of
                         one instrument. Every port has all of them, so you
@@ -153,6 +154,13 @@ spec:
                     `ConnectFailed`: the kernel refused the connection, and
                     the message has its error. `Connecting`: the operator's
                     pod on the machine hasn't reported the connection yet.
+
+
+                    Three reasons are about a source that is a program.
+                    `ClockNotSent`: no pod sends the `MidiClock`.
+                    `SequencerNotRunning`: the pod of the `Sequencer` has no
+                    cable yet. `Muted`: the `Sequencer` is muted. The operator
+                    makes the connection when that ends.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:
