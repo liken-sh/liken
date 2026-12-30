@@ -5,6 +5,7 @@ package main
 // and gets a layer for each input that has any.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,6 +38,9 @@ type sessionSounds struct {
 	Sounds     map[string]struct {
 		From int64 `json:"from"`
 		To   int64 `json:"to"`
+		// Heard is absent when the player couldn't read that second again, and
+		// from a player that has no such field.
+		Heard *int64 `json:"heard"`
 	} `json:"sounds"`
 	// Delay is how many frames after its note a Sequencer sounds. It is 0 when the
 	// player doesn't know, and from a player that has no such field.
@@ -195,7 +199,7 @@ func (s *soundFinder) request(ctx context.Context, address string, query url.Val
 	}
 	found = &foundSounds{spans: map[string]soundSpan{}, delay: said.Delay, unfinished: said.DelayUnfinished}
 	for track, span := range said.Sounds {
-		found.spans[track] = soundSpan{span.From, span.To}
+		found.spans[track] = soundSpan{from: span.From, to: span.To, heard: *cmp.Or(span.Heard, &span.From)}
 	}
 	return found, "", true
 }

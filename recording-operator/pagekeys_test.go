@@ -250,7 +250,7 @@ func (e *evening) runs() bool { return e.p.busy() }
 
 func TestTheSpaceBarOnAnOldSession(t *testing.T) {
 	t.Parallel()
-	sounds := map[string]map[string]soundSpan{"session-uid": {"guitar": {96000, 960000}}}
+	sounds := map[string]map[string]soundSpan{"session-uid": {"guitar": spanOf(96000, 960000)}}
 	cases := []struct {
 		name string
 		do   func(e *evening)

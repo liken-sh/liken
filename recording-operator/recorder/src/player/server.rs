@@ -459,7 +459,7 @@ mod tests {
         rig.disk
             .track(Store::Outbox, "session", "guitar", 48_000, &samples);
         let request = "GET /sounds?recording=session";
-        let want = r#"{"sampleRate":48000,"frames":100,"sounds":{"guitar":{"from":0,"to":100}}}"#;
+        let want = r#"{"sampleRate":48000,"frames":100,"sounds":{"guitar":{"from":0,"to":100,"heard":0}}}"#;
         rig.check(request, "", "200 OK", want);
         // Without an answer about the delay, the session opens all the same.
         let of_a_jam = format!("{request}&pods=session-pods&podsDirectory=room/monday/pods");

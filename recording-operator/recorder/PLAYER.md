@@ -266,7 +266,7 @@ player from before these parameters ignores them.
 | Field | What it is |
 | --- | --- |
 | `sampleRate`, `frames` | The rate and the length of the files |
-| `sounds` | By the name of each file with sound in it, its first and last stretch of a second: `from` and `to`, in frames of the files. A second counts from -45 dBFS on |
+| `sounds` | By the name of each file with sound in it, its first and last stretch of a second: `from` and `to`, in frames of the files. A second counts from -45 dBFS on. `heard` is the first sample in that first second that is as loud, and it is absent when the player can't tell. `control` looks for the first bar of the song from there |
 | `delay` | How many frames after its note a Sequencer sounds in the files. Absent when the player can't tell |
 | `delayUnfinished` | True when the player ended the search early, as in [`testdata/play-sounds-unfinished.json`](testdata/play-sounds-unfinished.json). A `delay` beside it is the best one so far, and another request can have a better one |
 

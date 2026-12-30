@@ -40,6 +40,10 @@ pub struct Sounds {
 pub struct Span {
     pub from: u64,
     pub to: u64,
+    /// The first sample in that first second that is loud enough. Absent when the
+    /// file has none there, or can't be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u64>,
 }
 
 /// The session that a client asked for.
@@ -163,6 +167,7 @@ fn search(
         let span = Span {
             from: first * rate,
             to: ((last + 1) * rate).min(track.frames),
+            heard: heard(&track, first),
         };
         sounds.sounds.insert(name.clone(), span);
     }
@@ -172,13 +177,30 @@ fn search(
 /// The highest level in a second of a file. A stretch that can't be read has
 /// none.
 fn peak(track: &Track, second: u64) -> Option<f64> {
-    let rate = track.sample_rate as usize;
-    let mut samples = vec![0.0; rate];
-    track.read(second * rate as u64, &mut samples).ok()?;
-    let highest = samples
+    let highest = read(track, second)?
         .iter()
         .fold(0f32, |most, sample| most.max(sample.abs()));
-    (highest > 0.0).then(|| 20.0 * f64::from(highest).log10())
+    (highest > 0.0).then(|| decibels(highest))
+}
+
+/// The first sample in a second of a file that isn't silence, in frames of the file.
+fn heard(track: &Track, second: u64) -> Option<u64> {
+    let samples = read(track, second)?;
+    let first = samples
+        .iter()
+        .position(|sample| decibels(sample.abs()) >= QUIETEST)?;
+    Some(second * u64::from(track.sample_rate) + first as u64)
+}
+
+fn read(track: &Track, second: u64) -> Option<Vec<f32>> {
+    let mut samples = vec![0.0; track.sample_rate as usize];
+    let from = second * u64::from(track.sample_rate);
+    track.read(from, &mut samples).ok()?;
+    Some(samples)
+}
+
+fn decibels(level: f32) -> f64 {
+    20.0 * f64::from(level).log10()
 }
 
 #[cfg(test)]
@@ -245,6 +267,18 @@ mod tests {
         assert_eq!(found(&disk, Some("room/monday")), Some(want.clone()));
         write(&disk, Store::Outbox, "session");
         assert_eq!(found(&disk, None), Some(want));
+    }
+
+    #[test]
+    fn a_sound_in_the_middle_of_a_second_is_found_to_the_sample() {
+        let disk = disk();
+        let mut samples = seconds(&[3]);
+        samples[RATE + 2_500] = -0.02;
+        samples[RATE + 2_400] = 0.005;
+        disk.track(Store::Outbox, "session", "guitar", RATE as u32, &samples);
+        let sounds = find(&disk.files, &request(None)).unwrap();
+        let guitar = &sounds.sounds["guitar"];
+        assert_eq!((guitar.from, guitar.heard), (8_000, Some(10_500)));
     }
 
     #[test]

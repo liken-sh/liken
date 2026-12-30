@@ -166,29 +166,32 @@ func (p *pages) openSession(f facts, session recording.Recording) {
 }
 
 // fill makes a layer of each input that has sound. They all begin with the first
-// sound of the session, so they stay together. With a tempo, the song begins with
-// the bar in which that sound is.
+// second with sound, so they stay together. With a tempo, the song begins with the bar
+// in which that sound is.
 func (s *openedSong) fill(f facts) {
 	sounds, known := f.sounds[s.session.Metadata.UID]
 	taken := s.session.Status.Snapshot
 	if !known || taken == nil {
 		return
 	}
-	first, last := int64(-1), int64(0)
+	first, heard, last := int64(-1), int64(-1), int64(0)
 	for _, span := range sounds {
 		if first < 0 || span.from < first {
 			first = span.from
 		}
+		if heard < 0 || span.heard < heard {
+			heard = span.heard
+		}
 		last = max(last, span.to)
 	}
-	rate, tempo := s.base.Spec.SampleRate, heardTempo(s.session.Status.OneTempo(max(first, 0)), f.soundDelay)
+	rate, tempo := s.base.Spec.SampleRate, heardTempo(s.session.Status.OneTempo(max(heard, 0)), f.soundDelay)
 	s.base.Spec.Click = clickOf(tempo)
 	begin, at := max(first, 0), int64(0)
 	if s.base.Spec.Click != nil && first >= 0 {
 		// The click goes on until the end of the song. Whoever played on without
 		// the clock doesn't follow it.
 		s.base.Spec.Click.Muted = endedLongBefore(tempo, last, rate)
-		line := barBefore(tempo, first, rate)
+		line := barBefore(tempo, heard+early(rate), rate)
 		// The files can begin in the middle of that bar.
 		begin, at = max(line, 0), max(-line, 0)
 		s.base.Spec.Grid = &recording.Grid{BeatsPerMinute: tempo.BeatsPerMinute}

@@ -23,6 +23,9 @@ func stoppedAt(r recording.Recording, second int64) recording.Recording {
 	return r
 }
 
+// spanOf is a track with its first sound at the start of a second.
+func spanOf(from, to int64) soundSpan { return soundSpan{from: from, to: to, heard: from} }
+
 // openedJam opens a session whose guitar begins at a second, and its bass 10
 // seconds later.
 func openedJam(t *testing.T, held recording.Recording, first float64) *evening {
@@ -30,7 +33,7 @@ func openedJam(t *testing.T, held recording.Recording, first float64) *evening {
 	e := newEvening(t)
 	e.f.sessions = []recording.Recording{held}
 	frame := int64(first * songRate)
-	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": {frame, 300 * songRate}, "bass": {frame + 10*songRate, 200 * songRate}}}
+	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": spanOf(frame, 300*songRate), "bass": spanOf(frame+10*songRate, 200*songRate)}}
 	e.key("enter", "down", "enter")
 	e.wait(time.Second)
 	return e
@@ -51,6 +54,7 @@ func TestAJamOpensWithItsBars(t *testing.T) {
 		{"a sound in the middle of a bar", jamSession(1.5, rock), 6, 5.5, 0, 4},
 		{"a sound on a bar line", jamSession(1.5, rock), 5.5, 5.5, 0, 4},
 		{"a sound just before a bar line", jamSession(1.5, rock), 5.49, 3.5, 0, 4},
+		{"a hit on a bar line that came a moment early", jamSession(1.5, rock), 5.499, 5.5, 0, 4},
 		{"a sound long before the clock", jamSession(101.5, rock), 6, 5.5, 0, 4},
 		{"the files begin in the bar of the first sound", jamSession(1.5, rock), 1, 0, 0.5, 4},
 		{"another meter", jamSession(1, meter(180, 6, 8)), 6, 5, 0, 6},
@@ -77,6 +81,25 @@ func TestAJamOpensWithItsBars(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The player finds sound by the second, and a bar line can come between the start of
+// that second and the sound.
+func TestAJamHasNoEmptyBarBeforeItsFirstSound(t *testing.T) {
+	t.Parallel()
+	e := newEvening(t)
+	e.f.sessions = []recording.Recording{jamSession(1.5, meter(120, 4, 4))}
+	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {
+		"guitar": {from: 7 * songRate, to: 300 * songRate, heard: 7.6 * songRate},
+		"bass":   {from: 7 * songRate, to: 200 * songRate, heard: 7.9 * songRate},
+	}}
+	e.key("enter", "down", "enter")
+	e.wait(time.Second)
+	for _, take := range e.p.song.view().Spec.Takes {
+		if take.From != 7.5*songRate || take.At != 0 {
+			t.Errorf("the take is %+v, want it from the bar line at 7.5 s", take)
+		}
 	}
 }
 
@@ -179,7 +202,7 @@ func TestOpeningAJamStopsTheClockOfTheRoom(t *testing.T) {
 	t.Parallel()
 	e := jamming(t)
 	e.f.sessions = []recording.Recording{jamSession(1.5, meter(120, 4, 4))}
-	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": {6 * songRate, 300 * songRate}}}
+	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": spanOf(6*songRate, 300*songRate)}}
 	e.key("enter", "down", "enter")
 	e.wait(time.Second)
 	if song := e.p.song.view(); song.Spec.Click == nil || e.f.clock.conductor.goes() {

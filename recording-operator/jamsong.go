@@ -45,6 +45,11 @@ func endedLongBefore(held *recording.TempoChange, last, rate int64) bool {
 	return held.EndFrame != nil && last-*held.EndFrame > int64(longestTail.Seconds())*rate
 }
 
+// early is how long before a bar line a sound can begin and still belong to the bar
+// after it, in frames. A synthesizer isn't equally fast for each note, so the first hit
+// can come just before the line, and the song would begin with an empty bar.
+func early(rate int64) int64 { return rate / 200 }
+
 // barBefore returns the last bar line of a session at or before a frame. The lines
 // go on in both directions, so it can be before the first frame of the files, and
 // before somebody started the clock.

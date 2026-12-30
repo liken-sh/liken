@@ -92,8 +92,9 @@ type savedRoom struct {
 	saved *recorderState
 }
 
-// soundSpan is from the first to the last sound of a track, in frames.
-type soundSpan struct{ from, to int64 }
+// soundSpan is from the first to the last second with sound in a track, in frames.
+// The sound itself begins at heard, somewhere in that first second.
+type soundSpan struct{ from, to, heard int64 }
 
 // keepsFor reports whether the room is being saved for a Song, or will be in a
 // moment.

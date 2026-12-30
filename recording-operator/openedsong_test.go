@@ -162,7 +162,7 @@ func TestASessionOpensAsASongThatNobodyWrote(t *testing.T) {
 	if page.Header.Action != "" || len(page.Rows) != 2 {
 		t.Errorf("the page is %+v, want no layer and no take before the sounds are known", page)
 	}
-	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": {96000, 960000}, "overhead-left": {144000, 1008000}}}
+	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": spanOf(96000, 960000), "overhead-left": spanOf(144000, 1008000)}}
 	e.wait(time.Second)
 	if got, want := e.log(), "stopped at 0.0 | guitar *1:0.0–19.0 | >overhead *1:0.0–19.0"; got != want {
 		t.Errorf("the song is\n%s\nwant\n%s", got, want)
