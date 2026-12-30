@@ -221,6 +221,88 @@ func TestADeletionThatDidNotGoThrough(t *testing.T) {
 	}
 }
 
+// The API server doesn't bring the layer back. Its row stays selected, because
+// somebody who tries again would otherwise delete the next layer.
+func TestALayerThatDidNotComeBack(t *testing.T) {
+	const deleted = "C click, 1 guitar, >bass deleted, 3 vocal, new layer"
+	cases := []struct {
+		name string
+		do   func(e *evening)
+		want string
+	}{
+		{"until the next key", func(*evening) {}, deleted},
+		{"another try", func(e *evening) { e.key("delete") }, "C click, 1 guitar, >2 bass, 3 vocal, new layer"},
+		{"a try that fails too", func(e *evening) {
+			e.refusing = true
+			e.key("delete")
+			e.wait(6 * time.Second)
+		}, deleted},
+		{"another key", func(e *evening) { e.key("right") }, "C click, 1 guitar, >2 vocal, new layer"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := opened(t, withChorus("guitar", "bass", "vocal"))
+			e.key("up", "delete")
+			e.wait(time.Second)
+			e.refusing = true
+			e.key("delete")
+			e.wait(6 * time.Second)
+			if e.p.complaint == "" {
+				t.Error("the page doesn't say that it failed")
+			}
+			e.refusing = false
+			c.do(e)
+			e.wait(time.Second)
+			if got := e.shown(); got != c.want {
+				t.Errorf("the page has\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+}
+
+// What somebody does while the API server hasn't answered yet.
+func TestAKeyBeforeALayerDidNotComeBack(t *testing.T) {
+	cases := []struct {
+		name string
+		do   func(e *evening)
+		want string
+	}{
+		{"on the same layer", func(e *evening) { e.key("right") }, "C click, 1 guitar, >bass deleted, 3 vocal, new layer"},
+		{"on another layer", func(e *evening) { e.key("up") }, "C click, >1 guitar, 2 vocal, new layer"},
+		{"another layer deleted", func(e *evening) { e.key("up", "delete") }, "C click, >guitar deleted, 2 vocal, new layer"},
+		{"the same layer deleted", func(e *evening) { e.key("delete") }, "C click, 1 guitar, >bass deleted, 3 vocal, new layer"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := opened(t, withChorus("guitar", "bass", "vocal"))
+			e.key("up", "delete")
+			e.wait(time.Second)
+			e.refusing, e.holding = true, true
+			e.key("delete")
+			c.do(e)
+			e.holding = false
+			for _, late := range e.held {
+				e.carry(e.p.answer(e.f, e.land(late)))
+			}
+			e.wait(time.Second)
+			if got := e.shown(); got != c.want {
+				t.Errorf("the page has\n%s\nwant\n%s", got, c.want)
+			}
+		})
+	}
+}
+
+// The layer came back, so a later deletion with kubectl is an ordinary one.
+func TestKubectlDeletesALayerThatCameBack(t *testing.T) {
+	e := opened(t, withChorus("guitar", "bass", "vocal"))
+	e.key("up", "delete", "delete")
+	e.wait(time.Second)
+	e.kubectl(deleteLayer("l2", true))
+	if got, want := e.shown(), "C click, 1 guitar, >2 vocal, new layer"; got != want {
+		t.Errorf("the page has %s, want %s", got, want)
+	}
+}
+
 func TestADeletedLayerComesBackTheSame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
@@ -269,5 +351,29 @@ func TestTheLastLayerGoesWhileItPlays(t *testing.T) {
 	e.wait(time.Second)
 	if got := len(e.load.Layers); got != 1 {
 		t.Errorf("the player has %d layers, want 1", got)
+	}
+}
+
+// The API server still has no answer about the take when somebody names its layer
+// and deletes it.
+func TestALayerIsNamedAndDeletedBeforeItsTakeIsWritten(t *testing.T) {
+	e := opened(t, withChorus("guitar"))
+	e.key("space")
+	e.until(0)
+	e.plays(3*time.Second, "bass")
+	e.holding = true
+	e.key("space")
+	e.wait(time.Second)
+	e.key("n")
+	e.types("low")
+	e.key("enter", "delete")
+	e.holding = false
+	for _, late := range e.held {
+		e.carry(e.p.answer(e.f, e.land(late)))
+	}
+	e.wait(time.Second)
+	song := e.song()
+	if layer := song.Spec.Layers[1]; layer.Name != "low" || !layer.Deleted || song.Take(layer.Take) == nil {
+		t.Errorf("the layer is %+v, want it deleted with its name and its take", layer)
 	}
 }

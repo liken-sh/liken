@@ -89,7 +89,7 @@ impl Studio {
                     // `control` repeats its line every second, so only the
                     // first one goes to the log.
                     if self.doubt != Some(Doubt::Unreadable) {
-                        eprintln!("studio-screen: reading a line of the stream: {error}: {text:?}");
+                        eprintln!("studio-screen: reading a line of the stream: {error}");
                     }
                     self.doubt = Some(Doubt::Unreadable);
                 }
@@ -315,6 +315,21 @@ mod tests {
             studio.hear(&Heard::Line(text.to_string()), *at);
         }
         studio
+    }
+
+    /// Somebody can type a password into the field of a name by mistake, so the
+    /// log gets nothing that the line says.
+    #[test]
+    fn the_log_quotes_nothing_of_a_line_that_the_screen_cant_read() {
+        for line in [
+            r#"{"state":"ready","session":"hunter2"}"#,
+            r#"{"state":"ready","tracks":[{"name":"kick","peak":"hunter2"}]}"#,
+            r#"{"state":"ready","page":{"rows":[{"name":"hunter2"#,
+            r#"hunter2"#,
+        ] {
+            let error = contract::read(line).unwrap_err();
+            assert!(!error.contains("hunter2"), "{error}");
+        }
     }
 
     #[test]

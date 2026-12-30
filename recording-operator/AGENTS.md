@@ -218,7 +218,8 @@ People play or stop playing because of what the screen says:
 - **An edit of a `Song` sets a value and never flips one.** It can run twice, on a
   newer version of the `Song` or after an answer that got lost (`songwriter.go`).
 - **An edit of an old session waits until its inputs are known.** Before that, the `Song`
-  would have no layers (`write` in `openedsong.go`).
+  would have no layers (`write` in `openedsong.go`). When nothing was heard in the
+  session, the edits wait for the first take (`startSilent`).
 - **Whatever asks for the layers of a song leaves out the deleted ones**
   (`KeptLayers` and `PlayedTo` in `recording/song.go`). Only the ids and the takes count
   all of them.

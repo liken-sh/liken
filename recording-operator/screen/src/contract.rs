@@ -7,6 +7,7 @@
 //! can look like Ready.
 
 use serde::{Deserialize, Deserializer};
+use serde_json::error::Category;
 
 /// What the studio is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -458,13 +459,20 @@ impl<'de> Deserialize<'de> for LastState {
 }
 
 /// Reads one line. A line that isn't a JSON object of this shape, or that
-/// contradicts itself, is an error, and the caller shows Unknown.
-pub fn read(line: &str) -> Result<Line, String> {
+/// contradicts itself, is an error, and the caller shows Unknown. The error is for
+/// the log, so it quotes nothing: the line can have what somebody types.
+pub fn read(text: &str) -> Result<Line, String> {
     // serde also reads an array as a struct, by the order of the fields.
-    if !line.trim_start().starts_with('{') {
+    if !text.trim_start().starts_with('{') {
         return Err("the line isn't a JSON object".into());
     }
-    let line: Line = serde_json::from_str(line).map_err(|error| error.to_string())?;
+    let line: Line = serde_json::from_str(text).map_err(|error| {
+        let what = match error.classify() {
+            Category::Data => "a field has a wrong value",
+            _ => "it isn't JSON",
+        };
+        format!("{what}, at column {} of {}", error.column(), text.len())
+    })?;
     match (line.state, &line.session) {
         (State::Ready, Some(_)) => Err("a ready line has a session".into()),
         (State::Recording, None) => Err("a recording line has no session".into()),

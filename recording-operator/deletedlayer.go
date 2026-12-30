@@ -23,7 +23,7 @@ func (p *pages) deleteAction(actions map[string]action) {
 	if s.removed != nil {
 		actions["delete"] = func(f facts, _ keyPress) {
 			gone := *s.removed
-			s.removed = nil
+			s.removed, s.returning = nil, &gone
 			s.edit(f, deleteLayer(gone.id, false))
 			if s.run == nil {
 				s.place = gone.place
@@ -36,7 +36,7 @@ func (p *pages) deleteAction(actions map[string]action) {
 		return
 	}
 	actions["delete"] = func(f facts, _ keyPress) {
-		s.removed = &removedLayer{lit.ID, s.place}
+		s.removed, s.returning = &removedLayer{lit.ID, s.place}, nil
 		s.edit(f, deleteLayer(lit.ID, true))
 		s.place = min(s.place, s.view().Length())
 	}
@@ -80,6 +80,7 @@ func (s *openedSong) besides(id string) string {
 // song as the page had it until now.
 func (s *openedSong) settleRows(before *recording.Song) {
 	now := s.heardSong()
+	s.checkReturning(now)
 	if s.removed != nil && layerIn(now, s.removed.id) != nil {
 		// Also after a write that the API server refused.
 		if s.run == nil {
@@ -92,5 +93,21 @@ func (s *openedSong) settleRows(before *recording.Song) {
 	}
 	if held := layerIn(s.view(), s.lit); held != nil && layerIn(now, s.lit) == nil && s.removed == nil && s.playing() == nil {
 		s.lit = s.besides(s.lit)
+	}
+}
+
+// checkReturning shows the row of a deleted layer again when the API server didn't
+// bring the layer back. Otherwise somebody who tries again deletes the next one.
+func (s *openedSong) checkReturning(now *recording.Song) {
+	gone := s.returning
+	switch {
+	case gone == nil:
+	case layerIn(now, gone.id) == nil:
+		s.returning = nil
+		if s.lit == gone.id && layerIn(s.view(), gone.id) != nil {
+			s.removed = gone
+		}
+	case len(s.waiting) == 0:
+		s.returning = nil
 	}
 }

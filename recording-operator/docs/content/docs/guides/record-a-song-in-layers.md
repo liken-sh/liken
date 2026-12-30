@@ -277,6 +277,9 @@ layers are there waits for them, and the header says
 `Not saved yet: looking for the inputs`. If you close the song before that, the change is
 lost. The song has no tempo, because nobody played to a click.
 
+If nothing was heard in the session, it has no layers and the header says so. Then
+nothing is written before your first take, and a name that you typed is saved with it.
+
 ## What is saved
 
 An evening is one session, a `Recording` such as `practice-2026-12-28-200100`. It
@@ -301,6 +304,10 @@ kubectl -n music get songs
   at the end of the session, without the ones that you threw away and the ones of a
   deleted layer. Later changes are
   only in the `Song`.
+- **Before you go back to an older version, save the songs** with
+  `kubectl -n music get songs -o yaml > songs.yaml`. An older version shows no sections
+  and shows deleted layers again, and the first change of a song there can remove its
+  sections and what was deleted from the `Song` for good.
 - **Leave a `Song` out of a repository that Flux applies.** Each apply would take
   back what somebody did with the keys.
 
@@ -389,7 +396,8 @@ The next take uses it. The takes that you have stay where they are.
 | `Your take isn't in the song yet`, or `Your take couldn't be added to the song`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
 | `files missing`, in the row of a layer | The files of its session aren't in the outbox or the archive, so the layer is silent. |
 | `Name not saved`, with a reason | The field closed by itself, and the old name is still there. Press `N` and type it again. |
-| `That didn't go through. Try again` | The API server didn't answer in 5 seconds, so what the key did isn't in the song. |
+| `That didn't go through. Try again` | The API server didn't answer in 5 seconds, so what the key did isn't in the song. If you brought a deleted layer back, its row is still there for the next try. |
+| `Nothing was heard in this session. Its name is saved with your next take` | The old session has no layers, so there is no song yet. Record a take, or leave the page and the name is gone. |
 | `Not saved` in the header of an old session | Your change waits until the page knows which inputs have sound, and the foot says why that doesn't work. |
 | `The recording stopped during your take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
 | `Recording stopped after 30 minutes without playing` | The song is still open. The next take starts another session. |

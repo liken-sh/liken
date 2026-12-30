@@ -129,7 +129,9 @@ because `control` then finds out which inputs have sound. The first write has th
 and all layers. Until then, the name waits in the open song, and closing the song drops
 it. That holds for every edit: until the inputs of an old session are known, an edit waits
 in the open song, and the page says `Not saved yet: looking for the inputs`. When nobody can
-tell, the page says so and why. Today a key of the click creates a `Song` without layers.
+tell, the page says so and why. When nothing was heard in the session, a `Song` would have
+no layers and would be a second entry beside the session. So the changes wait in the open
+song for its first take, and the page says that. Today a key of the click creates a `Song` without layers.
 
 ## A deleted layer
 
@@ -141,7 +143,8 @@ On the page, the row first stays selected, dimmed, with the word `deleted`, and 
 says `delete` `bring it back`. Any other key except `/` takes the row away, and does what
 the page showed for it. So "right away" means until the next key. Then the rows below move
 up and get the numbers of their new places. The selection goes to the layer that is there
-now, or else to the last row.
+now, or else to the last row. When the API server doesn't bring the layer back, the row
+returns with its selection. Otherwise a second try would delete the next layer.
 
 - **Sound:** the player doesn't load the layer, and its solo doesn't count. Otherwise a
   solo that nobody sees would silence the song.

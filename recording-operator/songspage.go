@@ -23,17 +23,19 @@ type songChoice struct {
 }
 
 // openSessions returns the sessions that can become a song: they are over, their
-// sound is in the archive, and no song has them. all has the ones of one Recorder.
+// sound is in the archive, and no song has them. all has the ones of one Recorder. A
+// song that began as a session has its name.
 func openSessions(all []recording.Recording, songs []recording.Song) []recording.Recording {
-	used := map[string]bool{}
+	used, named := map[string]bool{}, map[string]bool{}
 	for _, song := range songs {
+		named[song.Metadata.Name] = true
 		for _, take := range song.Spec.Takes {
 			used[take.Recording.UID] = true
 		}
 	}
 	var out []recording.Recording
 	for _, each := range all {
-		if each.Spec.Song == "" && !each.Active() && !used[each.Metadata.UID] && inArchive(&each) && !recordedNothing(&each) {
+		if each.Spec.Song == "" && !each.Active() && !used[each.Metadata.UID] && !named[each.Metadata.Name] && inArchive(&each) && !recordedNothing(&each) {
 			out = append(out, each)
 		}
 	}

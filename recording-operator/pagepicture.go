@@ -29,6 +29,9 @@ func (p *pages) draw(f facts) (*picturedPage, string) {
 		if message == "" && p.song.session != nil {
 			message = f.noSounds
 		}
+		if s := p.song; message == "" && s.silent && s.fresh && s.base.Spec.Title != "" {
+			message = "Nothing was heard in this session. Its name is saved with your next take"
+		}
 		return p.drawSong(f), message
 	case p.open == pageSongs:
 		return p.drawSongs(f), message
@@ -133,6 +136,8 @@ func (p *pages) header(f facts, song *recording.Song, actions map[string]action)
 		head.Fact = "Not saved yet: looking for the inputs"
 	case s.session != nil:
 		head.Fact, head.Quiet = "looking for the inputs with sound", true
+	case s.silent && s.fresh:
+		head.Fact, head.Quiet = "nothing was heard in this session", true
 	default:
 		head.Fact, head.Quiet = titleOf(f, song), true
 	}

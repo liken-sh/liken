@@ -37,8 +37,10 @@ type openedSong struct {
 	// known means that the Song exists, and seen that the watch had it. fresh is
 	// a new song without a take. Nobody needs it, so nothing is written.
 	known, seen, fresh bool
-	// session is the session whose inputs with sound aren't known yet.
+	// session is the session whose inputs with sound aren't known yet, and silent
+	// means that none has any.
 	session *recording.Recording
+	silent  bool
 
 	waiting []lateEdit
 	// sent is how many of them are on their way, and writing is the id of that
@@ -54,6 +56,9 @@ type openedSong struct {
 	// removed is the layer that somebody just deleted. Its row stays until the
 	// next key.
 	removed *removedLayer
+	// returning is the layer that somebody brought back, until the API server has
+	// that.
+	returning *removedLayer
 
 	run *run
 	// pending is a take that waits for the recorder and the player.
@@ -185,6 +190,10 @@ func (s *openedSong) fill(f facts) {
 		s.base.Spec.Takes = append(s.base.Spec.Takes, recording.Take{ID: take, Number: 1, Layer: layer, Inputs: row.names(), Recording: from, From: first, Frames: new(last - first)})
 		s.lit = layer
 	}
+	if len(s.base.Spec.Layers) == 0 {
+		s.startSilent()
+		return
+	}
 	held := recording.SongRecording{Name: from.Name, UID: from.UID, StartedAt: new(startOf(*s.session)), SampleRate: s.base.Spec.SampleRate, Frames: last}
 	if at := s.session.Status.Archive.Directory; at != "" {
 		held.Archive = &recording.SongArchive{ClaimName: f.mounted, Directory: at}
@@ -195,6 +204,16 @@ func (s *openedSong) fill(f facts) {
 		// They can be written only from now on.
 		s.waiting[index].until = f.now.Add(editTime)
 	}
+}
+
+// startSilent makes a new song of a session in which nothing was heard. A Song
+// without layers would be a second entry beside the session, so the changes wait
+// for the first take.
+func (s *openedSong) startSilent() {
+	change(s.edits())(&s.base.Spec)
+	s.waiting, s.session = nil, nil
+	s.fresh, s.silent = true, true
+	s.base.Status.Recordings = nil // The song begins with the first take.
 }
 
 // restore opens the song of a Recording that is running, because control started
