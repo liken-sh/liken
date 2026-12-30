@@ -210,7 +210,7 @@ silence, or at once when the reading of the first one is gone.
   note, also when it reaches past the middle to the next one. A new note is
   there after a tenth of a second.
 - **The bar** under the letter is the level of the input that has the tuner, on
-  the scale of the rows. Only the pages of the songs have it, because the main page has
+  the scale of the rows. Only the pages of the songs have it, because the live view has
   that level in the row of the input. It is green while that sound is saved and grey
   otherwise. It falls by 30 dB in a second. The light tick stays at the highest
   level for 1.2 seconds and then falls by 12 dB in a second. The bar has no
@@ -318,13 +318,13 @@ example of each page and state.
 `page` is in addition to everything else in the line. A line for a song has the
 `state`, the `session`, and the `tracks` that it would have without the song. So
 an older screen ignores `page`, and shows the room and whether it is being saved.
-Without `page`, or with one that it can't read, the screen shows the main page
+Without `page`, or with one that it can't read, the screen shows the live view
 without key caps and without the foot's hints, as it did before this field.
 
 | Field | Meaning |
 | --- | --- |
 | `name` | `main`, `songs`, or `song` |
-| `header.state` | The first words of the header, such as `Between takes`. The main page has no `header`, and the words come from `state` |
+| `header.state` | The first words of the header, such as `Between takes`. The live view has no `header`, and the words come from `state` |
 | `header.fact` | One fact beside the clock: the title or the date, the take, a note such as `nothing was heard, no take`, or in a take after the last layer `your layers end at 0:47` |
 | `header.quiet` | `true` draws the fact in grey |
 | `header.action` | What the space bar does. Absent when it does nothing |
@@ -338,10 +338,10 @@ without key caps and without the foot's hints, as it did before this field.
 | `help[]` | The list of all keys, with the same fields. While it is there, the list has the place of the rows |
 
 **The frame** follows `state` first. Only `recording` has a red one. It is the full
-frame on the main page and with `taking`, and a thin one on the page of a song
+frame on the live view and with `taking`, and a thin one on the page of a song
 without `taking`, because the room is being saved between the takes. With
 `interrupted`, `stopping`, and `unknown`, the header and the frame are those of the
-main page, whatever `page` says.
+live view, whatever `page` says.
 
 **Keys** are written as the page prints them, with a space between two. `←`, `→`, `↑`
 and `↓` are arrows, and `–` stands for `to`. Everything else is a key cap. Each key has
@@ -362,7 +362,7 @@ or goes:
 | 1400 | `esc`, `c` |
 | 1860, at the right | `/` |
 
-On the main page, `s` changes how people hear a song: its hint is `direct` while the song
+On the live view, `s` changes how people hear a song: its hint is `direct` while the song
 is split, and `split` while people hear it directly. In the list of all keys, it is `hear the
 phone at once, or without its parts`.
 
@@ -371,10 +371,10 @@ list of all keys, and then a part of its words.
 
 `control` never sends two keys for one place. A `message` comes before the hints and
 takes the whole foot, except the place of `/`. So does every other sentence about
-something wrong, such as a session that isn't saved. On a quiet main page these
+something wrong, such as a session that isn't saved. On a quiet live view these
 go to the place of the chart, and the keys stay.
 
-With `page`, the foot of the main page is 20 px higher, and the rows get that much less
+With `page`, the foot of the live view is 20 px higher, and the rows get that much less
 room.
 
 When the inputs need two columns, the badges are the letters `M` and `S`, because a

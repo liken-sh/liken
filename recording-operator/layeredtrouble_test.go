@@ -41,7 +41,7 @@ func TestARecorderWithoutLayersHasNoneOfIt(t *testing.T) {
 	})
 }
 
-// The space bar of the main page needs nothing that a song needs.
+// The space bar of the live view needs nothing that a song needs.
 func TestTheSpaceBarNeedsNoSong(t *testing.T) {
 	t.Parallel()
 	without := func(act func(*fakeAPI)) func(*world) { return func(w *world) { act(w.api) } }

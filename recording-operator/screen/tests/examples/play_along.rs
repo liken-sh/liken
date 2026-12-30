@@ -137,7 +137,7 @@ fn each_state_of_a_song_changes_only_its_row_and_its_line() {
     }
 }
 
-/// The main page with the keys, and with a synthesizer that plays two parts when
+/// The live view with the keys, and with a synthesizer that plays two parts when
 /// `synthesizer` is set.
 fn with_keys(name: &str, synthesizer: bool) -> Value {
     let mut line = read(name);

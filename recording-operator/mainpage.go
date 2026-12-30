@@ -1,6 +1,6 @@
 package main
 
-// The keys of the main page: the space bar, the songs, the mutes of the inputs, and
+// The keys of the live view: the space bar, the songs, the mutes of the inputs, and
 // the way to hear a song that people play along to (songswitch.go). A mute is the
 // mixer's own, so the row shows what the mixer reports, and not what somebody
 // pressed here.
@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-// mainKeys are the names of the keys that mean something on the main page. The
+// mainKeys are the names of the keys that mean something on the live view. The
 // letter of a part of a song never takes one of them.
 var mainKeys = []string{"space", "enter", "up", "down", "digit", "m", "s", "/", "esc"}
 

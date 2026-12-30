@@ -102,7 +102,7 @@ struct Fixed {
 }
 
 impl Fixed {
-    /// The main page is open, with its rows.
+    /// The live view is open, with its rows.
     fn has_inputs(&self) -> bool {
         self.help.is_none() && self.list.is_none() && self.song.is_none()
     }

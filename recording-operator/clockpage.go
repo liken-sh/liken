@@ -1,6 +1,6 @@
 package main
 
-// The clock of the room on the main page: its keys, the rows of the Sequencers
+// The clock of the room on the live view: its keys, the rows of the Sequencers
 // that follow it, and where the bar is. A key writes a field of the Recorder or of
 // a Sequencer and nothing else, so kubectl can do the same. A Recorder without
 // spec.clock has none of this.

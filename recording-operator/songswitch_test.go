@@ -15,7 +15,7 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// withPhoneMuted is a main page with a phone on the inputs 17 and 18. The splitter
+// withPhoneMuted is a live view with a phone on the inputs 17 and 18. The splitter
 // plays on the computer's inputs 15 and 16, which are open.
 func withPhoneMuted(t *testing.T, muted bool) *evening {
 	input := func(number int, muted bool) inputTrack {
@@ -82,7 +82,7 @@ func TestTheKeySChoosesBetweenThePhoneAndTheSplitSong(t *testing.T) {
 	}
 }
 
-// The key is on the main page alone. In a song it does something else.
+// The key is on the live view alone. In a song it does something else.
 func TestTheKeySInASongIsNotTheSwitch(t *testing.T) {
 	t.Parallel()
 	e := opened(t, withChorus("guitar"))

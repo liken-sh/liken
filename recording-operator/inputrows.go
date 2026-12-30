@@ -1,7 +1,7 @@
 package main
 
 // The inputs of a Studio as a person thinks of them. A drum kit with three
-// microphones is one row of the main page, one key, and one layer of a song.
+// microphones is one row of the live view, one key, and one layer of a song.
 
 import (
 	"cmp"

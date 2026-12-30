@@ -77,7 +77,7 @@ func (s RecorderSpec) PlaysLayers() *Layers {
 }
 
 // MutesInputs reports whether the keys of the screen mute inputs of a mixer: the
-// ones of the main page with layers, and the phone of a song that somebody plays
+// ones of the live view with layers, and the phone of a song that somebody plays
 // along to.
 func (s RecorderSpec) MutesInputs() bool { return s.PlaysLayers() != nil || s.PlaysAlong() != nil }
 

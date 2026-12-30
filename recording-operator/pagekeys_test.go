@@ -91,12 +91,12 @@ func morePages() map[string]func(t *testing.T) *evening {
 			e.f.room.blocked = true
 			return e
 		},
-		"the main page without a mixer": func(t *testing.T) *evening {
+		"the live view without a mixer": func(t *testing.T) *evening {
 			e := newEvening(t)
 			e.f.inputs = nil
 			return e
 		},
-		"the main page with some mutes": func(t *testing.T) *evening {
+		"the live view with some mutes": func(t *testing.T) *evening {
 			e := newEvening(t)
 			e.f.inputs[0].tracks[0].muted, e.f.inputs[2].tracks[0].muted = nil, nil
 			return e

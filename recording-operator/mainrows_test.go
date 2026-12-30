@@ -1,6 +1,6 @@
 package main
 
-// The order of the rows of the main page, and the digit of each one.
+// The order of the rows of the live view, and the digit of each one.
 
 import (
 	"slices"

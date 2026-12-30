@@ -539,7 +539,7 @@ and during a session:
 | `1` to `0`, and with shift | Mutes the row with that number, or ends its mute. With shift, the digits are the numbers 11 to 20. A row keeps its number while the page is open. |
 | `↑` `↓` | Selects another row. |
 | `M` | Mutes the selected row, or ends its mute. |
-| `enter` | Opens [your songs](https://liken.sh/recording/docs/guides/record-a-song-in-layers/). It does nothing during a session. |
+| `enter` | Goes from the live view to [your songs](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), and `esc` goes back. It does nothing during a session. |
 | `/` | Shows all keys, and closes the list. |
 
 The key presses the mute button of the mixer, so everybody stops hearing the input.

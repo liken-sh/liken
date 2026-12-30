@@ -8,12 +8,12 @@ use super::{
 };
 use crate::look::{self, mix, muted, text};
 
-/// A name of the main page and one of a song are larger than this. The names of rows
+/// A name of the live view and one of a song are larger than this. The names of rows
 /// that are low aren't.
 const MAIN: f32 = 32.;
 const LOW: f32 = 26.;
 
-/// The names of the main page are larger than this when its rows are high.
+/// The names of the live view are larger than this when its rows are high.
 const LARGE: f32 = 34.;
 
 /// The cap at the left end of a row, for a text of this size.
@@ -130,7 +130,7 @@ impl Badges {
 }
 
 impl Sheet<'_> {
-    /// The digit of a row of the main page. It has no cap: every row has a digit, and
+    /// The digit of a row of the live view. It has no cap: every row has a digit, and
     /// a box around each of them would say nothing more.
     pub fn digit(&self, f: &mut Canvas, (x, base): (f32, f32), key: &str, name: f32, ink: Color) {
         let size = if name > LOW { 26. } else { 20. };

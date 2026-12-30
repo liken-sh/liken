@@ -1,6 +1,6 @@
 package main
 
-// The rows of the main page from the top, and the digit of each one. The sound of an
+// The rows of the live view from the top, and the digit of each one. The sound of an
 // instrument comes first, and the Sequencers that play it are below it.
 
 import (
@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// mainRow is a row of the main page: an input or a Sequencer. The two can have the same
+// mainRow is a row of the live view: an input or a Sequencer. The two can have the same
 // name.
 type mainRow struct {
 	input     *inputRow
@@ -57,7 +57,7 @@ func (c clockFacts) playsInto(s sequencer) []string {
 	return c.returns[at].tracks
 }
 
-// allMainRows returns every row of the main page. Without the rows of the inputs, the
+// allMainRows returns every row of the live view. Without the rows of the inputs, the
 // Sequencers of one instrument are still together, because the screen puts them below its
 // sound.
 func (f facts) allMainRows() []mainRow {
@@ -91,7 +91,7 @@ func (f facts) mainRows() []mainRow {
 	return slices.DeleteFunc(f.allMainRows(), func(r mainRow) bool { return r.input != nil && !r.input.mutable() })
 }
 
-// rowNumbers has the rows of the main page by their digits. A digit stays with its row
+// rowNumbers has the rows of the live view by their digits. A digit stays with its row
 // while the page is open: somebody has it in mind, and the wrong one mutes somebody else.
 type rowNumbers struct {
 	// kept is nil until the rows have been the same for rowsSettle.

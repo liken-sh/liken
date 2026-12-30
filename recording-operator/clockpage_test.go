@@ -1,6 +1,6 @@
 package main
 
-// The keys and the rows of a clock on the main page. The evening is the API
+// The keys and the rows of a clock on the live view. The evening is the API
 // server and the conductor here: it writes what a key asks for, starts the clock
 // a third of a second later, and says each bar as it begins.
 

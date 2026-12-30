@@ -71,7 +71,7 @@ pub struct Line {
     #[serde(rename = "playAlong", deserialize_with = "known")]
     pub play_along: Option<PlayAlong>,
     /// The page that is open. An older `control` never sends it, and the screen
-    /// then shows the main page without its keys.
+    /// then shows the live view without its keys.
     #[serde(deserialize_with = "known")]
     pub page: Option<Page>,
 }
@@ -80,7 +80,7 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Page {
     pub name: PageName,
-    /// Absent on the main page.
+    /// Absent on the live view.
     pub header: Option<Header>,
     /// Somebody plays a take now, after its count-in.
     #[serde(default)]
@@ -91,7 +91,7 @@ pub struct Page {
     pub chart: Option<Chart>,
     /// The number of a count-in or a lead-in.
     pub count: Option<Count>,
-    /// Where the clock of the room is, while it runs. Only on the main page.
+    /// Where the clock of the room is, while it runs. Only on the live view.
     #[serde(default, deserialize_with = "known")]
     pub clock: Option<Clock>,
     /// The tempo and the meter while the clock stands.

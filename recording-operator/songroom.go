@@ -1,7 +1,7 @@
 package main
 
 // The Recording of a song. The first take of an evening asks for it, and esc or
-// an empty room ends it. The space bar of the main page has its own way
+// an empty room ends it. The space bar of the live view has its own way
 // (keypress.go), and no song is needed for that.
 
 import (

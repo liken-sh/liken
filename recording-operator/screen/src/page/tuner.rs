@@ -54,7 +54,7 @@ struct Place {
     /// The top of the bar with the level. Only the pages without rows of the inputs have
     /// it, and their tuner is high.
     bar: f32,
-    /// The baseline of the clock, which has the place of the bar on the main page.
+    /// The baseline of the clock, which has the place of the bar on the live view.
     line: f32,
 }
 
@@ -155,7 +155,7 @@ impl Sheet<'_> {
     }
 
     /// Draws the chart and the track of the level, and the player in them. Nothing of
-    /// it moves to another place. The main page has the level in the row of the player.
+    /// it moves to another place. The live view has the level in the row of the player.
     pub fn tuner(&self, f: &mut Canvas) {
         let place = self.tuner_place();
         let lane = Lane::whole(&self.layout, self.p.now);

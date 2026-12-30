@@ -332,7 +332,7 @@ fn ink(picture: &RgbImage, top: u32, height: u32) -> Vec<u32> {
     (0..row.width()).filter(ink).map(|x| x + 50).collect()
 }
 
-/// An input with two numbers and a badge has the widest label of the main page. The
+/// An input with two numbers and a badge has the widest label of the live view. The
 /// badge must not look like a part of the numbers.
 #[test]
 fn the_numbers_of_a_muted_pair_stand_clear_of_its_badge() {
@@ -371,7 +371,7 @@ fn a_sound_with_a_long_name_has_its_channel_and_its_place() {
     assert!(whole + 20 < NUMBER, "it ends at {whole}");
 }
 
-/// The rows of the main page for all inputs of this line, as `control` makes them.
+/// The rows of the live view for all inputs of this line, as `control` makes them.
 /// Every second one is muted, and the third one is lit.
 fn keyed(mut line: Value, solos: bool) -> Value {
     let tracks = line["tracks"].as_array().unwrap();

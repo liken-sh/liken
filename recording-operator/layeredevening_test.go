@@ -74,7 +74,7 @@ func TestAWholeEvening(t *testing.T) {
 			t.Errorf("the player still has a song. The last request is %+v", last)
 		}
 		if page := r.picture(t).Page; page == nil || page.Name != pageMain {
-			t.Errorf("the page is %+v, want the main page", page)
+			t.Errorf("the page is %+v, want the live view", page)
 		}
 
 		before := layersIn(r.songs(t)[0])

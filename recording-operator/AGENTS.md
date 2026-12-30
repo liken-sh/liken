@@ -230,7 +230,7 @@ People play or stop playing because of what the screen says:
 - **No key gets in the way of the space bar.** All keys wait in one queue, in the
   order of the presses. It drops a key when it is full, but never the space bar, so
   the reader of the keyboard never waits for the loop (`keyqueue.go`). The requests
-  of the keys run beside the loop. On the main page, only the space bar creates and
+  of the keys run beside the loop. On the live view, only the space bar creates and
   ends a session.
 - **A key belongs to the page that was open when somebody pressed it.** The queue
   notes the page with the key. A key for another page does nothing, because the same
@@ -282,7 +282,7 @@ People play or stop playing because of what the screen says:
   each key of each example, so a new state of a page gets an entry there.
 - **A `Recorder` without `spec.layers` has none of this.** Its line has no page, and
   `control` watches no `Song` for it, and a `Mixer` only for `spec.live`. With `spec.layers`, the
-  space bar of the main page needs neither of them, nor the player.
+  space bar of the live view needs neither of them, nor the player.
   `TestTheSpaceBarNeedsNoSong` and `TestARecorderWithoutLayersHasNoneOfIt` check it.
 - **A clock starts only because somebody just asked for it.** A `startAt` works once, within
   10 seconds of the present (`judgeStart` in `followclock.go`). So no restart of a machine,
@@ -334,7 +334,7 @@ People play or stop playing because of what the screen says:
   the mutes, and `songswitch.go` has the key `S` and what the mixer says about it.
 - `playerfeed.go` has the connection to the player, `waves.go` passes its waves on to
   the screen, and `sounds.go` asks it which inputs of an old session have sound.
-- For `spec.clock`, `clockpage.go` has the keys and the rows of the main page,
+- For `spec.clock`, `clockpage.go` has the keys and the rows of the live view,
   `patternkeys.go` the brackets, which change several `Sequencer`s together,
   `clockhearing.go` counts the beats of a bar, and `sequencer.go` has the fields of
   `midi-operator`'s `Sequencer` that this program reads. `sequencersound.go` says which

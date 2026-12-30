@@ -227,7 +227,7 @@ func pictureParts(parts []backingPart) []picturedBackingPart {
 	for _, part := range parts {
 		key := part.Key
 		if slices.Contains(mainKeys, key) {
-			// The key of the main page keeps its meaning.
+			// The key of the live view keeps its meaning.
 			key = ""
 		}
 		drawn = append(drawn, picturedBackingPart{Name: part.Name, Key: strings.ToUpper(key), Out: part.Out})

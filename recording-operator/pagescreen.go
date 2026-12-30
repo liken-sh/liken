@@ -4,7 +4,7 @@ package main
 // (pagefacts.go), hands them the keys, and carries out what they decide
 // (effects.go). Nothing here waits for a request.
 //
-// A Recorder without spec.layers has only the main page with the space bar, the
+// A Recorder without spec.layers has only the live view with the space bar, the
 // letters of the parts, and the key S. Nothing of layerKit starts then.
 
 import (

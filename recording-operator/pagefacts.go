@@ -78,7 +78,7 @@ type facts struct {
 	// black.
 	padsLost, dark bool
 
-	// pressing is true while the result of the space bar on the main page isn't
+	// pressing is true while the result of the space bar on the live view isn't
 	// there yet.
 	pressing bool
 }

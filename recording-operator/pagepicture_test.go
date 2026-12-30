@@ -476,7 +476,7 @@ func TestTheKeysThatTheKernelSends(t *testing.T) {
 		do   func(t *testing.T) *evening
 		want string
 	}{
-		{"the main page", newEvening, "digit digit digit digit enter m / up down"},
+		{"the live view", newEvening, "digit digit digit digit enter m / up down"},
 		{"the songs", func(t *testing.T) *evening {
 			e := newEvening(t)
 			e.key("enter")

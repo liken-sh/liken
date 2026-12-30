@@ -104,7 +104,7 @@ impl Words {
     }
 
     /// The same for the pages of the songs, whose header `control` writes. What
-    /// is wrong with a session is a tile there, and the main page says more. The
+    /// is wrong with a session is a tile there, and the live view says more. The
     /// foot has the keys then.
     fn of_a_song(self, header: &Header, line: &Line) -> Self {
         let tone = if header.quiet {
@@ -132,7 +132,7 @@ impl Words {
 }
 
 /// The header that `control` writes for the page that is open. A session that is
-/// interrupted, one that stops, and a doubt have the one of the main page.
+/// interrupted, one that stops, and a doubt have the one of the live view.
 fn header(status: Status, line: &Line) -> Option<&Header> {
     let page = line.page.as_ref().filter(|page| {
         page.name != PageName::Main

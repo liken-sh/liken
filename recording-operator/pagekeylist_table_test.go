@@ -10,7 +10,7 @@ import "strings"
 // Every press is at the moment of the one before, so a second tap of b is the
 // fastest tempo, and a place is the one of that moment.
 
-// The main page with its four inputs.
+// The live view with its four inputs.
 var mainPage = keyList{
 	"/":     "help=true",
 	"1":     "Mixer desk: inputs 9 muted=true",
@@ -24,7 +24,7 @@ var mainPage = keyList{
 	"up":    "nothing",
 }
 
-// The main page while a session is recorded, with the last input lit and muted.
+// The live view while a session is recorded, with the last input lit and muted.
 var mainRecording = mainPage.with(keyList{
 	"4":     "Mixer desk: inputs 11 muted=false",
 	"down":  "nothing",
@@ -33,7 +33,7 @@ var mainRecording = mainPage.with(keyList{
 	"up":    "input=overhead",
 })
 
-// The main page with a clock that stands, and with a click and drums that follow
+// The live view with a clock that stands, and with a click and drums that follow
 // it.
 var clockStands = mainPage.with(keyList{
 	"5": "Sequencer click: {\"muted\":true}",
@@ -257,13 +257,13 @@ func keysOfThePages() map[string]keyList {
 			"[": "Sequencer drums: {\"pattern\":\"slow-waltz\"}",
 			"]": "Sequencer drums: {\"pattern\":\"slow-waltz\"}",
 		}),
-		"the main page with the parts of a song": mainPage.with(keyList{"b": "flip the part bass", "g": "flip the part guitar"}),
-		"the main page with some mutes": {
+		"the live view with the parts of a song": mainPage.with(keyList{"b": "flip the part bass", "g": "flip the part guitar"}),
+		"the live view with some mutes": {
 			"/": "help=true", "enter": "page=songs", "space": "press the room",
 			"1": "Mixer desk: inputs 10 muted=true", "2": "Mixer desk: inputs 11 muted=true",
 			"m": "Mixer desk: inputs 10 muted=true", "up": "nothing", "down": "input=vocal",
 		},
-		"the main page without a mixer": {"/": "help=true", "enter": "page=songs", "space": "press the room"},
+		"the live view without a mixer": {"/": "help=true", "enter": "page=songs", "space": "press the room"},
 
 		"songs": {
 			"/": "help=true", "esc": "page=main", "up": "choice=", "down": "choice=second-uid",

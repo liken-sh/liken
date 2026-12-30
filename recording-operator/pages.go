@@ -27,18 +27,18 @@ const (
 
 // pages is the state of the page. Only the loop of control uses it.
 type pages struct {
-	// open is empty on the main page.
+	// open is empty on the live view.
 	open string
 	help bool
-	// input is the first track of the lit row of the main page, and choice the lit row of the
+	// input is the first track of the lit row of the live view, and choice the lit row of the
 	// songs, by its uid. Both are empty until somebody lights one.
 	input  string
 	choice string
-	// sequencer is the lit Sequencer of the main page. An input is lit while it is
+	// sequencer is the lit Sequencer of the live view. An input is lit while it is
 	// empty.
 	sequencer string
 	clock     roomClock
-	// numbers has the rows of the main page by their digits (mainrows.go).
+	// numbers has the rows of the live view by their digits (mainrows.go).
 	numbers rowNumbers
 	song    *openedSong
 	// field is the name that somebody types, and nil without one. After one that
@@ -323,7 +323,7 @@ func (p *pages) keys(f facts) []uint16 {
 }
 
 // digits returns the rows that a digit can mute, from 0 to 19. A layer that
-// somebody just deleted has no number, and on the main page a row that nobody can
+// somebody just deleted has no number, and on the live view a row that nobody can
 // mute.
 func (p *pages) digits(f facts) []int {
 	var rows []int

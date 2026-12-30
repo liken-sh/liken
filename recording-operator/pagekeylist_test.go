@@ -50,10 +50,10 @@ func listeningPages() map[string]func(t *testing.T) *evening {
 	}
 }
 
-// partsPage is the main page while somebody plays along to a song with parts.
+// partsPage is the live view while somebody plays along to a song with parts.
 func partsPage() map[string]func(t *testing.T) *evening {
 	return map[string]func(t *testing.T) *evening{
-		"the main page with the parts of a song": func(t *testing.T) *evening {
+		"the live view with the parts of a song": func(t *testing.T) *evening {
 			e := newEvening(t)
 			e.f.parts = map[uint16]string{keyCodes["b"]: "bass", keyCodes["g"]: "guitar"}
 			return e

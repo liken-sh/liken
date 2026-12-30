@@ -15,7 +15,7 @@ import (
 
 type effect any
 
-// pressRoom is the space bar on the main page. It starts or ends a session, as
+// pressRoom is the space bar on the live view. It starts or ends a session, as
 // presser.act does.
 type pressRoom struct{}
 

@@ -103,8 +103,9 @@ it, but each layer can then be some milliseconds late.
 The foot of the screen shows the keys that help most now. `/` shows all of them,
 and closes the list again.
 
-1. On Ready, press `enter`. The screen lists your songs and the last sessions. Go
-   to `new song` with `↑`, and press `enter`.
+1. The screen begins with the live view, which shows the room as it sounds now. On
+   Ready, press `enter`. The screen lists your songs and the last sessions. Go to
+   `new song` with `↑`, and press `enter`.
 2. The first row is the click. Tap the tempo with `B`, or change it with `-` and
    `=`. `enter` lets you hear it, and stops it again.
 3. Press the space bar. The recorder starts, which takes some seconds the first
@@ -120,7 +121,7 @@ and closes the list again.
    when the other layers are over and you have played nothing for 4 seconds. You
    can also stop it with the space bar.
 8. Press `esc` when you are done. The first press ends the recording of the room,
-   and the second one closes the song.
+   and the second one closes the song and shows the live view.
 
 **The room is recorded from the first take until you press `esc`,** also between the
 takes, so that the next one can start at once. The screen has a thin red frame all
@@ -245,7 +246,7 @@ hear only the layers in solo, also the muted ones among them. The click goes on.
 layer that you just played isn't muted, and joins a solo that is on.
 
 An input that you
-[muted on the main page](/docs/guides/start-and-stop-with-a-keyboard/#mute-an-input-of-the-mixer)
+[muted on the live view](/docs/guides/start-and-stop-with-a-keyboard/#mute-an-input-of-the-mixer)
 stays muted in a song. The row of the new layer then shows the mute. While you
 record a new layer, `M` on its row ends the mute.
 
@@ -278,7 +279,7 @@ later.
 - **With a microphone in the room, use headphones.** For a voice, an acoustic
   guitar, or drums, turn the loudspeakers down.
 - **With a cable into the mixer, loudspeakers are fine,** as for a synthesizer, or a
-  bass without an amplifier. Mute the open microphones on the main page if you want.
+  bass without an amplifier. Mute the open microphones on the live view if you want.
   They are recorded all the same, and a layer has only the input that you played.
 
 ## Open an old session as a song
@@ -422,7 +423,7 @@ The next take uses it. The takes that you have stay where they are.
 | `Layers may be slightly out of time until you measure the round trip` | [Measure it](#measure-the-round-trip). The page says it once for each start of the screen. |
 | `This take may be slightly out of time` | The player hasn't compared its clock with the recorder's yet, so the take can be some milliseconds late. It is saved. Listen to it, and record it again if it is late. |
 | `Take canceled`, with a reason | Nothing of it is in the song. The recorder or the player wasn't ready in 20 seconds, the last session was still finishing, or another session has the mixer. When that is over, press the key again. |
-| `You can't hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the main page still records a session. |
+| `You can't hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the live view still records a session. |
 | `Your take isn't in the song yet`, or `Your take couldn't be added to the song`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
 | `files missing`, in the row of a layer | The files of its session aren't in the outbox or the archive, so the layer is silent. |
 | `Name not saved`, with a reason | The field closed by itself, and the old name is still there. Press `N` and type it again. |

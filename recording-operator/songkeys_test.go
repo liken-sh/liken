@@ -417,7 +417,7 @@ func TestEscLeavesInSteps(t *testing.T) {
 	}
 	e.key("esc")
 	if e.p.id() != pageMain {
-		t.Errorf("the page is %s, want the main page", e.p.id())
+		t.Errorf("the page is %s, want the live view", e.p.id())
 	}
 }
 
@@ -432,7 +432,7 @@ func TestARecordingForASongThatIsClosedEnds(t *testing.T) {
 	e.f.room = room
 	e.wait(time.Second)
 	if stops := effectsOf[stopRecording](e); len(stops) != 1 || e.p.id() != pageMain {
-		t.Errorf("the ends are %+v on the page %s, want one, and the main page", stops, e.p.id())
+		t.Errorf("the ends are %+v on the page %s, want one, and the live view", stops, e.p.id())
 	}
 }
 
@@ -465,7 +465,7 @@ func TestNoSongDuringASession(t *testing.T) {
 	e.f.room = savedRoom{state: stateRecording, shown: &recording.Recording{}}
 	e.key("enter")
 	if e.p.id() != pageMain {
-		t.Errorf("the page is %s, want the main page", e.p.id())
+		t.Errorf("the page is %s, want the live view", e.p.id())
 	}
 }
 

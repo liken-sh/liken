@@ -1,6 +1,6 @@
 package main
 
-// The examples of the main page with a clock (screen/testdata/page-main-clock-*).
+// The examples of the live view with a clock (screen/testdata/page-main-clock-*).
 
 import (
 	"testing"

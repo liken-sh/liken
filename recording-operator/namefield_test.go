@@ -206,7 +206,7 @@ func TestWhereNoFieldOpens(t *testing.T) {
 			e.key("enter")
 			return e
 		},
-		"the main page": newEvening,
+		"the live view": newEvening,
 	}
 	for name, page := range cases {
 		t.Run(name, func(t *testing.T) {

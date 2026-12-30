@@ -98,7 +98,7 @@ func (c *control) parts() map[uint16]string {
 }
 
 // codeOfPart returns the key of a part, and false for a part that has none. The
-// model chooses the letters, and a key of the main page keeps its meaning.
+// model chooses the letters, and a key of the live view keeps its meaning.
 func codeOfPart(letter string) (uint16, bool) {
 	code, known := keyCodes[letter]
 	return code, known && !slices.Contains(mainKeys, keyNames[code])

@@ -1,4 +1,4 @@
-//! What belongs together on the main page: the sound of an instrument with everything that
+//! What belongs together on the live view: the sound of an instrument with everything that
 //! plays it, and a group of inputs with its microphones.
 
 use super::{
@@ -7,7 +7,7 @@ use super::{
 };
 use crate::contract::{self, Instrument, Line, PageName, Part, RowKind};
 
-/// The rows of the main page of `control`, and the inputs that they are about.
+/// The rows of the live view of `control`, and the inputs that they are about.
 pub struct Families<'a> {
     line: &'a Line,
     inputs: &'a [Input],

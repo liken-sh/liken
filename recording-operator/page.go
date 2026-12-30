@@ -3,7 +3,7 @@ package main
 // The page that is open on the screen, with its rows and its keys. The screen's
 // README.md is the contract, and screen/testdata has an example of each page.
 
-// The pages.
+// The pages. People call the first one the live view.
 const (
 	pageMain  = "main"
 	pageSongs = "songs"
@@ -24,7 +24,7 @@ const (
 
 type picturedPage struct {
 	Name string `json:"name"`
-	// Header is nil on the main page.
+	// Header is nil on the live view.
 	Header *picturedHeader `json:"header,omitempty"`
 	// Taking means that somebody plays a take now, after its count-in.
 	Taking bool           `json:"taking,omitempty"`
@@ -34,7 +34,7 @@ type picturedPage struct {
 	// Tempo is what the clock of the room would play while it stands. The line of the
 	// clock then has its place already.
 	Tempo string `json:"tempo,omitempty"`
-	// Clock is there while the clock of the room runs, on the main page only.
+	// Clock is there while the clock of the room runs, on the live view only.
 	Clock *picturedClock `json:"clock,omitempty"`
 	// Pad says which pads do what the space bar does.
 	Pad  string         `json:"pad,omitempty"`
