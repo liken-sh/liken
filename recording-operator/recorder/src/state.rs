@@ -291,12 +291,11 @@ impl Board {
 
     fn set_step(&self, began: Option<Instant>) {
         let mut current = self.lock();
-        let was_waiting = current.step_began.is_none();
         let was_stalled = current.stalled(self.stall_limit);
         current.step_began = began;
-        // A reader that waits must learn of a new deadline, and of the end
-        // of a stall. The steps in between are of no interest to it.
-        if was_waiting || was_stalled {
+        // A reader that waits must learn of the end of a stall. The other steps
+        // come with each block of the audio, and are of no interest to it.
+        if was_stalled {
             self.shared.1.notify_all();
         }
     }
@@ -323,13 +322,14 @@ impl Board {
                 return Some(((current.number, stalled), state));
             }
             let left = until.checked_duration_since(Instant::now())?;
-            // A step that doesn't end sends no event.
-            let stall = current
-                .step_began
-                .filter(|_| !stalled)
-                .map_or(left, |began| {
-                    self.stall_limit.saturating_sub(began.elapsed())
-                });
+            // A step that doesn't end sends no event, and neither does the
+            // beginning of one. One that begins later can't be a stall before
+            // the limit is over.
+            let stall = match current.step_began {
+                _ if stalled => left,
+                Some(began) => self.stall_limit.saturating_sub(began.elapsed()),
+                None => self.stall_limit,
+            };
             current = self
                 .shared
                 .1
@@ -457,6 +457,36 @@ mod tests {
             (synth.capturing, synth.reason, synth.count),
             (false, Some(NotesReason::Stopped), 9)
         );
+    }
+
+    #[test]
+    fn a_reader_sleeps_while_the_steps_go_on() {
+        let board = Board::new(State::not_capturing(Reason::Connecting, "one"));
+        let (seen, _) = board.next((0, false), Duration::ZERO).unwrap();
+        let sleeps = || {
+            // SAFETY: zeros are a valid rusage, and the pointer is valid for
+            // the call.
+            unsafe {
+                let mut usage: libc::rusage = std::mem::zeroed();
+                libc::getrusage(libc::RUSAGE_THREAD, &mut usage);
+                usage.ru_nvcsw
+            }
+        };
+        let reader = std::thread::spawn({
+            let board = board.clone();
+            move || {
+                let before = sleeps();
+                board.next(seen, Duration::from_secs(60)).unwrap();
+                sleeps() - before
+            }
+        });
+        for _ in 0..20_000 {
+            board.begin_step();
+            board.end_step();
+        }
+        board.publish(State::not_capturing(Reason::Connecting, "two"));
+        let slept = reader.join().unwrap();
+        assert!(slept < 10, "the reader woke up {slept} times");
     }
 
     #[test]

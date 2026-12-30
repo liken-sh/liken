@@ -18,6 +18,7 @@ use crate::player::compare::{Compare, Pass};
 use crate::player::contract::{Anchor, Measured};
 use crate::player::deck::Ear;
 use crate::player::tape::{Bell, Tape, tape};
+use crate::ring::written;
 use crate::time::monotonic;
 
 const BURSTS: usize = 8;
@@ -97,8 +98,8 @@ pub fn run(cable: Cable) -> Result<Measured, String> {
     let left = cable.returns.first().copied().unwrap_or_default();
     let right = cable.returns.last().copied().unwrap_or_default();
     let (mut tape, reel) = tape(left, right, bell.clone());
-    let (producer, mut input) = rtrb::RingBuffer::new(1 << 18);
-    let (heard, mut cycles) = rtrb::RingBuffer::new(1 << 12);
+    let (producer, mut input) = written(1 << 18);
+    let (heard, mut cycles) = written(1 << 12);
     let microphone = Microphone {
         samples: producer,
         heard,

@@ -626,6 +626,14 @@ mod tests {
             self.file.reserve(bytes)
         }
 
+        fn begin_sync(&self) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn wait_for_contents(&self) -> io::Result<()> {
+            Ok(())
+        }
+
         fn sync(&self) -> io::Result<()> {
             self.disk.unsynced.set(0);
             self.disk.syncs.set(self.disk.syncs.get() + 1);

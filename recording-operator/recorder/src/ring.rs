@@ -8,6 +8,7 @@
 //! that they show up as a gap.
 
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -41,18 +42,24 @@ pub struct Block {
     pub sample_rate: u32,
 }
 
-/// Creates a ring for the tracks that `meter` measures. Its memory is written once here,
-/// so the realtime thread never waits for the kernel to supply a page.
+/// Creates an empty ring whose memory was written once, so the realtime thread
+/// never waits for the kernel to supply a page. That wait can be long: the
+/// kernel counts the files that the recorder writes toward the memory limit of
+/// its pod, and has to free some of that first.
+pub fn written<T>(items: usize) -> (rtrb::Producer<T>, rtrb::Consumer<T>) {
+    let (mut producer, consumer) = rtrb::RingBuffer::new(items);
+    if let Ok(mut chunk) = producer.write_chunk_uninit(items) {
+        let (slots, _) = chunk.as_mut_slices();
+        slots.fill_with(MaybeUninit::zeroed);
+    }
+    (producer, consumer)
+}
+
+/// Creates a ring for the tracks that `meter` measures.
 pub fn ring(samples: usize, meter: Meter) -> io::Result<(Producer, Consumer)> {
     let tracks = meter.tracks();
-    let (mut sample_producer, mut sample_consumer) = rtrb::RingBuffer::new(samples);
-    if let Ok(chunk) = sample_producer.write_chunk(samples) {
-        chunk.commit_all();
-    }
-    if let Ok(chunk) = sample_consumer.read_chunk(samples) {
-        chunk.commit_all();
-    }
-    let (block_producer, block_consumer) = rtrb::RingBuffer::new(BLOCKS);
+    let (sample_producer, sample_consumer) = written(samples);
+    let (block_producer, block_consumer) = written(BLOCKS);
     let dropped = Arc::new(AtomicU64::new(0));
     let wake = Arc::new(eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)?);
     Ok((
@@ -207,6 +214,7 @@ mod tests {
     use crate::clock::Reading;
     use crate::gaps::Cause;
     use crate::levels::Levels;
+    use crate::realtime::assert_waits_for_no_memory;
     use std::time::Instant;
 
     fn arrival(position: u64) -> Arrival {
@@ -254,6 +262,18 @@ mod tests {
             assert_eq!(pop(&mut consumer), Some((position, 0, samples)));
         }
         assert_eq!(pop(&mut consumer), None);
+    }
+
+    #[test]
+    fn a_push_never_allocates_or_waits_for_a_page_also_when_the_ring_is_full() {
+        let blocks = BLOCKS as u64;
+        // The memory for the blocks is full before the one for the samples.
+        let (mut producer, _consumer) = ring(8 * BLOCKS, Levels::new(2).meter()).unwrap();
+        push(&mut producer, 0);
+        assert_waits_for_no_memory(|| {
+            (1..blocks + 100).for_each(|at| push(&mut producer, at));
+        });
+        assert_eq!(producer.dropped_before, 3 * 100);
     }
 
     #[test]

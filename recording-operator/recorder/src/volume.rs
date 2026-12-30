@@ -5,6 +5,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 
@@ -30,8 +31,38 @@ pub trait StoredFile {
     /// without changing its length. Shortening the file gives up the space
     /// after its end.
     fn reserve(&self, bytes: u64) -> io::Result<()>;
+    /// Starts to write the file's contents to the storage, and doesn't wait
+    /// for them.
+    fn begin_sync(&self) -> io::Result<()>;
+    /// Returns when the contents are written. Only [`sync`](Self::sync) makes
+    /// them, and the file's length, survive a power loss.
+    fn wait_for_contents(&self) -> io::Result<()>;
     /// Returns when the storage has the file's contents and length.
     fn sync(&self) -> io::Result<()>;
+}
+
+/// Does one step for every file, also after an error, and returns the first
+/// error. Linux keeps the error of a write with its file until a call for that
+/// file returns it. An error that stays there would fail a later sync, and
+/// cost its audio too.
+pub fn for_each<F>(files: &[F], step: impl Fn(&F) -> io::Result<()>) -> io::Result<()> {
+    files.iter().map(step).fold(Ok(()), io::Result::and)
+}
+
+/// Returns when the storage has all of these files.
+///
+/// A file that grew needs a commit of the filesystem's journal, and each
+/// commit waits for the storage. On ext4, a commit has the new length of every
+/// file whose writing has begun, so one is enough for all of them. It has that
+/// length also when the contents aren't written yet, and after a power loss
+/// they would be silence that no gap explains. So all the contents come before
+/// the first commit. That leaves the commits of other programs on the same
+/// filesystem, in the few milliseconds before the contents are there.
+pub fn sync_all<F: StoredFile>(files: &[F]) -> io::Result<()> {
+    let began = for_each(files, F::begin_sync);
+    let written = for_each(files, F::wait_for_contents);
+    let synced = for_each(files, F::sync);
+    began.and(written).and(synced)
 }
 
 /// The filesystem.
@@ -80,10 +111,45 @@ impl StoredFile for File {
         Ok(fallocate(self, FallocateFlags::KEEP_SIZE, 0, bytes)?)
     }
 
+    fn begin_sync(&self) -> io::Result<()> {
+        sync_range(self, libc::SYNC_FILE_RANGE_WRITE)
+    }
+
+    fn wait_for_contents(&self) -> io::Result<()> {
+        sync_range(
+            self,
+            libc::SYNC_FILE_RANGE_WAIT_BEFORE
+                | libc::SYNC_FILE_RANGE_WRITE
+                | libc::SYNC_FILE_RANGE_WAIT_AFTER,
+        )
+    }
+
     fn sync(&self) -> io::Result<()> {
         // fdatasync also writes the length, because a reader needs it to
         // reach the data.
         self.sync_data()
+    }
+}
+
+/// Does these steps for the whole file. An error of a write counts here,
+/// because Linux then doesn't return it from the sync again.
+///
+/// Where the call isn't supported, this does nothing: the sync that follows
+/// does all of its work. The errno can't tell the two apart, because a FUSE
+/// filesystem can fail a write with any of them. A call without a step can,
+/// because it never returns the error of a write.
+fn sync_range(file: &File, steps: libc::c_uint) -> io::Result<()> {
+    let call = |steps| {
+        // SAFETY: the call takes numbers only, and the descriptor is open. A
+        // length of 0 means the whole file.
+        match unsafe { libc::sync_file_range(file.as_raw_fd(), 0, 0, steps) } {
+            0 => Ok(()),
+            _ => Err(io::Error::last_os_error()),
+        }
+    };
+    match call(steps) {
+        Err(error) if call(0).is_ok() => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -100,7 +166,7 @@ pub mod limited {
 
     use super::*;
     use std::cell::{Cell, RefCell};
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
     use std::rc::Rc;
 
@@ -117,6 +183,13 @@ pub mod limited {
         /// The endings of the names of the files whose syncs have that
         /// error, or `None` for every file.
         pub sync_error_in: Rc<Cell<Option<&'static [&'static str]>>>,
+        /// Whether that error comes already when a sync begins.
+        pub fails_at_begin: Rc<Cell<bool>>,
+        /// How many of the next files that begin a sync can't write their
+        /// contents, as while a device resets.
+        pub burst: Rc<Cell<u32>>,
+        /// The files with an error that no call has returned yet.
+        failed: Rc<RefCell<BTreeSet<PathBuf>>>,
         written: Rc<RefCell<BTreeMap<PathBuf, u64>>>,
         /// The writes to each file since its last sync.
         unsynced: Rc<RefCell<BTreeMap<PathBuf, Vec<Before>>>>,
@@ -147,6 +220,15 @@ pub mod limited {
             let unsynced = unsynced.entry(self.path.clone()).or_default();
             unsynced.push((offset, before));
             self.file.write_all_at(bytes, offset)
+        }
+
+        /// Takes back what was written since the last sync.
+        fn lose_unsynced(&self) -> io::Result<()> {
+            let unsynced = self.disk.unsynced.borrow_mut().remove(&self.path);
+            for (offset, before) in unsynced.unwrap_or_default().iter().rev() {
+                self.file.write_all_at(before, *offset)?;
+            }
+            Ok(())
         }
 
         fn sync_error(&self) -> Option<i32> {
@@ -222,17 +304,35 @@ pub mod limited {
             Ok(())
         }
 
+        fn begin_sync(&self) -> io::Result<()> {
+            if self.disk.fails_at_begin.get() && self.sync_error().is_some() {
+                self.sync()?;
+            }
+            if let Some(left) = self.disk.burst.get().checked_sub(1) {
+                self.disk.burst.set(left);
+                self.disk.failed.borrow_mut().insert(self.path.clone());
+            }
+            Ok(())
+        }
+
+        fn wait_for_contents(&self) -> io::Result<()> {
+            if self.disk.failed.borrow_mut().remove(&self.path) {
+                self.lose_unsynced()?;
+                return Err(rustix::io::Errno::IO.into());
+            }
+            Ok(())
+        }
+
         /// A sync that fails loses what was written since the last one, and
         /// the next sync succeeds without it. Linux does the same once it
         /// needs the memory of the pages that it marked as clean.
         fn sync(&self) -> io::Result<()> {
-            let unsynced = self.disk.unsynced.borrow_mut().remove(&self.path);
+            self.wait_for_contents()?;
             let Some(errno) = self.sync_error() else {
+                self.disk.unsynced.borrow_mut().remove(&self.path);
                 return Ok(());
             };
-            for (offset, before) in unsynced.unwrap_or_default().iter().rev() {
-                self.file.write_all_at(before, *offset)?;
-            }
+            self.lose_unsynced()?;
             Err(io::Error::from_raw_os_error(errno))
         }
     }
@@ -241,6 +341,89 @@ pub mod limited {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    /// A journal like ext4's.
+    #[derive(Default)]
+    struct Journal {
+        commits: Cell<u32>,
+        /// The files whose writing has begun, and whose contents aren't there.
+        unwritten: Cell<u32>,
+        /// The files that a power loss after a commit would leave with their
+        /// new length and without their contents.
+        silent: Cell<u32>,
+    }
+
+    /// A file that grew.
+    struct Grown {
+        journal: Rc<Journal>,
+        /// The commit that the file is in, once its writing has begun.
+        within: Cell<Option<u32>>,
+    }
+
+    impl StoredFile for Grown {
+        fn read_all(&self) -> io::Result<Vec<u8>> {
+            Ok(Vec::new())
+        }
+
+        fn put(&self, _: &[u8], _: u64) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn byte_len(&self) -> io::Result<u64> {
+            Ok(0)
+        }
+
+        fn resize(&self, _: u64) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn reserve(&self, _: u64) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn begin_sync(&self) -> io::Result<()> {
+            self.within.set(Some(self.journal.commits.get()));
+            self.journal.unwritten.update(|files| files + 1);
+            Ok(())
+        }
+
+        fn wait_for_contents(&self) -> io::Result<()> {
+            self.journal.unwritten.update(|files| files - 1);
+            Ok(())
+        }
+
+        fn sync(&self) -> io::Result<()> {
+            let journal = &self.journal;
+            if self.within.take() == Some(journal.commits.get()) {
+                journal.commits.update(|commits| commits + 1);
+                journal
+                    .silent
+                    .update(|files| files + journal.unwritten.get());
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn one_commit_has_every_file_and_each_of_them_has_its_contents() {
+        let journal = Rc::new(Journal::default());
+        let grown = || Grown {
+            journal: Rc::clone(&journal),
+            within: Cell::new(None),
+        };
+        sync_all(&[grown(), grown(), grown()]).unwrap();
+        assert_eq!((journal.commits.get(), journal.silent.get()), (1, 0));
+    }
+
+    #[test]
+    fn a_file_without_support_for_the_first_steps_only_has_the_sync() {
+        // Linux refuses these steps for a device with ESPIPE.
+        let device = File::open("/dev/null").unwrap();
+        device.begin_sync().unwrap();
+        device.wait_for_contents().unwrap();
+    }
 
     #[test]
     fn a_file_is_opened_again_with_what_it_has() {
@@ -248,7 +431,8 @@ mod tests {
         let path = directory.path().join("kick.wav");
         Disk.open(&path).unwrap().put(b"audio", 2).unwrap();
         let file = Disk.open(&path).unwrap();
-        file.sync().unwrap();
+        sync_all(&[file]).unwrap();
+        let file = Disk.open(&path).unwrap();
         assert_eq!(file.read_all().unwrap(), b"\0\0audio");
     }
 

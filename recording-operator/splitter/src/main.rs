@@ -256,7 +256,7 @@ fn start(
     let (phone, phone_reader) = ring::inlet(RING).map_err(failed("creating a ring"))?;
     let (sink_writer, sink_ring) = ring::outlet(2, RING);
     let (node_writer, node) = ring::outlet(2 + 2 * parts, RING);
-    let (played, played_reader) = rtrb::RingBuffer::new(1024);
+    let (played, played_reader) = ring::written(1024);
     let trouble = Trouble::new("splitter", "the Source and the Sink are linked");
     let ends = feed::Ends {
         phone: phone_reader,

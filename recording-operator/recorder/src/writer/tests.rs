@@ -403,12 +403,14 @@ fn a_session_that_ends_while_the_outbox_is_full_logs_what_it_lost() {
 
 #[test]
 fn audio_that_a_failed_sync_lost_becomes_a_gap_at_its_own_offset() {
-    for (errno, cause) in [
-        (rustix::io::Errno::NOSPC, Cause::OutboxFull),
-        (rustix::io::Errno::IO, Cause::OutboxFailed),
+    for (errno, cause, fails_at_begin) in [
+        (rustix::io::Errno::NOSPC, Cause::OutboxFull, false),
+        (rustix::io::Errno::NOSPC, Cause::OutboxFull, true),
+        (rustix::io::Errno::IO, Cause::OutboxFailed, false),
     ] {
         let directory = tempfile::tempdir().unwrap();
         let mut studio = Studio::new(&directory);
+        studio.disk.fails_at_begin.set(fails_at_begin);
         studio.play_blocks(2);
         studio.sync();
         studio.miss(100);
@@ -422,6 +424,56 @@ fn audio_that_a_failed_sync_lost_becomes_a_gap_at_its_own_offset() {
         studio.assert_files_match_the_log();
         let lost: Vec<(u64, Cause)> = studio.gaps().iter().map(|g| (g.offset, g.cause)).collect();
         assert_eq!(lost, [(200, Cause::ClockJumped), (300, cause)]);
+    }
+}
+
+#[test]
+fn a_moment_in_which_many_tracks_fail_costs_no_more_than_one_track() {
+    const MANY: usize = 18;
+    for failing in [1, MANY as u32] {
+        let directory = tempfile::tempdir().unwrap();
+        let disk = LimitedDisk::with_free(u64::MAX);
+        let names: Vec<String> = (0..MANY).map(|track| format!("{track}.wav")).collect();
+        let outbox = Outbox::open(disk.clone(), directory.path(), &names).unwrap();
+        let mut writer = Writer::new(outbox, MANY).unwrap();
+        let start: Timestamp = "2026-12-21T19:15:00Z".parse().unwrap();
+        // A sync comes after each second. The tracks fail in the tenth.
+        for block in 1..=600 {
+            let frames = block * BLOCK;
+            let now = Now {
+                wall: later(start, frames.into(), RATE),
+                monotonic: 1_000_000_000_000 + frames * 1_000_000,
+            };
+            let arrival = Arrival {
+                connection: 1,
+                stream: 1,
+                cookie: 9,
+                reopened: Cause::SignalLost,
+                reading: Reading {
+                    clock_id: 7,
+                    discontinuity: false,
+                    position: frames - BLOCK,
+                    duration: BLOCK,
+                    rate: RATE,
+                    nanoseconds: now.monotonic,
+                    overrun: 0,
+                },
+                frames: BLOCK as u32,
+                dropped: 0,
+            };
+            writer.accept(&arrival, RATE, &[0.5; MANY * BLOCK as usize], now);
+            if block == 100 {
+                disk.burst.set(failing);
+            }
+            if block % 10 == 0 {
+                writer.sync(now);
+            }
+        }
+        writer.finish(0).unwrap();
+        // The second since the last sync, and the blocks until the recorder
+        // tries again.
+        let lost = gap(9000, 1900, Cause::OutboxFailed, true);
+        assert_eq!(writer.outbox.log().gaps(), [lost], "{failing} fail");
     }
 }
 

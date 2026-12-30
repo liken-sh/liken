@@ -228,14 +228,27 @@ anything else than a directory, because the files behind a link could belong
 to another session. `record` then reports `OutboxFailed` and keeps trying.
 `archive` and `discard` fail with `OutboxFailed`.
 
-`record` syncs the audio and the headers every 2 seconds. When it opens
-a directory that a crash left behind, it makes the tracks equally long,
-corrects the headers, and continues the same files. When the tracks are
-shorter than `position.json` says, the rest becomes a gap with the cause
-`outboxFailed`. `archive` makes the same repairs. When the log says
-that the session has audio and a track's file is missing, `record`
-doesn't create it again, because silence would take the place of the lost
-audio. It reports `OutboxFailed` with the name of the file.
+`record` syncs the audio and the headers every 2 seconds. It first writes the
+new audio of every track, and waits until all of it is written. Only then does
+it sync the files one by one, and `position.json` after them. On ext4, the
+first of these syncs also saves the new length of the other tracks. With their
+audio written before, a power loss doesn't leave silence in its place. When a
+write of any track fails, every track loses the audio since the last sync.
+Where the filesystem or the sandbox doesn't support
+[`sync_file_range`](https://man7.org/linux/man-pages/man2/sync_file_range.2.html),
+each sync writes the audio of its own file.
+
+After a power loss, the files can have a little more audio than `position.json`
+says. When another program synced its own files on the same filesystem while the
+recorder wrote, some of that can be silence that no gap explains.
+
+When `record` opens a directory that a crash left behind, it makes the tracks
+equally long, corrects the headers, and continues the same files. When the
+tracks are shorter than `position.json` says, the rest becomes a gap with the
+cause `outboxFailed`. `archive` makes the same repairs. When the log says that
+the session has audio and a track's file is missing, `record` doesn't create it
+again, because silence would take the place of the lost audio. It reports
+`OutboxFailed` with the name of the file.
 
 The sample rate of the first audio is the rate of the whole session. When
 PipeWire's graph changes its rate, `record` opens another stream, and

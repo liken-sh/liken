@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::gaps::{self, Cause, Gap, Line, Log, Start, uncovered};
-use crate::volume::{StoredFile, Volume, sync_directory};
+use crate::volume::{StoredFile, Volume, for_each, sync_all, sync_directory};
 use crate::wav;
 
 /// The name of the file that says when the saved audio ends.
@@ -179,8 +179,8 @@ impl<V: Volume> Outbox<V> {
             file.resize(wav::file_bytes(frames))?;
             file.resize(wav::file_bytes(end))?;
             file.put(&wav::header(sample_rate, end), 0)?;
-            file.sync()?;
         }
+        sync_all(&self.files)?;
         self.frames = end;
         Ok(())
     }
@@ -188,10 +188,9 @@ impl<V: Volume> Outbox<V> {
     /// Creates the tracks and logs the time of their first frame.
     pub fn start(&mut self, start: Start) -> io::Result<()> {
         let files = self.open_tracks()?;
-        for file in &files {
-            file.put(&wav::header(start.sample_rate, 0), 0)?;
-            file.sync()?;
-        }
+        let header = wav::header(start.sample_rate, 0);
+        let written = for_each(&files, |file| file.put(&header, 0));
+        written.and(sync_all(&files))?;
         // Later writes replace these bytes, so they need no more space
         // when the disk is full.
         self.save_position(0, start.started_at)?;
@@ -277,11 +276,8 @@ impl<V: Volume> Outbox<V> {
             return Ok(());
         };
         let header = wav::header(start.sample_rate, self.frames);
-        for file in &self.files {
-            file.put(&header, 0)?;
-            file.sync()?;
-        }
-        Ok(())
+        let written = for_each(&self.files, |file| file.put(&header, 0));
+        written.and(sync_all(&self.files))
     }
 
     /// Notes that every track should have `frames` frames, and that the
@@ -304,7 +300,7 @@ impl<V: Volume> Outbox<V> {
 
     /// Returns when the storage has every track.
     pub fn sync_tracks(&self) -> io::Result<()> {
-        self.files.iter().try_for_each(StoredFile::sync)
+        sync_all(&self.files)
     }
 
     /// The position that was saved last, or `None` without a readable one.

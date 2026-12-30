@@ -19,6 +19,8 @@ use playback::client::{Cycle, Reading, Tap, fill};
 use playback::pipewire::stream::Stream;
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 
+use crate::ring::written;
+
 /// The frames that the tape has space for: a third of a second at 384 kHz.
 const FRAMES: usize = 1 << 17;
 
@@ -115,7 +117,7 @@ pub fn tape(left: u32, right: u32, bell: Bell) -> (Tape, Reel) {
     for slot in &shared.frames {
         slot.store(silent(), Ordering::Relaxed);
     }
-    let (producer, consumer) = rtrb::RingBuffer::new(CYCLES);
+    let (producer, consumer) = written(CYCLES);
     (
         Tape {
             shared: Arc::clone(&shared),
@@ -199,6 +201,29 @@ impl Reel {
         shared.taken.store(first + frames as u64, Ordering::Release);
         frames - there
     }
+
+    /// Passes the frames of one cycle to `put`, and tells the mixdown of it.
+    fn cycle(
+        &mut self,
+        frames: usize,
+        buffered: u64,
+        reading: Reading,
+        put: impl FnMut(usize, Frame),
+    ) {
+        let frame = self.shared.taken.load(Ordering::Relaxed);
+        let late = self.take(frames, put);
+        self.shared.cycle.store(frames as u32, Ordering::Relaxed);
+        // Without space, the mixdown is stuck, and this one is old by the time
+        // that it reads it.
+        let _ = self.played.push(Played {
+            frame,
+            frames: frames as u32,
+            late: late as u32,
+            stream: self.stream,
+            buffered,
+            reading,
+        });
+    }
 }
 
 impl Tap for Reel {
@@ -216,25 +241,13 @@ impl Tap for Reel {
             if !cycle.is_linked || frames == 0 || left.max(right) >= channels.len() {
                 return;
             }
-            let frame = self.shared.taken.load(Ordering::Relaxed);
-            let late = self.take(frames, |index, sample| {
+            self.cycle(frames, buffered, reading, |index, sample| {
                 if left == right {
                     channels[left][index] = (sample[0] + sample[1]) * 0.5;
                 } else {
                     channels[left][index] = sample[0];
                     channels[right][index] = sample[1];
                 }
-            });
-            self.shared.cycle.store(frames as u32, Ordering::Relaxed);
-            // Without space, the mixdown is stuck, and this one is old by the
-            // time that it reads it.
-            let _ = self.played.push(Played {
-                frame,
-                frames: frames as u32,
-                late: late as u32,
-                stream: self.stream,
-                buffered,
-                reading,
             });
         });
         self.bell.ring();
@@ -244,22 +257,13 @@ impl Tap for Reel {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use crate::realtime::assert_waits_for_no_memory;
 
     impl Reel {
         /// One cycle of a Sink, without PipeWire.
         pub fn play(&mut self, frames: usize, reading: Reading) -> Vec<Frame> {
             let mut out = vec![[0.0; 2]; frames];
-            let frame = self.shared.taken.load(Ordering::Relaxed);
-            let late = self.take(frames, |index, sample| out[index] = sample);
-            self.shared.cycle.store(frames as u32, Ordering::Relaxed);
-            let _ = self.played.push(Played {
-                frame,
-                frames: frames as u32,
-                late: late as u32,
-                stream: self.stream,
-                buffered: 0,
-                reading,
-            });
+            self.cycle(frames, 0, reading, |index, sample| out[index] = sample);
             self.bell.ring();
             out
         }
@@ -297,6 +301,23 @@ pub(super) mod tests {
         assert_eq!(tape.next_cycle().unwrap().late, 40);
         tape.write(60, &numbered(60, 140));
         assert_eq!(reel.play(100, Reading::default()), numbered(100, 100));
+    }
+
+    #[test]
+    fn a_cycle_never_allocates_or_waits_for_a_page_also_when_nothing_is_there() {
+        let (mut tape, mut reel) = tape(0, 1, Bell::new().unwrap());
+        tape.write(0, &numbered(0, 1_000));
+        let mut out = [[0.0; 2]; 64];
+        let mut cycles = |count| {
+            for _ in 0..count {
+                reel.cycle(64, 0, Reading::default(), |index, frame| out[index] = frame);
+                reel.bell.ring();
+            }
+        };
+        cycles(1);
+        // The mixdown reads none of them, so there is no space for the last.
+        assert_waits_for_no_memory(|| cycles(CYCLES + 9));
+        assert_eq!(std::iter::from_fn(|| tape.next_cycle()).count(), CYCLES);
     }
 
     #[test]

@@ -357,6 +357,8 @@ chirps on the return, and a session would record them.
    input 5. Turn off the phantom power of that input, **and mute it on the mixer**.
    Otherwise its sound goes out again, and the loop can howl. Turn the loudspeakers
    down.
+   From a headphone output, use a mono cable, such as a guitar cable. The chirps are the
+   same on the left and the right, and with a stereo cable a balanced input cancels them.
 2. Print the claim, the image, and the arguments of the player:
 
    ```sh

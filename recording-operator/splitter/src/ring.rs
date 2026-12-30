@@ -5,6 +5,7 @@
 //! don't allocate, lock, log, or make a system call that can block.
 
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,15 +26,13 @@ pub struct Block {
     pub frames: u32,
 }
 
-/// Memory for samples. It's written once here, so the realtime thread never
-/// waits for the kernel to supply a page.
-fn samples(count: usize) -> (rtrb::Producer<f32>, rtrb::Consumer<f32>) {
-    let (mut producer, mut consumer) = rtrb::RingBuffer::new(count);
-    if let Ok(chunk) = producer.write_chunk(count) {
-        chunk.commit_all();
-    }
-    if let Ok(chunk) = consumer.read_chunk(count) {
-        chunk.commit_all();
+/// Creates an empty ring whose memory was written once, so the realtime thread
+/// never waits for the kernel to supply a page.
+pub fn written<T>(items: usize) -> (rtrb::Producer<T>, rtrb::Consumer<T>) {
+    let (mut producer, consumer) = rtrb::RingBuffer::new(items);
+    if let Ok(mut chunk) = producer.write_chunk_uninit(items) {
+        let (slots, _) = chunk.as_mut_slices();
+        slots.fill_with(MaybeUninit::zeroed);
     }
     (producer, consumer)
 }
@@ -41,8 +40,8 @@ fn samples(count: usize) -> (rtrb::Producer<f32>, rtrb::Consumer<f32>) {
 /// Creates the ring for the song that comes from the phone, with a left and
 /// a right sample in each frame.
 pub fn inlet(frames: usize) -> io::Result<(InletWriter, InletReader)> {
-    let (sample_producer, sample_consumer) = samples(2 * frames);
-    let (block_producer, block_consumer) = rtrb::RingBuffer::new(BLOCKS);
+    let (sample_producer, sample_consumer) = written(2 * frames);
+    let (block_producer, block_consumer) = written(BLOCKS);
     let wake = Arc::new(eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)?);
     Ok((
         InletWriter {
@@ -122,8 +121,8 @@ struct Piece {
 
 /// Creates a ring for what goes out.
 pub fn outlet(channels: usize, frames: usize) -> (OutletWriter, OutletReader) {
-    let (sample_producer, sample_consumer) = samples(channels * frames);
-    let (piece_producer, piece_consumer) = rtrb::RingBuffer::new(BLOCKS);
+    let (sample_producer, sample_consumer) = written(channels * frames);
+    let (piece_producer, piece_consumer) = written(BLOCKS);
     let jumps = Arc::<AtomicU64>::default();
     (
         OutletWriter {
