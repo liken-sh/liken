@@ -145,16 +145,18 @@ func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
 }
 
 // A recorder's pod has no class, so its priority is 0.
-func TestAPlayerGoesBehindASession(t *testing.T) {
-	class := readManifest[schedulingv1.PriorityClass](t, "deploy/priority.yaml", "kind: PriorityClass")
-	if class.Name != playerPriority || class.Value >= 0 || class.GlobalDefault || *class.PreemptionPolicy != corev1.PreemptNever {
-		t.Errorf("the class is %+v, want %s with a value below 0 that no other pod gets", class, playerPriority)
+func TestAPlayerAndATunerGoBehindASession(t *testing.T) {
+	for _, name := range []string{playerPriority, tunerPriority} {
+		class := readManifest[schedulingv1.PriorityClass](t, "deploy/priority.yaml", "kind: PriorityClass\nmetadata:\n  name: "+name+"\n")
+		if class.Value >= 0 || class.GlobalDefault || *class.PreemptionPolicy != corev1.PreemptNever {
+			t.Errorf("the class is %+v, want %s with a value below 0 that no other pod gets", class, name)
+		}
 	}
 }
 
 // Flux applies the manifests every few minutes. With a field that the
 // operator writes in them, even an empty one, each apply would take the
-// access of every screen away.
+// access of every tuner away.
 func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 	raw, err := os.ReadFile("deploy/rbac.yaml")
 	if err != nil {
@@ -190,7 +192,7 @@ func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("applying the binding: %v", err)
 	}
-	binding.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "practice-screen", Namespace: namespace}}
+	binding.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "practice-tuner", Namespace: namespace}}
 	if _, err := client.ClusterRoleBindings().Update(t.Context(), binding, operator); err != nil {
 		t.Fatalf("writing the subjects: %v", err)
 	}

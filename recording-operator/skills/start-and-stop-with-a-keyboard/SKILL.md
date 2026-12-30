@@ -162,7 +162,7 @@ and `0s` means never.
 You can edit every field but `studio`. An edit applies to the next
 session, and one of `screen.darkAfter`, `live`, `playAlong`, `layers`, or
 `tuner.referenceHertz` to the running screen at once. Only another
-`screen.resourceClaimTemplateName`, and adding or removing `tuner`, restart
+`screen.resourceClaimTemplateName` restarts
 the pod. For another `Studio`, create another `Recorder`.
 
 Check that the screen runs:
@@ -380,18 +380,18 @@ somebody plays now. To stop all of this, remove `spec.live`.
 The screen can also show which note somebody plays and how well in tune it
 is.
 
-**With `spec.tuner`, the pod of the screen listens to the microphones of the
-`Studio` all the time, also when nobody records and the screen is dark.** It
-saves none of the sound, and only the pitch leaves the pod's memory. Tell the
-people who use the room. Without `spec.tuner`, that pod can't hear anything.
+**With `spec.tuner`, a pod listens to the microphones of the `Studio` all the
+time, also when nobody records and the screen is dark.** This is the tuner, a pod
+of its own beside the screen's. It saves none of the sound, and only the pitch leaves
+its memory. Tell the people who use the room. The pod of the screen, which reads
+the keyboard, can't hear anything.
 
 You need
 [`audio-operator` with `audio-api`](https://liken.sh/audio/docs/guides/install/),
 which its base installs. If a `NetworkPolicy` in the namespace denies outgoing
 traffic, first
-[let the screen reach `audio-api`](https://liken.sh/recording/docs/guides/install/#let-the-tuner-reach-audio-api).
-Then turn the tuner on between two sessions. That restarts the pod of the
-screen, and the space bar doesn't work during the restart:
+[let the tuner reach `audio-api`](https://liken.sh/recording/docs/guides/install/#let-the-tuner-reach-audio-api).
+Then turn the tuner on. The screen and a session go on:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{}}}'
@@ -483,10 +483,10 @@ allows 4 for each machine, and everybody who listens through `audio-api`
 shares them. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
 
 `audio-api` posts an `Event` with the reason `Captured` on the `Source` each
-time the tuner connects. It names the `ServiceAccount` of the screen, such as
-`system:serviceaccount:music:practice-screen`. Kubernetes deletes an `Event`
+time the tuner connects. It names the `ServiceAccount` of the tuner, such as
+`system:serviceaccount:music:practice-tuner`. Kubernetes deletes an `Event`
 after an hour, so a tuner that has listened for longer has none. To find every
-screen that may listen, read the binding:
+tuner that may listen, read the binding:
 
 ```sh
 kubectl get clusterrolebinding recorder-tuner -o yaml
@@ -497,17 +497,21 @@ the [layout or the headroom of a `Sink`](https://liken.sh/audio/docs/guides/rest
 only when no stream runs on the machine, because the change ends every stream.
 If the tuner listens on the same machine, the change waits, and the condition
 `LayoutApplied` of the `Sink` stays `False` with the reason `AwaitingIdle`. Then
-[turn the tuner off](#turn-it-off) between two sessions, wait until
+[turn the tuner off](#turn-it-off), wait until
 `LayoutApplied` is `True`, and [turn it on again](#show-the-pitch).
 
-The operator lets the screen hear the `Source`s of its `Studio`. All screens
-with a tuner share one `ClusterRole`, so somebody who takes over the pod of
+The operator lets the tuner hear the `Source`s of its `Studio`. All tuners
+share one `ClusterRole`, so somebody who takes over the pod of
 one can hear the `Source`s of every `Recorder` with a tuner, and no others.
+
+The pod of the tuner needs no device. Kubernetes puts it on the machine of the screen
+if it can, and on another one otherwise. On a full machine, it makes room for a session,
+and the screen shows no pitch until the pod has a place again.
 
 #### Turn it off
 
-Remove `spec.tuner`. The pod of the screen starts again without the access to
-the sound:
+Remove `spec.tuner`. The operator deletes the tuner's pod and takes its access to the
+sound away. The screen goes on:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":null}}'

@@ -556,8 +556,8 @@ func TestWhatAFailedTunerSays(t *testing.T) {
 		want  string
 	}{
 		{"no authority", func(t *testing.T, f *fakeAudio) { f.remove(t, audioAuthorityFile) }, "audio-api isn't there. Install audio-operator, or update it"},
-		{"no token", func(t *testing.T, f *fakeAudio) { f.remove(t, audioTokenFile) }, "the screen's pod has no token for audio-api"},
-		{"a token that isn't accepted", refusesSound(http.StatusUnauthorized, "about:blank", ""), "audio-api doesn't accept the token of the screen's pod"},
+		{"no token", func(t *testing.T, f *fakeAudio) { f.remove(t, audioTokenFile) }, "the tuner's pod has no token for audio-api"},
+		{"a token that isn't accepted", refusesSound(http.StatusUnauthorized, "about:blank", ""), "audio-api doesn't accept the token of the tuner's pod"},
 		{"no access yet", refusesSound(http.StatusForbidden, "about:blank", ""), "recording-operator hasn't given it access to the sound yet"},
 		{"an interface that is away", refusesSound(http.StatusConflict, "https://liken.sh/problems/away", ""), "it is away. Turn it on and check its USB cable"},
 		{"four other taps", refusesSound(http.StatusServiceUnavailable, "https://liken.sh/problems/capture-busy", ""), "too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator"},

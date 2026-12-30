@@ -2,7 +2,7 @@ package main
 
 // The parts of Kubernetes that act on what the operator creates: the
 // scheduler, which gives each claim its device, the kubelet, which runs the
-// recorders' pods, and the Job controller. They follow the rules that the
+// pods of the recorders and the tuners, and the Job controller. They follow the rules that the
 // operator depends on:
 //
 //   - A claim gets a device only when a pod that uses the claim is
@@ -58,6 +58,9 @@ type fakeCluster struct {
 	// ran has the arguments of each Job's container, and the session file
 	// that it mounted.
 	ran []ranJob
+
+	// tuners runs the pods of the tuners.
+	tuners *fakeTuners
 }
 
 type ranJob struct {
@@ -76,6 +79,8 @@ func newFakeCluster(api *fakeAPI) *fakeCluster {
 func (c *fakeCluster) react(kind, resource, key string) {
 	held := c.api.objects[resource][key]
 	switch {
+	case resource == deploymentsKind:
+		c.tuners.follow(kind, key, held)
 	case kind == "ADDED" && (resource == podsKind || resource == jobsKind):
 		// The deletion of a pod or a Job takes a while, because its
 		// containers have to stop. A finalizer holds the object meanwhile.

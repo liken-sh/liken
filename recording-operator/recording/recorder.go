@@ -117,7 +117,8 @@ func (s RecorderSpec) PlaysAlong() *PlayAlong {
 }
 
 // Tuner lets the screen show the pitch of the channels that somebody plays.
-// Its pod then listens to the microphones all the time, also between sessions.
+// A pod of its own then listens to the microphones all the time, also between
+// sessions.
 type Tuner struct {
 	// ReferenceHertz is the pitch of A4. Reference reads it. The API server
 	// fills in the default, 440.
@@ -186,11 +187,15 @@ func (s RecorderSpec) DarkTime() (time.Duration, bool) {
 }
 
 // RecorderStatus is what the operator knows about the screen, the listener,
-// the splitter, and the player.
+// the tuner, the splitter, and the player.
 type RecorderStatus struct {
 	// ListenerAddress is where the listener serves the notes, as ip:port.
 	// It is empty while no listener runs.
 	ListenerAddress string `json:"listenerAddress,omitempty"`
+
+	// TunerAddress is where the tuner serves the pitches, as ip:port. It is
+	// empty while no tuner runs.
+	TunerAddress string `json:"tunerAddress,omitempty"`
 
 	// SplitterAddress is where the splitter serves its state, as ip:port. It
 	// is empty while no splitter runs.

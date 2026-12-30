@@ -76,8 +76,8 @@ func TestATunerHearsTheSourceOfItsStudio(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)
 		w.expectHeard(t, sourceName)
-		if got := w.tunerSubjects(t); len(got) != 1 || got[0] != (rbacv1.Subject{Kind: "ServiceAccount", Name: recorderName + "-screen", Namespace: namespace}) {
-			t.Errorf("the binding has the subjects %+v, want the account of the screen", got)
+		if got := w.tunerSubjects(t); len(got) != 1 || got[0] != (rbacv1.Subject{Kind: "ServiceAccount", Name: recorderName + "-tuner", Namespace: namespace}) {
+			t.Errorf("the binding has the subjects %+v, want the account of the tuner", got)
 		}
 		expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady, sourceName)
 		expectNothingPruned(t, clone(w.recorder(t)))
@@ -103,7 +103,7 @@ func TestATunerHearsTheSourceOfItsStudio(t *testing.T) {
 }
 
 // In RBAC, a rule without resourceNames is about every object. So the role
-// must have no rule at all while no Studio has a Source, or the screens could
+// must have no rule at all while no Studio has a Source, or the tuners could
 // hear every microphone of the cluster.
 func TestWithoutASourceTheRoleHasNoRule(t *testing.T) {
 	if rules := soundRules(nil); len(rules) != 0 {
@@ -151,23 +151,23 @@ func TestTheTunersOfTheClusterShareOneRole(t *testing.T) {
 		w.offerTuner(t)
 		w.expectHeard(t, "a", "b", "c")
 		if got := w.tunerSubjects(t); len(got) != 2 || got[0].Namespace != "garage" || got[1].Namespace != namespace {
-			t.Errorf("the binding has the subjects %+v, want the screens in garage and in %s", got, namespace)
+			t.Errorf("the binding has the subjects %+v, want the tuners in garage and in %s", got, namespace)
 		}
 	})
 }
 
 // Whoever has the access can hear the room, so an account that somebody else
-// made under the screen's name must not get it.
-func TestOnlyTheScreensOwnAccountCanHear(t *testing.T) {
+// made under the tuner's name must not get it.
+func TestOnlyTheTunersOwnAccountCanHear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-screen", "namespace": namespace}})
+		w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-tuner", "namespace": namespace}})
 		w.offerTuner(t)
 		w.expectHeard(t)
 		if got := w.tunerSubjects(t); len(got) != 0 {
 			t.Errorf("the binding has the subjects %+v, want none for somebody else's account", got)
 		}
-		expectTuner(t, w.recorder(t), conditions.False, reasonScreenStarting, conditionScreenReady)
+		expectTuner(t, w.recorder(t), conditions.False, reasonNameTaken, "ServiceAccount", recorderName+"-tuner")
 	})
 }
 

@@ -37,7 +37,7 @@ func (o *operator) settleLayers(r *recording.Recorder, c *cluster, mutes muteAcc
 		})
 	}
 	// The songs can be read and changed without a player too.
-	locked, err := o.whileNotRefused(r, o.ensureLayersAccess)
+	locked, err := o.whileNotRefused(layersKey(r), conditionLayersReady, func() (*waiting, error) { return o.ensureLayersAccess(r) })
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (o *operator) settleLayers(r *recording.Recorder, c *cluster, mutes muteAcc
 	needed := used
 	if why == nil {
 		needed = []string{newSinkClaim(r, wish.sinkWish).Name}
-		refused, err := o.whileNotRefused(r, func(r *recording.Recorder) (*waiting, error) { return o.ensurePlayer(r, wish) })
+		refused, err := o.whileNotRefused(layersKey(r), conditionLayersReady, func() (*waiting, error) { return o.ensurePlayer(r, wish) })
 		if err != nil {
 			return nil, err
 		}
@@ -81,17 +81,18 @@ func (o *operator) settleLayers(r *recording.Recorder, c *cluster, mutes muteAcc
 
 // whileNotRefused runs a step that creates objects. It returns why something is
 // missing that no later pass fixes by itself. After a create that the API server
-// refused, it leaves out the step for a while, and the condition says why.
-func (o *operator) whileNotRefused(r *recording.Recorder, step func(*recording.Recorder) (*waiting, error)) (*waiting, error) {
-	if o.refusedLately(layersKey(r), conditionLayersReady) {
-		return o.refusals[layersKey(r)].why, nil
+// refused, it leaves out the step for a while, and the condition says why. key is
+// the one of the refusal.
+func (o *operator) whileNotRefused(key, condition string, step func() (*waiting, error)) (*waiting, error) {
+	if o.refusedLately(key, condition) {
+		return o.refusals[key].why, nil
 	}
-	taken, err := step(r)
+	taken, err := step()
 	if refused := refusalIn(err); refused != nil {
-		o.backOff(layersKey(r), conditionLayersReady)
-		held := o.refusals[layersKey(r)]
+		o.backOff(key, condition)
+		held := o.refusals[key]
 		held.why = refused
-		o.refusals[layersKey(r)] = held
+		o.refusals[key] = held
 		return refused, nil
 	}
 	return taken, err

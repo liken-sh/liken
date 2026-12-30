@@ -67,6 +67,8 @@ kustomization. The base puts these in the cluster:
   [layers of a song](/docs/guides/record-a-song-in-layers/). Its priority is -10,
   below the 0 of a pod without a class, so on a full machine a session takes the
   place of that pod. That pod never takes the place of another one;
+- the `PriorityClass` `recorder-tuner`, which is the same for the pod of the
+  [tuner](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch);
 - the `recording-operator` `Deployment`, with one replica, and its
   `ServiceAccount` in `liken-system`;
 - a `ClusterRole` that lets the operator read every `Recording`,
@@ -82,7 +84,7 @@ kustomization. The base puts these in the cluster:
   `patch` on `Recorder`s, which the operator gives to a screen and never uses
   itself. For the tuner, it
   allows `get` on `sources/audio`, the sound of every `Source`, because
-  Kubernetes lets the operator give the screens only what it has itself. The
+  Kubernetes lets the operator give the tuners only what it has itself. The
   operator never listens. It can also create pods that claim any audio
   interface, so its token gives access to the sound in any case. For the mutes, it
   allows reading every `Mixer` and `patch` on its status for the same reason. A
@@ -104,7 +106,7 @@ kustomization. The base puts these in the cluster:
 - the `ClusterRole` `recorder-tuner` and a `ClusterRoleBinding` of the same
   name, which are both empty. When a `Recorder` has
   [`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch),
-  the operator adds the `ServiceAccount` of its screen, and `get` on
+  the operator adds the `ServiceAccount` of its tuner, and `get` on
   `sources/audio` for the `Source`s of its `Studio`. Don't add `rules` or
   `subjects` to these two in your kustomization, or each apply takes the
   access away;
@@ -341,8 +343,10 @@ spec:
 If the `Recorder` has
 [`spec.live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays),
 add a third policy that is like the second one, but with
-`app.kubernetes.io/component: listener` in its `podSelector`. The operator
-itself doesn't connect to the listener.
+`app.kubernetes.io/component: listener` in its `podSelector`. If it has
+[`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch), add one
+with `app.kubernetes.io/component: tuner`. The operator itself connects to neither
+of them.
 
 A policy that denies outgoing traffic from `liken-system` needs a rule
 for the same port. One that denies outgoing traffic from the namespace of
@@ -437,9 +441,9 @@ for outgoing traffic.
 
 This matters only for a `Recorder` with
 [`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
-The screen's pod connects to `https://audio-api.liken-system.svc`. That
+The tuner's pod connects to `https://audio-api.liken-system.svc`. That
 `Service` has port 443, and the pod behind it listens on 8443, which is the
-port that a `NetworkPolicy` sees. The screen's pod also needs DNS to find the
+port that a `NetworkPolicy` sees. The tuner's pod also needs DNS to find the
 name. If a policy denies outgoing traffic from the namespace of your studio,
 allow both:
 
@@ -447,13 +451,13 @@ allow both:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: recorder-screen-reads-audio-api
+  name: recorder-tuner-reads-audio-api
   namespace: music
 spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/managed-by: recording-operator
-      app.kubernetes.io/component: screen
+      app.kubernetes.io/component: tuner
   policyTypes: [Egress]
   egress:
     - to:
@@ -477,11 +481,16 @@ spec:
         - { protocol: TCP, port: 53 }
 ```
 
-**A pod that one egress policy selects can reach only what some policy
-allows.** So apply this one only where another policy already denies outgoing
-traffic and allows the API server, the recorder, and the rest of what the
-screen needs. If a policy denies incoming traffic in `liken-system`, allow the
-screen's pod to reach `audio-api` there on the same port.
+The tuner needs no other connection. The screen reads the pitches from it on TCP
+port 8080, so a policy that denies incoming traffic in the namespace of your studio
+needs [a rule for that](#let-the-operator-and-the-screen-reach-the-recorder), and one
+that denies outgoing traffic needs a rule for the screen's pod. If a policy denies
+incoming traffic in `liken-system`, allow the tuner's pod to reach `audio-api` there
+on the same port.
+
+Before the tuner had a pod of its own, the screen's pod connected to `audio-api`. If
+you have a policy with `app.kubernetes.io/component: screen` for that, change it to
+the one above when you update the operator.
 
 ### Who can read the state
 
@@ -489,7 +498,8 @@ The recorder's state has no password. Anyone who can reach the port can
 read it: whether the session records, its length and its gaps, the free
 space of the outbox, the level of each track, and the notes of the
 instruments. Nobody can hear the audio or change the
-session through it.
+session through it. The same goes for the tuner, whose state has the pitch of each
+input that somebody plays, also between sessions, and never its sound.
 
 Continue with [Record a session](/docs/guides/record-a-session/).
 
@@ -501,7 +511,7 @@ theirs change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>`
 runs `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
 `ghcr.io/liken-sh/recording-operator-screen:<tag>`, and
 `ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The player of a song's
-layers uses the recorder's image. The model that splits a
+layers uses the recorder's image, and the tuner the operator's. The model that splits a
 song is in an image of its own, which `spec.playAlong.model.image` of a
 `Recorder` names.
 

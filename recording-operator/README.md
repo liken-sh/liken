@@ -54,7 +54,7 @@ namespaced. It can run a screen and a keyboard on any `liken` machine. The
 condition `ScreenReady` says whether its pod runs. With `spec.live`, the
 screen also shows the levels and the notes between sessions. No sound is
 captured for that. With `spec.tuner`, the screen shows the pitch of the
-loudest player. Its pod then listens to the microphones all the time through
+loudest player. A pod of its own then listens to the microphones all the time through
 [`audio-api`](../audio-operator/), also when nobody records, and saves none of
 the sound. `TunerReady` says whether it may. With `spec.playAlong`, one more pod
 listens to the channels of a phone all the time, splits the song into its parts,

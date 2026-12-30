@@ -1,9 +1,8 @@
 package main
 
 // recording-operator control is the part of a Recorder's screen that reads
-// the keyboard and the cluster, and that listens for the tuner. It runs in
-// the container control of the screen's pod (screenpod.go) and serves what
-// the other container draws.
+// the keyboard and the cluster. It runs in the container control of the
+// screen's pod (screenpod.go) and serves what the other container draws.
 
 import (
 	"bytes"
@@ -87,8 +86,6 @@ type control struct {
 	log       func(string)
 	// dial connects to a mixer. It is nil outside of tests.
 	dial dialer
-	// audio is where the tuner gets its sound.
-	audio audioAccess
 	// patient is for the answers of the player that take minutes.
 	patient http.RoundTripper
 
@@ -140,12 +137,16 @@ type control struct {
 	sounding map[string]bool
 	playedAt time.Time
 
-	// tuner is nil while there is nothing to hear. noted has the last note of
-	// each channel that has a pitch, and tunedAt is when somebody last held
-	// one.
-	tuner   *tunerFeed
-	noted   map[string]int
-	tunedAt time.Time
+	// tuner is nil while there is nothing to hear or no tuner that could.
+	// tunedFrom is what a person calls the interface, noted has the last note of
+	// each channel that has a pitch, and tunedAt is when somebody last held one.
+	tuner     *tunerFeed
+	tunedFrom string
+	noted     map[string]int
+	tunedAt   time.Time
+	// tunerSince is when the tuner last answered, or when control began to want
+	// one. It is zero while there is nothing to hear.
+	tunerSince time.Time
 	// unheardWhy is why there is no tuner although there is something to hear,
 	// and unheardSince is when that began.
 	unheardWhy   string
@@ -191,7 +192,6 @@ func newControl(client *apiclient.Client, transport http.RoundTripper, keyboard 
 	history := &overview{transport: transport}
 	c := &control{
 		namespace: namespace, recorder: recorder, transport: transport, patient: transport, keyboard: keyboard, log: log,
-		audio:   clusterAudio(),
 		presser: presser{client: client, namespace: namespace, recorder: recorder, log: log},
 		screen:  newScreenServer(history), overview: history, began: time.Now(),
 		meters: map[string]*meterFeed{}, metered: map[string]*mixerLevels{}, sounding: map[string]bool{},

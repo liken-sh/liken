@@ -1,11 +1,32 @@
 # 13, The tuner is a program of its own
 
-Proposed on 2026-12-29. Nothing is built.
+Built on 2026-12-29. The tests hear the real tuner as a stream, with a fake `audio-api`
+and a fake cluster. The numbers of the detector are the same as before, and so are the
+pitches on the page and their times in a simulated room.
+
+What is different from the design below:
+
+- **The reference pitch isn't an argument.** `control` names the note from the pitch in
+  hertz, so an edit applies at once and replaces no pod. A line has no distance from a
+  note either.
+- **A line has no time, also not for "last played".** It says whether somebody holds a note
+  now, and `control` counts from the arrival. So a clock that is behind has no effect, and
+  nothing goes through `remoteClock`.
+- **The tuner hears the sound only while somebody reads its state.** `control` does so
+  while there is something to hear, and starts again at once when a mixer comes back.
+- **While the `Studio` isn't ready, an update still replaces the pod,** with the arguments of
+  before. The first pod can also start then, if the `Studio` still names the `Source`.
+- **The pod prefers the node of the screen,** and leaves a node that doesn't answer after 15
+  seconds. `TunerReady` has the reason `TunerUnreachable` then.
+
+These drills haven't run: the comparison on a machine with a mixer that "How we'll prove
+it" asks for, an update on a real cluster, a session that takes the tuner's place on a full
+machine, and a machine that loses its power.
 
 `control` reads the keyboard and decides what the page shows. It also has a token that
 lets it hear every microphone, and it streams all channels of the mixer all the time to
 find the pitch of the loudest ones. Those are two jobs. [Root plan
-109](../../plans/109-many-pods-play-one-session.md) gives each job a process of its own,
+109](../../../plans/109-many-pods-play-one-session.md) gives each job a process of its own,
 and the pod that reads the keyboard shouldn't be able to hear the room.
 
 Processor time isn't the reason. The detector took 0.1% of a core of a laptop in a quiet

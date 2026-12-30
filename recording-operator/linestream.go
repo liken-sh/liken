@@ -17,8 +17,8 @@ import (
 
 const maxLine = 64 * 1024
 
-// lineStream is one of the streams of a recorder. The listener and the
-// splitter have streams of the same form.
+// lineStream is one of the streams of a recorder. The listener, the tuner, and
+// the splitter have streams of the same form.
 type lineStream struct {
 	// program is what an error calls the other end. It is "recorder" when it
 	// is empty.

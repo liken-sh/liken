@@ -124,10 +124,13 @@ const (
 	reasonAccessMissing    = "AccessMissing"
 )
 
-// The reasons of TunerReady, beside AccessMissing and ScreenStarting.
+// The reasons of TunerReady, beside AccessMissing, StudioNotReady, and the ones
+// that it shares with ScreenReady.
 const (
-	reasonTunerReady = "TunerReady"
-	reasonNoSource   = "NoSource"
+	reasonTunerReady       = "TunerReady"
+	reasonTunerStarting    = "TunerStarting"
+	reasonTunerUnreachable = "TunerUnreachable"
+	reasonNoSource         = "NoSource"
 )
 
 // The reasons of PlayAlongReady, beside AccessMissing and the ones that it shares
@@ -193,7 +196,7 @@ var ordinary = map[string]bool{
 	reasonRecorderStopping: true, reasonMarkersChanged: true, reasonCopying: true, reasonDiscarding: true,
 	"Connecting": true, "Stopped": true,
 	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true, reasonNoSource: true,
-	reasonSplitterStarting: true, reasonPlayerStarting: true,
+	reasonTunerStarting: true, reasonSplitterStarting: true, reasonPlayerStarting: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say

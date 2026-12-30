@@ -57,6 +57,7 @@ type fakeRecorders struct {
 	splitter *fakeSplitter
 	// player answers in the pods whose name says so.
 	player *fakePlayer
+	tuners *fakeTuners
 }
 
 func startFakeRecorders(t *testing.T) *fakeRecorders {
@@ -74,6 +75,9 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	down := f.down || f.backingDown && savesTheBacking(r.URL.Host)
 	f.mu.Unlock()
+	if isTuner(r.URL.Host) {
+		down = f.tuners.at(r.URL.Host) == nil
+	}
 	if down {
 		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
 	}
@@ -86,6 +90,10 @@ func savesTheBacking(address string) bool { return strings.Contains(address, "-"
 func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.Contains(r.Host, "-splitter") {
 		f.splitter.ServeHTTP(w, r)
+		return
+	}
+	if isTuner(r.Host) {
+		f.tuners.ServeHTTP(w, r)
 		return
 	}
 	if strings.Contains(r.Host, "-player") {

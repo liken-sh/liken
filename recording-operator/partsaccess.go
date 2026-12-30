@@ -51,7 +51,7 @@ func (o *operator) ensurePartsAccess(r *recording.Recorder) (*waiting, error) {
 		}
 		return nil, nil
 	}
-	if !o.hasAccount(r) {
+	if !o.hasAccount(r, screenName(r)) {
 		return &waiting{reasonScreenStarting, fmt.Sprintf("The screen has no ServiceAccount %s of its own yet, so its keys can't change the parts. The %s condition says why", screenName(r), conditionScreenReady)}, nil
 	}
 	if taken, err := ensureOwned(o.roles, r, newPartsRole(r)); taken != nil || err != nil {

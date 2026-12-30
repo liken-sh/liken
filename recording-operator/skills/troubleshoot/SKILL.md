@@ -467,13 +467,18 @@ screen for one of these reasons. The space bar still works.
 
 The screen shows a pitch only if the `Recorder` has
 [`spec.tuner`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
-Then the condition `TunerReady` says whether the screen may listen:
+Then the condition `TunerReady` says whether the tuner runs and may listen:
 
 | Reason | What to do |
 | --- | --- |
-| `TunerReady` | The screen has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the grey sentence on the screen. |
+| `TunerReady` | The tuner runs, and has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the grey sentence on the screen. |
 | `NoSource` | The `Studio` has no `Source` now, or doesn't exist. Turn the mixer on and check its USB cable. If that isn't it, read the `Ready` condition of the `Studio`. |
-| `ScreenStarting` | The screen has no `ServiceAccount` yet. If that stays so, the [`ScreenReady` condition](#the-screen-isnt-ready) says why. |
+| `TunerStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
+| `ContainerWaiting` | The kubelet can't start the container, and the message has its reason. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The tuner has a lower priority than a session, so on a full machine it waits. |
+| `StudioNotReady` | The tuner has no pod yet, because the `Studio` isn't ready. The message says what is missing. A tuner that runs already stays. |
+| `TunerUnreachable` | The machine of the tuner's pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
+| `CreateRefused`, `NameTaken` | As for the screen, above. If the message says that there is no `PriorityClass` named `recorder-tuner`, apply the [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the operator's version again. |
 | `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
 
 If the tuner can't listen, a grey sentence on the screen says "The
@@ -484,11 +489,11 @@ depend on it.
 
 | The cause on the screen | What to do |
 | --- | --- |
-| audio-api doesn't answer | Check that it runs, with the command below, and that a `NetworkPolicy` lets the screen's pod [reach it](https://liken.sh/recording/docs/guides/install/#let-the-tuner-reach-audio-api). |
+| audio-api doesn't answer | Check that it runs, with the command below, and that a `NetworkPolicy` lets the tuner's pod [reach it](https://liken.sh/recording/docs/guides/install/#let-the-tuner-reach-audio-api). |
 | audio-api isn't there. Install audio-operator, or update it | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
 | audio-api has a certificate that this pod doesn't trust | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
 | recording-operator hasn't given it access to the sound yet | The access has been missing for 10 seconds or longer. `TunerReady` says what is missing. |
-| audio-api doesn't accept the token of the screen's pod, or the pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the screen, and read the log of `audio-api`. |
+| audio-api doesn't accept the token of the tuner's pod, or the pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the tuner, and read the log of `audio-api`. |
 | it is away. Turn it on and check its USB cable | Do that. If it doesn't help, read the `Ready` condition of the `Studio`. |
 | too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
 | no sound arrives from it | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
@@ -505,14 +510,20 @@ If the `Studio` isn't ready for 10 seconds, the line says "The tuner
 isn't working" and why, such as that the mixer is off. The tuner starts by itself when
 the `Studio` is ready.
 
+It says the same with the message of `TunerReady` when the tuner's pod has been gone for
+10 seconds. "Its pod doesn't answer" means that the pod runs and the screen can't read
+it. A `NetworkPolicy` that
+[doesn't let it](https://liken.sh/recording/docs/guides/install/#let-the-tuner-reach-audio-api) is the usual cause.
+
 The line can also say "No free input for the tuner to listen to". Every channel of
 the session carries an instrument or a backing track of the `Studio` then. Add a
 microphone to `spec.channels` of the `Recorder`.
 
-The screen's container `control` listens, so its log can say more:
+The log of the tuner can say more:
 
 ```sh
-kubectl -n music logs deployment/practice-screen -c control
+kubectl -n music describe pod -l app.kubernetes.io/component=tuner
+kubectl -n music logs deployment/practice-tuner
 ```
 
 If the foot of the screen says nothing about the tuner:

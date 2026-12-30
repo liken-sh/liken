@@ -30,8 +30,8 @@ const (
 
 // images are the images of the pods that the operator creates.
 type images struct {
-	// own is the operator's image. The container control of a screen's pod
-	// runs it too.
+	// own is the operator's image. The container control of a screen's pod and
+	// the tuner run it too.
 	own      string
 	recorder string
 	screen   string

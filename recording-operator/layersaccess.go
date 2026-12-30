@@ -50,7 +50,7 @@ func (o *operator) ensureLayersAccess(r *recording.Recorder) (*waiting, error) {
 		return &waiting{reasonSongKindMissing, "The cluster has no Song kind, so nobody can record a song in layers. Apply the operator's manifests of this release"}, nil
 	case o.watched.refusedSongs.Load() && !o.watched.songs.Synced():
 		return &waiting{reasonAccessMissing, "The operator may not read Songs, so nobody can record a song in layers. Apply the operator's manifests of this release"}, nil
-	case !o.hasAccount(r):
+	case !o.hasAccount(r, screenName(r)):
 		return &waiting{reasonScreenStarting, fmt.Sprintf("The screen has no ServiceAccount %s of its own yet, so its keys can't record a song in layers. The %s condition says why", screenName(r), conditionScreenReady)}, nil
 	}
 	return ensureOwned(o.roleBindings, r, newLayersBinding(r))

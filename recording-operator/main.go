@@ -2,7 +2,8 @@
 // Recording, it runs one recorder on the machine that has the audio
 // interface, and moves the finished files to the archive when the session
 // ends. With the argument control, it is the part of a Recorder's screen
-// that reads the keyboard.
+// that reads the keyboard, and with the argument tuner, it finds the pitch of
+// what people play.
 package main
 
 import (
@@ -35,8 +36,11 @@ const (
 
 func main() {
 	command := operate
-	if len(os.Args) == 2 && os.Args[1] == controlCommand {
+	switch {
+	case len(os.Args) == 2 && os.Args[1] == controlCommand:
 		command = runControl
+	case len(os.Args) > 1 && os.Args[1] == tunerCommand:
+		command = runTuner
 	}
 	if err := command(); err != nil {
 		fmt.Fprintf(os.Stderr, "recording-operator: %v\n", err)
@@ -115,6 +119,24 @@ func runControl() error {
 	}()
 	c.run(ctx, watcher)
 	return nil
+}
+
+// runTuner runs the tuner (tunerprogram.go) in a pod of its own.
+func runTuner() error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	wish, err := readTunerArguments(os.Args[2:])
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", statePort))
+	if err != nil {
+		return fmt.Errorf("listening for the screen: %w", err)
+	}
+	return newTunerProgram(ctx, wish, clusterAudio(), func(line string) {
+		fmt.Fprintf(os.Stderr, "recording-operator tuner: %s\n", line)
+	}).serve(listener)
 }
 
 // recorderTransport connects to the recorders' pods. The deadlines bound

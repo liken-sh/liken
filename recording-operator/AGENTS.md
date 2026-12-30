@@ -38,11 +38,18 @@ the recorder's pod. With `spec.live`, `control` also shows music between
 sessions. It reads the mixer's meters itself (`livefeeds.go`), and a pod of
 its own, the listener, reads the keyboards.
 
-With `spec.tuner`, `control` also streams the sound of the session's
-`Source` from `audio-api`, all the time, and finds the pitch of the loudest
-channels. That is one stream, and so one tap, for each `Recorder`. The screen
-gives its one tuner to one of these channels (`history/turn.rs`). `control`
-keeps the last quarter of a second in memory and nothing else.
+With `spec.tuner`, one more pod, the tuner, streams the sound of the session's
+`Source` from `audio-api` and finds the pitch of the loudest channels. It is the
+operator's own binary with the argument `tuner`. That is one stream, and so one
+tap, for each `Recorder`. The tuner has a `ServiceAccount` of its own, because
+whoever has its token can hear the room. The pod that reads the keyboard can't. It
+keeps the last quarter of a second in memory and nothing else. While the mixer is off,
+an update still replaces the pod, with the arguments of before (`tunerpod.go`).
+
+`control` reads the tuner's `GET /state`, all the time, and names the notes. The
+contract is `tunerstate.go`. The tuner listens only while somebody reads that, so
+`control` decides when it's worth to try again. The screen gives its one tuner to
+one of the channels (`history/turn.rs`).
 
 With `spec.playAlong`, one more pod, the splitter, reads a backing track of the
 `Studio` and plays it back without some parts. It claims the `Sink` alone,
@@ -174,12 +181,17 @@ People play or stop playing because of what the screen says:
   (`drawLive` in `livescreen.go`).
 - **Without `spec.live`, `spec.tuner`, and `spec.playAlong`, nothing listens between
   sessions.** With `spec.live`, no sound is captured either, only levels and
-  notes, and the manual says so. The tuner does receive the sound, and nothing
-  in `control` may write it anywhere or keep more than the detector needs.
+  notes, and the manual says so. The tuner's pod does receive the sound, and may
+  not write it anywhere or keep more than the detector needs. No other pod gets
+  the access to `audio-api`.
 - **The tuner never gets in the way of a session.** The loop takes the last
-  result of `tunerfeed.go` and never waits for it. A stream that ends, is
+  result of `tunerfeed.go` and never waits for it. A tuner that is gone, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
-  state, no complaint, no light on a dark screen.
+  state, no complaint, no light on a dark screen. Its pod has a lower priority
+  than a recorder's.
+- **A line of the tuner has no time.** Its machine can have another clock, so
+  `control` counts from the arrival. The tuner therefore repeats a held note each
+  50 ms, also when nothing changed.
 - **No key gets in the way of the space bar.** All keys wait in one queue, in the
   order of the presses. It drops a key when it is full, but never the space bar, so
   the reader of the keyboard never waits for the loop (`keyqueue.go`). The requests
@@ -263,9 +275,12 @@ People play or stop playing because of what the screen says:
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`
   translates the listener's times, and `overview.go` is `GET /overview`.
-- `tuner.go` chooses the sound that the tuner needs and adds the pitches to a
-  line, `tunerfeed.go` keeps the stream open, `audioaccess.go` is the request
-  and the messages of its failures, and `wave.go` reads the header.
+- `tunerpod.go` is the tuner's pod and writes `TunerReady`. In `control`,
+  `tuner.go` chooses the sound that the tuner has to hear and adds the pitches to a
+  line, and `tunerfeed.go` follows the tuner.
+- `tunerprogram.go` is the tuner itself. `tunersound.go` keeps the stream of
+  `audio-api` open, `audioaccess.go` is the request and the messages of its
+  failures, and `wave.go` reads the header.
 - `tunerear.go` chooses the loudest channels and leaves out what a microphone
   hears of its neighbor, `pitchtrack.go` follows one note, and `pitch.go` and
   `period.go` find the pitch of one window. `BenchmarkEar` says what it costs.

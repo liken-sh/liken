@@ -1,23 +1,25 @@
 package main
 
-// The part of control's loop that is about the tuner. It says which sound the
-// tuner needs, and adds the pitch of each channel to a picture. A tuner that
-// fails has no other effect on a picture than its own message.
+// The part of control's loop that is about the tuner. It knows which sound the
+// tuner has to hear, follows the program that hears it (tunerprogram.go), and
+// adds the pitch of each channel to a picture. A tuner that fails or is gone has
+// no other effect on a picture than its own message.
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"time"
 
-	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 const (
 	// pitchContact is the age at which a pitch says nothing about now. The
-	// feed sends one every 50 ms.
+	// tuner sends one every 50 ms.
 	pitchContact = 300 * time.Millisecond
 
 	// noteMargin is how far in cents a pitch goes beyond the middle between
@@ -25,10 +27,11 @@ const (
 	noteMargin = 5.0
 
 	// tunerPatience is how long the tuner says that it starts when the Studio
-	// isn't ready or the access isn't there. Both take a moment after somebody
-	// turned the mixer on.
+	// isn't ready, or the access or the tuner's pod isn't there. All of them take a
+	// moment after somebody turned the mixer on.
 	tunerPatience = 10 * time.Second
 
+	messageNoTuner       = "Its pod doesn't answer"
 	messageCantListen    = "The tuner isn't working. "
 	messageNothingToTune = "No free input for the tuner to listen to"
 )
@@ -49,90 +52,82 @@ type picturedPitch struct {
 	Hertz float64 `json:"hertz"`
 }
 
-// lookTuner starts and stops the tuner.
+// lookTuner starts and stops the connection to the tuner. The tuner hears the
+// sound only while it is open.
 func (c *control) lookTuner(ctx context.Context) {
-	wish, why, keep := c.wishedSound()
+	wish, from, why, keep := c.wishedSound()
 	if why == "" {
 		c.unheardSince = time.Time{}
 	} else if c.unheardSince.IsZero() {
 		c.unheardSince = time.Now()
 	}
 	c.unheardWhy = why
-	if keep || c.tuner != nil && c.tuner.wish.equal(wish) {
-		return
+	if keep {
+		wish = c.tuner.wish
+	} else {
+		c.tunedFrom = from
 	}
-	if c.tuner != nil {
+	address := ""
+	if len(wish.channels) > 0 && wish.source != "" {
+		address = c.seen.recorder.Status.TunerAddress
+		if c.tunerSince.IsZero() {
+			c.tunerSince = time.Now()
+		}
+	} else {
+		c.tunerSince = time.Time{}
+	}
+	if c.tuner != nil && (c.tuner.address != address || !c.tuner.wish.equal(wish)) {
 		c.tuner.stop()
 		c.tuner = nil
 	}
-	if len(wish.channels) > 0 && wish.source != "" {
-		c.tuner = startTuner(ctx, &c.live, c.audio, wish, c.tell, c.log)
+	if c.tuner == nil && address != "" {
+		c.tuner = startTuner(ctx, &c.live, c.transport, address, wish, c.tell)
 	}
 }
 
 // wishedSound returns what the tuner has to hear now, or that it goes on as
-// it is. why says what is missing when there is something to hear and no way
-// to get it.
-func (c *control) wishedSound() (wish tunerWish, why string, keep bool) {
+// it is. from is what a person calls the interface, and why says what is missing
+// when there is something to hear and no way to get it.
+func (c *control) wishedSound() (wish tunerWish, from, why string, keep bool) {
 	if c.seen.recorder == nil || c.seen.recorder.Spec.Tunes() == nil {
-		return tunerWish{}, "", false
+		return tunerWish{}, "", "", false
 	}
-	from := c.wired()
-	if from == nil {
-		return tunerWish{}, c.seen.blocked, false
+	room := c.wired()
+	if room == nil {
+		return tunerWish{}, "", c.seen.blocked, false
 	}
-	channels, err := tunedChannels(from, c.seen.recorder)
+	channels, err := tunedChannels(room, c.seen.recorder)
 	if err != nil {
-		return tunerWish{}, sentence(err.Error()), false
+		return tunerWish{}, "", sentence(err.Error()), false
 	}
 	if len(channels) == 0 {
-		return tunerWish{}, "", false
+		return tunerWish{}, "", "", false
 	}
-	source, err := from.ReadySource(channels[0].Source)
+	source, err := room.ReadySource(channels[0].Source)
 	if err != nil {
 		// Without a reason, studio-operator hasn't read the last edit yet. And
 		// a Studio also isn't ready when another interface of it is away.
 		var fault *studio.NotReadyError
 		unread := errors.As(err, &fault) && fault.Reason == ""
 		if c.tuner != nil && (unread || c.tuner.take().state == tunerListening) {
-			return tunerWish{}, "", true
+			return tunerWish{}, "", "", true
 		}
-		return tunerWish{}, notReady(*from, err), false
+		return tunerWish{}, "", notReady(*room, err), false
 	}
-	wish = tunerWish{source: source.Source, from: "the audio interface", channels: channels}
-	if slices.ContainsFunc(from.Spec.Sources, func(e studio.SourceEntry) bool { return e.Mixer == channels[0].Source }) {
-		wish.from = "the mixer"
+	from = "the audio interface"
+	if slices.ContainsFunc(room.Spec.Sources, func(e studio.SourceEntry) bool { return e.Mixer == channels[0].Source }) {
+		from = "the mixer"
 	}
-	return wish, "", false
+	return newTunerWish(source.Source, channels), from, "", false
 }
 
-// tunedChannels returns the channels of a session that can have a pitch, or
-// an error for a Recorder or a Studio that no session can start with. The
-// returns of an instrument are left out, because a synthesizer has a tuning of
-// its own, and so are the channels of a backing track, because nobody tunes to
-// a finished song. A session records one interface, so all of them are on one.
-func tunedChannels(from *studio.Studio, r *recording.Recorder) ([]studio.WiredChannel, error) {
-	wiring, err := studio.Resolve(from.Spec)
-	if err != nil {
-		return nil, err
+// tunerless returns why no tuner answers. The operator knows it when the pod
+// can't start.
+func (c *control) tunerless() string {
+	if ready, found := conditions.Find(c.seen.recorder.Status.Conditions, conditionTunerReady); found && ready.Status == conditions.False {
+		return ready.Message
 	}
-	channels, err := wiring.Select(r.Spec.Channels.Include, r.Spec.Channels.Exclude)
-	if err != nil {
-		return nil, err
-	}
-	if slices.ContainsFunc(channels, func(w studio.WiredChannel) bool { return w.Source != channels[0].Source }) {
-		return nil, errors.New("the channels are on several interfaces")
-	}
-	backing := from.Spec.BackingChannelNames()
-	channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(backing, w.Name) })
-	for _, instrument := range from.Spec.Instruments {
-		for _, name := range instrument.Returns {
-			// A wrong name is a fault of the Studio, and takes nothing away.
-			returns, _ := wiring.Select([]string{name}, nil)
-			channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(returns, w) })
-		}
-	}
-	return channels, nil
+	return messageNoTuner
 }
 
 // drawTuner adds the state of the tuner and the pitches to a picture. Nobody
@@ -143,6 +138,15 @@ func (c *control) drawTuner(p *picture, now time.Time) {
 	}
 	reference := c.seen.recorder.Spec.Tunes().Reference()
 	p.Tuner = &picturedTuner{State: tunerStarting, Reference: reference}
+	if c.tuner != nil {
+		if at := c.tuner.take().answeredAt; at.After(c.tunerSince) {
+			c.tunerSince = at
+		}
+	}
+	if !c.tunerSince.IsZero() && now.Sub(c.tunerSince) >= tunerPatience {
+		p.Tuner.State, p.Tuner.Message = tunerFailed, messageCantListen+c.tunerless()
+		return
+	}
 	if c.tuner == nil {
 		if from := c.wired(); from != nil {
 			if channels, err := tunedChannels(from, c.seen.recorder); err == nil && len(channels) == 0 {
@@ -155,7 +159,10 @@ func (c *control) drawTuner(p *picture, now time.Time) {
 		return
 	}
 	heard := c.tuner.take()
-	p.Tuner.State, p.Tuner.Message = heard.state, heard.message
+	p.Tuner.State = heard.state
+	if heard.state == tunerFailed {
+		p.Tuner.Message = fmt.Sprintf("The tuner can't hear %s, because %s", c.tunedFrom, heard.message)
+	}
 	if now.Sub(heard.at) > pitchContact {
 		heard.pitches = nil
 	}

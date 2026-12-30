@@ -1,6 +1,6 @@
 package main
 
-// The access of the screens to objects of the cluster. A RoleBinding in the
+// The access of the screens and the tuners to objects of the cluster. A RoleBinding in the
 // Recorder's namespace can't give it. An object for each Recorder would stay
 // behind when somebody deletes the Recorder, because an object of a
 // namespace can't own one of the cluster. So deploy/rbac.yaml has one
@@ -35,35 +35,46 @@ func heldAlone[T any](watch *informer.Collection) *T {
 }
 
 // screensThat returns the Recorders whose screen needs an access.
-//
-// Only a Recorder that owns the account of its screen is in the list.
-// Somebody else can have made one with the same name, and ensureScreen
-// refuses that one. The watch of a new account starts the pass that adds it.
 func (o *operator) screensThat(recorders []recording.Recorder, need func(recording.RecorderSpec) bool) []*recording.Recorder {
-	var screens []*recording.Recorder
-	for index := range recorders {
-		each := &recorders[index]
-		if need(each.Spec) && each.Metadata.DeletionTimestamp == nil && o.hasAccount(each) {
-			screens = append(screens, each)
-		}
-	}
-	return screens
+	return o.withAccount(recorders, screenName, need)
 }
 
-// hasAccount reports whether the account with the name of a Recorder's screen
-// is the one that the operator made for this Recorder.
-func (o *operator) hasAccount(r *recording.Recorder) bool {
+// withAccount returns the Recorders with a need for an access that have the
+// account for it. named returns the account's name.
+//
+// Only a Recorder that owns the account is in the list. Somebody else can have
+// made one with the same name, and ensureOwned refuses that one. The watch of a
+// new account starts the pass that adds it.
+func (o *operator) withAccount(recorders []recording.Recorder, named func(*recording.Recorder) string, need func(recording.RecorderSpec) bool) []*recording.Recorder {
+	var owners []*recording.Recorder
+	for index := range recorders {
+		each := &recorders[index]
+		if need(each.Spec) && each.Metadata.DeletionTimestamp == nil && o.hasAccount(each, named(each)) {
+			owners = append(owners, each)
+		}
+	}
+	return owners
+}
+
+// hasAccount reports whether the account with this name is the one that the
+// operator made for this Recorder.
+func (o *operator) hasAccount(r *recording.Recorder, name string) bool {
 	return slices.ContainsFunc(informer.CachedList[serviceAccount](o.watched.serviceAccounts.View()), func(each serviceAccount) bool {
-		return each.Namespace == r.Metadata.Namespace && each.Name == screenName(r) && ownedBy(&each, r.Metadata.UID)
+		return each.Namespace == r.Metadata.Namespace && each.Name == name && ownedBy(&each, r.Metadata.UID)
 	})
 }
 
 // bindScreens makes the accounts of these screens the subjects of a binding.
-// It does nothing without a binding.
 func (o *operator) bindScreens(held *clusterRoleBinding, screens []*recording.Recorder) error {
+	return o.bindAccounts(held, screenName, screens)
+}
+
+// bindAccounts does it for the accounts with these names. It does nothing
+// without a binding.
+func (o *operator) bindAccounts(held *clusterRoleBinding, named func(*recording.Recorder) string, owners []*recording.Recorder) error {
 	subjects := []rbacv1.Subject{}
-	for _, each := range screens {
-		subjects = append(subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: screenName(each), Namespace: each.Metadata.Namespace})
+	for _, each := range owners {
+		subjects = append(subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: named(each), Namespace: each.Metadata.Namespace})
 	}
 	slices.SortFunc(subjects, func(a, b rbacv1.Subject) int {
 		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))

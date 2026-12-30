@@ -43,8 +43,8 @@ func clusterAudio() audioAccess {
 	return newAudioAccess(audioAccessDir, (&net.Dialer{Timeout: 5 * time.Second}).DialContext)
 }
 
-// unheard is why there is no sound. because ends a sentence on the screen,
-// and the error is for the log.
+// unheard is why there is no sound. because ends a sentence on the screen, and
+// the error is for the log.
 type unheard struct {
 	because string
 	error
@@ -62,7 +62,7 @@ func reasonOf(err error) string {
 }
 
 // errNoAccess is a refusal that ends when the operator has written the role of
-// the screen.
+// the tuners.
 var errNoAccess = errors.New("the ServiceAccount has no access")
 
 // problem is an RFC 9457 document.
@@ -79,7 +79,7 @@ func (a audioAccess) open(ctx context.Context, source string) (io.ReadCloser, er
 	}
 	token, err := os.ReadFile(filepath.Join(a.directory, audioTokenFile))
 	if err != nil {
-		return nil, unheard{"the screen's pod has no token for audio-api", err}
+		return nil, unheard{"the tuner's pod has no token for audio-api", err}
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, audioAPIAddress+"/v1/audio/sources/"+url.PathEscape(source)+"/audio.wav", nil)
 	if err != nil {
@@ -122,7 +122,7 @@ func refusedSound(source string, response *http.Response) error {
 	because := "audio-api refused: " + detail
 	switch status := response.StatusCode; {
 	case status == http.StatusUnauthorized:
-		because = "audio-api doesn't accept the token of the screen's pod"
+		because = "audio-api doesn't accept the token of the tuner's pod"
 	case status == http.StatusForbidden:
 		because = "recording-operator hasn't given it access to the sound yet"
 		err = fmt.Errorf("%w: %w", errNoAccess, err)

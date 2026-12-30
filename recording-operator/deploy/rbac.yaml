@@ -74,7 +74,7 @@ rules:
     resourceNames: [recorder-control, recorder-live, recorder-tuner, recorder-layers, recorder-mute]
     verbs: [bind]
   # The operator writes the subjects of these bindings: the screens with a live
-  # view, the ones with a tuner, and the ones whose keys mute an input.
+  # view, the tuners, and the screens whose keys mute an input.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterrolebindings]
     resourceNames: [recorder-live, recorder-tuner, recorder-mute]
@@ -213,10 +213,10 @@ roleRef:
   kind: ClusterRole
   name: recorder-live
 ---
-# What `control` can also do while its Recorder has spec.tuner: hear the
-# Sources of the Studio at any time through audio-api, which asks about the
-# whole cluster. The operator writes one rule with the names of the Sources,
-# and the subjects of the binding.
+# What the tuner of a Recorder can do: hear the Sources of the Studio at any time
+# through audio-api, which asks about the whole cluster. The operator writes one
+# rule with the names of the Sources, and the subjects of the binding. They are
+# the ServiceAccounts of the tuners' pods, which no other pod uses.
 #
 # The role has no `rules` here, also not an empty list. A field that is in
 # this file belongs to whoever applies it, and each apply would then take the

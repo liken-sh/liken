@@ -1,6 +1,6 @@
 # 109, Many pods play one session
 
-Proposed on 2026-12-29. Nothing is built.
+Proposed on 2026-12-29. The first two changes of shape under "The order" are built.
 
 A studio has people who play into a mixer. We want programs to play with them:
 drums, a bass, a pad, an arpeggio over a held chord. Each program will be a pod
@@ -87,8 +87,9 @@ Some of today's code has to change its shape first. Each of these changes keeps 
 people see and hear, and lands before the feature that needs it:
 
 - **The router keeps two lists,** the connections that people asked for and the ones in the
-  kernel. Today they are one, and a clock doesn't fit in it.
-- **[The tuner leaves `control`](../recording-operator/plans/13-the-tuner-is-a-program-of-its-own.md).**
+  kernel. They were one, and a clock doesn't fit in it. Built on 2026-12-29.
+- **[The tuner leaves `control`](../recording-operator/plans/completed/13-the-tuner-is-a-program-of-its-own.md).**
+  Built on 2026-12-29.
 - **Bars and tempo get one home.** Five programs work out bars from one tempo today, each
   for itself. A song will have a list of tempos, and one place will turn it into bars.
 - **An attempt can make several layers.** Today it makes one.

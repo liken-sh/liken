@@ -1,8 +1,8 @@
 package main
 
 // How the tuner reaches audio-api, which streams the sound of a Source to an
-// authorized program. The operator mounts the files into the container
-// control of a screen's pod, and only for a Recorder with a tuner.
+// authorized program. The operator mounts the files into the tuner's pod and
+// into no other (tunerpod.go).
 
 const (
 	audioAPIAddress = "https://audio-api.liken-system.svc"
