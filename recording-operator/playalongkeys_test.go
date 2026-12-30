@@ -47,6 +47,7 @@ func (r *room) expectWithout(t *testing.T, want ...string) {
 }
 
 func TestALetterTakesAPartOutAndBringsItBack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.typeLetter("v")
@@ -70,6 +71,7 @@ func TestALetterTakesAPartOutAndBringsItBack(t *testing.T) {
 
 // The watch shows the first press only later.
 func TestPressesInARowAllCount(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		start []any
@@ -104,6 +106,7 @@ func TestPressesInARowAllCount(t *testing.T) {
 
 // The screen shows what the cluster has, and not what somebody asked for.
 func TestTheScreenShowsAPartOutOnlyWhenTheClusterDoes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.network.fail(syscall.ECONNREFUSED)
@@ -125,6 +128,7 @@ func TestTheScreenShowsAPartOutOnlyWhenTheClusterDoes(t *testing.T) {
 
 // kubectl and the keys change the same field.
 func TestSomebodyElseCanTakeAPartOut(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.typeLetter("v")
@@ -142,6 +146,7 @@ func TestSomebodyElseCanTakeAPartOut(t *testing.T) {
 // The kernel sends only the keys that do something, because a person can type a
 // password on this keyboard.
 func TestWhichKeysTheKernelSends(t *testing.T) {
+	t.Parallel()
 	off := func(r *room) {
 		r.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "playAlong") })
 	}
@@ -183,6 +188,7 @@ func TestWhichKeysTheKernelSends(t *testing.T) {
 }
 
 func TestARoomWithoutPlayAlongReadsOnlyTheSpaceBar(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		if sent, space := r.lettersSent(); sent != "" || !space {
@@ -193,6 +199,7 @@ func TestARoomWithoutPlayAlongReadsOnlyTheSpaceBar(t *testing.T) {
 
 // A kernel that refuses the mask sends every key, or none of the letters.
 func TestALetterThatNobodyAskedForDoesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.fakeKeyboard.mu.Lock()
@@ -213,6 +220,7 @@ func TestALetterThatNobodyAskedForDoesNothing(t *testing.T) {
 
 // Nothing that belongs to the song may be in the way of the space bar.
 func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*room)
@@ -265,6 +273,7 @@ func TestTheSpaceBarStartsAndEndsASessionInEveryStateOfTheBackingTrack(t *testin
 
 // The answer to a letter's patch can be minutes away.
 func TestAPatchThatHangsDoesNotDelayTheSpaceBar(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.network.loseAnswers(true)
@@ -284,6 +293,7 @@ func TestAPatchThatHangsDoesNotDelayTheSpaceBar(t *testing.T) {
 }
 
 func TestALetterNeverTouchesASession(t *testing.T) {
+	t.Parallel()
 	letters := func(r *room) {
 		for _, letter := range []string{"v", "g", "d", "b", "p", "o", "v"} {
 			r.typeLetter(letter)
@@ -309,6 +319,7 @@ func TestALetterNeverTouchesASession(t *testing.T) {
 // A letter must not count as a press, because the space bar does nothing for a
 // second after one.
 func TestTheSpaceBarWorksRightAfterALetter(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.typeLetter("v")
@@ -318,6 +329,7 @@ func TestTheSpaceBarWorksRightAfterALetter(t *testing.T) {
 }
 
 func TestTheSplitterGetsThePartsAfterItRestarts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -343,6 +355,7 @@ func TestTheSplitterGetsThePartsAfterItRestarts(t *testing.T) {
 }
 
 func TestAPutThatFailsIsSentAgain(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -365,6 +378,7 @@ func TestAPutThatFailsIsSentAgain(t *testing.T) {
 // The splitter refuses a list with a name that its model doesn't have, and
 // would leave out nothing.
 func TestTheSplitterGetsOnlyThePartsOfItsModel(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t, func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(r object) {
@@ -379,6 +393,7 @@ func TestTheSplitterGetsOnlyThePartsOfItsModel(t *testing.T) {
 
 // A program that logs keys would log what somebody types into another one.
 func TestNoKeyIsLogged(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var lines []string
 		l := presser{client: nil, log: func(line string) { lines = append(lines, line) }}
@@ -395,6 +410,7 @@ func TestNoKeyIsLogged(t *testing.T) {
 
 // The person at the keyboard sees that the key works.
 func TestALetterLightsADarkScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t, darkAfter("1m"))
 		wait(2 * time.Minute)

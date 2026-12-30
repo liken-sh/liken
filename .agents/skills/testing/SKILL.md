@@ -339,6 +339,11 @@ The jobs differ in these components:
   and checks the floor. A `lint` job runs `make test-go-lint`. On a
   workstation, `make test-go` runs the lint, the tests, and the gate
   in one process.
+- **`recording-operator`** runs its tests twice. The `go` job runs them
+  for the coverage with `make test-go-coverage`, and the `race` job with
+  the race detector with `make test-go-race`. Almost every test starts
+  with `t.Parallel()`, which works outside of the `synctest` bubble. A
+  new test there does the same, unless it sets an environment variable.
 
 Set each floor in `.testcoverage.yml` about a percentage point under
 the measured total. Some blocks run only when a goroutine reads state

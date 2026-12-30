@@ -25,6 +25,7 @@ func waveHeader(rate, channels, bits int) []byte {
 }
 
 func TestTheWaveHeader(t *testing.T) {
+	t.Parallel()
 	plain := waveHeader(48000, 18, 16)
 	odd := slices.Concat(plain[:12], []byte("LIST\x03\x00\x00\x00abc\x00"), plain[12:])
 	cases := []struct {

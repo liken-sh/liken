@@ -61,6 +61,7 @@ func (w *world) listenerClaims(t *testing.T) []resourceClaim {
 }
 
 func TestTheListenerReadsTheKeyboards(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth()
@@ -108,6 +109,7 @@ func TestTheListenerReadsTheKeyboards(t *testing.T) {
 // The access reaches every Synthesizer and Mixer of the cluster, so an account
 // that somebody else made under the screen's name must not have it.
 func TestOnlyTheScreensOwnAccountGetsTheLiveAccess(t *testing.T) {
+	t.Parallel()
 	subjects := func(w *world) []rbacv1.Subject {
 		return stored[clusterRoleBinding](t, w.api, liveAccessKind, liveRole).Subjects
 	}
@@ -137,6 +139,7 @@ func TestOnlyTheScreensOwnAccountGetsTheLiveAccess(t *testing.T) {
 }
 
 func TestLiveReady(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		before  func(*world)
@@ -176,6 +179,7 @@ func TestLiveReady(t *testing.T) {
 // A keyboard that comes back gets the listener back, without a visit of a
 // person.
 func TestTheListenerFollowsTheKeyboard(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth(without("keys"))
@@ -195,6 +199,7 @@ func TestTheListenerFollowsTheKeyboard(t *testing.T) {
 
 // Somebody who updates only the image has the old manifests.
 func TestAnOperatorWithoutTheNewAccessStillRecords(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth()
@@ -210,6 +215,7 @@ func TestAnOperatorWithoutTheNewAccessStillRecords(t *testing.T) {
 
 // Two instruments that one keyboard plays share its cable.
 func TestTwoInstrumentsShareAPort(t *testing.T) {
+	t.Parallel()
 	keys := func(node string) studio.InstrumentPort {
 		return studio.InstrumentPort{Name: "keys", Role: studio.RolePlayedFrom, Class: "midi-port", Selector: "a", MidiPort: "port", Node: node}
 	}

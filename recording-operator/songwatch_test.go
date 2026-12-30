@@ -24,6 +24,7 @@ func (d *songDesk) follow(t *testing.T) *songWatch {
 }
 
 func TestTheWatchBringsTheSong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
 		watch := d.follow(t)
@@ -39,6 +40,7 @@ func TestTheWatchBringsTheSong(t *testing.T) {
 }
 
 func TestWhatControlKnowsWithoutTheKind(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*fakeAPI, string)
@@ -63,6 +65,7 @@ func TestWhatControlKnowsWithoutTheKind(t *testing.T) {
 
 // The page keeps the song while the API server restarts.
 func TestASongStaysWhileTheWatchIsBehind(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		watch := d.follow(t)
@@ -83,6 +86,7 @@ func TestASongStaysWhileTheWatchIsBehind(t *testing.T) {
 
 // A session can't be repeated, and a song can wait.
 func TestTheSpaceBarRecordsWithoutTheSongs(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*fakeAPI)

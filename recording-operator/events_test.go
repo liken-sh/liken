@@ -12,6 +12,7 @@ import (
 // A person who describes the Recording sees what happened, and only the
 // failures are warnings.
 func TestTheEventsOfASession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)

@@ -22,6 +22,7 @@ func unreadable(armed bool) object {
 }
 
 func TestAnUnreadableRecordingStopsNoOther(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -46,6 +47,7 @@ func TestAnUnreadableRecordingStopsNoOther(t *testing.T) {
 // An edit that the operator can't read doesn't end a session, so the
 // interface still belongs to it.
 func TestAnUnreadableRecordingKeepsItsInterface(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		armed  bool

@@ -19,6 +19,7 @@ import (
 )
 
 func TestARecorderWithoutLayersHasNoneOfIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) { w.api.put(mixersKind, reportingMixer()) })
 		for _, name := range []string{"enter", "2", "m", "up", "/"} {
@@ -42,6 +43,7 @@ func TestARecorderWithoutLayersHasNoneOfIt(t *testing.T) {
 
 // The space bar of the main page needs nothing that a song needs.
 func TestTheSpaceBarNeedsNoSong(t *testing.T) {
+	t.Parallel()
 	without := func(act func(*fakeAPI)) func(*world) { return func(w *world) { act(w.api) } }
 	cases := []struct {
 		name string
@@ -116,6 +118,7 @@ func newOldRoom(t *testing.T, changes ...func(*world)) *layeredRoom {
 
 // Nothing is written until somebody changes something.
 func TestAnOldSessionOpensAsASong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newOldRoom(t)
 		r.key("enter", "down", "enter")
@@ -149,6 +152,7 @@ func TestAnOldSessionOpensAsASong(t *testing.T) {
 }
 
 func TestAnOldSessionThatNobodyCanRead(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(*fakePlayer)
@@ -182,6 +186,7 @@ func TestAnOldSessionThatNobodyCanRead(t *testing.T) {
 
 // The key works, and the page says why nothing is recorded.
 func TestATakeThatGetsNoRecording(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		act     func(*layeredRoom)
@@ -224,6 +229,7 @@ func TestATakeThatGetsNoRecording(t *testing.T) {
 
 // The answer of the create gets lost, and the take starts all the same.
 func TestATakeWhoseRecordingHasNoAnswer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter", "enter")
@@ -243,6 +249,7 @@ func TestATakeWhoseRecordingHasNoAnswer(t *testing.T) {
 
 // The page says that the room isn't saved any more only when that is true.
 func TestAnEscThatDidNotArrive(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -264,6 +271,7 @@ func TestAnEscThatDidNotArrive(t *testing.T) {
 }
 
 func TestWhatThePlayerRefuses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(*fakePlayer)
@@ -294,6 +302,7 @@ func TestWhatThePlayerRefuses(t *testing.T) {
 // A dark room of people who listen would be a surprise, and a page that somebody
 // left open lights the room for no reason.
 func TestWhenTheScreenOfASongGoesDark(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newOldRoom(t, darkAfterLayers("1m"))
 		r.key("enter", "down", "enter")
@@ -317,6 +326,7 @@ func darkAfterLayers(value string) func(*world) {
 // Somebody takes spec.layers away while a song is open. The take isn't lost, and
 // the session goes on as any other one.
 func TestLayersGoAwayInTheMiddleOfATake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter", "space")
@@ -337,6 +347,7 @@ func TestLayersGoAwayInTheMiddleOfATake(t *testing.T) {
 
 // The next press wants the opposite of the last one, whatever the mixer says.
 func TestAMuteThatTheMixerDidNotDoIsOnThePage(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.hit(keyNamed("3").code)
@@ -357,6 +368,7 @@ func TestAMuteThatTheMixerDidNotDoIsOnThePage(t *testing.T) {
 // The screen asks for a wave as soon as a page names it, and it takes a 404 for the
 // end of that wave.
 func TestAWaveIsKnownWhenAPageNamesIt(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*fakePlayer){
 		"the player plays":        func(*fakePlayer) {},
 		"the player doesn't load": func(p *fakePlayer) { p.kill() },
@@ -423,6 +435,7 @@ func wavesOf(line []byte) []string {
 }
 
 func TestAMuteOfALayerIsNoNewSongForThePlayer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newOldRoom(t)
 		r.key("enter", "down", "enter")
@@ -447,6 +460,7 @@ func TestAMuteOfALayerIsNoNewSongForThePlayer(t *testing.T) {
 // The recorder or the session ends in the middle of a take. What was saved until
 // then is a take.
 func TestTheRoomIsNotSavedAnyMoreInTheMiddleOfATake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(r *layeredRoom, key string)
@@ -482,6 +496,7 @@ func TestTheRoomIsNotSavedAnyMoreInTheMiddleOfATake(t *testing.T) {
 
 // Somebody with kubectl and somebody at the keyboard change the same Song.
 func TestKubectlChangesTheOpenSong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")

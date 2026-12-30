@@ -147,6 +147,7 @@ func (e *evening) seen() string {
 }
 
 func TestEveryKeyThatAPageShowsDoesSomething(t *testing.T) {
+	t.Parallel()
 	for name, page := range allPages() {
 		t.Run(name, func(t *testing.T) {
 			e := page(t)
@@ -191,6 +192,7 @@ func pagesWithHelp() map[string]func(t *testing.T) *evening {
 
 // The help has each key that works, and no other one.
 func TestTheHelpHasTheKeysThatWork(t *testing.T) {
+	t.Parallel()
 	for name, page := range pagesWithHelp() {
 		t.Run(name, func(t *testing.T) {
 			e := page(t)
@@ -221,6 +223,7 @@ func TestTheHelpHasTheKeysThatWork(t *testing.T) {
 
 // What the page says about the space bar, and what the space bar then does.
 func TestTheSpaceBarDoesWhatTheHeaderSays(t *testing.T) {
+	t.Parallel()
 	for name, page := range allPages() {
 		t.Run(name, func(t *testing.T) {
 			e := page(t)
@@ -246,6 +249,7 @@ func TestTheSpaceBarDoesWhatTheHeaderSays(t *testing.T) {
 func (e *evening) runs() bool { return e.p.busy() }
 
 func TestTheSpaceBarOnAnOldSession(t *testing.T) {
+	t.Parallel()
 	sounds := map[string]map[string]soundSpan{"session-uid": {"guitar": {96000, 960000}}}
 	cases := []struct {
 		name string
@@ -300,6 +304,7 @@ func TestTheSpaceBarOnAnOldSession(t *testing.T) {
 }
 
 func TestALayerWithoutItsFilesSaysSo(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar", "bass"))
 	e.f.player.Song, e.f.player.Missing = "harbor-uid", []playerMissing{{Layer: "l2", Message: "The archive has no file desk/2026-12-21-1900/bass.wav"}}
 	page, _ := e.p.draw(e.f)
@@ -309,6 +314,7 @@ func TestALayerWithoutItsFilesSaysSo(t *testing.T) {
 }
 
 func TestTheOtherInputHasItsCap(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	page, _ := e.p.draw(e.f)
 	if got := page.Rows[1].Caps; !slices.Contains(got, "I") {
@@ -318,6 +324,7 @@ func TestTheOtherInputHasItsCap(t *testing.T) {
 
 // The mute of the phone is the choice of the key S, so no digit changes it.
 func TestTheRowOfASongThatTheSplitterPlays(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	e.f.inputs[1].split = true
 	e.f.inputs[1].tracks[0].muted = new(true)

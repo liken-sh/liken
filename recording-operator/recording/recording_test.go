@@ -8,6 +8,7 @@ import (
 )
 
 func TestActive(t *testing.T) {
+	t.Parallel()
 	yes, no, now := true, false, time.Now()
 	cases := []struct {
 		name    string
@@ -35,6 +36,7 @@ func TestActive(t *testing.T) {
 // The operator's status write sends the whole object, and an empty
 // `channels` or `status` would be a change that nobody made.
 func TestAnUnsetFieldIsLeftOut(t *testing.T) {
+	t.Parallel()
 	body, err := json.Marshal(Recording{Metadata: Metadata{Name: "tuesday-practice"}, Spec: Spec{Studio: "practice-room"}})
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +48,7 @@ func TestAnUnsetFieldIsLeftOut(t *testing.T) {
 }
 
 func TestPaths(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, got, want string }{
 		{"a Recording", Path("music", "tuesday-practice"), "/apis/recording.liken.sh/v1alpha1/namespaces/music/recordings/tuesday-practice"},
 		{"the Recordings of a namespace", RecordingsIn("music"), "/apis/recording.liken.sh/v1alpha1/namespaces/music/recordings"},
@@ -64,6 +67,7 @@ func TestPaths(t *testing.T) {
 // A value that nobody can read sets no limit, because a limit that is
 // wrong would end a session that can't be repeated.
 func TestTimeLimit(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		value string
 		want  time.Duration
@@ -89,6 +93,7 @@ func TestTimeLimit(t *testing.T) {
 // A new Recording repeats every setting of the Recorder, so that a press
 // records what the Recorder says.
 func TestANewRecordingHasTheSettingsOfTheRecorder(t *testing.T) {
+	t.Parallel()
 	recorder := Recorder{Metadata: Metadata{Name: "practice", Namespace: "music"}, Spec: RecorderSpec{
 		Studio: "practice-room", Channels: Channels{Include: []string{"drums"}}, Outbox: Volume{ClaimName: "recording-outbox"},
 		Archive: Volume{ClaimName: "recordings"}, TimeZone: "Europe/Paris", MaxDuration: "4h", Screen: &Screen{ResourceClaimTemplateName: "practice-screen"},
@@ -104,6 +109,7 @@ func TestANewRecordingHasTheSettingsOfTheRecorder(t *testing.T) {
 
 // A black screen says nothing, so a value that nobody can read keeps it lit.
 func TestDarkTime(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		screen *Screen

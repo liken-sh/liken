@@ -14,6 +14,7 @@ import (
 
 // The archive must not read files that the recorder still writes.
 func TestTheArchiveWaitsUntilTheRecorderIsGone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -37,6 +38,7 @@ func TestTheArchiveWaitsUntilTheRecorderIsGone(t *testing.T) {
 // The operator writes the directory before the Job, so a new operator
 // sends the next Job to the same place.
 func TestTheDirectoryIsInTheStatusBeforeTheJobStarts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -54,6 +56,7 @@ func TestTheDirectoryIsInTheStatusBeforeTheJobStarts(t *testing.T) {
 }
 
 func TestTheArchiveDirectory(t *testing.T) {
+	t.Parallel()
 	started := time.Date(2026, 12, 22, 0, 15, 2, 0, time.UTC)
 	session := func(change func(*recording.Recording)) recording.Recording {
 		return tuesdayPractice(func(r *recording.Recording) {
@@ -88,6 +91,7 @@ func TestTheArchiveDirectory(t *testing.T) {
 }
 
 func TestTheJobFollowsTheRecordersExitStatuses(t *testing.T) {
+	t.Parallel()
 	r := tuesdayPractice(func(r *recording.Recording) { r.Status.Snapshot = &recording.Snapshot{} })
 	rules := newSessionJob(&r, testImage, "session", commandArchive).Spec.PodFailurePolicy.Rules
 	actions := map[int32]batchv1.PodFailurePolicyAction{}
@@ -105,6 +109,7 @@ func TestTheJobFollowsTheRecordersExitStatuses(t *testing.T) {
 }
 
 func TestTheVolumesOfAJob(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, command, archive string
 		volumes                []string
@@ -140,6 +145,7 @@ func TestTheVolumesOfAJob(t *testing.T) {
 // A file server that is down for a day gets a Job each hour, and the
 // session is archived when it returns.
 func TestAFailedCopyIsRepeatedForAsLongAsItTakes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -164,6 +170,7 @@ func TestAFailedCopyIsRepeatedForAsLongAsItTakes(t *testing.T) {
 }
 
 func TestTheRetryDelayGrowsToAnHour(t *testing.T) {
+	t.Parallel()
 	want := []time.Duration{1, 2, 4, 8, 16, 32, 60, 60}
 	for index, minutes := range want {
 		if got := retryDelay(index + 1); got != minutes*time.Minute {
@@ -175,6 +182,7 @@ func TestTheRetryDelayGrowsToAnHour(t *testing.T) {
 // The time of the next Job is in the status, so a new operator waits for
 // it and doesn't start over.
 func TestARestartKeepsTheRetryDelay(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -192,6 +200,7 @@ func TestARestartKeepsTheRetryDelay(t *testing.T) {
 // A name conflict doesn't go away by itself, so the next Job waits for the
 // person who fixed it.
 func TestANameConflictWaitsForAPerson(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -214,6 +223,7 @@ func TestANameConflictWaitsForAPerson(t *testing.T) {
 // The annotation also ends the wait of a failure that the operator would
 // repeat by itself.
 func TestTheRetryAnnotationStartsTheNextJobNow(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -225,6 +235,7 @@ func TestTheRetryAnnotationStartsTheNextJobNow(t *testing.T) {
 }
 
 func TestHowAJobFails(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		run    jobRun
@@ -256,6 +267,7 @@ func TestHowAJobFails(t *testing.T) {
 }
 
 func TestAJobThatCantBeScheduledSaysWhy(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -266,6 +278,7 @@ func TestAJobThatCantBeScheduledSaysWhy(t *testing.T) {
 }
 
 func TestAForeignJobStays(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(a *fakeAPI) {
@@ -302,6 +315,7 @@ func (w *world) archivedMarkers(t *testing.T) []string {
 }
 
 func TestMarkersThatChange(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		when func(*world, *testing.T)
@@ -348,6 +362,7 @@ func TestMarkersThatChange(t *testing.T) {
 // `kubectl wait` on Archived after an edit must not return before the
 // archive has the markers.
 func TestAnArchiveWithOldMarkersIsNotArchived(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -362,6 +377,7 @@ func TestAnArchiveWithOldMarkersIsNotArchived(t *testing.T) {
 
 // Each Job reads a ConfigMap of its own, and the old ones don't pile up.
 func TestAnEndedJobLeavesNoConfigMap(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -380,6 +396,7 @@ func TestAnEndedJobLeavesNoConfigMap(t *testing.T) {
 
 // A Recording that never armed has nothing to archive.
 func TestARecordingThatNeverArmedIsFinished(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		no := false

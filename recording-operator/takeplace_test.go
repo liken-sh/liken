@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheStretchesOfATake(t *testing.T) {
+	t.Parallel()
 	// The files began at the position 1000000, and the place 0 went out at the
 	// position 1480000, 10 seconds later.
 	files := filesClock{ID: 1, Cookie: 7, Position: 1480000, Frame: 480000}
@@ -45,6 +46,7 @@ func TestTheStretchesOfATake(t *testing.T) {
 }
 
 func TestOnlyABreakIsANewClock(t *testing.T) {
+	t.Parallel()
 	first := filesClock{ID: 1, Cookie: 7, Position: 48000, Frame: 0}
 	cases := []struct {
 		name string
@@ -70,6 +72,7 @@ func TestOnlyABreakIsANewClock(t *testing.T) {
 }
 
 func TestTheTimeOfTheTwoLinesGivesAPlace(t *testing.T) {
+	t.Parallel()
 	files := filesClock{ID: 1, Cookie: 7, Position: 480000, Nanoseconds: 5_000_000_000, Frame: 96000}
 	anchor, known := anchorByTime(playerState{Now: 5500, At: new(int64(1000))}, files, songRate)
 	if !known || anchor.At != 1000 || anchor.Position != 504000 || anchor.Doubt <= surePlace {

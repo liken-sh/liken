@@ -15,6 +15,7 @@ import (
 // lines that it didn't get, or it hides a clip. The test's connection holds no bytes, so the
 // recorder can send its last line only when the feed read all the others.
 func TestTheFeedReadsEveryLevelWhileTheLoopHangs(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const lines = 500
 		recorder := apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -28,6 +28,7 @@ func archivesBacking(t *testing.T) jobRun {
 }
 
 func TestTheArchiveOfTheBackingTrackFails(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -51,6 +52,7 @@ func TestTheArchiveOfTheBackingTrackFails(t *testing.T) {
 
 // The two retries of a session count apart.
 func TestTheArchiveOfTheBackingTrackIsRepeated(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -64,6 +66,7 @@ func TestTheArchiveOfTheBackingTrackIsRepeated(t *testing.T) {
 }
 
 func TestABackingTrackWithoutAudioIsNothingToArchive(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerBacking()
@@ -81,6 +84,7 @@ func TestABackingTrackWithoutAudioIsNothingToArchive(t *testing.T) {
 
 // Another Recording can have the interface for as long as this one is armed.
 func TestASessionThatNeverStartedHasNoBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerBacking()
@@ -97,6 +101,7 @@ func TestASessionThatNeverStartedHasNoBackingTrack(t *testing.T) {
 
 // Deleting a Recording keeps its audio, and that is so for the song too.
 func TestADeletedRecordingArchivesItsBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -111,6 +116,7 @@ func TestADeletedRecordingArchivesItsBackingTrack(t *testing.T) {
 }
 
 func TestADiscardDeletesTheBackingTrackToo(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		before  func(*testing.T, *world)

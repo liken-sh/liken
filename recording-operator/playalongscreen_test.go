@@ -31,6 +31,7 @@ func leavesOut(parts ...any) func(*world) {
 
 // The song in each example of the screen is what a room shows.
 func TestTheExamplesOfTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	says := func(line int) func(*testing.T, *room) {
 		return func(_ *testing.T, r *room) { r.recorders.splitter.says(line) }
 	}
@@ -91,6 +92,7 @@ func startingAfter(delay float64) string {
 }
 
 func TestTheSecondsUntilASongIsHeard(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -119,6 +121,7 @@ func TestTheSecondsUntilASongIsHeard(t *testing.T) {
 
 // Nobody told a new control when the song began, so it says only the delay.
 func TestAControlThatStartsDuringTheWaitSaysNoSeconds(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -135,6 +138,7 @@ func TestAControlThatStartsDuringTheWaitSaysNoSeconds(t *testing.T) {
 
 // Green means that somebody can hear the song again later.
 func TestTheBackingTrackIsSavedOnlyWhileARecorderSavesIt(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*room)
@@ -167,6 +171,7 @@ func TestTheBackingTrackIsSavedOnlyWhileARecorderSavesIt(t *testing.T) {
 }
 
 func TestWhatTheScreenSaysWithoutASplitter(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(*testing.T, *room)
@@ -212,6 +217,7 @@ func TestWhatTheScreenSaysWithoutASplitter(t *testing.T) {
 // The Recorder has the choice at once, and the player hears it only when the
 // splitter has it too.
 func TestAPartIsOutWhenTheSplitterSaysSo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -232,6 +238,7 @@ func TestAPartIsOutWhenTheSplitterSaysSo(t *testing.T) {
 
 // The operator has nothing to do when a key takes a part out.
 func TestAPartThatIsOutIsNoNewsForTheOperator(t *testing.T) {
+	t.Parallel()
 	before, errBefore := readSplitterState([]byte(`{"state":"playing","parts":[{"name":"vocals","key":"v","out":false}]}`))
 	after, errAfter := readSplitterState([]byte(`{"state":"playing","parts":[{"name":"vocals","key":"v","out":true}]}`))
 	if errBefore != nil || errAfter != nil || before.differs(after) {
@@ -241,6 +248,7 @@ func TestAPartThatIsOutIsNoNewsForTheOperator(t *testing.T) {
 
 // The screen shows only the name of a part without a key.
 func TestAPartWithoutALetterHasNoKeyOnTheScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -258,6 +266,7 @@ func TestAPartWithoutALetterHasNoKeyOnTheScreen(t *testing.T) {
 // The screen shows the message as it is, so it says by itself that nobody hears
 // the song. The splitter's own words don't.
 func TestTheMessageOfABackingTrackThatFailed(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, said, want string }{
 		{"a cause", "PipeWire has no node named mixer", "Can't play the song. PipeWire has no node named mixer"},
 		{"a step that failed", "reading /model/model.json: No such file", "Can't play the song: reading /model/model.json: No such file"},
@@ -281,6 +290,7 @@ func TestTheMessageOfABackingTrackThatFailed(t *testing.T) {
 
 // A line with tracks and without the song would move the rows of the screen.
 func TestTheBackingTrackStaysWhileTheSessionIsUnknown(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.startSession()
@@ -294,6 +304,7 @@ func TestTheBackingTrackStaysWhileTheSessionIsUnknown(t *testing.T) {
 }
 
 func TestALineWithoutPlayAlong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) { w.addPhone() })
 		if strings.Contains(r.line(t), "playAlong") {
@@ -322,6 +333,7 @@ func backingLine(changes object) string {
 // The splitter sends up to twenty lines a second, and a screen that gets fewer
 // must not lose the highest level.
 func TestTheLevelOfTheBackingTrackIsTheHighestSinceTheLineBefore(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		s := r.recorders.splitter
@@ -341,6 +353,7 @@ func TestTheLevelOfTheBackingTrackIsTheHighestSinceTheLineBefore(t *testing.T) {
 
 // A song from a phone sounds like any other sound that isn't an instrument.
 func TestABackingTrackKeepsALitScreenOn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t, darkAfter("1m"))
 		s := r.recorders.splitter
@@ -357,6 +370,7 @@ func TestABackingTrackKeepsALitScreenOn(t *testing.T) {
 }
 
 func TestAFailedSplitterLightsNoScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t, darkAfter("1m"))
 		wait(2 * time.Minute)

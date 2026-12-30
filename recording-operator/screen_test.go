@@ -75,6 +75,7 @@ func expectScreen(t *testing.T, r recording.Recorder, status conditions.Status, 
 var screenObjects = []string{accountsKind, roleBindingsKind, deploymentsKind}
 
 func TestAScreenGetsItsDeploymentAndItsAccess(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t)
@@ -99,6 +100,7 @@ func TestAScreenGetsItsDeploymentAndItsAccess(t *testing.T) {
 // The two containers share one claim, and only control can use the API
 // server.
 func TestTheScreensPodSplitsTheHardwareAndTheAccess(t *testing.T) {
+	t.Parallel()
 	template := newScreenDeployment(new(practice()), testImages).Spec.Template.Spec
 	cases := []struct {
 		container, image string
@@ -141,6 +143,7 @@ func TestTheScreensPodSplitsTheHardwareAndTheAccess(t *testing.T) {
 // the keyboard doesn't have it. The pod also stays as it is when somebody turns
 // the tuner on, because another one would restart the screen.
 func TestATunerChangesNothingInTheScreensPod(t *testing.T) {
+	t.Parallel()
 	plain := newScreenDeployment(new(practice()), testImages)
 	tuned := newScreenDeployment(new(practice(tuning)), testImages)
 	if !reflect.DeepEqual(tuned, plain) {
@@ -152,6 +155,7 @@ func TestATunerChangesNothingInTheScreensPod(t *testing.T) {
 }
 
 func TestScreenReady(t *testing.T) {
+	t.Parallel()
 	scheduled := object{"type": "PodScheduled", "status": "True"}
 	cases := []struct {
 		name   string
@@ -185,6 +189,7 @@ func TestScreenReady(t *testing.T) {
 // The Deployment replaces a pod that the kubelet ended, and the old pod
 // can stay for a while.
 func TestAnEndedPodDoesntDescribeTheScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t)
@@ -195,6 +200,7 @@ func TestAnEndedPodDoesntDescribeTheScreen(t *testing.T) {
 }
 
 func TestARecorderWithoutAScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t, func(r *recording.Recorder) { r.Spec.Screen = nil })
@@ -206,6 +212,7 @@ func TestARecorderWithoutAScreen(t *testing.T) {
 }
 
 func TestTheScreenIsRemovedWithItsField(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t)
@@ -221,6 +228,7 @@ func TestTheScreenIsRemovedWithItsField(t *testing.T) {
 }
 
 func TestWhatReplacesTheDeployment(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		act    func(object)
@@ -258,6 +266,7 @@ func TestWhatReplacesTheDeployment(t *testing.T) {
 // Each of these could be somebody else's, and a RoleBinding for their
 // account would give it access that nobody asked for.
 func TestAnObjectOfSomebodyElseKeepsItsName(t *testing.T) {
+	t.Parallel()
 	for _, resource := range screenObjects {
 		for _, labels := range []object{nil, {labelManagedBy: componentName}} {
 			name := resource
@@ -280,6 +289,7 @@ func TestAnObjectOfSomebodyElseKeepsItsName(t *testing.T) {
 }
 
 func TestARefusedDeploymentIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[deploymentsKind] = true
@@ -294,6 +304,7 @@ func TestARefusedDeploymentIsReported(t *testing.T) {
 // A quota on pods refuses the Deployment controller, and only the
 // Deployment says so.
 func TestARefusedPodIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t)
@@ -306,6 +317,7 @@ func TestARefusedPodIsReported(t *testing.T) {
 }
 
 func TestAnUnknownScreenImageStopsOnlyTheScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.images = images{own: testOwnImage, recorder: testImage, screenProblem: errors.New("set " + screenImageVariable)}
@@ -318,6 +330,7 @@ func TestAnUnknownScreenImageStopsOnlyTheScreen(t *testing.T) {
 
 // A session belongs to nobody but itself.
 func TestDeletingARecorderLeavesTheSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(recordersKind, practice())
@@ -329,6 +342,7 @@ func TestDeletingARecorderLeavesTheSession(t *testing.T) {
 }
 
 func TestTheScreensNameFits(t *testing.T) {
+	t.Parallel()
 	r := practice(func(r *recording.Recorder) { r.Metadata.Name = strings.Repeat("a", 253) })
 	other := practice(func(r *recording.Recorder) { r.Metadata.Name = strings.Repeat("a", 252) + "b" })
 	if got := screenName(&r); len(got) > maxChildName || got == screenName(&other) {

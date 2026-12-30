@@ -33,6 +33,7 @@ import (
 const overviewName = "overview.jsonl"
 
 func TestWhoPlayedInASession(t *testing.T) {
+	t.Parallel()
 	path, stretches := os.Getenv("WHO_PLAYED"), os.Getenv("WHO_PLAYED_AT")
 	if path == "" {
 		t.Skip("WHO_PLAYED has no session")
@@ -333,6 +334,7 @@ func monoHeader(rate, size int) []byte {
 }
 
 func TestWhoPlayedReadsTheFilesOfASession(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, extension, path string }{
 		{"WAV files", ".wav", ""},
 		{"an overview in the directory", overviewName, ""},

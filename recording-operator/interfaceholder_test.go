@@ -31,6 +31,7 @@ func (w *world) choir(t *testing.T) recording.Recording {
 }
 
 func TestAnInterfaceRecordsOneSessionAtATime(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -46,6 +47,7 @@ func TestAnInterfaceRecordsOneSessionAtATime(t *testing.T) {
 // Kubernetes gives a claim's device back when no pod uses the claim, so the
 // interface is free for a moment while the operator replaces a pod.
 func TestAWaitingRecordingCantTakeTheInterfaceOfAReplacedPod(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -61,6 +63,7 @@ func TestAWaitingRecordingCantTakeTheInterfaceOfAReplacedPod(t *testing.T) {
 // The recorder writes what is in its memory while its pod stops, and it
 // has the interface until then.
 func TestAnEndedRecordingHoldsTheInterfaceUntilItsPodIsGone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -76,6 +79,7 @@ func TestAnEndedRecordingHoldsTheInterfaceUntilItsPodIsGone(t *testing.T) {
 }
 
 func TestAnArmedRecordingHoldsAnUnpluggedInterface(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -91,6 +95,7 @@ func TestAnArmedRecordingHoldsAnUnpluggedInterface(t *testing.T) {
 // The UID decides when two snapshots have the same time, so exactly one of
 // the two goes first.
 func TestTwoSnapshotsOfTheSameTimeHaveAnOrder(t *testing.T) {
+	t.Parallel()
 	a := &recording.Recording{Metadata: recording.Metadata{UID: "a"}, Status: recording.Status{Snapshot: &recording.Snapshot{}}}
 	b := &recording.Recording{Metadata: recording.Metadata{UID: "b"}, Status: recording.Status{Snapshot: &recording.Snapshot{}}}
 	if !earlier(a, b) || earlier(b, a) {

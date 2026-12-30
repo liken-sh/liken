@@ -30,6 +30,7 @@ func (w *world) pulling() {
 // A Job for this session would need the outbox claim, and the scheduler
 // may have refused the recorder's pod because that claim doesn't exist.
 func TestASessionWhosePodWasNeverScheduledNeedsNoJob(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		end  func(*world)
@@ -61,6 +62,7 @@ func TestASessionWhosePodWasNeverScheduledNeedsNoJob(t *testing.T) {
 // The recorder makes the session's directory when it starts. Without one,
 // the session has no audio if no recorder ran, and has lost it otherwise.
 func TestWhatAMissingOutboxDirectoryMeans(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world, *testing.T)
@@ -126,6 +128,7 @@ func TestWhatAMissingOutboxDirectoryMeans(t *testing.T) {
 // The kubelet can refuse a pod before it starts a container, so such a
 // pod leaves no audio.
 func TestAPodThatTheKubeletRefusedLeavesNoAudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(*fakeAPI) { w.cluster.unplugged = true })

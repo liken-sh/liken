@@ -19,6 +19,7 @@ func (w *world) gone(t *testing.T) {
 // Deleting an armed Recording ends its session, and the object stays until
 // the archive has every file.
 func TestADeletedRecordingIsArchivedFirst(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -34,6 +35,7 @@ func TestADeletedRecordingIsArchivedFirst(t *testing.T) {
 }
 
 func TestADeletionOfAFinishedRecording(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -49,6 +51,7 @@ func TestADeletionOfAFinishedRecording(t *testing.T) {
 
 // Nothing was created for this Recording, so it needs no finalizer.
 func TestADeletionOfAWaitingRecording(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(sourcesKind, readySource(withMute(true)))
@@ -59,6 +62,7 @@ func TestADeletionOfAWaitingRecording(t *testing.T) {
 }
 
 func TestAFailedArchiveHoldsADeletion(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -74,6 +78,7 @@ func TestAFailedArchiveHoldsADeletion(t *testing.T) {
 }
 
 func TestDiscardedAudioIsDeletedAndNotArchived(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		// before is what happened to the session when the person deletes it.
@@ -110,6 +115,7 @@ func TestDiscardedAudioIsDeletedAndNotArchived(t *testing.T) {
 // The annotation counts only with the value true and only for a deleted
 // Recording, so a mistake doesn't lose a session.
 func TestTheDiscardAnnotationAlone(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		end  func(*world)
@@ -139,6 +145,7 @@ func TestTheDiscardAnnotationAlone(t *testing.T) {
 
 // The archive has every file, so there is nothing to discard.
 func TestADiscardOfAnArchivedSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -154,6 +161,7 @@ func TestADiscardOfAnArchivedSession(t *testing.T) {
 }
 
 func TestAFailedDiscardIsRepeated(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -170,6 +178,7 @@ func TestAFailedDiscardIsRepeated(t *testing.T) {
 // and the outbox claim goes with the namespace. The finalizer could only
 // keep the namespace forever.
 func TestANamespaceThatIsDeletedIsNotHeld(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -184,6 +193,7 @@ func TestANamespaceThatIsDeletedIsNotHeld(t *testing.T) {
 // no other one in a namespace that is being deleted. A person could no
 // longer fix the failure either.
 func TestANamespaceIsNotHeldAfterAFailedArchive(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		run  func(*testing.T) jobRun

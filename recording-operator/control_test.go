@@ -202,6 +202,7 @@ func (r *room) expectRecordings(t *testing.T, created, armed int) {
 }
 
 func TestAPressStartsASession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.expectPicture(t, stateReady)
@@ -221,6 +222,7 @@ func TestAPressStartsASession(t *testing.T) {
 // A session belongs to whoever is in the room, so the press ends the one on
 // the screen, whoever created it.
 func TestAPressInEachState(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, state string
 		before      func(*room)
@@ -273,6 +275,7 @@ func TestAPressInEachState(t *testing.T) {
 // Nobody wants a session that starts and ends with one movement of the
 // hand, or two sessions.
 func TestADoublePressIsOnePress(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		gap  time.Duration
@@ -300,6 +303,7 @@ func TestADoublePressIsOnePress(t *testing.T) {
 // While the watch hasn't shown the result of a press, a second press can't
 // know what it would do.
 func TestAPressWaitsForTheResultOfTheLast(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.freeze(true)
@@ -319,6 +323,7 @@ func TestAPressWaitsForTheResultOfTheLast(t *testing.T) {
 // A person who sees the red border stay presses again, and must not start
 // another session with that.
 func TestASecondPressToStopStartsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -335,6 +340,7 @@ func TestASecondPressToStopStartsNothing(t *testing.T) {
 // the API server itself, and the session that the screen never showed is
 // what that press wanted.
 func TestTheKeyWorksAgainWithoutTheWatch(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.freeze(true)
@@ -353,6 +359,7 @@ func TestTheKeyWorksAgainWithoutTheWatch(t *testing.T) {
 }
 
 func TestAPressWhileTheAPIServerIsAwayIsNeverSentLater(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.server.SetDown(true)
@@ -373,6 +380,7 @@ func TestAPressWhileTheAPIServerIsAwayIsNeverSentLater(t *testing.T) {
 
 // The API server can carry out a request whose answer gets lost.
 func TestALostAnswerDoesntStartASecondSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.change(func(a *fakeAPI) { a.mute, a.frozen = true, true })
@@ -395,6 +403,7 @@ func TestALostAnswerDoesntStartASecondSession(t *testing.T) {
 // The session ended although the answer got lost, and the watch shows that.
 // Somebody who is still told to press again would start a new session.
 func TestAStopWhoseAnswerGotLost(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -412,6 +421,7 @@ func TestAStopWhoseAnswerGotLost(t *testing.T) {
 // Here the watch is behind too, so the person sees the session go on and is
 // told to press again. That press wants the end that has happened already.
 func TestASecondPressAfterALostStopStartsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -445,6 +455,7 @@ func TestASecondPressAfterALostStopStartsNothing(t *testing.T) {
 // A request that never arrived leaves the session as it is, and the next
 // press ends it.
 func TestAStopThatNeverArrivedCanBeRepeated(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -463,6 +474,7 @@ func TestAStopThatNeverArrivedCanBeRepeated(t *testing.T) {
 // create a session that waits for the one that nobody sees here, because it
 // would start by itself when the other one ends.
 func TestAPressWhileASessionIsUnseenStartsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.freeze(true)
@@ -481,6 +493,7 @@ func TestAPressWhileASessionIsUnseenStartsNothing(t *testing.T) {
 
 // Without the operator, nothing records and nothing reports why.
 func TestASessionThatNobodyPicksUp(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.stop()
@@ -495,6 +508,7 @@ func TestASessionThatNobodyPicksUp(t *testing.T) {
 }
 
 func TestARefusedPressIsExplained(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.change(func(a *fakeAPI) { a.overQuota[recordingsKind] = true })
@@ -511,6 +525,7 @@ func TestARefusedPressIsExplained(t *testing.T) {
 // A Recording without a Studio would wait, and start by itself when
 // somebody fixes the Studio.
 func TestAPressThatCantStartASessionCreatesNothing(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(*world)
@@ -547,6 +562,7 @@ func mixerOff(s *studio.Studio) {
 // A Recording that waits for the mixer would start by itself when somebody
 // turns it on, days later and for another reason.
 func TestAPressWhileTheMixerIsOffStartsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
 		r.expectNoStart(t, "Turn the mixer on")
@@ -581,6 +597,7 @@ func (r *room) expectNoStart(t *testing.T, words ...string) {
 // The watch can be behind, and the press then finds out more than the
 // screen shows.
 func TestAPressThatFindsTheMixerOffSaysSo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.api.freeze(true)
@@ -606,6 +623,7 @@ func TestAPressThatFindsTheMixerOffSaysSo(t *testing.T) {
 
 // The advice about the mixer is wrong for a fault that it doesn't fix.
 func TestAStudioWithAnotherFaultRepeatsIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
@@ -619,6 +637,7 @@ func TestAStudioWithAnotherFaultRepeatsIt(t *testing.T) {
 // Any interface of a Studio keeps it from being ready, and the person has to
 // know which mixer to look at.
 func TestAStudioWithTwoInterfacesNamesTheOneThatIsAway(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.api.put(studiosKind, practiceRoom(mixerOff, func(s *studio.Studio) {
@@ -631,6 +650,7 @@ func TestAStudioWithTwoInterfacesNamesTheOneThatIsAway(t *testing.T) {
 }
 
 func TestAKeyboardThatIsGoneIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.setAbsent(true)
@@ -641,6 +661,7 @@ func TestAKeyboardThatIsGoneIsReported(t *testing.T) {
 
 // The screen shows Unknown after 5 seconds without a line.
 func TestThePictureIsRepeated(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.mu.Lock()
@@ -658,6 +679,7 @@ func TestThePictureIsRepeated(t *testing.T) {
 // Each example is what a room shows, so the program that draws is tested
 // with the lines that it will get.
 func TestTheExamplesOfTheScreen(t *testing.T) {
+	t.Parallel()
 	saved := func(w *world) { w.addEnded(lastSaved, "practice-room/2026-12-21-1740") }
 	ended := func(state string) func(*world) {
 		return func(w *world) { w.addEnded(state, "practice-room/2026-12-21-1915") }

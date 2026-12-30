@@ -62,6 +62,7 @@ func partsPage() map[string]func(t *testing.T) *evening {
 }
 
 func TestWhatEveryKeyOfAPageAsksFor(t *testing.T) {
+	t.Parallel()
 	pages := allPages()
 	maps.Copy(pages, listeningPages())
 	maps.Copy(pages, partsPage())

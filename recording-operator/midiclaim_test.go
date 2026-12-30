@@ -89,6 +89,7 @@ func (w *world) recorderFile(t *testing.T) string {
 }
 
 func TestTheRecorderGetsThePortsOfAnInstrument(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth()
@@ -143,6 +144,7 @@ func addSecondSynth(s *studio.Studio) {
 // A machine has four virtual cables. A second one for the same keyboard
 // could be the one that is missing, and then the session has no notes.
 func TestTwoInstrumentsOfASessionShareTheirKeyboard(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth(addSecondSynth)
@@ -172,6 +174,7 @@ func TestTwoInstrumentsOfASessionShareTheirKeyboard(t *testing.T) {
 
 // Without the keyboard, both instruments miss it.
 func TestTwoInstrumentsMissTheirKeyboard(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth(addSecondSynth, without("keys"), func(s *studio.Studio) {
@@ -188,6 +191,7 @@ func TestTwoInstrumentsMissTheirKeyboard(t *testing.T) {
 // The report says what became of the notes, and the audio is archived in
 // every case.
 func TestWhatTheArchiveSaysAboutTheNotes(t *testing.T) {
+	t.Parallel()
 	r := new(tuesdayPractice())
 	r.Status.Conditions = []conditions.Condition{notesCaptured(conditions.True, waiting{reasonSavingNotes, ""})}
 	cases := []struct {
@@ -215,6 +219,7 @@ func TestWhatTheArchiveSaysAboutTheNotes(t *testing.T) {
 // The recorder refuses a session file with one wrong field, and then
 // nothing is recorded.
 func TestTheSessionFileHasNothingThatTheRecorderRefuses(t *testing.T) {
+	t.Parallel()
 	ports := practicePorts()
 	twice := ports[1]
 	twice.Name = "keys"
@@ -232,6 +237,7 @@ func TestTheSessionFileHasNothingThatTheRecorderRefuses(t *testing.T) {
 
 // A Studio without instruments gives the same objects as before.
 func TestASessionWithoutInstrumentsSaysNothingAboutNotes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -247,6 +253,7 @@ func TestASessionWithoutInstrumentsSaysNothingAboutNotes(t *testing.T) {
 // The audio starts in every one of these cases. The time is the longest that
 // a person waits for it.
 func TestTheAudioNeverWaitsForMIDI(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world)
@@ -334,6 +341,7 @@ func practicePorts() []recording.Port {
 // Every change of a port during the session, and a new process of the
 // operator, leave the pod as it is.
 func TestARecorderIsNeverReplacedForMIDI(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth(without("keys"))
@@ -359,6 +367,7 @@ func TestARecorderIsNeverReplacedForMIDI(t *testing.T) {
 // While the mixer is off, no pod can start, and one without MIDI would only
 // lose the notes.
 func TestAPodThatWaitsForTheMixerKeepsItsPorts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth()
@@ -376,6 +385,7 @@ func TestAPodThatWaitsForTheMixerKeepsItsPorts(t *testing.T) {
 // After one pod that couldn't start, the session has no second try, also
 // with a new process of the operator. It would delay the audio again.
 func TestASessionThatGaveUpOnMIDIStaysWithoutIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth()
@@ -395,6 +405,7 @@ func TestASessionThatGaveUpOnMIDIStaysWithoutIt(t *testing.T) {
 
 // The image can take minutes, and the claims are ready by then.
 func TestAPodThatPullsItsImageKeepsItsPorts(t *testing.T) {
+	t.Parallel()
 	r := new(tuesdayPractice(func(r *recording.Recording) { r.Status.Snapshot = &recording.Snapshot{Source: sourceName} }))
 	c := &cluster{sources: map[string]audioSource{sourceName: readySource()}}
 	base := func(ready, reason string) *pod {
@@ -432,6 +443,7 @@ func TestAPodThatPullsItsImageKeepsItsPorts(t *testing.T) {
 // A session can have two keyboards that the Studio calls keys, one for each
 // instrument.
 func TestEachPortHasARequestOfItsOwn(t *testing.T) {
+	t.Parallel()
 	names := requestNames{}
 	var got []string
 	for _, port := range []string{"keys", "keys", "Keys", "keys-2", "Grand Piano (left)", "", strings.Repeat("k", 80)} {
@@ -450,6 +462,7 @@ func TestEachPortHasARequestOfItsOwn(t *testing.T) {
 // of a request. A request whose own variable is one of these would get the
 // device of another port, or give its own away.
 func TestNoRequestHasTheVariableOfAnother(t *testing.T) {
+	t.Parallel()
 	numbered := regexp.MustCompile(`_[0-9]+$`)
 	for _, ports := range [][]string{
 		{"keys-1", "keys"}, {"keys", "keys-1"}, {"keys", "keys", "keys-2"}, {"keys-1-2", "keys-1", "keys 1"}, {"1", "2"}, {"-1", "keys-1-"},
@@ -468,6 +481,7 @@ func TestNoRequestHasTheVariableOfAnother(t *testing.T) {
 
 // Both programs read the examples of recorder/testdata.
 func TestTheExamplesWithNotes(t *testing.T) {
+	t.Parallel()
 	text := readTestdata(t, "session-instruments.json")
 	var file sessionFile
 	decoder := json.NewDecoder(strings.NewReader(text))

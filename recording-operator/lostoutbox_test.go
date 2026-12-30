@@ -9,6 +9,7 @@ import (
 )
 
 func TestDiscardingWithoutTheOutboxClaim(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world)
@@ -36,6 +37,7 @@ func TestDiscardingWithoutTheOutboxClaim(t *testing.T) {
 // The scheduler refuses the discard's pod, and says so again when the claim
 // is gone.
 func TestAnOutboxClaimThatGoesAwayDuringADiscard(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -57,6 +59,7 @@ func TestAnOutboxClaimThatGoesAwayDuringADiscard(t *testing.T) {
 // The claim can come back from a backup, so only a person can give up the
 // audio.
 func TestALostOutboxClaimHoldsTheRecording(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)

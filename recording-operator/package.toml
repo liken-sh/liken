@@ -18,14 +18,20 @@ components = ["brand", "fonts", "kubernetes", "notices", "studio-operator", "too
 [docs]
 prefix = "recording"
 
-# gofmt, go vet, go mod tidy, the tests with the race detector, and the
-# coverage threshold in .testcoverage.yml.
+# gofmt, go vet, go mod tidy, the tests, and the coverage threshold in
+# .testcoverage.yml.
 [[jobs]]
 name = "go"
 toolchain = "go"
-run = "make test-go"
-timeout = 15
+run = "make test-go-coverage"
 coverage = ["coverage.out"]
+
+# The same tests with the race detector, which makes them about five times as
+# slow.
+[[jobs]]
+name = "race"
+toolchain = "go"
+run = "make test-go-race"
 
 # The links, the generated reference pages and skills, and the site build.
 [[jobs]]

@@ -9,6 +9,7 @@ import (
 // The page, the operator, and the conductor's follow-clock together: a key starts the
 // clock, and the page shows the bar that the conductor plays.
 func TestAKeyStartsTheConductor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.addPhone()
@@ -43,6 +44,7 @@ func TestAKeyStartsTheConductor(t *testing.T) {
 // The conductor's pod is new, and the startAt of last night is still in the spec.
 // Nobody pressed J today.
 func TestNobodyIsToldOfTheStartOfLastNight(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.addPhone()
@@ -79,6 +81,7 @@ func TestNobodyIsToldOfTheStartOfLastNight(t *testing.T) {
 
 // J twice within a moment, with the real operator and follow-clock.
 func TestAQuickPairOfJStartsTheConductor(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.addPhone()

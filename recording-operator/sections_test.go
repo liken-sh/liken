@@ -15,6 +15,7 @@ func withFlags(layers ...string) recording.Song {
 }
 
 func TestASongWithTheOldNameOfItsSections(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		keys  []string
@@ -42,6 +43,7 @@ func TestASongWithTheOldNameOfItsSections(t *testing.T) {
 
 // A merge patch keeps a field that it doesn't name.
 func TestTheOldNameOfTheSectionsIsGoneAfterAnEdit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
 		song := aNewSong()
@@ -56,6 +58,7 @@ func TestTheOldNameOfTheSectionsIsGoneAfterAnEdit(t *testing.T) {
 }
 
 func TestASessionFileHasTheSectionsUnderTheirNewName(t *testing.T) {
+	t.Parallel()
 	song := withFlags("guitar")
 	if got := songInSession(&song, "earlier-uid").Sections; len(got) != 1 || got[0].Name != "chorus" {
 		t.Errorf("the file has %+v, want the chorus", got)

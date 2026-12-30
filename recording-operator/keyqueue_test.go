@@ -11,6 +11,7 @@ import (
 )
 
 func TestWhichPressesTheKeyboardSends(t *testing.T) {
+	t.Parallel()
 	press := func(code uint16) []byte { return keyRecord(keyEvent, code, keyPressed) }
 	hold := func(code uint16) []byte { return keyRecord(keyEvent, code, keyRepeated) }
 	letGo := func(code uint16) []byte { return keyRecord(keyEvent, code, keyReleased) }
@@ -54,6 +55,7 @@ func all(q *keyQueue) []keyPress {
 }
 
 func TestTheKeysStayInOrderWithThePageThatWasOpen(t *testing.T) {
+	t.Parallel()
 	q := newKeyQueue()
 	q.want("main", []uint16{28})
 	q.add(keyPress{code: 28})
@@ -68,6 +70,7 @@ func TestTheKeysStayInOrderWithThePageThatWasOpen(t *testing.T) {
 }
 
 func TestTheSpaceBarAlwaysHasRoom(t *testing.T) {
+	t.Parallel()
 	q := newKeyQueue()
 	q.want("main", []uint16{28})
 	for range 3 * keyRoom {
@@ -81,6 +84,7 @@ func TestTheSpaceBarAlwaysHasRoom(t *testing.T) {
 }
 
 func TestTheQueueTellsTheReaderOnlyAboutOtherKeys(t *testing.T) {
+	t.Parallel()
 	q := newKeyQueue()
 	q.want("main", []uint16{28, 12})
 	<-q.changed
@@ -91,6 +95,7 @@ func TestTheQueueTellsTheReaderOnlyAboutOtherKeys(t *testing.T) {
 }
 
 func TestTheKeyboardFillsTheQueue(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		fake, q := &fakeKeyboard{}, newKeyQueue()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -117,6 +122,7 @@ func TestTheKeyboardFillsTheQueue(t *testing.T) {
 }
 
 func TestAPartNeverTakesAKeyOfTheMainPage(t *testing.T) {
+	t.Parallel()
 	_, taken := codeOfPart("m")
 	code, free := codeOfPart("b")
 	if taken || !free || code != keyCodes["b"] {

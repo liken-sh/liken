@@ -12,6 +12,7 @@ import (
 
 // Somebody else changes the same Song between a key and its write.
 func TestAChangeIsMadeAgainOnANewerSong(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar", "bass"))
 	e.holding = true
 	e.key("1", "-")
@@ -35,6 +36,7 @@ func TestAChangeIsMadeAgainOnANewerSong(t *testing.T) {
 
 // The schema refuses some changes, such as another Recording for a take.
 func TestTheClusterTakesEveryWrite(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(-1)
@@ -56,6 +58,7 @@ func TestTheClusterTakesEveryWrite(t *testing.T) {
 }
 
 func TestAnEditCanBeMadeTwice(t *testing.T) {
+	t.Parallel()
 	take := recording.Take{ID: "t2", Number: 1, Layer: "l2", Inputs: []string{"bass"}, Frames: new(int64(48000))}
 	edits := map[string]songEdit{
 		"a mute": muteLayer("l1", true), "a solo": soloLayer("l1", true), "another take": chooseTake("l1", "t1"), "a take thrown away": throwAway("t1", true),
@@ -78,6 +81,7 @@ func TestAnEditCanBeMadeTwice(t *testing.T) {
 }
 
 func TestATakeIsSentUntilItLandsAndAnotherKeyIsNot(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.refusing = true
 	e.key("space")
@@ -97,6 +101,7 @@ func TestATakeIsSentUntilItLandsAndAnotherKeyIsNot(t *testing.T) {
 }
 
 func TestACreateWhoseAnswerIsLost(t *testing.T) {
+	t.Parallel()
 	e := newSongOpened(t)
 	e.holding = true
 	e.takeOf(2*time.Second, "guitar")
@@ -110,6 +115,7 @@ func TestACreateWhoseAnswerIsLost(t *testing.T) {
 }
 
 func TestATakeOfAClosedSongStillLands(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.refusing = true
 	e.key("space")
@@ -125,6 +131,7 @@ func TestATakeOfAClosedSongStillLands(t *testing.T) {
 }
 
 func TestADeletedSongComesBackWithTheNextTake(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.f.songs = nil
 	e.wait(time.Second)
@@ -147,6 +154,7 @@ func session(tracks ...string) recording.Recording {
 }
 
 func TestASessionOpensAsASongThatNobodyWrote(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	e.f.sessions = []recording.Recording{session("guitar", "bass", "overhead-left", "overhead-right")}
 	e.key("enter", "down", "enter")
@@ -172,6 +180,7 @@ func TestASessionOpensAsASongThatNobodyWrote(t *testing.T) {
 }
 
 func TestWhichSessionsCanBecomeASong(t *testing.T) {
+	t.Parallel()
 	good := session("guitar")
 	other := func(set func(*recording.Recording)) recording.Recording {
 		r := session("guitar")
@@ -193,6 +202,7 @@ func TestWhichSessionsCanBecomeASong(t *testing.T) {
 }
 
 func TestANewSongHasTheClickOfTheLastOne(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	before, last := withChorus("guitar"), withChorus("guitar")
 	last.Metadata.UID, last.Metadata.CreationTimestamp = "last", new(e.f.now)
@@ -205,6 +215,7 @@ func TestANewSongHasTheClickOfTheLastOne(t *testing.T) {
 }
 
 func TestTheWaveOfALayerChangesOnlyWithItsSound(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	wave := func() string {
 		page, _ := e.p.draw(e.f)
@@ -229,6 +240,7 @@ func TestTheWaveOfALayerChangesOnlyWithItsSound(t *testing.T) {
 
 // One side of a pair alone would be silent on the other side.
 func TestTheSidesOfATake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		inputs []string
 		want   string
@@ -253,6 +265,7 @@ func TestTheSidesOfATake(t *testing.T) {
 }
 
 func TestThePlayerGetsNoNewLoadBecauseTheFilesGrow(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.did = nil
 	e.wait(10 * time.Second)

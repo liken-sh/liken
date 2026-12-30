@@ -12,6 +12,7 @@ import (
 // The Job writes the markers that the spec had when it started, so taking
 // an edit back needs another Job.
 func TestAMarkerThatIsTakenBackWhileTheJobRuns(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -36,6 +37,7 @@ func TestAMarkerThatIsTakenBackWhileTheJobRuns(t *testing.T) {
 // directory in the outbox is gone after the first Job. Another Job would
 // report Missing.
 func TestAMarkerOnASessionWithoutAudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)

@@ -28,6 +28,7 @@ func guitarThen(t *testing.T) *evening {
 
 // These are the traps of the demo's scripts.
 func TestWhatBecomesOfATake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -167,6 +168,7 @@ func TestWhatBecomesOfATake(t *testing.T) {
 // The recorder of the evening began to save 2 seconds after the first press, and
 // the count-in takes 2.4 seconds. The round trip is 288 frames.
 func TestATakeIsAtItsPlaceInTheFiles(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	take := e.song().Spec.Takes[0]
 	began := int64(e.playedAt.Sub(e.startedAt).Seconds()*songRate) + 115200
@@ -179,6 +181,7 @@ func TestATakeIsAtItsPlaceInTheFiles(t *testing.T) {
 }
 
 func TestATakeIsWrittenWhileSomebodyPlaysIt(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(0)
@@ -197,6 +200,7 @@ func TestATakeIsWrittenWhileSomebodyPlaysIt(t *testing.T) {
 }
 
 func TestASongWithoutAClickHasNoTempoAfterItsFirstLayer(t *testing.T) {
+	t.Parallel()
 	e := newSongOpened(t)
 	e.key("k", "k", "c")
 	e.takeOf(5*time.Second, "guitar")
@@ -213,6 +217,7 @@ func TestASongWithoutAClickHasNoTempoAfterItsFirstLayer(t *testing.T) {
 // The first take decides that the song has no click, and the next one can begin
 // before the API server has that.
 func TestTheNextTakeOfASongWithoutAClickBeginsBeforeTheFirstOneIsWritten(t *testing.T) {
+	t.Parallel()
 	e := newSongOpened(t)
 	e.key("k", "k", "c", "space")
 	e.until(1)
@@ -226,6 +231,7 @@ func TestTheNextTakeOfASongWithoutAClickBeginsBeforeTheFirstOneIsWritten(t *test
 }
 
 func TestABreakOfAClockMakesTwoTakes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		broken func(e *evening)
@@ -255,6 +261,7 @@ func TestABreakOfAClockMakesTwoTakes(t *testing.T) {
 }
 
 func TestThePlaceOfATakeGetsBetterAfterItsEnd(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(0)
@@ -269,6 +276,7 @@ func TestThePlaceOfATakeGetsBetterAfterItsEnd(t *testing.T) {
 }
 
 func TestATakeWithoutAComparedClockSaysThatItCanBeLate(t *testing.T) {
+	t.Parallel()
 	cases := map[string][]playerAnchor{
 		"no anchor":               nil,
 		"another clock":           {{ID: 51, Cookie: eveningClock}},
@@ -291,6 +299,7 @@ func TestATakeWithoutAComparedClockSaysThatItCanBeLate(t *testing.T) {
 }
 
 func TestATakeThatWaitsForTheRecorder(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -331,6 +340,7 @@ func TestATakeThatWaitsForTheRecorder(t *testing.T) {
 
 // Nothing that fails in a take loses what somebody played before.
 func TestATakeOutlivesWhatFails(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -364,6 +374,7 @@ func TestATakeOutlivesWhatFails(t *testing.T) {
 // The musician doesn't have to notice that the player is gone. What they play then is
 // at its place, because the recorder's clock goes on.
 func TestATakeGoesOnWithoutItsPlayer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		do      func(e *evening)
@@ -401,6 +412,7 @@ func TestATakeGoesOnWithoutItsPlayer(t *testing.T) {
 // Without an anchor, nobody knows where the take goes on. What was played before is
 // kept, at the place that the last lines of the two programs say.
 func TestThePlayerIsGoneBeforeItComparedTheClocks(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.anchors = nil
@@ -415,6 +427,7 @@ func TestThePlayerIsGoneBeforeItComparedTheClocks(t *testing.T) {
 
 // The Sink comes back, and the player says that its run is over. The take isn't.
 func TestATakeGoesOnAfterThePlayerIsBack(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(0)
@@ -435,6 +448,7 @@ func TestATakeGoesOnAfterThePlayerIsBack(t *testing.T) {
 
 // A connection that breaks for a moment is no news, because the player plays on.
 func TestABreakOfTheConnectionInATake(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(0)
@@ -456,6 +470,7 @@ func TestABreakOfTheConnectionInATake(t *testing.T) {
 // The player compared the clocks for longer when it stopped, and a load was sent
 // right after that.
 func TestThePlaceGetsBetterAlsoAfterAnotherLoad(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(0)
@@ -472,6 +487,7 @@ func TestThePlaceGetsBetterAlsoAfterAnotherLoad(t *testing.T) {
 }
 
 func TestAPlayerThatNeverStarts(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.silent = true
 	e.key("enter")
@@ -483,6 +499,7 @@ func TestAPlayerThatNeverStarts(t *testing.T) {
 }
 
 func TestWithoutLevelsATakeIsKept(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("backspace")
 	e.f.inputs = nil // Then no line has a level.
@@ -495,6 +512,7 @@ func TestWithoutLevelsATakeIsKept(t *testing.T) {
 
 // control starts again in the middle of a take. The Recording names the song.
 func TestTheSongOfARunningRecordingOpensAgain(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("space")
 	e.until(0)
@@ -508,6 +526,7 @@ func TestTheSongOfARunningRecordingOpensAgain(t *testing.T) {
 }
 
 func TestThePlayerGetsTheSongBeforeTheCommand(t *testing.T) {
+	t.Parallel()
 	e := opened(t, oldSong("", 10, "guitar", "bass"))
 	e.did = nil
 	e.p.song.load, e.p.song.mix = nil, nil
@@ -527,6 +546,7 @@ func TestThePlayerGetsTheSongBeforeTheCommand(t *testing.T) {
 }
 
 func TestAPlayerThatPlaysToTheEnd(t *testing.T) {
+	t.Parallel()
 	e := opened(t, oldSong("", 10, "guitar"))
 	e.key("enter")
 	e.wait(11 * time.Second)
@@ -543,6 +563,7 @@ func TestAPlayerThatPlaysToTheEnd(t *testing.T) {
 }
 
 func TestTheLayerThatSomebodyPlaysAgainIsHeardUntilItsPlace(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("right", "backspace")
 	if e.command.Do != playTake || e.command.Silent != "l1" || *e.command.At != 115200 || *e.command.From != 0 || *e.command.BeatOne != 0 {
@@ -553,6 +574,7 @@ func TestTheLayerThatSomebodyPlaysAgainIsHeardUntilItsPlace(t *testing.T) {
 // The microphone hears the guitar's layer from the loudspeakers, louder than the
 // bass beside it.
 func TestTheNotesOfALayerAreNotANewOne(t *testing.T) {
+	t.Parallel()
 	e := newSongOpened(t)
 	e.key("space")
 	e.until(0)
@@ -573,6 +595,7 @@ func TestTheNotesOfALayerAreNotANewOne(t *testing.T) {
 
 // The watch shows the end of a Recording a moment after the key.
 func TestATakeRightAfterEscGetsARecordingOfItsOwn(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	room := e.f.room
 	e.key("esc")

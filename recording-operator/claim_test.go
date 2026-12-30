@@ -17,6 +17,7 @@ import (
 // fails an allocation when the expression fails on any device of the
 // class, so a device without the attribute must not be an error.
 func TestTheSecondSelectorMatchesOnlyTheSource(t *testing.T) {
+	t.Parallel()
 	r := tuesdayPractice()
 	room := practiceRoom(func(s *studio.Studio) { s.Metadata.Generation = 1 })
 	taken, wait := (&cluster{
@@ -55,6 +56,7 @@ func TestTheSecondSelectorMatchesOnlyTheSource(t *testing.T) {
 // A name can be cut at a dot or a dash, and a part of a DNS name can't end
 // with one.
 func TestAChildOfALongNameHasAValidName(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{strings.Repeat("a", 40), strings.Repeat("a", 44), strings.Repeat("a", 45), strings.Repeat("a", 46), strings.Repeat("a", 44) + "-c"} {
 		for _, suffix := range []string{componentRecorder, claimSuffix, commandArchive, commandDiscard} {
 			t.Run(fmt.Sprint(len(first), suffix), func(t *testing.T) {

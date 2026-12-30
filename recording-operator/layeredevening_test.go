@@ -20,6 +20,7 @@ const (
 // take over from there, another input, the way out, and the song on its page
 // again. What control writes is all that the plan says, and no key more.
 func TestAWholeEvening(t *testing.T) {
+	t.Parallel()
 	const (
 		theSong    = "PATCH songs/" + eveningSong
 		theSession = "PATCH recordings/" + eveningSession
@@ -94,6 +95,7 @@ func TestAWholeEvening(t *testing.T) {
 // A take follows the click of its song. With the clock, its session would save the
 // notes of sequencers that don't play.
 func TestTheSessionOfASongHasNoClock(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t, func(w *world) { w.api.put(recordersKind, practice(layering, clocking)) })
 		r.key("enter")
@@ -108,6 +110,7 @@ func TestTheSessionOfASongHasNoClock(t *testing.T) {
 // The mixer has the mute, and a take while an input is muted is saved as any
 // other.
 func TestADigitMutesAnInputAtTheMixer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.hit(keyNamed("2").code)
@@ -130,6 +133,7 @@ func TestADigitMutesAnInputAtTheMixer(t *testing.T) {
 // The recorder and the player go on, so the music does too. The takes are in the
 // Song when the API server is back.
 func TestTheAPIServerGoesAwayInTheMiddleOfATake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -157,6 +161,7 @@ func TestTheAPIServerGoesAwayInTheMiddleOfATake(t *testing.T) {
 // Somebody plays on without the layers. The room is still being saved, so the take
 // ends when they say so.
 func TestThePlayerDiesAndTheTakeIsThere(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -183,6 +188,7 @@ func TestThePlayerDiesAndTheTakeIsThere(t *testing.T) {
 // The new program finds the song through the Recording, and ends the run that
 // nobody follows.
 func TestControlStartsAgainInTheMiddleOfATake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -207,6 +213,7 @@ func TestControlStartsAgainInTheMiddleOfATake(t *testing.T) {
 }
 
 func TestAForgottenSongStopsItsRecording(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -224,6 +231,7 @@ func TestAForgottenSongStopsItsRecording(t *testing.T) {
 // The number of a count-in changes with the click, and not with the next line that
 // comes for another reason.
 func TestTheCountInHasALineForEachBeat(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")

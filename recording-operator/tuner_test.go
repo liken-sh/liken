@@ -80,6 +80,7 @@ func trumpetRoom(w *world) {
 // Each example is what a room shows. The ones of the tuner are apart from the
 // others, because they need its sound.
 func TestTheExamplesOfTheTuner(t *testing.T) {
+	t.Parallel()
 	levels := []float64{-61.2, -48, -47.5, -14.2}
 	cases := []struct {
 		file   string
@@ -128,6 +129,7 @@ func TestTheExamplesOfTheTuner(t *testing.T) {
 }
 
 func TestWhatTheTunerHears(t *testing.T) {
+	t.Parallel()
 	const left = 3
 	cases := []struct {
 		name   string
@@ -165,6 +167,7 @@ func TestWhatTheTunerHears(t *testing.T) {
 }
 
 func TestATunerWithoutAChannelSaysSo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, func(w *world) {
 			w.addSynth(func(s *studio.Studio) { s.Spec.Instruments[0].Returns = []string{"drums", "vocal"} })
@@ -180,6 +183,7 @@ func TestATunerWithoutAChannelSaysSo(t *testing.T) {
 // A mistake in the Recorder says nothing about the instruments. The next
 // press explains it.
 func TestATunerWithAChannelThatIsntThere(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.startSession()
@@ -192,6 +196,7 @@ func TestATunerWithAChannelThatIsntThere(t *testing.T) {
 
 // audio-api itself waits up to 10 seconds for the machine of the interface.
 func TestTheTunerWaitsForASlowAnswer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, func(f *fakeAudio) { f.late = 9 * time.Second })
 		wait(8 * second)
@@ -205,6 +210,7 @@ func TestTheTunerWaitsForASlowAnswer(t *testing.T) {
 // Without spec.tuner the pod has no access, and nobody expects that it
 // listens.
 func TestWithoutATunerNothingAsksForSound(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.plays(vocal, sine(220, -20))
@@ -225,6 +231,7 @@ func TestWithoutATunerNothingAsksForSound(t *testing.T) {
 // One stream lasts through sessions and through the time when the screen is
 // dark. Each one leaves an Event on the Source.
 func TestTheStreamStaysOpen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, darkAfter("1m"))
 		seen := []string{}
@@ -266,6 +273,7 @@ func TestTheStreamStaysOpen(t *testing.T) {
 }
 
 func TestTheTunerConnectsAgainWithPatience(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.plays(vocal, sine(220, -20))
@@ -299,6 +307,7 @@ func TestTheTunerConnectsAgainWithPatience(t *testing.T) {
 
 // Somebody plugged in another mixer and expects the tuner to hear it now.
 func TestANewSourceIsHeardAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, func(f *fakeAudio) { f.refuse, f.told = http.StatusNotFound, problem{Detail: "no Source"} })
 		wait(10 * time.Minute)
@@ -316,6 +325,7 @@ func TestANewSourceIsHeardAtOnce(t *testing.T) {
 // The page says already that the mixer is off, and the tuner has nothing to
 // add. A sound that still arrives is no reason to stop.
 func TestATunerWhileTheStudioIsntReady(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.api.put(studiosKind, practiceRoom(mixerOff))
@@ -338,6 +348,7 @@ func TestATunerWhileTheStudioIsntReady(t *testing.T) {
 
 // Somebody who turns the laptop on first sees why the tuner doesn't start.
 func TestATunerThatStartsWithoutAReadyStudio(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		change func(*studio.Studio)
@@ -368,6 +379,7 @@ func TestATunerThatStartsWithoutAReadyStudio(t *testing.T) {
 // The operator writes the role when the Source appears, and control can be
 // faster.
 func TestARefusalRightAfterTheMixerCameOn(t *testing.T) {
+	t.Parallel()
 	refused := func(f *fakeAudio) { f.refuse = http.StatusForbidden }
 	mixerComesOn := func(t *testing.T) *tunedRoom {
 		r := newTunedRoom(t, refused, func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
@@ -409,6 +421,7 @@ func TestARefusalRightAfterTheMixerCameOn(t *testing.T) {
 }
 
 func TestAnotherReferenceAppliesAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.plays(vocal, sine(440, -20))
@@ -427,6 +440,7 @@ func TestAnotherReferenceAppliesAtOnce(t *testing.T) {
 }
 
 func TestWhatTheTunerDoesToADarkScreen(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*tunedRoom)
@@ -457,6 +471,7 @@ func TestWhatTheTunerDoesToADarkScreen(t *testing.T) {
 
 // Somebody who practices long notes looks at the screen all the time.
 func TestHeldNotesKeepTheScreenLit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, darkAfter("4s"))
 		r.audio.plays(vocal, sine(220, -20))
@@ -473,6 +488,7 @@ func TestHeldNotesKeepTheScreenLit(t *testing.T) {
 // A session comes first. Whatever happens to the tuner, the page and the key
 // do what they do without one, and as fast.
 func TestABrokenTunerHasNoEffectOnASession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		sound func(*fakeAudio)
@@ -531,6 +547,7 @@ func TestABrokenTunerHasNoEffectOnASession(t *testing.T) {
 
 // The pitch comes as often as the levels, at most.
 func TestThePitchKeepsTheGapOfLines(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.audio.change(func(f *fakeAudio) { f.floods = true })
@@ -549,6 +566,7 @@ func TestThePitchKeepsTheGapOfLines(t *testing.T) {
 }
 
 func TestWhatAFailedTunerSays(t *testing.T) {
+	t.Parallel()
 	const start = "The tuner can't hear the mixer, because "
 	cases := []struct {
 		name  string
@@ -589,6 +607,7 @@ func refusesSound(status int, kind, detail string) func(*testing.T, *fakeAudio) 
 }
 
 func TestTheNameOfAPitch(t *testing.T) {
+	t.Parallel()
 	off := func(cents float64) float64 { return 440 * math.Pow(2, cents/1200) }
 	cases := []struct {
 		name             string

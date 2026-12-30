@@ -30,6 +30,7 @@ func withPhoneMuted(t *testing.T, muted bool) *evening {
 }
 
 func TestTheKeySChoosesBetweenThePhoneAndTheSplitSong(t *testing.T) {
+	t.Parallel()
 	phone := func(muted bool) muteInputs { return muteInputs{"desk", []string{"17", "18"}, muted} }
 	cases := []struct {
 		name  string
@@ -83,6 +84,7 @@ func TestTheKeySChoosesBetweenThePhoneAndTheSplitSong(t *testing.T) {
 
 // The key is on the main page alone. In a song it does something else.
 func TestTheKeySInASongIsNotTheSwitch(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	e.f.song = withPhoneMuted(t, false).f.song
 	e.key("s")
@@ -92,6 +94,7 @@ func TestTheKeySInASongIsNotTheSwitch(t *testing.T) {
 }
 
 func TestWhatTheMixerSaysAboutThePhone(t *testing.T) {
+	t.Parallel()
 	input := func(muted ...*bool) inputRow {
 		row := inputRow{}
 		for _, each := range muted {
@@ -127,6 +130,7 @@ func TestWhatTheMixerSaysAboutThePhone(t *testing.T) {
 }
 
 func TestWhoHearsAMutedPlayback(t *testing.T) {
+	t.Parallel()
 	const song, layers = "You can't hear the song because computer is muted at the mixer", "You can't hear the layers or click because computer is muted at the mixer"
 	muted := playbackInputs{"computer", [][]inputTrack{{{muted: new(true)}}, {{muted: new(true)}}}}
 	half := playbackInputs{"computer", [][]inputTrack{{{muted: new(true)}}, {{muted: new(false)}}}}
@@ -224,6 +228,7 @@ func (r *room) switchSong() {
 }
 
 func TestTheKeySMovesTheRoomFromThePhoneToTheSplitSongAndBack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, map[int]bool{15: true}, leavesOut("vocals"))
 		s := r.recorders.splitter
@@ -253,6 +258,7 @@ func TestTheKeySMovesTheRoomFromThePhoneToTheSplitSongAndBack(t *testing.T) {
 // A press flips what the one before it asked for, although the mixer hasn't
 // answered.
 func TestTwoPressesOfTheKeySInARow(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, nil)
 		r.typeLetter("s")
@@ -268,6 +274,7 @@ func TestTwoPressesOfTheKeySInARow(t *testing.T) {
 
 // The mixer has its own app, and kubectl can mute an input too.
 func TestTheSplitterFollowsTheMixer(t *testing.T) {
+	t.Parallel()
 	mute := func(r *room, muted any) {
 		r.api.edit(mixersKind, rackKey, func(m object) {
 			for _, each := range m["status"].(object)["inputs"].([]any) {
@@ -299,6 +306,7 @@ func TestTheSplitterFollowsTheMixer(t *testing.T) {
 
 // A splitter that starts plays the song as soon as it has the parts.
 func TestAFreshSplitterGetsTheModeBeforeTheParts(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		muted map[int]bool
@@ -330,6 +338,7 @@ func TestAFreshSplitterGetsTheModeBeforeTheParts(t *testing.T) {
 
 // A model takes a while to load, and the parts are known only after that.
 func TestASplitterThatLoadsKnowsTheMode(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, nil, func(w *world) {
 			w.recorders.splitter.current = `{"state":"loading","parts":[]}`
@@ -342,6 +351,7 @@ func TestASplitterThatLoadsKnowsTheMode(t *testing.T) {
 }
 
 func TestTheScreenSaysThatAMutedPlaybackSilencesTheSong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, map[int]bool{15: true, 16: true, 17: true, 18: true})
 		if got := r.picture(t).Message; got != "" {
@@ -357,6 +367,7 @@ func TestTheScreenSaysThatAMutedPlaybackSilencesTheSong(t *testing.T) {
 
 // Without the Mixers, the letters and the space bar work as before.
 func TestWithoutTheMixersThereIsNoKeyS(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*fakeAPI){
 		"no CRD":        func(a *fakeAPI) { a.missing[mixersKind] = true },
 		"no permission": func(a *fakeAPI) { a.forbidden[mixersKind] = true },
@@ -381,6 +392,7 @@ func TestWithoutTheMixersThereIsNoKeyS(t *testing.T) {
 
 // Somebody can stop playing along while a mute waits for its result.
 func TestTheWatchOfTheMixersEndsWithPlayingAlong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, nil)
 		r.typeLetter("s")
@@ -397,6 +409,7 @@ func TestTheWatchOfTheMixersEndsWithPlayingAlong(t *testing.T) {
 // The splitter sends silence to the recorder of the song while it rests, and that
 // isn't a fault.
 func TestASessionSavesTheSilenceOfASplitterThatRests(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, nil)
 		r.startSession()
@@ -410,6 +423,7 @@ func TestASessionSavesTheSilenceOfASplitterThatRests(t *testing.T) {
 }
 
 func TestTheOperatorLetsTheKeysMuteThePhoneWithoutLayers(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(*world)
@@ -443,6 +457,7 @@ func TestTheOperatorLetsTheKeysMuteThePhoneWithoutLayers(t *testing.T) {
 }
 
 func TestASwitchForgetsTheMixerOfAnotherBackingTrack(t *testing.T) {
+	t.Parallel()
 	s := songSwitch{phone: inputRow{name: "phone"}, direct: new(true)}
 	s.look(&recording.PlayAlong{BackingTrack: "phone"}, nil, nil)
 	if s.direct == nil || !*s.direct {
@@ -457,6 +472,7 @@ func TestASwitchForgetsTheMixerOfAnotherBackingTrack(t *testing.T) {
 // The splitter keeps its mode, and a new control doesn't know it at first. A
 // wrong one would play the split song over the phone.
 func TestAControlThatRestartsLeavesTheSplitterInItsMode(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, nil, leavesOut("vocals"))
 		s := r.recorders.splitter
@@ -478,6 +494,7 @@ func TestAControlThatRestartsLeavesTheSplitterInItsMode(t *testing.T) {
 
 // Somebody who watches a long video doesn't touch the keyboard.
 func TestASongFromThePhoneKeepsALitScreenOn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newSwitchRoom(t, nil, darkAfter("1m"))
 		s := r.recorders.splitter
@@ -499,6 +516,7 @@ func TestASongFromThePhoneKeepsALitScreenOn(t *testing.T) {
 }
 
 func TestAFaultOfAnotherEntryDoesNotStopThePlayback(t *testing.T) {
+	t.Parallel()
 	fault := func(name string) func(*studio.Studio) {
 		return func(s *studio.Studio) {
 			s.Spec.Playback = append(s.Spec.Playback, studio.Playback{Name: "laptop", Mixer: "booth", Channels: []int{1, 2}})

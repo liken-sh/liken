@@ -15,6 +15,7 @@ import (
 )
 
 func TestTheClaimRequestsTheSourceOfTheSnapshot(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -37,6 +38,7 @@ func TestTheClaimRequestsTheSourceOfTheSnapshot(t *testing.T) {
 }
 
 func TestTheRecordersPodHasNoPrivileges(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -66,6 +68,7 @@ func TestTheRecordersPodHasNoPrivileges(t *testing.T) {
 // The kernel shares a busy CPU by the requests, and it throttles a
 // container that has a limit.
 func TestTheRecorderRequestsOneCPUWithoutALimit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -81,6 +84,7 @@ func TestTheRecorderRequestsOneCPUWithoutALimit(t *testing.T) {
 
 // The recorder's own reasons and messages reach the condition unchanged.
 func TestTheRecordersReasonsAreReported(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		line   int
 		reason string
@@ -108,6 +112,7 @@ func TestTheRecordersReasonsAreReported(t *testing.T) {
 
 // A mute or a volume changes the samples without a sign in the audio.
 func TestASourceThatIsAlteredDuringASessionIsReported(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		reason string
 		change func(*audioSource)
@@ -134,6 +139,7 @@ func TestASourceThatIsAlteredDuringASessionIsReported(t *testing.T) {
 // A sound card that drops samples can add many gaps each second, and the
 // status can't follow each one.
 func TestManyGapsCauseFewWrites(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -153,6 +159,7 @@ func TestManyGapsCauseFewWrites(t *testing.T) {
 }
 
 func TestADeletedPodIsReplaced(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -170,6 +177,7 @@ func TestADeletedPodIsReplaced(t *testing.T) {
 // A pod that is being deleted still has the session's files open, and the
 // new one has the same name.
 func TestAPodThatStopsIsReplacedWhenItIsGone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -195,6 +203,7 @@ func (w *world) kubeletEnds(phase, reason, message string) {
 // A reboot ends the pod, and the claim gets its device again for the new
 // one.
 func TestTheSessionContinuesAfterTheNodeRestarts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -213,6 +222,7 @@ func TestTheSessionContinuesAfterTheNodeRestarts(t *testing.T) {
 // The kubelet can refuse each new pod at once, so the operator waits
 // longer each time, and says why.
 func TestAPodThatTheKubeletKeepsEndingWaits(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -232,6 +242,7 @@ func TestAPodThatTheKubeletKeepsEndingWaits(t *testing.T) {
 }
 
 func TestARecorderThatCantBeReachedIsUnknown(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		lose  func(*fakeRecorders)
@@ -260,6 +271,7 @@ func TestARecorderThatCantBeReachedIsUnknown(t *testing.T) {
 
 // The operator connects again before anybody has to hear about it.
 func TestAShortCutOfTheStreamChangesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -290,6 +302,7 @@ func (w *world) posted() []string {
 // that says nothing about the session. A person or a controller that reads
 // False could end one that is being recorded.
 func TestANewOperatorKeepsWhatTheLastOneKnew(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		line   int
@@ -327,6 +340,7 @@ func TestANewOperatorKeepsWhatTheLastOneKnew(t *testing.T) {
 
 // What the last process knew is too old when the recorder never answers.
 func TestANewOperatorThatNeverHearsTheRecorderSaysUnknown(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -340,6 +354,7 @@ func TestANewOperatorThatNeverHearsTheRecorderSaysUnknown(t *testing.T) {
 // No operator saw how the recorder ended, and the audio of that time is
 // missing.
 func TestARecorderThatStartedAgainWithoutAnOperatorIsAnInterruption(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		event func(*world)
@@ -378,6 +393,7 @@ func TestARecorderThatStartedAgainWithoutAnOperatorIsAnInterruption(t *testing.T
 // When the next operator starts, the recorder runs, so the reason is no
 // longer true.
 func TestANewOperatorDropsAReasonOfARecorderThatDidntRun(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -402,6 +418,7 @@ func TestANewOperatorDropsAReasonOfARecorderThatDidntRun(t *testing.T) {
 }
 
 func TestAPodThatCantRunSaysWhy(t *testing.T) {
+	t.Parallel()
 	container := func(state object) object {
 		return object{"phase": "Pending", "podIP": "music.pod", "containerStatuses": []any{merged(object{"name": recorderContainer}, state)}}
 	}
@@ -439,6 +456,7 @@ func merged(into, patch object) object {
 // The operator can't tell which pod of somebody else has the interface, so
 // it repeats what the scheduler says.
 func TestAnInterfaceThatIsTakenIsReportedByTheScheduler(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(*fakeAPI) { w.cluster.unplugged = true })
@@ -450,6 +468,7 @@ func TestAnInterfaceThatIsTakenIsReportedByTheScheduler(t *testing.T) {
 // An interface that moved to another machine has another name there, and
 // the scheduler's message doesn't say so.
 func TestASourceThatIsGoneIsExplained(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -462,6 +481,7 @@ func TestASourceThatIsGoneIsExplained(t *testing.T) {
 // A recording of the wrong input can't be repeated, so a pod whose claim
 // has another device doesn't stay.
 func TestAPodWithAnotherDeviceIsDeleted(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(*fakeAPI) { w.cluster.allocates = "node-1-webcam" })
@@ -481,6 +501,7 @@ func TestAPodWithAnotherDeviceIsDeleted(t *testing.T) {
 // Somebody else's object with a name that the session needs is never
 // deleted.
 func TestAForeignObjectStays(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, resource, key string }{
 		{"a pod", podsKind, recorderKey},
 		{"a claim", claimsKind, claimKey},
@@ -504,6 +525,7 @@ func TestAForeignObjectStays(t *testing.T) {
 // A write that the API server refuses has no event that would start the
 // next pass.
 func TestAFailedPassIsRepeated(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(a *fakeAPI) { a.refusals = 1 })

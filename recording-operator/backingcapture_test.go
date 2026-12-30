@@ -74,6 +74,7 @@ func (w *world) expectSessionArchived(t *testing.T) {
 }
 
 func TestASessionSavesItsBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerBacking()
@@ -125,6 +126,7 @@ func TestASessionSavesItsBackingTrack(t *testing.T) {
 // None of this reaches the session: it saves its audio, and the archive gets
 // it.
 func TestNoFaultOfTheBackingTrackReachesTheSession(t *testing.T) {
+	t.Parallel()
 	waits := func(reason string, last object) object {
 		return object{"phase": "Running", "podIP": "music.pod", "containerStatuses": []any{object{
 			"name": recorderContainer, "state": object{"waiting": object{"reason": reason, "message": "back-off 10s"}}, "lastState": last,
@@ -180,6 +182,7 @@ func TestNoFaultOfTheBackingTrackReachesTheSession(t *testing.T) {
 // The kubelet can be gone with the song's pod on it. Only the song waits for
 // that pod.
 func TestAPodOfTheBackingTrackThatHangsHoldsOnlyTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -214,6 +217,7 @@ func (w *world) encore(t *testing.T) recording.Recording {
 
 // Both songs come from one splitter, and several pods can use one claim.
 func TestTheNextBackingTrackDoesntWaitForAPodThatHangs(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -236,6 +240,7 @@ func TestTheNextBackingTrackDoesntWaitForAPodThatHangs(t *testing.T) {
 // the song back on other channels. Kubernetes keeps it until no pod uses it,
 // and the next splitter needs its Sink, so the song's pod has to let go of it.
 func TestABackingTrackEndsWithTheSplittersClaim(t *testing.T) {
+	t.Parallel()
 	deleting := func(w *world) {
 		w.api.edit(claimsKind, sinkClaimKey, func(c object) {
 			meta(c)["finalizers"], meta(c)["deletionTimestamp"] = []any{"resource.kubernetes.io/delete-protection"}, "2026-12-22T00:15:00Z"
@@ -272,6 +277,7 @@ func TestABackingTrackEndsWithTheSplittersClaim(t *testing.T) {
 
 // A new splitter for the same channels has a claim of the same name.
 func TestABackingTrackGoesOnWithTheNextClaimOfTheSplitter(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -287,6 +293,7 @@ func TestABackingTrackGoesOnWithTheNextClaimOfTheSplitter(t *testing.T) {
 // With this access mode, the two pods could never run together, and the
 // song's could keep the session's next one from starting.
 func TestAnOutboxForOnePodIsTheSessions(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(volumesKind, object{"metadata": object{"name": outboxClaim, "namespace": namespace},
@@ -305,6 +312,7 @@ func TestAnOutboxForOnePodIsTheSessions(t *testing.T) {
 // The tracks of the song fill the same disk, so the warning has to come
 // earlier.
 func TestTheFreeSpaceCountsTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -317,6 +325,7 @@ func TestTheFreeSpaceCountsTheBackingTrack(t *testing.T) {
 
 // A song that stopped to leave space to the session takes none.
 func TestTheFreeSpaceLeavesOutABackingTrackThatStoppedForIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -334,6 +343,7 @@ func TestTheFreeSpaceLeavesOutABackingTrackThatStoppedForIt(t *testing.T) {
 }
 
 func TestABackingTrackThatIsSavedWritesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -349,6 +359,7 @@ func TestABackingTrackThatIsSavedWritesNothing(t *testing.T) {
 
 // A quota can leave room for the session's pod alone.
 func TestARefusedPodOfTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerBacking()
@@ -371,6 +382,7 @@ func TestARefusedPodOfTheBackingTrack(t *testing.T) {
 // The kubelet starts no pod again that it ended, and the session goes on
 // without a new one of its own.
 func TestAPodOfTheBackingTrackThatTheKubeletEndedIsReplaced(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -388,6 +400,7 @@ func TestAPodOfTheBackingTrackThatTheKubeletEndedIsReplaced(t *testing.T) {
 }
 
 func TestAForeignPodWithTheNameOfTheBackingTracksStays(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerBacking()

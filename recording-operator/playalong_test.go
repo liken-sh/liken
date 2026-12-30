@@ -108,6 +108,7 @@ func (w *world) claimsFor(t *testing.T, component string) []resourceClaim {
 }
 
 func TestTheSplitterPlaysTheBackingTrackBack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -145,6 +146,7 @@ func TestTheSplitterPlaysTheBackingTrackBack(t *testing.T) {
 }
 
 func TestTheSplittersPodIsConfined(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -171,6 +173,7 @@ func withoutField(field string) func(object) {
 }
 
 func TestWhatTurnsPlayingAlongOff(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(object)
@@ -200,6 +203,7 @@ func TestWhatTurnsPlayingAlongOff(t *testing.T) {
 }
 
 func TestARecorderWithoutPlayAlongHasNoSplitter(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addPhone()
@@ -224,6 +228,7 @@ func playsNothing(reason, message string, change func(*studio.PlaybackStatus)) f
 func noSink(p *studio.PlaybackStatus) { p.Sink, p.Selector, p.Node = "", "", "" }
 
 func TestWhatPlayingAlongMisses(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world)
@@ -282,6 +287,7 @@ func TestWhatPlayingAlongMisses(t *testing.T) {
 }
 
 func TestWhatTheSplittersPodSays(t *testing.T) {
+	t.Parallel()
 	const pull = `Back-off pulling image "registry.example.com/htdemucs-6s:1"`
 	waits := func(reason, message string) object {
 		status := splitterRuns()
@@ -319,6 +325,7 @@ func TestWhatTheSplittersPodSays(t *testing.T) {
 }
 
 func TestASplitterThatStopsAnsweringIsUnreachable(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -339,6 +346,7 @@ func TestASplitterThatStopsAnsweringIsUnreachable(t *testing.T) {
 // A song that plays sends twenty lines a second, and starts and stops all the
 // time.
 func TestABackingTrackWritesNothingToTheStatus(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -354,6 +362,7 @@ func TestABackingTrackWritesNothingToTheStatus(t *testing.T) {
 }
 
 func TestAnotherModelReplacesTheSplitter(t *testing.T) {
+	t.Parallel()
 	const next = "registry.example.com/other:2"
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
@@ -375,6 +384,7 @@ func TestAnotherModelReplacesTheSplitter(t *testing.T) {
 // The keys change without many times in an evening. A new pod each time would
 // stop the song.
 func TestThePartsThatAreOutDontRestartTheSplitter(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -392,6 +402,7 @@ func TestThePartsThatAreOutDontRestartTheSplitter(t *testing.T) {
 // studio-operator needs a moment after each edit of the Studio. The song must
 // not stop for that.
 func TestTheSplitterStaysWhileTheStudioIsRead(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -407,6 +418,7 @@ func TestTheSplitterStaysWhileTheStudioIsRead(t *testing.T) {
 // The splitter and the listener both have claims of one Recorder, and each
 // removes only its own.
 func TestTheListenerAndTheSplitterKeepTheirClaims(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addPhone(withSynth)
@@ -423,6 +435,7 @@ func TestTheListenerAndTheSplitterKeepTheirClaims(t *testing.T) {
 }
 
 func TestTheScreenMayChangeOnlyItsOwnRecorder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.playAlong(t)
@@ -440,6 +453,7 @@ func TestTheScreenMayChangeOnlyItsOwnRecorder(t *testing.T) {
 
 // The song plays without the keys, and the screen has to say so.
 func TestARefusedRoleKeepsTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[rolesKind] = true
@@ -455,6 +469,7 @@ func TestARefusedRoleKeepsTheBackingTrack(t *testing.T) {
 
 // Somebody who updates only the image has the old manifests.
 func TestAnOperatorWithoutTheAccessToRolesStillRecords(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.forbidden[rolesKind] = true

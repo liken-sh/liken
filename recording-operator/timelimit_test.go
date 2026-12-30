@@ -33,6 +33,7 @@ func (w *world) archivesNext(t *testing.T) {
 // The limit ends a session that nobody stopped, in the same way as a
 // person would: the recorder finishes, and the files are archived.
 func TestASessionEndsAtItsTimeLimit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordFrom(t, "12h", 0)
@@ -60,6 +61,7 @@ func TestASessionEndsAtItsTimeLimit(t *testing.T) {
 
 // The limit can have passed when the operator first hears of the audio.
 func TestALimitThatHasPassedEndsTheSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t, limitedTo("2s"))
@@ -72,6 +74,7 @@ func TestALimitThatHasPassedEndsTheSession(t *testing.T) {
 // The watch can be behind although it looks healthy, and a person who raised
 // the limit in time expects the session to go on.
 func TestALimitThatWasRaisedUnseenDoesntEndTheSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordFrom(t, "2h", 0)
@@ -90,6 +93,7 @@ func TestALimitThatWasRaisedUnseenDoesntEndTheSession(t *testing.T) {
 // Audio that nobody wanted can be deleted, and a session that ended too
 // early can't be repeated. So a doubt keeps the recorder.
 func TestASessionGoesOnWhileItsLimitCantBeChecked(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordFrom(t, "2h", 0)
@@ -107,6 +111,7 @@ func TestASessionGoesOnWhileItsLimitCantBeChecked(t *testing.T) {
 // No later change may start the session again, because its files are on
 // their way to the archive.
 func TestASessionThatReachedItsLimitStaysEnded(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*testing.T, *world)
@@ -141,6 +146,7 @@ func TestASessionThatReachedItsLimitStaysEnded(t *testing.T) {
 // The deadline comes from the status, so an operator that was away does
 // what the one before it would have done.
 func TestARestartedOperatorKeepsTheLimit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordFrom(t, "2h", 0)
@@ -156,6 +162,7 @@ func TestARestartedOperatorKeepsTheLimit(t *testing.T) {
 // A session can't be repeated, so nothing but a limit that has passed may
 // end one.
 func TestWhatNeverEndsASession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, limit string
 		// offset is how far the clock of the recorder's machine is from
@@ -185,6 +192,7 @@ func TestWhatNeverEndsASession(t *testing.T) {
 
 // The time before the first sample doesn't count.
 func TestASessionWithoutAudioHasNoDeadline(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t, limitedTo("1h"))
@@ -195,6 +203,7 @@ func TestASessionWithoutAudioHasNoDeadline(t *testing.T) {
 
 // A person who notices the limit in time can still move it.
 func TestTheLimitCanChangeDuringTheSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordFrom(t, "2h", 0)
@@ -209,6 +218,7 @@ func TestTheLimitCanChangeDuringTheSession(t *testing.T) {
 // The screen's program reads the recorder at this address, so it can't
 // outlive the pod.
 func TestTheStatusHasTheRecordersAddress(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -229,6 +239,7 @@ func TestTheStatusHasTheRecordersAddress(t *testing.T) {
 }
 
 func TestARecordersAddress(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, phase, address, want string }{
 		{"IPv4", "Running", "10.0.0.1", "10.0.0.1:8080"},
 		{"IPv6", "Running", "fd00::1", "[fd00::1]:8080"},

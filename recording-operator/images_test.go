@@ -67,6 +67,7 @@ func TestTheScreensImage(t *testing.T) {
 }
 
 func TestThePodHasNoOperatorContainer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		if _, err := findImages(operatorPodWith(t, "sidecar", "example.com/sidecar:1"), operatorNS, operatorPodName); err == nil {
 			t.Error("got no error for a pod without the operator's container")

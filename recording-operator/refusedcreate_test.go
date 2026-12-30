@@ -12,6 +12,7 @@ import (
 // Only the operator sees the API server's answer to its request, so a
 // person learns about a quota or a refused pod from the condition.
 func TestARefusedCreateIsInTheCondition(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		resource  string
@@ -47,6 +48,7 @@ func TestARefusedCreateIsInTheCondition(t *testing.T) {
 
 // A pod that the API server refused has recorded nothing.
 func TestARefusedPodLeavesNoAudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[podsKind] = true
@@ -78,6 +80,7 @@ func (w *world) diesAfterCreatingThePod(t *testing.T) {
 // The pod records without an operator, and nothing but the outbox knows
 // about its audio when it is gone.
 func TestAPodThatNoOperatorSawIsArchived(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.diesAfterCreatingThePod(t)
@@ -96,6 +99,7 @@ func TestAPodThatNoOperatorSawIsArchived(t *testing.T) {
 // Every attempt writes the status before and after it, and every write
 // wakes each watch of the Recordings.
 func TestRefusalsInARowAreRepeatedLessOften(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[podsKind] = true
@@ -111,6 +115,7 @@ func TestRefusalsInARowAreRepeatedLessOften(t *testing.T) {
 
 // A pass for something else must not repeat a refused request.
 func TestAnotherEventRepeatsNoRefusedCreate(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[podsKind] = true
@@ -129,6 +134,7 @@ func TestAnotherEventRepeatsNoRefusedCreate(t *testing.T) {
 
 // A person who has raised the quota doesn't want to wait.
 func TestTheRetryAnnotationEndsTheWaitAfterARefusal(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)

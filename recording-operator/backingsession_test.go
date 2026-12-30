@@ -15,6 +15,7 @@ import (
 
 // The recorder reads this file, and its own example is the same one.
 func TestTheSessionFileOfTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -38,6 +39,7 @@ func TestTheSessionFileOfTheBackingTrack(t *testing.T) {
 // A recorder of an earlier release can't read a gap log with a clock, so the
 // other sessions keep a log that it can.
 func TestOnlyASessionWithASongLogsItsClock(t *testing.T) {
+	t.Parallel()
 	plain := tuesdayPractice()
 	plain.Status.Snapshot = &recording.Snapshot{}
 	with := tuesdayPractice(withBacking)
@@ -62,6 +64,7 @@ func TestOnlyASessionWithASongLogsItsClock(t *testing.T) {
 }
 
 func TestTheStatusHasEachChoiceOfParts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -93,6 +96,7 @@ func (w *world) choose(parts ...any) {
 // The keys are letters, so a person can type something else on them, such as
 // a password.
 func TestWhatSomebodyTypesIsntInTheStatus(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -113,6 +117,7 @@ func TestWhatSomebodyTypesIsntInTheStatus(t *testing.T) {
 }
 
 func TestAChoiceThatIsTakenBackAtOnceIsntInTheStatus(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recordBacking(t)
@@ -127,6 +132,7 @@ func TestAChoiceThatIsTakenBackAtOnceIsntInTheStatus(t *testing.T) {
 }
 
 func TestASessionStartsWithoutItsBackingTrack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		offer func(*world)
@@ -161,6 +167,7 @@ func TestASessionStartsWithoutItsBackingTrack(t *testing.T) {
 }
 
 func TestTheTracksOfABackingTrack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		parts []string
@@ -184,6 +191,7 @@ func TestTheTracksOfABackingTrack(t *testing.T) {
 }
 
 func TestTheSchemaKeepsWhatTheOperatorWritesAboutABackingTrack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		backing func(*testing.T) jobRun
@@ -202,6 +210,7 @@ func TestTheSchemaKeepsWhatTheOperatorWritesAboutABackingTrack(t *testing.T) {
 }
 
 func TestTheBackingTrackOfARecordingCantChange(t *testing.T) {
+	t.Parallel()
 	const with = minimalSpec + ", playAlong: {recorder: practice}"
 	cases := []struct{ name, before, after, want string }{
 		{"the same", with, with, ""},
@@ -217,6 +226,7 @@ func TestTheBackingTrackOfARecordingCantChange(t *testing.T) {
 }
 
 func TestTheKeyStartsASessionWithTheBackingTrack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newBackingRoom(t)
 		r.startSession()

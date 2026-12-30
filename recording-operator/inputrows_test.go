@@ -19,6 +19,7 @@ func tracksNamed(names ...string) []recording.Track {
 }
 
 func TestTheRowsOfTheInputs(t *testing.T) {
+	t.Parallel()
 	kit := []studio.GroupChannels{{Name: "overheads", Channels: []string{"over-left", "over-right"}}, {Name: "drums", Channels: []string{"kick", "over-left", "over-right"}}}
 	cases := []struct {
 		name   string
@@ -48,6 +49,7 @@ func TestTheRowsOfTheInputs(t *testing.T) {
 }
 
 func TestTheMixerSaysWhatARowCanDo(t *testing.T) {
+	t.Parallel()
 	from := &studio.Studio{Spec: studio.StudioSpec{
 		Sources: []studio.SourceEntry{{Name: "interface", Mixer: "desk", Channels: []studio.Channel{{Number: 1, Name: "guitar"}, {Number: 2, Name: "phone"}, {Number: 3, Name: "main"}}}},
 	}}
@@ -71,6 +73,7 @@ func TestTheMixerSaysWhatARowCanDo(t *testing.T) {
 // The keys go through the rows as the screen draws them, and it draws the
 // instruments below the other inputs.
 func TestTheInstrumentsAreBelowTheOtherInputs(t *testing.T) {
+	t.Parallel()
 	channels := []string{"guitar", "strings-left", "strings-right", "organ", "vocal"}
 	from := &studio.Studio{Metadata: studio.Metadata{Generation: 1}}
 	from.Spec.Sources = []studio.SourceEntry{{Name: "interface"}}
@@ -90,6 +93,7 @@ func TestTheInstrumentsAreBelowTheOtherInputs(t *testing.T) {
 }
 
 func TestWhyAMuteIsUnsafe(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{"PRE": "", "POST": "Can't mute vocal from here. It would silence the recording", "AIN+M": "Can't mute vocal from here. It would silence the recording", "": "Can't mute vocal from here. It might silence the recording"}
 	for tap, want := range cases {
 		t.Run(tap, func(t *testing.T) {
@@ -103,6 +107,7 @@ func TestWhyAMuteIsUnsafe(t *testing.T) {
 }
 
 func TestTheMainPageMutesOnTheMixer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -148,6 +153,7 @@ func TestTheMainPageMutesOnTheMixer(t *testing.T) {
 }
 
 func TestTheMainPageWithoutAnythingNew(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	e.f.recorder.Spec.Layers = nil
 	for index := range e.f.inputs {
@@ -180,6 +186,7 @@ func rowsText(rows []inputRow) string {
 
 // The wiring of a Studio, and the same one in the snapshot of a session.
 func TestTheRowsFollowTheWiring(t *testing.T) {
+	t.Parallel()
 	channels := []string{"kick", "over-left", "over-right", "synth-1", "synth-2", "phone-left", "phone-right", "vocal"}
 	from := &studio.Studio{Metadata: studio.Metadata{Generation: 1}}
 	entry := studio.SourceEntry{Name: "interface"}
@@ -212,6 +219,7 @@ func TestTheRowsFollowTheWiring(t *testing.T) {
 }
 
 func TestTheCapsOfTheRows(t *testing.T) {
+	t.Parallel()
 	for row, want := range map[int]string{0: "1", 9: "0", 10: "⇧1", 19: "⇧0", 20: ""} {
 		if got := digitCap(row); got != want {
 			t.Errorf("the row %d has the key %q, want %q", row, got, want)
@@ -225,6 +233,7 @@ func TestTheCapsOfTheRows(t *testing.T) {
 }
 
 func TestTheSplitterPlaysABackingTrackWithAPlayback(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		playback string

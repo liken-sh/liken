@@ -10,6 +10,7 @@ import (
 // Nobody knows yet which inputs of an old session have sound, so no Song could
 // have its layers.
 func TestAnEditOfAnOldSessionWaitsForItsInputs(t *testing.T) {
+	t.Parallel()
 	sounds := map[string]map[string]soundSpan{"session-uid": {"guitar": {96000, 960000}, "bass": {96000, 960000}}}
 	cases := []struct {
 		name string
@@ -61,6 +62,7 @@ func TestAnEditOfAnOldSessionWaitsForItsInputs(t *testing.T) {
 
 // A Song without a layer would be a second entry beside the session.
 func TestAnOldSessionInWhichNothingWasHeard(t *testing.T) {
+	t.Parallel()
 	const next = "Nothing was heard in this session. Its name is saved with your next take"
 	record := func(e *evening) {
 		e.key("space")
@@ -113,6 +115,7 @@ func TestAnOldSessionInWhichNothingWasHeard(t *testing.T) {
 
 // The song keeps the name of its session, also when none of its takes is from there.
 func TestASessionThatBecameASongHasOneEntry(t *testing.T) {
+	t.Parallel()
 	all := []recording.Recording{session("guitar")}
 	song := withChorus("guitar")
 	song.Metadata.Name = all[0].Metadata.Name

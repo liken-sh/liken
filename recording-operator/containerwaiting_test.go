@@ -24,6 +24,7 @@ func waitsFor(reason, message string) object {
 // condition has to say what the kubelet waits for. The kubelet gives no
 // reason for a volume that it can't mount, only an Event of the pod.
 func TestAContainerThatCantStartIsReported(t *testing.T) {
+	t.Parallel()
 	pods := []struct {
 		name, key, condition string
 		end                  func(*world)

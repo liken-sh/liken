@@ -13,6 +13,7 @@ import (
 )
 
 func TestTheArgumentsOfATuner(t *testing.T) {
+	t.Parallel()
 	want := tunerWish{source: sourceName, channels: []tunerInput{{4, "trumpet"}, {11, "a=b"}}}
 	arguments := tunerArguments(want)
 	got, err := readTunerArguments(arguments[1:])
@@ -73,6 +74,7 @@ func newTestTuner(t *testing.T, audio *fakeAudio) *tunerProgram {
 // control drops a pitch that is older than 300 ms, so a note that doesn't change
 // still needs its lines.
 func TestATunerRepeatsAHeldNote(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		audio := newFakeAudio(t)
 		audio.plays(vocal, sine(220, -20))
@@ -94,6 +96,7 @@ func TestATunerRepeatsAHeldNote(t *testing.T) {
 
 // A machine whose clock is wrong would send a wrong time. The lines have none.
 func TestTheLinesOfAQuietRoomAreAllTheSame(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := joinTuner(t, newTestTuner(t, newFakeAudio(t)))
 		wait(second / 2)
@@ -114,6 +117,7 @@ func TestTheLinesOfAQuietRoomAreAllTheSame(t *testing.T) {
 
 // Each connection to audio-api takes one of the few taps of the machine.
 func TestATunerHearsTheRoomOnlyForAReader(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		audio := newFakeAudio(t)
 		p := newTestTuner(t, audio)
@@ -137,6 +141,7 @@ func TestATunerHearsTheRoomOnlyForAReader(t *testing.T) {
 }
 
 func TestWhatATunerServes(t *testing.T) {
+	t.Parallel()
 	p := newTestTuner(t, &fakeAudio{})
 	for _, c := range []struct {
 		method, path string
@@ -151,6 +156,7 @@ func TestWhatATunerServes(t *testing.T) {
 }
 
 func TestATunerEndsWithItsProcess(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		audio := newFakeAudio(t)
 		ctx, cancel := context.WithCancel(t.Context())
@@ -182,6 +188,7 @@ func TestATunerEndsWithItsProcess(t *testing.T) {
 }
 
 func TestALineThatNobodyCanDraw(t *testing.T) {
+	t.Parallel()
 	for _, line := range []string{"", "<!DOCTYPE html>", `{}`, `{"state":"ready"}`, `{"state":"listening","channels":[{"number":1,"name":"kick","hertz":-5}]}`, `{"state":"listening","channels":[{"number":1,"name":"kick","hertz":1e300}]}`} {
 		if state, err := readTunerState([]byte(line)); err == nil {
 			t.Errorf("the line %q became %+v, want an error", line, state)

@@ -63,6 +63,7 @@ func quiet(sound tone, by float64) tone {
 func steady(float64) float64 { return 0 }
 
 func TestWhichChannelsShowAPitch(t *testing.T) {
+	t.Parallel()
 	trumpet, third, bass := func() tone { return wind(466.16, -20, steady) }, func() tone { return wind(587.33, -22, steady) }, sine(98, -24)
 	cases := []struct {
 		name     string
@@ -95,6 +96,7 @@ func TestWhichChannelsShowAPitch(t *testing.T) {
 // Two microphones on one trumpet are almost as loud, and the page must not
 // jump from one to the other.
 func TestTwoLoudChannelsDontTakeTurns(t *testing.T) {
+	t.Parallel()
 	sways := func(turn float64) tone {
 		sound := wind(466.16, -20, steady)
 		return func(seconds float64) float64 {
@@ -110,6 +112,7 @@ func TestTwoLoudChannelsDontTakeTurns(t *testing.T) {
 
 // The room still has the last note when the player goes on to the next one.
 func TestTheEchoOfTheLastNoteIsNoPlayer(t *testing.T) {
+	t.Parallel()
 	low, high := wind(392, -20, steady), wind(466.16, -20, steady)
 	melody := func(seconds float64) float64 {
 		if seconds < 1 {
@@ -127,6 +130,7 @@ func TestTheEchoOfTheLastNoteIsNoPlayer(t *testing.T) {
 }
 
 func TestWhoPlays(t *testing.T) {
+	t.Parallel()
 	chance := rand.New(rand.NewPCG(5, 26))
 	// A voice goes up and down by several semitones, with a breath.
 	voice := func() tone {
@@ -176,6 +180,7 @@ func TestWhoPlays(t *testing.T) {
 
 // Somebody who turns a peg looks at the number while it moves.
 func TestTheTrackFollowsAPeg(t *testing.T) {
+	t.Parallel()
 	var calm, turning pitchTrack
 	for block := range 40 {
 		jitter := 0.5 * float64(block%2*2-1)
@@ -192,6 +197,7 @@ func TestTheTrackFollowsAPeg(t *testing.T) {
 
 // One wrong window, or a short breath, is no change of the note.
 func TestTheTrackIgnoresASingleWrongPitch(t *testing.T) {
+	t.Parallel()
 	var track pitchTrack
 	for block, hertz := range []float64{220, 220, 440, 220, 0, 0, 220, 330, 330} {
 		track.hear(hertz)

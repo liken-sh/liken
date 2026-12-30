@@ -92,6 +92,7 @@ func (d *desk) expectNothingWaits(t *testing.T) {
 }
 
 func TestOneKeyMutesThreeMicrophonesWithOnePatch(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newDesk(t)
 		pressed := time.Now()
@@ -125,6 +126,7 @@ func TestOneKeyMutesThreeMicrophonesWithOnePatch(t *testing.T) {
 }
 
 func TestWhatBecomesOfAMute(t *testing.T) {
+	t.Parallel()
 	const (
 		again   = "That didn't go through. Try again"
 		tooLate = "Not sure that worked. Check the mixer"
@@ -192,6 +194,7 @@ func TestWhatBecomesOfAMute(t *testing.T) {
 // The API server says which value it refuses, and that value has the input in
 // its path.
 func TestTheLogDoesNotSayWhichInputTheAPIServerRefused(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newDesk(t)
 		d.network.reach(apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -207,6 +210,7 @@ func TestTheLogDoesNotSayWhichInputTheAPIServerRefused(t *testing.T) {
 }
 
 func TestAMixerThatIsGone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newDesk(t)
 		d.mutes.press("attic", []string{studio.AuxInputKey}, true)
@@ -218,6 +222,7 @@ func TestAMixerThatIsGone(t *testing.T) {
 // The second press replaces the first one, also when that one is still on its
 // way.
 func TestTwoQuickPressesOnOneInputEndWithTheSecond(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newDesk(t)
 		d.mutes.press(rackKey, []string{"1", "9"}, true)
@@ -239,6 +244,7 @@ func TestTwoQuickPressesOnOneInputEndWithTheSecond(t *testing.T) {
 }
 
 func TestPressesOnTwoMixersAndInputsAllArrive(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newDesk(t)
 		d.mutes.press(rackKey, []string{"1"}, true)
@@ -255,6 +261,7 @@ func TestPressesOnTwoMixersAndInputsAllArrive(t *testing.T) {
 // A press that waited for the one before it would mute an input when nobody
 // expects it any more.
 func TestAMuteThatWaitedTooLongIsNeverSent(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newDesk(t)
 		d.network.loseAnswers(true)
@@ -273,6 +280,7 @@ func TestAMuteThatWaitedTooLongIsNeverSent(t *testing.T) {
 }
 
 func TestTheMixerCountsWhenTheResultIsLost(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(object)

@@ -9,6 +9,7 @@ import (
 
 // Somebody names a new layer with kubectl while its first take goes on.
 func TestTheEndOfAFirstTakeLeavesAName(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, written, want string }{
 		{"a name from a person", "the riff", "the riff"},
 		{"the name of its input", "", "bass"},
@@ -38,6 +39,7 @@ func TestTheEndOfAFirstTakeLeavesAName(t *testing.T) {
 
 // The day of the evening is not always the day on which somebody made the Song.
 func TestTheDateOfASong(t *testing.T) {
+	t.Parallel()
 	early, late := time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC), time.Date(2026, 12, 20, 20, 0, 0, 0, time.UTC)
 	entries := func(at ...*time.Time) []recording.SongRecording {
 		var held []recording.SongRecording
@@ -73,6 +75,7 @@ func TestTheDateOfASong(t *testing.T) {
 }
 
 func TestTheListIsInTheOrderOfTheDates(t *testing.T) {
+	t.Parallel()
 	e := songsOfTheWeek(t)
 	e.f.songs[0].Status.Recordings[0].StartedAt = new(time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC))
 	page, _ := e.p.draw(e.f)

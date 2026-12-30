@@ -43,6 +43,7 @@ func withoutRecorder(r *recording.Recording) { r.Status.RecorderAddress = "" }
 // The word of the recorder counts for whether audio is being saved. When
 // nobody can say, the screen doesn't guess.
 func TestTheStateOfASession(t *testing.T) {
+	t.Parallel()
 	now := sessionStart.Add(time.Hour)
 	hears := func(age time.Duration, state recorderState) hearing {
 		return hearing{since: sessionStart, state: &state, stateAt: now.Add(-age)}
@@ -92,6 +93,7 @@ func TestTheStateOfASession(t *testing.T) {
 
 // The screen puts these two in its header, whatever the message is about.
 func TestTheFaultsOfTheWholeRoom(t *testing.T) {
+	t.Parallel()
 	now := sessionStart.Add(time.Hour)
 	saves := hearing{state: &recorderState{Capturing: true}, stateAt: now}
 	stalls := hearing{state: &recorderState{Reason: "DiskStalled", Message: "The disk stalls"}, stateAt: now}
@@ -123,6 +125,7 @@ func TestTheFaultsOfTheWholeRoom(t *testing.T) {
 
 // A warning is for what a person can still prevent.
 func TestTheWarningsDuringASession(t *testing.T) {
+	t.Parallel()
 	limit := func(r *recording.Recording) { r.Spec.MaxDuration = "2h" }
 	cases := []struct {
 		name    string
@@ -150,6 +153,7 @@ func TestTheWarningsDuringASession(t *testing.T) {
 // isn't archived is reported next to it, because its audio is only in the
 // outbox.
 func TestWhichSessionTheScreenShows(t *testing.T) {
+	t.Parallel()
 	type change = func(*recording.Recording)
 	named := func(name string, changes ...change) recording.Recording {
 		r := *activeSession(changes...)
@@ -239,6 +243,7 @@ func TestWhichSessionTheScreenShows(t *testing.T) {
 // A person who reads that a session isn't saved wants to know whether to
 // do something about it. The time is the one on their clock.
 func TestWhatBecameOfASession(t *testing.T) {
+	t.Parallel()
 	const directory = "practice-room/2026-12-21-1740"
 	now := sessionStart
 	fails := func(command string, retry time.Duration) func(*recording.Recording) {
@@ -293,6 +298,7 @@ func TestWhatBecameOfASession(t *testing.T) {
 // dark after the next one. The person who just played also wants to know what
 // became of that take.
 func TestAFailedArchiveKeepsTheScreenLitAfterTheNextSession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("1m"), func(w *world) { w.addEnded(lastFailed, "practice-room/a") })
 		r.cluster.runs = []jobRun{archives(t)}
@@ -312,6 +318,7 @@ func TestAFailedArchiveKeepsTheScreenLitAfterTheNextSession(t *testing.T) {
 // The person played, and the session before it is no answer to what became
 // of this one.
 func TestASessionWithoutAudioIsNoSuccess(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world)
@@ -343,6 +350,7 @@ func TestASessionWithoutAudioIsNoSuccess(t *testing.T) {
 // The recorder ends GET /levels before GET /state says why, so the end of
 // the levels alone means nothing.
 func TestASessionWithoutLevelsIsStillRecording(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -361,6 +369,7 @@ func TestASessionWithoutLevelsIsStillRecording(t *testing.T) {
 // A recorder that ends without a word may have saved nothing for seconds,
 // and nobody would play that take again if the screen said Recording.
 func TestTheScreenStopsSayingRecordingWhenTheRecorderDies(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -379,6 +388,7 @@ func TestTheScreenStopsSayingRecordingWhenTheRecorderDies(t *testing.T) {
 
 // The length doesn't fall back to zero when the recorder starts again.
 func TestTheLengthSurvivesTheRecorder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		r.startSession()
@@ -393,6 +403,7 @@ func TestTheLengthSurvivesTheRecorder(t *testing.T) {
 }
 
 func TestTheScreenIsReadyAfterTheTimeLimit(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(p object) { p["spec"].(object)["maxDuration"] = "1m" })
@@ -405,6 +416,7 @@ func TestTheScreenIsReadyAfterTheTimeLimit(t *testing.T) {
 }
 
 func TestTheNameOfASession(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, recorder, zone, want string }{
 		{"in the Recorder's time zone", "practice", "America/New_York", "practice-2026-12-21-191502"},
 		{"without a time zone", "practice", "", "practice-2026-12-22-001502"},

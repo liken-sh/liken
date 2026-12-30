@@ -31,6 +31,7 @@ func (l stretchOfSound) line() []heardLevel {
 }
 
 func TestWhoPlayedInATake(t *testing.T) {
+	t.Parallel()
 	quiet := stretchOfSound{lasts: 5 * time.Second}
 	type peaks = map[string]float64
 	cases := []struct {
@@ -100,6 +101,7 @@ func TestWhoPlayedInATake(t *testing.T) {
 }
 
 func TestSomebodyWhoPractisesDoesNotMakeTheRoomLoud(t *testing.T) {
+	t.Parallel()
 	ears, now := &ears{}, time.Unix(0, 0)
 	for second := range 30 {
 		peak := []float64{-66, -20, -18, -22}[second%4]
@@ -114,6 +116,7 @@ func TestSomebodyWhoPractisesDoesNotMakeTheRoomLoud(t *testing.T) {
 }
 
 func TestTheBackingTrackIsNeverALayer(t *testing.T) {
+	t.Parallel()
 	heard := tally{"phone": {rose: 100, up: time.Minute, top: -10}}
 	if got, _ := whoPlayed([]inputRow{{name: "phone", tracks: []inputTrack{{name: "phone"}}, backing: true}}, heard); len(got) != 0 {
 		t.Errorf("heard %v, want nobody", got)

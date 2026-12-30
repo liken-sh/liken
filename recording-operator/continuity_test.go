@@ -27,6 +27,7 @@ func playedUntil(t *testing.T, last time.Time) jobRun {
 // Audio that never arrived at the end of a session is no gap, because no
 // sample came after it. So the message says where the audio ends.
 func TestTheContinuousConditionSaysWhereTheAudioEnds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		// lost is how long the session went on without audio.
@@ -57,6 +58,7 @@ func TestTheContinuousConditionSaysWhereTheAudioEnds(t *testing.T) {
 }
 
 func TestTheGapsOfAnArchivedSessionHaveAnEndToo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -71,6 +73,7 @@ func TestTheGapsOfAnArchivedSessionHaveAnEndToo(t *testing.T) {
 
 // An archive can take days, and new markers can come at any time later.
 func TestTheEndOfASessionIsWrittenOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)

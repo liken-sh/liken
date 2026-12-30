@@ -16,6 +16,7 @@ import (
 
 // Only a server with a certificate of the trusted authority gets the token.
 func TestTheTokenGoesOnlyToATrustedServer(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name    string
 		trusted bool

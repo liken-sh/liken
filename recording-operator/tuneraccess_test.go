@@ -72,6 +72,7 @@ func hears(names ...string) func(*studio.Studio) {
 }
 
 func TestATunerHearsTheSourceOfItsStudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)
@@ -106,6 +107,7 @@ func TestATunerHearsTheSourceOfItsStudio(t *testing.T) {
 // must have no rule at all while no Studio has a Source, or the tuners could
 // hear every microphone of the cluster.
 func TestWithoutASourceTheRoleHasNoRule(t *testing.T) {
+	t.Parallel()
 	if rules := soundRules(nil); len(rules) != 0 {
 		t.Fatalf("the rules for no Source are %+v, want none", rules)
 	}
@@ -129,6 +131,7 @@ func TestWithoutASourceTheRoleHasNoRule(t *testing.T) {
 }
 
 func TestATunerWithoutItsStudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.remove(studiosKind, namespace+"/"+studioName)
@@ -139,6 +142,7 @@ func TestATunerWithoutItsStudio(t *testing.T) {
 }
 
 func TestTheTunersOfTheClusterShareOneRole(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(studiosKind, practiceRoom(hears("c", "a")))
@@ -159,6 +163,7 @@ func TestTheTunersOfTheClusterShareOneRole(t *testing.T) {
 // Whoever has the access can hear the room, so an account that somebody else
 // made under the tuner's name must not get it.
 func TestOnlyTheTunersOwnAccountCanHear(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-tuner", "namespace": namespace}})
@@ -172,6 +177,7 @@ func TestOnlyTheTunersOwnAccountCanHear(t *testing.T) {
 }
 
 func TestATunerWithoutAScreenGetsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t, func(r *recording.Recorder) { r.Spec.Screen = nil })
@@ -185,6 +191,7 @@ func TestATunerWithoutAScreenGetsNothing(t *testing.T) {
 // Somebody who updates only the image has the old manifests. Then the role
 // and the binding are missing, and the operator may not look for them.
 func TestAnOperatorWithoutTheTunersAccessStillRecords(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*testing.T, *world){
 		"no permission": func(_ *testing.T, w *world) {
 			w.api.forbidden[clusterRolesKind], w.api.forbidden[liveAccessKind] = true, true
@@ -217,6 +224,7 @@ func TestAnOperatorWithoutTheTunersAccessStillRecords(t *testing.T) {
 }
 
 func TestARefusedAccessIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.protected[clusterRolesKind] = true
@@ -232,6 +240,7 @@ func TestARefusedAccessIsReported(t *testing.T) {
 // A new process knows nothing about the access until the watches answer,
 // and must not call it missing before that.
 func TestARestartPostsNoEventAboutTheTuner(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)

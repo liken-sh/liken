@@ -31,6 +31,7 @@ func archivesSince(started time.Time) jobRun {
 // exists. The recorder then starts the session again on another disk. The
 // person has to hear about it while they can still play.
 func TestARecorderThatLostTheEarlierAudioIsReported(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		// next is what the recorder says after an hour of audio.
@@ -70,6 +71,7 @@ func TestARecorderThatLostTheEarlierAudioIsReported(t *testing.T) {
 // The recorder can be another pod, whose first state is all that the
 // operator hears.
 func TestAReplacedRecorderThatLostTheEarlierAudioIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -86,6 +88,7 @@ func TestAReplacedRecorderThatLostTheEarlierAudioIsReported(t *testing.T) {
 
 // A crash loses what the recorder hadn't synced, which is no other disk.
 func TestACrashOfTheRecorderIsNoLostStart(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -99,6 +102,7 @@ func TestACrashOfTheRecorderIsNoLostStart(t *testing.T) {
 // The archive's program sees only the volumes, so it calls the later part
 // complete.
 func TestAnArchiveWithoutTheStartOfTheSessionNeedsAPerson(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -128,6 +132,7 @@ func TestAnArchiveWithoutTheStartOfTheSessionNeedsAPerson(t *testing.T) {
 // The person accepts the later part by deleting the Recording. The discard
 // touches only the outbox.
 func TestALostStartCanBeAccepted(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)

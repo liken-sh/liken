@@ -33,6 +33,7 @@ const practiceTuner = "tuner --source " + sourceName + " --channel 1=kick --chan
 // Whoever reads the token can hear the room. So the tuner has it and nothing
 // else: no access to the API server and no device.
 func TestThePodOfATuner(t *testing.T) {
+	t.Parallel()
 	r := practice(tuning)
 	held := newTunerDeployment(&r, testImages.own, vocalWish())
 	pod := held.Spec.Template.Spec
@@ -80,6 +81,7 @@ func TestThePodOfATuner(t *testing.T) {
 }
 
 func TestATunerRunsInAPodOfItsOwn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)
@@ -105,6 +107,7 @@ func TestATunerRunsInAPodOfItsOwn(t *testing.T) {
 }
 
 func TestWithoutSpecTunerThereIsNoTuner(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.applyTunerAccess(t)
@@ -117,6 +120,7 @@ func TestWithoutSpecTunerThereIsNoTuner(t *testing.T) {
 }
 
 func TestWhatReplacesTheTuner(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		act    func(*world)
@@ -174,6 +178,7 @@ func (w *world) tunerImage(t *testing.T) string {
 // People update the operator while the mixer is off. The first note of the evening
 // shouldn't wait for another pod.
 func TestAnUpdateWhileTheMixerIsOffReplacesTheTuner(t *testing.T) {
+	t.Parallel()
 	for name, act := range map[string]func(*world){
 		"the mixer is off":       func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) },
 		"the mixer has no cable": func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff, hearsRack(""))) },
@@ -208,6 +213,7 @@ func TestAnUpdateWhileTheMixerIsOffReplacesTheTuner(t *testing.T) {
 
 // The status of a Studio keeps the name of a Source that isn't ready.
 func TestAFirstTunerWhileTheMixerIsOff(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		source string
@@ -234,6 +240,7 @@ func TestAFirstTunerWhileTheMixerIsOff(t *testing.T) {
 
 // A Deployment with the arguments of another release says nothing about the sound.
 func TestATunerWithUnknownArgumentsWaitsForTheStudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)
@@ -256,6 +263,7 @@ func TestATunerWithUnknownArgumentsWaitsForTheStudio(t *testing.T) {
 // A node that loses its power says nothing. Kubernetes marks its pods, and
 // replaces them after the tolerationSeconds.
 func TestATunerOnANodeThatIsGone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)
@@ -281,6 +289,7 @@ func TestATunerOnANodeThatIsGone(t *testing.T) {
 }
 
 func TestTheRightsOfADeletedRecorderGo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerTuner(t)
@@ -296,6 +305,7 @@ func TestTheRightsOfADeletedRecorderGo(t *testing.T) {
 }
 
 func TestWhatTheTunersPodSays(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.cluster.tuners.away = true
@@ -312,6 +322,7 @@ func TestWhatTheTunersPodSays(t *testing.T) {
 }
 
 func TestARefusedTunerIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.overQuota[accountsKind] = true
@@ -325,6 +336,7 @@ func TestARefusedTunerIsReported(t *testing.T) {
 }
 
 func TestATunerWithoutAFreeChannelHasNoPod(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
@@ -341,6 +353,7 @@ func TestATunerWithoutAFreeChannelHasNoPod(t *testing.T) {
 // Until this release, the screen's pod had the tuner in it. The new operator
 // finds that Deployment, and its account in the binding.
 func TestAnUpdateMovesTheTunerOutOfTheScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.offerScreen(t)
@@ -372,6 +385,7 @@ func TestAnUpdateMovesTheTunerOutOfTheScreen(t *testing.T) {
 }
 
 func TestTheNameOfATunerFits(t *testing.T) {
+	t.Parallel()
 	r := practice(func(r *recording.Recorder) { r.Metadata.Name = strings.Repeat("long-", 40) })
 	if got := tunerName(&r); len(got) > maxChildName || !strings.HasSuffix(got, "-tuner") {
 		t.Errorf("the name is %q with %d characters, want at most %d", got, len(got), maxChildName)

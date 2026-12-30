@@ -21,6 +21,7 @@ func secondChorus() []recording.Marker {
 // One session from its creation to the archive, with the files that the
 // recorder's own tests use.
 func TestASessionIsRecordedAndArchived(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t, func(r *recording.Recording) { r.Spec.Markers = secondChorus() })
@@ -78,6 +79,7 @@ func TestASessionIsRecordedAndArchived(t *testing.T) {
 // The recorder uses only the uid and the tracks, and refuses a file that
 // has an unknown field or no directory.
 func TestTheRecorderGetsTheTracksOfTheSnapshot(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -97,6 +99,7 @@ func TestTheRecorderGetsTheTracksOfTheSnapshot(t *testing.T) {
 // An operator can stop at any moment. The next one continues without a
 // second pod or a second Job.
 func TestARestartedOperatorContinues(t *testing.T) {
+	t.Parallel()
 	phases := []struct {
 		name string
 		// reach brings the session to the moment of the restart.
@@ -160,6 +163,7 @@ func TestARestartedOperatorContinues(t *testing.T) {
 // A pass that finds nothing new writes nothing, and the recorder's line
 // each second is nothing new.
 func TestASteadySessionWritesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)

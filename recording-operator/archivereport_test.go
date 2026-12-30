@@ -13,6 +13,7 @@ import (
 // Exit status 0 doesn't prove that the audio is safe. For example,
 // somebody could have replaced the outbox claim before the Job ran.
 func TestASessionWithAudioIsArchivedOnlyWithACompleteReport(t *testing.T) {
+	t.Parallel()
 	const (
 		start = `{"directory":"practice-room/2026-12-21-1915","startedAt":"2026-12-22T00:15:02.12Z","sampleRate":48000,"frames":48000,"gaps":0,"gapFrames":0,"failed":[],`
 		every = `"archived":["kick.wav","overhead-left.wav","overhead-right.wav","vocal.wav","session.yaml"]`
@@ -50,6 +51,7 @@ func TestASessionWithAudioIsArchivedOnlyWithACompleteReport(t *testing.T) {
 // The recorder can know about audio that the operator never heard of, if
 // no state arrived during the session.
 func TestTheReportCanBeTheFirstNewsOfAudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.recorders.setDown(true)
@@ -67,6 +69,7 @@ func TestTheReportCanBeTheFirstNewsOfAudio(t *testing.T) {
 // A report that nobody can read says nothing about the files, and another
 // run writes a new one, so the operator doesn't need a person for it.
 func TestALostReportRunsTheJobAgain(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		run   func(*testing.T) jobRun
@@ -93,6 +96,7 @@ func TestALostReportRunsTheJobAgain(t *testing.T) {
 // Each Job reads every file of the session, so a report that stays
 // unreadable must not start one after another.
 func TestAReportThatIsNeverReadableDelaysTheNextJob(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.record(t)
@@ -106,6 +110,7 @@ func TestAReportThatIsNeverReadableDelaysTheNextJob(t *testing.T) {
 }
 
 func TestASessionWithoutAudioIsFinished(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.cluster.runs = []jobRun{recordsNothing(t)}

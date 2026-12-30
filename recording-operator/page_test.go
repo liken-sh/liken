@@ -16,6 +16,7 @@ var footPlaces = map[string]int{
 }
 
 func TestThePagesOfTheScreenAreOnesThatControlCanSend(t *testing.T) {
+	t.Parallel()
 	examples, err := filepath.Glob("screen/testdata/page-*.json")
 	if err != nil || len(examples) == 0 {
 		t.Fatalf("the examples of the pages: %d, %v", len(examples), err)

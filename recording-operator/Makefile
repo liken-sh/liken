@@ -17,16 +17,28 @@ test: test-go test-docs
 # list is not empty.
 UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...
 
-# go-test-coverage is a `tool` dependency in go.mod, so test-go needs
-# only the Go toolchain.
+# The tests run twice, once for the coverage and once for the race detector.
+# One run can do both with -covermode=atomic, but then the race detector
+# watches every counter of the coverage too, and that run takes longer than
+# these two together. CI gives each its own job, test-go-coverage and
+# test-go-race.
 .PHONY: test-go
-test-go:
+test-go: test-go-coverage test-go-race
+
+# go-test-coverage is a `tool` dependency in go.mod, so this needs only the Go
+# toolchain.
+.PHONY: test-go-coverage
+test-go-coverage:
 	test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	go mod tidy -diff
 	test -z "$$($(UNTESTED_PACKAGES))" || { echo 'packages with no test file:'; $(UNTESTED_PACKAGES); exit 1; }
 	go vet ./...
-	go test -race -covermode=atomic -coverprofile=coverage.out ./...
+	go test -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
+
+.PHONY: test-go-race
+test-go-race:
+	go test -race -vet=off ./...
 
 .PHONY: test-docs
 test-docs:

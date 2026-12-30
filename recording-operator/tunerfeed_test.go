@@ -46,6 +46,7 @@ func saysOnce(line string) http.HandlerFunc {
 func (r *tunedRoom) tuner() *fakeTuners { return r.cluster.tuners }
 
 func TestASteadyNoteStaysOnThePage(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
 		r.tuner().says(says(vocalAt(220), 50*time.Millisecond))
@@ -63,6 +64,7 @@ func TestASteadyNoteStaysOnThePage(t *testing.T) {
 // A dark screen has to light for a note, whatever the clock of the tuner's machine
 // says. The line has no time, and one that a later release adds changes nothing.
 func TestAClockThatIsBehindStillLightsTheScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, darkAfter("10s"))
 		wait(10 * second)
@@ -76,6 +78,7 @@ func TestAClockThatIsBehindStillLightsTheScreen(t *testing.T) {
 }
 
 func TestATunerThatHangsLeavesNoPitch(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, darkAfter("4s"), func(w *world) { w.applyTunerAccess(t) })
 		r.tuner().says(saysOnce(vocalAt(220)))
@@ -100,6 +103,7 @@ func TestATunerThatHangsLeavesNoPitch(t *testing.T) {
 // A machine that loses its power takes the tuner with it, in the middle of a
 // note. Nothing else on the page changes, and the space bar works at once.
 func TestATunerThatGoesInTheMiddle(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
 		r.plays(vocal, sine(220, -20))
@@ -127,6 +131,7 @@ func TestATunerThatGoesInTheMiddle(t *testing.T) {
 // Another interface of the Studio can be away for the whole evening, and a session can
 // take the tuner's place then.
 func TestAPodThatIsReplacedWhileTheStudioIsntReady(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
 		r.plays(vocal, sine(220, -20))
@@ -144,6 +149,7 @@ func TestAPodThatIsReplacedWhileTheStudioIsntReady(t *testing.T) {
 
 // A loose cable. The pod stays, and the note is back each time.
 func TestAMixerThatGoesOffAndOnKeepsTheTuner(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
 		r.plays(vocal, sine(220, -20))
@@ -163,6 +169,7 @@ func TestAMixerThatGoesOffAndOnKeepsTheTuner(t *testing.T) {
 
 // A Recorder's status changes only with its tuner's pod, never with a note.
 func TestNotesWriteNothingToTheAPIServer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
 		wait(5 * second)
@@ -177,6 +184,7 @@ func TestNotesWriteNothingToTheAPIServer(t *testing.T) {
 }
 
 func TestABrokenProgramHasNoEffectOnASession(t *testing.T) {
+	t.Parallel()
 	refuses := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }
 	cases := []struct {
 		name  string
@@ -229,6 +237,7 @@ func TestABrokenProgramHasNoEffectOnASession(t *testing.T) {
 // After an edit of the Studio, the old pod runs for a moment longer. The channel 11
 // is somebody else's then.
 func TestThePitchesOfOtherChannelsAreNotShown(t *testing.T) {
+	t.Parallel()
 	for name, line := range map[string]string{
 		"another Source":          strings.Replace(vocalAt(220), sourceName, "other", 1),
 		"another name":            strings.Replace(vocalAt(220), "vocal", "trumpet", 1),
@@ -252,6 +261,7 @@ func TestThePitchesOfOtherChannelsAreNotShown(t *testing.T) {
 // loudspeakers, louder than the overheads beside it. Only the pitches tell the two
 // apart, and they come from the tuner's pod.
 func TestTheNameOfANewLayerFromTheTunersPitches(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		vocal float64

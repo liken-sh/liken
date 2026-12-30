@@ -84,6 +84,7 @@ func (w *world) created() []string {
 }
 
 func TestTheObjectsOfARecorder(t *testing.T) {
+	t.Parallel()
 	screen := []string{"deployments " + screenKey, "rolebindings " + screenKey, "serviceaccounts " + screenKey}
 	splitter := []string{"deployments " + splitterKey, "rolebindings " + partsKey, "roles " + partsKey}
 	player := []string{"deployments " + playerKey, "rolebindings " + layersRoleKey}
@@ -124,6 +125,7 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 }
 
 func TestOneOfTheTwoGoesAndTheClaimStays(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ field, gone, stays string }{
 		{"playAlong", splitterKey, playerKey},
 		{"layers", playerKey, splitterKey},
@@ -152,6 +154,7 @@ func TestOneOfTheTwoGoesAndTheClaimStays(t *testing.T) {
 }
 
 func TestThePlayerRunsFromTheRecordersImage(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.layer(t)
@@ -178,6 +181,7 @@ func TestThePlayerRunsFromTheRecordersImage(t *testing.T) {
 }
 
 func TestTheVolumesOfAPlayer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, archive string
 		volumes       []string
@@ -213,6 +217,7 @@ func secondMixer(s *studio.Studio) {
 }
 
 func TestWhatThePlayerMisses(t *testing.T) {
+	t.Parallel()
 	phone := func(changes ...func(*studio.Studio)) func(*world) {
 		return func(w *world) { w.addPhone(changes...) }
 	}
@@ -256,6 +261,7 @@ func TestWhatThePlayerMisses(t *testing.T) {
 }
 
 func TestAPlayerStartsOnceItCanHaveItsOutbox(t *testing.T) {
+	t.Parallel()
 	for name, before := range map[string]func(*world){
 		"no outbox":             func(w *world) { w.api.remove(volumesKind, outboxKey) },
 		"an outbox for one pod": func(w *world) { w.allow(outboxClaim, corev1.ReadWriteOncePod) },
@@ -278,6 +284,7 @@ func TestAPlayerStartsOnceItCanHaveItsOutbox(t *testing.T) {
 
 // Somebody can move a Recorder that has a player to another outbox.
 func TestAPlayerLeavesAnOutboxForOnePod(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.allow("fast-outbox", corev1.ReadWriteOncePod)
@@ -291,6 +298,7 @@ func TestAPlayerLeavesAnOutboxForOnePod(t *testing.T) {
 }
 
 func TestWhatThePlayersPodSays(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		state, reason string
 		status        conditions.Status
@@ -313,6 +321,7 @@ func TestWhatThePlayersPodSays(t *testing.T) {
 }
 
 func TestAPlayerThatStopsAnsweringIsUnreachable(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.layer(t)
@@ -326,6 +335,7 @@ func TestAPlayerThatStopsAnsweringIsUnreachable(t *testing.T) {
 }
 
 func TestAPlayerThatStarts(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.applyMuteAccess(t)
@@ -337,6 +347,7 @@ func TestAPlayerThatStarts(t *testing.T) {
 
 // A player sends twenty lines a second while a song plays.
 func TestASongThatPlaysWritesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.layer(t)
@@ -354,6 +365,7 @@ func TestASongThatPlaysWritesNothing(t *testing.T) {
 // studio-operator needs a moment after each edit of the Studio. A take must not
 // end for that.
 func TestThePlayerStaysWhileTheStudioIsRead(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.layer(t)
@@ -369,6 +381,7 @@ func TestThePlayerStaysWhileTheStudioIsRead(t *testing.T) {
 }
 
 func TestWithoutARoundTripTheConditionSaysSo(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.layer(t, func(r *recording.Recorder) { r.Spec.Layers.RoundTrip = "" })
@@ -377,6 +390,7 @@ func TestWithoutARoundTripTheConditionSaysSo(t *testing.T) {
 }
 
 func TestTheKeysCanMuteOnlyTheMixersOfTheirStudio(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.layer(t)
@@ -407,6 +421,7 @@ func TestTheKeysCanMuteOnlyTheMixersOfTheirStudio(t *testing.T) {
 
 // A rule without a name would be about every Mixer.
 func TestWithoutAMixerNobodyCanMute(t *testing.T) {
+	t.Parallel()
 	if rules := muteRules(nil); len(rules) != 0 {
 		t.Errorf("the rules are %+v, want none", rules)
 	}
@@ -414,6 +429,7 @@ func TestWithoutAMixerNobodyCanMute(t *testing.T) {
 
 // Somebody can update the operator without its CRDs or its other manifests.
 func TestWithoutTheRestOfTheReleaseTheOperatorStillRecords(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world)
@@ -450,6 +466,7 @@ func TestWithoutTheRestOfTheReleaseTheOperatorStillRecords(t *testing.T) {
 }
 
 func TestARefusedPlayerIsReported(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addPhone()
@@ -466,6 +483,7 @@ func TestARefusedPlayerIsReported(t *testing.T) {
 // A volume that is on one node at a time stays on the player's node while the
 // player runs. A Job elsewhere would wait for it.
 func TestTheArchiveGoesToTheNodeOfThePlayer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mode corev1.PersistentVolumeAccessMode
 		want bool

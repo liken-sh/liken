@@ -57,6 +57,7 @@ func (w *world) expectFiles(t *testing.T, want ...recording.SongRecording) {
 }
 
 func TestASongKnowsWhereItsTakesAre(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(songsKind, harbor())
@@ -89,6 +90,7 @@ func TestASongKnowsWhereItsTakesAre(t *testing.T) {
 // A deletion while the archive's Job runs removes the Recording in the same pass
 // that learns the directory.
 func TestADeletedSessionLeavesItsDirectoryInTheSong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(songsKind, harbor())
@@ -106,6 +108,7 @@ func TestADeletedSessionLeavesItsDirectoryInTheSong(t *testing.T) {
 
 // The audio of a discarded session is gone, and with it the entry.
 func TestADiscardedSessionLeavesTheSong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(songsKind, harbor())
@@ -121,6 +124,7 @@ func TestADiscardedSessionLeavesTheSong(t *testing.T) {
 
 // A Song that can't be written is no reason to keep a Recording for good.
 func TestASongHoldsADeletionOnlyForAMoment(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.unanswered[songsKind] = true
@@ -137,6 +141,7 @@ func TestASongHoldsADeletionOnlyForAMoment(t *testing.T) {
 }
 
 func TestTheSessionOfASong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(songsKind, harbor())
@@ -152,6 +157,7 @@ func TestTheSessionOfASong(t *testing.T) {
 
 // The sound matters more than the names of the takes.
 func TestNoFaultOfASongKeepsASessionFromTheArchive(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before func(*world)
@@ -184,6 +190,7 @@ func TestNoFaultOfASongKeepsASessionFromTheArchive(t *testing.T) {
 
 // Every key of the song screen writes the Song.
 func TestAnEditOfASongWritesNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(songsKind, harbor())

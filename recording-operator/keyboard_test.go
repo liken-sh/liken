@@ -26,6 +26,7 @@ func keyRecord(kind, code uint16, value int32) []byte {
 }
 
 func TestWhatCountsAsAPress(t *testing.T) {
+	t.Parallel()
 	const enter = 28
 	scan, report := keyRecord(4, 4, spaceBar), keyRecord(0, 0, 0)
 	cases := []struct {
@@ -137,6 +138,7 @@ func (k *fakeKeyboard) lettersSent() (sent string, space bool) {
 // A mask replaces the one before it, so one without the space bar would take
 // it away.
 func TestEveryMaskHasTheSpaceBarAndTheShiftKeys(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		letters []uint16
@@ -162,6 +164,7 @@ func TestEveryMaskHasTheSpaceBarAndTheShiftKeys(t *testing.T) {
 }
 
 func TestAKeyboardThatComesBackWorksAgain(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		fake, presses, found := &fakeKeyboard{}, newKeyQueue(), atomic.Bool{}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -191,6 +194,7 @@ func TestAKeyboardThatComesBackWorksAgain(t *testing.T) {
 // The number of an ioctl has the size of its argument, and the kernel
 // refuses any other number. These are the values of the C macros.
 func TestTheNumbersOfTheIoctls(t *testing.T) {
+	t.Parallel()
 	if keysRequest != 0x80604521 || maskRequest != 0x40104593 {
 		t.Errorf("got %#x and %#x, want EVIOCGBIT(EV_KEY, 96) and EVIOCSMASK", uint32(keysRequest), uint32(maskRequest))
 	}

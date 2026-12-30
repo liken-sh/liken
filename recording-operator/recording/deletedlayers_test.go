@@ -15,6 +15,7 @@ func twoLayers() Song {
 }
 
 func TestASongWithDeletedLayers(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		deleted [2]bool
@@ -52,6 +53,7 @@ func TestASongWithDeletedLayers(t *testing.T) {
 }
 
 func TestTheDateOfASong(t *testing.T) {
+	t.Parallel()
 	first, made := time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC), time.Date(2026, 12, 4, 20, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name string

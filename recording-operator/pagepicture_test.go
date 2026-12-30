@@ -303,6 +303,7 @@ func examplePages() map[string]func(t *testing.T) *evening {
 }
 
 func TestTheExamplesOfThePages(t *testing.T) {
+	t.Parallel()
 	cases := examplePages()
 	// The message of any other example is the one of the room.
 	messages := map[string]string{
@@ -361,6 +362,7 @@ func indented(t *testing.T, value any) string {
 
 // The numbers of the demo: one for each beat, and pale before the last bar.
 func TestTheNumbersOfACountIn(t *testing.T) {
+	t.Parallel()
 	quiet := func(s *recording.SongSpec) { s.Click, s.Grid = nil, nil }
 	cases := []struct {
 		name string
@@ -409,6 +411,7 @@ func countText(count *picturedCount) string {
 }
 
 func TestTheChartGetsWiderInATake(t *testing.T) {
+	t.Parallel()
 	e := newSongOpened(t)
 	e.key("space")
 	e.until(0)
@@ -423,6 +426,7 @@ func TestTheChartGetsWiderInATake(t *testing.T) {
 }
 
 func TestTheWordsOfTheSpaceBar(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -454,6 +458,7 @@ func TestTheWordsOfTheSpaceBar(t *testing.T) {
 }
 
 func TestTheKeysThatTheKernelSends(t *testing.T) {
+	t.Parallel()
 	named := func(codes []uint16) string {
 		var names []string
 		for _, code := range codes {
@@ -498,6 +503,7 @@ func TestTheKeysThatTheKernelSends(t *testing.T) {
 
 // The other layers are silent from there on, so somebody wants to know why.
 func TestATakeThatGoesPastTheOtherLayersSaysWhereTheyEnd(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		layers []string

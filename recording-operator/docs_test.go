@@ -40,6 +40,7 @@ func manifestsIn(t *testing.T, page string) []map[string]any {
 // People and agents copy the manifests of these pages, so the API server
 // must accept each one.
 func TestTheDocumentedManifestsAreValid(t *testing.T) {
+	t.Parallel()
 	guides, err := filepath.Glob("docs/content/docs/guides/*.md")
 	if err != nil {
 		t.Fatalf("listing the guides: %v", err)
@@ -59,6 +60,7 @@ func TestTheDocumentedManifestsAreValid(t *testing.T) {
 // The requests of the claim template have the names that the pod's
 // containers use. With another name, no container gets the device.
 func TestTheGuideNamesTheRequestsOfTheScreen(t *testing.T) {
+	t.Parallel()
 	guide, err := os.ReadFile("docs/content/docs/guides/start-and-stop-with-a-keyboard.md")
 	if err != nil {
 		t.Fatalf("reading the guide: %v", err)
@@ -81,6 +83,7 @@ func TestTheGuideNamesTheRequestsOfTheScreen(t *testing.T) {
 // Troubleshooting starts with a reason that somebody read in the status,
 // so the guide has to explain each one.
 func TestTheTroubleshootingGuideHasEveryReason(t *testing.T) {
+	t.Parallel()
 	guide, err := os.ReadFile("docs/content/docs/guides/troubleshoot.md")
 	if err != nil {
 		t.Fatalf("reading the guide: %v", err)

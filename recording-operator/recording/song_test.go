@@ -39,6 +39,7 @@ func said(s *Song, take string) []string {
 }
 
 func TestALayerPlaysItsTakeAndWhatThatOneIsOver(t *testing.T) {
+	t.Parallel()
 	thrown := attempt("gone", 0, 10, 0, "")
 	thrown.ThrownAway = true
 	takes := []Take{
@@ -81,6 +82,7 @@ func TestALayerPlaysItsTakeAndWhatThatOneIsOver(t *testing.T) {
 }
 
 func TestATakeWithoutAnEndStopsAtTheNextOneOrWithItsRecording(t *testing.T) {
+	t.Parallel()
 	first, next := attempt("t1", 10, open, 0, ""), attempt("t2", 40, open, 0, "")
 	elsewhere := attempt("t3", 15, open, 0, "")
 	elsewhere.Recording.UID = "77aa"
@@ -109,6 +111,7 @@ func TestATakeWithoutAnEndStopsAtTheNextOneOrWithItsRecording(t *testing.T) {
 // While somebody plays over a stretch, nobody knows where the older take
 // returns.
 func TestATakeThatIsStillOpenHidesWhatIsUnderIt(t *testing.T) {
+	t.Parallel()
 	song := &Song{Spec: SongSpec{SampleRate: second, Takes: []Take{attempt("t1", 20, 48, 0, ""), attempt("t2", 100, open, 24, "t1")}}}
 	if got, want := said(song, "t2"), []string{"t1 20+24@0", "t2 100+…@24"}; !slices.Equal(got, want) {
 		t.Errorf("the layer plays %q, want %q", got, want)
@@ -116,6 +119,7 @@ func TestATakeThatIsStillOpenHidesWhatIsUnderIt(t *testing.T) {
 }
 
 func TestAFileWithAnotherRateTakesTheSameTime(t *testing.T) {
+	t.Parallel()
 	frames := int64(4 * 44_100)
 	song := &Song{
 		Spec: SongSpec{SampleRate: second, Takes: []Take{
@@ -132,6 +136,7 @@ func TestAFileWithAnotherRateTakesTheSameTime(t *testing.T) {
 }
 
 func TestTheLengthOfASong(t *testing.T) {
+	t.Parallel()
 	takes := []Take{attempt("t1", 20, 48, 0, ""), attempt("t2", 100, 60, 0, ""), attempt("t3", 200, open, 40, ""), attempt("t4", 90, 2, -5, ""), attempt("t5", 80, 3, 10, "t1")}
 	cases := []struct {
 		name   string
@@ -160,6 +165,7 @@ func counted(beatsPerMinute float64, beats, unit, bars int) *Click {
 }
 
 func TestABarLineIsWhereItsClickIs(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		click *Click
@@ -182,6 +188,7 @@ func TestABarLineIsWhereItsClickIs(t *testing.T) {
 }
 
 func TestASongHasBarsWhenItsLayersWerePlayedToATempo(t *testing.T) {
+	t.Parallel()
 	click, grid, layers := counted(120, 4, 4, 1), &Grid{BeatsPerMinute: 120}, []Layer{{ID: "l1"}}
 	cases := []struct {
 		name string
@@ -204,6 +211,7 @@ func TestASongHasBarsWhenItsLayersWerePlayedToATempo(t *testing.T) {
 }
 
 func TestTheLinesAroundAPlace(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		place         float64
 		before, after int64
@@ -224,6 +232,7 @@ func TestTheLinesAroundAPlace(t *testing.T) {
 func frames(seconds float64) int64 { return int64(math.Round(seconds * second)) }
 
 func TestACountInBeginsWithABeatOne(t *testing.T) {
+	t.Parallel()
 	grid, layers := &Grid{BeatsPerMinute: 120}, []Layer{{ID: "l1"}}
 	cases := []struct {
 		name          string
@@ -253,6 +262,7 @@ func TestACountInBeginsWithABeatOne(t *testing.T) {
 }
 
 func TestLayersNeedAScreenAndAPlayback(t *testing.T) {
+	t.Parallel()
 	layers, screen := &Layers{Playback: "computer"}, &Screen{}
 	cases := []struct {
 		name string
@@ -274,6 +284,7 @@ func TestLayersNeedAScreenAndAPlayback(t *testing.T) {
 }
 
 func TestTheRoundTripIsKnownOnceSomebodyMeasuredIt(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		written string
 		want    time.Duration

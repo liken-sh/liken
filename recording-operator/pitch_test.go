@@ -97,6 +97,7 @@ func vibrato(cents float64) func(float64) float64 {
 }
 
 func TestTheDetectorIsExactOnASteadyTone(t *testing.T) {
+	t.Parallel()
 	d := newPitchDetector(testRate)
 	for hertz := 30.87; hertz < 2100; hertz *= 1.09 {
 		got, found := d.detect(render(d.window(), 0, sine(hertz, -20)))
@@ -108,6 +109,7 @@ func TestTheDetectorIsExactOnASteadyTone(t *testing.T) {
 
 // An interface can have another sample rate than most.
 func TestTheDetectorAtOtherRates(t *testing.T) {
+	t.Parallel()
 	for _, rate := range []int{8000, 32000, 44100, 48000, 96000, 192000} {
 		d := newPitchDetector(rate)
 		for _, hertz := range []float64{41.2, 440, 1046.5} {
@@ -122,6 +124,7 @@ func TestTheDetectorAtOtherRates(t *testing.T) {
 // The fundamental is up to 20 dB weaker than it would be. Hum of the mains is
 // 30 dB below the string, and the string next to it still rings, 12 dB down.
 func TestTheDetectorOnStrings(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name          string
 		hertz, beside float64
@@ -161,6 +164,7 @@ func TestTheDetectorOnStrings(t *testing.T) {
 
 // A player listens to a long note and wants to see each turn of the vibrato.
 func TestTheDetectorFollowsAWindPlayer(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		hertz float64
@@ -191,6 +195,7 @@ func TestTheDetectorFollowsAWindPlayer(t *testing.T) {
 // The screen shows the mean of the last moments, which is wrong when the track
 // holds an old pitch during a part of a wide vibrato.
 func TestTheTrackFollowsAWideVibrato(t *testing.T) {
+	t.Parallel()
 	for _, depth := range []float64{15, 40, 70, 100} {
 		t.Run(fmt.Sprintf("%v cents", depth), func(t *testing.T) {
 			var track pitchTrack
@@ -208,6 +213,7 @@ func TestTheTrackFollowsAWideVibrato(t *testing.T) {
 
 // A mistake of the detector is an octave or a fifth, and comes once.
 func TestTheTrackDoubtsALeap(t *testing.T) {
+	t.Parallel()
 	for _, factor := range []float64{0.5, 1.5, 2} {
 		track := pitchTrack{hertz: 440}
 		if track.hear(440 * factor); track.hertz != 440 {
@@ -228,6 +234,7 @@ func drum(hertz, level, seconds float64) tone {
 }
 
 func TestWhatHasNoPitch(t *testing.T) {
+	t.Parallel()
 	chance := rand.New(rand.NewPCG(5, 26))
 	snare := func(at float64) float64 {
 		return 0.3 * math.Exp(-math.Mod(at, 0.5)*25) * (chance.NormFloat64() + math.Sin(2*math.Pi*190*at))
@@ -289,6 +296,7 @@ func BenchmarkDetect(b *testing.B) {
 // The mains hide a few pitches, and no note that somebody tunes to may be one
 // of them.
 func TestTheMainsHideNoStringInTune(t *testing.T) {
+	t.Parallel()
 	d := newPitchDetector(testRate)
 	strings := []struct {
 		name string
@@ -308,6 +316,7 @@ func TestTheMainsHideNoStringInTune(t *testing.T) {
 
 // Somebody who tightens a string slowly passes 120 Hz.
 func TestAStringOnItsWayThroughTheMains(t *testing.T) {
+	t.Parallel()
 	const from, speed = 117.0, 20.0 // in hertz, and in cents each second
 	rising := func(seconds float64) float64 {
 		turns := from * (math.Pow(2, speed*seconds/1200) - 1) * 1200 / (speed * math.Ln2)

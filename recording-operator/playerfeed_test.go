@@ -138,6 +138,7 @@ func (l *listening) expectSent(t *testing.T, want ...string) {
 }
 
 func TestATakeRunsFromItsCountInToItsStop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.expectState(t, playerReady)
@@ -160,6 +161,7 @@ func TestATakeRunsFromItsCountInToItsStop(t *testing.T) {
 // The song and the mix are there before the first note, so the count-in has its
 // click and the layer that somebody plays again is silent.
 func TestATakeWaitsForTheSongAndTheMixOfItsKey(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newListening(t)
 		l.slow["/load"], l.slow["/mix"] = 300*time.Millisecond, 500*time.Millisecond
@@ -176,6 +178,7 @@ func TestATakeWaitsForTheSongAndTheMixOfItsKey(t *testing.T) {
 }
 
 func TestASlowSongHoldsBackNoStopAndNoMute(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(listenFrom("r1", 0))
@@ -198,6 +201,7 @@ func TestASlowSongHoldsBackNoStopAndNoMute(t *testing.T) {
 }
 
 func TestAStopBeforeTheTakeWentOutLeavesNothingToStop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newListening(t)
 		l.slow["/load"] = second
@@ -213,6 +217,7 @@ func TestAStopBeforeTheTakeWentOutLeavesNothingToStop(t *testing.T) {
 }
 
 func TestAStopThatOvertakesItsTakeEndsItAllTheSame(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.change(func() { l.slow["/play"] = 200 * time.Millisecond })
@@ -227,6 +232,7 @@ func TestAStopThatOvertakesItsTakeEndsItAllTheSame(t *testing.T) {
 }
 
 func TestTwoQuickStopsAndTheNextTake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(takeAt("r1", -120000, 0))
@@ -242,6 +248,7 @@ func TestTwoQuickStopsAndTheNextTake(t *testing.T) {
 }
 
 func TestOnlyTheNewestMixAndTheNewestJumpGoOut(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(listenFrom("r1", 0))
@@ -263,6 +270,7 @@ func TestOnlyTheNewestMixAndTheNewestJumpGoOut(t *testing.T) {
 }
 
 func TestTheSameMixGoesOutOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.mixes(aMix(96))
@@ -273,6 +281,7 @@ func TestTheSameMixGoesOutOnce(t *testing.T) {
 }
 
 func TestWhatThePlayerSaysAboutACommand(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		before  func(*listening)
@@ -317,6 +326,7 @@ func TestWhatThePlayerSaysAboutACommand(t *testing.T) {
 }
 
 func TestARefusedSongIsAProblemUntilTheNextOne(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		wrong := aSong(2, "l1")
@@ -337,6 +347,7 @@ func TestARefusedSongIsAProblemUntilTheNextOne(t *testing.T) {
 }
 
 func TestAFailedSongIsSentAgain(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newListening(t)
 		l.refuses["/load"] = 500
@@ -353,6 +364,7 @@ func TestAFailedSongIsSentAgain(t *testing.T) {
 }
 
 func TestASongThatSomebodyLeftIsUnloaded(t *testing.T) {
+	t.Parallel()
 	unload := func(l *listening) { l.feed.unload() }
 	cases := []struct {
 		name  string
@@ -384,6 +396,7 @@ func TestASongThatSomebodyLeftIsUnloaded(t *testing.T) {
 }
 
 func TestAfterTheConnectionTheSongAndTheMixGoOutAgainAndNoCommand(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(listenFrom("r1", 0))
@@ -401,6 +414,7 @@ func TestAfterTheConnectionTheSongAndTheMixGoOutAgainAndNoCommand(t *testing.T) 
 
 // The place of the take comes from this line.
 func TestThePlayerDiesInTheMiddleOfATake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(takeAt("r1", -120000, 0))
@@ -419,6 +433,7 @@ func TestThePlayerDiesInTheMiddleOfATake(t *testing.T) {
 
 // A take that starts when a player comes back would surprise people.
 func TestACommandDoesNotOutliveItsPlayer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newListening(t)
 		l.slow["/load"] = second
@@ -436,6 +451,7 @@ func TestACommandDoesNotOutliveItsPlayer(t *testing.T) {
 }
 
 func TestThePlayerMovesToAnotherAddress(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(listenFrom("r1", 0))
@@ -462,6 +478,7 @@ func TestThePlayerMovesToAnotherAddress(t *testing.T) {
 // The fake and the arithmetic of the places agree, so a test of a whole take can
 // use both.
 func TestATakeIsInItsPlaceWithTheFakePlayer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		began := time.Now()
@@ -482,6 +499,7 @@ func TestATakeIsInItsPlaceWithTheFakePlayer(t *testing.T) {
 }
 
 func TestTheFakePlayerEndsASongAndFollowsAJump(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLoaded(t)
 		l.feed.play(listenFrom("r1", 0))
@@ -503,6 +521,7 @@ func TestTheFakePlayerEndsASongAndFollowsAJump(t *testing.T) {
 
 // Every example of the player's state reaches the loop of control.
 func TestTheExamplesOfThePlayersState(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{playerIdle, playerLoading, playerReady, playerListening, playerCountIn, playerLeadIn, playerTaking, playerStopped, playerFailed} {
 		t.Run(state, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

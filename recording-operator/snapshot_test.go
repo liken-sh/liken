@@ -33,6 +33,7 @@ func withMute(mute bool) func(*audioSource) {
 // While a session waits, the operator creates nothing for it and takes no
 // snapshot, so a later edit of the Studio still counts.
 func TestASessionWaitsBeforeItArms(t *testing.T) {
+	t.Parallel()
 	desk := func(s *studio.Studio) {
 		s.Spec.Sources = append(s.Spec.Sources, studio.SourceEntry{Name: "desk", Source: &studio.SourceSelector{}, Channels: []studio.Channel{{Number: 1, Name: "synth"}}})
 	}
@@ -80,6 +81,7 @@ func TestASessionWaitsBeforeItArms(t *testing.T) {
 // A Source reports its level only while something streams from it, or
 // after audio-operator wrote one.
 func TestASourceThatReportsUnityOrNothingIsUnaltered(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		source audioSource
@@ -99,6 +101,7 @@ func TestASourceThatReportsUnityOrNothingIsUnaltered(t *testing.T) {
 
 // The session goes on when what it waited for arrives.
 func TestAWaitEnds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		from func(*world)
@@ -123,6 +126,7 @@ func TestAWaitEnds(t *testing.T) {
 }
 
 func TestAClusterWithoutTheStudioKind(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.change(func(a *fakeAPI) { a.missing[studiosKind] = true })
@@ -134,6 +138,7 @@ func TestAClusterWithoutTheStudioKind(t *testing.T) {
 // A session has the wiring that it started with, whatever happens to the
 // Studio.
 func TestAChangeOfTheStudioChangesNothingInASession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		change func(*world)
@@ -170,6 +175,7 @@ func TestAChangeOfTheStudioChangesNothingInASession(t *testing.T) {
 
 // Another copy of the operator can run on a machine whose clock is behind.
 func TestANewSnapshotComesAfterEveryOther(t *testing.T) {
+	t.Parallel()
 	ahead := time.Now().Add(time.Hour).UTC()
 	c := &cluster{recordings: []recording.Recording{
 		{Status: recording.Status{Snapshot: &recording.Snapshot{TakenAt: ahead}}},

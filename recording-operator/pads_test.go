@@ -87,6 +87,7 @@ func read(lines ...arrivedLine) (keys []string, music []heardNote, err error) {
 }
 
 func TestWhichNotesAreHits(t *testing.T) {
+	t.Parallel()
 	first := drums(0)
 	space := struck(40, 90, 1000)
 	cases := []struct {
@@ -133,6 +134,7 @@ func TestWhichNotesAreHits(t *testing.T) {
 // Without a line that came at once, nobody knows how old the others are. A new
 // connection brings one.
 func TestAConnectionEndsWhenNobodyKnowsTheAgeOfAHit(t *testing.T) {
+	t.Parallel()
 	late := arrivedLine{made: 1010, arrives: 2500, channel: 10, notes: []heardNote{struck(40, 90, 1000)}}
 	cases := []struct {
 		name  string
@@ -153,6 +155,7 @@ func TestAConnectionEndsWhenNobodyKnowsTheAgeOfAHit(t *testing.T) {
 
 // Many keyboards repeat the note of a pad that somebody holds.
 func TestWhichPadsCanRoll(t *testing.T) {
+	t.Parallel()
 	const times = 8
 	for _, each := range []struct {
 		key  string
@@ -188,6 +191,7 @@ func TestWhichPadsCanRoll(t *testing.T) {
 
 // The times of the taps are those of the hits, however long each line takes.
 func TestATempoFromPadsIsExact(t *testing.T) {
+	t.Parallel()
 	lines := []arrivedLine{drums(0)}
 	for beat, late := range []int{5, 19, 60, 2, 33} {
 		at := 1000 + beat*500
@@ -200,6 +204,7 @@ func TestATempoFromPadsIsExact(t *testing.T) {
 }
 
 func TestAPadIsNoMusic(t *testing.T) {
+	t.Parallel()
 	_, music, err := read(drums(0), drums(1010, struck(40, 90, 1000), struck(60, 80, 1002), letGo(struck(36, 90, 900), 950)))
 	if err != nil || !slices.Equal(music, []heardNote{struck(60, 80, 1002)}) {
 		t.Errorf("the music is %+v, %v, want only the note of the pad without a key", music, err)
@@ -208,6 +213,7 @@ func TestAPadIsNoMusic(t *testing.T) {
 
 // A pad takes longer than a key until control knows of it.
 func TestAPadIsForThePageThatWasOpenWhenSomebodyHitIt(t *testing.T) {
+	t.Parallel()
 	q := newKeyQueue()
 	q.want(pageSongs, []uint16{enterKey})
 	hit := func(code uint16, ago time.Duration) keyPress {
@@ -226,6 +232,7 @@ func TestAPadIsForThePageThatWasOpenWhenSomebodyHitIt(t *testing.T) {
 }
 
 func TestTheSpaceBarOfAPadAlwaysHasRoom(t *testing.T) {
+	t.Parallel()
 	q := newKeyQueue()
 	q.want(pageMain, []uint16{enterKey})
 	for range 3 * keyRoom {
@@ -247,6 +254,7 @@ func (e *evening) hit(names ...string) {
 }
 
 func TestAPadDoesWhatItsKeyDoes(t *testing.T) {
+	t.Parallel()
 	pages := allPages()
 	for name, page := range listeningPages() {
 		pages[name] = page
@@ -274,6 +282,7 @@ func TestAPadDoesWhatItsKeyDoes(t *testing.T) {
 }
 
 func TestAPadWhileSomebodyTypesAName(t *testing.T) {
+	t.Parallel()
 	for name, page := range allPages() {
 		if !strings.Contains(name, "-name") {
 			continue
@@ -305,6 +314,7 @@ func TestAPadWhileSomebodyTypesAName(t *testing.T) {
 // Whoever types doesn't know yet that the field is closed. In a take, an m would mute a
 // layer, and after it, an x would throw the take away.
 func TestTheNextLetterOfANameDoesNothingAfterAPad(t *testing.T) {
+	t.Parallel()
 	e := namingGuitar2(t)
 	e.types("rhythm")
 	e.hit("space")
@@ -324,6 +334,7 @@ func TestTheNextLetterOfANameDoesNothingAfterAPad(t *testing.T) {
 
 // Everything that begins a take has to end with the space bar, also right after a pad.
 func TestTheSpaceBarWorksAfterAPadClosedAField(t *testing.T) {
+	t.Parallel()
 	e := namingGuitar2(t)
 	e.types("rhythm")
 	e.hit("space")
@@ -335,6 +346,7 @@ func TestTheSpaceBarWorksAfterAPadClosedAField(t *testing.T) {
 
 // The hit waited in the network, and somebody used the keyboard meanwhile.
 func TestAHitThatAKeyOvertookDoesNothing(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ pad, key string }{{"space", "space"}, {"enter", "space"}, {"backspace", "up"}, {"space", "enter"}} {
 		t.Run(c.pad+" after "+c.key, func(t *testing.T) {
 			e := opened(t, withChorus("guitar", "guitar 2")).saving()
@@ -353,6 +365,7 @@ func TestAHitThatAKeyOvertookDoesNothing(t *testing.T) {
 
 // The line of a hit comes up to 20 ms after it, and then control waits for a harder note.
 func TestATapOfAPadCountsAtTheHit(t *testing.T) {
+	t.Parallel()
 	tapped := func(late ...time.Duration) float64 {
 		e := opened(t, withChorus("guitar"))
 		for _, each := range late {
@@ -375,6 +388,7 @@ func TestATapOfAPadCountsAtTheHit(t *testing.T) {
 }
 
 func TestTheHelpHasThePads(t *testing.T) {
+	t.Parallel()
 	with := func(keys ...recording.PadKey) *recording.Recorder {
 		return &recording.Recorder{Spec: recording.RecorderSpec{Screen: &recording.Screen{}, Pads: &recording.Pads{Keys: keys}}}
 	}
@@ -408,6 +422,7 @@ func TestTheHelpHasThePads(t *testing.T) {
 
 // The pads of most keyboards have the numbers 1 to 8, from the lower left one.
 func TestTheUsualPadsHaveTheirNumbers(t *testing.T) {
+	t.Parallel()
 	for _, pad := range (recording.Pads{}).Mapped() {
 		if want := fmt.Sprint(pad.Note - 35); pad.Label != want {
 			t.Errorf("the pad of the note %d has the label %q, want %s", pad.Note, pad.Label, want)

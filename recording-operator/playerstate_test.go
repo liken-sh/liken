@@ -44,6 +44,7 @@ func linesOf(t *testing.T, name string) []string {
 }
 
 func TestControlHasEveryFieldOfThePlayersExamples(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		read func(*testing.T, string)
@@ -63,6 +64,7 @@ func TestControlHasEveryFieldOfThePlayersExamples(t *testing.T) {
 }
 
 func TestTheExampleHasEveryStateOfThePlayer(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for _, line := range linesOf(t, "play-state.jsonl") {
 		state, err := readPlayerState([]byte(line))
@@ -81,6 +83,7 @@ func TestTheExampleHasEveryStateOfThePlayer(t *testing.T) {
 }
 
 func TestATakeBelongsWhereItsPlayerHeardTheSong(t *testing.T) {
+	t.Parallel()
 	files := filesClock{ID: 52, Cookie: 9, Position: 62_160_000, Frame: 14_400_000}
 	anchor := playerAnchor{At: -120_000, ID: 52, Cookie: 9, Position: 62_160_000}
 	later := files
@@ -118,6 +121,7 @@ func TestATakeBelongsWhereItsPlayerHeardTheSong(t *testing.T) {
 
 // The Song that the player's example comes from.
 func TestThePlayerLoadsWhatEachLayerPlays(t *testing.T) {
+	t.Parallel()
 	frames := func(n int64) *int64 { return &n }
 	reel := recording.TakeRecording{Name: "desk-2026-12-28-201400", UID: "5b0e6a1c-77d2-4b57-9a0e-3f4d5c6b7a80"}
 	old := recording.TakeRecording{Name: "practice-2026-12-21-191502", UID: "c41d2e90-5f3b-4d18-b7a6-0e9f8a7b6c5d"}

@@ -35,6 +35,7 @@ func (r *room) expectLit(t *testing.T, state string, words ...string) {
 // Ready begins between two beats of control's loop here, so only a timer of
 // its own can be on time.
 func TestAReadyScreenGoesDarkAtItsTime(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("10m"), func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
 		wait(time.Hour + second/2)
@@ -52,6 +53,7 @@ func TestAReadyScreenGoesDarkAtItsTime(t *testing.T) {
 // People rely on what the screen says during a session, and nobody would
 // look at a black one to find out that something is wrong.
 func TestWhatKeepsTheScreenLit(t *testing.T) {
+	t.Parallel()
 	const short = "2s"
 	cases := []struct {
 		name   string
@@ -98,6 +100,7 @@ func orNothing[T any](act func(T)) func(T) {
 }
 
 func TestWhatLightsADarkScreen(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		act   func(*room)
@@ -135,6 +138,7 @@ func TestWhatLightsADarkScreen(t *testing.T) {
 // The person at the keyboard sees at once that the key works, and not only
 // when the API server has answered.
 func TestAPressLightsTheScreenBeforeAnythingAnswers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("2s"))
 		r.expectDark(t)
@@ -150,6 +154,7 @@ func TestAPressLightsTheScreenBeforeAnythingAnswers(t *testing.T) {
 // The press may have created a Recording whose answer got lost, so control
 // goes on to look for one. That must not keep the screen lit for good.
 func TestTheScreenGoesDarkAgainAfterAPressThatFailed(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("10m"))
 		wait(10 * time.Minute)
@@ -166,6 +171,7 @@ func TestTheScreenGoesDarkAgainAfterAPressThatFailed(t *testing.T) {
 }
 
 func TestTheTimeStartsAgainWhenTheSessionIsSaved(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("1m"))
 		wait(time.Minute)
@@ -183,6 +189,7 @@ func TestTheTimeStartsAgainWhenTheSessionIsSaved(t *testing.T) {
 
 // This is a whole session, from a dark screen to the next one.
 func TestASessionFromDarkToDark(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("1m"))
 		wait(time.Minute)
@@ -203,6 +210,7 @@ func TestASessionFromDarkToDark(t *testing.T) {
 }
 
 func TestAShorterTimeAppliesToTheRunningScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, darkAfter("1h"))
 		wait(10 * time.Minute)
@@ -216,6 +224,7 @@ func TestAShorterTimeAppliesToTheRunningScreen(t *testing.T) {
 // Without its screen the Recorder has no time either. The pod is about to
 // end then.
 func TestARecorderWithoutAScreenIsNeverDark(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, func(w *world) {
 			w.api.put(recordersKind, practice(func(p *recording.Recorder) { p.Spec.Screen = nil }))

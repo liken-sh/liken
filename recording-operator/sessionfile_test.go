@@ -10,6 +10,7 @@ import (
 // The recorder refuses the whole file for a list that is null, and a
 // decoder in Go accepts one, so this checks the text.
 func TestAnEmptyListInTheSessionFileIsNotNull(t *testing.T) {
+	t.Parallel()
 	r := tuesdayPractice(func(r *recording.Recording) {
 		r.Status.Snapshot = &recording.Snapshot{Source: sourceName, Groups: []recording.Group{{Name: "drums"}}}
 	})

@@ -87,6 +87,7 @@ const ownImage = "ghcr.io/liken-sh/recording-operator:2026.12.21"
 // A copy that is waiting for the Lease writes nothing. Stopping it ends it
 // without an error and leaves the Lease alone.
 func TestAWaitingCopyDoesNotAct(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := startProcess(t, operatorPodName, ownImage, anotherCopy)
 		w.wait(20 * time.Second)
@@ -105,6 +106,7 @@ func TestAWaitingCopyDoesNotAct(t *testing.T) {
 // A copy that is waiting takes the Lease when the holder stops renewing
 // it, and then runs the recorder of its own release.
 func TestAWaitingCopyActsWhenTheLeaseExpires(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := startProcess(t, operatorPodName, ownImage, anotherCopy)
 		w.wait(time.Minute)
@@ -120,6 +122,7 @@ func TestAWaitingCopyActsWhenTheLeaseExpires(t *testing.T) {
 // A stop during a status write waits for the write, and only then releases
 // the Lease. The recorder keeps recording.
 func TestTheLeaseIsReleasedLast(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := startProcess(t, operatorPodName, ownImage, "")
 		w.wait(time.Second)
@@ -147,6 +150,7 @@ func TestTheLeaseIsReleasedLast(t *testing.T) {
 // whose image has no tag can't find the recorder's. Neither may keep the
 // Lease.
 func TestAProcessThatCantStart(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, pod, image, want string }{
 		{"no pod name", "", ownImage, ""},
 		{"an image without a tag", operatorPodName, "ghcr.io/liken-sh/recording-operator", recorderImageVariable},

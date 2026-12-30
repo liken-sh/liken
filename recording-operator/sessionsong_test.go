@@ -9,6 +9,7 @@ import (
 
 // The song that the example of the recorder's session file comes from.
 func TestTheSessionFileHasTheTakesOfItsSong(t *testing.T) {
+	t.Parallel()
 	file := roundTrips[sessionFile](t, readTestdata(t, "session-layers.json"))
 	reel := recording.TakeRecording{Name: file.Name, UID: file.UID}
 	frames := func(n int64) *int64 { return &n }

@@ -47,6 +47,7 @@ func (s *waveScreen) ask(ctx context.Context, t *testing.T, query string) *http.
 
 // The lines are the player's own, and the player gets the name of the layer.
 func TestAWavePassesThroughAsThePlayerSaysIt(t *testing.T) {
+	t.Parallel()
 	want := readTestdata(t, "play-waves.jsonl")
 	synctest.Test(t, func(t *testing.T) {
 		s := newWaveScreen(t)
@@ -67,6 +68,7 @@ func TestAWavePassesThroughAsThePlayerSaysIt(t *testing.T) {
 }
 
 func TestALineOfAWaveArrivesAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newWaveScreen(t)
 		s.fakePlayer.waves = func(w http.ResponseWriter, _ *http.Request) {
@@ -88,6 +90,7 @@ func TestALineOfAWaveArrivesAtOnce(t *testing.T) {
 }
 
 func TestTheStatusOfAWave(t *testing.T) {
+	t.Parallel()
 	refuse := func(status int) func(*waveScreen) {
 		return func(s *waveScreen) {
 			s.fakePlayer.waves = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", status) }
@@ -136,6 +139,7 @@ func (s *waveScreen) stalls() (open func() int) {
 }
 
 func TestAFewWavesAtTheSameTimeUntilTheScreenLeaves(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newWaveScreen(t)
 		open := s.stalls()
@@ -161,6 +165,7 @@ func TestAFewWavesAtTheSameTimeUntilTheScreenLeaves(t *testing.T) {
 }
 
 func TestTheScreenKnowsThatAWaveWasCut(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*waveScreen)
@@ -185,6 +190,7 @@ func TestTheScreenKnowsThatAWaveWasCut(t *testing.T) {
 }
 
 func TestWithoutLayersThereAreNoWaves(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newWaveScreen(t)
 		plain := apiservertest.Start(t, newScreenServer(&overview{}))

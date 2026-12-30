@@ -20,6 +20,7 @@ func (a answers) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestAnAnswerThatIsNoStateIsAFailure(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		answer answers
@@ -48,6 +49,7 @@ func TestAnAnswerThatIsNoStateIsAFailure(t *testing.T) {
 
 // A new pod has its own state, so nothing of the last one stays.
 func TestANewPodHasANewReader(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		recorders := startFakeRecorders(t)
 		recorders.say(lineCapturing)

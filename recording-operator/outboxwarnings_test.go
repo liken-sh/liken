@@ -35,6 +35,7 @@ func (w *world) eventsOf(reason string) (messages []string) {
 }
 
 func TestASmallRestOfTheOutboxIsReported(t *testing.T) {
+	t.Parallel()
 	const words = "less than an hour"
 	cases := []struct {
 		name string
@@ -70,6 +71,7 @@ func TestASmallRestOfTheOutboxIsReported(t *testing.T) {
 // The free space changes each second, and the status and the Events must
 // not follow it.
 func TestTheFreeSpaceIsReportedOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
@@ -109,6 +111,7 @@ func laterWarning(t *testing.T, seconds string) string {
 }
 
 func TestASlowOutboxIsReported(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		say  func(*world, string)
@@ -148,6 +151,7 @@ func TestASlowOutboxIsReported(t *testing.T) {
 // The recorder's warning has a number that changes each second, and a disk
 // near its limit can fall behind and catch up again and again.
 func TestASlowOutboxIsReportedOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.arm(t)
