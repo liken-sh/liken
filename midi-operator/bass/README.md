@@ -18,7 +18,10 @@ program needs four variables, and any container that has them can run it:
 
 Program Change selects a pattern from the next bar on. A pattern plays only
 while the clock has its meter. The notes are between E1 and D sharp 3, MIDI notes
-28 to 51.
+28 to 51. After the last note of each bar, and at Stop, the bass sends All Notes Off
+(controller 123) on its channel. So a note whose end got lost on the cable doesn't
+silence it. This also ends the notes of somebody else who plays on the same
+channel, so give the bass a channel of its own.
 
 ## Write a pattern
 

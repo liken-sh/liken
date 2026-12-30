@@ -73,7 +73,7 @@ func TestTheBassPlaysOnItsDevices(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Errorf("the bass ended with %v", err)
 	}
-	if rest, err := io.ReadAll(synthesizer); err != nil || string(rest) != "\x81\x21\x00" {
+	if rest, err := io.ReadAll(synthesizer); err != nil || string(rest) != "\x81\x21\x00\xB1\x7B\x00" {
 		t.Errorf("at the end, the synthesizer got % X, %v", rest, err)
 	}
 }

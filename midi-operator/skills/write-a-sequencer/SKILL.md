@@ -141,6 +141,12 @@ A note sounds until something ends it. End yours in three cases:
   have stood still;
 - when the program gets `SIGTERM`, before it exits.
 
+A cable can lose the end of a note, and your program can't know. Many bass
+and lead sounds play one note at a time, with legato. The synthesizer takes
+the lost note for one that is still held, and the notes after it stay
+silent. So when your program plays such a sound, send "all notes off"
+(controller 123) on your channel in a rest once in each bar.
+
 ```go
 func (c *click) stop() {
 	c.release()

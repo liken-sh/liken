@@ -29,7 +29,20 @@ type room struct {
 	leave           context.CancelFunc
 	done            chan error
 	heard           []message
+	synth           solo
 	refuses         error // what a write to the output returns
+}
+
+// A solo is a synthesizer that plays one note at a time, with legato. A note
+// that begins while another one is on has no attack of its own, so nobody hears
+// it once the first one has decayed.
+type solo struct {
+	on      map[byte]bool
+	hangs   bool // The end of a note was lost. The same key may not end it.
+	attacks []time.Duration
+	cleared []time.Duration // when All Notes Off came
+	ends    int             // the Note Offs so far
+	loses   int             // the number of the one that never arrives
 }
 
 // A message is one start or end of a note, and an end has no velocity.
@@ -53,13 +66,40 @@ func (r *room) Write(data []byte) (int, error) {
 		switch {
 		case len(m) == 3 && m[0] == 0x91:
 			r.heard = append(r.heard, message{time.Since(r.started), m[1], m[2]})
+			r.synth.begin(time.Since(r.started), m[1])
 		case len(m) == 3 && m[0] == 0x81:
 			r.heard = append(r.heard, message{time.Since(r.started), m[1], 0})
+			r.synth.end(m[1])
+		case slices.Equal(m, []byte{0xB1, 123, 0}):
+			if last := len(r.heard) - 1; last < 0 || r.heard[last].velocity > 0 {
+				r.t.Errorf("All Notes Off at %v, and no note ended before it", time.Since(r.started))
+			}
+			r.synth.clear(time.Since(r.started))
 		default:
 			r.t.Errorf("the bass sent % X, want notes on channel 2", data)
 		}
 	}
 	return len(data), r.refuses
+}
+
+func (s *solo) begin(at time.Duration, key byte) {
+	if len(s.on) == 0 {
+		s.on = map[byte]bool{}
+		if !s.hangs {
+			s.attacks = append(s.attacks, at)
+		}
+	}
+	s.on[key] = true
+}
+
+func (s *solo) end(key byte) {
+	s.ends++
+	s.hangs = s.hangs || s.ends == s.loses
+	delete(s.on, key)
+}
+
+func (s *solo) clear(at time.Duration) {
+	s.cleared, s.on, s.hangs = append(s.cleared, at), nil, false
 }
 
 func (r *room) SetWriteDeadline(time.Time) error { return nil }

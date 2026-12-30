@@ -32,6 +32,10 @@ func (n *Notes) Begin(key, velocity byte) {
 // End ends a note.
 func (n *Notes) End(key byte) { n.buffer = append(n.buffer, 0x80|n.channel, key, 0) }
 
+// EndAll ends every note on the channel, also one whose end the cable lost
+// (All Notes Off, controller 123).
+func (n *Notes) EndAll() { n.buffer = append(n.buffer, 0xB0|n.channel, 123, 0) }
+
 // Send writes what was collected. The follower returns the first error.
 func (n *Notes) Send() {
 	if len(n.buffer) == 0 {

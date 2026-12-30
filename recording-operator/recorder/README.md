@@ -631,6 +631,8 @@ doesn't grow with the session. For that, `archive` reads the log several times.
   the drift between the interface's clock and the machine's.
 - A note or a pedal that is held ends where its run of the recorder ended, or
   where something was lost.
+- An All Notes Off that ends no note isn't in the file. The bass of
+  `midi-operator` sends one in each bar.
 - A note that came while no audio was saved isn't in the file. The report has
   their number.
 

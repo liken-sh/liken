@@ -136,6 +136,31 @@ fn each_port_and_channel_has_a_track_with_its_patches() {
     );
 }
 
+/// The bass of `midi-operator` sends one after the last note of each bar.
+#[test]
+fn all_notes_off_with_no_note_on_is_left_out() {
+    let (on, off) = ([0x91, 33, 100], [0x81, 33, 0]);
+    let made = score(&[
+        run(0),
+        anchor(1),
+        keys(1000, &on),
+        keys(2000, &off),
+        keys(2000, &[0xB1, 123, 0]),
+        keys(3000, &on),
+        keys(4000, &[0xB1, 123, 0]),
+        anchor(3),
+    ]);
+    let messages = tracks(&made).remove(0).1;
+    let want = [
+        (1000, on.to_vec()),
+        (2000, off.to_vec()),
+        (3000, on.to_vec()),
+        (4000, vec![0x81, 33, 64]),
+        (4000, vec![0xB1, 123, 0]),
+    ];
+    assert_eq!(messages, want);
+}
+
 #[test]
 fn what_is_held_ends_where_nothing_more_is_known() {
     let (on, off) = ([0x90, 60, 100], vec![0x80, 60, 64]);

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
+	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/midi-operator/chord"
@@ -44,6 +45,9 @@ type player struct {
 	note   point     // the last note that began
 	ends   time.Time // when it does
 	key    byte      // its key
+
+	unswept bool // A note began since the last All Notes Off.
+	delayed bool // It was due in an earlier bar.
 
 	announced announcement
 }
@@ -102,7 +106,7 @@ func (p *player) Overdue() {
 // where in the pattern it is, as for the drums.
 func (p *player) Bar() {
 	p.silence()
-	p.points = nil
+	p.points, p.delayed = nil, p.unswept
 	if p.BarNumber >= 1 && p.fits() {
 		p.points = p.chosen.bars[(p.BarNumber-1)%len(p.chosen.bars)]
 	}
@@ -119,10 +123,28 @@ func (p *player) Tick() {
 		p.reach()
 	}
 	p.correct()
+	p.sweep()
 	p.Send()
 	if p.Position == 0 {
 		p.announce()
 	}
+}
+
+// sweep sends All Notes Off when the last note of the bar has ended. A
+// synthesizer that plays one note at a time, with legato, strikes no note anew
+// while it takes an earlier one for held. So one end that gets lost on the way
+// would silence the bass for good. In the rest after the note, the message
+// delays nothing.
+func (p *player) sweep() {
+	if p.unswept && !p.sounds && (p.delayed || !p.hasNotes()) {
+		p.EndAll()
+		p.unswept, p.delayed = false, false
+	}
+}
+
+// hasNotes says whether a note is left in this bar.
+func (p *player) hasNotes() bool {
+	return slices.ContainsFunc(p.points, func(next point) bool { return next.step != noStep })
 }
 
 // reach passes the next point.
@@ -177,7 +199,7 @@ func (p *player) begin() {
 	if p.owed = !p.known; p.owed {
 		return
 	}
-	p.key, p.sounds = p.note.step.key(p.chord), true
+	p.key, p.sounds, p.unswept = p.note.step.key(p.chord), true, true
 	p.Begin(p.key, p.note.velocity)
 }
 
@@ -193,6 +215,7 @@ func (p *player) silence() {
 func (p *player) Stop() {
 	p.silence()
 	p.points = nil
+	p.sweep()
 	p.Send()
 	if p.Running {
 		p.hand.forget()

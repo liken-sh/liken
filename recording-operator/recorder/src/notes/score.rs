@@ -78,6 +78,8 @@ impl Track {
                     self.held.remove(&note);
                 }
             }
+            // It ends nothing. The bass of midi-operator sends one in each bar.
+            Some((_, Action::Controller { number: 123, .. })) if self.held.is_empty() => return,
             Some((channel, Action::Controller { number, value })) => {
                 if action(message).is_some_and(|(_, action)| action.ends_notes()) {
                     // Many programs ignore this message in a file.

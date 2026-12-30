@@ -37,6 +37,12 @@ func (s *stage) SetWriteDeadline(time.Time) error { return nil }
 func (s *stage) Write(data []byte) (int, error) {
 	for at := 0; at < len(data); at += 3 {
 		key := data[at+1]
+		if data[at]&0xF0 == 0xB0 { // All Notes Off
+			if len(s.sounds) > 0 {
+				s.t.Fatalf("%s cuts the notes %v", s.name, s.sounds)
+			}
+			continue
+		}
 		if data[at]&0xF0 == 0x80 {
 			if !s.sounds[key] {
 				s.t.Fatalf("%s ends %d, which doesn't sound", s.name, key)
