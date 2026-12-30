@@ -639,6 +639,89 @@ func TestTheBarsAfterALostStretchOfSound(t *testing.T) {
 	}
 }
 
+// The recorder lost 1,000 frames when the clock of the interface began anew at second 9,
+// and the operator was away then. It comes back after a while, and places the bars after
+// the break all the same.
+func TestTheBarsAfterABreakWhileTheOperatorWasAway(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	held := []recording.TempoChange{{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1}}
+	for _, now := range []float64{30, 68, 71, 130, 1800} {
+		t.Run(fmt.Sprintf("back at second %v", now), func(t *testing.T) {
+			anew := changeAt(9, firstStart, 4, 3, rock)
+			anew.NewClock, anew.Position = true, 5
+			files := filesFrom(1, now)
+			files.Frame -= 1000
+			files.follow(nil, 48_000)
+			bar := barAt(now-2, int(now/2)-1)
+			bar.Position = uint64(5 + (now-2-9)*48_000)
+			said := conductorState{State: conductorRunning, Bar: bar, Changes: []conductorChange{changeAt(0, firstStart, 0, 1, rock), anew}}
+			const want = "48000:120/4@1.1 383000:120/4@4.3"
+			if got := tempoLog(jam{said, &files, 48_000, true}.tempo(held)); got != want {
+				t.Errorf("the entries are %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The same with the whole operator. A lost stretch of 20 milliseconds is 960 frames.
+func TestABreakWhileTheOperatorWasAwayIsInTheStatus(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		j := w.jam(t, 5)
+		j.session()
+		j.plays(3)
+		w.stop()
+		broke := j.bar
+		j.saves = j.saves.Add(20 * time.Millisecond)
+		j.says(func(state *conductorState) {
+			anew := changeAt(float64(2*broke), state.Run, broke, 1, state.Tempo)
+			anew.NewClock, anew.Position = true, 5
+			state.Changes = append(slices.Clone(state.Changes), anew)
+		})
+		w.wait(90 * second)
+		j.bar += 45
+		j.says(func(state *conductorState) {
+			state.Bar = barAt(float64(2*j.bar), j.bar)
+			state.Bar.Position = 5 + 90*48_000
+		})
+		j.saved()
+		j.expectTempo("72000:120/4@6.1")
+		w.run(t)
+		w.wait(second)
+		j.saved()
+		w.wait(2 * second)
+		j.expectTempo("72000:120/4@6.1 359040:120/4@9.1")
+	})
+}
+
+// The break moved nothing. Half an hour later, two losses of 3 milliseconds add up to more
+// than an entry needs, and they say nothing about the old break.
+func TestSmallLossesLongAfterABreakAddNoEntryThere(t *testing.T) {
+	t.Parallel()
+	rock := meter(120, 4, 4)
+	held := []recording.TempoChange{{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1}}
+	anew := changeAt(9, firstStart, 4, 3, rock)
+	anew.NewClock, anew.Position = true, 5
+	bar := barAt(1798, 899)
+	bar.Position = 5 + (1798-9)*48_000
+	said := conductorState{State: conductorRunning, Bar: bar, Changes: []conductorChange{changeAt(0, firstStart, 0, 1, rock), anew}}
+	for name, heardFrom := range map[string]float64{"the operator was always there": 1, "it came back after the break": 600} {
+		t.Run(name, func(t *testing.T) {
+			first, second, files := filesFrom(1, heardFrom), filesFrom(1, 1700), filesFrom(1, 1800)
+			second.Frame -= 144
+			files.Frame -= 2 * 144
+			first.follow(nil, 48_000)
+			second.follow(&first, 48_000)
+			files.follow(&second, 48_000)
+			if got, want := tempoLog(jam{said, &files, 48_000, true}.tempo(held)), "48000:120/4@1.1"; got != want {
+				t.Errorf("the entries are %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // Nobody can tell where the first tempo of a session was. What came later isn't its
 // first one then.
 func TestATempoThatNobodyCanTellDoesntComeBack(t *testing.T) {

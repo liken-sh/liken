@@ -208,12 +208,17 @@ func (j jam) changeOf(entry recording.TempoChange) int {
 }
 
 // moved reports whether a new clock of the Sink is at another place in the files than
-// the beats say. A moment too long ago can't show that, and neither can one with a
-// later new clock, because the sound that is missing before that one counts too. The
-// recorder can tell a break before the conductor has the new clock for it.
+// the beats say. An operator that was away can ask that long after the break, so the
+// place is counted back from the newest bar. One with a later new clock can't show it,
+// because the sound that is missing before that one counts too. The recorder can tell a
+// break before the conductor has the new clock for it. Small losses add up later, so the
+// question counts only for a while after the break, or after this process came.
 func (j jam) moved(index int, last recording.TempoChange) bool {
 	change := j.said.Changes[index]
-	frame, known := j.frameAt(change.Nanoseconds)
+	frame, known := j.frameOf(index)
+	if known && time.Duration(j.files.Nanoseconds-max(int64(change.Nanoseconds), j.files.since)) > tempoReach {
+		return false
+	}
 	if !change.NewClock || !known || j.files.whole > int64(change.Nanoseconds) || slices.ContainsFunc(j.said.Changes[index+1:], func(c conductorChange) bool { return c.NewClock }) {
 		return false
 	}
@@ -222,12 +227,17 @@ func (j jam) moved(index int, last recording.TempoChange) bool {
 	return math.Abs(frame-byBeats) >= movedBar*float64(j.rate)
 }
 
-// follow notes the line before this one when the files missed sound between the two.
+// follow notes the line before this one when the files missed sound between the two, and
+// the moment of the first line.
 func (f *filesClock) follow(last *filesClock, rate int64) {
-	if f == nil || last == nil {
+	if f == nil {
 		return
 	}
-	f.whole = last.whole
+	if last == nil {
+		f.since = f.Nanoseconds
+		return
+	}
+	f.whole, f.since = last.whole, last.since
 	passed := time.Duration(f.Nanoseconds - last.Nanoseconds).Seconds()
 	if passed*float64(rate)-float64(f.Frame-last.Frame) >= movedBar*float64(rate) {
 		f.whole = last.Nanoseconds
