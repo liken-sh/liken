@@ -3,6 +3,7 @@ package main
 // The examples of the live view with a clock (screen/testdata/page-main-clock-*).
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ func withSoundModule(e *evening) *evening {
 // on which three Sequencers and a person play. The click and the keyboard are muted.
 func aWholeBand(t *testing.T) *evening {
 	e := withPhoneMuted(t, false)
+	e.withKeyboard()
 	base := withBass(t)
 	e.f.recorder.Spec.Clock, e.f.clock = base.f.recorder.Spec.Clock, base.f.clock
 	padded(e.f.recorder)
@@ -52,6 +54,21 @@ func aWholeBand(t *testing.T) *evening {
 	click.Spec.Plays.Channel, click.Spec.Muted = 16, true
 	e.f.clock.sequencers = []sequencer{drums, bass, click}
 	return e.reopened()
+}
+
+// aBandWithALoop is that room with a chord loop. The clock stands.
+func aBandWithALoop(t *testing.T, bars ...string) *evening {
+	e := aWholeBand(t)
+	if len(bars) > 0 {
+		e.f.clock.wanted.Loop = &recording.Loop{Bars: bars}
+	}
+	return e
+}
+
+// playsBars starts the clock at 100, and goes to the third beat of a bar.
+func (e *evening) playsBars(bar int) {
+	e.key("j")
+	e.wait(300*time.Millisecond + time.Duration(bar)*2400*time.Millisecond + 1250*time.Millisecond)
 }
 
 func (e *evening) unready(name, reason, message string) {
@@ -163,6 +180,64 @@ func clockExamples() map[string]func(t *testing.T) *evening {
 			e.f.recorder.Spec.Clock, e.f.clock = base.f.recorder.Spec.Clock, base.f.clock
 			e.key("j")
 			e.wait(4 * time.Second)
+			return e
+		},
+		"main-clock-loop-ready": func(t *testing.T) *evening {
+			return aBandWithALoop(t, "Am", "F", "C G", "G")
+		},
+		"main-clock-loop": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Am", "F", "C G", "G")
+			e.playsBars(6)
+			return e
+		},
+		"main-clock-loop-8": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Am7", "D7", "Gmaj7", "Cmaj7", "F#m7b5", "B7", "Em", "Em E7")
+			e.playsBars(4)
+			return e
+		},
+		"main-clock-loop-32": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, strings.Split(strings.Repeat("Am|Am|F|G|C|G|F|E|", 4), "|")[:32]...)
+			e.playsBars(8)
+			return e
+		},
+		"main-clock-loop-off": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Am", "F", "C G", "G")
+			e.playsBars(6)
+			e.key("shift+l")
+			return e
+		},
+		"main-clock-loop-typing": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Am", "F", "C G")
+			e.key("left", "right", "f", "shift+3", "m")
+			return e
+		},
+		"main-clock-loop-wrong": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Am", "F", "C G")
+			e.key("left", "right", "a", "m", "x")
+			return e
+		},
+		"main-clock-loop-taught-first": func(t *testing.T) *evening {
+			e := aBandWithALoop(t)
+			e.key("l")
+			e.wait(1700 * time.Millisecond)
+			return e
+		},
+		"main-clock-loop-taught": func(t *testing.T) *evening {
+			e := aBandWithALoop(t)
+			e.key("l")
+			e.wait(2700 * time.Millisecond)
+			for _, name := range []string{"Am", "Am", "F", "F", "C"} {
+				e.holds(chordKeys[name]...)
+				e.wait(1200 * time.Millisecond)
+			}
+			e.holds(chordKeys["G"]...)
+			e.wait(300 * time.Millisecond)
+			return e
+		},
+		"main-clock-loop-help": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Am", "F", "C G", "G")
+			e.playsBars(6)
+			e.key("/")
 			return e
 		},
 		"main-clock-crowded": func(t *testing.T) *evening {

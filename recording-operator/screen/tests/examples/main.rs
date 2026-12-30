@@ -5,6 +5,7 @@
 //! The tests need a Vulkan device and no compositor. Mesa's lavapipe is
 //! enough.
 
+mod chords;
 mod clock;
 mod dark;
 mod live;
@@ -121,6 +122,16 @@ fn only_a_session_that_is_saved_has_a_closed_frame() {
         ("page-main-clock-help", Edge::None),
         ("page-main-clock-help-pads", Edge::None),
         ("page-main-clock-last-bar", Edge::None),
+        ("page-main-clock-loop", Edge::None),
+        ("page-main-clock-loop-32", Edge::None),
+        ("page-main-clock-loop-8", Edge::None),
+        ("page-main-clock-loop-help", Edge::None),
+        ("page-main-clock-loop-off", Edge::None),
+        ("page-main-clock-loop-ready", Edge::None),
+        ("page-main-clock-loop-taught", Edge::None),
+        ("page-main-clock-loop-taught-first", Edge::None),
+        ("page-main-clock-loop-typing", Edge::None),
+        ("page-main-clock-loop-wrong", Edge::None),
         ("page-main-clock-no-pattern", Edge::None),
         ("page-main-clock-not-ready", Edge::None),
         ("page-main-clock-band", Edge::None),

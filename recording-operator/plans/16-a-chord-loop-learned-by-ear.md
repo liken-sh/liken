@@ -1,8 +1,10 @@
 # 16, A chord loop, learned by ear
 
 Proposed on 2026-12-30. On the same day, the field `spec.clock.loop` was built, and the conductor
-that says it on the clock. The page, the program that hears chords, and `status.chords` are
-still open.
+that says it on the clock. The live view with the line, the typing, and `L` with a MIDI keyboard
+came on the same day too. [What was built differently](#what-was-built-differently) has the
+differences. The program that hears chords from sound, the name beside the tuner, and
+`status.chords` are still open.
 
 [Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
 idea, and [`midi-operator` plan
@@ -222,13 +224,58 @@ it shows 4. [Plan 15](completed/15-a-page-with-a-tree.md) has the heights.
   song. The names are above the bars of its chart. Nothing in the song plays them yet, because
   `Sequencer`s don't play in a song. A song never changes the loop of the `Recorder`.
 
+## What was built differently
+
+The page and the keyboard, on 2026-12-30:
+
+- **`control` finds the chords of the keyboard itself.** It has the notes of the listener and
+  the bars of the conductor already, and a chord from keys costs no arithmetic. So a pod of its
+  own had nothing to add, and there is one less thing that can be missing in a studio. The chord
+  finder comes with the sound, and then `control` takes its halves of the bars in the same way.
+- **`learn.heard` has a half as soon as it's over,** and the page shows the chord that somebody
+  holds now a moment earlier.
+- **`L` in the first half beat of a bar ends the loop with the bar before.** People press a pedal
+  on the one, and mostly a little late. Before the first bar, `L` gives up.
+- **After a loop is complete, `L` does nothing for 2 seconds.** Somebody who wanted to end it with
+  its last bar would otherwise begin another one.
+- **When the clock stops in the last bar, the loop is complete.** Only an earlier stop takes
+  `learn` away.
+- **After 10 s, an open bar saves a chord that is complete,** as `→` would. Letters then do
+  nothing for 2 seconds, and the space bar and the pads work.
+- **A pad for `esc` cancels in an open bar too.** The other pads save the bar and close it.
+- **Two notes have to sound together to be a chord.** The bass also follows single low notes, but
+  here they would write a bass line or a melody into the loop as `A5` or `C5`.
+- **A chord can come an eighth early, but at most a quarter of the shorter half of its bar.** In
+  2/4, an eighth is half of a half, and a chord on the beat would lose against the one before.
+- **`off` stays while somebody teaches,** and goes when the new loop is complete. The clock says
+  `learn` all the same.
+- **What somebody taught or gave up is so on the page at once.** When the API server refuses the
+  write, the page tries again after 1 s, 2 s, and so on up to 30 s. `J` gives the loop up too
+  then, because the clock may not stop. The page never tries `J` again by itself, because the
+  beat would stop at a time that nobody chose. When somebody else writes the bars meanwhile,
+  theirs stay.
+- **Two chords with common notes are one bar when those keys stay down.** The page can't tell
+  that from a suspension that resolves, or from a melody above a chord, so the manual says to
+  lift the hand.
+- **When the keyboard is gone for 2 s, the old loop stays.** An empty rest of the loop would look
+  as if somebody had played nothing.
+- **Pads 1 and 2 open a bar only while the clock stands.** While it runs, somebody who hits one
+  by mistake would have their next chord in the loop.
+- **`J` in an open bar starts and stops the clock,** except after `ma`, as in `maj7`.
+- **A line without room for long names has two bars,** the one that plays and the next one.
+- **A letter with which no chord can go on is refused at once.** So a wrong name never waits
+  until `enter`.
+- **`L` has its hint only while the clock stands.** While it runs, the foot has no room, and the
+  list of all keys has it.
+- **The text of the line is 44 or 48 pixels high,** by the height of the page.
+
 ## Steps
 
 With the numbers of root plan 110:
 
 - **2a.** `loop` without `learn`, the command to the conductor, the line on the page, the choice
   of a chord and the typing, and the session. With the bass, that's a band that knows the song.
-- **2b.** The chord finder with the notes of the listener, `L`, and chords that somebody plays
+- **2b.** The chords from the notes of the listener, `L`, and chords that somebody plays
   into a chosen bar.
 - **3.** Its ear for sound, and the name beside the tuner.
 - **4.** The loop from the guitar: only the halves of the bars from the sound, because the rest

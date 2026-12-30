@@ -47,6 +47,15 @@ type pages struct {
 	numbUntil time.Time
 	// padClosed means that a pad closed the last field.
 	padClosed bool
+	// chords is the bar of the chord loop that somebody chose, and nil without one
+	// (loopfield.go). taught is the loop that they teach, and teachesAt when L works
+	// again (loopteach.go).
+	chords    *chordField
+	taught    *taught
+	teachesAt time.Time
+	// noKeysSince is when the keyboard went away from somebody who teaches.
+	noKeysSince time.Time
+	saving      loopSaving
 	// leaving has the songs that somebody closed before every take was written.
 	leaving []*openedSong
 
@@ -109,6 +118,9 @@ func (p *pages) id() string {
 	if p.field != nil {
 		return p.pageID() + " name " + p.field.row
 	}
+	if p.chords != nil && p.pageID() == pageMain {
+		return pageChords
+	}
 	return p.pageID()
 }
 
@@ -125,6 +137,11 @@ func (p *pages) pageID() string {
 // press does what a key does on the page that was open when somebody pressed
 // it.
 func (p *pages) press(f facts, k keyPress) []effect {
+	if (k.code == spaceBar || k.pad && k.code == keyCodes["j"]) && (k.page == pageMain || k.page == pageChords) && (p.id() == pageMain || p.id() == pageChords) {
+		// They do the same with an open bar and without one, and the bar can close by itself.
+		// On the computer keyboard, J can be a letter of a chord.
+		k.page = p.id()
+	}
 	if k.page != p.id() {
 		return nil
 	}
@@ -137,6 +154,7 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	naming := p.field != nil
 	p.clock.usedAt = f.now
 	p.checkField(f)
+	p.followChords(f)
 	if k.pad && naming {
 		// Nobody types with a pad.
 		if k.code != spaceBar {
@@ -160,6 +178,14 @@ func (p *pages) press(f facts, k keyPress) []effect {
 		p.typeKey(f, k)
 		return p.settle(f)
 	}
+	lost := ""
+	if p.chords != nil {
+		if p.typeChord(f, k) {
+			p.actedAt = k.when(f.now)
+			return p.settle(f)
+		}
+		lost = p.complaint
+	}
 	name := keyNames[k.code]
 	if part := p.partOn(f, k.code); part != "" {
 		p.do(flipPart{Name: part})
@@ -172,7 +198,7 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	if !k.repeat {
 		p.actedAt = k.when(f.now)
 	}
-	p.note, p.complaint = "", ""
+	p.note, p.complaint = "", lost
 	if name != "space" {
 		p.deafUntil = time.Time{}
 	}
@@ -213,6 +239,10 @@ func (p *pages) goesOn(f facts, code uint16) bool {
 	if p.field != nil {
 		return code == backspaceKey && p.held.code == code
 	}
+	if p.chords != nil {
+		// Only the letters go fast. Otherwise a held key would empty the whole loop.
+		return code == backspaceKey && p.held.code == code && p.chords.typed && p.chords.text != ""
+	}
 	return repeatingKeys[code] && p.held.goesOn(f.now, code, p.quickest())
 }
 
@@ -224,6 +254,9 @@ func (p *pages) tick(f facts) []effect {
 	}
 	p.keepNumbers(f)
 	p.followClock(f)
+	p.followSaving(f)
+	p.followTeaching(f)
+	p.followChords(f)
 	if !f.asksForLayers() {
 		if p.song != nil {
 			p.closeSong(f)
@@ -301,8 +334,11 @@ func (p *pages) keys(f facts) []uint16 {
 	}
 	actions := p.actions(f)
 	var codes []uint16
+	if p.chords != nil {
+		codes = append(fieldKeys(), leftKey, rightKey)
+	}
 	for code, name := range keyNames {
-		if name != "digit" && name != "space" && actions[name] != nil {
+		if name != "digit" && name != "space" && actions[name] != nil && !slices.Contains(codes, code) {
 			codes = append(codes, code)
 		}
 	}

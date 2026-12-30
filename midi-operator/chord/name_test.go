@@ -122,3 +122,18 @@ func TestTheNearestNameOfAChordThatHasNone(t *testing.T) {
 		})
 	}
 }
+
+func TestWhatANameCanBeginWith(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"": true, "A": true, "Am": true, "Amaj": true, "F#m7b": true, "Bb": true, "C/": true, "C/E": true, "C/Eb": true, "C7s": true, "E+": true,
+		"H": false, "a": false, "Amx": false, "Ab#": false, "/": false, "Ama/": false, "C/Em": false, "C/H": false, "C/E/": false, " ": false,
+	} {
+		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+			if got := Begins(text); got != want {
+				t.Errorf("Begins(%q) is %v, want %v", text, got, want)
+			}
+		})
+	}
+}

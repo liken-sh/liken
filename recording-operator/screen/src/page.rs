@@ -2,6 +2,7 @@
 //! has. All of it has its place from the start and keeps it.
 mod beat;
 mod caps;
+mod chords;
 mod foot;
 mod grid;
 mod header;
@@ -21,7 +22,7 @@ mod tests;
 mod tuner;
 
 use crate::{
-    contract::{Clock, Count, Hint, PageName},
+    contract::{Clock, Count, Hint, Loop, PageName},
     dark, elapsed, look,
     studio::{Status, Studio},
     words::{Tone, Words},
@@ -84,6 +85,8 @@ struct Fixed {
     clock: Option<String>,
     /// The studio has a tuner. Without one, its place at the top is empty.
     tuner: bool,
+    /// The clock has a chord loop, on a line of its own below the tuner.
+    looped: bool,
     grid: Grid,
     rows: Vec<Row>,
     /// The parts of a song under its row.
@@ -133,7 +136,11 @@ impl Fixed {
             x: lane.from,
             y: top + above,
             width: lane.to - lane.from,
-            height: height - above - 8.,
+            height: if self.looped {
+                chords::Line::of(&self.grid).top - top - above - 8.
+            } else {
+                height - above - 8.
+            },
         };
         // A low tuner has room for four lines, so the last sentence can still
         // need the foot.
@@ -164,6 +171,7 @@ pub struct Page {
     /// Where the clock of the room is, and its tempo while it stands.
     beat: Option<Clock>,
     tempo: Option<String>,
+    chords: Option<Loop>,
     /// How much of the wait for a song is over.
     waited: Option<f32>,
     /// The position in the song that is open, and the waves of its layers.
@@ -225,6 +233,7 @@ impl Page {
                 clock,
                 tile,
                 tuner: line.tuner.is_some() || studio.history.turn.holder.is_some(),
+                looped: shown.is_some_and(|page| page.r#loop.is_some()),
                 grid: match other {
                     Some(_) => grid::lay(&[], bottom),
                     None => slots.lay(bottom),
@@ -246,6 +255,7 @@ impl Page {
             count: shown.and_then(|page| page.count.clone()),
             beat: shown.and_then(|page| page.clock.clone()),
             tempo: shown.and_then(|page| page.tempo.clone()),
+            chords: shown.and_then(|page| page.r#loop.clone()),
             waited: None,
             head,
             waves: song::Waves::default(),
@@ -740,6 +750,9 @@ impl Sheet<'_> {
             self.clock(f, clock);
         } else if let Some(tempo) = &p.tempo {
             self.tempo(f, tempo);
+        }
+        if let Some(chords) = &p.chords {
+            self.chords(f, chords);
         }
         if let (Some(song), Some(head), None) = (&p.fixed.song, p.head, &p.fixed.help) {
             self.song_now(f, song, head);

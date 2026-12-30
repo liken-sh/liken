@@ -32,12 +32,15 @@ func TestTheLoopGoesToTheConductor(t *testing.T) {
 			loop["learn"] = object{"startAt": at, "bar": 15, "length": 4, "heard": []any{"A5"}}
 		})
 		f.setLoop(func(loop object) { loop["off"] = true })
-		f.setLoop(func(loop object) { delete(loop, "off"); delete(loop, "learn"); delete(loop, "begins") })
+		f.setLoop(func(loop object) { delete(loop, "learn") })
+		f.setLoop(func(loop object) { delete(loop, "off"); delete(loop, "begins") })
 		f.set(func(clock object) { delete(clock, "loop") })
 		f.set(func(clock object) { delete(clock, "startAt") })
 		begins := strings.TrimSuffix(aMinorAnd, "}") + `,"begins":{"run":"` + at + `","bar":7}`
 		f.expectCommands(t, aMinorAnd, startCommand(at, usualTempo), begins+"}",
 			begins+`,"learn":{"run":"`+at+`","bar":15,"length":4,"heard":[[[9,9,0,7,0]]]}}`,
+			// Somebody can teach a new loop while the old one is off.
+			`{"do":"loop","learn":{"run":"`+at+`","bar":15,"length":4,"heard":[[[9,9,0,7,0]]]}}`,
 			noLoopLine, aMinorAnd, noLoopLine, `{"do":"stop"}`)
 	})
 }

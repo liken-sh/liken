@@ -134,3 +134,21 @@ func (c Chord) bass(root byte) string {
 	}
 	return sharp[c.Bass]
 }
+
+// Begins says whether a name that Read takes can begin with the text, as while
+// somebody types it. Every name begins with an empty text.
+func Begins(text string) bool {
+	if text == "" {
+		return true
+	}
+	above, below, over := strings.Cut(text, "/")
+	_, kind, ok := class(above)
+	if !ok {
+		return false
+	}
+	if !over {
+		return slices.ContainsFunc(qualities, func(each quality) bool { return strings.HasPrefix(each.name, kind) })
+	}
+	_, rest, ok := class(below)
+	return slices.ContainsFunc(qualities, func(each quality) bool { return each.name == kind }) && (below == "" || ok && rest == "")
+}

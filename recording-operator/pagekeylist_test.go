@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -172,6 +173,9 @@ func changedBy(e *evening, press func()) string {
 	return strings.Join(out, "; ")
 }
 
+// startsIn finds the start of the clock in what a key writes about the loop.
+var startsIn = regexp.MustCompile(`"startAt":"2[^"]*"`)
+
 // said names an effect. A write of a Song is told by what it changed.
 func said(each effect) string {
 	switch do := each.(type) {
@@ -205,7 +209,7 @@ func said(each effect) string {
 			do.Fields["startAt"] = "now"
 		}
 		body, _ := json.Marshal(do.Fields)
-		return "Recorder: clock" + string(body)
+		return "Recorder: clock" + startsIn.ReplaceAllString(string(body), `"startAt":"then"`)
 	case writeSequencer:
 		body, _ := json.Marshal(do.Fields)
 		return "Sequencer " + do.Name + ": " + string(body)
@@ -295,6 +299,9 @@ func (e *evening) state() map[string]string {
 	out["clock taps"] = fmt.Sprint(len(p.clock.taps))
 	if p.field != nil {
 		out["text"] = p.field.text
+	}
+	if p.chords != nil {
+		out["text"], out["bar"] = p.chords.text, fmt.Sprint(p.chords.bar+1)
 	}
 	s := p.song
 	if s == nil {

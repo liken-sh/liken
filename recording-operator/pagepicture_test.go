@@ -313,6 +313,7 @@ func TestTheExamplesOfThePages(t *testing.T) {
 	// The message of any other example is the one of the room.
 	messages := map[string]string{
 		"main-clock-cant-start": "The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in",
+		"main-clock-loop-wrong": `There is no chord "Amx". After the letter come #, b, m, 7, maj7, sus4, or dim, as in Am, F#m7, or C/E`,
 
 		"main-mute-refused":  "Can't mute bass from here. It would silence the recording too",
 		"song-player-failed": "You can't hear the layers. The Sink liken.audio.card0-pcm0p is gone. Check that the mixer is on",

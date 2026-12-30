@@ -148,7 +148,7 @@ pub fn width(text: &str, size: f32) -> f32 {
 const CURSOR: f32 = 3.;
 
 /// The width with the spaces at the end, which `width` leaves out.
-fn typed_width(text: &str, size: f32) -> f32 {
+pub fn typed_width(text: &str, size: f32) -> f32 {
     width(&format!("{text}."), size) - width(".", size)
 }
 
@@ -211,15 +211,13 @@ impl super::Sheet<'_> {
         let text = tail(text, size, room - CURSOR - 3.);
         let end = x + typed_width(text, size) + 3.;
         self.text(frame, (x, base), text, size, look::text(), Side::Left);
-        self.rect(
-            frame,
-            end,
-            base - 0.82 * size,
-            CURSOR,
-            1.05 * size,
-            look::text(),
-        );
+        self.cursor(frame, (end, base), size);
         end + CURSOR
+    }
+
+    pub fn cursor(&self, frame: &mut super::Canvas, (x, base): (f32, f32), size: f32) {
+        let (top, height) = (base - 0.82 * size, 1.05 * size);
+        self.rect(frame, x, top, CURSOR, height, look::text());
     }
 
     /// A name in the largest size that fits, from `least` on. Below that it

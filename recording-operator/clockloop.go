@@ -33,13 +33,17 @@ type loopChords [][5]int
 // or a newer schema.
 func loopCommand(clock *recording.Clock) (conductorCommand, error) {
 	none := conductorCommand{Do: "loop"}
-	if clock == nil || clock.Loop == nil || clock.Loop.Off {
+	if clock == nil || clock.Loop == nil {
 		return none, nil
 	}
 	loop := clock.Loop
 	bars, err := chordsOf("bars", loop.Bars)
 	if err != nil {
 		return none, err
+	}
+	if loop.Off {
+		// Somebody can teach a new loop while the old one is off.
+		bars = nil
 	}
 	command := conductorCommand{Do: "loop", Bars: bars}
 	if loop.Begins != nil && len(bars) > 0 {

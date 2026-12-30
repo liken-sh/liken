@@ -27,6 +27,7 @@ fn place(keys: &str) -> Option<f32> {
     Some(match keys {
         "enter" => 60.,
         "backspace" | "delete" | "↑ ↓" | "− =" => 340.,
+        "l" => 530.,
         "b" => 550.,
         "m" | "r" | "g" => 752.,
         "← →" => 850.,

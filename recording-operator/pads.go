@@ -148,7 +148,7 @@ type openHit struct {
 // that somebody holds, and people drum on a pad. A computer keyboard marks its repeats, and
 // these keys ignore them. Of a roll on a pad, they take only the first hit. The other
 // keys have no such rule, because people hit b and the arrows fast on purpose.
-var onceKeys = map[string]bool{"space": true, "backspace": true, "delete": true, "x": true, "j": true}
+var onceKeys = map[string]bool{"space": true, "backspace": true, "delete": true, "x": true, "j": true, "l": true}
 
 // asks is for each new connection.
 func (r *padReader) asks(at time.Time) { r.asked, r.fresh = at, true }

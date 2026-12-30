@@ -5,12 +5,21 @@ package main
 
 // showPads names the pad beside each hint and the space bar. There is none while no pad
 // works.
-func (page *picturedPage) showPads(f facts) {
+func (p *pages) showPads(f facts, page *picturedPage) {
 	if f.padsLost {
 		return
 	}
 	page.Pad = padWords(f.recorder, "space")
 	for index := range page.Foot {
-		page.Foot[index].Pad = padWords(f.recorder, page.Foot[index].Keys)
+		keys := page.Foot[index].Keys
+		if keys == "l" {
+			// The usual pads have backspace, which does the same on this page.
+			keys = "backspace"
+		}
+		if keys == "enter" && p.chords != nil {
+			// The pad opens the songs all the same.
+			continue
+		}
+		page.Foot[index].Pad = padWords(f.recorder, keys)
 	}
 }

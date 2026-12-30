@@ -149,7 +149,10 @@ kubectl -n music patch recorder practice --type merge \
 ## Give the clock a chord loop
 
 The clock can say chords to the sequencers, so that a bass plays the changes of a song while
-both of your hands are busy. Write one text for each bar:
+both of your hands are busy. On [the
+screen](https://liken.sh/recording/docs/guides/play-with-drums/#give-the-band-your-chords), somebody plays the chords
+once on a MIDI keyboard, or types them. Here is how `kubectl` does it. Write one text for each
+bar:
 
 ```sh
 kubectl -n music patch recorder practice --type merge \
@@ -183,6 +186,9 @@ kubectl -n music patch recorder practice --type merge \
   --field-manager=recording-operator-keys \
   -p '{"spec":{"clock":{"loop":{"bars":["Dm","G","C"],"begins":{"startAt":"'$at'","bar":9}}}}}'
 ```
+
+Leave `loop` out of a manifest that Flux or another program applies again and again, because the
+keys of the screen write it.
 
 Set `off` to `true` to play without the loop for a while, and to `false` to have it back. To
 delete it, set `loop` to `null`. A sequencer that doesn't know the message plays as before.

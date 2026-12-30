@@ -35,6 +35,7 @@ func readySequencer(name string, channel int, patterns []sequencerPattern) seque
 // withClock is an evening with a clock, a click, and drums.
 func withClock(t *testing.T) *evening {
 	e := newEvening(t)
+	e.withKeyboard()
 	e.f.recorder.Spec.Clock = &recording.Clock{Name: "desk", Playback: "computer"}
 	drums := readySequencer("drums", 10, drumPatterns())
 	drums.Spec.Pattern = "straight-eighths"
@@ -59,16 +60,27 @@ func jamming(t *testing.T) *evening {
 
 func (e *evening) writesClock(do writeClock) {
 	if e.refusing {
-		e.p.clockUnwritten(e.f, "That didn't work: refused")
+		e.p.clockUnwritten(e.f, "That didn't work: refused", do.Fields)
 		return
 	}
-	body, _ := json.Marshal(do.Fields)
-	next := *e.f.clock.wanted
-	if _, gone := do.Fields["startAt"]; gone {
-		next.StartAt = ""
+	body, _ := json.Marshal(merged(asObject(e.t, *e.f.clock.wanted), asObject(e.t, do.Fields)))
+	var next recording.Clock
+	if err := json.Unmarshal(body, &next); err != nil {
+		e.t.Fatal(err)
 	}
-	_ = json.Unmarshal(body, &next)
 	e.f.recorder.Spec.Clock, e.f.clock.wanted = &next, &next
+}
+
+func asObject(t *testing.T, value any) object {
+	body, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out object
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func (e *evening) writesSequencer(do writeSequencer) {

@@ -6,7 +6,7 @@ mod level;
 use iced_winit::core::Color;
 
 use super::{
-    Canvas, Sheet,
+    Canvas, Fixed, Sheet, chords,
     grid::Grid,
     lane::{LEFT, Lane},
     note,
@@ -56,6 +56,8 @@ struct Place {
     bar: f32,
     /// The baseline of the clock, which has the place of the bar on the live view.
     line: f32,
+    /// The lowest place of the line of a note. The chords of a loop are below it.
+    floor: f32,
 }
 
 impl Place {
@@ -77,6 +79,7 @@ impl Place {
             base: middle + base,
             bar: middle + 118.,
             line: middle + line,
+            floor: f32::INFINITY,
         }
     }
 
@@ -84,7 +87,7 @@ impl Place {
     fn y(&self, cents: f64) -> f32 {
         let beyond = (cents.abs() - EVEN).clamp(0., 100. - EVEN);
         let near = cents.abs().min(EVEN) + beyond * (self.most - EVEN) / (100. - EVEN);
-        self.middle - (near * cents.signum()) as f32 * self.cent
+        (self.middle - (near * cents.signum()) as f32 * self.cent).min(self.floor)
     }
 }
 
@@ -128,8 +131,14 @@ pub fn line(grid: &Grid) -> f32 {
 
 impl Sheet<'_> {
     fn tuner_place(&self) -> Place {
-        let grid = &self.p.fixed.grid;
-        Place::of(grid.tuner, grid.dense)
+        let Fixed { grid, looped, .. } = &self.p.fixed;
+        let place = Place::of(grid.tuner, grid.dense);
+        if !looped {
+            return place;
+        }
+        // The number says how flat such a note is.
+        let floor = chords::Line::of(grid).top - 6.;
+        Place { floor, ..place }
     }
 
     fn player(&self) -> Option<(&str, &Pitch)> {

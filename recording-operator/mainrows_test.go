@@ -267,7 +267,9 @@ func TestAHintHasThePadThatDoesTheSame(t *testing.T) {
 		room func(t *testing.T) *evening
 		want string
 	}{
-		"the clock stands":   {at(), "space pad 5, enter pad 6, [ ] ] pad 4, j pad 8"},
+		"the clock stands":   {at(), "space pad 5, enter pad 6, l pad 7, [ ] ] pad 4, j pad 8"},
+		"a bar of the loop":  {at("right", "a", "enter", "right"), "space pad 5, backspace pad 7, ← → pads 1, 2"},
+		"a taught loop":      {at("l"), "space pad 5, enter pad 6, l pad 7, ← → pads 1, 2"},
 		"a new song":         {at("enter", "enter"), "space pad 5, enter pad 6, b pad 3"},
 		"no pads":            {withClock, "space "},
 		"the pads are away":  {func(t *testing.T) *evening { e := lost(t); e.f.padsLost = true; return e }, "space "},

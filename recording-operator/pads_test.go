@@ -319,7 +319,7 @@ func TestAPadDoesWhatItsKeyDoes(t *testing.T) {
 		pages[name] = page
 	}
 	for name, page := range pages {
-		if strings.Contains(name, "-name") {
+		if strings.Contains(name, "-name") || name == "main-clock-loop-typing" || name == "main-clock-loop-wrong" {
 			// Somebody types there.
 			continue
 		}
@@ -329,6 +329,10 @@ func TestAPadDoesWhatItsKeyDoes(t *testing.T) {
 					continue
 				}
 				e := page(t)
+				if (key == "left" || key == "right") && e.p.padOpensNoBar(e.f) {
+					// TestAPadOpensABarOnlyWhileTheClockStands has it.
+					continue
+				}
 				if got, want := changedBy(e, func() { e.hit(key) }), asked(page(t), key); got != want {
 					t.Errorf("the pad for %s asks for %q, and the key for %q", key, got, want)
 				}

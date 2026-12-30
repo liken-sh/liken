@@ -68,6 +68,9 @@ type facts struct {
 
 	// clock is what the Sequencers of the room follow.
 	clock clockFacts
+	// played returns the notes of the keyboards in the last seconds. It is nil without a
+	// keyboard.
+	played func() []playedKey
 
 	// keyboardLost means that there is no keyboard, and keyboard counts the times
 	// that one was found.

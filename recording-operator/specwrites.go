@@ -38,7 +38,9 @@ type specWrite struct {
 	due     time.Time
 	// sent has the fields of the last request. written is the generation that the
 	// API server answered, and until ends the wait for the watch.
-	sent    map[string]any
+	sent map[string]any
+	// asked has only the fields that this request changes.
+	asked   map[string]any
 	sending bool
 	written int64
 	until   time.Time
@@ -132,7 +134,7 @@ func (c *control) sendSpecs(ctx context.Context, now time.Time) {
 		maps.Copy(fields, held.sent)
 		maps.Copy(fields, held.waiting)
 		uid, section, changes := held.uid, held.section, held.waiting
-		held.sent, held.waiting, held.sending, held.written = fields, nil, true, 0
+		held.sent, held.asked, held.waiting, held.sending, held.written = fields, changes, nil, true, 0
 		c.requests.Go(func() {
 			select {
 			case c.specAnswers <- c.presser.changeSpec(ctx, path, uid, section, changes):
@@ -153,12 +155,17 @@ func (c *control) receiveSpec(result specAnswer) {
 	}
 	if result.err != nil {
 		delete(c.specs, result.path)
-		say := c.pages.complain
-		if result.path == recording.RecorderPath(c.namespace, c.recorder) {
-			say = c.pages.clockUnwritten
+		if result.path != recording.RecorderPath(c.namespace, c.recorder) {
+			c.pages.complain(c.facts(now), complain(result.err))
+			return
 		}
-		say(c.facts(now), complain(result.err))
+		lost := maps.Clone(held.asked)
+		maps.Copy(lost, held.waiting)
+		c.pages.clockUnwritten(c.facts(now), complain(result.err), lost)
 		return
+	}
+	if result.path == recording.RecorderPath(c.namespace, c.recorder) {
+		c.pages.clockWritten()
 	}
 	held.sending, held.written, held.until = false, result.generation, now.Add(watchPatience)
 }

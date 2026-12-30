@@ -10,7 +10,7 @@ import (
 // The place of each key at the foot. Two keys with one place never come
 // together.
 var footPlaces = map[string]int{
-	"enter": 60, "backspace": 340, "delete": 340, "↑ ↓": 340, "− =": 340, "b": 550,
+	"enter": 60, "backspace": 340, "delete": 340, "↑ ↓": 340, "− =": 340, "b": 550, "l": 550,
 	"m": 752, "r": 752, "g": 752, "← →": 850, "s": 904, "[ ]": 1056,
 	"f": 1160, "n": 1160, "k": 1160, "j": 1356, "esc": 1400, "c": 1400, "/": 1860,
 }

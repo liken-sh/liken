@@ -118,7 +118,7 @@ func (c *control) facts(now time.Time) facts {
 	f.pressing = c.pressed != nil && c.pressed.waits()
 	f.padsLost, f.dark = c.padsLost(now), c.isDark
 	f.song, f.splits = c.song, c.splits()
-	f.clock = c.clockNow(now)
+	f.clock, f.played = c.clockNow(now), c.keysNow(now)
 	f.song.phone.tracks, f.song.playback = c.rack.wanted(c.song.phone.tracks), c.song.playback.withWishes(&c.rack)
 	f.room = savedRoom{state: draw(c.seen, c.heard, c.moment(now)).State, blocked: c.seen.recorder == nil || c.seen.blocked != "", shown: c.seen.shown, saved: c.heard.current(now)}
 	if c.layers == nil || c.layers.watch == nil {
@@ -211,7 +211,7 @@ func (c *control) turnPages(ctx context.Context, key *keyPress, room *roomAnswer
 	c.keys.want(c.pages.id(), c.pages.keys(f))
 	c.nextTick = nil
 	left, moves := c.pages.due(f)
-	for _, next := range []func(time.Time) (time.Duration, bool){f.clock.heard().nextBeat, c.pages.clock.due, c.specs.next} {
+	for _, next := range []func(time.Time) (time.Duration, bool){f.clock.heard().nextBeat, c.pages.clock.due, c.pages.saving.due, c.specs.next} {
 		if soon, waits := next(now); waits && (!moves || soon < left) {
 			left, moves = soon, true
 		}

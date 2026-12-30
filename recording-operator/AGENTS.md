@@ -343,6 +343,13 @@ People play or stop playing because of what the screen says:
   the mutes, and `songswitch.go` has the key `S` and what the mixer says about it.
 - `playerfeed.go` has the connection to the player, `waves.go` passes its waves on to
   the screen, and `sounds.go` asks it which inputs of an old session have sound.
+- For the chord loop on the live view, `looppage.go` has the line and what a key writes,
+  `loopfield.go` the bar that somebody types or plays, `loopteach.go` the loop that somebody
+  teaches, `loopsaving.go` what the page does until the Recorder has it, and
+  `heardchords.go` which chord was held in which half of a bar. `control` hears
+  the chords itself, from the notes of the listener, with `chord/` of `midi-operator`. Every
+  key writes the whole object, with a null for what it takes away. The page writes some of it
+  by itself, and pauses longer after each write that failed.
 - For `spec.clock`, `clockpage.go` has the keys and the rows of the live view,
   `patternkeys.go` the brackets, which change several `Sequencer`s together,
   `clockhearing.go` counts the beats of a bar, and `sequencer.go` has the fields of

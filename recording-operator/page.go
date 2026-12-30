@@ -8,6 +8,10 @@ const (
 	pageMain  = "main"
 	pageSongs = "songs"
 	pageSong  = "song"
+
+	// pageChords is the live view while somebody changes a bar of the chord loop. The
+	// screen gets it as the live view.
+	pageChords = "main chords"
 )
 
 // The kinds of a row.
@@ -36,6 +40,8 @@ type picturedPage struct {
 	Tempo string `json:"tempo,omitempty"`
 	// Clock is there while the clock of the room runs, on the live view only.
 	Clock *picturedClock `json:"clock,omitempty"`
+	// Loop is the chord loop of the clock, on the live view only.
+	Loop *picturedLoop `json:"loop,omitempty"`
 	// Pad says which pads do what the space bar does.
 	Pad  string         `json:"pad,omitempty"`
 	Foot []picturedHint `json:"foot"`

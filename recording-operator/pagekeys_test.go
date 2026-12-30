@@ -183,10 +183,12 @@ func TestEveryKeyThatAPageShowsDoesSomething(t *testing.T) {
 	}
 }
 
-// pagesWithHelp leaves out an open field, in which every key types.
+// pagesWithHelp leaves out an open field and an open bar of the loop, in which every key types.
 func pagesWithHelp() map[string]func(t *testing.T) *evening {
 	pages := allPages()
-	maps.DeleteFunc(pages, func(name string, _ func(t *testing.T) *evening) bool { return strings.Contains(name, "-name") })
+	maps.DeleteFunc(pages, func(name string, _ func(t *testing.T) *evening) bool {
+		return strings.Contains(name, "-name") || name == "main-clock-loop-typing" || name == "main-clock-loop-wrong"
+	})
 	return pages
 }
 

@@ -1,7 +1,7 @@
 ---
 title: Play with a click and drums
 weight: 29
-description: "Play an instrument with drums and a click that the cluster plays on a synthesizer, and start, stop, and change them from the keyboard and the screen of a studio: from an empty namespace to the first beat, with a MidiClock, spec.clock of a Recorder, and two Sequencers. Covers the keys, what the screen shows, recording while the drums play, and what to do when the clock doesn't start or a Sequencer doesn't play. Use when somebody wants drums or a metronome to practice or record with."
+description: "Play an instrument with drums and a click that the cluster plays on a synthesizer, and start, stop, and change them from the keyboard and the screen of a studio: from an empty namespace to the first beat, with a MidiClock, spec.clock of a Recorder, and two Sequencers. Covers the keys, what the screen shows, a chord loop that the bass follows, taught on a MIDI keyboard or typed, recording while the drums play, and what to do when the clock doesn't start or a Sequencer doesn't play. Use when somebody wants drums or a metronome to practice or record with, or a band that knows the chords of a song."
 ---
 
 # Play with a click and drums
@@ -113,14 +113,16 @@ while the drums play.
 | `−` `=` | Makes the beat slower or faster by 1 beat a minute, or by 10 with `shift`. It goes from 40 to 240, and in 6/8 to 480. |
 | `B` | Tap the tempo: press it on each beat, at least twice. |
 | `R` | Goes to the next meter: 4/4, 3/4, 6/8, 2/4. The speed of the music stays the same. |
+| `L` | Teaches [a chord loop](#give-the-band-your-chords). |
+| `←` `→` | Chooses a bar of the chord loop, to type its chord. |
 | `↑` `↓` | Selects another row. |
 | `M`, or the digit of a row | Mutes that row, or ends its mute. |
 | `/` | Shows all keys. |
 
 With [`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
 the pads of a MIDI keyboard do this too, and the screen names them beside the keys. The usual
-ones have `J`, `B`, and `]`. After a hit
-of the pad for `J`, wait 0.7 seconds before you hit it again.
+ones have `J`, `B`, `]`, `←`, and `→`, and the pad for `backspace` does what `L` does. After
+a hit of the pad for `J` or `backspace`, wait 0.7 seconds before you hit it again.
 
 **With several `Sequencer`s that have patterns,** such as drums and a bass, `[` and `]`
 change the one that you changed last. Before you changed one, they change the one on MIDI
@@ -173,6 +175,97 @@ a phone. While the beat runs, the letters of
 The screen stays on while the beat runs. After 30 minutes in which nobody pressed a key
 and nobody played, the beat stops. That never ends a recording.
 
+## Give the band your chords
+
+Play four chords once, and a bass plays them with you, again and again, while both of your
+hands are on the guitar. That is the *chord loop*: a row of bars with a chord in each, or two.
+On the screen it is a line below the tuner. The bar that plays is on a lit ground, and the
+next chord is brighter than the others. Without a loop, the line isn't there.
+
+Only a `Sequencer` that knows chords plays them, such as a
+[bass](https://liken.sh/midi/docs/guides/run-a-sequencer/). Drums begin their pattern with
+the loop.
+
+### Teach it on the MIDI keyboard
+
+This needs a MIDI keyboard that
+[the screen hears](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
+
+1. Press `L`, or hit pad 7. If the beat stands, the same press starts it, and you have one
+   bar of count-in. If it runs, you begin with the next bar. Until then, the line shows the
+   numbers of four bars.
+2. Hold a chord in each bar, or one in each half of a bar. When a half is over, its chord is
+   on the line. Drums and click play, and the bass rests.
+3. After the fourth bar, the loop goes around by itself, and the bass plays it. You can take
+   the guitar now.
+
+| Key | While you teach |
+| --- | --- |
+| `L`, or pad 7 | The bar that plays is the last one of the loop. In the first half beat of a bar, that's the bar before. Before the first bar, it gives up |
+| `←` `→`, or pads 1 and 2 | One bar less, or one more, up to 32 |
+| `esc` | Gives up. The old loop stays |
+
+To do it again, press `L` again. The new loop has as many bars as the old one, and the old
+one stays until the new one is complete. When nobody played a chord, when the beat stopped
+too early, or when the keyboard was gone for more than 2 seconds, the screen says so, and the
+old loop stays. A loop that you turned off stays off until then too.
+
+- **You can be early.** A chord that you strike up to an eighth before a half counts for that
+  half. In 2/4 and 3/4, that is a sixteenth. The chord that you hold longest in a half gets it.
+- **When you play nothing, the chord before goes on.**
+- **A chord without a third gets a 5,** such as `A5`, and the bass plays no third to it.
+- **A single note is no chord,** and neither are the notes of a chord one after the other. Two
+  notes have to sound together. So you can play a melody between two chords.
+- **If the API server doesn't take the loop,** the screen says so. It goes on with your chords,
+  and tries again after 1 second, then 2, and at last every 30. The bass can only play them when
+  that worked.
+- **The guitar can't teach a loop yet.** Only the MIDI keyboard can.
+
+### Type it, or correct a bar
+
+1. Press `→`. The bar that plays is open, or the first one while the beat stands. `←` opens
+   the last one. While the beat runs, only the computer keyboard opens a bar, because a hit of
+   pad 1 or 2 by mistake would put your next chord into the loop.
+2. Type the chord: `a` `m`, or `f` `#` `m` `7`. For a second chord in the middle of the
+   bar, type `,` and then the chord. The screen refuses a letter with which no chord can go
+   on, and says which ones can.
+3. Press `→` for the next bar. After the last one, that adds a bar.
+4. Press `enter`.
+
+| Key | In an open bar |
+| --- | --- |
+| `←` `→` | Saves the chord, and goes to the bar before or the next one |
+| `enter` | Saves the chord, and closes the bar |
+| `backspace` | Erases a letter. When nobody typed, it empties the bar, so the chord before goes on, and removes the last bar if it is empty |
+| `esc` | Closes the bar without saving it |
+| `J` | Saves the chord, closes the bar, and starts or stops the beat. After `ma`, it's a letter, as in `maj7` |
+| The space bar | Saves the chord, closes the bar, and records as always |
+
+**You can also play the chord into the open bar** on the MIDI keyboard. While the beat stands,
+the next bar opens when you let go or strike the next chord, so four chords are a loop of four
+bars. Lift your whole hand between two chords that share notes, such as Am and F. With the
+shared keys still down, the screen takes both for one chord. While the beat runs, the bar
+closes after one chord, because everything else that you play would go into the loop too.
+
+A bar closes by itself after 10 seconds without a key, and saves a complete chord. The pads
+do what they always do, and close the bar. Only the ones for `←`, `→`, `backspace`, and `esc`
+work in it.
+
+### Play without it for a while
+
+`shift` with `L` turns the loop off, and the bass follows the keyboard again. The chords are
+struck through until you press `shift` with `L` again. To delete the loop, press `←`
+for its last bar, and then `backspace` until no bar is left.
+
+The keys never start, stop, or change a recording, and a session with a loop has the same
+audio. In [a song](/docs/guides/record-a-song-in-layers/), `backspace` is a new take, and
+there is no loop.
+
+**The loop is in `spec.clock.loop`** of the `Recorder`, where
+[`kubectl` can write it](/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop)
+too. Leave it out of a manifest that Flux or another program applies again and again, as you
+leave out the tempo. Otherwise your chords go back to those of the manifest.
+
 ## What the keys may change
 
 A key writes a field, and `kubectl` can do the same. For example, this starts the beat
@@ -200,6 +293,14 @@ runs without a token and without privileges.
 | `The screen can't see it` after `J` | The beat starts and stops all the same. The operator can't reach the program that sends it, and [Troubleshoot a session](/docs/guides/troubleshoot/#the-midi-clock-doesnt-start) says what to do for `ConductorUnreachable`. |
 | `The clock stops when its program answers again` | Wait some seconds. The program that passes your keys on is connecting to the one that sends the beat. If the beat goes on, press `J` again. |
 | `The clock starts, but nothing plays on it.` | Declare a `Sequencer` whose `clock` is the name of the `MidiClock`, in the namespace of the `Recorder`. |
+| `No MIDI keyboard is connected` after `L` | Connect the keyboard, and set [`live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays). Or press `→` and type the chords. |
+| `nobody can teach a loop` after `L` | The operator can't reach the program that sends the beat. The condition `ClockReady` says why. Typing works. |
+| `The screen doesn't know yet whether the clock runs` after `L` | Press `L` again after some seconds. The screen is connecting to the program that sends the beat. |
+| `The loop isn't saved yet` | The API server refused the loop or didn't answer, and the reason follows. The screen tries again until it works, also with what you change meanwhile. While you still teach, `esc` gives the loop up. |
+| `The clock didn't stop. Press J to try again` | The API server refused `J` too. The screen tries again only for the loop. |
+| `The MIDI keyboard is gone` | Connect it again, and press `L`. |
+| `No chord was heard` | Hold at least two different notes together. If the keyboard's notes aren't on the screen, look at the condition `LiveReady`. |
+| The chords are on the line, and the bass doesn't play them | Look for `mute` in its row. If the chords are struck through, press `shift` with `L`. |
 | No row for a `Sequencer` | Compare its `spec.clock` and its namespace with the ones of the `Recorder`. If they are the same, look in the screen's log for `the pod may not read them`. |
 | `no synthesizer has the name` | Correct `spec.plays.synthesizer`, or declare the `Synthesizer`. |
 | `a MIDI port is missing` or `several MIDI ports match` | Connect the instrument, or correct the selectors in `spec.plays` and `spec.hears`. The `Ready` condition says which one. |

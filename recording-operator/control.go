@@ -446,7 +446,7 @@ func (c *control) show(repeat bool) {
 	c.drawTuner(&next, now)
 	c.drawPlayAlong(&next, now)
 	c.drawPage(&next, now)
-	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil || c.pages.clockGoes(c.facts(now))
+	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil || c.pages.chords != nil || c.pages.clockGoes(c.facts(now))
 	next.Dark = c.dark.covers(next, c.seen.recorder, waits, c.activity(now), now)
 	c.isDark = next.Dark
 

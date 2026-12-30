@@ -616,13 +616,13 @@ rows of 4 pads that send the notes 36 to 43 from the lower left:
 
 | Printed on the pad | Note | Key | On most pages |
 | --- | --- | --- | --- |
-| 1 | 36 | `left` | Back a bar |
-| 2 | 37 | `right` | On a bar |
+| 1 | 36 | `left` | Back a bar, or a bar of the chord loop while the drums rest |
+| 2 | 37 | `right` | On a bar, or a bar of the chord loop while the drums rest |
 | 3 | 38 | `b` | Tap the tempo |
 | 4 | 39 | `]` | Play another drum pattern |
 | 5 | 40 | `space` | Record, or stop |
 | 6 | 41 | `enter` | Listen, or stop |
-| 7 | 42 | `backspace` | Take again |
+| 7 | 42 | `backspace` | Take again, or teach a chord loop |
 | 8 | 43 | `j` | Start the drums, or stop them |
 
 **The number that is printed on a pad is often not the number of its note.** `note` in
@@ -631,7 +631,9 @@ rows of 4 pads that send the notes 36 to 43 from the lower left:
 The keys other than `space` are for
 [songs in layers](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), and `b` is also the bass of a
 [song that you play along to](https://liken.sh/recording/docs/guides/play-along/). `j`, `[`, and `]`
-are for [drums and a click](https://liken.sh/recording/docs/guides/play-with-drums/).
+are for [drums and a click](https://liken.sh/recording/docs/guides/play-with-drums/). There, `backspace` does what `l`
+does, so the usual pads can
+[teach a chord loop](https://liken.sh/recording/docs/guides/play-with-drums/#give-the-band-your-chords).
 The screen says beside a key which pad does the same, such as `pad 5`, or `note 40` for a
 pad without a `label`. It says nothing while the pads don't work. Press `/` on the computer
 keyboard for the list of all keys.
@@ -695,7 +697,7 @@ What the command prints also shows these:
   set it to momentary in the editor.
 - **A pad that you hold prints line after line.** The keyboard repeats the note, which is
   often a button named Note Repeat. Turn it off. The pads for `space`, `backspace`,
-  `delete`, `x`, and `j` take only the first hit of such a roll, but one slower than 0.7
+  `delete`, `x`, `j`, and `l` take only the first hit of such a roll, but one slower than 0.7
   seconds a note still starts and ends recordings, and the other keys take each hit.
 - **The piano keys have the same channel as the pads.** Then a low piano key would also
   stop a recording. Give the pads a channel of their own on the keyboard.
@@ -708,7 +710,7 @@ What the command prints also shows these:
   screen shows no effect.
 - **After a hit of the pad for `space`, wait 0.7 seconds** before you hit it again. A hit
   before that does nothing and starts the wait again, so drumming on the pad doesn't start and
-  end recordings. `backspace`, `delete`, `x`, and `j` have the same rule. The keys of
+  end recordings. `backspace`, `delete`, `x`, `j`, and `l` have the same rule. The keys of
   the computer keyboard don't have it. When the screen lost the pads for a moment, these pads
   also do nothing in the first 0.7 seconds after that, because a hit could belong to a roll
   that began before. If the header said `the pads don't work`, it says so until they work.

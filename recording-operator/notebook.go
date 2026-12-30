@@ -73,6 +73,8 @@ type notebook struct {
 
 	ports []heardPortNotes
 	notes map[noteKey]*notedNote
+	// past has the notes of the last seconds that no line needs any more (heardchords.go).
+	past []pastNote
 	// ended has the notes that the last line said were over. The listener
 	// can repeat a line, and those notes aren't new.
 	ended map[noteKey]bool
@@ -223,6 +225,7 @@ func (b *notebook) sent(now time.Time) {
 	old := milliseconds(now.Add(-playedLately).Sub(b.began))
 	for key, held := range b.notes {
 		if held.shown || held.end != nil && *held.end < old {
+			b.remember(key.channel, held.heardNote, now)
 			delete(b.notes, key)
 		}
 	}

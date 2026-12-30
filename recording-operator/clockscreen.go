@@ -111,6 +111,7 @@ func (c *control) clockNow(now time.Time) clockFacts {
 	}
 	wanted := withKeys(c.specs, recording.RecorderPath(c.namespace, c.recorder), r.Metadata.UID, *r.Spec.Clock)
 	f := clockFacts{wanted: &wanted, status: r.Status.Clock, kind: c.clock.kind, playedAt: c.playedAt}
+	f.unwritten = c.specs[recording.RecorderPath(c.namespace, c.recorder)] != nil
 	f.ready, _ = conditions.Find(r.Status.Conditions, clockCondition)
 	if c.clock.feed != nil {
 		f.conductor = c.clock.feed.take().at(now)
@@ -159,7 +160,7 @@ func (c *control) personSounds(drums []string, now time.Time) bool {
 // of date while the API server is away, so a key then does nothing but say so.
 func (c *control) writeClock(do writeClock, now time.Time) {
 	if !c.reachable || c.seen.recorder == nil {
-		c.pages.clockUnwritten(c.facts(now), noAnswer)
+		c.pages.clockUnwritten(c.facts(now), noAnswer, do.Fields)
 		return
 	}
 	c.specs.add(recording.RecorderPath(c.namespace, c.recorder), c.seen.recorder.Metadata.UID, "clock", do.Fields, now.Add(do.Quiet))

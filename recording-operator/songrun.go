@@ -263,6 +263,9 @@ func (p *pages) due(f facts) (time.Duration, bool) {
 	if p.field != nil {
 		return max(p.field.used.Add(nobodyTypes).Sub(f.now), time.Millisecond), true
 	}
+	if p.chords != nil {
+		return max(p.chords.used.Add(nobodyChooses).Sub(f.now), time.Millisecond), true
+	}
 	if p.song == nil || p.song.run == nil {
 		return 0, false
 	}

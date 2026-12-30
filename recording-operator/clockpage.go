@@ -7,6 +7,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -46,6 +47,9 @@ type clockFacts struct {
 	// itself, which has the bar.
 	status    *recording.ClockStatus
 	conductor conductorHearing
+	// unwritten means that a change of a key is on its way to the Recorder, or that the
+	// watch doesn't show it yet.
+	unwritten bool
 
 	// sequencers are the ones that follow the clock, in the order of their rows. kind says
 	// whether the cluster has any.
@@ -148,6 +152,7 @@ func (p *pages) clockActions(f facts, actions map[string]action) {
 	if target, _ := p.patternTarget(f); target != nil {
 		actions["["], actions["]"] = p.changePattern(-1), p.changePattern(1)
 	}
+	p.loopActions(f, actions)
 	if !heard.goes() {
 		return
 	}
@@ -160,8 +165,12 @@ func (p *pages) clockActions(f facts, actions map[string]action) {
 			p.setClockTempo(f, f.clock.tempo().BeatsPerMinute+change, clockQuiet)
 		}
 	}
-	actions["-"], actions["="], actions["b"] = step(-1), step(1), p.tapClock
-	actions["r"] = p.changeMeter
+	actions["-"], actions["="] = step(-1), step(1)
+	if p.loopNow(f).Learn == nil {
+		// Another meter or another tempo would leave nothing of the chords that somebody
+		// holds now.
+		actions["b"], actions["r"] = p.tapClock, p.changeMeter
+	}
 }
 
 // pressClock starts the clock, or stops it at the end of the bar. The start is the
@@ -172,6 +181,7 @@ func (p *pages) pressClock(f facts, _ keyPress) {
 		return
 	}
 	if f.clock.stopsWithJ() {
+		p.leaveTeaching(f)
 		// Without the conductor, the end of the last bar is the first sign. That bar can
 		// have the tempo from before the last key.
 		bar := max(lengthOfBar(f.clock.tempo()), lengthOfBar(f.clock.heard().tempo))
@@ -185,16 +195,9 @@ func (p *pages) pressClock(f facts, _ keyPress) {
 		}
 		return
 	}
-	// An operator that can't reach the conductor says that it isn't ready, and the
-	// conductor reads the Recorder all the same.
-	if ready := f.clock.ready; ready.Status != conditions.True && ready.Reason != reasonConductorUnreachable {
-		p.complain(f, cantStartClock(ready))
+	if _, starts := p.startClock(f); !starts {
 		return
 	}
-	run := f.now.UTC().Format("2006-01-02T15:04:05.000Z")
-	p.clock.until, p.clock.stops, p.clock.run = f.now.Add(clockPatience), false, run
-	p.clock.deafUntil = f.now.Add(twicePressed)
-	p.do(writeClock{Fields: map[string]any{"startAt": run, "stopImmediately": nil}})
 	switch {
 	case f.clock.isUnseen():
 		p.complain(f, "The clock starts. "+cantSeeClock)
@@ -205,6 +208,22 @@ func (p *pages) pressClock(f facts, _ keyPress) {
 	case f.splits:
 		p.complain(f, "The song from the phone sends no beat, so the drums and the click don't follow it")
 	}
+}
+
+// startClock starts the clock now, and returns its startAt. When it can't start, it says
+// why and returns false.
+func (p *pages) startClock(f facts) (run string, starts bool) {
+	// An operator that can't reach the conductor says that it isn't ready, and the
+	// conductor reads the Recorder all the same.
+	if ready := f.clock.ready; ready.Status != conditions.True && ready.Reason != reasonConductorUnreachable {
+		p.complain(f, cantStartClock(ready))
+		return "", false
+	}
+	run = f.now.UTC().Format("2006-01-02T15:04:05.000Z")
+	p.clock.until, p.clock.stops, p.clock.run = f.now.Add(clockPatience), false, run
+	p.clock.deafUntil = f.now.Add(twicePressed)
+	p.do(writeClock{Fields: map[string]any{"startAt": run, "stopImmediately": nil}})
+	return run, true
 }
 
 // cantSeeClock is for a clock that starts and stops as always, and says nothing.
@@ -282,10 +301,38 @@ func (p *pages) leaveClock(f facts) {
 	}
 }
 
-// clockUnwritten takes the reason why a key of the clock changed nothing.
-func (p *pages) clockUnwritten(f facts, why string) {
-	p.clock.until = time.Time{}
-	p.complain(f, why)
+// clockUnwritten takes the fields that keys and the page changed for nothing, and the reason.
+func (p *pages) clockUnwritten(f facts, why string, fields map[string]any) {
+	startAt, pressed := fields["startAt"]
+	if pressed {
+		p.clock.until = time.Time{}
+	}
+	p.saving.failed(f.now)
+	reason := strings.TrimSuffix(why, " Try again")
+	switch {
+	case p.saving.ended == nil && p.loopNow(f).Learn == nil:
+		p.complain(f, why)
+	case pressed:
+		// The page writes only the loop again, and says so after this.
+		did := "start"
+		if startAt == nil {
+			did = "stop"
+		}
+		p.saving.pressed = "The clock didn't " + did + ". Press J to try again. " + reason
+		p.complain(f, p.saving.pressed)
+	case p.saving.pressed != "" && p.complaint == p.saving.pressed:
+	default:
+		p.saving.says = "The loop isn't saved yet, and the screen tries again. " + reason
+		p.complain(f, p.saving.says)
+	}
+}
+
+// clockWritten takes a write that worked. What the page said about the ones before is over.
+func (p *pages) clockWritten() {
+	if p.saving.says != "" && p.complaint == p.saving.says {
+		p.complaint = ""
+	}
+	p.saving.failures, p.saving.says = 0, ""
 }
 
 func (p *pages) stopClockNow() {
@@ -441,9 +488,9 @@ func (p *pages) clockHelp(f facts) []keyWords {
 	if f.clock.stopsWithJ() {
 		starts = "stop the clock at the end of the bar"
 	}
-	return []keyWords{
+	return append([]keyWords{
 		{"j", "j", starts}, {"[", "[ ]", p.patternHelp(f)}, {"[", "shift [ ]", "another style"},
 		{"-", "− =", "slower or faster by 1"}, {"-", "shift − =", "by 10"}, {"b", "b", "tap the tempo"},
 		{"r", "r", "another meter than " + meterOf(f.clock.tempo())},
-	}
+	}, p.loopHelp(f)...)
 }

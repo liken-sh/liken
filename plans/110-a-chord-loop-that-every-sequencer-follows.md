@@ -2,8 +2,8 @@
 
 Proposed on 2026-12-30. On the same day, step 1 was built, and a part of step 2: the message on
 the clock, the drums that keep the bars of their pattern with the loop, and the bass that plays
-it. A person enters the loop with `kubectl`. Entering it on the page, learning it from the
-keyboard, and steps 3 to 5 are still open.
+it. Then the page got the line of the loop, the keys to type it, and `L`, which learns it from a
+MIDI keyboard. The chords in the file of a session, and steps 3 to 5, are still open.
 
 Somebody plays Am, F, C, and G on a guitar, again and again. The drums and the bass of [root
 plan 109](109-many-pods-play-one-session.md) can play with them, but the bass follows only a

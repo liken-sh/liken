@@ -423,6 +423,7 @@ spec:
                               - g
                               - i
                               - j
+                              - l
                               - k
                               - m
                               - "n"
@@ -510,7 +511,10 @@ spec:
                         bass begin with the loop. If you leave it out, the clock
                         says no chords. The guide [Play with a MIDI
                         clock](/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop)
-                        has an example.
+                        has an example. On the screen, somebody can [teach or type
+                        them](/docs/guides/play-with-drums/#give-the-band-your-chords).
+                        Leave the field out of a manifest that is applied again
+                        and again, because these keys write it.
                       # No field is required, as in the clock.
                       properties:
                         bars:
@@ -616,8 +620,9 @@ spec:
                           type: boolean
                           description: >-
                             `true` keeps the loop, but the clock doesn't say it,
-                            so the bass follows the keyboard again. The default
-                            is `false`.
+                            so the bass follows the keyboard again. A loop in
+                            `learn` is said all the same. The default is
+                            `false`.
                     # The operator reads this with Go, as the time of a marker.
                     startAt:
                       type: string

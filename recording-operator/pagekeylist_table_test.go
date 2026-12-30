@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // The keys of each page, for TestWhatEveryKeyOfAPageAsksFor. A change of what a
 // key does changes its line here, by hand. A list that several pages share has a
@@ -9,6 +12,14 @@ import "strings"
 //
 // Every press is at the moment of the one before, so a second tap of b is the
 // fastest tempo, and a place is the one of that moment.
+
+// cantStart is what J and L say while the clock can't start.
+const cantStart = "complaint=The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in"
+
+const (
+	unknownBar = "complaint=The screen doesn't know which bar plays. Try again in the next bar"
+	noKeyboard = "complaint=No MIDI keyboard is connected, so nobody hears your chords. Press → to type them"
+)
 
 // The live view with its four inputs.
 var mainPage = keyList{
@@ -43,7 +54,88 @@ var clockStands = mainPage.with(keyList{
 	"]":       "Sequencer drums: {\"pattern\":\"half-time\"}",
 	"shift+]": "Sequencer drums: {\"pattern\":\"medium-swing\"}",
 	"j":       "Recorder: clock{\"startAt\":\"now\",\"stopImmediately\":null}",
-})
+	"left":    "page=main chords",
+	"right":   "page=main chords",
+}).with(teaches(1).after(startsClock))
+
+// startsClock is what L and backspace do first while the clock stands.
+const startsClock = "Recorder: clock{\"startAt\":\"now\",\"stopImmediately\":null}; "
+
+// bandRuns is the clock of the whole band, at 100.
+var bandRuns = clockRuns.with(clockAt100).with(bandKeys)
+
+// teaches has L and backspace, which begin a loop of 4 bars with this bar.
+func teaches(bar int) keyList {
+	does := fmt.Sprintf(`Recorder: clock{"loop":{"bars":null,"begins":null,"learn":{"bar":%d,"heard":null,"length":4,"startAt":"then"},"off":null}}`, bar)
+	return keyList{"l": does, "backspace": does}
+}
+
+// after says that each key does something else first.
+func (k keyList) after(first string) keyList {
+	keys := keyList{}
+	for key, does := range k {
+		keys[key] = first + does
+	}
+	return keys
+}
+
+const (
+	fourBars  = `"Am","F","C G","G"`
+	eightBars = `"Am7","D7","Gmaj7","Cmaj7","F#m7b5","B7","Em","Em E7"`
+	someBars  = `"Am","Am","F","G","C","G","F","E"`
+)
+
+func loopIs(bars, off, learn string) string {
+	return `Recorder: clock{"loop":{"bars":[` + bars + `],"begins":null,"learn":` + learn + `,"off":` + off + `}}`
+}
+
+// withBars has the keys of a page with a loop. L begins a loop of the same length with this bar.
+func withBars(bars string, bar int) keyList {
+	length := strings.Count(bars, ",") + 1
+	teaches := loopIs(bars, "null", fmt.Sprintf(`{"bar":%d,"heard":null,"length":%d,"startAt":"then"}`, bar, length))
+	return keyList{"l": teaches, "backspace": teaches, "shift+l": loopIs(bars, "true", "null")}
+}
+
+// stillOff is for a loop that is off, and stays off while somebody teaches a new one.
+func (k keyList) stillOff() keyList {
+	keys := keyList{}
+	for key, does := range k {
+		keys[key] = strings.Replace(does, `"off":null`, `"off":true`, 1)
+	}
+	return keys
+}
+
+// teachingKeys has the keys while somebody teaches a loop of four bars. heard has the bars so far.
+func teachingKeys(heard string, others keyList) keyList {
+	length := func(bars int) string {
+		return fmt.Sprintf(`Recorder: clock{"loop":{"bars":null,"begins":null,"learn":{"bar":1,"heard":%s,"length":%d,"startAt":"then"},"off":null}}`, heard, bars)
+	}
+	return bandRuns.with(keyList{
+		"b": "", "r": "", "esc": `Recorder: clock{"loop":null}`, "left": length(3), "right": length(5),
+		"l": length(3), "backspace": length(3),
+	}).with(others)
+}
+
+// chordWith is the open bar with F#m or Am in it. bar is its number, and saved the loop with it.
+func chordWith(text string, bar int, saved string) keyList {
+	letters := fieldWith("", nil)
+	keys := keyList{}
+	for name, does := range letters {
+		next := text + strings.TrimPrefix(does, "text=")
+		keys[name] = fmt.Sprintf("complaint=There is no chord %q. After the letter come #, b, m, 7, maj7, sus4, or dim, as in Am, F#m7, or C/E", next)
+	}
+	for _, letter := range []string{"1", "6", "7", "9", "a", "i", "m", "/"} {
+		keys[letter] = "text=" + text + letter
+	}
+	write := `Recorder: clock{"loop":{"bars":["Am","F","C G","` + saved + `"],"begins":null,"learn":null,"off":null}}; `
+	return keys.with(keyList{
+		",": "text=" + text + " ", "backspace": "text=" + text[:len(text)-1], "esc": "page=main", "enter": write + "page=main",
+		"left": write + fmt.Sprintf("bar=%d; text=C G", bar-1), "right": write + fmt.Sprintf("bar=%d; text=", bar+1),
+		"space": write + "press the room; page=main",
+		"j":     write + strings.TrimSuffix(startsClock, " ") + " page=main", "shift+j": "",
+		"up": "nothing", "down": "nothing",
+	})
+}
 
 // The same page while the clock runs, at 96.
 var clockRuns = clockStands.with(keyList{
@@ -54,11 +146,11 @@ var clockRuns = clockStands.with(keyList{
 	"shift+=": "Recorder: clock{\"beatsPerMinute\":106}",
 	"b":       "clock taps=1",
 	"r":       "Recorder: clock{\"beats\":3,\"unit\":4}",
-})
+}).with(teaches(6))
 
 // The same page in a session, with a synthesizer, in 3/4. The drums are lit, and
 // play their only waltz.
-var clockRecording = clockRuns.with(keyList{
+var clockRecording = clockRuns.with(teaches(8)).with(keyList{
 	"5": "Mixer desk: inputs 13,14 muted=true",
 	"6": "Sequencer click: {\"muted\":true}",
 	"7": "Sequencer drums: {\"muted\":true}",
@@ -228,29 +320,39 @@ func keysOfThePages() map[string]keyList {
 		"main-split":               mainPage.with(keyList{"s": "Mixer desk: inputs 17,18 muted=false"}),
 		"main-direct":              mainPage.with(keyList{"s": "Mixer desk: inputs 17,18 muted=true"}),
 		"main-clock-ready":         clockStands,
-		"main-clock-cant-start":    clockStands.with(keyList{"j": "complaint=The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in"}),
-		"main-clock-starting":      clockStands.with(keyList{"j": ""}),
-		"main-clock-count-in":      clockRuns.with(clockAt100),
+		"main-clock-cant-start":    clockStands.with(keyList{"j": cantStart, "l": cantStart, "backspace": cantStart}),
+		"main-clock-starting":      clockStands.with(keyList{"j": ""}).with(teaches(1)),
+		"main-clock-count-in":      clockRuns.with(clockAt100).with(teaches(1)),
 		"main-clock-running":       clockRuns.with(keyList{"5": "Sequencer click: {\"muted\":false}"}),
-		"main-clock-without-a-bar": clockRuns,
-		"main-clock-last-bar":      clockRuns.with(keyList{"j": ""}),
+		"main-clock-without-a-bar": clockRuns.with(keyList{"l": unknownBar, "backspace": unknownBar}),
+		"main-clock-last-bar":      clockRuns.with(keyList{"j": "", "l": "", "backspace": ""}),
 		"main-clock-help":          clockHelpKeys(),
 		"main-clock-help-pads":     clockHelpKeys(),
-		"main-clock-song":          clockRuns.with(clockAt100).with(keyList{"s": "Mixer desk: inputs 17,18 muted=false"}),
+		"main-clock-song":          clockRuns.with(clockAt100).with(keyList{"l": noKeyboard, "backspace": noKeyboard, "s": "Mixer desk: inputs 17,18 muted=false"}),
 		"main-clock-parts": clockRuns.with(keyList{
 			"5": "Mixer desk: inputs 13,14 muted=true", "6": "Sequencer click: {\"muted\":true}", "7": "Sequencer drums: {\"muted\":true}",
 		}),
-		"main-clock-band-ready":    clockStands.with(bandKeys),
-		"main-clock-band-count-in": clockRuns.with(clockAt100).with(bandKeys),
-		"main-clock-band":          clockRuns.with(clockAt100).with(bandKeys),
-		"main-clock-crowded":       clockRuns.with(crowdedInputKeys()),
+		"main-clock-band-ready":        clockStands.with(bandKeys),
+		"main-clock-loop-ready":        clockStands.with(bandKeys).with(withBars(fourBars, 1).after(startsClock)).with(keyList{"shift+l": loopIs(fourBars, "true", "null")}),
+		"main-clock-loop":              bandRuns.with(withBars(fourBars, 7)),
+		"main-clock-loop-off":          bandRuns.with(withBars(fourBars, 7).stillOff()).with(keyList{"shift+l": loopIs(fourBars, "null", "null")}),
+		"main-clock-loop-8":            bandRuns.with(withBars(eightBars, 5)),
+		"main-clock-loop-32":           bandRuns.with(withBars(someBars+","+someBars+","+someBars+","+someBars, 9)),
+		"main-clock-loop-help":         helpOf(bandRuns.with(withBars(fourBars, 7))),
+		"main-clock-loop-typing":       chordWith("F#m", 4, "F#m"),
+		"main-clock-loop-wrong":        chordWith("Am", 4, "Am"),
+		"main-clock-loop-taught-first": teachingKeys("null", keyList{"l": `Recorder: clock{"loop":null}`, "backspace": `Recorder: clock{"loop":null}`}),
+		"main-clock-loop-taught":       teachingKeys(`["Am","F","C"]`, nil),
+		"main-clock-band-count-in":     bandRuns.with(teaches(1)),
+		"main-clock-band":              bandRuns.with(teaches(7)),
+		"main-clock-crowded":           clockRuns.with(crowdedInputKeys()),
 		"main-clock-bass-help": clockHelpKeys().with(keyList{
 			"5": "Sequencer bass: {\"muted\":true}; help=false", "6": "Sequencer click: {\"muted\":true}; help=false", "7": "Sequencer drums: {\"muted\":true}; help=false",
 			"[":       "Sequencer drums: {\"pattern\":\"medium-swing\"}; Sequencer bass: {\"pattern\":\"medium-swing\"}; help=false",
 			"]":       "Sequencer drums: {\"pattern\":\"half-time\"}; Sequencer bass: {\"pattern\":\"half-time\"}; help=false",
 			"shift+]": "Sequencer drums: {\"pattern\":\"medium-swing\"}; Sequencer bass: {\"pattern\":\"medium-swing\"}; help=false",
 		}),
-		"main-clock-no-pattern": clockRuns.with(keyList{"[": "", "]": "", "shift+]": "", "r": "Recorder: clock{\"beats\":4,\"unit\":4}"}),
+		"main-clock-no-pattern": clockRuns.with(teaches(9)).with(keyList{"[": "", "]": "", "shift+]": "", "r": "Recorder: clock{\"beats\":4,\"unit\":4}"}),
 		"main-clock-recording":  clockRecording,
 		"main-clock-not-ready": clockStands.with(keyList{
 			"7": "Sequencer piano: {\"muted\":true}", "shift+]": "",
@@ -519,11 +621,18 @@ func crowdedInputKeys() keyList {
 
 // The same for the clock.
 func clockHelpKeys() keyList {
+	return helpOf(clockRuns).with(mainHelpKeys())
+}
+
+// helpOf has the keys of a page while its help is open. Every key that does something closes it.
+func helpOf(page keyList) keyList {
 	keys := keyList{}
-	for key, does := range clockRuns {
-		keys[key] = does + "; help=false"
+	for key, does := range page {
+		if keys[key] = does + "; help=false"; strings.HasPrefix(does, "page=") {
+			keys[key] = does
+		}
 	}
-	return keys.with(mainHelpKeys())
+	return keys.with(keyList{"/": "help=false", "esc": "help=false", "up": "help=false", "down": "help=false; input=keyboard"})
 }
 
 // The bass can't be muted, and its key says why.

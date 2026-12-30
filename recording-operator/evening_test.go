@@ -48,8 +48,10 @@ type evening struct {
 	// nothing (clockpage_test.go).
 	clockFrom     time.Time
 	deafConductor bool
-	held          []writeSong
-	did           []effect
+	// struck has the notes of the MIDI keyboard (loopteach_test.go).
+	struck []playedKey
+	held   []writeSong
+	did    []effect
 	// writes has each Song before and after a write, with nil before the first.
 	writes [][2]*recording.Song
 }

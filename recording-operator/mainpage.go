@@ -16,7 +16,7 @@ var mainKeys = []string{"space", "enter", "up", "down", "digit", "m", "s", "/", 
 
 // clockKeys are the ones that come before a part of a song too when the Recorder
 // has a clock.
-var clockKeys = []string{"j", "[", "]"}
+var clockKeys = []string{"j", "l", "[", "]"}
 
 func (p *pages) mainActions(f facts) map[string]action {
 	actions := map[string]action{"space": func(facts, keyPress) { p.do(pressRoom{}) }}
@@ -161,7 +161,32 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	if page.Clock = p.drawClock(f); page.Clock != nil {
 		page.Tempo = ""
 	}
+	if f.clock.wanted != nil {
+		page.Loop = p.drawLoop(f)
+	}
+	if p.chords != nil {
+		p.chordFoot(f, page)
+		return page
+	}
 	page.hint(actions["enter"] != nil, "enter", "songs")
+	if loop := p.loopNow(f); loop.Learn != nil {
+		teachingFoot(page, *loop.Learn, actions)
+	} else {
+		p.mainFoot(f, page, actions)
+	}
+	page.hint(true, "/", "keys")
+	if p.help {
+		page.explain(f, actions, p.mainHelp(f))
+		for index := range page.Help {
+			if page.Help[index].Keys == "← →" && p.padOpensNoBar(f) {
+				page.Help[index].Pad = ""
+			}
+		}
+	}
+	return page
+}
+
+func (p *pages) mainFoot(f facts, page *picturedPage, actions map[string]action) {
 	if runs := actions["b"] != nil; runs {
 		page.hint(true, "− =", "tempo")
 		does := "tap"
@@ -172,17 +197,14 @@ func (p *pages) drawMain(f facts) *picturedPage {
 		page.hint(true, "r", meterOf(f.clock.tempo()))
 	} else {
 		page.hint(actions["up"] != nil, "↑ ↓", f.rowWord())
+		// While the clock runs, only the list of all keys has room for it.
+		page.hint(actions["l"] != nil, "l", "loop")
 		page.hint(actions["m"] != nil, "m", "mute")
 	}
 	if actions["s"] != nil {
 		page.hint(true, "s", f.song.otherWay())
 	}
 	p.clockFoot(f, page, actions)
-	page.hint(true, "/", "keys")
-	if p.help {
-		page.explain(f, actions, p.mainHelp(f))
-	}
-	return page
 }
 
 func (p *pages) mainHelp(f facts) []keyWords {

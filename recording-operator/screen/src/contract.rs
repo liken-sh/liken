@@ -99,6 +99,9 @@ pub struct Page {
     pub clock: Option<Clock>,
     /// The tempo and the meter while the clock stands.
     pub tempo: Option<String>,
+    /// The chord loop of that clock. Only on the live view.
+    #[serde(default, deserialize_with = "known")]
+    pub r#loop: Option<Loop>,
     /// Which pads do what the space bar does.
     pub pad: Option<String>,
     #[serde(default)]
@@ -238,6 +241,36 @@ pub struct Clock {
     /// The beats are counted for somebody who begins.
     #[serde(default)]
     pub count_in: bool,
+}
+
+/// The chord loop of the clock.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(default)]
+pub struct Loop {
+    /// The chords of each bar, at most two. A bar without one isn't known yet.
+    pub bars: Vec<Vec<String>>,
+    /// The chord that plays, and the one that follows it.
+    pub now: Option<ChordPlace>,
+    pub next: Option<ChordPlace>,
+    /// Nobody plays the loop.
+    pub off: bool,
+    /// Somebody teaches it now.
+    pub taught: bool,
+    pub typing: Option<TypedBar>,
+}
+
+/// A bar of the loop, and one of its chords. Both count from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct ChordPlace {
+    pub bar: usize,
+    pub chord: usize,
+}
+
+/// The bar that somebody changes, with what they typed. It can be the one after the last bar.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct TypedBar {
+    pub bar: usize,
+    pub text: String,
 }
 
 /// Some keys and what they do.

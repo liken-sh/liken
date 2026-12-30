@@ -17,7 +17,7 @@ func (p *pages) draw(f facts) (*picturedPage, string) {
 	page, message := p.drawOpen(f)
 	if page != nil && p.field == nil {
 		// Nobody types with a pad.
-		page.showPads(f)
+		p.showPads(f, page)
 	}
 	return page, message
 }
