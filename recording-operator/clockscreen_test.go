@@ -60,8 +60,10 @@ func (r *room) readyClock(t *testing.T) {
 	r.clockSays(`{"state":"stopped"}`)
 	// The Studio may have instruments already.
 	held := stored[studio.Studio](t, r.api, studiosKind, namespace+"/"+studioName)
-	withPhone(&held)
-	r.addPhone(func(s *studio.Studio) { *s = held })
+	if len(held.Spec.BackingTracks) == 0 {
+		withPhone(&held)
+		r.addPhone(func(s *studio.Studio) { *s = held })
+	}
 	r.api.change(func(*fakeAPI) { r.cluster.ports[clockSelectorOf(t, "desk")] = true })
 	r.api.put(midiClocksKind, midiClockNamed("desk"))
 	wait(second)
@@ -283,6 +285,87 @@ func TestTheRowsComeWithTheAccess(t *testing.T) {
 		wait(accessWithin + second)
 		if rows := r.picture(t).Page.Rows; len(rows) != 1 {
 			t.Errorf("with the access the page has %+v", rows)
+		}
+	})
+}
+
+// The Recorder has the order, and the Studio says where people hear the synthesizer.
+func TestTheRowsHaveTheOrderOfTheRecorder(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newClockRoom(t, func(w *world) {
+			w.addSynth()
+			for name, channel := range map[string]int{"drums": 10, "bass": 2} {
+				each := drumsObject("desk")
+				each["metadata"] = object{"name": name, "namespace": namespace}
+				each["spec"].(object)["plays"] = object{"synthesizer": "jv-2080", "channel": channel}
+				w.api.put(sequencersKind, each)
+			}
+		})
+		rows := func() string {
+			var names []string
+			for _, row := range r.picture(t).Page.Rows {
+				names = append(names, fmt.Sprintf("%s %d %v", row.Name, row.Channel, row.PlaysInto))
+			}
+			return strings.Join(names, ", ")
+		}
+		wait(second)
+		if got, want := rows(), "bass 2 [overhead-left overhead-right], drums 10 [overhead-left overhead-right]"; got != want {
+			t.Errorf("without an order the rows are %s, want %s", got, want)
+		}
+		r.api.edit(recordersKind, practiceKey, func(o object) {
+			o["spec"].(object)["clock"].(object)["sequencers"] = []any{"strings", "drums"}
+		})
+		wait(second)
+		if got, want := rows(), "drums 10 [overhead-left overhead-right], bass 2 [overhead-left overhead-right]"; got != want {
+			t.Errorf("with the order the rows are %s, want %s", got, want)
+		}
+	})
+}
+
+// Somebody mutes by the digits while the mixer's interface drops out of a recording.
+func TestTheDigitsStayWhenTheMixerIsAwayDuringASession(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newLayeredRoom(t, func(w *world) {
+			w.api.edit(recordersKind, practiceKey, func(o object) {
+				o["spec"].(object)["clock"] = object{"name": "desk", "playback": "computer"}
+			})
+			w.api.put(sequencersKind, drumsObject("desk"))
+			bass := drumsObject("desk")
+			bass["metadata"] = object{"name": "bass", "namespace": namespace}
+			w.api.put(sequencersKind, bass)
+		})
+		r.readyClock(t)
+		r.goOn(rowsSettle + 2*second)
+		r.key("space")
+		r.goOn(3 * second)
+		r.api.edit(recordersKind, practiceKey, func(o object) {
+			o["spec"].(object)["clock"].(object)["sequencers"] = []any{"drums"}
+		})
+		r.goOn(second)
+		saved := r.picture(t)
+		before := rowsShown(saved.Page)
+		if saved.State != stateRecording {
+			t.Fatalf("the space bar began no session: %+v", saved)
+		}
+		off := func(ready string) {
+			r.api.edit(studiosKind, namespace+"/"+studioName, func(o object) {
+				for _, each := range o["status"].(object)["conditions"].([]any) {
+					if held := each.(object); held["type"] == studio.ConditionReady {
+						held["status"], held["reason"] = ready, "SourceNotReady"
+					}
+				}
+			})
+			r.goOn(2 * second)
+		}
+		off("False")
+		away := r.picture(t)
+		off("True")
+		for state, got := range map[string]string{"while it is away": rowsShown(away.Page), "after that": rowsShown(r.picture(t).Page)} {
+			if got != before {
+				t.Errorf("%s (%s), the rows are\n%s\nand were\n%s", state, away.State, got, before)
+			}
 		}
 	})
 }

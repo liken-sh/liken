@@ -64,6 +64,9 @@ pub const SAVED_HOT: Color = Color::from_rgb8(0xd3, 0xe3, 0xb8);
 pub const UNSAVED: Color = Color::from_rgb8(0x73, 0x7a, 0x82);
 pub const UNSAVED_HOT: Color = Color::from_rgb8(0xc4, 0xc9, 0xcf);
 
+/// The words for a pad beside a key. They stand out from what the key does.
+pub const HAND: Color = UNSAVED_HOT;
+
 /// A part of a song that is out. It says by itself that nobody hears it.
 pub const OUT: Color = UNSAVED;
 

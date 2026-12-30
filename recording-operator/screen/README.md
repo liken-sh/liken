@@ -61,8 +61,11 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   saving started or stopped.
 - **The height** is the peak. The part above -12 dBFS is pale. The number is
   the highest peak in view, and there is none below -40 dBFS.
-- **The name** is bright while the input has sound above -40 dBFS, and for 3
-  seconds after that.
+- **The name** is bright while the input has sound above -40 dBFS, or while the part or
+  the `Sequencer` plays notes, and for 3 seconds after that. A name that is muted is
+  never bright.
+- **The digit** before a name is the key that mutes the row. It has no box around it,
+  because every row has one.
 - **The small print after the name** says where the sound comes from. An input
   has its number on the mixer, or both numbers of a pair, such as `17·18`. The
   sound of a synthesizer that plays several parts also has the name of the whole
@@ -77,25 +80,51 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   recorder reports it. Where the screen heard nothing from `control`, the rows
   have no trace. The session may have all of that sound.
 - **A stereo pair** has one row, with the louder side at each instant.
-- **The parts of a synthesizer** stand above its sound. The height of a note
+- **The sound of a synthesizer** comes first, with its level and its mute. Thin lines
+  lead from it to what plays it: one row for each `Sequencer`, and one for each part that
+  a person plays. A part that a `Sequencer` plays has no row of its own.
+- **Notes** are in the row of whoever plays them. The height of a note
   is its key and its thickness how hard it was struck. An instrument with more than
   4 parts has a row only for the ones that something plays. The notes that sound
   now are bright, a thin tail is what the pedal holds, and a bend bends the
-  note. Drums are short marks.
+  note. Drums are short marks. When two `Sequencer`s play one channel, nobody can tell
+  their notes apart. They are in the row of the one that isn't muted and has a pattern.
+  A `Sequencer` that somebody has to repair plays nothing, so the notes on its channel are
+  in the row of another one, or in a row for the part. While one is `starting`, that row
+  doesn't come, because it would go away again after some seconds.
+- **`disconnected`** means that no keyboard of the instrument is plugged in. It is in the
+  row of the part, or in the small print of the sound when only `Sequencer`s play. There,
+  a long name gets smaller to leave it room.
+- **Two synthesizers on the same inputs of the mixer** are a group with one key and one
+  mute. Each has a row with the same wave and the same level, because the mixer has only
+  one sound of them. The screen can't tell which of the two a `Sequencer` plays: all of
+  them have the notes of the first one, and the notes of the other one are in rows for its
+  parts.
+- **The pattern** of a `Sequencer` is at the left end of its notes. Neighbors that play the
+  same one have it once, between their rows. When a `Sequencer` doesn't play, the reason
+  has the place of the notes.
+- **A `Sequencer` without a known sound** has a row like an input, below all others. The
+  `Studio` has no instrument for its synthesizer then, or a selector chooses it.
+- **A group of inputs**, such as the microphones of a drum kit, has a row with its name,
+  its mute, and the level of its loudest input, and a row below it for each of them with
+  its trace. An input of a group has a number of its own only when another one is also
+  above -40 dBFS. What is wrong with an input is always in its own row.
 
 Every input has its row from the start, and no row moves during a session.
 When a sound with more parts is chosen during a session, the last row takes
 the ones that are left, such as `3 more parts`. A sound with fewer parts
-leaves empty rows.
+leaves empty rows. Only a synthesizer that nobody but `Sequencer`s played has no row for a
+person. It gets one when somebody plays, and the others move once.
 
 With more inputs, the rows get lower. On a page 1080 pixels high, the tuner
 gets lower too when a row would have less than 36 pixels. When it would then
 have less than 26, the rows stand in two columns, each with its own time axis.
+What belongs together stays in one column when there is room.
 32 inputs and 16 parts fit in that way.
 
 A song that is split into its parts has a line under its row, and the rows
 share what is left of the height. That line is 46 pixels high on a page of 1080,
-and 30 when the page has the low tuner.
+and 34 when the page has the low tuner.
 
 A fault takes over the whole label of a row:
 
@@ -171,7 +200,7 @@ silence, or at once when the reading of the first one is gone.
   has no number, and stays so until it is more than 3 cents off. When the pitch
   crosses one of these edges, the number changes at once, so it never
   contradicts the color.
-- **The trace** runs along a middle line, which is the nearest note in tune.
+- **The trace** runs along a band, whose middle is the nearest note in tune.
   Above it the pitch is sharp and below it flat. It is the mean of the pitch,
   and each place of it has the color of its error. The band is 5 cents wide on
   each side. Beyond 25 cents the scale gets narrower, so a glide of a half step
@@ -181,11 +210,15 @@ silence, or at once when the reading of the first one is gone.
   note, also when it reaches past the middle to the next one. A new note is
   there after a tenth of a second.
 - **The bar** under the letter is the level of the input that has the tuner, on
-  the scale of the rows. It is green while that sound is saved and grey
+  the scale of the rows. Only the pages of the songs have it, because the main page has
+  that level in the row of the input. It is green while that sound is saved and grey
   otherwise. It falls by 30 dB in a second. The light tick stays at the highest
   level for 1.2 seconds and then falls by 12 dB in a second. The bar has no
-  other color for a high level, because the row has that. It's away while the clock
-  runs, because below a beat it looks like the way through the bar.
+  other color for a high level.
+
+The low tuner of a page with many rows has the name of the input at the right, above the
+number. The clock of the room has the line below the letter, so the tuner stays while the
+beat runs.
 
 When a note ends, its reading stays for 3 seconds, dimmer and marked `last`. A
 dropout of less than 0.15 seconds doesn't end a note.
@@ -299,8 +332,10 @@ without key caps and without the foot's hints, as it did before this field.
 | `rows[]` | The rows, in their order |
 | `chart` | The whole song. Only on `song` |
 | `count` | The number of a count-in or a lead-in, in the place of the tuner's letter |
-| `foot[]` | The hints at the foot. Each has `keys`, and `does` says what they do |
-| `help[]` | The list of all keys, with the same fields, and with `pad` where a pad of the MIDI keyboard does the same, such as `pad 5`, or `note 40` for a pad without a label. While it is there, the list has the place of the rows |
+| `tempo` | Only on `main`: the tempo and the meter while the clock stands, such as `100 bpm · 4/4` |
+| `pad` | The pad of the MIDI keyboard that does what the space bar does, such as `pad 5`, or `note 40` for a pad without a label. It's between the key and `header.action` |
+| `foot[]` | The hints at the foot. Each has `keys`, `does` says what they do, and `pad` which pad does the same. When a pad does only one of two keys, it begins with that key, as in `] pad 4`, and the screen draws the pad after it. It's absent when no pad works |
+| `help[]` | The list of all keys, with the same fields. While it is there, the list has the place of the rows |
 
 **The frame** follows `state` first. Only `recording` has a red one. It is the full
 frame on the main page and with `taking`, and a thin one on the page of a song
@@ -316,16 +351,23 @@ or goes:
 | From the left edge, of 1920 | Keys |
 | --- | --- |
 | 60 | `enter` |
-| 290 | `backspace`, `delete`, `↑ ↓`, `− =` |
-| 540 | `b` |
-| 790 | `← →`, `m`, `r`, `g` |
-| 1030 | `f`, `n`, `s`, `k` |
+| 340 | `backspace`, `delete`, `↑ ↓`, `− =` |
+| 550 | `b` |
+| 752 | `m`, `r`, `g` |
+| 850 | `← →` |
+| 904 | `s` |
+| 1056 | `[ ]` |
+| 1160 | `f`, `n`, `k` |
+| 1368 | `j` |
 | 1400 | `esc`, `c` |
 | 1860, at the right | `/` |
 
 On the main page, `s` changes how people hear a song: its hint is `direct` while the song
 is split, and `split` while people hear it directly. In the list of all keys, it is `hear the
 phone at once, or without its parts`.
+
+When a hint has no room before the next one, it loses its pad first, which is also in the
+list of all keys, and then a part of its words.
 
 `control` never sends two keys for one place. A `message` comes before the hints and
 takes the whole foot, except the place of `/`. So does every other sentence about
@@ -349,6 +391,8 @@ A **row** has these fields:
 | `caps[]` | Keys in the small print that change this row: `I` for the other input and `T` for the next take |
 | `note` | Words at the right edge of a song in the list, such as `3 layers` |
 | `tracks[]` | The names in `tracks[]` of the line whose sound the row shows |
+| `playsInto[]` | Only in a `sequencer` row: the names in `tracks[]` with the sound of what it plays. Absent when the `Studio` has no instrument for it |
+| `channel` | Only in a `sequencer` row: its MIDI channel, from 1 to 16. The screen finds its notes and the name of its sound in `instruments[]` with it |
 | `wave` | A name for the wave of a layer. See below |
 | `takeFrom` | Only in the row of the take that is being played: its place in the song, in seconds |
 | `lit` | At most one row is lit |
@@ -361,12 +405,15 @@ A **row** has these fields:
 - On `main`, there is one `input` row for each input, pair, or group of tracks that has a
   key. The screen draws the traces, the parts of an instrument, the line of the parts
   of a song, and the faults as it always did. It finds the row for a trace by
-  `tracks`, and the notes of an instrument show the badge of its sound too.
-- On `main`, the `sequencer` rows come last, one for each `Sequencer` that follows the
-  clock of the `Recorder`. `print[]` is what it plays and `note` why nobody hears it, both
-  where the other rows have their waves. The note is amber, and grey with `dim`, which
-  means that it passes by itself. The badge of such a row is its own mute and not the
-  mixer's.
+  `tracks`. A row whose tracks have more than one trace is a group.
+- On `main`, there is one `sequencer` row for each `Sequencer` that follows the clock of
+  the `Recorder`. They come after the `input` row with the sound that they play, in the
+  order of `spec.clock.sequencers`, and those without a known sound come last. `print[]`
+  is what it plays and `note` why nobody hears it. The note is amber, and grey with
+  `dim`, which means that it passes by itself. The badge of such a row is its own mute and
+  not the mixer's.
+- On `main`, a `cap` stays with its row while the page is open, so the digits can have
+  another order than the rows, and one can be missing.
 - On `song`, the first row is the click, then come the layers, and the last one is
   `new`: the layer that somebody would record next. It has `tracks` when `control` hears
   who plays.
@@ -379,15 +426,16 @@ A **row** has these fields:
 While a row has `typing`, `header.state` is `Naming`, the header has no action, and no
 row has a `cap`, because every key types.
 
-**The clock** of a room, `page.clock`, is on `main` while a beat runs. It has the place
-of the tuner's letter, and the chart of the pitch stays:
+**The clock** of a room, `page.clock`, is on `main` while a beat runs. It has a line below
+the tuner's letter, such as `bar 5 · beat 2`, and the tuner goes on. Only in a count-in,
+the beat is a large number in the place of the letter:
 
 | Field | Meaning |
 | --- | --- |
 | `clock.tempo` | The tempo and the meter, as words |
 | `clock.place` | `count-in`, `bar 5`, `last bar`, `starting`, or `playing` when nobody knows the bar |
-| `clock.beat` | The beat of the bar, from 1. Without it, `place` has the place of the large number |
-| `clock.countIn` | `true` in the bar before the first one. The number is then bright |
+| `clock.beat` | The beat of the bar, from 1. Absent while nobody knows it |
+| `clock.countIn` | `true` in the bar before the first one |
 
 `control` counts the beats itself between two lines of the conductor, and sends a line at
 each beat. So a number can be late by what the network takes, and the screen moves nothing

@@ -123,7 +123,8 @@ func (c *control) clockNow(now time.Time) clockFacts {
 		c.clock.unwantedAt = now
 	}
 	f.conductor = f.conductor.unwanted(c.clock.unwantedAt, now)
-	f.sequencers = followersOf(wanted.Name, c.namespace, c.clock.all)
+	f.sequencers = inOrder(followersOf(wanted.Name, c.namespace, c.clock.all), wanted.Sequencers)
+	f.returns = c.synthesizerSounds()
 	for index := range f.sequencers {
 		s := &f.sequencers[index]
 		s.Spec = withKeys(c.specs, sequencerPath(c.namespace, s.Metadata.Name), s.Metadata.UID, s.Spec)

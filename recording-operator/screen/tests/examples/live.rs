@@ -35,8 +35,11 @@ fn the_frame_and_the_color_of_the_sound_follow_the_last_line() {
         studio.replay(&lines, overview.as_deref());
         let picture = studio.draw(name);
         assert_eq!(edge(&picture), want, "{name}");
-        let saved = pixels(&picture, look::SAVED) > 1000;
-        let unsaved = pixels(&picture, look::UNSAVED) > 1000;
+        // The names of the rows have greys of their own.
+        let (width, height) = picture.dimensions();
+        let traces = image::imageops::crop_imm(&picture, FROM, 0, width - FROM, height).to_image();
+        let saved = pixels(&traces, look::SAVED) > 1000;
+        let unsaved = pixels(&traces, look::UNSAVED) > 1000;
         match name {
             "recording" | "recording-crowded" | "recording-live-keys" => {
                 assert_eq!((saved, unsaved), (true, false), "{name}");
@@ -133,17 +136,18 @@ fn a_row_changes_where_the_saving_stopped() {
 }
 
 /// The first and the last line, and the right edge, of the ink in each label
-/// without its level.
+/// without its level, right of the lines from a sound to what plays it.
 fn labels(picture: &image::RgbImage) -> Vec<[u32; 3]> {
     let ground = i32::from(picture.get_pixel(50, 440).0[1]);
     let mut labels: Vec<[u32; 3]> = Vec::new();
     for y in 452..970 {
         let ink = |x: &u32| i32::from(picture.get_pixel(*x, y).0[1]) - ground > 40;
-        let Some(right) = (50..NUMBER - 66).filter(ink).max() else {
+        let Some(right) = (97..NUMBER - 66).filter(ink).max() else {
             continue;
         };
         match labels.last_mut() {
-            Some([_, last, edge]) if *last + 1 == y => (*last, *edge) = (y, right.max(*edge)),
+            // The dot of an i has a gap below it.
+            Some([_, last, edge]) if *last + 6 > y => (*last, *edge) = (y, right.max(*edge)),
             _ => labels.push([y, y, right]),
         }
     }
@@ -214,19 +218,19 @@ fn no_row_moves_when_somebody_plays() {
         }
         studio.draw("fixed-rows")
     };
-    let rules = |picture: &image::RgbImage| -> Vec<u32> {
-        let [r, g, b, _] = look::RULE.into_rgba8();
-        let quiet = |y: &u32| (570..850).all(|x| picture.get_pixel(x, *y).0 == [r, g, b]);
-        (450..1000).filter(quiet).collect()
-    };
-    let silent = rules(&picture([-90., -90., -90.]));
-    assert_eq!(silent.len(), 3);
+    let silent = labels(&picture([-90., -90., -90.]));
+    assert_eq!(silent.len(), 4, "{silent:?}");
     for playing in 0..3 {
         let mut peaks = [-90.; 3];
         peaks[playing] = -12.;
-        let mut want = silent.clone();
-        want.remove(playing);
-        assert_eq!(rules(&picture(peaks)), want, "row {playing}");
+        let got = labels(&picture(peaks));
+        // A brighter name has a wider edge.
+        let near = |got: &[u32; 3], want: &[u32; 3]| {
+            let mut edges = got.iter().zip(want);
+            edges.all(|(got, want)| got.abs_diff(*want) < 2)
+        };
+        let same = got.len() == silent.len() && got.iter().zip(&silent).all(|(a, b)| near(a, b));
+        assert!(same, "row {playing}: {got:?} and {silent:?}");
     }
 }
 

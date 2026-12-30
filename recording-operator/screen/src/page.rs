@@ -161,8 +161,9 @@ pub struct Page {
     now: f64,
     revision: u64,
     count: Option<Count>,
-    /// Where the clock of the room is.
+    /// Where the clock of the room is, and its tempo while it stands.
     beat: Option<Clock>,
+    tempo: Option<String>,
     /// How much of the wait for a song is over.
     waited: Option<f32>,
     /// The position in the song that is open, and the waves of its layers.
@@ -225,7 +226,7 @@ impl Page {
                 tile,
                 tuner: line.tuner.is_some() || studio.history.turn.holder.is_some(),
                 grid: match other {
-                    Some(_) => grid::lay(&[], None, 0, bottom),
+                    Some(_) => grid::lay(&[], bottom),
                     None => slots.lay(bottom),
                 },
                 rows: Vec::new(),
@@ -244,6 +245,7 @@ impl Page {
             revision: studio.history.revision,
             count: shown.and_then(|page| page.count.clone()),
             beat: shown.and_then(|page| page.clock.clone()),
+            tempo: shown.and_then(|page| page.tempo.clone()),
             waited: None,
             head,
             waves: song::Waves::default(),
@@ -333,6 +335,12 @@ struct Sheet<'a> {
 /// The space between a name, its small print and the level.
 const GAP: f32 = 10.;
 
+/// How far the digits push the names of the rows to the right.
+const INDENT: f32 = 40.;
+
+/// The names of rows that are this low are as small as the page allows.
+const LOW: f32 = 26.;
+
 /// The widest level that a row can have.
 const WIDEST: &str = "−40";
 
@@ -341,22 +349,41 @@ const WIDEST: &str = "−40";
 /// none, so that nothing comes or goes when somebody plays. A fault needs all
 /// of the label.
 fn small_print(row: &Row, grid: &Grid, room: f32) -> Option<(f32, String)> {
-    // The value of a row of notes is a fault too.
-    let fault = row.alarm.is_some() || row.notes.is_some() && !row.value.is_empty();
+    // The value of a row without a level is a fault too.
+    let fault = row.alarm.is_some() || !row.has_level() && !row.value.is_empty();
     if row.name.is_empty() || fault {
         return None;
     }
-    let level = match row.notes {
-        None => GAP + pen::width(WIDEST, grid.text),
-        Some(_) => 0.,
+    let level = if row.has_level() {
+        GAP + pen::width(WIDEST, grid.text)
+    } else {
+        0.
     };
-    let x = pen::width(&row.name, grid.text) + GAP;
+    let x = pen::width(&row.name, grid.size(&row.place)) + GAP;
     let room = room - x - level;
     let mut pieces = (1..=row.small.len()).rev();
     pieces.find_map(|count| {
         let small = row.small[..count].join(" · ");
         (pen::width(&small, grid.small) <= room).then_some((x, small))
     })
+}
+
+/// The room of the name of a row, and its small print with the place where it begins.
+/// `room` is what the name has beside its value, `kept` what is left beside the widest
+/// value and the badges, and `print` the room for the small print. The name gives up some
+/// of its room for a state such as `disconnected`.
+fn words(
+    row: &Row,
+    grid: &Grid,
+    (room, kept, print): (f32, f32, f32),
+) -> (f32, Option<(f32, String)>) {
+    let small = small_print(row, grid, print);
+    if small.is_some() || row.state.is_empty() {
+        return (room, small);
+    }
+    let last = kept - pen::width(row.state, grid.small);
+    let after = pen::width(&row.name, grid.size(&row.place)) + GAP;
+    (last - GAP, Some((after.min(last), row.state.into())))
 }
 
 impl Sheet<'_> {
@@ -424,46 +451,55 @@ impl Sheet<'_> {
 
     /// The time axis, with its numbers under the rows.
     fn axis(&self, f: &mut Canvas) {
-        let base = self.p.fixed.grid.bottom + 36.;
+        let base = self.p.fixed.grid.bottom + 32.;
         for pane in self.panes() {
             let lane = pane.lane;
             for back in [5., 10.] {
                 let x = lane.x(lane.now - back);
-                self.rect(f, x, pane.top, 1., pane.bottom - pane.top, look::RULE);
+                let faint = look::mix(look::RULE, self.ground, 0.6);
+                self.rect(f, x, pane.top, 1., pane.bottom - pane.top, faint);
             }
             if !pane.numbered {
                 continue;
             }
-            let c = look::muted();
-            use pen::Side::*;
-            self.text(f, (lane.number, base), "dB", 26., c, Right);
-            for (back, label) in [(5., "5 s ago"), (10., "10")] {
-                self.text(f, (lane.x(lane.now - back), base), label, 26., c, Center);
+            for (back, label) in [(5., "5 s ago"), (10., "10 s")] {
+                let at = (lane.x(lane.now - back), base);
+                self.text(f, at, label, 22., look::DIM, pen::Side::Center);
             }
-            self.text(f, (lane.to, base), "now", 26., c, Right);
         }
+    }
+
+    /// Where the name of a row begins, and the tree of a family.
+    fn columns(&self, row: &Row) -> (f32, f32) {
+        let lane = self.lane(row);
+        let low = self.p.fixed.grid.text <= LOW;
+        // Without its digits, the page of an older `control` begins at the left.
+        let left = lane.left + if row.mark.is_some() { INDENT } else { 0. };
+        let deeper = if low { 28. } else { 38. };
+        (left + if row.place.child { deeper } else { 0. }, left + 10.)
+    }
+
+    /// The left and the right edge of the ground of a label.
+    fn sides(&self, row: &Row) -> (f32, f32) {
+        let lane = self.lane(row);
+        (lane.left - 14., lane.number + 14.)
     }
 
     fn label(&self, f: &mut Canvas, row: &Row) {
         let lane = self.lane(row);
         let grid = &self.p.fixed.grid;
+        let size = grid.size(&row.place);
         let (top, height) = (row.place.top, row.place.height);
-        let bottom = top + height;
         let mark = row.mark.as_ref();
         let is_lit = mark.is_some_and(|mark| mark.lit);
-        if is_lit {
-            self.band(f, (lane.left - 14., lane.to + 14.), top, height);
-        }
+        let sides = self.sides(row);
         let (color, ground) = match row.alarm {
-            Some(alarm) => {
-                let sides = (lane.left - 14., lane.number + 14.);
-                self.alarm(f, alarm, sides, top, height)
-            }
+            Some(alarm) => self.alarm(f, alarm, sides, top, height),
             None => {
                 let color = match mark {
                     Some(Mark { dim: true, .. }) => look::DIM,
                     _ if row.bright => look::text(),
-                    _ => look::muted(),
+                    _ => look::DIM,
                 };
                 let ground = if is_lit {
                     look::lit(self.ground)
@@ -473,13 +509,13 @@ impl Sheet<'_> {
                 (color, ground)
             }
         };
-        let base = look::centered(top + height / 2., grid.text);
-        let value = pen::width(&row.value, grid.text);
+        let base = look::centered(top + height / 2., size);
+        let value = pen::width(&row.value, size);
         let gap = if row.value.is_empty() { 0. } else { 14. };
-        let mut left = lane.left;
+        let left = self.columns(row).0;
         let mut room = lane.number - left - value - gap;
+        let mut kept = lane.number - left - (value + gap).max(pen::width(WIDEST, grid.text) + 14.);
         let mut print = lane.number - left;
-        let mut least = 24.;
         if let Some(mark) = mark {
             if let Some(cap) = &mark.cap {
                 let ink = if row.alarm.is_some() {
@@ -487,78 +523,129 @@ impl Sheet<'_> {
                 } else {
                     look::muted()
                 };
-                self.row_key(f, (left, base), cap, grid.text, (ink, ground));
+                self.digit(f, (lane.left, base), cap, grid.text, ink);
             }
-            let indent = caps::indent(grid.text);
-            left += indent;
-            room -= indent;
-            print -= indent;
-            least = if grid.columns > 1 { 16. } else { 20. };
             // The level keeps its room, so that a badge never moves.
             let level = (value + gap).max(pen::width(WIDEST, grid.text) + 14.);
             let badges = mark.badges.width(grid.text);
             let free = lane.number - left - level - badges;
-            if badges > 0. && (row.alarm.is_none() || pen::width(&row.name, grid.text) <= free) {
+            if badges > 0. && (row.alarm.is_none() || pen::width(&row.name, size) <= free) {
                 let right = lane.number - level;
                 self.badges(f, (right, base), mark.badges, grid.text, ground);
                 room = free;
+                kept = free;
                 print -= badges;
-                if row.notes.is_some() {
-                    // A row of notes has no level, and its badge is below the others.
+                if !row.has_level() {
+                    // The badge is below the others all the same.
                     print -= pen::width(WIDEST, grid.text) + GAP;
                 }
             }
         }
-        self.name_from(f, (left, base), &row.name, (least, grid.text), color, room);
-        if let Some((x, small)) = small_print(row, grid, print) {
-            let at = (left + x, base);
-            self.text(f, at, small, grid.small, look::muted(), pen::Side::Left);
+        let least = if grid.columns > 1 { 16. } else { 20. };
+        let (room, small) = words(row, grid, (room, kept, print));
+        self.name_from(f, (left, base), &row.name, (least, size), color, room);
+        if let Some((x, small)) = small {
+            let ink = if row.alarm.is_some() {
+                color
+            } else {
+                look::DIM
+            };
+            self.text(f, (left + x, base), small, grid.small, ink, pen::Side::Left);
         }
         let right = (lane.number, base);
-        self.text(f, right, &row.value, grid.text, color, pen::Side::Right);
-        if row.notes.is_none() {
-            let width = lane.to - lane.from;
-            self.rect(f, lane.from, bottom - 1., width, 1., look::RULE);
+        self.text(f, right, &row.value, size, color, pen::Side::Right);
+    }
+
+    /// The lines from a sound to what plays it, and from a group to its inputs.
+    fn tree(&self, f: &mut Canvas) {
+        let color = look::mix(look::muted(), self.ground, 0.6);
+        let same =
+            |one: &Row, next: &Row| next.place.child && one.place.column == next.place.column;
+        for family in self.p.fixed.rows.chunk_by(same) {
+            let children: Vec<_> = family.iter().filter(|row| row.place.child).collect();
+            let [first, .., last] = children[..] else {
+                if let [only] = children[..] {
+                    self.branch(f, only, color);
+                    self.trunk(f, only, only, color);
+                }
+                continue;
+            };
+            children.iter().for_each(|row| self.branch(f, row, color));
+            self.trunk(f, first, last, color);
         }
     }
 
-    /// What a `Sequencer` plays, and why nobody hears it, along the time axis.
-    fn plays(&self, f: &mut Canvas, row: &Row) {
+    fn branch(&self, f: &mut Canvas, row: &Row, color: Color) {
+        let (name, x) = self.columns(row);
+        let middle = row.place.top + row.place.height / 2.;
+        self.rect(f, x, middle - 0.75, name - x - 12., 1.5, color);
+    }
+
+    fn trunk(&self, f: &mut Canvas, first: &Row, last: &Row, color: Color) {
+        let x = self.columns(first).1;
+        // A letter such as the g of the name above it ends in the first row.
+        let top = first.place.top + 0.1 * first.place.height;
+        let bottom = last.place.top + last.place.height / 2. + 0.75;
+        self.rect(f, x, top, 1.5, bottom - top, color);
+    }
+
+    /// The size of the name of a pattern, and the name as far as it has room.
+    fn pattern(&self, lane: &Lane, pattern: &str) -> (f32, String) {
+        let usual = (0.8 * self.p.fixed.grid.text).max(22.);
+        let room = Size::new(0.45 * (lane.to - lane.from), f32::INFINITY);
+        let size = pen::fit(pattern, &[usual, 22.], room);
+        (size, pen::start(pattern, size, room))
+    }
+
+    /// Where the notes of a row begin. The name of a pattern is before them.
+    fn notes_from(&self, row: &Row, lane: &Lane) -> f32 {
+        match &row.plays {
+            Some(plays) if !plays.pattern.is_empty() => {
+                let (size, words) = self.pattern(lane, &plays.pattern);
+                lane.from + pen::width(&words, size) + 20.
+            }
+            _ => lane.from,
+        }
+    }
+
+    /// The pattern of a `Sequencer` at the old end of its notes, or why it doesn't play
+    /// along the whole row.
+    fn plays(&self, f: &mut Canvas, i: usize) {
+        let rows = &self.p.fixed.rows;
+        let row = &rows[i];
         let Some(plays) = &row.plays else {
             return;
         };
         let lane = self.lane(row);
-        let is_lit = row.mark.as_ref().is_some_and(|mark| mark.lit);
-        let ground = if is_lit {
-            look::lit(self.ground)
+        let top = row.place.top;
+        if let Some(why) = &plays.why {
+            return self.why(f, row, &plays.pattern, (why, plays.fault));
+        }
+        if plays.rows == 0 || plays.pattern.is_empty() {
+            return;
+        }
+        let same = &rows[i..i + plays.rows];
+        let last = &same[same.len() - 1].place;
+        let height = last.top + last.height - top;
+        let (size, words) = self.pattern(&lane, &plays.pattern);
+        let ink = if same.iter().any(|row| row.bright) {
+            look::text()
         } else {
-            self.ground
+            look::DIM
         };
-        let usual = self.p.fixed.grid.text;
+        let width = pen::width(&words, size) + 12.;
+        self.rect(f, lane.from, top, width, height, self.ground);
+        let base = look::centered(top + height / 2., size);
+        self.text(f, (lane.from, base), words, size, ink, pen::Side::Left);
+    }
+
+    fn why(&self, f: &mut Canvas, row: &Row, pattern: &str, (why, fault): (&str, bool)) {
+        let lane = self.lane(row);
+        let usual = self.p.fixed.grid.child_text;
         let middle = row.place.top + row.place.height / 2.;
-        let named = Some(&plays.pattern).filter(|pattern| !pattern.is_empty());
-        let words = [
-            named.map(|pattern| {
-                (
-                    pattern,
-                    if row.bright {
-                        look::text()
-                    } else {
-                        look::muted()
-                    },
-                )
-            }),
-            plays.why.as_ref().map(|why| {
-                (
-                    why,
-                    if plays.fault {
-                        look::amber()
-                    } else {
-                        look::muted()
-                    },
-                )
-            }),
-        ];
+        let named = Some((pattern, look::muted())).filter(|(pattern, _)| !pattern.is_empty());
+        let ink = if fault { look::amber() } else { look::muted() };
+        let words = [named, Some((why, ink))];
         let wide = |size| {
             let widths = words
                 .iter()
@@ -572,9 +659,10 @@ impl Sheet<'_> {
             .find(|size| wide(*size) <= lane.to - lane.from);
         let size = fits.unwrap_or(sizes[2]);
         let base = look::centered(middle, size);
-        // These rows have no time, so the lines of its axis end above them.
+        // Nothing plays, so the lines of the time axis end above the words.
         let (top, height) = (row.place.top + 1., row.place.height - 2.);
-        self.rect(f, lane.from, top, lane.to - lane.from + 1., height, ground);
+        let width = lane.to - lane.from + 1.;
+        self.rect(f, lane.from, top, width, height, self.ground);
         let mut x = lane.from;
         for (words, color) in words.into_iter().flatten() {
             let words = pen::start(
@@ -626,8 +714,15 @@ impl Sheet<'_> {
         }
         self.axis(f);
         for row in &fixed.rows {
+            if row.mark.as_ref().is_some_and(|mark| mark.lit) {
+                self.band(f, self.sides(row), row.place.top, row.place.height);
+            }
+        }
+        // The ground of a label that says what is wrong covers the lines.
+        self.tree(f);
+        for (i, row) in fixed.rows.iter().enumerate() {
             self.label(f, row);
-            self.plays(f, row);
+            self.plays(f, i);
         }
         self.parts(f);
     }
@@ -643,6 +738,8 @@ impl Sheet<'_> {
         }
         if let Some(clock) = &p.beat {
             self.clock(f, clock);
+        } else if let Some(tempo) = &p.tempo {
+            self.tempo(f, tempo);
         }
         if let (Some(song), Some(head), None) = (&p.fixed.song, p.head, &p.fixed.help) {
             self.song_now(f, song, head);

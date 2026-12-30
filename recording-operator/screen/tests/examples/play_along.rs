@@ -92,11 +92,11 @@ fn area(picture: &RgbImage, [x, y, width, height]: Area) -> RgbImage {
 }
 
 /// The page above and below the row of the phone and its line.
-const ABOVE: Area = [0, 0, 1920, 725];
+const ABOVE: Area = [0, 0, 1920, 734];
 const BELOW: Area = [0, 830, 1920, 250];
 /// The row of the phone, and the line under it.
-const ROW: Area = [46, 727, 1814, 43];
-const LINE: Area = [46, 773, 1814, 44];
+const ROW: Area = [46, 736, 1814, 43];
+const LINE: Area = [46, 783, 1814, 44];
 
 /// How many pixels of this place have this color.
 pub fn colored(picture: &RgbImage, of: Area, color: iced_winit::core::Color) -> usize {
@@ -116,8 +116,8 @@ fn each_state_of_a_song_changes_only_its_row_and_its_line() {
     assert_eq!(edge(recording), Edge::Closed(Red));
     assert_eq!(names(recording), names(first));
 
-    let words: Area = [46, 773, 480, 44];
-    let parts: Area = [540, 773, 1320, 44];
+    let words: Area = [46, 783, 480, 44];
+    let parts: Area = [540, 783, 1320, 44];
     let empty = Rgb([0; 3]);
     let ink = |picture: &RgbImage, place| {
         let place = area(picture, place);
@@ -170,7 +170,7 @@ pub fn changed(one: &RgbImage, other: &RgbImage) -> Vec<u32> {
 /// foot has the name of the other mode, and only the song's row and line change.
 #[test]
 fn a_song_that_is_heard_directly_moves_nothing() {
-    for (synthesizer, row, below) in [(false, 772, 852), (true, 670, 725)] {
+    for (synthesizer, row, below) in [(false, 772, 852), (true, 679, 736)] {
         let name = |mode: &str| {
             format!(
                 "mode-{mode}{}",
@@ -193,7 +193,7 @@ fn a_song_that_is_heard_directly_moves_nothing() {
         assert_eq!(colored(&direct, line, look::text()), 0);
         assert!(colored(&direct, line, look::OUT) > 500);
         let label: Area = [46, row, 480, below - row];
-        assert!(colored(&direct, label, look::muted()) > colored(&split, label, look::muted()));
+        assert!(colored(&direct, label, look::DIM) > colored(&split, label, look::DIM));
     }
 }
 
@@ -217,7 +217,7 @@ fn the_seconds_until_the_song_is_heard_count_down() {
         studio.wait(1);
         studio.draw(&format!("countdown-{left}"))
     });
-    let bar: Area = [283, 790, 233, 14];
+    let bar: Area = [283, 800, 233, 14];
     let lengths = pictures.iter().map(|picture| {
         let bar = area(picture, bar);
         let row = (0..233).filter(|x| bar.get_pixel(*x, 8).0[1] > 90);
@@ -229,7 +229,7 @@ fn the_seconds_until_the_song_is_heard_count_down() {
     assert!((lengths[1] / lengths[0] - 4.).abs() < 0.2, "{lengths:?}");
     assert!((lengths[2] / lengths[0] - 7.).abs() < 0.3, "{lengths:?}");
     for picture in &pictures {
-        let key: Area = [540, 773, 1320, 44];
+        let key: Area = [540, 783, 1320, 44];
         assert!(area(picture, key) == area(&pictures[0], key));
     }
 
@@ -238,7 +238,7 @@ fn the_seconds_until_the_song_is_heard_count_down() {
         hear(&mut studio, ahead, left);
         studio.draw("countdown-again")
     };
-    let words: Area = [46, 773, 480, 44];
+    let words: Area = [46, 783, 480, 44];
     let usual = area(&wait(7.4, 0.6), words);
     assert!(usual == area(&wait(7.4, 0.8), words));
     assert!(usual != area(&wait(7.4, 4.6), words));
@@ -292,7 +292,7 @@ fn the_wave_of_a_song_is_what_the_player_hears() {
             (green, grey),
             "{name}"
         );
-        let level: Area = [NUMBER - 56, 727, 60, 43];
+        let level: Area = [NUMBER - 56, 736, 60, 43];
         assert_eq!(colored(&picture, level, look::text()) > 20, green || grey);
     }
 }

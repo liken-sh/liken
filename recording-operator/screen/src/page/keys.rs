@@ -32,25 +32,37 @@ impl Sheet<'_> {
         let Some((instrument, channels)) = &row.notes else {
             return;
         };
+        // The words of a fault have the whole row.
+        if row.plays.as_ref().is_some_and(|plays| plays.why.is_some()) {
+            return;
+        }
+        let from = self.notes_from(row, &self.lane(row));
         let score = &self.studio.history.score;
         let (drums, voices): (Vec<_>, Vec<_>) = score
             .voices(instrument)
             .filter(|voice| channels.contains(voice.channel) && voice.keys != 0)
             .partition(|voice| voice.drums);
         for voice in &drums {
-            self.hits(f, row, voice);
+            self.hits(f, row, from, voice);
         }
         let range = Range::of(voices.iter().fold(0, |keys, voice| keys | voice.keys));
         for voice in voices {
             for note in &voice.notes {
-                self.held_note(f, row, voice, note, range);
+                self.held_note(f, (row, from), voice, note, range);
             }
         }
     }
 
-    fn held_note(&self, f: &mut Canvas, row: &Row, voice: &Voice, note: &Note, range: Range) {
+    fn held_note(
+        &self,
+        f: &mut Canvas,
+        (row, from): (&Row, f32),
+        voice: &Voice,
+        note: &Note,
+        range: Range,
+    ) {
         let lane = self.lane(row);
-        let (first, now) = (lane.first(), self.p.now);
+        let (first, now) = (lane.time(from), self.p.now);
         let (top, height) = (row.place.top + 3., row.place.height - 6.);
         let step = height / range.keys;
         let y = |key: f32| top + height - (key - range.low) * step;
@@ -59,7 +71,7 @@ impl Sheet<'_> {
             && let Some(up) = voice.tail(note, now)
             && up > first
         {
-            let left = lane.within(off);
+            let left = lane.within(off).max(from);
             let width = lane.within(up) - 3. - left;
             self.rect(
                 f,
@@ -105,12 +117,12 @@ impl Sheet<'_> {
     }
 
     /// A drum has no length, so each hit is a short mark.
-    fn hits(&self, f: &mut Canvas, row: &Row, voice: &Voice) {
+    fn hits(&self, f: &mut Canvas, row: &Row, from: f32, voice: &Voice) {
         let lane = self.lane(row);
         let step = (row.place.height - 6.) / voice.keys.count_ones() as f32;
         for note in &voice.notes {
             let x = lane.x(note.start);
-            let left = x.max(lane.from);
+            let left = x.max(from);
             let width = (x + 7.).min(lane.to) - left;
             if width <= 0. {
                 continue;

@@ -55,10 +55,12 @@ fn tile(tile: &Tile, size: f32) -> f32 {
     pen::width(&tile.text, size) + 56.
 }
 
-/// The left edges of the label and of the space bar.
-fn key(right: f32, action: &str) -> (f32, f32) {
+/// The left edges of the label and of the space bar. The pad that does the same is
+/// between them.
+fn key(right: f32, action: &str, pad: Option<&str>) -> (f32, f32) {
     let label = right - pen::width(action, KEY);
-    (label, label - pen::width("space", KEY) - 48.)
+    let pad = pad.map_or(0., |pad| pen::width(pad, KEY) + 14.);
+    (label, label - pad - pen::width("space", KEY) - 48.)
 }
 
 /// Moves the tiles that the header has no room for into the sentences below
@@ -66,7 +68,7 @@ fn key(right: f32, action: &str) -> (f32, f32) {
 /// always have their room.
 pub fn arrange(words: &mut Words, clock: Option<&str>, layout: &Layout) -> f32 {
     let right = match &words.action {
-        Some(action) => key(layout.right(), action).1 - 40.,
+        Some(action) => key(layout.right(), action, words.pad.as_deref()).1 - 40.,
         None => layout.right(),
     };
     let clock = clock.map_or(0., |clock| pen::width(clock, STATE) + 40.);
@@ -191,12 +193,23 @@ impl Sheet<'_> {
         (ground, ink, soft): (Color, Color, Color),
     ) -> f32 {
         let u = self.layout.unit;
-        let (label, x) = key(self.layout.right(), action);
+        let pad = self.p.fixed.words.pad.as_deref();
+        let (label, x) = key(self.layout.right(), action, pad);
+        let end = x + pen::width("space", KEY) + 32.;
+        if let Some(pad) = pad {
+            // A ground with a color has only one ink.
+            let ink = if ground == self.ground {
+                look::HAND
+            } else {
+                ink
+            };
+            self.text(f, (end + 16., base), pad, KEY, ink, Left);
+        }
         self.text(f, (label, base), action, KEY, soft, Left);
         let cap = Rectangle {
             x: x * u,
             y: (base - 34.) * u,
-            width: (label - 16. - x) * u,
+            width: (end - x) * u,
             height: 48. * u,
         };
         self.cap(f, cap, (8., 2.5), soft, ground);
@@ -272,23 +285,27 @@ mod tests {
         };
         let time = "1:11:40";
         // The number of tiles that the header has room for.
-        for (width, height, state, muted, tiles) in [
-            (1920., 1080., "recording", false, 3),
-            (1920., 1080., "recording", true, 2),
-            (1920., 1080., "interrupted", false, 1),
-            (1366., 768., "interrupted", false, 1),
-            (1080., 1920., "interrupted", false, 0),
-            (1080., 1920., "stopping", false, 0),
-        ] {
+        for ((width, height, state, muted, [without, with]), pad) in [
+            (1920., 1080., "recording", false, [3, 2]),
+            (1920., 1080., "recording", true, [2, 2]),
+            (1920., 1080., "interrupted", false, [1, 1]),
+            (1366., 768., "interrupted", false, [1, 1]),
+            (1080., 1920., "interrupted", false, [0, 0]),
+            (1080., 1920., "stopping", false, [0, 0]),
+        ]
+        .into_iter()
+        .flat_map(|case| [(case, None), (case, Some("pad 5"))])
+        {
             let studio = studio(state, muted);
             let layout = Layout::new(Size::new(width, height));
-            let all = Words::of(&studio, 0.5);
+            let mut all = Words::of(&studio, 0.5);
+            all.pad = pad.map(Into::into);
             let mut words = all.clone();
             let size = arrange(&mut words, Some(time), &layout);
-            let name = format!("{state} at {width}: {words:?}");
+            let name = format!("{state} at {width} with {pad:?}: {words:?}");
 
             let shown = words.tiles.len();
-            assert_eq!(shown, tiles, "{name}");
+            assert_eq!(shown, if pad.is_some() { with } else { without }, "{name}");
             assert_eq!(words.tiles, all.tiles[..shown], "{name}");
             let below = all.tiles[shown..].iter().filter_map(Tile::sentence);
             let foot: Vec<_> = below.chain(all.sentences.clone()).collect();
@@ -296,7 +313,9 @@ mod tests {
 
             // What is in the header, from the right to the left.
             let key = words.action.as_deref();
-            let right = key.map_or(layout.right(), |does| self::key(layout.right(), does).1);
+            let right = key.map_or(layout.right(), |does| {
+                self::key(layout.right(), does, pad).1
+            });
             let left = |tiles: &[Tile], size: f32| {
                 right - tiles.iter().map(|one| tile(one, size)).sum::<f32>()
             };

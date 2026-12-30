@@ -259,6 +259,14 @@ fn end(picture: &RgbImage, color: iced_winit::core::Color) -> u32 {
     BAR.0.filter(near).max().map_or(0, |x| x + 1 - BAR.0.start)
 }
 
+/// A line on the page of the songs. The bar is on the pages that have no row for the
+/// input of the player.
+fn on_the_songs(line: &str) -> String {
+    let mut line: Value = serde_json::from_str(line).unwrap();
+    line["page"] = json!({"name": "songs", "rows": [], "foot": []});
+    line.to_string()
+}
+
 #[test]
 fn the_bar_shows_the_level_and_whether_it_is_saved() {
     let mut ends = Vec::new();
@@ -266,7 +274,8 @@ fn the_bar_shows_the_level_and_whether_it_is_saved() {
         let mut studio = Studio::new(LAPTOP);
         let mut draw = |from: u32, peak: f64, pitch: Option<(u8, f64)>| {
             for step in 0..20 {
-                studio.replay(&line(from + step * 50, state, peak, pitch), None);
+                let line = line(from + step * 50, state, peak, pitch);
+                studio.replay(&on_the_songs(&line), None);
             }
             studio.draw(&format!("bar-{state}-{from}"))
         };
@@ -307,10 +316,8 @@ fn the_bar_shows_the_level_and_whether_it_is_saved() {
 fn the_bar_is_green_only_while_its_sound_is_saved() {
     let mut studio = Studio::new(LAPTOP);
     for step in 0..20 {
-        studio.replay(
-            &line(1000 + step * 50, "recording", -12., Some((60, 0.))),
-            None,
-        );
+        let line = line(1000 + step * 50, "recording", -12., Some((60, 0.)));
+        studio.replay(&on_the_songs(&line), None);
     }
     assert!(pixels(&studio.draw("bar-saved"), look::SAVED) > 1000);
     let mut stopping: Value = serde_json::from_str(&line(2000, "stopping", 0., None)).unwrap();
@@ -319,7 +326,7 @@ fn the_bar_is_green_only_while_its_sound_is_saved() {
         .as_object_mut()
         .unwrap()
         .remove("peak");
-    studio.replay(&stopping.to_string(), None);
+    studio.replay(&on_the_songs(&stopping.to_string()), None);
     let picture = studio.draw("bar-stopping");
     let [r, g, b, _] = look::SAVED.into_rgba8();
     assert!(part(&picture, BAR).all(|pixel| pixel.0 != [r, g, b]));

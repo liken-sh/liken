@@ -196,6 +196,7 @@ type control struct {
 	complaintUntil time.Time
 	cantStart      bool
 	dark           darkness
+	isDark         bool
 
 	// published is the last line and when it went out, and steady is that
 	// line without what moves all the time. due wakes the loop when a change
@@ -444,6 +445,7 @@ func (c *control) show(repeat bool) {
 	c.drawPage(&next, now)
 	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil || c.pages.clockGoes(c.facts(now))
 	next.Dark = c.dark.covers(next, c.seen.recorder, waits, c.activity(now), now)
+	c.isDark = next.Dark
 
 	c.due = nil
 	steady, line := c.encode(next.steady()), c.encode(next.at(0))

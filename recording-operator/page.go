@@ -31,10 +31,15 @@ type picturedPage struct {
 	Rows   []picturedRow  `json:"rows"`
 	Chart  *picturedChart `json:"chart,omitempty"`
 	Count  *picturedCount `json:"count,omitempty"`
+	// Tempo is what the clock of the room would play while it stands. The line of the
+	// clock then has its place already.
+	Tempo string `json:"tempo,omitempty"`
 	// Clock is there while the clock of the room runs, on the main page only.
 	Clock *picturedClock `json:"clock,omitempty"`
-	Foot  []picturedHint `json:"foot"`
-	Help  []picturedHint `json:"help,omitempty"`
+	// Pad says which pads do what the space bar does.
+	Pad  string         `json:"pad,omitempty"`
+	Foot []picturedHint `json:"foot"`
+	Help []picturedHint `json:"help,omitempty"`
 }
 
 type picturedHeader struct {
@@ -55,6 +60,11 @@ type picturedRow struct {
 	Note string   `json:"note,omitempty"`
 	// Tracks are the tracks of the line whose sound the row shows.
 	Tracks []string `json:"tracks,omitempty"`
+	// PlaysInto has the tracks with the sound of what a Sequencer plays, and Channel is
+	// its MIDI channel there. The screen puts the row below the one of that sound. The
+	// tracks are absent when the Studio has no such instrument.
+	PlaysInto []string `json:"playsInto,omitempty"`
+	Channel   int      `json:"channel,omitempty"`
 	// Wave is what the screen asks GET /waves for. It changes when the sound
 	// of the layer does.
 	Wave string `json:"wave,omitempty"`
@@ -106,6 +116,6 @@ type picturedCount struct {
 type picturedHint struct {
 	Keys string `json:"keys"`
 	Does string `json:"does"`
-	// Pad says which pads do the same. Only the list of all keys has it.
+	// Pad says which pads do the same.
 	Pad string `json:"pad,omitempty"`
 }

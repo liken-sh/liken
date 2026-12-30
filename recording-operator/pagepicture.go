@@ -14,6 +14,15 @@ const shortestChart = 60
 // draw returns the page, and the message for the foot. An empty message leaves
 // the one of the room.
 func (p *pages) draw(f facts) (*picturedPage, string) {
+	page, message := p.drawOpen(f)
+	if page != nil && p.field == nil {
+		// Nobody types with a pad.
+		page.showPads(f)
+	}
+	return page, message
+}
+
+func (p *pages) drawOpen(f facts) (*picturedPage, string) {
 	message := f.unwritten
 	if f.now.Before(p.complaintUntil) && p.complaint != "" {
 		message = p.complaint

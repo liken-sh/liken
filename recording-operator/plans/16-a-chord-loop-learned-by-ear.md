@@ -203,7 +203,7 @@ the one that plays is on a lit ground, the next one is brighter than the others,
 says enough about the rest. While somebody teaches it, the bars to come have only their numbers.
 While the clock stands, all are dim. With more than 8 bars, the line shows the 8 around the one
 that plays, and `9–16 of 32`. When bars have two chords and the text would be smaller than 30,
-it shows 4. [Plan 15](15-a-page-with-a-tree.md) has the heights.
+it shows 4. [Plan 15](completed/15-a-page-with-a-tree.md) has the heights.
 
 ## In a session and a song
 

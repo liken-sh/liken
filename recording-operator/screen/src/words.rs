@@ -27,6 +27,8 @@ pub struct Words {
     pub tiles: Vec<Tile>,
     /// What the space bar does.
     pub action: Option<String>,
+    /// The pads that do the same.
+    pub pad: Option<String>,
     /// Everything else, the most important first.
     pub sentences: Vec<Sentence>,
 }
@@ -92,6 +94,7 @@ impl Words {
             fact: fact(status, studio, quiet, at),
             tiles: tiles(status, studio),
             action: action(status, line).map(Into::into),
+            pad: line.page.as_ref().and_then(|page| page.pad.clone()),
             sentences: sentences(status, studio, quiet, at),
         };
         match header(status, line) {

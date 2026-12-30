@@ -30,7 +30,7 @@ type pages struct {
 	// open is empty on the main page.
 	open string
 	help bool
-	// input is the lit row of the main page, and choice the lit row of the
+	// input is the first track of the lit row of the main page, and choice the lit row of the
 	// songs, by its uid. Both are empty until somebody lights one.
 	input  string
 	choice string
@@ -38,7 +38,9 @@ type pages struct {
 	// empty.
 	sequencer string
 	clock     roomClock
-	song      *openedSong
+	// numbers has the rows of the main page by their digits (mainrows.go).
+	numbers rowNumbers
+	song    *openedSong
 	// field is the name that somebody types, and nil without one. After one that
 	// closed by itself, no key works until numbUntil.
 	field     *nameField
@@ -220,6 +222,7 @@ func (p *pages) tick(f facts) []effect {
 	if !f.now.Before(p.complaintUntil) {
 		p.complaint = ""
 	}
+	p.keepNumbers(f)
 	p.followClock(f)
 	if !f.asksForLayers() {
 		if p.song != nil {
@@ -336,8 +339,10 @@ func (p *pages) digits(f facts) []int {
 		}
 	case p.open == pageSongs:
 	default:
-		for index := range f.mainRows() {
-			rows = append(rows, index)
+		for number := range p.numbered(f) {
+			if _, there := p.numberedRow(f, number); there {
+				rows = append(rows, number)
+			}
 		}
 	}
 	return slices.DeleteFunc(rows, func(row int) bool { return row >= 20 })

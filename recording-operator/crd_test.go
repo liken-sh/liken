@@ -250,6 +250,8 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"layers without a playback", minimalSpec + ", layers: {roundTrip: 6ms}", "playback"},
 		{"layers on a backing track, as older releases had it", minimalSpec + ", layers: {backingTrack: phone}", "playback"},
 		{"a clock", minimalSpec + ", clock: {name: band, playback: computer, beatsPerMinute: 92.5, beats: 6, unit: 8, startAt: '2026-12-29T20:14:07.25Z', stopImmediately: true}", ""},
+		{"the order of the Sequencers", minimalSpec + ", clock: {name: band, playback: computer, sequencers: [drums, bass]}", ""},
+		{"a Sequencer with a name that no object can have", minimalSpec + ", clock: {sequencers: [My Drums]}", "sequencers"},
 		{"what the keys leave behind when somebody takes clock out of the manifest", minimalSpec + ", clock: {beatsPerMinute: 96, beats: 4, unit: 4, startAt: '2026-12-29T20:14:07Z'}", ""},
 		{"a tempo that is too slow", minimalSpec + ", clock: {beatsPerMinute: 39}", "beatsPerMinute"},
 		{"the fastest eighths", minimalSpec + ", clock: {beatsPerMinute: 480, beats: 6, unit: 8}", ""},

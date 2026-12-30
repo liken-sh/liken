@@ -4,7 +4,7 @@ use serde_json::json;
 
 fn row(name: &str, small: &[&str], value: &str) -> Row {
     Row {
-        place: grid::lay(&[None], None, 0, 1080. - grid::FOOT)
+        place: grid::lay(&[grid::Item::of(grid::Kind::Sound(0))], 1080. - grid::FOOT)
             .rows
             .remove(0),
         name: name.into(),
@@ -14,6 +14,7 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
         alarm: None,
         tracks: Vec::new(),
         backing: false,
+        state: "",
         notes: None,
         plays: None,
         mark: None,
@@ -22,7 +23,8 @@ fn row(name: &str, small: &[&str], value: &str) -> Row {
 
 /// The grid of this many inputs, and the width of its labels.
 fn label(inputs: usize) -> (Grid, f32) {
-    let grid = grid::lay(&vec![None; inputs], None, 0, 1080. - grid::FOOT);
+    let sounds = (0..inputs).map(|i| grid::Item::of(grid::Kind::Sound(i)));
+    let grid = grid::lay(&sounds.collect::<Vec<_>>(), 1080. - grid::FOOT);
     let lane = Lane::of(&Layout::new(Size::new(1920., 1080.)), &grid, 0, 0.);
     (grid, lane.number - lane.left)
 }
@@ -54,7 +56,7 @@ fn the_small_print_follows_the_name_and_leaves_the_level_its_room() {
 fn the_word_of_a_song_that_is_heard_directly_has_its_room() {
     liken_iced::font::load();
     for (grid, room) in [label(3), label(18), label(32)] {
-        let room = room - caps::indent(grid.text);
+        let room = room - INDENT;
         for name in ["phone", "computer"] {
             let row = row(name, &["direct", "in 17·18"], "−7");
             let (_, small) = small_print(&row, &grid, room).unwrap();
@@ -79,10 +81,47 @@ fn a_long_name_or_a_fault_has_no_small_print() {
         assert!(!shown(&fault), "{alarm:?}");
     }
     let away = Row {
-        notes: Some(("organ".into(), rows::Channels::All)),
+        notes: Some(("organ".into(), rows::Channels::Except(Vec::new()))),
         ..row("Low Tide", &["ch 2", "PR-B 31"], "disconnected")
     };
     assert!(!shown(&away));
+}
+
+/// An instrument without its keyboard, in one column of rows and in two. The word can cost
+/// some of the name, and never covers the level or the badge.
+#[test]
+fn a_state_is_never_left_out() {
+    liken_iced::font::load();
+    for (grid, room) in [label(3), label(18), label(32)] {
+        let room = room - INDENT;
+        for name in ["organ", "sound-module", "a-longer-name-of-a-synthesizer"] {
+            let badges = caps::Badges {
+                muted: true,
+                short: grid.columns > 1,
+                ..caps::Badges::default()
+            };
+            let muted = badges.width(grid.text);
+            for (alarm, badge) in [(None, 0.), (None, muted), (Some(Alarm::Clip), 0.)] {
+                let row = Row {
+                    state: "disconnected",
+                    alarm,
+                    ..row(name, &["disconnected", "in 7·8", "Harbor Set"], "−7")
+                };
+                let level = pen::width(WIDEST, grid.text) + 14.;
+                let kept = room - level - badge;
+                let (wide, print) = words(&row, &grid, (kept, kept, room - badge));
+                let (at, small) = print.unwrap();
+                let case =
+                    format!("{name} {alarm:?} with a badge of {badge}: {wide}, {at} {small}");
+                assert!(small.starts_with("disconnected"), "{case}");
+                assert!(at + pen::width(&small, grid.small) <= kept + 5., "{case}");
+                assert!(
+                    wide >= 40. && at >= wide.min(pen::width(name, grid.text)) + GAP - 0.1,
+                    "{case}"
+                );
+            }
+        }
+    }
 }
 
 /// The last pieces go first, by the widest level and not by the one of the
@@ -110,7 +149,7 @@ fn small_print_without_room_loses_its_least_useful_pieces() {
         ] {
             for value in if notes { &[""][..] } else { &["", "−7"] } {
                 let row = Row {
-                    notes: notes.then(|| ("organ".into(), rows::Channels::All)),
+                    notes: notes.then(|| ("organ".into(), rows::Channels::Except(Vec::new()))),
                     ..row(name, &small, value)
                 };
                 let shown = small_print(&row, &grid, room).map(|(_, small)| small);
@@ -144,7 +183,7 @@ fn a_muted_input_in_two_columns_has_its_whole_name() {
         ..caps::Badges::default()
     };
     let level = pen::width(WIDEST, grid.text) + 14.;
-    let room = room - caps::indent(grid.text) - level - badges.width(grid.text);
+    let room = room - INDENT - level - badges.width(grid.text);
     let least = 16.;
     for name in [
         "overhead",
@@ -169,7 +208,7 @@ fn a_muted_input_in_one_column_has_its_number() {
         muted: true,
         ..caps::Badges::default()
     };
-    let room = room - caps::indent(grid.text) - badges.width(grid.text);
+    let room = room - INDENT - badges.width(grid.text);
     for name in ["drum-center", "bass-cabinet"] {
         let shown = small_print(&row(name, &["in 10"], ""), &grid, room);
         assert_eq!(

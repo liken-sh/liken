@@ -773,7 +773,7 @@ kubectl -n music logs deployment/practice-conductor --all-containers
 
 ### The drums or the click don't play
 
-The rows below the inputs and the key `J` are there with `spec.clock` of the `Recorder`.
+The rows of the `Sequencer`s and the key `J` are there with `spec.clock` of the `Recorder`.
 [Play with a click and drums](https://liken.sh/recording/docs/guides/play-with-drums/#when-it-doesnt-play) has what
 the screen says and what to do. Nothing here has an effect on the space bar or a session.
 

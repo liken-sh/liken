@@ -30,6 +30,12 @@ const (
 // clockCondition says whether the Recorder can start its clock.
 const clockCondition = "ClockReady"
 
+// synthesizerSound says on which tracks people hear a Synthesizer.
+type synthesizerSound struct {
+	synthesizer string
+	tracks      []string
+}
+
 // clockFacts is what the page knows about the clock. The fields that a key
 // changed have their new values already (specwrites.go).
 type clockFacts struct {
@@ -41,10 +47,12 @@ type clockFacts struct {
 	status    *recording.ClockStatus
 	conductor conductorHearing
 
-	// sequencers are the ones that follow the clock, by their names. kind says
+	// sequencers are the ones that follow the clock, in the order of their rows. kind says
 	// whether the cluster has any.
 	sequencers []sequencer
 	kind       kindSeen
+	// returns has the instruments of the Studio that are a Synthesizer, in its order.
+	returns []synthesizerSound
 
 	// sounds means that a person can be making a sound, and playedAt is when a key of
 	// a keyboard last moved. bySequencers has the tracks whose sound is certainly a
@@ -383,7 +391,7 @@ func (p *pages) drawClock(f facts) *picturedClock {
 		return nil
 	}
 	heard, tempo := f.clock.heard(), f.clock.tempo()
-	drawn := &picturedClock{Tempo: tempoWords(tempo.BeatsPerMinute) + " bpm · " + meterOf(tempo), Place: "playing"}
+	drawn := &picturedClock{Tempo: clockWordsOf(tempo), Place: "playing"}
 	switch {
 	case !heard.goes() || heard.state == clockStarting:
 		drawn.Place = "starting"
@@ -399,10 +407,16 @@ func (p *pages) drawClock(f facts) *picturedClock {
 	return drawn
 }
 
+// clockWordsOf returns a tempo and its meter, such as 120 bpm · 4/4.
+func clockWordsOf(t recording.Tempo) string {
+	return tempoWords(t.BeatsPerMinute) + " bpm · " + meterOf(t)
+}
+
 func meterOf(t recording.Tempo) string { return strconv.Itoa(t.Beats) + "/" + strconv.Itoa(t.Unit) }
 
 func (p *pages) sequencerRow(f facts, s sequencer, cap string, lit bool) picturedRow {
 	row := picturedRow{Kind: rowSequencer, Cap: cap, Name: s.Metadata.Name, Print: s.playing(), Muted: s.Spec.Muted, Lit: lit}
+	row.PlaysInto, row.Channel = f.clock.playsInto(s), s.Spec.Plays.Channel
 	row.Note, row.Dim = s.unready(f.clock.tempo(), func(trouble string) string { return p.patternAdvice(f, s, trouble) })
 	return row
 }

@@ -269,6 +269,9 @@ starts. Between sessions, they show levels only with
   is none.
 - **A bright name** means that the input had sound above -40 dBFS in the last 3
   seconds.
+- **A group of inputs,** such as the microphones of a drum kit, has a row with its name
+  and the level of its loudest microphone, and thin lines to a row for each microphone. A
+  microphone has a number of its own only when another one is also above -40 dBFS.
 - **The small print after a name** is the number of the input on the mixer, such
   as `7`, or `17·18` for a pair. Use it to find the cable of a row. When a
   synthesizer plays several parts, the name of the whole set is beside the
@@ -342,8 +345,8 @@ is saved:
 
 During a session, the levels come from the recorder, also without `live`.
 
-The notes of an instrument are in rows of their own above its sound, one for
-each part. The height of a note is its key, and its thickness is how hard
+The notes of an instrument are in rows of their own below its sound, one for
+each part, and thin lines lead to them. The height of a note is its key, and its thickness is how hard
 somebody struck it. The keys that are down now are bright. A thin tail is a
 note that the pedal holds, and the pitch wheel bends a note. Drums are short
 marks. The small print after the name of a sound is the MIDI channel of the part
@@ -358,7 +361,8 @@ row until something does. Apart from that one, no row goes away during a session
 
 A session keeps the number of rows that it started with. If you choose a sound
 with more parts, the last row takes the ones that are left, such as `3 more
-parts`.
+parts`. A synthesizer that only `Sequencer`s played gets one more row when somebody
+plays another part.
 
 For the notes, the operator runs one more pod, the listener. It has a
 `ResourceClaim` for each keyboard's port all the time, and so takes one
@@ -418,9 +422,10 @@ half a second.
   `−12`. It is the mean of the last 0.4 seconds, so a vibrato is measured at its
   middle. A note within 2 cents is in tune and has no number. The number comes
   back when the note is more than 3 cents off.
-- **The bar** under the letter is how loud you play. It is green while your
-  sound is being saved, and grey when nobody saves it. The light mark is the
-  highest level of the last moments. On Ready, the bar needs
+- **The bar** under the letter is how loud you play. It is on the pages of
+  [your songs](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), which have no row for your input.
+  It is green while your sound is being saved, and grey when nobody saves it. The light
+  mark is the highest level of the last moments. Between sessions, the bar needs
   [`live.levels`](#show-what-somebody-plays).
 - **The line** shows how the pitch of your note moved in the last seconds. The
   middle of the band is the note in tune. Above it the pitch is sharp, and below
@@ -531,7 +536,7 @@ and during a session:
 
 | Key | What it does |
 | --- | --- |
-| `1` to `0`, and with shift | Mutes the row with that number, or ends its mute. With shift, the digits are the rows 11 to 20. |
+| `1` to `0`, and with shift | Mutes the row with that number, or ends its mute. With shift, the digits are the numbers 11 to 20. A row keeps its number while the page is open. |
 | `↑` `↓` | Selects another row. |
 | `M` | Mutes the selected row, or ends its mute. |
 | `enter` | Opens [your songs](https://liken.sh/recording/docs/guides/record-a-song-in-layers/). It does nothing during a session. |
@@ -573,7 +578,7 @@ has the details.
 ### Play with a click and drums
 
 With `spec.clock`, `J` starts a beat, and drums and a click play to it. They have rows
-below the inputs. [Play with a click and drums](https://liken.sh/recording/docs/guides/play-with-drums/) has the
+below the sound of their synthesizer. [Play with a click and drums](https://liken.sh/recording/docs/guides/play-with-drums/) has the
 keys. They work without `spec.layers` too.
 
 ### Hit a pad in place of a key
@@ -617,8 +622,9 @@ The keys other than `space` are for
 [songs in layers](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), and `b` is also the bass of a
 [song that you play along to](https://liken.sh/recording/docs/guides/play-along/). `j`, `[`, and `]`
 are for [drums and a click](https://liken.sh/recording/docs/guides/play-with-drums/).
-Press `/` on the computer keyboard for the list of all keys. Beside a key it says which pad
-does the same, such as `pad 5`, or `note 40` for a pad without a `label`.
+The screen says beside a key which pad does the same, such as `pad 5`, or `note 40` for a
+pad without a `label`. It says nothing while the pads don't work. Press `/` on the computer
+keyboard for the list of all keys.
 
 #### Find the notes of your pads
 

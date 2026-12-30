@@ -1,11 +1,15 @@
-//! What stands in each row: an input, the return of an instrument, or the
-//! parts of an instrument above its return.
+//! What stands in each row: an input, the return of an instrument, some inputs together,
+//! or what plays an instrument.
+mod families;
+
 use super::{
     caps::Badges,
-    grid::{self, Grid, Kind},
+    grid::{self, Grid, Item, Kind},
 };
+use families::Families;
+
 use crate::{
-    contract::{self, Instrument, Line, PageName, PlayAlongState, RowKind},
+    contract::{self, Instrument, Line, PlayAlongState},
     elapsed,
     history::Sound,
     meter::PLAYED,
@@ -89,6 +93,9 @@ pub struct Row {
     /// numbers of the inputs on the mixer and the name of what a synthesizer
     /// plays, or the MIDI channel of a part and the place of its sound.
     pub small: Vec<String>,
+    /// The first piece of the small print when it changes what the row means. It is there
+    /// even when the name has to give up some of its room.
+    pub state: &'static str,
     /// The level, or what is wrong.
     pub value: String,
     pub bright: bool,
@@ -99,7 +106,7 @@ pub struct Row {
     pub backing: bool,
     /// The instrument and the MIDI channels of a row of notes.
     pub notes: Option<(String, Channels)>,
-    /// What a `Sequencer` plays, in the place of a sound.
+    /// What a `Sequencer` plays, before its notes.
     pub plays: Option<Plays>,
     /// What the keyboard does with the row. An older `control` doesn't say it.
     pub mark: Option<Mark>,
@@ -112,6 +119,16 @@ pub struct Plays {
     pub why: Option<String>,
     /// Somebody has to do something about it.
     pub fault: bool,
+    /// How many rows the words are for. Neighbors that play the same pattern have it
+    /// once, and it is 0 in all but the first of them.
+    pub rows: usize,
+}
+
+impl Row {
+    /// The row has the level of a sound. The value of another one is a fault.
+    pub fn has_level(&self) -> bool {
+        self.notes.is_none() && self.plays.is_none()
+    }
 }
 
 /// The key of a row and its badge.
@@ -149,20 +166,24 @@ impl<'a> Marks<'a> {
         (row, names)
     }
 
-    /// The mark of an input. A group of inputs has one key, at its first one.
-    fn mark(&self, line: &Line, inputs: &[Input], i: usize) -> Mark {
-        let (Some(row), names) = self.row(line, &inputs[i]) else {
-            return Mark::default();
-        };
-        let of_row = |input: &Input| {
-            let mut tracks = input.tracks.iter().filter_map(|i| line.tracks.get(*i));
-            tracks.any(|track| row.tracks.contains(&track.name))
-        };
-        let is_first = !names.is_empty() && !inputs[..i].iter().any(of_row);
+    /// The mark of an input. A group of inputs has one row above them with the key and the
+    /// badges.
+    fn mark(&self, line: &Line, input: &Input, child: bool) -> Mark {
+        match self.row(line, input).0 {
+            Some(row) if child => Mark {
+                dim: row.dim || row.muted,
+                ..Mark::default()
+            },
+            Some(row) => self.of_row(row),
+            None => Mark::default(),
+        }
+    }
+
+    fn of_row(&self, row: &contract::Row) -> Mark {
         Mark {
-            cap: row.cap.clone().filter(|_| is_first),
+            cap: row.cap.clone(),
             lit: row.lit,
-            dim: row.dim,
+            dim: row.dim || row.muted,
             badges: Badges {
                 muted: row.muted,
                 soloed: row.soloed,
@@ -212,56 +233,55 @@ fn value(fault: Option<String>, clips: bool, peak: Option<f64>) -> (String, Opti
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Channels {
-    All,
+    Except(Vec<u8>),
     Some(Vec<u8>),
 }
 
 impl Channels {
     pub fn contains(&self, channel: u8) -> bool {
         match self {
-            Self::All => true,
+            Self::Except(channels) => !channels.contains(&channel),
             Self::Some(channels) => channels.contains(&channel),
         }
     }
 }
 
-/// The rows for notes that each instrument has, and which input is the song
-/// that has a line for its parts.
+/// The rows of the page, and how many of them each instrument has for the parts that a
+/// person plays.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Slots {
     session: bool,
     inputs: Vec<(String, Option<usize>)>,
+    /// The input that is a song and has a line for its parts.
     backing: Option<usize>,
-    /// How many rows the `Sequencer`s have.
-    sequencers: usize,
-}
-
-/// The rows of the `Sequencer`s of the main page.
-fn sequencers(line: &Line) -> Vec<&contract::Row> {
-    let page = line.page.iter();
-    let rows = page
-        .filter(|page| page.name == PageName::Main)
-        .flat_map(|page| &page.rows);
-    rows.filter(|row| row.kind == RowKind::Sequencer).collect()
+    items: Vec<Item>,
 }
 
 impl Slots {
     /// A session keeps the rows that it began with, also when somebody
-    /// chooses another sound with more parts or fewer.
+    /// chooses another sound with more parts or fewer. Only an instrument without a row
+    /// for a person gets one when somebody plays it.
     pub fn of(line: &Line, old: Option<&Self>) -> Self {
-        let slots = |input: Input| {
-            let parts = |i: usize| line.instruments[i].played().len().max(1);
-            (input.name, input.instrument.map(parts))
-        };
         let inputs = mixer(line);
-        let new = Self {
+        let families = Families::of(line, &inputs);
+        let slots = |input: &Input| {
+            let parts = |i: usize| {
+                let parts = families.parts(&line.instruments[i], input).len();
+                // An instrument that nothing plays has a row that says what it is, and one
+                // that doesn't say its parts has a row for everything that a person plays.
+                let whole = line.instruments[i].parts.is_empty();
+                parts.max(usize::from(whole || !families.has_sequencer(input)))
+            };
+            (input.name.clone(), input.instrument.map(parts))
+        };
+        let mut new = Self {
             session: line.session.is_some(),
             // The sides of a pair with other names have a row each.
             backing: inputs
                 .iter()
                 .rposition(|input| !sides(line, &input.tracks).is_empty()),
-            inputs: inputs.into_iter().map(slots).collect(),
-            sequencers: sequencers(line).len(),
+            inputs: inputs.iter().map(slots).collect(),
+            items: Vec::new(),
         };
         let names = |slots: &Self| -> Vec<_> {
             let inputs = slots.inputs.iter();
@@ -269,19 +289,27 @@ impl Slots {
                 .map(|(name, parts)| (name.clone(), parts.is_some()))
                 .collect()
         };
-        match old {
-            Some(old) if old.session && new.session && names(old) == names(&new) => Self {
-                backing: new.backing.or(old.backing),
-                sequencers: new.sequencers,
-                ..old.clone()
-            },
-            _ => new,
+        if let Some(old) = old
+            && old.session
+            && new.session
+            && names(old) == names(&new)
+        {
+            new.backing = new.backing.or(old.backing);
+            // Where only Sequencers played, a person who begins to play needs a row.
+            let kept = old.inputs.iter().filter(|(_, parts)| *parts != Some(0));
+            for (name, parts) in kept {
+                let mut inputs = new.inputs.iter_mut();
+                if let Some(input) = inputs.find(|input| input.0 == *name) {
+                    input.1 = *parts;
+                }
+            }
         }
+        new.items = families.items(&new.inputs, new.backing);
+        new
     }
 
     pub fn lay(&self, bottom: f32) -> Grid {
-        let parts: Vec<_> = self.inputs.iter().map(|(_, parts)| *parts).collect();
-        grid::lay(&parts, self.backing, self.sequencers, bottom)
+        grid::lay(&self.items, bottom)
     }
 }
 
@@ -299,31 +327,33 @@ struct Part {
     channels: Channels,
 }
 
-/// The parts in the row of notes at `slot`.
-fn part(instrument: &Instrument, slot: usize, slots: usize) -> Part {
-    let parts = instrument.played();
+/// The parts in the row of notes at `slot`. `parts` are the ones that a person plays, and
+/// `taken` has the channels of the others.
+fn part(
+    instrument: &Instrument,
+    (parts, taken): (&[&contract::Part], &[u8]),
+    slot: usize,
+    slots: usize,
+) -> Part {
+    let others = || Channels::Except(taken.to_vec());
     let row = |name: &str, [channel, bank]: [&str; 2], channels| Part {
         name: name.into(),
         small: pieces([channel, bank]),
         channels,
     };
-    let channel = |part: &contract::Part| match part.channel {
-        0 => String::new(),
-        channel => format!("ch {channel}"),
-    };
     let empty = row("", ["", ""], Channels::Some(Vec::new()));
-    if parts.is_empty() || slots == 1 && !one_of_many(instrument) {
+    if parts.is_empty() || slots == 1 && !one_of_many(instrument, parts) {
         let bank = instrument.bank.as_deref().unwrap_or_default();
         // Several parts have no channel in common.
-        let one = match &parts[..] {
-            [part] => channel(part),
+        let one = match parts {
+            [part] => channel(part.channel),
             _ => String::new(),
         };
         return match (slot, &instrument.selection, parts.first()) {
             (1.., ..) => empty,
-            (_, Some(selection), _) => row(selection, [&one, bank], Channels::All),
-            (_, None, Some(part)) => row(&part.patch, [&one, &part.bank], Channels::All),
-            (_, None, None) => row("notes", ["", ""], Channels::All),
+            (_, Some(selection), _) => row(selection, [&one, bank], others()),
+            (_, None, Some(part)) => row(&part.patch, [&one, &part.bank], others()),
+            (_, None, None) => row("notes", ["", ""], others()),
         };
     }
     match parts.get(slot..).unwrap_or_default() {
@@ -334,22 +364,30 @@ fn part(instrument: &Instrument, slot: usize, slots: usize) -> Part {
             row(&name, ["", ""], Channels::Some(channels))
         }
         [part, ..] => {
-            let small = [&*channel(part), &part.bank];
+            let small = [&*channel(part.channel), &part.bank];
             row(&part.patch, small, Channels::Some(vec![part.channel]))
         }
     }
 }
 
+/// The channel of a part, as the small print has it.
+fn channel(number: u8) -> String {
+    match number {
+        0 => String::new(),
+        number => format!("ch {number}"),
+    }
+}
+
 /// Whether one part has a row, and others that nobody plays have none. The row then
 /// is about that part, and not about the set.
-fn one_of_many(instrument: &Instrument) -> bool {
-    instrument.played().len() == 1 && instrument.parts.len() > 1
+fn one_of_many(instrument: &Instrument, parts: &[&contract::Part]) -> bool {
+    parts.len() == 1 && instrument.parts.len() > 1
 }
 
 /// The name of the parts of an instrument together. A row of notes that has it
 /// already says it first.
-fn set(instrument: &Instrument, slots: Option<usize>) -> &str {
-    let alone = instrument.parts.is_empty() || slots == Some(1) && !one_of_many(instrument);
+fn set<'a>(instrument: &'a Instrument, parts: &[&contract::Part], slots: Option<usize>) -> &'a str {
+    let alone = instrument.parts.is_empty() || slots == Some(1) && !one_of_many(instrument, parts);
     let name = instrument.selection.as_deref().filter(|_| !alone);
     name.unwrap_or_default()
 }
@@ -416,114 +454,193 @@ pub fn shown<'a>(studio: &'a Studio, tracks: &[usize]) -> Vec<&'a Sound> {
     }
 }
 
-/// The row of a `Sequencer`. Its sound is in the row of the instrument that it
-/// plays.
-fn sequencer(place: &grid::Row, row: &contract::Row, short: bool) -> Row {
-    Row {
-        place: place.clone(),
-        name: row.name.clone(),
-        small: Vec::new(),
-        value: String::new(),
-        bright: row.note.is_none() && !row.muted,
-        alarm: None,
-        tracks: Vec::new(),
-        backing: false,
-        notes: None,
-        plays: Some(Plays {
-            pattern: row.print.join(" · "),
-            why: row.note.clone(),
-            fault: !row.dim,
-        }),
-        mark: Some(Mark {
-            cap: row.cap.clone(),
-            lit: row.lit,
-            dim: false,
-            badges: Badges {
-                muted: row.muted,
-                soloed: false,
-                solos: false,
-                short,
-            },
-        }),
+/// How long the name of a part stays bright after its last note, in seconds.
+const RESTS: f64 = 3.;
+
+/// Everything that the rows are made of.
+struct Room<'a> {
+    studio: &'a Studio,
+    line: &'a Line,
+    slots: &'a Slots,
+    inputs: Vec<Input>,
+    marks: Option<Marks<'a>>,
+    now: f64,
+}
+
+impl Room<'_> {
+    /// Whether somebody hears a note on these channels now, or `None` when the
+    /// instrument sends no notes.
+    fn sounds(&self, instrument: &str, channels: &Channels) -> Option<bool> {
+        let voices = self.studio.history.score.voices(instrument);
+        let mut voices = voices
+            .filter(|voice| channels.contains(voice.channel))
+            .peekable();
+        voices.peek()?;
+        let mut notes = voices.flat_map(|voice| &voice.notes);
+        Some(notes.any(|note| note.end.is_none_or(|end| end > self.now - RESTS)))
+    }
+
+    /// Some inputs together. Each of them says below it what is wrong with it.
+    fn group(&self, place: &grid::Row, row: &contract::Row) -> Row {
+        let history = &self.studio.history;
+        let sounds = row
+            .tracks
+            .iter()
+            .filter_map(|name| history.tracks.get(name));
+        let sounds: Vec<_> = sounds.collect();
+        let peaks = sounds.iter().filter_map(|sound| sound.in_view(self.now));
+        Row {
+            name: row.name.clone(),
+            value: level(peaks.reduce(f64::max)),
+            bright: sounds.iter().any(|sound| sound.plays(self.now)),
+            mark: self.marks.as_ref().map(|marks| marks.of_row(row)),
+            ..Row::at(place)
+        }
+    }
+
+    fn sound(&self, place: &grid::Row, i: usize, families: &Families) -> Row {
+        let (studio, line, now) = (self.studio, self.line, self.now);
+        let history = &studio.history;
+        let input = &self.inputs[i];
+        let sounds = sounds(studio, &input.tracks);
+        let shown = shown(studio, &input.tracks);
+        let peak = shown.iter().filter_map(|s| s.in_view(now)).reduce(f64::max);
+        let instrument = input.instrument.map(|i| &line.instruments[i]);
+        let slots = self.slots.inputs[i].1;
+        let set = instrument.map_or("", |it| set(it, &families.parts(it, input), slots));
+        // The first row of its notes says it, when there is one.
+        let away = instrument.is_some_and(|it| it.connected == Some(false)) && slots == Some(0);
+        let session = history.start.is_some();
+        let mute = instrument.is_some() && history.score.no_sound(&input.name, session, now);
+        let fault = dead_side(&sounds, now).or(mute.then(|| "no sound".into()));
+        let clips = sounds.iter().any(|sound| sound.clips(session, now));
+        let (value, alarm) = value(fault, clips, peak);
+        let numbers = match &self.marks {
+            Some(marks) => marks.print(line, input),
+            None => input.numbers.clone(),
+        };
+        let backing = !sides(line, &input.tracks).is_empty();
+        let song = line.play_along.as_ref().filter(|_| backing);
+        let direct = song.is_some_and(|song| song.state == PlayAlongState::Direct);
+        let state = match (direct, away) {
+            (true, _) => "direct",
+            (_, true) => "disconnected",
+            _ => "",
+        };
+        let marks = self.marks.as_ref();
+        Row {
+            name: input.name.clone(),
+            small: pieces([state, &numbers, set]),
+            state,
+            value,
+            bright: shown.iter().any(|sound| sound.plays(now)),
+            alarm,
+            tracks: input.tracks.clone(),
+            backing,
+            mark: marks.map(|marks| marks.mark(line, input, place.child)),
+            ..Row::at(place)
+        }
+    }
+
+    /// A part that a person plays.
+    fn notes(&self, place: &grid::Row, i: usize, slot: usize, families: &Families) -> Row {
+        let input = &self.inputs[i];
+        let instrument = &self.line.instruments[input.instrument.unwrap_or_default()];
+        let parts = families.parts(instrument, input);
+        let taken = families.channels(input);
+        let slots = self.slots.inputs[i].1.unwrap_or(1);
+        let part = part(instrument, (&parts, &taken), slot, slots);
+        let away = instrument.connected == Some(false) && slot == 0;
+        let marks = self.marks.as_ref();
+        Row {
+            name: part.name,
+            small: part.small,
+            value: if away { "disconnected" } else { "" }.into(),
+            bright: self.sounds(&input.name, &part.channels) == Some(true),
+            notes: Some((input.name.clone(), part.channels)),
+            // The key and the badges are at the sound.
+            mark: marks.map(|marks| marks.mark(self.line, input, true)),
+            ..Row::at(place)
+        }
+    }
+
+    fn sequencer(&self, place: &grid::Row, i: usize, families: &Families) -> Row {
+        let row = families.sequencers[i];
+        let number = row.channel.unwrap_or_default();
+        let input = families.sound(row).map(|i| &self.inputs[i]);
+        let instrument = input.and_then(|input| Some(&self.line.instruments[input.instrument?]));
+        let parts = instrument.map_or(&[][..], |it| &it.parts);
+        let part = parts.iter().find(|part| part.channel == number);
+        let sound = part.map_or("", |part| &part.patch);
+        // Two of them can share a channel, and nobody can tell their notes apart.
+        let notes = input
+            .filter(|input| input.instrument.is_some() && families.player(input, number) == Some(i))
+            .map(|input| (input.name.clone(), Channels::Some(vec![number])));
+        let runs = || {
+            let page = self.line.page.as_ref();
+            page.is_some_and(|page| page.clock.is_some())
+        };
+        let heard = notes.as_ref().and_then(|(name, on)| self.sounds(name, on));
+        let quiet = row.note.is_some() || row.muted;
+        Row {
+            name: row.name.clone(),
+            small: pieces([sound, &channel(number)]),
+            bright: !quiet && heard.unwrap_or_else(runs),
+            notes,
+            plays: Some(Plays {
+                pattern: row.print.join(" · "),
+                why: row.note.clone(),
+                fault: !row.dim,
+                rows: 1,
+            }),
+            mark: self.marks.as_ref().map(|marks| Mark {
+                dim: false,
+                ..marks.of_row(row)
+            }),
+            ..Row::at(place)
+        }
+    }
+}
+
+impl Row {
+    fn at(place: &grid::Row) -> Self {
+        Self {
+            place: place.clone(),
+            name: String::new(),
+            small: Vec::new(),
+            state: "",
+            value: String::new(),
+            bright: false,
+            alarm: None,
+            tracks: Vec::new(),
+            backing: false,
+            notes: None,
+            plays: None,
+            mark: None,
+        }
     }
 }
 
 pub fn rows(studio: &Studio, slots: &Slots, grid: &Grid, now: f64) -> Vec<Row> {
-    let history = &studio.history;
     let line = studio.line();
-    let inputs = mixer(line);
-    let players = sequencers(line);
-    let marks = Marks::of(line, grid);
-    let mark = |i: usize| Some(marks.as_ref()?.mark(line, &inputs, i));
-    let row = |place: &grid::Row| match place.kind {
-        Kind::Sound(i) => {
-            let input = &inputs[i];
-            let sounds = sounds(studio, &input.tracks);
-            let shown = shown(studio, &input.tracks);
-            let peak = shown.iter().filter_map(|s| s.in_view(now)).reduce(f64::max);
-            let instrument = input.instrument.map(|i| &line.instruments[i]);
-            let set = instrument.map_or("", |it| set(it, slots.inputs[i].1));
-            let session = history.start.is_some();
-            let mute =
-                input.instrument.is_some() && history.score.no_sound(&input.name, session, now);
-            let fault = dead_side(&sounds, now).or(mute.then(|| "no sound".into()));
-            let clips = sounds.iter().any(|sound| sound.clips(session, now));
-            let (value, alarm) = value(fault, clips, peak);
-            let numbers = match &marks {
-                Some(marks) => marks.print(line, input),
-                None => input.numbers.clone(),
-            };
-            let backing = !sides(line, &input.tracks).is_empty();
-            let song = line.play_along.as_ref().filter(|_| backing);
-            let direct = song.is_some_and(|song| song.state == PlayAlongState::Direct);
-            Row {
-                place: place.clone(),
-                name: input.name.clone(),
-                small: pieces([if direct { "direct" } else { "" }, &numbers, set]),
-                value,
-                bright: shown.iter().any(|sound| sound.plays(now)),
-                alarm,
-                tracks: input.tracks.clone(),
-                backing,
-                notes: None,
-                plays: None,
-                mark: mark(i),
-            }
-        }
-        Kind::Sequencer(i) => sequencer(place, players[i], grid.columns > 1),
-        Kind::Notes(i, slot) => {
-            let input = &inputs[i];
-            let instrument = &line.instruments[input.instrument.unwrap_or_default()];
-            let slots = slots.inputs[i].1.unwrap_or(1);
-            let Part {
-                name,
-                small,
-                channels,
-            } = part(instrument, slot, slots);
-            let away = instrument.connected == Some(false) && slot == 0;
-            let bright = history
-                .score
-                .voices(&input.name)
-                .filter(|voice| channels.contains(voice.channel))
-                .flat_map(|voice| &voice.notes)
-                .any(|note| note.end.is_none_or(|end| end > now - 3.0));
-            Row {
-                place: place.clone(),
-                name,
-                small,
-                value: if away { "disconnected" } else { "" }.into(),
-                bright,
-                alarm: None,
-                tracks: Vec::new(),
-                backing: false,
-                notes: Some((input.name.clone(), channels)),
-                plays: None,
-                // The key is at the sound.
-                mark: mark(i).map(|mark| Mark { cap: None, ..mark }),
-            }
-        }
+    let room = Room {
+        studio,
+        line,
+        slots,
+        inputs: mixer(line),
+        marks: Marks::of(line, grid),
+        now,
     };
-    grid.rows.iter().map(row).collect()
+    let families = Families::of(line, &room.inputs);
+    let row = |place: &grid::Row| match place.kind {
+        Kind::Sound(i) => room.sound(place, i, &families),
+        Kind::Group(i) => room.group(place, &families.rows[i]),
+        Kind::Sequencer(i) => room.sequencer(place, i, &families),
+        Kind::Notes(i, slot) => room.notes(place, i, slot, &families),
+    };
+    let mut rows: Vec<_> = grid.rows.iter().map(row).collect();
+    families::once(&mut rows);
+    rows
 }
 
 #[cfg(test)]
@@ -727,7 +844,10 @@ mod tests {
     fn names(line: &Line, slots: &Slots) -> Vec<String> {
         let count = slots.inputs[1].1.unwrap();
         (0..count)
-            .map(|slot| part(&line.instruments[0], slot, count).name)
+            .map(|slot| {
+                let instrument = &line.instruments[0];
+                part(instrument, (&instrument.played(), &[]), slot, count).name
+            })
             .collect()
     }
 
@@ -786,9 +906,9 @@ mod tests {
                 .collect();
             let want = [
                 ("voice", "7"),
+                ("organ", "12 · Evening"),
                 ("Reed", "ch 1 · PR-A 4"),
                 ("Flute", "ch 2 · USER 9"),
-                ("organ", "12 · Evening"),
             ]
             .map(|(name, small)| (name, small.to_owned()));
             assert_eq!(names, want, "{state} at {at}");
@@ -801,7 +921,8 @@ mod tests {
     #[test]
     fn a_sound_says_where_the_synthesizer_has_it() {
         let place = |instrument: serde_json::Value, slot: usize, slots: usize| {
-            let part = part(&serde_json::from_value(instrument).unwrap(), slot, slots);
+            let instrument: Instrument = serde_json::from_value(instrument).unwrap();
+            let part = part(&instrument, (&instrument.played(), &[]), slot, slots);
             (part.name, part.small.join(" · "))
         };
         let harbor = serde_json::json!({"patch": "Glass Harbor", "channel": 1, "bank": "PR-A 12"});
@@ -836,7 +957,7 @@ mod tests {
             studio.hear(&Heard::Line(line_text(false, patches)), 1.);
             let slots = Slots::of(studio.line(), None);
             let rows = rows(&studio, &slots, &slots.lay(1080. - grid::FOOT), 1.);
-            rows.last().unwrap().small.join(" · ")
+            rows[1].small.join(" · ")
         };
         assert_eq!(small(&["Reed", "Choir"]), "Evening");
         assert_eq!(small(&["Reed"]), "");

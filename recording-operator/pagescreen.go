@@ -116,6 +116,7 @@ func (c *control) facts(now time.Time) facts {
 	f.now, f.recorder, f.parts = now, c.seen.recorder, c.parts()
 	f.keyboardLost, f.keyboard = c.keyboardLost.Load(), c.keyboards.Load()
 	f.pressing = c.pressed != nil && c.pressed.waits()
+	f.padsLost, f.dark = c.padsLost(now), c.isDark
 	f.song, f.splits = c.song, c.splits()
 	f.clock = c.clockNow(now)
 	f.song.phone.tracks, f.song.playback = c.rack.wanted(c.song.phone.tracks), c.song.playback.withWishes(&c.rack)

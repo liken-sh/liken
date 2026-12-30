@@ -43,7 +43,7 @@ Each step is a release that is useful without the next:
 
 1. **The page.** Rows as a tree, the pads beside their keys, a tuner that keeps its place, and
    an order for the `Sequencer`s ([`recording-operator` plan
-   15](../recording-operator/plans/15-a-page-with-a-tree.md)).
+   15](../recording-operator/plans/completed/15-a-page-with-a-tree.md)).
 2. **The loop, and the bass on it.** First entered by hand or with `kubectl`, then learned from
    the MIDI keyboard. The drums keep the bars of their pattern with the loop.
 3. **The chord beside the tuner.** While somebody plays, the page names the chord that it hears,

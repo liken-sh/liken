@@ -72,6 +72,11 @@ impl Lane {
         self.x(t).clamp(self.from, self.to)
     }
 
+    /// The second at this place.
+    pub fn time(&self, x: f32) -> f64 {
+        self.now - f64::from((self.to - x) / (self.to - self.from)) * SHOWN
+    }
+
     /// The second at the left edge.
     pub fn first(&self) -> f64 {
         self.now - SHOWN

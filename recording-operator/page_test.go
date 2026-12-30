@@ -10,9 +10,9 @@ import (
 // The place of each key at the foot. Two keys with one place never come
 // together.
 var footPlaces = map[string]int{
-	"enter": 60, "backspace": 290, "delete": 290, "↑ ↓": 290, "− =": 290, "b": 540,
-	"← →": 730, "m": 730, "r": 730, "g": 730, "f": 990, "n": 990, "s": 990, "k": 990,
-	"[ ]": 1200, "esc": 1400, "c": 1400, "j": 1440, "/": 1860,
+	"enter": 60, "backspace": 340, "delete": 340, "↑ ↓": 340, "− =": 340, "b": 550,
+	"m": 752, "r": 752, "g": 752, "← →": 850, "s": 904, "[ ]": 1056,
+	"f": 1160, "n": 1160, "k": 1160, "j": 1356, "esc": 1400, "c": 1400, "/": 1860,
 }
 
 func TestThePagesOfTheScreenAreOnesThatControlCanSend(t *testing.T) {

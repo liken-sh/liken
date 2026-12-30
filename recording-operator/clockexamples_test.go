@@ -18,7 +18,40 @@ func withSoundModule(e *evening) *evening {
 	pair.tracks[0].name, pair.tracks[0].number, pair.tracks[0].input = "sound-left", 13, "13"
 	pair.tracks[1].name, pair.tracks[1].number, pair.tracks[1].input = "sound-right", 14, "14"
 	e.f.inputs = append(e.f.inputs, pair)
-	return e
+	e.f.clock.returns = []synthesizerSound{{"sound-module", pair.names()}}
+	return e.reopened()
+}
+
+// aWholeBand is a room with a kit of three microphones, a phone, pads, and a sound module
+// on which three Sequencers and a person play. The click and the keyboard are muted.
+func aWholeBand(t *testing.T) *evening {
+	e := withPhoneMuted(t, false)
+	base := withBass(t)
+	e.f.recorder.Spec.Clock, e.f.clock = base.f.recorder.Spec.Clock, base.f.clock
+	padded(e.f.recorder)
+	row := func(name string, muted bool, channels ...studio.Channel) inputRow {
+		made := inputRow{name: name}
+		for _, each := range channels {
+			made.tracks = append(made.tracks, inputTrack{name: each.Name, number: each.Number, mixer: "desk", input: inputKeyOf(each.Number), muted: new(muted), tap: studio.Capture{Tap: "PRE"}})
+		}
+		return made
+	}
+	phone := row("phone", false, studio.Channel{Name: "phone-left", Number: 17}, studio.Channel{Name: "phone-right", Number: 18})
+	phone.backing, phone.split = true, true
+	module := row("sound-module", false, studio.Channel{Name: "sound-left", Number: 7}, studio.Channel{Name: "sound-right", Number: 8})
+	e.f.inputs = []inputRow{
+		row("guitar", false, studio.Channel{Name: "guitar", Number: 1}),
+		row("keyboard", true, studio.Channel{Name: "keyboard", Number: 2}),
+		row("vocal", false, studio.Channel{Name: "vocal", Number: 9}),
+		row("drum-kit", false, studio.Channel{Name: "center", Number: 10}, studio.Channel{Name: "left", Number: 11}, studio.Channel{Name: "kick", Number: 12}),
+		phone, module,
+	}
+	e.f.clock.returns = []synthesizerSound{{"sound-module", module.names()}}
+	bass, click, drums := e.f.clock.sequencers[0], e.f.clock.sequencers[1], e.f.clock.sequencers[2]
+	bass.Spec.Pattern, drums.Spec.Pattern = "medium-swing", "medium-swing"
+	click.Spec.Plays.Channel, click.Spec.Muted = 16, true
+	e.f.clock.sequencers = []sequencer{drums, bass, click}
+	return e.reopened()
 }
 
 func (e *evening) unready(name, reason, message string) {
@@ -31,7 +64,20 @@ func (e *evening) unready(name, reason, message string) {
 
 func clockExamples() map[string]func(t *testing.T) *evening {
 	return map[string]func(t *testing.T) *evening{
-		"main-clock-ready": withClock,
+		"main-clock-ready":      withClock,
+		"main-clock-band-ready": aWholeBand,
+		"main-clock-band-count-in": func(t *testing.T) *evening {
+			e := aWholeBand(t)
+			e.key("j")
+			e.wait(1700 * time.Millisecond)
+			return e
+		},
+		"main-clock-band": func(t *testing.T) *evening {
+			e := aWholeBand(t)
+			e.key("j")
+			e.wait(300*time.Millisecond + 7*2400*time.Millisecond)
+			return e
+		},
 		"main-clock-starting": func(t *testing.T) *evening {
 			e := withClock(t)
 			e.key("j")
@@ -125,7 +171,7 @@ func clockExamples() map[string]func(t *testing.T) *evening {
 				name := []string{"kick", "snare", "tom-1", "tom-2", "tom-3", "ride", "room-1", "room-2", "piano", "organ", "acoustic", "talkback"}[number-1]
 				e.f.inputs = append(e.f.inputs, inputRow{name: name, tracks: []inputTrack{{name: name, number: 18 + number, mixer: "desk", input: name, muted: new(false), tap: studio.Capture{Tap: "PRE"}}}})
 			}
-			return e
+			return e.reopened()
 		},
 	}
 }

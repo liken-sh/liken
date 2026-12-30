@@ -94,6 +94,10 @@ pub struct Page {
     /// Where the clock of the room is, while it runs. Only on the main page.
     #[serde(default, deserialize_with = "known")]
     pub clock: Option<Clock>,
+    /// The tempo and the meter while the clock stands.
+    pub tempo: Option<String>,
+    /// Which pads do what the space bar does.
+    pub pad: Option<String>,
     #[serde(default)]
     pub foot: Vec<Hint>,
     /// The list of all keys. While it is there, it has the place of the rows.
@@ -130,6 +134,11 @@ pub struct Row {
     pub note: Option<String>,
     /// The tracks of the line whose sound the row shows.
     pub tracks: Vec<String>,
+    /// The tracks with the sound of what a `Sequencer` plays. Without them, nobody knows
+    /// where to hear it.
+    pub plays_into: Vec<String>,
+    /// The MIDI channel on which a `Sequencer` plays, from 1 to 16.
+    pub channel: Option<u8>,
     /// What `GET /waves` calls the wave of the row.
     pub wave: Option<String>,
     /// Where the take that is being played begins, in seconds of the song.
@@ -233,7 +242,7 @@ pub struct Clock {
 pub struct Hint {
     pub keys: String,
     pub does: String,
-    /// Which pads do the same. Only the list of all keys has it.
+    /// Which pads do the same.
     #[serde(default)]
     pub pad: Option<String>,
 }

@@ -279,7 +279,12 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			return e
 		},
 		// The line of this one has no_pads, and the page is as always.
-		"main-pads-lost": newEvening,
+		"main-pads-lost": func(t *testing.T) *evening {
+			e := newEvening(t)
+			padded(e.f.recorder)
+			e.f.padsLost = true
+			return e
+		},
 		"main-help-pads": func(t *testing.T) *evening {
 			e := newEvening(t)
 			e.f.recorder.Spec.Pads = &recording.Pads{Port: "keys", Channel: 10}

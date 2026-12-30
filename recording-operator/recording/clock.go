@@ -21,6 +21,10 @@ type Clock struct {
 	StartAt string `json:"startAt,omitempty"`
 	// StopImmediately stops the clock without waiting for the end of the bar.
 	StopImmediately bool `json:"stopImmediately,omitempty"`
+
+	// Sequencers has the names of Sequencers in the order of their rows on the page.
+	// The others come after them, by their names.
+	Sequencers []string `json:"sequencers,omitempty"`
 }
 
 // Tempo is how fast a clock goes, and in which meter. BeatsPerMinute counts the

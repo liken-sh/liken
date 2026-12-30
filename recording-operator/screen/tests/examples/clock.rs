@@ -13,12 +13,15 @@ fn drawn(name: &str, line: &Value) -> image::RgbImage {
     studio.draw(name)
 }
 
-/// Where the tuner has its letter, and the beat too.
-const LETTER: [u32; 4] = [46, 100, 492, 312];
+/// Where the tuner has its letter, and the number of a count-in too.
+const LETTER: [u32; 4] = [46, 160, 330, 235];
 
-/// The numbers change at each beat, and the rest of the page stands still.
+/// The line of the clock below it.
+const LINE: [u32; 4] = [46, 398, 492, 54];
+
+/// The number changes at each beat, and the rest of the page stands still.
 #[test]
-fn a_beat_changes_only_its_number() {
+fn a_beat_changes_only_the_line_of_the_clock() {
     let mut line = read("page-main-clock-running");
     let one = drawn("beat-2", &line);
     line["page"]["clock"]["beat"] = json!(3);
@@ -27,24 +30,106 @@ fn a_beat_changes_only_its_number() {
     assert!(!rows.is_empty());
     assert!(
         rows.iter()
-            .all(|y| (LETTER[1]..LETTER[1] + LETTER[3]).contains(y))
+            .all(|y| (LINE[1]..LINE[1] + LINE[3]).contains(y)),
+        "{rows:?}"
     );
-    // A number that a player only glances at is not as bright as the count-in.
-    assert!(colored(&two, LETTER, look::muted()) > 1000);
+    assert!(colored(&two, LINE, look::text()) > 500);
+}
+
+/// Somebody who tunes between two songs lets the drums go on.
+#[test]
+fn the_tuner_keeps_its_place_while_the_beat_runs() {
+    let letter = |name: &str| {
+        let mut line = read(name);
+        line["tracks"][0]["pitch"] = json!({"note": 57, "cents": 0, "hertz": 220.});
+        line["tracks"][0]["peak"] = json!(-14);
+        colored(&drawn("tuner-and-beat", &line), LETTER, look::text())
+    };
+    let stands = letter("page-main-clock-ready");
+    assert!(stands > 3000, "{stands}");
+    assert_eq!(letter("page-main-clock-running"), stands);
+}
+
+#[test]
+fn only_a_count_in_has_a_large_number() {
+    let number = |name: &str| colored(&drawn("large-number", &read(name)), LETTER, look::text());
+    assert!(number("page-main-clock-count-in") > 1000);
+    assert_eq!(number("page-main-clock-running"), 0);
 }
 
 #[test]
 fn a_clock_that_starts_moves_no_row() {
-    let mut line = read("page-main-clock-ready");
+    // A Sequencer that begins to play is brighter, and a muted one never is.
+    let muted = |name: &str| {
+        let mut line = read(name);
+        for row in line["page"]["rows"].as_array_mut().unwrap() {
+            row["muted"] = json!(true);
+        }
+        line
+    };
+    let mut line = muted("page-main-clock-ready");
     let stands = drawn("clock-stands", &line);
     let foot = line["page"]["foot"].clone();
-    line = read("page-main-clock-count-in");
+    line = muted("page-main-clock-count-in");
     line["page"]["foot"] = foot;
     let counts = drawn("clock-counts", &line);
-    // The bar with the level goes, and it is between the letter and the first row.
-    let first_row = 440;
-    assert!(changed(&stands, &counts).iter().all(|y| *y < first_row));
-    assert!(colored(&counts, LETTER, look::text()) > 1000);
+    let changed = changed(&stands, &counts);
+    assert!(!changed.is_empty());
+    assert!(changed.iter().all(|y| *y < LINE[1] + LINE[3]));
+}
+
+/// The pad stands beside the key that does the same.
+#[test]
+fn a_pad_is_beside_its_key() {
+    const HEADER: [u32; 4] = [1300, 20, 580, 60];
+    const FOOT: [u32; 4] = [46, 980, 1820, 60];
+    let line = read("page-main-clock-band-ready");
+    let mut without = line.clone();
+    let page = without["page"].as_object_mut().unwrap();
+    page.remove("pad");
+    for hint in page["foot"].as_array_mut().unwrap() {
+        hint.as_object_mut().unwrap().remove("pad");
+    }
+    let ink = |picture, place| colored(picture, place, look::UNSAVED_HOT);
+    let (with, without) = (drawn("pads", &line), drawn("no-pads", &without));
+    for place in [HEADER, FOOT] {
+        let (with, without) = (ink(&with, place), ink(&without, place));
+        // The edges of brighter letters have some of this color too.
+        assert!(with > without + 100, "{place:?}: {with} and {without}");
+    }
+}
+
+/// The pad does what the second of the two keys does, so it stands closer to that one.
+#[test]
+fn a_pad_of_one_key_of_a_pair_stands_apart_from_the_other() {
+    let line = read("page-main-clock-band-ready");
+    let mut both = line.clone();
+    let foot = both["page"]["foot"].as_array_mut().unwrap();
+    let pair = foot.iter_mut().find(|hint| hint["keys"] == "[ ]").unwrap();
+    assert_eq!(pair["pad"], "] pad 4");
+    pair["pad"] = json!("pads 3, 4");
+    // The empty columns after the first key.
+    let gap = |line| {
+        let picture = drawn("pad-of-a-pair", line);
+        let empty =
+            |x: &u32| (990..1030).all(|y| *picture.get_pixel(*x, y) == *picture.get_pixel(1050, y));
+        (1080..1200)
+            .skip_while(|x| !empty(x))
+            .take_while(empty)
+            .count()
+    };
+    let (one, two) = (gap(&line), gap(&both));
+    assert!(one >= two + 10, "{one} and {two}");
+}
+
+/// The lines of the tree end at the ground of a label that says what is wrong.
+#[test]
+fn no_line_runs_over_a_clip() {
+    let mut line = read("page-main-clock-band");
+    line["tracks"][5]["peak"] = json!(0);
+    let picture = drawn("clip-in-a-group", &line);
+    let label = [104, 590, 26, 28];
+    assert_eq!(colored(&picture, label, look::RED), 26 * 28);
 }
 
 /// A performance of 16 parts shows two of them, as one of two parts does.
@@ -78,13 +163,12 @@ fn a_reason_without_a_pattern_begins_the_row() {
     assert!(colored(&picture, [560, 745, 15, 60], look::muted()) > 10);
 }
 
-/// The bar with the level is below the letter of the tuner. Below a beat it would look
-/// like the way through the bar.
+/// The row of the player has the level. Below the clock, a bar would look like the way
+/// through the bar of the music.
 #[test]
-fn the_level_is_away_while_the_clock_runs() {
-    const LEVEL: [u32; 4] = [46, 417, 492, 10];
-    let stands = drawn("level-stands", &read("page-main-clock-ready"));
-    assert!(colored(&stands, LEVEL, look::RULE) > 1000);
-    let runs = drawn("level-runs", &read("page-main-clock-running"));
-    assert_eq!(colored(&runs, LEVEL, look::RULE), 0);
+fn the_main_page_has_the_level_only_in_the_rows() {
+    for name in ["page-main-clock-ready", "page-main-clock-running"] {
+        let track = colored(&drawn("no-level", &read(name)), LINE, look::RULE);
+        assert!(track < 200, "{name}: {track}");
+    }
 }

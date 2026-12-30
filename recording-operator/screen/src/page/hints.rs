@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     contract::Hint,
-    look::{muted, text},
+    look::{self, muted, text},
     words::{Sentence, Tone},
 };
 
@@ -26,28 +26,73 @@ const GAP: f32 = 12.;
 fn place(keys: &str) -> Option<f32> {
     Some(match keys {
         "enter" => 60.,
-        "backspace" | "delete" | "↑ ↓" | "− =" => 290.,
-        "b" => 540.,
-        "← →" | "m" | "r" | "g" => 790.,
-        "f" | "n" | "s" | "k" => 1030.,
-        "[ ]" => 1200.,
+        "backspace" | "delete" | "↑ ↓" | "− =" => 340.,
+        "b" => 550.,
+        "m" | "r" | "g" => 752.,
+        "← →" => 850.,
+        "s" => 904.,
+        "[ ]" => 1056.,
+        "f" | "n" | "k" => 1160.,
+        "j" => 1368.,
         "esc" | "c" => 1400.,
-        "j" => 1440.,
         _ => return None,
     })
+}
+
+/// The space between two keys when a pad does only one of them. It is wider than the one
+/// between a key and its own pad.
+const BETWEEN: f32 = 22.;
+
+/// The keys of a hint with the pads that do the same. `control` names the key when the pads
+/// of a pair of keys aren't for both, as in `] pad 4`, and each key is a group then.
+fn groups(keys: &str, pad: Option<&str>) -> Vec<(String, Option<String>)> {
+    let whole = vec![(keys.to_owned(), pad.map(Into::into))];
+    let Some(pad) = pad else {
+        return whole;
+    };
+    let mut own: Vec<_> = keys.split(' ').map(|key| (key.to_owned(), None)).collect();
+    for words in pad.split(", ") {
+        let of = |(key, _): &&mut (String, Option<String>)| {
+            words
+                .strip_prefix(&**key)
+                .is_some_and(|rest| rest.starts_with(' '))
+        };
+        let Some((key, pad)) = own.iter_mut().find(of) else {
+            return whole;
+        };
+        *pad = Some(words[key.len() + 1..].to_owned());
+    }
+    own
+}
+
+/// The width of the keys with their pads.
+fn width(keys: &str, pad: Option<&str>) -> f32 {
+    let groups = groups(keys, pad);
+    let group = |(keys, pad): &(String, Option<String>)| {
+        let pad = pad.as_ref();
+        caps::width(keys, SIZE) + pad.map_or(0., |pad| GAP + pen::width(pad, SIZE))
+    };
+    groups.iter().map(group).sum::<f32>() + BETWEEN * (groups.len() - 1) as f32
 }
 
 /// A hint in its place, with as much of its words as fits there.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
     pub keys: String,
+    /// The pads that do the same, where they have room.
+    pub pad: Option<String>,
     pub does: String,
     pub x: f32,
 }
 
 impl Placed {
+    /// Where the words after the keys and the pads begin.
+    fn words(&self) -> f32 {
+        self.x + width(&self.keys, self.pad.as_deref()) + GAP
+    }
+
     fn end(&self) -> f32 {
-        self.x + caps::width(&self.keys, SIZE) + GAP + pen::width(&self.does, SIZE)
+        self.words() + pen::width(&self.does, SIZE)
     }
 }
 
@@ -59,6 +104,7 @@ fn lay(hints: &[Hint], layout: &Layout) -> Vec<Placed> {
     let at = |hint: &Hint| {
         let mut placed = Placed {
             keys: hint.keys.clone(),
+            pad: hint.pad.clone(),
             does: hint.does.clone(),
             x: 0.,
         };
@@ -72,9 +118,13 @@ fn lay(hints: &[Hint], layout: &Layout) -> Vec<Placed> {
     let mut placed: Vec<_> = hints.iter().filter_map(at).collect();
     placed.sort_by(|one, other| one.x.total_cmp(&other.x));
     for i in 1..placed.len() {
-        let room =
-            placed[i].x - 24. - (placed[i - 1].end() - pen::width(&placed[i - 1].does, SIZE));
-        placed[i - 1].does = pen::cut(&placed[i - 1].does, SIZE, room);
+        let right = placed[i].x - 24.;
+        let hint = &mut placed[i - 1];
+        // The list of all keys has the pads too, so they go first.
+        if hint.end() > right {
+            hint.pad = None;
+        }
+        hint.does = pen::cut(&hint.does, SIZE, right - hint.words());
     }
     placed
 }
@@ -124,8 +174,16 @@ impl Sheet<'_> {
     pub fn hints(&self, f: &mut Canvas, hints: &[Placed]) {
         let base = base(&self.layout);
         for hint in hints {
-            let end = self.hint_keys(f, (hint.x, base), &hint.keys, SIZE);
-            self.text(f, (end + GAP, base), &*hint.does, SIZE, muted(), Left);
+            let mut x = hint.x;
+            for (keys, pad) in groups(&hint.keys, hint.pad.as_deref()) {
+                let mut end = self.hint_keys(f, (x, base), &keys, SIZE);
+                if let Some(pad) = pad {
+                    self.text(f, (end + GAP, base), &*pad, SIZE, look::HAND, Left);
+                    end += GAP + pen::width(&pad, SIZE);
+                }
+                x = end + BETWEEN;
+            }
+            self.text(f, (hint.words(), base), &*hint.does, SIZE, muted(), Left);
         }
     }
 
@@ -197,8 +255,35 @@ mod tests {
             for [one, next] in placed.array_windows() {
                 assert!(one.end() + 20. < next.x, "{name}: {one:?} {next:?}");
             }
-            let mut whole = placed.iter().map(|hint| &hint.does);
-            assert!(whole.all(|does| page.foot.iter().any(|hint| hint.does == *does)));
+            let whole = |one: &Placed| {
+                let mut foot = page.foot.iter();
+                foot.any(|hint| hint.does == one.does && hint.pad == one.pad)
+            };
+            assert!(placed.iter().all(whole), "{name}: {placed:?}");
+        }
+    }
+
+    #[test]
+    fn a_pad_follows_the_key_that_it_does() {
+        for (keys, pad, want) in [
+            ("j", Some("pad 8"), &[("j", Some("pad 8"))][..]),
+            ("j", None, &[("j", None)]),
+            ("[ ]", None, &[("[ ]", None)]),
+            ("[ ]", Some("] pad 4"), &[("[", None), ("]", Some("pad 4"))]),
+            ("[ ]", Some("[ pad 3"), &[("[", Some("pad 3")), ("]", None)]),
+            (
+                "← →",
+                Some("← pad 1, → note 41 or 42"),
+                &[("←", Some("pad 1")), ("→", Some("note 41 or 42"))],
+            ),
+            ("← →", Some("pads 1, 2"), &[("← →", Some("pads 1, 2"))]),
+        ] {
+            let got = groups(keys, pad);
+            let got: Vec<_> = got
+                .iter()
+                .map(|(keys, pad)| (&**keys, pad.as_deref()))
+                .collect();
+            assert_eq!(got, want, "{keys} {pad:?}");
         }
     }
 

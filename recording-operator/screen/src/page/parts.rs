@@ -324,7 +324,15 @@ mod tests {
     /// the text under them.
     fn strips() -> [(f32, f32, f32); 2] {
         [4, 32].map(|inputs| {
-            let grid = grid::lay(&vec![None; inputs], Some(0), 0, 1080. - grid::KEYS);
+            let grid = grid::lay(
+                &(0..inputs)
+                    .map(|i| grid::Item {
+                        strip: i == 0,
+                        ..grid::Item::of(grid::Kind::Sound(i))
+                    })
+                    .collect::<Vec<_>>(),
+                1080. - grid::KEYS,
+            );
             let layout = Layout::new(Size::new(1920., 1080.));
             let lane = Lane::of(&layout, &grid, 0, 0.);
             let text = grid.strip.unwrap().text;

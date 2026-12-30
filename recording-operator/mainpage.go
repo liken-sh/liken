@@ -28,7 +28,11 @@ func (p *pages) mainActions(f facts) map[string]action {
 		actions["up"], actions["down"] = p.lightRow(-1), p.lightRow(1)
 	}
 	if len(rows) > 0 {
-		actions["digit"] = func(f facts, k keyPress) { p.muteMain(f, rows[k.row()]) }
+		actions["digit"] = func(f facts, k keyPress) {
+			if row, there := p.numberedRow(f, k.row()); there {
+				p.muteMain(f, row)
+			}
+		}
 	}
 	if lit := p.litRow(rows); lit >= 0 {
 		actions["m"] = func(f facts, _ keyPress) { p.muteMain(f, rows[lit]) }
@@ -60,30 +64,6 @@ func canOpenSongs(f facts) bool {
 	return f.layers() && !f.pressing && (f.room.shown == nil || !f.room.shown.Active())
 }
 
-// mutableRows returns the rows that the keys can light and mute.
-func (f facts) mutableRows() []inputRow {
-	return slices.DeleteFunc(slices.Clone(f.inputs), func(r inputRow) bool { return !r.mutable() })
-}
-
-// mainRow is a row that the keys can light and mute: an input or a Sequencer. The
-// two can have the same name.
-type mainRow struct {
-	input     *inputRow
-	sequencer *sequencer
-}
-
-// mainRows returns them from the top.
-func (f facts) mainRows() []mainRow {
-	var rows []mainRow
-	for _, each := range f.mutableRows() {
-		rows = append(rows, mainRow{input: &each})
-	}
-	for _, each := range f.clock.sequencers {
-		rows = append(rows, mainRow{sequencer: &each})
-	}
-	return rows
-}
-
 // litRow returns the place of the lit row, which is the first one until somebody
 // moves, and -1 without any. When a selected Sequencer is gone, none is lit, because M
 // would mute something else.
@@ -92,7 +72,7 @@ func (p *pages) litRow(rows []mainRow) int {
 		if p.sequencer != "" {
 			return r.sequencer != nil && r.sequencer.Metadata.Name == p.sequencer
 		}
-		return r.input != nil && r.input.name == p.input
+		return r.input != nil && r.input.id() == p.input
 	})
 	if lit < 0 && p.sequencer == "" && len(rows) > 0 {
 		return 0
@@ -106,7 +86,7 @@ func (p *pages) lightRow(by int) action {
 		next := rows[min(max(p.litRow(rows)+by, 0), len(rows)-1)]
 		p.input, p.sequencer = "", ""
 		if next.input != nil {
-			p.input = next.input.name
+			p.input = next.input.id()
 		} else {
 			p.sequencer = next.sequencer.Metadata.Name
 		}
@@ -157,22 +137,30 @@ func (p *pages) drawMain(f facts) *picturedPage {
 		return nil
 	}
 	page := &picturedPage{Name: pageMain, Rows: []picturedRow{}, Foot: []picturedHint{}}
-	lit := p.litRow(f.mainRows())
-	number := 0
-	for _, row := range f.inputs {
-		drawn := picturedRow{Kind: rowInput, Name: row.name, Print: []string{row.print()}, Tracks: row.names(), Muted: row.muted()}
-		if row.mutable() {
-			drawn.Cap = digitCap(number)
-			drawn.Lit = number == lit
-			number++
+	rows, numbers := f.mainRows(), p.numbered(f)
+	lit := p.litRow(rows)
+	for _, row := range f.allMainRows() {
+		cap := ""
+		if number := slices.Index(numbers, row.id()); number >= 0 {
+			cap = digitCap(number)
+		}
+		isLit := lit >= 0 && rows[lit].id() == row.id()
+		if row.sequencer != nil {
+			page.Rows = append(page.Rows, p.sequencerRow(f, *row.sequencer, cap, isLit))
+			continue
+		}
+		drawn := picturedRow{Kind: rowInput, Name: row.input.name, Print: []string{row.input.print()}, Tracks: row.input.names(), Muted: row.input.muted(), Lit: isLit}
+		if row.input.mutable() {
+			drawn.Cap = cap
 		}
 		page.Rows = append(page.Rows, drawn)
 	}
-	for _, each := range f.clock.sequencers {
-		page.Rows = append(page.Rows, p.sequencerRow(f, each, digitCap(number), number == lit))
-		number++
+	if f.clock.wanted != nil {
+		page.Tempo = clockWordsOf(f.clock.tempo())
 	}
-	page.Clock = p.drawClock(f)
+	if page.Clock = p.drawClock(f); page.Clock != nil {
+		page.Tempo = ""
+	}
 	page.hint(actions["enter"] != nil, "enter", "songs")
 	if runs := actions["b"] != nil; runs {
 		page.hint(true, "− =", "tempo")

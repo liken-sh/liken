@@ -363,7 +363,7 @@ fn a_sound_with_a_long_name_has_its_channel_and_its_place() {
         part["bank"] = json!(bank);
         let mut studio = Studio::new(LAPTOP);
         studio.hear_until(&line.to_string(), 1);
-        ink(&studio.draw("long-sound"), 831, 44)
+        ink(&studio.draw("long-sound"), 888, 40)
     };
     let whole = *draw("PR-C 47").last().unwrap();
     let channel = *draw("").last().unwrap();

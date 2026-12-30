@@ -1,9 +1,14 @@
 # 15, A page with a tree
 
-Proposed on 2026-12-30. Nothing is built.
+Proposed and built on 2026-12-30. Nobody has read the page from the other end of a room yet.
+
+Three things came out differently. The digits stay with their rows from 5 seconds after the page
+opens, so a row that comes or goes moves no digit under somebody's finger. A microphone of a
+group has a number only when a second one is loud too. And the examples in `screen/testdata`
+have 7 rows below others. A test of the layout covers 8 to 14.
 
 This is the first step of [root plan
-110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md). It needs no chord loop, and
+110](../../../plans/110-a-chord-loop-that-every-sequencer-follows.md). It needs no chord loop, and
 leaves room for one.
 
 The main page has a row for each thing that makes a sound, and nothing says what belongs
@@ -37,7 +42,7 @@ another digit mutes the bass. That's the price of the tree, and it's paid once.
 
 The studio that we drew has four inputs, three microphones, a phone with its parts, a
 synthesizer, three `Sequencer`s, and one part. With the line for the chords of [plan
-16](16-a-chord-loop-learned-by-ear.md), its rows fill the page to the last pixel. A row of the
+16](../16-a-chord-loop-learned-by-ear.md), its rows fill the page to the last pixel. A row of the
 first level is 46 pixels high there, and one below it 40. So more rows make all of them lower:
 
 | Rows below another one | First level | Below it | What gives way |

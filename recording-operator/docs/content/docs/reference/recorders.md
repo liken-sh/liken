@@ -141,6 +141,7 @@ Lets somebody start a [`MidiClock`](https://liken.sh/midi/docs/reference/midiclo
 | <span id="specclock--unit"></span>`unit` | integer | no | The note that is one beat, the lower number of the meter. The default is 4, a quarter note. One of: `2`, `4`, `8`, `16`. |
 | <span id="specclock--startat"></span>`startAt` | string | no | Starts the clock, with one bar of count-in. Set it to the present time, in RFC 3339 with an uppercase `T` and `Z`, such as `2026-12-29T20:14:07Z`. A time that is more than 10 seconds away from the present when it arrives starts nothing, so a machine that restarts doesn't start the clock. While the clock runs, another time changes nothing. Take the field away to stop the clock at the end of the bar. Pattern: `^[0-9]{4}-(0[1-9]\|1[0-2])-(0[1-9]\|[12][0-9]\|3[01])T([01][0-9]\|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?(Z\|[+-]([01][0-9]\|2[0-3]):[0-5][0-9])$`. |
 | <span id="specclock--stopimmediately"></span>`stopImmediately` | boolean | no | `true` stops the clock at once, without the rest of the bar. It counts only while `startAt` is absent. The default is `false`. |
+| <span id="specclock--sequencers"></span>`sequencers` | []string | no | The names of [`Sequencer`s](https://liken.sh/midi/docs/reference/sequencers/) in the order of their rows on the screen, such as `[drums, bass, click]`. The ones that you don't name come after them, by their names. A name that no `Sequencer` has changes nothing. Every `Sequencer` that follows the clock has a row, also without this list. |
 
 ## status
 

@@ -9,8 +9,8 @@ use super::{
     Canvas, Sheet,
     grid::Grid,
     lane::{LEFT, Lane},
-    note::{self, Accidental},
-    pen::Side::*,
+    note,
+    pen::{self, Side::*},
     sound::stroke,
 };
 use crate::{
@@ -33,9 +33,9 @@ const FADES: f64 = 1.5;
 const SHORT: f64 = 0.25;
 
 /// The size of the letter of a high tuner and of a low one. The number of a count-in
-/// has the same size in a high one.
+/// has the same size.
 const LETTER: f32 = 260.;
-const LOW_LETTER: f32 = 75.;
+const LOW_LETTER: f32 = 124.;
 
 /// The size of the number of cents, and of the name and the words of a high tuner.
 const CENTS: f32 = 58.;
@@ -51,8 +51,11 @@ struct Place {
     most: f64,
     /// The baseline of the reading.
     base: f32,
-    /// The top of the bar with the level.
+    /// The top of the bar with the level. Only the pages without rows of the inputs have
+    /// it, and their tuner is high.
     bar: f32,
+    /// The baseline of the clock, which has the place of the bar on the main page.
+    line: f32,
 }
 
 impl Place {
@@ -63,8 +66,8 @@ impl Place {
             (14., 24., 30.)
         };
         let middle = top + height / 2. + below;
-        // The name in a low tuner is below the letter and not above it.
-        let (base, bar) = if dense { (8., 62.) } else { (90., 118.) };
+        // The name in a low tuner is beside the letter and not above it.
+        let (base, line) = if dense { (16., 74.) } else { (90., 139.) };
         Self {
             top,
             dense,
@@ -72,7 +75,8 @@ impl Place {
             cent: (height / 2. - edge) / most,
             most: f64::from(most),
             base: middle + base,
-            bar: middle + bar,
+            bar: middle + 118.,
+            line: middle + line,
         }
     }
 
@@ -117,9 +121,9 @@ fn strength(over: Option<f64>) -> f32 {
     }
 }
 
-/// The baseline of what is large in the tuner.
-pub fn base(grid: &Grid) -> f32 {
-    Place::of(grid.tuner, grid.dense).base
+/// The baseline of the clock below the letter.
+pub fn line(grid: &Grid) -> f32 {
+    Place::of(grid.tuner, grid.dense).line
 }
 
 impl Sheet<'_> {
@@ -151,8 +155,7 @@ impl Sheet<'_> {
     }
 
     /// Draws the chart and the track of the level, and the player in them. Nothing of
-    /// it moves to another place. The level is away while the clock runs, because below
-    /// a beat it looks like the way through the bar.
+    /// it moves to another place. The main page has the level in the row of the player.
     pub fn tuner(&self, f: &mut Canvas) {
         let place = self.tuner_place();
         let lane = Lane::whole(&self.layout, self.p.now);
@@ -160,7 +163,7 @@ impl Sheet<'_> {
             self.chart(f, &place, &lane);
         }
         let player = self.player().filter(|_| !self.p.still);
-        if self.p.beat.is_none() {
+        if self.p.fixed.list.is_some() || self.p.fixed.song.is_some() {
             self.level(f, &place, &lane, player.map(|(name, _)| name));
         }
         let Some((name, pitch)) = player else {
@@ -169,7 +172,8 @@ impl Sheet<'_> {
         for note in &pitch.notes {
             self.trace(f, &place, &lane, note);
         }
-        if self.p.count.is_some() || self.p.beat.is_some() {
+        let counts = self.p.beat.as_ref().is_some_and(|clock| clock.count_in);
+        if self.p.count.is_some() || counts {
             return;
         }
         if let Some(said) = self.said(name, pitch) {
@@ -186,30 +190,32 @@ impl Sheet<'_> {
             true => (mix(muted(), self.ground, 0.75), muted()),
             false => (text(), text()),
         };
-        let (large, small) = if place.dense {
-            (64., 26.)
-        } else {
-            (LETTER, WORDS)
-        };
         let digits = count.number.to_string();
-        self.text(f, (LEFT, place.base), digits, large, number, Left);
+        self.text(f, (LEFT, place.base), digits, LETTER, number, Left);
         self.text(
             f,
             (lane.number, place.base),
             &*count.words,
-            small,
+            WORDS,
             words,
             Right,
         );
     }
 
-    /// The line of a note that is in tune, and the band around it.
+    /// The number of a count-in of the room's clock, in the same place.
+    pub fn large(&self, f: &mut Canvas, number: u32) {
+        let place = self.tuner_place();
+        let size = if place.dense { LOW_LETTER } else { LETTER };
+        let number = number.to_string();
+        self.text(f, (LEFT, place.base), number, size, text(), Left);
+    }
+
+    /// The band in which a note is in tune.
     fn chart(&self, f: &mut Canvas, place: &Place, lane: &Lane) {
         let width = lane.to - lane.from;
         let (above, below) = (place.y(BAND), place.y(-BAND));
         let faint = |amount: f32| mix(muted(), self.ground, amount);
         self.rect(f, lane.from, above, width, below - above, faint(0.17));
-        self.rect(f, lane.from, place.middle - 0.75, width, 1.5, faint(0.4));
     }
 
     /// The middle of the pitch of one note, in the color of its error at each
@@ -254,10 +260,12 @@ impl Sheet<'_> {
         let number = error(&said.reading);
         self.text(f, (lane.number, base), number, CENTS, color, Right);
         if place.dense {
-            self.name(f, (LEFT, base + 40.), &said.who, 26., color, 200.);
-            if said.last {
-                self.text(f, (lane.number, base - 60.), "last", 26., text(), Right);
-            }
+            // The widest letter has its accidental and its octave at the left.
+            let room = lane.number - LEFT - 1.6 * LOW_LETTER;
+            let last = if said.last { " · last" } else { "" };
+            let name = pen::cut(&said.who, WORDS, room - pen::width(last, WORDS));
+            let words = format!("{name}{last}");
+            self.text(f, (lane.number, base - 58.), words, WORDS, color, Right);
         } else {
             self.name(f, (LEFT, top), &said.who, WORDS, color, 320.);
             if said.last {
@@ -269,29 +277,21 @@ impl Sheet<'_> {
     /// The letter with its accidental and its octave. It has the same size
     /// whoever else plays.
     fn letter(&self, f: &mut Canvas, place: &Place, key: u8, color: Color) {
-        let (size, small, gap) = if place.dense {
-            (LOW_LETTER, 42., 7.)
+        let (size, small, sign, gap) = if place.dense {
+            (LOW_LETTER, 50., 46., 6.)
         } else {
-            (LETTER, 60., 12.)
+            (LETTER, 60., 78., 12.)
         };
         let base = place.base;
         let (letter, accidental, octave) = note::parts(key);
         let (begins, ends) = note::ink(letter);
         let left = LEFT - begins * size;
         self.text(f, (left, base), letter, size, color, Left);
-        let mut x = LEFT + (ends - begins) * size + gap;
-        if place.dense {
-            self.accidental(f, (x, base), accidental, size * 0.8, color);
-            if accidental != Accidental::None {
-                x += 0.37 * size * 0.8 + 5.;
-            }
-        } else {
-            // The accidental is above the octave, so both are near the letter. The top
-            // of a flat is level with the top of the letter.
-            let sign = 1.3 * small;
-            let above = base - look::CAPITAL * size + note::FLAT * sign;
-            self.accidental(f, (x, above), accidental, sign, color);
-        }
+        let x = LEFT + (ends - begins) * size + gap;
+        // The accidental is above the octave, so both are near the letter. The top of a
+        // flat is level with the top of the letter.
+        let above = base - look::CAPITAL * size + note::FLAT * sign;
+        self.accidental(f, (x, above), accidental, sign, color);
         self.text(f, (x, base), octave, small, color, Left);
     }
 }
@@ -312,26 +312,26 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_between_the_words_and_the_first_row() {
-        let studios = [
-            (vec![None; 3], 1080.),
-            (vec![None; 18], 1080.),
-            (vec![None; 32], 1080.),
-            (
-                vec![None; 30].into_iter().chain([Some(16)]).collect(),
-                1080.,
-            ),
-            (vec![None; 3], 2560.),
-            (vec![None; 80], 2560.),
-        ];
-        for (studio, height) in studios {
-            let grid = grid::lay(&studio, None, 0, height);
+    fn the_clock_is_between_the_letter_and_the_first_row() {
+        for (inputs, height) in [
+            (0, 1080.),
+            (3, 1080.),
+            (18, 1080.),
+            (32, 1080.),
+            (80, 2560.),
+        ] {
+            let sounds = (0..inputs).map(|i| grid::Item::of(grid::Kind::Sound(i)));
+            let grid = grid::lay(&sounds.collect::<Vec<_>>(), height);
             let place = Place::of(grid.tuner, grid.dense);
-            let words = place.base + if grid.dense { 40. } else { 0. };
-            let descent = if grid.dense { 8. } else { 11. };
-            let name = format!("{} inputs on {height}", studio.len());
-            assert!(words + descent < place.bar, "{name}");
-            assert!(place.bar + level::HEIGHT + 6. < grid.rows[0].top, "{name}");
+            let name = format!("{inputs} inputs on {height}");
+            // The octave has no descender, and a comma in the words of the clock has one.
+            assert!(place.base + 8. < place.line - 40. * look::CAPITAL, "{name}");
+            let first = grid.rows.first().map_or(grid.bottom, |row| row.top);
+            assert!(place.line + 9. < first, "{name}");
+            assert!(
+                grid.dense || place.bar + level::HEIGHT + 6. < first,
+                "{name}"
+            );
         }
     }
 

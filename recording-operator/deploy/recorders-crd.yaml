@@ -515,6 +515,22 @@ spec:
                         `true` stops the clock at once, without the rest of the
                         bar. It counts only while `startAt` is absent. The
                         default is `false`.
+                    sequencers:
+                      type: array
+                      maxItems: 64
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      description: >-
+                        The names of
+                        [`Sequencer`s](https://liken.sh/midi/docs/reference/sequencers/)
+                        in the order of their rows on the screen, such as
+                        `[drums, bass, click]`. The ones that you don't name
+                        come after them, by their names. A name that no
+                        `Sequencer` has changes nothing. Every `Sequencer` that
+                        follows the clock has a row, also without this list.
             status:
               type: object
               description: "How the screen, the listener, the tuner, the splitter, the player, and the conductor are doing. The operator writes it."

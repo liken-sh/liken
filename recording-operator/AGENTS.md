@@ -324,7 +324,9 @@ People play or stop playing because of what the screen says:
 - `songrun.go` follows a listening or a take, and `songtake.go` is a take.
   `takekept.go` decides what stays of an attempt, `takeplace.go` where it is in the
   files, and `whoplays.go` who played.
-- `inputrows.go` makes the rows of the inputs from the wiring and the mixer.
+- `inputrows.go` makes the rows of the inputs from the wiring and the mixer. `mainrows.go`
+  puts them and the `Sequencer`s in their order, and keeps the digit of each row while the
+  page is open. `padhints.go` names the pads beside the keys.
 - `pagescreen.go` joins the pages to the loop of `control`. `songroom.go` starts and
   ends the `Recording` of a song, `songwatch.go` watches the `Song`s, and
   `songwriter.go` writes them.

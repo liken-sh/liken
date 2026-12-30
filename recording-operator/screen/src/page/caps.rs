@@ -13,6 +13,9 @@ use crate::look::{self, mix, muted, text};
 const MAIN: f32 = 32.;
 const LOW: f32 = 26.;
 
+/// The names of the main page are larger than this when its rows are high.
+const LARGE: f32 = 34.;
+
 /// The cap at the left end of a row, for a text of this size.
 fn small(size: f32) -> f32 {
     match size {
@@ -78,7 +81,8 @@ pub fn width(keys: &str, size: f32) -> f32 {
 /// The size of a badge's text beside a name of this size.
 fn badge(size: f32) -> f32 {
     match size {
-        _ if size > MAIN => 22.,
+        _ if size > LARGE => 26.,
+        _ if size > MAIN => 24.,
         _ if size > LOW => 21.,
         _ => 18.,
     }
@@ -126,8 +130,20 @@ impl Badges {
 }
 
 impl Sheet<'_> {
-    /// The key of a row, with its text on the line of the name. The ground is
-    /// the one of the row.
+    /// The digit of a row of the main page. It has no cap: every row has a digit, and
+    /// a box around each of them would say nothing more.
+    pub fn digit(&self, f: &mut Canvas, (x, base): (f32, f32), key: &str, name: f32, ink: Color) {
+        let size = if name > LOW { 26. } else { 20. };
+        let shift = shifted(key);
+        if shift.is_some() {
+            self.shift(f, (x + 5., base - 0.65 * size), 0.22 * size, ink);
+        }
+        let middle = x + if shift.is_some() { 0.8 * size } else { 12. };
+        self.text(f, (middle, base), shift.unwrap_or(key), size, ink, Center);
+    }
+
+    /// The key of a row of a song, with its text on the line of the name. The ground
+    /// is the one of the row.
     pub fn row_key(
         &self,
         f: &mut Canvas,

@@ -74,6 +74,10 @@ type facts struct {
 	keyboardLost bool
 	keyboard     int64
 
+	// padsLost means that no pad does what its key does, and dark that the screen is
+	// black.
+	padsLost, dark bool
+
 	// pressing is true while the result of the space bar on the main page isn't
 	// there yet.
 	pressing bool
@@ -103,7 +107,10 @@ func (r savedRoom) keepsFor(song string) bool {
 }
 
 // free reports whether a new session can start.
-func (r savedRoom) free() bool { return !r.blocked && (r.shown == nil || !r.shown.Active()) }
+func (r savedRoom) free() bool { return !r.blocked && !r.records() }
+
+// records reports whether a session is active, also when its recorder is away.
+func (r savedRoom) records() bool { return r.shown != nil && r.shown.Active() }
 
 // clock returns the recorder's clock while it saves audio.
 func (r savedRoom) clock() *filesClock {

@@ -240,7 +240,10 @@ func keysOfThePages() map[string]keyList {
 		"main-clock-parts": clockRuns.with(keyList{
 			"5": "Mixer desk: inputs 13,14 muted=true", "6": "Sequencer click: {\"muted\":true}", "7": "Sequencer drums: {\"muted\":true}",
 		}),
-		"main-clock-crowded": clockRuns.with(crowdedInputKeys()),
+		"main-clock-band-ready":    clockStands.with(bandKeys),
+		"main-clock-band-count-in": clockRuns.with(clockAt100).with(bandKeys),
+		"main-clock-band":          clockRuns.with(clockAt100).with(bandKeys),
+		"main-clock-crowded":       clockRuns.with(crowdedInputKeys()),
 		"main-clock-bass-help": clockHelpKeys().with(keyList{
 			"5": "Sequencer bass: {\"muted\":true}; help=false", "6": "Sequencer click: {\"muted\":true}; help=false", "7": "Sequencer drums: {\"muted\":true}; help=false",
 			"[":       "Sequencer drums: {\"pattern\":\"medium-swing\"}; Sequencer bass: {\"pattern\":\"medium-swing\"}; help=false",
@@ -487,6 +490,18 @@ func mainHelpKeys() keyList {
 		"down": "help=false; input=bass", "enter": "page=songs",
 		"m": "Mixer desk: inputs 9 muted=true; help=false", "space": "press the room; help=false",
 	})
+}
+
+// The keys of the rows of a whole band.
+var bandKeys = keyList{
+	"1": "Mixer desk: inputs 1 muted=true", "2": "Mixer desk: inputs 2 muted=false", "3": "Mixer desk: inputs 9 muted=true",
+	"4": "Mixer desk: inputs 10,11,12 muted=true", "5": "Mixer desk: inputs 7,8 muted=true",
+	"6": "Sequencer drums: {\"muted\":true}", "7": "Sequencer bass: {\"muted\":true}", "8": "Sequencer click: {\"muted\":false}",
+	"m": "Mixer desk: inputs 1 muted=true", "down": "input=keyboard", "s": "Mixer desk: inputs 17,18 muted=true",
+	"[":       "Sequencer drums: {\"pattern\":\"half-time\"}",
+	"]":       "Sequencer drums: {\"pattern\":\"straight-eighths\"}; Sequencer bass: {\"pattern\":\"straight-eighths\"}",
+	"shift+[": "Sequencer drums: {\"pattern\":\"straight-eighths\"}; Sequencer bass: {\"pattern\":\"straight-eighths\"}",
+	"shift+]": "",
 }
 
 // Twelve more inputs come before the click and the drums.

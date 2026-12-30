@@ -96,6 +96,23 @@ func (c *control) tracksForNobody(f clockFacts) []string {
 	return drums
 }
 
+// synthesizerSounds returns what the Studio says about its Synthesizers.
+func (c *control) synthesizerSounds() []synthesizerSound {
+	from := c.wired()
+	if from == nil {
+		return nil
+	}
+	current, err := from.CurrentInstruments()
+	if err != nil {
+		return nil
+	}
+	var sounds []synthesizerSound
+	for _, each := range current {
+		sounds = append(sounds, synthesizerSound{each.Synthesizer, returnsOf(each)})
+	}
+	return sounds
+}
+
 func returnsOf(i studio.InstrumentStatus) []string {
 	var names []string
 	for _, channel := range i.Returns {

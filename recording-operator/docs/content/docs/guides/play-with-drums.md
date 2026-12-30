@@ -91,10 +91,17 @@ else about the kind.
 
 ## 3. Play
 
-The screen has a row for each `Sequencer`, below the inputs, with the pattern that it
-plays, such as `rock · straight eighths`. The click has no `pattern`, so its row has only
-its name. Press `J`. The screen counts one bar in big numbers, and the drums come in on
-the next beat 1.
+The screen has a row for the sound of the synthesizer, with its level. Below it, thin lines
+lead to a row for each `Sequencer`, with the sound and the MIDI channel that it plays, its
+pattern, such as `rock · straight eighths`, and its notes. The click has no `pattern`. When
+you play another part of the same synthesizer, it has a row there too. A `Sequencer` whose
+synthesizer isn't an
+[instrument of the `Studio`](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi)
+has its row below all others, without notes.
+
+Press `J`. The screen counts one bar in big numbers, and the drums come in on the next
+beat 1. Then the bar and the beat stand below the letter of the tuner, so you can tune
+while the drums play.
 
 | Key | What it does |
 | --- | --- |
@@ -109,7 +116,8 @@ the next beat 1.
 | `/` | Shows all keys. |
 
 With [`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
-the pads of a MIDI keyboard do this too. The usual ones have `J`, `B`, and `]`. After a hit
+the pads of a MIDI keyboard do this too, and the screen names them beside the keys. The usual
+ones have `J`, `B`, and `]`. After a hit
 of the pad for `J`, wait 0.7 seconds before you hit it again.
 
 **With several `Sequencer`s that have patterns,** such as drums and a bass, `[` and `]`
@@ -126,13 +134,30 @@ The keys for the tempo and the meter work only while the beat runs. A new patter
 meter, and a mute begin with the next bar, and a new tempo with the next beat. The
 screen shows what you chose at once.
 
-- **`2` with `bar 5`** is the second beat of the fifth bar. The numbers are for finding
+- **`bar 5 · beat 2`** is the second beat of the fifth bar. The numbers are for finding
   your place. They can be some hundredths of a second behind the sound, so play to what
   you hear.
 - **`playing` without a number** means that the drums play, and that the screen doesn't
   hear from the beat. The keys work.
 - **`last bar`** means that the beat stops when this bar ends.
-- **Orange words in a row** say why a `Sequencer` doesn't play, and what to do.
+- **Orange words in a row** say why a `Sequencer` doesn't play, and what to do. While they
+  are there, its channel is free for you: the part has a row of its own, with your notes.
+- **A pattern between two rows** is the one that both play.
+
+**The rows are in the order of their names.** To choose another one, name the `Sequencer`s in
+the `Recorder`. The ones that you leave out come after them:
+
+```yaml
+spec:
+  clock:
+    name: band
+    playback: computer
+    sequencers: [drums, bass, click]
+```
+
+A row keeps its digit while the page is open. So after such a change, the digits can be out
+of order until you open [your songs](/docs/guides/record-a-song-in-layers/) and come back, or
+until the screen was dark.
 
 **The space bar records as always,** and has no effect on the beat. The drums are in the
 tracks of the synthesizer. If a keyboard plays the same synthesizer, both are in the same
