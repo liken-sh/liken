@@ -1,0 +1,265 @@
+# 16, A chord loop, learned by ear
+
+Proposed on 2026-12-30. Nothing is built.
+
+[Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
+idea, and [`midi-operator` plan
+04](../../midi-operator/plans/04-a-clock-that-says-the-chords.md) the message to the
+`Sequencer`s and what they play. This plan has the loop itself: where it is, how a person fills
+it, and the program that hears chords. That program also names the chord beside the tuner.
+
+## The loop
+
+```yaml
+kind: Recorder
+spec:
+  clock:
+    name: desk
+    playback: computer
+    loop:
+      bars: ["Am", "F", "C G", "G"]
+      begins: { startAt: "2026-12-30T20:14:07Z", bar: 7 }
+      learn: { startAt: "2026-12-30T20:14:07Z", bar: 15, length: 4, heard: ["Am"] }
+```
+
+- **`bars`** has one text for each bar, from 1 to 32 bars. A text has one chord, or two with a
+  space between them, or none when the chord before goes on.
+- **The second chord begins in the middle of the bar.** In a meter without a middle, it's the
+  next beat after it: beat 3 in 4/4 and 3/4, and beat 4 in 6/8 and 5/4.
+- **`begins`** says which bar of which start is the first one of the loop. For any other start
+  of the clock, that's bar 1.
+- **`learn`** is there while somebody teaches the loop, with what was heard so far. `bars` stays
+  as it was until all of the new loop is there. So a key that somebody hit by mistake loses
+  nothing.
+- **`off: true`** keeps the loop, and the `Sequencer`s play as if there were none.
+
+A manifest leaves all of this out, as it leaves out the tempo. The keys write it, and `kubectl`
+can.
+
+**The conductor keeps the place.** `follow-clock` reads the `Recorder` already. It turns the
+names into numbers, and hands the whole loop to `recorder conduct` in one more command, `loop`,
+before the start and after each change. The conductor finds the middle of a bar itself, because
+the meter can change. From then on the bars follow from the number of the bar alone. So the loop
+goes on without the API server, `control`, and the operator.
+
+### A chord without a third
+
+People write A for A major. So a chord whose third nobody heard can't be `A` in this list,
+because the bass would then play a major third. We'll write **`A5`**, which guitarists know as
+the chord that has only its root and its fifth. The page shows the same name.
+
+### When something changes
+
+| What happens | What the loop does |
+|---|---|
+| Another tempo | Nothing. The loop counts bars |
+| Another meter | It has the same bars, and the second chord of a bar moves to the new middle |
+| More or fewer bars while it plays | The key writes `begins` too, so that the bar that plays keeps its place |
+| Stop, and start again | It begins at its first bar with bar 1 |
+| Stop while somebody teaches it | `control` takes `learn` away, and the loop of before is there |
+| `follow-clock` starts again | It reads the loop and sends it again. Nobody hears it |
+| The conductor starts again | The clock stops, as today. The next start has the loop |
+| A `Sequencer` starts again | It joins at the next bar or the one after it |
+| `control` or the chord finder starts again while somebody teaches | What was heard is in `learn`. The bars in between have no chord, and somebody can correct them |
+| Somebody opens a song | The clock stops, as today. The loop stays, and plays with the next `J` |
+
+## Teaching it
+
+`L` begins, and a pad can be `L` as any other key. On the main page, `backspace` does the same,
+because it means "take again" in a song and nothing on this page today. So pad 7 of the usual 8
+pads teaches the loop, and nobody has to change their pads. `l` becomes a key that `spec.pads`
+can name. In a roll of either, only the first hit counts.
+
+- **It begins at the next bar.** When the clock stands, the same press starts it, and the loop
+  begins at bar 1 after the count-in.
+- **It ends by itself** after as many bars as the last loop had, and 4 the first time. The page
+  says `bar 2 of 4`. The `Sequencer`s play the new loop from the very next bar. `control` then
+  moves `heard` to `bars` and the first bar to `begins`, in one write, and nobody hears when.
+- **`L` again ends it with this bar,** as the pedal of a looper does. `←` and `→` make it a bar
+  shorter or longer. `esc` gives it up.
+- **The bass is silent and the drums play.** A person teaches a loop to drums, and a bass that
+  guesses would mislead them.
+
+`control` does this, and it has no clock of its own for it. The chord finder says which chord
+was in which half of which bar. `control` copies that into `learn.heard`, at most twice in a
+bar. The conductor decides from the numbers of the bars when the new loop counts, so a slow
+write isn't late: the first chords are there several bars before anybody needs them. In a loop
+of one bar, the second half can be late once.
+
+When nothing was heard, the loop of before stays, and the page says so.
+
+## Entering and correcting it
+
+`←` and `→` choose a chord of the loop, and pads 1 and 2 are these keys already. While one is
+chosen:
+
+- **Play a chord on the MIDI keyboard,** and it goes there. With the last step, a guitar does
+  the same while the clock stands.
+- **Or type its name:** `A` to `G`, then `m`, `7`, `#`, `b`, and the others. A comma goes to the
+  middle of the bar.
+- `→` after the last bar adds one. `backspace` empties a bar, and removes an empty last one.
+- While the clock runs, the choice ends after one chord. Otherwise everything that somebody
+  plays on top of the loop would go into it. While it stands, the next bar is chosen, so four
+  chords on the keys are a loop of four bars.
+
+This is an open field by the rules of [plan 11](completed/11-names-and-sections-of-a-song.md),
+with some differences. The space bar still records, because no name of a chord needs it. A pad
+does what it does on the page and closes the field, except for the arrows and `backspace`, so a
+pad stops the clock at any time. And the field closes after 10 s. Pads 1 and 2 open it with one
+hit, and `J` on the computer keyboard is a letter until then.
+
+`shift L` turns the loop off and on.
+
+## The chord finder
+
+A pod of its own, `<recorder>-chords`: the operator's binary with the argument `chords`. It has
+no way to the API server. It reads the notes from the listener, the bars from the conductor, and
+with step 3 the sound from `audio-api`, and serves `GET /state` as the tuner does. A line has
+two things:
+
+- **What sounds now:** the input, whether it's a single note or a chord, and the name.
+- **What was in the last 64 bars:** the chord of each half, and whether keys or sound said so.
+
+It never knows whether somebody teaches a loop. So it has nothing to lose when it restarts, and
+a fault of it costs neither the tuner nor a session. It's there with `spec.clock` and
+`spec.live.notes`, or with `spec.chords`, and only for a `Recorder` with a screen. `ChordsReady`
+has the reasons of `TunerReady`, and its priority is below a recorder's.
+
+**From keys,** the code of the bass names the chord. It's in a package of `midi-operator`, which
+this operator will import. The chord that was held for most of a half counts. One that comes up
+to an eighth early belongs to the next half, because people push chords. Pads don't count. The
+listener and the conductor both tell the time on their machine's clock, so on one machine a note
+has an exact place in its bar. On two machines, and for sound, the finder counts from the
+arrival. We measured 61 to 106 ms from a note to its sound in `audio-api` ([plan
+05](completed/05-a-tuner.md)), which is little in half a bar of 0.6 s or more.
+
+**From sound,** with `spec.chords.inputs: [guitar]`. Somebody has to name the inputs, because a
+voice or the microphone of a drum would only add wrong notes. It's a tap of its own on
+`audio-api`, and a `ServiceAccount` that can hear the `Source`. When both a keyboard and a
+guitar played in a half, the keys count, because they leave no doubt.
+
+A half bar of sound becomes a spectrum. A least-squares fit finds which notes, with their
+overtones, explain it, and the chord whose notes fit best gets the place. When its third is too
+weak, the name has a 5.
+
+### What we know about it
+
+A prototype read recorded guitars. Everything here is from two songs at one studio:
+
+- **Four layers of one song at 100 beats per minute.** The root was the same in all four in 83
+  of 108 half bars, and in at least three in 107. The person who played says that these are the
+  chords.
+- **A loop of 8 bars in another song** was heard the same way three times, except for one half
+  bar.
+- **How soon.** At 53 changes of the chord, this many roots were right after a time. The program
+  was given the moment of the change, and "right" is what most layers said:
+
+  | After the change | All four layers | The clearest layer |
+  |---|---|---|
+  | 0.15 s | 71% | 52 of 53 |
+  | 0.35 s | 86% | 52 of 53 |
+  | 0.5 s | 89% | 52 of 53 |
+
+- **Major or minor is weak,** and nobody has tested a song with minor chords. So many bars will
+  say `A5` where a person plays Am.
+- **Not tested at all:** finding the moment of the change, telling a chord from a single note,
+  another guitar, a microphone in a room, distortion, fingerpicking, and a capo.
+
+## The chord beside the tuner
+
+While somebody plays, the page names what it hears: a single note with its cents, as today, or a
+chord with its name, in the same place. It needs no loop and no clock.
+
+- **From one attack to the next.** Without bars, a stretch of sound begins when somebody strikes
+  the strings and ends with the next attack or with silence. What it is, a note or a chord, is
+  decided once for each stretch. So the two never take turns while a chord rings.
+- **A name comes when it has been the same for 0.1 s,** and not before 0.25 s. So it's there
+  about 0.35 s after the strum. Within a stretch it can only gain its third, as from `A5` to
+  `Am`, or change once when a longer look says another root.
+- **The next stretch keeps the old name until it has its own.** Somebody who plays four chords
+  sees four names, and no letters or gaps between them.
+- **A note has the benefit of the doubt.** Somebody who turns a peg needs the tuner. A letter
+  waits for the chord finder for at most 0.2 s after an attack, and only when the name of a
+  chord is there. When the tuner holds a steady pitch for half a second, it's a note. Without
+  the chord finder, the tuner is as it is today.
+- **When it isn't sure of the root, it shows no new name.** The last one turns dim, and after 1
+  s it's gone. The level below it still shows that the input is heard. A name with a question
+  mark would be one more thing to read.
+- **A chord can take the tuner's place from another input.** Today only an input with a pitch
+  gets it, by the rule for the loudest one. An input with a chord will count in the same way.
+- A chord has no cents, so the number at the right and the line of the chart are empty.
+- A chord on the MIDI keyboard has its name there too, when nobody plays an input of the tuner.
+
+`control` chooses between the two, because it already decides what the page shows. The chord
+finder and the tuner don't know each other.
+
+It comes before the loop from the guitar on purpose. A wrong name here costs nothing, and after
+some evenings everybody knows how far to trust it.
+
+## The loop on the page
+
+The line of the loop is between the tuner and the rows. Its bars share the width of the chart:
+the one that plays is on a lit ground, the next one is brighter than the others, and the place
+says enough about the rest. While somebody teaches it, the bars to come have only their numbers.
+While the clock stands, all are dim. With more than 8 bars, the line shows the 8 around the one
+that plays, and `9–16 of 32`. When bars have two chords and the text would be smaller than 30,
+it shows 4. [Plan 15](15-a-page-with-a-tree.md) has the heights.
+
+## In a session and a song
+
+- **`Recording.status.chords`** has an entry for each loop that counted, and for each
+  correction: `startAt` and `bar` say from where on, `place` which bar of the loop that was, and
+  `bars` has the chords. With `status.tempo`, that gives each chord its place in the files.
+  `follow-clock` serves the last 20 with its state, so the operator reads them on the stream
+  that it has. `session.yaml` gets the same list, as `chords`. A recorder that doesn't know the
+  field gets the file without it, as for `tempo`.
+- **It comes after everything else in a pass,** as the tempo does. When the bars are unknown,
+  there are no chords, and the audio doesn't notice.
+- **A `Song`** that somebody opens from a session with one tempo and one loop gets `spec.loop`,
+  with `bars` and `at`, the frame of its first bar. The last correction counts for the whole
+  song. The names are above the bars of its chart. Nothing in the song plays them yet, because
+  `Sequencer`s don't play in a song. A song never changes the loop of the `Recorder`.
+
+## Steps
+
+With the numbers of root plan 110:
+
+- **2a.** `loop` without `learn`, the command to the conductor, the line on the page, the choice
+  of a chord and the typing, and the session. With the bass, that's a band that knows the song.
+- **2b.** The chord finder with the notes of the listener, `L`, and chords that somebody plays
+  into a chosen bar.
+- **3.** Its ear for sound, and the name beside the tuner.
+- **4.** The loop from the guitar: only the halves of the bars from the sound, because the rest
+  is there.
+
+## What we set aside
+
+- **The conductor or the listener finds the chords.** The first has to keep the time and the
+  second can't miss a pad.
+- **The tuner finds the chords too.** It would save a tap. But a detector that we'll change
+  often would share a process with one that has to stay as good as it is.
+- **The operator writes what was learned.** It would work without a screen. But a new leader can
+  take many seconds, and the operator writes no `spec` today. So a room without a screen enters
+  its loop with `kubectl`.
+- **The learned loop at once in `bars`.** A mistaken press would then lose the loop, and nobody
+  could tell a loop with gaps from one that isn't finished.
+- **The last bars that somebody played, taken when they press `L`.** The chord finder has them,
+  so this can come later. It's hard to say with one key which bar was the first.
+- **A length that the program finds by itself.** Am, F, Am, G has a repetition after 2 bars that
+  isn't one.
+
+## How we'll prove it
+
+- Tests with a fake chord finder press each key in each state of the page, and restart each
+  program in the middle of teaching. `kubectl`'s patch and the key have to give the same object.
+- The real chord finder reads the notes of the listener's examples, with a hand that is early,
+  late, and silent. A test writes the bars at the last moment, and the conductor still plays the
+  new loop from the right bar.
+- The conductor's ticks are measured with and without a loop, with `smoke/conduct.sh`.
+- A session with the loop, with the chord finder killed, and with no clock has the same audio.
+- For the sound: the arithmetic gives the numbers of the prototype for the same files, which
+  stay out of the repository. Synthetic strings are in the tests. Before step 3 goes to a
+  studio, somebody records scales, the tuning of six strings, single notes with open strings
+  that ring, and minor chords. We count how often a note is called a chord. During a tuning that
+  has to be never.
+- Then step 3 runs for some evenings, and step 4 waits for what people say about it.
