@@ -5,6 +5,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -76,6 +78,7 @@ func (r *padsRoom) strikes(channel, number int) {
 func (r *padsRoom) hits(number int) { r.strikes(padChannel, number) }
 
 func TestAPadStartsAndEndsASession(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newPadsRoom(t)
 		r.expectRecordings(t, 0, 0)
@@ -96,7 +99,38 @@ func TestAPadStartsAndEndsASession(t *testing.T) {
 	})
 }
 
+// The keys that the screen had before it began come from the recorder, which saves the
+// pads like any note.
+func TestTheHistoryHasNoPads(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newPadsRoom(t, func(p *recording.Recorder) { p.Spec.Live = &recording.Live{Notes: true} })
+		r.hits(40)
+		wait(second)
+		r.saves(12)
+		const history = `{"from":0,"tracks":[{"name":"kick","peaks":[-12.5,null],"means":[-30,null]}],"instruments":[` +
+			`{"name":"synth","channels":[{"channel":1,"seconds":[[0,[[40,500]]]]},{"channel":10,"seconds":[[1,[[50,20],%s[44,30.5]]]%s]}]},` +
+			`{"name":"another","channels":[{"channel":10,"seconds":[[1,[[40,30]]]]}]}],"gaps":[[1.5,0.25]]}`
+		r.recorders.change(func() { r.recorders.history = fmt.Sprintf(history, "[40,30],", ",[3,[[40,12]]]") })
+		wait(second)
+		answer, err := r.screen.Get("http://screen/overview")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = answer.Body.Close() }()
+		body, err := io.ReadAll(answer.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `{"session":"` + r.picture(t).Session.Name + `","markers":[],` + fmt.Sprintf(history, "", "")[1:]
+		if string(body) != want {
+			t.Errorf("the history is\n%s\nwant\n%s", body, want)
+		}
+	})
+}
+
 func TestAHitThatMustNotStartASession(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		act  func(*padsRoom)
@@ -136,6 +170,7 @@ func TestAHitThatMustNotStartASession(t *testing.T) {
 }
 
 func TestThePageSaysWhenThePadsDontWork(t *testing.T) {
+	t.Parallel()
 	const patient = 6 * second
 	cases := []struct {
 		name string
@@ -200,6 +235,7 @@ func TestThePageSaysWhenThePadsDontWork(t *testing.T) {
 // Without spec.live, somebody who plays the piano doesn't light the screen today, and
 // the pads change nothing about that.
 func TestWhatLightsAScreenWithPads(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name            string
 		live            *recording.Live
@@ -243,6 +279,7 @@ func TestWhatLightsAScreenWithPads(t *testing.T) {
 
 // The keyboard repeats the note of a pad that somebody holds, or somebody drums on it.
 func TestARollOnThePadForTheSpaceBarIsOneHit(t *testing.T) {
+	t.Parallel()
 	for _, every := range []time.Duration{100 * time.Millisecond, 250 * time.Millisecond, 600 * time.Millisecond} {
 		t.Run(every.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -263,6 +300,7 @@ func TestARollOnThePadForTheSpaceBarIsOneHit(t *testing.T) {
 
 // The status of a Recorder with pads doesn't change by itself, also not with each hit.
 func TestAHitWritesNothingToTheRecorder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newPadsRoom(t)
 		before := r.version()
@@ -284,6 +322,7 @@ func (r *padsRoom) version() (version any) {
 // Nothing of a Recorder without pads is another than before, also when somebody plays
 // the notes of pads.
 func TestARecorderWithoutPadsHasNoneOfIt(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newPadsRoom(t, func(p *recording.Recorder) { p.Spec.Pads, p.Spec.Live = nil, &recording.Live{Notes: true} })
 		r.hits(40)
@@ -315,6 +354,7 @@ func TestARecorderWithoutPadsHasNoneOfIt(t *testing.T) {
 }
 
 func TestAnEditOfThePadsAppliesAtOnce(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newPadsRoom(t)
 		r.api.edit(recordersKind, practiceKey, func(p object) {
@@ -360,6 +400,7 @@ func addPads(node string) func(*studio.Studio) {
 }
 
 func TestTheListenerOfThePads(t *testing.T) {
+	t.Parallel()
 	onPads := func(r *recording.Recorder) { r.Spec.Pads = &recording.Pads{Port: "pads", Channel: padChannel} }
 	withNotes := func(r *recording.Recorder) { showing(false, true)(r) }
 	cases := []struct {
@@ -411,6 +452,7 @@ func TestTheListenerOfThePads(t *testing.T) {
 // The claim of the notes stays the same, so nobody misses a note when somebody adds
 // the pads.
 func TestThePadsChangeNothingForTheNotes(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth(addPads("node-1"))
@@ -427,6 +469,7 @@ func TestThePadsChangeNothingForTheNotes(t *testing.T) {
 }
 
 func TestPadsReady(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		studio func(*studio.Studio)
@@ -463,6 +506,7 @@ func TestPadsReady(t *testing.T) {
 }
 
 func TestARefusedListenerOfThePadsIsExplained(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addSynth()

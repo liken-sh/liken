@@ -17,7 +17,7 @@ pub struct Tempo {
 
 /// The slowest tempo has 4 ticks in a second when a beat is a sixteenth. A
 /// follower takes a clock for gone that sends nothing for half a second.
-const TEMPOS: std::ops::RangeInclusive<f64> = 40.0..=240.0;
+const TEMPOS: std::ops::RangeInclusive<f64> = 40.0..=480.0;
 
 const MOST_BEATS: u8 = 32;
 
@@ -34,7 +34,7 @@ impl Tempo {
     fn check(&self) -> Result<(), Invalid> {
         if !TEMPOS.contains(&self.beats_per_minute) {
             return Err(Invalid::new(format!(
-                "beatsPerMinute: got {}, want 40 to 240",
+                "beatsPerMinute: got {}, want 40 to 480",
                 self.beats_per_minute
             )));
         }
@@ -264,7 +264,11 @@ mod tests {
             ),
             (
                 r#"{"do":"change","beatsPerMinute":39,"beats":4,"unit":4}"#,
-                "beatsPerMinute: got 39, want 40 to 240",
+                "beatsPerMinute: got 39, want 40 to 480",
+            ),
+            (
+                r#"{"do":"change","beatsPerMinute":481,"beats":6,"unit":8}"#,
+                "beatsPerMinute: got 481, want 40 to 480",
             ),
             (
                 r#"{"do":"change","beatsPerMinute":96,"beats":4,"unit":3}"#,
@@ -278,5 +282,7 @@ mod tests {
             let refused = Command::parse(line.as_bytes()).unwrap_err().to_string();
             assert!(refused.contains(why), "{line}: {refused}");
         }
+        let fastest = br#"{"do":"change","beatsPerMinute":480,"beats":6,"unit":8}"#;
+        assert!(Command::parse(fastest).is_ok());
     }
 }

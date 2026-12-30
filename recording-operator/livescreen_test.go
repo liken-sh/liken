@@ -103,6 +103,7 @@ func (r *liveRoom) all() []picture {
 }
 
 func TestTheLiveScreenShowsTheMixerAndTheInstrument(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Levels: true, Notes: true}, "0s")
 		r.sends("Ch11", -18.04, 100*time.Millisecond)
@@ -126,6 +127,7 @@ func TestTheLiveScreenShowsTheMixerAndTheInstrument(t *testing.T) {
 }
 
 func TestASynthesizerThatPlaysOnePatch(t *testing.T) {
+	t.Parallel()
 	var player synthesizer
 	body := `{"metadata":{"name":"jv-2080"},"status":{"mode":"Patch","selection":{"group":"PR-C","number":47,"name":"Glass Bells","channel":2},"conditions":[{"type":"Reachable","status":"True"}]}}`
 	if err := json.Unmarshal([]byte(body), &player); err != nil {
@@ -146,6 +148,7 @@ func TestASynthesizerThatPlaysOnePatch(t *testing.T) {
 // A note is on the screen's own clock, whatever the listener's clock says,
 // and one that is over by the time of the line is there all the same.
 func TestEveryNoteReachesTheScreen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Notes: true}, "0s")
 		before := len(r.all())
@@ -178,6 +181,7 @@ func TestEveryNoteReachesTheScreen(t *testing.T) {
 
 // A note that isn't saved must not look like a part of the session.
 func TestTheScreenKnowsWhichNotesAreSaved(t *testing.T) {
+	t.Parallel()
 	elsewhere := func(s *studio.Studio) { s.Status.Instruments[0].Ports[0].Node = "node-2" }
 	silent := strings.Replace(notesSaved, `"capturing":true,"count"`, `"capturing":false,"reason":"PortMissing","message":"The port keys is gone","count"`, 1)
 	cases := []struct {
@@ -224,6 +228,7 @@ func TestTheScreenKnowsWhichNotesAreSaved(t *testing.T) {
 
 // The Studio can get another keyboard while a session lasts.
 func TestAKeyboardThatTheSessionDoesntKnowIsntSaved(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Notes: true}, "0s")
 		r.startSession()
@@ -241,6 +246,7 @@ func TestAKeyboardThatTheSessionDoesntKnowIsntSaved(t *testing.T) {
 
 // A key that is down when the listener dies would sound forever.
 func TestAHeldNoteEndsWithTheListener(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Notes: true}, "0s")
 		r.plays(keysLine(800000, "[60,96,799990,null]"))
@@ -259,6 +265,7 @@ func TestAHeldNoteEndsWithTheListener(t *testing.T) {
 // A state goes out at once, also right after a line, and levels come at
 // most 20 times a second.
 func TestAPressIsNeverLate(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Levels: true, Notes: true}, "0s")
 		r.reach()
@@ -287,6 +294,7 @@ func TestAPressIsNeverLate(t *testing.T) {
 
 // The highest of several levels is the one that shows a clip.
 func TestALineHasTheHighestPeakSinceTheLast(t *testing.T) {
+	t.Parallel()
 	var l loudness
 	for _, peaks := range [][]float64{{-20, -30}, {-0.05, -40}, {-25, -35}} {
 		l.add(measured(peaks, []float64{-10, -20}))
@@ -310,6 +318,7 @@ func TestALineHasTheHighestPeakSinceTheLast(t *testing.T) {
 // While a recorder measures, the mixer isn't asked, and afterwards it is
 // again.
 func TestTheRecorderTakesOverTheLevels(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Levels: true}, "0s")
 		if r.mixer.Open() != 1 {
@@ -339,6 +348,7 @@ func TestTheRecorderTakesOverTheLevels(t *testing.T) {
 }
 
 func TestWhatLightsTheLiveScreen(t *testing.T) {
+	t.Parallel()
 	both := recording.Live{Levels: true, Notes: true}
 	cases := []struct {
 		name string
@@ -375,6 +385,7 @@ func TestWhatLightsTheLiveScreen(t *testing.T) {
 // Other sound keeps a lit screen on for as long as it lasts. A fade below
 // soundStarts still counts until soundEnds.
 func TestSoundKeepsALitScreenOn(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		then float64
@@ -401,6 +412,7 @@ func TestSoundKeepsALitScreenOn(t *testing.T) {
 
 // A dark screen shows nothing, so its lines come once a second.
 func TestADarkScreenGetsFewLines(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{Levels: true}, "1m")
 		wait(2 * time.Minute)
@@ -419,6 +431,7 @@ func TestADarkScreenGetsFewLines(t *testing.T) {
 // The offset of two clocks is the smallest that was seen, because every
 // line comes a little late.
 func TestTheClockTrustsTheFastestLine(t *testing.T) {
+	t.Parallel()
 	var c remoteClock
 	at := time.Now()
 	for _, delay := range []time.Duration{40, 3, 90} {
@@ -438,6 +451,7 @@ func TestTheClockTrustsTheFastestLine(t *testing.T) {
 }
 
 func TestTheOverviewHasTheSessionAndItsMarkers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t)
 		ask := func(want int) string {
@@ -486,11 +500,35 @@ func TestTheOverviewHasTheSessionAndItsMarkers(t *testing.T) {
 // The Recorder decides what is watched and read. Without spec.live, the
 // screen's account has no access to either kind.
 func TestWithoutLiveNothingListens(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLiveRoom(t, recording.Live{}, "0s")
 		got := r.picture(t)
 		if got.Live || got.Instruments != nil || r.mixer.Dials() != 0 {
 			t.Errorf("the line is %s, and the mixer has %d connections, want nothing live", r.line(t), r.mixer.Dials())
+		}
+	})
+}
+
+// From the watch of the Sequencers to the line for the screen.
+func TestThePartOfDrumsOnAnotherClock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newLiveRoom(t, recording.Live{Notes: true}, "0s")
+		r.api.edit(synthesizersKind, "jv-2080", func(o object) {
+			var parts []any
+			for number := 1; number <= 16; number++ {
+				parts = append(parts, object{"number": number, "channel": number, "patch": object{"group": "PR-A", "number": number, "name": fmt.Sprint("Sound ", number)}, "level": 100, "pan": 0, "output": "Mix"})
+			}
+			o["status"].(object)["parts"] = parts
+		})
+		r.api.edit(recordersKind, practiceKey, func(o object) { o["spec"].(object)["clock"] = object{"name": "desk", "playback": "computer"} })
+		other := drumsObject("another")
+		other["spec"].(object)["plays"] = object{"synthesizer": "jv-2080", "channel": 10}
+		r.api.put(sequencersKind, other)
+		wait(5 * second)
+		if got := shownParts(r.picture(t).Instruments[0]); got != "[10]" {
+			t.Errorf("the drums on another clock play part 10, and the page has the parts %s", got)
 		}
 	})
 }

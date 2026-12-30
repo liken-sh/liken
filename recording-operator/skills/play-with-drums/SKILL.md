@@ -102,9 +102,9 @@ the next beat 1.
 | `J` | Starts the beat. While it runs, stops it at the end of the bar. A second press within 0.7 seconds does nothing. |
 | `[` `]` | Plays another pattern, of those that fit the meter. |
 | `shift` with `[` `]` | Goes to the first pattern of another style. |
-| `−` `=` | Makes the beat slower or faster by 1 beat a minute, or by 10 with `shift`. |
+| `−` `=` | Makes the beat slower or faster by 1 beat a minute, or by 10 with `shift`. It goes from 40 to 240, and in 6/8 to 480. |
 | `B` | Tap the tempo: press it on each beat, at least twice. |
-| `R` | Goes to the next meter: 4/4, 3/4, 6/8, 2/4. In 6/8 the tempo counts eighths. |
+| `R` | Goes to the next meter: 4/4, 3/4, 6/8, 2/4. The speed of the music stays the same. |
 | `↑` `↓` | Selects another row. |
 | `M`, or the digit of a row | Mutes that row, or ends its mute. |
 | `/` | Shows all keys. |
@@ -114,9 +114,14 @@ the pads of a MIDI keyboard do this too. The usual ones have `J`, `B`, and `]`. 
 of the pad for `J`, wait 0.7 seconds before you hit it again.
 
 **With several `Sequencer`s that have patterns,** such as drums and a bass, `[` and `]`
-change the one that you changed last, or the first one. Every other one that plays a
+change the one that you changed last. Before you changed one, they change the one on MIDI
+channel 10, where drums usually are, or the first one if none is there. Every other one that plays a
 pattern of the same name goes along, if it has the new pattern too. To change only one,
 select its row first.
+
+**In 6/8 the tempo counts eighths,** and two of them last as long as one beat in 4/4. So
+`R` doubles the number on the way to 6/8, and halves it after that: 100 in 4/4 is 200 in
+6/8, and 100 again in 2/4.
 
 The keys for the tempo and the meter work only while the beat runs. A new pattern, a new
 meter, and a mute begin with the next bar, and a new tempo with the next beat. The
@@ -166,8 +171,10 @@ runs without a token and without privileges.
 | What the screen says | What to do |
 | --- | --- |
 | `The clock can't start.` and a reason | Do what the reason says. The condition `ClockReady` has it too. |
+| `The screen can't see it` after `J` | The beat starts and stops all the same. The operator can't reach the program that sends it, and [Troubleshoot a session](https://liken.sh/recording/docs/guides/troubleshoot/#the-midi-clock-doesnt-start) says what to do for `ConductorUnreachable`. |
+| `The clock stops when its program answers again` | Wait some seconds. The program that passes your keys on is connecting to the one that sends the beat. If the beat goes on, press `J` again. |
 | `The clock starts, but nothing plays on it.` | Declare a `Sequencer` whose `clock` is the name of the `MidiClock`, in the namespace of the `Recorder`. |
-| No row for a `Sequencer` | Compare its `spec.clock` and its namespace with the ones of the `Recorder`. |
+| No row for a `Sequencer` | Compare its `spec.clock` and its namespace with the ones of the `Recorder`. If they are the same, look in the screen's log for `the pod may not read them`. |
 | `no synthesizer has the name` | Correct `spec.plays.synthesizer`, or declare the `Synthesizer`. |
 | `a MIDI port is missing` or `several MIDI ports match` | Connect the instrument, or correct the selectors in `spec.plays` and `spec.hears`. The `Ready` condition says which one. |
 | `has no sound on MIDI channel 10` | Select a sound of the synthesizer with a part on this channel. |

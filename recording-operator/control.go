@@ -391,7 +391,7 @@ func (c *control) hear() {
 			}
 		}
 	}
-	c.overview.show(c.seen.shown, c.heard.state)
+	c.overview.show(c.seen.shown, c.heard.state, wirePads(c.seen.recorder, c.wired()))
 	if state := c.heard.state; state != nil {
 		c.seconds, c.gaps = lengthOf(*state), state.Gaps
 	}

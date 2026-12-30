@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 )
@@ -78,6 +79,9 @@ type notebook struct {
 
 	// playedAt is when a key last went down or up.
 	playedAt time.Time
+	// touched has when that was on each port that has a device now. Nobody knows what
+	// was before the port or the connection came, so it begins with that time.
+	touched map[string]time.Time
 }
 
 type notedNote struct {
@@ -87,7 +91,7 @@ type notedNote struct {
 }
 
 func newNotebook(began time.Time) *notebook {
-	return &notebook{began: began, notes: map[noteKey]*notedNote{}}
+	return &notebook{began: began, notes: map[noteKey]*notedNote{}, touched: map[string]time.Time{}}
 }
 
 func milliseconds(d time.Duration) float64 { return float64(d/(100*time.Microsecond)) / 10 }
@@ -108,7 +112,8 @@ func (b *notebook) hear(line heardNotes, arrival time.Time) {
 	local := func(remote float64) float64 {
 		return min(milliseconds(b.clock.local(fromMilliseconds(remote))), present)
 	}
-	played := func(remote float64) {
+	played := func(port string, remote float64) {
+		b.touched[port] = arrival
 		if fromMilliseconds(line.Now-remote) < playedLately {
 			b.playedAt = arrival
 		}
@@ -118,6 +123,9 @@ func (b *notebook) hear(line heardNotes, arrival time.Time) {
 	b.ports, b.ended = line.Ports, map[noteKey]bool{}
 	sounding := map[noteKey]bool{}
 	for _, port := range line.Ports {
+		if _, known := b.touched[port.Name]; !known {
+			b.touched[port.Name] = arrival
+		}
 		for _, channel := range port.Channels {
 			for _, note := range channel.Notes {
 				key := noteKey{port.Name, channel.Channel, note.number, note.start}
@@ -131,17 +139,20 @@ func (b *notebook) hear(line heardNotes, arrival time.Time) {
 					}
 					held = &notedNote{heardNote: heardNote{number: note.number, velocity: note.velocity, start: local(note.start)}}
 					b.notes[key] = held
-					played(note.start)
+					played(port.Name, note.start)
 				}
 				if note.end == nil {
 					sounding[key] = true
 				} else if held.end == nil {
 					held.end = new(max(local(*note.end), held.start))
-					played(*note.end)
+					played(port.Name, *note.end)
 				}
 			}
 		}
 	}
+	maps.DeleteFunc(b.touched, func(name string, _ time.Time) bool {
+		return !slices.ContainsFunc(line.Ports, func(p heardPortNotes) bool { return p.Name == name && p.Connected })
+	})
 	// A line has every key that is down, so the end of the others got lost.
 	for key, held := range b.notes {
 		if held.end == nil && !sounding[key] {
@@ -158,6 +169,7 @@ func (b *notebook) close(at time.Time) {
 		}
 	}
 	b.ports, b.ended, b.clock = nil, nil, remoteClock{}
+	clear(b.touched)
 }
 
 // view returns what a line has now of some ports, with one entry for each
@@ -214,6 +226,30 @@ func (b *notebook) sent(now time.Time) {
 			delete(b.notes, key)
 		}
 	}
+}
+
+// isUntouched reports whether it's known that nobody plays on some ports: each one has
+// a device, no key and no pedal is down there, and none moved for a while.
+func (b *notebook) isUntouched(ports []string, now time.Time) bool {
+	for _, name := range ports {
+		at, known := b.touched[name]
+		if !known || now.Sub(at) < keyRings || b.holds(name) {
+			return false
+		}
+	}
+	return len(ports) > 0
+}
+
+// holds reports whether a key or the sustain pedal is down.
+func (b *notebook) holds(port string) bool {
+	for key, note := range b.notes {
+		if key.port == port && note.end == nil {
+			return true
+		}
+	}
+	return slices.ContainsFunc(b.ports, func(p heardPortNotes) bool {
+		return p.Name == port && slices.ContainsFunc(p.Channels, func(c heardChannel) bool { return c.Controllers["64"] >= 64 })
+	})
 }
 
 // connected reports whether one of the ports has a device, and whether that

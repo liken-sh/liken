@@ -21,6 +21,7 @@ func (e *evening) sections() string {
 
 // Bars are 2.4 seconds, and the song ends after 47.4.
 func TestTheKeysOfThePlace(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -76,6 +77,7 @@ func TestTheKeysOfThePlace(t *testing.T) {
 }
 
 func TestAnArrowJumpsInTheRunThatPlays(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	e.key("enter")
 	e.until(5)
@@ -87,6 +89,7 @@ func TestAnArrowJumpsInTheRunThatPlays(t *testing.T) {
 }
 
 func TestAHeldArrowGetsFaster(t *testing.T) {
+	t.Parallel()
 	e := opened(t, oldSong("", 400, "guitar"))
 	e.key("right")
 	steps := []int64{}
@@ -106,6 +109,7 @@ func TestAHeldArrowGetsFaster(t *testing.T) {
 }
 
 func TestTheKeysOfTheClick(t *testing.T) {
+	t.Parallel()
 	quiet := func(e *evening) {
 		e.p.song.base.Spec.Click, e.p.song.base.Spec.Grid = nil, nil
 		e.f.songs[0] = e.p.song.base
@@ -118,7 +122,13 @@ func TestTheKeysOfTheClick(t *testing.T) {
 		{"slower and faster", func(e *evening) { e.key("-", "-", "=") }, "99 bpm, recorded at 100"},
 		{"by ten", func(e *evening) { e.key("shift+=", "shift+=") }, "120 bpm, recorded at 100"},
 		{"as slow as it gets", func(e *evening) { e.key("shift+-", "shift+-", "shift+-", "shift+-", "shift+-", "shift+-", "shift+-") }, "40 bpm, recorded at 100"},
+		{"as fast as it gets", func(e *evening) { e.key(slices.Repeat([]string{"shift+="}, 20)...) }, "240 bpm, recorded at 100"},
+		{"as fast as it gets in eighths", func(e *evening) { e.key(append([]string{"r", "r"}, slices.Repeat([]string{"shift+="}, 40)...)...) }, "480 bpm, recorded at 100"},
 		{"back to the layers", func(e *evening) { e.key("-", "g") }, "100 bpm, 4/4"},
+		{"back to layers with a fraction", func(e *evening) {
+			e.p.song.base.Spec.Grid.BeatsPerMinute, e.f.songs[0] = 72.5, e.p.song.base
+			e.key("g")
+		}, "72.5 bpm, 4/4"},
 		{"the beats of a bar", func(e *evening) { e.key("r", "r") }, "100 bpm, 6/8"},
 		{"all the beats of a bar", func(e *evening) { e.key("r", "r", "r", "r") }, "100 bpm, 4/4"},
 		{"one tap", func(e *evening) { e.key("b") }, "tap again"},
@@ -157,6 +167,7 @@ func TestTheKeysOfTheClick(t *testing.T) {
 }
 
 func TestTheKeyOfTheCountIn(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	e.key("k")
 	if got := e.song().Spec.Click.CountInBars; got != 2 || e.p.note != "count-in: 2 bars" {
@@ -169,6 +180,7 @@ func TestTheKeyOfTheCountIn(t *testing.T) {
 }
 
 func TestTheKeysOfATake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -201,6 +213,7 @@ func TestTheKeysOfATake(t *testing.T) {
 }
 
 func TestWhoIsHeard(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -249,6 +262,7 @@ func TestWhoIsHeard(t *testing.T) {
 }
 
 func TestTheOtherInputOfATake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		vocal float64
@@ -289,6 +303,7 @@ func TestTheOtherInputOfATake(t *testing.T) {
 // A new take has what somebody played this time. When a key said which inputs the
 // layer has, it has those.
 func TestSomebodySingsAlongInTheNextTake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		keys []string
@@ -316,6 +331,7 @@ func TestSomebodySingsAlongInTheNextTake(t *testing.T) {
 
 // Two inputs are both in the middle, and the page names them in every place.
 func TestATakeOfSomebodyWhoSingsAndPlays(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("bass")).saving()
 	e.key("space")
 	e.until(0)
@@ -345,6 +361,7 @@ func TestATakeOfSomebodyWhoSingsAndPlays(t *testing.T) {
 
 // The input stays wrong in one half otherwise.
 func TestTheOtherInputIsForBothHalvesOfABrokenTake(t *testing.T) {
+	t.Parallel()
 	song := withChorus("guitar")
 	song.Spec.Takes = append(song.Spec.Takes, oldTake("t2", "l1", 2, 20, "guitar"))
 	song.Spec.Takes[1].Over, song.Spec.Layers[0].Take = "t1", "t2"
@@ -359,6 +376,7 @@ func TestTheOtherInputIsForBothHalvesOfABrokenTake(t *testing.T) {
 }
 
 func TestANameThatSomebodyChoseStays(t *testing.T) {
+	t.Parallel()
 	song := withChorus("guitar")
 	song.Spec.Layers[0].Name = "the riff"
 	e := opened(t, song)
@@ -369,6 +387,7 @@ func TestANameThatSomebodyChoseStays(t *testing.T) {
 }
 
 func TestTheKeysOfTheNewLayerInATake(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar")).saving()
 	e.key("space")
 	e.until(0)
@@ -386,6 +405,7 @@ func TestTheKeysOfTheNewLayerInATake(t *testing.T) {
 }
 
 func TestEscLeavesInSteps(t *testing.T) {
+	t.Parallel()
 	e := guitarThen(t)
 	e.key("esc")
 	if stops := effectsOf[stopRecording](e); len(stops) != 1 || stops[0].UID != "uid-of-desk-2026-12-21-200102" || e.p.song == nil {
@@ -402,6 +422,7 @@ func TestEscLeavesInSteps(t *testing.T) {
 }
 
 func TestARecordingForASongThatIsClosedEnds(t *testing.T) {
+	t.Parallel()
 	e := newSongOpened(t)
 	e.key("space")
 	room := e.f.room
@@ -416,6 +437,7 @@ func TestARecordingForASongThatIsClosedEnds(t *testing.T) {
 }
 
 func TestAKeyBelongsToThePageThatSomebodySaw(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	k := keyNamed("enter")
 	k.page = e.p.id()
@@ -427,6 +449,7 @@ func TestAKeyBelongsToThePageThatSomebodySaw(t *testing.T) {
 }
 
 func TestSpaceOnTheSongsRecordsALayer(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	e.f.songs = []recording.Song{withChorus("guitar")}
 	e.key("enter", "space")
@@ -437,6 +460,7 @@ func TestSpaceOnTheSongsRecordsALayer(t *testing.T) {
 }
 
 func TestNoSongDuringASession(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	e.f.room = savedRoom{state: stateRecording, shown: &recording.Recording{}}
 	e.key("enter")
@@ -446,6 +470,7 @@ func TestNoSongDuringASession(t *testing.T) {
 }
 
 func TestTheLettersOfTheSections(t *testing.T) {
+	t.Parallel()
 	for number, want := range map[int]string{1: "A", 26: "Z", 27: "AA", 52: "AZ", 53: "BA"} {
 		song := recording.Song{Spec: recording.SongSpec{Sections: []recording.Section{{Letter: want}}}}
 		if got := sectionLetter(number); got != want || highestLetter(&song) != number {

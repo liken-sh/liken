@@ -154,6 +154,7 @@ func (d *songDesk) expectFailures(t *testing.T, want ...string) {
 }
 
 func TestANewSongAndItsFirstTake(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
 		d.create(aNewSong())
@@ -176,6 +177,7 @@ func TestANewSongAndItsFirstTake(t *testing.T) {
 }
 
 func TestEditsKeepTheirOrderAndThePageDoesNotJumpBack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		for beats := 97; beats <= 110; beats++ {
@@ -193,6 +195,7 @@ func TestEditsKeepTheirOrderAndThePageDoesNotJumpBack(t *testing.T) {
 }
 
 func TestAnEditAfterAConflictKeepsBothChanges(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.api.edit(songsKind, writtenKey, func(s object) { s["spec"].(object)["title"] = "Harbor Lights" })
@@ -204,6 +207,7 @@ func TestAnEditAfterAConflictKeepsBothChanges(t *testing.T) {
 
 // Both changes are in one list, which a patch replaces.
 func TestAnEditAfterAConflictInTheSameList(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		song := d.stored(t)
@@ -216,6 +220,7 @@ func TestAnEditAfterAConflictInTheSameList(t *testing.T) {
 }
 
 func TestAnEditLeavesAloneWhatThisProgramDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.api.edit(songsKind, writtenKey, func(s object) {
@@ -235,6 +240,7 @@ func TestAnEditLeavesAloneWhatThisProgramDoesNotKnow(t *testing.T) {
 }
 
 func TestEachEditHasItsResult(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
 		d.create(aNewSong())
@@ -252,6 +258,7 @@ func TestEachEditHasItsResult(t *testing.T) {
 }
 
 func TestAnEditThatChangesNothingSendsNothing(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.edit(tempo(96))
@@ -266,6 +273,7 @@ func TestAnEditThatChangesNothingSendsNothing(t *testing.T) {
 // A lost answer of a write that arrived must not add the take a second time, also
 // while the watch shows it already.
 func TestALostAnswerDoesNotMakeAnEditTwice(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.network.loseAnswers(true)
@@ -284,6 +292,7 @@ func TestALostAnswerDoesNotMakeAnEditTwice(t *testing.T) {
 }
 
 func TestALostAnswerDoesNotLoseANewSong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
 		d.network.loseAnswers(true)
@@ -298,6 +307,7 @@ func TestALostAnswerDoesNotLoseANewSong(t *testing.T) {
 }
 
 func TestTheEditOfATakeSurvivesAnAPIServerThatIsAway(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.network.fail(syscall.ECONNREFUSED)
@@ -324,6 +334,7 @@ func TestTheEditOfATakeSurvivesAnAPIServerThatIsAway(t *testing.T) {
 
 // A new song during an outage waits for as long as its take does.
 func TestASongWaitsForAnAPIServerWhenItHasATake(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name         string
 		add          func(*songDesk)
@@ -353,7 +364,8 @@ func TestASongWaitsForAnAPIServerWhenItHasATake(t *testing.T) {
 }
 
 func TestARefusedEdit(t *testing.T) {
-	const refusal = `{"kind":"Status","message":"Song x is invalid: spec.click.beatsPerMinute: must be at most 240"}`
+	t.Parallel()
+	const refusal = `{"kind":"Status","message":"Song x is invalid: spec.click.beatsPerMinute: must be at most 480"}`
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.network.reach(apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, refusal, http.StatusUnprocessableEntity) })))
@@ -372,6 +384,7 @@ func TestARefusedEdit(t *testing.T) {
 }
 
 func TestASongThatSomebodyDeleted(t *testing.T) {
+	t.Parallel()
 	const gone = "This song was deleted"
 	replace := func(d *songDesk) {
 		d.api.remove(songsKind, writtenKey)
@@ -408,6 +421,7 @@ func TestASongThatSomebodyDeleted(t *testing.T) {
 // The watch can bring an edit between its answer and the look of send for the
 // next one.
 func TestTheWatchDoesNotEndASendThatStillRuns(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		song := d.stored(t)
@@ -420,6 +434,7 @@ func TestTheWatchDoesNotEndASendThatStillRuns(t *testing.T) {
 }
 
 func TestTheWatchShowsTheEndOfASong(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := withSong(t)
 		d.edit(tempo(120))
@@ -430,6 +445,7 @@ func TestTheWatchShowsTheEndOfASong(t *testing.T) {
 }
 
 func TestANameThatAnotherSongHas(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		d := newSongDesk(t)
 		other := aNewSong()
@@ -450,6 +466,7 @@ func TestANameThatAnotherSongHas(t *testing.T) {
 // A write that is on its way when the pod ends still arrives, and control ends
 // also when the API server is away.
 func TestControlEndsDuringAnEdit(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error

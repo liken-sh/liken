@@ -13,7 +13,9 @@ package main
 //  3. Somebody who sings and plays at once is in the take with both. An input that
 //     was nearly as loud as the first one for some seconds belongs to it.
 //  4. An input that has the notes of an earlier layer hears the loudspeakers. It
-//     loses against any other one.
+//     loses against any other one. One whose sound was certainly a Sequencer's all the
+//     time (sequencersound.go) loses against one that somebody played for some
+//     seconds. A noise is shorter.
 //
 // The key i repairs a wrong answer, so a doubt never loses a take.
 
@@ -135,9 +137,9 @@ type trackTally struct {
 	// rose is in decibels times seconds, over the level beside the song, and
 	// roseInRoom over the one of a quiet room.
 	rose, roseInRoom float64
-	// up is how long somebody played.
-	up  time.Duration
-	top float64
+	// up is how long somebody played, and programUp how much of that a Sequencer did.
+	up, programUp time.Duration
+	top           float64
 	// notes counts the pitches, and echoes the ones that an earlier layer has at
 	// the same place.
 	notes, echoes int
@@ -224,13 +226,14 @@ func whoPlayed(rows []inputRow, heard tally) (take, also []string) {
 		rose, roseInRoom float64
 		up               time.Duration
 		top              float64
-		echo             bool
+		echo, program    bool
 		seconds          []heardSecond
 	}
 	var scores []score
 	for _, row := range rows {
 		each := score{name: row.name, top: math.Inf(-1)}
 		notes, echoes := 0, 0
+		var up, programUp time.Duration
 		for _, track := range row.tracks {
 			held := heard[track.name]
 			if held == nil {
@@ -240,11 +243,16 @@ func whoPlayed(rows []inputRow, heard tally) (take, also []string) {
 			each.up, each.top = max(each.up, held.up), max(each.top, held.top)
 			each.seconds = louder(each.seconds, held.seconds)
 			notes, echoes = notes+held.notes, echoes+held.echoes
+			up, programUp = up+held.up, programUp+held.programUp
 		}
 		each.echo = notes >= echoNotes && float64(echoes) >= echoShare*float64(notes)
+		each.program = programUp >= up
 		if !row.backing && each.up > 0 {
 			scores = append(scores, each)
 		}
+	}
+	if slices.ContainsFunc(scores, func(s score) bool { return !s.program && s.up >= alsoPlayed }) {
+		scores = slices.DeleteFunc(scores, func(s score) bool { return s.program })
 	}
 	if slices.ContainsFunc(scores, func(s score) bool { return !s.echo }) {
 		// Somebody can also play an earlier layer again, note for note.

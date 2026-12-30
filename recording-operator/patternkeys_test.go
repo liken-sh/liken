@@ -31,18 +31,20 @@ func (e *evening) changes() string {
 }
 
 func TestThePatternsThatChangeTogether(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		selected, changed, drums string
 		keys                     []string
 		want                     string
 	}{
-		"both have the next one":            {"", "", "straight-eighths", []string{"]"}, "bass medium-swing, drums medium-swing"},
-		"the next style":                    {"", "", "straight-eighths", []string{"shift+]"}, "bass medium-swing, drums medium-swing"},
-		"only one has the next one":         {"", "drums", "straight-eighths", []string{"]"}, "drums half-time"},
-		"and they meet again":               {"", "drums", "straight-eighths", []string{"]", "["}, "drums half-time, drums straight-eighths"},
-		"the style of the one changed last": {"", "drums", "straight-eighths", []string{"shift+]"}, "drums medium-swing, bass medium-swing"},
-		"they play different ones":          {"", "", "half-time", []string{"]"}, "bass medium-swing"},
-		"the drums play their usual one":    {"", "", "", []string{"]"}, "bass medium-swing, drums medium-swing"},
+		"both have the next one":            {"", "", "straight-eighths", []string{"["}, "drums medium-swing, bass medium-swing"},
+		"the next style":                    {"", "", "straight-eighths", []string{"shift+]"}, "drums medium-swing, bass medium-swing"},
+		"only one has the next one":         {"", "", "straight-eighths", []string{"]"}, "drums half-time"},
+		"and they meet again":               {"", "", "straight-eighths", []string{"]", "["}, "drums half-time, drums straight-eighths"},
+		"the one changed last":              {"", "bass", "straight-eighths", []string{"]"}, "bass medium-swing, drums medium-swing"},
+		"the style of the one changed last": {"", "bass", "straight-eighths", []string{"shift+]"}, "bass medium-swing, drums medium-swing"},
+		"they play different ones":          {"", "", "half-time", []string{"]"}, "drums medium-swing"},
+		"the drums play their usual one":    {"", "", "", []string{"["}, "drums medium-swing, bass medium-swing"},
 		"a selected one changes alone":      {"drums", "", "straight-eighths", []string{"shift+]"}, "drums medium-swing"},
 		"a selected one has no other":       {"click", "", "straight-eighths", []string{"]"}, "click every-beat"},
 	} {
@@ -63,8 +65,21 @@ func TestThePatternsThatChangeTogether(t *testing.T) {
 	}
 }
 
+// Drums are on MIDI channel 10 by an old custom. Without a program there, the first
+// one by its name changes.
+func TestTheBracketsWithoutDrumsOnChannel10(t *testing.T) {
+	t.Parallel()
+	e := withBass(t)
+	e.f.clock.sequencers[2].Spec.Plays.Channel = 9
+	e.key("]")
+	if got := e.changes(); got != "bass medium-swing, drums medium-swing" {
+		t.Errorf("the key wrote %q", got)
+	}
+}
+
 // Somebody selected the drums, changed them, and left the row.
 func TestTheBracketsStayWithTheOneThatWasChangedLast(t *testing.T) {
+	t.Parallel()
 	e := withBass(t)
 	e.p.sequencer = "drums"
 	e.key("]")
@@ -76,8 +91,10 @@ func TestTheBracketsStayWithTheOneThatWasChangedLast(t *testing.T) {
 }
 
 func TestTheHelpSaysWhatTheBracketsChange(t *testing.T) {
-	for selected, want := range map[string]string{"": "another pattern for bass and drums", "drums": "another pattern for drums"} {
+	t.Parallel()
+	for selected, want := range map[string]string{"": "another pattern for drums and bass", "drums": "another pattern for drums"} {
 		e := withBass(t)
+		e.f.clock.sequencers[0].Status.Patterns = drumPatterns()
 		e.p.sequencer = selected
 		e.key("/")
 		help := e.drawn().Help
@@ -88,6 +105,7 @@ func TestTheHelpSaysWhatTheBracketsChange(t *testing.T) {
 }
 
 func TestWhatARowSaysWhenItsPatternDoesntFit(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		beats    int
 		stands   bool
@@ -120,6 +138,7 @@ func TestWhatARowSaysWhenItsPatternDoesntFit(t *testing.T) {
 
 // The status is behind the key for a moment.
 func TestARowWhoseNewPatternFitsHasNoFault(t *testing.T) {
+	t.Parallel()
 	e := jamming(t)
 	e.f.clock.wanted.Beats, e.f.clock.wanted.Unit = 3, 4
 	e.unready("drums", "MeterNotPlayed", "It plays 4/4 only")
@@ -132,6 +151,7 @@ func TestARowWhoseNewPatternFitsHasNoFault(t *testing.T) {
 }
 
 func TestMOnARowThatVanishedDoesNothing(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	e.p.sequencer = "drums"
 	e.f.clock.sequencers = e.f.clock.sequencers[:1]

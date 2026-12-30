@@ -6,7 +6,6 @@ package main
 // spec.clock has none of this.
 
 import (
-	"math"
 	"strconv"
 	"time"
 	"unicode"
@@ -47,16 +46,19 @@ type clockFacts struct {
 	sequencers []sequencer
 	kind       kindSeen
 
-	// sounds means that a person can be making a sound, and playedAt is when a
-	// key of a keyboard last moved.
-	sounds   bool
-	playedAt time.Time
+	// sounds means that a person can be making a sound, and playedAt is when a key of
+	// a keyboard last moved. bySequencers has the tracks whose sound is certainly a
+	// Sequencer's (sequencersound.go).
+	sounds       bool
+	playedAt     time.Time
+	bySequencers []string
 }
 
 // heard returns what the clock does. Without a connection to the conductor, the
-// status has it a little later, and without the bar.
+// status has it a little later, and without the bar. The operator can lose the
+// conductor at the same time.
 func (c clockFacts) heard() conductorHearing {
-	if c.conductor.state != "" || c.status == nil {
+	if c.conductor.state != "" && c.conductor.lostAt.IsZero() || c.status == nil {
 		return c.conductor
 	}
 	heard := conductorHearing{state: clockStopped, run: c.status.StartAt, reason: c.status.Reason, message: c.status.Message, tempo: c.status.Tempo, bar: -1}
@@ -64,6 +66,18 @@ func (c clockFacts) heard() conductorHearing {
 		heard.state = clockRunning
 	}
 	return heard
+}
+
+// isUnseen reports that nobody knows what the clock does. Its keys only write fields
+// of the Recorder, so they work all the same.
+func (c clockFacts) isUnseen() bool {
+	return c.heard().state == "" && c.ready.Reason == reasonConductorUnreachable
+}
+
+// stopsWithJ reports whether J stops the clock. Of an unseen one, only the last start
+// is known.
+func (c clockFacts) stopsWithJ() bool {
+	return c.heard().goes() || c.isUnseen() && c.wanted.StartAt != ""
 }
 
 // tempo is the one that somebody chose, or the usual one.
@@ -77,7 +91,7 @@ func (c clockFacts) tempo() recording.Tempo {
 // roomClock is the state of the page about the clock.
 type roomClock struct {
 	// until ends the wait of J, and is zero while nobody waits. stops means that J was
-	// to stop the clock, and run is the startAt of a start.
+	// to stop the clock, and run is the startAt of a start until the clock ran.
 	until time.Time
 	stops bool
 	run   string
@@ -90,6 +104,10 @@ type roomClock struct {
 
 	// changed is the Sequencer whose pattern a key changed last.
 	changed string
+
+	// meterFrom is the tempo from before R, and meterTo what the last R made of it.
+	// So R leads back to it, also when a tempo on the way was at its limit.
+	meterFrom, meterTo recording.Tempo
 
 	taps []time.Time
 	// usedAt is when there was last a sign of somebody.
@@ -135,10 +153,7 @@ func (p *pages) clockActions(f facts, actions map[string]action) {
 		}
 	}
 	actions["-"], actions["="], actions["b"] = step(-1), step(1), p.tapClock
-	actions["r"] = func(f facts, _ keyPress) {
-		beats, unit := nextMeter(f.clock.tempo().Beats)
-		p.do(writeClock{Fields: map[string]any{"beats": beats, "unit": unit}, Quiet: clockQuiet})
-	}
+	actions["r"] = p.changeMeter
 }
 
 // pressClock starts the clock, or stops it at the end of the bar. The start is the
@@ -148,15 +163,23 @@ func (p *pages) pressClock(f facts, _ keyPress) {
 	if f.now.Before(p.clock.deafUntil) {
 		return
 	}
-	if f.clock.heard().goes() {
-		// Without the conductor, the end of the last bar is the first sign.
-		tempo := f.clock.tempo()
-		bar := time.Duration(float64(tempo.Beats) * 60 / tempo.BeatsPerMinute * float64(time.Second))
+	if f.clock.stopsWithJ() {
+		// Without the conductor, the end of the last bar is the first sign. That bar can
+		// have the tempo from before the last key.
+		bar := max(lengthOfBar(f.clock.tempo()), lengthOfBar(f.clock.heard().tempo))
 		p.clock.until, p.clock.stops, p.clock.deafUntil = f.now.Add(bar+clockPatience), true, f.now.Add(twicePressed)
 		p.do(writeClock{Fields: map[string]any{"startAt": nil}})
+		switch {
+		case f.clock.isUnseen():
+			p.complain(f, "The clock stops at the end of the bar, if it runs. "+cantSeeClock)
+		case f.clock.conductor.deaf:
+			p.complain(f, "The clock stops when its program answers again")
+		}
 		return
 	}
-	if ready := f.clock.ready; ready.Status != conditions.True {
+	// An operator that can't reach the conductor says that it isn't ready, and the
+	// conductor reads the Recorder all the same.
+	if ready := f.clock.ready; ready.Status != conditions.True && ready.Reason != reasonConductorUnreachable {
 		p.complain(f, cantStartClock(ready))
 		return
 	}
@@ -165,6 +188,8 @@ func (p *pages) pressClock(f facts, _ keyPress) {
 	p.clock.deafUntil = f.now.Add(twicePressed)
 	p.do(writeClock{Fields: map[string]any{"startAt": run, "stopImmediately": nil}})
 	switch {
+	case f.clock.isUnseen():
+		p.complain(f, "The clock starts. "+cantSeeClock)
 	case f.clock.kind == kindMissing:
 		p.complain(f, "The clock starts, but nothing plays on it. Install midi-operator, and create a Sequencer")
 	case f.clock.kind == kindThere && len(f.clock.sequencers) == 0:
@@ -173,6 +198,9 @@ func (p *pages) pressClock(f facts, _ keyPress) {
 		p.complain(f, "The song from the phone sends no beat, so the drums and the click don't follow it")
 	}
 }
+
+// cantSeeClock is for a clock that starts and stops as always, and says nothing.
+const cantSeeClock = "The screen can't see it: the condition ClockReady says why"
 
 func cantStartClock(ready conditions.Condition) string {
 	if ready.Message == "" {
@@ -185,8 +213,29 @@ func cantStartClock(ready conditions.Condition) string {
 }
 
 func (p *pages) setClockTempo(f facts, beatsPerMinute float64, quiet time.Duration) {
-	beatsPerMinute = min(max(math.Round(beatsPerMinute), slowestTempo), fastestTempo)
+	now := f.clock.tempo()
+	beatsPerMinute = tempoOfKeys(beatsPerMinute, now.BeatsPerMinute, now.Unit)
+	// Somebody chose another speed, so R doesn't lead back to the one of before.
+	p.clock.meterTo = recording.Tempo{}
 	p.do(writeClock{Fields: map[string]any{"beatsPerMinute": beatsPerMinute}, Quiet: quiet})
+}
+
+// changeMeter goes to the next meter. An eighth stays as long as it was, because the
+// music goes on at its speed, so the number changes where the beats become others.
+func (p *pages) changeMeter(f facts, _ keyPress) {
+	now, c := f.clock.tempo(), &p.clock
+	if now != c.meterTo {
+		c.meterFrom = now
+	}
+	next := recording.Tempo{}
+	next.Beats, next.Unit = nextMeter(now.Beats)
+	next.BeatsPerMinute = min(max(c.meterFrom.BeatsPerMinute*float64(next.Unit)/float64(c.meterFrom.Unit), slowestTempo), fastestTempo)
+	fields := map[string]any{"beats": next.Beats, "unit": next.Unit}
+	if next.BeatsPerMinute != now.BeatsPerMinute {
+		fields["beatsPerMinute"] = next.BeatsPerMinute
+	}
+	c.meterTo = next
+	p.do(writeClock{Fields: fields, Quiet: clockQuiet})
 }
 
 // tapClock sets the tempo from the time between the taps. It is written when the
@@ -220,7 +269,7 @@ func (p *pages) muteSequencer(s sequencer) {
 // leaveClock stops the clock at once for a song that somebody opens, because the
 // count-in of the song can follow right away.
 func (p *pages) leaveClock(f facts) {
-	if p.clockGoes(f) {
+	if p.clockGoes(f) || f.clock.wanted != nil && f.clock.stopsWithJ() {
 		p.stopClockNow()
 	}
 }
@@ -248,11 +297,16 @@ func (p *pages) followClock(f facts) {
 	if heard.reason != "" && !heard.goes() {
 		fault = heard.run + " " + heard.reason
 	}
-	news := fault != "" && fault != c.fault && c.looked
+	// The answer to J can come long after the wait, when nobody heard the clock.
+	ours := c.run != "" && !c.stops && heard.run == c.run
+	news := fault != "" && fault != c.fault && (c.looked || ours)
 	if heard.reason == "StartExpired" || heard.reason == "StartTooEarly" {
 		// A conductor that begins refuses the start of an earlier day too, and nobody
 		// waits for that one.
-		news = news && c.waits() && !c.stops && heard.run == c.run
+		news = news && ours
+	}
+	if heard.goes() && heard.run == c.run {
+		c.run = ""
 	}
 	if heard.state != "" {
 		c.fault, c.looked = fault, true
@@ -267,6 +321,8 @@ func (p *pages) followClock(f facts) {
 		// Also when it was somebody else's start.
 		c.until = time.Time{}
 	case f.now.Before(c.until):
+	case f.clock.isUnseen() || !heard.lostAt.IsZero():
+		c.until = time.Time{} // Nobody knows whether it did.
 	case c.stops:
 		c.until = time.Time{}
 		p.complain(f, "The clock didn't stop. Press J to try again")
@@ -357,7 +413,7 @@ func (p *pages) sequencerRow(f facts, s sequencer, cap string, lit bool) picture
 func (p *pages) clockFoot(f facts, page *picturedPage, actions map[string]action) {
 	page.hint(actions["["] != nil, "[ ]", "pattern")
 	does := "start the clock"
-	if f.clock.heard().goes() {
+	if f.clock.stopsWithJ() {
 		does = "stop the clock"
 	}
 	page.hint(actions["j"] != nil, "j", does)
@@ -368,7 +424,7 @@ func (p *pages) clockHelp(f facts) []keyWords {
 		return nil
 	}
 	starts := "start the clock, with one bar to count in"
-	if f.clock.heard().goes() {
+	if f.clock.stopsWithJ() {
 		starts = "stop the clock at the end of the bar"
 	}
 	return []keyWords{

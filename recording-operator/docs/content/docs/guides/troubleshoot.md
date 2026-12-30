@@ -272,7 +272,7 @@ These need you first:
 | `OutboxMissing` | The outbox claim doesn't exist. See [The outbox claim is gone](#the-outbox-claim-is-gone). |
 | `Missing` | One or more files of the session are in neither place, or the outbox has no directory of the session at all, or the `Job` can't confirm that they are in the archive. Did somebody replace the outbox claim or delete files? Compare the archive's directory with `status.snapshot.tracks`. |
 | `UnknownFile` | The session's directory in the outbox has a file that the recorder didn't write. Move it away. |
-| `SessionRefused` | The recorder's image doesn't understand the operator's session file. Use the same version of the operator and the recorder. |
+| `SessionRefused` | The recorder's image doesn't understand the operator's session file. Use [the same version](/docs/guides/install/#go-back-to-an-older-version) of the operator and the recorder. If it refused only the tempo of a clock, you don't have to do anything: the next `Job` leaves the tempo out of `session.yaml`, and `status.tempo` has it. |
 
 Then ask for another `Job`:
 
@@ -358,6 +358,7 @@ cause, and start another one.
 | `OutboxFull`, `OutboxFailed`, `OutboxStalled`, `OutboxLocked` | The outbox didn't take the song, as in [The audio stopped](#the-audio-stopped). |
 | `RecorderUnreachable` | The song may still be recorded. See [The operator can't reach the recorder](#the-operator-cant-reach-the-recorder). |
 | `NothingRecorded` | The session ended before there was any audio of the song. |
+| `StatusLost` | An older version of the operator had this session. What was saved is still in the outbox. See [Go back to an older version](/docs/guides/install/#go-back-to-an-older-version). |
 | `Unschedulable`, `ContainerWaiting`, `RecorderRestarting`, `RecorderEnded`, `RecorderStopping`, `CreateRefused`, `NameTaken` | As in [The recorder doesn't run](#the-recorder-doesnt-run) and [The session waits to start](#the-session-waits-to-start), for the pod `tuesday-practice-play-along`. |
 | `Copying`, `Discarding`, and the reasons of an archive | As in [The files aren't archived](#the-files-arent-archived), for the `Job` `tuesday-practice-play-along-archive`. The annotation for another try works for the song too. |
 
@@ -379,6 +380,7 @@ not read the kind `Sequencer`.
 | `Connecting`, `SignalLost` | The recorder needs the playback of the mixer for its clock. Check that the mixer is on. |
 | `OutboxNotShared` | The outbox claim has the access mode `ReadWriteOncePod`, so a second pod can't use it. Create a claim with `ReadWriteOnce` for the next session. |
 | `NothingRecorded` | The session ended before the second pod saved anything. |
+| `StatusLost` | An older version of the operator had this session. The notes are still in the outbox. See [Go back to an older version](/docs/guides/install/#go-back-to-an-older-version). |
 | `Unschedulable` | The scheduler can't place the second pod, and the message is the scheduler's. It has a lower priority than a session, so on a full machine it waits. |
 | `CreateRefused` | As for [the session](#the-recorder-doesnt-run). If the message says that there is no `PriorityClass` named `recorder-conductor`, apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
 
@@ -742,14 +744,15 @@ has an effect on the space bar or a session.
 
 When `ClockReady` is `True` and the clock doesn't run, `status.clock.reason` says what
 became of the last `startAt`. No reason means that somebody stopped the clock. It never
-starts again by itself, so set a new `startAt` after you repair what is wrong:
+starts again by itself, so set a new `startAt` after you repair what is wrong.
+`status.lastStart` keeps the reason while the conductor doesn't answer:
 
 | Reason | What happened |
 | --- | --- |
-| `StartExpired` | The time was more than 10 seconds old when the conductor read it. It is the usual reason after a restart of the pod or the machine. |
+| `StartExpired` | The time was more than 10 seconds old when the conductor read it. |
 | `StartTooEarly` | The time was more than 10 seconds in the future. The clock of the computer that wrote it is probably wrong. |
 | `StartRefused` | The conductor can't use the time or the tempo, and the message says why. |
-| `ConductorRestarted` | The program that sends the clock ended while the clock ran. Its log has the cause: `kubectl -n music logs deployment/practice-conductor -c conductor --previous`. |
+| `ConductorRestarted` | The program that sends the clock ended while the clock ran, or its pod was replaced, as after a restart of the machine. If the pod is the same one, its log has the cause: `kubectl -n music logs deployment/practice-conductor -c conductor --previous`. |
 | `SinkMissing` | The mixer's playback gave no clock within 6 seconds. The message names what is missing. |
 | `SinkLost` | The mixer went away, or stood still for more than half a second. |
 | `DeviceFailed` | The virtual MIDI port didn't open, or refused a message. Look at the `midi-operator-node` pod of that machine. |
@@ -771,6 +774,9 @@ the screen says and what to do. Nothing here has an effect on the space bar or a
 - **No row, and `J` says that nothing plays on the clock.** The screen reads the
   `Sequencer`s of its own namespace. Compare the `clock` in their `spec` with the name in
   `spec.clock` of the `Recorder`.
+- **No row, and the screen's log says `the pod may not read them`.** The `Role` in the
+  next point is missing or old. The rows come within two minutes after the access,
+  without a restart.
 - **A key does nothing, and the foot says that the API server refused it.** The operator
   gives the access in a `Role` named after the `Recorder`, such as `practice-clock-keys`.
   Without `midi-operator`, or with older manifests of this operator, it can't create it,

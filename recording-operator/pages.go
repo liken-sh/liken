@@ -148,7 +148,7 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	if !k.pad && f.now.Before(p.numbUntil) && !(k.code == spaceBar && p.padClosed) {
 		return p.settle(f)
 	}
-	if k.repeat && (!p.repeats(k.code) || !p.held.goesOn(f.now, k.code, p.quickest())) {
+	if k.repeat && !p.goesOn(f, k.code) {
 		return p.settle(f)
 	}
 	if !k.repeat {
@@ -205,13 +205,13 @@ func (p *pages) partsOn(f facts) map[uint16]string {
 	return parts
 }
 
-// repeats reports whether a key goes on while somebody holds it. In a field, only
-// backspace does.
-func (p *pages) repeats(code uint16) bool {
+// goesOn reports whether a repeat of the kernel counts, for a key that somebody
+// holds. In a field, only backspace goes on, as fast as in any other program.
+func (p *pages) goesOn(f facts, code uint16) bool {
 	if p.field != nil {
-		return code == backspaceKey
+		return code == backspaceKey && p.held.code == code
 	}
-	return repeatingKeys[code]
+	return repeatingKeys[code] && p.held.goesOn(f.now, code, p.quickest())
 }
 
 // tick follows the player, the recorder, and the levels. control calls it for
@@ -281,6 +281,9 @@ func (p *pages) newLevels(f facts) ([]heardLevel, time.Duration) {
 func (p *pages) hearSomebody(f facts) {
 	loudest := surelyPlayed
 	for _, level := range f.levels {
+		if f.clock.isBySequencer(level.name) {
+			continue
+		}
 		at := slices.IndexFunc(f.inputs, func(r inputRow) bool { return !r.backing && r.has(level.name) })
 		if at >= 0 && level.peak > loudest {
 			loudest, p.heard = level.peak, f.inputs[at].name

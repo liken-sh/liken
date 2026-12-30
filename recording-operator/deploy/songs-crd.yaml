@@ -103,9 +103,9 @@ spec:
                     beatsPerMinute:
                       type: number
                       minimum: 40
-                      maximum: 240
+                      maximum: 480
                       description: >-
-                        How many clicks a minute has, from 40 to 240. In 6/8, a
+                        How many clicks a minute has, from 40 to 480. In 6/8, a
                         click is an eighth. Another tempo moves only the click,
                         and the layers play as they are.
                     beats:
@@ -141,7 +141,7 @@ spec:
                     beatsPerMinute:
                       type: number
                       minimum: 40
-                      maximum: 240
+                      maximum: 480
                       description: "How many clicks a minute had."
                 sections:
                   type: array

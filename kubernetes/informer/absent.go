@@ -23,6 +23,7 @@ package informer
 // deleted while no watch was open would stay in the store.
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"time"
@@ -44,7 +45,14 @@ const defaultAbsentRecheck = 5 * time.Minute
 type absence struct {
 	matches func(error) bool
 	recheck time.Duration
+
+	// first replaces recheck until firstEnds.
+	first     time.Duration
+	firstEnds time.Time
 }
+
+// firstRechecks is how long Options.AbsentRecheckAtFirst applies.
+const firstRechecks = time.Minute
 
 // absence copies the options once, before the reflector starts, so the
 // reflector's goroutines do not read Options concurrently.
@@ -53,7 +61,15 @@ func (o Options) absence() absence {
 	if recheck == 0 {
 		recheck = defaultAbsentRecheck
 	}
-	return absence{matches: o.Absent, recheck: recheck}
+	return absence{matches: o.Absent, recheck: recheck, first: cmp.Or(o.AbsentRecheckAtFirst, recheck), firstEnds: time.Now().Add(firstRechecks)}
+}
+
+// wait returns the time until the next list.
+func (a absence) wait() time.Duration {
+	if time.Now().Before(a.firstEnds) {
+		return a.first
+	}
+	return a.recheck
 }
 
 func (a absence) is(err error) bool {
@@ -79,7 +95,7 @@ func (a absence) watch(ctx context.Context, request metav1.ListOptions) (watch.I
 	if a.matches == nil || request.ResourceVersion != "" || request.SendInitialEvents != nil {
 		return nil, false
 	}
-	return quietWatch(ctx, a.recheck), true
+	return quietWatch(ctx, a.wait()), true
 }
 
 // quietWatch returns a watch that sends nothing for recheck and then

@@ -37,6 +37,7 @@ func openedJam(t *testing.T, held recording.Recording, first float64) *evening {
 }
 
 func TestAJamOpensWithItsBars(t *testing.T) {
+	t.Parallel()
 	rock := meter(120, 4, 4)
 	cases := []struct {
 		name  string
@@ -82,22 +83,28 @@ func TestAJamOpensWithItsBars(t *testing.T) {
 // The song is only on the page until somebody changes it, and then the API server
 // takes it.
 func TestAJamBecomesASongWithBars(t *testing.T) {
-	e := openedJam(t, jamSession(1.5, meter(92.5, 4, 4)), 6)
-	if len(e.f.songs) != 0 {
-		t.Error("opening the session wrote a Song")
-	}
-	e.key("m")
-	song := e.song()
-	next := served(t, &song)
-	next["apiVersion"], next["kind"] = recording.APIVersion, recording.SongKind
-	delete(next, "status")
-	expectErrors(t, validateObject(t, next, nil), "")
-	if _, has := song.Bars(); !has || song.Spec.Grid == nil || song.Spec.Grid.BeatsPerMinute != 92.5 {
-		t.Errorf("the Song is %+v, want its grid and its bars", song.Spec)
+	t.Parallel()
+	for name, tempo := range map[string]recording.Tempo{"in 4/4": meter(92.5, 4, 4), "a jig, in fast eighths": meter(336, 6, 8)} {
+		t.Run(name, func(t *testing.T) {
+			e := openedJam(t, jamSession(1.5, tempo), 6)
+			if len(e.f.songs) != 0 {
+				t.Error("opening the session wrote a Song")
+			}
+			e.key("m")
+			song := e.song()
+			next := served(t, &song)
+			next["apiVersion"], next["kind"] = recording.APIVersion, recording.SongKind
+			delete(next, "status")
+			expectErrors(t, validateObject(t, next, nil), "")
+			if _, has := song.Bars(); !has || song.Spec.Grid == nil || song.Spec.Grid.BeatsPerMinute != tempo.BeatsPerMinute {
+				t.Errorf("the Song is %+v, want its grid and its bars", song.Spec)
+			}
+		})
 	}
 }
 
 func TestASessionThatOpensWithoutBars(t *testing.T) {
+	t.Parallel()
 	rock := meter(120, 4, 4)
 	change := func(run string, tempo recording.Tempo) recording.TempoChange {
 		return recording.TempoChange{Frame: 100 * songRate, Tempo: tempo, StartAt: run, Bar: 50, Beat: 1}
@@ -126,6 +133,7 @@ func TestASessionThatOpensWithoutBars(t *testing.T) {
 
 // Somebody starts the clock, stops it before anybody plays, and starts it again.
 func TestAFalseStartDoesntCostTheBars(t *testing.T) {
+	t.Parallel()
 	rock, slow := meter(120, 4, 4), meter(90, 4, 4)
 	// ended is an entry that began at the first second of the files.
 	ended := func(tempo recording.Tempo, end int64) recording.TempoChange {
@@ -168,6 +176,7 @@ func TestAFalseStartDoesntCostTheBars(t *testing.T) {
 
 // The song has a click of its own, which sounds only when somebody plays the song.
 func TestOpeningAJamStopsTheClockOfTheRoom(t *testing.T) {
+	t.Parallel()
 	e := jamming(t)
 	e.f.sessions = []recording.Recording{jamSession(1.5, meter(120, 4, 4))}
 	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {"guitar": {6 * songRate, 300 * songRate}}}
@@ -185,6 +194,7 @@ func TestOpeningAJamStopsTheClockOfTheRoom(t *testing.T) {
 
 // Its next take begins a new song, which has the tempo of the clock.
 func TestAJamInWhichNothingWasHeard(t *testing.T) {
+	t.Parallel()
 	e := newEvening(t)
 	e.f.sessions = []recording.Recording{jamSession(1.5, meter(120, 4, 4))}
 	e.f.sounds = map[string]map[string]soundSpan{"session-uid": {}}
@@ -199,6 +209,7 @@ func TestAJamInWhichNothingWasHeard(t *testing.T) {
 // A person who stops the drums and talks or plays on for some minutes keeps the bars
 // of the jam. The click goes on until the end of a song, so it begins muted.
 func TestAJamWithALongTailKeepsItsBars(t *testing.T) {
+	t.Parallel()
 	song := openedJam(t, stoppedAt(jamSession(1.5, meter(120, 4, 4)), 100), 6).p.song.view()
 	if _, has := song.Bars(); !has || !song.Spec.Click.Muted || song.Spec.Takes[0].From != int64(5.5*songRate) {
 		t.Errorf("the song is %+v, want its bars and a muted click", song.Spec)

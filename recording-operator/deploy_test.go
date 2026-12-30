@@ -41,6 +41,7 @@ func readManifest[T any](t *testing.T, path, phrase string) T {
 }
 
 func TestTheDeploymentDefinesWhatTheOperatorReads(t *testing.T) {
+	t.Parallel()
 	containers := readManifest[appsv1.Deployment](t, "deploy/operator.yaml", "kind: Deployment").Spec.Template.Spec.Containers
 	if len(containers) != 1 {
 		t.Fatalf("the pod has %d containers, want 1", len(containers))
@@ -60,6 +61,7 @@ func TestTheDeploymentDefinesWhatTheOperatorReads(t *testing.T) {
 }
 
 func TestTheOperatorRunsUnprivileged(t *testing.T) {
+	t.Parallel()
 	pod := readManifest[appsv1.Deployment](t, "deploy/operator.yaml", "kind: Deployment").Spec.Template.Spec
 	held := pod.Containers[0].SecurityContext
 	if held == nil || !*held.RunAsNonRoot || *held.Privileged || *held.AllowPrivilegeEscalation || !*held.ReadOnlyRootFilesystem {
@@ -76,6 +78,7 @@ func TestTheOperatorRunsUnprivileged(t *testing.T) {
 // The cluster role has every request that the operator sends, and lets it
 // write only the objects of a session.
 func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
+	t.Parallel()
 	needs := [][3]string{
 		{"", "events", "create"}, {"", "events", "patch"},
 		{"", "configmaps", "create"}, {"", "configmaps", "delete"},
@@ -105,6 +108,7 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 
 // Whoever takes over the pod of a screen has these permissions.
 func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
+	t.Parallel()
 	expectGrants(t, controlRole, [][3]string{
 		{recording.APIGroup, "recorders", "list"}, {recording.APIGroup, "recorders", "watch"},
 		{recording.APIGroup, "recordings", "list"}, {recording.APIGroup, "recordings", "watch"},
@@ -114,6 +118,7 @@ func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
 	expectGrants(t, liveRole, [][3]string{
 		{studio.APIGroup, "mixers", "list"}, {studio.APIGroup, "mixers", "watch"},
 		{"midi.liken.sh", "synthesizers", "list"}, {"midi.liken.sh", "synthesizers", "watch"},
+		{"midi.liken.sh", "midiclocks", "list"}, {"midi.liken.sh", "midiclocks", "watch"},
 	})
 	expectGrants(t, layersRole, [][3]string{
 		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs", "list"}, {recording.APIGroup, "songs", "watch"},
@@ -124,6 +129,7 @@ func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
 // The operator writes the subjects. If the manifest had any, each apply
 // would take them back.
 func TestTheLiveBindingComesWithoutSubjects(t *testing.T) {
+	t.Parallel()
 	binding := readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+liveRole+"\n")
 	if binding.RoleRef.Name != liveRole || binding.Subjects != nil {
 		t.Errorf("the binding is for %s with the subjects %v, want %s and none", binding.RoleRef.Name, binding.Subjects, liveRole)
@@ -132,6 +138,7 @@ func TestTheLiveBindingComesWithoutSubjects(t *testing.T) {
 
 // The operator writes the rules and the subjects of these.
 func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{tunerRole, muteRole} {
 		t.Run(name, func(t *testing.T) {
 			role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+name)
@@ -148,6 +155,7 @@ func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
 
 // A recorder's pod has no class, so its priority is 0.
 func TestTheOtherPodsOfARecorderGoBehindASession(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{playerPriority, tunerPriority, conductorPriority} {
 		class := readManifest[schedulingv1.PriorityClass](t, "deploy/priority.yaml", "kind: PriorityClass\nmetadata:\n  name: "+name+"\n")
 		if class.Value >= 0 || class.GlobalDefault || *class.PreemptionPolicy != corev1.PreemptNever {
@@ -160,6 +168,7 @@ func TestTheOtherPodsOfARecorderGoBehindASession(t *testing.T) {
 // operator writes in them, even an empty one, each apply would take the
 // access of every tuner away.
 func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("deploy/rbac.yaml")
 	if err != nil {
 		t.Fatalf("reading the manifests: %v", err)
@@ -208,6 +217,7 @@ func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 // and so cluster-admin. The same goes for a change of any role or binding,
 // and with escalate for a change of one.
 func TestTheOperatorCanGrantOnlyItsOwnRoles(t *testing.T) {
+	t.Parallel()
 	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: recording-operator\n")
 	for _, rule := range role.Rules {
 		var want []string

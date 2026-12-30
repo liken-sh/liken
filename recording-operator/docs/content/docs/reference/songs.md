@@ -32,7 +32,7 @@ The metronome, which is in no file. If you leave it out, the song has no tempo, 
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="specclick--beatsperminute"></span>`beatsPerMinute` | number | yes | How many clicks a minute has, from 40 to 240. In 6/8, a click is an eighth. Another tempo moves only the click, and the layers play as they are. |
+| <span id="specclick--beatsperminute"></span>`beatsPerMinute` | number | yes | How many clicks a minute has, from 40 to 480. In 6/8, a click is an eighth. Another tempo moves only the click, and the layers play as they are. |
 | <span id="specclick--beats"></span>`beats` | integer | no | How many clicks a bar has: 2, 3, 4, or 6. One of: `2`, `3`, `4`, `6`. Default: `4`. |
 | <span id="specclick--unit"></span>`unit` | integer | no | The note that a click stands for: 4, or 8 with 6 beats. One of: `4`, `8`. Default: `4`. |
 | <span id="specclick--muted"></span>`muted` | boolean | no | Whether nobody hears the click. A count-in is heard all the same. Default: `false`. |

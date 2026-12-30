@@ -75,9 +75,9 @@ type watched struct {
 	midiClocks    *informer.Collection
 	refusedClocks *atomic.Bool
 	// sequencers are for the access of the keys and for their notes in a session.
-	// refusedSequencers is true once the API server refused to list them.
-	sequencers        *informer.Collection
-	refusedSequencers *atomic.Bool
+	// After a refusal this watch has none and is synced.
+	sequencers      *informer.Collection
+	sequencerAccess *lateAccess
 
 	// refusedTuner is true once the API server refused to list the role or
 	// the binding of the tuners.
@@ -96,6 +96,64 @@ func (w watched) needed() []*informer.Collection {
 
 func (w watched) all() []*informer.Collection {
 	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding, w.midiClocks, w.sequencers)
+}
+
+// accessAgain is the wait until the next look at a kind that is missing or that the pod
+// may not read. Nothing tells it that a ClusterRole, a Role, or a CRD is there now.
+const accessAgain = time.Minute
+
+// accessWithin is the longest time until the watch has what came. The reflector waits up
+// to 60 seconds more before a list, because one look a minute never resets its backoff.
+const accessWithin = accessAgain + time.Minute
+
+// accessSoon is that wait in the first minute, because the access often comes a moment
+// after the pod asks for the first time.
+const accessSoon = 3 * time.Second
+
+// lateAccess is for the watch of a kind that can come after the pod, and so can the
+// access to it, for example in an upgrade. The watch is empty until then. client-go
+// would log a refusal again and again.
+type lateAccess struct {
+	// refused is the last refusal. The watch writes it, and told means that refusal
+	// returned it as a new one.
+	refused atomic.Pointer[error]
+	told    bool
+}
+
+// options adds what the watch needs to wait.
+func (a *lateAccess) options(options informer.Options) informer.Options {
+	options.Absent, options.AbsentRecheck, options.AbsentRecheckAtFirst = a.isAbsent, accessAgain, accessSoon
+	return options
+}
+
+func (a *lateAccess) isAbsent(err error) bool {
+	switch {
+	case apierrors.IsForbidden(err):
+		a.refused.Store(&err)
+		return true
+	case apierrors.IsNotFound(err):
+		a.refused.Store(nil)
+		return true
+	}
+	return false
+}
+
+// isRefused reports that the watch is empty only because the pod may not read the kind.
+func (a *lateAccess) isRefused(watched *informer.Collection) bool {
+	return a.refused.Load() != nil && seenOf(watched) == kindMissing
+}
+
+// refusal returns why the pod may not read the kind, or nil. isNew is true only the
+// first time, for one line in the log.
+func (a *lateAccess) refusal(watched *informer.Collection) (why error, isNew bool) {
+	if a.isRefused(watched) {
+		isNew, a.told = !a.told, true
+		return *a.refused.Load(), isNew
+	}
+	if seenOf(watched) != kindUnknown {
+		a.told = false
+	}
+	return nil, false
 }
 
 // synced reports whether every store that a pass needs is complete. A pass
@@ -173,7 +231,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 			},
 		})
 	}
-	refusedSequencers := &atomic.Bool{}
+	sequencerAccess := &lateAccess{}
 	refusedTuner, refusedRoles, refusedSongs, refusedMutes := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
 	refusedClocks := &atomic.Bool{}
 	o.watched = watched{
@@ -197,8 +255,10 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 
 		// The kind Sequencer is absent without midi-operator. An operator that may
 		// not read it saves no notes of them.
-		sequencers:        optional(all(sequencersResource), markHandler(signal, sequencerMark), refusedSequencers, apierrors.IsNotFound),
-		refusedSequencers: refusedSequencers,
+		sequencers: informer.Start(ctx, watcher, all(sequencersResource), sequencerAccess.options(informer.Options{
+			Handler: markHandler(signal, sequencerMark), Synced: signal, Recovered: signal,
+		})),
+		sequencerAccess: sequencerAccess,
 
 		liveAccess: follow(named(liveAccessResource, liveRole), anyChange(signal), nil),
 
@@ -253,6 +313,9 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		// ready, so check again before a pass starts.
 		if ctx.Err() != nil {
 			return
+		}
+		if why, isNew := o.watched.sequencerAccess.refusal(o.watched.sequencers); isNew {
+			o.log("the operator may not read Sequencers, so no session saves their notes, and the keys of a screen can't change them: %v. Apply the ClusterRole of this version. The operator sees the access within %s", why, accessWithin)
 		}
 		if !o.watched.synced() {
 			continue

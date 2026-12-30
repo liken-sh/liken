@@ -8,6 +8,7 @@ import (
 )
 
 func TestAForgottenSongEnds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -31,6 +32,24 @@ func TestAForgottenSongEnds(t *testing.T) {
 			e.loud["vocal"] = -46
 			e.wait(31 * time.Minute)
 		}, 1},
+		{"the drums of a Sequencer", func(e *evening) {
+			e.f.clock.bySequencers = []string{"overhead-left", "overhead-right"}
+			e.loud["overhead-left"], e.loud["overhead-right"] = -12, -12
+			e.wait(31 * time.Minute)
+		}, 1},
+		{"nobody knows whether it's the drums", func(e *evening) {
+			e.loud["overhead-left"], e.loud["overhead-right"] = -12, -12
+			e.wait(41 * time.Minute)
+		}, 0},
+		{"somebody plays to the drums of a Sequencer", func(e *evening) {
+			e.f.clock.bySequencers = []string{"overhead-left", "overhead-right"}
+			e.loud["overhead-left"], e.loud["overhead-right"] = -12, -12
+			e.wait(20 * time.Minute)
+			e.f.clock.bySequencers = nil
+			e.wait(time.Second)
+			e.f.clock.bySequencers = []string{"overhead-left", "overhead-right"}
+			e.wait(20 * time.Minute)
+		}, 0},
 		{"a long take", func(e *evening) {
 			e.key("space")
 			e.until(0)

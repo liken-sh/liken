@@ -52,7 +52,7 @@ each line.
 | Field | What it is |
 | --- | --- |
 | `run` | A name for this start, which is the `startAt` of the `Recorder`. A `start` with the `run` that the state has does nothing, so it can be sent again after a new connection |
-| `beatsPerMinute` | From 40 to 240. It counts the beats of the meter, so it counts eighths in 6/8 |
+| `beatsPerMinute` | From 40 to 480. It counts the beats of the meter, so it counts eighths in 6/8 |
 | `beats`, `unit` | The meter: 1 to 32 beats, and the unit 2, 4, 8, or 16 |
 
 `change` has the last three fields, always together. This program doesn't know the time of
@@ -91,8 +91,14 @@ The inputs of the interface have a clock of their own in PipeWire. So
 to find a place in the files of a session, compare `nanoseconds` with the
 [`clock` of the recorder](README.md#the-clock-in-the-state). That is exact only for two
 moments close to each other. For an older entry, take the `bar` of the newest line,
-and count back with the difference between the two values of `position`. That works within
-one `run`, and only back to the last entry with `newClock`.
+and count back with the difference between the two values of `position`. That works back to
+the last entry with `newClock`. An entry of an earlier `run` can come from a program that
+ended, so count over the start of a run only when `position` and `nanoseconds` say the same
+time between the entries before and after it.
+
+The files can have less sound than the time that passed, because the interface was silent
+before a `newClock`. The bars after that entry are then at another place in the files than
+the beats say, so take the place of the entry itself.
 
 Each run that had a tick has one more entry, when it ends:
 

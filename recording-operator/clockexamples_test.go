@@ -91,6 +91,7 @@ func clockExamples() map[string]func(t *testing.T) *evening {
 		},
 		"main-clock-bass-help": func(t *testing.T) *evening {
 			e := withBass(t)
+			e.f.clock.sequencers[0].Status.Patterns = drumPatterns()
 			e.f.clock.wanted.BeatsPerMinute = 96
 			e.key("j")
 			e.wait(300*time.Millisecond + 5*2500*time.Millisecond + 700*time.Millisecond)

@@ -63,7 +63,7 @@ var clockRecording = clockRuns.with(keyList{
 	"6": "Sequencer click: {\"muted\":true}",
 	"7": "Sequencer drums: {\"muted\":true}",
 	"m": "Sequencer drums: {\"muted\":true}",
-	"r": "Recorder: clock{\"beats\":6,\"unit\":8}",
+	"r": "Recorder: clock{\"beats\":6,\"beatsPerMinute\":192,\"unit\":8}",
 	"[": "", "]": "", "shift+]": "", "enter": "",
 	"down": "nothing", "up": "sequencer=click",
 })
@@ -243,9 +243,9 @@ func keysOfThePages() map[string]keyList {
 		"main-clock-crowded": clockRuns.with(crowdedInputKeys()),
 		"main-clock-bass-help": clockHelpKeys().with(keyList{
 			"5": "Sequencer bass: {\"muted\":true}; help=false", "6": "Sequencer click: {\"muted\":true}; help=false", "7": "Sequencer drums: {\"muted\":true}; help=false",
-			"[":       "Sequencer bass: {\"pattern\":\"walking\"}; help=false",
-			"]":       "Sequencer bass: {\"pattern\":\"medium-swing\"}; Sequencer drums: {\"pattern\":\"medium-swing\"}; help=false",
-			"shift+[": "Sequencer bass: {\"pattern\":\"medium-swing\"}; Sequencer drums: {\"pattern\":\"medium-swing\"}; help=false", "shift+]": "",
+			"[":       "Sequencer drums: {\"pattern\":\"medium-swing\"}; Sequencer bass: {\"pattern\":\"medium-swing\"}; help=false",
+			"]":       "Sequencer drums: {\"pattern\":\"half-time\"}; Sequencer bass: {\"pattern\":\"half-time\"}; help=false",
+			"shift+]": "Sequencer drums: {\"pattern\":\"medium-swing\"}; Sequencer bass: {\"pattern\":\"medium-swing\"}; help=false",
 		}),
 		"main-clock-no-pattern": clockRuns.with(keyList{"[": "", "]": "", "shift+]": "", "r": "Recorder: clock{\"beats\":4,\"unit\":4}"}),
 		"main-clock-recording":  clockRecording,

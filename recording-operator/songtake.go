@@ -243,8 +243,16 @@ func (p *pages) followTake(f facts, levels []heardLevel, lasted time.Duration) {
 		}
 		heard.hear(&p.ears, levels, lasted, r.where)
 		p.hearNotes(f, heard)
-		if slices.ContainsFunc(levels, func(l heardLevel) bool { return l.peak >= p.ears.quiet(l.name)+playedRise/2 && !f.isBacking(l.name) }) {
-			r.loudAt = f.now
+		for _, level := range levels {
+			if f.clock.isBySequencer(level.name) {
+				if p.ears.rises(level) {
+					heard.of(level.name).programUp += lasted
+				}
+				continue
+			}
+			if level.peak >= p.ears.quiet(level.name)+playedRise/2 && !f.isBacking(level.name) {
+				r.loudAt = f.now
+			}
 		}
 	}
 	if r.inside {

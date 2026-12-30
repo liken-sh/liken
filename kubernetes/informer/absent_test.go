@@ -84,6 +84,32 @@ func TestAbsentCollectionIsEmptyUntilItsCRDIsInstalled(t *testing.T) {
 	})
 }
 
+// The kind or the permission can come a moment after the pod.
+func TestTheFirstMinuteHasItsOwnRecheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const first = 3 * time.Second
+		cases := []struct{ after, within time.Duration }{{0, first}, {2 * firstRechecks, defaultAbsentRecheck}}
+		for _, c := range cases {
+			server := &undefined{collection: newWatchServer(thingsPath, [][]thing{{newThing("a", "7", 1)}})}
+			w := Start(t.Context(), undefinedWatcher(t, server), Source{Resource: thingResource}, Options{Absent: apierrors.IsNotFound, AbsentRecheckAtFirst: first})
+			time.Sleep(c.after)
+			synctest.Wait()
+			server.defined.Store(true)
+			time.Sleep(c.within / 2)
+			synctest.Wait()
+			if !w.View().Absent {
+				t.Errorf("%s after Start, the informer listed again in less than %s", c.after, c.within)
+			}
+			// The reflector waits a moment before it lists.
+			time.Sleep(c.within/2 + 2*time.Second)
+			synctest.Wait()
+			if w.View().Absent {
+				t.Errorf("%s after Start, the informer didn't list again within %s", c.after, c.within)
+			}
+		}
+	})
+}
+
 // A CRD can be installed before any object of its kind exists. No Handler
 // call follows then, so Recovered is what tells the operator that the
 // kind is there. Before that, it runs at each recheck, because the API

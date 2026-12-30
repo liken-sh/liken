@@ -12,6 +12,7 @@ import (
 )
 
 func TestWhatAFieldSavesForALayer(t *testing.T) {
+	t.Parallel()
 	const long = "the low rhythm guitar with the old amplifier, second microphone"
 	cases := []struct {
 		name string
@@ -53,6 +54,7 @@ func TestWhatAFieldSavesForALayer(t *testing.T) {
 }
 
 func TestWhatAFieldSavesForASongInTheList(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, erased string
 		typed        string
@@ -80,6 +82,7 @@ func TestWhatAFieldSavesForASongInTheList(t *testing.T) {
 
 // A name that is on its way is in the list, and one that nobody could write isn't.
 func TestTheListHasANewNameAtOnce(t *testing.T) {
+	t.Parallel()
 	e := songsOfTheWeek(t)
 	e.holding = true
 	e.key("down", "n")
@@ -101,6 +104,7 @@ func TestTheListHasANewNameAtOnce(t *testing.T) {
 }
 
 func TestAFieldClosesByItself(t *testing.T) {
+	t.Parallel()
 	const unplugged = "Name not saved: the keyboard was disconnected"
 	layer := func(t *testing.T) *evening {
 		e := opened(t, withChorus("guitar", "guitar 2")).saving()
@@ -162,6 +166,7 @@ func TestAFieldClosesByItself(t *testing.T) {
 
 // Each key starts the time again.
 func TestAFieldWaitsForTheNextKey(t *testing.T) {
+	t.Parallel()
 	e := namingGuitar2(t)
 	for range 4 {
 		e.wait(29 * time.Second)
@@ -173,6 +178,7 @@ func TestAFieldWaitsForTheNextKey(t *testing.T) {
 }
 
 func TestWhereNoFieldOpens(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T) *evening{
 		"a take": aTakeOfGuitar2,
 		"a take that waits": func(t *testing.T) *evening {
@@ -215,6 +221,7 @@ func TestWhereNoFieldOpens(t *testing.T) {
 
 // A held key counts more than once only for backspace in a field.
 func TestAHeldBackspace(t *testing.T) {
+	t.Parallel()
 	hold := func(e *evening) {
 		k := keyNamed("backspace")
 		k.page = e.p.id()
@@ -244,7 +251,28 @@ func TestAHeldBackspace(t *testing.T) {
 	})
 }
 
+// Every repeat counts, as in any other program: the kernel sends the first after a
+// quarter of a second, and then 30 in a second.
+func TestAHeldBackspaceErasesAsFastAsTheKernelRepeats(t *testing.T) {
+	t.Parallel()
+	e := namingGuitar2(t)
+	e.types(strings.Repeat("x", 60))
+	k := keyNamed("backspace")
+	k.page = e.p.id()
+	e.carry(e.p.press(e.f, k))
+	e.f.now = e.f.now.Add(250 * time.Millisecond)
+	k.repeat = true
+	for range 38 {
+		e.carry(e.p.press(e.f, k))
+		e.f.now = e.f.now.Add(33 * time.Millisecond)
+	}
+	if left := len(e.p.field.text); left != 60-39 {
+		t.Errorf("after a press and 38 repeats, %d of 60 characters are left, want 21", left)
+	}
+}
+
 func TestAHeldLetterTypesOnce(t *testing.T) {
+	t.Parallel()
 	e := namingGuitar2(t)
 	k := keyTyping('-')
 	k.page = e.p.id()
@@ -260,6 +288,7 @@ func TestAHeldLetterTypesOnce(t *testing.T) {
 // The mask that control asks the kernel for is the one of the page again after each
 // end of a field, also without an API server, and no space bar in it records.
 func TestTheKernelSendsThePageKeysAfterAField(t *testing.T) {
+	t.Parallel()
 	const secret = "Hunter two"
 	cases := []struct {
 		name string
@@ -321,6 +350,7 @@ func (r *layeredRoom) expectNotLogged(t *testing.T, name string) {
 
 // The room is still being saved, and an open field changes nothing about that.
 func TestAFieldLeavesTheRecordingOfTheRoomAlone(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -342,6 +372,7 @@ func TestAFieldLeavesTheRecordingOfTheRoomAlone(t *testing.T) {
 
 // The name of a layer is the old one again, and the page says why.
 func TestANameThatTheAPIServerNeverGot(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -365,6 +396,7 @@ func TestANameThatTheAPIServerNeverGot(t *testing.T) {
 }
 
 func TestAnOldSessionGetsAName(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newOldRoom(t)
 		r.key("enter", "down", "n")
@@ -384,6 +416,7 @@ func TestAnOldSessionGetsAName(t *testing.T) {
 }
 
 func TestTheScreenStaysLitWhileAFieldIsOpen(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newOldRoom(t, darkAfterLayers("10s"))
 		r.key("enter", "down", "n")
@@ -398,6 +431,7 @@ func TestTheScreenStaysLitWhileAFieldIsOpen(t *testing.T) {
 // Every edit of these keys says what is there afterwards, so it can run twice, and
 // also on a Song that somebody changed in the meantime.
 func TestTheEditsOfNamesCanRunTwice(t *testing.T) {
+	t.Parallel()
 	newer := func(spec *recording.SongSpec) {
 		spec.Layers = append([]recording.Layer{{ID: "l9", Name: "organ"}}, spec.Layers...)
 	}

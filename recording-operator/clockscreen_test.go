@@ -120,6 +120,7 @@ func clockLineOf(state, run string, bar int) string {
 }
 
 func TestTheKeysWriteTheClockAndTheSequencer(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newClockRoom(t)
 		run := r.startsClock(t)
@@ -159,6 +160,7 @@ func TestTheKeysWriteTheClockAndTheSequencer(t *testing.T) {
 }
 
 func TestTheBeatGoesOnBetweenTheLines(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newClockRoom(t)
 		run := r.startsClock(t)
@@ -185,6 +187,7 @@ func TestTheBeatGoesOnBetweenTheLines(t *testing.T) {
 }
 
 func TestASlowAPIServerNeverHoldsUpTheKeysOfTheClock(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newClockRoom(t)
 		r.startsClock(t)
@@ -213,6 +216,7 @@ func TestASlowAPIServerNeverHoldsUpTheKeysOfTheClock(t *testing.T) {
 }
 
 func TestTheClockKeepsTheScreenOn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newClockRoom(t)
 		run := r.startsClock(t)
@@ -232,13 +236,13 @@ func TestTheClockKeepsTheScreenOn(t *testing.T) {
 }
 
 func TestARoomWithoutMIDIOperator(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newClockRoom(t, func(w *world) {
 			w.api.remove(sequencersKind, drumsKey)
 			w.api.missing[sequencersKind] = true
 		})
 		before := len(r.logs)
-		// The watch tries again after at most 60 seconds.
 		wait(3 * time.Minute)
 		if got := r.logs[before:]; len(got) > 0 {
 			t.Errorf("in 3 minutes the log got %q", got)
@@ -256,26 +260,51 @@ func TestARoomWithoutMIDIOperator(t *testing.T) {
 
 // The access can come later than the pod, for example after an upgrade.
 func TestTheRowsComeWithTheAccess(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newClockRoom(t, func(w *world) { w.api.forbidden[sequencersKind] = true })
-		before := len(r.logs)
-		// The watch tries again after at most 60 seconds.
-		wait(3 * time.Minute)
-		if got := r.logs[before:]; len(got) > 0 {
-			t.Errorf("in 3 minutes the log got %q", got)
+		r := newRoom(t, func(w *world) { w.api.put(sequencersKind, drumsObject("desk")) })
+		r.network.refuse(sequencersKind)
+		r.api.put(recordersKind, practice(withRoomClock))
+		r.readyClock(t)
+		wait(time.Hour)
+		said := slices.DeleteFunc(slices.Clone(r.logs), func(line string) bool { return !strings.Contains(line, "Sequencers") })
+		if len(said) != 1 || !strings.Contains(said[0], "forbidden") {
+			t.Errorf("in an hour the log got %q, want one line with the reason", said)
 		}
 		if rows := r.picture(t).Page.Rows; len(rows) > 0 {
 			t.Errorf("without the access the page has %+v", rows)
 		}
-		r.api.change(func(a *fakeAPI) { a.forbidden[sequencersKind] = false })
-		wait(2 * time.Minute)
+		r.types("j")
+		wait(second)
+		if got := r.picture(t).Message; got != "" {
+			t.Errorf("nobody knows whether a Sequencer follows, and J says %q", got)
+		}
+		r.network.refuse("")
+		wait(accessWithin + second)
 		if rows := r.picture(t).Page.Rows; len(rows) != 1 {
 			t.Errorf("with the access the page has %+v", rows)
 		}
 	})
 }
 
+// The operator gives the access a moment after somebody added spec.clock.
+func TestTheRowsComeRightAfterTheClock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRoom(t, func(w *world) { w.api.put(sequencersKind, drumsObject("desk")) })
+		r.network.refuse(sequencersKind)
+		r.api.put(recordersKind, practice(withRoomClock))
+		wait(second)
+		r.network.refuse("")
+		wait(accessSoon + second)
+		if rows := r.picture(t).Page.Rows; len(rows) != 1 {
+			t.Errorf("5 seconds after the clock came, the page has the rows %+v", rows)
+		}
+	})
+}
+
 func TestTheKeysCanChangeOnlyWhatFollowsTheClock(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		other := drumsObject("another")
@@ -324,6 +353,7 @@ func TestTheKeysCanChangeOnlyWhatFollowsTheClock(t *testing.T) {
 // An update of the operator without its other manifests changes nothing about a
 // session.
 func TestARefusedAccessToTheClockIsNoLoop(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.protected[rolesKind] = true
@@ -361,6 +391,7 @@ func (f *fakeRecorders) serveClock(w http.ResponseWriter, r *http.Request) {
 
 // With the inputs of a mixer, a digit is a key of the row beside it.
 func TestTheClockInARoomWithLayers(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t, func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(o object) {
@@ -393,6 +424,7 @@ func TestTheClockInARoomWithLayers(t *testing.T) {
 
 // Somebody who drums on the pad for J starts the clock once, and doesn't stop it.
 func TestAPadStartsAndStopsTheClock(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newPadsRoom(t, withRoomClock)
 		r.api.put(sequencersKind, drumsObject("desk"))
@@ -431,6 +463,7 @@ func TestAPadStartsAndStopsTheClock(t *testing.T) {
 
 // The space bar while a patch of the clock hangs.
 func TestTheSpaceBarWhileAKeyOfTheClockHangs(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newClockRoom(t)
 		r.startsClock(t)

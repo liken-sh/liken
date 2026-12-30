@@ -3,6 +3,7 @@ package main
 // The keys of the click: its tempo, its beats, and the count-in.
 
 import (
+	"cmp"
 	"math"
 	"time"
 
@@ -10,7 +11,10 @@ import (
 )
 
 const (
-	slowestTempo, fastestTempo = 40, 240
+	// slowestTempo and fastestTempo are the limits of the CRDs, in beats of the
+	// meter. Where a beat is a quarter note, the keys go to fastestQuarters.
+	slowestTempo, fastestTempo = 40, 480
+	fastestQuarters            = 240
 
 	// tapsApart is the longest time between two taps of a tempo, and tapsCount
 	// how many of them count.
@@ -69,8 +73,21 @@ func (p *pages) tempoActions(actions map[string]action) {
 		}
 	}
 	if grid := song.Spec.PlayedTo(); grid != nil && grid.BeatsPerMinute != click.BeatsPerMinute {
-		actions["g"] = func(f facts, _ keyPress) { p.setTempo(f, grid.BeatsPerMinute) }
+		actions["g"] = func(f facts, _ keyPress) {
+			s.edit(f, setClick(func(c *recording.Click) { c.BeatsPerMinute = grid.BeatsPerMinute }))
+		}
 	}
+}
+
+// tempoOfKeys returns the tempo that a key sets in place of the present one. A
+// faster one than the keys go, such as from kubectl or from another meter, stays
+// where it is, so that no key makes it jump.
+func tempoOfKeys(asked, now float64, unit int) float64 {
+	fastest := fastestQuarters
+	if unit >= 8 {
+		fastest = fastestTempo
+	}
+	return min(max(math.Round(asked), slowestTempo), max(float64(fastest), now))
 }
 
 func nextMeter(beats int) (int, int) {
@@ -92,7 +109,8 @@ func barsWords(bars int) string { return []string{"off", "1 bar", "2 bars"}[min(
 func (p *pages) setTempo(f facts, beatsPerMinute float64) {
 	first := *freshSong(f, "").Spec.Click
 	if beatsPerMinute > 0 {
-		beatsPerMinute = min(max(math.Round(beatsPerMinute), slowestTempo), fastestTempo)
+		now := cmp.Or(p.song.view().Spec.Click, &first)
+		beatsPerMinute = tempoOfKeys(beatsPerMinute, now.BeatsPerMinute, now.Unit)
 		first.BeatsPerMinute = beatsPerMinute
 	}
 	p.song.edit(f, func(spec *recording.SongSpec) {

@@ -86,7 +86,7 @@ func (o *operator) settleClockAccess(r *recording.Recorder) error {
 		return nil
 	}
 	// The names stay as they are until somebody knows them.
-	if !o.hasAccount(r, screenName(r)) || !o.watched.sequencers.Synced() && !o.watched.refusedSequencers.Load() || o.refusedLately(clockAccessKey(r), clockAccess) {
+	if !o.hasAccount(r, screenName(r)) || !o.watched.sequencers.Synced() || o.refusedLately(clockAccessKey(r), clockAccess) {
 		return nil
 	}
 	taken, err := o.whileNotRefused(clockAccessKey(r), clockAccess, func() (*waiting, error) { return o.ensureClockAccess(r, clock) })
@@ -106,7 +106,8 @@ func (o *operator) ensureClockAccess(r *recording.Recorder, clock *recording.Clo
 	if err != nil {
 		return nil, fmt.Errorf("reading the Role %s: %w", wanted.Name, err)
 	}
-	if held != nil && !reflect.DeepEqual(held.Rules, wanted.Rules) {
+	// During a refusal nobody knows the names, so the ones from before stay.
+	if held != nil && !o.watched.sequencerAccess.isRefused(o.watched.sequencers) && !reflect.DeepEqual(held.Rules, wanted.Rules) {
 		next := &role{Role: *held.DeepCopy()}
 		next.APIVersion, next.Kind, next.Rules = wanted.APIVersion, wanted.Kind, wanted.Rules
 		err := o.replaceShared(rolesPath(next.Namespace)+"/"+next.Name, "Role "+next.Name, next)

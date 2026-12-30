@@ -118,6 +118,7 @@ func (e *evening) message() string {
 }
 
 func TestJStartsTheClockAndStopsIt(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	if e.drawn().Clock != nil {
 		t.Fatalf("a clock that stands is on the page: %+v", e.drawn().Clock)
@@ -167,6 +168,7 @@ func clockWords(c *picturedClock) string {
 }
 
 func TestJWaitsForTheClockAndSaysWhenItDoesntStart(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	e.deafConductor = true
 	e.key("j", "j")
@@ -187,7 +189,138 @@ func TestJWaitsForTheClockAndSaysWhenItDoesntStart(t *testing.T) {
 	}
 }
 
+// The bar that plays is slower than the tempo that somebody just chose, and the
+// screen hears nothing of the clock but its status.
+func TestTheLastBarHasTheTimeOfItsOwnTempo(t *testing.T) {
+	t.Parallel()
+	e := jamming(t)
+	e.deafConductor = true
+	e.f.clock.conductor = conductorHearing{}
+	e.f.clock.status = &recording.ClockStatus{Running: true, StartAt: e.p.clock.run, Tempo: recording.Tempo{BeatsPerMinute: 40, Beats: 6, Unit: 8}}
+	e.f.clock.wanted.Tempo = recording.Tempo{BeatsPerMinute: 240, Beats: 6, Unit: 8}
+	e.key("j")
+	e.wait(8 * time.Second)
+	if got := e.message(); got != "" {
+		t.Errorf("in the last bar, which takes 9 seconds, the page says %q", got)
+	}
+	e.wait(7 * time.Second)
+	if want := "The clock didn't stop. Press J to try again"; e.message() != want {
+		t.Errorf("a second after the time for the last bar, the page says %q", e.message())
+	}
+}
+
+// The operator can't reach the conductor. The conductor still does what the Recorder
+// says.
+func unreachable(t *testing.T) *evening {
+	e := withClock(t)
+	e.deafConductor = true
+	e.f.clock.ready = conditions.Condition{Type: clockCondition, Status: conditions.False, Reason: reasonConductorUnreachable, Message: "The conductor in the pod practice-conductor-0 doesn't answer the operator: connection refused"}
+	return e
+}
+
+func TestJWorksWithoutAnAnswerOfTheConductor(t *testing.T) {
+	t.Parallel()
+	t.Run("the screen hears it", func(t *testing.T) {
+		e := unreachable(t)
+		e.key("j")
+		if wrote := effectsOf[writeClock](e); len(wrote) != 1 || wrote[0].Fields["startAt"] == nil || e.message() != "" {
+			t.Errorf("J wrote %v, and the page says %q", wrote, e.message())
+		}
+	})
+	t.Run("nobody hears it", func(t *testing.T) {
+		e := unreachable(t)
+		e.f.clock.conductor = conductorHearing{}
+		e.key("j")
+		started := e.message()
+		e.wait(6 * time.Second)
+		after := e.message()
+		foot := fmt.Sprint(e.drawn().Foot)
+		e.key("j")
+		stopped := e.message()
+		e.wait(10 * time.Second)
+		wrote := effectsOf[writeClock](e)
+		if len(wrote) != 2 || wrote[0].Fields["startAt"] == nil || wrote[1].Fields["startAt"] != nil {
+			t.Fatalf("the two J wrote %v", wrote)
+		}
+		const unseen = "The screen can't see it: the condition ClockReady says why"
+		if started != "The clock starts. "+unseen || after != started || stopped != "The clock stops at the end of the bar, if it runs. "+unseen || e.message() != stopped {
+			t.Errorf("the page said %q, %q, %q, and %q", started, after, stopped, e.message())
+		}
+		if !strings.Contains(foot, "stop the clock") {
+			t.Errorf("after the start, the foot is %s", foot)
+		}
+	})
+}
+
+// The count-in of the song would come over the drums.
+func TestASongStopsAClockThatNobodyHears(t *testing.T) {
+	t.Parallel()
+	e := unreachable(t)
+	e.f.clock.conductor = conductorHearing{}
+	e.f.songs = []recording.Song{withChorus("guitar")}
+	e.key("j")
+	e.wait(6 * time.Second)
+	e.key("enter", "enter")
+	wrote := effectsOf[writeClock](e)
+	if last := wrote[len(wrote)-1]; e.p.song == nil || last.Fields["startAt"] != nil || last.Fields["stopImmediately"] != true {
+		t.Errorf("the song is open: %v, and the last write is %v, want a stop at once", e.p.song != nil, last)
+	}
+}
+
+// The answer to J comes when somebody hears the conductor again.
+func TestAnUnheardStartThatExpired(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		run  func(ours string) string
+		want string
+	}{
+		"the one of J":     {func(ours string) string { return ours }, "The clock didn't start: the start arrived too late. Press J to try again"},
+		"one of yesterday": {func(string) string { return "2026-12-20T20:00:00Z" }, "The clock starts. " + cantSeeClock},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := unreachable(t)
+			e.f.clock.conductor = conductorHearing{}
+			e.p = &pages{}
+			e.wait(time.Second)
+			e.key("j")
+			e.wait(12 * time.Second)
+			e.f.clock.conductor.hear(clockLine{State: clockStopped, Run: c.run(e.f.clock.wanted.StartAt), Reason: "StartExpired"}, e.f.now)
+			e.wait(time.Second)
+			if got := e.message(); got != c.want {
+				t.Errorf("the page says %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A clock that nobody hears any more counts as one that runs for a while. It is not the
+// answer to a start that follows.
+func TestAStartWhileTheLastClockIsUnheard(t *testing.T) {
+	t.Parallel()
+	e := jamming(t)
+	e.deafConductor = true
+	e.f.clock.conductor.lose(e.f.now)
+	e.key("j")
+	e.wait(4 * time.Second)
+	lost := e.f.clock.conductor
+	e.f.clock.conductor = conductorHearing{state: clockStopped, run: lost.run, bar: -1}
+	e.wait(100 * time.Millisecond)
+	e.key("j")
+	run := e.f.clock.wanted.StartAt
+	if run == "" || run == lost.run {
+		t.Fatalf("the second J wrote the start %q", run)
+	}
+	e.f.clock.conductor = lost
+	e.wait(2 * time.Second)
+	e.f.clock.conductor.hear(clockLine{State: clockStopped, Run: run, Reason: "StartExpired"}, e.f.now)
+	e.wait(100 * time.Millisecond)
+	if want := "The clock didn't start: the start arrived too late. Press J to try again"; e.message() != want {
+		t.Errorf("the page says %q, want %q", e.message(), want)
+	}
+}
+
 func TestWhyTheClockDoesntStart(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(e *evening)
 		writes int
@@ -219,6 +352,7 @@ func TestWhyTheClockDoesntStart(t *testing.T) {
 }
 
 func TestAClockThatFailsSaysWhy(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		line clockLine
 		want string
@@ -245,6 +379,7 @@ func TestAClockThatFailsSaysWhy(t *testing.T) {
 }
 
 func TestAnOldFaultOfTheClockIsNotNews(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	e.p = &pages{}
 	e.f.clock.conductor.hear(clockLine{State: clockStopped, Run: "x", Reason: "SinkLost", Message: "The Sink desk is gone"}, e.f.now)
@@ -255,14 +390,17 @@ func TestAnOldFaultOfTheClockIsNotNews(t *testing.T) {
 }
 
 func TestTheTempoIsWrittenOnceAfterTheLastPress(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		keys []string
 		want map[string]any
 	}{
-		"slower":         {[]string{"-", "-"}, map[string]any{"beatsPerMinute": 94.}},
-		"ten faster":     {[]string{"shift+="}, map[string]any{"beatsPerMinute": 106.}},
-		"never too fast": {slices.Repeat([]string{"shift+="}, 20), map[string]any{"beatsPerMinute": 240.}},
-		"another meter":  {[]string{"r"}, map[string]any{"beats": 3, "unit": 4}},
+		"slower":                    {[]string{"-", "-"}, map[string]any{"beatsPerMinute": 94.}},
+		"ten faster":                {[]string{"shift+="}, map[string]any{"beatsPerMinute": 106.}},
+		"never too fast":            {slices.Repeat([]string{"shift+="}, 20), map[string]any{"beatsPerMinute": 240.}},
+		"another meter":             {[]string{"r"}, map[string]any{"beats": 3, "unit": 4}},
+		"a meter of eighths":        {[]string{"r", "r"}, map[string]any{"beats": 6, "unit": 8, "beatsPerMinute": 192.}},
+		"never too fast in eighths": {append([]string{"r", "r"}, slices.Repeat([]string{"shift+="}, 40)...), map[string]any{"beatsPerMinute": 480.}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := jamming(t)
@@ -282,6 +420,66 @@ func TestTheTempoIsWrittenOnceAfterTheLastPress(t *testing.T) {
 	}
 }
 
+// R keeps the speed of the music: an eighth lasts as long in every meter. Only
+// kubectl can choose 12/8, and tempos like the last two.
+func TestAnotherMeterKeepsTheSpeed(t *testing.T) {
+	t.Parallel()
+	tempo := func(beatsPerMinute float64, beats, unit int) recording.Tempo {
+		return recording.Tempo{BeatsPerMinute: beatsPerMinute, Beats: beats, Unit: unit}
+	}
+	for name, c := range map[string]struct {
+		from recording.Tempo
+		want string
+	}{
+		"in quarters":                 {tempo(100, 4, 4), "100 in 3/4, 200 in 6/8, 100 in 2/4, 100 in 4/4"},
+		"nobody chose one":            {recording.Tempo{}, "100 in 3/4, 200 in 6/8, 100 in 2/4, 100 in 4/4"},
+		"in eighths":                  {tempo(145, 6, 8), "72.5 in 2/4, 72.5 in 4/4, 72.5 in 3/4, 145 in 6/8"},
+		"a meter that R doesn't have": {tempo(180, 12, 8), "90 in 4/4, 90 in 3/4, 180 in 6/8, 90 in 2/4"},
+		"too slow for quarters":       {tempo(60, 6, 8), "40 in 2/4, 40 in 4/4, 40 in 3/4, 60 in 6/8"},
+		"too fast for eighths":        {tempo(300, 3, 4), "480 in 6/8, 300 in 2/4, 300 in 4/4, 300 in 3/4"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := jamming(t)
+			e.f.clock.wanted.Tempo = c.from
+			var got []string
+			for range 4 {
+				e.key("r")
+				now := e.f.clock.tempo()
+				got = append(got, tempoWords(now.BeatsPerMinute)+" in "+meterOf(now))
+			}
+			if strings.Join(got, ", ") != c.want {
+				t.Errorf("R went to %s\nand not to   %s", strings.Join(got, ", "), c.want)
+			}
+		})
+	}
+}
+
+// Another tempo in between is a new speed, also when it's the same number again.
+func TestRKeepsTheSpeedThatSomebodyChoseLast(t *testing.T) {
+	t.Parallel()
+	e := jamming(t)
+	e.f.clock.wanted.Tempo = recording.Tempo{BeatsPerMinute: 60, Beats: 6, Unit: 8}
+	e.key("r", "=", "-", "r", "r", "r")
+	if got := e.f.clock.tempo(); got != (recording.Tempo{BeatsPerMinute: 80, Beats: 6, Unit: 8}) {
+		t.Errorf("40 in quarters became %+v, want 80 in 6/8", got)
+	}
+}
+
+// A tempo that the keys can't reach comes from kubectl.
+func TestNoKeyMakesTheTempoJump(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]float64{"-": 299, "=": 300, "shift+=": 300} {
+		t.Run(key, func(t *testing.T) {
+			e := jamming(t)
+			e.f.clock.wanted.BeatsPerMinute = 300
+			e.key(key)
+			if got := e.f.clock.tempo().BeatsPerMinute; got != want {
+				t.Errorf("the tempo went from 300 to %v, not to %v", got, want)
+			}
+		})
+	}
+}
+
 func encoded(t *testing.T, value any) []byte {
 	t.Helper()
 	body, err := json.Marshal(value)
@@ -292,6 +490,7 @@ func encoded(t *testing.T, value any) []byte {
 }
 
 func TestTappingTheTempo(t *testing.T) {
+	t.Parallel()
 	e := jamming(t)
 	before := len(effectsOf[writeClock](e))
 	e.key("b")
@@ -315,6 +514,7 @@ func TestTappingTheTempo(t *testing.T) {
 }
 
 func TestTheNextPattern(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		beats   int
 		pattern string
@@ -349,6 +549,7 @@ func TestTheNextPattern(t *testing.T) {
 // Among programs without styles, the brackets change the first one that has another
 // pattern, until somebody selects one.
 func TestTheBracketsNeedNoSelection(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	drums := &e.f.clock.sequencers[1]
 	for index := range drums.Status.Patterns {
@@ -367,6 +568,7 @@ func TestTheBracketsNeedNoSelection(t *testing.T) {
 }
 
 func TestMutingASequencer(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	// An input can have the same name.
 	e.f.inputs[0].name = "drums"
@@ -384,6 +586,7 @@ func TestMutingASequencer(t *testing.T) {
 }
 
 func TestTheRowsOfTheSequencers(t *testing.T) {
+	t.Parallel()
 	failing := func(reason, message string) func(*sequencer) {
 		return func(s *sequencer) {
 			s.Status.Conditions = []conditions.Condition{{Type: "Ready", Status: conditions.False, Reason: reason, Message: message}}
@@ -424,6 +627,7 @@ func TestTheRowsOfTheSequencers(t *testing.T) {
 }
 
 func TestAPartOfASongKeepsItsLetterWhileTheClockStands(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	e.f.parts = map[uint16]string{keyCodes["b"]: "bass", keyCodes["v"]: "vocals", keyCodes["j"]: "jangle"}
 	e.key("b", "v")
@@ -448,6 +652,7 @@ func TestAPartOfASongKeepsItsLetterWhileTheClockStands(t *testing.T) {
 }
 
 func TestOpeningASongStopsTheClockAtOnce(t *testing.T) {
+	t.Parallel()
 	e := jamming(t)
 	e.key("enter", "enter")
 	wrote := effectsOf[writeClock](e)
@@ -462,6 +667,7 @@ func TestOpeningASongStopsTheClockAtOnce(t *testing.T) {
 }
 
 func TestAForgottenClockStops(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		during func(e *evening)
 		stops  bool
@@ -488,6 +694,7 @@ func TestAForgottenClockStops(t *testing.T) {
 }
 
 func TestWithoutAClockTheMainPageIsTheOneOfBefore(t *testing.T) {
+	t.Parallel()
 	e, before := withClock(t), newEvening(t)
 	e.f.recorder.Spec.Clock, e.f.clock = nil, clockFacts{}
 	if got, want := encoded(t, e.drawn()), encoded(t, before.drawn()); string(got) != string(want) {
@@ -499,6 +706,7 @@ func TestWithoutAClockTheMainPageIsTheOneOfBefore(t *testing.T) {
 }
 
 func TestARecorderWithoutLayersHasTheClockToo(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	e.f.recorder.Spec.Layers, e.f.inputs = nil, nil
 	e.key("2", "j")
@@ -510,6 +718,7 @@ func TestARecorderWithoutLayersHasTheClockToo(t *testing.T) {
 }
 
 func TestTheFirstTapAsksForAnother(t *testing.T) {
+	t.Parallel()
 	e := jamming(t)
 	says := func() string {
 		page, _ := e.p.draw(e.f)
@@ -527,6 +736,7 @@ func TestTheFirstTapAsksForAnother(t *testing.T) {
 }
 
 func TestTheKeysChangeTheDrumsAndNotTheClickUnlessSomebodySelectsIt(t *testing.T) {
+	t.Parallel()
 	e := withClock(t)
 	e.key("]")
 	e.p.sequencer = "click"
@@ -538,6 +748,7 @@ func TestTheKeysChangeTheDrumsAndNotTheClickUnlessSomebodySelectsIt(t *testing.T
 
 // The line with a hit of a pad comes late, and each one by another time.
 func TestTheTempoOfTheClockHasTheTimesOfTheHits(t *testing.T) {
+	t.Parallel()
 	e := jamming(t)
 	first := e.f.now
 	for beat, late := range []int{5, 60, 2, 33} {

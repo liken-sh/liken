@@ -28,6 +28,7 @@ func (e *evening) shown() string {
 }
 
 func TestTheRowOfADeletedLayer(t *testing.T) {
+	t.Parallel()
 	const deleted = "C click, 1 guitar, >bass deleted, 3 vocal, new layer"
 	cases := []struct {
 		name string
@@ -60,6 +61,7 @@ func TestTheRowOfADeletedLayer(t *testing.T) {
 
 // The other rows still show the numbers from before, so a digit means those.
 func TestADigitAfterADeletedLayer(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar", "bass", "vocal"))
 	e.key("up", "delete", "2")
 	if layers := e.song().Spec.Layers; layers[1].Muted || layers[2].Muted {
@@ -86,6 +88,7 @@ func deletedAll() recording.Song {
 }
 
 func TestADeletedLayerDoesNotCount(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		song recording.Song
@@ -140,6 +143,7 @@ func TestADeletedLayerDoesNotCount(t *testing.T) {
 }
 
 func TestThePlaceAfterADeletedLayer(t *testing.T) {
+	t.Parallel()
 	song := withChorus("guitar", "bass")
 	song.Spec.Takes[0].Frames = new(int64(30 * songRate))
 	e := opened(t, song)
@@ -163,6 +167,7 @@ func (e *evening) kubectl(edit songEdit) {
 }
 
 func TestKubectlDeletesALayerAndBringsItBack(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar", "bass", "vocal"))
 	e.kubectl(deleteLayer("l3", true))
 	if got, want := e.shown(), "C click, 1 guitar, >2 bass, new layer"; got != want {
@@ -181,6 +186,7 @@ func TestKubectlDeletesALayerAndBringsItBack(t *testing.T) {
 
 // kubectl deletes the layer in the middle of its next take, or of its first one.
 func TestATakeBringsItsLayerBack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, key, input, layer string
 	}{
@@ -212,6 +218,7 @@ func TestATakeBringsItsLayerBack(t *testing.T) {
 
 // The API server doesn't take the change, so the layer is there again.
 func TestADeletionThatDidNotGoThrough(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar", "bass"))
 	e.refusing = true
 	e.key("delete")
@@ -224,6 +231,7 @@ func TestADeletionThatDidNotGoThrough(t *testing.T) {
 // The API server doesn't bring the layer back. Its row stays selected, because
 // somebody who tries again would otherwise delete the next layer.
 func TestALayerThatDidNotComeBack(t *testing.T) {
+	t.Parallel()
 	const deleted = "C click, 1 guitar, >bass deleted, 3 vocal, new layer"
 	cases := []struct {
 		name string
@@ -262,6 +270,7 @@ func TestALayerThatDidNotComeBack(t *testing.T) {
 
 // What somebody does while the API server hasn't answered yet.
 func TestAKeyBeforeALayerDidNotComeBack(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		do   func(e *evening)
@@ -294,6 +303,7 @@ func TestAKeyBeforeALayerDidNotComeBack(t *testing.T) {
 
 // The layer came back, so a later deletion with kubectl is an ordinary one.
 func TestKubectlDeletesALayerThatCameBack(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar", "bass", "vocal"))
 	e.key("up", "delete", "delete")
 	e.wait(time.Second)
@@ -304,6 +314,7 @@ func TestKubectlDeletesALayerThatCameBack(t *testing.T) {
 }
 
 func TestADeletedLayerComesBackTheSame(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newLayeredRoom(t)
 		r.key("enter")
@@ -339,6 +350,7 @@ func TestADeletedLayerComesBackTheSame(t *testing.T) {
 
 // The only layer goes while somebody listens to it.
 func TestTheLastLayerGoesWhileItPlays(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	e.key("c", "enter")
 	e.until(5)
@@ -357,6 +369,7 @@ func TestTheLastLayerGoesWhileItPlays(t *testing.T) {
 // The API server still has no answer about the take when somebody names its layer
 // and deletes it.
 func TestALayerIsNamedAndDeletedBeforeItsTakeIsWritten(t *testing.T) {
+	t.Parallel()
 	e := opened(t, withChorus("guitar"))
 	e.key("space")
 	e.until(0)
@@ -375,5 +388,27 @@ func TestALayerIsNamedAndDeletedBeforeItsTakeIsWritten(t *testing.T) {
 	song := e.song()
 	if layer := song.Spec.Layers[1]; layer.Name != "low" || !layer.Deleted || song.Take(layer.Take) == nil {
 		t.Errorf("the layer is %+v, want it deleted with its name and its take", layer)
+	}
+}
+
+// A song keeps its grid when its last layer goes, and one that never had a grid is
+// free again.
+func TestASongWithoutAGridHasBarsOnceItsLayersAreDeleted(t *testing.T) {
+	t.Parallel()
+	// Its layers were played without a click, so it has a click and no grid.
+	song := withChorus("guitar")
+	song.Spec.Grid = nil
+	e := opened(t, song)
+	if _, has := e.p.song.view().Bars(); has {
+		t.Fatal("a layer without a tempo has bars")
+	}
+	e.key("delete")
+	e.wait(time.Second)
+	if _, has := e.p.song.view().Bars(); !has {
+		t.Error("a song whose layers are all deleted has no bars")
+	}
+	e.key("down", "enter")
+	if e.p.song.run == nil {
+		t.Error("the click of a song without layers can't be heard")
 	}
 }

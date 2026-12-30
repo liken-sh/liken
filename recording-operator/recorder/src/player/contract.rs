@@ -277,7 +277,7 @@ impl Mix {
         }
         if mix.click.is_some_and(|click| !click.is_playable()) {
             return Err(Invalid::new(
-                "click: want 40 to 240 beatsPerMinute, and 2/4, 3/4, 4/4, or 6/8",
+                "click: want 40 to 480 beatsPerMinute, and 2/4, 3/4, 4/4, or 6/8",
             ));
         }
         Ok(mix)
@@ -286,7 +286,7 @@ impl Mix {
 
 impl Click {
     fn is_playable(self) -> bool {
-        (40.0..=240.0).contains(&self.beats_per_minute)
+        (40.0..=480.0).contains(&self.beats_per_minute)
             && matches!((self.beats, self.unit), (2..=4, 4) | (6, 8))
     }
 }
@@ -413,10 +413,12 @@ mod tests {
             json!({"layers": {"l1": 2}}),
             json!({}),
             click(39, 4, 4),
+            click(481, 6, 8),
             click(96, 6, 4),
         ] {
             assert!(Mix::parse(mix.to_string().as_bytes()).is_err(), "{mix}");
         }
+        assert!(Mix::parse(click(480, 6, 8).to_string().as_bytes()).is_ok());
         for command in [
             json!({"do": "rewind", "run": "r1"}),
             json!({"do": "stop", "run": ""}),

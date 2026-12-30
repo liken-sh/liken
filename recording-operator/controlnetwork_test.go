@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,6 +26,8 @@ type fakeNetwork struct {
 	oneWay bool
 	// stuck holds each write back until its sender gives up.
 	stuck bool
+	// refused is a kind that the pod of control has no access to.
+	refused string
 	// writes has each request that changes something and that arrived, such as
 	// "PATCH songs/harbor".
 	writes []string
@@ -48,6 +52,12 @@ func (n *fakeNetwork) holdWrites(hold bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.stuck = hold
+}
+
+func (n *fakeNetwork) refuse(resource string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.refused = resource
 }
 
 func (n *fakeNetwork) fail(err error) {
@@ -76,7 +86,15 @@ func (n *fakeNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Method != http.MethodGet {
 		n.writes = append(n.writes, strings.TrimSuffix(r.Method+" "+resource+"/"+name, "/"))
 	}
+	refused := n.refused == resource
 	n.mu.Unlock()
+	if refused {
+		answer := httptest.NewRecorder()
+		answer.Header().Set("Content-Type", "application/json")
+		answer.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprintf(answer, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Forbidden","code":403,"message":"%s is forbidden: User \"system:serviceaccount:music:practice-screen\" cannot list it"}`, resource)
+		return answer.Result(), nil
+	}
 	response, err := server.RoundTrip(r)
 	if err == nil && oneWay && r.Method != http.MethodGet {
 		_ = response.Body.Close()
@@ -90,6 +108,7 @@ func (n *fakeNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
 // silent. This one has the reason why control needs them: without
 // UnreadyOnWatchError, the screen would show Ready while somebody records.
 func TestTheScreenKnowsThatTheAPIServerIsSilent(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		err  error

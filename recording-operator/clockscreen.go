@@ -9,17 +9,15 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"sync"
 	"time"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/informer"
 	"github.com/liken-sh/liken/recording-operator/recording"
-	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 // clockSilence is how long the conductor can say nothing before control connects
@@ -30,10 +28,16 @@ const clockSilence = 25 * time.Second
 type clockKit struct {
 	watch *informer.Collection
 	stop  context.CancelFunc
+	// access is for the Role that the operator gives the pod.
+	access *lateAccess
+	others clocksWatch
 	// all has the Sequencers as the watch showed them last.
 	all  []sequencer
 	kind kindSeen
 	feed *conductorFeed
+	// wentAt is when the clock last ran, and unwantedAt when somebody took its start
+	// away.
+	wentAt, unwantedAt time.Time
 }
 
 // lookClock starts and stops the watch and the connection.
@@ -47,9 +51,9 @@ func (c *control) lookClock(ctx context.Context) {
 	switch {
 	case wanted != nil && k.watch == nil:
 		ctx, cancel := context.WithCancel(ctx)
-		k.stop, k.kind = cancel, kindUnknown
+		k.stop, k.kind, k.access = cancel, kindUnknown, &lateAccess{}
 		k.watch = informer.Start(ctx, c.watcher, informer.Source{Resource: sequencersResource, Namespace: c.namespace},
-			informer.Options{Handler: anyChange(c.signal), Synced: c.signal, Recovered: c.signal, Absent: apierrors.IsNotFound, UnreadyOnWatchError: true})
+			k.access.options(informer.Options{Handler: anyChange(c.signal), Synced: c.signal, Recovered: c.signal, UnreadyOnWatchError: true}))
 	case wanted == nil && k.watch != nil:
 		k.stop()
 		ended := k.watch
@@ -59,9 +63,16 @@ func (c *control) lookClock(ctx context.Context) {
 	if wanted == nil {
 		address = ""
 	}
+	k.others.look(ctx, c, wanted != nil && c.seen.recorder.Spec.Shows().Notes)
 	if k.watch != nil {
-		// What the watch showed last stays while it is behind.
-		if kind := seenOf(k.watch); kind != kindUnknown {
+		// What the watch showed last stays while it is behind, and while the pod may not
+		// read them.
+		kind := seenOf(k.watch)
+		refused, isNew := k.access.refusal(k.watch)
+		if isNew {
+			c.log(fmt.Sprintf("the page has no rows for the Sequencers, because the pod may not read them: %v. It sees the access within %s", refused, accessWithin))
+		}
+		if kind != kindUnknown && refused == nil {
 			k.kind, k.all = kind, informer.CachedList[sequencer](k.watch.View())
 		}
 	}
@@ -82,8 +93,9 @@ func (c *control) lookClock(ctx context.Context) {
 	}
 }
 
-// done stops the watch and returns when it has ended.
+// done stops the watches and returns when they have ended.
 func (k *clockKit) done() {
+	k.others.done()
 	if k.watch != nil {
 		k.stop()
 		<-k.watch.Done()
@@ -100,26 +112,32 @@ func (c *control) clockNow(now time.Time) clockFacts {
 	f := clockFacts{wanted: &wanted, status: r.Status.Clock, kind: c.clock.kind, playedAt: c.playedAt}
 	f.ready, _ = conditions.Find(r.Status.Conditions, clockCondition)
 	if c.clock.feed != nil {
-		f.conductor = c.clock.feed.take()
+		f.conductor = c.clock.feed.take().at(now)
 	}
+	f.bySequencers = c.tracksOfSequencers(wanted.Name, f.conductor, now)
+	switch {
+	case wanted.StartAt != "":
+		c.clock.unwantedAt = time.Time{}
+	case c.clock.unwantedAt.IsZero():
+		c.clock.unwantedAt = now
+	}
+	f.conductor = f.conductor.unwanted(c.clock.unwantedAt, now)
 	f.sequencers = followersOf(wanted.Name, c.namespace, c.clock.all)
 	for index := range f.sequencers {
 		s := &f.sequencers[index]
 		s.Spec = withKeys(c.specs, sequencerPath(c.namespace, s.Metadata.Name), s.Metadata.UID, s.Spec)
 	}
-	// The ones on another clock sound too, and are no person.
-	f.sounds = c.personSounds(c.clock.all, now)
+	f.sounds = c.personSounds(c.tracksForNobody(f), now)
 	return f
 }
 
-// personSounds reports whether an input is loud that no Sequencer can make loud.
-// While nobody knows the levels, a person can be playing.
-func (c *control) personSounds(sequencers []sequencer, now time.Time) bool {
-	played := c.playedBySequencers(sequencers)
+// personSounds reports whether an input is loud that isn't one of the drums. While nobody
+// knows the levels, a person can be playing.
+func (c *control) personSounds(drums []string, now time.Time) bool {
 	known := false
 	loud := func(name string, peak float64) bool {
 		known = true
-		return peak >= somebodyThere && !slices.Contains(played, name)
+		return peak >= somebodyThere && !slices.Contains(drums, name)
 	}
 	if now.Sub(c.newLevelsAt) <= levelsContact {
 		if slices.ContainsFunc(c.newLevels, func(l heardLevel) bool { return loud(l.name, l.peak) }) {
@@ -133,34 +151,6 @@ func (c *control) personSounds(sequencers []sequencer, now time.Time) bool {
 		}
 	}
 	return !known
-}
-
-// playedBySequencers returns the channels of the instruments that they play. One
-// with a selector can play any of them.
-func (c *control) playedBySequencers(sequencers []sequencer) []string {
-	from := c.wired()
-	if from == nil {
-		return nil
-	}
-	current, err := from.CurrentInstruments()
-	if err != nil {
-		return nil
-	}
-	var channels []string
-	for _, each := range current {
-		if slices.ContainsFunc(sequencers, func(s sequencer) bool { return s.canPlay(each.Synthesizer) }) {
-			channels = append(channels, returnsOf(each)...)
-		}
-	}
-	return channels
-}
-
-func returnsOf(i studio.InstrumentStatus) []string {
-	var names []string
-	for _, channel := range i.Returns {
-		names = append(names, channel.Channel)
-	}
-	return names
 }
 
 // writeClock and writeSequencer hand a change to the writer. The screen can be out
@@ -199,7 +189,7 @@ func startConductorFeed(ctx context.Context, running *sync.WaitGroup, transport 
 		f.mu.Unlock()
 		changed()
 	}
-	lost := func() { tell(func(h *conductorHearing) { *h = conductorHearing{} }) }
+	lost := func() { tell(func(h *conductorHearing) { h.lose(time.Now()) }) }
 	stream := lineStream{program: "conductor", transport: transport, address: address, path: "/state", silence: clockSilence, ended: lost}
 	running.Go(func() {
 		keepFollowing(ctx, stream, func(line []byte) error {

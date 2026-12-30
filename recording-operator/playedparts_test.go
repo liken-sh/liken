@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
@@ -32,6 +33,7 @@ func shownParts(i picturedInstrument) string {
 }
 
 func TestOnlyThePartsThatSomethingPlaysHaveARow(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 12, 21, 20, 0, 0, 0, time.UTC)
 	drums := []sequencer{readySequencer("drums", 10, nil)}
 	elsewhere := []sequencer{readySequencer("drums", 10, nil)}
@@ -73,6 +75,7 @@ func TestOnlyThePartsThatSomethingPlaysHaveARow(t *testing.T) {
 }
 
 func TestAnInstrumentWithFewPartsShowsThemAll(t *testing.T) {
+	t.Parallel()
 	few := sixteenParts(3)
 	few.Parts = few.Parts[:4]
 	playedParts{}.mark(&few, "sound-module", nil, false, time.Now())
@@ -84,6 +87,7 @@ func TestAnInstrumentWithFewPartsShowsThemAll(t *testing.T) {
 // Drums on a clock of their own sound too, and a program that only listens plays
 // nothing.
 func TestTheSequencersThatPlayAPart(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(*sequencer)
 		want   string
@@ -104,28 +108,63 @@ func TestTheSequencersThatPlayAPart(t *testing.T) {
 	}
 }
 
-// Only what a program plays is no sign of a person. A clock that nobody plays to stops
-// after a while, and one that only listens must not end it for somebody who plays.
+// A clock that nobody plays to stops after a while.
 func TestWhoMakesASound(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
-		change func(*sequencer)
-		want   bool
+		by   []string
+		want bool
 	}{
-		"the drums":                 {func(*sequencer) {}, false},
-		"drums on another clock":    {func(s *sequencer) { s.Spec.Clock = "another" }, false},
-		"a program that listens":    {func(s *sequencer) { s.Spec.Plays.Synthesizer = "" }, true},
-		"drums on another keyboard": {func(s *sequencer) { s.Spec.Plays.Synthesizer = "organ" }, true},
+		"certainly the drums":  {[]string{"overhead-left"}, false},
+		"perhaps the drums":    {nil, true},
+		"the drums of another": {[]string{"vocal"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			now, drums := time.Now(), readySequencer("drums", 10, nil)
-			drums.Spec.Plays.Synthesizer = "jv-2080"
-			c.change(&drums)
-			r, room := practice(), practiceRoom(withSynth)
-			room.Metadata.Generation = 1
+			now := time.Now()
 			control := &control{newLevels: []heardLevel{{"overhead-left", -12}, {"vocal", -70}}, newLevelsAt: now}
-			control.seen.recorder, control.held.studios = &r, []studio.Studio{room}
-			if got := control.personSounds([]sequencer{drums}, now); got != c.want {
+			if got := control.personSounds(c.by, now); got != c.want {
 				t.Errorf("a person plays: %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Forgotten drums must not play all night, also when nobody can know whether it's only them.
+func TestWhoKeepsTheClockGoing(t *testing.T) {
+	t.Parallel()
+	withNotes := func(r *recording.Recorder) { r.Spec.Live = &recording.Live{Notes: true} }
+	for name, c := range map[string]struct {
+		drums  func(*sequencer)
+		room   func(*recording.Recorder)
+		person bool
+	}{
+		"the drums":                             {nil, nil, false},
+		"drums with a selector":                 {func(s *sequencer) { s.Spec.Plays.Synthesizer, s.Spec.Plays.Selector = "", "true" }, nil, false},
+		"muted drums":                           {func(s *sequencer) { s.Spec.Muted = true }, nil, true},
+		"drums on another clock":                {func(s *sequencer) { s.Spec.Clock = "another" }, nil, true},
+		"drums on another synthesizer":          {func(s *sequencer) { s.Spec.Plays.Synthesizer = "organ" }, nil, true},
+		"live notes, and nobody hears the keys": {nil, withNotes, false},
+		"live notes, and drums with a selector": {func(s *sequencer) { s.Spec.Plays.Synthesizer, s.Spec.Plays.Selector = "", "true" }, withNotes, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Now()
+			drums, room, r := readySequencer("drums", 10, nil), practiceRoom(withSynth), practice(withRoomClock)
+			room.Metadata.Generation = 1
+			drums.Metadata.Namespace, drums.Spec.Plays.Synthesizer = namespace, "jv-2080"
+			if c.drums != nil {
+				c.drums(&drums)
+			}
+			if c.room != nil {
+				c.room(&r)
+			}
+			control := &control{namespace: namespace, recorder: recorderName, newLevels: []heardLevel{{"overhead-left", -12}}, newLevelsAt: now}
+			control.seen.recorder, control.held.studios, control.clock.all = &r, []studio.Studio{room}, []sequencer{drums}
+			facts := control.clockNow(now)
+			if facts.sounds != c.person {
+				t.Errorf("a person plays: %v, want %v", facts.sounds, c.person)
+			}
+			if facts.isBySequencer("overhead-left") {
+				t.Error("a recording or a take would take the sound for the drums")
 			}
 		})
 	}

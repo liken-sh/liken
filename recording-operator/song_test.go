@@ -69,6 +69,7 @@ func served(t *testing.T, song *recording.Song) object {
 // The keys read a Song, change it, and write it back. So a field that the Go
 // type doesn't have would be lost with the next key.
 func TestASongKeepsEveryFieldThroughGoAndTheAPIServer(t *testing.T) {
+	t.Parallel()
 	stored := asServed(t, []byte(harborLights))
 	expectErrors(t, validateObject(t, stored, nil), "")
 	var song recording.Song
@@ -95,6 +96,7 @@ func aTake(rest string) string {
 }
 
 func TestTheSchemaOfASong(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, spec, want string }{
 		{"a new song", newSong, ""},
 		{"only a tempo", newSong + ", click: {beatsPerMinute: 96}", ""},
@@ -103,7 +105,7 @@ func TestTheSchemaOfASong(t *testing.T) {
 		{"4/8", newSong + ", click: {beatsPerMinute: 120, unit: 8}", "beats and unit"},
 		{"5/4", newSong + ", click: {beatsPerMinute: 120, beats: 5}", "beats"},
 		{"a tempo that is too slow", newSong + ", click: {beatsPerMinute: 39}", "beatsPerMinute"},
-		{"a tempo that is too fast", newSong + ", click: {beatsPerMinute: 241}", "beatsPerMinute"},
+		{"a tempo that is too fast", newSong + ", click: {beatsPerMinute: 481}", "beatsPerMinute"},
 		{"a count-in of 3 bars", newSong + ", click: {beatsPerMinute: 96, countInBars: 3}", "countInBars"},
 		{"a take without an end", aTake(""), ""},
 		{"a take that began in the count-in", newSong + ", takes: [{id: t1, number: 1, layer: l1, inputs: [guitar], recording: {name: a, uid: 5b0e}, from: 0, frames: 1, at: -48000}]", ""},
@@ -122,6 +124,7 @@ func TestTheSchemaOfASong(t *testing.T) {
 }
 
 func TestWhatCanChangeInASong(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ name, before, after, want string }{
 		{"the recorder", newSong, "recorder: garage, sampleRate: 48000", "recorder can't change"},
 		{"the rate", newSong, "recorder: desk, sampleRate: 44100", "sampleRate can't change"},
@@ -138,6 +141,7 @@ func TestWhatCanChangeInASong(t *testing.T) {
 }
 
 func TestTheClickHasFourBeatsAndOneBarToCountUnlessSomebodyChose(t *testing.T) {
+	t.Parallel()
 	song := songWith(t, newSong+", click: {beatsPerMinute: 96}")
 	expectErrors(t, validateObject(t, song, nil), "")
 	got := song["spec"].(object)["click"]

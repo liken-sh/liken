@@ -17,7 +17,8 @@ import (
 // it has no other pattern. A selected one changes alone. Otherwise it is the one that
 // was changed last, or the first one with patterns of a style, because these are the
 // ones that a person chooses among. A click has none, so it never changes in place of
-// drums that have no pattern in this meter.
+// drums that have no pattern in this meter. The drums are what a room plays to, so one
+// on their channel comes before the others.
 func (p *pages) patternTarget(f facts) (target *sequencer, alone bool) {
 	all, tempo := f.clock.sequencers, f.clock.tempo()
 	styles := slices.ContainsFunc(all, sequencer.hasStyles)
@@ -34,7 +35,7 @@ func (p *pages) patternTarget(f facts) (target *sequencer, alone bool) {
 			continue
 		case p.clock.changed == each.Metadata.Name:
 			target = each
-		case first == nil && each.hasStyles() == styles:
+		case each.hasStyles() == styles && (first == nil || each.isOnDrums() && !first.isOnDrums()):
 			first = each
 		}
 	}
@@ -66,6 +67,9 @@ func (p *pages) movesTo(f facts, by int, style bool) (string, []sequencer) {
 	}
 	return next, moves
 }
+
+// isOnDrums reports whether it plays the channel that drums have by an old custom.
+func (s sequencer) isOnDrums() bool { return s.Spec.Plays.Channel == 10 }
 
 func (s sequencer) hasStyles() bool {
 	return slices.ContainsFunc(s.Status.Patterns, func(p sequencerPattern) bool { return p.Style != "" })

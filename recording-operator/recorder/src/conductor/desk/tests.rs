@@ -617,7 +617,7 @@ fn a_new_tempo_and_a_new_clock_can_come_together() {
 #[test]
 fn a_short_stall_loses_no_tick() {
     let mut studio = Studio::new(256);
-    studio.start("r1", tempo(240.0, 1, 4));
+    studio.start("r1", tempo(480.0, 2, 8));
     studio.play_to(1);
     // 0.39 seconds are more than a bar here.
     studio.now.fetch_add(390_000_000, Ordering::Relaxed);

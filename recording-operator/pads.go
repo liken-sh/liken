@@ -9,6 +9,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -71,7 +72,9 @@ type padWiring struct {
 	// port is the name that the listener has for it.
 	port    string
 	channel int
-	codes   map[int]uint16
+	// plays has the instruments that the port plays.
+	plays []string
+	codes map[int]uint16
 }
 
 // codeOfKey returns the code of a key by its name. The digits have one name
@@ -99,7 +102,7 @@ func wirePads(r *recording.Recorder, from *studio.Studio) *padWiring {
 	if why != nil {
 		return nil
 	}
-	wired := &padWiring{port: port.request, channel: pads.Channel, codes: map[int]uint16{}}
+	wired := &padWiring{port: port.request, plays: port.plays, channel: pads.Channel, codes: map[int]uint16{}}
 	for _, pad := range pads.Mapped() {
 		if code, known := codeOfKey(pad.Key); known {
 			wired.codes[pad.Note] = code
@@ -275,6 +278,53 @@ func (r *padReader) take(line *heardNotes) (hits []heardNote, connected bool) {
 	}
 	r.newest = newest
 	return hits, connected
+}
+
+// historyInstrument is an instrument in the recorder's GET /overview.
+type historyInstrument struct {
+	Name     string           `json:"name"`
+	Channels []historyChannel `json:"channels"`
+}
+
+type historyChannel struct {
+	Channel int             `json:"channel"`
+	Seconds []historySecond `json:"seconds"`
+}
+
+// historySecond has a second and [key, milliseconds] for each key that was down.
+type historySecond struct {
+	second float64
+	keys   [][2]float64
+}
+
+func (s *historySecond) UnmarshalJSON(body []byte) error {
+	return json.Unmarshal(body, &[]any{&s.second, &s.keys})
+}
+
+func (s historySecond) MarshalJSON() ([]byte, error) { return json.Marshal([]any{s.second, s.keys}) }
+
+// takePast removes the mapped notes from the history, as take does from a line. The
+// history doesn't say which port a note came from. So another keyboard on the channel
+// of the pads loses these notes too, until somebody plays them again.
+func (w *padWiring) takePast(instruments []historyInstrument) {
+	for index := range instruments {
+		each := &instruments[index]
+		if !slices.Contains(w.plays, each.Name) {
+			continue
+		}
+		for at := range each.Channels {
+			channel := &each.Channels[at]
+			if channel.Channel != w.channel {
+				continue
+			}
+			for number := range channel.Seconds {
+				held := &channel.Seconds[number]
+				held.keys = slices.DeleteFunc(held.keys, func(key [2]float64) bool { return w.codes[int(key[0])] != 0 })
+			}
+			channel.Seconds = slices.DeleteFunc(channel.Seconds, func(s historySecond) bool { return len(s.keys) == 0 })
+		}
+		each.Channels = slices.DeleteFunc(each.Channels, func(c historyChannel) bool { return len(c.Seconds) == 0 })
+	}
 }
 
 // signs has the keys that the help prints as signs.

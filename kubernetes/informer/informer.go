@@ -128,6 +128,11 @@ type Options struct {
 	// minutes.
 	AbsentRecheck time.Duration
 
+	// AbsentRecheckAtFirst is that wait during the first minute after
+	// Start, for a permission or a kind that comes a moment after the
+	// pod. Zero means AbsentRecheck.
+	AbsentRecheckAtFirst time.Duration
+
 	// ListFailed, when it is not nil, runs with the error each time
 	// a list of the whole collection fails. An operator that waits
 	// for the first read can use it to stop waiting when that read

@@ -202,8 +202,9 @@ rules:
     resources: [studios]
     verbs: [list, watch]
 ---
-# What `control` can also do while its Recorder has spec.live. Mixers and
-# Synthesizers belong to the cluster, so a RoleBinding can't give it. The
+# What `control` can also do while its Recorder has spec.live. Mixers,
+# Synthesizers, and MidiClocks belong to the cluster, so a RoleBinding can't give
+# it. A MidiClock says whether the Sequencers on it play now. The
 # operator writes the subjects of the ClusterRoleBinding, one for each such
 # Recorder. Without this role, only the live view is missing.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -215,7 +216,7 @@ rules:
     resources: [mixers]
     verbs: [list, watch]
   - apiGroups: [midi.liken.sh]
-    resources: [synthesizers]
+    resources: [synthesizers, midiclocks]
     verbs: [list, watch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

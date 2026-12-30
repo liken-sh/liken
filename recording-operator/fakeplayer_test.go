@@ -413,8 +413,8 @@ func (p *fakePlayer) carryOut(path, body string, now time.Time) (int, string) {
 		if err := decoder.Decode(&mix); err != nil {
 			return http.StatusBadRequest, err.Error()
 		}
-		if click := mix.Click; click != nil && (click.BeatsPerMinute < 40 || click.BeatsPerMinute > 240) {
-			return http.StatusBadRequest, fmt.Sprintf("click.beatsPerMinute is %v, and has to be from 40 to 240", click.BeatsPerMinute)
+		if click := mix.Click; click != nil && (click.BeatsPerMinute < 40 || click.BeatsPerMinute > 480) {
+			return http.StatusBadRequest, fmt.Sprintf("click.beatsPerMinute is %v, and has to be from 40 to 480", click.BeatsPerMinute)
 		}
 		p.mix = &mix
 	default:

@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn the_next_beat_is_the_one_on_the_place_or_after_it() {
-        for beats in [beats(97.0, 4, 4, 100), beats(240.0, 3, 4, -7)] {
+        for beats in [beats(97.0, 4, 4, 100), beats(480.0, 6, 8, -7)] {
             for number in -50..50 {
                 let place = beats.place(number);
                 assert_eq!(beats.next(place), number);

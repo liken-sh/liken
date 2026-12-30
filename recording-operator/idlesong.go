@@ -26,13 +26,13 @@ func (i *idleSong) used(now time.Time) { i.since = now }
 
 // endIdle ends the forgotten Recording of a song. It counts from the last key,
 // the last take, and the last sound. While nobody knows the levels, somebody can
-// be playing, so that time doesn't count either. A Recording without a song
-// never ends here.
+// be playing, so that time doesn't count either. A Sequencer is nobody (sequencersound.go).
+// A Recording without a song never ends here.
 func (p *pages) endIdle(f facts, levels []heardLevel) {
 	held := f.room.shown
 	sound := !f.levelsKnown()
 	for _, level := range levels {
-		sound = sound || level.peak >= somebodyThere
+		sound = sound || level.peak >= somebodyThere && !f.clock.isBySequencer(level.name)
 	}
 	taking := p.song != nil && (p.song.taking() || p.song.pending != nil)
 	if held == nil || !held.Active() || held.Spec.Song == "" || sound || taking || p.idle.since.IsZero() {

@@ -123,11 +123,27 @@ and closes the list again.
 8. Press `esc` when you are done. The first press ends the recording of the room,
    and the second one closes the song.
 
-**The room is recorded from the first take until you press `esc`,** also between
-the takes, so that the next one can start at once. The screen has a thin red frame
-all that time, and a thick one during a take. If you forget it, the recording ends
-after 30 minutes without a key, a take, or a sound above -45 dBFS. The time limit
-of the `Recorder`, `maxDuration`, applies too.
+**The room is recorded from the first take until you press `esc`,** also between the
+takes, so that the next one can start at once. The screen has a thin red frame all
+that time, and a thick one during a take. If you forget it, the recording ends after
+30 minutes without a key, a take, or a sound above -45 dBFS. The drums of a
+[`Sequencer`](https://liken.sh/recording/docs/guides/play-with-drums/) don't count as a sound while nobody
+plays the keyboard of the same synthesizer. The screen knows that only with
+[`live.notes`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
+Without it, every sound of the synthesizer counts as somebody who plays, and the
+recording and a take go on until you stop them. The time limit of the `Recorder`,
+`maxDuration`, applies too.
+
+**The screen hears only the keyboards in
+[`playedFrom`](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-an-instrument-that-plays-over-midi).**
+If a `Sequencer` plays drums on a synthesizer and you play the synthesizer's own keys, the
+screen takes your sound for the drums, and a take can end while you play. To prevent that,
+add the synthesizer's own MIDI output to its `playedFrom` in the `Studio`, with a name such
+as `own-keys`. The screen and each session then need another
+[virtual cable](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables) for
+it, and a session can save these notes twice, under both names. The screen can't hear a
+keyboard that is plugged into the synthesizer itself. Plug it into the computer and add it
+to `playedFrom`, or mute the `Sequencer`.
 
 ## The keys of a song
 
@@ -168,7 +184,8 @@ Every attempt with sound becomes a numbered take. Nothing deletes one.
   loudest, and each one that was nearly as loud for some seconds. That can be wrong
   when a microphone hears a neighbor. After a take with a voice and a guitar, the
   first press leaves only one of them. Press `I` until the row has the right ones.
-  That works later too, because all inputs were recorded.
+  That works later too, because all inputs were recorded. With `live.notes`, a
+  synthesizer that only a `Sequencer` played is the input if nothing else had a sound.
 
 A take that nobody played isn't one, and the header says
 `nothing was heard, no take`.
@@ -238,7 +255,7 @@ record a new layer, `M` on its row ends the mute.
 | Key | What it does |
 | --- | --- |
 | `B` | Tap the tempo, at least twice. |
-| `-` `=` | Makes the click slower or faster by 1, and with shift by 10. It goes from 40 to 240 beats per minute. |
+| `-` `=` | Makes the click slower or faster by 1, and with shift by 10. It goes from 40 to 240 beats per minute, and in 6/8 to 480. |
 | `R` | The beats of a bar: 4/4, 3/4, 6/8, or 2/4. In 6/8, a click is an eighth. |
 | `K` | The count-in: 1 bar, 2 bars, or off. |
 | `C` | Mutes the click. You still hear the count-in. |
@@ -279,7 +296,9 @@ layers are there waits for them, and the header says
 lost.
 
 If you played to [a MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/#record-a-jam), the song
-has its tempo, a click, and its bars. It begins with the bar in which the first sound is.
+has its tempo, a click, and its bars. It begins with the bar in which the first sound is, and
+the click is [together with the recorded drums](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/#record-a-jam)
+if they are clear in a track.
 Press `M` on the click if the drums are enough. A session in which the clock changed its
 tempo or its meter, or started twice, has no bars, and neither has one without a clock.
 
