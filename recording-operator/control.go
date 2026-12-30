@@ -145,6 +145,8 @@ type control struct {
 	// padsWorked is when a hit of a pad last counted, or when control began to want
 	// the pads. It is zero without pads.
 	padsWorked time.Time
+	// padsMissed means that the page says that the pads don't work.
+	padsMissed bool
 	played     playedParts
 
 	// tuner is nil while there is nothing to hear or no tuner that could.

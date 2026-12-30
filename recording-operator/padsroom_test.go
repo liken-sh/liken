@@ -298,6 +298,93 @@ func TestARollOnThePadForTheSpaceBarIsOneHit(t *testing.T) {
 	}
 }
 
+// The page loses the listener for some seconds in the middle of such a roll. The hits after
+// that belong to it too, so they don't end the session that its first one began.
+func TestARollDoesntEndTheSessionAfterANewConnection(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newPadsRoom(t)
+		drum := func(seconds int) {
+			for range seconds * 2 {
+				r.hits(40)
+				wait(450 * time.Millisecond)
+			}
+		}
+		drum(3)
+		r.saves(12)
+		r.expectRecordings(t, 1, 1)
+		r.recorders.setDown(true)
+		drum(3)
+		r.recorders.setDown(false)
+		drum(5)
+		r.expectRecordings(t, 1, 1)
+		wait(second)
+		r.hits(40)
+		wait(second)
+		r.expectRecordings(t, 1, 0)
+	})
+}
+
+// Somebody waits until the page doesn't say any more that the pads don't work, and hits one.
+func TestAPadWorksAsSoonAsThePageSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, away := range []time.Duration{4 * second, 6 * second, 7300 * time.Millisecond} {
+		t.Run(away.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newPadsRoom(t)
+				r.recorders.setDown(true)
+				wait(away)
+				if !r.picture(t).NoPads {
+					t.Fatalf("the line is %s, want one that says that the pads don't work", r.line(t))
+				}
+				r.recorders.setDown(false)
+				wait(r.untilThePadsWork(t))
+				r.hits(40)
+				wait(second)
+				r.expectRecordings(t, 1, 1)
+			})
+		})
+	}
+}
+
+// untilThePadsWork waits until the page says nothing about the pads, for up to 10
+// seconds. It returns how long somebody takes to see that.
+func (r *padsRoom) untilThePadsWork(t *testing.T) time.Duration {
+	t.Helper()
+	for range 1000 {
+		if !r.picture(t).NoPads {
+			return 10 * time.Millisecond
+		}
+		wait(10 * time.Millisecond)
+	}
+	t.Fatal("the page still says that the pads don't work")
+	return 0
+}
+
+// Nobody has to know about a connection that was away for a moment, or that the page
+// just began.
+func TestAShortReconnectSaysNothingAboutThePads(t *testing.T) {
+	t.Parallel()
+	for _, away := range []time.Duration{0, 200 * time.Millisecond, 600 * time.Millisecond, second, 1200 * time.Millisecond} {
+		t.Run(away.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newPadsRoom(t)
+				if away > 0 {
+					r.recorders.setDown(true)
+					wait(away)
+					r.recorders.setDown(false)
+				}
+				for passed := time.Duration(0); passed < 5*second; passed += 10 * time.Millisecond {
+					if r.picture(t).NoPads {
+						t.Fatalf("after %v, the line is %s, want nothing about the pads", passed, r.line(t))
+					}
+					wait(10 * time.Millisecond)
+				}
+			})
+		})
+	}
+}
+
 // The status of a Recorder with pads doesn't change by itself, also not with each hit.
 func TestAHitWritesNothingToTheRecorder(t *testing.T) {
 	t.Parallel()

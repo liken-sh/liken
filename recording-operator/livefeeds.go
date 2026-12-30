@@ -138,11 +138,12 @@ func handOn(ctx context.Context, hits []keyPress, hit func(keyPress)) {
 	}
 }
 
-// padsWork reports whether a hit would count now.
-func (f *noteFeed) padsWork() bool {
+// padsWork reports whether a hit would count now, and whether one of the pads that begin
+// or end something would too.
+func (f *noteFeed) padsWork(now time.Time) (works, takesPresses bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.pads.works
+	return f.pads.works, f.pads.takesPresses(now)
 }
 
 // keepMeters starts and stops feeds until there is one for each address.

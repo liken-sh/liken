@@ -129,9 +129,11 @@ type padReader struct {
 	newest, hit float64
 	// open is a hit whose hardest note isn't known yet, and nil without one.
 	open *openHit
-	// last has when somebody last hit a pad for one of the onceKeys.
-	last map[uint16]time.Time
-	// works means that a hit would count now.
+	// last has when somebody last hit a pad for one of the onceKeys, and connected when
+	// the first line of this connection came.
+	last      map[uint16]time.Time
+	connected time.Time
+	// works means that a hit would count now, also one that could belong to a roll.
 	works bool
 }
 
@@ -153,6 +155,12 @@ func (r *padReader) asks(at time.Time) { r.asked, r.fresh = at, true }
 
 func (r *padReader) ends() { r.works = false }
 
+// takesPresses reports whether the onceKeys work too. Right after a new connection, a hit
+// could belong to a roll.
+func (r *padReader) takesPresses(now time.Time) bool {
+	return r.works && now.Sub(r.connected) > oneRoll
+}
+
 var (
 	errClockUnknown = errors.New("the first line took too long to tell the time of the pads")
 	errClockJumped  = errors.New("the clock of the listener is another one than before, so nobody knows how old its lines are")
@@ -171,7 +179,7 @@ func (r *padReader) hear(line *heardNotes, arrival time.Time) ([]keyPress, error
 	}
 	if r.fresh {
 		// Everything in the first line is from before the connection.
-		r.fresh, r.newest, r.hit = false, line.Now, math.Inf(-1)
+		r.fresh, r.newest, r.hit, r.connected = false, line.Now, math.Inf(-1), arrival
 	}
 	notes, connected := r.take(line)
 	r.works = connected && present-r.clock.local(fromMilliseconds(line.Now)) < freshHit
@@ -212,17 +220,19 @@ func (r *padReader) close(now time.Time) []keyPress {
 }
 
 // rolls reports whether a hit belongs to a roll that began before it. Each hit of the
-// roll counts for that, also one that did nothing.
+// roll counts for that, also one that did nothing. Nobody knows the hits from before the
+// connection, so a hit right after its first line can belong to a roll too. A press that
+// is lost is better than one that nobody made, which could end a session.
 func (r *padReader) rolls(code uint16, at time.Time) bool {
 	if !onceKeys[keyNames[code]] {
 		return false
 	}
-	before, hit := r.last[code]
+	before := r.last[code]
 	if r.last == nil {
 		r.last = map[uint16]time.Time{}
 	}
 	r.last[code] = at
-	return hit && at.Sub(before) <= oneRoll
+	return at.Sub(before) <= oneRoll || at.Sub(r.connected) <= oneRoll
 }
 
 // setClock compares the clock of the listener with this one. A line that waited in the
@@ -381,14 +391,21 @@ func padWords(r *recording.Recorder, shown string) string {
 	return strings.Join(words, ", ")
 }
 
-// padsLost reports whether somebody could hit a pad and nothing would happen.
+// padsLost reports whether somebody could hit a pad and nothing would happen. Once the
+// page said so, it says it until every pad works again, because people wait for that and
+// then hit one.
 func (c *control) padsLost(now time.Time) bool {
 	if c.seen.recorder == nil || c.seen.recorder.Spec.ReadsPads() == nil {
-		c.padsWorked = time.Time{}
+		c.padsWorked, c.padsMissed = time.Time{}, false
 		return false
 	}
-	if c.padsWorked.IsZero() || c.notes != nil && c.notes.padsWork() {
+	works, takesPresses := false, false
+	if c.notes != nil {
+		works, takesPresses = c.notes.padsWork(now)
+	}
+	if c.padsWorked.IsZero() || works {
 		c.padsWorked = now
 	}
-	return now.Sub(c.padsWorked) >= padsPatience
+	c.padsMissed = now.Sub(c.padsWorked) >= padsPatience || c.padsMissed && !takesPresses
+	return c.padsMissed
 }

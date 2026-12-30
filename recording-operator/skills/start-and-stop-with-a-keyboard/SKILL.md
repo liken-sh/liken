@@ -693,7 +693,9 @@ What the command prints also shows these:
 - **After a hit of the pad for `space`, wait 0.7 seconds** before you hit it again. A hit
   before that does nothing and starts the wait again, so drumming on the pad doesn't start and
   end recordings. `backspace`, `delete`, `x`, and `j` have the same rule. The keys of
-  the computer keyboard don't have it.
+  the computer keyboard don't have it. When the screen lost the pads for a moment, these pads
+  also do nothing in the first 0.7 seconds after that, because a hit could belong to a roll
+  that began before. If the header said `the pads don't work`, it says so until they work.
 - **Of pads that sound within 0.05 seconds, only one counts.** A pad beside the one that you
   hit can sound along. The hardest one within the first 0.01 seconds counts, and otherwise
   the first. The pads without a key take part in this too.

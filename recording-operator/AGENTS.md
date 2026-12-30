@@ -232,7 +232,8 @@ People play or stop playing because of what the screen says:
   into the queue of the keys, so no page has a rule for a pad except an open field
   (`press` in `pages.go`). A pad can end a session, so these hits do nothing: an old one, a
   late one, a repeated line, one that a later key press overtook, and for the keys in
-  `onceKeys` all of a roll but its first. A connection whose clock is in doubt begins
+  `onceKeys` all of a roll but its first. A new connection doesn't know whether a roll
+  goes on, so those keys wait 0.7 seconds. A connection whose clock is in doubt begins
   again. A hit is for the page that was open when somebody hit the pad. While a hit would do
   nothing, the page says so, and goes dark all the same. A tempo takes its time from `when`
   of the press.

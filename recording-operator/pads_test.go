@@ -131,6 +131,60 @@ func TestWhichNotesAreHits(t *testing.T) {
 	}
 }
 
+// Somebody drums on a pad, or holds one whose keyboard repeats its note, while the page
+// connects to the listener again. The first note after that is no new press.
+func TestARollThatGoesOnThroughANewConnectionIsOneHit(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		// strikes are milliseconds after the first request. The second one is at 1500.
+		pad     int
+		strikes []int
+		want    string
+	}{
+		{"a roll on the space bar", 40, []int{800, 1100, 1400, 1700, 2000, 2300}, "space at 805"},
+		{"a roll that began while the connection was away", 40, []int{1490, 1790, 2090, 2390}, ""},
+		{"a hit after a rest", 40, []int{800, 1100, 1400, 2300}, "space at 805, space at 2305"},
+		{"the arrows count each time", 36, []int{800, 1700}, "left at 805, left at 1705"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			began := time.Now()
+			r := padReader{wired: usual(), began: began.Add(-time.Hour)}
+			var keys []string
+			hear := func(line heardNotes, at time.Time) {
+				hits, err := r.hear(&line, at)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, hit := range append(hits, r.settle(at.Add(settled))...) {
+					keys = append(keys, fmt.Sprintf("%s at %d", keyNames[hit.code], hit.at.Sub(began).Milliseconds()))
+				}
+			}
+			for made := 0; made < 2500; made += 10 {
+				if made > 1200 && made < 1500 {
+					// The connection is away.
+					continue
+				}
+				if made == 0 || made == 1500 {
+					r.asks(began.Add(time.Duration(made) * time.Millisecond))
+				}
+				var notes []heardNote
+				for _, at := range c.strikes {
+					if at <= made && at > made-10 {
+						notes = append(notes, letGo(struck(c.pad, 90, at), at))
+					}
+				}
+				line := drums(made, notes...)
+				hear(line.heard(), began.Add(time.Duration(line.arrives)*time.Millisecond))
+			}
+			if got := strings.Join(keys, ", "); got != c.want {
+				t.Errorf("the keys are %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // Without a line that came at once, nobody knows how old the others are. A new
 // connection brings one.
 func TestAConnectionEndsWhenNobodyKnowsTheAgeOfAHit(t *testing.T) {
@@ -171,11 +225,13 @@ func TestWhichPadsCanRoll(t *testing.T) {
 			r.asks(began)
 			got := 0
 			for at := range times + 1 {
-				line := drums(at * 125).heard()
+				made := 0
+				line := drums(made).heard()
 				if at > 0 {
-					line = drums(at*125, struck(50, 90, at*125)).heard()
+					made = 1000 + at*125
+					line = drums(made, struck(50, 90, made)).heard()
 				}
-				arrival := began.Add(time.Duration(at*125+5) * time.Millisecond)
+				arrival := began.Add(time.Duration(made+5) * time.Millisecond)
 				_, err := r.hear(&line, arrival)
 				if err != nil {
 					t.Fatal(err)
