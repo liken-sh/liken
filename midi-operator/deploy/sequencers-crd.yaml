@@ -331,7 +331,7 @@ spec:
                     `NameTaken`: a `Pod` or a `ResourceClaim` of somebody else
                     has the name of the `Sequencer`, and the operator doesn't
                     touch it. `ConnectFailed`: the kernel refused the connection
-                    to the instrument.
+                    to the instrument, or from a port in `status.hears`.
 
 
                     `ChannelNotReceived`: the `Synthesizer` reports that nothing

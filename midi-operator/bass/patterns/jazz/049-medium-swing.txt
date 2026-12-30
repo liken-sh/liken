@@ -1,0 +1,23 @@
+# A walk on the notes of the chord, one for each beat. The root is on 1.
+tempo 136
+swing 8 64
+
+bar 1
+root    7- .. .. ..
+third   .. 6- .. ..
+fifth   .. .. 7- ..
+seventh .. .. .. 6-
+bar 2
+root  7- .. .. ..
+fifth .. 6- .. 6-
+third .. .. 7- ..
+bar 3
+root    7- .. .. ..
+fifth   .. 6- .. ..
+seventh .. .. 7- ..
+third   .. .. .. 6-
+bar 4
+root      7- .. .. ..
+third     .. 6- .. ..
+fifth     .. .. 7- ..
+low-fifth .. .. .. 6-

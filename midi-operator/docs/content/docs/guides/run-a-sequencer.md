@@ -1,7 +1,7 @@
 ---
 title: Run a sequencer
 weight: 50
-description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click or a drummer: run the drums or the click of midi-operator, choose a pattern, mute it, record it, let it hear a keyboard, send it to a second instrument, and decide who may run them. Use when a pod should play drums or a click in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
+description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click, drums, or a bass that follows your chords: run the ones of midi-operator, choose a pattern, mute it, record it, let it hear a keyboard, send it to a second instrument, and decide who may run them. Use when a pod should play drums, a click, or a bass in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
 ---
 
 # Run a sequencer
@@ -18,11 +18,12 @@ virtual cable
 The cluster needs Kubernetes 1.36 or newer, because the operator mounts
 the image to read its list of patterns.
 
-## Two that we publish
+## Three that we publish
 
 | Image | What it plays |
 |---|---|
 | `ghcr.io/liken-sh/midi-operator-drums` | drum patterns in eight styles, such as rock, blues, and jazz. The notes follow the General MIDI drum map, which most drum kits use |
+| `ghcr.io/liken-sh/midi-operator-bass` | a bass line under the chords that you play on a keyboard. [It needs one more entry](#a-bass-that-follows-your-chords) |
 | `ghcr.io/liken-sh/midi-operator-click` | a wood block on each beat, with a higher one on beat 1 |
 
 The click's pattern `count-in` is its default, and plays only in a
@@ -108,8 +109,8 @@ spec:
 ```
 
 - `name` says what the notes are for. The program decides which names it
-  knows, so look in its own documentation. The click and the drums know
-  none.
+  knows, so look in its own documentation. Our bass knows `chords`, and the
+  click and the drums know none.
 - `selector` picks one `Source`, as in a `MidiConnection`. It has to be on
   the clock's machine. To hear another `Sequencer`, use its
   [attributes](#record-it-or-play-a-second-instrument). A muted one is
@@ -131,6 +132,60 @@ keyboard waits for it.
 
 Each entry takes one more
 [virtual cable](/docs/guides/claim-a-port/#the-number-of-cables).
+
+## A bass that follows your chords
+
+```yaml
+apiVersion: midi.liken.sh/v1alpha1
+kind: Sequencer
+metadata:
+  name: bass
+  namespace: music
+spec:
+  image: ghcr.io/liken-sh/midi-operator-bass:<version>
+  clock: band
+  plays:
+    synthesizer: rack
+    channel: 2
+  hears:
+    - name: chords
+      selector: device.attributes["midi.liken.sh"].vendor == "09e8"
+      channel: 1
+  pattern: texas-shuffle
+```
+
+[Select a patch](/docs/guides/connect-a-synthesizer/#select-a-patch) with a
+bass sound for channel 2 of the synthesizer. In a Performance, `part` in that
+command is the part that receives channel 2. Then start the clock, and play a
+chord on the keyboard. The bass is silent in the count-in, and until the
+first chord.
+
+| What you play | What the bass follows |
+|---|---|
+| three or more notes of a chord | that chord. You can turn it around to keep your hand in place, and the bass still plays the root |
+| two notes, with the lower one below middle C | a power chord, or a major or minor one |
+| one note below middle C | that note as the root |
+| one or two notes from middle C up | nothing, because that's a melody |
+| notes that are no chord it knows, such as a cluster | nothing new. It stays on the last chord |
+
+- **To play a melody, hold the chord and play above it.** The bass keeps its
+  root while the keys of the chord are down. Three keys of a chord below middle
+  C always leave the right hand free, and nearer to middle C, a melody note
+  that you play together with the chord has to be more than a fourth above it.
+  One key below middle C with no chord held is a new root, also when the
+  sustain pedal is down.
+- **The last chord stays when you let go,** until the clock stops. So you can
+  play a chord on the keys and then a guitar with both hands.
+- **To choose the bass note yourself,** play it an octave or more below the
+  chord, or play one that isn't in the chord, such as D under C, E, and G.
+- **A chord counts from the next eighth note on.** One that's up to 60 ms late
+  still counts from the eighth before it, and the bass corrects its note.
+- **Without a `channel` in the entry, the bass listens to all of them but 10,**
+  where pads usually send. If your pads send on another one, set `channel` to
+  the one of the keys. A pad below middle C would otherwise be a root.
+
+The bass has a pattern for each one of the drums, with the same name. With
+`texas-shuffle` on both, they play together.
 
 ## Mute it
 
@@ -197,7 +252,7 @@ every pod that has none. On a full machine, a recording takes its place.
 | `ContainerRestarting` | The program ended, and the kubelet starts it again. The message says when it's the operator's own container `patterns`, which reads the list. | Read `kubectl logs --previous`. |
 | `PodRefused` | The API server, the scheduler, or the kubelet refused the pod. | The message has their answer. |
 | `NameTaken` | Somebody else's `Pod` or `ResourceClaim` has this name. The operator never touches it. | Give the `Sequencer` another name. |
-| `ConnectFailed` | The kernel refused the connection to the instrument. | The message has its error. |
+| `ConnectFailed` | The kernel refused the connection to the instrument, or from a port in `hears`. | The message has its error. |
 | `ChannelNotReceived` | Nothing in the synthesizer receives the channel. | Select a Performance with a part on it, as [Connect a synthesizer](/docs/guides/connect-a-synthesizer/) shows. |
 | `PatternsRefused` | The operator can't read the image's `/sequencer.yaml`, which can have at most 64 KiB. The program plays its default. | The message has the reason. [Correct the file](/docs/guides/write-a-sequencer/#list-its-patterns). |
 | `PatternNotFound` | The image has no pattern with this name. | Choose one from the message. |
@@ -206,6 +261,11 @@ every pod that has none. On a full machine, a recording takes its place.
 If `Ready` is `True` and you hear nothing, check that the clock runs
 (`kubectl get midiclocks`), that `muted` isn't set, and that the
 instrument plays a note on this channel from a keyboard.
+
+A bass is also silent until it hears a chord, and again after each Stop of
+the clock unless the keys are still down. Its log then says "Silent until
+somebody plays a chord". If it says so while you play, compare the `channel`
+of the entry in `hears` with the one that the keyboard sends on.
 
 ## Who may run one
 

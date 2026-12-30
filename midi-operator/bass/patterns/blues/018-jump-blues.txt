@@ -1,0 +1,3 @@
+tempo 164
+swing 8 64
+like texas-shuffle

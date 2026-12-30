@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/liken-sh/liken/midi-operator/clock"
 )
 
 func TestTheDrumsComeInAfterTheCountInAndRepeat(t *testing.T) {
@@ -205,11 +207,11 @@ func TestBarMarkersWithoutANumber(t *testing.T) {
 	patterns := library(t, map[string]string{"rock/001-quarters": quarters})
 	synctest.Test(t, func(t *testing.T) {
 		r := newRoom(t, patterns)
-		r.bar(barUnknown, 4, 4)
+		r.bar(clock.BarUnknown, 4, 4)
 		r.ticks(96)
-		r.bar(barUnknown, 4, 4)
+		r.bar(clock.BarUnknown, 4, 4)
 		r.ticks(1)
-		r.bar(notRunning, 4, 4)
+		r.bar(clock.NotRunning, 4, 4)
 		r.isQuiet()
 		r.ticks(96)
 		r.close()
@@ -382,12 +384,12 @@ func (discard) SetWriteDeadline(time.Time) error { return nil }
 func TestPlayingAllocatesNothing(t *testing.T) {
 	patterns := library(t, map[string]string{"rock/001-quarters": quarters})
 	p := newPlayer(discard{}, 10, patterns)
-	p.now = time.Now()
+	now := time.Now()
 	bar := append([]byte{0xF0, 0x7F, 0x7F, 3, 1, 1, 0, 0xF7}, []byte(strings.Repeat("\xF8", 96))...)
 	play := func() {
 		for _, b := range bar {
-			p.now = p.now.Add(interval)
-			p.reader.receive(b, p)
+			now = now.Add(interval)
+			p.Receive(now, b)
 		}
 	}
 	play() // The first bar writes to the log.

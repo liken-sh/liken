@@ -1,0 +1,8 @@
+# Eighths on the root, without a rest until the fifth in bar 4.
+tempo 176
+
+bars 1 2 3
+root 8.6. 7.6. 8.6. 7.6.
+bar 4
+root  8.6. 7.6. 8.6. ....
+fifth .... .... .... 8.7.

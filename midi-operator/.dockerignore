@@ -11,7 +11,11 @@ Makefile
 coverage.out
 coverage.html
 smoke
-# The click and the drums are images of their own, and each has an ignore file
-# beside its Dockerfile.
+# The click, the drums, and the bass are images of their own, and each has an
+# ignore file beside its Dockerfile. The operator imports none of their packages.
 click
 drums
+bass
+chord
+clock
+grid

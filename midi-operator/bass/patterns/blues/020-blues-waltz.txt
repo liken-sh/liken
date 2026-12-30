@@ -1,0 +1,4 @@
+tempo 112
+meter 3/4
+swing 8 66.67
+like jazz-waltz

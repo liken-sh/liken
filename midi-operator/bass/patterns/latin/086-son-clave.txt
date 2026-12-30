@@ -1,0 +1,10 @@
+# The root on 1, the fifth after 2, and a note on 4 that pulls into the next bar.
+tempo 168
+
+bars 1 3
+root   7--- --.. .... ....
+fifth  .... ..7- --.. ....
+octave .... .... .... 6---
+bars 2 4
+root  7--- --.. .... ....
+fifth .... ..7- --.. 6---

@@ -1,0 +1,3 @@
+tempo 192
+swing 8 60
+like medium-swing

@@ -172,6 +172,7 @@ group "default" {
     "midi-operator",
     "midi-operator-click",
     "midi-operator-drums",
+    "midi-operator-bass",
     "people-operator",
     "per-node-csi-driver",
     "studio-operator",
@@ -1504,6 +1505,23 @@ target "midi-operator-drums" {
   tags       = ["ghcr.io/liken-sh/midi-operator-drums:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator-drums:buildcache"]
   cache-to   = CACHE_WRITE == "midi-operator-drums" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator-drums:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "midi-operator-bass" {
+  description = "The bass of midi-operator, a sequencer that follows the chords of a keyboard on a MIDI clock."
+  context    = "midi-operator"
+  dockerfile = "bass/Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/midi-operator-bass:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator-bass:buildcache"]
+  cache-to   = CACHE_WRITE == "midi-operator-bass" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator-bass:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "people-operator" {

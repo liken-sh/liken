@@ -3,7 +3,9 @@
 *
 !go.mod
 !go.sum
+!clock/
+!grid/
 !drums/
-drums/**/*_test.go
+**/*_test.go
 drums/README.md
 drums/Dockerfile*

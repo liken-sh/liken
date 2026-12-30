@@ -132,9 +132,9 @@ func (r *routed) hearers(clock, machine string, mutes map[string]bool) hearers {
 		}
 		name := each.port(machine)
 		h.muting = h.muting || mutes[name] != each.Spec.Muted
-		cable, held := r.wired.senders[name]
+		cable, held := r.wired.readers[name]
 		if at, there := r.found.ends[destination][cable]; held && there {
-			h.players = append(h.players, player{at, each.programChange(), r.fedBy(cable)})
+			h.players = append(h.players, player{at, each.programChange(), r.fedBy(r.wired.senders[name])})
 		}
 	}
 	return h

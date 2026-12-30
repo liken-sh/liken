@@ -463,20 +463,32 @@ func (n *node) publish(ctx context.Context, now *routed) error {
 	return errors.Join(problems...)
 }
 
-// statusOf adds the connections that start at a port to its status. It
-// leaves out the cables of claims, because the status names MidiPorts.
+// statusOf adds the connections of a port to its status. It leaves out the
+// cables of claims, because the status names MidiPorts. The port of a
+// Sequencer has what its program hears.
 func (n *node) statusOf(name string, ports map[string]midiPortStatus, now *routed) midiPortStatus {
 	status := ports[name]
 	for c, l := range now.asked {
-		if _, port := ports[c.to]; !port || c.from != name {
+		report := portConnection{Connected: now.links[l], Error: truncate(now.failed[l], maxPortError)}
+		if !report.Connected && report.Error == "" {
 			continue
 		}
-		report := portConnection{Port: c.to, Connected: now.links[l], Error: truncate(now.failed[l], maxPortError)}
-		if report.Connected || report.Error != "" {
+		if _, port := ports[c.to]; port && c.from == name {
+			report.Port = c.to
 			status.Connections = append(status.Connections, report)
 		}
+		if now.wired.listeners[end(c.to)] == name {
+			report.Port = c.from
+			status.Hears = append(status.Hears, report)
+		}
 	}
-	slices.SortFunc(status.Connections, func(a, b portConnection) int { return cmp.Compare(a.Port, b.Port) })
+	byPort := func(a, b portConnection) int {
+		return cmp.Or(cmp.Compare(a.Port, b.Port), cmp.Compare(b.Error, a.Error))
+	}
+	slices.SortFunc(status.Connections, byPort)
+	slices.SortFunc(status.Hears, byPort)
+	// Two entries can choose one port. A refusal of either one stays.
+	status.Hears = slices.CompactFunc(status.Hears, func(a, b portConnection) bool { return a.Port == b.Port })
 	return status
 }
 

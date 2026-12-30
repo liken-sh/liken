@@ -1,0 +1,8 @@
+# The root with a push into 3, as large as the drums.
+tempo 72
+
+bars 1 2 3
+root 9--- ..6. 8--- ----
+bar 4
+root      9--- ..6. 8--- ....
+low-fifth .... .... .... 8---

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/liken-sh/liken/midi-operator/clock"
 	"github.com/liken-sh/liken/midi-operator/drums/midifile"
 )
 
@@ -31,9 +32,6 @@ type hit struct {
 	after          int64
 	note, velocity byte
 }
-
-// ticksPerQuarterNote is the rate of a MIDI clock.
-const ticksPerQuarterNote = 24
 
 // fileName is the style's directory, the program number, and the name.
 var fileName = regexp.MustCompile(`^([a-z0-9]+(?:-[a-z0-9]+)*)/([0-9]{1,3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.mid$`)
@@ -96,7 +94,7 @@ func loadPattern(files fs.FS, name string) (pattern, error) {
 	if len(file.Notes) == 0 {
 		return pattern{}, errors.New("the file has no notes")
 	}
-	if 4*ticksPerQuarterNote*file.Beats%file.Unit != 0 {
+	if 4*clock.TicksPerQuarterNote*file.Beats%file.Unit != 0 {
 		return pattern{}, fmt.Errorf("a MIDI clock can't count a bar of %d/%d", file.Beats, file.Unit)
 	}
 	p := pattern{
@@ -109,12 +107,12 @@ func loadPattern(files fs.FS, name string) (pattern, error) {
 		if other := file.Notes[0].Channel; note.Channel != other {
 			return pattern{}, fmt.Errorf("the file has notes on channels %d and %d, want only the drums", other+1, note.Channel+1)
 		}
-		at := note.Start % bar * ticksPerQuarterNote
+		at := note.Start % bar * clock.TicksPerQuarterNote
 		number := note.Start / bar
 		p.bars[number] = append(p.bars[number], hit{
 			tick:   at / file.TicksPerQuarterNote,
 			after:  int64(at%file.TicksPerQuarterNote) << 16 / int64(file.TicksPerQuarterNote),
-			length: max(note.Length*ticksPerQuarterNote/file.TicksPerQuarterNote, 1),
+			length: max(note.Length*clock.TicksPerQuarterNote/file.TicksPerQuarterNote, 1),
 			note:   note.Key, velocity: note.Velocity,
 		})
 	}

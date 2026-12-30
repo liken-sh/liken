@@ -199,4 +199,6 @@ its name.
 To play drums, you don't need a program of your own. Add your MIDI files
 to our drums, as
 [their README](https://github.com/liken-sh/liken/blob/main/midi-operator/drums/README.md)
+shows. For a bass line, write a few lines of text, as
+[the README of the bass](https://github.com/liken-sh/liken/blob/main/midi-operator/bass/README.md)
 shows.

@@ -1,0 +1,9 @@
+# Light on 1 and heavy on 2, as the low drum of a parade.
+tempo 104
+
+bars 1 3
+root  6--. .... 6--4 ....
+fifth .... 8--. .... 8--.
+bars 2 4
+root  6--. .... 6--. ....
+fifth .... 8--. .... 7---

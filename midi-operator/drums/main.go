@@ -9,8 +9,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"syscall"
+
+	"github.com/liken-sh/liken/midi-operator/clock"
 )
 
 // The image has the MIDI files in one directory for each style, and the list
@@ -55,30 +56,11 @@ func index(root string) error {
 
 // follow opens what the claim gave this container, and plays until ctx ends.
 func follow(ctx context.Context, root string, env func(string) string) error {
-	channel, err := strconv.Atoi(env("MIDI_CHANNEL_OUT"))
-	if err != nil || channel < 1 || channel > 16 {
-		return fmt.Errorf("MIDI_CHANNEL_OUT is %q, want a MIDI channel from 1 to 16", env("MIDI_CHANNEL_OUT"))
-	}
-	// The clock comes first, because the kernel drops what it sends to a
-	// device that nobody has open. One virtual cable can carry both
-	// directions, and the two names are then the same.
-	from, to := env("MIDI_DEVICE_CLOCK"), env("MIDI_DEVICE_OUT")
-	mode := os.O_RDONLY
-	if from == to {
-		mode = os.O_RDWR
-	}
-	clock, err := os.OpenFile(from, mode, 0)
+	devices, err := clock.Open(env)
 	if err != nil {
-		return fmt.Errorf("opening the clock in MIDI_DEVICE_CLOCK: %w", err)
+		return err
 	}
-	defer clock.Close()
-	out := clock
-	if from != to {
-		if out, err = os.OpenFile(to, os.O_WRONLY, 0); err != nil {
-			return fmt.Errorf("opening the output in MIDI_DEVICE_OUT: %w", err)
-		}
-		defer out.Close()
-	}
+	defer devices.Close()
 
 	patterns, err := loadPatterns(filepath.Join(root, patternsDirectory))
 	if err != nil {
@@ -89,5 +71,5 @@ func follow(ctx context.Context, root string, env func(string) string) error {
 		slog.Warn("The list of patterns doesn't match the MIDI files, so a Sequencer can't select all of them by name. "+
 			`Add RUN ["/drums", "index"] to the Dockerfile after the last COPY`, "list", list)
 	}
-	return newPlayer(out, channel, patterns).play(ctx, clock)
+	return newPlayer(devices.Out, devices.Channel, patterns).play(ctx, devices.Clock)
 }

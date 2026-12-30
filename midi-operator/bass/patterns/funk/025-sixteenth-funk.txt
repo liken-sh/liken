@@ -1,0 +1,12 @@
+# Short notes with the kick, and nothing on 2 and 4, where the snare is.
+tempo 100
+
+bars 1 3
+root   9.6. .... ..7. ....
+octave .... .... .... .6..
+bar 2
+root 9.6. ..6. ..7. ....
+bar 4
+root    9.6. .... ..7. ....
+seventh .... .... .... .6..
+fifth   .... .... .... ...6

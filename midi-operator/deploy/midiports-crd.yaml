@@ -202,3 +202,29 @@ spec:
                           port that is in use usually means that a pod has the
                           raw MIDI of the device open. The operator tries again
                           until the port is free.
+                hears:
+                  type: array
+                  description: >-
+                    What the program of a `Sequencer` hears beside its clock, as
+                    `spec.hears` of the `Sequencer` says. Only the port of a
+                    `Sequencer` has any.
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [port]
+                  items:
+                    type: object
+                    required: [port, connected]
+                    properties:
+                      port:
+                        type: string
+                        description: >-
+                          The name of the `MidiPort` that sends the notes.
+                      connected:
+                        type: boolean
+                        description: >-
+                          `true` when the kernel has the connection, and `false`
+                          when it refused to make it.
+                      error:
+                        type: string
+                        maxLength: 1024
+                        description: >-
+                          The kernel's reason when `connected` is `false`.

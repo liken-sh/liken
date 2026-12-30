@@ -1,0 +1,9 @@
+# The root on 1 and the fifth on 3, each with a push after it.
+tempo 132
+
+bars 1 3
+root  7--- -.5. .... ....
+fifth .... .... 7--- -.5.
+bars 2 4
+root      7--- -.5. .... ....
+low-fifth .... .... 7--- -.5.

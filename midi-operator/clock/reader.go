@@ -1,10 +1,10 @@
-package main
+package clock
 
-// notRunning is the Bar Marker of a song that stands still, and barUnknown
+// NotRunning is the Bar Marker of a song that stands still, and BarUnknown
 // the one of a song that runs without numbers.
 const (
-	notRunning = -0x2000
-	barUnknown = 0x1FFF
+	NotRunning = -0x2000
+	BarUnknown = 0x1FFF
 )
 
 // A listener gets what the clock says, in the order of its bytes.
@@ -19,14 +19,14 @@ type listener interface {
 	program(number int) // from 1 to 128, as people count
 }
 
-// A clockReader finds the messages in the bytes of a clock. A timing message
+// A reader finds the messages in the bytes of a clock. A timing message
 // can come between the bytes of another one.
-type clockReader struct {
+type reader struct {
 	message [16]byte
 	length  int
 }
 
-func (r *clockReader) receive(b byte, to listener) {
+func (r *reader) receive(b byte, to listener) {
 	switch {
 	case b == 0xF8:
 		to.tick()
@@ -48,7 +48,7 @@ func (r *clockReader) receive(b byte, to listener) {
 	}
 }
 
-func (r *clockReader) complete(to listener) {
+func (r *reader) complete(to listener) {
 	m := r.message[:r.length]
 	if m[0]&0xF0 == 0xC0 {
 		to.program(int(m[1]) + 1)

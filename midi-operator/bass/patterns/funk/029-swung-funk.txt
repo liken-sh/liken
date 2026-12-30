@@ -1,0 +1,3 @@
+tempo 88
+swing 16 59
+like sixteenth-funk

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	resourceapi "k8s.io/api/resource/v1"
@@ -260,6 +261,53 @@ func TestABassOutlivesItsKeyboard(t *testing.T) {
 		w.expectConnected(t, keysToSynth, keysToBass, bassToSynth)
 		if w.pod(t, "drums").UID != uid {
 			t.Error("the pod was replaced")
+		}
+	})
+}
+
+// Ready says what the program hears, so it can't be True while the kernel
+// refuses that.
+func TestTheKernelRefusesAKeyboardThatReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := withBass(t, nil)
+		w.runPod(t, "drums")
+		w.router.unplug(t, 1)
+		settle()
+		w.router.setBusy(cableAt(7, 1), true)
+		w.router.plug(t, 1, "3-9", keyboard)
+		settle()
+		w.expectReady(t, conditions.False, reasonConnectFailed, keysPort+" to the program", sequencer.ErrBusy.Error())
+		w.router.setBusy(cableAt(7, 1), false)
+		time.Sleep(time.Hour) // The operator tries again.
+		w.expectReady(t, conditions.True, reasonCablesConnected)
+		if got := w.port(t, drumsPort).Hears; !slices.Equal(got, []portConnection{{Port: keysPort, Connected: true}}) {
+			t.Errorf("the port hears %+v, want the keyboard", got)
+		}
+	})
+}
+
+// The node's pod of an earlier release prepared this claim while the matcher
+// was new already. Its clock and its notes have a cable each, and the program
+// has them open. The pattern goes to the clock's.
+func TestThePatternOfAClaimThatAnEarlierReleasePrepared(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := band(t)
+		w.api.put(sequencersIn, "drums", drums())
+		stop := w.startNode(t, stage, w.router)
+		claim := w.allocateFor(t, "drums", "clock="+bandSource, "out="+synthDevice, "chords="+keysDevice)
+		w.mustPrepare(t, claim)
+		stop()
+		holds, err := readHolds(w.router.cdi())
+		must(t, err)
+		for i := range holds[claim.Uid] {
+			holds[claim.Uid][i].Cable = cable{7, i}
+		}
+		must(t, writeHolds(w.router.cdi(), claim.Uid, holds[claim.Uid]))
+		w.router.take()
+		w.startNode(t, stage, w.router)
+		settle()
+		if done := w.router.take(); !slices.Contains(done, "send c905 44:0") {
+			t.Errorf("the operator did %q, want the pattern on 44:0, where the program hears its clock", done)
 		}
 	})
 }

@@ -1,0 +1,3 @@
+tempo 81
+meter 6/8
+like six-eight-ballad

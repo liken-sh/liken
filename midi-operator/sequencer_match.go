@@ -275,6 +275,11 @@ func (s *studio) performance(item *sequencerObject, next *sequencerStatus, found
 	case link < 0 && !port.Muted:
 		return &problem{reasonStarting, fmt.Sprintf("The operator's pod on the machine %s hasn't reported the connection from %s to %s", next.Node, next.Port, next.Destination)}
 	}
+	for _, heard := range port.Hears {
+		if !heard.Connected {
+			return &problem{reasonConnectFailed, fmt.Sprintf("The kernel on the machine %s refused to connect %s to the program: %s", next.Node, heard.Port, heard.Error)}
+		}
+	}
 	if found.synthesizer != nil {
 		if heard := receivedChannels(*found.synthesizer); len(heard) > 0 && !slices.Contains(heard, channel) {
 			return &problem{reasonChannelNotReceived, fmt.Sprintf(

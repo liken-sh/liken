@@ -2,12 +2,14 @@
 # that it plays, and their list for the operator.
 #
 # The build context is midi-operator/, because the drums are a package of that
-# module. They import only the standard library, so the build downloads no
-# module.
+# module. They import only the standard library and the packages clock and grid,
+# so the build downloads no module.
 
 FROM golang AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY clock ./clock
+COPY grid ./grid
 COPY drums ./drums
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /drums ./drums
 # The first command makes the MIDI files from the text in drums/patterns. The

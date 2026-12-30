@@ -1,0 +1,13 @@
+# One root for the whole bar, or two notes.
+tempo 72
+meter 6/8
+
+bars 1 3
+root 7-- --.
+bar 2
+root  7-- ...
+fifth ... 5--
+bar 4
+root  7-- ...
+third ... 5-.
+fifth ... ..5

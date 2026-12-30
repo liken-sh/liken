@@ -100,15 +100,22 @@ and the port is made from the declared object and never from the cable.
   the UID of our object,** and deletes with that UID as a precondition.
 - **An upgrade of the operator replaces no program.** The versions of a
   pod and a claim are hashes of `spec.image` and of the names that the
-  claim is for. A new field of the spec is in them only when it's set. Don't add what our release changes to them.
+  claim is for. Don't add what our release changes to them. A new field
+  of the spec is in them only when somebody sets it.
 
 ## Finding things
 
 - `sequencer/` speaks to the kernel's ALSA sequencer and has no
   Kubernetes code. `silence.go` sends the note-off messages.
-- `click/` and `drums/` are programs of their own, each with an image. They
-  follow a MIDI clock, use only the standard library, and share no code with
-  the operator or each other. `drums/README.md` says how to add a pattern.
+- `click/`, `drums/`, and `bass/` are programs of their own, each with an
+  image. They use only the standard library, and share no code with the
+  operator. The manual builds the click step by step, so it stays one file.
+  The READMEs of the other two say how to add a pattern.
+- `clock/` follows a MIDI clock and `grid/` reads the text of a pattern, for
+  the drums and the bass. `chord/` finds the chord in the keys that are down.
+- A bass pattern has the number and the name of the drum pattern that it goes
+  with, and a test compares them. `go test ./bass -run TestPreview -preview
+  <directory>` writes both as MIDI files, with a hand that comes early or late.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.
 - `links.go` has the connections that people asked for, the links in the

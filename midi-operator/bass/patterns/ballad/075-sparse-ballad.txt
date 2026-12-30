@@ -1,0 +1,2 @@
+tempo 60
+like slow-jam

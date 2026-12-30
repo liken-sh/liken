@@ -1,0 +1,12 @@
+# Two notes to a bar.
+tempo 66
+
+bars 1 3
+root 8--- ---- ..6- --..
+bar 2
+root  8--- ---- .... ....
+fifth .... .... ..6- --..
+bar 4
+root  8--- --.. .... ....
+third .... .... 5--- ....
+fifth .... .... .... 6---

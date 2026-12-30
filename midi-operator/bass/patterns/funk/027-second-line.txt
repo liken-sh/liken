@@ -1,0 +1,3 @@
+tempo 94
+swing 16 60
+like on-the-one

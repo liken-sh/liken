@@ -184,7 +184,7 @@ func (n *node) endOfRestarted(sequencers []sequencerObject, current map[link]boo
 }
 
 // tellPatterns selects the pattern of each Sequencer when it changed, or
-// when the program is new. The message goes into the cable of the program
+// when the program is new. The message goes into the cable of its clock
 // and nowhere else, so the synthesizer keeps its own sounds. The caller
 // holds mu.
 func (n *node) tellPatterns(ctx context.Context, now *routed) error {
@@ -193,7 +193,7 @@ func (n *node) tellPatterns(ctx context.Context, now *routed) error {
 	var problems []error
 	for _, each := range now.programs.sequencers {
 		name, message := each.port(n.machine), each.programChange()
-		cable := now.wired.senders[name]
+		cable := now.wired.readers[name]
 		at, there := now.found.ends[destination][cable]
 		if message == nil || !there {
 			continue

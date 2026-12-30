@@ -1,9 +1,10 @@
 # 03, A bass that follows chords
 
-Proposed on 2026-12-29. `spec.hears` is built. The bass and its image aren't.
+Proposed and built on 2026-12-29. The drills on a real instrument haven't run. The rendering
+at the end has.
 
-[Root plan 109](../../plans/109-many-pods-play-one-session.md) has the whole idea, and [plan
-02](02-a-clock-and-sequencers.md) the clock and the kind `Sequencer`.
+[Root plan 109](../../../plans/109-many-pods-play-one-session.md) has the whole idea, and [plan
+02](../02-a-clock-and-sequencers.md) the clock and the kind `Sequencer`.
 
 The click and the drums hear only the clock, so they play the same whatever anybody else does.
 A bass can't. It has to know the chord, and the key of the song isn't enough for that. We'll
@@ -115,7 +116,7 @@ last eighth before its bar.
 
 | Keys that are down | What the bass follows |
 |---|---|
-| Three or more different notes | The chord: major, minor, diminished, augmented, sus2, sus4, and these with a sixth or a seventh |
+| Three or more different notes | The chord: major, minor, diminished, augmented, sus2, sus4, and these with a seventh, or a major or minor one with a sixth. A seventh chord can do without its fifth, and a ninth counts above its root |
 | Two notes, the lower one below middle C | A fifth or a fourth is a power chord. A third or a sixth is a major or a minor chord. For any other two, the lower note is the root |
 | One note below middle C | That root alone, with no third |
 | One or two notes from middle C up | Nothing. It's a melody |
@@ -124,11 +125,21 @@ last eighth before its bar.
 - **Only a key that goes down can change the chord.** Fingers leave a chord one at a time, and
   without its C, a C major chord would be E minor for a moment.
 - **The sustain pedal doesn't count.** It would pile up the notes of a melody into chords.
+- **A low key that's an octave or more below one other key** is that root alone. The other key
+  is a melody.
 - **With three keys below middle C, the ones above it don't count.** So the left hand can hold
   a chord under a melody.
+- **A triad whose next key is more than a fourth above it** is that triad. What is above is a
+  melody that began on the same beat. Without this, A minor under a high G would be C6.
+- **A melody above a chord that is still held never moves its root or its bass note.** It can
+  add a seventh. The rule holds for the fewest of the lowest keys that give the chord its root,
+  and needs three different notes, because two can still grow into another chord. It ends
+  when one of those keys goes up, or another key goes down below the highest of them. The price
+  is a chord that somebody rolls up slowly from an inversion: once three of its notes make a
+  chord, a fourth one above them gives it no other root.
 - **Channel 10 doesn't count** unless `channel` says so. Pads send there, and a pad can be a
   key of the page ([`recording-operator` plan
-  14](../../recording-operator/plans/14-pads-as-keys.md)).
+  14](../../../recording-operator/plans/14-pads-as-keys.md)).
 - **Without a chord yet, the bass is silent.** The keys of the count-in, or before it, count.
 
 **The root of the chord is the bass note, and not the lowest key.** People turn a chord around
@@ -151,11 +162,14 @@ doesn't begin with the last chord of yesterday.
 ## When a chord comes
 
 A hand is never exactly on the beat, and the fingers of one chord land some milliseconds
-apart. A chord is complete 20 ms after its last key went down. Then one rule covers every
+apart. A chord is complete 20 ms after its last key went down. Then three rules cover every
 case:
 
 - **A chord counts from the next eighth note on.** One that comes a little early waits for its
   beat.
+- **A chord that isn't complete at its eighth counts there already** when at least three of its
+  notes are down and have a name. Its last key is most likely down too. Without this, a hand
+  exactly on the beat would get a wrong note for 20 ms.
 - **A chord whose last key came up to 60 ms after an eighth counts from that eighth.** If the
   bass has begun a note there, it ends that note and plays the right one at once.
 
@@ -163,6 +177,18 @@ A note that sounds when the chord changes stays if its step has the same pitch i
 chord, as from C to Cm. Otherwise the bass moves at that eighth, also in the middle of a long
 note, and holds the new one for the rest of it. In a rest it does nothing until the next step,
 because the silence belongs to the pattern. In a shuffle, the eighths are the swung ones.
+
+A key of the last chord that goes up within 150 ms of the new one is no part of the new one,
+when a new key is at most a fourth away from it. People go from C to A minor with one finger,
+and lift the other a little late. Without this, the bass would hear C6 and stay on C. A key
+that is further away is a melody, and a chord that goes up under it stays the same. When two or
+more new keys went down together, they are a chord, and an old key counts as gone however late
+it goes up. One finger that moves and leaves its old key down for longer than 150 ms still
+makes C6. The bass corrects its note only up to 80 ms after the eighth, and otherwise takes the
+chord at the next one.
+
+A chord that is complete counts also when nobody asks for it before the next key: in the
+count-in, before Start, and between two eighths.
 
 The bass never waits for a late hand, because then it would be late on every beat. The price
 is a wrong note of up to 80 ms. The lowest string of a bass swings 41 times a second, so that
@@ -233,7 +259,7 @@ beat spread over 14 ms. So the bass can come that late after the drums, or push 
 ## On the page
 
 The bass gets a row as every `Sequencer` does in [`recording-operator` plan
-12](../../recording-operator/plans/12-play-with-sequencers.md), and `[` `]` and `M` work on
+12](../../../recording-operator/plans/12-play-with-sequencers.md), and `[` `]` and `M` work on
 it. The page could also show the chord, such as `Am7`, beside the pattern. It isn't in the
 status, because a chord is a reading and not a state. The page gets the keys from the listener
 already, so it can name the chord with the same Go package as the bass.
@@ -286,11 +312,11 @@ all 12 roots, and checks that no note leaves the range, that no two sound at onc
 none stays. Another one compares the names, numbers, meters, and swing with the drums'
 patterns.
 
-**A rendering** comes before any instrument. A command runs the real player and the drums on a
-simulated clock, with a list of chords and of how early or late the hand is, and writes MIDI
-and WAV with simple sounds. We'll render one progression with a perfect hand, one that is 40
-ms early, and one that is 40 ms late, and with 14 ms between the drums and the bass. CI
-doesn't run it.
+**A rendering** comes before any instrument. `go test ./bass -run TestPreview
+-preview <directory>` runs the real player on a simulated clock under eight chords, and writes
+MIDI files with the drums. For three patterns, the hand comes on time, 40 ms early, and 40 ms
+late. CI skips it. On 2026-12-29 a hand on time or early got no wrong note, and the one 40 ms
+late got 60 ms of it at each bar line where the note changed.
 
 **Drills on a real instrument,** in the order of what they'd tell us:
 

@@ -1,0 +1,3 @@
+tempo 62
+swing 8 66
+like two-feel

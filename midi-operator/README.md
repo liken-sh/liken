@@ -34,8 +34,8 @@ All but the `Sequencer` are cluster-scoped, like the hardware.
   beat on one machine. One pod sends it, and other pods and drum machines
   follow it.
 - A [`Sequencer`](https://liken.sh/midi/docs/guides/run-a-sequencer/)
-  runs a container that plays a synthesizer on a `MidiClock`, such as a
-  drummer.
+  runs a container that plays a synthesizer on a `MidiClock`, such as
+  drums, or a bass that follows the chords you play.
 
 ## A connection
 

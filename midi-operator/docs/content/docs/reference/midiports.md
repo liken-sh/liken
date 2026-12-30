@@ -32,6 +32,7 @@ What the machine reports about the port. An identity that the device doesn't rep
 | <span id="status--hasprogram"></span>`hasProgram` | boolean | no | `true` while a pod has the cable that sends on this port. It's only on the port of a `MidiClock` or a `Sequencer`, and absent while no pod does. |
 | <span id="status--muted"></span>`muted` | boolean | no | `true` while the `Sequencer` is muted, and absent otherwise. It changes when the bar begins, and `spec.muted` of the `Sequencer` can change before that. |
 | <span id="status--connections"></span>`connections` | [\[\]object](#statusconnections) | no | The connections that start at this port. Only a `Source` has any. The matching `MidiConnection` has the same result in its `Connected` condition. |
+| <span id="status--hears"></span>`hears` | [\[\]object](#statushears) | no | What the program of a `Sequencer` hears beside its clock, as `spec.hears` of the `Sequencer` says. Only the port of a `Sequencer` has any. |
 
 ### status.connections[]
 
@@ -42,3 +43,13 @@ The connections that start at this port. Only a `Source` has any. The matching `
 | <span id="statusconnections--port"></span>`port` | string | yes | The name of the `MidiPort` that receives the notes. |
 | <span id="statusconnections--connected"></span>`connected` | boolean | yes | `true` when the kernel has the connection, and `false` when it refused to make it. |
 | <span id="statusconnections--error"></span>`error` | string | no | The kernel's reason when `connected` is `false`. A port that is in use usually means that a pod has the raw MIDI of the device open. The operator tries again until the port is free. |
+
+### status.hears[]
+
+What the program of a `Sequencer` hears beside its clock, as `spec.hears` of the `Sequencer` says. Only the port of a `Sequencer` has any.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statushears--port"></span>`port` | string | yes | The name of the `MidiPort` that sends the notes. |
+| <span id="statushears--connected"></span>`connected` | boolean | yes | `true` when the kernel has the connection, and `false` when it refused to make it. |
+| <span id="statushears--error"></span>`error` | string | no | The kernel's reason when `connected` is `false`. |

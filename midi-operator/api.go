@@ -100,12 +100,15 @@ type midiPortStatus struct {
 
 	// Connections is set only on a Source.
 	Connections []portConnection `json:"connections,omitempty"`
+	// Hears is set only on the port of a Sequencer, with the ports that its
+	// program hears beside the clock.
+	Hears []portConnection `json:"hears,omitempty"`
 }
 
 // ofProgram reports whether a program sends on the port and not a device.
 func (s midiPortStatus) ofProgram() bool { return s.Clock != "" || s.Sequencer != "" }
 
-// portConnection is one connection that starts at a source. Error is
+// portConnection is one connection to or from another port. Error is
 // the kernel's reason when Connected is false.
 type portConnection struct {
 	Port      string `json:"port"`

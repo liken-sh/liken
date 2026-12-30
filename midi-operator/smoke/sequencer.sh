@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Checks the image of a sequencer, the click or the drums, before it ships.
+# Checks the image of a sequencer (the click, the drums, or the bass) before it
+# ships.
 #
 # Usage: sequencer.sh <image>
 #
 #   <image>  the full reference of an image in the local Docker daemon
 #
-# It runs the image as the image's own user, without a network, on two pipes in
-# place of a MIDI cable. It sends one bar of a count-in and one bar of a song,
-# ends the container in the middle of a note, and reads what the synthesizer
-# would get.
+# It runs the image as the image's own user, without a network, on pipes in
+# place of MIDI cables. It holds a C major chord for the bass, which the others
+# don't read. It sends one bar of a count-in and one bar of a song, ends the
+# container in the middle of a note, and reads what the synthesizer would get.
 set -euo pipefail
 export LC_ALL=C
 
 image=$1
+# The bass is silent in the count-in, and plays few notes.
+least=4
+case "$image" in *midi-operator-bass*) least=1 ;; esac
 
 # notices/check.sh checks that the image has the license notices of its
 # third-party software.
@@ -31,10 +35,15 @@ docker rm "$container" >/dev/null
 grep -q '^patterns:$' "$work/sequencer.yaml" \
 	|| { echo "$image: /sequencer.yaml has no patterns"; exit 1; }
 
-mkfifo -m 666 "$work/clock" "$work/out"
+mkfifo -m 666 "$work/clock" "$work/out" "$work/chords"
+# This side stays open for reading and writing, so it waits for nobody, and the
+# keyboard doesn't end before the program does.
+exec 3<>"$work/chords"
+printf '\x90\x3C\x64\x90\x40\x64\x90\x43\x64' >&3
 container=$(docker run --detach --network none --read-only --cap-drop ALL \
 	--volume "$work:/midi" \
 	--env MIDI_DEVICE_CLOCK=/midi/clock --env MIDI_DEVICE_OUT=/midi/out --env MIDI_CHANNEL_OUT=10 \
+	--env MIDI_DEVICE_CHORDS=/midi/chords \
 	"$image")
 # A shell that opens a pipe waits for the other side, so a container that
 # doesn't start ends here at the timeout.
@@ -67,6 +76,6 @@ status=$(docker inspect --format '{{.State.ExitCode}}' "$container")
 # Three bytes make a note: 99 begins one on channel 10, and 89 ends one.
 starts=$(od -An -v -tx1 -w3 "$work/notes" | grep -c '^ 99 ' || true)
 ends=$(od -An -v -tx1 -w3 "$work/notes" | grep -c '^ 89 ' || true)
-[ "$starts" -ge 4 ] || { echo "$image played $starts notes, want 4 or more"; exit 1; }
+[ "$starts" -ge "$least" ] || { echo "$image played $starts notes, want $least or more"; exit 1; }
 [ "$starts" = "$ends" ] || { echo "$image began $starts notes and ended $ends"; exit 1; }
 echo "$image played $starts notes and ended each of them"

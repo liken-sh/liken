@@ -41,6 +41,13 @@ type wiring struct {
 	// senders has the cable that sends on each port of a MidiClock or a
 	// Sequencer. Of two, it's the newest, and the other feeds nobody.
 	senders map[string]end
+	// readers has the cable on which each Sequencer hears its clock. It's the
+	// one that it sends on, except in a claim that a release before
+	// spec.hears prepared.
+	readers map[string]end
+	// listeners has the port of the Sequencer for each cable on which its
+	// program hears something beside its clock.
+	listeners map[end]string
 	// endings has what a destination needs when it loses one of these
 	// cables. For any other end, it's silence on every channel.
 	endings map[end]ending
@@ -50,12 +57,22 @@ type wiring struct {
 
 // wiringOf reads the holds of every claim.
 func wiringOf(machine string, holds map[string][]hold, muted map[string]bool) wiring {
-	w := wiring{senders: map[string]end{}, endings: map[end]ending{}, muted: muted}
-	newest := map[string]time.Time{}
+	w := wiring{senders: map[string]end{}, readers: map[string]end{}, listeners: map[end]string{}, endings: map[end]ending{}, muted: muted}
+	newest, read := map[string]time.Time{}, map[string]time.Time{}
 	// The order by UID decides when the times are equal, or missing in the
 	// file of an earlier release.
 	for _, claim := range slices.Sorted(maps.Keys(holds)) {
+		// Only the hold of the instrument has the name.
+		owner := slices.IndexFunc(holds[claim], func(h hold) bool { return h.Sequencer != "" })
 		for _, h := range holds[claim] {
+			if owner >= 0 && h.Port.Status.Direction == source {
+				name := sequencerPort(machine, h.Claim.Namespace, holds[claim][owner].Sequencer)
+				if h.Request != clockRequest {
+					w.listeners[h.Cable.end()] = name
+				} else if !h.Prepared.Before(read[name]) {
+					w.readers[name], read[name] = h.Cable.end(), h.Prepared
+				}
+			}
 			port, sends := h.sendsOn(machine)
 			if !sends {
 				continue

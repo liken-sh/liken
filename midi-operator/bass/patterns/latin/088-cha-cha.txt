@@ -1,0 +1,2 @@
+tempo 120
+like son-clave

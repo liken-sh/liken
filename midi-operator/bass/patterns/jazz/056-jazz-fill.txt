@@ -1,0 +1,3 @@
+tempo 140
+swing 8 66.67
+like medium-swing

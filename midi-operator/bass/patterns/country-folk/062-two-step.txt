@@ -1,0 +1,3 @@
+tempo 172
+swing 8 55
+like train-beat
