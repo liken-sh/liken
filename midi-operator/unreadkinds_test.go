@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"reflect"
 	"slices"
@@ -336,4 +337,81 @@ func TestAContainerThatRestartedBeforeARefusalIsNotSilencedAgain(t *testing.T) {
 		waitFor(2 * time.Minute)
 		w.expectDone(t, shuffle)
 	})
+}
+
+// A person mutes or unmutes the drums, and the node's pod starts again before the
+// status of the MidiPort is written.
+func TestARestartKeepsAMuteThatNoStatusHas(t *testing.T) {
+	for muted, want := range map[bool][]string{true: nil, false: {drumsToSynth}} {
+		t.Run(fmt.Sprintf("muted: %t", muted), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := band(t)
+				sequencer := drums()
+				sequencer.Spec.Muted = !muted
+				w.api.put(sequencersIn, "drums", sequencer)
+				stop := w.startNode(t, stage, w.router)
+				w.mustPrepare(t, w.allocateFor(t, "drums", "clock="+bandSource, "out="+synthDevice))
+				w.api.forbid(sequencersIn, true)
+				w.api.statusTakes = time.Second
+				w.setMutedWithin(t, muted)
+				w.expectConnected(t, want...)
+				stop()
+				w.router.take()
+				w.startNode(t, stage, w.router)
+				waitFor(time.Minute)
+				w.expectConnected(t, want...)
+			})
+		})
+	}
+}
+
+// The release 2026.12.30-005 wrote no mute to the file of a claim.
+func TestAMuteStaysWithTheFileOfAnEarlierRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := band(t)
+		w.api.put(sequencersIn, "drums", drums())
+		stop := w.startNode(t, stage, w.router)
+		claim := w.allocateFor(t, "drums", "clock="+bandSource, "out="+synthDevice)
+		w.mustPrepare(t, claim)
+		w.setMuted(t, true)
+		stop()
+		holds, err := readHolds(w.router.cdi())
+		must(t, err)
+		for i := range holds[claim.Uid] {
+			holds[claim.Uid][i].Muted = nil
+		}
+		must(t, writeHolds(w.router.cdi(), claim.Uid, holds[claim.Uid]))
+		w.api.forbid(sequencersIn, true)
+		w.startNode(t, stage, w.router)
+		waitFor(time.Minute)
+		w.expectConnected(t)
+	})
+}
+
+// A role can have the verb list and not the verb watch. The list says that an
+// object is gone, and the refusal of a watch doesn't.
+func TestThePortOfAProgramGoesWithoutThePermissionToWatch(t *testing.T) {
+	for _, c := range []struct{ collection, name, port string }{
+		{clocksPath, "band", bandPort}, {sequencersIn, "drums", drumsPort},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := band(t)
+				w.api.put(sequencersIn, "drums", drums())
+				stop := w.startNode(t, stage, w.router)
+				settle()
+				stop()
+				ports := w.api.names(portsPath)
+				w.api.unwatched[c.collection] = true
+				w.startNode(t, stage, w.router)
+				waitFor(5 * time.Minute)
+				expectSame(t, "the ports while the object exists", w.api.names(portsPath), ports)
+				w.api.remove(c.collection, c.name)
+				waitFor(2 * time.Minute)
+				if ports := w.api.names(portsPath); slices.Contains(ports, c.port) {
+					t.Errorf("the ports are %q, want none of the deleted %s", ports, c.name)
+				}
+			})
+		})
+	}
 }

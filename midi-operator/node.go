@@ -232,6 +232,14 @@ func (n *node) remember() error {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	for _, holds := range n.holds {
+		for _, h := range holds {
+			name := sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)
+			if _, known := n.mutes[name]; !known && h.Sequencer != "" && h.Muted != nil {
+				n.mutes[name] = *h.Muted
+			}
+		}
+	}
 	for _, port := range published {
 		// The spec can have changed since, and a mute waits for its bar.
 		if _, known := n.mutes[port.Metadata.Name]; !known && port.Status.Sequencer != "" {
@@ -315,7 +323,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 		return nil, err
 	}
 	n.here = n.programs()
-	n.mute(n.here, bar)
+	unrecorded := n.mute(n.here, bar)
 	now := &routed{
 		machine: n.machine, found: found, programs: n.here, wired: wiringOf(n.machine, n.holds, n.mutes),
 		asked: map[connection]link{}, failed: map[link]string{},
@@ -352,7 +360,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 		}
 	}
 
-	var problems []error
+	problems := []error{unrecorded}
 	for _, l := range sorted(current) {
 		if wanted[l] || ctx.Err() != nil {
 			continue

@@ -133,6 +133,9 @@ func (b *instruments) connect() {
 		}
 	}
 	b.units = kept
+	// Nobody tries again a write for a Synthesizer that is gone. For another
+	// one, the write fails again before the log takes the failure for over.
+	b.failures.Worked()
 	b.disconnect(wanted)
 	// A removed card can return at its old address with no subscriptions.
 	// Connect is idempotent, so check again on each new inventory.

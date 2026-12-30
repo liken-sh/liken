@@ -58,6 +58,16 @@ type hold struct {
 
 	// Restarts is the status.restarts whose notes were ended already.
 	Restarts int `json:"restarts,omitempty"`
+
+	// Muted says whether the notes of the Sequencer reach no instrument. It's
+	// written before the router changes, because the operator can restart
+	// before the status of the MidiPort is written. It's nil until the first
+	// pass, and in a file of the release 2026.12.30-005 or an earlier one.
+	// After a restart it wins over the status, which is wrong when the status
+	// is newer: after a failed write of the file, or a mute under one of those
+	// releases. It's right again when the Sequencer can be read, at the latest
+	// after longestMuteWait.
+	Muted *bool `json:"muted,omitempty"`
 }
 
 type claimName struct {

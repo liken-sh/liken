@@ -56,7 +56,8 @@ it. See [the design](plans/00-design.md) and
 The kinds that only programs need, such as `MidiClock`, `Sequencer`, and the
 pods, are optional. When the API server refuses one, the connections between
 instruments go on, and a program and its status stay as they are. An object
-that can't be read never counts as deleted.
+that can't be read never counts as deleted. A list that succeeds is enough to
+know what is there, even when the API server refuses the watch.
 
 There are two sets of connections. What a `MidiConnection` or a claim
 asks for is a `connection` between two names, and the status is made from
@@ -98,7 +99,10 @@ and the port is made from the declared object and never from the cable.
   program knows what the name of an entry means.
 - **A muted program stays silent until its claim ends,** also when its
   `Sequencer` is gone. `mute` in `programs.go` goes through the holds for
-  that.
+  that. It writes each change to the `hold` before the router changes. The
+  status of the `MidiPort` comes later, and a restart in between would undo
+  the change while nobody can read the `Sequencer`. After a restart the file
+  wins over the status, also when a write of the file had failed.
 - **A program never gets a cable of the first card.** `programCards` in
   `inventory.go` is the rule, and `freeCables` differs by device.
 - **`workload.go` touches a pod or a claim only when its controller has

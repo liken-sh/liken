@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
@@ -28,7 +29,8 @@ type programs struct {
 
 // programs returns them from the store. For a kind that the operator was
 // never allowed to read, it returns what the MidiPorts of this machine say,
-// so that the ports and the devices of a program that plays stay.
+// so that the ports and the devices of a program that plays stay. Whether it's
+// muted stays too. The caller holds mu.
 func (n *node) programs() programs {
 	here := programs{knowsClocks: n.midiClocks.known(), knowsSequencers: n.sequencers.known()}
 	here.currentClocks = here.knowsClocks && n.midiClocks.Synced()
@@ -39,7 +41,7 @@ func (n *node) programs() programs {
 		case at.Sequencer != "" && !here.knowsSequencers:
 			here.sequencers = append(here.sequencers, sequencerObject{
 				Metadata: metadata{Name: at.Sequencer, Namespace: at.SequencerNamespace},
-				Spec:     sequencerSpec{Plays: plays{Channel: at.Channel}, Muted: at.Muted},
+				Spec:     sequencerSpec{Plays: plays{Channel: at.Channel}, Muted: n.mutes[port.Metadata.Name]},
 			})
 		}
 	}
@@ -118,7 +120,7 @@ const longestMuteWait = 4 * time.Second
 
 // mute applies spec.muted, and at a bar line when the clock runs, so that
 // no bar is cut. The caller holds mu.
-func (n *node) mute(here programs, bar string) {
+func (n *node) mute(here programs, bar string) error {
 	runs := map[string]bool{}
 	senders := wiringOf(n.machine, n.holds, nil).senders
 	for _, each := range here.clocks {
@@ -153,8 +155,8 @@ func (n *node) mute(here programs, bar string) {
 	}
 	// The program of a Sequencer that was deleted, or that lost its machine,
 	// plays until the kubelet has ended the pod, and its claim still asks
-	// for the instrument. So it stays muted. After a restart nobody knows
-	// whether it was, and a program that has to end can as well be silent.
+	// for the instrument. So it stays muted. When nothing says whether it
+	// was, a program that has to end can as well be silent.
 	for _, holds := range n.holds {
 		for _, h := range holds {
 			name := sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)
@@ -166,6 +168,32 @@ func (n *node) mute(here programs, bar string) {
 		}
 	}
 	n.mutes, n.muteWaits = now, waits
+	return n.recordMutes()
+}
+
+// recordMutes writes each change of a mute to the file of its claim. The
+// caller holds mu.
+func (n *node) recordMutes() error {
+	var problems []error
+	for claim, holds := range n.holds {
+		next := slices.Clone(holds)
+		changed := false
+		for index, h := range next {
+			muted := n.mutes[sequencerPort(n.machine, h.Claim.Namespace, h.Sequencer)]
+			if h.Sequencer != "" && (h.Muted == nil || *h.Muted != muted) {
+				next[index].Muted, changed = &muted, true
+			}
+		}
+		if !changed {
+			continue
+		}
+		if err := writeHolds(n.cdi, claim, next); err != nil {
+			problems = append(problems, fmt.Errorf("writing the CDI file: %w", err))
+			continue
+		}
+		n.holds[claim] = next
+	}
+	return errors.Join(problems...)
 }
 
 // endOfRestarted ends the notes of each program whose container ended

@@ -72,7 +72,12 @@ func (w waker) followOptional(ctx context.Context, watcher dynamic.Interface, fr
 	// Synced runs too when the API server sends the list and refuses the
 	// watch. When the first list was refused, Recovered can run before the
 	// store has the objects, so Synced starts a pass too.
-	options.Synced, options.Recovered, options.ListFailed = func() { answered(); w.signal() }, w.signal, func(error) { answered() }
+	read := func() {
+		o.read.Store(true)
+		answered()
+		w.signal()
+	}
+	options.Synced, options.Recovered, options.ListFailed = read, w.signal, func(error) { answered() }
 	o.Collection = informer.Start(ctx, watcher, from, options)
 	return o
 }
@@ -81,7 +86,9 @@ func (w waker) followOptional(ctx context.Context, watcher dynamic.Interface, fr
 func (o *optional) answered() bool { return o.answer.Load() }
 
 // known reports whether the store has ever had the objects. It keeps them
-// after a permission is gone.
+// after a permission is gone. A list is enough: while the API server refuses
+// only the watch, the reflector lists again at least once a minute, and an
+// object that a list doesn't have is gone.
 func (o *optional) known() bool {
 	if o.Synced() {
 		o.read.Store(true)

@@ -73,3 +73,23 @@ func TestASynthesizerWhoseStatusFailsForAnHourIsLoggedOnce(t *testing.T) {
 		}
 	})
 }
+
+// Nobody tries the write again.
+func TestTheFailureOfASynthesizerEndsWithIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		j := rackWorld(t, 1)
+		log := &apiservertest.Log{}
+		j.w.report = linesTo(log)
+		j.start(t)
+		j.w.api.mu.Lock()
+		j.w.api.refuseStatus = 1 << 30
+		j.w.api.mu.Unlock()
+		j.edit("system", 2, 0, 3, 0, 4)
+		time.Sleep(5 * time.Minute)
+		j.w.api.remove(synthesizersPath, rack)
+		time.Sleep(2 * time.Minute)
+		if lines := log.Lines(); !strings.HasPrefix(lines[len(lines)-1], "following the Synthesizers works again, 5m") {
+			t.Errorf("the last line is %q, want one that the failure is over", lines[len(lines)-1])
+		}
+	})
+}
