@@ -421,10 +421,22 @@ Dependabot pull requests and alerts, and code scanning alerts on the
 Security tab of the repository, are inputs to this step too. Read the
 open pull requests with `gh pr list`. "Clear every open alert" in the
 `sbom-and-scans` skill lists the alerts and groups them by package.
-The repository does not accept pull requests, so do not merge a
-Dependabot pull request. Make the same change in a worktree, such as
-`GOWORK=off go get <module>@<version>` in each module that requires
-the module. Run the checks of item 7, and land the commit on `main`.
+Merge a Dependabot pull request when every check on its newest commit
+passed or was skipped, and it changes only dependency files. Nothing on
+GitHub enforces this, because `main` has no required checks, so read
+the checks first. Give the merge the commit that you read:
+
+```sh
+gh pr checks <number> -R liken-sh/liken
+gh pr merge <number> -R liken-sh/liken --squash --match-head-commit <sha>
+```
+
+When a check fails, read its log. If `main` has moved since the pull
+request opened, `gh pr update-branch <number> --rebase` runs the checks
+again on the current `main`. If the update itself needs more work, make
+the same change in a worktree, such as
+`GOWORK=off go get <module>@<version>` in each module that requires the
+module. Run the checks of item 7, and land the commit on `main`.
 Dependabot closes its pull request when `main` has the version.
 
 1. Run `toolchains/latest.sh --bump go:<module>` and
