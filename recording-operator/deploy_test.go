@@ -156,7 +156,7 @@ func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
 // A recorder's pod has no class, so its priority is 0.
 func TestTheOtherPodsOfARecorderGoBehindASession(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{playerPriority, tunerPriority, conductorPriority} {
+	for _, name := range []string{playerPriority, soundPriority, conductorPriority} {
 		class := readManifest[schedulingv1.PriorityClass](t, "deploy/priority.yaml", "kind: PriorityClass\nmetadata:\n  name: "+name+"\n")
 		if class.Value >= 0 || class.GlobalDefault || *class.PreemptionPolicy != corev1.PreemptNever {
 			t.Errorf("the class is %+v, want %s with a value below 0 that no other pod gets", class, name)

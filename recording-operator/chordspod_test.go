@@ -1,0 +1,226 @@
+package main
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/liken-sh/liken/kubernetes/conditions"
+	"github.com/liken-sh/liken/recording-operator/recording"
+	"github.com/liken-sh/liken/studio-operator/studio"
+)
+
+const (
+	chordsKeyInTest = namespace + "/" + recorderName + "-chords"
+	phoneArguments  = "chords --source " + sourceName + " --channel 17=phone-left --channel 18=phone-right"
+)
+
+func withoutChords(r *recording.Recorder) { r.Spec.Chords = &recording.Chords{Off: true} }
+
+// findChords creates a Recorder that somebody plays along to, and runs the operator.
+func (w *world) findChords(t *testing.T, changes ...func(*recording.Recorder)) {
+	t.Helper()
+	w.applyTunerAccess(t)
+	w.addPhone()
+	w.offerScreen(t, append([]func(*recording.Recorder){playingAlong}, changes...)...)
+	w.wait(second)
+}
+
+func (w *world) chordsArguments(t *testing.T) string {
+	t.Helper()
+	return strings.Join(stored[deployment](t, w.api, deploymentsKind, chordsKeyInTest).Spec.Template.Spec.Containers[0].Args, " ")
+}
+
+func expectChords(t *testing.T, r recording.Recorder, status conditions.Status, reason string, words ...string) {
+	t.Helper()
+	expect(t, recording.Recording{Status: recording.Status{Conditions: r.Status.Conditions}}, conditionChordsReady, status, reason, words...)
+}
+
+func (w *world) expectNoChords(t *testing.T) {
+	t.Helper()
+	if w.api.exists(deploymentsKind, chordsKeyInTest) || w.api.exists(accountsKind, chordsKeyInTest) {
+		t.Error("a chord finder is there")
+	}
+	if _, found := conditions.Find(w.recorder(t).Status.Conditions, conditionChordsReady); found || w.recorder(t).Status.ChordsAddress != "" {
+		t.Errorf("the status is %+v, want no word about a chord finder", w.recorder(t).Status)
+	}
+}
+
+func TestAChordFinderRunsForTheSongOfAPlayAlong(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.findChords(t)
+		if got := w.chordsArguments(t); got != phoneArguments {
+			t.Errorf("the arguments are %q, want %q", got, phoneArguments)
+		}
+		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, "The chord finder has access", sourceName)
+		if got := w.recorder(t).Status.ChordsAddress; !strings.Contains(got, "-chords-") || !strings.HasSuffix(got, ":8080") {
+			t.Errorf("the address is %q, want the one of the pod", got)
+		}
+		w.expectHeard(t, sourceName)
+		if got := w.tunerSubjects(t); len(got) != 1 || got[0].Name != recorderName+"-chords" {
+			t.Errorf("the binding has the subjects %+v, want the chord finder", got)
+		}
+		expectNothingPruned(t, clone(w.recorder(t)))
+		before := w.api.count("replace ")
+		w.wait(time.Hour)
+		if got := w.api.count("replace ") - before; got != 0 {
+			t.Errorf("the operator wrote %d objects while nothing happened", got)
+		}
+
+		w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["chords"] = object{"off": true} })
+		w.wait(second)
+		w.expectNoChords(t)
+		w.expectHeard(t)
+		if !w.api.exists(deploymentsKind, splitterKey) || !w.api.exists(deploymentsKind, screenKey) {
+			t.Error("the splitter or the screen went with the chord finder")
+		}
+	})
+}
+
+func TestARecorderWithoutAChordFinder(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(*recording.Recorder){
+		"it's off":     withoutChords,
+		"no playAlong": func(r *recording.Recorder) { r.Spec.PlayAlong = nil },
+		"no screen":    func(r *recording.Recorder) { r.Spec.Screen = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.findChords(t, change)
+				w.expectNoChords(t)
+			})
+		})
+	}
+}
+
+// The tuner's test is about the pod that both have. These are the differences.
+func TestThePodOfAChordFinder(t *testing.T) {
+	t.Parallel()
+	r := practice(playingAlong)
+	wish := tunerWish{source: sourceName, channels: []tunerInput{{17, "phone-left"}, {18, "phone-right"}}}
+	finder, tuner := chordsPod.deployment(&r, testImages.own, wish).Spec.Template.Spec, tunerPod.deployment(&r, testImages.own, wish).Spec.Template.Spec
+	if finder.ServiceAccountName != recorderName+"-chords" || finder.Containers[0].Name != "chords" || strings.Join(finder.Containers[0].Args, " ") != phoneArguments {
+		t.Errorf("the pod is %+v, want an account and arguments of its own", finder)
+	}
+	if limits := finder.Containers[0].Resources.Limits; !limits.Cpu().IsZero() || limits.Memory().IsZero() {
+		t.Errorf("the limits are %+v, want one for the memory alone", limits)
+	}
+	if probe := finder.Containers[0].LivenessProbe; probe == nil || probe.HTTPGet == nil || probe.HTTPGet.Path != "/healthz" || probe.HTTPGet.Port.IntValue() != statePort {
+		t.Errorf("the probe is %+v, want one for the health of the program", probe)
+	}
+	finder.Containers[0].LivenessProbe = nil
+	finder.ServiceAccountName, tuner.ServiceAccountName = "", ""
+	for _, pod := range []*corev1.PodSpec{&finder, &tuner} {
+		pod.Containers[0].Name, pod.Containers[0].Args, pod.Containers[0].Resources = "", nil, corev1.ResourceRequirements{}
+	}
+	if !reflect.DeepEqual(finder, tuner) {
+		t.Errorf("the rest of the pod is %+v, want the tuner's %+v", finder, tuner)
+	}
+}
+
+func TestATunerAndAChordFinderShareTheAccess(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.findChords(t, tuning)
+		w.expectHeard(t, sourceName)
+		if got := w.tunerSubjects(t); len(got) != 2 || got[0].Name != recorderName+"-chords" || got[1].Name != recorderName+"-tuner" {
+			t.Errorf("the binding has the subjects %+v, want both", got)
+		}
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "playAlong") })
+		w.wait(second)
+		w.expectNoChords(t)
+		w.expectHeard(t, sourceName)
+		expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady)
+	})
+}
+
+func TestWhatAChordFinderNeedsInTheStudio(t *testing.T) {
+	t.Parallel()
+	phone := func(change func(*studio.Studio)) func(*world) {
+		return func(w *world) { w.addPhone(change) }
+	}
+	cases := []struct {
+		name   string
+		act    func(*world)
+		status conditions.Status
+		reason string
+		words  string
+		want   string
+	}{
+		{"another number of a channel", phone(func(s *studio.Studio) { s.Status.BackingTracks[0].Channels[0].Number = 15 }), conditions.True, reasonChordsReady, "",
+			strings.Replace(phoneArguments, "17", "15", 1)},
+		{"no such backing track", phone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Name = "tablet" }), conditions.False, reasonBackingTrackNotFound, "no backing track named phone", phoneArguments},
+		{"a backing track without its channels", phone(func(s *studio.Studio) {
+			s.Status.BackingTracks = nil
+			conditions.Set(&s.Status.Conditions, conditions.Condition{Type: studio.ConditionBackingTracksReady, Status: conditions.False, ObservedGeneration: 1, Reason: "ChannelNotFound", Message: "No channel is named phone-left"})
+		}), conditions.False, reasonBackingTrackNotReady, "No channel is named phone-left", phoneArguments},
+		{"a mixer that is off", phone(mixerOff), conditions.True, reasonChordsReady, "", phoneArguments},
+		{"no Studio", func(w *world) { w.api.remove(studiosKind, namespace+"/"+studioName) }, conditions.False, reasonNoSource, "no Studio named", phoneArguments},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.findChords(t)
+				c.act(w)
+				w.wait(time.Minute)
+				expectChords(t, w.recorder(t), c.status, c.reason, c.words)
+				if got := w.chordsArguments(t); got != c.want {
+					t.Errorf("the arguments are %q, want %q", got, c.want)
+				}
+			})
+		})
+	}
+}
+
+func TestAChordFinderThatCantStart(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		prepare func(*world)
+		reason  string
+		words   string
+	}{
+		{"no place on a node", func(w *world) { w.cluster.tuners.away = true }, reasonUnschedulable, "Insufficient cpu"},
+		{"a quota that is full", func(w *world) { w.api.overQuota[accountsKind] = true }, reasonCreateRefused, "exceeded quota"},
+		{"somebody else's account", func(w *world) {
+			w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-chords", "namespace": namespace}})
+		}, reasonNameTaken, recorderName + "-chords"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				c.prepare(w)
+				w.findChords(t)
+				w.wait(placeLimit + second)
+				expectChords(t, w.recorder(t), conditions.False, c.reason, c.words)
+				if got := w.recorder(t).Status.ChordsAddress; got != "" {
+					t.Errorf("the address is %q without a pod", got)
+				}
+			})
+		})
+	}
+}
+
+func TestAChordFinderWithoutTheManifests(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.addPhone()
+		w.offerScreen(t, playingAlong)
+		w.wait(second)
+		expectChords(t, w.recorder(t), conditions.False, reasonAccessMissing, tunerRole, "manifests")
+	})
+}

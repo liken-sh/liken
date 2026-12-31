@@ -245,6 +245,7 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"the highest pitch", minimalSpec + ", tuner: {referenceHertz: 480}", ""},
 		{"a pitch that is too low", minimalSpec + ", tuner: {referenceHertz: 379}", "referenceHertz"},
 		{"a pitch that is too high", minimalSpec + ", tuner: {referenceHertz: 481}", "referenceHertz"},
+		{"no chord finder", minimalSpec + ", chords: {off: true}", ""},
 		{"a pitch with a fraction", minimalSpec + ", tuner: {referenceHertz: 440.5}", "referenceHertz"},
 		{"what the keys leave behind when somebody takes playAlong out of the manifest", minimalSpec + ", playAlong: {without: [vocals]}", ""},
 		{"no part that is out", minimalSpec + ", playAlong: {backingTrack: phone, without: []}", ""},
@@ -377,7 +378,7 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 	t.Parallel()
-	created := practice(showing(true, true), tuning, playingAlong, layering, padded, clocking)
+	created := practice(showing(true, true), tuning, playingAlong, withoutChords, layering, padded, clocking)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	if got := next["spec"].(object)["clock"]; !reflect.DeepEqual(got, object{"recorder": recorderName}) {
@@ -385,7 +386,7 @@ func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 	}
 	delete(next["spec"].(object), "clock")
 	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads", "clock"} {
+	for _, field := range []string{"screen", "live", "tuner", "playAlong", "chords", "layers", "pads", "clock"} {
 		delete(settings, field)
 		if held, copied := next["spec"].(object)[field]; copied {
 			t.Errorf("the Recording has %s, %v", field, held)

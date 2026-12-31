@@ -87,6 +87,7 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 	t.Parallel()
 	screen := []string{"deployments " + screenKey, "rolebindings " + screenKey, "serviceaccounts " + screenKey}
 	splitter := []string{"deployments " + splitterKey, "rolebindings " + partsKey, "roles " + partsKey}
+	finder := []string{"deployments " + chordsKeyInTest, "serviceaccounts " + chordsKeyInTest}
 	player := []string{"deployments " + playerKey, "rolebindings " + layersRoleKey}
 	claim := []string{"resourceclaims " + namespace + "/" + newSinkClaim(new(practice()), sinkWish{studio.DefaultSinkClass, sinkSelector}).Name}
 	conductor := []string{"deployments " + conductorKey, "rolebindings " + conductorKey, "roles " + conductorKey, "serviceaccounts " + conductorKey}
@@ -98,11 +99,11 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 		want    [][]string
 	}{
 		{"only a screen", nil, [][]string{screen}},
-		{"a splitter", []func(*recording.Recorder){playingAlong}, [][]string{screen, splitter, claim}},
+		{"a splitter", []func(*recording.Recorder){playingAlong}, [][]string{screen, splitter, finder, claim}},
 		{"a player", []func(*recording.Recorder){layering}, [][]string{screen, player, claim}},
-		{"both, with one claim", []func(*recording.Recorder){playingAlong, layering}, [][]string{screen, splitter, player, claim}},
+		{"both, with one claim", []func(*recording.Recorder){playingAlong, layering}, [][]string{screen, splitter, finder, player, claim}},
 		{"a conductor", []func(*recording.Recorder){clocking}, [][]string{screen, conductor, keys, claim, clock}},
-		{"all three, with one claim for the Sink", []func(*recording.Recorder){playingAlong, layering, clocking}, [][]string{screen, splitter, player, conductor, keys, claim, clock}},
+		{"all three, with one claim for the Sink", []func(*recording.Recorder){playingAlong, layering, clocking}, [][]string{screen, splitter, finder, player, conductor, keys, claim, clock}},
 		{"a conductor without a screen", []func(*recording.Recorder){clocking, func(r *recording.Recorder) { r.Spec.Screen = nil }}, [][]string{conductor, claim, clock}},
 		{"layers without a screen", []func(*recording.Recorder){layering, func(r *recording.Recorder) { r.Spec.Screen = nil }}, nil},
 	}

@@ -31,8 +31,8 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen, Live, Tuner, PlayAlong, Layers, Pads, and Clock, so an edit applies
-// to the next session.
+// field but Screen, Live, Tuner, PlayAlong, Chords, Layers, Pads, and Clock, so an edit
+// applies to the next session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
 	Channels Channels `json:"channels,omitzero"`
@@ -49,6 +49,7 @@ type RecorderSpec struct {
 	Tuner  *Tuner  `json:"tuner,omitempty"`
 
 	PlayAlong *PlayAlong `json:"playAlong,omitempty"`
+	Chords    *Chords    `json:"chords,omitempty"`
 
 	Layers *Layers `json:"layers,omitempty"`
 
@@ -117,6 +118,17 @@ func (s RecorderSpec) PlaysAlong() *PlayAlong {
 		return nil
 	}
 	return s.PlayAlong
+}
+
+// Chords is about the chord finder, a pod of its own that listens to the song of PlayAlong.
+// It is there without this field too.
+type Chords struct {
+	Off bool `json:"off,omitempty"`
+}
+
+// FindsChords reports whether a chord finder listens to the song that somebody plays along to.
+func (s RecorderSpec) FindsChords() bool {
+	return s.PlaysAlong() != nil && (s.Chords == nil || !s.Chords.Off)
 }
 
 // Tuner lets the screen show the pitch of the channels that somebody plays.
@@ -199,7 +211,7 @@ type SequencerListener struct {
 }
 
 // RecorderStatus is what the operator knows about the screen, the listeners,
-// the tuner, the splitter, and the player.
+// the tuner, the chord finder, the splitter, and the player.
 type RecorderStatus struct {
 	// ListenerAddress is where the listener serves the notes, as ip:port.
 	// It is empty while no listener runs.
@@ -212,6 +224,10 @@ type RecorderStatus struct {
 	// TunerAddress is where the tuner serves the pitches, as ip:port. It is
 	// empty while no tuner runs.
 	TunerAddress string `json:"tunerAddress,omitempty"`
+
+	// ChordsAddress is where the chord finder serves the chords, as ip:port. It is
+	// empty while none runs.
+	ChordsAddress string `json:"chordsAddress,omitempty"`
 
 	// SplitterAddress is where the splitter serves its state, as ip:port. It
 	// is empty while no splitter runs.

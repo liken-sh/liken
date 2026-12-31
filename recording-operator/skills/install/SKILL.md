@@ -69,7 +69,8 @@ kustomization. The base puts these in the cluster:
   below the 0 of a pod without a class, so on a full machine a session takes the
   place of that pod. That pod never takes the place of another one;
 - the `PriorityClass` `recorder-tuner`, which is the same for the pod of the
-  [tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch);
+  [tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch) and of the
+  [chord finder](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder);
 - the `PriorityClass` `recorder-conductor`, which is the same for the pod that sends a
   [MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/), and for the one that saves the notes
   of the sequencers;
@@ -88,9 +89,9 @@ kustomization. The base puts these in the cluster:
   `patch` on `Recorder`s, which the operator gives to a screen and never uses
   itself. For a `Recorder` with [`spec.clock`](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/), it
   creates a `Role` in its namespace that lets the pod of the clock read that one
-  `Recorder`. For the tuner, it
+  `Recorder`. For the tuner and the chord finder, it
   allows `get` on `sources/audio`, the sound of every `Source`, because
-  Kubernetes lets the operator give the tuners only what it has itself. The
+  Kubernetes lets the operator give them only what it has itself. The
   operator never listens. It can also create pods that claim any audio
   interface, so its token gives access to the sound in any case. For the mutes, it
   allows reading every `Mixer` and `patch` on its status for the same reason. A
@@ -118,7 +119,9 @@ kustomization. The base puts these in the cluster:
   name, which are both empty. When a `Recorder` has
   [`spec.tuner`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch),
   the operator adds the `ServiceAccount` of its tuner, and `get` on
-  `sources/audio` for the `Source`s of its `Studio`. Don't add `rules` or
+  `sources/audio` for the `Source`s of its `Studio`. For a `Recorder` with
+  [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), it adds the one of the chord finder, and
+  the `Source` of the phone. Don't add `rules` or
   `subjects` to these two in your kustomization, or each apply takes the
   access away;
 - the `ClusterRole` `recorder-layers`. When a `Recorder` has
@@ -359,7 +362,9 @@ add a third policy that is like the second one, but with
 [`spec.clock`](https://liken.sh/recording/docs/guides/play-with-drums/), add one with
 `app.kubernetes.io/component: sequencer-listener` too. If it has
 [`spec.tuner`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch), add one
-with `app.kubernetes.io/component: tuner`. The operator itself connects to none
+with `app.kubernetes.io/component: tuner`, and if it has
+[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder), one with
+`app.kubernetes.io/component: chords`. The operator itself connects to none
 of them.
 
 A policy that denies outgoing traffic from `liken-system` needs a rule
@@ -577,6 +582,62 @@ Before the tuner had a pod of its own, the screen's pod connected to `audio-api`
 you have a policy with `app.kubernetes.io/component: screen` for that, change it to
 the one above when you update the operator.
 
+### Let the chord finder reach audio-api and the splitter
+
+This matters only for a `Recorder` with [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/).
+The [chord finder](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder) gets the song from `audio-api`,
+as [the tuner](#let-the-tuner-reach-audio-api) gets its sound. It asks the splitter on TCP port
+8080 how much later people hear the song. If a policy denies outgoing traffic from the
+namespace of your studio, allow these and nothing else:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: recorder-chords
+  namespace: music
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: recording-operator
+      app.kubernetes.io/component: chords
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: liken-system
+          podSelector:
+            matchLabels:
+              app: audio-api
+      ports:
+        - { protocol: TCP, port: 8443 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: recording-operator
+              app.kubernetes.io/component: splitter
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+```
+
+The screen reads the chords on TCP port 8080 of the chord finder, and tells it the address of
+the splitter with that request. The finder accepts only an IP address with the port 8080 there.
+If a policy denies incoming traffic in the namespace of your studio, the chord finder needs
+[a rule for the screen](#let-the-operator-and-the-screen-reach-the-recorder), and
+[the policy of the splitter](#let-the-operator-and-the-screen-reach-the-splitter) needs the pods
+with `app.kubernetes.io/component: chords` beside the ones of the screen.
+
 ### Who can read the state
 
 The recorder's state has no password. Anyone who can reach the port can
@@ -584,7 +645,8 @@ read it: whether the session records, its length and its gaps, the free
 space of the outbox, the level of each track, and the notes of the
 instruments. Nobody can hear the audio or change the
 session through it. The same goes for the tuner, whose state has the pitch of each
-input that somebody plays, also between sessions, and never its sound.
+input that somebody plays, also between sessions, and never its sound. The state of the
+chord finder has the chords of the song from the phone.
 
 Continue with [Record a session](https://liken.sh/recording/docs/guides/record-a-session/).
 
@@ -596,7 +658,7 @@ theirs change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>`
 runs `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
 `ghcr.io/liken-sh/recording-operator-screen:<tag>`, and
 `ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The player of a song's
-layers uses the recorder's image, and the tuner the operator's. The conductor's pod uses
+layers uses the recorder's image, and the tuner and the chord finder the operator's. The conductor's pod uses
 both. The model that splits a
 song is in an image of its own, which `spec.playAlong.model.image` of a
 `Recorder` names.

@@ -34,6 +34,8 @@ type lineStream struct {
 	asks func()
 	// ended is called whenever a connection ends, and can be nil.
 	ended func()
+	// failed gets the reason for that, and can be nil.
+	failed func(error)
 }
 
 // follow reads one connection's lines until it ends, and returns why it

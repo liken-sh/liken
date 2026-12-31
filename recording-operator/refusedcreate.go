@@ -82,8 +82,8 @@ type refusal struct {
 	condition string
 	delay     time.Duration
 	until     time.Time
-	// why is only for the player, the tuner, and the conductor, whose conditions
-	// can have another reason too.
+	// why is only for the player, the tuner, the chord finder, and the conductor, whose
+	// conditions can have another reason too.
 	why *waiting
 }
 

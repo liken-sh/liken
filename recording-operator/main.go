@@ -42,6 +42,8 @@ func main() {
 		command = runControl
 	case len(os.Args) > 1 && os.Args[1] == tunerCommand:
 		command = runTuner
+	case len(os.Args) > 1 && os.Args[1] == chordsCommand:
+		command = runChords
 	case len(os.Args) == 2 && os.Args[1] == followClockCommand:
 		command = runFollowClock
 	}
@@ -129,7 +131,7 @@ func runTuner() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	wish, err := readTunerArguments(os.Args[2:])
+	wish, err := readSoundArguments(tunerCommand, os.Args[2:])
 	if err != nil {
 		return err
 	}
@@ -139,6 +141,24 @@ func runTuner() error {
 	}
 	return newTunerProgram(ctx, wish, clusterAudio(), func(line string) {
 		fmt.Fprintf(os.Stderr, "recording-operator tuner: %s\n", line)
+	}).serve(listener)
+}
+
+// runChords runs the chord finder (chordsprogram.go) in a pod of its own.
+func runChords() error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+
+	wish, err := readSoundArguments(chordsCommand, os.Args[2:])
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", statePort))
+	if err != nil {
+		return fmt.Errorf("listening for the screen: %w", err)
+	}
+	return newChordsProgram(ctx, wish, clusterAudio(), recorderTransport(), func(line string) {
+		fmt.Fprintf(os.Stderr, "recording-operator chords: %s\n", line)
 	}).serve(listener)
 }
 

@@ -15,13 +15,13 @@ import (
 func TestTheArgumentsOfATuner(t *testing.T) {
 	t.Parallel()
 	want := tunerWish{source: sourceName, channels: []tunerInput{{4, "trumpet"}, {11, "a=b"}}}
-	arguments := tunerArguments(want)
-	got, err := readTunerArguments(arguments[1:])
+	arguments := soundArguments(tunerCommand, want)
+	got, err := readSoundArguments(tunerCommand, arguments[1:])
 	if err != nil || arguments[0] != tunerCommand || !reflect.DeepEqual(got, want) {
 		t.Errorf("%q became %+v with the error %v, want %+v", arguments, got, err, want)
 	}
 	for _, bad := range []string{"", "--source a", "--channel 1=kick", "--source a --channel 0=kick", "--source a --channel kick", "--source a --channel 1=", "--source a --channel 1=kick more", "--volume 3"} {
-		if _, err := readTunerArguments(strings.Fields(bad)); err == nil {
+		if _, err := readSoundArguments(tunerCommand, strings.Fields(bad)); err == nil {
 			t.Errorf("the tuner accepts the arguments %q", bad)
 		}
 	}

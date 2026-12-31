@@ -60,7 +60,8 @@ the sound. `TunerReady` says whether it may. With `spec.playAlong`, one more pod
 listens to the channels of a phone all the time, splits the song into its parts,
 and plays the ones that are left back to the mixer. While the mixer doesn't mute the
 phone, people hear the phone itself, and the pod plays nothing. `PlayAlongReady`
-says whether it can. With `spec.layers`, a pod plays the layers of a `Song`, and `LayersReady`
+says whether it can. Another pod then finds the chords of that song, unless
+`spec.chords.off` is `true`, and `ChordsReady` says whether it may listen. With `spec.layers`, a pod plays the layers of a `Song`, and `LayersReady`
 says whether it can. With `spec.clock`, a pod sends a `MidiClock` of
 [`midi-operator`](../midi-operator/) at the speed of the mixer, so that sequencers stay in
 time with the recording. `ClockReady` says whether somebody can start it.

@@ -58,8 +58,8 @@ spec:
               description: >-
                 What the next session records, and the screen. A new `Recording`
                 copies every field but `screen`, `live`, `tuner`,
-                `playAlong`, `layers`, `pads`, and `clock`, so an edit doesn't
-                change a session that has started.
+                `playAlong`, `chords`, `layers`, `pads`, and `clock`, so an
+                edit doesn't change a session that has started.
               required: [studio, outbox, archive]
               # The screen shows the sessions of this Studio. With another
               # one, a session that is running would have no screen and no key.
@@ -310,6 +310,26 @@ spec:
                         type: string
                         minLength: 1
                         maxLength: 63
+                chords:
+                  type: object
+                  description: >-
+                    The chord finder, one more pod that listens to the song of
+                    `playAlong` and finds which chord sounds now and which one
+                    is next. With `playAlong` and a `screen`, it's there
+                    without this field too. It saves none of the sound. The
+                    song comes from
+                    [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
+                    and each `Recorder` takes one of the taps of the machine
+                    for it. The pod gives its place on a full machine to a
+                    session. See
+                    [The chord finder](/docs/guides/play-along/#the-chord-finder).
+                  properties:
+                    "off":
+                      type: boolean
+                      default: false
+                      description: >-
+                        `true` removes the chord finder. The song and its parts
+                        don't change.
                 layers:
                   type: object
                   required: [playback]
@@ -661,7 +681,7 @@ spec:
                         follows the clock has a row, also without this list.
             status:
               type: object
-              description: "How the screen, the listeners, the tuner, the splitter, the player, and the conductor are doing. The operator writes it."
+              description: "How the screen, the listeners, the tuner, the chord finder, the splitter, the player, and the conductor are doing. The operator writes it."
               properties:
                 listenerAddress:
                   type: string
@@ -689,6 +709,11 @@ spec:
                   description: >-
                     Where the tuner serves the pitches, such as
                     `10.42.0.21:8080`. Absent while no tuner runs.
+                chordsAddress:
+                  type: string
+                  description: >-
+                    Where the chord finder serves the chords, such as
+                    `10.42.0.22:8080`. Absent while no chord finder runs.
                 splitterAddress:
                   type: string
                   description: >-
@@ -821,7 +846,9 @@ spec:
                     `True` while the tuner may listen to a `Source` of the
                     `Studio`, and absent without `tuner`. `PlayAlongReady` is
                     `True` while the splitter can split a song, and absent
-                    while playing along is off. `LayersReady` is `True` while
+                    while playing along is off. `ChordsReady` is `True` while
+                    the chord finder may listen to that song, and absent
+                    without one. `LayersReady` is `True` while
                     the player can play the layers of a song, and absent without
                     `layers`. `PadsReady` is `True` while the listener reads the
                     port of the pads, and absent without `pads`. `ClockReady` is

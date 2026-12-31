@@ -1,12 +1,13 @@
 package main
 
-// The access of the tuners to the sound of audio-api.
+// The access of the tuners and the chord finders to the sound of audio-api.
 //
 // audio-api asks the API server whether the account of a tuner may get
 // sources/audio, which is a question about the whole cluster. The operator
 // writes the names of the Sources into the one ClusterRole of the tuners,
 // and the accounts into its binding. So a tuner can also hear the Sources
-// of another Recorder that has one, and no others. No screen can hear any.
+// of another Recorder that has one, and no others. A chord finder shares the role, and can
+// hear the same ones. No screen can hear any.
 
 import (
 	"errors"
@@ -26,7 +27,7 @@ const tunerRole = "recorder-tuner"
 
 // tunerAccess is what a pass learned about the role and the binding.
 type tunerAccess struct {
-	// missing says why no tuner has access, and is nil when they do.
+	// missing says why nobody has access, and is nil when they do.
 	missing *waiting
 
 	// unknown is true while the answer is still on its way, and another pass
@@ -62,7 +63,7 @@ func sortedNames(names []string) []string {
 	return slices.Compact(names)
 }
 
-// settleTunerAccess gives the tuners the access to the Sources of their Studios,
+// settleTunerAccess gives the tuners and the chord finders the access to their Sources,
 // and takes away every other one. After an update from a release in which the
 // screens had it, that includes the screens.
 func (o *operator) settleTunerAccess(recorders []recording.Recorder, c *cluster) (tunerAccess, error) {
@@ -70,12 +71,14 @@ func (o *operator) settleTunerAccess(recorders []recording.Recorder, c *cluster)
 	// and an object that is there would then look like a missing one.
 	answered := o.watched.answeredTuner()
 	role, binding := heldAlone[clusterRole](o.watched.tunerRole), heldAlone[clusterRoleBinding](o.watched.tunerBinding)
-	tuners := o.withAccount(recorders, tunerName, func(s recording.RecorderSpec) bool { return s.Tunes() != nil })
 	var sources []string
-	for _, each := range tuners {
-		sources = append(sources, c.tunedSources(each)...)
+	var subjects []rbacv1.Subject
+	for _, kind := range soundPods {
+		for _, each := range o.withAccount(recorders, kind.name, kind.wanted) {
+			sources, subjects = append(sources, kind.sources(c, each)...), append(subjects, accountOf(each, kind.name))
+		}
 	}
-	err := errors.Join(o.setRules(role, soundRules(sortedNames(sources))), o.bindAccounts(binding, tunerName, tuners))
+	err := errors.Join(o.setRules(role, soundRules(sortedNames(sources))), o.bind(binding, subjects))
 	var refused *refusedWrite
 	switch {
 	case errors.As(err, &refused):
@@ -89,7 +92,7 @@ func (o *operator) settleTunerAccess(recorders []recording.Recorder, c *cluster)
 	case !answered:
 		return tunerAccess{unknown: true}, nil
 	}
-	return tunerAccess{missing: &waiting{reasonAccessMissing, fmt.Sprintf("The operator finds no ClusterRole and ClusterRoleBinding named %s, so the tuner can't hear anything. Apply the operator's manifests of this release", tunerRole)}}, nil
+	return tunerAccess{missing: &waiting{reasonAccessMissing, fmt.Sprintf("The operator finds no ClusterRole and ClusterRoleBinding named %s, so the tuner and the chord finder can't hear anything. Apply the operator's manifests of this release", tunerRole)}}, nil
 }
 
 // setRules does nothing without a role.

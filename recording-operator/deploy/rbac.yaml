@@ -233,16 +233,16 @@ roleRef:
   kind: ClusterRole
   name: recorder-live
 ---
-# What the tuner of a Recorder can do: hear the Sources of the Studio at any time
+# What the tuner and the chord finder of a Recorder can do: hear the Sources of the Studio at any time
 # through audio-api, which asks about the whole cluster. The operator writes one
 # rule with the names of the Sources, and the subjects of the binding. They are
-# the ServiceAccounts of the tuners' pods, which no other pod uses.
+# the ServiceAccounts of these pods, which no other pod uses.
 #
 # The role has no `rules` here, also not an empty list. A field that is in
 # this file belongs to whoever applies it, and each apply would then take the
 # operator's rule away. The same goes for the `subjects` of both bindings.
 #
-# All tuners of the cluster share this role, so each one can hear the Sources
+# All of them in the cluster share this role, so each one can hear the Sources
 # of the others.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole

@@ -1,8 +1,8 @@
 package main
 
-// The pods of the tuners in a test. The fake cluster runs the real program with
+// The pods of the tuners and the chord finders in a test. The fake cluster runs the real program with
 // the arguments in the Deployment, so what a test sees on the screen came over
-// the tuner's stream. Only the network and audio-api are fakes.
+// the program's stream. Only the network and audio-api are fakes.
 
 import (
 	"context"
@@ -18,6 +18,8 @@ type fakeTuners struct {
 	api *fakeAPI
 	// audio is where a new tuner gets its sound.
 	audio func() audioAccess
+	// network is how a chord finder reaches the splitter.
+	network http.RoundTripper
 
 	mu sync.Mutex
 	// running has each program by its address, and pods the key of the pod and
@@ -27,7 +29,7 @@ type fakeTuners struct {
 	born    int
 	// away keeps new pods from starting.
 	away bool
-	// plays answers instead of the program, when a test sets it.
+	// plays answers instead of the tuner, when a test sets it.
 	plays http.HandlerFunc
 }
 
@@ -41,10 +43,16 @@ type fakeTunerPod struct{ key, template string }
 
 func isTuner(address string) bool { return strings.Contains(address, "-tuner-") }
 
+// has reports whether an address is the one of a tuner, or of a chord finder that runs.
+// A test without a cluster has no fakeTuners.
+func (f *fakeTuners) has(address string) bool {
+	return isTuner(address) || f != nil && f.at(address) != nil
+}
+
 // follow acts as the Deployment controller and the kubelet, with the lock of the
 // API server held.
 func (f *fakeTuners) follow(kind, key string, held object) {
-	if !strings.HasSuffix(key, "-"+componentTuner) || held != nil && held["spec"].(object)["template"] == nil {
+	if !strings.HasSuffix(key, "-"+componentTuner) && !strings.HasSuffix(key, "-"+componentChords) || held != nil && held["spec"].(object)["template"] == nil {
 		return
 	}
 	f.mu.Lock()
@@ -70,18 +78,22 @@ func (f *fakeTuners) start(key string, template, container object) {
 	status := object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "0/1 nodes are available: 1 Insufficient cpu."}}}
 	if !f.away {
 		var arguments []string
-		for _, each := range container["args"].([]any)[1:] {
+		for _, each := range container["args"].([]any) {
 			arguments = append(arguments, each.(string))
 		}
-		wish, err := readTunerArguments(arguments)
+		wish, err := readSoundArguments(arguments[0], arguments[1:])
 		if err != nil {
-			f.t.Errorf("the tuner refuses its arguments: %v", err)
+			f.t.Errorf("the program refuses its arguments: %v", err)
 			return
 		}
 		ctx, end := context.WithCancel(f.t.Context())
-		f.running[addressOf(next.key)+":8080"] = &fakeTuner{newTunerProgram(ctx, wish, f.audio(), func(string) {}), ctx, end}
+		program := http.Handler(newTunerProgram(ctx, wish, f.audio(), func(string) {}))
+		if arguments[0] == chordsCommand {
+			program = newChordsProgram(ctx, wish, f.audio(), f.network, func(string) {})
+		}
+		f.running[addressOf(next.key)+":8080"] = &fakeTuner{program, ctx, end}
 		status = running(addressOf(next.key))
-		status["containerStatuses"].([]any)[0].(object)["name"] = tunerContainer
+		status["containerStatuses"].([]any)[0].(object)["name"] = arguments[0]
 	}
 	f.api.add(podsKind, object{
 		"metadata": object{"name": fmt.Sprintf("%s-%d", name, f.born), "namespace": namespace, "labels": meta(template)["labels"]},
@@ -104,7 +116,7 @@ func (f *fakeTuners) remove(key string) {
 	f.api.store(podsKind, last.key, f.api.objects[podsKind][last.key], "DELETED")
 }
 
-// kill ends every tuner, as a machine does that loses its power. The next pods
+// kill ends every one of them, as a machine does that loses its power. The next pods
 // wait until revive.
 func (f *fakeTuners) kill() {
 	f.again(true)
@@ -151,7 +163,7 @@ func (f *fakeTuners) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	plays := f.plays
 	f.mu.Unlock()
-	if plays == nil {
+	if plays == nil || !isTuner(r.Host) {
 		plays = program.ServeHTTP
 	}
 	plays(w, r.WithContext(ctx))

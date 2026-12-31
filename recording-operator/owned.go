@@ -3,8 +3,8 @@ package main
 // The objects that the operator creates. For a session, they are a
 // ResourceClaim, a ConfigMap for each version of the session file, the
 // recorder's pod, and the archive's Jobs. For the screen of a Recorder,
-// they are a Deployment, a ServiceAccount, and a RoleBinding. The tuner has a
-// Deployment and a ServiceAccount. The listener, the splitter, and the player
+// they are a Deployment, a ServiceAccount, and a RoleBinding. The tuner and the chord
+// finder have a Deployment and a ServiceAccount each. The listener, the splitter, and the player
 // have a Deployment and a claim each, and the last two share a claim for one
 // Sink. The conductor shares that one too, and has a claim, a ServiceAccount, a
 // Role, and a RoleBinding of its own. All of them are in the namespace of the Recording or the Recorder and
@@ -45,6 +45,7 @@ const (
 	// componentSequencerListener is the listener of what the Sequencers play.
 	componentSequencerListener = "sequencer-listener"
 	componentTuner             = "tuner"
+	componentChords            = "chords"
 	componentSplitter          = "splitter"
 	componentPlayer            = "player"
 

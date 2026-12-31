@@ -29,6 +29,7 @@ COPY --from=studio-operator behringer /studio-operator/behringer
 COPY --from=studio-operator mixer /studio-operator/mixer
 COPY --from=studio-operator studio /studio-operator/studio
 COPY *.go ./
+COPY chordear ./chordear
 COPY recording ./recording
 # CGO_ENABLED=0 builds a static binary, which runs on scratch without a
 # dynamic loader.

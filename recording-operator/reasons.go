@@ -22,6 +22,9 @@ const (
 	// conditionTunerReady is only on a Recorder that has a tuner.
 	conditionTunerReady = "TunerReady"
 
+	// conditionChordsReady is only on a Recorder with playAlong whose chord finder isn't off.
+	conditionChordsReady = "ChordsReady"
+
 	// conditionPlayAlongReady is only on a Recorder that takes parts out of a
 	// song.
 	conditionPlayAlongReady = "PlayAlongReady"
@@ -157,6 +160,14 @@ const (
 	reasonNoSource         = "NoSource"
 )
 
+// The reasons of ChordsReady, beside the ones that it shares with TunerReady and
+// PlayAlongReady.
+const (
+	reasonChordsReady       = "ChordsReady"
+	reasonChordsStarting    = "ChordsStarting"
+	reasonChordsUnreachable = "ChordsUnreachable"
+)
+
 // The reasons of PlayAlongReady, beside AccessMissing and the ones that it shares
 // with ScreenReady and Capturing.
 const (
@@ -252,7 +263,7 @@ var ordinary = map[string]bool{
 	"Connecting": true, "Stopped": true,
 	reasonNoScreen: true, reasonScreenStarting: true, reasonListenerStarting: true, reasonNoPorts: true, reasonNoSource: true,
 	reasonTunerStarting: true, reasonSplitterStarting: true, reasonPlayerStarting: true,
-	reasonConductorStarting: true,
+	reasonConductorStarting: true, reasonChordsStarting: true,
 }
 
 // unannounced has the reasons that a new Recording starts with. They say

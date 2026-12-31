@@ -1,7 +1,7 @@
 package main
 
-// The access of the screens and the tuners to objects of the cluster. A RoleBinding in the
-// Recorder's namespace can't give it. An object for each Recorder would stay
+// The access of the screens, the tuners, and the chord finders to objects of the cluster. A
+// RoleBinding in the Recorder's namespace can't give it. An object for each Recorder would stay
 // behind when somebody deletes the Recorder, because an object of a
 // namespace can't own one of the cluster. So deploy/rbac.yaml has one
 // ClusterRoleBinding for each kind of access, and the operator writes its
@@ -66,16 +66,19 @@ func (o *operator) hasAccount(r *recording.Recorder, name string) bool {
 
 // bindScreens makes the accounts of these screens the subjects of a binding.
 func (o *operator) bindScreens(held *clusterRoleBinding, screens []*recording.Recorder) error {
-	return o.bindAccounts(held, screenName, screens)
+	var subjects []rbacv1.Subject
+	for _, each := range screens {
+		subjects = append(subjects, accountOf(each, screenName))
+	}
+	return o.bind(held, subjects)
 }
 
-// bindAccounts does it for the accounts with these names. It does nothing
-// without a binding.
-func (o *operator) bindAccounts(held *clusterRoleBinding, named func(*recording.Recorder) string, owners []*recording.Recorder) error {
-	subjects := []rbacv1.Subject{}
-	for _, each := range owners {
-		subjects = append(subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: named(each), Namespace: each.Metadata.Namespace})
-	}
+func accountOf(r *recording.Recorder, named func(*recording.Recorder) string) rbacv1.Subject {
+	return rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: named(r), Namespace: r.Metadata.Namespace}
+}
+
+// bind makes these accounts the subjects of a binding. It does nothing without a binding.
+func (o *operator) bind(held *clusterRoleBinding, subjects []rbacv1.Subject) error {
 	slices.SortFunc(subjects, func(a, b rbacv1.Subject) int {
 		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
 	})

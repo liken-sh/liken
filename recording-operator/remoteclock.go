@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"cmp"
+	"time"
+)
 
 // remoteClock translates the times of another machine's program to the
 // clock of this one.
@@ -14,6 +17,9 @@ type remoteClock struct {
 	// The smallest differences of the present window and of the one before.
 	now, before *time.Duration
 	started     time.Time
+
+	// window is how long a difference counts, and clockWindow when it's zero.
+	window time.Duration
 }
 
 const clockWindow = 30 * time.Second
@@ -21,7 +27,7 @@ const clockWindow = 30 * time.Second
 // hear takes a line's own time and its arrival, both since some moment of
 // their clocks.
 func (c *remoteClock) hear(remote, arrival time.Duration, at time.Time) {
-	if c.now == nil || at.Sub(c.started) >= clockWindow {
+	if c.now == nil || at.Sub(c.started) >= cmp.Or(c.window, clockWindow) {
 		c.before, c.now, c.started = c.now, nil, at
 	}
 	if offset := arrival - remote; c.now == nil || offset < *c.now {

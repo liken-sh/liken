@@ -48,7 +48,7 @@ operator's own binary with the argument `tuner`. That is one stream, and so one
 tap, for each `Recorder`. The tuner has a `ServiceAccount` of its own, because
 whoever has its token can hear the room. The pod that reads the keyboard can't. It
 keeps the last quarter of a second in memory and nothing else. While the mixer is off,
-an update still replaces the pod, with the arguments of before (`tunerpod.go`).
+an update still replaces the pod, with the arguments of before (`soundpod.go`).
 
 `control` reads the tuner's `GET /state`, all the time, and names the notes. The
 contract is `tunerstate.go`. The tuner listens only while somebody reads that, so
@@ -62,6 +62,13 @@ because a session needs the claim for the `Source`. The operator reads its
 `PUT /without`. What is out is only in `spec.playAlong.without`: a letter on the
 keyboard patches it, and so can `kubectl`. The screen shows a part as out when the
 splitter says so, because a player can hear it until then.
+
+With `spec.playAlong` and without `spec.chords.off`, one more pod, the chord finder, hears that
+song from `audio-api`, as the tuner does its sound, and says which chord sounds and which is next.
+It is the operator's binary with the argument `chords`. Its times are the moments at which a
+player hears the sound, so it follows the splitter's `GET /state` for the delay. It has no way to
+the API server. So `control` says where the splitter is, in `GET /state?splitter=`, and the finder
+takes nothing but the IP address of a pod with the splitter's port.
 
 The mute of the phone at the mixer says whether people hear the phone itself or the
 split song, and nothing else stores that. So `control` derives it from the `Mixer`'s
@@ -224,8 +231,8 @@ People play or stop playing because of what the screen says:
 - **Without `spec.live`, `spec.tuner`, and `spec.playAlong`, nothing listens between
   sessions.** With `spec.live`, no sound is captured either, only levels and
   notes, and the manual says so. The tuner's pod does receive the sound, and may
-  not write it anywhere or keep more than the detector needs. No other pod gets
-  the access to `audio-api`.
+  not write it anywhere or keep more than the detector needs. The same goes for the
+  chord finder. No other pod gets the access to `audio-api`.
 - **The tuner never gets in the way of a session.** The loop takes the last
   result of `tunerfeed.go` and never waits for it. A tuner that is gone, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
@@ -313,6 +320,9 @@ People play or stop playing because of what the screen says:
 - **The splitter never gets in the way of a session.** The loop never waits for
   it. One that fails changes `playAlong` in the line and nothing else, as for the
   tuner.
+- **The chord finder says nothing when nobody knows when a player hears the song.** While the
+  splitter is late, or has never answered, a line has neither `now` nor `next`. Nothing waits
+  for it, and it can restart at any time.
 - **The tuner shows no pitch when it has a doubt.** A wrong note is worse than
   none for somebody who turns a peg. The tests of `pitch.go` say how exact it
   is, so run them with `-v` after a change and compare the numbers.
@@ -374,7 +384,7 @@ People play or stop playing because of what the screen says:
 - `midiclaim.go` has the MIDI ports of a recorder's pod, `instruments.go`
   says which ports exist, and `notescondition.go` writes `NotesCaptured`.
 - `clusteraccess.go` writes the subjects of the bindings that every screen
-  shares, and `tuneraccess.go` which `Source`s the tuners may hear.
+  shares, and `tuneraccess.go` which `Source`s the tuners and the chord finders may hear.
 - `live.go` and `listener.go` create what `spec.live` and `spec.pads` need, and write
   `LiveReady` and `PadsReady`. `sequencerlistener.go` is the listener of the sequencers and
   says when it leaves the cables to somebody else, and `sequencernotes.go` adds their
@@ -383,7 +393,8 @@ People play or stop playing because of what the screen says:
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`
   translates the listener's times, and `overview.go` is `GET /overview`.
-- `tunerpod.go` is the tuner's pod and writes `TunerReady`. In `control`,
+- `soundpod.go` has the pods that hear the sound of `audio-api`, and writes `TunerReady` and
+  `ChordsReady`. `tunerpod.go` and `chordspod.go` have what is different. In `control`,
   `tuner.go` chooses the sound that the tuner has to hear and adds the pitches to a
   line, and `tunerfeed.go` follows the tuner.
 - `tunerprogram.go` is the tuner itself. `tunersound.go` keeps the stream of
@@ -392,6 +403,9 @@ People play or stop playing because of what the screen says:
 - `tunerear.go` chooses the loudest channels and leaves out what a microphone
   hears of its neighbor, `pitchtrack.go` follows one note, and `pitch.go` and
   `period.go` find the pitch of one window. `BenchmarkEar` says what it costs.
+- `chordsprogram.go` is the chord finder itself, and `chordsstate.go` has its lines.
+  `chordsound.go` finds the songs in the stream, `heardlater.go` knows which part of the song a
+  player hears at a time, and the package `chordear` has the arithmetic.
 - `playalong.go` finds the backing track and writes `PlayAlongReady`,
   `splitter.go` is the splitter's pod, `splitterstate.go` follows its state, and
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,

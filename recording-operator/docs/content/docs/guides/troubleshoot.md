@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot a session
 weight: 31
-description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, PadsReady, TunerReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the pads of a MIDI keyboard do nothing, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it comes some seconds late, or a letter doesn't take its part out, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
+description: "Find out from a Recording's conditions why a session waits, stopped capturing, has gaps, or isn't archived, and fix it, with every reason of Capturing, Continuous, Archived, NotesCaptured, and PlayAlongCaptured, and of ScreenReady, LiveReady, PadsReady, TunerReady, ChordsReady, PlayAlongReady, and LayersReady of a Recorder. Use when Capturing is False or Unknown, when a Recording stays Pending, when GAPS isn't 0, when an archive Job fails with NameConflict, CopyFailed, Missing, EarlierAudioMissing, or OutboxMissing, when a pod or a Job is refused or can't start, when the outbox is nearly full or its disk is too slow, when a session ended by itself with TimeLimitReached, when the MIDI file of a session is missing or NotesCaptured is False, when a session has no play-along directory or PlayAlongCaptured is False, when a live screen shows no levels or no notes, when the pads of a MIDI keyboard do nothing, when the tuner of a screen shows no pitch or says that it can't hear the mixer, when nobody hears the song that somebody plays along to, it comes some seconds late, or a letter doesn't take its part out, when no chords of that song are found, when nobody hears the layers of a song or LayersReady is False, when the screen of a Recorder is dark, shows Unknown or Not ready, says that a session isn't saved or has no audio, or the space bar does nothing, or when a deleted Recording doesn't go away."
 ---
 
 # Troubleshoot a session
@@ -558,9 +558,9 @@ depend on it.
 | audio-api isn't there. Install audio-operator, or update it | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
 | audio-api has a certificate that this pod doesn't trust | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
 | recording-operator hasn't given it access to the sound yet | The access has been missing for 10 seconds or longer. `TunerReady` says what is missing. |
-| audio-api doesn't accept the token of the tuner's pod, or the pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the tuner, and read the log of `audio-api`. |
+| audio-api doesn't accept the token of this pod, or this pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the tuner, and read the log of `audio-api`. |
 | it is away. Turn it on and check its USB cable | Do that. If it doesn't help, read the `Ready` condition of the `Studio`. |
-| too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
+| too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, one with `spec.playAlong` has another for the chords, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
 | no sound arrives from it | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
 | it has 2 channels, and the Studio names the channel 5 | Correct the channel numbers in the `Studio`. |
 | audio-api refused, with its answer | The [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists the causes. |
@@ -608,6 +608,43 @@ If the foot of the screen says nothing about the tuner:
 
 If the note seems to be the wrong one, compare it at
 [concert pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
+
+### No chords of a song are found
+
+The [chord finder](/docs/guides/play-along/#the-chord-finder) listens to the song of
+`spec.playAlong`, unless `spec.chords.off` is `true`. The condition `ChordsReady` says whether
+it runs and may listen:
+
+| Reason | What to do |
+| --- | --- |
+| `ChordsReady` | The chord finder runs, and has access to the `Source` in the message. The operator can't see whether `audio-api` answers, so read the log below. |
+| `BackingTrackNotFound`, `BackingTrackNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), below. A chord finder that runs already stays. |
+| `NoSource`, `StudioNotReady` | As for [the tuner](#the-tuner-shows-no-pitch), above. |
+| `ChordsStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
+| `ChordsUnreachable` | The machine of the pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
+| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken`, `AccessMissing` | As for the tuner, above. The two share the `PriorityClass` and the `ClusterRole`. |
+
+If it is `True`, look at the log. It says why the chord finder can't hear the phone, with the
+same causes as [the tuner](#the-tuner-shows-no-pitch) has:
+
+```sh
+kubectl -n music logs deployment/practice-chords
+```
+
+If it says that the splitter doesn't answer, nobody knows when you hear the song, so the state
+has neither `now` nor `next`. `PlayAlongReady` says how the splitter is. If that is `True`, a
+`NetworkPolicy` that
+[doesn't let the chord finder reach it](/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter)
+is the usual cause.
+
+If the log says nothing:
+
+- **Does the phone play?** Below about -60 dBFS, the chord finder hears a silence. Turn the
+  phone up.
+- **Does the line of the parts say `catching up`?** Then nobody knows when you hear the song
+  either, and the chords come back with it.
+- **Is there a chord to find?** A song with only drums and a voice has none, and in a dense mix
+  the program is often not sure. It says nothing then, in place of a wrong name.
 
 ### The parts of a song don't work
 

@@ -1,10 +1,10 @@
-# The priorities of a player, the pod that plays the layers of a song, of a tuner,
-# and of a conductor, which sends a MIDI clock. A pod that has no class has the
+# The priorities of a player, the pod that plays the layers of a song, of a tuner
+# and a chord finder, and of a conductor, which sends a MIDI clock. A pod that has no class has the
 # priority 0. So when a node is full, a recorder takes the place of one of these
 # there, and they never take the place of another pod.
 #
 # The classes belong to the cluster. Without them, Kubernetes refuses the pods.
-# The Recorder's LayersReady, TunerReady, and ClockReady conditions say so.
+# The Recorder's LayersReady, TunerReady, ChordsReady, and ClockReady conditions say so.
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:
@@ -21,7 +21,7 @@ metadata:
 value: -10
 globalDefault: false
 preemptionPolicy: Never
-description: The tuner of a Recorder. A session goes first.
+description: The tuner or the chord finder of a Recorder. A session goes first.
 ---
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass

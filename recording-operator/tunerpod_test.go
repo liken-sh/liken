@@ -35,10 +35,10 @@ const practiceTuner = "tuner --source " + sourceName + " --channel 1=kick --chan
 func TestThePodOfATuner(t *testing.T) {
 	t.Parallel()
 	r := practice(tuning)
-	held := newTunerDeployment(&r, testImages.own, vocalWish())
+	held := tunerPod.deployment(&r, testImages.own, vocalWish())
 	pod := held.Spec.Template.Spec
-	if *pod.AutomountServiceAccountToken || pod.ServiceAccountName != recorderName+"-tuner" || len(pod.ResourceClaims) != 0 || pod.PriorityClassName != tunerPriority {
-		t.Errorf("the pod is %+v, want an account of its own, no token for the API server, no device, and the priority %s", pod, tunerPriority)
+	if *pod.AutomountServiceAccountToken || pod.ServiceAccountName != recorderName+"-tuner" || len(pod.ResourceClaims) != 0 || pod.PriorityClassName != soundPriority {
+		t.Errorf("the pod is %+v, want an account of its own, no token for the API server, no device, and the priority %s", pod, soundPriority)
 	}
 	if !*pod.SecurityContext.RunAsNonRoot || *pod.SecurityContext.RunAsUser != recorderUser || pod.SecurityContext.SeccompProfile.Type != corev1.SeccompProfileTypeRuntimeDefault {
 		t.Errorf("the security context of the pod is %+v", pod.SecurityContext)
@@ -387,7 +387,7 @@ func TestAnUpdateMovesTheTunerOutOfTheScreen(t *testing.T) {
 func TestTheNameOfATunerFits(t *testing.T) {
 	t.Parallel()
 	r := practice(func(r *recording.Recorder) { r.Metadata.Name = strings.Repeat("long-", 40) })
-	if got := tunerName(&r); len(got) > maxChildName || !strings.HasSuffix(got, "-tuner") {
+	if got := tunerPod.name(&r); len(got) > maxChildName || !strings.HasSuffix(got, "-tuner") {
 		t.Errorf("the name is %q with %d characters, want at most %d", got, len(got), maxChildName)
 	}
 }

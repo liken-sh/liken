@@ -68,12 +68,15 @@ func (f *recorderFeed) take() (hearing, loudness) {
 func keepFollowing(ctx context.Context, stream lineStream, receive func(line []byte) error) {
 	delay := firstRelisten
 	for ctx.Err() == nil {
-		_ = stream.follow(ctx, func(line []byte) error {
+		err := stream.follow(ctx, func(line []byte) error {
 			delay = firstRelisten
 			return receive(line)
 		})
 		if stream.ended != nil {
 			stream.ended()
+		}
+		if stream.failed != nil {
+			stream.failed(err)
 		}
 		select {
 		case <-ctx.Done():

@@ -3,8 +3,8 @@
 Proposed on 2026-12-30. On the same day, the field `spec.clock.loop` was built, and the conductor
 that says it on the clock. The live view with the line, the typing, and `L` with a MIDI keyboard
 came on the same day too. [What was built differently](#what-was-built-differently) has the
-differences. The program that hears chords from sound, the name beside the tuner, and
-`status.chords` are still open.
+differences. The chord finder came a day later, for the song from a phone. The guitar, the name
+beside the tuner, and `status.chords` are still open.
 
 [Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
 idea, and [`midi-operator` plan
@@ -142,11 +142,61 @@ voice or the microphone of a drum would only add wrong notes. It's a tap of its 
 `audio-api`, and a `ServiceAccount` that can hear the `Source`. When both a keyboard and a
 guitar played in a half, the keys count, because they leave no doubt.
 
-A half bar of sound becomes a spectrum. A least-squares fit finds which notes, with their
-overtones, explain it, and the chord whose notes fit best gets the place. When its third is too
-weak, the name has a 5.
+### How it hears a chord
 
-### What we know about it
+The package `chordear` has only arithmetic: no model, no network, and no clock. It learned from no
+recording. Ten times a second it does this:
+
+1. **A spectrum in thirds of a semitone,** from the last 0.17 s, and from 0.34 s for the bass.
+   It follows the tuning of the record, because old ones are often a third of a semitone off.
+2. **The notes that explain it** with their overtones, by least squares. That gives 24 numbers:
+   how much of each of the 12 notes there is, in the bass and above it.
+3. **How well each of 24 chords fits,** major and minor. One table of 50 numbers says it for all
+   roots. A test in the package makes up 300 pieces of music, with strings, organ, piano,
+   bass, drums, and a voice, and learns the table from them in half a minute.
+4. **What usually follows what in a key,** from a short list by hand. The filter follows the
+   chord and the key together, and looks back 1.5 s to correct itself. With a clock, a change is
+   likely on the first beat of a bar and unlikely between beats.
+5. **Whether it's sure:** the root was at least 90% likely over the whole chord, and over the
+   last 16 s it was clear too. So it becomes quiet by itself where it's lost, as in most jazz. A
+   root with an unclear third is `A5`, unless the song had the same root with one clear third
+   before.
+
+**The next chord** is a fact while the splitter runs, because the finder is some seconds ahead of
+the player. Without the splitter, the finder looks for places in the last 100 s that went the
+same way, and asks what came there. It's sure when the past agrees at least twice, and when its
+last guesses came true.
+
+We marked it with 36 songs that aren't in this repository, with chords that other people wrote
+down. The marks are the share of the time, 6.5 s of the splitter's delay, and no clock:
+
+| | Songs | Root | Major or minor too | Changes found | Changes too many, a minute |
+|---|---|---|---|---|---|
+| Rock | 7 | 86% | 80% | 78% | 5 |
+| Indie | 7 | 83% | 80% | 73% | 5 |
+| Folk | 7 | 83% | 82% | 61% | 4 |
+| Blues | 8 | 84% | 73% | 73% | 8 |
+| Jazz | 7 | 50% | 41% | 37% | 21 |
+| All | 36 | 77% | 71% | 64% | 9 |
+
+- **For comparison,** the first chord of the key all the time gets 56% of the roots, and the
+  song's own chords in a random order get 63%.
+- **By our own bars,** which are stricter, a sure chord is right in 89%, and it's sure 55% of the
+  time. In rock that is 92% and 68%, in jazz 64% and 8%. An `A5` counts as right with the right
+  root.
+- **The next chord is sure 41% of the time, and right in 85%.** Without the splitter, it's sure
+  6% of the time and right in 86%. Both are below the 90% that we wanted.
+- **Live,** the root is there 0.8 s after a change in the middle of all cases, and after 1.2 s
+  in nine of ten.
+- **A table learned from the same songs** gets 2 points more of the roots and 3 more of the names.
+  We don't use it, because most of the chords that people published have no licence for that.
+- **Jazz fails** because pianists leave out the root, so a chord gets the name of its upper notes,
+  and a bass that walks says something else on each beat.
+- **It costs little:** about 6 ms of a laptop's core for each second of sound, and 4 MB.
+
+**`form` isn't there.** The state never has it, and a reader has to work without it.
+
+### What we know about the guitar
 
 A prototype read recorded guitars. Everything here is from two songs at one studio:
 
@@ -268,6 +318,29 @@ The page and the keyboard, on 2026-12-30:
 - **`L` has its hint only while the clock stands.** While it runs, the foot has no room, and the
   list of all keys has it.
 - **The text of the line is 44 or 48 pixels high,** by the height of the page.
+
+The chord finder, on 2026-12-31:
+
+- **It hears the phone first, and not yet the guitar.** Somebody who plays along to a song wants
+  the next chord more than a loop. So it's there with `spec.playAlong`, and `spec.chords.off`
+  turns it off. `spec.chords.inputs` comes with the guitar.
+- **Its times are the ones at which a player hears the sound.** With the splitter, that is some
+  seconds after the finder heard it, so the next chord is a fact. The finder follows the
+  splitter's state for the delay, and keeps each stretch of the song with the delay that it had.
+  A step that is too slow, a skip, and `S` in the middle of a song each begin another stretch.
+- **When nobody knows the delay, it says no chord.** A chord at the wrong time misleads somebody
+  who plays. A splitter that is gone for 5 s counts as unknown, unless people heard the phone
+  itself.
+- **It doesn't read the conductor.** A song from a phone isn't in time with our clock, and the
+  beats of another tempo would make the chords worse.
+- **The reader says where the splitter is.** The finder has no way to the API server, and the
+  address in its arguments would start it again with each pod of the splitter. It takes only an IP
+  address with the splitter's port, so that a reader can't send it anywhere else.
+- **4 seconds of silence end a song.** The arithmetic then begins again, so that one song doesn't
+  foretell the next. Two songs without a gap are one for it.
+- **It listens for 30 s without a reader,** so a screen that restarts finds the song as it was.
+- **It shares the `ClusterRole` and the `PriorityClass` of the tuner.** So an update of the
+  operator needs no new rights.
 
 ## Steps
 

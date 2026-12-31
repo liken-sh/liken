@@ -21,7 +21,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
-// audioAccess is how the tuner reaches audio-api. directory has the token and
+// audioAccess is how the tuner and the chord finder reach audio-api. directory has the token and
 // the certificate authority, and the kubelet replaces both.
 type audioAccess struct {
 	transport http.RoundTripper
@@ -79,7 +79,7 @@ func (a audioAccess) open(ctx context.Context, source string) (io.ReadCloser, er
 	}
 	token, err := os.ReadFile(filepath.Join(a.directory, audioTokenFile))
 	if err != nil {
-		return nil, unheard{"the tuner's pod has no token for audio-api", err}
+		return nil, unheard{"this pod has no token for audio-api", err}
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, audioAPIAddress+"/v1/audio/sources/"+url.PathEscape(source)+"/audio.wav", nil)
 	if err != nil {
@@ -122,7 +122,7 @@ func refusedSound(source string, response *http.Response) error {
 	because := "audio-api refused: " + detail
 	switch status := response.StatusCode; {
 	case status == http.StatusUnauthorized:
-		because = "audio-api doesn't accept the token of the tuner's pod"
+		because = "audio-api doesn't accept the token of this pod"
 	case status == http.StatusForbidden:
 		because = "recording-operator hasn't given it access to the sound yet"
 		err = fmt.Errorf("%w: %w", errNoAccess, err)

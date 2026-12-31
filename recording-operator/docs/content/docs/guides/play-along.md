@@ -1,7 +1,7 @@
 ---
 title: Play along to a song
 weight: 27
-description: "Take the vocals, the guitar, or another part out of a song that plays from a phone, so that somebody in the room can play or sing it, with spec.playAlong of a Recorder and a letter on the keyboard for each part. Covers the backing track and the playback of the Studio, the settings on the mixer, the key S that changes between the phone itself and the split song, the model that splits the song, the delay, what a session saves, another model, and turning it off. Use when somebody wants to play along to a song, practice a part over a record, make a karaoke version of a song live, or mute the guitar or the drums of a song, when a song from the phone is heard too late or not at all, or when PlayAlongReady is False."
+description: "Take the vocals, the guitar, or another part out of a song that plays from a phone, so that somebody in the room can play or sing it, with spec.playAlong of a Recorder and a letter on the keyboard for each part. Covers the backing track and the playback of the Studio, the settings on the mixer, the key S that changes between the phone itself and the split song, the model that splits the song, the delay, what a session saves, the program that finds the chords of the song, another model, and turning it off. Use when somebody wants to play along to a song, practice a part over a record, make a karaoke version of a song live, or mute the guitar or the drums of a song, when somebody wants to know the chords of a song or stop a program that finds them, when a song from the phone is heard too late or not at all, or when PlayAlongReady is False."
 ---
 
 # Play along to a song
@@ -34,9 +34,10 @@ You need:
   [its install guide](https://liken.sh/audio/docs/guides/install/) calls
   `audio-sink`.
 
-**While this is on, a program listens to the channels of the phone all the
-time,** also when nobody records and the screen is dark. It saves nothing, and
-it uses no other channel. Tell the people who use the room.
+**While this is on, two programs listen to the channels of the phone all the
+time,** also when nobody records and the screen is dark: the splitter, and the
+[chord finder](#the-chord-finder), which you can turn off. They save nothing, and
+use no other channel. Tell the people who use the room.
 
 ## 1. Name the backing track
 
@@ -254,6 +255,52 @@ their wave then, and it is green while they are saved.
 The tuner leaves the channels of every backing track out, also while
 `playAlong` is off.
 
+## The chord finder
+
+A program of its own hears the song from the phone and finds which chord sounds now, which
+one is next, and roughly when. The operator runs it for each `Recorder` with `playAlong`.
+The condition `ChordsReady` says whether it runs and may listen:
+
+```sh
+kubectl -n music wait recorder/practice --for=condition=ChordsReady --timeout=2m
+```
+
+It gets the song through
+[`audio-api`](https://liken.sh/audio/docs/guides/install/), which is part of
+`audio-operator`, and takes one of the
+[taps](/docs/guides/start-and-stop-with-a-keyboard/#who-listens) of the machine for that.
+If a `NetworkPolicy` in the namespace denies traffic,
+[let the chord finder reach `audio-api` and the splitter](/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter).
+
+What it knows depends on what you hear:
+
+| You hear | The next chord |
+| --- | --- |
+| The split song | The program heard it some seconds before you do, so it can say what comes and when. |
+| The phone itself | The program hears the song when you do. It can only expect what the song did before, so there is often no next chord. |
+
+It hears one song without a break for as long as the phone plays. After 4 seconds of silence
+on the phone, it takes what follows for another song. When you press `S` in the middle of a
+song, it goes on with what you hear then.
+
+The pod has a lower priority than a session, so on a full machine it makes room for one, and
+no chords are found until it has a place again. Neither a session nor the song waits for it.
+To see what it finds, read its state. The first command stays open:
+
+```sh
+kubectl -n music port-forward deployment/practice-chords 8080
+curl -N http://localhost:8080/state
+```
+
+Each line has the chord that sounds as `now`, the next one as `next`, and the ones before as
+`heard`. They are absent until the screen has told the program where the splitter is.
+
+To turn it off and keep everything else, set `chords.off`:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"off":true}}}'
+```
+
 ## Use another model
 
 `model.image` is an image that has only files: the weights as ONNX, and
@@ -273,8 +320,8 @@ in `without` that the new model doesn't have is ignored, and the message of
 
 ## Turn it off
 
-Remove `playAlong`. The operator removes the splitter, and nothing listens to the
-phone:
+Remove `playAlong`. The operator removes the splitter and the chord finder, and nothing
+listens to the phone:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"playAlong":null}}'

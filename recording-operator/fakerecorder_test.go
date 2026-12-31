@@ -90,7 +90,7 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	down := f.down || f.backingDown && savesTheBacking(r.URL.Host)
 	f.mu.Unlock()
-	if isTuner(r.URL.Host) {
+	if f.tuners.has(r.URL.Host) {
 		down = f.tuners.at(r.URL.Host) == nil
 	}
 	if isConductor(r.URL.Host) {
@@ -110,7 +110,7 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.splitter.ServeHTTP(w, r)
 		return
 	}
-	if isTuner(r.Host) {
+	if f.tuners.has(r.Host) {
 		f.tuners.ServeHTTP(w, r)
 		return
 	}

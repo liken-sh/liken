@@ -113,13 +113,23 @@ func (f *tunerSound) follow(ctx context.Context) {
 
 // listen follows one stream until it ends, and returns why it ended.
 func (f *tunerSound) listen(ctx context.Context) error {
+	return listenTo(ctx, f.access, f.wish, func(format waveFormat, numbers []int) (func([]byte), error) {
+		ear := newTunerEar(format, numbers)
+		return func(block []byte) { f.hear(ear.hear(block)) }, nil
+	})
+}
+
+// listenTo follows one stream of the sound of a wish until it ends, and returns why it
+// ended. begin gets the numbers of the channels, and returns what takes each block of the
+// sound.
+func listenTo(ctx context.Context, access audioAccess, wish tunerWish, begin func(waveFormat, []int) (func([]byte), error)) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	silent := errors.New("audio-api sent nothing for too long")
 	watchdog := time.AfterFunc(answerPatience, func() { cancel(silent) })
 	defer watchdog.Stop()
 
-	stream, err := f.access.open(ctx, f.wish.source)
+	stream, err := access.open(ctx, wish.source)
 	if err != nil {
 		return cause(ctx, err)
 	}
@@ -133,14 +143,17 @@ func (f *tunerSound) listen(ctx context.Context) error {
 		return unheard{"audio-api sent something that isn't its sound", cause(ctx, err)}
 	}
 	var numbers []int
-	for _, channel := range f.wish.channels {
+	for _, channel := range wish.channels {
 		if channel.Number < 1 || channel.Number > format.channels {
 			return unheard{fmt.Sprintf("it has %d channels, and the Studio names the channel %d", format.channels, channel.Number),
-				fmt.Errorf("the Source %s has %d channels, and %s is number %d", f.wish.source, format.channels, channel.Name, channel.Number)}
+				fmt.Errorf("the Source %s has %d channels, and %s is number %d", wish.source, format.channels, channel.Name, channel.Number)}
 		}
 		numbers = append(numbers, channel.Number)
 	}
-	ear := newTunerEar(format, numbers)
+	hear, err := begin(format, numbers)
+	if err != nil {
+		return err
+	}
 	block := make([]byte, format.bytesOf(format.rate/blocksPerSecond))
 	pause := time.NewTimer(0)
 	defer pause.Stop()
@@ -149,7 +162,7 @@ func (f *tunerSound) listen(ctx context.Context) error {
 			if errors.Is(context.Cause(ctx), silent) {
 				return unheard{"no sound arrives from it", silent}
 			}
-			return fmt.Errorf("reading the sound of the Source %s: %w", f.wish.source, cause(ctx, err))
+			return fmt.Errorf("reading the sound of the Source %s: %w", wish.source, cause(ctx, err))
 		}
 		watchdog.Reset(soundSilence)
 		select {
@@ -158,7 +171,7 @@ func (f *tunerSound) listen(ctx context.Context) error {
 			return ctx.Err()
 		}
 		pause.Reset(time.Second / blocksPerSecond / fastest)
-		f.hear(ear.hear(block))
+		hear(block)
 	}
 }
 

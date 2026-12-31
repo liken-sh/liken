@@ -29,19 +29,19 @@ import (
 
 const tunerCommand = "tuner"
 
-// tunerArguments are the arguments of the program for a sound, and
-// readTunerArguments reads them.
-func tunerArguments(wish tunerWish) []string {
-	arguments := []string{tunerCommand, "--source", wish.source}
+// soundArguments are the arguments of the tuner or the chord finder for a sound, and
+// readSoundArguments reads the ones after the command.
+func soundArguments(command string, wish tunerWish) []string {
+	arguments := []string{command, "--source", wish.source}
 	for _, each := range wish.channels {
 		arguments = append(arguments, "--channel", fmt.Sprintf("%d=%s", each.Number, each.Name))
 	}
 	return arguments
 }
 
-func readTunerArguments(arguments []string) (tunerWish, error) {
+func readSoundArguments(command string, arguments []string) (tunerWish, error) {
 	var wish tunerWish
-	flags := flag.NewFlagSet(tunerCommand, flag.ContinueOnError)
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&wish.source, "source", "", "the name of the Source")
 	flags.Func("channel", "a channel of the Source, such as 4=trumpet", func(text string) error {
@@ -54,10 +54,10 @@ func readTunerArguments(arguments []string) (tunerWish, error) {
 		return nil
 	})
 	if err := flags.Parse(arguments); err != nil {
-		return tunerWish{}, fmt.Errorf("reading the arguments of the tuner: %w", err)
+		return tunerWish{}, fmt.Errorf("reading the arguments of %s: %w", command, err)
 	}
 	if wish.source == "" || len(wish.channels) == 0 || flags.NArg() > 0 {
-		return tunerWish{}, fmt.Errorf("the arguments of the tuner are %q, want --source once and --channel for each channel", arguments)
+		return tunerWish{}, fmt.Errorf("the arguments of %s are %q, want --source once and --channel for each channel", command, arguments)
 	}
 	return wish, nil
 }

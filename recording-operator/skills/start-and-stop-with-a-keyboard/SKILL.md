@@ -501,7 +501,8 @@ helps with that.
 Each `Recorder` with a tuner takes one tap of the machine that has the audio
 interface, all the time. A tap is one program that listens. `audio-operator`
 allows 4 for each machine, and everybody who listens through `audio-api`
-shares them. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
+shares them. The [chord finder](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder) of a `Recorder` with
+`spec.playAlong` takes one more. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
 
 `audio-api` posts an `Event` with the reason `Captured` on the `Source` each
 time the tuner connects. It names the `ServiceAccount` of the tuner, such as
@@ -513,17 +514,19 @@ tuner that may listen, read the binding:
 kubectl get clusterrolebinding recorder-tuner -o yaml
 ```
 
-The tuner also keeps the audio of its machine in use. `audio-operator` changes
+The tuner and the chord finder also keep the audio of their machine in use. `audio-operator` changes
 the [layout or the headroom of a `Sink`](https://liken.sh/audio/docs/guides/rest/)
 only when no stream runs on the machine, because the change ends every stream.
-If the tuner listens on the same machine, the change waits, and the condition
+If one of them listens on the same machine, the change waits, and the condition
 `LayoutApplied` of the `Sink` stays `False` with the reason `AwaitingIdle`. Then
-[turn the tuner off](#turn-it-off), wait until
-`LayoutApplied` is `True`, and [turn it on again](#show-the-pitch).
+[turn the tuner off](#turn-it-off) and
+[the chord finder](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder) too, wait until
+`LayoutApplied` is `True`, and turn them on again.
 
 The operator lets the tuner hear the `Source`s of its `Studio`. All tuners
 share one `ClusterRole`, so somebody who takes over the pod of
-one can hear the `Source`s of every `Recorder` with a tuner, and no others.
+one can hear the `Source`s of every `Recorder` with a tuner, and no others. The chord finders
+have the same `ClusterRole`, which then also has the `Source` of the phone.
 
 The pod of the tuner needs no device. Kubernetes puts it on the machine of the screen
 if it can, and on another one otherwise. On a full machine, it makes room for a session,
