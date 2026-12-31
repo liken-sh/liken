@@ -86,6 +86,7 @@ func (w *window) measure(ring []float32, end int, out *[bins]float64, from, to i
 	for i := range size {
 		w.fft.data[i] = complex(float64(ring[(end-size+i+len(ring))%len(ring)])*w.shape[i], 0)
 	}
+	clear(w.fft.data[size:])
 	w.fft.run()
 	for i := range w.power {
 		w.power[i] = cmplx.Abs(w.fft.data[i])
@@ -136,8 +137,10 @@ func (t *tuning) hear(spectrum *[bins]float64) float64 {
 	if energy > t.loudest*1e-3+1e-7 {
 		t.sum += sum / complex(energy, 0)
 	}
-	return cmplx.Phase(t.sum+tuningDoubt) / (2 * math.Pi)
+	return t.now()
 }
+
+func (t *tuning) now() float64 { return cmplx.Phase(t.sum+tuningDoubt) / (2 * math.Pi) }
 
 // retune moves a spectrum to 440 Hz.
 func retune(spectrum, out *[bins]float64, semitones float64) {

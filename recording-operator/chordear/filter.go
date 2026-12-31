@@ -47,6 +47,7 @@ type filter struct {
 	next   belief
 	likely [states]float64
 	ahead  belief
+	start  belief // before any sound
 }
 
 // newFilter returns a filter that goes this many frames back.
@@ -57,6 +58,12 @@ func newFilter(back int) *filter {
 			f.inKey[key][chord] = (chord%12-key+12)%12 + chord/12*12
 		}
 		f.inKey[key][noChord] = noChord
+	}
+	for key := range keys {
+		for chord := range chords {
+			f.start[key][chord] = usual[f.inKey[key][chord]] * 0.9 / keys
+		}
+		f.start[key][noChord] = 0.1 / keys
 	}
 	return f
 }
@@ -116,18 +123,35 @@ func (f *filter) hear(fits *[chords]float64, quiet bool, change float64) {
 		now.fits[noChord] = 8
 	}
 	if f.count == 0 {
-		for key := range keys {
-			for chord := range chords {
-				f.next[key][chord] = usual[f.inKey[key][chord]] * 0.9 / keys
-			}
-			f.next[key][noChord] = 0.1 / keys
-		}
 		// The first frame can have changed too, so that all starts are alike.
-		f.advance(&f.next, now)
+		f.advance(&f.start, now)
 	} else {
 		f.advance(&f.past[(f.count-1)%len(f.past)].belief, now)
 	}
 	f.count++
+}
+
+// expect writes how likely each chord is that began after a frame, when a change was as likely as
+// this. The filter itself stays as it is.
+func (f *filter) expect(frame int, change float64, fits *[chords]float64, out *[states]float64) {
+	*out = [states]float64{}
+	var changed [states]float64
+	var sum float64
+	for key := range keys {
+		before := &f.start[key]
+		if frame >= 0 {
+			before = &f.past[frame%len(f.past)].belief[key]
+		}
+		f.follow(key, before, &changed)
+		for chord := range chords {
+			value := ((1-change)*before[chord] + change*changed[chord]) * math.Exp(fits[chord])
+			out[chord] += value
+			sum += value
+		}
+	}
+	for chord := range chords {
+		out[chord] /= sum
+	}
 }
 
 func (f *filter) advance(before *belief, now *step) {

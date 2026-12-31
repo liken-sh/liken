@@ -72,7 +72,9 @@ The line is above the rows, large enough to read while you play:
 - **The small names before it** are the two chords that you heard last.
 
 A name such as `A5` is a chord on A, and the chord finder can't tell major from minor. When it
-isn't sure of a chord, it says nothing, in place of a wrong name.
+isn't sure of a chord, it says nothing, in place of a wrong name. From sound, it never names a
+seventh: an A minor seventh is mostly `Am`. While somebody plays one note at a time, there is no
+chord.
 
 The name of the input is at the left of the line, where the tempo of [the
 clock](https://liken.sh/recording/docs/guides/play-with-drums/) is at other times. The line goes away 4 seconds after the
@@ -89,8 +91,10 @@ kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"inp
 
 - **One string is a note,** with its cents, after 0.2 seconds. So you can tune while the chord
   finder listens.
-- **Several strings are a chord.** The name comes half a second to a second after you strike them,
-  and the one of before stays until then.
+- **Several strings are a chord.** When you strum another chord, its name is usually there after
+  about a quarter of a second, and the one of before stays until then. The first chord after a
+  silence takes about 0.7 seconds. When you pick the strings one after the other, a name can take a
+  second or longer, or not come at all if only one string rings at a time.
 - **When a chord is over, or nobody is sure of it any more,** its name turns dim, and is gone
   after a second.
 

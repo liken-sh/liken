@@ -85,8 +85,10 @@ attack to the next. The programs report no attacks, so these rules use only what
 - **A note that is the same for 0.2 s has the place.** Somebody who tunes sees the note, whatever
   the chord finder says about that one string.
 - **A chord has the place when its name is the same for 0.1 s,** and the name of before stays until
-  then. In a test with plucked strings, that was half a second to a second after the strum.
-- **After a single note, only a newer chord counts.** The finder also has a name for one string,
+  then. In a test with plucked strings, that was 0.9 to 1 s after the strum at first. Since the
+  chord finder [listens for strikes](../16-a-chord-loop-learned-by-ear.md#one-instrument-alone), it's
+  0.25 s for a change, and still 0.7 s for the first chord after a silence.
+- **After a single note, only a newer chord counts.** The finder can also have a name for one string,
   and between two notes of a melody nothing has a pitch. Without this rule, `E` was there for
   0.2 s between two strings that somebody tuned.
 - **A name that nobody is sure of any more stays for 1 s, and is dim for one more.** In silence it's
@@ -102,7 +104,7 @@ from a played one, and shows the note.
 `L` learns from every input of `chords.inputs`, notes and sound alike. For each half of a bar, the
 first input in the list that has a chord for more than a third of that time counts.
 
-- **A chord from sound gets its name up to a second late,** and a half bar at 120 beats per minute
+- **A chord from sound can get its name up to a second late,** and a half bar at 120 beats per minute
   lasts a second. The finder says when a chord began. So the page asks for the last halves again
   for 2 s, and puts each chord into the half where it began.
 - **The loop doesn't wait for its last chord.** It goes around at once, and the chord is written into

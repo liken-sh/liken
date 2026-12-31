@@ -195,7 +195,65 @@ down. The marks are the share of the time, 6.5 s of the splitter's delay, and no
   We don't use it, because most of the chords that people published have no licence for that.
 - **Jazz fails** because pianists leave out the root, so a chord gets the name of its upper notes,
   and a bass that walks says something else on each beat.
-- **It costs little:** about 6 ms of a laptop's core for each second of sound, and 4 MB.
+- **It costs little:** about 8 ms of a laptop's core for each second of sound, and 4 MB.
+- **These marks are from before** the finder [listened for strikes](#one-instrument-alone). With the
+  splitter's delay and the net, nothing changed. Live, a few more names come and go.
+
+### One instrument alone
+
+The filter needs some frames until it believes in a change, because it doesn't know when one came.
+For somebody who strums, that is too late. So `chordear` also does this, for what is heard live:
+
+- **It finds strikes,** where much of the spectrum grows at once, whatever the level is.
+- **It names the chord from the sound since the strike alone,** first after 0.18 s. When two looks
+  agree, that name counts until the filter has made up its mind.
+- **It believes strikes only while they come true.** In a band, a drum or a voice is often what was
+  struck. When less than 70% of the last names from strikes were right by the filter, 1.2 s later,
+  nobody reads them. Without this rule, the 36 songs had 39 changes too many a minute, in place
+  of 26.
+- **It leaves out one note at a time.** When the second strongest of the 12 notes stays weak, there
+  is no chord, and the tuner has the place.
+
+We measured it with made-up guitars and with a few guitar tracks. The page shows only names that
+are sure, so this is the time until a sure and right one:
+
+| | Changes | Before, half of them after | Now, half of them after | Now within 0.35 s |
+|---|---|---|---|---|
+| Made up, strummed | 320 | 0.94 s | 0.23 s | 90% |
+| Made up, picked | 320 | 0.95 s | 0.22 s | 71% |
+| A recorded track, strummed | 53 | 0.88 s | 0.23 s | 75% |
+| Three recorded tracks, picked | 159 | 1.0 to 1.6 s | from 0.5 s to never | 8 to 25% |
+
+- **A sure name was wrong less often:** in 5% of the time on the recorded tracks, and 10% before.
+- **A picked part where strings hardly ring together** sounds like single notes, and mostly has no
+  name. That's the price for a melody without chords. One of the recorded tracks is like that.
+- **A melody has the name of a chord for 7% of its time,** and nearly never a sure one. Before, it
+  was 99%, and 3% were sure.
+- **Songs that people hear live** stay within a point in roots and names, and have 26 changes too
+  many a minute, in place of 24.
+- **We chose the limits with these guitars and with the 36 songs,** so other guitars can be worse.
+
+### Why there are no sevenths
+
+A table for 7, m7, and maj7, learned from made-up sound only, says after the root and the third
+whether there's a seventh. These are the chords whose root and third were right:
+
+| | Sevenths that it was 80% sure of | Right | Found |
+|---|---|---|---|
+| Made-up guitar, strummed | 163 | 100% | 96% of 170 |
+| Made-up guitar, picked | 115 | 100% | 65% of 168 |
+| The 36 songs | 61 | 38% | 5% of 427 |
+
+- **In a song, the note of the seventh is mostly a melody.** Among the 40 chords where that note was
+  strongest, at most 42% had a written seventh, by any of six measures. No limit came near the 90%
+  that we want for a name that is sure.
+- **Some of the wrong ones can be right,** because people often write a chord without its seventh.
+  We don't know how many.
+- **The guitar proves little,** because the same made-up guitar taught the table and tested it.
+
+So the finder names only roots and thirds, until there are recordings of an instrument with
+sevenths to test it. If it works there, a field could turn sevenths on for the inputs where one
+instrument plays alone.
 
 ### A net that helps it
 
@@ -291,13 +349,15 @@ A prototype read recorded guitars. Everything here is from two songs at one stud
 
 - **Major or minor is weak,** and nobody has tested a song with minor chords. So many bars will
   say `A5` where a person plays Am.
-- **Not tested at all:** finding the moment of the change, telling a chord from a single note,
-  another guitar, a microphone in a room, distortion, fingerpicking, and a capo.
+- **Tested later:** finding the moment of the change, and telling a chord from a single note, as
+  [above](#one-instrument-alone).
+- **Not tested at all:** another guitar, a microphone in a room, distortion, and a capo.
 
 ## The chord beside the tuner
 
 Built on 2026-12-31. [Plan 20](completed/20-inputs-that-a-field-names.md#the-chord-in-the-tuners-place)
-has the rules as they are now. They use no attacks, and the MIDI keyboard has no rule of its own.
+has the rules as they are now. In them, `control` knows no attacks, and the MIDI keyboard has no rule
+of its own. The chord finder [finds them itself](#one-instrument-alone).
 
 While somebody plays, the page names what it hears: a single note with its cents, as today, or a
 chord with its name, in the same place. It needs no loop and no clock.

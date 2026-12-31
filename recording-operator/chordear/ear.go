@@ -48,6 +48,12 @@ type Ear struct {
 	tell   func(int, *[states]float64)
 	fresh  bool
 
+	alone   alone
+	samples int64 // at earRate
+	strikes *strikes
+	glance  *glance
+	changes int // the frame in which a chord that was just struck is clear
+
 	// second is nil without a net.
 	second *secondHearing
 }
@@ -61,7 +67,9 @@ func New(rate int) (*Ear, error) {
 	e := &Ear{
 		rate: rate, convert: newResampler(rate, earRate), long: newWindow(longWindow), short: newWindow(shortWindow),
 		tuning: newTuning(), fitter: newFitter(), filter: newFilter(lookBack), names: newTimeline(lookBack),
+		strikes: newStrikes(),
 	}
+	e.glance = newGlance(e.long)
 	// These are made once, because a closure for each call would be garbage.
 	e.take, e.tell = e.sample, e.names.revise
 	return e, nil
@@ -148,6 +156,10 @@ func (e *Ear) Restart() {
 	e.filter.reset()
 	e.names.reset()
 	e.clock.reset()
+	e.samples, e.changes = 0, 0
+	e.alone.reset()
+	e.strikes.reset()
+	e.glance.reset()
 	if e.second != nil {
 		e.second.reset()
 	}
@@ -162,6 +174,20 @@ func (e *Ear) sample(value float32) {
 		e.frame(math.Sqrt(e.loud / hop))
 		e.inHop, e.loud, e.fresh = 0, 0, true
 	}
+	if e.samples++; e.samples%strikeHop == 0 && e.strikes.hear(e.ring[:], e.at) {
+		e.struck()
+	}
+	if e.glance.due(e.samples) {
+		e.look()
+		e.fresh = true
+	}
+}
+
+// struck is for a strike that was some looks ago.
+func (e *Ear) struck() {
+	struck := e.samples - strikeAfter*strikeHop
+	e.changes = frameOf(time.Duration(struck)*time.Second/earRate) + clearAfter
+	e.glance.strike(struck, int(struck/hop)-1)
 }
 
 // frame hears a tenth of a second.
@@ -176,6 +202,7 @@ func (e *Ear) frame(loudness float64) {
 
 	number := e.names.count
 	e.fitter.fit(&clear, &e.last[number%smoothed])
+	e.alone.hear(&e.fitter.classes)
 	quiet := loudness < quietest
 	mean := &e.mean
 	*mean = [numbers]float64{}
@@ -191,11 +218,19 @@ func (e *Ear) frame(loudness float64) {
 		fits[i] *= trust
 	}
 	change := e.clock.change(number)
-	e.filter.hear(fits, quiet, change)
+	live := change
+	if e.clock.count == 0 && e.glance.believed() {
+		live = betweenStrike
+		if number == e.changes {
+			live = onStrike
+		}
+	}
+	e.filter.hear(fits, quiet, live)
 	e.names.add()
 	e.filter.back(e.tell)
 	e.names.finish()
 	e.names.guess(e.filter)
+	e.glance.prove(e.names)
 	if e.second != nil {
 		e.second.hear(fits, quiet, change, tuning)
 	}
@@ -243,6 +278,10 @@ type State struct {
 	// Beat is the length of a beat, and 0 when it's unknown.
 	Beat time.Duration
 
+	// Alone says that somebody plays one note at a time. Then there's no name, and Sounds is false.
+	// It's only known at the newest place of an Ear without a delay.
+	Alone bool
+
 	// Now is the chord that sounds. Sounds is false in silence. When something sounds without a
 	// name, Now.Sure is false.
 	Sounds bool
@@ -264,7 +303,7 @@ type State struct {
 }
 
 func (s *State) reset() {
-	s.Beat, s.Sounds, s.HasNext, s.HasForm = 0, false, false, false
+	s.Beat, s.Sounds, s.Alone, s.HasNext, s.HasForm = 0, false, false, false, false
 	s.Now, s.Next = Heard{}, Heard{}
 	s.Past = s.past[:0]
 	s.Form = Form{Chords: s.forms[:0]}

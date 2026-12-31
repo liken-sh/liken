@@ -36,8 +36,16 @@ func plucked(to []float64, note, rate float64, chance *rand.Rand) {
 	}
 }
 
-// inThePlace plays 2 seconds for each entry, and says what the tuner's place had, each thing once.
-func inThePlace(t *testing.T, played ...[]float64) string {
+// placeAfter is what the tuner's place had from a time after the strike on.
+type placeAfter struct {
+	entry int
+	since time.Duration
+	what  string
+}
+
+// inThePlace plays 2 seconds for each entry, and says what the tuner's place had.
+func inThePlace(t *testing.T, played ...[]float64) (had []placeAfter) {
+	t.Helper()
 	const rate, lasts, block = 48000, 2 * 48000, 48000 / blocksPerSecond
 	chance, sound := rand.New(rand.NewPCG(1, 2)), make([]float64, lasts*len(played))
 	for index, notes := range played {
@@ -47,11 +55,12 @@ func inThePlace(t *testing.T, played ...[]float64) string {
 		}
 	}
 	program := newChordsProgram(t.Context(), tunerWish{inputs: []chordsInput{{"guitar", []int{1}, false}}}, audioAccess{}, nil, func(string) {})
-	now, format := time.Unix(1_000_000, 0), waveFormat{rate, 1}
+	began, format := time.Unix(1_000_000, 0), waveFormat{rate, 1}
+	now := began
 	program.atOnce.take(0, now)
 	hears := &program.inputs[0].sound
 	hears.open(format, []int{1}, now)
-	ear, feed, place, note, shown := newTunerEar(format, []int{1}), &chordFeed{}, tunersPlace{}, 0, []string{}
+	ear, feed, place, note, last := newTunerEar(format, []int{1}), &chordFeed{}, tunersPlace{}, 0, ""
 	for ; len(sound) >= block; sound = sound[block:] {
 		now = now.Add(time.Second / blocksPerSecond)
 		var samples []byte
@@ -80,11 +89,13 @@ func inThePlace(t *testing.T, played ...[]float64) string {
 		if isNote {
 			what = strconv.Itoa(is)
 		}
-		if what != "" && (len(shown) == 0 || shown[len(shown)-1] != what) {
-			shown = append(shown, what)
+		if what != "" && what != last {
+			last = what
+			since := now.Sub(began)
+			had = append(had, placeAfter{int(since / (2 * time.Second)), since % (2 * time.Second), what})
 		}
 	}
-	return strings.Join(shown, " ")
+	return had
 }
 
 func TestStringsInTheTunersPlace(t *testing.T) {
@@ -105,9 +116,32 @@ func TestStringsInTheTunersPlace(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := inThePlace(t, each.played...); got != each.want {
+			var names []string
+			for _, had := range inThePlace(t, each.played...) {
+				names = append(names, had.what)
+			}
+			if got := strings.Join(names, " "); got != each.want {
 				t.Errorf("the tuner's place had %q, want %q", got, each.want)
 			}
 		})
+	}
+}
+
+// Somebody who changes chords each second reads each name while it still sounds. The first chord
+// after a silence takes longer, because the finder isn't sure of it yet.
+func TestAChordIsInTheTunersPlaceSoonAfterTheStrum(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("this only computes, for some seconds")
+	}
+	am, f, c, g := []float64{45, 52, 57, 60, 64}, []float64{41, 48, 53, 57, 60, 65}, []float64{48, 52, 55, 60, 64}, []float64{43, 47, 50, 55, 59, 67}
+	had := inThePlace(t, am, f, c, g)
+	if len(had) != 4 {
+		t.Fatalf("the place had %v, want one name for each chord", had)
+	}
+	for _, each := range had[1:] {
+		if each.since > 400*time.Millisecond {
+			t.Errorf("%s is there %v after the strum, want 0.4 s at most", each.what, each.since)
+		}
 	}
 }

@@ -120,19 +120,22 @@ func TestTheLevelOfThePhoneChangesNoName(t *testing.T) {
 			t.Parallel()
 			want := shown(t, sound, way.net(t), way.late)
 			for _, level := range []float64{20, 10, -6, -12, -20} {
-				quieter := make([]float32, len(sound))
-				for i, value := range sound {
-					quieter[i] = value * float32(math.Pow(10, level/20))
-				}
-				var others int
-				for i, name := range shown(t, quieter, way.net(t), way.late) {
-					if name != want[i] {
-						others++
+				t.Run(fmt.Sprintf("%+.0fdB", level), func(t *testing.T) {
+					t.Parallel()
+					quieter := make([]float32, len(sound))
+					for i, value := range sound {
+						quieter[i] = value * float32(math.Pow(10, level/20))
 					}
-				}
-				if others*50 > len(want) {
-					t.Errorf("at %+v dB, %d of %d tenths of a second show something else", level, others, len(want))
-				}
+					var others int
+					for i, name := range shown(t, quieter, way.net(t), way.late) {
+						if name != want[i] {
+							others++
+						}
+					}
+					if others*50 > len(want) {
+						t.Errorf("%d of %d tenths of a second show something else", others, len(want))
+					}
+				})
 			}
 		})
 	}

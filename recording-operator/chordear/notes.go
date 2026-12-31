@@ -1,6 +1,9 @@
 package chordear
 
-import "math"
+import (
+	"math"
+	"sync"
+)
 
 const (
 	// overtones is how many partials a note has, and each is this much weaker than the one below
@@ -22,14 +25,24 @@ const (
 // fitter finds the notes that explain a spectrum together with their overtones. No note is
 // below zero, so an overtone of one note isn't heard as another.
 type fitter struct {
+	*sounds
+	classes [12]float64 // how much of each note the last sound had
+}
+
+type sounds struct {
 	sound   [notes][bins]float64  // what each note sounds like
 	overlap [notes][notes]float64 // how much two notes sound alike
 	upper   [notes]float64        // how much a note counts above, and in the bass
 	lower   [notes]float64
 }
 
-func newFitter() *fitter {
-	f := &fitter{}
+// soundsOfNotes are the same for each fitter, and take a while to make.
+var soundsOfNotes = sync.OnceValue(newSounds)
+
+func newFitter() *fitter { return &fitter{sounds: soundsOfNotes()} }
+
+func newSounds() *sounds {
+	f := &sounds{}
 	for note := range notes {
 		var length float64
 		for bin := range bins {
@@ -69,18 +82,24 @@ func (f *fitter) fit(spectrum *[bins]float64, out *[numbers]float64) {
 			wanted[note] += f.sound[note][bin] * spectrum[bin]
 		}
 	}
+	// wanted becomes what the notes don't explain yet. Most notes have nothing and get nothing, so
+	// only those that change cost a pass over the others.
 	for range sweeps {
 		for note := range notes {
-			rest := wanted[note]
-			for other := range notes {
-				rest -= has[other] * f.overlap[other][note]
+			alike := &f.overlap[note]
+			before := has[note]
+			has[note] = max(0, before+wanted[note]/alike[note])
+			if more := has[note] - before; more != 0 {
+				for other := range notes {
+					wanted[other] -= more * alike[other]
+				}
 			}
-			has[note] = max(0, has[note]+rest/f.overlap[note][note])
 		}
 	}
-	*out = [numbers]float64{}
+	*out, f.classes = [numbers]float64{}, [12]float64{}
 	for note, much := range has {
 		class := (lowestNote + note) % 12
+		f.classes[class] += much
 		out[class] += much * f.upper[note]
 		out[12+class] += much * f.lower[note]
 	}

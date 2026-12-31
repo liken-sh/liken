@@ -39,6 +39,14 @@ func (e *Ear) At(place time.Duration, s *State) {
 	if s.Sounds && now >= shown && !names.steady() {
 		s.Now.Sure = false
 	}
+	glanced := false
+	if names == e.names && now >= shown {
+		if s.Alone = e.alone.now(); s.Alone {
+			s.Sounds, s.Now = false, Heard{}
+			return
+		}
+		glanced = e.glanced(s, now, place)
+	}
 	for i := now + 1; i < list.count; i++ {
 		if i == live && !list.at(i).holds() {
 			break
@@ -55,10 +63,40 @@ func (e *Ear) At(place time.Duration, s *State) {
 			return
 		}
 	}
-	if guess := &names.past; guess.known {
+	// A glance can see the chord that was to come before the filter does. Then it's no longer next.
+	if guess := &names.past; guess.known && !(glanced && guess.next%12 == s.Now.Chord.Root) {
 		s.HasNext, s.Next = true, guess.heard(&e.clock)
 		s.Next.From = max(s.Next.From, place+lateBy)
 	}
+}
+
+// glanced puts the chord of the last strike in place of the one before, until the filter has made up
+// its mind. It says whether it did.
+func (e *Ear) glanced(s *State, now int, place time.Duration) bool {
+	g, list := e.glance, &e.names.now
+	struck := time.Duration(g.began) * time.Second / earRate
+	if !g.known || !g.believed() || place < struck || place-struck > glanceLasts {
+		return false
+	}
+	if s.Sounds {
+		if s.Now.Chord.Root == g.seen.chord%12 || s.Now.From > struck-earlier {
+			return false
+		}
+		if len(s.Past) == MostHeard {
+			s.Past = s.past[:copy(s.past[:], s.Past[1:])]
+		}
+		before := list.heard(now)
+		before.To = struck
+		s.Past = append(s.Past, before)
+	}
+	seen := &g.seen
+	s.Sounds, s.Now = true, seen.named()
+	s.Now.From = struck
+	s.Now.Sure = seen.sureRoot(list.limits.Root) && list.clear(list.count-1, list.limits.Lately, list.limits.Longer)
+	if !seen.sureThird(list.limits.Third) {
+		s.Now.Chord.Third = NoThird
+	}
+	return true
 }
 
 func (s *stretch) from() time.Duration { return timeOf(s.first) }
