@@ -265,6 +265,25 @@ func TestABassOutlivesItsKeyboard(t *testing.T) {
 	})
 }
 
+// A claim keeps the device that it got, so the program gets another one for another keyboard
+// that the selector matches too. Nobody may have seen the time without a keyboard.
+func TestABassHearsTheKeyboardThatTookThePlaceOfTheFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := withBass(t, nil)
+		w.runPod(t, "drums")
+		claim := w.uidOf("drums")
+		w.router.unplug(t, 1)
+		w.router.plug(t, 1, "1-1", keyboard)
+		settle()
+		if w.uidOf("drums") == claim {
+			t.Error("the bass still has the claim for the keyboard that is gone")
+		}
+		if got := w.sequencer(t).Status.Hears; len(got) != 1 || got[0].Port == keysPort {
+			t.Errorf("status.hears is %+v, want the other keyboard", got)
+		}
+	})
+}
+
 // Ready says what the program hears, so it can't be True while the kernel
 // refuses that.
 func TestTheKernelRefusesAKeyboardThatReturns(t *testing.T) {

@@ -243,6 +243,71 @@ func TestWhenARollCounts(t *testing.T) {
 	}
 }
 
+// The tick before the bar comes late, so the one that begins the note seems to come soon
+// after it. That says nothing about the end of the note, 95 ticks later: a chord that
+// somebody rolls up on its last eighth still changes it.
+func TestARollOnTheLastEighthAfterAnUnevenTick(t *testing.T) {
+	for _, late := range []time.Duration{0, ms, 3 * ms} {
+		t.Run(late.String(), func(t *testing.T) {
+			patterns := library(t, map[string]string{"rock/001-whole": whole})
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, patterns, 0)
+				r.press(300*ms, fMajor...)
+				r.lift(900*ms, fMajor...)
+				for i, key := range cMajor {
+					r.press(4500*ms+time.Duration(i)*45*ms, key)
+				}
+				r.mark(0, 4, 4)
+				r.ticks(95)
+				time.Sleep(late)
+				r.send(0xF8)
+				time.Sleep(interval - late)
+				r.mark(1, 4, 4)
+				r.ticks(96)
+				r.close()
+				wantLine(t, r, "2400 29 2198", "4598 36 177")
+			})
+		})
+	}
+}
+
+// The clock sends the late ticks of a stall at once, so the note seems to be over then.
+// A roll that is complete just after that still counts at the next tick.
+func TestARollRightAfterAStall(t *testing.T) {
+	patterns := library(t, map[string]string{"rock/001-whole": whole})
+	// late is how long after a tick was due the late ones come.
+	for _, c := range []struct{ interval, late time.Duration }{{25 * ms, 15 * ms}, {25 * ms, 2 * ms}, {42 * ms, 25 * ms}, {42 * ms, 2 * ms}} {
+		t.Run(fmt.Sprintf("%v after a tick of %v", c.late, c.interval), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRoom(t, patterns, 0)
+				r.interval = c.interval
+				r.press(300*ms, fMajor...)
+				r.lift(900*ms, fMajor...)
+				// The last eighth is at the tick 180, and the tick 184 comes at once after the late
+				// ones. The chord is complete at 8 ms after them.
+				burst := 183*c.interval + c.late
+				for i, key := range cMajor {
+					r.press(burst-time.Duration(2-i)*50*ms, key)
+				}
+				r.mark(0, 4, 4)
+				r.ticks(96)
+				r.mark(1, 4, 4)
+				r.ticks(85)
+				time.Sleep(burst - 181*c.interval)
+				for range 3 {
+					r.send(0xF8)
+				}
+				time.Sleep(184*c.interval - burst)
+				r.ticks(8)
+				r.close()
+				if got := r.begun(); !slices.Equal(got, []byte{29, 36}) {
+					t.Errorf("the bass played %d, want 29 and then 36: %q", got, r.line())
+				}
+			})
+		})
+	}
+}
+
 func TestANoteThatFitsTheNextChordPlaysOn(t *testing.T) {
 	patterns := library(t, map[string]string{"rock/001-whole": whole})
 	synctest.Test(t, func(t *testing.T) {

@@ -40,12 +40,11 @@ type player struct {
 	known  bool        // There is one.
 	eighth time.Time   // when that eighth was
 
-	points []point   // what's left of this bar
-	sounds bool      // The note below sounds.
-	owed   bool      // It doesn't, because nobody had played a chord.
-	note   point     // the last note that began
-	ends   time.Time // when it does
-	key    byte      // its key
+	points []point // what's left of this bar
+	sounds bool    // The note below sounds.
+	owed   bool    // It doesn't, because nobody had played a chord.
+	note   point   // the last note that began
+	key    byte    // its key
 
 	unswept bool // A note began since the last All Notes Off.
 	delayed bool // It was due in an earlier bar.
@@ -87,7 +86,7 @@ func (p *player) Due() time.Time {
 	if _, ok := p.Loop(); ok {
 		return due
 	}
-	if complete := p.hand.complete(); p.correctable(complete) && (due.IsZero() || complete.Before(due)) {
+	if complete := p.hand.complete(); p.correctable(complete) && !p.tooShort(p.Position-1) && (due.IsZero() || complete.Before(due)) {
 		due = complete
 	}
 	return due
@@ -99,7 +98,7 @@ func (p *player) Wake() {
 		p.reach()
 	}
 	if _, ok := p.Loop(); !ok {
-		p.correct()
+		p.correct(p.Position - 1)
 	}
 	p.Send()
 }
@@ -134,13 +133,11 @@ func (p *player) Tick() {
 	// The clock can correct its loop at any tick, and the hand is a little late.
 	if now, known, ok := p.looped(p.Position); ok {
 		p.chord, p.known = now, known
-		// The time to the end is new with each tick, so an uneven one delays a
-		// correction by no more than itself.
-		if rest := p.At(int64(p.note.end-p.Position) << 16); !known || rest.Sub(p.Now) >= stray {
+		if !known || p.rest(p.Position) >= stray {
 			p.move()
 		}
 	} else {
-		p.correct()
+		p.correct(p.Position)
 	}
 	p.sweep()
 	p.Send()
@@ -192,7 +189,7 @@ func (p *player) reach() {
 	}
 	if next.step != noStep {
 		p.silence()
-		p.note, p.ends = next, p.At(int64(next.end-next.tick)<<16)
+		p.note = next
 		p.begin()
 	} else if next.eighth {
 		p.move()
@@ -200,25 +197,40 @@ func (p *player) reach() {
 }
 
 // correctable says whether a chord that is complete then still counts from the
-// last eighth.
+// last eighth. A slow roll counts until the next tick, which can be the first one
+// that tells how long the note still is.
 func (p *player) correctable(complete time.Time) bool {
+	tick := p.At(1 << 16).Sub(p.At(0))
 	return !complete.IsZero() && !p.eighth.IsZero() && p.hand.first.Sub(p.eighth) <= late &&
-		(p.Now.Sub(p.eighth) <= tooLate || p.hand.rolls() && p.Now.Sub(complete) <= settling)
+		(p.Now.Sub(p.eighth) <= tooLate || p.hand.rolls() && p.Now.Sub(complete) <= max(settling, tick))
 }
 
 // correct takes a chord that came a little after its eighth, and plays the
 // right note in place of the one that sounds. When that one is nearly over, the
-// next step is the first one in the chord.
-func (p *player) correct() {
+// next step is the first one in the chord. last is the last tick.
+func (p *player) correct(last int) {
 	complete := p.hand.complete()
 	if !p.correctable(complete) || p.Now.Before(complete) {
 		return
 	}
-	p.chord, p.known = p.hand.chord(p.Now)
-	if p.Now.Sub(p.eighth) > tooLate && p.ends.Sub(p.Now) < stray {
+	// The chord stays with the hand then. After the late ticks of a stall, which come
+	// at once, the note only seems to be over, and the next tick takes the chord.
+	if p.tooShort(last) {
 		return
 	}
+	p.chord, p.known = p.hand.chord(p.Now)
 	p.move()
+}
+
+// tooShort says whether the rest of the note isn't worth a late correction.
+func (p *player) tooShort(last int) bool {
+	return p.Now.Sub(p.eighth) > tooLate && p.rest(last) < stray
+}
+
+// rest is the time to the end of the note. It is new with each tick, so an uneven
+// one delays a correction by no more than itself.
+func (p *player) rest(last int) time.Duration {
+	return p.At(int64(p.note.end-last) << 16).Sub(p.Now)
 }
 
 // move goes to the note of the same step in the chord. A step that has the
