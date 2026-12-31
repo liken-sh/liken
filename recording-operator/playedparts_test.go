@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
@@ -21,6 +22,8 @@ func sixteenParts(playing ...int) picturedInstrument {
 	}
 	return i
 }
+
+var waltz = recording.Tempo{BeatsPerMinute: 120, Beats: 3, Unit: 4}
 
 func shownParts(i picturedInstrument) string {
 	var numbers []int
@@ -40,6 +43,11 @@ func TestOnlyThePartsThatSomethingPlaysHaveARow(t *testing.T) {
 	elsewhere[0].Spec.Plays.Synthesizer = "another"
 	selected := []sequencer{readySequencer("drums", 9, nil)}
 	selected[0].Spec.Plays.Synthesizer, selected[0].Spec.Plays.Selector = "", "true"
+	broken := []sequencer{readySequencer("bass", 2, drumPatterns())}
+	broken[0].Spec.Pattern = "straight-eighths"
+	broken[0].Status.Conditions = []conditions.Condition{{Type: "Ready", Status: conditions.False, Reason: "MeterNotPlayed"}}
+	starting := []sequencer{readySequencer("bass", 2, nil)}
+	starting[0].Status.Conditions[0] = conditions.Condition{Type: "Ready", Status: conditions.False, Reason: "Starting"}
 	for name, c := range map[string]struct {
 		played     []int
 		after      time.Duration
@@ -56,17 +64,23 @@ func TestOnlyThePartsThatSomethingPlaysHaveARow(t *testing.T) {
 		"a Sequencer and a keyboard": {[]int{1}, 0, drums, false, "[1 10]"},
 		"a Sequencer elsewhere":      {nil, 0, elsewhere, false, "[1]"},
 		"a Sequencer by a selector":  {nil, 0, selected, false, "[9]"},
+		// Its channel is free for a person. Its own row says why it doesn't play, so the part
+		// needs none until somebody plays it.
+		"a Sequencer in another meter": {nil, 0, broken, true, "[]"},
+		"a person in place of it":      {[]int{2}, 0, broken, true, "[2]"},
+		"it and one that plays":        {nil, 0, append(drums, broken...), true, "[10]"},
+		"a Sequencer that only starts": {nil, 0, starting, true, "[2]"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			parts := playedParts{}
 			first := sixteenParts(c.played...)
-			parts.mark(&first, "sound-module", c.sequencers, c.keep, start)
+			parts.mark(&first, "sound-module", c.sequencers, waltz, c.keep, start)
 			for at := time.Second; at < c.after; at += time.Second {
 				between := sixteenParts()
-				parts.mark(&between, "sound-module", c.sequencers, c.keep, start.Add(at))
+				parts.mark(&between, "sound-module", c.sequencers, waltz, c.keep, start.Add(at))
 			}
 			last := sixteenParts()
-			parts.mark(&last, "sound-module", c.sequencers, c.keep, start.Add(c.after))
+			parts.mark(&last, "sound-module", c.sequencers, waltz, c.keep, start.Add(c.after))
 			if got := shownParts(last); got != c.want {
 				t.Errorf("the parts with a row are %s, want %s", got, c.want)
 			}
@@ -78,7 +92,7 @@ func TestAnInstrumentWithFewPartsShowsThemAll(t *testing.T) {
 	t.Parallel()
 	few := sixteenParts(3)
 	few.Parts = few.Parts[:4]
-	playedParts{}.mark(&few, "sound-module", nil, false, time.Now())
+	playedParts{}.mark(&few, "sound-module", nil, waltz, false, time.Now())
 	if got := shownParts(few); got != "[1 2 3 4]" {
 		t.Errorf("the parts with a row are %s", got)
 	}
@@ -100,7 +114,7 @@ func TestTheSequencersThatPlayAPart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			drums, i := readySequencer("drums", 10, nil), sixteenParts()
 			c.change(&drums)
-			playedParts{}.mark(&i, "sound-module", []sequencer{drums}, false, time.Now())
+			playedParts{}.mark(&i, "sound-module", []sequencer{drums}, waltz, false, time.Now())
 			if got := shownParts(i); got != c.want {
 				t.Errorf("the parts with a row are %s, want %s", got, c.want)
 			}

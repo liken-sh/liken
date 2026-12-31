@@ -32,7 +32,6 @@ type sequencer struct {
 		// Sequencer restarts, and when it's muted.
 		Port       string                 `json:"port,omitempty"`
 		Patterns   []sequencerPattern     `json:"patterns,omitempty"`
-		Pattern    string                 `json:"pattern,omitempty"` // what a player of files plays without a choice
 		Conditions []conditions.Condition `json:"conditions,omitempty"`
 	} `json:"status,omitempty"`
 }
@@ -48,6 +47,8 @@ type sequencerSpec struct {
 	} `json:"plays"`
 	// Hears has the other ports that the program reads.
 	Hears []struct{} `json:"hears,omitempty"`
+	// Files is there for a program that plays somebody's files.
+	Files *struct{} `json:"files,omitempty"`
 	// Pattern is empty when the program plays its own default.
 	Pattern string `json:"pattern,omitempty"`
 	Muted   bool   `json:"muted,omitempty"`
@@ -76,16 +77,25 @@ func (s sequencer) canPlay(synthesizer string) bool {
 }
 
 // pattern is what it plays. Until somebody chooses, that is the first one of its list.
-func (s sequencer) pattern() string {
-	name := s.chosen()
+func (s sequencer) pattern(tempo recording.Tempo) string {
+	name := s.chosen(tempo)
 	if name == "" && len(s.Status.Patterns) > 0 {
 		return s.Status.Patterns[0].Name
 	}
 	return name
 }
 
-// chosen is what somebody chose, or what a player of files says that it plays.
-func (s sequencer) chosen() string { return cmp.Or(s.Spec.Pattern, s.Status.Pattern) }
+// chosen is what somebody chose. Without a choice, a player of files plays the first one
+// that fits the clock. Its status.pattern says so too, but in the meter of the last run while
+// the clock stands.
+func (s sequencer) chosen(tempo recording.Tempo) string {
+	if s.Spec.Pattern == "" && s.Spec.Files != nil {
+		if fitting := s.fitting(tempo); len(fitting) > 0 {
+			return fitting[0].Name
+		}
+	}
+	return s.Spec.Pattern
+}
 
 // followersOf returns the Sequencers in a namespace that follow a MidiClock, by
 // their names.
@@ -101,7 +111,7 @@ func followersOf(clock, namespace string, all []sequencer) []sequencer {
 // among those that fit, and false when there is no other one.
 func (s sequencer) anotherPattern(tempo recording.Tempo, by int) (string, bool) {
 	fitting := s.fitting(tempo)
-	at := slices.IndexFunc(fitting, func(p sequencerPattern) bool { return p.Name == s.pattern() })
+	at := slices.IndexFunc(fitting, func(p sequencerPattern) bool { return p.Name == s.pattern(tempo) })
 	switch {
 	case len(fitting) == 0 || len(fitting) == 1 && at == 0:
 		return "", false
@@ -123,7 +133,7 @@ func (s sequencer) anotherStyle(tempo recording.Tempo, by int) (string, bool) {
 		if !slices.Contains(styles, each.Style) {
 			styles = append(styles, each.Style)
 		}
-		if each.Name == s.pattern() {
+		if each.Name == s.pattern(tempo) {
 			style = each.Style
 		}
 	}
@@ -145,8 +155,8 @@ func (s sequencer) fitting(tempo recording.Tempo) []sequencerPattern {
 // playing returns the words of the row for what the program plays, and none while
 // nobody knows, as for drums without a choice. A name in the API has hyphens, and a
 // person reads spaces.
-func (s sequencer) playing() []string {
-	name := s.chosen()
+func (s sequencer) playing(tempo recording.Tempo) []string {
+	name := s.chosen(tempo)
 	if name == "" {
 		return nil
 	}
@@ -156,6 +166,13 @@ func (s sequencer) playing() []string {
 		}
 	}
 	return []string{strings.ReplaceAll(name, "-", " ")}
+}
+
+// holdsChannel reports whether it plays its channel, or will as soon as it has started. The
+// channel of one that somebody has to repair is free for a person.
+func (s sequencer) holdsChannel(tempo recording.Tempo) bool {
+	words, passing := s.unready(tempo, func(trouble string) string { return trouble })
+	return words == "" || passing
 }
 
 // unready returns in a few words why it doesn't play, and what to do about it.
@@ -194,7 +211,7 @@ func (s sequencer) unready(tempo recording.Tempo, advice func(trouble string) st
 		target := cmp.Or(s.Spec.Plays.Synthesizer, "the instrument")
 		return target + " has no sound on MIDI channel " + strconv.Itoa(s.Spec.Plays.Channel) + ": select one that does", false
 	case "PatternNotFound", "MeterNotPlayed":
-		if s.has(s.pattern(), tempo) {
+		if s.has(s.pattern(tempo), tempo) {
 			// The status is behind the key.
 			return "starting", true
 		}

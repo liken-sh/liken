@@ -7,6 +7,8 @@ package main
 import (
 	"slices"
 	"time"
+
+	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
 const (
@@ -21,10 +23,11 @@ const (
 type playedParts map[string]map[int]time.Time
 
 // mark says which parts nobody plays. The channel of a Sequencer has a row also
-// while it is silent. The first part has one when nothing else does. While keep
+// while it is silent. While somebody has to repair the Sequencer, its channel has one only
+// when a person plays it. The first part has one when nothing else does. While keep
 // is true, no row goes away, because that would move the others under the hands of
 // somebody who plays.
-func (p playedParts) mark(drawn *picturedInstrument, synthesizer string, sequencers []sequencer, keep bool, now time.Time) {
+func (p playedParts) mark(drawn *picturedInstrument, synthesizer string, sequencers []sequencer, tempo recording.Tempo, keep bool, now time.Time) {
 	played := p[drawn.Name]
 	if played == nil {
 		played = map[int]time.Time{}
@@ -46,12 +49,13 @@ func (p playedParts) mark(drawn *picturedInstrument, synthesizer string, sequenc
 	if len(drawn.Parts) <= fewParts {
 		return
 	}
-	shows := false
+	players := slices.DeleteFunc(slices.Clone(sequencers), func(s sequencer) bool { return !s.canPlay(synthesizer) })
+	shows := len(players) > 0 // each has a row of its own
 	for index := range drawn.Parts {
 		part := &drawn.Parts[index]
 		_, lately := played[part.Channel]
-		sequenced := slices.ContainsFunc(sequencers, func(s sequencer) bool {
-			return s.Spec.Plays.Channel == part.Channel && s.canPlay(synthesizer)
+		sequenced := slices.ContainsFunc(players, func(s sequencer) bool {
+			return s.Spec.Plays.Channel == part.Channel && s.holdsChannel(tempo)
 		})
 		part.Idle = !lately && !sequenced
 		shows = shows || !part.Idle

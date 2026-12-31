@@ -61,7 +61,7 @@ func (p *pages) movesTo(f facts, by int, style bool) (string, []sequencer) {
 		return next, moves
 	}
 	for _, each := range f.clock.sequencers {
-		if each.Metadata.Name != target.Metadata.Name && each.pattern() == target.pattern() && each.has(next, tempo) {
+		if each.Metadata.Name != target.Metadata.Name && each.pattern(tempo) == target.pattern(tempo) && each.has(next, tempo) {
 			moves = append(moves, each)
 		}
 	}

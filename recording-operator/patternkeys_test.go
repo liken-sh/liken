@@ -157,12 +157,22 @@ func TestAPlayerOfFilesShowsWhatPlaysBeforeAChoice(t *testing.T) {
 	song := readySequencer("song", 5, []sequencerPattern{
 		{Name: "minuet-in-g", Style: "classical", Beats: 3, Unit: 4}, {Name: "ode-to-joy", Style: "classical", Beats: 4, Unit: 4}, {Name: "riff", Beats: 4, Unit: 4},
 	})
-	song.Status.Pattern = "ode-to-joy"
+	song.Spec.Files = &struct{}{}
 	e.f.clock.sequencers = append(e.f.clock.sequencers, song)
-	rows := e.drawn().Rows
-	if got := strings.Join(rows[len(rows)-1].Print, ", "); got != "classical · ode to joy" {
-		t.Errorf("the row says %q", got)
+	says := func(want string) {
+		t.Helper()
+		rows := e.drawn().Rows
+		if got := strings.Join(rows[len(rows)-1].Print, ", "); got != want {
+			t.Errorf("the row says %q, want %q", got, want)
+		}
 	}
+	// While the clock stands, midi-operator doesn't know the meter of the next start.
+	e.f.clock.wanted.Beats, e.f.clock.wanted.Unit = 3, 4
+	says("classical · minuet in g")
+	e.f.clock.wanted.Beats, e.f.clock.wanted.Unit = 7, 8
+	says("")
+	e.f.clock.wanted.Beats, e.f.clock.wanted.Unit = 4, 4
+	says("classical · ode to joy")
 	e.p.sequencer = "song"
 	e.key("]")
 	if got := e.changes(); got != "song riff" {

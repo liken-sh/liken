@@ -355,7 +355,7 @@ name, the place is left out first.
 
 A synthesizer with more than 4 parts has a row only for each part that something
 plays: one that a keyboard played in the last 5 minutes, or the channel of a
-[`Sequencer`](/docs/guides/play-with-drums/). When nothing plays, the first part has a
+[`Sequencer`](/docs/guides/play-with-drums/) that can play. When nothing plays, the first part has a
 row until something does. Apart from that one, no row goes away during a session.
 
 A session keeps the number of rows that it started with. If you choose a sound

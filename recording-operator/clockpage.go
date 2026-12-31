@@ -462,7 +462,7 @@ func clockWordsOf(t recording.Tempo) string {
 func meterOf(t recording.Tempo) string { return strconv.Itoa(t.Beats) + "/" + strconv.Itoa(t.Unit) }
 
 func (p *pages) sequencerRow(f facts, s sequencer, cap string, lit bool) picturedRow {
-	row := picturedRow{Kind: rowSequencer, Cap: cap, Name: s.Metadata.Name, Print: s.playing(), Muted: s.Spec.Muted, Lit: lit}
+	row := picturedRow{Kind: rowSequencer, Cap: cap, Name: s.Metadata.Name, Print: s.playing(f.clock.tempo()), Muted: s.Spec.Muted, Lit: lit}
 	row.PlaysInto, row.Channel = f.clock.playsInto(s), s.Spec.Plays.Channel
 	row.Note, row.Dim = s.unready(f.clock.tempo(), func(trouble string) string { return p.patternAdvice(f, s, trouble) })
 	return row

@@ -146,7 +146,8 @@ screen shows what you chose at once.
   hear from the beat. The keys work.
 - **`last bar`** means that the beat stops when this bar ends.
 - **Orange words in a row** say why a `Sequencer` doesn't play, and what to do. While they
-  are there, its channel is free for you: the part has a row of its own, with your notes.
+  are there, its channel is free for you: when you play it, the part gets a row of its own,
+  with your notes.
 - **A pattern between two rows** is the one that both play.
 
 **To play a song from a MIDI file beside the drums,** add a

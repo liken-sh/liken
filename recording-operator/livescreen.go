@@ -178,7 +178,7 @@ func (c *control) drawLive(p *picture, now time.Time) {
 		}
 		drawn.Saving = savesNotes(c.seen.shown, c.heard.current(now), each)
 		if each.synthesizer != nil {
-			c.played.mark(&drawn, each.synthesizer.Metadata.Name, c.clock.all, keep, now)
+			c.played.mark(&drawn, each.synthesizer.Metadata.Name, c.clock.all, known.clock.tempo(), keep, now)
 		}
 		p.Instruments = append(p.Instruments, drawn)
 	}
