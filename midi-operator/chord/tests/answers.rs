@@ -43,8 +43,6 @@ struct Held {
     letters: HashMap<char, Chord>,
     /// A letter for each number of keys below middle C.
     below: Vec<(Vec<u8>, Vec<char>)>,
-    /// A letter for each place of the lowest key, up to [`LAST`].
-    places: HashMap<Vec<u8>, Vec<char>>,
 }
 
 fn held() -> Held {
@@ -52,8 +50,6 @@ fn held() -> Held {
     for line in lines(HELD) {
         if let Some((letter, answer)) = line.split_once(" = ") {
             held.letters.insert(letter.parse().unwrap(), chord(answer));
-        } else if let Some((keys, places)) = line.split_once("@ ") {
-            held.places.insert(numbers(keys), places.chars().collect());
         } else {
             let (others, words) = line.split_once(':').unwrap();
             let others = numbers(others);
@@ -70,10 +66,7 @@ fn held() -> Held {
 impl Held {
     /// The answer to the keys, with the lowest one at a place.
     fn want(&self, keys: &[u8], below: &[char], lowest: u8) -> Option<Chord> {
-        let letter = match self.places.get(keys) {
-            Some(places) => places[places.len() - 1 - usize::from(LAST - lowest)],
-            None => below[keys.iter().filter(|&key| lowest + key < MIDDLE_C).count()],
-        };
+        let letter = below[keys.iter().filter(|&key| lowest + key < MIDDLE_C).count()];
         let on_c = self.letters.get(&letter)?;
         Some(Chord {
             root: on_c.root.up(lowest),

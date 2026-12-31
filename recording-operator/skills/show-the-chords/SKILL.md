@@ -124,6 +124,9 @@ Keys count as a chord when you hold them together. The notes of a chord one afte
 none, and neither are the drums on MIDI channel 10. Without the keyboard, the chords come from
 the sound.
 
+An augmented chord gets the name of its lowest key, because each of its three notes could be
+the root: E, G#, and C are `Eaug`, and C, E, and G# are `Caug`.
+
 An instrument without `returns` has only notes. When no input has sound, no chord finder
 runs, and the message of `ChordsReady` says so.
 

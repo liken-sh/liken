@@ -179,6 +179,9 @@ first chord.
   sustain pedal is down.
 - **The last chord stays when you let go,** until the clock stops. So you can
   play a chord on the keys and then a guitar with both hands.
+- **An augmented chord has its lowest key as the root,** because each of its three
+  notes could be it. E, G#, and C are E augmented, also with a melody above them.
+  With the C at the bottom, they are C augmented, and the bass plays C.
 - **To choose the bass note yourself,** play it an octave or more below the
   chord, or play one that isn't in the chord, such as D under C, E, and G.
 - **A chord counts from the next eighth note on.** One that's up to 60 ms late

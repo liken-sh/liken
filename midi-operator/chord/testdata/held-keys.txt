@@ -6,10 +6,6 @@
 # Then come the sets of keys. A line has all keys but the highest one, in half steps above the lowest key,
 # and a word for each highest key, from the one beside the others up. The word has a letter for each number
 # of keys that can be below middle C, from none to all.
-#
-# A few sets have another answer when the same keys lie higher or lower. Each has a line with an @ at
-# the end, with all its keys and a letter for each place of the lowest key. The last letter is for the B
-# above middle C, and each one before it for a key lower. These letters count, and not those of the word.
 a = 0 0 0 7 0
 b = 0 0 4 7 10
 c = 2 2 4 7 10
@@ -389,7 +385,7 @@ Z = 3 0 3 7 10
 0 4 5: ..... ..... SSS.S YYY.Y ..... ..... ..... ..... iii.i ..... ..... ..... ..... ..... SSS.S YYY.Y ..... ..... ..... ..... iii.i ..... ..... ..... ..... ..... SSS.S YYY.Y ..... ..... .....
 0 4 6: ..... BBB.B ěěě.ě ĄĄĄ.Ą ĲĲĲ.Ĳ ..... ..... ccc.c ..... ..... ..... ..... ..... BBB.B ěěě.ě ĄĄĄ.Ą ĲĲĲ.Ĳ ..... ..... ccc.c ..... ..... ..... ..... ..... BBB.B ěěě.ě ĄĄĄ.Ą ĲĲĲ.Ĳ .....
 0 4 7: ĂĂĂgĂ JJJgJ bbbgb mmmgm ggggg ggggg ggggg ggggg ggggg ggggg ggggg ggggg ggggg JJJgJ bbbgb mmmgm ggggg ggggg ggggg ggggg ggggg ggggg ggggg ggggg ggggg JJJgJ bbbgb mmmgm ggggg
-0 4 8: wwwuw xxxux MMMuM uuuuu jjjuj ĚĚĞuĚ 11Ğu1 ĚĚĞuĞ ĚĚĞuĞ ĚĚBuB ĚĚĂuĂ ĚĚĞuu ĚĚĞuu ĚĚĞux ĚĚĞuM ĚĚĞuĚ ĚĚĞuĚ ĚĚĞuĚ 11Ğu1 ĚĚĞuĞ ĚĚĞuĞ ĚĚBuB ĚĚĂuĂ ĚĚĞuu ĚĚĞuu ĚĚĞux ĚĚĞuM ĚĚĞuĚ
+0 4 8: wwwuw xxxux MMMuM uuuuu jjjuj uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu xxxux MMMuM uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu uuuuu xxxux MMMuM uuuuu
 0 4 9: bbbqb qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq wwwqw qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq qqqqq wwwqw qqqqq qqqqq qqqqq qqqqq
 0 4 10: ...b. bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb xxxbx bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb bbbbb xxxbx bbbbb bbbbb bbbbb bbbbb
 0 4 11: mmmmm RRRmR mmmmm ...m. mmmmm mmmmm mmmmm mmmmm MMMmM mmmmm mmmmm mmmmm mmmmm mmmmm mmmmm mmmmm mmmmm mmmmm mmmmm mmmmm MMMmM mmmmm mmmmm mmmmm mmmmm
@@ -1564,21 +1560,21 @@ Z = 3 0 3 7 10
 0 4 7 21: bbbgJb mmmgJm JJJgJJ
 0 4 7 22: ggggbg bbbgbb
 0 4 7 23: mmmgmm
-0 4 8 9: xxxuwx wwwuww wwwuww ĚĚĞuwĚ ĚĚĞuwĚ ĚĚĞuwĚ wwwuww ĚĚĞuwĞ BBBuwB ĚĚĞuwĞ wwwuww wwwuww xxxuwx wwwuww wwwuww
-0 4 8 10: ĚĚĞuxu xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx
-0 4 8 11: MMMuMM ĚĚĞuMĚ MMMuMM ĚĚĞuMĚ MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM
+0 4 8 9: xxxuwx wwwuww wwwuww uuuuwu uuuuwu uuuuwu wwwuww uuuuwu BBBuwB uuuuwu wwwuww wwwuww xxxuwx wwwuww wwwuww
+0 4 8 10: uuuuxu xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx xxxuxx
+0 4 8 11: MMMuMM uuuuMu MMMuMM uuuuMu MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM MMMuMM
 0 4 8 12: jjjuuj uuuuuu 111uu1 uuuuuu SSSuuS BBBuuB ĂĂĂuuĂ uuuuuu wwwuuw xxxuux MMMuuM uuuuuu
-0 4 8 13: yyyujy jjjujj jjjujj ĚĚĞujĞ ĚĚĞujĞ ĚĚĞujĞ jjjujj ĚĚĞuju xxxujx ĚĚĞuju jjjujj
-0 4 8 14: ĚĚĞuĚĚ ĚĚĞuĚĞ yyĞuĚĞ yyĞuĚĞ yyĞuĚĞ ĚĚĞuĚu ĚĚĞuĚu ĚĚĞuĚx ĚĚĞuĚM ĚĚĞuĚĚ
-0 4 8 15: 11Ğu1Ğ ĚĚĞu1Ğ 11Ğu1Ğ ĚĚĞu1Ğ 11Ğu1u ĚĚĞu1u ĚĚĞu1x ĚĚĞu1u 11Ğu11
-0 4 8 16: ĚĚĞuĞĞ ĚĚBuĞB ĚĚĂuĞĂ ĚĚĞuĞu ĚĚĞuĞu ĚĚĞuĞx ĚĚĞuĞM ĚĚĞuĞĚ
-0 4 8 17: ĚĚBuĞB ĚĚĞuĞĞ ĚĚĞuĞu ĚĚĞuĞu ĚĚĞuĞu ĚĚĞuĞu ĚĚĞuĞĚ
-0 4 8 18: ĚĚĞuBĞ ĚĚBuBu ĚĚBuBu ĚĚBuBu ĚĚBuBu ĚĚBuBĚ
-0 4 8 19: ĚĚĂuĂu ĚĚĞuĂu ĚĚĂuĂu ĚĚĞuĂu ĚĚĂuĂĚ
-0 4 8 20: ĚĚĞuuu ĚĚĞuux ĚĚĞuuM ĚĚĞuuĚ
-0 4 8 21: ĚĚĞuux ĚĚĞuuu ĚĚĞuuĚ
-0 4 8 22: ĚĚĞuxu ĚĚĞuxĚ
-0 4 8 23: ĚĚĞuMĚ
+0 4 8 13: yyyujy jjjujj jjjujj uuuuju uuuuju uuuuju jjjujj uuuuju xxxujx uuuuju jjjujj
+0 4 8 14: uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu xxxuux MMMuuM uuuuuu
+0 4 8 15: uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu xxxuux uuuuuu uuuuuu
+0 4 8 16: uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu xxxuux MMMuuM uuuuuu
+0 4 8 17: uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu
+0 4 8 18: uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu
+0 4 8 19: uuuuuu uuuuuu uuuuuu uuuuuu uuuuuu
+0 4 8 20: uuuuuu xxxuux MMMuuM uuuuuu
+0 4 8 21: xxxuux uuuuuu uuuuuu
+0 4 8 22: uuuuxu xxxuxx
+0 4 8 23: MMMuMM
 0 4 9 10: qqqqbq bbbqbb bbbqbb bbbqbb bbbqbb bbbqbb qqqqbq qqqqbq bbbqbb xxxqbx bbbqbb bbbqbb qqqqbq bbbqbb
 0 4 9 11: qqqqqq qqqqqq qqqqqq qqqqqq qqqqqq qqqqqq ŘŘŘqqŘ mmmqqm wwwqqw qqqqqq qqqqqq qqqqqq qqqqqq
 0 4 9 12: qqqqqq qqqqqq qqqqqq qqqqqq YYYqqY ěěěqqě JJJqqJ wwwqqw qqqqqq bbbqqb qqqqqq qqqqqq
@@ -3894,34 +3890,34 @@ Z = 3 0 3 7 10
 0 4 7 14 15: ggggggg ggggggg
 0 4 7 14 16: ggggggg
 0 4 7 15 16: ggggggg
-0 4 8 9 10: ĚĚĞuwxu xxxuwxx xxxuwxx xxxuwxx xxxuwxx xxxuwxx ĚĚĞuwxĞ
-0 4 8 9 11: wwwuwww ĚĚĞuwwĚ ĚĚĞuwwĚ ĚĚĞuwwĚ wwwuwww ĚĚĞuwwĞ
-0 4 8 9 12: ĚĚĞuwwĚ ĚĚĞuwwĚ ĚĚĞuwwĚ wwwuwww ĚĚĞuwwĞ
-0 4 8 9 13: ĚĚĞuwĚĚ ĚĚĞuwĚĚ ĚĚĞuwĚĞ ĚĚĞuwĚĞ
-0 4 8 9 14: ĚĚĞuwĚĚ ĚĚĞuwĚĞ ĚĚĞuwĚĞ
-0 4 8 9 15: ĚĚĞuwĚĞ ĚĚĞuwĚĞ
-0 4 8 9 16: ĚĚĞuwwĞ
-0 4 8 10 11: ĚĚĞuxuĚ ĚĚĞuxuĚ ĚĚĞuxuĚ ĚĚĞuxuĚ ĚĚĞuxuĞ ĚĚĞuxuĞ
-0 4 8 10 12: xxxuxxx xxxuxxx xxxuxxx xxxuxxx ĚĚĞuxxĞ
-0 4 8 10 13: xxxuxxx xxxuxxx xxxuxxx ĚĚĞuxxĞ
-0 4 8 10 14: xxxuxxx xxxuxxx ĚĚĞuxxĞ
-0 4 8 10 15: xxxuxxx ĚĚĞuxxĞ
-0 4 8 10 16: ĚĚĞuxxĞ
-0 4 8 11 12: ĚĚĞuMMĚ MMMuMMM ĚĚĞuMMĚ MMMuMMM ĚĚĞuMMĞ
-0 4 8 11 13: ĚĚĞuMĚĚ ĚĚĞuMĚĚ ĚĚĞuMĚĞ ĚĚĞuMĚĞ
-0 4 8 11 14: ĚĚĞuMMĚ MMMuMMM ĚĚĞuMMĞ
-0 4 8 11 15: ĚĚĞuMĚĞ ĚĚĞuMĚĞ
-0 4 8 11 16: ĚĚĞuMMĞ
-0 4 8 12 13: yyyuujy jjjuujj jjjuujj ĚĚĞuujĞ
-0 4 8 12 14: ĚĚĞuuuĚ uuuuuuu yyyuuuy
-0 4 8 12 15: 111uu11 ĚĚĞuu1Ğ
+0 4 8 9 10: uuuuwxu xxxuwxx xxxuwxx xxxuwxx xxxuwxx xxxuwxx uuuuwxu
+0 4 8 9 11: wwwuwww uuuuwwu uuuuwwu uuuuwwu wwwuwww uuuuwwu
+0 4 8 9 12: uuuuwwu uuuuwwu uuuuwwu wwwuwww uuuuwwu
+0 4 8 9 13: uuuuwuu uuuuwuu uuuuwuu uuuuwuu
+0 4 8 9 14: uuuuwuu uuuuwuu uuuuwuu
+0 4 8 9 15: uuuuwuu uuuuwuu
+0 4 8 9 16: uuuuwwu
+0 4 8 10 11: uuuuxuu uuuuxuu uuuuxuu uuuuxuu uuuuxuu uuuuxuu
+0 4 8 10 12: xxxuxxx xxxuxxx xxxuxxx xxxuxxx uuuuxxu
+0 4 8 10 13: xxxuxxx xxxuxxx xxxuxxx uuuuxxu
+0 4 8 10 14: xxxuxxx xxxuxxx uuuuxxu
+0 4 8 10 15: xxxuxxx uuuuxxu
+0 4 8 10 16: uuuuxxu
+0 4 8 11 12: uuuuMMu MMMuMMM uuuuMMu MMMuMMM uuuuMMu
+0 4 8 11 13: uuuuMuu uuuuMuu uuuuMuu uuuuMuu
+0 4 8 11 14: uuuuMMu MMMuMMM uuuuMMu
+0 4 8 11 15: uuuuMuu uuuuMuu
+0 4 8 11 16: uuuuMMu
+0 4 8 12 13: yyyuujy jjjuujj jjjuujj uuuuuju
+0 4 8 12 14: uuuuuuu uuuuuuu yyyuuuy
+0 4 8 12 15: 111uu11 uuuuu1u
 0 4 8 12 16: SSSuuuS
-0 4 8 13 14: ĚĚĞujyĚ yyyujyy yyyujyy
-0 4 8 13 15: jjjujjj ĚĚĞujjĞ
-0 4 8 13 16: ĚĚĞujjĞ
-0 4 8 14 15: ĚĚĞuĚĚĞ ĚĚĞuĚĚĞ
-0 4 8 14 16: yyĞuĚĞĞ
-0 4 8 15 16: ĚĚĞu1ĞĞ
+0 4 8 13 14: uuuujyu yyyujyy yyyujyy
+0 4 8 13 15: jjjujjj uuuujju
+0 4 8 13 16: uuuujju
+0 4 8 14 15: uuuuuuu uuuuuuu
+0 4 8 14 16: uuuuuuu
+0 4 8 15 16: uuuuuuu
 0 4 9 10 11: qqqqbqq qqqqbqq qqqqbqq qqqqbqq qqqqbqq qqqqbqq
 0 4 9 10 12: bbbqbbb bbbqbbb bbbqbbb bbbqbbb qqqqbbq
 0 4 9 10 13: bbbqbbb bbbqbbb bbbqbbb qqqqbbq
@@ -5619,16 +5615,16 @@ Z = 3 0 3 7 10
 0 4 7 10 11 13: ggggbggg
 0 4 7 10 12 13: bbbgbbbb
 0 4 7 11 12 13: ggggmmgg
-0 4 8 9 10 11: ĚĚĞuwxuĚ ĚĚĞuwxuĚ ĚĚĞuwxuĚ
+0 4 8 9 10 11: uuuuwxuu uuuuwxuu uuuuwxuu
 0 4 8 9 10 12: xxxuwxxx xxxuwxxx
 0 4 8 9 10 13: xxxuwxxx
-0 4 8 9 11 12: ĚĚĞuwwwĚ ĚĚĞuwwwĚ
-0 4 8 9 11 13: ĚĚĞuwwĚĚ
-0 4 8 9 12 13: ĚĚĞuwwĚĚ
-0 4 8 10 11 12: ĚĚĞuxuĚĚ ĚĚĞuxuĚĚ
-0 4 8 10 11 13: ĚĚĞuxuĚĚ
+0 4 8 9 11 12: uuuuwwwu uuuuwwwu
+0 4 8 9 11 13: uuuuwwuu
+0 4 8 9 12 13: uuuuwwuu
+0 4 8 10 11 12: uuuuxuuu uuuuxuuu
+0 4 8 10 11 13: uuuuxuuu
 0 4 8 10 12 13: xxxuxxxx
-0 4 8 11 12 13: ĚĚĞuMMĚĚ
+0 4 8 11 12 13: uuuuMMuu
 0 4 9 10 11 12: qqqqbqqq qqqqbqqq
 0 4 9 10 11 13: qqqqbqqq
 0 4 9 10 12 13: bbbqbbbb
@@ -6146,158 +6142,3 @@ Z = 3 0 3 7 10
 0 1 3 4 5 6 7 8 9 10: ....j.......
 0 2 3 4 5 6 7 8 9 10: ......c.....
 0 1 2 3 4 5 6 7 8 9 10: .............
-0 4 8 14@ ĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 15@ 111uuuuĞĞĞĞ1uuuuuuuĞĞĞĞ1111uuuuĞĞĞĞ1111
-0 4 8 16@ ĚĚĚĚuuuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17@ ĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 18@ BBĚĚĚĚuuuuBBuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 19@ ĂĂĂĚĚĚĚuuuuĂuuuuuuuuuuuĂĂĂĂĚĚĚĚuuuuĂĂĂĂĚĚĚĚ
-0 4 8 20@ ĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 21@ uĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 22@ xxĞĞĞĞĚĚĚĚxxuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 23@ MMMĞĞĞĞĚĚĚĚMuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚMMMMĞĞĞĞĚĚĚĚ
-0 4 8 24@ uuuuĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 25@ ĚuuuuĞĞĞĞĚĚĚuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 26@ ĚĚuuuuĞĞĞĞĚĚuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 27@ 111uuuuĞĞĞĞ1uuuuuuuuuuuuuuuuuuuĞĞĞĞ1111uuuuĞĞĞĞ1111
-0 4 8 28@ ĚĚĚĚuuuuĞĞĞĞuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 29@ ĞĚĚĚĚuuuuĞĞĞuuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 30@ BBĚĚĚĚuuuuBBuuuuuuuuuuuuuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 31@ ĂĂĂĚĚĚĚuuuuĂuuuuuuuuuuuuuuuuuuuuuuuĂĂĂĂĚĚĚĚuuuuĂĂĂĂĚĚĚĚ
-0 4 8 32@ ĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 33@ uĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 34@ xxĞĞĞĞĚĚĚĚxxuuuuuuuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 35@ MMMĞĞĞĞĚĚĚĚMuuuuuuuuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚMMMMĞĞĞĞĚĚĚĚ
-0 4 8 36@ uuuuĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 13@ ĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 14@ ĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 15@ ĚĚĚuuuuĞĞĞĞĚwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 17@ ĞĚĚĚĚuuuuĞĞĞwwwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 19@ ĞĞĞĚĚĚĚuuuuĞwwwwwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11@ uuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 13@ ĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 15@ ĚĚĚuuuuĞĞĞĞĚMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 17@ ĞĚĚĚĚuuuuĞĞĞjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 18@ ĞĞĚĚĚĚuuuuĞĞjjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 19@ ĞĞĞĚĚĚĚuuuuĞjjjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 21@ uĞĞĞĞĚĚĚĚuuujjjjjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 23@ uuuĞĞĞĞĚĚĚĚujjjjjjjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 15@ ĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 16@ ĚĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 17@ ĞyyyyuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞyyyyuuuuĞĞĞĞyyyy
-0 4 8 14 18@ ĞĞyyyyuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞyyyyuuuuĞĞĞĞyyyy
-0 4 8 14 19@ ĞĞĞyyyyuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞyyyyuuuuĞĞĞĞyyyy
-0 4 8 14 20@ ĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 21@ uĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 22@ xxĞĞĞĞĚĚĚĚxxuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 14 23@ MMMĞĞĞĞĚĚĚĚMuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚMMMMĞĞĞĞĚĚĚĚ
-0 4 8 14 24@ uuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 15 16@ 1111uuuuĞĞĞĞ1uuuuuuuĞĞĞĞ1111uuuuĞĞĞĞ1111
-0 4 8 15 17@ ĞĚĚĚĚuuuuĞĞĞĞ1uuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 15 18@ ĞĞ1111uuuuĞĞĞĞ1uuuuuuuĞĞĞĞ1111uuuuĞĞĞĞ1111
-0 4 8 15 19@ ĞĞĞĚĚĚĚuuuuĞĞĞĞ1uuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 15 20@ ĞĞĞĞ1111uuuuĞĞĞĞ1uuuuuuuĞĞĞĞ1111uuuuĞĞĞĞ1111
-0 4 8 15 21@ uĞĞĞĞĚĚĚĚuuuuĞĞĞĞ1uuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 15 22@ xxĞĞĞĞĚĚĚĚxxuuĞĞĞĞ1uuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 15 23@ uuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞ1uuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 15 24@ uuuuĞĞĞĞ1111uuuuĞĞĞĞ1uuuuuuuĞĞĞĞ1111uuuuĞĞĞĞ1111
-0 4 8 16 17@ ĞĚĚĚĚuuuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 16 18@ BBĚĚĚĚuuuuBBĞĞuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 16 19@ ĂĂĂĚĚĚĚuuuuĂĞĞĞuuuuuuuuĂĂĂĂĚĚĚĚuuuuĂĂĂĂĚĚĚĚ
-0 4 8 16 20@ ĞĞĞĞĚĚĚĚuuuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 16 21@ uĞĞĞĞĚĚĚĚuuuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 16 22@ xxĞĞĞĞĚĚĚĚxxuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 16 23@ MMMĞĞĞĞĚĚĚĚMuuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚMMMMĞĞĞĞĚĚĚĚ
-0 4 8 16 24@ uuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17 18@ BBĚĚĚĚuuuuBBĞuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 17 19@ ĞĞĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17 20@ ĞĞĞĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17 21@ uĞĞĞĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17 22@ uuĞĞĞĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17 23@ uuuĞĞĞĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 17 24@ uuuuĞĞĞĞĚĚĚĚuuuuĞĞĞuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 18 19@ ĞĞĞĚĚĚĚuuuuĞBuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 18 20@ BBBBĚĚĚĚuuuuBBuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 18 21@ uBBBBĚĚĚĚuuuuBBuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 18 22@ uuBBBBĚĚĚĚuuuuBBuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 18 23@ uuuBBBBĚĚĚĚuuuuBBuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 18 24@ uuuuBBBBĚĚĚĚuuuuBBuuuuuuuuuuBBBBĚĚĚĚuuuuBBBBĚĚĚĚ
-0 4 8 19 20@ ĂĂĂĂĚĚĚĚuuuuĂuuuuuuuuuuuĂĂĂĂĚĚĚĚuuuuĂĂĂĂĚĚĚĚ
-0 4 8 19 21@ uĞĞĞĞĚĚĚĚuuuuĂuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 19 22@ uuĂĂĂĂĚĚĚĚuuuuĂuuuuuuuuuuuĂĂĂĂĚĚĚĚuuuuĂĂĂĂĚĚĚĚ
-0 4 8 19 23@ uuuĞĞĞĞĚĚĚĚuuuuĂuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 19 24@ uuuuĂĂĂĂĚĚĚĚuuuuĂuuuuuuuuuuuĂĂĂĂĚĚĚĚuuuuĂĂĂĂĚĚĚĚ
-0 4 8 20 21@ uĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 20 22@ xxĞĞĞĞĚĚĚĚxxuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 20 23@ MMMĞĞĞĞĚĚĚĚMuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚMMMMĞĞĞĞĚĚĚĚ
-0 4 8 20 24@ uuuuĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 21 22@ xxĞĞĞĞĚĚĚĚxxuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 21 23@ uuuĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 21 24@ uuuuĞĞĞĞĚĚĚĚuuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 22 23@ uuuĞĞĞĞĚĚĚĚuxuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 22 24@ xxxxĞĞĞĞĚĚĚĚxxuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚxxxxĞĞĞĞĚĚĚĚ
-0 4 8 23 24@ MMMMĞĞĞĞĚĚĚĚMuuuuuuuuuuuuuuuĞĞĞĞĚĚĚĚMMMMĞĞĞĞĚĚĚĚ
-0 4 8 9 10 11@ uuuĞĞĞĞĚĚĚĚuxwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 10 17@ ĞĚĚĚĚuuuuĞĞĞxxxxxxxwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 13@ ĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 14@ ĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 15@ ĚĚĚuuuuĞĞĞĞĚwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 17@ ĞĚĚĚĚuuuuĞĞĞwwwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 12 13@ ĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 12 14@ ĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 12 15@ ĚĚĚuuuuĞĞĞĞĚwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 12 17@ ĞĚĚĚĚuuuuĞĞĞwwwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 13 14@ ĚĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 13 15@ ĚĚĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 13 16@ ĚĚĚĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 13 17@ ĞĚĚĚĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 14 15@ ĚĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 14 16@ ĚĚĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 14 17@ ĞĚĚĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 15 16@ ĚĚĚĚuuuuĞĞĞĞĚwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 15 17@ ĞĚĚĚĚuuuuĞĞĞĞĚwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 16 17@ ĞĚĚĚĚuuuuĞĞĞwwwwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 12@ uuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 13@ ĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 14@ ĚĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 15@ ĚĚĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 16@ ĚĚĚĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 17@ ĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 12 17@ ĞĚĚĚĚuuuuĞĞĞxxxxxxxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 13 17@ ĞĚĚĚĚuuuuĞĞĞxxxxxxxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 14 17@ ĞĚĚĚĚuuuuĞĞĞxxxxxxxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 15 17@ ĞĚĚĚĚuuuuĞĞĞxxxxxxxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 16 17@ ĞĚĚĚĚuuuuĞĞĞxxxxxxxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 12 13@ ĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 12 15@ ĚĚĚuuuuĞĞĞĞĚMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 12 17@ ĞĚĚĚĚuuuuĞĞĞMMMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 13 14@ ĚĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 13 15@ ĚĚĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 13 16@ ĚĚĚĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 13 17@ ĞĚĚĚĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 14 15@ ĚĚĚuuuuĞĞĞĞĚMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 14 17@ ĞĚĚĚĚuuuuĞĞĞMMMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 15 16@ ĚĚĚĚuuuuĞĞĞĞĚMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 15 17@ ĞĚĚĚĚuuuuĞĞĞĞĚMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 16 17@ ĞĚĚĚĚuuuuĞĞĞMMMMMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 12 13 17@ ĞĚĚĚĚuuuuĞĞĞjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 12 14 15@ ĚĚĚuuuuĞĞĞĞĚuuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 12 15 17@ ĞĚĚĚĚuuuuĞĞĞ11uuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 14 15@ ĚĚĚuuuuĞĞĞĞĚyjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 15 17@ ĞĚĚĚĚuuuuĞĞĞjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 13 16 17@ ĞĚĚĚĚuuuuĞĞĞjjjjuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 15 16@ ĚĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 15 17@ ĞĚĚĚĚuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 14 16 17@ ĞyyyyuuuuĞĞĞĞĚĚuuuuuuĞĞĞĞyyyyuuuuĞĞĞĞyyyy
-0 4 8 15 16 17@ ĞĚĚĚĚuuuuĞĞĞĞ1uuuuuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 10 11 12@ uuuuĞĞĞĞĚĚĚĚuxwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 10 11 13@ ĚuuuuĞĞĞĞĚĚĚĚuxwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 10 11 14@ ĚĚuuuuĞĞĞĞĚĚĚĚuxwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 12 13@ ĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 12 14@ ĚĚuuuuĞĞĞĞĚĚwwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 11 13 14@ ĚĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 9 12 13 14@ ĚĚuuuuĞĞĞĞĚĚĚwwwwuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 12 13@ ĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 12 14@ ĚĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 10 11 13 14@ ĚĚuuuuĞĞĞĞĚĚĚĚuxuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ
-0 4 8 11 12 13 14@ ĚĚuuuuĞĞĞĞĚĚĚMMuuuĞĞĞĞĚĚĚĚuuuuĞĞĞĞĚĚĚĚ

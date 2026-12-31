@@ -73,7 +73,7 @@ fn under_melody(held: &[u8]) -> Option<Chord> {
     if held.len() < 4 || held[2] - held[0] >= OCTAVE {
         return None;
     }
-    anywhere(&SHAPES[..TRIADS], pitches(&held[..3]))
+    anywhere(&SHAPES[..TRIADS], pitches(&held[..3]), Pitch::of(held[0]))
 }
 
 /// The chord of one or two pitches, by the half steps between them.
@@ -103,7 +103,7 @@ fn name(notes: Pitches, lowest: Pitch) -> Option<Chord> {
     let ninth = lowest.up(2);
     on(notes, lowest)
         .or_else(|| on(notes.without(ninth), lowest))
-        .or_else(|| anywhere(&SHAPES, notes))
+        .or_else(|| anywhere(&SHAPES, notes, lowest))
 }
 
 fn on(notes: Pitches, root: Pitch) -> Option<Chord> {
@@ -111,11 +111,13 @@ fn on(notes: Pitches, root: Pitch) -> Option<Chord> {
     Some(found.chord(root))
 }
 
-/// The first of the shapes that fits on any root. An augmented triad fits on three,
-/// and gets the first one from C up.
-fn anywhere(shapes: &[Shape], notes: Pitches) -> Option<Chord> {
+/// The first of the shapes that fits on any root. An augmented triad fits on each of
+/// its three notes, and the lowest one is its root.
+fn anywhere(shapes: &[Shape], notes: Pitches, lowest: Pitch) -> Option<Chord> {
     shapes.iter().find_map(|shape| {
-        let root = Pitch::all().find(|&root| shape.on(root) == notes)?;
+        let root = (0..OCTAVE)
+            .map(|each| lowest.up(each))
+            .find(|&root| shape.on(root) == notes)?;
         Some(shape.chord(root))
     })
 }

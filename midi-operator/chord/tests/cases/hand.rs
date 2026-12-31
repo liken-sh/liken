@@ -143,6 +143,39 @@ fn an_extended_chord_keeps_its_root() {
     }
 }
 
+/// Each note of an augmented triad could be its root, and so could each note of a
+/// diminished seventh in close position. The lowest key decides, also under a melody.
+#[test]
+fn a_chord_of_equal_steps_has_its_root_at_the_bottom() {
+    let cases = [
+        ("E augmented under a G", "E4 G#4 C5 G5", "E 4 8 0"),
+        ("the same on its second key", "G#4 C5 E5 B5", "G# 4 8 0"),
+        ("the same on its third key", "C4 E4 G#4 D#5", "C 4 8 0"),
+        ("under a high F#", "E4 G#4 C5 F#6", "E 4 8 0"),
+        ("under one of its own notes", "E4 G#4 C5 G#5", "E 4 8 0"),
+        ("under a melody of two notes", "E4 G#4 C5 G5 A5", "E 4 8 0"),
+        (
+            "under a B, which is no seventh of E",
+            "E4 G#4 C5 B5",
+            "E 4 8 0",
+        ),
+        ("under a D, which is one", "E4 G#4 C5 D6", "E 4 8 10"),
+        ("with its bass doubled above", "E4 G#4 C5 E5 F#5", "E 4 8 0"),
+        ("with its bass doubled below", "E3 E4 G#4 C5 F#5", "E 4 8 0"),
+        ("in the left hand", "E3 G#3 C4 G4", "E 4 8 0"),
+        (
+            "D diminished seventh under an E",
+            "D4 F4 G#4 B4 E5",
+            "D 3 6 9",
+        ),
+        ("the same on its second key", "F4 G#4 B4 D5 G5", "F 3 6 9"),
+    ];
+    for (name, held, want) in cases {
+        let found = keys(held).chord().map(steps);
+        assert_eq!(found.as_deref(), Some(want), "{name}: {held}");
+    }
+}
+
 #[test]
 fn some_keys_are_no_chord() {
     let cases = [

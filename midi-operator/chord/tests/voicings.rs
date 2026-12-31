@@ -70,6 +70,38 @@ const ACCEPTED: [&str; 4] = [
     "m11-with-9 drop-3 from key 5, 4 keys below middle C",
 ];
 
+/// Under a melody, the release took the note of an augmented triad that comes first from
+/// C up. So with the root on another key, it was right only where the hand lay well. The
+/// lowest key is the root now. The first two are as G sharp, C, and E under a B flat.
+const AUGMENTED: [&str; 26] = [
+    "7#5 drop-2 from key 1, 1 keys below middle C",
+    "7#5 drop-2 from key 1, 4 keys below middle C",
+    "aug under-a-melody 6 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 7 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 8 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 8 above, from key 2, 4 keys below middle C",
+    "aug under-a-melody 9 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 9 above, from key 2, 4 keys below middle C",
+    "aug under-a-melody 10 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 10 above, from key 2, 4 keys below middle C",
+    "aug under-a-melody 11 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 11 above, from key 2, 4 keys below middle C",
+    "aug under-a-melody 12 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 13 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 14 above, from key 2, 2 keys below middle C",
+    "aug under-a-melody 6 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 6 above, from key 3, 4 keys below middle C",
+    "aug under-a-melody 7 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 7 above, from key 3, 4 keys below middle C",
+    "aug under-a-melody 8 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 9 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 10 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 11 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 12 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 13 above, from key 3, 1 keys below middle C",
+    "aug under-a-melody 14 above, from key 3, 1 keys below middle C",
+];
+
 const MIDDLE_C: i32 = 60;
 
 /// One way to hold a kind of chord.
@@ -164,7 +196,8 @@ fn no_voicing_loses_its_root() {
                 let name = format!("{}, {low} keys below middle C", voicing.name);
                 let was = before.next() == Some('+');
                 right += usize::from(now);
-                if was && !now && !ACCEPTED.contains(&name.as_str()) {
+                let accepted = ACCEPTED.iter().chain(&AUGMENTED).any(|each| *each == name);
+                if was && !now && !accepted {
                     lost.push(name);
                 }
             }
