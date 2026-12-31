@@ -11,7 +11,7 @@ const (
 	zeros = 12
 )
 
-// resampler brings sound to earRate. It delays it by about a millisecond.
+// resampler brings sound to another rate. It delays it by about a millisecond.
 type resampler struct {
 	up, down int
 	taps     []float32 // the filter, at up times the rate that comes in
@@ -20,9 +20,9 @@ type resampler struct {
 	phase    int
 }
 
-func newResampler(rate int) *resampler {
-	divisor := greatestDivisor(rate, earRate)
-	r := &resampler{up: earRate / divisor, down: rate / divisor}
+func newResampler(rate, to int) *resampler {
+	divisor := greatestDivisor(rate, to)
+	r := &resampler{up: to / divisor, down: rate / divisor}
 	if r.up == r.down {
 		return r
 	}

@@ -36,6 +36,9 @@ func soundArguments(command string, wish tunerWish) []string {
 	for _, each := range wish.channels {
 		arguments = append(arguments, "--channel", fmt.Sprintf("%d=%s", each.Number, each.Name))
 	}
+	if wish.model != "" {
+		arguments = append(arguments, "--model", wish.model)
+	}
 	return arguments
 }
 
@@ -53,6 +56,9 @@ func readSoundArguments(command string, arguments []string) (tunerWish, error) {
 		wish.channels = append(wish.channels, tunerInput{place, name})
 		return nil
 	})
+	if command == chordsCommand {
+		flags.StringVar(&wish.model, "model", "", "the directory of a net")
+	}
 	if err := flags.Parse(arguments); err != nil {
 		return tunerWish{}, fmt.Errorf("reading the arguments of %s: %w", command, err)
 	}

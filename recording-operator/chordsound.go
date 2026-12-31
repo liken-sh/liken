@@ -40,6 +40,8 @@ type songEar interface {
 	Heard() time.Duration
 	At(place time.Duration, s *chordear.State)
 	Restart()
+	Later(on bool)
+	End()
 }
 
 func newSongEar(rate int) (songEar, error) { return chordear.New(rate) }
@@ -71,8 +73,15 @@ func (s *heardSong) sent(place time.Duration) time.Time { return s.clock.sent(s.
 type phoneSound struct {
 	newEar func(rate int) (songEar, error)
 
+	// ended hears about each song that is over, and can be nil.
+	ended func(*heardSong)
+
 	// songs has the newest one last.
 	songs []*heardSong
+
+	// late means that people hear the phone some seconds later, after the splitter. Then an ear
+	// can use a net.
+	late bool
 
 	clock *streamClock
 	// frames is how much of the stream came, and quiet how much silence is at its end.
@@ -90,8 +99,16 @@ func (p *phoneSound) open(format waveFormat, numbers []int, now time.Time) {
 }
 
 func (p *phoneSound) close() {
-	if last := p.last(); last != nil {
-		last.over = true
+	if last := p.last(); last != nil && !last.over {
+		p.end(last)
+	}
+}
+
+func (p *phoneSound) end(song *heardSong) {
+	song.over = true
+	song.ear.End()
+	if p.ended != nil {
+		p.ended(song)
 	}
 }
 
@@ -127,8 +144,11 @@ func (p *phoneSound) hear(block []byte, now time.Time) error {
 			return err
 		}
 	}
+	song.ear.Later(p.late)
 	song.ear.Hear(p.mono)
-	song.over = p.length(p.quiet) >= songGap
+	if p.length(p.quiet) >= songGap {
+		p.end(song)
+	}
 	return nil
 }
 

@@ -1,6 +1,10 @@
 package chordear
 
-import "time"
+import (
+	"time"
+
+	"github.com/liken-sh/liken/recording-operator/chordnet"
+)
 
 const (
 	// quietest is the loudness under which nothing sounds, about -60 dB of full scale.
@@ -23,6 +27,13 @@ const (
 	sureLately  = 0.85
 	latelyLasts = 160
 
+	// A net can have a limit for the last minute too. In a style that it doesn't know, such as
+	// jazz, it's often sure for a while.
+	longerLasts = 600
+
+	// A net can have a limit for how often the chords changed in the last 40 s.
+	busyLasts = 400
+
 	// Live, a new chord waits this many frames before anybody reads it: fewer when it's clear.
 	clearHolds   = 3
 	clearRoot    = 0.75
@@ -44,25 +55,48 @@ func (s *stretch) frames() int { return s.end - s.first }
 
 // history is the chords one after the other, the last ones of them.
 type history struct {
-	ring  [remembered]stretch
-	count int
+	ring   [remembered]stretch
+	count  int
+	limits chordnet.Sure
 }
 
 func (h *history) at(i int) *stretch { return &h.ring[i%remembered] }
 
 func (h *history) first() int { return max(0, h.count-remembered) }
 
-// clear says whether the Ear knew the roots of the last seconds, up to a chord.
-func (h *history) clear(i int) bool {
+// clear says whether the roots of the last seconds and of the last minute, up to a chord, were as
+// likely as the limits.
+func (h *history) clear(i int, lately, longer float64) bool {
+	return h.likely(i, latelyLasts, lately) && h.likely(i, longerLasts, longer)
+}
+
+func (h *history) likely(i, lasts int, limit float64) bool {
 	var sum float64
 	var frames int
-	for from := i; from >= h.first() && h.at(i).end-h.at(from).end < latelyLasts; from-- {
+	for from := i; from >= h.first() && h.at(i).end-h.at(from).end < lasts; from-- {
 		if s := h.at(from); s.chord != noChord {
 			sum += s.root
 			frames += s.frames()
 		}
 	}
-	return sum >= sureLately*float64(frames)
+	return sum >= limit*float64(frames)
+}
+
+// changes is how many chords a minute began in the last busyLasts frames, up to the start of one.
+func (h *history) changes(i int) float64 {
+	end, count := h.at(i).first, 0
+	for from := i; from >= h.first() && end-h.at(from).first < busyLasts; from-- {
+		count++
+	}
+	return float64(count) * float64(time.Minute/frameTime) / busyLasts
+}
+
+// sureNext says whether a person can rely on a chord that comes after the one that they hear.
+func (h *history) sureNext(now, i int) bool {
+	limits, next := h.limits.Next, h.at(i)
+	return next.sureRoot(limits.Root) && h.at(now).sureRoot(limits.Present) && h.clear(i, limits.Lately, limits.Longer) &&
+		float64(next.frames()) >= limits.Heard*float64(time.Second/frameTime) &&
+		(limits.Changes == 0 || h.changes(i) <= limits.Changes)
 }
 
 // add puts a frame at the end. The chord before it goes on, or it's over. When it was only a
@@ -89,11 +123,20 @@ func (h *history) add(frame *stretch) {
 
 // timeline is what was heard. The filter can still change the last frames, so they are apart.
 type timeline struct {
-	count int // frames
-	last  [lookBack + 1]stretch
-	done  history
-	now   history // done, and then the last frames
-	past  guesser
+	count  int // frames
+	last   []stretch
+	limits chordnet.Sure
+	done   history
+	now    history // done, and then the last frames
+	past   guesser
+	after  [chords]float64 // what usually follows
+}
+
+// newTimeline returns one whose last frames can still change, this many beside the newest.
+func newTimeline(back int) *timeline {
+	t := &timeline{last: make([]stretch, back+1), limits: limitsOf(chordnet.Sure{})}
+	t.reset()
+	return t
 }
 
 func (t *timeline) reset() {
@@ -119,8 +162,17 @@ func (t *timeline) add() {
 // finish makes the chords of all frames.
 func (t *timeline) finish() {
 	t.now = t.done
+	t.now.limits = t.limits
 	for i := max(0, t.count-len(t.last)); i < t.count; i++ {
 		t.now.add(&t.last[i%len(t.last)])
+	}
+}
+
+// guess says what comes after the last chord.
+func (t *timeline) guess(f *filter) {
+	if t.now.count > 0 {
+		f.usually(t.now.at(t.now.count-1).chord, &t.after)
+		t.past.guess(&t.now, &t.done, t.count-1, &t.after)
 	}
 }
 

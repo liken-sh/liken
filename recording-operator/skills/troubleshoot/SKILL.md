@@ -618,12 +618,12 @@ it runs and may listen:
 
 | Reason | What to do |
 | --- | --- |
-| `ChordsReady` | The chord finder runs, and has access to the `Source` in the message. The operator can't see whether `audio-api` answers, so read the log below. |
+| `ChordsReady` | The chord finder runs, and has access to the `Source` in the message. The operator can't see whether `audio-api` answers, so read the log below. With [`chords.model`](https://liken.sh/recording/docs/guides/play-along/#give-the-chord-finder-another-model), the message also says whether the chord finder uses that model, and what is wrong with the files if it can't. |
 | `BackingTrackNotFound`, `BackingTrackNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), below. A chord finder that runs already stays. |
 | `NoSource`, `StudioNotReady` | As for [the tuner](#the-tuner-shows-no-pitch), above. |
 | `ChordsStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
 | `ChordsUnreachable` | The machine of the pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
-| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken`, `AccessMissing` | As for the tuner, above. The two share the `PriorityClass` and the `ClusterRole`. |
+| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken`, `AccessMissing` | As for the tuner, above. The two share the `PriorityClass` and the `ClusterRole`. A `chords.model.image` that can't be pulled keeps the pod from starting too. |
 
 If it is `True`, look at the log. It says why the chord finder can't hear the phone, with the
 same causes as [the tuner](#the-tuner-shows-no-pitch) has:

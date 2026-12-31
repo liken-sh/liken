@@ -101,6 +101,59 @@ func TestARecorderWithoutAChordFinder(t *testing.T) {
 	}
 }
 
+const (
+	chordsModelImage = "registry.example.com/chords:1"
+	brokenModelImage = "registry.example.com/chords:broken"
+)
+
+func withChordsModel(image string) func(*recording.Recorder) {
+	return func(r *recording.Recorder) {
+		r.Spec.Chords = &recording.Chords{Model: recording.ChordsModel{Image: image}}
+	}
+}
+
+func TestAChordFinderWithAModel(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.findChords(t, withChordsModel(chordsModelImage))
+		if got := w.chordsArguments(t); got != phoneArguments+" --model /model" {
+			t.Errorf("the arguments are %q, want the ones for the phone and the model", got)
+		}
+		pod := stored[deployment](t, w.api, deploymentsKind, chordsKeyInTest).Spec.Template.Spec
+		volume, mount := pod.Volumes[len(pod.Volumes)-1], pod.Containers[0].VolumeMounts[len(pod.Volumes)-1]
+		if volume.Image == nil || volume.Image.Reference != chordsModelImage || mount.Name != volume.Name || mount.MountPath != "/model" || !mount.ReadOnly {
+			t.Errorf("the pod has the volume %+v at %+v, want the image of the model at /model", volume, mount)
+		}
+		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, "has access", "uses the model made-up")
+		expectNothingPruned(t, clone(w.recorder(t)))
+		before := w.api.count("replace ")
+		w.wait(time.Hour)
+		if got := w.api.count("replace ") - before; got != 0 {
+			t.Errorf("the operator wrote %d objects while nothing happened", got)
+		}
+
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "chords") })
+		w.wait(second)
+		if got := w.chordsArguments(t); got != phoneArguments {
+			t.Errorf("the arguments are %q after the model went, want %q", got, phoneArguments)
+		}
+		r := w.recorder(t)
+		if ready, _ := conditions.Find(r.Status.Conditions, conditionChordsReady); strings.Contains(ready.Message, "model") {
+			t.Errorf("the message is %q, want no word about a model", ready.Message)
+		}
+	})
+}
+
+func TestAChordFinderUsesItsOwnModelInPlaceOfABrokenOne(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.findChords(t, withChordsModel(brokenModelImage))
+		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, "has access", "can't use the model of "+brokenModelImage, "model.json: format is")
+	})
+}
+
 // The tuner's test is about the pod that both have. These are the differences.
 func TestThePodOfAChordFinder(t *testing.T) {
 	t.Parallel()

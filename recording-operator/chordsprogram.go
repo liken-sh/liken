@@ -72,16 +72,23 @@ type chordsProgram struct {
 	// lostAt is when the splitter went away, and zero while it answers.
 	lostAt time.Time
 
+	// model never changes after the start.
+	model   chordsModel
+	answers stopwatch
+	hearing stopwatch
+
 	// said is the last line without its time, and heard what an ear knows.
 	said  []byte
 	heard chordear.State
 }
 
 func newChordsProgram(ctx context.Context, wish tunerWish, access audioAccess, transport http.RoundTripper, log func(string)) *chordsProgram {
-	return &chordsProgram{
+	p := &chordsProgram{
 		ctx: ctx, wish: wish, access: access, transport: transport, log: log,
 		changed: make(chan struct{}), phone: phoneSound{newEar: newSongEar},
 	}
+	p.loadModel(wish.model)
+	return p
 }
 
 // serve answers until the program's context ends.
@@ -103,6 +110,10 @@ func (p *chordsProgram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if r.URL.Path == modelStatePath {
+		sendLines(w, r, p.modelLine)
 		return
 	}
 	if !asksForState(w, r) {
@@ -165,9 +176,10 @@ func (p *chordsProgram) leave() {
 			return
 		}
 		p.stop()
+		p.phone.close()
 		p.stop, p.phone.songs, p.later = nil, nil, heardLater{}
 		p.follow("")
-		p.direct, p.starting, p.lostAt = false, false, time.Time{}
+		p.direct, p.starting, p.lostAt, p.phone.late = false, false, time.Time{}, false
 	})
 }
 
@@ -286,10 +298,10 @@ func (p *chordsProgram) take(said splitterState, now time.Time) {
 	p.lostAt, p.starting = time.Time{}, said.State == backingStarting
 	switch {
 	case said.State == backingDirect:
-		p.direct = true
+		p.direct, p.phone.late = true, false
 		p.later.take(0, now)
 	case said.Delay != nil:
-		p.direct = false
+		p.direct, p.phone.late = false, true
 		since := time.Time{}
 		if p.starting && p.later.lost() {
 			// It has just started itself, or nothing played before.

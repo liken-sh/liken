@@ -63,6 +63,11 @@ type soundPod struct {
 	wish    func(*cluster, *recording.Recorder) (tunerWish, *missing)
 	sources func(*cluster, *recording.Recorder) []string
 
+	// model returns the image of a model that the program reads, or nothing, and says is what the
+	// condition adds about it. Both are nil for a program that never has one.
+	model func(recording.RecorderSpec) string
+	says  func(o *operator, r *recording.Recorder, address string) string
+
 	// address is its field in the status.
 	address func(*recording.RecorderStatus) *string
 }
@@ -115,6 +120,13 @@ func (s *soundPod) deployment(r *recording.Recorder, image string, wish tunerWis
 // that token can hear the room, so no pod of another kind has one.
 func (s *soundPod) pod(r *recording.Recorder, image string, wish tunerWish) corev1.PodSpec {
 	yes, no, user, grace := true, false, int64(recorderUser), int64(soundGrace)
+	model := ""
+	if s.model != nil {
+		model = s.model(r.Spec)
+	}
+	if wish.model = ""; model != "" {
+		wish.model = modelPath
+	}
 	spec := corev1.PodSpec{
 		ServiceAccountName: s.name(r), AutomountServiceAccountToken: &no, EnableServiceLinks: &no, TerminationGracePeriodSeconds: &grace,
 		PriorityClassName: soundPriority,
@@ -140,6 +152,10 @@ func (s *soundPod) pod(r *recording.Recorder, image string, wish tunerWish) core
 	}
 	if s.probe != nil {
 		spec.Containers[0].LivenessProbe = s.probe()
+	}
+	if model != "" {
+		spec.Containers[0].VolumeMounts = append(spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: modelVolume, MountPath: modelPath, ReadOnly: true})
+		spec.Volumes = append(spec.Volumes, modelFiles(model))
 	}
 	return spec
 }
@@ -188,6 +204,9 @@ func (s *soundPod) settle(o *operator, r *recording.Recorder, c *cluster, access
 	if !s.wanted(r.Spec) {
 		if err := errors.Join(removeOwned(o.deployments, r, s.name(r)), removeOwned(o.serviceAccounts, r, s.name(r))); err != nil {
 			return fmt.Errorf("removing the %s: %w", s.program, err)
+		}
+		if s.says != nil {
+			s.says(o, r, "") // Nobody asks a program that is gone.
 		}
 		return o.updateRecorder(r, func(status *recording.RecorderStatus) {
 			*s.address(status) = ""
@@ -296,6 +315,11 @@ func (s *soundPod) report(o *operator, r *recording.Recorder, c *cluster, access
 	}
 	next := conditions.Condition{Type: s.condition, Status: conditions.True, Reason: s.ready,
 		Message: "The " + s.program + " has access to the sound of " + strings.Join(sources, ", ")}
+	if s.says != nil {
+		if more := s.says(o, r, address); more != "" {
+			next.Message += ". " + more
+		}
+	}
 	if why != nil {
 		next.Status, next.Reason, next.Message = conditions.False, why.reason, why.message
 	}

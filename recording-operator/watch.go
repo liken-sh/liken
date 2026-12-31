@@ -289,12 +289,14 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	o.roleBindings = children[roleBinding, *roleBinding]{client: o.client, kind: "RoleBinding", watch: o.watched.roleBindings, versions: memo.New(), collection: roleBindingsPath}
 	o.roles = children[role, *role]{client: o.client, kind: "Role", watch: o.watched.roles, versions: memo.New(), collection: rolesPath}
 	o.splitters = &programReaders[splitterState]{program: componentSplitter, parse: readSplitterState, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[splitterState]{}}
+	o.chordModels = &programReaders[chordsModel]{program: chordsPod.program, path: modelStatePath, parse: readChordsModel, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[chordsModel]{}}
 	o.players = &programReaders[playerSaying]{program: componentPlayer, parse: readPlayerSaying, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[playerSaying]{}}
 	o.conductors = &programReaders[conductorState]{program: componentConductor, parse: readConductorState, ctx: ctx, transport: o.transport, changed: signal, running: map[string]*programReader[conductorState]{}}
 	o.readers = &stateReaders{ctx: ctx, transport: o.transport, changed: signal, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
 	defer func() {
 		o.readers.keepOnly(nil)
 		o.splitters.keepOnly(nil)
+		o.chordModels.keepOnly(nil)
 		o.players.keepOnly(nil)
 		o.conductors.keepOnly(nil)
 		for _, collection := range o.watched.all() {

@@ -54,6 +54,7 @@ type operator struct {
 	roleBindings    children[roleBinding, *roleBinding]
 	roles           children[role, *role]
 	splitters       *programReaders[splitterState]
+	chordModels     *programReaders[chordsModel]
 	players         *programReaders[playerSaying]
 	conductors      *programReaders[conductorState]
 	songs           *memo.Versions
@@ -150,6 +151,7 @@ func (o *operator) pass(ctx context.Context) error {
 	forget(o.refusals, existing)
 	forget(o.volumes, existing)
 	o.splitters.keepOnly(existing)
+	o.chordModels.keepOnly(existing)
 	o.players.keepOnly(existing)
 	o.conductors.keepOnly(existing)
 

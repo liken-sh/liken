@@ -66,6 +66,9 @@ type placedChord struct {
 	Beat int    `json:"beat"`
 }
 
+// nextOverdue is how long the next chord can be late before nobody knows when it comes.
+const nextOverdue = 500 * time.Millisecond
+
 // heardFromPhone is the source of every line for now.
 const heardFromPhone = "phone"
 
@@ -96,6 +99,9 @@ func (p *chordsProgram) state(now time.Time) chordsLine {
 	}
 	if hears && line.Now == nil && line.Next == nil {
 		line.Next = p.phone.after(sent, span, &p.heard, stamp)
+	}
+	if next := line.Next; next != nil && next.At < stamp(now.Add(-nextOverdue)) {
+		line.Next = nil // As when the splitter needs longer to start than it said.
 	}
 	return line
 }

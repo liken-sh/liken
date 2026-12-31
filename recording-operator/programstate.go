@@ -6,6 +6,7 @@ package main
 // sends a line at least each second.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -89,7 +90,9 @@ func (r *programReader[T]) change(next programReading[T]) bool {
 // programReaders has one reader for each program of a kind that runs, by the
 // UID of its Recorder.
 type programReaders[T programState[T]] struct {
-	program   string
+	program string
+	// path is empty for /state.
+	path      string
 	parse     func(line []byte) (T, error)
 	ctx       context.Context
 	transport http.RoundTripper
@@ -100,7 +103,7 @@ type programReaders[T programState[T]] struct {
 func (s *programReaders[T]) follow(ctx context.Context, r *programReader[T]) {
 	defer close(r.done)
 	contact, delay := time.Now(), firstReconnect
-	stream := lineStream{program: s.program, transport: s.transport, address: r.address, path: "/state", silence: programSilence}
+	stream := lineStream{program: s.program, transport: s.transport, address: r.address, path: cmp.Or(s.path, "/state"), silence: programSilence}
 	for {
 		err := stream.follow(ctx, func(line []byte) error {
 			state, err := s.parse(line)

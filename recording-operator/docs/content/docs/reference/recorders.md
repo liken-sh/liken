@@ -107,6 +107,15 @@ The chord finder, one more pod that listens to the song of `playAlong` and finds
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | <span id="specchords--off"></span>`off` | boolean | no | `true` removes the chord finder. The song and its parts don't change. Default: `false`. |
+| <span id="specchords--model"></span>`model` | [object](#specchordsmodel) | no | Another model of how chords sound, a small neural net, for the chord finder. If you leave it out, the chord finder uses its own. See [Give the chord finder another model](/docs/guides/play-along/#give-the-chord-finder-another-model). |
+
+#### spec.chords.model
+
+Another model of how chords sound, a small neural net, for the chord finder. If you leave it out, the chord finder uses its own. See [Give the chord finder another model](/docs/guides/play-along/#give-the-chord-finder-another-model).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specchordsmodel--image"></span>`image` | string | no | An image that has only files: `model.json` and the weights of the net, such as `registry.example.com/chords:1`. The pod mounts it as a volume. An edit restarts the chord finder, and the message of the condition `ChordsReady` names the model. With files that it can't use, the chord finder takes its own net, and the message says why. |
 
 ### spec.layers
 

@@ -8,7 +8,11 @@ import "time"
 func (e *Ear) At(place time.Duration, s *State) {
 	s.reset()
 	s.Beat = e.clock.length()
-	list := &e.names.now
+	names := e.names
+	if e.second != nil && e.second.knows(e.names.count, place) {
+		names = e.second.names
+	}
+	list := &names.now
 	live := list.count - 1
 	now, shown := live, live
 	for now >= list.first() && list.at(now).from() > place {
@@ -32,7 +36,7 @@ func (e *Ear) At(place time.Duration, s *State) {
 			s.Now.To = 0 // Nobody knows yet.
 		}
 	}
-	if s.Sounds && now >= shown && !e.names.steady() {
+	if s.Sounds && now >= shown && !names.steady() {
 		s.Now.Sure = false
 	}
 	for i := now + 1; i < list.count; i++ {
@@ -42,6 +46,7 @@ func (e *Ear) At(place time.Duration, s *State) {
 		// Another third on the same root is mostly a slip, so it only counts when it's clear.
 		if chord := list.at(i); chord.chord != noChord {
 			h := list.heard(i)
+			h.Sure = list.sureNext(now, i)
 			if s.Sounds && h.Chord.Root == s.Now.Chord.Root && !(h.Sure && s.Now.Sure && h.Chord.Third != NoThird && s.Now.Chord.Third != NoThird) {
 				continue
 			}
@@ -50,7 +55,7 @@ func (e *Ear) At(place time.Duration, s *State) {
 			return
 		}
 	}
-	if guess := &e.names.past; guess.known {
+	if guess := &names.past; guess.known {
 		s.HasNext, s.Next = true, guess.heard(&e.clock)
 		s.Next.From = max(s.Next.From, place+lateBy)
 	}
@@ -62,8 +67,8 @@ func (s *stretch) from() time.Duration { return timeOf(s.first) }
 func (h *history) heard(i int) Heard {
 	s := h.at(i)
 	out := s.named()
-	out.Sure = h.clear(i) && s.sureRoot()
-	if !s.sureThird() {
+	out.Sure = h.clear(i, h.limits.Lately, h.limits.Longer) && s.sureRoot(h.limits.Root)
+	if !s.sureThird(h.limits.Third) {
 		out.Chord.Third = h.thirdOf(i)
 	}
 	return out
@@ -74,7 +79,7 @@ func (h *history) heard(i int) Heard {
 func (h *history) thirdOf(i int) Third {
 	var times [Minor + 1]int
 	for before := i - 1; before >= max(h.first(), i-MostHeard); before-- {
-		if s := h.at(before); s.chord != noChord && s.chord%12 == h.at(i).chord%12 && s.sureRoot() && s.sureThird() {
+		if s := h.at(before); s.chord != noChord && s.chord%12 == h.at(i).chord%12 && s.sureRoot(h.limits.Root) && s.sureThird(h.limits.Third) {
 			times[s.named().Chord.Third]++
 		}
 	}
@@ -87,10 +92,10 @@ func (h *history) thirdOf(i int) Third {
 	return NoThird
 }
 
-func (s *stretch) sureRoot() bool { return s.root >= sureOfRoot*float64(s.frames()) }
+func (s *stretch) sureRoot(limit float64) bool { return s.root >= limit*float64(s.frames()) }
 
 // sureThird is about the third alone, whatever the root is.
-func (s *stretch) sureThird() bool { return s.name >= sureOfThird*s.root }
+func (s *stretch) sureThird(limit float64) bool { return s.name >= limit*s.root }
 
 // holds says whether a chord that has just begun is worth showing: after a moment when it's
 // clear, and after a longer one in any case.

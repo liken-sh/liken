@@ -31,7 +31,12 @@ type plainEar struct {
 	sounds []bool
 	// expects is the chord that it predicts a second after what it heard.
 	expects *chordear.Chord
+	// later says whether people hear the sound after a delay.
+	later bool
+	ended bool
 }
+
+func (e *plainEar) End() { e.ended = true }
 
 // chordOf is the sound of a major chord, and noChord is none.
 const noChord = -1
@@ -61,6 +66,8 @@ func (e *plainEar) Hear(samples []float32) bool {
 func (e *plainEar) Heard() time.Duration {
 	return time.Duration(float64(e.heard) / float64(e.rate) * float64(time.Second))
 }
+
+func (e *plainEar) Later(on bool) { e.later = on }
 
 func (e *plainEar) Restart() { e.heard, e.chords, e.sounds = 0, nil, nil }
 
@@ -125,12 +132,13 @@ func newChordRoom(t *testing.T) *chordRoom {
 		return chordOf(root)
 	}
 	r.audio.played[phoneLeft], r.audio.played[phoneRight] = sound, sound
-	r.program = newChordsProgram(t.Context(), tunerWish{sourceName, []tunerInput{{phoneLeft, "phone-left"}, {phoneRight, "phone-right"}}},
+	r.program = newChordsProgram(t.Context(), tunerWish{source: sourceName, channels: []tunerInput{{phoneLeft, "phone-left"}, {phoneRight, "phone-right"}}},
 		r.audio.access(), apiservertest.Start(t, r.splitter), func(line string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.logs = append(r.logs, line)
 		})
+	r.logs = nil // The first line names the model.
 	r.program.phone.newEar = func(rate int) (songEar, error) {
 		r.ears++
 		return &plainEar{rate: rate, expects: r.expects}, nil
@@ -324,7 +332,9 @@ func TestTheChordsThatAPlayerHears(t *testing.T) {
 			{4 * second, nil, "A in 1.0"},
 			// The splitter knows better than the delay that nobody hears it yet.
 			{3 * second / 2, nil, "C F G A A in -0.5"},
-			{3 * second / 2, says(backingLinePlaying), "C F G A A [C 0.6]"},
+			// It takes longer than the splitter said, so nobody knows when A comes.
+			{3 * tenth, nil, "C F G A"},
+			{12 * tenth, says(backingLinePlaying), "C F G A A [C 0.6]"},
 		}},
 		{"a phone that is paused for a moment", []chordStep{
 			{second, both(says(backingLineDirect), plays(inC, noChord)), "[C 1.0]"},

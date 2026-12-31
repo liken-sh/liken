@@ -124,6 +124,22 @@ func (s RecorderSpec) PlaysAlong() *PlayAlong {
 // It is there without this field too.
 type Chords struct {
 	Off bool `json:"off,omitempty"`
+
+	// Model is a net in place of the chord finder's own.
+	Model ChordsModel `json:"model,omitzero"`
+}
+
+// ChordsModel is an image that has only files: model.json and the weights that it names.
+type ChordsModel struct {
+	Image string `json:"image,omitempty"`
+}
+
+// ChordsModelImage returns the image of the chord finder's model, or nothing.
+func (s RecorderSpec) ChordsModelImage() string {
+	if s.Chords == nil {
+		return ""
+	}
+	return s.Chords.Model.Image
 }
 
 // FindsChords reports whether a chord finder listens to the song that somebody plays along to.

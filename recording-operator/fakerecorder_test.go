@@ -96,9 +96,8 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	down := f.down || f.backingDown && savesTheBacking(r.URL.Host)
 	f.mu.Unlock()
 	if f.tuners.has(r.URL.Host) {
-		down = f.tuners.at(r.URL.Host) == nil
-	}
-	if isChords(r.URL.Host) {
+		down = f.tuners.at(r.URL.Host) == nil || f.tuners.blocked.Load()
+	} else if isChords(r.URL.Host) {
 		f.mu.Lock()
 		down = f.chords == nil
 		f.mu.Unlock()

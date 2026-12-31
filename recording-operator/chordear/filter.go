@@ -42,15 +42,16 @@ type step struct {
 // filter follows the chords. A name depends on the sound, on the chord before, and on the key.
 type filter struct {
 	inKey  [keys][states]int // the chord as a step of the key: 0 is I, 7 is V, and 21 is vi
-	past   [lookBack + 1]step
+	past   []step
 	count  int
 	next   belief
 	likely [states]float64
 	ahead  belief
 }
 
-func newFilter() *filter {
-	f := &filter{}
+// newFilter returns a filter that goes this many frames back.
+func newFilter(back int) *filter {
+	f := &filter{past: make([]step, back+1)}
 	for key := range keys {
 		for chord := range chords {
 			f.inKey[key][chord] = (chord%12-key+12)%12 + chord/12*12
@@ -61,6 +62,10 @@ func newFilter() *filter {
 }
 
 func (f *filter) reset() { f.count = 0 }
+
+// rewind forgets the frames from this one on, so that they can be heard again. It has to be one
+// that back still reaches.
+func (f *filter) rewind(frame int) { f.count = frame }
 
 // follow writes what comes after from when the chord changes.
 func (f *filter) follow(key int, from, to *[states]float64) {
@@ -93,14 +98,14 @@ func (f *filter) lead(key int, after, out *[states]float64) {
 	}
 }
 
-// hear takes how well each chord fits a frame, as logarithms, and the chance that the chord
-// changed since the last one.
+// hear takes how well each chord fits a frame, as logarithms that count in full, and the chance
+// that the chord changed since the last one.
 func (f *filter) hear(fits *[chords]float64, quiet bool, change float64) {
 	now := &f.past[f.count%len(f.past)]
 	now.change = change
 	var sum float64
 	for chord, fit := range fits {
-		now.fits[chord] = math.Exp(trust * fit)
+		now.fits[chord] = math.Exp(fit)
 		sum += now.fits[chord]
 	}
 	for chord := range chords {
@@ -152,7 +157,7 @@ func (f *filter) advance(before *belief, now *step) {
 }
 
 // back gives how likely each chord is in the last frames, from the newest one back, with all
-// that was heard since. It stops at the first frame or after lookBack.
+// that was heard since. It stops at the first frame, or when it has gone as far as it can.
 func (f *filter) back(tell func(ago int, likely *[states]float64)) {
 	after := &f.next
 	for key := range keys {
@@ -160,7 +165,7 @@ func (f *filter) back(tell func(ago int, likely *[states]float64)) {
 			after[key][chord] = 1
 		}
 	}
-	for ago := 0; ago <= lookBack && ago < f.count; ago++ {
+	for ago := 0; ago < len(f.past) && ago < f.count; ago++ {
 		at := &f.past[(f.count-1-ago)%len(f.past)]
 		likely := &f.likely
 		*likely = [states]float64{}

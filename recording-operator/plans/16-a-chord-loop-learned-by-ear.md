@@ -145,13 +145,15 @@ guitar played in a half, the keys count, because they leave no doubt.
 
 ### How it hears a chord
 
-The package `chordear` has only arithmetic: no model, no network, and no clock. It learned from no
-recording. Ten times a second it does this:
+The package `chordear` has only arithmetic: no model of its own, no network, and no clock. It
+learned from no recording. Ten times a second it does this:
 
 1. **A spectrum in thirds of a semitone,** from the last 0.17 s, and from 0.34 s for the bass.
    It follows the tuning of the record, because old ones are often a third of a semitone off.
 2. **The notes that explain it** with their overtones, by least squares. That gives 24 numbers:
-   how much of each of the 12 notes there is, in the bass and above it.
+   how much of each of the 12 notes there is, in the bass and above it. With too little above the
+   bass there is no chord, because the kick of drums alone has a pitch too. A chord that rings
+   keeps its name for 4 s after that, since its high notes die away first.
 3. **How well each of 24 chords fits,** major and minor. One table of 50 numbers says it for all
    roots. A test in the package makes up 300 pieces of music, with strings, organ, piano,
    bass, drums, and a voice, and learns the table from them in half a minute.
@@ -194,6 +196,67 @@ down. The marks are the share of the time, 6.5 s of the splitter's delay, and no
 - **Jazz fails** because pianists leave out the root, so a chord gets the name of its upper notes,
   and a bass that walks says something else on each beat.
 - **It costs little:** about 6 ms of a laptop's core for each second of sound, and 4 MB.
+
+### A net that helps it
+
+A small neural net helps to name the chords of the split song. The package
+[`chordnet`](../chordnet/README.md) runs it in plain Go: ten small convolutions, and one LSTM that
+reads the sound in both directions.
+
+- **It works only with the splitter's delay,** because it needs seconds of what comes after a
+  chord. While people hear the phone itself, it rests, and the arithmetic answers as before.
+- **No delay is built in.** Once a second, the net answers again for the last 9 s, and the filter
+  goes over the last 10 s with those answers. A player hears each place with the newest answer
+  that there is, whether the splitter is 6 s late or 8.
+- **It's our own, and in the operator's binary.** It learned only from music that a script makes,
+  because most recordings with published chords have no license for that. The file has 146,000
+  numbers in 0.3 MB. An image of its own would be one more pull and one more field to fill in.
+- **`spec.chords.model.image` puts another one in its place,** as with the splitter's model. A net
+  that learned from real songs is better, and the owner of a studio can decide about its license.
+  Better ones need no new operator.
+- **A net can say that there is no chord,** with the limit `sounds` in its `model.json`. Ours
+  doesn't use it, because the rule for drums alone in the arithmetic was enough.
+- **A file from outside never stops the chord finder.** When it's broken, missing, or too large,
+  the chord finder takes its own net, and `ChordsReady` and the log say why. Only an image that
+  can't be pulled keeps the pod from starting, because the kubelet mounts it.
+
+These are the marks of the same 36 songs, with the splitter's delay of 6.5 s:
+
+| | Root | Major or minor too | Changes found | Changes too many, a minute |
+|---|---|---|---|---|
+| The arithmetic alone | 77% | 71% | 65% | 9 |
+| With the net | 81% | 76% | 71% | 7 |
+
+We chose the net's numbers in `model.json` with these songs too. So we checked the first two marks
+with numbers that were chosen each time on the other songs, and they stayed at 81% and 76%.
+
+Then we took 24 songs that nobody had used for anything, and ran them once:
+
+| | Songs | Root | Major or minor too |
+|---|---|---|---|
+| Rock | 5 | 82% | 78% |
+| Indie | 5 | 92% | 92% |
+| Folk | 5 | 89% | 86% |
+| Blues | 4 | 78% | 70% |
+| Jazz | 5 | 59% | 53% |
+| All | 24 | 80% | 76% |
+
+It found 69% of their changes, with 6 too many a minute. With so few songs of a kind, only the
+last line says much. When people hear the phone itself, without the net, it's 78% and 72%, and 23
+changes too many a minute.
+
+- **More is sure, outside jazz.** The chord now is sure 73% of the time and right in 91%, with
+  numbers chosen on other songs. The arithmetic alone has 62% and 89%.
+- **The next chord is right more often, but not sure more often.** Two seconds before it comes,
+  it's sure in 48% of the cases and right in 91%. The arithmetic alone has 50% and 84%.
+- **Jazz stays weak.** A chord is sure 15% of the time, and right in only 70% of that. **Folk
+  gained nothing** in its names on the 36 songs.
+- **A larger net that learned from recordings** was about 5 points better on the 36 songs.
+- **It costs more than the arithmetic.** On a laptop, the whole chord finder takes about 3% of a
+  core with our net, about 13% with the larger one, and 1% without one. It works in one goroutine,
+  in pieces of less than 40 ms. After each song, the log says what it took. We measured this with
+  other programs running.
+- **Go's `simd` package is still an experiment.** It saved a fifth in a trial, so we don't use it.
 
 **`form` isn't there.** The state never has it, and a reader has to work without it.
 

@@ -324,6 +324,38 @@ To turn it off and keep everything else, set `chords.off`:
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"off":true}}}'
 ```
 
+### Give the chord finder another model
+
+A small neural net, a program that learned from example songs how chords sound, helps the chord
+finder with the split song. Ours learned only from songs that a script makes. It needs some
+seconds of what comes after a chord, so it rests while you hear the phone itself. It's a part of
+the program, and you don't have to set anything. If you have a better net, put it into an image, as
+[`chordnet`](https://github.com/liken-sh/liken/tree/main/recording-operator/chordnet) says, and
+set the name of the image:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"model":{"image":"registry.example.com/chords:1"}}}}'
+```
+
+The chord finder restarts, and the message of `ChordsReady` ends with the name of the model:
+
+```sh
+kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type=="ChordsReady")].message}'
+```
+
+- **When it can't use the files,** it takes its own net, and the message says what is wrong
+  with them.
+- **When the image can't be pulled,** the pod doesn't start, and there are no chords at all.
+  `ChordsReady` is then `False` with the reason `ContainerWaiting`. Correct the name, or take
+  `chords.model` away.
+- **On a slow machine,** look at the log after a song. It says how much of the song's time
+  the chord finder worked, and how long an answer of the net took. The net answers once a
+  second. The splitter and a session go first when the processor is busy.
+
+```sh
+kubectl -n music logs deployment/practice-chords
+```
+
 ## Use another model
 
 `model.image` is an image that has only files: the weights as ONNX, and

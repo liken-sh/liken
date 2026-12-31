@@ -38,15 +38,20 @@ type Ear struct {
 	tuning *tuning
 	fitter *fitter
 	last   [smoothed][numbers]float64
-	mean   [numbers]float64 // of the last frames, what the names come from
+	above  [aboveLasts]float64 // what the notes above the bass added up to
+	rings  int                 // for how many more frames a chord can ring
+	mean   [numbers]float64    // of the last frames, what the names come from
 
 	filter *filter
-	names  timeline
-	after  [chords]float64
+	names  *timeline
+	fits   [chords]float64 // of this frame
 	clock  beats
 	take   func(float32)
 	tell   func(int, *[states]float64)
 	fresh  bool
+
+	// second is nil without a net.
+	second *secondHearing
 }
 
 // New returns an Ear for one channel of sound with this many samples a second. Rates from 8000
@@ -56,13 +61,39 @@ func New(rate int) (*Ear, error) {
 		return nil, errors.New("the sample rate has to be between 8000 and 192000")
 	}
 	e := &Ear{
-		rate: rate, convert: newResampler(rate), long: newWindow(longWindow), short: newWindow(shortWindow),
-		tuning: newTuning(), fitter: newFitter(), filter: newFilter(),
+		rate: rate, convert: newResampler(rate, earRate), long: newWindow(longWindow), short: newWindow(shortWindow),
+		tuning: newTuning(), fitter: newFitter(), filter: newFilter(lookBack), names: newTimeline(lookBack),
 	}
 	// These are made once, because a closure for each call would be garbage.
 	e.take, e.tell = e.sample, e.names.revise
-	e.names.reset()
 	return e, nil
+}
+
+// NewWith returns an Ear that also asks a net, for places that are some seconds back. The net
+// works only after Later.
+func NewWith(rate int, net Net) (*Ear, error) {
+	e, err := New(rate)
+	if err != nil {
+		return nil, err
+	}
+	e.second = newSecondHearing(rate, net)
+	return e, nil
+}
+
+// Later says whether somebody will ask for places that are some seconds back. That's when a net
+// is worth its work.
+func (e *Ear) Later(on bool) {
+	if e.second != nil {
+		e.second.wanted = on
+	}
+}
+
+// End says that no more sound comes before the next Restart. A person who hears the song later still
+// asks for its last seconds.
+func (e *Ear) End() {
+	if e.second != nil {
+		e.second.end()
+	}
 }
 
 // Hear takes the next samples, of any number. Full scale is 1. Channels that belong together,
@@ -72,6 +103,9 @@ func (e *Ear) Hear(samples []float32) bool {
 	e.fresh = false
 	for _, sample := range samples {
 		e.convert.push(sample, e.take)
+		if e.second != nil && e.second.on {
+			e.second.convert.push(sample, e.second.take)
+		}
 	}
 	e.heard += int64(len(samples))
 	return e.fresh
@@ -93,7 +127,7 @@ func (e *Ear) ClockStopped() { e.clock.reset() }
 // Restart forgets everything, for another song, or after a gap whose length nobody knows. The
 // next sample is at 0 again.
 func (e *Ear) Restart() {
-	e.heard, e.at, e.inHop, e.loud = 0, 0, 0, 0
+	e.heard, e.at, e.inHop, e.loud, e.rings = 0, 0, 0, 0, 0
 	clear(e.ring[:])
 	e.last = [smoothed][numbers]float64{}
 	e.convert.reset()
@@ -101,6 +135,9 @@ func (e *Ear) Restart() {
 	e.filter.reset()
 	e.names.reset()
 	e.clock.reset()
+	if e.second != nil {
+		e.second.reset()
+	}
 }
 
 // sample takes one sample at earRate.
@@ -120,11 +157,16 @@ func (e *Ear) frame(loudness float64) {
 	const split = (splitNote - lowestBin) * perSemitone
 	e.long.measure(e.ring[:], e.at, &raw, 0, split)
 	e.short.measure(e.ring[:], e.at, &raw, split, bins)
-	retune(&raw, &tuned, e.tuning.hear(&raw))
+	tuning := e.tuning.hear(&raw)
+	retune(&raw, &tuned, tuning)
 	whiten(&tuned, &clear)
 
 	number := e.names.count
-	e.fitter.fit(&clear, &e.last[number%smoothed])
+	e.above[number%aboveLasts] = e.fitter.fit(&clear, &e.last[number%smoothed])
+	if e.rings--; e.hasNotes(number + 1) {
+		e.rings = ringsOn
+	}
+	quiet := loudness < quietest || e.rings <= 0
 	mean := &e.mean
 	*mean = [numbers]float64{}
 	for ago := range smoothed {
@@ -133,17 +175,30 @@ func (e *Ear) frame(loudness float64) {
 			mean[i] += value / smoothed
 		}
 	}
-	var fits [chords]float64
-	scoreWith(&learned, mean, &fits)
+	fits := &e.fits
+	scoreWith(&learned, mean, fits)
+	for i := range fits {
+		fits[i] *= trust
+	}
 	change := e.clock.change(number)
-	e.filter.hear(&fits, loudness < quietest, change)
+	e.filter.hear(fits, quiet, change)
 	e.names.add()
 	e.filter.back(e.tell)
 	e.names.finish()
-	if names := &e.names.now; names.count > 0 {
-		e.filter.usually(names.at(names.count-1).chord, &e.after)
-		e.names.past.guess(names, &e.names.done, e.names.count-1, &e.after)
+	e.names.guess(e.filter)
+	if e.second != nil {
+		e.second.hear(fits, quiet, change, tuning)
 	}
+}
+
+// hasNotes says whether the last frames, of this many in all, had notes above the bass.
+func (e *Ear) hasNotes(count int) bool {
+	frames := min(count, aboveLasts)
+	var sum float64
+	for ago := range frames {
+		sum += e.above[(count-1-ago)%aboveLasts]
+	}
+	return sum >= leastAbove*float64(frames)
 }
 
 // table is how much each note speaks for a major chord and for a minor one: 12 notes from the root

@@ -35,6 +35,8 @@ type tunerInput struct {
 type tunerWish struct {
 	source   string
 	channels []tunerInput
+	// model is the directory with a net for the chord finder. A tuner has none.
+	model string
 }
 
 func (w tunerWish) equal(other tunerWish) bool {

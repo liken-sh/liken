@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -20,6 +21,8 @@ type fakeTuners struct {
 	audio func() audioAccess
 	// network is how a chord finder reaches the splitter.
 	network http.RoundTripper
+	// blocked is a NetworkPolicy that lets nobody in.
+	blocked atomic.Bool
 
 	mu sync.Mutex
 	// running has each program by its address, and pods the key of the pod and
@@ -37,6 +40,18 @@ type fakeTuner struct {
 	http.Handler
 	ctx context.Context
 	end context.CancelFunc
+}
+
+// modelsInTest has the files of the images with a model.
+var modelsInTest = map[string]string{chordsModelImage: "chordnet/testdata", brokenModelImage: "splitter/testdata"}
+
+func imageOfModel(template object) string {
+	for _, each := range template["spec"].(object)["volumes"].([]any) {
+		if image, found := each.(object)["image"].(object); found {
+			return image["reference"].(string)
+		}
+	}
+	return ""
 }
 
 type fakeTunerPod struct{ key, template string }
@@ -86,6 +101,7 @@ func (f *fakeTuners) start(key string, template, container object) {
 			f.t.Errorf("the program refuses its arguments: %v", err)
 			return
 		}
+		wish.model = modelsInTest[imageOfModel(template)]
 		ctx, end := context.WithCancel(f.t.Context())
 		program := http.Handler(newTunerProgram(ctx, wish, f.audio(), func(string) {}))
 		if arguments[0] == chordsCommand {

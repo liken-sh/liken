@@ -150,14 +150,19 @@ func splitterPod(image string, wish splitterWish, claim string) corev1.PodSpec {
 			},
 			VolumeMounts: []corev1.VolumeMount{{Name: modelVolume, MountPath: modelPath, ReadOnly: true}},
 		}},
-		Volumes: []corev1.Volume{{Name: modelVolume, VolumeSource: corev1.VolumeSource{
-			Image: &corev1.ImageVolumeSource{Reference: wish.model, PullPolicy: corev1.PullIfNotPresent},
-		}}},
+		Volumes: []corev1.Volume{modelFiles(wish.model)},
 	}
 	for _, taint := range []string{corev1.TaintNodeNotReady, corev1.TaintNodeUnreachable} {
 		spec.Tolerations = append(spec.Tolerations, corev1.Toleration{Key: taint, Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoExecute})
 	}
 	return spec
+}
+
+// modelFiles returns the volume of an image that has only the files of a model.
+func modelFiles(image string) corev1.Volume {
+	return corev1.Volume{Name: modelVolume, VolumeSource: corev1.VolumeSource{
+		Image: &corev1.ImageVolumeSource{Reference: image, PullPolicy: corev1.PullIfNotPresent},
+	}}
 }
 
 func numberList(numbers []int) string {

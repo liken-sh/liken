@@ -31,6 +31,8 @@ var chordsPod = soundPod{
 	wanted: recording.RecorderSpec.FindsChords,
 	wish:   (*cluster).chordsWish, sources: (*cluster).phoneSources,
 	address: func(s *recording.RecorderStatus) *string { return &s.ChordsAddress },
+	model:   recording.RecorderSpec.ChordsModelImage,
+	says:    (*operator).chordsModelNote,
 }
 
 // chordsProbe restarts a finder that is stuck for half a minute. A busy machine makes it slow,

@@ -69,6 +69,10 @@ It is the operator's binary with the argument `chords`. Its times are the moment
 player hears the sound, so it follows the splitter's `GET /state` for the delay. It has no way to
 the API server. So `control` says where the splitter is, in `GET /state?splitter=`, and the finder
 takes nothing but the IP address of a pod with the splitter's port.
+A small net helps it. The net needs seconds of what comes after a chord, so it works only while
+the splitter's delay is there. It's in the binary, and `spec.chords.model.image` mounts another
+one, about which the operator reads `GET /model` for the message of `ChordsReady`. A file that it
+can't use never stops the chord finder.
 
 The mute of the phone at the mixer says whether people hear the phone itself or the
 split song, and nothing else stores that. So `control` derives it from the `Mixer`'s
@@ -409,7 +413,9 @@ People play or stop playing because of what the screen says:
   `period.go` find the pitch of one window. `BenchmarkEar` says what it costs.
 - `chordsprogram.go` is the chord finder itself, and `chordsstate.go` has its lines.
   `chordsound.go` finds the songs in the stream, `heardlater.go` knows which part of the song a
-  player hears at a time, and the package `chordear` has the arithmetic.
+  player hears at a time, and the package `chordear` has the arithmetic. `chordsmodel.go` loads a
+  model and says which one, `chordear/second.go` hears the last seconds again with its answers,
+  and [`chordnet`](chordnet/README.md) runs the net and has its weights, the scripts that made them, and the format.
 - `playalong.go` finds the backing track and writes `PlayAlongReady`,
   `splitter.go` is the splitter's pod, `splitterstate.go` follows its state, and
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,

@@ -365,7 +365,10 @@ add a third policy that is like the second one, but with
 with `app.kubernetes.io/component: tuner`, and if it has
 [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder), one with
 `app.kubernetes.io/component: chords`. The operator itself connects to none
-of them.
+of them, with one exception. If you give the chord finder
+[another model](https://liken.sh/recording/docs/guides/play-along/#give-the-chord-finder-another-model), the operator reads its name
+from the chord finder. Copy the rule for the operator from the first policy into the one of the
+chord finder.
 
 A policy that denies outgoing traffic from `liken-system` needs a rule
 for the same port. One that denies outgoing traffic from the namespace of
@@ -634,7 +637,8 @@ spec:
 The screen reads the chords on TCP port 8080 of the chord finder, and tells it the address of
 the splitter with that request. The finder accepts only an IP address with the port 8080 there.
 If a policy denies incoming traffic in the namespace of your studio, the chord finder needs
-[a rule for the screen](#let-the-operator-and-the-screen-reach-the-recorder), and
+[a rule for the screen](#let-the-operator-and-the-screen-reach-the-recorder) and, with
+`chords.model`, one for the operator. Also,
 [the policy of the splitter](#let-the-operator-and-the-screen-reach-the-splitter) needs the pods
 with `app.kubernetes.io/component: chords` beside the ones of the screen.
 

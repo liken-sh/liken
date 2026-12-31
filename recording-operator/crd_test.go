@@ -246,6 +246,8 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"a pitch that is too low", minimalSpec + ", tuner: {referenceHertz: 379}", "referenceHertz"},
 		{"a pitch that is too high", minimalSpec + ", tuner: {referenceHertz: 481}", "referenceHertz"},
 		{"no chord finder", minimalSpec + ", chords: {off: true}", ""},
+		{"a model of the chord finder", minimalSpec + ", chords: {model: {image: 'registry.example.com/chords:1'}}", ""},
+		{"a model of the chord finder without an image", minimalSpec + ", chords: {model: {image: ''}}", "image"},
 		{"a pitch with a fraction", minimalSpec + ", tuner: {referenceHertz: 440.5}", "referenceHertz"},
 		{"what the keys leave behind when somebody takes playAlong out of the manifest", minimalSpec + ", playAlong: {without: [vocals]}", ""},
 		{"no part that is out", minimalSpec + ", playAlong: {backingTrack: phone, without: []}", ""},
