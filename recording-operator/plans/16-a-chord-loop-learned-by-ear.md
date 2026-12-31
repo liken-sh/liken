@@ -250,8 +250,9 @@ It found 69% of their changes, with 6 too many a minute. With so few songs of a 
 last line says much. When people hear the phone itself, without the net, it's 78% and 72%, and 23
 changes too many a minute.
 
-We measured the 24 songs and the next two points with the earlier rule for drums, above. The change
-took 0.3 points of the names on the 36 songs, and the table of those has the new marks.
+We measured the 24 songs and the next two points with the earlier rule for drums, above. The table
+of the 36 songs has the new marks, and the change took 0.1 to 0.3 points of the names there. With
+the numbers that we ship, the shares of what is sure and right stayed the same, within a point.
 
 - **More is sure, outside jazz.** The chord now is sure 73% of the time and right in 91%, with
   numbers chosen on other songs. The arithmetic alone has 62% and 89%.

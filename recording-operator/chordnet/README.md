@@ -94,6 +94,9 @@ We did use 36 real songs, which aren't in this repository, to choose the size of
 numbers in `mix`, `sounds`, and `sure`. The weights learned nothing from them.
 [Plan 16](../plans/16-a-chord-loop-learned-by-ear.md#a-net-that-helps-it) has the marks.
 
+It doesn't know all drums. In 34 made-up tracks of drums alone, a name showed for 5% of the time,
+and a sure one for 2%. In the worst of them, a sure name showed for half of the time.
+
 ```sh
 cd chordnet/train
 uv run train.py songs work --count 1440 --jobs 6
