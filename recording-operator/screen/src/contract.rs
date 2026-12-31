@@ -203,6 +203,9 @@ pub struct Chart {
     #[serde(default)]
     pub places: Vec<Place>,
     pub bars: Option<Bars>,
+    /// The chords of the song, in their order. Absent while nobody looks for any.
+    #[serde(default)]
+    pub chords: Vec<SongChord>,
     /// The frames of a second, for `GET /waves`.
     pub sample_rate: u32,
 }
@@ -211,6 +214,16 @@ pub struct Chart {
 pub struct Place {
     pub at: f64,
     pub label: String,
+}
+
+/// A chord of the song, and the seconds at which it begins and ends.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SongChord {
+    pub at: f64,
+    pub to: f64,
+    /// Empty where something sounds whose chord nobody is sure of. The page then shows nothing.
+    #[serde(default)]
+    pub name: String,
 }
 
 /// A bar line, and the time from one to the next.
@@ -325,6 +338,17 @@ pub struct Track {
     /// What somebody plays on the channel, while it is one clear note.
     #[serde(deserialize_with = "pitch")]
     pub pitch: Option<Pitch>,
+    /// The chord that somebody plays on it, in place of a pitch.
+    #[serde(deserialize_with = "known")]
+    pub chord: Option<Chord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Chord {
+    pub name: String,
+    /// It has ended, or isn't sure any more.
+    #[serde(default)]
+    pub over: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

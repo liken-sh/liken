@@ -101,6 +101,16 @@ kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"inp
 With a lot of distortion, two or three strings together make a low note of their own, and the
 tuner shows that note.
 
+## See the chords of a song in layers
+
+With [`spec.layers`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/#the-chords-of-the-song), the chord finder
+also hears each take of these inputs once more when it is over, and the page of the song shows its
+chords from the start to the end. It then knows what comes after each chord and where the beats of
+the click are, which it can't know while you play.
+
+For that, its pod can read the files of the outbox. It can't change them, it has no access to the
+archive, and only the names of chords leave it.
+
 ## The notes of a MIDI keyboard
 
 The chords of an instrument come from its notes, and not from its sound, while one of the ports

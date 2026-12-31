@@ -185,11 +185,15 @@ type TakeRecording struct {
 	UID  string `json:"uid"`
 }
 
-// SongStatus is what the operator knows about the files of the takes.
+// SongStatus is what the programs found out about the takes.
 type SongStatus struct {
 	// Recordings has an entry for each Recording that a take names. An entry
 	// stays when somebody deletes the Recording.
 	Recordings []SongRecording `json:"recordings,omitempty"`
+
+	// Chords has the chords that the chord finder heard in the takes, each one found once.
+	// control writes them.
+	Chords []TakeChords `json:"chords,omitempty"`
 }
 
 // SongRecording says where the files of a Recording are.

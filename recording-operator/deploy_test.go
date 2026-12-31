@@ -123,6 +123,7 @@ func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
 	expectGrants(t, layersRole, [][3]string{
 		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs", "list"}, {recording.APIGroup, "songs", "watch"},
 		{recording.APIGroup, "songs", "create"}, {recording.APIGroup, "songs", "patch"},
+		{recording.APIGroup, "songs/status", "patch"},
 	})
 }
 

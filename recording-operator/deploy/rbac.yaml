@@ -260,8 +260,9 @@ roleRef:
 ---
 # What `control` can also do in the namespace of its Recorder while that has
 # spec.layers: keep the songs that somebody records in layers. The operator
-# binds it there. Someone who takes over the container can change every Song of
-# the namespace. That loses no audio, because a Song has none.
+# binds it there. The status is for the chords of a take. Someone who takes over
+# the container can change every Song of the namespace. That loses no audio,
+# because a Song has none.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -270,6 +271,9 @@ rules:
   - apiGroups: [recording.liken.sh]
     resources: [songs]
     verbs: [get, list, watch, create, patch]
+  - apiGroups: [recording.liken.sh]
+    resources: [songs/status]
+    verbs: [patch]
 ---
 # What `control` can also do while its Recorder has spec.layers or
 # spec.playAlong: mute an input of the mixer. With layers, somebody can silence an

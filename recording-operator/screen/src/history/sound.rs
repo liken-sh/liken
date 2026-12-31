@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use super::{KEPT, Pitch, SHOWN};
+use super::{Chord, KEPT, Note, Pitch, SHOWN};
 use crate::meter::{CLIP, CLIP_SHOWN, FLOOR, PLAYED, SIGNAL, SILENCE};
 use crate::{contract, overview};
 
@@ -18,6 +18,7 @@ pub struct Sound {
     /// The last line had a level.
     pub measured: bool,
     pub pitch: Pitch,
+    pub chord: Option<Chord>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,6 +52,27 @@ impl Sound {
         self.highest(now - 3.0).is_some_and(|peak| peak > PLAYED)
     }
 
+    /// Since when somebody plays notes or chords that the tuner can show.
+    pub fn tuned_since(&self) -> Option<f64> {
+        let chord = self.chord.as_ref().filter(|chord| chord.over.is_none());
+        let note = || self.pitch.notes.back().map(Note::start);
+        let note = || note().filter(|_| self.pitch.played && self.pitch.sounds());
+        chord.map(|chord| chord.since).or_else(note)
+    }
+
+    /// The tuner has something to show for this input, also a moment after it.
+    pub fn has_reading(&self, now: f64) -> bool {
+        self.chord.is_some() || self.pitch.reading(now).is_some()
+    }
+
+    /// For how long its last note or its chord has been over.
+    pub fn untuned_for(&self, now: f64) -> Option<f64> {
+        match &self.chord {
+            Some(chord) => Some(chord.over.map_or(0., |over| now - over)),
+            None => self.pitch.quiet(now),
+        }
+    }
+
     /// A clip counts until its session ends. Without a session it counts for
     /// a while, because the next try can be better.
     pub fn clips(&self, session: bool, now: f64) -> bool {
@@ -81,6 +103,11 @@ impl Sound {
             self.detail.pop_front();
         }
         self.pitch.hear(pitch, now);
+        self.chord = Chord::after(self.chord.take(), track.chord.as_ref(), now);
+        if self.chord.is_some() {
+            // The note from before the chord doesn't come back after it.
+            self.pitch.forget();
+        }
         if track.peak.is_some_and(|peak| peak < SIGNAL) {
             self.quiet_since.get_or_insert(now);
         } else {

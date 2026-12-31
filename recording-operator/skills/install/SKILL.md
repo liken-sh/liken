@@ -128,7 +128,8 @@ kustomization. The base puts these in the cluster:
 - the `ClusterRole` `recorder-layers`. When a `Recorder` has
   [`spec.layers`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), the operator binds it to
   the `ServiceAccount` of its screen, in the namespace of the `Recorder`. It allows
-  reading, creating, and changing the `Song`s there;
+  reading, creating, and changing the `Song`s there, and writing their status, which has the
+  chords of the takes;
 - the `ClusterRole` `recorder-mute` and a `ClusterRoleBinding` of the same name,
   which are both empty like `recorder-tuner`. When a `Recorder` has `spec.layers`
   or `spec.playAlong`, the operator adds its screen, and the access to mute the inputs of the `Mixer`s
@@ -653,6 +654,16 @@ instruments. Nobody can hear the audio or change the
 session through it. The same goes for the tuner, whose state has the pitch of each
 input that somebody plays, also between sessions, and never its sound. The state of the
 chord finder has the chords of its inputs.
+
+With `spec.chords.inputs` and `spec.layers`, the pod of the chord finder has the outbox too,
+mounted read-only, because it finds the chords of each take in its files. So this one program can
+read the sound of the sessions that aren't in the archive yet. Anyone who can reach its port and
+knows the UID of a session can ask it for the chords in a stretch of these files. It answers with
+names of chords and their places, and never with sound. It has no access to the archive.
+
+If the access mode of the outbox is `ReadWriteOnce`, this pod runs on the machine with the audio
+interface, because no other one can have the outbox at the same time. With `ReadWriteMany`, it can
+run on any machine.
 
 Continue with [Record a session](https://liken.sh/recording/docs/guides/record-a-session/).
 

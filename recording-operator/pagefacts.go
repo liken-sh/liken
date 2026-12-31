@@ -34,6 +34,10 @@ type facts struct {
 	// soundDelay is how many frames after its note a Sequencer sounds in the session
 	// that is open. It is 0 when nobody knows.
 	soundDelay int64
+	// chordTracks has the tracks of spec.chords.inputs, and hearing the takes of the open song
+	// whose chords the chord finder is about to find.
+	chordTracks map[string]bool
+	hearing     map[string]bool
 
 	room savedRoom
 	// sampleRate is the rate of the inputs, and of a new song.

@@ -19,6 +19,7 @@ mod song;
 mod sound;
 #[cfg(test)]
 mod tests;
+mod timeline;
 mod tuner;
 
 use crate::{

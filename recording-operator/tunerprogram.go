@@ -52,6 +52,9 @@ func soundArguments(command string, wish tunerWish) []string {
 	if wish.model != "" {
 		arguments = append(arguments, "--model", wish.model)
 	}
+	if wish.mount.claim != "" {
+		arguments = append(arguments, "--outbox", outboxPath)
+	}
 	return arguments
 }
 
@@ -87,6 +90,7 @@ func readSoundArguments(command string, arguments []string) (tunerWish, error) {
 // chordsFlags has the arguments of a chord finder alone.
 func (w *tunerWish) chordsFlags(flags *flag.FlagSet) {
 	flags.StringVar(&w.model, "model", "", "the directory of a net")
+	flags.StringVar(&w.outbox, "outbox", "", "where the outbox is mounted")
 	flags.Func("input", "an input with its channels of the Source, such as phone=17,18", func(text string) error {
 		name, list, _ := strings.Cut(text, "=")
 		input := chordsInput{name: name}

@@ -34,6 +34,7 @@ var chordsPod = soundPod{
 	wish:   (*cluster).chordsWish, sources: (*cluster).chordsSources, idle: (*cluster).silentInputs,
 	address: func(s *recording.RecorderStatus) *string { return &s.ChordsAddress },
 	model:   recording.RecorderSpec.ChordsModelImage,
+	outbox:  (*operator).outboxFor,
 	says:    (*operator).chordsModelNote,
 }
 

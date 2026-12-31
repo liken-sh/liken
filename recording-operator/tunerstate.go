@@ -36,6 +36,10 @@ type tunerWish struct {
 	inputs   []chordsInput
 	// model is the directory with a net for the chord finder. A tuner has none.
 	model string
+	// outbox is where a chord finder has the outbox, and mount is what the operator mounts there.
+	// Both are empty without spec.layers.
+	outbox string
+	mount  outboxMount
 }
 
 // chordsInput is what a chord finder hears as one sound.

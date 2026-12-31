@@ -1,4 +1,4 @@
-//! Whose pitch the tuner shows. It has one place, and several people can
+//! Whose note or chord the tuner shows. It has one place, and several people can
 //! play at once.
 
 use std::collections::BTreeMap;
@@ -22,11 +22,11 @@ pub struct Turn {
     challenger: Option<(String, f64)>,
 }
 
-/// How loud an input is whose pitch sounds now.
+/// How loud an input is whose note or chord sounds now.
 fn loudness(sound: &Sound, now: f64) -> Option<f64> {
-    let sounds = sound.pitch.played && sound.pitch.sounds();
     let peak = sound.highest(now - 1.0);
-    sounds.then(|| peak.unwrap_or(f64::NEG_INFINITY))
+    let since = sound.tuned_since();
+    since.map(|_| peak.unwrap_or(f64::NEG_INFINITY))
 }
 
 impl Turn {
@@ -34,7 +34,7 @@ impl Turn {
         let loudest = tracks
             .iter()
             .filter_map(|(name, sound)| {
-                let began = sound.pitch.notes.back()?.start();
+                let began = sound.tuned_since()?;
                 Some((name, loudness(sound, now)?, began))
             })
             .max_by(|(_, a, _), (_, b, _)| a.total_cmp(b));
@@ -44,7 +44,7 @@ impl Turn {
             return;
         };
         let patience = match holder {
-            Some(sound) if sound.pitch.reading(now).is_none() => 0.0,
+            Some(sound) if !sound.has_reading(now) => 0.0,
             None => 0.0,
             Some(sound) => match loudness(sound, now) {
                 Some(own) if loud <= own + MARGIN => {
@@ -59,7 +59,7 @@ impl Turn {
             Some((old, since)) if old == name => *since,
             _ => now,
         };
-        let since = match holder.and_then(|sound| sound.pitch.quiet(now)) {
+        let since = match holder.and_then(|sound| sound.untuned_for(now)) {
             // The other one can have begun first, or while this one played.
             Some(quiet) if patience == REST => since.min(began).max(now - quiet),
             _ => since,
@@ -128,6 +128,67 @@ mod tests {
         ];
         for (name, spans, want) in cases {
             assert_eq!(holder(&spans).as_deref(), want, "{name}");
+        }
+    }
+
+    /// Who has the tuner, and with which chord, after these lines of `horn` and `guitar`.
+    fn shown(spans: &[(u32, &str, &str)]) -> (Option<String>, Option<String>) {
+        let mut studio = Studio::default();
+        let mut now = 0;
+        for (lines, horn, guitar) in spans {
+            for _ in 0..*lines {
+                let line = format!(
+                    r#"{{"state":"ready","live":true,"now":{now},"tracks":[
+                    {{"name":"horn",{horn}}},{{"name":"guitar",{guitar}}}]}}"#
+                );
+                studio.hear(&Heard::Line(line), f64::from(now) / 1000.0);
+                now += 50;
+            }
+        }
+        let holder = studio.history.turn.holder.clone();
+        let sound = holder.as_ref().map(|name| &studio.history.tracks[name]);
+        let chord = sound.and_then(|sound| sound.chord.as_ref());
+        (holder, chord.map(|chord| chord.name.clone()))
+    }
+
+    #[test]
+    fn a_chord_has_the_place_of_the_tuner_as_a_note_has_it() {
+        const QUIET: &str = r#""peak":-70"#;
+        const NOTE: &str = r#""peak":-20,"pitch":{"note":60,"cents":0}"#;
+        const AM: &str = r#""peak":-20,"chord":{"name":"Am"}"#;
+        const LOUD: &str = r#""peak":-10,"chord":{"name":"C"}"#;
+        const OVER: &str = r#""peak":-40,"chord":{"name":"Am","over":true}"#;
+        const WRONG: &str = r#""peak":-20,"chord":"Am""#;
+        for (name, spans, want) in [
+            (
+                "at once",
+                vec![(1, QUIET, AM)],
+                (Some("guitar"), Some("Am")),
+            ),
+            ("no name", vec![(9, QUIET, WRONG)], (None, None)),
+            (
+                "a louder one",
+                vec![(20, NOTE, QUIET), (30, NOTE, LOUD)],
+                (Some("guitar"), Some("C")),
+            ),
+            (
+                "a moment",
+                vec![(20, NOTE, QUIET), (10, NOTE, LOUD)],
+                (Some("horn"), None),
+            ),
+            (
+                "a chord that is over",
+                vec![(20, QUIET, AM), (5, QUIET, OVER)],
+                (Some("guitar"), Some("Am")),
+            ),
+            (
+                "after it, a note",
+                vec![(20, QUIET, AM), (14, NOTE, OVER)],
+                (Some("horn"), None),
+            ),
+        ] {
+            let (holder, chord) = shown(&spans);
+            assert_eq!((holder.as_deref(), chord.as_deref()), want, "{name}");
         }
     }
 

@@ -101,6 +101,16 @@ type picturedChart struct {
 	Runs     bool            `json:"runs,omitempty"`
 	Places   []picturedPlace `json:"places"`
 	Bars     *picturedBars   `json:"bars,omitempty"`
+	// Chords has the chords of the song in their order.
+	Chords []picturedSongChord `json:"chords,omitempty"`
+}
+
+// picturedSongChord has its place in seconds. Name is absent where something sounds whose name
+// nobody knows.
+type picturedSongChord struct {
+	At   float64 `json:"at"`
+	To   float64 `json:"to"`
+	Name string  `json:"name,omitempty"`
 }
 
 type picturedPlace struct {

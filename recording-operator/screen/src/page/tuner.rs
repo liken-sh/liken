@@ -12,10 +12,11 @@ use super::{
     note,
     pen::{self, Side::*},
     sound::stroke,
+    timeline,
 };
 use crate::{
     contract::Count,
-    history::{ATTACK, DROPOUT, Note, Pitch, Reading, Tuned},
+    history::{ATTACK, Chord, DROPOUT, Note, Pitch, Reading, Sound, Tuned},
     look::{self, mix, muted, text},
 };
 
@@ -36,6 +37,12 @@ const SHORT: f64 = 0.25;
 /// has the same size.
 const LETTER: f32 = 260.;
 const LOW_LETTER: f32 = 124.;
+
+/// The size of the name of a chord in a high tuner. A name such as C♯m7 has room at it.
+const CHORD: f32 = 170.;
+
+/// The most that the name of an input takes from the name of its chord.
+const MOST_WHO: f32 = 160.;
 
 /// The size of the number of cents, and of the name and the words of a high tuner.
 const CENTS: f32 = 58.;
@@ -131,8 +138,23 @@ pub fn line(grid: &Grid) -> f32 {
 
 impl Sheet<'_> {
     fn tuner_place(&self) -> Place {
-        let Fixed { grid, looped, .. } = &self.p.fixed;
+        let Fixed {
+            grid, looped, song, ..
+        } = &self.p.fixed;
         let place = Place::of(grid.tuner, grid.dense);
+        if song
+            .as_ref()
+            .is_some_and(|song| !song.chart.chords.is_empty())
+        {
+            // The chords of the song are below the line of a note.
+            let low = Place::of(timeline::TUNER, true);
+            return Place {
+                middle: low.middle,
+                cent: low.cent,
+                most: low.most,
+                ..place
+            };
+        }
         if !looped {
             return place;
         }
@@ -141,22 +163,27 @@ impl Sheet<'_> {
         Place { floor, ..place }
     }
 
-    fn player(&self) -> Option<(&str, &Pitch)> {
+    fn player(&self) -> Option<(&str, &Sound)> {
         let history = &self.studio.history;
         let name = history.turn.holder.as_deref()?;
-        Some((name, &history.tracks.get(name)?.pitch))
+        Some((name, history.tracks.get(name)?))
     }
 
-    fn said(&self, name: &str, pitch: &Pitch) -> Option<Said> {
-        let reading = pitch.reading(self.p.now)?;
+    /// The input of a track, by the name that people know.
+    fn who(&self, name: &str) -> String {
         let line = self.studio.line();
         let mut inputs = super::rows::mixer(line).into_iter();
         let input = inputs.find(|input| {
             let mut names = input.tracks.iter().filter_map(|i| line.tracks.get(*i));
             names.any(|track| track.name == name)
         });
+        input.map_or(name.into(), |input| input.name)
+    }
+
+    fn said(&self, name: &str, pitch: &Pitch) -> Option<Said> {
+        let reading = pitch.reading(self.p.now)?;
         Some(Said {
-            who: input.map_or(name.into(), |input| input.name),
+            who: self.who(name),
             reading,
             letter: lean::letter(pitch.notes.back()?, &reading),
             last: pitch.over(self.p.now),
@@ -175,9 +202,10 @@ impl Sheet<'_> {
         if self.p.fixed.list.is_some() || self.p.fixed.song.is_some() {
             self.level(f, &place, &lane, player.map(|(name, _)| name));
         }
-        let Some((name, pitch)) = player else {
+        let Some((name, sound)) = player else {
             return;
         };
+        let pitch = &sound.pitch;
         for note in &pitch.notes {
             self.trace(f, &place, &lane, note);
         }
@@ -185,9 +213,48 @@ impl Sheet<'_> {
         if self.p.count.is_some() || counts {
             return;
         }
-        if let Some(said) = self.said(name, pitch) {
+        if let Some(chord) = &sound.chord {
+            self.played_chord(f, &place, &lane, (&self.who(name), chord));
+        } else if let Some(said) = self.said(name, pitch) {
             self.reading(f, &place, &lane, &said);
         }
+    }
+
+    /// The name of a chord, where the letter of a note is. It has no cents. A longer name is
+    /// smaller, and all of the usual ones have the same size.
+    fn played_chord(
+        &self,
+        f: &mut Canvas,
+        place: &Place,
+        lane: &Lane,
+        (who, chord): (&str, &Chord),
+    ) {
+        let dim = chord.over.is_some();
+        let ink = if dim {
+            mix(muted(), self.ground, 0.75)
+        } else {
+            text()
+        };
+        let mut room = lane.number - LEFT;
+        let most = if place.dense {
+            let words = pen::cut(who, WORDS, MOST_WHO);
+            room -= pen::width(&words, WORDS) + 20.;
+            self.text(f, (lane.number, place.base - 58.), words, WORDS, ink, Right);
+            LOW_LETTER
+        } else {
+            self.name(f, (LEFT, place.top + 22.), who, WORDS, ink, 320.);
+            CHORD
+        };
+        let size = most.min(room / chords::width(&chord.name, 1.).max(0.1));
+        let mut letters = chord.name.chars();
+        let begins = note::ink(letters.next().unwrap_or('A').encode_utf8(&mut [0; 4])).0;
+        self.chord(
+            f,
+            (LEFT - begins * size, place.base),
+            &chord.name,
+            size,
+            ink,
+        );
     }
 
     /// The number of a count-in, in the place of the letter. A player looks

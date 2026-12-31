@@ -4,6 +4,7 @@ package main
 
 import (
 	"math"
+	"slices"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
@@ -84,9 +85,13 @@ func (p *pages) drawSong(f facts) *picturedPage {
 	song := s.heardSong()
 	actions := p.songActions(f)
 	page := &picturedPage{Name: pageSong, Header: p.header(f, song, actions), Taking: s.taking() && s.run.inside, Foot: []picturedHint{}}
+	from, chords := song.Chords(f.hasChordTrack, func(take *recording.Take) bool { return f.hearing[take.ID] })
 	page.Rows = append(page.Rows, p.clickRow(f, song, actions))
 	for index, layer := range s.shownLayers() {
 		row := p.layerRow(f, song, layer, index, actions)
+		if chords != nil && layer.ID == from.ID {
+			row.Print = slices.Insert(row.Print, 0, "chords")
+		}
 		p.typed(&row, layer.ID)
 		page.Rows = append(page.Rows, row)
 	}
@@ -94,6 +99,9 @@ func (p *pages) drawSong(f facts) *picturedPage {
 		page.Rows = append(page.Rows, p.freshRow(f, song, job))
 	}
 	page.Chart = s.chart(f, song)
+	for _, chord := range chords {
+		page.Chart.Chords = append(page.Chart.Chords, picturedSongChord{seconds(chord.At, song), seconds(chord.End, song), chord.Name})
+	}
 	page.Count = s.count(f, song)
 	if p.field != nil {
 		p.fieldFoot(page)

@@ -226,6 +226,12 @@ impl Pitch {
         }
     }
 
+    /// Forgets the reading. The lines of the notes stay.
+    pub(super) fn forget(&mut self) {
+        self.reading = None;
+        self.played = false;
+    }
+
     pub fn sounds(&self) -> bool {
         self.notes.back().is_some_and(|note| note.end.is_none())
     }

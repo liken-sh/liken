@@ -75,6 +75,12 @@ the splitter's delay is there. It's in the binary, and `spec.chords.model.image`
 one, about which the operator reads `GET /model` for the message of `ChordsReady`. A file that it
 can't use never stops the chord finder.
 
+With `spec.layers` too, the finder names the chords of each take after it. `control` asks for them with
+`GET /chords`, which names a session, its tracks, and a stretch, and writes the answer to
+`status.chords` of the `Song`. The finder reads the files itself, from the outbox that its pod mounts
+read-only (`outboxmount.go`). It gets no archive, because a file server that is away would keep
+the pod from starting, and with it the chords of the live view. It hands out no sound.
+
 The mute of the phone at the mixer says whether people hear the phone itself or the
 split song, and nothing else stores that. So `control` derives it from the `Mixer`'s
 status and sends it as `PUT /direct`, also when somebody else changed the mute. The
@@ -251,6 +257,9 @@ People play or stop playing because of what the screen says:
   notes, and the manual says so. The tuner's pod does receive the sound, and may
   not write it anywhere or keep more than the detector needs. The same goes for the
   chord finder. No other pod gets the access to `audio-api`.
+- **The outbox never moves the chord finder away from a session.** A claim that one node can have
+  goes to the node that records, as a required node affinity. A finder elsewhere would keep the claim
+  from the next recorder.
 - **The tuner never gets in the way of a session.** The loop takes the last
   result of `tunerfeed.go` and never waits for it. A tuner that is gone, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
@@ -432,6 +441,9 @@ People play or stop playing because of what the screen says:
   player hears at a time, and the package `chordear` has the arithmetic. `chordsmodel.go` loads a
   model and says which one, `chordear/second.go` hears the last seconds again with its answers,
   and [`chordnet`](chordnet/README.md) runs the net and has its weights, the scripts that made them, and the format.
+- `takechords.go` is `GET /chords` of the chord finder. In `control`, `songchords.go` asks about the takes
+  that have no chords yet, one at a time, and writes them. `recording/chords.go` puts the
+  chords of the takes at their places in the song and chooses the layer that they come from.
 - `chordsjob.go` has the `Job` that names the chords of an archived session, and `chordfile.go` is its
   program `name-chords`, which writes `chords.yaml`. `trackstretch.go` reads a stretch of the recorder's
   files as one sound and names its chords.

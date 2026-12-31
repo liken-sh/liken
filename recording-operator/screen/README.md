@@ -213,6 +213,8 @@ silence, or at once when the reading of the first one is gone.
 - **The note** is the one nearest to the mean, so a wide vibrato stays one
   note, also when it reaches past the middle to the next one. A new note is
   there after a tenth of a second.
+- **A chord** has its name in the place of the letter, such as `Am`. It takes its turn as a
+  note does. It has no number and no trace, and a long name is smaller.
 - **The bar** under the letter is the level of the input that has the tuner, on
   the scale of the rows. Only the pages of the songs have it, because the live view has
   that level in the row of the input. It is green while that sound is saved and grey
@@ -259,6 +261,8 @@ example of every state, and the tests of both programs read those files.
 | `instruments[].parts[]` | Performance part `number`, MIDI `channel`, `patch`, `bank`, `drums`, `level` and `pan`. Omitted in Patch mode. `idle` is `true` for a part that nothing plays, which has no row. `control` sends it only for an instrument with more than 4 parts, and never for all of them |
 | `instruments[].channels[]` | MIDI `channel`, `notes` as [key, velocity, start, end] with a null end while held, `controllers` by number and `bend` from -1 to 1 |
 | `sequencers[]` | The `Sequencer`s that somebody listens to, by `name`. `plays` has the form of `instruments[].channels[]`, and has no notes while the `Sequencer` rests or is muted. `drums` is `true` when its part is a drum set. Nobody knows what a `Sequencer` plays that isn't in the list |
+| `tracks[].chord.name` | The chord that somebody plays on this channel, such as `Am`. A channel with a `chord` has no `pitch`, and all channels of one input have the same one. `control` decides which of the two it is |
+| `tracks[].chord.over` | `true` when that chord is over or not sure any more. The screen draws the same name dim until the field `chord` is absent |
 | `tracks[].pitch.note` | The MIDI number of the nearest note, 69 for A4. `tracks[].pitch` is absent while the channel has no clear single pitch |
 | `tracks[].pitch.cents` | How far the pitch is above that note, from -50 to 50 |
 | `tracks[].pitch.hertz` | The pitch. With `tuner.reference` it gives the exact distance from a note, also beyond 50 cents. Without them the screen uses `note` and `cents` |
@@ -486,6 +490,27 @@ end, for the open bar or else the one that plays, and moves on by half of the ba
 | `places[]` | `at` and `label` of the places that the arrows go to: the start, the sections, and the end |
 | `bars` | A bar line is `at`, and one after each `seconds`. Absent in a song without bars |
 | `sampleRate` | The frames of a second, for `GET /waves` |
+| `chords[]` | The chords of the song in their order: `at` and `to`, and `name`, such as `Am`. Absent in a song without chords. `name` is absent where something sounds whose chord nobody is sure of, and the screen shows nothing there |
+
+The row of the layer that the chords come from has `chords` as the first of its `print`.
+
+**The chords of a song** are above the rows, and the tuner's chart is lower to make room. No row
+moves when they come or go. The large line has the chord at `position` and the next ones, up to
+four in all. Its sizes come from the longest name of the song and stay the same in all of it. Below that is
+the timeline, at the scale of the chart, with a line for each chord. Its names have one of two forms:
+
+- **Each name is at its place,** when all of them fit at 32 px or more.
+- **Otherwise none is at its place.** Each section has a box with the row that goes around in it, once.
+  Another row in the same section begins another box. A box without room for all of its
+  names ends in `…`, and one without room for its first name joins the box before it. Without
+  sections, the whole song counts as one.
+
+**Where nobody is sure of the chord,** the page shows nothing. The large line keeps an empty place for it,
+so nobody takes the chord after it for the next one. The timeline has no name there, and
+its line has a gap, as for a silence. In a box, `…` stands for such places too, as in
+`C G … F C G`. A row goes around only over chords with a name that follow each other.
+
+A row of names is always the true sequence. A name is never left out without a sign.
 
 `count.number` is the beat, or the number of seconds that are left. `count.words` are
 `last bar`, `2 bars`, `seconds`, or `second`. `count.dim` is `true` before the last bar.

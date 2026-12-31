@@ -117,15 +117,36 @@ The places at which the session lost sound, in their order. The files don't have
 
 ## status
 
-Where the sound of the takes is. The operator writes it.
+What `recording-operator` found out about the takes.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| <span id="status--recordings"></span>`recordings` | [\[\]object](#statusrecordings) | no | The `Recording`s that the takes name. An entry stays when somebody deletes the `Recording`, because the files can outlast it. |
+| <span id="status--chords"></span>`chords` | [\[\]object](#statuschords) | no | The chords of the takes. Right after a take of an input in [`spec.chords.inputs`](/docs/reference/recorders/) of the `Recorder`, the chord finder hears all of it again and `control` writes what it found, once for each take. The screen shows the chords of one layer over the whole song: of the first one in `spec.layers` that isn't deleted, that has a take with chords, and whose take has such an input. It doesn't matter whether that layer is muted. Take an input out of `spec.chords.inputs` to see the chords of the next layer. |
+| <span id="status--recordings"></span>`recordings` | [\[\]object](#statusrecordings) | no | The `Recording`s that the takes name, with the place of their files. The operator writes this. An entry stays when somebody deletes the `Recording`, because the files can outlast it. |
+
+### status.chords[]
+
+The chords of the takes. Right after a take of an input in [`spec.chords.inputs`](/docs/reference/recorders/) of the `Recorder`, the chord finder hears all of it again and `control` writes what it found, once for each take. The screen shows the chords of one layer over the whole song: of the first one in `spec.layers` that isn't deleted, that has a take with chords, and whose take has such an input. It doesn't matter whether that layer is muted. Take an input out of `spec.chords.inputs` to see the chords of the next layer.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuschords--take"></span>`take` | string | yes | The `id` of the take. |
+| <span id="statuschords--inputs"></span>`inputs` | []string | yes | The inputs that the chord finder heard, as one sound. The chords don't count any more when somebody gave the take another input and one of these is gone from it. |
+| <span id="statuschords--chords"></span>`chords` | [\[\]object](#statuschordschords) | no | The chords in their order. Between two of them, nothing sounds. Absent when no chord sounds in the take. |
+
+#### status.chords[].chords[]
+
+The chords in their order. Between two of them, nothing sounds. Absent when no chord sounds in the take.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuschordschords--name"></span>`name` | string | no | The chord, such as `Am`. A name with a 5, such as `A5`, is a chord whose third wasn't clear. Absent where something sounds and the chord finder isn't sure of its name. |
+| <span id="statuschordschords--from"></span>`from` | integer | yes | The frame of the files at which the chord begins, as `from` of the take counts them. |
+| <span id="statuschordschords--frames"></span>`frames` | integer | yes | How long it is, in frames of the files. |
 
 ### status.recordings[]
 
-The `Recording`s that the takes name. An entry stays when somebody deletes the `Recording`, because the files can outlast it.
+The `Recording`s that the takes name, with the place of their files. The operator writes this. An entry stays when somebody deletes the `Recording`, because the files can outlast it.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

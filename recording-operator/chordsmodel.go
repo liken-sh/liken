@@ -54,7 +54,7 @@ func (p *chordsProgram) loadModel(directory string) {
 			return
 		}
 	}
-	p.model.Name = model.Name
+	p.model.Name, p.net = model.Name, model
 	p.log("uses the model " + model.Name)
 	for _, input := range p.inputs {
 		if input.splits {

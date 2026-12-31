@@ -40,6 +40,9 @@ spec:
 status:
   recordings:
     - {name: desk-2026-12-28-201400, uid: 5b0e, sampleRate: 48000, frames: 9600000, archive: {claimName: archive, directory: 2026-12-28-201400-5b0e}}
+  chords:
+    - {take: t1, inputs: [guitar], chords: [{name: Am, from: 960000, frames: 120000}, {from: 1080000, frames: 24000}, {name: C/E, from: 1200000, frames: 96000}]}
+    - {take: t2, inputs: [kick, snare]}
 `
 
 // asServed returns an object as the API server decodes it, with whole numbers

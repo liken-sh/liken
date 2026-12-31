@@ -243,3 +243,77 @@ fn now_and_next_are_large_and_the_others_are_not() {
         );
     }
 }
+
+/// Hears a line in which `guitar` has this instead of a pitch, and draws it.
+fn played(name: &str, example: &str, extra: &Value) -> image::RgbImage {
+    let mut line = read(example);
+    line["tuner"] = json!({"state": "listening", "reference": 440});
+    for track in line["tracks"].as_array_mut().unwrap() {
+        if track["name"] == json!("guitar") {
+            track["peak"] = json!(-14.);
+            for (field, value) in extra.as_object().unwrap() {
+                track[field] = value.clone();
+            }
+        }
+    }
+    let mut studio = Studio::new(LAPTOP);
+    studio.hear_until(&line.to_string(), 1);
+    studio.draw(name)
+}
+
+/// A name has the place of the letter, so a player looks at one place for both.
+#[test]
+fn a_chord_has_the_place_of_the_letter_and_no_cents() {
+    // The letter and what is beside it, in a low tuner and in a high one.
+    const LOW: [[u32; 4]; 2] = [[60, 100, 340, 120], [560, 120, 1300, 90]];
+    const HIGH: [[u32; 4]; 2] = [[60, 190, 480, 220], [560, 120, 1300, 320]];
+    for (example, [letter, chart]) in [("page-main-clock-loop", LOW), ("page-main-ready", HIGH)] {
+        let quiet = played("quiet", example, &json!({}));
+        for name in ["Am", "F#m7b5", "C#m7/G#"] {
+            let chord = |over| json!({"chord": {"name": name, "over": over}});
+            let shown = played(&format!("chord-{example}"), example, &chord(false));
+            let over = played("chord-over", example, &chord(true));
+            let ink = |picture| colored(picture, letter, look::text());
+            assert!(ink(&shown) > 1000, "{example}, {name}");
+            assert_eq!(ink(&over), 0, "{example}, {name}");
+            let cut = |picture| {
+                let [x, y, wide, high] = chart;
+                image::imageops::crop_imm(picture, x, y, wide, high).to_image()
+            };
+            assert!(cut(&shown) == cut(&quiet), "{example}, {name}: the chart");
+        }
+    }
+}
+
+/// Nobody takes the chord after it for the next one.
+#[test]
+fn a_place_of_the_song_that_nobody_is_sure_of_stays_empty() {
+    let picture = drawn("song-not-sure", &read("page-song-chords-not-sure"));
+    let place = |number: u32| [560 + (number - 1) * 325, 252, 318, 88];
+    let next = [2, 3, 4].map(|number| colored(&picture, place(number), look::HAND));
+    assert_eq!(next, [0; 3]);
+    let blank = |number| {
+        let [x, y, wide, high] = place(number);
+        let all = image::imageops::crop_imm(&picture, x, y, wide, high).to_image();
+        all.pixels().all(|pixel| pixel == all.get_pixel(0, 0))
+    };
+    assert_eq!([1, 2, 3, 4].map(blank), [false, true, false, false]);
+    // Its line has a gap, and the one of the chord after it goes on.
+    let line = |x| colored(&picture, [x, 430, 16, 5], look::PLAYED);
+    assert_eq!((line(1034), line(1058) > 0), (0, true));
+}
+
+/// The chords of a song come some seconds after its first take, while people look at the page.
+#[test]
+fn the_chords_of_a_song_move_no_row() {
+    for name in ["page-song-chords", "page-song-chords-sections"] {
+        let line = read(name);
+        let mut without = line.clone();
+        let chart = without["page"]["chart"].as_object_mut().unwrap();
+        chart.remove("chords");
+        let (with, without) = (drawn("chords", &line), drawn("no-chords", &without));
+        let rows = changed(&with, &without);
+        assert!(rows.len() > 100, "{name}: {rows:?}");
+        assert!(rows.iter().all(|y| *y < 452), "{name}: {rows:?}");
+    }
+}

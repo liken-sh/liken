@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/recording-operator/chordear"
+	"github.com/liken-sh/liken/recording-operator/chordnet"
 )
 
 const (
@@ -77,6 +78,10 @@ type chordsProgram struct {
 
 	// model never changes after the start.
 	model chordsModel
+	// net is what found the names, and nil when the arithmetic works alone.
+	net *chordnet.Model
+	// taking has a value while the chords of a take are being found (takechords.go).
+	taking chan struct{}
 
 	// said is the last line without its time, and heard what an ear knows.
 	said  []byte
@@ -102,7 +107,7 @@ func (p *chordsProgram) laterOf(input *listenedInput) *heardLater {
 func newChordsProgram(ctx context.Context, wish tunerWish, access audioAccess, transport http.RoundTripper, log func(string)) *chordsProgram {
 	p := &chordsProgram{
 		ctx: ctx, wish: wish, access: access, transport: transport, log: log,
-		changed: make(chan struct{}),
+		changed: make(chan struct{}), taking: make(chan struct{}, 1),
 	}
 	for _, each := range wish.inputs {
 		p.inputs = append(p.inputs, &listenedInput{chordsInput: each, sound: inputSound{newEar: newSongEar}})
@@ -130,6 +135,10 @@ func (p *chordsProgram) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if r.URL.Path == takeChordsPath {
+		p.sendTakeChords(w, r)
 		return
 	}
 	if r.URL.Path == modelStatePath {

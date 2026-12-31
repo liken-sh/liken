@@ -25,8 +25,8 @@ const FEWER: [usize; 3] = [MOST, 4, 2];
 
 /// The size of the chord of now and of the next one. It is less only for long names, and
 /// fewer bars are on the line before it is less than the second size.
-const LARGE: f32 = 80.;
-const STILL_LARGE: f32 = 60.;
+pub const LARGE: f32 = 80.;
+pub const STILL_LARGE: f32 = 60.;
 
 /// Below this size, nobody reads what they type.
 const LEGIBLE: f32 = 30.;
@@ -36,16 +36,16 @@ const LEAST: f32 = 20.;
 const SMALL: f32 = 26.;
 
 /// The space between two bars, inside a bar before its chord, and between two chords.
-const GAP: f32 = 6.;
-const INSIDE: f32 = 18.;
+pub const GAP: f32 = 6.;
+pub const INSIDE: f32 = 18.;
 const APART: f32 = 14.;
 
 /// The height of the line between two bars.
 const RULE: f32 = 36.;
 
 /// The height of the line that grows, and the round corner of the tile beside it.
-const FILL: f32 = 6.;
-const EDGE: f32 = 6.;
+pub const FILL: f32 = 6.;
+pub const EDGE: f32 = 6.;
 
 /// The place that the words beside a long loop take from its bars.
 const BESIDE: f32 = 136.;
@@ -101,7 +101,7 @@ fn pieces(name: &str) -> Vec<Piece> {
 /// The width of a sharp or a flat with the space around it, for a size of 1.
 const SIGN: f32 = 0.43;
 
-fn width(name: &str, size: f32) -> f32 {
+pub fn width(name: &str, size: f32) -> f32 {
     wide(name, size, pen::width)
 }
 
@@ -293,7 +293,7 @@ impl Sheet<'_> {
     }
 
     /// The ground of the bar that plays. The one that somebody changes has an outline.
-    fn tile(&self, f: &mut Canvas, (x, y): (f32, f32), (w, h): (f32, f32), typed: bool) {
+    pub fn tile(&self, f: &mut Canvas, (x, y): (f32, f32), (w, h): (f32, f32), typed: bool) {
         let u = self.layout.unit;
         let mut one = |edge: f32, color: Color| {
             let shape = Rectangle {
@@ -313,7 +313,7 @@ impl Sheet<'_> {
     }
 
     /// Draws the name of a chord with real sharps and flats. Gives where it ends.
-    fn chord(
+    pub fn chord(
         &self,
         f: &mut Canvas,
         (mut x, base): (f32, f32),

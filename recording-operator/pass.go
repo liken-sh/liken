@@ -62,6 +62,8 @@ type operator struct {
 	// volumes is what the operator found out about the claims of a Recorder
 	// with spec.layers, by the UID of the Recorder.
 	volumes map[string]volumeAnswer
+	// outboxes is the same about the outbox of a chord finder.
+	outboxes map[string]outboxAnswer
 
 	// replaced is what each session keeps from its last pod, by the UID of
 	// the Recording.
@@ -88,6 +90,7 @@ func newOperator(client *apiclient.Client, recorder *events.Recorder, transport 
 	return &operator{
 		client: client, passes: failurelog.Lines(componentName, failurelog.To(os.Stderr)), recorder: recorder, transport: transport, images: found,
 		recordings: memo.New(), recorders: memo.New(), songs: memo.New(), replaced: map[string]replacement{}, volumes: map[string]volumeAnswer{},
+		outboxes:   map[string]outboxAnswer{},
 		unreadable: map[string]string{}, warned: map[string]outboxWarnings{}, refusals: map[string]refusal{},
 	}
 }
@@ -150,6 +153,7 @@ func (o *operator) pass(ctx context.Context) error {
 	}
 	forget(o.refusals, existing)
 	forget(o.volumes, existing)
+	forget(o.outboxes, existing)
 	o.splitters.keepOnly(existing)
 	o.chordModels.keepOnly(existing)
 	o.players.keepOnly(existing)

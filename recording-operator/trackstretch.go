@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/liken-sh/liken/recording-operator/chordear"
@@ -28,6 +29,17 @@ type trackStretch struct {
 	sampleRate int
 	// from is the first frame, and frames is the length. The files must have all of it.
 	from, frames int64
+	// grid is nil for a sound without a tempo.
+	grid *beatGrid
+}
+
+// beatGrid is a tempo that people played to. With it, a chord begins on a beat.
+type beatGrid struct {
+	// first is a frame of the files on which a bar begins. It can be before the stretch.
+	first int64
+	// length is how many frames a beat has, and meter how many beats a bar.
+	length float64
+	meter  int
 }
 
 var (
@@ -63,6 +75,7 @@ func chordsOfStretch(ctx context.Context, s trackStretch, model *chordnet.Model)
 	if err != nil {
 		return nil, fmt.Errorf("can't hear chords at %d Hz: %w", s.sampleRate, err)
 	}
+	ear.grid = s.grid
 	sound := make([]float32, max(s.sampleRate/10, 1))
 	for {
 		if err := ctx.Err(); err != nil {
@@ -138,11 +151,19 @@ const (
 // openTrack finds the first sample of the stretch in a mono 24-bit WAV file, which is RF64 from
 // 4 GiB on.
 func openTrack(s trackStretch, name string) (*trackReader, error) {
-	file, err := s.root.Open(name + ".wav")
+	// Without O_NONBLOCK, a named pipe would hold the program until somebody writes to it.
+	file, err := s.root.OpenFile(name+".wav", os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
-	at, err := findSamples(bufio.NewReader(file), s.sampleRate)
+	about, err := file.Stat()
+	if err == nil && !about.Mode().IsRegular() {
+		err = fmt.Errorf("%w: it isn't a regular file", errNoTrack)
+	}
+	var at int64
+	if err == nil {
+		at, err = findSamples(bufio.NewReader(file), s.sampleRate)
+	}
 	if err == nil {
 		err = seekStretch(file, at, s)
 	}
@@ -248,6 +269,10 @@ type fileEar struct {
 	frames, began, quiet int64
 	playing              bool
 
+	// grid can be nil, and told is the number of the next beat that the ear doesn't know.
+	grid *beatGrid
+	told int64
+
 	asked time.Duration
 	state chordear.State
 
@@ -279,6 +304,12 @@ func (f *fileEar) hear(block []float32) {
 		f.playing, f.began, f.asked = true, before, 0
 		f.ear.Restart()
 		f.ear.Later(true)
+		if f.grid != nil {
+			f.told = f.grid.number(f.began)
+		}
+	}
+	if f.grid != nil {
+		f.tell()
 	}
 	f.ear.Hear(block)
 	if heard := f.ear.Heard(); heard-f.asked >= settledAfter+takenEvery {
@@ -288,6 +319,35 @@ func (f *fileEar) hear(block []float32) {
 	if f.quiet >= int64(songGap.Seconds()*float64(f.rate)) {
 		f.end()
 	}
+}
+
+// tell tells the ear about the beats up to one beat after the sound.
+func (f *fileEar) tell() {
+	for ; f.grid.place(f.told) < f.frames+int64(f.grid.length); f.told++ {
+		at := float64(f.grid.place(f.told)-f.began) / float64(f.rate)
+		meter := int64(f.grid.meter)
+		f.ear.Beat(chordear.Beat{At: time.Duration(at * float64(time.Second)), Place: int((f.told%meter + meter) % meter), Meter: f.grid.meter})
+	}
+}
+
+// number is the last beat at a frame or before it, where 0 is the first one, and place is the
+// frame of a beat.
+func (g *beatGrid) number(frame int64) int64 {
+	return int64(math.Floor(float64(frame-g.first) / g.length))
+}
+
+func (g *beatGrid) place(number int64) int64 {
+	return g.first + int64(math.Round(float64(number)*g.length))
+}
+
+// onBeat moves a place that is a tenth of a second or less from a beat to that beat. The ear
+// knows a place only to a tenth of a second.
+func (g *beatGrid) onBeat(frame int64, rate int) int64 {
+	beat := g.place(int64(math.Round(float64(frame-g.first) / g.length)))
+	if off := frame - beat; off <= int64(rate/10) && off >= -int64(rate/10) {
+		return beat
+	}
+	return frame
 }
 
 // end takes the last chords of a song.
@@ -315,8 +375,11 @@ func (f *fileEar) take(place time.Duration) {
 // keep adds a chord that isn't there yet. The ear can still move the end of the last one that it
 // named, so a newer word about it counts. Two in a row that aren't sure are one.
 func (f *fileEar) keep(chord chordear.Heard) {
-	next := placedName{from: f.frame(chord.From)}
-	next.frames = min(f.frame(chord.To), f.frames) - next.from
+	from, to := f.frame(chord.From), min(f.frame(chord.To), f.frames)
+	if f.grid != nil {
+		from, to = f.grid.onBeat(from, f.rate), min(f.grid.onBeat(to, f.rate), f.frames)
+	}
+	next := placedName{from: max(from, f.began), frames: to - max(from, f.began)}
 	if chord.Sure {
 		next.name = chord.Chord.Name()
 	}

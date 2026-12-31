@@ -72,6 +72,9 @@ type soundPod struct {
 	model func(recording.RecorderSpec) string
 	says  func(o *operator, r *recording.Recorder, address string) string
 
+	// outbox finds the outbox that the program reads, and is nil for a program that reads none.
+	outbox func(*operator, *recording.Recorder, *cluster) (mount outboxMount, certain bool, err error)
+
 	// address is its field in the status.
 	address func(*recording.RecorderStatus) *string
 }
@@ -161,6 +164,7 @@ func (s *soundPod) pod(r *recording.Recorder, image string, wish tunerWish) core
 		spec.Containers[0].VolumeMounts = append(spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: modelVolume, MountPath: modelPath, ReadOnly: true})
 		spec.Volumes = append(spec.Volumes, modelFiles(model))
 	}
+	wish.mount.add(&spec)
 	return spec
 }
 
@@ -220,7 +224,7 @@ func (s *soundPod) settle(o *operator, r *recording.Recorder, c *cluster, access
 	}
 	// A name that is wrong is no reason to leave the others out.
 	certain := unknown == nil || !unknown.passing && !wish.empty()
-	locked, err := o.whileNotRefused(s.key(r), s.condition, func() (*waiting, error) { return s.ensure(o, r, wish, certain) })
+	locked, err := o.whileNotRefused(s.key(r), s.condition, func() (*waiting, error) { return s.ensure(o, r, c, wish, certain) })
 	if err != nil {
 		return err
 	}
@@ -266,22 +270,33 @@ func (s *soundPod) rest(o *operator, r *recording.Recorder, why string) error {
 // Without a wish that is certain, a Deployment that exists keeps its arguments and
 // gets everything else, such as the image of an update. Otherwise the first note of
 // an evening would wait for that.
-func (s *soundPod) ensure(o *operator, r *recording.Recorder, wish tunerWish, certain bool) (*waiting, error) {
+func (s *soundPod) ensure(o *operator, r *recording.Recorder, c *cluster, wish tunerWish, certain bool) (*waiting, error) {
 	if taken, err := ensureOwned(o.serviceAccounts, r, s.account(r)); taken != nil || err != nil {
 		return taken, err
 	}
-	if !certain || wish.empty() {
+	mount, mounts := outboxMount{}, true
+	if s.outbox != nil {
+		var err error
+		if mount, mounts, err = s.outbox(o, r, c); err != nil {
+			return nil, err
+		}
+	}
+	if !certain || !mounts || wish.empty() {
 		held, err := o.deployments.get(r.Metadata.Namespace, s.name(r))
 		if err != nil {
 			return nil, fmt.Errorf("reading the Deployment %s: %w", s.name(r), err)
 		}
-		if held != nil {
+		if held != nil && (!certain || wish.empty()) {
 			wish = s.heardBy(held)
+		}
+		if held != nil && !mounts {
+			mount = mountIn(held.Spec.Template.Spec)
 		}
 	}
 	if wish.empty() {
 		return nil, nil
 	}
+	wish.mount = mount
 	return o.ensureDeployment(r, s.deployment(r, o.images.own, wish))
 }
 

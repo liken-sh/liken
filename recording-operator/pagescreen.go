@@ -29,6 +29,7 @@ type layerKit struct {
 	songs  *songWriter
 	player *playerFeed
 	sounds *soundFinder
+	chords *chordAsker
 	// watch is nil while the Recorder doesn't ask for layers.
 	watch *songWatch
 
@@ -53,6 +54,7 @@ func (c *control) lookLayers(ctx context.Context) {
 			c.live.Go(kit.watch.done)
 			kit.watch, kit.songsSeen, kit.address = nil, false, ""
 			kit.player.connect("")
+			kit.chords.ask("", nil)
 		}
 		return
 	}
@@ -61,6 +63,7 @@ func (c *control) lookLayers(ctx context.Context) {
 			songs:  newSongWriter(ctx, &c.live, c.presser.client, c.namespace, c.signal, c.log),
 			player: newPlayerFeed(ctx, &c.live, c.transport, c.tell, c.log),
 			sounds: newSoundFinder(ctx, &c.live, c.patient, c.tell, c.log),
+			chords: newChordAsker(ctx, &c.live, c.patient, c.presser.client, c.namespace, c.signal, c.log),
 		}
 		c.layers = kit
 	}
@@ -72,6 +75,7 @@ func (c *control) lookLayers(ctx context.Context) {
 	kit.address = c.seen.recorder.Status.PlayerAddress
 	kit.player.connect(kit.address)
 	c.known = c.knownSongs(kit)
+	c.findChords(kit)
 }
 
 // knownSongs returns the facts that only the watches change.
@@ -106,6 +110,7 @@ func (c *control) knownSongs(kit *layerKit) facts {
 	}
 	f.inputs = inputRows(tracks, c.wired(), c.rack.mixers)
 	markSplit(f.inputs, c.wired(), c.playsAlong())
+	f.chordTracks = c.chordTracks()
 	f.layersAt = playbackAt(c.wired(), r.Spec.PlaysLayers().Playback, c.rack.mixers)
 	return f
 }
@@ -138,6 +143,7 @@ func (c *control) facts(now time.Time) facts {
 	f.noPlayer = c.noPlayer(now)
 	if song := c.pages.song; song != nil {
 		f.unwritten = c.layers.songs.trouble(song.name)
+		f.hearing = c.layers.chords.hearing(song.name)
 		if song.session != nil {
 			f.sounds, f.soundDelay, f.noSounds = c.layers.sounds.take(song.session.Metadata.UID)
 		}

@@ -671,6 +671,25 @@ If the log says nothing:
 - **Is there a chord to find?** A song with only drums and a voice has none, and in a dense mix
   the program is often not sure. It says nothing then, in place of a wrong name.
 
+### A layer has no chords
+
+[The chords of a song](/docs/guides/record-a-song-in-layers/#the-chords-of-the-song) come some
+seconds after a take. If they don't:
+
+- **Is the input in `spec.chords.inputs`?** The `Song` has the inputs of each take in
+  `spec.takes`.
+- **Does an earlier layer have chords?** The page shows those of the first layer from the top.
+- **Is the session in the archive?** Only the takes of a session in the outbox get chords.
+- **Can the pod use the outbox?** With the access mode `ReadWriteOncePod`, only one pod can have the
+  claim, so the chord finder goes without it. With `ReadWriteOnce`, it has to run on the machine with
+  the audio interface, and `ChordsReady` is `Unschedulable` when that one is full.
+- **What does the log of the screen say?** It has a line for each take whose chords
+  weren't found, with the reason:
+
+```sh
+kubectl -n music logs deployment/practice-screen -c control | grep chords
+```
+
 ### The parts of a song don't work
 
 The keys that take a part out of a song need

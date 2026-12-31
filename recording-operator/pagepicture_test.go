@@ -338,6 +338,7 @@ func examplePages() map[string]func(t *testing.T) *evening {
 func TestTheExamplesOfThePages(t *testing.T) {
 	t.Parallel()
 	cases := examplePages()
+	maps.Copy(cases, chordPages())
 	// The message of any other example is the one of the room.
 	messages := map[string]string{
 		"main-clock-cant-start": "The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in",

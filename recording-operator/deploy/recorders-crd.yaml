@@ -352,7 +352,11 @@ spec:
                     for it. The pod gives its
                     place on a full machine to a session. The chord finder has no
                     effect without `screen`. See [Show the
-                    chords](/docs/guides/show-the-chords/). A session that a key
+                    chords](/docs/guides/show-the-chords/). With `layers`, it
+                    also hears each take of `inputs` once more when it is over,
+                    for the chords of the whole song in `status.chords` of the
+                    [`Song`](/docs/reference/songs/). For that, its pod mounts
+                    the outbox, read-only. A session that a key
                     starts copies this field into its `Recording`, and saves
                     the chords of the same `inputs` beside its tracks. An edit
                     here changes only the sessions after it. See [The chords

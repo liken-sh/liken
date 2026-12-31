@@ -12,6 +12,7 @@ use super::{
     pen::{self, Side::*},
     rows,
     sound::{above, area, stroke},
+    timeline::Names,
 };
 use crate::{
     contract::{self, Chart, Row, RowKind},
@@ -48,7 +49,8 @@ pub struct Song {
     hidden: String,
     labels: Vec<Label>,
     /// Without what moves.
-    chart: Chart,
+    pub chart: Chart,
+    names: Names,
     top: f32,
     bottom: f32,
     /// The height of a row and its sizes.
@@ -122,11 +124,13 @@ impl Song {
                 alarm,
             }
         };
+        let lane = Lane::whole(layout, now);
         let shown = page.rows.iter().take(1).chain(&layers[window.clone()]);
         Self {
             hidden: list::hidden(&window, layers.len()),
             labels: shown.map(label).collect(),
             window,
+            names: Names::of(chart, (lane.from, lane.to)),
             chart: Chart {
                 position: 0.,
                 ..chart.clone()
@@ -278,6 +282,7 @@ impl Sheet<'_> {
     pub fn song(&self, f: &mut Canvas, song: &Song) {
         let lane = self.song_lane();
         self.places(f, song, (song.top, song.bottom));
+        self.timeline(f, &song.chart, &song.names);
         for (i, label) in song.labels.iter().enumerate() {
             let (y, height) = (song.row(i), song.sizes.0);
             if label.row.lit {
@@ -482,6 +487,7 @@ impl Sheet<'_> {
     pub fn song_now(&self, f: &mut Canvas, song: &Song, head: Head) {
         let chart = &song.chart;
         let view = (chart.from, chart.to);
+        self.near(f, song, head);
         for (i, Label { row, .. }) in song.labels.iter().enumerate() {
             let place = (song.row(i), song.sizes.0);
             if let Some(from) = row.take_from {
@@ -500,7 +506,8 @@ impl Sheet<'_> {
         if song.is_begun() && head.position >= chart.from && head.position <= chart.to {
             let x = self.across(chart, head.position) - 1.5;
             let color = if head.runs { text() } else { muted() };
-            self.rect(f, x, song.top, 3., song.bottom - song.top, color);
+            let top = self.playhead_top(song);
+            self.rect(f, x, top, 3., song.bottom - top, color);
         }
     }
 

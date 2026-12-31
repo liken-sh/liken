@@ -1,11 +1,13 @@
 //! The last seconds of every input, and what is still true of the session
 //! before them. Times are seconds on control's clock.
 
+mod chord;
 mod note;
 mod pitch;
 mod sound;
 mod tuned;
 mod turn;
+pub use chord::Chord;
 pub use note::{ATTACK, Note};
 pub use pitch::{DROPOUT, Pitch, Reading};
 pub use sound::{Sample, Sound};
@@ -211,7 +213,7 @@ impl History {
             let pitch = track.pitch.as_ref();
             let pitch = pitch.map(|pitch| pitch.above_zero(line.tuner.as_ref()));
             sound.hear(track, pitch, now, saves);
-            if sound.pitch.sounds() && sound.pitch.played {
+            if sound.tuned_since().is_some() {
                 self.last_pitch = Some(now);
                 self.last_detail = Some(now);
             }

@@ -1,7 +1,7 @@
 ---
 title: Record a song in layers
 weight: 28
-description: "Record a song one part at a time with the keyboard of a Recorder's screen: a guitar, then a voice over it, then a bass, each one played over the ones before. Covers spec.layers of a Recorder, two mixer channels that are fed from USB, the click, its tempo and the count-in, new takes and new layers, names of songs and layers, deleting a layer, sections such as verse and chorus, mute and solo, opening an old session as a song, headphones, the files, and measuring the round trip with recorder measure and a cable. Use when somebody wants to overdub, multitrack, or build up a song alone, when a layer sounds late, when a take got the wrong input, when a layer should go or come back, when nobody hears the layers, or when the page of a song shows a message."
+description: "Record a song one part at a time with the keyboard of a Recorder's screen: a guitar, then a voice over it, then a bass, each one played over the ones before. Covers spec.layers of a Recorder, two mixer channels that are fed from USB, the click, its tempo and the count-in, new takes and new layers, names of songs and layers, deleting a layer, sections such as verse and chorus, the chords of the whole song, mute and solo, opening an old session as a song, headphones, the files, and measuring the round trip with recorder measure and a cable. Use when somebody wants to overdub, multitrack, or build up a song alone, when a layer sounds late, when a take got the wrong input, when a layer should go or come back, when nobody hears the layers, or when the page of a song shows a message."
 ---
 
 # Record a song in layers
@@ -238,6 +238,48 @@ section. While you listen, `F` only puts sections.
 To play only the chorus again, go to its section, select the layer, and press
 `backspace`. You hear the old take during the count-in, and the new one replaces it
 from the start of the section to your last sound. After that, the old take goes on.
+
+### The chords of the song
+
+The page can show the chords over the whole song, so that you can play a second guitar or a bass
+to them. Name the inputs that have chords, such as the guitar, in
+[`spec.chords.inputs`](/docs/guides/show-the-chords/):
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"inputs":["guitar"]}}}'
+```
+
+Some seconds after a take with such an input, its chords are on the page:
+
+- **The large line has the chord at this place and the next ones.** It moves on with the song. The
+  thin line below the first name is full when the next chord comes.
+- **Above the layers is the whole song,** with a line for each chord and the names over them. In a
+  long song, they don't all have room. Then a box over each section has the row of chords that
+  goes around in it, once, such as `Am F C G`. A `…` in a box stands for chords that aren't written there.
+- **Where the chord finder isn't sure, nothing is there.** The large line has an empty place, and the
+  thin line above the layers has a gap, as for a silence. In a box, such a place is a `…`.
+- **A name such as `A5`** is a chord on A, and the chord finder can't tell major from minor.
+
+The chords come from one layer, whose row says `chords`. It's the first one from the top that has
+any and whose input is in the list, also when it is muted. To see those of another layer, take the
+input of the first one out of the list, or delete that layer. If a take replaces a part of
+another one, the chords change in that part.
+
+**The chord finder hears each take once, right after it.** On a laptop, that takes 2 to
+5 seconds for each minute of playing. It reads the files in the outbox, so a take has no
+chords in these cases:
+
+- It was recorded before `spec.chords.inputs` had its input, and its session is in the archive by
+  now. For the same reason, an old session that you open as a song has none. Its
+  [`chords.yaml`](/docs/guides/record-a-session/#the-chords-of-a-session) can have them.
+- The chord finder didn't run until the session was in the archive.
+- You gave it [another input](#takes) after its session was in the archive.
+
+The chords are in the status of the `Song`, with their places in the files:
+
+```sh
+kubectl -n music get song practice-2026-12-28-200100 -o jsonpath='{range .status.chords[*]}{.take}{": "}{.chords[*].name}{"\n"}{end}'
+```
 
 ### Mute and solo
 

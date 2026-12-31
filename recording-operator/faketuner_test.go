@@ -23,6 +23,8 @@ type fakeTuners struct {
 	network http.RoundTripper
 	// blocked is a NetworkPolicy that lets nobody in.
 	blocked atomic.Bool
+	// outbox is the directory that a chord finder has as its outbox.
+	outbox string
 
 	mu sync.Mutex
 	// running has each program by its address, and pods the key of the pod and
@@ -102,6 +104,9 @@ func (f *fakeTuners) start(key string, template, container object) {
 			return
 		}
 		wish.model = modelsInTest[imageOfModel(template)]
+		if wish.outbox != "" {
+			wish.outbox = f.outbox
+		}
 		ctx, end := context.WithCancel(f.t.Context())
 		program := http.Handler(newTunerProgram(ctx, wish, f.audio(), func(string) {}))
 		if arguments[0] == chordsCommand {
