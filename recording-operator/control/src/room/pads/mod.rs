@@ -13,7 +13,7 @@ mod tests;
 mod words;
 
 pub use lost::PadsLost;
-pub use past::{PastChannel, PastInstrument, PastSecond};
+pub use past::PastSecond;
 pub use reader::{PadReader, SETTLED};
 pub use words::pad_words;
 

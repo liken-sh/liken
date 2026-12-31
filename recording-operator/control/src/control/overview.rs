@@ -1,6 +1,7 @@
 //! `GET /overview`, the history of the session on the screen. It's the recorder's own document
 //! with the name of the session and its markers, which only the Recording has. The document
-//! grows with the session, so it passes through without a stop in memory.
+//! grows with the session, so it passes through in parts. When the notes of pads have to go, the
+//! largest part is a whole track (`overview/without_pads.rs`).
 
 mod without_pads;
 

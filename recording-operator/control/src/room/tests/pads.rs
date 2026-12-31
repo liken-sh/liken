@@ -1,11 +1,9 @@
-//! The pads in the help of the page and in the history of a session.
-
-use std::collections::BTreeMap;
+//! The pads in the help of the page.
 
 use recording::Recorder;
 use serde_json::{Value, json};
 
-use crate::room::pads::{PadWiring, PastInstrument, pad_words};
+use crate::room::pads::pad_words;
 
 fn recorder(spec: Value) -> Recorder {
     serde_json::from_value(json!({"spec": spec})).expect("the Recorder parses")
@@ -55,30 +53,4 @@ fn the_help_has_the_pads() {
         assert_eq!(pad_words(Some(&of), shown), want, "beside {shown}");
     }
     assert_eq!(pad_words(None, "space"), "");
-}
-
-#[test]
-fn the_pads_are_no_music_in_the_history() {
-    let wired = PadWiring {
-        port: "keys".into(),
-        channel: 10,
-        plays: vec!["synth".into()],
-        codes: BTreeMap::from([(40, 57)]),
-    };
-    let mut past: Vec<PastInstrument> = serde_json::from_value(json!([
-        {"name": "synth", "channels": [
-            {"channel": 10, "seconds": [[1, [[40, 20]]], [2, [[40, 20], [41, 30]]]]},
-            {"channel": 1, "seconds": [[1, [[40, 20]]]]}]},
-        {"name": "other", "channels": [{"channel": 10, "seconds": [[1, [[40, 20]]]]}]},
-    ]))
-    .expect("the history parses");
-    past.iter_mut().for_each(|each| wired.take_past(each));
-    let left = crate::encoding::as_sent(&past);
-    let want = json!([
-        {"name": "synth", "channels": [
-            {"channel": 10, "seconds": [[2, [[41, 30]]]]},
-            {"channel": 1, "seconds": [[1, [[40, 20]]]]}]},
-        {"name": "other", "channels": [{"channel": 10, "seconds": [[1, [[40, 20]]]]}]},
-    ]);
-    assert_eq!(left, want);
 }

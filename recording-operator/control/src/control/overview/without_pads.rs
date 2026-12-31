@@ -1,7 +1,9 @@
 //! The history without the notes of the pads, which aren't music.
 //!
-//! The document of a long session has tens of megabytes. It goes through one instrument at a
-//! time, and on another thread, because the page needs its next line meanwhile.
+//! The document of a long session has tens of megabytes, and the container has little memory. So
+//! only one track or one second of the notes is in memory at a time. A track still grows with the
+//! session, to about half a megabyte in 12 hours. All of it is on another thread, because the page
+//! needs its next line meanwhile.
 
 use std::fmt;
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -10,12 +12,13 @@ use bytes::{Buf, Bytes};
 use futures::{Stream, stream};
 use serde::Deserializer;
 use serde::de::{DeserializeSeed, Error, MapAccess, SeqAccess, Visitor};
+use serde_json::from_str;
 use serde_json::value::RawValue;
 use tokio::sync::mpsc;
 
 use super::Rest;
 use crate::encoding;
-use crate::room::pads::{PadWiring, PastInstrument};
+use crate::room::pads::{PadWiring, PastSecond};
 
 /// How many parts wait on each side of the other thread.
 const PARTS: usize = 4;
@@ -59,16 +62,25 @@ pub(super) fn without_pads(
     })
 }
 
-fn pass(
+pub(super) fn pass(
     document: impl Read,
     out: &mut impl Write,
     opening: &str,
     pads: &PadWiring,
 ) -> io::Result<()> {
-    out.write_all(opening.strip_suffix('}').unwrap_or(opening).as_bytes())?;
+    let mut passing = Passing {
+        out,
+        pads,
+        held: opening.strip_suffix('}').unwrap_or(opening).to_owned(),
+        written: 0,
+        instrument: String::new(),
+        channel: 0,
+    };
     let mut document = serde_json::Deserializer::from_reader(document);
-    Fields { out, pads }.deserialize(&mut document)?;
-    out.write_all(b"}")
+    let to = &mut passing;
+    let place = Place::Document;
+    Piece { place, to }.deserialize(&mut document)?;
+    passing.write("")
 }
 
 struct Arriving {
@@ -104,78 +116,177 @@ impl Write for Leaving {
     }
 }
 
-/// The fields of the document, each after a comma.
-struct Fields<'a, W> {
-    out: &'a mut W,
-    pads: &'a PadWiring,
+/// The places of the document where much can come.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Document,
+    Tracks,
+    Instruments,
+    Instrument,
+    Channels,
+    Channel,
+    Seconds,
 }
 
-impl<'de, W: Write> DeserializeSeed<'de> for Fields<'_, W> {
-    type Value = ();
-
-    fn deserialize<D: Deserializer<'de>>(self, document: D) -> Result<(), D::Error> {
-        document.deserialize_map(self)
+impl Place {
+    /// Returns the place of a field. The other fields are short.
+    fn field(self, name: &str) -> Option<Self> {
+        match (self, name) {
+            (Self::Document, "tracks") => Some(Self::Tracks),
+            (Self::Document, "instruments") => Some(Self::Instruments),
+            (Self::Instrument, "channels") => Some(Self::Channels),
+            (Self::Channel, "seconds") => Some(Self::Seconds),
+            _ => None,
+        }
     }
 }
 
-impl<'de, W: Write> Visitor<'de> for Fields<'_, W> {
-    type Value = ();
+/// The document on its way out.
+struct Passing<'a, W> {
+    out: &'a mut W,
+    pads: &'a PadWiring,
+    /// What goes out before the next track or second. Of a channel that has only pads, nothing
+    /// ever does.
+    held: String,
+    /// Counts the tracks and the seconds that went out.
+    written: usize,
+    /// The instrument and the channel that the next second is of. The recorder writes both
+    /// before the seconds.
+    instrument: String,
+    channel: i64,
+}
+
+impl<W: Write> Passing<'_, W> {
+    fn write(&mut self, text: &str) -> io::Result<()> {
+        self.held.push_str(text);
+        self.out.write_all(self.held.as_bytes())?;
+        self.held.clear();
+        self.written += 1;
+        Ok(())
+    }
+
+    fn has_pads(&self) -> bool {
+        self.pads.plays.contains(&self.instrument)
+    }
+
+    /// Writes a second, unless only pads were hit in it.
+    fn write_second(&mut self, mut second: PastSecond) -> io::Result<bool> {
+        if self.has_pads() && self.channel == self.pads.channel {
+            self.pads.take_past(&mut second);
+            if second.1.is_empty() {
+                return Ok(false);
+            }
+        }
+        self.write("")?;
+        encoding::write(&mut *self.out, &second)?;
+        Ok(true)
+    }
+}
+
+/// Reads what is at a place, and passes it on. The value says whether anything of it stays.
+struct Piece<'p, 'a, W> {
+    place: Place,
+    to: &'p mut Passing<'a, W>,
+}
+
+impl<'de, W: Write> DeserializeSeed<'de> for Piece<'_, '_, W> {
+    type Value = bool;
+
+    fn deserialize<D: Deserializer<'de>>(self, place: D) -> Result<bool, D::Error> {
+        place.deserialize_any(self)
+    }
+}
+
+impl<'de, W: Write> Visitor<'de> for Piece<'_, '_, W> {
+    type Value = bool;
 
     fn expecting(&self, text: &mut fmt::Formatter<'_>) -> fmt::Result {
         text.write_str("the history of a session")
     }
 
-    fn visit_map<M: MapAccess<'de>>(self, mut fields: M) -> Result<(), M::Error> {
+    /// A recorder writes null when it has no notes yet.
+    fn visit_unit<E: Error>(self) -> Result<bool, E> {
+        self.to.held.push_str("[]");
+        Ok(true)
+    }
+
+    fn visit_map<M: MapAccess<'de>>(self, mut fields: M) -> Result<bool, M::Error> {
+        let Self { place, to } = self;
+        let (began, written) = (to.held.len(), to.written);
+        match place {
+            Place::Instrument => to.instrument.clear(),
+            Place::Channel => to.channel = 0,
+            _ => {}
+        }
+        // The opening of the document is there already.
+        let mut between = if place == Place::Document { "," } else { "{" };
         while let Some(name) = fields.next_key::<String>()? {
             let quoted = encoding::to_string(&name).map_err(M::Error::custom)?;
-            write!(self.out, ",{quoted}:").map_err(M::Error::custom)?;
-            if name == "instruments" {
-                let (out, pads) = (&mut *self.out, self.pads);
-                fields.next_value_seed(Instruments { out, pads })?;
-            } else {
-                let value: Box<RawValue> = fields.next_value()?;
-                let written = self.out.write_all(value.get().as_bytes());
-                written.map_err(M::Error::custom)?;
+            to.held.extend([between, &quoted, ":"]);
+            between = ",";
+            if let Some(place) = place.field(&name) {
+                let to = &mut *to;
+                fields.next_value_seed(Piece { place, to })?;
+                continue;
+            }
+            let value: Box<RawValue> = fields.next_value()?;
+            to.held.push_str(value.get());
+            let known = match (place, &*name) {
+                (Place::Instrument, "name") => {
+                    from_str(value.get()).map(|name| to.instrument = name)
+                }
+                (Place::Channel, "channel") => {
+                    from_str(value.get()).map(|number| to.channel = number)
+                }
+                _ => Ok(()),
+            };
+            known.map_err(M::Error::custom)?;
+        }
+        if place == Place::Channel && to.written == written && to.has_pads() {
+            to.held.truncate(began);
+            return Ok(false);
+        }
+        to.held.push('}');
+        Ok(true)
+    }
+
+    fn visit_seq<S: SeqAccess<'de>>(self, mut list: S) -> Result<bool, S::Error> {
+        let Self { place, to } = self;
+        to.held.push('[');
+        let mut between = "";
+        loop {
+            let began = to.held.len();
+            to.held.push_str(between);
+            let stays = match place {
+                Place::Tracks => {
+                    let track = list.next_element::<Box<RawValue>>()?;
+                    track.map(|track| to.write(track.get()).map(|()| true))
+                }
+                Place::Seconds => {
+                    let second = list.next_element::<PastSecond>()?;
+                    second.map(|second| to.write_second(second))
+                }
+                _ => {
+                    let place = if place == Place::Instruments {
+                        Place::Instrument
+                    } else {
+                        Place::Channel
+                    };
+                    let to = &mut *to;
+                    list.next_element_seed(Piece { place, to })?.map(Ok)
+                }
+            };
+            let stays = stays.transpose().map_err(S::Error::custom)?;
+            if stays == Some(true) {
+                between = ",";
+                continue;
+            }
+            // Nothing of it went out.
+            to.held.truncate(began);
+            if stays.is_none() {
+                to.held.push(']');
+                return Ok(true);
             }
         }
-        Ok(())
-    }
-}
-
-struct Instruments<'a, W> {
-    out: &'a mut W,
-    pads: &'a PadWiring,
-}
-
-impl<'de, W: Write> DeserializeSeed<'de> for Instruments<'_, W> {
-    type Value = ();
-
-    fn deserialize<D: Deserializer<'de>>(self, list: D) -> Result<(), D::Error> {
-        list.deserialize_any(self)
-    }
-}
-
-impl<'de, W: Write> Visitor<'de> for Instruments<'_, W> {
-    type Value = ();
-
-    fn expecting(&self, text: &mut fmt::Formatter<'_>) -> fmt::Result {
-        text.write_str("a list of instruments")
-    }
-
-    /// A recorder writes null when it has no notes yet.
-    fn visit_unit<E: Error>(self) -> Result<(), E> {
-        self.out.write_all(b"[]").map_err(E::custom)
-    }
-
-    fn visit_seq<S: SeqAccess<'de>>(self, mut list: S) -> Result<(), S::Error> {
-        let mut between: &[u8] = b"[";
-        while let Some(mut instrument) = list.next_element::<PastInstrument>()? {
-            self.pads.take_past(&mut instrument);
-            self.out.write_all(between).map_err(S::Error::custom)?;
-            encoding::write(&mut *self.out, &instrument).map_err(S::Error::custom)?;
-            between = b",";
-        }
-        let end: &[u8] = if between == b"[" { b"[]" } else { b"]" };
-        self.out.write_all(end).map_err(S::Error::custom)
     }
 }
