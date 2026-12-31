@@ -150,6 +150,26 @@ func TestARowWhoseNewPatternFitsHasNoFault(t *testing.T) {
 	e.wait(time.Second)
 }
 
+// Somebody dropped in some MIDI files and pressed J. The first one in 4/4 plays.
+func TestAPlayerOfFilesShowsWhatPlaysBeforeAChoice(t *testing.T) {
+	t.Parallel()
+	e := withClock(t)
+	song := readySequencer("song", 5, []sequencerPattern{
+		{Name: "minuet-in-g", Style: "classical", Beats: 3, Unit: 4}, {Name: "ode-to-joy", Style: "classical", Beats: 4, Unit: 4}, {Name: "riff", Beats: 4, Unit: 4},
+	})
+	song.Status.Pattern = "ode-to-joy"
+	e.f.clock.sequencers = append(e.f.clock.sequencers, song)
+	rows := e.drawn().Rows
+	if got := strings.Join(rows[len(rows)-1].Print, ", "); got != "classical · ode to joy" {
+		t.Errorf("the row says %q", got)
+	}
+	e.p.sequencer = "song"
+	e.key("]")
+	if got := e.changes(); got != "song riff" {
+		t.Errorf("] wrote %q, want the file after the one that plays", got)
+	}
+}
+
 func TestMOnARowThatVanishedDoesNothing(t *testing.T) {
 	t.Parallel()
 	e := withClock(t)

@@ -148,6 +148,10 @@ screen shows what you chose at once.
   are there, its channel is free for you: the part has a row of its own, with your notes.
 - **A pattern between two rows** is the one that both play.
 
+**To play a song from a MIDI file beside the drums,** add a
+[file player](https://liken.sh/midi/docs/guides/play-a-midi-file/). It gets a row of its own,
+and its files are its patterns.
+
 **The rows are in the order of their names.** To choose another one, name the `Sequencer`s in
 the `Recorder`. The ones that you leave out come after them:
 

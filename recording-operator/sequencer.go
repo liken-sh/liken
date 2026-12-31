@@ -32,6 +32,7 @@ type sequencer struct {
 		// Sequencer restarts, and when it's muted.
 		Port       string                 `json:"port,omitempty"`
 		Patterns   []sequencerPattern     `json:"patterns,omitempty"`
+		Pattern    string                 `json:"pattern,omitempty"` // what a player of files plays without a choice
 		Conditions []conditions.Condition `json:"conditions,omitempty"`
 	} `json:"status,omitempty"`
 }
@@ -76,11 +77,15 @@ func (s sequencer) canPlay(synthesizer string) bool {
 
 // pattern is what it plays. Until somebody chooses, that is the first one of its list.
 func (s sequencer) pattern() string {
-	if s.Spec.Pattern == "" && len(s.Status.Patterns) > 0 {
+	name := s.chosen()
+	if name == "" && len(s.Status.Patterns) > 0 {
 		return s.Status.Patterns[0].Name
 	}
-	return s.Spec.Pattern
+	return name
 }
+
+// chosen is what somebody chose, or what a player of files says that it plays.
+func (s sequencer) chosen() string { return cmp.Or(s.Spec.Pattern, s.Status.Pattern) }
 
 // followersOf returns the Sequencers in a namespace that follow a MidiClock, by
 // their names.
@@ -138,14 +143,15 @@ func (s sequencer) fitting(tempo recording.Tempo) []sequencerPattern {
 }
 
 // playing returns the words of the row for what the program plays, and none while
-// nobody has chosen a pattern. A name in the API has hyphens, and a person reads spaces.
+// nobody knows, as for drums without a choice. A name in the API has hyphens, and a
+// person reads spaces.
 func (s sequencer) playing() []string {
-	if s.Spec.Pattern == "" {
+	name := s.chosen()
+	if name == "" {
 		return nil
 	}
-	name := s.Spec.Pattern
 	for _, each := range s.Status.Patterns {
-		if each.Name == s.Spec.Pattern && each.Style != "" {
+		if each.Name == name && each.Style != "" {
 			name = each.Style + " · " + each.Name
 		}
 	}
