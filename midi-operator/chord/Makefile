@@ -12,11 +12,13 @@
 COVERAGE_FLOOR ?= 99
 
 # The sets of held keys take half a minute with the counters of the coverage,
-# and 3 seconds without. So they have a run of their own.
+# and 3 seconds without. So they have a run of their own. The run with the
+# counters doesn't optimize: rustc puts small functions into their callers, and
+# llvm-cov then says that nobody called them.
 test:
 	cargo fmt --check
 	cargo clippy --all-targets --locked -- -D warnings
 	cargo test --locked
-	cargo llvm-cov --all-targets --locked --fail-under-lines $(COVERAGE_FLOOR) \
+	CARGO_PROFILE_DEV_OPT_LEVEL=0 cargo llvm-cov --all-targets --locked --fail-under-lines $(COVERAGE_FLOOR) \
 		-- --skip held_keys_have_the_same_chords
 	cargo llvm-cov report --cobertura --output-path ../coverage-chord.xml
